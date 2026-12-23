@@ -41,9 +41,9 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Scroll capture (#1376), the helper's second session kind: the same sources
     # into a frame tap and a stitcher, and one injector per desktop (XTest, Mutter
     # RemoteDesktop, KWin fake input, a wlroots virtual pointer).
-    target_sources(putgd_record_session PRIVATE src/core/ScrollTracker.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp src/record/FrameTap.cpp
+    target_sources(putgd_record_session PRIVATE src/core/ScrollTracker.cpp src/core/UnevenLines.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp src/record/FrameTap.cpp
       src/record/ScrollCapture.cpp src/record/ScrollInjectors.cpp src/record/X11ScrollInjector.cpp src/record/X11EscapeWatch.cpp src/platform/wayland/VirtualPointer.cpp
-      src/platform/hyprland/HyprlandIpc.cpp)
+      src/platform/hyprland/HyprlandIpc.cpp src/platform/x11/X11Capture.cpp src/platform/x11/CinnamonRegionCapture.cpp)
     target_link_libraries(putgd_record_session PUBLIC PkgConfig::PUTGD_XCB_XTEST)
     target_link_libraries(putgd_record_session PUBLIC putgd_record_review putgd_ui_control
       putgd_dialog_attachment putgd_x11_native_snapshot Qt6::DBus PkgConfig::PUTGD_GST PkgConfig::PUTGD_XCB)
@@ -87,6 +87,14 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       target_link_libraries(test_recording_storage PRIVATE putgd_record_session Qt6::Test)
       add_test(NAME recording_storage_integration COMMAND test_recording_storage)
       set_tests_properties(recording_storage_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90)
+      # #3100: the pictures the recorder fetches itself start with the clip, and again for the next encoder.
+      # The real pipeline with a stand-in for the compositor's pictures, so ImageCopySource.cpp stays out.
+      add_executable(test_recording_image_copy_start tests/integration/test_recording_image_copy_start.cpp
+        src/record/RecordingPipeline.cpp src/record/AdaptiveRate.cpp src/record/PauseTimeline.cpp
+        src/record/Microphones.cpp src/record/ClickOverlay.cpp src/record/WaylandAcquisition.cpp)
+      target_link_libraries(test_recording_image_copy_start PRIVATE putgd_record_export PkgConfig::PUTGD_GST Qt6::DBus Qt6::Test)
+      add_test(NAME recording_image_copy_start_integration COMMAND test_recording_image_copy_start)
+      set_tests_properties(recording_image_copy_start_integration PROPERTIES TIMEOUT 60)
       # #2922: a screen-cast buffer marked as empty never becomes a scrolling capture's frame.
       add_executable(test_frame_tap tests/unit/test_frame_tap.cpp)
       target_link_libraries(test_frame_tap PRIVATE putgd_record_session Qt6::Test)

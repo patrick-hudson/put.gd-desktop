@@ -8,96 +8,21 @@ from struct import pack
 import subprocess
 import sys
 import threading
+from unittest import mock
 import zlib
 
 import pytest
 
-from tools.lab.surface_map import automated, release_checks, surface_map
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tools.lab.surface_map import automated, proven, release_checks, surface_map
 from tools.lab.surface_map.towers import build as towers
 
 MODEL = surface_map.load_model()
 RECORDS = sorted((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json'))
 TAG = 'v1.2.3'
-THEME, OTHER, QUIT = 'settings.theme', 'settings.update-toggle', 'tray.menu-quit'
-OCTOBER = [('v26.1030.3203-nightly', '2026-10-30')]
+THEME, OTHER = 'settings.theme', 'settings.update-toggle'
 MINT, FEDORA = 'mint-cinnamon-x11', 'fedora-gnome-wayland'
-
-
-def release(*checks, at='2026-12-21T00:00:00Z', tag=TAG):
-    return {'tag': tag, 'at': at, 'checks': [
-        {'id': n, 'result': result, 'desktop': desktop, 'package': 'deb', 'interactions': [iid]}
-        for n, (iid, desktop, result) in enumerate(checks)]}
-
-
-def october(iid, desktop, functional):
-    return surface_map.make_entry(iid, desktop, 'deb', functional, at='2026-10-30T00:00:00Z', build='cc9d9410d6e982dd93d58bcfda82f112c44a82f6')
-
-
-def test_a_release_result_replaces_the_old_one_and_a_failure_beats_a_pass():
-    entries = [october(THEME, MINT, 'passed'), october(THEME, FEDORA, 'passed'), october(OTHER, MINT, 'passed')]
-    summary = surface_map.summarise(MODEL, entries, [release(
-        (THEME, MINT, 'passed'), (THEME, MINT, 'failed'), (OTHER, MINT, 'not-run'), (QUIT, MINT, 'not-run'))])
-    mint = summary[THEME]['desktops'][MINT]
-    assert (mint['functional'], mint['old'], mint['older']['builds']) == ('failed', False, OCTOBER)
-    assert summary[THEME]['functional'] == 'failed'
-    # Only October has a result here, so it stays marked old, with its build and date.
-    fedora = summary[THEME]['desktops'][FEDORA]
-    assert (fedora['old'], fedora['builds']) == (True, OCTOBER)
-    # A check nobody ran neither hides the old result nor counts as one.
-    assert summary[OTHER]['desktops'][MINT]['old'] and summary[OTHER]['old']
-    assert summary[QUIT]['functional'] == 'not-run'
-
-
-def test_an_optional_desktop_failure_and_a_missing_desktop_both_keep_an_interaction_from_green():
-    required = [d['id'] for d in MODEL['desktops'] if d.get('required', True)]
-    everywhere = [(THEME, d, 'passed') for d in required]
-
-    def overall(*checks):
-        return surface_map.summarise(MODEL, [], [release(*checks)])[THEME]['functional']
-    assert overall(*everywhere) == 'passed'
-    assert overall(*everywhere[1:]) == 'partial'
-    assert overall(*everywhere, (THEME, MINT, 'not-run')) == 'partial'
-    assert overall(*everywhere, (THEME, 'omarchy-hyprland-wayland', 'failed')) == 'failed'
-
-
-def test_the_next_stable_turns_the_last_one_into_an_earlier_result():
-    summary = surface_map.summarise(MODEL, [], [release((THEME, MINT, 'passed'), (THEME, FEDORA, 'failed')),
-                                               release((THEME, MINT, 'passed'), at='2027-01-31T00:00:00Z', tag='v2')])
-    cells = summary[THEME]['desktops']
-    assert (cells[MINT]['builds'][0][0], cells[MINT]['old'], cells[MINT]['older']['builds'][0][0]) == ('v2', False, TAG)
-    assert (cells[FEDORA]['builds'][0][0], cells[FEDORA]['old']) == (TAG, True)
-
-
-def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_old():
-    entries = [surface_map.make_entry(THEME, MINT, 'deb', 'passed', 'frames', at='2026-10-30T00:00:00Z', build='b5613bfc3a6c')]
-    first = release((THEME, MINT, 'failed'))
-    left_out = surface_map.summarise(MODEL, entries, [first, release(at='2027-01-31T00:00:00Z', tag='v2')])[THEME]
-    assert (left_out['functional'], left_out['old']) == ('failed', True)
-    # The pictures are October's, whichever stable they now sit beside.
-    again = release((THEME, MINT, 'passed'), at='2027-01-31T00:00:00Z', tag='v2')
-    cell = surface_map.summarise(MODEL, entries, [first, again])[THEME]['desktops'][MINT]
-    assert (cell['older']['builds'][0][0], cell['visualBuilds']) == (TAG, [('v26.1030.2516-nightly', '2026-10-30')])
-
-
-def test_a_pass_from_before_the_title_named_more_is_only_a_part():
-    model = {**MODEL, 'interactions': [{**i, 'titleSince': '2026-12-22'} if i['id'] == THEME else i for i in MODEL['interactions']]}
-    entries = [october(iid, desktop, result) for iid in (THEME, OTHER) for desktop, result in ((MINT, 'passed'), (FEDORA, 'blocked'))]
-    summary = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'))])
-    assert (summary[THEME]['desktops'][MINT]['functional'], summary[THEME]['desktops'][MINT]['older']['functional']) == ('partial', 'partial')
-    assert summary[THEME]['desktops'][FEDORA]['functional'] == 'blocked' and summary[OTHER]['desktops'][MINT]['functional'] == 'passed'
-    # Something passed here, so it isn't blocked as a whole.
-    assert surface_map.summarise(model, entries)[THEME]['functional'] == 'partial'
-    # A failure stays one, and a pass since then counts in full.
-    assert surface_map.summarise(model, entries, [release((THEME, MINT, 'failed'))])[THEME]['desktops'][MINT]['functional'] == 'failed'
-    later = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'), at='2026-12-22T09:00:00Z')])
-    assert later[THEME]['desktops'][MINT]['functional'] == 'passed'
-
-
-def test_an_old_result_names_every_build_behind_it():
-    entries = [october(THEME, MINT, 'passed'), surface_map.make_entry(
-        THEME, MINT, 'deb', 'failed', at='2026-10-29T00:00:00Z', build='b5613bfc3a6c', host='boat', placement='boat')]
-    cell = surface_map.summarise(MODEL, entries, [release()])[THEME]['desktops'][MINT]
-    assert (cell['functional'], cell['builds']) == ('failed', [('v26.1030.2516-nightly', '2026-10-29'), *OCTOBER])
+BARE, REPAIRED = 'Nobody kept the picture.', 'It was repaired later.'
 
 
 def record(*rows):
@@ -150,8 +75,8 @@ def test_a_dropped_desktop_stays_in_the_release_but_colours_nothing(tmp_path):
         {'id': 2, 'result': 'passed', 'desktop': MINT, 'package': 'deb', 'interactions': [THEME]}]}), encoding='utf-8')
     releases = surface_map.load_releases([path], MODEL)
     assert [(c['id'], c.get('dropped', False)) for c in releases[0]['checks']] == [(1, True), (2, False)]
-    summary = surface_map.summarise(MODEL, [], releases)[THEME]
-    assert set(summary['desktops']) == {MINT} and summary['functional'] == 'partial'
+    data = surface_map.build_page_data(MODEL, None, '.', releases=releases)
+    assert len(data['release']['checks']) == 2 and data['counts']['untested'] == len(MODEL['interactions'])
 
 
 AUTO = {'desktop': MINT, 'package': 'deb', 'placement': 'physical', 'build': 'v26.1222.1-nightly', 'commit': '0a1b2c3',
@@ -169,71 +94,141 @@ def stable(*checks):
          'interactions': [SCROLL]} for n, (key, result) in enumerate(checks)]}
 
 
-def cell(releases, rows):
-    return surface_map.summarise(MODEL, [], releases, rows)[SCROLL]['desktops'][MINT]
+def cell(rows):
+    return surface_map.summarise(MODEL, rows)[SCROLL]['desktops'][MINT]
 
 
-def test_an_automated_pass_replaces_only_the_same_check_and_keeps_the_release_record():
-    fixed = [auto('passed', key=STICKY, interactions=[SCROLL])]
-    both = stable((STICKY, 'failed'), ('scroll.auto', 'failed'))
-    assert cell([both], fixed)['functional'] == 'failed'
-    alone = cell([stable((STICKY, 'failed'))], fixed)
-    assert (alone['functional'], alone['builds'], alone['checks']) == ('passed', [('v26.1222.1-nightly', '2026-12-22')], [0])
-    assert [c['result'] for c in both['checks']] == ['failed', 'failed']
+def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path, capsys):
+    """No older record, no result without a proof and no check of a release gives an action a result."""
+    def page(*rows, checks=(), failures=()):
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable(*checks)], rows=list(rows), failures=failures)
+        return data, {i['id']: i for i in data['interactions']}
+    failed = auto('no-proof', was='failed', recipe='x.w', interactions=[OTHER])
+    data, items = page(auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER]), failed, auto('failed', recipe='x.z', interactions=[THEME], build='v26.1221.9025-nightly'),
+                       checks=[(STICKY, 'passed'), (STICKY, 'failed')], failures=[failed])
+    assert data['counts'] == {'total': len(items), 'failed': 0, 'passed': 0, 'elsewhere': 0, 'couldnt-run': 0, 'untested': len(items)}
+    assert not any(i['desktops'] for i in items.values()) and [c['result'] for c in data['release']['checks']] == ['passed', 'failed']
+    assert '1 failures that nobody has confirmed yet are not on the map: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
+    # What failed today and is still open is said once, and by an action where nothing else is known of it.
+    fact = {k: AUTO[k] for k in ('desktop', 'package', 'placement', 'build', 'at')} | {'recipe': 'x.y', 'interactions': [OTHER, STICKY]}
+    for rows, failures, issue in (((), [fact], None), ((), [{**fact, 'issue': 7}, fact], 7), ((), [{**fact, 'build': 'v26.1221.9025-nightly'}], ''),
+                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], '')):
+        data, items = page(*rows, failures=failures)
+        warned = ''.join(capsys.readouterr())
+        assert ('1 failures that nobody has confirmed yet are not on the map: x.y on ' + MINT in warned) == (failures[0]['build'] == AUTO['build']), failures
+        assert items[OTHER].get('unexplained') == (None if issue == '' else {MINT: issue}) and bool(items[OTHER]['desktops']) == bool(rows)
+    # A pass counts on one desktop, and a failure elsewhere hides it no more than it hides the failure.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.y', interactions=[SCROLL], desktop=FEDORA, package='rpm'))
+    assert (items[SCROLL]['functional'], {d: c['functional'] for d, c in items[SCROLL]['desktops'].items()}) == ('failed', {MINT: 'passed', FEDORA: 'failed'})
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (report['passed'], report['both']) == (1, 1)
+    # Where one check passed and another failed on the only desktop, the action hasn't passed.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.z', interactions=[SCROLL]))
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (items[SCROLL]['functional'], items[SCROLL]['passed'], report['passed'], report['both']) == ('failed', '', 0, 0)
+    # A pass whose test was shown to catch the fault on another desktop only is never in one number with the others.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL, THEME], shownOn=FEDORA), auto('passed', recipe='x.z', interactions=[SCROLL]))
+    assert (items[SCROLL]['functional'], items[THEME]['functional'], data['counts']['passed'], data['counts']['elsewhere']) == ('passed', 'elsewhere', 1, 1)
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (report['passed'], report['elsewhere']) == (1, 1)
+    # Two runs of one check that count for different actions, one of them shown here and one elsewhere, both stay in the list with their links.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('passed', recipe='x.y', interactions=[SCROLL, THEME], shownOn=FEDORA, at='2026-12-22T11:00:00Z'))
+    report, catalog = towers.compile_page(data, tmp_path)
+    assert sorted((r.get('shownOn'), r['interactions']) for r in report['runs'] if r['result'] == 'passed' and not r.get('shownOn')) == [(None, [SCROLL])]
+    assert [(r['shownOn'], r['interactions']) for r in report['runs'] if 'shownOn' in r] == [(FEDORA, [THEME])] and (report['passed'], report['elsewhere']) == (1, 1)
+    links = {i['id']: [run[4] for c in i['cells'] if c for run in c[1]] for i in catalog['items'] if i['id'] in (SCROLL, THEME)}
+    assert all(links.values()) and {x for some in links.values() for x in some} == {r['id'] for r in report['runs']}
+    # The same for a check of the release, whichever ran first, for two runs of one second, and for a part of a check that needs several.
+    region, window = 'shortcut.region', 'shortcut.window'
+    joined = automated.join([auto('passed', key='k', recipe='a', interactions=[SCROLL]), auto('passed', key='k', recipe='b', interactions=[THEME], shownOn=FEDORA)], {'k': ['a', 'b']})
+    for rows, found, elsewhere in (
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T09:00:00Z'),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[region, window], at='2026-12-22T11:00:00Z', shownOn=FEDORA)], (region, window), [window]),
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region, window], at='2026-12-22T09:00:00Z', shownOn=FEDORA),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T11:00:00Z')], (region, window), [window]),
+            ([auto('passed', recipe='x.y', interactions=[region]), auto('passed', recipe='x.y', interactions=[window], shownOn=FEDORA)], (region, window), [window]),
+            # What another check showed elsewhere for the same action takes no line and no link from this one.
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T09:00:00Z'),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[window], at='2026-12-22T11:00:00Z', shownOn=FEDORA),
+              auto('passed', recipe='x.z', interactions=[window], shownOn='kubuntu-kde-wayland')], (region, window), [window]),
+            ([{**r, 'key': STICKY} if 'key' in r else r for r in joined], (SCROLL, THEME), [THEME])):
+        data, items = page(*rows)
+        report, catalog = towers.compile_page(data, tmp_path)
+        shown = {r['id']: 'shownOn' in r for r in report['runs']}
+        links = {i['id']: {run[4]: run[2] for c in i['cells'] if c for run in c[1]} for i in catalog['items'] if i['id'] in found}
+        assert (report['passed'], report['elsewhere']) == (1, 1) and len(shown) == len(report['runs']) and True in shown.values(), rows
+        assert all(None not in runs and all(shown[n] == (state == 'elsewhere') for n, state in runs.items()) for runs in links.values()), (rows, links, report['runs'])
+        assert [i for i in found if 'passed' not in links[i].values()] == elsewhere, links
+    # The pass of one action is listed also where the same check has failed for another since.
+    data, items = page(auto('passed', key=STICKY, recipe='x.y', interactions=[window], at='2026-12-22T09:00:00Z'),
+                       auto('failed', key=STICKY, recipe='x.y', interactions=[region], issue=7, at='2026-12-22T11:00:00Z'))
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (report['passed'], sorted((r['result'], r['interactions']) for r in report['runs'])) == (1, [('failed', [region]), ('passed', [window])])
+    # The records of October are still in the repository, and nothing of them is on the page.
+    old = sorted(map(str, (surface_map.HERE / 'coverage').glob('2026-10-30-*.json')))
+    assert old and surface_map.main(['build', '--coverage', *old, '--output', str(tmp_path)]) == 0
+    assert json.loads((tmp_path / 'map.json').read_text(encoding='utf-8'))['counts']['untested'] == len(items)
+
+
+def test_a_check_of_several_parts_is_only_as_good_as_the_least_of_them():
+    # A check of two recipes needs a proof for each of them.
+    parts = [auto('passed', key='k', recipe='a'), auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-22T00:00:00Z')]
+    assert [r['result'] for r in automated.join(parts, {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof']
+    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['couldnt-run'], 'one part is missing'
+    parts[1]['was'] = 'failed'
+    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof'], 'one failure is enough'
+    later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
+    noted = automated.join([{**parts[0], 'newerFailure': later}, auto('passed', key='k', recipe='b')], {'k': ['a', 'b']})
+    assert [(r['result'], r['newerFailure']) for r in noted if r.get('key') == 'k'] == [('passed', later)]
+    # One part that was shown to catch the fault only elsewhere puts the whole check in the second number, whichever part ran last.
+    for a, b, state in ((FEDORA, None, 'elsewhere'), (None, FEDORA, 'elsewhere'), (MINT, None, 'passed'), (None, None, 'passed')):
+        both = [auto('passed', key='k', recipe=n, at='2026-12-22T0%d:00:00Z' % k, **({'shownOn': on} if on else {})) for k, (n, on) in enumerate((('a', a), ('b', b)))]
+        assert [automated.state(r) for r in automated.join(both, {'k': ['a', 'b']}) if 'recipe' not in r] == [state], (a, b)
 
 
 def test_a_run_that_could_not_start_never_replaces_a_result():
     later = {'at': '2026-12-23T00:00:00Z', 'sentence': 'No window opened.'}
     rows = [auto('failed', key=STICKY, interactions=[SCROLL]), auto('couldnt-run', key=STICKY, interactions=[SCROLL], **later)]
-    found = cell([stable((STICKY, 'passed'))], rows)
+    found = cell(rows)
     assert found['functional'] == 'failed' and found['automated'][0]['lastTry']['sentence'] == 'No window opened.'
-    untouched = cell([stable((STICKY, 'passed'))], rows[1:])
-    assert untouched['functional'] == 'passed' and untouched['builds'][0][0] == TAG
-    assert surface_map.summarise(MODEL, [], [], rows[1:])[SCROLL]['functional'] == 'couldnt-run'
+    assert cell(rows[1:])['functional'] == 'couldnt-run'
 
 
-def test_the_next_stable_makes_an_automated_result_an_earlier_one():
-    rows, following = [auto('passed', interactions=[SCROLL], recipe='x.y')], {**stable((STICKY, 'failed')), 'at': '2027-01-31T00:00:00Z'}
-    found = cell([stable(), following], rows)
-    assert (found['functional'], found['older']['builds'][0][0]) == ('failed', 'v26.1222.1-nightly')
+def test_a_stable_release_ends_no_automated_result():
+    rows = [auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('passed', recipe='x.z', interactions=[THEME]),
+            auto('passed', key=STICKY, recipe='a.b', interactions=[OTHER])]
+
+    def page(hour):
+        following = {**stable((STICKY, 'passed')), 'tag': 'v2', 'at': '2026-12-22T%s:00:00Z' % hour}
+        following['checks'][0]['interactions'] = [SCROLL, THEME, OTHER]
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed')), following], rows=[{**r, 'at': '2026-12-22T10:00:00Z'} for r in rows])
+        cells = {i['id']: i['desktops'][MINT] for i in data['interactions'] if i['id'] in (SCROLL, THEME, OTHER)}
+        runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        return data['counts'], runs, {i: (c['functional'], [r['result'] for r in c['automated']]) for i, c in cells.items()}
+    before, after = page('09'), page('12')
+    assert after == before
+    assert sorted((r['result'], r['interactions']) for r in after[1]) == [('failed', [SCROLL]), ('passed', [THEME]), ('passed', [OTHER])]
+    assert after[2] == {SCROLL: ('failed', ['failed']), THEME: ('passed', ['passed']), OTHER: ('passed', ['passed'])}
 
 
-def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen_to_fail():
+def test_a_check_counts_as_automated_only_where_it_ran():
     release_ = stable((STICKY, 'passed'))
     release_['checks'].append({**release_['checks'][0], 'id': 1, 'desktop': FEDORA, 'package': 'rpm', 'on_desktop': 'Fedora at 125%'})
     ran, red = auto('passed', key=STICKY, interactions=[SCROLL]), auto('failed', key=STICKY, interactions=[SCROLL], red=True)
     fedora = auto('passed', key=STICKY, desktop=FEDORA, package='rpm')
 
     def states(*rows):
-        runs = surface_map.automation(MODEL, [], [release_], rows)
+        runs = surface_map.automation(MODEL, [release_], rows)
         return runs['checks'][0]['state'], runs['checks'][1]['state'], runs['interactions'][SCROLL]['state']
-    assert states(ran) == ('script', 'script', 'script')
+    assert states(ran) == ('automated', 'script', 'automated')
     assert states(red)[0] != 'automated' and states(red)[2] != 'automated'
-    assert states(ran, red) == ('automated', 'script', 'automated')
     # A result at 100% says nothing about the same check at 125%.
-    assert states(ran, red, fedora)[1] == 'script'
-    assert states(ran, red, {**fedora, 'scale': 125})[1] == 'automated'
+    assert states(ran, fedora)[1] == 'script'
+    assert states(ran, {**fedora, 'scale': 125})[1] == 'automated'
 
 
-def test_a_failure_counts_only_for_passes_of_the_same_version_of_the_check():
-    places = {s['id']: [s['label'], []] for s in MODEL['surfaces']}
+def test_a_check_of_several_parts_names_the_version_of_each():
     old, new = ('tools/lab/surface_driver/recipes/scroll.py@' + c * 40 for c in 'ab')
-    later = {'build': 'v26.1223.1-nightly', 'at': '2026-12-23T00:00:00Z'}
-
-    def proven(ran, red):
-        rows = [auto('passed', key=STICKY, interactions=[SCROLL], recipe='x.y', **ran),
-                auto('failed', key=STICKY, interactions=[SCROLL], recipe='x.y', red=True, **red)]
-        assert not [automated.malformed(row) for row in rows if automated.malformed(row)]
-        data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
-        run, = towers.automated_runs(data, places)
-        states = surface_map.automation(MODEL, [], [stable((STICKY, 'passed'))], rows)
-        states = {states['checks'][0]['state'], states['interactions'][SCROLL]['state']}
-        assert states == {'script' if run.get('unproven') else 'automated'}   # the map and the page never disagree
-        return 'unproven' not in run
-    assert proven({'code': old}, {'code': old, **later}) and not proven({'code': old}, {'code': new})
-    # A result from before the field: the same build has the same checks.
-    assert proven({'code': old}, {}) and not proven({'code': old}, later) and not proven(later, {'code': old})
-    assert proven({}, later)
     assert automated.malformed(auto('passed', key=STICKY, code='/home/me/scroll.py@' + 'a' * 40))
     parts = [auto('passed', key=STICKY, recipe=r, code=c) for r, c in (('a.one', new), ('a.two', old))]
     whole, = automated.join(parts, {STICKY: ['a.one', 'a.two']})
@@ -263,7 +258,7 @@ def test_a_result_with_only_a_check_name_reaches_the_map(tmp_path):
 
     def state(result):
         path.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto(result, key='scroll.auto')]}), encoding='utf-8')
-        return cell([stable(('scroll.auto', 'failed' if result == 'passed' else 'passed'))], automated.load([path], MODEL))['functional']
+        return cell(automated.load([path], MODEL))['functional']
     assert (state('failed'), state('passed')) == ('failed', 'passed')
 
 
@@ -273,7 +268,7 @@ def test_a_result_can_prove_its_check_and_no_app_action(tmp_path):
     def load(*rows):
         path.write_text(json.dumps({'schemaVersion': 2, 'checks': rows}), encoding='utf-8')
         found = automated.load([path], MODEL)
-        run, = towers.automated_runs(surface_map.build_page_data(MODEL, [], None, '.', releases=[stable(('start.tray', 'passed'))], rows=found), places)
+        run, = towers.automated_runs(surface_map.build_page_data(MODEL, None, '.', releases=[stable(('start.tray', 'passed'))], rows=found), places)
         assert (run['key'], run['result']) == ('start.tray', 'passed')
         return found[0]['interactions'], sorted(run['interactions'])
     required = ['tray.icon-idle', 'tray.context-menu']
@@ -315,15 +310,8 @@ def test_the_page_builds_from_the_committed_results_with_the_standard_library_on
     files = sorted(map(str, (surface_map.HERE / 'coverage').glob('[0-9]*.json')))
     subprocess.run([*page, 'build', '--coverage', *files, '--output', str(tmp_path)], check=True, timeout=60)
     data = json.loads((tmp_path / 'map.json').read_text(encoding='utf-8'))
-    shown = json.dumps([data['automation'], data['reviews'], [i['desktops'] for i in data['interactions']]])
+    shown = json.dumps([data['automation'], [i['desktops'] for i in data['interactions']]])
     assert not re.search(r'/home/|192\.168\.|"(?:m74|f44|d69|k72|nixos66|aurora-amd)"', shown)
-
-
-def test_mark_never_overwrites_a_release_record(tmp_path):
-    path = tmp_path / 'release.json'
-    path.write_text(json.dumps({'schemaVersion': 2, 'release': {}, 'checks': []}), encoding='utf-8')
-    with pytest.raises(surface_map.ModelError):
-        surface_map.write_coverage(path, 'x', [])
 
 
 # ---------------------------------------------------------------- the front page
@@ -353,12 +341,18 @@ def site(tmp_path_factory):
     later = {'at': '2099-12-22T10:20:30Z', 'interactions': [SCROLL, THEME]}
     proof = {'red': True, 'sentence': 'Broken on purpose.', 'at': '2099-12-23T00:00:00Z'}
     (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
-        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY),
+        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY, sentence=REPAIRED),
+        auto('failed', **{**later, 'at': '2099-12-22T11:00:00Z', 'build': 'v99.1222.2-nightly'}, recipe='x.y', sentence=BARE),
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
+        auto('passed', **{**later, 'interactions': [THEME, OTHER]}, recipe='w.v'), auto('failed', **{**later, 'interactions': [OTHER], 'desktop': FEDORA, 'package': 'rpm'}, recipe='w.v', issue=7), auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
         {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
     files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
-    assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
-                             '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
+    def set_apart(rows):        # as if all of them were proven, but for the two with this sentence
+        return [{**r, 'result': 'no-proof', 'was': r['result']} if r.get('sentence') == BARE else {**r, 'fixed': 88} if r.get('sentence') == REPAIRED else r
+                for r in rows]
+    with mock.patch.object(surface_map.evidence_results, 'set_apart', set_apart):
+        assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
+                                 '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
     record = max((json.loads(p.read_text(encoding='utf-8')) for p in RECORDS), key=lambda d: d['release']['at'])
     return folder / 'site', record, json.loads((folder / 'site/map.json').read_text(encoding='utf-8'))
 
@@ -373,23 +367,101 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
     everything = page + (folder / catalog).read_text(encoding='utf-8')
     files = set(re.findall(r'captures/[\w.-]+', everything))
     assert len(files) > 50 and all((folder / f).is_file() for f in files)
-    # A run with the feature broken on purpose has to fail. It is proof, never a failure of the app.
+    # A run that we made go wrong on purpose has to fail. It is proof, never a failure of the app.
     failures = {r['id'] for r in json.JSONDecoder().raw_decode(page, page.index('const report = ') + 15)[0]['runs'] if r['at'] > '2099' and r['result'] == 'failed'}
-    assert len(failures) == 1 and 'Broken on purpose.' not in everything and 'x.z' not in everything
+    assert len(failures) == 2 and 'Broken on purpose.' not in everything and 'x.z' not in everything
     private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
     assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
 
 
+def front(rows):
+    data = surface_map.build_page_data(MODEL, None, '.', releases=[stable()], rows=rows)
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    red = {(r['desktop'], r['issue']) for i in data['interactions'] for c in i['desktops'].values() for r in c.get('automated', ()) if r['result'] == 'failed'}
+    assert red <= {(r['desktop'], r['issue']) for r in runs if r['result'] == 'failed'}, 'towers.verify would refuse the page'
+    assert sum(r['isCheck'] for r in runs) == len(data['automation']['results']) and len({r['id'] for r in runs}) == len(runs)
+    return runs
+
+
+def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only_a_part_of_it():
+    later, both = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}, [SCROLL, THEME]
+    runs = front([auto('failed', recipe='x.y', interactions=both, issue=7), auto('passed', recipe='x.y', interactions=[THEME], **later)])
+    assert sorted((r['result'], r['interactions']) for r in runs) == [('failed', [SCROLL]), ('passed', [THEME])]
+    # One part of a check, of which only an action is red: the check itself is open, or red for something else.
+    recipe, key = next((e['recipes'][0], k) for k, e in automated.read('automation.json')['checks'].items() if 'recipes' in e)
+    for whole, red in ((auto('no-proof', was='failed', key=key), [7]), (auto('failed', key=key, issue=8), [7, 8]), (auto('failed', key=key, issue=7), [7])):
+        runs = front([whole, auto('failed', recipe=recipe, interactions=[SCROLL], issue=7)])
+        assert sorted(r['issue'] for r in runs if r['result'] == 'failed') == red
+
+
+def test_a_virtual_machine_and_a_real_one_say_nothing_about_each_other():
+    later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
+    for name in ({'recipe': 'x.y'}, {'recipe': 'x.y', 'key': STICKY}):
+        rows = [auto('failed', placement='physical', interactions=[SCROLL], issue=7, **name), auto('passed', placement='guest', interactions=[SCROLL], **name, **later)]
+        assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'guest')]
+    parts = [auto('passed', key=STICKY, recipe='a', placement='guest', interactions=[SCROLL]), auto('passed', key=STICKY, recipe='b', placement='physical', interactions=[SCROLL])]
+    assert {r['result'] for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r} == {'couldnt-run'}
+
+
+def test_a_check_of_several_parts_proves_only_what_its_parts_showed():
+    parts = [auto('passed', key=STICKY, recipe=n, interactions=[i]) for n, i in (('a', SCROLL), ('b', THEME))]
+    whole, = [r for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r]
+    assert whole['interactions'] == sorted([SCROLL, THEME])
+
+
+def test_two_confirmed_failures_of_one_check_are_both_on_the_front_page():
+    later, both = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}, [SCROLL, THEME]
+
+    def red(*rows):
+        return sorted((r['issue'], r['interactions'], r['isCheck']) for r in front(rows) if r['result'] == 'failed')
+    # One recipe, each action red for a problem of its own: in two runs, and in the same one.
+    for when in (later, {}):
+        assert red(auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('failed', recipe='x.y', interactions=[THEME], issue=8, **when)) == [
+            (7, [SCROLL], False), (8, [THEME], False)]
+    # The check failed later for something else, or passed with another recipe, and the first action is still red.
+    first = auto('failed', key=STICKY, recipe='x.y', interactions=both, issue=7)
+    assert red(first, auto('failed', key=STICKY, recipe='x.y', interactions=[THEME], issue=8, **later)) == [(7, [SCROLL], False), (8, [THEME], True)]
+    assert red(first, auto('passed', key=STICKY, recipe='y.z', interactions=[THEME], **later)) == [(7, [SCROLL], False)]
+    # A check of two parts: the part that failed first has its own line already, so the check adds no second one for it.
+    window = auto('failed', key='hypr.record', recipe='hyprland.record_window', interactions=['cli.recording'], issue=7)
+    region = auto('failed', key='hypr.record', recipe='hyprland.record_region', interactions=[], issue=8, **later)
+    assert red(*automated.load([], MODEL, [window, region])) == [(7, ['cli.recording'], False), (8, [], True)]
+
+
+def test_a_newer_failure_of_one_part_takes_the_whole_check_out_of_the_numbers():
+    later, build = {'at': '2026-12-23T03:00:00Z', 'build': 'v26.1223.1-nightly'}, 'v26.1223.1-nightly'
+    rows = [auto('no-proof', was='passed', key='k', recipe='a', newerFailure=later), auto('passed', key='k', recipe='b')]
+    for other in ([], [auto('couldnt-run', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)], [auto('passed', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)]):
+        shown, = automated.newest(automated.join(rows + other, {'k': ['a', 'b']}), lambda r: r['key']).values()
+        assert (shown['result'], shown['was'], shown['build'], shown['newerFailure']) == ('no-proof', 'passed', AUTO['build'], later), other
+    failed = [auto('failed', key='k', recipe='a', issue=7, olderCheck=True), auto('failed', key='k', recipe='b', issue=8)]
+    assert [(r['issue'], r.get('olderCheck')) for r in automated.join(failed, {'k': ['a', 'b']})] == [(8, None)]
+
+
+def test_the_page_keeps_a_failure_beside_an_older_build_s_pass_of_another_check_for_the_same_key():
+    failed = auto('failed', key=STICKY, recipe='x.y', interactions=[SCROLL], issue=7, build='v26.1223.1-nightly', at='2026-12-23T04:00:00Z')
+    passed = auto('passed', key=STICKY, recipe='y.z', interactions=[SCROLL, THEME], at='2026-12-23T05:00:00Z')
+    assert [(r['result'], r.get('issue')) for r in front([failed, passed]) if r['isCheck']] == [('failed', 7)]
+    data = surface_map.build_page_data(MODEL, None, '.', releases=[stable()], rows=[failed, passed])
+    assert [r['result'] for r in data['automation']['results']] == ['failed']
+
+
+def test_one_run_can_be_red_for_one_action_and_not_shown_for_another():
+    rows = [auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('no-proof', was='failed', recipe='x.y', interactions=[THEME])]
+    runs = front(rows)
+    assert [(r['result'], r['interactions'], r['issue']) for r in runs] == [('failed', [SCROLL], 7)]
+
+
 def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_broken_on_purpose():
     recipe = {'interactions': [SCROLL], 'recipe': 'x.y'}
-    rows = [auto('failed', **recipe, at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
+    rows = [auto('failed', **recipe, build='v26.1221.9100-nightly', at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
             auto('failed', **recipe, red=True, at='2026-12-23T00:00:00Z'), auto('failed', key=STICKY, interactions=[SCROLL]),
             auto('couldnt-run', **recipe, desktop=FEDORA, package='rpm', sentence='The window opened; it was read on m74'),
             # One recipe, two actions: a try that couldn't run doesn't hide the result of the other action.
             auto('passed', recipe='y.z', interactions=[SCROLL], package='rpm'),
             auto('couldnt-run', recipe='y.z', interactions=[THEME], package='rpm', at='2026-12-23T00:00:00Z'),
             *(auto('passed', key='package.identity', interactions=[SCROLL], package=p) for p in ('deb', 'appimage'))]
-    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
+    data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
     runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
     assert sorted((r['isCheck'], r['desktop'], r['result'], len(r['interactions'])) for r in runs) == [
         (False, FEDORA, 'couldnt-run', 1), (False, MINT, 'passed', 1), (False, MINT, 'passed', 2),
@@ -397,6 +469,74 @@ def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_bro
     assert {r['package']: r['area'] for r in runs if r['key'] == 'package.identity'} == {'deb': 'Native packages', 'appimage': 'AppImage'}
     assert [r['saw'] for r in runs if r['desktop'] == FEDORA] == [['The window opened']]
     assert len({r['id'] for r in runs}) == len(runs)
+
+
+def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake(monkeypatch):
+    kept = ['the saved picture is the cropped part', 'cache cleanup preserves history records', 'desktop control is enabled: Capture monitor',
+            "selector consent monitor cleanup: ['it is still running']"]
+    kept += ["the capture's bar and frame are off the screen", 'no work files are left', 'after Discard no put.gd window is left open']
+    notes = ['editor cleanup cancelled', 'selector consent monitor cleanup: []', 'outcome scope cleanup succeeded', 'no put.gd window is left open',
+             'no scrolling capture is still open', 'the check put back what it changed', 'retained functional artifact hash matches',
+             'owned Settings window has live geometry', 'live history window settles', 'chooser accepted', 'History helper ready']
+
+    def shown(result, **more):
+        row = auto(result, interactions=[SCROLL], sentence='; '.join([*notes, *kept]), **(more or {'recipe': 'x.y'}))
+        data = surface_map.build_page_data(MODEL, None, '.', rows=[row])
+        run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        return run['saw']
+    assert shown('passed') == kept
+    assert shown('failed') == notes + kept, 'a failure keeps every line'
+    # What a second agent signed as the test of this very check says what put.gd did; also where the check has several parts.
+    recipe, key = next((e['recipes'][0], k) for k, e in automated.read('automation.json')['checks'].items() if 'recipes' in e)
+    line = 'no put.gd window is left open'
+    for signed, row, wanted in (('x.y', {}, [line, *kept]), ('x.z', {}, kept), (recipe, {'key': key}, [line, *kept])):
+        monkeypatch.setattr(proven, 'agreed', lambda: [{'recipe': signed, 'tests': {SCROLL: [line]}}, {'recipe': signed, 'ours': 'the lab'}])
+        assert shown('passed', **row) == wanted
+
+
+def test_a_plain_result_does_not_repeat_its_title_also_when_that_is_a_long_one():
+    longest = max(MODEL['interactions'], key=lambda i: len(i['label']))
+    assert len(longest['label']) > 300
+    row = auto('passed', interactions=[longest['id']], recipe='x.y', sentence=longest['label'].replace(';', ',')[:300])
+    data = surface_map.build_page_data(MODEL, None, '.', rows=[row])
+    run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    assert run['saw'] == []
+
+
+def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
+    value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
+    signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value
+    coverage, output = tmp_path / 'coverage.json', tmp_path / 'map'
+    build = ['build', '--coverage', str(max(RECORDS)), str(coverage), '--output', str(output), '--index']
+    for field in ('sentence', 'shows'):
+        coverage.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto('passed', key=STICKY, **{field: 'It opened ' + signed})]}), encoding='utf-8')
+        assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
+    said = ''.join(capsys.readouterr())
+    assert 'the signature of an S3 link' in said and value not in said
+    # The same for every other field, such as the recipe, which stands in for a missing key.
+    coverage.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto('passed', interactions=[SCROLL], recipe='k72.leak')]}), encoding='utf-8')
+    assert surface_map.main(build) != 0 and not list(output.glob('*.*')) and 'private text: k72' in ''.join(capsys.readouterr())
+    coverage.unlink()
+    assert surface_map.main(build) == 0
+    pages = {p.name: p.read_text(encoding='utf-8') for p in output.glob('*.*')}
+    assert set(pages) == {'index.html', 'details.html', 'map.json'} and not any(value in text for text in pages.values())
+    data = {**json.loads(pages['map.json'])}
+    data['automation']['results'] = [auto('passed', key=STICKY, sentence='It works; it opened ' + signed)]
+    assert towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})[0]['saw'] == ['It works']
+    # Should one get through all the same, there is no new page at all, and not the detailed one in place of the front page.
+    for path in output.glob('*.*'):
+        path.unlink()
+    monkeypatch.setattr(surface_map, 'load_releases', lambda *_: [{**stable((STICKY, 'passed')), 'tag': proton}])
+    assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
+    assert 'a Proton link with its key, so nothing was written' in ''.join(capsys.readouterr())
+
+
+def test_a_front_page_that_does_not_add_up_leaves_no_script_behind(tmp_path, monkeypatch):
+    def wrong(*_):
+        raise towers.PageError('it does not add up')
+    monkeypatch.setattr(towers, 'verify', wrong)
+    assert surface_map.main(['build', '--coverage', str(max(RECORDS)), '--output', str(tmp_path), '--index']) == 0
+    assert (tmp_path / 'index.html').is_file() and not list(tmp_path.glob('captures/towers-actions*'))
 
 
 @pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)
@@ -456,7 +596,7 @@ class Chrome:
         return json.loads(text)
 
     def run(self, script):
-        answer = self.send('Runtime.evaluate', expression='(async()=>{%s})()' % script, awaitPromise=True, returnByValue=True)
+        answer = self.send('Runtime.evaluate', expression='(async()=>{%s%s})()' % (UNTIL, script), awaitPromise=True, returnByValue=True)
         assert 'exceptionDetails' not in answer, answer
         return answer['result'].get('value')
 
@@ -485,30 +625,81 @@ def chrome(tmp_path):
     browser.close()
 
 
+# Waits until the page shows something, for at most five seconds (#3300).
+UNTIL = "const until = async shown => { for (const end = Date.now() + 5000; !shown() && Date.now() < end;) await new Promise(r => setTimeout(r, 20)); };"
+
 READ_TOWERS = """
 const count = (root, kinds) => root.querySelectorAll(kinds.map(k => '.tile.' + k).join()).length;
-return {total: document.querySelector('h1 span').textContent,
-  towers: [...document.querySelectorAll('.tower')].map(t => ({passed: count(t, ['passed', 'earlier']), failed: count(t, ['failed']),
+return {total: document.querySelector('.proven h1').textContent, checks: document.querySelector('.sky h3 span')?.textContent,
+  towers: [...document.querySelectorAll('.tower')].map(t => ({passed: count(t, ['passed']), failed: count(t, ['failed']),
     'not-run': count(t, ['not-run']), 'couldnt-run': count(t, ['couldnt-run'])})),
   table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
 
 
-def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
-    chrome.open((site[0] / 'index.html').as_uri() + '#automation')
-    shown = chrome.run("""await loadCatalog();
-      return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.key, sheet.textContent.includes('nobody has yet shown')]))""")
-    assert ['x.y', False] in shown and ['update.feeds-agree', True] in shown  # only x.y has a run with the feature broken
-    assert [STICKY, False] in shown  # it failed, so there is no pass to doubt
-    said = chrome.run("return document.querySelector('.why').textContent")
-    assert ' %d of them passed, but nobody has yet shown' % sum(doubted for _, doubted in shown) in said
-
-
 def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
     chrome.open((site[0] / 'index.html').as_uri() + '#automation')
-    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: lead()}).textContent" % n) for n in (0, 1, 41)]
+    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: proven()}).textContent" % n) for n in (0, 1, 41)]
     assert 'run again' not in said[0]
     assert ' 1 earlier result is being run again after a change to its check.' in said[1]
     assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
+
+
+def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome):
+    address = (site[0] / 'index.html').as_uri()
+    for width in (1440, 390):
+        chrome.open(address, width)
+        links = chrome.run("""return [...document.querySelectorAll('.proven h1 a, .proven .second a, .stat')].map(a => [a.getAttribute('href'), Number((a.querySelector('b') || a).textContent)])""")
+        assert {link.split('/')[0] for link, _ in links} == {'#actions', '#runs', '#checks'} and len(links) > 5 and any(link == '#actions/both' for link, _ in links)
+        for link, number in links:
+            assert chrome.run("""
+              document.querySelector(`a[href="%s"]`).click();
+              const list = () => [...(modal.open ? sheet.querySelectorAll('a.item') : document.querySelectorAll('.place a.item'))];
+              await until(() => (modal.open || document.querySelector('.place')) && list().length === %d);
+              return [location.hash, list().length]""" % (link, number)) == [link, number]
+            chrome.open(address, width)
+    # The choice stays in the address, also under an action that was opened from the list.
+    assert chrome.run("""
+      history.pushState(null, '', '#actions/passed'); await route();
+      document.querySelector('.place a.item').click(); await until(() => modal.open); closeSheet(); const kept = location.hash;
+      history.pushState(null, '', '#actions'); await route();
+      return [kept, choice, document.querySelectorAll('.place a.item').length]""") == ['#actions/passed', '', len(MODEL['interactions'])]
+
+
+def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_result_says_only_that(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    said = chrome.run("""
+      const cells = (...results) => desktops.map((d, k) => results[k] ? [results[k], [['2099-12-22T10:20:30Z', 'v99', results[k], 'deb', '']], results[k] === 'failed' ? [7] : []] : null);
+      const mixed = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'failed', passed: 'passed', cells: cells('passed', 'failed')};
+      actionDetail(mixed); const one = sheet.textContent, tiles = $('.outcome', sheet).textContent;
+      actionDetail({...mixed, result: 'passed', cells: cells(...desktops.map(() => 'passed'))}); const all = $('.outcome', sheet).textContent;
+      actionDetail({...mixed, result: 'elsewhere', passed: 'elsewhere', cells: desktops.map((d, k) => k ? null : ['elsewhere', [['2099-12-22T10:20:30Z', 'v99', 'elsewhere', 'deb', '', desktops[1].id]], []])}); const other = $('.item, .desktop', sheet).textContent;
+      actionDetail(catalog.items.find(i => i.result === 'untested'));
+      return [one, other, tiles, all, $('.outcome', sheet).textContent, sheet.textContent.includes('Results by desktop'), where(mixed, 'passed'), where(mixed, 'failed')]""")
+    names = [d['label'].split('/')[0] for d in site[2]['desktops']]
+    assert 'Issue #7' in said[0] and 'Passed. This test was shown to catch the fault on %s.' % names[1] in said[1] and said[2:] == ['PassedFailed', 'PassedPassed on every required desktop', 'Not tested yet', False, names[:1], names[1:2]]
+    # What couldn't run is said beside a pass, in the list and on the closed row of the desktop, and so is a failure that nobody has explained.
+    said = chrome.run("""
+      const run = (result, format) => ['2099-12-22T10:20:30Z', 'v99', result, format, ''], x = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'passed', passed: 'passed'};
+      const mixed = {...x, cells: desktops.map((d, k) => k ? null : ['passed', [run('passed', 'deb'), run('couldnt-run', 'appimage')], []])};
+      const split = {...x, result: 'failed', cells: desktops.map((d, k) => k > 1 ? null : [k ? 'failed' : 'passed', [run(k ? 'failed' : 'passed', 'deb')], []])};
+      const none = {...x, result: 'untested', passed: '', cells: desktops.map(() => null), open: [[desktops[0].label, null], [desktops[1].label, 7]]};
+      const lists = [mixed, split, none].map(i => FILTERS.filter(c => chosen(i, c))), text = html => Object.assign(document.createElement('p'), {innerHTML: html}).textContent;
+      actionDetail(mixed); const row = $('.desktop summary .right', sheet).textContent; actionDetail(none);
+      return [lists, row, where(mixed, 'couldnt-run'), $('.quiet', sheet).textContent, sheet.textContent.includes('issue #7'), text(breakdown([mixed, split, none, x && {...x, cells: split.cells.map((c, k) => k ? null : c)}], '')),
+        text(breakdown([split, {...split, passed: 'elsewhere', cells: split.cells.map((c, k) => c && !k ? ['elsewhere', [run('elsewhere', 'deb')], []] : c)}], 'failed'))]""")
+    assert said == [[['passed', 'couldnt-run'], ['passed', 'failed', 'both'], ['untested']], 'Couldn’t runPassed', [names[0] + ' (AppImage)'],
+                    'A run failed on %s and nobody has explained it yet.' % names[0], True, '3 passed (1 of them failed elsewhere, 1 of them couldn’t run elsewhere)1 not tested yet',
+                    '2 failed (1 of them passed elsewhere, 1 of them passed with a test shown elsewhere)']
+    failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
+    text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
+    assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
+
+
+def test_no_page_says_anything_of_older_results(site):
+    texts = [p.read_text(encoding='utf-8') for p in (*site[0].glob('*.html'), *site[0].glob('captures/*.js'))]
+    assert len(texts) == 3 and BARE not in ''.join(texts)
+    for word in ('proof kept', 'in October', 'arlier build', 'no-proof', 'artly tested', 'Nothing recorded'):
+        assert not any(word in text for text in texts), word
 
 
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):
@@ -523,21 +714,22 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     # The towers and the table against the release's own record.
     chrome.open(address)
     seen = chrome.run(READ_TOWERS)
-    assert seen['total'] == str(len(checks))
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    proven = '%d of %d actions tested and passed' % (sum(any(c['functional'] == 'passed' for c in i['desktops'].values()) for i in data['interactions']), len(MODEL['interactions']))
+    assert (seen['total'], seen['checks']) == (proven, str(len(checks))) and not proven.startswith('0 ')
     assert [+Counter(t) for t in seen['towers']] == [Counter(c['result'] for c in checks if place(c) == d) for d in shown]
     for area in {c['area'] for c in checks}:
         here = [[c['result'] for c in checks if c['area'] == area and place(c) == d] for d in shown]
         assert seen['table'][area] == ['%d/%d' % (r.count('passed'), len(r)) if r else '·' for r in here]
     # The automated runs, each with the desktop, build and time that its results file has.
     chrome.open(address + '#automation')
-    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
     seen = chrome.run(READ_TOWERS)
-    assert seen['total'] == str(len(runs)) and len(runs) >= 2
+    assert seen['total'] == proven
     assert [+Counter(t) for t in seen['towers']][:len(live)] == [Counter(r['result'] for r in runs if r.get('desktop') == d) for d in live]
     texts = chrome.run("await loadCatalog(); return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.build, r.at, sheet.textContent]))")
     assert len(texts) == len(runs) and all(build in text and at[11:16] + ' UTC' in text for build, at, text in texts)
-    # Every link on every page leads to something, and no page is wider than the phone.
-    for width in (1440, 390):
+    # Every link on every page leads to something, and no page is wider than the phone or the tablet.
+    for width in (1440, 900, 390):
         links = set()
         for name in ('#release', '#actions', '#automation', '#checks///', '#runs///'):
             chrome.open(address + name, width)
@@ -548,6 +740,11 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
               return [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
                 [...document.querySelectorAll('*')].filter(e => e.onclick && !e.matches('a,button,dialog')).length]""")
             assert wide <= 0 and not dead, (name, width)
+            long = chrome.run("""
+              const box = document.querySelector('.breakdown'); if (!box) return 0;
+              box.innerHTML = '<span>12 passed (2 of them failed elsewhere, 1 of them couldn’t run elsewhere, 3 of them passed with a test shown elsewhere)</span>';
+              return box.scrollWidth - box.clientWidth""")
+            assert long <= 0, (name, width)
             links.update(found)
     assert len([x for x in links if x.startswith('#check/')]) == len(checks) and len([x for x in links if x.startswith('#action/')]) == len(MODEL['interactions'])
     assert all((folder / x).is_file() for x in links if not x.startswith(('#', 'https://github.com/putgd/put.gd-desktop/')))
@@ -582,9 +779,9 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     chrome.open(address + '#automation')
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
-      history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
-    # The app actions name the release, also after the automated page.
-    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is False
+      history.back(); await until(() => !modal.open); return [list, modal.open, checks === automatic]""") == [True, False, True]
+    # The app actions name the newest automated run, too.
+    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is True
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
     chrome.send('Page.navigate', url='about:blank')
     chrome.send('Page.navigate', url=address + '#something')

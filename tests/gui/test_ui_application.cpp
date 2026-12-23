@@ -1,11 +1,16 @@
 // Settings edits survive quit and close, and a capture started from Settings
 // never photographs a credential the user is typing.
 #include "ui/UiApplicationController.h"
+#include "ui/ClosingFade.h"
+#include "ui/PopupBlank.h"
 #include "ui/MainWindow.h"
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
 #include <QComboBox>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QMenu>
+#include <optional>
 #include "ui/AboutWindow.h"
 #include "fixtures/ControlDevice.h"
 #include "fixtures/UiSessionFixture.h"
@@ -20,11 +25,14 @@
 #include <QToolButton>
 #include <QStyleOptionToolButton>
 #include "ui/Ui.h"
+#include "ui/ScreenFit.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWindow>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
 static MainWindow* mainWindow(){MainWindow* window=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=qobject_cast<MainWindow*>(widget))window=candidate;return window;}
@@ -73,16 +81,82 @@ private slots:
    }
   }
  }
+ // #3183: where Return presses the focused button, it still closes About, also when the window opens again.
+ void aboutOpensWithCloseFocused(){
+  AboutWindow about(QJsonObject{});about.show();QVERIFY(about.focusWidget());QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+  about.findChild<QToolButton*>("buildDetails")->setFocus();about.close();about.show();QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+ }
  // A capture started from the rail saves the open edits first and hides every
  // put.gd window for a screen action, so none of them lands in the image.
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch_data(){QTest::addColumn<QString>("action");for(const auto& name:Settings::actionNames())QTest::newRow(qPrintable(name))<<name;}
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch(){
   QFETCH(QString,action);QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);fixture.client.replyDelayMs["settings.save"]=300;
   ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});device.send("activate",{{"view","settings"}});device.send("activate",{{"view","about"}});MainWindow* window=mainWindow();AboutWindow* about=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=dynamic_cast<AboutWindow*>(widget))about=candidate;QVERIFY(window&&about);
-  const auto output=dir.filePath("saved-before-rail");window->findChild<QLineEdit*>("archiveRoot")->setText(output);int invoked=0;bool mainVisible=false,aboutVisible=false;QString savedAtInvocation;
+  const auto output=dir.filePath("saved-before-rail");window->findChild<QLineEdit*>("archiveRoot")->setText(output);int invoked=0;bool mainVisible=false,aboutVisible=false;double mainOpacity=1,aboutOpacity=1;QString savedAtInvocation;
   // The synthetic rejection keeps the fixture from capturing anything.
-  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();mainOpacity=window->windowOpacity();aboutOpacity=about->windowOpacity();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
+  // Transparent before they hide: a desktop that fades a closed window has nothing to show (#3076).
+  QCOMPARE(mainOpacity,action=="clipboard"?1.0:0.0);QCOMPARE(aboutOpacity,action=="clipboard"?1.0:0.0);
+  PUTGD_TRY_VERIFY(window->isVisible()&&about->isVisible());QCOMPARE(window->windowOpacity(),1.0);QCOMPARE(about->windowOpacity(),1.0);
+ }
+ // Plasma fades a closed window, and a closed menu for longer, at the speed set in its settings (#3076).
+ void plasmaCapturesWaitForTheClosedWindowAndMenu_data(){
+  QTest::addColumn<QString>("speed");QTest::addColumn<QString>("menu");QTest::addColumn<int>("least");QTest::addColumn<int>("most");
+  QTest::newRow("window")<<"1"<<QString()<<225<<5000;
+  QTest::newRow("window, slower animations")<<"2"<<QString()<<400<<5000;
+  QTest::newRow("menu, until nothing of it is left")<<"1"<<QString("fades")<<500<<5000;
+  // Drawn empty before it closes, it leaves nothing to wait for: only the window's 434 ms (#3293).
+  QTest::newRow("menu drawn empty first, slower animations")<<"2"<<QString("empty")<<400<<900;
+  // One that went away without its empty frame keeps the whole wait.
+  QTest::newRow("menu never drawn empty, slower animations")<<"2"<<QString("hidden")<<950<<5000;
+ }
+ void plasmaCapturesWaitForTheClosedWindowAndMenu(){
+  QFETCH(QString,speed);QFETCH(QString,menu);QFETCH(int,least);QFETCH(int,most);
+  PopupBlank::setOverride(menu=="fades"||menu.isEmpty()?-1:1);const auto ask=qScopeGuard([]{PopupBlank::setOverride(0);});
+  QTemporaryDir dir;QFile kde(dir.filePath("kdeglobals"));QVERIFY(kde.open(QIODevice::WriteOnly));kde.write("[KDE]\nAnimationDurationFactor="+speed.toUtf8()+"\n");kde.close();
+  // Only these settings, not the ones of the machine it runs on.
+  const QList<QPair<const char*,QByteArray>> environment{{"XDG_CURRENT_DESKTOP","KDE"},{"XDG_CONFIG_HOME",dir.path().toUtf8()},{"XDG_CONFIG_DIRS",dir.path().toUtf8()}};
+  QList<QPair<const char*,std::optional<QByteArray>>> before;for(const auto& [name,value]:environment){before.append({name,qEnvironmentVariableIsSet(name)?std::optional(qgetenv(name)):std::nullopt});qputenv(name,value);}
+  const auto restore=qScopeGuard([&]{for(const auto& [name,value]:before)if(value)qputenv(name,*value);else qunsetenv(name);});
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});device.send("activate",{{"view","history"}});
+  auto* window=mainWindow();QVERIFY(window);
+  QElapsedTimer closed;qint64 waited=-1;
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;waited=closed.elapsed();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
+  // A menu made on demand, as History's row menu is.
+  QMenu rows(window);rows.addAction("Synthetic row");
+  if(!menu.isEmpty()){rows.popup(window->mapToGlobal(QPoint(40,40)));QVERIFY(putgd::test::waitForWindowExposed(&rows));}
+  const auto drawn=[&]{return rows.grab().toImage().pixelColor(rows.width()/2,2).alpha();};
+  if(menu=="empty"){
+   QCOMPARE(drawn(),255);rows.close();QCOMPARE(drawn(),0);
+   // The same menu opened again is drawn as before.
+   rows.popup(window->mapToGlobal(QPoint(40,40)));QVERIFY(putgd::test::waitForWindowExposed(&rows));QCOMPARE(drawn(),255);
+  }
+  closed.start();if(menu=="hidden")rows.hide();else rows.close();
+  emit window->actionRequested("monitor");
+  PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least&&waited<=most,qPrintable(QString("captured %1 ms after closing").arg(waited)));
+ }
+ // Hyprland says how long it fades a closed menu and window; what has no time of its own takes its parent's (#3076).
+ void hyprlandCapturesWaitForItsOwnFades_data(){
+  QTest::addColumn<QByteArray>("animations");QTest::addColumn<QByteArray>("enabled");QTest::addColumn<int>("menu");QTest::addColumn<int>("window");
+  const auto one=[](const char* name,double speed,bool on=true){return QJsonObject{{"name",name},{"overridden",speed>0},{"enabled",on},{"speed",speed}};};
+  const auto list=[](const QJsonArray& animations){return QJsonDocument(QJsonArray{animations,QJsonArray{}}).toJson(QJsonDocument::Compact);};
+  const QJsonArray omarchy{one("global",8),one("fade",2.42),one("fadeOut",1.17),one("fadePopups",0),one("fadePopupsOut",0),one("windows",3.03),one("windowsOut",1.19)};
+  const int frame=closingfade::frameMarginMs;
+  QTest::newRow("Omarchy")<<list(omarchy)<<QByteArray(R"({"option":"animations:enabled","bool":true})")<<242+frame<<119+frame;
+  QTest::newRow("nothing configured")<<list({one("global",0),one("fade",0),one("fadeOut",0),one("windowsOut",0)})<<QByteArray(R"({"int":1})")<<800+frame<<800+frame;
+  QTest::newRow("menus without a fade")<<list({one("global",8),one("fadePopupsOut",1,false),one("fadeOut",3),one("windowsOut",1)})<<QByteArray(R"({"bool":true})")<<frame<<300+frame;
+  QTest::newRow("animations off")<<list(omarchy)<<QByteArray(R"({"bool":false})")<<frame<<frame;
+  QTest::newRow("slower than any wait")<<list({one("global",1e9)})<<QByteArray(R"({"bool":true})")<<closingfade::longestFadeMs<<closingfade::longestFadeMs;
+  QTest::newRow("no answer")<<QByteArray()<<QByteArray()<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("an option it doesn't know")<<list(omarchy)<<QByteArray("no such option")<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("no time given")<<list({QJsonObject{{"name","global"},{"overridden",true},{"enabled",true}}})<<QByteArray(R"({"bool":true})")<<closingfade::unknownFadeMs<<0;
+ }
+ void hyprlandCapturesWaitForItsOwnFades(){
+  QFETCH(QByteArray,animations);QFETCH(QByteArray,enabled);
+  closingfade::FadeInputs in;in.desktop="Hyprland";closingfade::readHyprland(in,animations,enabled);
+  QTEST(closingfade::fade(in).ms,"menu");QTEST(closingfade::windowFade(in).ms,"window");
  }
  void silverMainCaptureFollowsTheSavedChoice(){
   QTemporaryDir dir;
@@ -151,6 +225,36 @@ private slots:
     QCOMPARE(style->hitTestComplexControl(QStyle::CC_ToolButton,&option,QPoint(arrow.left()-1,arrow.center().y()),button),QStyle::SC_ToolButton);
    }
   }
+ }
+ // #3042: opened wider than a small screen, the window's close button was on the next monitor or nowhere. It opens
+ // within the screen's room (1280x720, 1366x768 and 1280x720 at 125% and 150%), with every command inside it.
+ void openingSizeFitsASmallScreen_data(){
+  QTest::addColumn<QSize>("room");
+  for(const auto& room:{QSize(1256,632),QSize(1342,680),QSize(1000,488),QSize(829,392)})QTest::addRow("%dx%d",room.width(),room.height())<<room;
+ }
+ void openingSizeFitsASmallScreen(){
+  QFETCH(QSize,room);QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  Ui::setScreenRoomOverride(room);MainWindow window(fixture.session);window.show();QCOMPARE(window.size(),room);
+  for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))PUTGD_TRY_VERIFY(window.rect().contains(QRect(button->mapTo(&window,QPoint()),button->size())));
+  // Shown again on the same screen, after a capture say, it keeps the size the person gave it.
+  const QSize chosen(room.width()+40,room.height());window.resize(chosen);window.hide();window.show();QCOMPARE(window.size(),chosen);
+  // A size saved on a larger screen fits this one; on a larger screen it is whole again.
+  Ui::setScreenRoomOverride({1896,1032});MainWindow large(fixture.session);large.resize(1700,1000);large.show();QCOMPARE(large.size(),QSize(1700,1000));const auto saved=large.saveViewState();large.hide();
+  Ui::setScreenRoomOverride(room);MainWindow restored(fixture.session);QVERIFY(restored.restoreViewState(saved));restored.show();QCOMPARE(restored.size(),room);large.show();QCOMPARE(large.size(),room);
+  large.hide();Ui::setScreenRoomOverride({1896,1032});large.show();QCOMPARE(large.size(),QSize(1700,1000));QCOMPARE(large.minimumSize(),QSize(1060,680));
+  // The desktop put it on the smaller screen after all.
+  Ui::setScreenRoomOverride(room);emit large.windowHandle()->screenChanged(large.screen());QCOMPARE(large.size(),room);
+ }
+ // #3042: opened on a laptop, moved to a large monitor and closed there, it fits the laptop once that monitor is gone.
+ void aWindowFromAnUnpluggedMonitorFitsTheFirstScreenAgain(){
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});const QSize laptop(1256,632);
+  Ui::setScreenRoomOverride(laptop);MainWindow window(fixture.session);window.show();QCOMPARE(window.size(),laptop);
+  // Past the second in which a change of screen is still the desktop placing the window.
+  settle(1050);const auto moved=[&](QSize room){Ui::setScreenRoomOverride(room);emit window.windowHandle()->screenChanged(window.screen());};
+  moved({1896,1032});QCOMPARE(window.size(),laptop);window.resize(1700,1000);window.hide();
+  moved(laptop);window.show();QCOMPARE(window.size(),laptop);
  }
  // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
  // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.

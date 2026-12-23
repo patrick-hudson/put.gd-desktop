@@ -296,11 +296,11 @@ scheduled from the click, not a measured start time. Such a row first waits for 
 when the host reports events (a close seen before, or an `opened` event for this menu), at most
 250 ms. It then waits out the rest of the compositor's fade of the closed menu, counted from the
 close, or from the click when no close came (a later close restarts it). The fade allowance is
-one 34 ms frame plus the visible part of the desktop's animation: 456 ms on KDE by default (`kwin-fadingpopups`, KWin's
+one 34 ms frame plus the visible part of the desktop's animation: 508 ms on KDE by default, until less than half a colour step is left (`kwin-fadingpopups`, KWin's
 fadingpopups time scaled by kdeglobals `AnimationDurationFactor`), 184 ms on GNOME
 (`gnome-popup-animation`), 34 ms on Cinnamon (`cinnamon-menu`: on Mint 22.3 its menu is gone within
 30 ms of the click, with or without menu effects), 34 ms when the fadingpopups effect or GNOME's
-`enable-animations` is off or KWin animations are instant, and 250 ms on desktops not measured. Hotkeys, the main window and session methods never take this wait. It is read-only: the counters only grow over the resident's life, `rows` includes
+`enable-animations` is off or KWin animations are instant, and 250 ms on desktops not measured. Hotkeys, the main window and session methods never take this wait. A capture chosen in the main window waits on its own for that window and its menu to go, at least 200 ms and at most 3.9 s. On KDE that is the longer of two times: KWin's closing effect for windows (Scale or Fade, scaled by `AnimationDurationFactor`, plus one 34 ms frame), and what is left of the menu's fade above. It is read-only: the counters only grow over the resident's life, `rows` includes
 hidden rows (`visible: false`), and the same object goes into diagnostics packages. It records
 the dbusmenu calls and events hosts send, whatever caused them; it never opens the menu. The lab uses it to check the menu
 on trays that export nothing to AT-SPI.

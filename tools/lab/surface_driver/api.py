@@ -160,8 +160,10 @@ class Context:
     def click_at(self, x: int, y: int, button: str = 'left', head: Optional[int] = None) -> None:
         raise NotImplementedError
 
-    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False) -> None:
-        """require_resize binds a new Mutter resize-begin signal to the target or blocks."""
+    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None,
+             through: tuple = (), leaves: bool = False) -> None:
+        """THROUGH are points that the pointer passes on its way, STEPS moves to each. LEAVES: the drag carries something out of this window onto another one. require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
+        'right' for the right button, pressed at END while the button is still down."""
         raise NotImplementedError
 
     def keys(self, *sequence: str) -> None:
@@ -219,8 +221,8 @@ class Context:
     def windows(self, query: Optional[dict] = None) -> list[dict]:
         """Read-only visible window inventory, private family by default; [] means absent.
 
-        X11 title is a regex; include_hidden includes minimized windows.
-        Wayland uses accessible() filters. Window states
+        title is a regex on both; include_hidden includes minimized windows.
+        Without a title, Wayland uses accessible() filters. Window states
         include minimized/maximized on X11 and the AT-SPI state map on Wayland.
         """
         raise NotImplementedError
@@ -489,7 +491,7 @@ class Context:
 
 @dataclass
 class ReceiptRow:
-    """One coverage entry. surface_map.py import accepts these under {"interactions": [...]}."""
+    """One coverage entry. A receipt has these under {"interactions": [...]}."""
     interaction: Optional[str]            # None for a recipe that proves only its named check
     desktop: str
     package: str

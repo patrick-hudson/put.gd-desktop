@@ -1,5 +1,6 @@
 """Two monitors, each showing its own numbered picture that the host can compute exactly."""
 import json
+import time
 from pathlib import Path
 
 from tools.lab import lab, multi_output_fixture as pattern
@@ -19,6 +20,16 @@ def second_monitor(scope):
 def every_monitor(scope):
     """two_monitors() on however many monitors a guest or a Hyprland desktop has, each with its own picture."""
     return two_monitors(scope, None)
+
+
+# Plasma holds its banners back while this runs. One of its own, "Notifications", lay in a corner of a captured selection for a
+# moment, and the picture was right about that (Kubuntu, 2026-12-22).
+NO_BANNERS = '''from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+name = 'org.freedesktop.Notifications'
+bus.call_sync(name, '/org/freedesktop/Notifications', name, 'Inhibit', GLib.Variant('(ssa{sv})', ('putgd-lab', 'a check compares pictures', {})), None, 0, 5000)
+GLib.MainLoop().run()
+'''
 
 
 def two_monitors(scope, covered=(0, 1)):
@@ -67,8 +78,20 @@ def two_monitors(scope, covered=(0, 1)):
     covered = tuple(range(len(wall.monitors))) if covered is None else covered
     # An idle guest may have put its displays to sleep; a key press wakes them.
     target.key(['shift'])
+    if 'gnome' in ctx.environment['desktop']:
+        # After a login Fedora's GNOME opens its overview, which a user leaves first.
+        ctx.shell('gdbus call --session --dest org.gnome.Shell --object-path /org/putgd/LabWitness --method org.putgd.LabWitness.HideOverview')
+
+    if 'kde' in ctx.environment['desktop'] and 0 in covered:
+        # Plasma draws its panel over a full-screen window that isn't the active one, unless the panel makes room.
+        def panel(hiding):
+            ctx.shell('qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels().forEach(p => p.hiding = \'%s\')"' % hiding)
+        panel('dodgewindows')
+        scope.defer('panel', lambda: panel('none'))
 
     scope.initialize()
+    if 'kde' in ctx.environment['desktop']:
+        scope.launch(['python3', '-c', NO_BANNERS], name='no-banners')
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
     scope.write(script, SOURCE.read_bytes())
     scope.launch(['python3', script, '--output', output, '--named', *only],
@@ -135,9 +158,15 @@ def two_monitors(scope, covered=(0, 1)):
                  'each covered monitor shows its own picture and nothing else', timeout=15, interval=.4)
 
     def move(head, x, y):
-        """Real pointer movement to a point on one monitor; HOVER follows it."""
+        """Real pointer movement to a point on one monitor; HOVER follows it.
+
+        Two steps, so the pointer moves even when it is there already: Plasma, Budgie and Hyprland call the
+        monitor active where the pointer last moved or a window was last picked (#2934).
+        """
         m = wall.monitors[head]
-        target.pointer(x, y, m['width'], m['height'], head=head)
+        for step in (8, 0):
+            target.pointer(x + step, y, m['width'], m['height'], head=head)
+            time.sleep(.05)
         wall['pointer'] = (m['x'] + x, m['y'] + y)
         hx, hy, hw, hh = pattern.HOVER
         wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
@@ -158,9 +187,9 @@ def two_monitors(scope, covered=(0, 1)):
         hx, hy, hw, hh = pattern.HOVER
         x, y = hx + hw // 2, hy + hh // 2
         # From outside, so the app sees the pointer come in.
-        move(head, x + 2 * hw, y)
-        move(head, x, y)
-        move(head, x + 3, y)   # the first one may only tell the app that the pointer came in
+        for step in (2 * hw, 0, 3):   # each on its own: moves in one go may only tell the app that the pointer came in
+            move(head, x + step, y)
+            time.sleep(.2)
         def lit():
             box = difference(target.capture_image(head), head)[0]
             return box is None or not (box[0] < hx + hw and box[1] < hy + hh and box[2] > hx and box[3] > hy) or (

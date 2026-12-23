@@ -151,8 +151,9 @@ Mutter and portal capture, OpenH264 and placeholder behavior, scrolling at
 required. Keep every other desktop’s placement and acceptance criteria.
 
 Execution rules, including parallel Cinnamon/GNOME/KDE rows, physical gates,
-socket-path checks, the visible display wall and saved visuals, come from
-`AGENTS.md`. For each row:
+socket-path checks, the visible display wall and saved visuals, are in
+[desktop and release gates](../automation/agents.md#desktop-and-release-gates) and the
+[acceptance matrix](../testing/acceptance-matrix.md#ordering-evidence-and-status). For each row:
 
 - Install the asset that [Releases](release.md#formats-and-build-environments)
   assigns to that distro. Use `tools/lab/lab.py install --run RUN --deb DEB` in a
@@ -333,7 +334,7 @@ build the promotion by hand:
    push it.
 2. Open the promotion pull request into `main` from that branch, and say in its
    body which later merges it leaves out. This is the one promotion that
-   `promote.py --open` does not open (AGENTS.md allows it for this case only).
+   `promote.py --open` does not open (opening it by hand is allowed for this case only).
 3. Push the same `CHANGELOG.md` commit as a second branch, `changelog/<name>`,
    and open a pull request into `nightly` from it. Unlike an ordinary promotion,
    curating the changelog pull request doesn't update the promotion: push any

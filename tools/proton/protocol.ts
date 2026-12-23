@@ -12,7 +12,7 @@ export function publicationClientUid(request: JsonObject): string | undefined {
     return 'putgd-' + createHash('sha256').update(JSON.stringify([text(request.destination.credentials.reference), text(request.publicationId)])).digest('hex');
 }
 export const METHODS = new Set(['connect', 'inspectAccount', 'createFolder', 'storeSharePassword',
-    'checkName', 'upload', 'stat', 'reconcile', 'share', 'remove', 'warm']);
+    'checkName', 'upload', 'stat', 'reconcile', 'share', 'remove', 'warm', 'forgetCredentials']);
 export type JsonObject = Record<string, any>;
 export class ProtocolError extends Error {
     constructor(public readonly code: string) { super(code); }
@@ -74,6 +74,8 @@ export function parseRequest(bytes: Uint8Array): JsonObject {
         if (typeof options.password !== 'string' || !options.password || Buffer.byteLength(options.password) > 1024 ||
             /[\x00]/.test(options.password)) throw new ProtocolError('invalid_request');
     } else if (result.options?.password !== undefined) throw new ProtocolError('keychain_required');
+    if (result.method === 'forgetCredentials' && result.options?.passwordReference !== undefined &&
+        text(result.options.passwordReference, 256) === credentials.reference) throw new ProtocolError('invalid_request');
     return result;
 }
 export function configured(request: JsonObject): { accountRootUid: string; folderUid: string } {

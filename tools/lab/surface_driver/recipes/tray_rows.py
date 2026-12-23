@@ -1,10 +1,11 @@
 """Real clicks on the tray menu's submenu rows, each checked by what the click started."""
 from __future__ import annotations
 
+import shlex
 import time
 
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.recipes import tray
 
 
@@ -13,6 +14,19 @@ def _open(ctx, *rows):
     tray._menu(ctx)
     for row in rows:
         tray._press(ctx, row, 'menu item')
+
+
+def _open_submenu(ctx, row, first):
+    """Open the submenu of ROW, whose entry FIRST must be there."""
+    _open(ctx, row)
+    try:
+        tray._node(ctx, first, 'menu item', timeout=5)
+    except RecipeFailed:
+        # Mint, 2026-12-22: the desktop had just read the menu anew, and the submenu that was opening stayed away.
+        ctx.note('the submenu did not open; the menu is closed and opened again')
+        tray._dismiss_menu(ctx, depth=2)
+        time.sleep(1)
+        _open(ctx, row)
 
 
 def _saved(ctx, operation):
@@ -26,14 +40,13 @@ def _saved(ctx, operation):
 
 
 def _selector(ctx):
-    return any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
-        {'owned': True, 'name': 'Capture region', 'visible': True, 'showing': True}))
+    return tray._selector(ctx)
 
 
-@recipe('tray.menu-edit-sources', desktop_drawn=True, red=tray._menu_gone)
+@recipe('tray.menu-edit-sources', desktop_drawn=True, timeout=300, red=tray._menu_gone)
 def edit_sources(ctx):
     with tray._local(ctx, desktop_menu=True):
-        _open(ctx, 'edit-sources')
+        _open_submenu(ctx, 'edit-sources', tray.CONTROLS['scrolledit'])
         try:
             ctx.break_here()
             for row in ('scrolledit', 'trayEditClipboard', 'trayEditFile'):
@@ -43,10 +56,11 @@ def edit_sources(ctx):
             tray._dismiss_menu(ctx, depth=2)
 
 
-@recipe('tray.menu-capture-monitor', desktop_drawn=True, red=tray._undone)
+@recipe('tray.menu-capture-monitor', desktop_drawn=True, timeout=300, red=tray._undone)
 def capture_monitor(ctx):
     """Capture monitor saves the whole screen the pointer is on."""
     with tray._local(ctx, desktop_menu=True):
+        tray._other_colours(ctx)
         previous = {o['id'] for o in tray._recent(ctx)}
         _open(ctx, 'other-captures')
         tray._menu_frame(ctx, 'before')
@@ -56,13 +70,19 @@ def capture_monitor(ctx):
         tray._frame(ctx, 'after')
 
 
-@recipe('tray.menu-repeat', desktop_drawn=True, red=tray._undone)
+def _first_again(ctx):
+    """Red run: the repeat hands out the first picture once more."""
+    done = ctx.shell('cp -- %s %s' % (shlex.quote(ctx._first), shlex.quote(ctx._tray[1][0])))
+    ctx.expect(done['returncode'] == 0, 'the first picture lies in the place of the second')
+
+
+@recipe('tray.menu-repeat', desktop_drawn=True, timeout=300, red=_first_again)
 def repeat_region(ctx):
     """Repeat last region saves the same part of the screen again, without a selector."""
     with tray._local(ctx):
         box = ctx.geometry('settings')   # not a full-screen window: it would hide the tray
-        x, y = round(box['x'] + box['width'] / 4), round(box['y'] + box['height'] / 4)
-        width, height = round(box['width'] / 2), round(box['height'] / 2)
+        scale = 1 if ctx.profile.get('session') == 'x11' else box.get('scale', 1)
+        x, y, width, height = (round(v * scale) for v in (box['x'] + box['width'] / 4, box['y'] + box['height'] / 4, box['width'] / 2, box['height'] / 2))
         previous = {o['id'] for o in tray._recent(ctx)}
         ctx.keys(tray.CHORDS['region'])
         first = tray._new_operation(ctx, previous, 'region')
@@ -71,15 +91,17 @@ def repeat_region(ctx):
         ctx.drag((x, y), (x + width, y + height))
         settled = tray._settled(ctx, first)
         ctx.expect(settled['state'] == 'completed', 'a first region was captured')
-        original = seen.picture(ctx, tray._saved_paths(ctx, settled)[0])
+        ctx._first = tray._saved_paths(ctx, settled)[0]
+        original = seen.picture(ctx, ctx._first)
+        # The same place shows something else by the time of the repeat.
+        tray._other_colours(ctx)
         previous.add(first['id'])
         _open(ctx, 'other-captures')
         tray._menu_frame(ctx, 'before')
         tray._press(ctx, 'Repeat last region', 'menu item')
         again = _saved(ctx, tray._new_operation(ctx, previous, 'region'))   # put.gd records a repeat as a region capture
         ctx.expect(again.size == original.size, 'the repeated capture has the first one\'s size')
-        ctx.expect(seen.alike(again, original) >= seen.SHARE, 'the repeated capture shows the same part of the screen')
-        seen.shows(ctx, again, seen.screen(ctx), (x, y), 'the repeated capture is on the screen where it was selected')
+        seen.shows(ctx, again, seen.screen(ctx), (x, y), 'the repeated capture is what the same part of the screen shows now')
         tray._frame(ctx, 'after')
 
 
@@ -87,7 +109,7 @@ def _no_delay(ctx):
     tray._patch(ctx, {'preferences': {'captureDelaySeconds': 0}})
 
 
-@recipe('tray.menu-capture-delay', desktop_drawn=True, red=_no_delay)
+@recipe('tray.menu-capture-delay', desktop_drawn=True, timeout=300, red=_no_delay)
 def capture_delay(ctx):
     """Choosing 3 seconds changes the row's name, and the next capture from the menu waits that long."""
     with tray._local(ctx, desktop_menu=True):
@@ -103,7 +125,7 @@ def capture_delay(ctx):
         tray._dismiss_menu(ctx, depth=2)
         ctx.break_here()
         previous = {o['id'] for o in tray._recent(ctx)}
-        _open(ctx, 'other-captures')
+        _open_submenu(ctx, 'other-captures', 'Capture monitor')
         tray._press(ctx, 'Capture monitor', 'menu item')
         operation = tray._new_operation(ctx, previous, 'monitor')
         time.sleep(1.2)
@@ -112,6 +134,14 @@ def capture_delay(ctx):
         settled = tray._settled(ctx, operation)
         ctx.expect(settled['state'] == 'completed', 'the capture finishes after the wait')
         tray._frame(ctx, 'after')
+
+
+def _bar(ctx):
+    """The recording bar is on the screen."""
+    try:
+        return bool(ctx.geometry('bar').get('width'))
+    except RecipeBlocked:
+        return False
 
 
 @recipe('tray.menu-recording-status', desktop_drawn=True, timeout=240, red=tray._recording_over)
@@ -124,29 +154,32 @@ def recording_status(ctx):
     tray._node(ctx, 'Show recording (live)', 'menu item')
     ctx.expect(not tray._nodes(ctx, 'Record screen', 'menu item'), 'Record screen is not in the menu')
     tray._menu_frame(ctx, 'live')
-    tray._dismiss_menu(ctx)
+    tray._dismiss_menu(ctx, keys=False)      # put.gd may have no window here that keys could go to (Debian, 2026-12-23)
     active.pause()
     ctx.wait(lambda: active.inspect().get('state') == 'paused', 'the recording is paused')
+    ctx.wait(lambda: _bar(ctx), 'the recording bar is there')
+    ctx.call('recording.overlay', {'id': active.id, 'visible': False})   # so that only the click can bring it back
+    ctx.wait(lambda: not _bar(ctx), 'the recording bar is hidden')
     ctx.break_here()
     tray._menu(ctx)
     tray._node(ctx, 'Show recording (paused)', 'menu item')
     tray._menu_frame(ctx, 'paused')
     tray._press(ctx, 'Show recording (paused)', 'menu item')
-    ctx.wait(lambda: ctx.geometry('bar').get('width'), 'the recording bar is on the screen')
+    ctx.wait(lambda: _bar(ctx), 'the click brings the recording bar back')
     ctx.expect(active.inspect().get('state') == 'paused', 'the same recording is still paused')
     tray._frame(ctx, 'after')
     active.stop()
 
 
-@recipe('tray.menu-update-available', needs=('events.update-feed',), desktop_drawn=True, timeout=240, red=tray._menu_gone)
+@recipe('tray.menu-update-available', needs=('events.update-feed',), desktop_drawn=True, timeout=240, red=tray._somewhere_else)
 def update_row(ctx):
-    """When the (loopback) feed has a newer version, the menu names it and the row opens the Updates settings."""
-    feed = ctx.fixture('events.update-feed')
+    """When the (loopback) feed has a newer stable version, the menu names it and the row opens the Updates settings."""
+    feed, version = ctx.fixture('events.update-feed'), '99.1231.999'
+    # The menu says nothing about nightly versions.
+    tray._patch(ctx, {'preferences': {'updates': {'channel': 'stable'}}})
+    if ctx.call('update.status').get('channel') != 'stable':
+        ctx.blocked('this package gets nightly versions only, and the menu has no row for those')
+    feed.publish({'schema': 1, 'channel': 'stable', 'release': {'version': version, 'tag': 'v' + version, 'assets': {}}})
     ctx.call('update.check')
-    ctx.wait(lambda: (ctx.call('update.status').get('result') or {}).get('updateAvailable'), 'the feed offers a newer version')
-    tray._menu(ctx)
-    ctx.break_here()
-    tray._menu_frame(ctx, 'before')
-    tray._press(ctx, 'Update: ' + feed['version'], 'menu item')
-    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'the row opens the page with the updates')
-    tray._frame(ctx, 'after')
+    ctx.wait(lambda: (ctx.call('update.status').get('result') or {}).get('latest') == version, 'the feed offers a newer version')
+    tray._opens_updates(ctx, version)

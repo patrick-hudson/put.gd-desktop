@@ -56,6 +56,21 @@ class FocusAndRoles(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'clipped by ancestor'):
                 probe.control_geometry(query)
 
+    def test_words_from_another_picture_find_a_control_only_where_qt_passes_on_no_names(self):
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_surface_driver_desktop import row
+        reload = row('Reload from file…', rect=[500, 160, 100, 30])
+        query = {'selector': 'reloadConflict', 'candidates': [
+            {'name': 'reloadConflict', 'class': 'QPushButton', 'accessibleName': 'Reload from file…', 'elsewhere': True}]}
+        with patch.object(probe, 'accessible', return_value=[reload]):
+            self.assertEqual(probe.control_geometry(query), reload)
+        with patch.object(probe, 'accessible', return_value=[dict(reload, objectName='reloadSettings')]):
+            with self.assertRaisesRegex(RuntimeError, '0 matches'):
+                probe.control_geometry(query)
+        with patch.object(probe, 'accessible', return_value=[reload, row('Other', objectName='other', rect=[1, 1, 9, 9])]):
+            with self.assertRaisesRegex(RuntimeError, '0 matches'):
+                probe.control_geometry(query)
+
     def test_popup_is_clipped_by_its_surface_not_its_logical_owner(self):
         sys.path.insert(0, str(Path(__file__).parent))
         from test_surface_driver_desktop import row

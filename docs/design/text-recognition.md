@@ -60,6 +60,7 @@ What it does not do:
    | Text and codes | The text with each code's content on a line of its own | "Copied 214 characters and 1 code" |
    | Only codes | The content, one per line | "Copied 1 code" |
    | Nothing | Unchanged | "No text found" |
+   | Nothing, because the time ran out | Unchanged | "Couldn't read any text in time. Try a smaller area." |
    | The user changed the clipboard first | Unchanged | "Text not copied: the clipboard changed" |
    | The write failed | Unchanged | "Text could not be copied" |
 
@@ -68,7 +69,7 @@ What it does not do:
    #1941 and #1962).
 
    One character reads "1 character" and one code "1 code". Characters are counted as a person
-   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut, the
+   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut but holds something, the
    message adds a second line, "The text was cut at a size or time limit.". When a language
    from Settings had no data, it adds "(German data is missing)" or "(German and French data
    are missing)". So does Copy text of a page whose script was detected but whose language has no
@@ -303,8 +304,9 @@ file's own size and SHA-256.
 
 Recognition has a time budget inside the deadline. It stops 16 seconds after the job starts
 and returns what it has recognized so far, in reading order, with `truncated` true. The
-notification and the editor then say the text was cut. A job that has text to give never
-fails for time. This was decided because recognition time follows the number of characters,
+notification and the editor then say the text was cut. If the time ran out before anything was
+read, they say "Couldn't read any text in time. Try a smaller area." instead of "No text found" (#3116).
+A job that has text to give never fails for time. This was decided because recognition time follows the number of characters,
 not the number of pixels. It costs roughly a millisecond a character on each core. On m74 one
 engine costs 0.77 ms a character and on k72 0.53 ms. A 24-megapixel page of dense text, with
 100,000 characters or more, therefore cannot be read on one engine inside the deadline, and no
@@ -420,8 +422,8 @@ across all panels.
   the result's bounds would cut them: a word over 256 bytes, the 20,000-word cap, or the 8 MiB
   output. They join only a result those bounds left whole.
 
-`truncated` still means what it did: the first pass did not finish, or the first pass's own
-result was cut at a size bound. Until #1929 the token read ran on one engine for as long as the first pass
+`truncated` means that the first pass did not finish, that its own result was cut at a size bound, or
+that the search for codes ran out of its time (#2876). Until #1929 the token read ran on one engine for as long as the first pass
 took, which doubled a dense 4K check on a 4-core i5 (5.2 s to 10.3 s). On the 978-image corpus
 test split the one budget covered 1,351 secrets against 1,347 and flagged 642 decoys against
 652, with the copied text identical.
@@ -553,7 +555,18 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     Zen 4c cores 144, all with the same maximum frequency. With two faster physical cores it keeps
     every CPU, as measured on a dense 4K terminal: 2.18 s on the four Zen 4 CPUs, 2.06 s on four Zen 4c cores,
     1.94 to 2.05 s on any four CPUs, and 1.88 s on eight.
-- **Codes first.** ZXing-cpp reads the full grey image. Then each decoded code's area is
+- **Codes first.** ZXing-cpp reads the full grey image. From 2.5 megapixels it gets the image in
+  tiles of 1280 pixels that overlap by 320, then the image at half the size in the same tiles, and
+  so on until one tile holds it all, so that a code larger than the overlap is whole in some tile.
+  Two reads of one format with the same bytes are one code when the boxes around them share at least
+  half of the smaller box.
+  ZXing works a code's corners out and can put one just outside the image. put.gd refuses a result
+  with such a corner, text and all, so the helper moves it to the image's edge. ZXing compares every
+  three finder-like marks of an image, and dense small print has thousands: until #2876 one 4K page
+  took 5.5 seconds and a page of 24 megapixels over a minute, longer than the deadline. In tiles they
+  take about half a second and 2 seconds on one core of aurora-amd. The search gets at most half of
+  the [time budget](#time-budget). Tiles not begun by then are left out and the result is marked
+  `truncated`. Then each decoded code's area is
   filled with the background in every band's copy, so a band never needs a code, and code
   modules never leak into the text. Formats read are QR Code, Micro QR Code, Data Matrix and
   Aztec. The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which exists in ZXing-cpp
@@ -623,7 +636,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `sharedRecMaxModelBytes` (5 MiB, checked consistently for single-tile and multi-tile
     jobs), a background thread preloads `recSession` under the same shared `OrtEnv` during
     `det` inference (with synchronous fallback otherwise, and cooperative cancellation across
-    stages on early return or timeout); `detSession` is destroyed before `rec` runs while
+    stages on early return or timeout); `detSession` is destroyed once the last tiles have been
+    through `det`, which is before any `rec` run on a picture below 10 megapixels, while
     the shared `OrtEnv` and its allocator stay alive for `recSession` (preventing ORT 1.21
     concurrent `CreateEnv` schema-registry stderr noise).
   - **DBNet detection at full size, in tiles (#2851).** Detection reads the picture at its own
@@ -638,21 +652,31 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
     fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
-    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. After
+    sorting, boxes on the same row, of about the same height and no more than a space apart, are
+    joined too: detection sometimes breaks a line at its spaces, and a short word read alone gives
+    the wrong case ("RoW" for "Row", #3122). A box is
     dropped as a duplicate only when at least 65% of it lies inside a larger one, so the longer piece
     of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
     nearer), because a tight box cuts the first and last characters of small text. The wider box is
     only for reading: words are put together into lines and blocks from the boxes as detected.
     Decoded QR/code areas are masked with background colour during preprocessing.
-  - **Concurrent LPT `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
+  - **From the top (#3116).** The crops are read in reading order, and a result cut at the time
+    budget ends at the first piece that wasn't read, so it is the text from the top of the page
+    without holes. A picture of 10 megapixels or more (`byRowsPixels`) also goes through detection
+    and recognition one row of tiles at a time, because finding all its lines first can take a slow
+    computer the whole budget. A line that reaches into the next row of tiles waits for that row.
+    The heap is trimmed between the two stages; without that, a page of 24 megapixels peaked 30 MiB
+    higher than in one pass. A 4K screen is below the limit: in rows it needed about 18 MiB more.
+  - **Concurrent `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
     is cropped and aspect-preserving resized to height 48 (`bs = 1`, `recMinWidth = 32`,
     `recMaxWidth = 2048`; ultra-wide lines are chunked with overlap and midpoint-stitched).
     For compact recognizers (`<= 5 MiB` weights, such as `PP-OCRv6 Tiny`'s 4,462,639-byte /
     ~4.26 MiB `rec.onnx`) on multi-core CPUs (`workerCount > 1`), `PaddleEngine` configures
     **one shared `OrtSession`** with `intra_op = 1`, `inter_op = 1`, `DisableMemPattern`,
     `EnableCpuMemArena`, and `session.use_env_allocators = 0`, and runs up to 6 worker threads
-    pulling crops in Longest-Processing-Time-first (widest crop first) order, each with its
+    pulling crops in reading order, each with its
     own `OrtValue` input/output tensors and `OrtRunOptions`, reassembling words in
     deterministic reading order (`1×N` single-session fallback when `workerCount <= 1` or for
     models `> 5 MiB`). A scoped RAII `DeadlineWatchdog` actively requests `RunOptionsSetTerminate`
@@ -1237,10 +1261,10 @@ other tool active it does not. The user's side is in the
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
   Ctrl+C). Escape clears the selection, and a second Escape returns to Select.
-- **Panel.** The state ("Recognizing…", "214 words", "No text found", or a failure's
-  message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
+- **Panel.** The state ("Recognizing…", "214 words", "No text found",
+  "Couldn't read any text in time. Try a smaller area.", or a failure's message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
   original image. Marks you added are not included, and Blur does not hide text from it.", and
-  "The text was cut at a size or time limit." for a truncated result.
+  "The text was cut at a size or time limit." for a truncated result that holds something.
 - **Codes.** One row each, with its kind (QR code, Micro QR code, Data Matrix or Aztec code),
   its content on one elided line with unusual characters escaped, and Copy. A valid http or https
   URL's row shows the whole URL wrapped, with the host in its ASCII form, so it is in view before
@@ -1271,7 +1295,8 @@ other tool active it does not. The user's side is in the
     horizontally, as a run that goes on to the "@" and whose first word starts with a letter or
     digit (a middle piece may be punctuation alone, such as `+`), so the whole address is one
     match. Boxes that only touch, or have any gap between them, are not joined, so "us." after
-    a sentence stays out, and so does a split the recognizer left a gap in. A word that a key, card,
+    a sentence stays out, and so does a split the recognizer left a gap in, except at an underscore
+    (#2988, below). A word that a key, card,
     IP or phone match also wants stays with that match. Names and list entries are matched after
     addresses and don't take a word the address has joined (#1840).
   - Recognition returns a long token as several words on one line, with gaps no wider than a word
@@ -1331,7 +1356,13 @@ other tool active it does not. The user's side is in the
       can read a letter of the name as a capital (`wifi_pasSword`, #2957), so parts that spell token,
       secret, password, passwd, passphrase or credential together are that word, and so are the parts
       between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
-      stand for `o`, `l` and `s` (`API_T0KEN`). In one
+      stand for `o`, `l` and `s` (`API_T0KEN`), and `i`, `l` and `1` for each other. The same goes for the
+      short ones, for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991), for PUBLIC and
+      PUBLISHABLE, whose keys are no secret (`PUBL1C_KEY`), and for the settings above
+      (`AP1_KEY_EXP1RY`), only when a whole part between separators is one of them; `1D`
+      does not become ID. A name read in two at its underscore (`api_ key=`) is one name when the two
+      stand on one row, at most 0.2 of the line's height apart, and no quote or diff sign starts the
+      second half. In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -1431,7 +1462,20 @@ other tool active it does not. The user's side is in the
         single-use codes or keys), on the heading's own row after it up to the first other word, and on
         the rows below in the heading's column, at most 24 rows, until a row there holds no codes or more
         other words than codes, or more than three rows in a row have nothing there. A
-        grouped code with one character misread as `/`, `|` or `!` is still a code;
+        grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
+        the words right before the heading, up to three ("Your backup codes"), but not at a path's
+        ("Settings / Recovery codes"). On the rows below the heading, a long recovery key counts as a
+        code: five to ten groups of four to eight letters or digits, with a digit in it or all in capitals. Up to
+        six rows of sentences may stand between the heading and the codes ("Each code works once. Keep
+        them in a safe place."), #2987. A sentence's row has two words or more and ends in a mark, has
+        three or more of which two or more go on in lowercase or with a number, or goes on from the row
+        above, in lowercase or to its full stop; a button, a heading or a table's head ends the search.
+        The codes then start within twelve heights of the heading and have to look like a list by
+        themselves: four rows or more that hold only pairs of four-digit groups, or three codes or more,
+        of which more than half have groups of the same lengths and three in four mix letters and digits,
+        are in capitals or have six digits or more. A list whose rows all start with a year is none. One
+        or two codes are enough when each has a dash and a group that mixes letters and digits
+        (`e2qz-swey`), or is a long key;
       - a seed phrase written as numbered words, 1 to 12 (or up to 24), each a lowercase word of three
         to eight letters as BIP39's are, with list numbers ("1.") or several to a row, at least eight of
         the numbers there, in the label's column (from its words' left edge to where its row goes on in
@@ -1472,7 +1516,9 @@ other tool active it does not. The user's side is in the
     Key matches that share a word are one match.
   - Limits (#1941): short-lived sign-in codes from an authenticator app or a text message (any six
     digits look alike; a list under a one-time or single-use codes heading is read as recovery codes),
-    licence keys, a card's CVC and share-link paths are not looked for. A value with no digit far from its
+    licence keys, a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
+    length, six to ten digits, right after a sentence under a recovery codes heading are read as codes.
+    A value with no digit far from its
     label, a password whose label recognition reads too far from it, and a seed phrase with no label above
     it can stay visible. A secret shaped like a public key, a password hash, a digest or a version can
     stay visible under a label of this section; after a token or secret flag with its value in the next
@@ -1746,9 +1792,12 @@ other tool active it does not. The user's side is in the
     - `::` read as `:` (`2001:db8:42`), only in an address that opens as a public, private or
       link-local one, has three groups or more and holds a letter after the first, so a time or a
       ratio is not one.
-    - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`).
+    - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`), and the
+      `I` of `AKIA` read as `T` or as `TI` (`AKTA…`, `AKTIA…`, #2825). Words start with `AKTA` too, so the
+      word has to be as long as a key ID; one character more or less is allowed only in a word with a digit.
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
-      `|` (`g|pat-…`).
+      `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
+      last two: `gift-` and `girt-` are words.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
@@ -1760,6 +1809,19 @@ other tool active it does not. The user's side is in the
       read into that group (`Ref020 7946 0958`, `Ref+1 202 555 0142`). The group starts with a 0 or a
       `+`, and the groups after it on the line, up to one that ends in punctuation, have to make a whole
       number. Two groups of one length around the `~` are a range (`0900~1800`).
+  - Tesseract can skip some of a long token's characters or give its pieces wrong boxes (#2825):
+    - the gap to a token's next piece is measured from the right edge that its pieces reach so far, since
+      the box of an early piece can run on under the later ones;
+    - a hole between two words of one key on a row is covered with the key when the picture shows text
+      across it: no blank stretch in it is as wide as the shorter of the two words is tall. A hole wider
+      than ten line heights, or one that holds a recognized word outside the match, stays readable;
+    - a token of a kind with one length, its separator read as written and at least eight characters of
+      its body read with a digit among them, runs on over a hole no wider than the characters it still
+      misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
+      Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
+      a key;
+    - a known beginning that stands as a word of its own right before a covered hex, base64 or
+      repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
     a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
@@ -1837,6 +1899,11 @@ other tool active it does not. The user's side is in the
     one (`2026-11-24-21-54-26-123`), nor 14 digits that are a whole date and time, or 17 with its
     milliseconds (`20261124215421`, `20261124215421009`: no card issuer's numbers start 19 or 20)
     (#2076). A card label before it still lets the earlier card check take it (below).
+  - Small type can be read with a digit too many (`6011 00009 9013 9424`, #3028). A number of up to 17 digits
+    is a card when it has two equal digits side by side, and without one of them it is grouped as a card is
+    printed, passes the card check and starts as a payment card does (3 to 6, or 22 to 27). All of it is
+    covered, also with wide, even gaps between its groups. A row of years or round numbers
+    (`2000 2500 3000 35000`) is none.
   - A counted row is no card or phone number:
     - three groups or more of up to nine digits, stepping up or down by the same one or multiple
       of five, all of them, or four in a row (calendar days after a week number, `2023 2024 2025
@@ -1994,8 +2061,12 @@ other tool active it does not. The user's side is in the
     case (`com`, `CoM`, `net`, `org`, `io`, `dev`, `co`, `info`, `invalid`, `example` and others), or
     a name that is also a word (`live`, `page`, `home`, `test`, `local`, `mail` and others) in one
     case only; a logo's word after an icon read as `@`
-    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). An address on a rarer
-    top-level name whose dot was lost (`ops@example` `systems`) is a limit.
+    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). A two-letter word common
+    in a sentence (`to`, `is`, `in`, `on` and the like in a few languages, but not `de`) or a name that is also a
+    word gets no dot when another word follows on its line (`mei@thinkpad` `to` `restart`, #3002),
+    unless it stands closer to the `@` word than to that next word by more than 0.3 of the height of
+    the `@` word or its own, whichever is taller. An address on a rarer top-level name whose dot was lost
+    (`ops@example` `systems`) is a limit.
   - In a CSV row one word can hold the end of one field and the start of the next
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
@@ -2014,7 +2085,82 @@ other tool active it does not. The user's side is in the
     `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
     addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
-    repairs. An address broken into several words can still be missed in part (#2921).
+    repairs.
+  - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
+    address (#3001). Two rules cover part of these addresses:
+    - It hides the domain's dot, which is then read as a comma (`noor@mail,example`). A comma right
+      before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of an address is read
+      as the dot, on any page. Earlier commas in that domain become dots too (`kai@north,post,com`),
+      and so do the commas `，` and `、`. A list such as `a,com` has no `@` and stays as read.
+    - It garbles the domain's end (`mlarkspur@mail.example` read as `markspu@ualexauple`). Such a word
+      counts as an address only in a column of addresses: at least two whole ones start at the same
+      left edge, at most half a line height off and seven line heights away. An address repaired
+      by the first rule counts as whole; one whose lost dot was put back does not. In case an underscore
+      in the name was read as a space, the edge may also be that of the word just before on the line,
+      when that word has no `@` and ends at most half a line height away.
+      - With a dot or comma in the domain, what follows the last one must be a known ending (those
+        above, `info`, `dev`, `app` and the common country endings, `ada@web,de`) or the ending of an
+        address in that column, near or far. In a domain of at least eight letters or digits
+        it may also differ from the column's ending by one letter in three, unless it holds a hyphen.
+      - Without one, the domain needs eight letters or digits. What follows its last hyphen must end like
+        a column ending of three letters or more, in the same loose way, with at least three characters
+        before that ending.
+
+      This rule runs after the key rules and the other email rules, and takes only words that none of
+      them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
+      read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
+
+    On 40 made-up Calc sheets with 1,221 addresses, the mostly readable ones went from 202 to 97 with
+    PaddleOCR and from 166 to 113 with Tesseract. Limits: a number of the next column read as part of
+    the address (#3181), and an ending
+    too garbled to compare or a column with no address read whole (#3220). A host with a comma and one
+    of those seven endings in the same word (`mei@laptop,net`) is covered by mistake, and so is a host
+    in a column of `.example` addresses that ends almost like that (`mei@greentemple`).
+  - The `@` itself may be read with spaces beside it or as a letter (#3180). The column rule above also
+    takes these readings, under all its conditions:
+    - An address in two or three words around its `@` (`ashgrove @ wexley,example`) counts as one when
+      the gaps are too narrow for two real spaces: together at most 1.25 times the page's usual space,
+      which is the middle one of the gaps between two ordinary words, and at most 0.35 of the line
+      height. On a page with fewer than five such gaps the limit is 0.25 of the line height.
+      `lunch @ mail.example` has two real spaces and stays as read. When the name has a dot, digit,
+      hyphen or underscore after a letter, the limit is half as wide again. A domain ending
+      may stand alone too (`ada @tidewater example`) when an address on the page has that ending; its gap
+      is added to the others, and together they must fit in the limit. A split address with a known ending
+      also counts as a whole one for the column.
+    - A letter or digit that looks like an `@` (`Q`, `C`, `G`, `A`, `D`, `E`, `F` or `O` in either case, or
+      `0`) counts as one when the domain of a whole address at the same left edge follows it
+      (`corinQmail.example`). The part before it has at least three letters and ends in a letter or digit.
+      One letter in six of that domain may be misread. `mail.example`, `docs.mail.example`,
+      `mymail.example` and every word that starts with `www.` stay as read. Only the first 64 different
+      domains at an edge are compared, so a tall page stays quick.
+
+    On 120 made-up Calc sheets with 3,405 addresses, the mostly readable ones went from 301 to 251 with
+    Tesseract and from 191 to 173 with PaddleOCR. Limits: an `@` read as a letter before a domain that no
+    other address at that edge has stays readable, because the word looks like a website's name. The
+    other way round, a website is covered by mistake when its name ends in such a letter and another
+    address's whole domain (`officemail.example` beside `ada@mail.example`), and so is
+    `lunch @ mail.example` when the text engine reads its spaces as very narrow.
+  - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
+    While that part has no known ending, the next words of the line go on with it, up to eight, each at
+    most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
+    a longer one still joins: a country (`.co` `.uk`, `.co.` `uk`) or the letters that complete another
+    known ending (`.co` `m`, `.in` `fo`). The pieces join only when they end
+    in a known ending (`.com`, `.org`, `.de` and 76 more), so a host or a mention before ordinary
+    words stays as read (`ask mei@laptop about it`). In small type a real space can be as narrow as a
+    gap inside a word, so these keep the two apart: a word or a version between the host and a whole
+    domain of three letters or more (`deploy@planet for studio.dev`), a common short word before any
+    domain (`for go.dev`), an abbreviation (`e.g.`), and a full stop before a capital or before an ending
+    that is a word (`first.` `it`). An address wholly in capitals may go on after its own full stop.
+    Limits: an address in three pieces that looks like a host, a word and a domain (`nadia@har` `bor`
+    `post.example`) stays as read, a host right before a domain name with only such a narrow space
+    between them is joined, and pieces left of the `@` are not joined unless their boxes overlap or an
+    underscore stands at the split.
+  - An underscore can be read as a space (`agnes_wexley@…` as `agnes` and `wexley@…`, #2988). When an
+    underscore ends or starts one of the two words, they join by the text, at most 0.2 line heights
+    apart. When it is lost, the picture decides, for the word left of an address only: between the two
+    there has to be a level stroke in the address's own color, 0.22 to 0.75 of the line's height long
+    and at most 0.3 below the letters' feet, with nothing over or under its middle half. An underlined
+    link, a border, a spelling line in another color or a letter of the next line is none.
   - The rows of a mail list all end at the same right edge, like wrapped text (#2964). A time at the
     end of a line (`14:56`, `2:56 PM`, `2:56 p.m.`) is never the start of an address that goes on in the
     next line. After a date, an English weekday or a number of up to four digits in a column of its own,
@@ -2362,8 +2508,9 @@ other tool active it does not. The user's side is in the
     the part that was checked." in place of the second, and always adds "Quick redact stopped before
     checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
     picture full of small text can run out of time, and so can an ordinary one on a slow or busy
-    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
-    verdict and no upload confirmation.
+    computer. PaddleOCR reads from the top, so the lines it left out are the last ones, but the search
+    for codes and the matching stop at limits of their own. There is no "safe" verdict and no upload
+    confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username
@@ -2409,8 +2556,9 @@ other tool active it does not. The user's side is in the
     already submitted." and returns `editor_finalizing`.
   - Known limit: recognition damage that matching cannot repair. A 16-digit card number of repeated
     digits, such as `9999990000000006` at 13 px in a monospaced dark font, is counted wrong by
-    Tesseract at every scale tried, and a card number read with one digit too many fails the Luhn
-    check. Dropping a digit to repair it would make any number pass.
+    Tesseract at every scale tried. A card number read with one digit too many fails the Luhn check. Only
+    a number printed in groups whose extra digit repeats the one beside it is repaired (#3028, above):
+    dropping any digit would make almost any number pass.
   - Measured through the real editor and helper on k72 (Tesseract 5.5.0, offscreen, not a desktop):
     all 17 items on each of the 24 synthetic pages and 30 of 30 on the hashes page were covered, the
     two clean pages got no mark, and a held-out set (12, 13, 16 and 24 px, 16 pages) covered 303 of 304
@@ -3172,7 +3320,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
-  number read with one digit too many fails the Luhn check, so those can be missed. Held-out pages
+  number read with one digit too many is found only when it is printed in groups and the extra digit
+  repeats the one beside it (#3028), so those can be missed. Held-out pages
   covered 303 of 304 items.
 - On d69's real-recognition corpus (660 pages with a token ending a line above two card lines,
   in 12 fonts, 11 sizes and 5 backgrounds), 139 more second card lines were left uncovered after

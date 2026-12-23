@@ -75,6 +75,7 @@
   "release.files": {"group": "Install, upgrade and remove", "state": "script"},
   "two.capture-monitor": {"group": "Two monitors", "state": "script"},
   "two.delay-cancel": {"group": "Two monitors", "state": "script"},
+  "two.countdown-monitor": {"group": "Two monitors", "state": "script"},
   "two.delay-desktop": {"group": "Two monitors", "state": "script"},
   "two.delay-region": {"group": "Two monitors", "state": "script"},
   "two.gnome-outdated": {"group": "Two monitors", "state": "script", "recipes": ["monitors.gnome_outdated", "monitors.gnome_update_waiting"]},
@@ -104,7 +105,7 @@
   "release.gnome-relogin": {"group": "Display scaling", "state": "script", "recipes": ["monitors.before_login", "monitors.after_login"]},
   "release.scroll-125": {"group": "Display scaling", "state": "script"},
   "scroll.fractional": {"group": "Display scaling", "state": "lab", "why": "Needs a test machine's display set to a fractional scale for the run and put back afterwards."},
-  "history.copy-delete": {"group": "History", "state": "script", "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
+  "history.copy-delete": {"group": "History", "state": "recipe"},
   "settings.theme-updates": {"group": "Settings", "state": "recipe"},
   "hypr.hotkeys": {"group": "Hotkeys", "state": "recipe"},
   "hypr.permission": {"group": "Hotkeys", "state": "recipe"},
@@ -121,6 +122,6 @@
   "shell.edit-chooser-failure": {"state": "lab", "why": "Needs a desktop whose file dialog can be made to fail."},
   "confirm.in-app-notices": {"state": "lab", "why": "Needs a way to hold up put.gd's window while it saves and closes."},
   "bar.drag": {"state": "lab", "why": "Needs the pointer held down and moved on X11 while a recording runs."},
-  "shortcuts-page.unsupported-desktop": {"state": "lab", "why": "Needs a Wayland desktop without support for global hotkeys."}
+  "shortcuts-page.unsupported-desktop": {"state": "script"}
  }
 }

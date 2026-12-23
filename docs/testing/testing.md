@@ -496,7 +496,9 @@ design is in [scrolling capture](../design/scroll-capture.md).
   `tests/fixtures/ScrollSynthetic.*`; no display): the matching engine. A frame placed at another
   offset than the page's own, a pinned part in the image more than once, a row lost or doubled at a
   seam ([#1527](https://github.com/putgd/put.gd-desktop/pull/1527)); a page's last lines above
-  a blank tail under a header and a footer placed where the page is, never unmatched.
+  a blank tail under a header and a footer placed where the page is, never unmatched;
+  text whose lines are 22.5 px high and drawn on whole pixels, as Kate and Konsole do at 125%, whole
+  and in order over 300 lines ([#2832](https://github.com/putgd/put.gd-desktop/issues/2832)).
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A
   person's scrolling as a script (slow, fast, still, back up, to the end) gives the exact page and not
@@ -531,6 +533,9 @@ design is in [scrolling capture](../design/scroll-capture.md).
   (`forgottenCaptureEndsLikeCancel`); a PNG that does not match its descriptor is never
   admitted (`corruptOutputFails`); every end reason's promise is checked and a helper that breaks one is
   refused (`endReasons`), including `foundAgain` counts and recovery notes appended to existing notes. Recovery preserves `endReason` and `truncated`; the notice is `scroll_found_again` unless another warning already applies.
+- `scroll_capture_service_integration` (`tests/integration/test_scroll_capture_service.cpp`) covers `mismatched`: missing
+  and 0 say nothing, 1 adds the note and the `scroll_mismatch` notice, an earlier warning keeps its notice, `foundAgain`
+  replaces it, and anything but a whole number from 0 up to the largest 32-bit one is refused.
 - `scroll_capture_x11` (`tests/integration/test_scroll_capture_x11.cpp`): the real `putgd-record` on a
   private Xvfb display against `tests/fixtures/scroll_page_fixture.cpp`. An XInput 2 listener shows that
   while the page scrolls by itself, as under a person's wheel, not one event is injected and Done keeps

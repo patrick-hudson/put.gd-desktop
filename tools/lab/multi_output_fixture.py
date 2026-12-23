@@ -28,7 +28,9 @@ SENTINEL = 'putgd multi-output cancellation sentinel'
 HOVER = (80, 80, 64, 64)   # turns white under the pointer
 # swap: each monitor shows the other one's picture. repaint: the same picture in other colours.
 # plate: a black plate at the top centre of every monitor, where a countdown would be.
-SCENE = {'swap': False, 'repaint': False, 'plate': False}
+# stamp: a number in blocks in every tile, as surface_driver/marker.py's stamp() gives it.
+SCENE = {'swap': False, 'repaint': False, 'plate': False, 'stamp': None}
+BLOCK = 6
 FONT = {' ': (0,) * 7,
         'B': (30, 17, 17, 30, 17, 17, 30), 'I': (14, 4, 4, 4, 4, 4, 14), 'L': (16, 16, 16, 16, 16, 16, 31),
         'M': (17, 27, 21, 21, 17, 17, 17), 'N': (17, 25, 21, 19, 17, 17, 17), 'O': (14, 17, 17, 17, 17, 17, 14),
@@ -55,6 +57,11 @@ def shapes(index, width, height, named=False, hover=False, scene=SCENE, monitors
     for y in range(0, height, TILE):
         for x in range(0, width, TILE):
             yield COLORS[(first + (x // TILE) % 2 + 2 * ((y // TILE) % 2)) % len(COLORS)], x, y, TILE, TILE
+            if scene.get('stamp'):
+                left, top = x + (TILE - 9 * BLOCK) // 2, y + (TILE - 9 * BLOCK) // 2
+                yield (255, 255, 255), left, top, 9 * BLOCK, 9 * BLOCK
+                for column, row, length in scene['stamp']:
+                    yield (0, 0, 0), left + column * BLOCK, top + row * BLOCK, length * BLOCK, BLOCK
     if named:
         name = 'MONITOR %d' % (index + 1)
         yield from text_shapes(name, (width - 8 * (6 * len(name) + 1)) // 2, (height - 72) // 2, 8)

@@ -21,12 +21,20 @@ def hue(pixel):
     return 'other'
 
 
+def _without_edges(crop):
+    """CROP without the bar's own border: rows of one colour above and below the icon. NixOS draws such a line under its bar."""
+    one_colour = lambda y: crop.crop((0, y, crop.width, y + 1)).getcolors(1) is not None
+    drawn = [y for y in range(crop.height) if not one_colour(y)]
+    return crop.crop((0, drawn[0], crop.width, drawn[-1] + 1)) if drawn else crop
+
+
 class Look:
     """The icon inside BOX of a screenshot: RECT is where it is drawn, None when nothing is."""
 
     def __init__(self, image, box):
         crop = image.convert('RGB').crop(box)
         self.panel = tray_pixels.background(crop)
+        crop = _without_edges(crop)
         contrast = tray_pixels.contrast(crop, self.panel)
         self.rect = contrast.point(lambda v: 255 if v >= tray_pixels.CONTRAST else 0).getbbox()
         if not self.rect:
@@ -44,11 +52,21 @@ class Look:
     def share(self, name):
         return self.colours()[name] / max(1, len(self.solid))
 
+    def tinted(self):
+        """The share of green and blue. Pixels of the outline that are neither, being half the bar's colour, don't count, as long
+        as green and blue are most of the icon: on Omarchy it is 8 x 11 pixels, and 6 of its 36 were such."""
+        tint = self.colours()['green'] + self.colours()['blue']
+        outline = [(x, y) for (x, y), name in self.solid.items() if name == 'other' and
+                   any(p not in self.solid for p in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)))]
+        return tint / (len(self.solid) - len(outline)) if tint > len(self.solid) / 2 else tint / max(1, len(self.solid))
+
     def main_colour(self):
         return Counter(self.image.getpixel(p) for p in self.solid).most_common(1)[0][0]
 
     def filled(self):
-        """How far the green has climbed from the bottom, 0 to 1; None when blue lies under green."""
+        """How far the green has climbed from the bottom, 0 to 1; None when blue lies under green.
+
+        By its height and not by counting rows: between the star's points some rows are too thin to have a colour."""
         rows = {}
         for (x, y), name in self.solid.items():
             if name in ('green', 'blue'):
@@ -57,7 +75,9 @@ class Look:
         if not order:
             return 0
         green = order.count('green')
-        return green / len(order) if order == ['blue'] * (len(order) - green) + ['green'] * green else None
+        if order != ['blue'] * (len(order) - green) + ['green'] * green:
+            return None
+        return 1 - sorted(rows)[-green] / self.image.height if green else 0
 
     def dot(self):
         """The red dot in the top right corner as [x, y, w, h] of the drawn icon, or None."""

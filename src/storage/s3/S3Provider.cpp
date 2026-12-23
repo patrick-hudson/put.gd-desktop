@@ -13,7 +13,7 @@ constexpr bool s3SafeDeleteTransport = PUTGD_SDK_CURL_TRANSPORT;
 QString objectKey(const Destination& destination, const QString& candidate) {
     return s3ObjectKey(destination.settings, candidate);
 }
-Error accessError() { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), {}}; }
+Error accessError(QJsonObject details) { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), std::move(details)}; }
 Error cancelled() { return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}}; }
 Error busy() { return {"provider_busy", putgd::strings::storage::s3_provider::too_many_s3_requests_are(), {}}; }
 bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && token->load(); }
@@ -291,7 +291,7 @@ Error S3Provider::validateSettings(const QJsonObject& settings) const { return s
 Error S3Provider::validateStoredSettings(const QJsonObject& settings) const { return settingsError(settings, false); }
 Error S3Provider::readiness(const Destination& destination) const {
     if (auto error = validateStoredSettings(destination.settings)) return error;
-    if (!state_->credentials.cached(destination.profileId, destination.credentialReference)) return accessError();
+    if (!state_->credentials.cached(destination.profileId, destination.credentialReference)) return accessError(state_->credentials.notLoaded(destination.profileId, destination.credentialReference));
     return {};
 }
 void S3Provider::checkName(const Destination& destination, const QString& candidate, std::function<void(NameCheck)> reply, std::shared_ptr<std::atomic_bool> cancellation) {

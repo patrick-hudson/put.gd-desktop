@@ -352,7 +352,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         const bool correcting = !auto_ && pausedBy_ == HandBack::Pointer && clock_.nowMs() - handBackAt_ < 1000;
         if (auto frame = source_.nextFrame(auto_ ? 15 : correcting ? 10 : 40)) feed(*frame);
         else if (source_.lost()) return done(SessionEnd::SourceLost);
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
         // Nothing more can be written: the capture ends here, with a reason.
         if (canvas_.failed()) return done(SessionEnd::CanvasFailed);
         if (sizeChanged_) return done(SessionEnd::FrameSizeChanged);
@@ -361,6 +361,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         // frame moved, by the user or by auto-scroll, over the whole session;
         // the way to the top is not the image's movement) was forgotten: its
         // one screen is not saved, uploaded or put in History.
+        if (clock_.nowMs() - lastActivity_ >= opts_.idleLimitMs) placeWaiting();
         if (clock_.nowMs() - lastActivity_ >= opts_.idleLimitMs) return done(stats_.movedByUser + stats_.movedByPutgd == 0 ? SessionEnd::Forgotten : SessionEnd::Idle);
         progress();
     }
@@ -383,15 +384,19 @@ void ScrollSession::takeScreenAtDone() {
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
     if (!fresh || (check && !opts_.pointerOffPage())) return;
     if (check) blindUntil_ = -1;
+    const int given = framesSinceStep_;
     feed(*fresh);
-    if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
+    placeWaiting();
+    if (toTop) return;
+    stats_.rowsAtDone = tracker_->height() - before;
+    if (framesSinceStep_ != given) screen_ = fresh->view;  // feed() passed it on
 }
 
 void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
-    tracker_->expire(LLONG_MAX);
+    expireSkips(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
-    const auto totals = tracker_->finish();
+    const auto totals = tracker_->finish(screen_ ? &*screen_ : nullptr);
     stats_.frames = totals.frames;
     stats_.placed = totals.placed;
     stats_.noMovement = totals.noMovement;
@@ -404,6 +409,8 @@ void ScrollSession::finishTracker() {
     stats_.capReached = totals.capReached || capped_;
     stats_.hiddenCells = totals.hiddenCells;
     stats_.hiddenRows = totals.hiddenRows;
+    stats_.mismatched = totals.mismatched;
+    stats_.filledCells = totals.filledCells;
     stats_.top = totals.top;
     stats_.bottom = totals.bottom;
 }
@@ -425,7 +432,11 @@ void ScrollSession::feed(const RunFrame& frame) {
     // On the way up the clean screen lives in lastPixels_ until the
     // tracker starts, so there may be no placed rows yet.
     if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
-        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) return;
+        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) {
+        leftOutAt_ = frame.timestampMs;
+        return;
+    }
+    leftOutAt_ = -1;
     width_ = view.width;
     height_ = view.height;
     if (phase_ == Phase::ToTop) {
@@ -443,8 +454,10 @@ void ScrollSession::feed(const RunFrame& frame) {
 void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     ++framesSinceStep_;
     lastFrameAt_ = clock_.nowMs();
-    const TrackerHint hint = hintFor(t);
+    TrackerHint hint = hintFor(t);
+    hint.driven = auto_ && phase_ != Phase::Off;
     const TrackResult r = tracker_->addFrame(view, hint, t);
+    accountWaited();
     // A frame that shows nothing of the page: fewer rows with texture than
     // the tracker needs as evidence, outside what it has learned as pinned (a
     // header, a footer), put.gd's bar inside the region and the side margins.
@@ -469,7 +482,10 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
 // what is owed is corrected by the difference. A person's scrolling, and the
 // first step (the distance per notch is not known yet), give no hint.
 TrackerHint ScrollSession::hintFor(int64_t t) {
-    if (auto_ && phase_ == Phase::Settle && stats_.pxPerNotch <= 0 && stepSentAt_ >= 0 && lastStepMove_ > 0) {
+    const bool snaps = height_ > 0 && stats_.pxPerNotch >= 0.70 * height_;
+    // How long a step takes is not known while late pointer answers hid it (#3110).
+    const bool untimed = animationMs_ <= 0 && !snaps;
+    if (auto_ && phase_ == Phase::Settle && (stats_.pxPerNotch <= 0 || untimed) && stepSentAt_ >= 0 && lastStepMove_ > 0) {
         // The step that measures the distance per notch: how far it goes is
         // not known yet, but a smooth scroll only slows down, so the frame
         // after one that moved d moves 0 to d. Without it, a page that
@@ -483,16 +499,16 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
     // On snap-scrolling feeds where one wheel notch jumps nearly a full
     // viewport with an eased animation, a tight linear hint fights the curve
     // and can trigger strict off-hint rejection on playing video (#2510).
-    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 ||
-        (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
+    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 || snaps) {
         chainHinted_ = false;
         lastHintAt_ = t;
         return {};
     }
     double share = 0;
     if (pending_ != 0 && stepSentAt_ >= 0) {
-        const int64_t from = std::max(lastHintAt_, stepSentAt_);
-        const int64_t end = stepSentAt_ + std::max(opts_.animationMs, animationMs_);
+        const int64_t sent = stepSentAt_ - answerLateMs_;  // the page went on during a late answer
+        const int64_t from = std::max(lastHintAt_, sent);
+        const int64_t end = sent + std::max(opts_.animationMs, animationMs_);
         if (t >= end || end <= from) share = pending_;
         else if (t > from) share = pending_ * double(t - from) / double(end - from);
     }
@@ -617,15 +633,29 @@ bool ScrollSession::pump(int ms) {
         if (left <= 0) return true;
         if (auto frame = source_.nextFrame(int(left))) feed(*frame);
         else if (source_.lost()) return false;
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
     }
 }
 
-// No frame came: frames skipped before it may be Lost by now (#2064).
-void ScrollSession::expireSkips() {
-    if (tracker_->state() == TrackState::Lost) return;
-    tracker_->expire(clock_.nowMs());
+// No frame came: frames skipped before it may be Lost by now (#2064), and one
+// that waited for another is placed (#3037).
+void ScrollSession::expireSkips(int64_t now) {
+    tracker_->expire(now);
+    accountWaited();
     if (tracker_->state() == TrackState::Lost) lostSincePlaced_ = true;
+}
+
+// A frame that waited for another, once it is placed (#3037).
+void ScrollSession::accountWaited() {
+    const auto waited = tracker_->takeWaited();
+    if (!waited) return;
+    if (opts_.onFrame) opts_.onFrame(*waited, {}, clock_.nowMs());
+    account(*waited, clock_.nowMs());
+}
+
+void ScrollSession::placeWaiting() {
+    tracker_->placeWaiting(clock_.nowMs());
+    accountWaited();
 }
 
 void ScrollSession::applyRequests() {
@@ -665,6 +695,7 @@ void ScrollSession::applyRequests() {
 
 void ScrollSession::startAuto() {
     if (auto_ || stopping()) return;
+    placeWaiting();  // The movement it shows is the person's.
     if (!readyChecked_) {
         readyChecked_ = true;
         if (!injector_.waitReady(*stop_)) {
@@ -793,9 +824,11 @@ bool ScrollSession::pointerStillHere(WheelStage stage) {
     };
     if (interrupted()) return false;
     const auto reply = std::make_shared<std::atomic<PointerCheck>>(PointerCheck::Pending);
-    // The guest took up to 116 ms. Bound the wait even if the GUI or IPC stalls.
+    // An idle desktop answers within about 100 ms, a busy one took over 600
+    // (#3110). Nothing is sent meanwhile, and the wait is bounded even if the
+    // GUI or IPC stalls.
     const auto began = clock_.nowMs();
-    const auto deadline = began + 250;
+    const auto deadline = began + opts_.pointerAnswerMs;
     opts_.checkPointer(reply);
     for (;;) {
         // Observe the reply before the flags that may have caused it. A
@@ -813,10 +846,13 @@ bool ScrollSession::pointerStillHere(WheelStage stage) {
             return false;
         }
         if (status == PointerCheck::Clear) {
-            if (stage == WheelStage::AfterSend) return !interrupted();
-            // The page has not received the wheel yet. Do not spend its
-            // response budget waiting for the compositor.
-            const auto waited = clock_.nowMs() - began;
+            // Do not spend the page's response budget waiting for the
+            // compositor. Before the wheel none of the wait is the page's.
+            // After it the page is already moving, unseen: up to 250 ms count
+            // as its time, and only the rest of a late answer does not.
+            auto waited = clock_.nowMs() - began;
+            if (stage == WheelStage::AfterSend) waited = std::max<int64_t>(0, waited - 250);
+            answerLateMs_ = stage == WheelStage::AfterSend ? waited : 0;
             if (stepSentAt_ >= 0) stepSentAt_ += waited;
             if (toTopSent_ >= 0) toTopSent_ += waited;
             return !interrupted();
@@ -879,6 +915,7 @@ bool ScrollSession::visit(int notches) {
     if (opts_.pointer && opts_.checkPointer) {
         if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+    leftOutAt_ = -1;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
@@ -978,7 +1015,19 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Recover && (now - stepSentAt_ < std::max<int64_t>(responseWaitMs(), opts_.recoverWaitMs) || framesSinceStep_ < 3)) {
         if (now - stepSentAt_ < 4 * int64_t(opts_.recoverWaitMs)) return;
     }
-    if (now - stepSentAt_ >= int64_t(responseWaitMs()) * patience_) stillStep(now);
+    if (now - stepSentAt_ < int64_t(responseWaitMs()) * patience_) return;
+    // A page that redraws once per step has shown the step only in a frame
+    // left out as the visit's (#2820). The pointer is off the page now: one
+    // look at the screen before the step counts as still. Done, Cancel or the
+    // mouse may have come meanwhile, so the loop goes round first.
+    if (leftOutAt_ >= 0 && now <= blindUntil_) return;
+    if (const int64_t leftOutAt = std::exchange(leftOutAt_, -1); leftOutAt >= 0) {
+        if (auto fresh = source_.freshFrame(2000)) feed(*fresh);
+        // It moved in the frame left out, not now: the wait is no answer time.
+        if (stepFirstMoveAt_ >= 0) stepFirstMoveAt_ = lastMoveAt_ = std::max(leftOutAt, stepSentAt_);
+        return;
+    }
+    stillStep(now);
 }
 
 void ScrollSession::startRecover() {
@@ -1046,7 +1095,10 @@ void ScrollSession::settled(int64_t now) {
         // that laid itself out anew during the step (GitHub in Chrome gave
         // 540 px for a notch of 180, and every later step was one notch).
         if (stats_.pxPerNotch <= 0 || (sample >= 0.7 * stats_.pxPerNotch && sample <= 1.5 * stats_.pxPerNotch)) stats_.pxPerNotch = sample;
-        if (lastMoveAt_ >= 0) animationMs_ = std::clamp(std::max(int(0.7 * animationMs_), int(lastMoveAt_ - stepSentAt_)), 120, 1500);
+        // How long the step took. Not where one movement was seen, after a late
+        // pointer answer: the page may have been at rest long before.
+        if (lastMoveAt_ >= 0 && (answerLateMs_ == 0 || lastMoveAt_ > stepFirstMoveAt_))
+            animationMs_ = std::clamp(std::max(int(0.7 * animationMs_), int(lastMoveAt_ - stepSentAt_ + answerLateMs_)), 120, 1500);
     }
     stillSteps_ = 0;
     patience_ = 1;
@@ -1147,6 +1199,7 @@ void ScrollSession::stillStep(int64_t now) {
         if (lastFrameBlank_) stats_.endBlank = true;
         else stats_.reachedEnd = true;
         pageEnd_ = true;
+        screen_ = fresh->view;
         phase_ = Phase::Off;
         return;
     }

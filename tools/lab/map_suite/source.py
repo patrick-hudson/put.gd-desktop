@@ -23,7 +23,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tools.lab.map_suite.api import CouldntRun, ROOT, blob  # noqa: E402
 
-FOLDERS = 'tools', 'tests', 'packaging'     # whatever a check runs, sends or compares with is in one of them
+FOLDERS = 'tools', 'tests', 'packaging', 'config'     # whatever a check runs, sends or compares with is in one of them
 NOTE = 'tools/lab/map_suite/source.json'
 MOST = 50       # names of changed files in one receipt
 

@@ -4,9 +4,9 @@ What must be tested, how, and what has been recorded.
 
 ## Guarantees
 
-- Required Linux coverage is Mint, Ubuntu, Kubuntu, Fedora and Debian, with Cinnamon plus GNOME and KDE and real X11 and Wayland sessions. The [acceptance matrix](acceptance-matrix.md) sets coverage; it does not establish that any row has passed.
+- Required Linux coverage is Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with Cinnamon, GNOME, KDE and Hyprland and real X11 and Wayland sessions. The [acceptance matrix](acceptance-matrix.md) sets coverage; it does not establish that any row has passed.
 - Offscreen tests prove widget and core behavior only. Never report a mock as desktop proof.
-- Every declared desktop requires current-version evidence on the exact build before acceptance. A failure on any desktop blocks acceptance until it is fixed or shown to predate the build.
+- Every declared desktop requires current-version evidence on the exact build before acceptance. A failure on any desktop blocks acceptance until it is fixed or shown to predate the build. Retest a fix on every desktop.
 - Never substitute VM or XWayland evidence for a gate that requires physical or native hardware.
 - Use synthetic payloads and an isolated test destination. Never put credentials in source, configuration, logs, diagnostics, history, command lines or review packets.
 - Age alone does not justify deleting evidence. Evidence records live in [put.gd-evidence](https://github.com/putgd/put.gd-evidence); never add files under `docs/evidence`.

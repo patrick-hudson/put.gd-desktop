@@ -2,12 +2,10 @@
 #include "OutputBudget.h"
 #include "ProtonProvider.h"
 #include "core/HostEnvironment.h"
+#include "secrets/KeyringState.h"
 #include "core/ByteSize.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -39,22 +37,6 @@
 
 namespace putgd {
 namespace {
-// Whether the desktop's Secret Service has its default collection, where the Proton session is
-// saved, locked. A locked collection hides its items from a search (oo7-daemon, the Secret
-// Service of Fedora 45, answers no match at all, and an autologin leaves its login collection
-// locked), so the helper finds no session and says authentication_required for an account that
-// is still connected. Asking the user to reconnect would save a second session beside the
-// hidden one; unlocking the keychain brings the first one back.
-bool defaultKeychainLocked() {
- auto bus=QDBusConnection::sessionBus();
- if(!bus.isConnected())return false;
- auto get=QDBusMessage::createMethodCall("org.freedesktop.secrets","/org/freedesktop/secrets/aliases/default","org.freedesktop.DBus.Properties","Get");
- get.setArguments({QStringLiteral("org.freedesktop.Secret.Collection"),QStringLiteral("Locked")});
- // A read-only probe: never start a keyring daemon for it.
- get.setAutoStartService(false);
- const auto reply=bus.call(get,QDBus::Block,2000);
- return reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty()&&reply.arguments().first().value<QDBusVariant>().variant().toBool();
-}
 Error parseError(const QJsonObject& value) {auto code=value["code"].toString();if(code=="request_timeout")code="proton_request_timeout";return {code,value["message"].toString(),value["details"].toObject()};}
 bool nodeUid(const QString& value) {
  static const QRegularExpression pattern("^([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})~([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})$");
@@ -516,9 +498,14 @@ QJsonObject ProtonProvider::call(const QString& method,const Destination& destin
  // status they report stays as it is.
  auto nested=result.value("error").toObject();
  const bool nestedAuth=nested.value("code")=="authentication_required";
+ // A locked keyring hides its entries from a search (oo7-daemon, the Secret Service of Fedora 45,
+ // answers no match at all, and an autologin leaves its login keyring locked), so the helper finds
+ // no session and says authentication_required for an account that is still connected. Asking the
+ // user to reconnect would save a second session beside the hidden one; unlocking the keychain
+ // brings the first one back.
  // A cancelled request returns as it is, without waiting on the keychain.
  const bool wasCancelled=cancelled&&cancelled->load();
- if((error.code=="authentication_required"||nestedAuth)&&!wasCancelled&&defaultKeychainLocked()){
+ if((error.code=="authentication_required"||nestedAuth)&&!wasCancelled&&defaultKeyringLocked()){
   const Error locked{"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
   if(error.code=="authentication_required")error=locked;
   if(nestedAuth)result["error"]=locked.toJson();
@@ -760,6 +747,16 @@ void ProtonProvider::share(const ShareRequest& req,DurableCheckpoint checkpoint,
  reply(result);
 }
 QJsonObject ProtonProvider::setup(const QString& method,const Destination& d,const QJsonObject& input,Error& e,SetupEvent event){
+ if(method=="forgetCredentials"){
+  // #3151: for a destination about to be removed. A locked keychain says so in the credential store's words, and
+  // before the helper starts: it can't see the login there, but could still delete the link password.
+  const Error locked{"credential_access_denied",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  if(defaultKeyringLocked()){e=locked;return {};}
+  auto out=call(method,d,{{"options",input},{"requestTimeoutMs",120000}},e);
+  if(e.code=="keychain_unavailable"&&(e.details["locked"].toBool()||defaultKeyringLocked()))e=locked;
+  else if(e.code=="authentication_required"){e={};return {{"deleted",false}};}     // nothing was saved
+  return out;
+ }
  if(method!="testDestination")return call(method,d,{{"options",input}},e,{},std::move(event));
  const auto root=d.settings["accountRootUid"].toString(),folder=d.settings["folderUid"].toString();
  if(root.isEmpty()||folder.isEmpty()){

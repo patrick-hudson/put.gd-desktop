@@ -5,7 +5,7 @@ Part of [Disposable graphical lab](../vm-lab.md).
 ## Host selection
 
 Plan host/guest placement with the [Linux acceptance matrix](../../testing/acceptance-matrix.md).
-Cover Mint, Ubuntu, Kubuntu, Fedora and Debian plus GNOME/KDE X11/Wayland;
+Cover Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with Cinnamon, GNOME, KDE and Hyprland on X11 and Wayland;
 provision missing VM profiles while using physical machines for physical release gates.
 
 Use the [preferred Fedora/Debian/Kubuntu build servers](../remote-builders.md) before local

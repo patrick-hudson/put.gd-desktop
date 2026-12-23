@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Fast host contracts: no app, desktop, credentials, network or VM required."""
+import ast
 import dataclasses
 import importlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -17,7 +19,7 @@ from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
+from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
 from tools.lab.surface_driver.catalog import Catalog, compare
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.profiles import load_profile
@@ -71,6 +73,26 @@ class Mapping(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked,'distinct matches'):
                 Catalog(p,{}).resolve('text:Upload','editor')
             with self.assertRaises(RecipeBlocked): cat.reference('../escaped')
+
+    def test_a_control_no_inventory_names_is_known_by_what_a_screen_reader_hears(self):
+        with tempfile.TemporaryDirectory() as td:
+            page = Path(td)
+            def picture(name, controls, widgets):
+                (page/(name+'.controls.json')).write_text(json.dumps({'width': 100, 'height': 50, 'controls': controls}))
+                (page/(name+'.text.json')).write_text(json.dumps({'widgets': widgets}))
+            # The page as it opens: Clear logs is folded away, and the help button's inventory has only its explanation.
+            picture('05-settings', [{'name': 'delayHelp', 'text': 'Waits first.', 'class': 'QToolButton', 'rect': [1, 2, 3, 4]}],
+                    [{'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for Wait'}])
+            picture('elsewhere', [], [{'path': 'page/card/clearLogs', 'class': 'QPushButton', 'text': 'Clear logs…'},
+                                      {'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for something else'}])
+            catalog = Catalog(page, {})
+            self.assertEqual([(c['class'], c['accessibleName']) for c in catalog.candidates('clearLogs', 'settings')],
+                             [('QPushButton', 'Clear logs…')])
+            self.assertEqual([c.get('accessibleName') for c in catalog.candidates('delayHelp', 'settings')], [None, 'Help for Wait'])
+            self.assertEqual(catalog.candidates('Logs', 'settings'), [])
+            self.assertEqual(catalog.candidates('text:Clear logs…', 'settings'), [])
+            with self.assertRaises(RecipeBlocked):      # it has no place there
+                catalog.resolve('clearLogs', 'settings')
 
 
 class FakeTarget:
@@ -292,6 +314,46 @@ class CleanupShell(unittest.TestCase):
         self.target.cli.assert_not_called()
 
 
+class StillStarting(unittest.TestCase):
+    """put.gd refuses with "initializing" until it has read its saved credentials; nothing has begun then."""
+    def ask(self, recipe, *answers, method='upload.files'):
+        clock=[100.0]
+        target=FakeTarget();self.asked=[]
+        def cli(*args,timeout=60):
+            self.asked.append(args[0]);clock[0]+=1
+            code=answers[min(len(self.asked),len(answers))-1]
+            reply={'ok':True,'result':{'done':1}} if code is None else {'ok':False,'error':{'code':code}}
+            return {'returncode':0,'stdout':json.dumps(reply),'stderr':''}
+        target.cli=cli
+        ctx=DriverContext(target,dict(desktop='mint-cinnamon-x11',host='boat',placement='guest',package='deb',destination='local'),
+                          load_profile('mint-cinnamon-x11'),'/tmp',self.enterContext(tempfile.TemporaryDirectory()))
+        with patch('tools.lab.surface_driver.context.time.monotonic',lambda:clock[0]), \
+             patch('tools.lab.surface_driver.context.time.sleep',lambda seconds:clock.__setitem__(0,clock[0]+seconds)):
+            function=lambda ctx:None
+            function.__module__,function.__name__=recipe.split('.')
+            ctx.begin(Recipe((),function,timeout=300))
+            try:
+                return ctx.call(method),ctx.notes
+            except DriverFailed as error:
+                return str(error),ctx.notes
+
+    def test_a_request_is_made_again_until_putgd_has_started(self):
+        result,notes=self.ask('albums.blocking','initializing','initializing',None)
+        self.assertEqual((result,len(self.asked)),({'done':1},3))
+        self.assertEqual(notes,['put.gd was still starting: it took upload.files 4.0 s after it was first asked'])
+        result,notes=self.ask('albums.blocking',*['initializing']*20,None)
+        self.assertRegex(notes[0],'unusually long')
+
+    def test_it_ends_after_a_minute_and_says_so(self):
+        result,_=self.ask('albums.blocking','initializing')
+        self.assertRegex(result,'^resident upload.files: initializing; put.gd had not finished starting 6[01] s')
+
+    def test_no_other_refusal_and_no_tier_1_recipe_is_asked_twice(self):
+        for recipe,code in (('albums.blocking','editor_starting'),('albums.blocking','busy'),('outcomes.upload','initializing')):
+            result,notes=self.ask(recipe,code,None)
+            self.assertEqual((result,len(self.asked),notes),('resident upload.files: '+code,1,[]),(recipe,code))
+
+
 class CleanupShellBounds(unittest.TestCase):
     """Validator B2, N1 and N3 on #680: the cleanup hook's own boundaries."""
     env=dict(desktop='mint-cinnamon-x11',host='boat',placement='guest',package='deb',destination='local')
@@ -492,7 +554,7 @@ class InputFoundations(unittest.TestCase):
             if args[0]=='xwininfo':return '  Absolute upper-left X:  0\n  Absolute upper-left Y:  0\n  Width: 100\n  Height: 80\n  Override Redirect State: no\n'
             if args[1]=='getwindowname':return 'Other client without PID'
             return ''
-        with patch.object(probe.subprocess,'run',return_value=SimpleNamespace(stdout='20')),patch.object(probe,'run',side_effect=run):
+        with patch.object(probe.subprocess,'run',return_value=SimpleNamespace(stdout='20',stderr='')),patch.object(probe,'run',side_effect=run):
             rows=probe.x11_windows({'owned':False})
         self.assertEqual(rows[0]['name'],'Other client without PID')
         self.assertIsNone(rows[0]['pid'])
@@ -875,11 +937,12 @@ class EndpointSafety(unittest.TestCase):
 
 class ProbeInterpreter(unittest.TestCase):
     """Each observation has its own interpreter; only on request is the next one started ahead of time."""
-    SOURCE = 'import os, sys\ndef accessible(query):\n    return [os.getpid(), sys.argv]\n'
+    SOURCE = 'import os, sys\nWALK_SECONDS = 7.5\ndef accessible(query):\n    return [os.getpid(), sys.argv, WALK_SECONDS]\n'
 
     def server(self, preload):
-        from tools.lab.surface_driver.target import PROBE_SERVER
-        process = subprocess.Popen([sys.executable, '-c', 'SOURCE=%r\nHELPER_DIGESTS={}\nPRELOAD=%r\n%s' % (self.SOURCE, preload, PROBE_SERVER)],
+        from tools.lab.surface_driver.target import PROBE_SERVER, probe_limits
+        process = subprocess.Popen([sys.executable, '-c', 'SOURCE=%r\nHELPER_DIGESTS={}\nPRELOAD=%r\nLIMITS=%r\n%s' % (
+                                    self.SOURCE, preload, probe_limits(), PROBE_SERVER)],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         def close():
             process.stdin.close(); process.wait(10); process.stdout.close()
@@ -908,6 +971,24 @@ class ProbeInterpreter(unittest.TestCase):
         os.kill(waiting, signal.SIGKILL)
         _until(lambda: Path('/proc/%d/stat' % waiting).read_text().split(') ')[1][0] == 'Z')
         self.assertEqual(ask()[1], ['-'])
+
+    def test_only_the_map_suite_gives_a_walk_more_time(self):
+        from tools.lab.surface_driver.target import probe_limits
+        with patch.dict(os.environ):
+            os.environ.pop('PUTGD_PROBE_WALK_SECONDS', None)
+            self.assertEqual(probe_limits(), {'walk': 7.5, 'dump': 11, 'kill': 12, 'reply': 15})
+            self.assertEqual(self.server(False)[0]()[2], 7.5)
+            os.environ['PUTGD_PROBE_WALK_SECONDS'] = '25'
+            self.assertEqual(probe_limits(), {'walk': 25, 'dump': 28.5, 'kill': 29.5, 'reply': 32.5})
+            self.assertEqual([self.server(preload)[0]()[2] for preload in (False, True)], [25, 25])
+
+    def test_knows_every_probe_that_the_driver_asks_for(self):
+        from tools.lab.surface_driver import probe, target
+        known = ast.literal_eval(re.search(r'^functions = (\{.*?\})', target.PROBE_SERVER, re.S | re.M)[1])
+        asked = {name for path in Path(target.__file__).parent.rglob('*.py') for name in re.findall(r"\._probe\('(\w+)'", path.read_text())}
+        self.assertIn('live_controls', asked)
+        self.assertEqual(asked - set(known), set())
+        self.assertEqual([name for name in known.values() if not callable(getattr(probe, name, None))], [])
 
 
 def _until(ready):

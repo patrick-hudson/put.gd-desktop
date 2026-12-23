@@ -20,7 +20,7 @@ CHECK = 'tools/lab/check.py'
 def checkout(tmp_path):
     root = tmp_path / 'checkout'
     for name, text in {CHECK: 'print(1)\n', 'tests/fixture.txt': 'a\n', 'docs/x.md': 'x\n', '.gitignore': '*.log\n.venv\n*.pyc\n',
-                       'packaging/run.sh': 'true\n', 'tools/same.py': 'print(1)\n'}.items():
+                       'packaging/run.sh': 'true\n', 'config/example.json': '{}\n', 'tools/same.py': 'print(1)\n'}.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
     (root / 'packaging/run.sh').chmod(0o755)
@@ -67,8 +67,9 @@ def test_a_checkout_and_its_copy_say_the_same(checkout, tmp_path):
 @pytest.mark.parametrize('change, names', [
     (lambda root: (root / CHECK).unlink(), [CHECK]),
     (lambda root: (root / 'packaging/run.sh').chmod(0o644), ['packaging/run.sh']),
+    (lambda root: (root / 'config/example.json').write_text('[]\n'), ['config/example.json']),
     (lambda root: ((root / CHECK).unlink(), (root / CHECK).symlink_to('../same.py')), [CHECK]),
-    (lambda root: (root / 'tests/gone').symlink_to('nowhere'), ['tests/gone'])], ids=['gone', 'mode', 'link', 'broken link'])
+    (lambda root: (root / 'tests/gone').symlink_to('nowhere'), ['tests/gone'])], ids=['gone', 'mode', 'example settings', 'link', 'broken link'])
 def test_a_change_that_leaves_every_other_byte_alone_is_seen(checkout, tmp_path, change, names):
     copy = copy_of(checkout, tmp_path / 'copy')
     annotate(copy, checkout)

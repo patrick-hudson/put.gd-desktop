@@ -26,6 +26,26 @@ class SelectorMapping(unittest.TestCase):
                                  self.directory.name, self.directory.name)
         self.box = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True)
 
+    def test_a_drag_passes_the_points_on_its_way(self):
+        seen = []
+        self.ctx._guard, self.ctx._dimensions = (lambda **query: None), (lambda head: (100, 100))
+        self.ctx.target = SimpleNamespace(physical=None, pointer=lambda x, y, *rest, head=0: seen.append((x, y)))
+        self.ctx._drag_motion((0, 0), (20, 0), 100, 100, 'left', 0, 2, False, False, None, None, [None], ((10, 10),))
+        self.assertEqual(seen, [(5, 5), (10, 10), (15, 5), (20, 0)])
+        with self.assertRaisesRegex(RecipeBlocked, 'outside'):
+            self.ctx.drag((0, 0), (20, 0), through=((10, 200),))
+
+    def test_a_drag_that_leaves_its_window_asks_for_it_only_while_inside(self):
+        asked, self.ctx._dimensions = [], (lambda head: (100, 100))
+        self.ctx._guard, self.ctx.target = (lambda **query: asked.append(1)), SimpleNamespace(physical=None, pointer=lambda *at, head=0: None)
+        self.ctx._drag_motion((0, 0), (40, 0), 100, 100, 'left', 0, 4, False, False, None, None, [None], (), dict(x=0, y=0, width=25, height=10))
+        self.assertEqual(len(asked), 2)
+        # On a second monitor at 200 % the window is at 110 of the desktop, and that is the pixel 20 there.
+        del asked[:]
+        self.ctx.profile = dict(self.ctx.profile, session='wayland', screens=[dict(head=1, x=100, y=0, scale=2)])
+        self.ctx._drag_motion((20, 0), (60, 0), 100, 100, 'left', 1, 4, False, False, None, None, [None], (), dict(x=110, y=0, width=12, height=10))
+        self.assertEqual(len(asked), 2)     # at 30 and at 40, which are 115 and 120
+
     def test_ambiguous_or_unowned_is_never_retried(self):
         for reason in ('geometry: RuntimeError: live window match is missing or ambiguous (2 matches)',
                        'geometry: unowned override-redirect target'):
@@ -33,6 +53,33 @@ class SelectorMapping(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked, reason.replace('(', r'\(').replace(')', r'\)')):
                 self.ctx.geometry('region')
             self.ctx._probe.assert_called_once()
+
+    @patch('tools.lab.surface_driver.context.time.sleep')
+    def test_a_selector_is_waited_for_until_the_compositor_has_its_window(self, sleep):
+        early = ("geometry: RuntimeError: Wayland window cannot be placed on the desktop: Capture region: compositor window for 'Capture region' "
+                 '(pid 7, 1280x800) is missing or ambiguous (0 matches); compositor has for pid 7: ')
+        self.ctx._probe = Mock(side_effect=[RecipeBlocked(early + 'no windows'), self.box])
+        self.ctx.geometry('region')
+        self.assertEqual(self.ctx._probe.call_count, 2)
+        self.ctx._probe = Mock(side_effect=RecipeBlocked(early + "'Album' 760x640"))  # another window of it: that is not the cover
+        with self.assertRaisesRegex(RecipeBlocked, 'Album'):
+            self.ctx.geometry('region')
+        self.ctx._probe.assert_called_once()
+
+    @patch('tools.lab.surface_driver.context.time.sleep')
+    def test_the_list_of_windows_is_read_again_after_an_application_closed(self, sleep):
+        closed = RecipeBlocked('windows: RuntimeError: accessibility walk incomplete: an application (pid 11) did not answer 1 call(s) '
+                               'within 3000 ms (org.freedesktop.DBus.Error.NoReply: Remote peer disconnected)')
+        self.ctx._probe = Mock(side_effect=[closed, [{'pid': 7}]])
+        self.assertEqual(self.ctx.windows(), [{'pid': 7}])
+        self.ctx._probe = Mock(side_effect=closed)  # one that stays silent still stops the check
+        with self.assertRaisesRegex(RecipeBlocked, 'walk incomplete'):
+            self.ctx.windows()
+        self.assertEqual(self.ctx._probe.call_count, 3)
+        self.ctx._probe = Mock(side_effect=RecipeBlocked('windows: compositor refused'))
+        with self.assertRaisesRegex(RecipeBlocked, 'refused'):
+            self.ctx.windows()
+        self.ctx._probe.assert_called_once()
 
 
 class PhysicalPointerSafety(unittest.TestCase):
@@ -242,6 +289,25 @@ class Hygiene(unittest.TestCase):
                 with self.assertRaisesRegex(RecipeBlocked,'installation receipt'):
                     target.probe('geometry',{},'def geometry(query):return {}')
                 process.assert_not_called()
+
+    def test_what_cancels_a_drag_is_pressed_at_its_end_while_the_button_is_down(self):
+        for how, wanted in (('right', [((90, 90), True, 'right'), ((90, 90), False, 'right')]), ('Esc', ['esc'])):
+            with self.subTest(how), tempfile.TemporaryDirectory() as td:
+                class Input:
+                    physical = None
+                    def pointer(self, x, y, w, h, down=None, button='left', head=0):
+                        if down is not None:
+                            events.append(((x, y), down, button))
+                    def key(self, codes):
+                        events.extend(codes)
+                events = []
+                ctx = DriverContext(Input(), dict(desktop='test', host='boat', placement='boat', package='deb', destination='local'),
+                                    {}, td, td)
+                ctx._dimensions = lambda head: (100, 100)
+                ctx._guard = lambda **query: {'backend': 'x11'}
+                ctx.frame = lambda *args: None
+                ctx.drag((10, 10), (90, 90), steps=4, cancel=how)
+                self.assertEqual(events, [((10, 10), True, 'left'), *wanted, ((90, 90), False, 'left')])
 
     def test_mid_drag_failure_releases_at_last_reached_position(self):
         with tempfile.TemporaryDirectory() as td:

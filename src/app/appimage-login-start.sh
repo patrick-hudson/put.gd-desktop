@@ -195,12 +195,21 @@ valid_version() {
 }
 
 # The version in putgd-VERSION-x86_64.AppImage, as the .zsync names the image,
-# or in AppImageLauncher's putgd-VERSION-x86_64_<md5>.AppImage.
+# in AppImageLauncher's putgd-VERSION-x86_64_<md5>.AppImage, or in the numbered copy a
+# browser saves beside an earlier download: "(1)" after x86_64, with a space or without.
 name_version() {
     name=${1##*/}
     case $name in
         putgd-?*-x86_64.AppImage | putgd-?*-x86_64_*.AppImage | \
         putgd-?*-x86_64.appimage | putgd-?*-x86_64_*.appimage) ;;
+        putgd-?*-x86_64\ \(*\).AppImage | putgd-?*-x86_64\(*\).AppImage | \
+        putgd-?*-x86_64\ \(*\).appimage | putgd-?*-x86_64\(*\).appimage)
+            number=${name#*-x86_64}
+            number=${number#*\(}
+            case ${number%\).*} in
+                '' | *[!0-9]*) return 1 ;;
+            esac
+            ;;
         *) return 1 ;;
     esac
     version=${name#putgd-}

@@ -8,6 +8,8 @@
 #include "X11Targets.h"
 #include "platform/NativeSession.h"
 #include "platform/hyprland/HyprlandIpc.h"
+#include "platform/x11/CinnamonRegionCapture.h"
+#include "platform/x11/X11Capture.h"
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
 #include "KdeFakeInput.h"
 #endif
@@ -408,6 +410,7 @@ void ScrollCapture::removeFiles() {
     QFile::remove(staging_ + "/scroll.png");
 }
 void ScrollCapture::release() {
+    if (auto* wait = std::exchange(cinnamonWait_, {}).data()) wait->cancel();     // answers the start that waits for it
     hyprlandPointer_.reset();
     heartbeat_.stop();
     escape_.stop();
@@ -436,10 +439,10 @@ void ScrollCapture::closeSelector() {
 #endif
 }
 void ScrollCapture::fail(const Error& error) {
+    state_ = State::Failed;     // before release(), so a start that is still waiting doesn't go on
     closeSelector();
     release();
     removeFiles();
-    state_ = State::Failed;
     debugLog("scroll: failed " + error.code + " " + error.message);
     emit event({{"event", "failed"}, {"error", error.toJson()}});
 }
@@ -568,6 +571,7 @@ Error ScrollCapture::openSelector() {
         connect(selection_, &SelectionOverlay::selected, this, [this](const QRect& root) {
             selection_->deleteLater();
             selection_ = nullptr;
+            outlineClosed_ = true;
             selected(root);
         });
         connect(selection_, &SelectionOverlay::cancelled, this, cancelled);
@@ -615,7 +619,7 @@ void ScrollCapture::selected(const QRect& rect) {
     start([guard, reply](Error error, QJsonObject result) {
         if (reply) reply(error, result);
         // Nobody asked: the failure is the session's to report.
-        else if (error && guard) guard->fail(error);
+        else if (error && guard && guard->state_ != State::Cancelled && !guard->cancelRequested_) guard->fail(error);
     });
 }
 
@@ -711,7 +715,11 @@ void ScrollCapture::start(Reply reply) {
     if (frames_ == "ximagesrc") {
         injector_ = std::make_unique<X11ScrollInjector>();
         source.x11Rect = rect_;
-        begin(source, std::move(reply));
+        // The root shows what the compositor last drew, and a busy Cinnamon keeps the selector's
+        // outline there after it closed (#3097). Other captures wait the same way (X11SourceAdapter).
+        const bool wait = std::exchange(outlineClosed_, false) && X11Capture().cinnamonCompositor();
+        if (wait) QGuiApplication::sync();     // the server takes the outline down before Cinnamon is asked
+        afterCinnamonDraws(wait ? 2 : 0, QDeadlineTimer(1000), [guard, source, reply] { if (guard) guard->begin(source, reply); });
         return;
     }
     if (frames_ == "image-copy") {
@@ -761,10 +769,31 @@ void ScrollCapture::start(Reply reply) {
     refused(unavailable(QStringLiteral("frame_source_unavailable"), putgd::strings::record::scroll_capture::no_screen_capture_source_is()));
 }
 
+void ScrollCapture::afterCinnamonDraws(int drawings, QDeadlineTimer deadline, std::function<void()> next) {
+    if (drawings <= 0 || state_ != State::Starting || cancelRequested_) { next(); return; }
+    if (deadline.hasExpired()) {
+        debugLog(QStringLiteral("scroll: Cinnamon did not draw in time; capturing without waiting"));
+        next();
+        return;
+    }
+    // Cinnamon writes a picture while it draws and shows that drawing afterwards, so once the second
+    // picture is written the first drawing is on the screen. One pixel is enough.
+    CaptureFrame pixel;
+    pixel.nativeRect = QRect(rect_.topLeft(), QSize(1, 1));
+    auto* request = new CinnamonRegionCapture({pixel}, ResourceLimits{}, this);
+    cinnamonWait_ = request;
+    connect(request, &CinnamonRegionCapture::acquired, this, [this, drawings, deadline, next](QList<CaptureFrame>, const Error& error) {
+        if (error && state_ == State::Starting && !cancelRequested_) debugLog("scroll: Cinnamon did not draw on request (" + error.code + "); capturing without waiting");
+        afterCinnamonDraws(error ? 0 : drawings - 1, deadline, next);
+    });
+    QTimer::singleShot(int(deadline.remainingTime()), request, &CinnamonRegionCapture::cancel);
+    request->start();
+}
+
 void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     auto refused = [this, reply](const Error& error) { release(); state_ = State::Failed; reply(error, {}); };
     // A cancel that arrived while the source was opening starts nothing.
-    if (state_ != State::Starting) { release(); reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
+    if (state_ != State::Starting || cancelRequested_) { release(); reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
     if (!injector_ || !injector_->unavailableReason().isEmpty()) { refused(unavailable(QStringLiteral("injection_unavailable"), injector_ ? injector_->unavailableReason() : putgd::strings::record::scroll_capture::desktop_doesnt_allow_put_gd())); return; }
     removeFiles();
     if (auto e = tap_.start(source)) { refused(e); return; }
@@ -1400,6 +1429,7 @@ void ScrollCapture::finish(std::shared_ptr<Outcome> outcome) {
     debugLog(QStringLiteral("scroll: ended %1, %2 rows, placed %3, skipped %4, recovered %5, moved by user %6 by put.gd %7, %8 wheel steps, %9 px per notch, %10 ms%11")
                  .arg(QString::fromLatin1(toString(outcome->end))).arg(st.bottom - st.top).arg(st.placed).arg(st.skipped).arg(st.recovered).arg(st.movedByUser).arg(st.movedByPutgd).arg(st.steps)
                  .arg(st.pxPerNotch, 0, 'f', 1).arg(st.elapsedMs).arg(st.lastError.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromStdString(st.lastError))));
+    debugLog(QStringLiteral("scroll: %1 frames do not show what the image holds at their place or may be joined to the wrong one, %2 cells of the image no frame gave").arg(st.mismatched).arg(st.filledCells));
     if (outcome->end == SessionEnd::Finished) debugLog(QStringLiteral("scroll: Done's fresh frame added %1 rows").arg(st.rowsAtDone));
     // How fast the desktop's frame source delivered: what a person's scrolling is followed at.
     debugLog(QStringLiteral("scroll: source %1 frames in %2 ms (%3 per second), slowest response %4 ms").arg(st.framesSeen).arg(st.readMs)
@@ -1505,20 +1535,28 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 // No send lock across IPC. This request can only answer its own
                 // visit, never move the pointer or wake a subsequent run.
                 const auto sent = job->gate.lastSent();
-                QMetaObject::invokeMethod(owner, [owner, job, sent, reply] {
+                const int64_t began = FrameTap::nowMs();
+                QMetaObject::invokeMethod(owner, [owner, job, sent, reply, began] {
+                    // Which of the two is slow: put.gd's main thread or Hyprland (#3110).
+                    const auto answer = [reply, began, asked = FrameTap::nowMs()](PointerCheck check) {
+                        reply->store(check);
+                        if (const int64_t took = FrameTap::nowMs() - began; took > 250)
+                            debugLog(QStringLiteral("scroll: the pointer check took %1 ms, %2 of them before Hyprland was asked%3").arg(took).arg(asked - began)
+                                         .arg(check == PointerCheck::Unavailable ? QStringLiteral("; no answer") : QString()));
+                    };
                     if (owner->job_ != job || !owner->hyprlandPointer_ || job->stop.load() ||
                         sent.inFlight || sent.seq <= owner->watchSeqBase_ || job->gate.paused.load()) {
-                        reply->store(PointerCheck::Unavailable);
+                        answer(PointerCheck::Unavailable);
                         return;
                     }
                     const ScrollPointerSample sample{sent.seq, sent.at.x(), sent.at.y()};
-                    owner->hyprlandPointer_->json("j/cursorpos", [job, sample, reply](QJsonDocument doc, Error error) {
+                    owner->hyprlandPointer_->json("j/cursorpos", [job, sample, answer](QJsonDocument doc, Error error) {
                         const auto pos = doc.object();
                         if (error || !pos["x"].isDouble() || !pos["y"].isDouble()) {
-                            reply->store(PointerCheck::Unavailable);
+                            answer(PointerCheck::Unavailable);
                             return;
                         }
-                        reply->store(sample.check(job->gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance));
+                        answer(sample.check(job->gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance));
                     });
                 }, Qt::QueuedConnection);
             };
@@ -1686,7 +1724,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 outcome->descriptor = {{"path", job->pngPath}, {"bytes", double(bytes)}, {"sha256", QString::fromLatin1(hash.result().toHex())}, {"width", width}, {"height", int(rows)},
                     {"endReason", reason}, {"truncated", truncated}, {"appliedMaxHeight", applied},
                     {"scrolledBy", scrolledBy}, {"framesPlaced", stats.placed}, {"framesSkipped", stats.skipped}, {"endedLost", stats.endedLost}, {"reachedEnd", stats.reachedEnd},
-                    {"foundAgain", stats.foundAgain},
+                    {"foundAgain", stats.foundAgain}, {"mismatched", stats.mismatched},
                     {"stats", QJsonObject{{"steps", stats.steps}, {"pixelsPerNotch", std::round(stats.pxPerNotch * 10) / 10}, {"lowConfidenceSteps", stats.byExpectation + stats.onHint}, {"elapsedMs", double(stats.elapsedMs)},
                                           {"frames", stats.framesSeen}, {"recovered", stats.recovered}, {"pinnedRegions", stats.pinnedRegions}, {"framesPerSecond", fps},
                                           {"rowsAtDone", double(stats.rowsAtDone)}}}};

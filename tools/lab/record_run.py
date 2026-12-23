@@ -152,9 +152,11 @@ FRAME_MS = 1000 / 30
 # How long before each scripted press the pointer is moved to its place.
 CLICK_LEAD_S = 2.5
 ANIMATIONS = ('gif', 'webp')
+# XDG_CONFIG_DIRS and XDG_DATA_DIRS tell put.gd which Plasma style is in use; without them it takes a
+# dark panel for a light one and draws a dark icon on it. lab.guest_session passes them on too.
 SESSION_VARIABLES = ('DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP',
                      'WAYLAND_DISPLAY', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION',
-                     'XDG_DATA_HOME', 'HYPRLAND_INSTANCE_SIGNATURE')
+                     'XDG_CONFIG_DIRS', 'XDG_DATA_DIRS', 'XDG_DATA_HOME', 'HYPRLAND_INSTANCE_SIGNATURE')
 
 
 def log(message):

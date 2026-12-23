@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +69,21 @@ class Observations(unittest.TestCase):
         reply = {'ok': True, 'result': {'alive': True, 'text': raw}}
         self.ctx.target.execute = lambda *a, **kw: {'returncode': 0, 'stdout': json.dumps(reply), 'stderr': ''}
         return self.ctx.notifications()
+
+    def test_a_notice_counts_by_the_clock_of_the_guest(self):
+        # Fedora guest, 2026-12-22: its clock was nine minutes behind, so each notice was older than the check to the workstation.
+        raw = ('method call time=%.1f sender=:1.2 serial=45 interface=org.freedesktop.Notifications; member=Notify\n'
+               + ''.join(' string "%s"\n' % s for s in ('put.gd', 'putgd', 'Local save failed', 'Check the folder.')))
+        self.ctx.target.monitor_pid = 1
+
+        def found(at, now):
+            reply = {'ok': True, 'result': {'alive': True, 'text': raw % at, **now}}
+            self.ctx.target.execute = lambda *a, **kw: {'returncode': 0, 'stdout': json.dumps(reply), 'stderr': ''}
+            return len(self.ctx.notifications())
+        self.ctx._notifications_since = began = time.time() - 20
+        behind = {'now': time.time() - 540}
+        self.assertEqual([found(began - 540 + 10, behind), found(began - 540 - 60, behind)], [1, 0])
+        self.assertEqual([found(began + 10, {'now': time.time()}), found(began - 60, {'now': time.time()}), found(began - 60, {})], [1, 0, 0])
 
     def test_mixed_editor_and_notifications_keep_earlier_frames(self):
         # This scene contains no credential controls. MemoryTarget's default

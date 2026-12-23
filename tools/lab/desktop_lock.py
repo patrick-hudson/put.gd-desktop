@@ -229,6 +229,17 @@ def process_start(pid):
         return ''
 
 
+def process_ended(pid, proc=Path('/proc')):
+    """True for a process that has ended and is only still listed because its parent hasn't collected
+    it (state Z). A main thread that ended before its other threads is in state Z too: that process
+    still runs. False when PID can't be read."""
+    try:
+        fields = (proc / str(pid) / 'stat').read_bytes().rpartition(b')')[2].split()
+        return fields[0] == b'Z' and int(fields[17]) <= 1  # its state and its number of threads
+    except (OSError, IndexError, ValueError):
+        return False
+
+
 def process_environment(pid):
     """Return the process's environment names, None if unreadable, or False once it has exited."""
     try:
@@ -412,14 +423,15 @@ def published_package(item, source, version, run):
 
 
 def collect_inventory(home, run=execute, own=None, environment=process_environment, orphaned=process_orphaned,
-                      parent=process_parent, tmp=tmp_usage, memory=mem_available, cgroup=process_cgroup):
+                      parent=process_parent, tmp=tmp_usage, memory=mem_available, cgroup=process_cgroup,
+                      ended=process_ended):
     """List what a desktop session can leave on this host: matching processes in the desktop
     session (or that can't be told apart, unless the nearest readable parent shows an SSH
     login), input agents, test patterns and cover players, orphaned lab test X servers, Flatpak instances, user desktop entries, extension copies and
     data, a putgd package, and our large entries in a RAM-backed /tmp. Other matching processes
     without DISPLAY or WAYLAND_DISPLAY are shared SSH work (builds, syncs, collectors), and so is a
     lab test X server whose test still runs. Processes in a HOST_SERVICES unit's cgroup are the
-    host's standing activity and are only noted."""
+    host's standing activity and are only noted, and so are processes that have already ended."""
     own = {os.getpid(), os.getppid()} if own is None else own
     items, notes = [], []
 
@@ -430,10 +442,13 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     code, output = run(['pgrep', '-u', str(os.getuid()), '-af', PROCESS_PATTERN])
     if code is None or code > 1:
         raise LockError('Cleanup check could not run pgrep on this host')
-    shared, services = [], {}
+    shared, services, over = [], {}, []
     for line in output.splitlines():
         pid, _, command = line.strip().partition(' ')
         if not pid.isdigit() or int(pid) in own:
+            continue
+        if ended(pid):
+            over.append(pid)
             continue
         service = host_service(cgroup(pid))
         if service:
@@ -465,6 +480,9 @@ def collect_inventory(home, run=execute, own=None, environment=process_environme
     for service, pids in services.items():
         notes.append(f'{len(pids)} process(es) of the host service {service} (standing host activity): ' +
                      ' '.join(pids[:8]) + (' ...' if len(pids) > 8 else ''))
+    if over:
+        notes.append(f'{len(over)} process(es) left out: ended, but not collected by their parent (state Z): ' +
+                     ' '.join(over[:8]) + (' ...' if len(over) > 8 else ''))
     code, output = run(['flatpak', 'ps', '--columns=instance,pid,application'])
     if code is None:
         notes.append('flatpak is not installed')

@@ -118,9 +118,11 @@ if(BUILD_TESTING)
   set_tests_properties(ocr_confinement_integration PROPERTIES TIMEOUT 120 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_OCR_PROBE=$<TARGET_FILE:test_ocr_confinement_probe>;PUTGD_OCR_HELPER=$<TARGET_FILE:putgd-ocr>")
   # The order of the copied text on a page with columns (#2852), with a stand-in engine.
   add_executable(test_text_order tests/unit/test_text_order.cpp)
-  target_link_libraries(test_text_order PRIVATE putgd_ocr_engine putgd_editor Qt6::Test)
+  target_link_libraries(test_text_order PRIVATE putgd_ocr_engine putgd_editor putgd_core Qt6::Test)
+  # One test reads a page with the bundled model.
+  target_compile_definitions(test_text_order PRIVATE "PUTGD_PADDLE_PACK_DIR=\"${pack_dir}\"")
   add_test(NAME text_order_contract COMMAND test_text_order)
-  set_tests_properties(text_order_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+  set_tests_properties(text_order_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   # Measurement tools, not tests: test_ocr_run drives the real helper through
   # TextJob (stage times, the helper's peak RSS); bench_ocr_method runs the
   # method comparisons of decision 4 in process.

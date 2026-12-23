@@ -65,8 +65,11 @@ search or delete files in user homes.
 - **AppImage:** the files stay until the next login (#2969). Someone who updates
   by hand deletes the old AppImage first and downloads the new one later. The
   script then starts the new one: the file at the old path, or else a put.gd
-  AppImage of the same channel in that folder, if it recognises the name
-  (`putgd-<version>-x86_64*.AppImage`, `putgd.AppImage` or `put.gd*.AppImage`).
+  AppImage of the same channel in that folder, if it recognises the name.
+  It knows `putgd-<version>-x86_64.AppImage`, also with AppImageLauncher's
+  `_<checksum>` or a browser's `(1)` after `x86_64`. It also knows
+  `putgd.AppImage`, `put.gd.AppImage` and names such as `put.gd-<text>.AppImage`,
+  with `.`, `_` or `-` after `put.gd`.
   If there is none, it removes the entry and itself.
 
 Older managed entries are migrated when the updated app runs in that account.
@@ -375,10 +378,10 @@ operation is applied to the latest accepted document when it is sent.
   signed with `auto`), and a Cloudflare R2 destination's Account ID, Jurisdiction
   and Bucket, which save together once all three are valid ([r2.md](../user/r2.md)). The accepted
   values stay, and unrelated fields and other destinations still save. A new R2 destination, or
-  a switch of a destination to R2 made in the open window, waits as a whole until those three are
-  valid, and route changes to it wait with it; captures meanwhile use the saved settings. A switch
-  restored from a checkpoint is replayed field by field and can be refused until the three are
-  valid.
+  a switch of a destination to R2, waits as a whole until those three are valid, and route changes
+  to it wait with it; captures meanwhile use the saved settings. That includes a switch restored
+  from a checkpoint. A restored switch to any other service is sent whole too, and one whose
+  destination was removed elsewhere since stays removed.
 - **Refusals.** A field the resident refuses holds back only its own group. A request the
   resident refuses again unchanged, such as an edit of a destination whose saved Region today's
   rules refuse, stops with its reason while the rest of the queue goes on.

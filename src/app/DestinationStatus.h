@@ -50,6 +50,7 @@ public:
  // entry put.gd never wrote. Forgotten once no destination names the entry.
  bool keychainSaved(const QString& reference) const {return keychainEntries_.contains(reference);}
  void keychainWritten(const QString& reference);
+ void keychainErased(const QString& reference);
  // Encrypted links (#2079): the Test check of whether this destination serves an encrypted page
  // as a page (text/html, inline, the exact bytes). Tied to the connection fingerprint
  // like a test; the Encrypted links setting and per-upload Encrypt are available only while it

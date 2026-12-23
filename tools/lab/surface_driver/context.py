@@ -1,4 +1,5 @@
 """Production Context: real desktop input, resident assertions and saved evidence."""
+import contextlib
 import dataclasses
 import json
 from pathlib import Path
@@ -10,7 +11,8 @@ from tools.lab import lab
 from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
-from .target import input_release, qcodes
+from .profiles import merge
+from .target import input_release, probe_limits, qcodes
 from .receipts import Evidence
 from .redact import Sensitive, SECRET_FIELD, URL, patterns, rect
 
@@ -18,6 +20,8 @@ from .redact import Sensitive, SECRET_FIELD, URL, patterns, rect
 CLEANUP_TIMEOUT_CAP = 600
 # Every desktop's own limit is 400 ms. Two clicks further apart are two clicks, whatever the app does with them.
 DOUBLE_CLICK_SECONDS = .4
+# How long a check of the map suite asks again while put.gd is still starting, and what is worth a remark.
+STARTING_SECONDS, STARTING_LONG = 60, 20
 RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.cancel'))
 
 
@@ -43,6 +47,10 @@ class DriverContext(Context):
             self._live_admitted = True
         self.catalog, self.out = Catalog(catalog,profile), Path(out)
         self.profile = dict(profile, guest=environment.get('guest'))
+        # Tier 1's recipes (outcomes*) read the profile as it is, every other one with its map_checks over it.
+        own = self.profile.pop('map_checks', {})
+        self._tier1_policy = {key: self.profile.get(key, {}) for key in own}
+        self._map_policy = {key: merge(self._tier1_policy[key], value) for key, value in own.items()}
         self._fixtures = {}
         self._captures = {}
         self._current_window = None
@@ -67,6 +75,10 @@ class DriverContext(Context):
         if self._press_open or self._held_codes:
             self._input_poisoned = True  # An earlier recipe's release never completed.
         self.recipe, self.broken, self.proved = recipe, False, []
+        self._missed = self._told = None   # what selectors._in_turn left out, in the check before this one
+        for kept in ('_left_out', '_slip', '_tray_other_colours', '_tray_by_pixels', '_tray_drawn', '_tray_rows_drawn', '_tray_pattern', '_file_limit'):
+            self.__dict__.pop(kept, None)   # and what else it noted about its own run
+        self.profile.update(self._tier1_policy if recipe is None or recipe.name.startswith('outcomes') else self._map_policy)
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
         self._history_display_pid = None
@@ -79,21 +91,30 @@ class DriverContext(Context):
         if time.monotonic() > self._deadline:
             raise DriverFailed('recipe deadline exceeded')
 
+    def before_recording(self):
+        """Note which windows there are. A check that sends recording.prepare by another way than call asks for this first."""
+        if self.profile.get('compositor', {}).get('kind') == 'kwin-script':
+            # Layer-shell has no caption. Its bar may only be associated with
+            # an owned helper surface absent immediately before this prepare.
+            self._recording_bar_before = None
+            self._recording_bar_before = [w['id'] for w in self._probe(
+                'compositor_windows', {'compositor': self.profile['compositor']})['windows']]
+
     def call(self, method, params=None, *, cleanup=False):
         if cleanup:
             if method not in RECORDING_CLEANUP_METHODS:
                 raise RecipeBlocked('resident cleanup is limited to recording inspection/cancellation')
         else:
             self._check_time()
-        if method == 'recording.prepare' and self.profile.get('compositor', {}).get('kind') == 'kwin-script':
-            # Layer-shell has no caption. Its bar may only be associated with
-            # an owned helper surface absent immediately before this prepare.
-            self._recording_bar_before = None
-            self._recording_bar_before = [w['id'] for w in self._probe(
-                'compositor_windows', {'compositor': self.profile['compositor']})['windows']]
-        deadline=time.monotonic()+15
+        if method == 'recording.prepare':
+            self.before_recording()
+        asked=time.monotonic()
+        deadline=asked+15
         if not cleanup:
             deadline=min(self._deadline,deadline)
+        # Tier 1's own recipes (outcomes*) keep their short answer.
+        patient=not cleanup and self.recipe is not None and not self.recipe.name.startswith('outcomes')
+        starting=False
         while True:
             options = {'cleanup': True, 'timeout': 15} if cleanup else {}
             response=self.cli(method,json.dumps(params or {}),**options)
@@ -103,6 +124,10 @@ class DriverContext(Context):
                 raise RecipeBlocked('production CLI returned no JSON envelope') from error
             if envelope.get('ok'):
                 result=envelope['result']
+                if starting:
+                    took=time.monotonic()-asked
+                    self.note('put.gd was still starting: it took %s %.1f s after it was first asked%s' % (
+                        method, took, ', which is unusually long' if took > STARTING_LONG else ''))
                 self.evidence.redactor.remember(result)
                 for field in ('operationId','recordingId','shareOperationId'):
                     identity=result.get(field)
@@ -115,6 +140,15 @@ class DriverContext(Context):
                         self._noted_ids.add(identity)
                 return result
             code=envelope.get('error',{}).get('code','unknown')
+            # "initializing" is put.gd's refusal before anything has begun, whatever was asked: it still reads its
+            # saved credentials. So asking again is safe for a request that changes something, too.
+            if patient and code=='initializing':
+                starting=True
+                if time.monotonic()<min(self._deadline,asked+STARTING_SECONDS):
+                    time.sleep(.5)
+                    continue
+                raise DriverFailed('resident %s: initializing; put.gd had not finished starting %.0f s after it was first asked'
+                                   % (method, time.monotonic()-asked))
             # Startup acknowledgement precedes helper construction. Retry only
             # observational commands, never a mutation whose effect is uncertain.
             observational=method.endswith('.inspect') or method in ('ui.viewState','history.list')
@@ -224,9 +258,9 @@ class DriverContext(Context):
             if remaining <= 0:
                 raise DriverFailed('recipe deadline exceeded before '+name+' probe; no request sent')
             try:
-                result = persistent(name, query, source, timeout=min(15,remaining))
+                result = persistent(name, query, source, timeout=min(probe_limits()['reply'],remaining))
             except RecipeBlocked as error:
-                if remaining < 15 and time.monotonic() >= self._deadline:
+                if remaining < probe_limits()['reply'] and time.monotonic() >= self._deadline:
                     raise RecipeBlocked('recipe deadline exhausted during '+name+' probe; '+error.reason) from error
                 raise
             except RecipeFailed:
@@ -285,6 +319,10 @@ class DriverContext(Context):
                 if isinstance(row.get('text'), str) and row['text']:
                     redactor.remember(Sensitive(row['text']))
 
+    def _tier1(self):
+        """Tier 1's own checks see and press exactly what they did before."""
+        return self.recipe is None or self.recipe.name.startswith('outcomes')
+
     def _window_query(self, window):
         spec = self.profile.get('windows', {}).get(window, {})
         return {'title': spec.get('title', self.profile.get('window_titles', {}).get(window, window)),
@@ -321,6 +359,8 @@ class DriverContext(Context):
         query = self._window_query(window)
         if window in ('region', 'recsel'):
             query['selector'] = True
+            if not self._tier1():
+                query['no_buttons'] = True      # put.gd's own window has a button of the selector's name
             screens = self.profile.get('screens', [])
             query['selector_screens'] = [[s[k] for k in ('x','y','width','height')] for s in screens]
             if len(screens) > 1:
@@ -335,7 +375,9 @@ class DriverContext(Context):
                 try:
                     return self._probe('geometry', query)
                 except RecipeBlocked as error:
-                    if str(error) != 'geometry: RuntimeError: live window match is missing or ambiguous (0 matches)':
+                    # The cover may be known to screen readers a moment before the compositor has any window of that process.
+                    if (str(error) != 'geometry: RuntimeError: live window match is missing or ambiguous (0 matches)'
+                            and not re.search(r'compositor window for .* \(0 matches\); compositor has for pid \d+: no windows$', str(error))):
                         raise
                     return None
             result = self.wait(mapped, window + ' owned selector geometry', timeout=30)
@@ -357,6 +399,12 @@ class DriverContext(Context):
                         result = self._history_probe('geometry', query)
                         self._history_display_pid = result['pid']
                         break
+                    # For a moment after a question over it closes, the window is there and has no place yet.
+                    if attempt < 2 and '(0 matches)' in str(error) and "frame 'put.gd'" in str(error) and re.search(query.get('title') or '$^', 'put.gd') \
+                            and query['title'] not in ('', '.*'):
+                        self.note(window + ' had no place for a moment; asked again')
+                        time.sleep(1)
+                        continue
                     # An application that answers too slowly for one walk (Firefox while it closes or
                     # loads a page) is asked again shortly; one that stays slow still blocks the read.
                     if attempt == 2 or not any(m in str(error) for m in ('accessibility walk exceeded', 'accessibility walk incomplete')):
@@ -369,7 +417,16 @@ class DriverContext(Context):
 
     def windows(self, query=None):
         """Read-only shell window inventory, scoped to the private family by default."""
-        return self._probe('windows', {'owned': True, **(query or {})})
+        for attempt in range(3):
+            try:
+                return self._probe('windows', {'owned': True, **(query or {})})
+            except RecipeBlocked as error:
+                # An application that closes during the walk leaves it incomplete: asked again, as for a
+                # window's geometry. One that stays silent still blocks the read.
+                if attempt == 2 or 'accessibility walk incomplete' not in str(error):
+                    raise
+                self.note('window walk retried: ' + str(error)[:160])
+                time.sleep(1)
 
     def focus(self, window, raise_window=False):
         """Select an input target and verify/optionally raise it before input."""
@@ -455,6 +512,7 @@ class DriverContext(Context):
             # NativeRegionAccessible's focused bit is the capture helper's
             # successful keyboard-grab reply, rather than X input focus.
             query['keyboard_grab'] = role == 'region'
+            query['recorder_grab'] = role in ('recsel', 'region') and not self._tier1()
         if self.profile.get('focus',{}).get('desktop_hit_test') in ('shell-at-spi','gnome-shell-at-spi'):
             # X11 shells draw banners/panels in their stage, invisible to the X hit-test.
             query['shell_cover'] = self.profile.get('notifications',{}).get('accessible',{}).get('application') or None
@@ -571,6 +629,23 @@ class DriverContext(Context):
                 time.sleep(.3)
         return self._live_control(control, window, geometry, candidates)
 
+    def _soon(self, find, control, window, geometry, candidates):
+        """A window can be on the screen a moment before the desktop's tree has its controls (Omarchy, 2026-12-23), so one that is
+        missing is looked for once more. Settings and Destinations look for it themselves, all over the page."""
+        for last in (False, True):
+            try:
+                return find(control, window, geometry, candidates)
+            except RecipeBlocked as error:
+                if '(0 matches)' not in error.reason or window in ('settings', 'destinations'):
+                    raise
+                if last:
+                    with contextlib.suppress(RecipeBlocked):    # the missing control stays the answer, also when this look fails
+                        told = self.accessible({'owned': True, 'pid': geometry.get('pid'), 'visible': True, 'showing': True})
+                        self.note('no %s among the %d controls the desktop tells of; buttons: %s' % (
+                            control, len(told), ', '.join(sorted({n['name'] for n in told if 'button' in n['role'] and n['name']}))[:300]))
+                    raise
+            time.sleep(1)
+
     def click(self, control, window, button='left', offset=None):
         # Resolve semantics from every state, then resolve geometry from the
         # current tree. Dynamic menus need no catalog dump or stale rectangle.
@@ -580,12 +655,12 @@ class DriverContext(Context):
         self._current_window = owner
         if self.profile.get('at_spi', {}).get('available'):
             find = self._scrolled_control if self.profile.get('scroll_into_view') else self._live_control
-            row = find(control, window, geometry, candidates)
+            row = self._soon(find, control, window, geometry, candidates)
             x,y,w,h = row['rect']
             if offset is None:
                 dx,dy = w/2,h/2
             else:
-                sizes = {tuple(c['rect'][2:]) for c in candidates}
+                sizes = {tuple(c['rect'][2:]) for c in candidates if not c.get('elsewhere')}
                 if len(sizes) != 1:
                     raise RecipeBlocked('offset requires an unambiguous catalog control size')
                 cw,ch = next(iter(sizes))
@@ -680,6 +755,13 @@ class DriverContext(Context):
         finally:
             self._click_count = 1
 
+    def double_click_at(self,x,y,head=None):
+        self._click_count = 2
+        try:
+            self.click_at(x,y,head=head)
+        finally:
+            self._click_count = 1
+
     def hover(self,x,y,head=None):
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
@@ -688,12 +770,14 @@ class DriverContext(Context):
         self._guard(point=self._global_point(x,y,head))
         self.target.pointer(x,y,w,h,head=head)
 
-    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False):
+    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None,through=(),leaves=False):
+        """LEAVES: the drag carries a file out of this window onto another one. The desktop may raise that one meanwhile."""
         if steps < 1:
             raise ValueError('drag steps must be positive')
+        source = self.geometry(self._current_window) if leaves else None
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
-        if any(not 0 <= x < w or not 0 <= y < h for x,y in (start,end)):
+        if any(not 0 <= x < w or not 0 <= y < h for x,y in (start,*through,end)):
             raise RecipeBlocked('drag point outside selected head')
         resize_before = resize_target = None
         if require_resize:
@@ -710,12 +794,27 @@ class DriverContext(Context):
             try:
                 self._press(*start,w,h,button,head)
                 self._drag_motion(start,end,w,h,button,head,steps,unmanaged,require_resize,
-                                  resize_before,resize_target,last)
+                                  resize_before,resize_target,last,through,source)
+                if cancel:
+                    self._cancel_drag(end,w,h,head,cancel)
             finally:
                 if self._press_open or not self.target.physical:
                     self._release_pointer(last[0],w,h,button,head)
 
-    def _drag_motion(self,start,end,w,h,button,head,steps,unmanaged,require_resize,resize_before,resize_target,last):
+    def _cancel_drag(self,point,w,h,head,how):
+        """While the button is still down: the key HOW, or the right button."""
+        time.sleep(.2)
+        self._guard(holding=True)
+        with input_release(self.review, label='what cancels a drag'):
+            if how == 'right':
+                self.target.pointer(*point,w,h,True,'right',head)
+                time.sleep(.05)
+                self.target.pointer(*point,w,h,False,'right',head)
+            else:
+                self.target.key(qcodes(how))
+        time.sleep(.2)
+
+    def _drag_motion(self,start,end,w,h,button,head,steps,unmanaged,require_resize,resize_before,resize_target,last,through=(),source=None):
         """The motion while the button is down, in a frame of its own.
 
         CPython 3.13 leaves some loop back-edges outside the exception table
@@ -734,10 +833,19 @@ class DriverContext(Context):
         # Managed header/resize grabs can leave the client. Unmanaged
         # selector covers/bars need pointer witnesses, not keyboard focus:
         # WA_ShowWithoutActivating deliberately leaves that elsewhere.
-        for step in range(1,steps+1):
+        ways = zip((start,*through),(*through,end))
+        moves = [[round(a+(b-a)*step/steps) for a,b in zip(*way)] for way in ways for step in range(1,steps+1)]
+        for step,(x,y) in enumerate(moves,1):
             self._check_time()
-            x,y = (round(a+(b-a)*step/steps) for a,b in zip(start,end))
-            self._guard(holding=True, **({'point':self._global_point(x,y,head)} if unmanaged else {}))
+            # GNOME's file manager names no window of its own while a file is dragged out of it. The press was checked.
+            nameless = source and self.profile.get('compositor',{}).get('kind') == 'gnome-lab-witness'
+            gx,gy = self._global_point(x,y,head)     # SOURCE is where the desktop says it is, X and Y are pixels of this monitor
+            if source and (nameless or not (source['x'] <= gx < source['x']+source['width'] and source['y'] <= gy < source['y']+source['height'])):
+                failure = self.shell_failure(full=False)
+                if failure:
+                    raise RecipeBlocked(failure, issue=814)
+            else:
+                self._guard(holding=True, **({'point':(gx,gy)} if unmanaged else {}))
             self.target.pointer(x,y,w,h,head=head)
             last[0] = (x,y)
             time.sleep(.025)
@@ -921,6 +1029,12 @@ asyncio.run(main())
     def accessible(self,query):
         if not self.profile.get('at_spi',{}).get('available',False):
             raise RecipeBlocked('AT-SPI: '+self.profile.get('at_spi',{}).get('reason','unavailable in this desktop profile'))
+        control = query.get('objectName')
+        live = self.profile.get('live_controls', {}).get(control) if control else None
+        if live and self.profile.get('at_spi', {}).get('object_names') is False and not {'name', 'role'} & set(query):
+            # Qt 6.4 doesn't pass on the names of put.gd's controls. The profile says what a screen reader calls this one.
+            query = {**{k: v for k, v in query.items() if k != 'objectName'}, 'name': live['name'], 'role': live['role']}
+            return [{**row, 'objectName': control} for row in self.accessible(query)]
         if self._history_display_pid and query.get('owned') and query.get('pid') == self._history_display_pid:
             return self._history_probe('accessible', query)
         return self._probe('accessible',query)
@@ -971,11 +1085,14 @@ asyncio.run(main())
     def notifications(self):
         if not self.target.monitor_pid:
             raise RecipeBlocked('session-bus notification monitor not started')
+        asked = time.time()
         reply = self._probe('notification_read', {'socket':self.target.root+'/notify.sock',
                                                   'pid':self.target.monitor_pid})
         if not reply.get('alive'):
             raise RecipeBlocked('session bus refused notification monitoring or dbus-monitor is unavailable')
-        rows = parse_notifications(reply['text'],self._notifications_since)
+        # The notices carry the guest's time, and a guest's clock can be minutes behind.
+        behind = asked - reply.get('now', asked)
+        rows = parse_notifications(reply['text'],self._notifications_since - (behind if abs(behind) > 5 else 0))
         # Scan every field for links/credentials without registering public
         # summaries, action labels or whole bodies as opaque secrets.
         self._observed(rows)
@@ -1021,7 +1138,30 @@ asyncio.run(main())
         return self._accessible_pointer(query,None,wheel=clicks)
 
     def hover_accessible(self, query):
+        if query.get('owned') and query.get('pid'):
+            return self._hover_own(query)
         return self._accessible_pointer(query,None)
+
+    def _hover_own(self, query):
+        """An entry of a menu that put.gd's own current window has open: the window's guard answers for the point, as it
+        does for a click there. The desktop shell's hit-test knows nothing of it."""
+        nodes = [n for n in self.accessible(dict(query, visible=True, showing=True)) if n.get('rect') and min(n['rect'][2:]) > 0]
+        if len(nodes) != 1:
+            raise RecipeBlocked('desktop input control is missing or ambiguous')
+        node, owner = nodes[0], self._current_window
+        geometry = self.geometry(owner) if owner else {}
+        if node.get('coordinate_space') == 'window-relative' or node.get('pid') != geometry.get('pid'):
+            raise RecipeBlocked('the entry to hover has no verified point in a menu of the current window')
+        x, y, w, h = node['rect']
+        point = (x+w/2, y+h/2)
+        mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
+        px, py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*mapped.get('scale',1)) for i in (0,1))
+        self._guard(window=owner, point=point, geometry=geometry, popup=node.get('popup'))
+        # A menu of Qt's takes no notice of the first move after it opened. A hand makes many, so this makes two.
+        for beside in (3, 0):
+            self.target.pointer(px - beside, py, *self._dimensions(mapped['head']), head=mapped['head'])
+            time.sleep(.1)
+        return node
 
     def _desktop_guard(self, node, point, *, keep_banners=False):
         failure = self.shell_failure(full=False)
@@ -1062,7 +1202,8 @@ asyncio.run(main())
             nodes = self.accessible(dict(query, visible=True, showing=True))
             nodes = [n for n in nodes if n.get('rect') and min(n['rect'][2:]) > 0 and
                      (n.get('enabled') or n.get('role') in ('label','text','notification'))]
-            if len(nodes) != 1:
+            # Plasma can list a submenu's row twice: one program's rows in the same place are one row.
+            if len({(n.get('pid'), n.get('role'), *n['rect']) for n in nodes}) != 1:
                 raise RecipeBlocked('desktop input control is missing or ambiguous')
             node = nodes[0]
         x,y,w,h = node['rect']
@@ -1292,22 +1433,26 @@ asyncio.run(main())
     def clipboard_matches(self, expected):
         command, absent = self._clipboard_reader()
         script = f"""LC_ALL=C python3 - <<'SD_CLIPBOARD'
-import subprocess
+import subprocess, sys
 try:
     selection = subprocess.run({command!r}, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
-except (OSError, subprocess.TimeoutExpired):
-    raise SystemExit(2)
+except (OSError, subprocess.TimeoutExpired) as error:
+    raise SystemExit(type(error).__name__)
+sys.stderr.write(selection.stderr.decode('ascii', 'replace'))
 if selection.returncode == 0:
     print('true' if selection.stdout == {expected.encode('utf-8')!r} else 'false')
-elif selection.returncode == 1 and not selection.stdout and selection.stderr.strip() == {absent!r}:
-    print('false')
+elif selection.returncode == 1 and not selection.stdout and (selection.stderr.strip() == {absent!r}
+        or selection.stderr.startswith((b'Clipboard content is not available as requested type', b'No suitable type of content copied'))):
+    print('false')    # nothing there, or a picture without any text
 else:
     raise SystemExit(2)
 SD_CLIPBOARD
 """
         result = self.shell(script, timeout=8)
         if result['returncode'] or result['stdout'] not in ('true\n', 'false\n'):
-            raise RecipeBlocked('clipboard text comparison unavailable on the target')
+            # Only what the program said, never what is on the clipboard.
+            said = result['stderr'].strip().splitlines()[:1]
+            raise RecipeBlocked('clipboard text comparison unavailable on the target: ' + command[0] + ': ' + ''.join(said)[:160])
         return result['stdout'] == 'true\n'
 
     def clipboard_text(self, *, expected_json=None):
@@ -1489,7 +1634,7 @@ def parse_notifications(text,since=0):
             values = strings(block)
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             serial = re.search(r'\bserial=(\d+)',block)
-            if len(values)>=4 and values[0]=='put.gd' and serial and sender:
+            if len(values)>=4 and values[0] in ('put.gd','putgd') and serial and sender:
                 actions = re.search(r'array \[\s*(.*?)\s*\]',block,re.S)
                 action_strings = strings(actions[1]) if actions else []
                 timeout = re.findall(r'^\s*int32 (-?\d+)',block,re.M)

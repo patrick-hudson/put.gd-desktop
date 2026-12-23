@@ -140,12 +140,129 @@ qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candi
  }
  return found.capturedStart(2)+end.capturedStart(1);
 }
+// #3001: a line drawn under the text, such as a spelling line, turns a domain's dot into a comma ("ada@mail,example"). One
+// before a known ending at the end of the word is read as the dot. Returns the word with its dots, or nothing.
+QString commaAsDot(const QString& word) {
+ static const QRegularExpression shape(QStringLiteral("^([^@]+@[A-Za-z0-9-]+(?:[.,\\x{ff0c}\\x{3001}][A-Za-z0-9-]+)*)[,\\x{ff0c}\\x{3001}]((?:com|net|org|edu|gov|example|invalid)[.,;)>\"'\\x{201d}]*)$"),QRegularExpression::CaseInsensitiveOption),
+  comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
+ const auto found=shape.match(word);if(!found.hasMatch())return {};
+ auto before=found.captured(1);const auto at=before.indexOf('@');
+ auto domain=before.mid(at);domain.replace(comma,QStringLiteral("."));
+ before=before.left(at)+domain+'.'+found.captured(2);
+ return wholeAddress(before)?before:QString();
+}
+// How many letters to change, add or drop to turn one text into the other.
+int editDistance(const QString& a,const QString& b) {
+ QList<int> row(b.size()+1);std::iota(row.begin(),row.end(),0);
+ for(qsizetype i=1;i<=a.size();++i){
+  int corner=row.at(0);row[0]=int(i);
+  for(qsizetype j=1;j<=b.size();++j){const int above=row.at(j);row[j]=std::min({above+1,row.at(j-1)+1,corner+(a.at(i-1)==b.at(j-1)?0:1)});corner=above;}
+ }
+ return row.last();
+}
+// #3001: the same line makes the end of a domain unreadable ("ada@mailexauple"). A word name@word is taken for an address
+// when it stands in a column with two whole addresses or more, at most three rows of a loose list away, and ends nearly as
+// an address of that column ends (one letter in three may differ) or in a known ending after a dot or a comma. So a host
+// (mei@laptop, mei@web-de), a mention or a version in such a column stays as read. The domain has eight letters or more,
+// or a dot or comma before that ending ("ada@web,de"). An underscore read as a space may cut the name, so the column may also start at the
+// word before it. email: the page as the email rule reads it.
+QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
+  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
+ // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
+ // together with the mention beside it (252@dalia.marlowe) is no address.
+ QList<int> whole;QStringList ends,domains;QList<QList<int>> found;
+ const auto add=[&](int i,const QString& address){whole.append(i);ends.append(last.match(address).captured(1).toLower());auto domain=address.mid(address.indexOf('@')+1).toLower();while(!domain.back().isLetterOrNumber())domain.chop(1);domains.append(domain);};
+ for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter))add(i,email.at(i));
+ // #3180: an address read as two or three words around its "@" ("ada @ mail,example"). Its gaps together are at most one and a
+ // quarter of the page's ordinary spaces, where "lunch @ mail.example" has two, and 0.35 of the line's height (on a page without
+ // ordinary words, 0.25). They may be half as wide again, still less than two spaces, when the name has a dot, a digit, a hyphen
+ // or an underscore after a letter, as few words of a sentence have. A mention (ask @noor.hollis) has one real space and no address's ending.
+ QList<double> spaces;
+ for(int i=1;i<plain.size();++i){
+  static const QRegularExpression ordinary(QStringLiteral("^\\p{L}{2,}$"));
+  const auto& before=candidates.at(i-1);const auto& here=candidates.at(i);const int height=qMax(before.rect.height(),here.rect.height()),gap=here.rect.left()-before.rect.right()-1;
+  if(before.line==here.line&&gap>0&&gap*10<=height*8&&ordinary.match(plain.at(i-1)).hasMatch()&&ordinary.match(plain.at(i)).hasMatch())spaces.append(double(gap)/height);
+ }
+ double widest=0.25;
+ if(spaces.size()>=5){const auto middle=spaces.begin()+spaces.size()/2;std::nth_element(spaces.begin(),middle,spaces.end());widest=qMin(1.25**middle,0.35);}
+ struct Reading {QList<int> words;QString text;};
+ QList<Reading> readings;
+ for(int i=0;i<email.size();++i)if(email.at(i).contains('@')&&!wholeAddress(email.at(i)))readings.append({{i},email.at(i)});
+ for(int i=0;i<plain.size();++i){
+  static const QRegularExpression border(QStringLiteral("^[^\\p{L}\\p{N}]+")),joined(QStringLiteral("\\p{L}[._\\d-]"));
+  const auto& sign=plain.at(i);const int from=sign.startsWith('@')?i-1:i,to=sign.endsWith('@')?i+1:i;
+  if(from==to||from<0||to>=plain.size()||candidates.at(from).line!=candidates.at(to).line)continue;
+  int gaps=0,height=0;Reading reading;
+  for(int k=from;k<=to;++k){const auto& box=candidates.at(k).rect;height=qMax(height,box.height());if(k>from)gaps+=qMax(0,box.left()-candidates.at(k-1).rect.right()-1);reading.words.append(k);reading.text+=plain.at(k);}
+  // Without a cell's border read before the name ("|ada @").
+  const auto name=reading.text.left(reading.text.indexOf('@')).remove(border);
+  const double limit=joined.match(name).hasMatch()?widest*1.5:widest;
+  if(reading.text.count('@')!=1||!name.contains(letter)||gaps>limit*height)continue;
+  reading.text=name+reading.text.mid(reading.text.indexOf('@'));
+  if(const auto dotted=commaAsDot(reading.text);!dotted.isEmpty())reading.text=dotted;
+  // The domain's ending may stand apart as well ("ada @mail example"): one that an address on the page has. Its gap counts too.
+  static const QRegularExpression unfinished(QStringLiteral("@[A-Za-z][A-Za-z0-9-]*([.,]?)$"));
+  if(const auto open=unfinished.match(reading.text);to+1<plain.size()&&candidates.at(to+1).line==candidates.at(to).line&&open.hasMatch()&&ends.contains(plain.at(to+1).toLower())&&gaps+qMax(0,candidates.at(to+1).rect.left()-candidates.at(to).rect.right()-1)<=limit*height){
+   reading.text.chop(open.capturedLength(1));reading.text+='.'+plain.at(to+1);reading.words.append(to+1);
+  }
+  if(wholeAddress(reading.text)&&known.match(reading.text).hasMatch())add(from,reading.text);
+  readings.append(reading);
+ }
+ if(whole.size()<2)return found;
+ // #3180: the "@" read as a letter or digit that looks like it ("corinQmail.example"), before the domain of a whole address at
+ // the same left edge. The domain is looked for where it fits best, with at most one letter in six read wrong, so docs.mail.example
+ // and www.mail.example stay as read, and so does www.email.example. At most 64 domains, to keep a tall page of addresses quick.
+ for(int i=0;i<plain.size();++i){
+  static const QRegularExpression chars(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+,-]{8,}$"));
+  if(!chars.match(plain.at(i)).hasMatch()||plain.at(i).startsWith(QLatin1String("www."),Qt::CaseInsensitive))continue;
+  const auto lower=plain.at(i).toLower();const auto& here=candidates.at(i).rect;QStringList tried;
+  for(qsizetype k=0;k<whole.size()&&tried.size()<64;++k){
+   const auto& domain=domains.at(k);
+   if(std::abs(candidates.at(whole.at(k)).rect.left()-here.left())>here.height()/2||tried.contains(domain))continue;
+   tried.append(domain);
+   int best=int(domain.size()/6)+1;qsizetype sign=-1;const auto start=lower.size()-domain.size();
+   for(auto at=qMax<qsizetype>(1,start-best);at<qMin(lower.size(),start+best);++at)if(const int off=editDistance(lower.mid(at),domain);off<best){best=off;sign=at-1;}
+   if(sign<1||!lower.at(sign-1).isLetterOrNumber()||lower.left(sign).count(letter)<3||!QStringLiteral("qcgadefo0").contains(lower.at(sign)))continue;
+   readings.append({{i},lower.left(sign)+'@'+domain});break;
+  }
+ }
+ for(const auto& [words,text]:std::as_const(readings)){
+  const int i=words.first();const auto parts=word.match(text);
+  if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
+  auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
+  // The part after the last dot or comma, and what follows its last hyphen: no ending holds one (mei@web-de, vite@7.0.1-dev).
+  const auto mark=read.lastIndexOf(dot);const auto label=read.mid(mark+1),tail=label.mid(label.lastIndexOf('-')+1);
+  auto domain=read,host=read.left(qMax<qsizetype>(mark,0));domain.remove(other);host.remove(other);
+  if(promptAfter(plain,candidates,words.last()))continue;
+  const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
+  if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
+  const bool ending=known.match(read).hasMatch();
+  for(const int edge:{here.left(),left}){
+   int column=0;bool alike=ending;QStringList tried;
+   for(qsizetype k=0;k<whole.size();++k){
+    const auto& there=candidates.at(whole.at(k)).rect;
+    if(whole.at(k)==i||std::abs(there.left()-edge)>height/2)continue;
+    column+=std::abs(there.top()-here.top())<=7*height;
+    const auto& end=ends.at(k);const int most=int(end.size()/3);
+    if(alike||tried.contains(end))continue;
+    tried.append(end);
+    // The part after a dot or comma is the ending. With no such mark the dot was lost, and the last letters are.
+    if(!host.isEmpty())alike=label==end||(domain.size()>=8&&tail==label&&editDistance(label,end)<=most);
+    else if(domain.size()>=8)for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=tail.size();++n)alike=editDistance(tail.right(n),end)<=most;
+   }
+   if(alike&&column>=2){found.append(words);break;}
+  }
+ }
+ return found;
+}
 // guess: also put back what recognition lost inside a word.
 QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool guess=true) {
  static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,24}$"));
  QList<QString> out=plain;
  // #1942: an "l" just before the "@" read as "|" (tanaka.|@mail.aperture.com).
  for(auto& word:out){const auto at=word.indexOf('@');if(at>1&&word.at(at-1)=='|'&&(word.at(at-2).isLetterOrNumber()||word.at(at-2).isMark()||word.at(at-2).isLowSurrogate()||QStringLiteral("._%+-").contains(word.at(at-2))))word[at-1]='l';}
+ if(guess)for(auto& word:out)if(word.contains('@'))if(const auto dotted=commaAsDot(word);!dotted.isEmpty())word=dotted;
  for(qsizetype i=0;i+1<plain.size();++i){
   const auto at=out.at(i).indexOf('@');
   const auto& word=candidates.at(i).rect;const auto& next=candidates.at(i+1).rect;
@@ -637,11 +754,13 @@ struct Prefix {QRegularExpression pattern;int length;bool boundary;bool dotted=f
 const QList<Prefix>& prefixes() {
  static const QList<Prefix> list{
   // #2851: capitals that look like their small letters are read as those in small text (w for W, l for I).
-  {QRegularExpression(R"((A[KA4][Il1|]A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
+  // #2825: its I read as T, or as T and I (AKTA…, AKTIA…): only in a word of a key ID's own length (see segmentMatches).
+  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
   {QRegularExpression(R"(([gaq]h[pousr])([_,.\-]?)([A-Za-z0-9]{24,}))"),40,true,false,true},
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
-  // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor).
-  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent))([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
+  // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
+  // (gipat-, glipat-); the short kinds would then be words (gift-).
+  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat)([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
   // #2851: its first x read as X too, or twice (xXOxb-).
   {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
@@ -698,6 +817,23 @@ bool prefixHead(const QString& word) {
  }
  return false;
 }
+// What a prefix can follow inside a word (#1820: KEY_ID=AKIA…, "AKIA…", https://ghp_…@host).
+// Curly quotes too: an editor's string literal reads as "“AKIA…" (#1820).
+const QString& keySeparators() {static const QString list=QStringLiteral("=:/@\"'([`\u201C\u201D\u2018\u2019\u00AB\u00BB");return list;}
+// #2825: how many characters the key that `whole` ends in still misses: a kind of one length, its separator as written and at
+// least eight characters of its body after it, or 0 ("ghp_koft7JctiSv28K" misses 22). A word that goes on after the body
+// ("ghp_koft7JctiSv28K,") has ended its key.
+int unfinishedKey(const QString& whole) {
+ qsizetype from=whole.size();while(from>0&&!keySeparators().contains(whole.at(from-1)))--from;
+ const auto word=whole.mid(from);
+ if(!hasDigit(word))return 0;
+ for(const auto& prefix:prefixes()){
+  if(!prefix.exact||word.size()>=prefix.length)continue;
+  const auto m=prefix.pattern.match(word+QString(96,'0'),0,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption);
+  if(m.hasMatch()&&m.capturedEnd()>word.size()&&m.capturedLength(2)>0&&m.capturedLength(1)+m.capturedLength(2)+8<=word.size())return prefix.length-int(word.size());
+ }
+ return 0;
+}
 // heads (#1897): for each prefix, where its head (the pattern's first group) occurs in the segment's
 // text or its bodies view, sorted; filled once per segment, so a prefix whose head is absent costs nothing.
 // counts (#1897): running totals over the text of capitals, lowercase, digits, letters and digits, and
@@ -724,7 +860,7 @@ bool prefixHead(const QString& word);
 // skip (#1940): words that are public by what the screen shows around them (publicWords()) end a
 // segment as a word outside the token alphabet does.
 QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
- QList<Segment> out;Segment current;
+ QList<Segment> out;Segment current;int reached=0;
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
  // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
@@ -736,7 +872,8 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   if((skip&&skip->contains(index))||!tokenPiece(plain.at(index),loose)){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
-   const int gap=candidates.at(index).rect.left()-candidates.at(previous).rect.right();
+   // #2825: from the edge the segment reaches: recognition can give a token's piece a box that runs on under the next ones.
+   const int gap=candidates.at(index).rect.left()-reached;
    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
    // value; between token pieces six (Sol on #1901).
    const auto& left=plain.at(previous);
@@ -744,8 +881,12 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    // A prefix head after a separator in the word counts too (ID:AKIA; #1914).
    const auto tail=left.mid(qMax(left.lastIndexOf(':'),left.lastIndexOf('='))+1);
    const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
-   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index)))close();
+   // #2825: a key that isn't finished runs on over the hole recognition left in it, at most as wide as the characters it
+   // still misses, to a piece that is no word.
+   const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));return rest.odd>rest.ordinary&&gap<=unfinishedKey(left)*glyph(previous);};
+   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn())close();
   }
+  reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
   current.starts.append(int(current.text.size()));current.words.append(index);current.text+=plain.at(index);
  }
  close();return out;
@@ -847,10 +988,8 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    const auto candidate=prefix.pattern.match(subject,next,QRegularExpression::NormalMatch,unchecked);
    if(!candidate.hasMatch())break;
    next=candidate.capturedStart()+1;
-   // A prefix starts a piece, or follows a separator inside one (#1820: KEY_ID=AKIA…, "AKIA…", https://ghp_…@host).
+   // A prefix starts a piece, or follows a separator inside one.
    const int at=base+int(candidate.capturedStart());
-   // Curly quotes too: an editor's string literal reads as "“AKIA…" (#1820).
-   static const QString separators=QStringLiteral("=:/@\"'([`\u201C\u201D\u2018\u2019\u00AB\u00BB");
    const bool afterSeparator=!pieceStart(segment,at);
    // #1940: an AWS key ID's prefix read across two words (recognition splits "AK" "IA…" often) is a key,
    // except a card receipt's label and value: the word "AID" alone, then a card AID as printed and a
@@ -899,7 +1038,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     for(const auto c:candidate.captured(3).left(bodyEnd-bodyAt)){const int kind=c.isUpper()?0:c.isLower()?1:c.isDigit()?2:-1;if(kind<0)continue;if(previous>=0&&kind!=previous)++changes;previous=kind;}
     return changes>=6;
    };
-   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1)))&&!labelled())continue;
+   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&keySeparators().contains(segment.text.at(at-1)))&&!labelled())continue;
    // Inside a word, a token's body has a digit and a capital, as real keys do; a URL slug
    // (/glagent-installation-guide, “glagent-installation-guide-v2”) has neither or only a digit.
    // So does a JSON web token read with a stray character before it, which shares a word with
@@ -929,6 +1068,16 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     const auto judged=prefix.exact?own.left(qMax(8,prefix.length-int(candidate.capturedLength(1)+candidate.capturedLength(2)))):own;
     if(placeholder(judged)||masked(judged))continue;}
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
+   // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
+   // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
+   if(index==0&&candidate.captured(1).startsWith(QLatin1String("AKT"))){
+    const int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
+    int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
+    while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
+    const auto word=QStringView(segment.text).mid(at,stop-at);
+    const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
+    if(std::abs(stop-at-prefix.length-int(candidate.capturedLength(1)-4))>(digit?1:0))continue;
+   }
    match=candidate;break;
   }
   if(!match.hasMatch())continue;
@@ -1065,6 +1214,9 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   }
  }
  if(bestFirst<0)return;
+ // #2825: a known prefix read as a word of its own right before the run is the key's beginning ("xoxb" before a body the
+ // prefix rule left to the run).
+ if(bestFirst>first&&prefixHead(segment.text.mid(segment.starts.at(bestFirst-1),segment.starts.at(bestFirst)-segment.starts.at(bestFirst-1))))--bestFirst;
  segmentMatches(segment,first,bestFirst-1,found,candidates,hasConfidence);found.append({bestFirst,bestLast,-1,0});segmentMatches(segment,bestLast+1,last,found,candidates,hasConfidence);
 }
 bool otherMatch(const QList<int>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,QSet<int>* cards=nullptr);
@@ -4364,6 +4516,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     std::sort(words.begin(),words.end());pending.append(words);
    }
   }
+  // Last, so a word that an address holds already stays its own.
+  if(rule.category=="email")pending.append(columnAddresses(plain,email,candidates));
   for(auto words:pending){
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
@@ -4478,6 +4632,23 @@ std::optional<int> reach(const QImage& image,const QRect& box,const QRect& other
   end=i;
  }
  return edge+dir*qMax(0,end-1);
+}
+// #2825: whether a key's text runs on through the hole between two of its words on a row, where recognition dropped some of
+// its characters: at most ten line heights wide, with no blank run in it as wide as the lower of the two words is tall.
+// Windows and table columns stand further apart than that.
+bool inkAcross(const QImage& image,const QRect& left,const QRect& right) {
+ const QRect hole=QRect(QPoint(left.right()+1,qMax(left.top(),right.top())),QPoint(right.left()-1,qMin(left.bottom(),right.bottom()))).intersected(image.rect());
+ const int widest=qMin(left.height(),right.height());
+ if(hole.isEmpty()||hole.width()>10*widest)return false;
+ const auto band=image.copy(hole).convertToFormat(QImage::Format_ARGB32);
+ QHash<QRgb,int> colors;QRgb paper=0;int most=0;
+ for(int y=0;y<band.height();++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<band.width();++x)if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}
+ for(int x=0,run=0;x<band.width();++x){
+  bool blank=true;
+  for(int y=0;blank&&y<band.height();++y){const QRgb c=reinterpret_cast<const QRgb*>(band.constScanLine(y))[x];blank=std::abs(qRed(c)-qRed(paper))<=24&&std::abs(qGreen(c)-qGreen(paper))<=24&&std::abs(qBlue(c)-qBlue(paper))<=24&&std::abs(qAlpha(c)-qAlpha(paper))<=24;}
+  run=blank?run+1:0;if(run>=widest)return false;
+ }
+ return true;
 }
 // Whether the unmatched word `other` beside the matched box `box` (direction
 // `dir`, -1 left or +1 right) is part of the same secret, joined to it by
@@ -4645,13 +4816,20 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
   std::stable_sort(row.members.begin(),row.members.end(),[&](int a,int b){return candidates.at(a).rect.left()<candidates.at(b).rect.left();});
   QList<int> rowHeights;for(const int w:std::as_const(row.members))rowHeights.append(candidates.at(w).rect.height());std::sort(rowHeights.begin(),rowHeights.end());
   const int column=3*qMax(1,rowHeights.at(rowHeights.size()/2));
-  Row part;part.centre=row.centre;part.whole=row.whole;int reached=0;
+  // #2825: a hole recognition left in a key is covered with it, unless a word outside the match stands there.
+  const auto hole=[&](const QRect& left,const QRect& right){
+   if(match.category!=QLatin1String("key")||!inkAcross(image,left,right))return false;
+   for(qsizetype i=0;i<candidates.size();++i){const auto& other=candidates.at(i).rect;if(!match.words.contains(int(i))&&std::abs(other.center().y()-row.centre)<=tolerance&&other.right()>left.right()&&other.left()<right.left()&&view.sees(candidates.at(i)))return false;}
+   return true;
+  };
+  Row part;part.centre=row.centre;part.whole=row.whole;int reached=0;QRect previous;
   for(const int w:std::as_const(row.members)){
    const auto& rect=candidates.at(w).rect;
-   if(part.first>=0&&rect.left()-reached>column){part.innerRight=true;rows.append(part);part=Row{};part.centre=row.centre;part.whole=row.whole;part.innerLeft=true;}
+   if(part.first>=0&&rect.left()-reached>column&&!hole(previous,rect)){part.innerRight=true;rows.append(part);part=Row{};part.centre=row.centre;part.whole=row.whole;part.innerLeft=true;}
    part.box=part.box.united(rect);++part.count;
    if(part.first<0||rect.left()<candidates.at(part.first).rect.left())part.first=w;
    if(part.last<0||rect.right()>candidates.at(part.last).rect.right())part.last=w;
+   if(part.first==w||rect.right()>=reached)previous=rect;
    reached=qMax(part.first==w?rect.right():reached,rect.right());
   }
   rows.append(part);

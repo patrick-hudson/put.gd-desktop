@@ -104,6 +104,16 @@ def refresh(g):
     return offered
 
 
+def in_repository(g):
+    """The newest version put.gd's repository itself has, by what the computer last read of it, whatever is installed.
+
+    apt's own "candidate" is never older than what is installed, so it would agree with a repository that has nothing."""
+    if g.package == 'deb':
+        return g.ssh("apt-cache madison putgd | awk -F'|' '$3 ~ /pkg.put.gd/ {gsub(/ /, \"\", $2); print $2; exit}'").strip()
+    output = manager(g, "sudo -n dnf --color=never repoquery --latest-limit=1 --qf '%{version}\\n' --repo='putgd-*' putgd", 'reading the package repositories', 180)
+    return (re.findall(r'^\d[\w.~]*$', output, re.M) or [''])[-1]
+
+
 def binaries(g, package):
     """The installed programs are byte for byte the ones in the published package."""
     try:

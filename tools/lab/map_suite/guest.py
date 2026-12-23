@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, login, results, source  # noqa: E402
+from tools.lab.map_suite import guard, login, proof, results, source  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
@@ -50,6 +50,7 @@ LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (do
 ASSETS = {
     'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'kubuntu-kde-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
+    'debian-kde-wayland': {'deb': 'debian13-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'mint-cinnamon-x11': {'deb': 'ubuntu24.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'fedora-gnome-wayland': {'rpm': 'fedora44-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
@@ -63,27 +64,40 @@ CHECKS = {}
 
 class Failed(Exception):
     """An outcome that was seen and is wrong."""
+    expected = True     # as RecipeFailed says it, for proof.py
 
 
-def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=()):
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=(), checks=None):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
 
     `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
+    NAME is one of the map's checks, unless `checks` says otherwise: an empty tuple is for a check that shows only actions.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
-    looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
+    looks at nor what it expects. Where a check says several things, `red` has one break for each: the check runs once
+    with every one, and must fail every time. needs(tag) says why this build can not be checked, or None.
     """
     def register(function):
         if name in CHECKS:
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
-                                          red=red, needs=needs, interactions=list(interactions), code=version(inspect.getsourcefile(function)))
+                                          red=red, needs=needs, interactions=list(interactions),
+                                          checks=[name] if checks is None else list(checks), code=version(inspect.getsourcefile(function)))
         return function
     return register
 
 
 def channel(tag):
     return 'nightly' if tag.endswith('-nightly') else 'stable'
+
+
+LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-out, and the login screen's service
+    'gnome': ('gnome-shell', 'gnome-session-quit --logout --no-prompt --force',
+              'systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service'),
+    'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout',
+                    'systemctl restart sddm.service 2>/dev/null || systemctl restart plasmalogin.service'),
+    'cinnamon': ('cinnamon', 'DISPLAY=:0 cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
+}
 
 
 class Guest:
@@ -94,6 +108,7 @@ class Guest:
         self.desktop, self.package, self.channel = row['desktop'], row['package'], channel(tag)
         self.version = tag[1:]
         self.red, self.broken, self.check_out, self.end = None, False, None, None
+        self.recipe = None      # the check that runs, for proof.py
         self.snapshots = []
 
     # --- acting and looking
@@ -137,7 +152,7 @@ class Guest:
             raise CouldntRun('a step in the guest printed no JSON') from None
 
     def root(self, script, timeout=300, check=True):
-        """The same as root, with the account's password as its owner would type it, or through apt's own hook."""
+        """The same as root, with the account's password as its owner would type it, or through a hook of apt or dnf."""
         if not self.password and self.package_manager == 'apt':
             # These images let the account run only apt-get as root; it runs our file before an update of nothing.
             code, output = self.ssh('''f=$(mktemp -d)
@@ -149,6 +164,22 @@ sudo -n apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::
  -o APT::Get::List-Cleanup=0 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= \\
  -o "APT::Update::Pre-Invoke::=sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code; true" update >/dev/null 2>&1
 cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f"; exit "$code"''' % script, timeout, check=False)
+        elif not self.password and self.package_manager == 'dnf':
+            # And Fedora's only dnf. Its actions plugin, of the same version as dnf, runs our file; asked for its own version, dnf
+            # needs no network and changes no package.
+            code, output = self.ssh('''f=$(mktemp -d); mkdir "$f/actions.d"
+cat > "$f/do" <<'MAP_ROOT'
+%s
+MAP_ROOT
+echo "sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code" > "$f/run"
+echo "post_base_setup::::/bin/sh $f/run" > "$f/actions.d/map.actions"
+printf '[main]\\nname = actions\\nenabled = 1\\n' > "$f/actions.conf"
+{ rpm -q libdnf5-plugin-actions || sudo -n dnf install -y "libdnf5-plugin-actions-$(rpm -q --qf '%%{version}-%%{release}' libdnf5)"
+} > "$f/said" 2>&1 < /dev/null
+sudo -n dnf --setopt=pluginconfpath="$f" --version >> "$f/said" 2>&1 < /dev/null
+if [ -s "$f/code" ]; then cat "$f/out"; code=$(cat "$f/code"); else cat "$f/said"; code=1; fi
+rm -f "$f"/do "$f"/run "$f"/out "$f"/code "$f"/said "$f"/actions.conf "$f"/actions.d/map.actions; rmdir "$f/actions.d" "$f"
+exit "$code"''' % script, timeout, check=False)
         else:
             code, output = self.ssh('sudo -n sh -c ' + shlex.quote(script), timeout, check=False)
         if check and code:
@@ -179,9 +210,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         place = self.ask('spot', title=title, name=name, **more)
         self.click_at(place['x'], place['y'], place['width'], place['height'])
 
-    def click_at(self, *place):
+    def click_at(self, *place, button='left'):
         for down in (None, True, False):
-            lab.pointer(self.run, *place, down=down)
+            lab.pointer(self.run, *place, down=down, button=button)
             time.sleep(.15)
 
     def key(self, *names):
@@ -303,11 +334,13 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
 
     def sign_in_again(self):
         """Log out of the desktop and let it sign in again by itself, as it does on this image; the system stays up."""
-        if 'gnome' not in self.desktop:
+        kind = next((k for k in LOG_OUT if k in self.desktop), None)
+        if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
-        running = 'pgrep -u "$(id -u)" -x gnome-shell; true'
+        shell, leave, manager = LOG_OUT[kind]
+        running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
-        self.ssh('gnome-session-quit --logout --no-prompt --force')
+        self.ssh(leave)
         end = time.monotonic() + 60
         while self.ssh(running).strip():
             self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
@@ -315,7 +348,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         time.sleep(3)
         left = self.ask('processes')
         self.frame('signed-out')
-        self.root('systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service')
+        self.root(manager)
         self.wait_for_desktop()
         return left
 
@@ -375,10 +408,17 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     def blocked(self, reason):
         raise CouldntRun(reason)
 
-    def break_here(self):
-        if self.red:
+    def break_here(self, *mine):
+        """The place where the check is broken. A check with several breaks names at each place the ones that belong there."""
+        if self.red and (not mine or self.red in mine):
             self.red(self)
             self.broken = True
+
+    def all_noticed(self, text):
+        """The end of a deliberate failure that broke several things in turn: the check has missed every one of them."""
+        miss = Failed(text)
+        miss.noted = self.broken = True
+        raise miss
 
 
 def rows():
@@ -392,34 +432,36 @@ def rows():
     return found
 
 
-def free_display():
-    """A display whose ports nobody uses: other sessions run guests of their own here."""
+def free_display(monitors=1):
+    """A display whose ports nobody uses: other sessions run guests of their own here. Each monitor has the next VNC port."""
     for number in DISPLAYS:
-        with socket.socket() as ssh, socket.socket() as vnc, contextlib.suppress(OSError):
-            ssh.bind(('127.0.0.1', 22400 + number))
-            vnc.bind(('127.0.0.1', 5900 + number))
+        with contextlib.ExitStack() as stack, contextlib.suppress(OSError):
+            for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):
+                stack.enter_context(socket.socket()).bind(('127.0.0.1', port))
             return number
     raise CouldntRun('every place for a virtual machine is taken')
 
 
-def launch(row, run, out, job):
-    """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater."""
+def launch(row, run, out, job, monitors=None):
+    """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater.
+    monitors: lab.py's layout of more than one."""
     from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
-    pinned, number = [], free_display()
+    heads = monitors.count(',') + 1 if monitors else 1
+    pinned, number = [], free_display(heads)
     if row.get('knownHosts'):
         key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
         known = out / 'known_hosts'
         known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
         pinned = ['--known-hosts', str(known)]
     print('its screen is VNC display %d' % number, flush=True)
-    job.track(run.parent)
+    job.track(run)      # its own folder: the one above it has other guests' disks too
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
     own = None if row.get('bootstrapKey') else login.new_key(out)
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
                         '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
                         str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), '--snapshots',
-                        '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+                        '--timeout', '300', *(['--heads', str(heads), '--layout', monitors] if monitors else [])], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     job.register(lab.state(run)['pid'])
@@ -446,6 +488,8 @@ def clean(g):
     if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
+    if 'kde' in g.desktop:      # KWin's own list of windows
+        g.put(here.parent / 'surface_driver/probe.py')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
@@ -454,6 +498,8 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
+        g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system
@@ -461,6 +507,8 @@ def clean(g):
         g.reboot()
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    if g.package_manager == 'dnf':      # GNOME Software asks about other repositories once, and closes itself after the answer
+        g.root('! command -v fedora-third-party >/dev/null || fedora-third-party disable', check=False)
     if 'gnome' in g.desktop:
         g.sign_in_again()
     g.leave_overview()
@@ -483,7 +531,7 @@ def execute(plan, chosen, folder, keep=0):
         g.remember('clean')
         print('%s the guest is ready' % utc(), flush=True)
         for number, check in enumerate(chosen, 1):
-            result = attempt(g, check, plan['red'])
+            result = every_break(g, check) if plan['red'] else attempt(g, check)
             job.check()     # a run the guard ended says nothing about this check
             done.append(result)
             nightly.save(folder / 'results.json', {'results': done})
@@ -504,11 +552,21 @@ def execute(plan, chosen, folder, keep=0):
     return done
 
 
-def attempt(g, check, red):
+def every_break(g, check):
+    """The check once with each of its breaks. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
+    breaks = check.red if isinstance(check.red, tuple) else (check.red,)
+    done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
+    missed = next((r for r in done if r['result'] != FAILED), None)
+    return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)],
+                reason=missed['reason'] if missed else '; '.join(r['reason'] for r in done))
+
+
+def attempt(g, check, red=None, number=''):
     """Run one check from the clean state; always returns a result."""
-    g.check_out = g.out / (check.name + ('-red' if red else ''))
+    g.check_out = g.out / (check.name + ('-red' + number if red else ''))
     g.check_out.mkdir()
-    g.red, g.broken, started, made_by = check.red if red else None, False, time.monotonic(), {}
+    proof.forget(g.check_out)
+    g.recipe, g.red, g.broken, started, made_by = check, red, False, time.monotonic(), {}
     g.end = started + check.timeout
     try:
         made_by = source.now()
@@ -525,6 +583,9 @@ def attempt(g, check, red):
         result, reason = FAILED, str(error)
         if red and not g.broken:
             result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
+        elif red and not getattr(error, 'noted', False) and (proof.used(g.check_out) or proof.used(g.out / check.name)):
+            # Only the test of a promise notices what was broken. Anything else that goes wrong may end the run before its last break.
+            result, reason = COULDNT_RUN, 'it failed at something else than what was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
         result, reason = COULDNT_RUN, str(error)
     except Exception as error:      # a mistake in one check must not end the others
@@ -535,7 +596,7 @@ def attempt(g, check, red):
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, source=made_by, result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=check.checks, code=check.code, source=made_by, result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 

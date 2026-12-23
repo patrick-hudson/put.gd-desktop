@@ -16,7 +16,9 @@
 #include "ui/FileDialog.h"
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
+#include "ui/ScreenFit.h"
 #include "ui/Ui.h"
+#include "ui/WindowActivation.h"
 #include <QAbstractSpinBox>
 #include <QAccessible>
 #include <QAction>
@@ -379,7 +381,8 @@ private:
 // ---- FrameView ----
 
 FrameView::FrameView(QWidget* parent, std::shared_ptr<MaskNames> names) : QWidget(parent), maskNames_(names ? std::move(names) : std::make_shared<MaskNames>()), nudge_(this) {
-    setMinimumSize(320, 180);
+    // No least height: on a small screen the view ends where the playback bar starts, and Fit shows the whole picture (#3045).
+    setMinimumSize(320, 0);
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     // Keyboard cover editing (#283 accessibility): the frame takes focus by Tab or click.
@@ -427,7 +430,7 @@ void FrameView::setLinkedHover(const QString& id) {
 }
 void FrameView::armCreate(const QString& kind) { armed_ = kind; setCursor(Qt::CrossCursor); announce(); update(); }
 void FrameView::disarm() {
-    if (drag_ == Drag::Create) drag_ = Drag::None;
+    if (drag_ == Drag::Create) endDrag();
     armed_.clear();
     unsetCursor();
     announce();
@@ -443,7 +446,7 @@ void FrameView::setPreviewError(const QString& message) {
 }
 QString FrameView::previewErrorText() const {
     if (error_.isEmpty()) return {};
-    // A frame still on screen is an earlier one: say which, as well as dimming it.
+    // A frame still on screen is from another time, before or after (#3103): say which, as well as dimming it.
     return frame_.isNull() ? error_ : putgd::strings::record::review_window::error_showing_an_earlier_frame(error_, durationText(timeUs_));
 }
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
@@ -460,7 +463,7 @@ void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selec
         const auto incoming = std::find_if(masks.cbegin(), masks.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
         const auto current = std::find_if(masks_.cbegin(), masks_.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
         if (incoming != masks.cend() && *incoming == originalMask_ && current != masks_.cend()) dragged = *current;
-        else { drag_ = Drag::None; moved_ = false; unsetCursor(); endLive(); }
+        else { endDrag(); moved_ = false; unsetCursor(); endLive(); }
     }
     if (selected != selected_) commitNudge();
     maskNames_->observe(masks);
@@ -501,13 +504,14 @@ void FrameView::setActualSize(bool actual) {
     if (actual_ == actual) return;
     actual_ = actual;
     pan_ = {};
-    if (drag_ == Drag::Pan) drag_ = Drag::None;
+    if (drag_ == Drag::Pan) endDrag();
     update();
     emit zoomChanged();
 }
 int FrameView::fitZoomPercent() const {
     const QSize src = source();
     if (src.isEmpty()) return 100;
+    if (area().isEmpty()) return 1;
     const QSize scaled = src.scaled(area().size(), Qt::KeepAspectRatio);
     return std::max(1, int(std::lround(scaled.width() * devicePixelRatioF() * 100.0 / src.width())));
 }
@@ -531,7 +535,7 @@ void FrameView::clampPan() {
 QRect FrameView::imageRect() const {
     const QSize src = source();
     const QRect a = area();
-    if (src.isEmpty()) return a;
+    if (src.isEmpty() || a.isEmpty()) return a.isEmpty() ? QRect() : a;
     if (actual_) {
         // One source pixel per device pixel; pan_ is the source offset at the area's centre.
         const qreal dpr = devicePixelRatioF();
@@ -794,7 +798,7 @@ void FrameView::paintEvent(QPaintEvent*) {
         painter.drawImage(target, fading_);
         painter.setOpacity(1.0);
     }
-    // An earlier frame under a preview error is dimmed so it never reads as current.
+    // A frame left on screen under a preview error is dimmed so it never reads as current.
     if (stale() && !skimming) painter.fillRect(target, QColor(0, 0, 0, 140));
     const qint64 at = skimming ? skimUs_ : timeUs_;
     if (!playing_) for (const auto& mask : std::as_const(masks_)) {
@@ -920,6 +924,11 @@ QRect FrameView::defaultMaskRectAt(const QPointF& canvasPoint) const {
     const int y = std::clamp(int(std::lround(canvasPoint.y() - size.height() / 2.0)), 0, all.height() - size.height());
     return QRect(QPoint(x, y), size);
 }
+void FrameView::endDrag() {
+    if (drag_ == Drag::None) return;
+    drag_ = Drag::None;
+    emit dragEnded();
+}
 // Esc, a right press, Ctrl+Z or a lost window during a gesture (D7, W5, W20):
 // a move or resize goes back to where it started (the cover stays selected),
 // a pan to where it was, a box being drawn is dropped (placing stays armed).
@@ -927,7 +936,7 @@ bool FrameView::cancelGesture() {
     if (drag_ == Drag::None) return false;
     for (auto& mask : masks_) if ((drag_ == Drag::Move || drag_ == Drag::Resize) && mask.id == dragId_) mask = originalMask_;
     if (drag_ == Drag::Pan) { pan_ = panFrom_; clampPan(); }
-    drag_ = Drag::None;
+    endDrag();
     moved_ = false;
     unsetCursor();
     if (!armed_.isEmpty()) setCursor(placeWaiting_ ? Qt::BusyCursor : Qt::CrossCursor);
@@ -1156,7 +1165,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     moved_ = false;
     if (moved) applyDrag(p);
     if (drag_ == Drag::Pan) {
-        drag_ = Drag::None;
+        endDrag();
         unsetCursor();
         // A click (no pan) deselects and gives the arrows back to the frames.
         if (!moved) claimArrows(false);
@@ -1166,7 +1175,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     }
     if (drag_ == Drag::Create) {
         const auto kind = armed_;
-        drag_ = Drag::None;
+        endDrag();
         // Exactly what the preview showed (F5, #2536); a click or micro-drag
         // creates nothing and a plain click on open frame clears selection.
         Q_UNUSED(previewed);
@@ -1193,7 +1202,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
         // A click: nothing changed.
         for (auto& mask : masks_) if (mask.id == dragId_) mask = originalMask_;
     }
-    drag_ = Drag::None;
+    endDrag();
     const QString id = dragId_;
     QRect rect;
     bool changed = false;
@@ -2162,6 +2171,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     });
     // W8: the tool row says when the arrows move the box; Esc gives them back to the frames.
     connect(view_, &FrameView::arrowsClaimedChanged, this, &ReviewWindow::refreshNote);
+    // Queued: the release is dealt with before the picture may move.
+    connect(view_, &FrameView::dragEnded, this, &ReviewWindow::refreshNote, Qt::QueuedConnection);
     connect(view_, &FrameView::arrowsReleased, this, [this] { timeline_->setFocus(Qt::OtherFocusReason); refreshNote(); });
     connect(view_, &FrameView::zoomChanged, this, &ReviewWindow::refreshTools);
     // A nudge is a new edit: an upload waiting for an answer is called off.
@@ -2297,7 +2308,9 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     setConfig(config);
     setEdit({});
     timeline_->setFocus();
-    resize(defaultSize().boundedTo(availableReviewSize()));
+    // Whole here, whatever the screen: it can open on a larger one.
+    resize(defaultSize());
+    if (options_.availableSize.isEmpty()) Ui::fitToScreen(this);
     refreshFold();
 }
 ReviewWindow::~ReviewWindow() {
@@ -2310,8 +2323,7 @@ ReviewWindow::~ReviewWindow() {
 QSize ReviewWindow::defaultSize() { return {1440, 900}; }
 QSize ReviewWindow::availableReviewSize() const {
     if (!options_.availableSize.isEmpty()) return options_.availableSize;
-    const auto* display = screen() ? screen() : QGuiApplication::primaryScreen();
-    return display ? display->availableGeometry().size() - QSize(24, 48) : QSize(1342, 720);
+    return Ui::screenRoom(this);
 }
 QSize ReviewWindow::minimumSizeHint() const {
     if (!footer_ || !layout()) return QWidget::minimumSizeHint();
@@ -3135,11 +3147,14 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
-void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep) {
+void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep, const QString& activationToken) {
     closing_ = false;
-    show();
-    raise();
-    activateWindow();
+    if (!activationToken.isEmpty()) putgd::activateWindow(this, activationToken);
+    else {
+        show();
+        raise();
+        activateWindow();
+    }
     // An export its destination refused: the warning above Upload says it with the exact size, and
     // offers the destination that would take it, instead of an error line.
     if (!exported.isEmpty()) {
@@ -3157,7 +3172,7 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
             return;
         }
         refreshAll();
-        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
+        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     }
     if (!error.isEmpty()) showError(error, retry, code, namesStep);
 }
@@ -3190,7 +3205,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     // Mid-gesture there is a change not yet made: nothing to upload.
     if (exporting_ || closing_ || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
     // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
-    if (uploadBlocked()) { uploadWarning_->announce(); return; }
+    if (uploadBlocked()) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
         uploadNotice_ = {putgd::strings::record::review_window::upload_already_waiting_your_last(), QStringLiteral("info"), {}};
         refreshStatus();
@@ -3685,10 +3700,16 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
     QList<StatusEntry> entries;
     if (!uploadNotice_.text.isEmpty()) entries.append(uploadNotice_);
     if (!message_.text.isEmpty()) entries.append(message_);
-    if (!savedPath_.isEmpty() && !savedDismissed_ && !exporting_)
-        entries.append({savedCurrent() ? putgd::strings::record::review_window::saved_name(QFileInfo(savedPath_).fileName()) : putgd::strings::record::review_window::earlier_copy_saved_name(QFileInfo(savedPath_).fileName()),
-            savedCurrent() ? QStringLiteral("success") : QStringLiteral("info"),
-            {{putgd::strings::record::review_window::copy_path(), {{"action", "copyPath"}}}, {putgd::strings::record::review_window::show_in_folder(), {{"action", "showInFolder"}}}, {putgd::strings::record::review_window::dismiss(), {{"action", "dismissSavedCopy"}}}}});
+    // The copy just saved comes first. Once the clip or its format has changed since, what stands in the way of the
+    // next export matters more, so an earlier copy's line comes after the warnings below (#3086).
+    const auto savedCopy = [this](bool current) {
+        const QString name = QFileInfo(savedPath_).fileName();
+        return StatusEntry{current ? putgd::strings::record::review_window::saved_name(name) : putgd::strings::record::review_window::earlier_copy_saved_name(name),
+            current ? QStringLiteral("success") : QStringLiteral("info"),
+            {{putgd::strings::record::review_window::copy_path(), {{"action", "copyPath"}}}, {putgd::strings::record::review_window::show_in_folder(), {{"action", "showInFolder"}}}, {putgd::strings::record::review_window::dismiss(), {{"action", "dismissSavedCopy"}}}}};
+    };
+    const bool saved = !savedPath_.isEmpty() && !savedDismissed_ && !exporting_, current = saved && savedCurrent();
+    if (current) entries.append(savedCopy(true));
     if (exporting_) return entries;
     // A switch to a format this recording offers, when one would resolve the problem.
     const auto offerCompatibleVideo = [this]() -> std::optional<QPair<QString, QJsonObject>> {
@@ -3718,6 +3739,7 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
             entries.append(edge);
         }
     }
+    if (saved && !current) entries.append(savedCopy(false));
     return entries;
 }
 void ReviewWindow::showEncryptReason() {
@@ -4655,7 +4677,9 @@ void ReviewWindow::dockToolBanners(bool toViewer) {
     }
 }
 void ReviewWindow::refreshNote() {
-    if (!toolNote_) return;
+    // A message can take a row of its own above the picture. The picture mustn't move under a held button:
+    // a click would drag the cover it selects (#3117). dragEnded shows the message.
+    if (!toolNote_ || view_->dragging()) return;
     QString note = transientNote_;
     if (note.isEmpty() && view_->arrowsClaimed() && view_->hasFocus() && selectedMask()) note = putgd::strings::record::review_window::arrows_move_the_box_esc();
     const bool waiting = placing_ && view_->placeWaiting();

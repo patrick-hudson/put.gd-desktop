@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -17,8 +18,8 @@
 // Implements the validated Turbo configuration (#2364):
 //  - Post-confinement preWarm() overlaps ORT dlopen + det init with pixel transfer
 //  - Background rec session preload during det execution, with det destroyed before rec
-//  - SHARED_SESSION LPT multi-worker rec (1 shared OrtSession, intra_op=1,
-//    DisableMemPattern, use_env_allocators=0, up to 6 physical cores widest-first)
+//  - SHARED_SESSION multi-worker rec (1 shared OrtSession, intra_op=1,
+//    DisableMemPattern, use_env_allocators=0, up to 6 physical cores in reading order)
 //    for compact pure-CNN recognizers (<= 5 MiB), with 1xN fallback for larger models
 //  - DBNet detection at the picture's own size, in overlapping tiles + pure-C++ CCL
 //    with clamped perimeter min(exposedEdges, 2*(bw+bh)) + unclip
@@ -68,6 +69,9 @@ struct PaddleOptions {
  // The tile's size bounds detection's memory.
  int tileMaxSide = 960;
  int tileOverlap = 128;
+ // From this many pixels on, a picture is found and read one row of tiles at a time, so that a result cut at the time
+ // budget has text at all (#3116). A 4K screen is below it: finding its lines first takes little of the time, and less memory.
+ qint64 byRowsPixels = 10000000;
 
  // SVTR recognition parameters (locked from Stage 0).
  int recHeight = 48;
@@ -80,7 +84,7 @@ struct PaddleOptions {
  // Maximum worker/intra-op threads (0 => physical CPU cores within affinity, capped at 6).
  int intraOpThreads = 0;
  // Maximum recognizer model byte size eligible for SHARED_SESSION multi-worker
- // LPT execution (1 shared OrtSession with intra_op=1 across N worker threads).
+ // execution (1 shared OrtSession with intra_op=1 across N worker threads).
  // Compact pure-CNN models like PP-OCRv6_tiny_rec (4.46 MB) scale ~6x without
  // thrashing L3; larger SVTR models fall back to 1xN intra-op parallelism.
  // Set to 0 to force 1xN sequential crop execution.
@@ -205,8 +209,15 @@ QList<PaddleBox> extractDbNetBoxes(const float* probMap,
 QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
 
 // Strict-weak-ordering reading-order sort (visual rows top-to-bottom, boxes
-// left-to-right within each row).
-void sortReadingOrder(QList<PaddleBox>& boxes);
+// left-to-right within each row). Returns how many boxes come before the first row
+// that reaches down to ABOVE.
+int sortReadingOrder(QList<PaddleBox>& boxes, int above = std::numeric_limits<int>::max());
+
+// Join the pieces of a line that detection broke at a space, in boxes that
+// sortReadingOrder() put in order. Read alone, a short piece has nothing beside it
+// that shows how tall its letters are, and "Row" comes out as "RoW" (#3122). Only
+// pieces of one height that are no more than a space apart: columns and buttons are not.
+void joinLinePieces(QList<PaddleBox>& boxes);
 
 // Widen boxes sideways by share of their height, since detection can stop short of a
 // line's first or last characters (the dashes of a PEM header, #2851). A side with

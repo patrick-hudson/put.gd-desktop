@@ -55,13 +55,14 @@ class Start(unittest.TestCase):
         self.assertIsNone(self.reason(jobs=1, desktop='someone'))
         self.assertIsNone(self.reason(guests=1, guest=False))
         self.assertIsNone(self.reason(guests=2, host='nixos66'))
+        self.assertIsNone(self.reason(guests=2, host='f44'))
         self.assertIsNone(self.reason(guests=2, jobs=3, desktop='someone', host='nixos66'))
 
     def test_each_limit_refuses_with_its_own_reason(self):
         for text, needs in {
             'too little disk': dict(disk=9.5), 'too little memory': dict(ram=9.5),
             'running here: 4, the limit is 4': dict(jobs=4), 'running here: 2, the limit is 2': dict(jobs=2, desktop='someone'),
-            'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 3, the limit is 3': dict(guests=3, host='nixos66'),
+            'machines running here: 1, the limit is 1': dict(guests=1, host='a-new-one'), 'machines running here: 3, the limit is 3': dict(guests=3), 'machines running here: 5, the limit is 5': dict(guests=5, host='nixos66'),
             'load': dict(load=4.0), 'quiet lease': dict(quiet=True), 'in memory': dict(disk_usable=False),
             'nightly': dict(nightly_running=True), 'holds a lock here': dict(nightly_locked=True),
         }.items():
@@ -281,6 +282,20 @@ class Cleanup(unittest.TestCase):
                     path.unlink()
                 self.assertIsNone(self.bystander.poll())
 
+    def test_a_guest_is_charged_for_its_own_disk_and_not_for_its_neighbours(self):
+        said = self.script('''
+            guests = output.parent / 'lab-runs'
+            with guard.Job('t', 0.02, 1, 60, output, 0.01) as job:
+                job.track(guests / 'mine')  # lab.py makes this folder itself, and refuses one that is there
+                print((guests / 'mine').exists())
+                for name in ('other', 'mine'):
+                    (guests / name).mkdir()
+                    (guests / name / 'disk').write_bytes(bytes(30 << 20))
+                    print(job._breach())
+        ''').communicate(timeout=30)[0].splitlines()
+        self.assertEqual(said[:2], ['False', 'None'])
+        self.assertIn('GiB of disk and had asked for 0.02 GiB', said[2])
+
     def test_a_command_that_starts_while_the_job_is_being_stopped_is_stopped_too(self):
         said = self.script('''
             job, append = guard.Job('t', 1, 1, 60, output, 1), guard.append
@@ -295,6 +310,21 @@ class Cleanup(unittest.TestCase):
                 print(error, time.monotonic() - job._deadline + 60 < 5)
         ''').communicate(timeout=30)[0]
         self.assertEqual(said.strip(), 'too late True')
+
+    def test_a_stop_from_outside_ends_the_command_before_its_owner_clears_up(self):
+        said = self.script('''
+            import signal, threading
+            def told(*_):
+                raise KeyboardInterrupt
+            signal.signal(signal.SIGTERM, told)
+            with guard.Job('t', 1, 1, 60, output, 1) as job:
+                threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()
+                try:
+                    job.run(['sleep', '300'])
+                except KeyboardInterrupt:
+                    print(guard.job_processes(job.id))
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.strip(), '[]')
 
     def test_a_cleanup_command_that_cannot_start_does_not_block_the_rest(self):
         said = self.script('''
@@ -315,6 +345,7 @@ class Cleanup(unittest.TestCase):
 
     def test_two_starts_at_once_give_one_guest(self):
         both = [self.script('''
+            guard.MAX_GUESTS = {}
             try:
                 with guard.job('g', 1, 1, 60, output, 1, guest=True) as job:
                     print('started', flush=True)

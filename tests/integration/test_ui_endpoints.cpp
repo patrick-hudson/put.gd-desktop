@@ -134,6 +134,51 @@ private slots:
   Error error;for(const auto& [method,params]:invalid){request(f.server,method,params,[&](Error e,QJsonObject){error=e;});QCOMPARE(error.code,QString("invalid_request"));}
   setup.reset();request(f.server,"setup.inspect",{{"id","missing"}},[&](Error e,QJsonObject){error=e;});QCOMPARE(error.code,QString("setup_unavailable"));
  }
+ // #3125: an upload refused because the credentials are locked has no receipt. The Error log's Unlock saved
+ // credentials loads the ones of its destination, and its Retry upload then works. An uploaded file's entry still
+ // unlocks what the file's receipt names.
+ void errorLogUnlocksTheDestinationOfARefusedUpload() {
+  struct Keychain final:CredentialStore {
+   QStringList unlocked;
+   void unlock(const QString& profileId,const QJsonObject& reference,std::function<void(Error)> reply) override {unlocked<<profileId+' '+reference["reference"].toString();reply({});}
+  } credentials;
+  Fixture f;const auto provider=std::make_shared<OpaqueProvider>();f.providers.add("opaque",provider);
+  auto document=configuration(f.root.path());auto profile=document["profiles"].toArray().first().toObject();
+  profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","synthetic-entry"}};document["profiles"]=QJsonArray{profile};
+  QVERIFY(f.settings.save(document,f.settings.revision()));
+  PUTGD_TRY_VERIFY(f.operations.ready());
+  SetupService setup(f.settings,credentials,SetupService::DestinationTester{});f.server.setSetupService(&setup);
+  ErrorLog errors(f.operations);f.server.setErrorLog(&errors);
+
+  f.source.payload=textPayload();provider->failUpload=true;
+  provider->uploadError={"credential_setup_required","Unlock the saved credentials in Destinations.",{{"reason","unlock_required"}}};
+  f.operations.invoke("clipboard",[](Error error,QJsonObject){QVERIFY(!error);});
+  QJsonObject entry;bool listing=false;
+  const auto newest=[&](const QString& kind){
+   if(!listing){listing=true;request(f.server,"errors.list",{},[&](Error,QJsonObject page){listing=false;entry=page["entries"].toArray().first().toObject();});}
+   return entry["kind"]==kind;
+  };
+  PUTGD_TRY_VERIFY(newest("upload"));
+  QVERIFY(!entry["historyId"].toString().isEmpty());QVERIFY(entry["nextSteps"].toArray().contains("unlock_credentials"));
+  const auto upload=entry;
+  const auto act=[&](const QJsonObject& on,const QString& action,Error& error,QJsonObject& answer){
+   bool answered=false;request(f.server,"errors.act",{{"id",on["id"]},{"action",action}},[&](Error e,QJsonObject r){error=e;answer=r;answered=true;});
+   PUTGD_TRY_VERIFY(answered);
+  };
+  Error error;QJsonObject answer;act(upload,"unlock_credentials",error,answer);
+  QVERIFY2(!error,qPrintable(error.code));QCOMPARE(answer["method"].toString(),QString("setup.unlockCredentials"));
+  QCOMPARE(credentials.unlocked,QStringList{"test synthetic-entry"});
+  QJsonObject job;PUTGD_TRY_VERIFY((setup.inspect(answer["result"].toObject()["setupId"].toString(),[&](Error,QJsonObject r){job=r;}),job["state"]=="completed"));
+
+  provider->failUpload=false;act(upload,"retry",error,answer);QVERIFY2(!error,qPrintable(error.code));
+  PUTGD_TRY_VERIFY((newest("upload"),entry["resolved"].toBool()));
+
+  ErrorLog::Entry link;link.subject="share:synthetic";link.historyId=upload["historyId"].toString();link.profileId="test";
+  errors.record("share_link",{"credential_setup_required","Unlock the saved credentials in Destinations.",{}},link);
+  PUTGD_TRY_VERIFY(newest("share_link"));
+  act(entry,"unlock_credentials",error,answer);QCOMPARE(answer["method"].toString(),QString("history.unlockCredentials"));
+  f.operations.shutdown();
+ }
 };
 QTEST_GUILESS_MAIN(UiEndpointsTest)
 #include "test_ui_endpoints.moc"

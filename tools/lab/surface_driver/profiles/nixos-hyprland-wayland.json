@@ -3,12 +3,12 @@
   "notification_server": "mako",
   "tray": {
     "icon": {
-      "name": "*",
-      "role": "icon",
-      "application": "waybar"
+      "name": "put.gd",
+      "role": "label",
+      "application": "waybar*"
     },
     "notification_server": "mako",
-    "resident_notifications": true,
+    "resident_notifications": false,
     "shortcut_channel": "hyprland-global-shortcuts",
     "fixture_issue": 670,
     "references": {
@@ -22,15 +22,6 @@
       "edge": "top",
       "thickness": 30,
       "scroll_menu": true
-    },
-    "menu": {
-      "roles": [
-        "menu item",
-        "menu",
-        "check menu item",
-        "radio menu item"
-      ],
-      "names_can_be_old": true
     }
   },
   "notifications": {
@@ -38,10 +29,10 @@
       "application": "mako"
     },
     "placement": "unplaced",
-    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR, in a strip no wider than a banner: a tooltip beside it spoils the reading.",
+    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR.",
     "ocr_area": {
       "anchor": "top-right",
-      "width": 312,
+      "width": 400,
       "height": 0.5
     }
   },
@@ -62,7 +53,32 @@
       "Hyprland"
     ]
   },
-  "compositor": {
-    "shell_application": "waybar"
+  "map_checks": {
+    "tray": {
+      "icon": {
+        "name": "*",
+        "role": "icon",
+        "application": "waybar"
+      },
+      "resident_notifications": true,
+      "menu": {
+        "roles": [
+          "menu item",
+          "menu",
+          "check menu item",
+          "radio menu item"
+        ],
+        "names_can_be_old": true
+      }
+    },
+    "notifications": {
+      "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR, in a strip no wider than a banner: a tooltip beside it spoils the reading.",
+      "ocr_area": {
+        "width": 312
+      }
+    },
+    "compositor": {
+      "shell_application": "waybar"
+    }
   }
 }

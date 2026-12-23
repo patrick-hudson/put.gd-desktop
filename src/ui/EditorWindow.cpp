@@ -6,11 +6,13 @@
 #include "core/DestinationRules.h"
 #include "FileDialog.h"
 #include "Theme.h"
+#include "ScreenFit.h"
 #include "Ui.h"
 #include "BlurRadius.h"
 #include "QuickRedactRunner.h"
 #include "core/TextJobProtocol.h"
 #include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include <QAccessible>
 #include <QAction>
 #include <QApplication>
@@ -487,7 +489,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(chooser_,&FileDialog::stateChanged,this,[this]{if(auto* dialog=chooser_->fallbackDialog())dialog->setDefaultSuffix("png");});
  connect(cancel_,&QPushButton::clicked,this,&EditorWindow::requestCancel);
 
- resize(initialSize(doc_.size(),screen()?screen()->availableGeometry().size():QSize(1280,800)));
+ resize(initialSize(doc_.size(),screen()?screen()->availableGeometry().size():QSize(1280,800)));Ui::fitToScreen(this);
  selectTool(Tool::Redact);
 }
 
@@ -641,8 +643,9 @@ void EditorWindow::placeDestination(){
  const int slot=Ui::scaled(Ui::Metric::control);
  footerGrid_->setRowMinimumHeight(1,above?slot:0);document_->setMinimumHeight(slot);
  footerGrid_->removeWidget(document_);footerGrid_->addWidget(document_,above?1:2,0,1,above?5:1);
- // Reflow the footer before its new row can squeeze the sharing controls.
- footerGrid_->activate();layout()->activate();
+ // Reflow the footer before its new row can squeeze the sharing controls. Its own least height
+ // follows its rows: a fixed one lets a short window press them into each other (#3044).
+ footerGrid_->activate();footerGrid_->parentWidget()->setMinimumHeight(std::max(Ui::scaled(56),footerGrid_->minimumSize().height()));layout()->activate();
  const bool feedback=saveFeedbackVisible_&&!busy_&&!savingCopy_;
  saveFeedback_->setVisible(feedback||!message_->isHidden());
  auto* result=findChild<QWidget*>("editorSaveResult");auto* actions=findChild<QWidget*>("editorSaveActions");
@@ -988,6 +991,7 @@ void EditorWindow::showSaved(const QString& path){
  lastSave_={{"status","saved"},{"path",file.absoluteFilePath()},{"name",file.fileName()}};savedGeneration_=doc_.generation();
  savedLabel_->setToolTip(file.absoluteFilePath());savedLabel_->setAccessibleDescription(file.absoluteFilePath());savedLabel_->show();
  saveError_->hide();saveTarget_->hide();showFolder_->show();copyPath_->show();chooseAnother_->hide();
+ Ui::announceShown(saveFeedback_,{});     // the same failure after this is news again
  saveFeedbackVisible_=true;syncSaved();placeDestination();saveFeedbackTimer_->start(6000);
 }
 void EditorWindow::syncSaved(){
@@ -1017,7 +1021,7 @@ void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  saveError_->setToolTip(path.isEmpty()?QString():QString("%1").arg(where));saveError_->setAccessibleName(putgd::strings::editor::editor_window::save_a_copy_failed());
  saveError_->setAccessibleDescription(putgd::strings::editor::editor_window::couldnt_save_where_why(where,reason));
  saveError_->show();savedLabel_->hide();showFolder_->hide();copyPath_->hide();chooseAnother_->show();
- header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
+ header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();announceFeedback(saveError_->accessibleDescription());
 }
 bool EditorWindow::copySavedPath(){
  if(lastSave_.value("status")!="saved")return false;
@@ -1037,7 +1041,7 @@ bool EditorWindow::showSavedCopy(){
   if(!self||self->folderRequest_!=request)return;
   self->lastShowInFolder_=result;self->saveError_->setText(putgd::strings::editor::editor_window::couldnt_open_folder());self->saveError_->setRevealText(putgd::strings::editor::editor_window::path_couldnt_open_the_folder(self->lastSave_["path"].toString()));
   if(!result["opened"].toBool()){self->saveFeedbackTimer_->stop();self->saveFeedbackVisible_=true;}else if(self->saveFeedbackVisible_)self->saveFeedbackTimer_->start(6000);
-  self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->saveFeedback_->announce(self->folderError_->text());
+  self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->announceFeedback(self->folderError_->text());
  });
  return true;
 }
@@ -1063,7 +1067,9 @@ void EditorWindow::setBusy(const QString& message){
  for(auto* widget:actionable())widget->setEnabled(false);
  setNotice({});message_->setText(message);Ui::role(message_,"secondary");message_->show();placeDestination();setCursor(Qt::BusyCursor);
 }
-void EditorWindow::setFailure(const QString& message){saveFeedbackTimer_->stop();message_->setText(message);Ui::role(message_,"error");message_->show();placeDestination();saveFeedback_->announce(message);}
+// Each of these answers something the person just did: the same answer twice is said twice.
+void EditorWindow::announceFeedback(const QString& text){Ui::announceShown(saveFeedback_,{});saveFeedback_->announce(text);}
+void EditorWindow::setFailure(const QString& message){saveFeedbackTimer_->stop();message_->setText(message);Ui::role(message_,"error");message_->show();placeDestination();announceFeedback(message);}
 void EditorWindow::showPreparationFailed(const QString& reason){
  // Nothing was handed off: the draft and its controls come back as they were.
  busy_=false;for(auto* widget:actionable())widget->setEnabled(true);unsetCursor();
@@ -1076,7 +1082,7 @@ void EditorWindow::showPreparationFailed(const QString& reason){
 void EditorWindow::setNotice(const QString& reason){
  uploadNotice_=false;uploadInstead_->hide();
  noticeText_->setText(reason);noticeText_->setAccessibleName(reason.isEmpty()?QString():putgd::strings::editor::editor_window::upload_failed());noticeText_->setAccessibleDescription(reason);
- notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();
+ notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();Ui::announceShown(notice_,reason);
 }
 
 void EditorWindow::setEncrypt(const QJsonObject& encrypt) {
@@ -1099,7 +1105,7 @@ void EditorWindow::describeEncrypt() {
 }
 void EditorWindow::showEncryptReason() {
  if(encryptReason_.isEmpty()||busy_||savingCopy_)return;
- saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();saveFeedback_->announce(encryptReason_);
+ saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();announceFeedback(encryptReason_);
 }
 bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
  if(encryptUnsupported_){if(!on)return true;*refusal=encryptReason_;return false;}
@@ -1394,15 +1400,16 @@ QString codeKind(const QString& format){
 void EditorWindow::textSelectionEdited(){canvas_->update();refresh();}
 void EditorWindow::syncText(){
  const auto& layer=text_->layer();const auto state=text_->state();const int words=int(layer.words().size());
+ const bool outOfTime=!words&&layer.codes().isEmpty()&&text_->truncated();
  QString line;
  if(state=="recognizing")line=putgd::strings::editor::editor_window::recognizing();
  else if(state=="failed")line=text_->error().message;
- else if(state=="completed")line=words?putgd::strings::editor::editor_window::word_count(words):putgd::strings::editor::editor_window::no_text_found();
+ else if(state=="completed")line=words?putgd::strings::editor::editor_window::word_count(words):outOfTime?putgd::strings::core::text_job_protocol::out_of_time():putgd::strings::editor::editor_window::no_text_found();
  textState_->setText(line);textState_->setVisible(!line.isEmpty());
  copySelection_->setEnabled(!busy_&&layer.hasSelection());
  bool codeText=false;for(const auto& code:layer.codes())codeText=codeText||!code.binary;
  copyAllText_->setEnabled(!busy_&&(words>0||codeText));
- textTruncated_->setVisible(state=="completed"&&text_->truncated());
+ textTruncated_->setVisible(state=="completed"&&text_->truncated()&&!outOfTime);
  if(codesShown_!=layer.identity())rebuildCodes();
 }
 // One row a code: its kind, its content on one elided line (a link whole and
@@ -1457,7 +1464,7 @@ void EditorWindow::openCode(int index,TextDone done){
  const auto link=EditorTextRecognition::openableLink(codes.at(index).binary?QString():codes.at(index).text);
  if(!link.isValid()){if(done)done({"link_unsupported",putgd::strings::editor::editor_window::only_an_http_https_link(),{}},{});return;}
  // At once, with no dialog: the whole link is already in the code's row.
- host::openLink(link,[g=QPointer<EditorWindow>(this),done](const QJsonObject& result){
+ Ui::openLink(link,[g=QPointer<EditorWindow>(this),done](const QJsonObject& result){
   if(g&&!result["opened"].toBool()){g->textFeedback_->setText(putgd::strings::editor::editor_window::couldnt_open_the_link());Ui::role(g->textFeedback_,"danger");g->textFeedback_->show();}
   if(done){if(result["opened"].toBool())done({},result);else done({"link_not_opened",putgd::strings::editor::editor_window::couldnt_open_the_link_on(),result},{});}
  });

@@ -7,7 +7,6 @@
 #include <QJsonDocument>
 #include "fixtures/Waits.h"
 #include <QCryptographicHash>
-#include <QElapsedTimer>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QJsonObject>
@@ -49,6 +48,12 @@ QString base64Of(const char* seed,int length) {
 }
 quickRedact::Sources account(const QString& login,const QString& realName) {quickRedact::Sources s;s.login=login;s.realName=realName;return s;}
 quickRedact::Sources terms(const QStringList& list) {quickRedact::Sources s;s.terms=list;return s;}
+// The thread's CPU time for one run: unlike the clock on the wall, it leaves out the wait for a busy machine (#2112, #3244).
+double cpuMs(const std::function<void()>& run) {
+ timespec from{},to{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&from);
+ run();
+ clock_gettime(CLOCK_THREAD_CPUTIME_ID,&to);return double(to.tv_sec-from.tv_sec)*1e3+double(to.tv_nsec-from.tv_nsec)/1e6;
+}
 quickRedact::Sources patterns(const QStringList& list) {quickRedact::Sources s;s.patterns=list;return s;}
 }
 Q_DECLARE_METATYPE(putgd::editor::quickRedact::Sources)
@@ -186,6 +191,14 @@ private slots:
   QTest::newRow("AWS key after an equals sign")<<"export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"<<all<<QStringList{"key: AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"};
   // The token's whole segment is covered, its identifier-like name too, as for any token (#1618).
   QTest::newRow("AWS key in quotes")<<"AWS_KEY = \"AKIAIOSFODNN7EXAMPLE\""<<all<<QStringList{"key: AWS_KEY = \"AKIAIOSFODNN7EXAMPLE\""};
+  // #2825: a key's beginning as Tesseract misreads it, and words that begin the same way.
+  {const auto id=QString("AK")+"TAQ7XWM2KD9RTP4VBN",wide=QString("AK")+"TIAQ7XWM2KD9RTP4VBN",body=QString("Vq8sTz3Lm_KdW9xRb2Yc");
+   QTest::newRow("AWS key ID with its I read as T")<<"Key "+id+" here"<<all<<QStringList{"key: "+id};
+   QTest::newRow("AWS key ID with its I read as T and I")<<"Key "+wide+" here"<<all<<QStringList{"key: "+wide};
+   QTest::newRow("words that begin as a misread AWS key ID")<<"AKTA BRANDFARLIGT AKTARILAMAMAKTADIR AKTARILAMAMARKTADIR AKTIVITETSRAPPORT"<<all<<QStringList{};
+   for(const auto* head:{"gipat-","glipat-"})QTest::newRow(qPrintable(QString("GitLab token read as ")+head))<<QString(head)+body<<all<<QStringList{"key: "+QString(head)+body};
+   QTest::newRow("names that begin nearly as a GitLab token")<<"gift-wrapping-service-guide-2026 gipatch-Harbor-Lantern-2026"<<all<<QStringList{};
+   QTest::newRow("Slack token of zeros, read in pieces")<<QString("xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')<<all<<QStringList{QString("key: xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')};}
   {const auto token=QString("gh")+"p_"+QString("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A");
    QTest::newRow("GitHub token inside a URL")<<"git clone https://"+token+"@github.com/example/acme-build-7.git"<<QStringList{"key"}<<QStringList{"key: https://"+token+"@github.com/example/acme-build-7.git"};}
   QTest::newRow("dashed cards in a table")<<"Visa 4111-1111-1111-1111 | MC 5555-5555-5555-4444"<<QStringList{"card"}<<QStringList{"card: 4111-1111-1111-1111","card: 5555-5555-5555-4444"};
@@ -1508,7 +1521,7 @@ private slots:
    QCOMPARE(found(split,all),QStringList{});}
   // A long numeric row stays fast (Sol on #1957: the card retry once grew with the cube of its length).
   {QList<QPair<QString,int>> zeros;for(int i=0;i<2048;++i)zeros.append({QStringLiteral("0000"),8});
-   QElapsedTimer timer;timer.start();found(row(zeros),QStringList{"card","phone","ip"});QVERIFY2(timer.elapsed()<2000,qPrintable(QString::number(timer.elapsed())));}
+   const auto ms=cpuMs([&]{found(row(zeros),QStringList{"card","phone","ip"});});QVERIFY2(ms<2000,qPrintable(QString::number(ms)));}
   // A clipped cell's box overlapping the card, or touching it, is another field.
   QCOMPARE(found(row({{"6677",8},{"7068",-20},{"5193",8},{"8349",8},{"3122",8},{"9635",8}}),QStringList{"card"}),QStringList{"card: 5193 8349 3122 9635"});
   QCOMPARE(found(row({{"6011",8},{"0293",8},{"7603",8},{"0105",1},{"23",8}}),QStringList{"card"}),QStringList{"card: 6011 0293 7603 0105"});
@@ -1748,11 +1761,21 @@ private slots:
   const auto result=quickRedact::find(candidates,{"list"},patterns({R"(\w+)"}),2000,{},nullptr,matcher);
   // Every word as shown (three of them in the split name), and at most the one that starts right after the gap.
   QCOMPARE(result.matches.size(),52);QVERIFY2(hits<=54,qPrintable(QString::number(hits)));
-  candidates.clear();left=0;put(QString(40000,'a')+'.',2);put("x",8);put(QString(20000,'a')+"!b.",2);put("x",8);
-  for(int i=0;i<20000;++i){put("a.",2);put("b",8);}
-  QElapsedTimer clock;clock.start();
-  const auto many=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000);
-  QCOMPARE(many.matches.size(),20001);QVERIFY2(clock.elapsed()<5000,qPrintable(QString::number(clock.elapsed())));
+  // #3244: judged as in pathologicalLinesStayFast, each kind of page apart, by the quicker of two runs. Today's matching
+  // takes about 8 times as long on 8 times the page; the one before #2961 took about 60 (words) and 30 (gaps).
+  const auto stays=[&](const char* kind,int size,int matches,const std::function<void(int)>& page){
+   double whole=1e9,eighth=1e9;
+   for(int run=0;run<2;++run)for(const int part:{8,1}){
+    candidates.clear();left=0;page(size/part);
+    qsizetype found=0;auto& least=part==1?whole:eighth;
+    least=qMin(least,cpuMs([&]{found=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000).matches.size();}));
+    if(part==1)QCOMPARE(found,matches);
+   }
+   const auto report=QString("%1: %2 ms, an eighth of it: %3 ms").arg(kind).arg(whole,0,'f',1).arg(eighth,0,'f',1);
+   qInfo("%s",qPrintable(report));QVERIFY2(whole<16*eighth,qPrintable(report));
+  };
+  stays("long words",80000,1,[&](int n){put(QString(n,'a')+'.',2);put("x",8);put(QString(n/2,'a')+"!b.",2);put("x",8);});
+  stays("many gaps",20000,20000,[&](int n){for(int i=0;i<n;++i){put("a.",2);put("b",8);}});
  }
  // #2957: small type can read a letter of a secret's name as a capital.
  void aStrayCapitalInASecretsName_data() {
@@ -1898,14 +1921,110 @@ private slots:
   const auto candidates=words(page);
   QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
  }
+ // #3001: a spelling line under an address: its dot is read as a comma, or the end of its domain is misread.
+ void anAddressUnderASpellingLine_data() {
+  QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
+  const auto rows=[](const QString& page,const QStringList& matches){QTest::newRow(qPrintable(page))<<page<<matches;};
+  const QString list=QStringLiteral("ada@mail.example Cork | liv@post.example.org Porto | ");const QStringList both{"email: ada@mail.example","email: liv@post.example.org"};
+  // A comma before a known ending, anywhere on the page.
+  rows("write to noor@mail,example or <kai.h@post,org>; today",{"email: noor@mail,example","email: <kai.h@post,org>;"});
+  rows(QStringLiteral("noor@mail，example kai@north、post、com"),{QStringLiteral("email: noor@mail，example"),QStringLiteral("email: kai@north、post、com")});
+  rows("mei@laptop,de mei@laptop,paid react@18,2 mei@laptop,example.net/a mei@laptop, com git@host,company",{});
+  rows("noor@mail,example, <kai.h@post,org>, today",{"email: noor@mail,example,","email: <kai.h@post,org>,"});
+  // In a column of addresses: what was read in place of its endings, or a known ending after another comma.
+  for(const auto* word:{"noor@ualexauple","dunmore@vexevexampleorq","corinthistledoww@nothumailexauple","noor@mailexampplle","kai@post,example.com","noor.h@post,exanple.orq","n,hollis@mailexanple","(noor@mailexauple)","noor@mailexauple,","(noor@mailexauple),","noor@post,.example","noor@north-mailexauple","noor@..mailexauple"})
+   rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+word});
+  rows("noor@mailexauple Riga | "+list+"kai@postexauple",QStringList{"email: noor@mailexauple"}+both+QStringList{"email: kai@postexauple"});
+  rows("ada@web.de Cork | liv@post.de Porto | noor@web,de Riga | kai@web,fr Riga | eva@web,paid Riga",{"email: ada@web.de","email: liv@post.de","email: noor@web,de","email: kai@web,fr"});
+  // Any other ending has to be the column's own.
+  rows("ada@web.ro Cork | liv@post.ro Porto | noor@web,ro Riga | kai@web,ar Riga",{"email: ada@web.ro","email: liv@post.ro","email: noor@web,ro"});
+  // Its ending may stand anywhere in the column, the two addresses close by.
+  rows("ada@web.ro Cork | liv@post.com Porto | a | b | c | d | e | f | noor@web,ro",{"email: ada@web.ro","email: liv@post.com"});
+  rows("ada@web.ro Cork | a | b | c | d | e | f | liv@post.com Porto | kai@post.com Riga | noor@web,ro",{"email: ada@web.ro","email: liv@post.com","email: kai@post.com","email: noor@web,ro"});
+  // An address whose dot was read as a comma counts for the column.
+  rows("ada@mail,example Cork | liv@post,example Porto | noor@mailexauple Riga",{"email: ada@mail,example","email: liv@post,example","email: noor@mailexauple"});
+  // Hosts, mentions, versions, prompts and notes in such a column are none.
+  for(const auto* word:{"mei@laptop","mei@unicorn","mei@exampler","mei@greendimple","mei@thinkpad","mei@buildstation","@noor","eslint@canary","eslint@canary,eslint","mei@workstation,Cork","react@18.2.0","vite@7.0.1-beta.2","vite@7.0.1-example","git@mailexauple","git@thinkpad:docs","mei@mailexauple:~$ ls","mei@mailexauple ~ % ls","3 @ 4.50","252@mailexauple","paid","mailexauple"})
+   rows(list+word,both);
+  rows("ada@post.net Cork | liv@mail.net Porto | eslint@canary,eslint",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.net Cork | liv@mail.net Porto | mei@a.box-b-magnat | mei@workstation-new | backup@nightly.socket",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.net Cork | liv@mail.net Porto | mei@app,new",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.org Cork | liv@mail.org Porto | mei@1build-org | mei@projector",{"email: ada@post.org","email: liv@mail.org"});
+  rows("ada@post.dev Cork | liv@mail.dev Porto | vite@7.0.1-dev | vite@1.0-beta-dev",{"email: ada@post.dev","email: liv@mail.dev"});
+  rows("ada@post.dev Cork | liv@mail.dev Porto | noor@.dev | noor@..dev",{"email: ada@post.dev","email: liv@mail.dev"});
+  rows("ada@post.test Cork | liv@mail.test Porto | mei@build-test | mei@build-tests | noor@mailtesf",{"email: ada@post.test","email: liv@mail.test","email: noor@mailtesf"});
+  // Two addresses or more, and close by.
+  rows("ada@mail.example Cork | noor@mailexauple Riga",{"email: ada@mail.example"});
+  rows("ada@mail.example Cork | Porto liv@post.example.org | noor@mailexauple Riga",both);
+  rows(list+"a | b | c | d | e | f | g | h | i | j | noor@mailexauple",both);
+  // The addresses must stand at the word's own edge, not elsewhere on the page.
+  rows("Cork ada@mail.example | Porto liv@post.example.org | noor@mailexauple Riga",both);
+  // Numbers beside mentions are no addresses, so theirs is no column of addresses.
+  rows("252@dalia.example Cork | 118@milo.example Porto | noor@mailexauple Riga",{"email: 252@dalia.example","email: 118@milo.example"});
+  // Two addresses that got their dot back are a guess themselves, and no column for a third.
+  rows("ada@mailexample Cork | liv@northexample Porto | noor@mailexauple Riga",{"email: ada@mailexample","email: liv@northexample"});
+ }
+ void anAddressUnderASpellingLine() {
+  QFETCH(QString,page);QFETCH(QStringList,expected);
+  const auto candidates=words(page);
+  QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
+ }
+ // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
+ // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
+ void anAddressWithoutItsAtSign_data() {
+  QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
+  const auto rows=[](const QString& page,const QStringList& matches){QTest::newRow(qPrintable(page))<<page<<matches;};
+  const QString list=QStringLiteral("ada@mail.example some more plain words | liv@post.example.org some more plain words | ");const QStringList both{"email: ada@mail.example","email: liv@post.example.org"};
+  for(const auto* word:{"noor~@~mail.example","noor~@~mail,example","noor@~mail,example","noor~@mail,example","noor~@~mailexample","|noor~@~post,example.org","__noor.h~@mail,example","(noor~@~mail.example),","noor~@~web.com","noor=@mail,example","noor~@web~example","noor@~web.~org"})
+   rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+QString(word).replace('~',' ').replace('=',' ')});
+  // A name no sentence has may stand a little further off.
+  rows(list+"noor.h=@~mail,example Riga",both+QStringList{"email: noor.h @ mail,example"});
+  // Split addresses make the column too.
+  rows("ada~@~mail.example some more plain words | liv~@~post.example some more plain words | noor~@~web,example Riga",{"email: ada @ mail.example","email: liv @ post.example","email: noor @ web,example"});
+  // The "@" as a letter or digit, before a domain of the column.
+  for(const auto* word:{"noorQmail.example","noor.hcpost.example.org","noor-hollisapost.example.org","noor0mail.example","noorGmailexample","noorepost.exanple.orq"})
+   rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+word});
+  // Notes, prices, versions and prompts, with real spaces or with narrow ones.
+  for(const auto* word:{"lunch @ mail.example","lunch @ noon","lunch~@~noon","lunch~@~reception","3~@~4.50","3 @ 4.50","v2.1~@~18.2.0","mei~@~laptop:","2026-12-22~@~10.30","lunch=@~mail.example","lunch=@~noon~example","ask=@noor~info","ask=@noor~org","ask~@noor example","mei~@~laptop: example","mei~@~laptop:~$ org","lunch~@~noon example","v2.1~@~18.2.0 example","ask~@noor. example","lunch~@~noon, example","v2.1 @noor. org"})
+   rows(list+word,both);
+  // Websites, hosts and files, also at an address's own domain.
+  for(const auto* word:{"mail.example","www.mail.example","docs.mail.example","mymail.example","gomail.example","208gomail.example","www.email.example","docs.email.example","shop-email.example","www.freemail.example","web01.epost.example.org","shop-mail.example","https://mail.example","openGarage.example","notes.example.json","invoice.pdf","budget.org","web01.post.example.org","corinQstone.example"})
+   rows(list+word,both);
+  // No column of addresses, or another column.
+  rows("ada@mail.example some more plain words | noor~@~mail,example | noorQmail.example",{"email: ada@mail.example"});
+  rows("some ada@mail.example words | some liv@post.example words | noorQmail.example",{"email: ada@mail.example","email: liv@post.example"});
+ }
+ void anAddressWithoutItsAtSign() {
+  QFETCH(QString,page);QFETCH(QStringList,expected);
+  auto candidates=words(page.replace('~'," ~ ").replace('='," = "));
+  for(int i=1;i<candidates.size();++i){
+   const auto mark=candidates.at(i).text;if(mark!=QLatin1String("~")&&mark!=QLatin1String("="))continue;
+   const int line=candidates.at(i).line,shift=candidates.at(i-1).rect.right()+1+(mark==QLatin1String("~")?3:6)-candidates.at(i+1).rect.left();
+   candidates.removeAt(i);
+   for(auto k=i;k<candidates.size()&&candidates.at(k).line==line;++k)candidates[k].rect.translate(shift,0);
+  }
+  QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
+ }
+ // An underscore read as a space leaves the name's first part at the column's edge.
+ void anAddressCutInAColumn() {
+  auto page=words("ada@mail.example Cork | liv@mail.example Porto | petra kestrel@mailexauple Riga | petra kestrel@mailexauple Riga");
+  // The first cut is as wide as an underscore, the second a real space's width and more.
+  for(auto& word:page)if(word.line==3&&word.text!="petra")word.rect.translate(30,0);
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example","email: kestrel@mailexauple"}));
+  // One address at each of the two edges is no column.
+  page=words("ada@mail.example Cork | petra kestrel@mailexauple Riga | Porto liv@mail.example");
+  const auto edge=page.at(3).rect.left();
+  for(auto& word:page)if(word.text.startsWith("liv"))word.rect.moveLeft(edge);
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example"}));
+ }
  // A pattern that backtracks for minutes stops within the budget, is named as
  // skipped, and the other patterns' marks are kept.
  void runawayPatternIsSkipped() {
   const auto page="JIRA-7 "+QString(5000,'a')+"b TICKET9 | "+QString(40,'a')+"b";
   const auto candidates=words(page);
-  QElapsedTimer clock;clock.start();
-  const auto result=quickRedact::find(candidates,{"list"},patterns({R"(\bJIRA-\d+\b)","(a+)+$",R"(\bTICKET\d+\b)"}),2000);
-  QVERIFY2(clock.elapsed()<2000,qPrintable(QString::number(clock.elapsed())));
+  quickRedact::Result result;
+  const auto ms=cpuMs([&]{result=quickRedact::find(candidates,{"list"},patterns({R"(\bJIRA-\d+\b)","(a+)+$",R"(\bTICKET\d+\b)"}),2000);});
+  QVERIFY2(ms<2000,qPrintable(QString::number(ms)));
   QCOMPARE(found(candidates,result),(QStringList{"list: JIRA-7","list: TICKET9"}));
   QCOMPARE(result.skippedPatterns,QList<int>{1});
  }
@@ -2118,6 +2237,40 @@ private slots:
   const auto together=quickRedact::markBoxes(row,{"key",{0,1,2,3}},QRect(0,0,1000,100));
   QCOMPARE(together.size(),1);
  }
+ // #2825: Tesseract can skip some of a key's characters. The hole is covered with the key when the picture shows text
+ // across it, and stays readable when it is blank, too wide or holds a word of its own.
+ void marksCoverAHoleInsideAKey() {
+  const auto marks=[](const QList<QPair<int,int>>& ink,int second,const QList<RecognizedWord>& more={}){
+   QImage image(1000,60,QImage::Format_RGB32);image.fill(Qt::white);
+   {QPainter p(&image);for(const auto& [from,to]:ink)for(int x=from;x<to;x+=8)p.fillRect(QRect(x,22,6,16),Qt::black);}
+   QList<RecognizedWord> row{{"vSWQ9iE8TxIu",QRect(0,20,96,20),90,0},{"GexnNwVvWWYK",QRect(second,20,96,20),90,0}};row+=more;
+   return quickRedact::markBoxes(row,{"key",{0,1}},image.rect(),image).size();
+  };
+  QCOMPARE(marks({{0,272}},176),1);
+  QCOMPARE(marks({{0,96},{176,272}},176),2);
+  QCOMPARE(marks({{0,496}},400),2);
+  QCOMPARE(marks({{0,272}},176,{{"note",QRect(120,20,32,20),90,0}}),2);
+ }
+ // #2825: the pieces of one key, in boxes as Tesseract gave them.
+ void keysKeepTheirPiecesTogether() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,20),90,0};};
+  // The first box runs on under the next two pieces, and the last piece stands where it ends.
+  const QString jwt=QString("ey")+"JhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.";
+  const QList<RecognizedWord> wide{at(jwt,0,700),at("eyJzdWIiOiIxMjM0",300,130),at("NTY3ODkwIn0",440,90),at(".dozjgNryP4J3jVmNHl0w5N",704,190)};
+  QCOMPARE(found(wide,{"key"}),QStringList{"key: "+jwt+" eyJzdWIiOiIxMjM0 NTY3ODkwIn0 .dozjgNryP4J3jVmNHl0w5N"});
+  // Characters missing from the middle of a token whose beginning gives its length.
+  const auto head=QString("gh")+"p_aB3dE5fG7hJ9kL1";
+  const QList<RecognizedWord> cut{at(head,0,144),at("tU9vW1xY3z5AmN3pQ",240,136)};
+  QCOMPARE(found(cut,{"key"}),QStringList{"key: "+head+" tU9vW1xY3z5AmN3pQ"});
+  for(const auto& before:{QString("GITHUB_TOKEN="),QString("\"")}){
+   const int width=int(before.size()+head.size())*8;
+   QCOMPARE(found({at(before+head,0,width),at("tU9vW1xY3z5AmN3pQ",width+96,136)},{"key"}),QStringList{"key: "+before+head+" tU9vW1xY3z5AmN3pQ"});
+  }
+  // A token that ended before its kind's length reaches nothing further along the row.
+  const auto ended=QString("github")+"_pat_11ABCDEF1234567890abcdEF,";
+  QCOMPARE(found({at(ended,0,300),at("x7Kq2Rt9",500,80)},{"key"}),QStringList{"key: "+ended});
+  QCOMPARE(found({at(head,0,144),at("Expires",240,56),at("tomorrow",304,64)},{"key"}),QStringList{});
+ }
  // Sol on #1846: a side split off from its row keeps the whole margin, since a box can stop short
  // of its last glyph (ink at x 103-105 past a box ending at 99, a neighbour box from 103 whose ink
  // starts at 109), and every run keeps the padded height of the whole visual row.
@@ -2312,9 +2465,9 @@ private slots:
   QStringList near=parts.mid(0,19);near.append("x");
   QStringList page;for(int i=0;i<50;++i)page.append(near.join(' '));
   const auto candidates=words(page.join(' '));
-  QElapsedTimer clock;clock.start();
-  const auto result=quickRedact::find(candidates,{"list"},terms({entry}));
-  QVERIFY2(clock.elapsed()<putgd::test::scaled(200),qPrintable(QString::number(clock.elapsed())));
+  quickRedact::Result result;
+  const auto ms=cpuMs([&]{result=quickRedact::find(candidates,{"list"},terms({entry}));});
+  QVERIFY2(ms<putgd::test::scaled(200),qPrintable(QString::number(ms)));
   QVERIFY(result.matches.isEmpty());
  }
  // #1897: lines built to make the key rules work hard stay fast with every kind asked for: long runs of
@@ -2355,13 +2508,9 @@ private slots:
  void pathologicalLinesStayFast() {
   QFETCH(QString,lead);QFETCH(QStringList,units);QFETCH(int,count);
   const auto page=[&](int repeats){QString out=lead;for(const auto& unit:units)for(int i=0;i<repeats;++i)out+=unit;return words(out);};
-  const auto cpuMs=[](const QList<RecognizedWord>& candidates){
-   timespec from{},to{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&from);
-   quickRedact::find(candidates,{"email","phone","ip","card","key"});
-   clock_gettime(CLOCK_THREAD_CPUTIME_ID,&to);return double(to.tv_sec-from.tv_sec)*1e3+double(to.tv_nsec-from.tv_nsec)/1e6;
-  };
+  const auto time=[](const QList<RecognizedWord>& candidates){return cpuMs([&]{quickRedact::find(candidates,{"email","phone","ip","card","key"});});};
   const auto whole=page(count),eighth=page(count/8);
-  const double wholeMs=cpuMs(whole),eighthMs=cpuMs(eighth);
+  const double wholeMs=time(whole),eighthMs=time(eighth);
   const auto report=QString("%1 words: %2 ms, %3 words: %4 ms").arg(whole.size()).arg(wholeMs,0,'f',1).arg(eighth.size()).arg(eighthMs,0,'f',1);
   qInfo("%s: %s",QTest::currentDataTag(),qPrintable(report));
   QVERIFY2(wholeMs<24*eighthMs,qPrintable(report));

@@ -1,10 +1,14 @@
 """Scrolling capture of a page this run opened, judged by the image put.gd saved."""
 from __future__ import annotations
 
+import functools
+import json
 import time
 
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver import api, leftovers
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
+from tools.lab.surface_driver.fixtures.scroll_ruler import BITS
 
 HANDS = {"by hand": "user", "auto-scroll": "putgd"}
 
@@ -33,42 +37,148 @@ def cut_paragraph(ctx):
     s.page("cut", x=s.spec["left"] + s.spec["width"] // 2)
 
 
+def notices_stay(ctx):
+    """Two notifications like put.gd's stay up during the capture: put.gd can't take back what another program sent.
+
+    Two, because the lowest one can lie below the captured area; with the same words Plasma would make one of them.
+    They outlast the capture: rows seen again without them would be right in the saved picture."""
+    in_turn(ctx)
+    send_two(ctx, 120000)
+
+
+def send_two(ctx, ms):
+    """Two notifications of another program, up for MS; what is called takes them back."""
+    sent = ctx.shell("for said in 'Scrolling capture stopped' 'Saved locally'; do notify-send -p -a put.gd -t %d \"$said\" 'Stopped at 2,000 px. The page continues below.'; done" % ms)["stdout"].split()
+    close = "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "
+    ctx.fixture("scroll").take_back = lambda: [ctx.shell(close + str(int(one))) for one in sent]
+    ctx.fixture("scroll").scope.defer("the test's own notifications", ctx.fixture("scroll").take_back)
+
+
+def in_turn(ctx):
+    """The check itself breaks what it is about, one thing after the other, and each has to be missed."""
+    ctx.fixture("scroll").missed = []
+
+
+def recipe(*interactions, red=None, **more):
+    """api.recipe; a red run is a failure only where the break is due: with in_turn that is tell(), after the last one."""
+    register = api.recipe(*interactions, red=red, **more)
+    if not red:
+        return register
+
+    def wrap(check):
+        @functools.wraps(check)
+        def run(ctx):
+            try:
+                check(ctx)
+            except RecipeFailed as failure:
+                if ctx.broken and not getattr(failure, "due", False):
+                    raise RecipeBlocked("the red run stopped at something it did not break: " + str(failure)) from failure
+                raise
+        return register(run)
+    return wrap
+
+
 def freeze(ctx):
     """The page stops scrolling."""
     ctx.fixture("scroll").page("freeze")
 
 
-def finish_instead(ctx):
-    """The capture is finished and kept, where it should be thrown away."""
+def capture_again(ctx):
+    """Another scrolling capture is still running."""
     s = ctx.fixture("scroll")
-    ctx.call("scroll.stop", {"id": s.id})
+    s.again()
+    s.begin("user")
 
 
-@recipe(needs=("scroll",), checks=("scroll.by-hand",), red=drop_rows, timeout=180)
+def set_hotkeys(ctx, **chords):
+    """The hotkeys of put.gd's settings (the run's own settings, not the person's); an empty one is taken away."""
+    ctx.fixture("scroll").scope.patch({"actions": {action: {"shortcut": chord} for action, chord in chords.items()}})
+    for action, chord in chords.items():
+        ctx.wait(lambda: bool(hotkey(ctx, action)) == bool(chord), "the hotkey is bound on this desktop" if chord else "the hotkey is gone", timeout=15)
+
+
+def stay_halfway(ctx):
+    """The setting that starts a capture from the top of the page is off."""
+    ctx.fixture("scroll").scope.patch({"preferences": {"scrollCaptureFromTop": False}})
+
+
+def no_limit(ctx):
+    """The height limit is far below the end of the page."""
+    ctx.fixture("scroll").scope.patch({"preferences": {"scrollCaptureMaxHeight": 30000}})
+
+
+def left_out(ctx):
+    """The one click or command the check is about is not given."""
+    ctx.fixture("scroll").left_out = True
+
+
+def hand_lets_be(ctx):
+    """The hand moves no mouse and presses no key where it should."""
+    ctx.fixture("scroll").numb = ("nudge", "chord")
+
+
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.by-hand",), red=in_turn, timeout=240)
 def by_hand(ctx):
     s = ctx.fixture("scroll")
     s.open()
     s.begin("user")
     ctx.break_here()
-    s.hand(["to", 700, 480], ["scroll", 1200, BURSTS])
+    if s.missed is not None:      # rows go from each stretch: the wheel's, the keys', the scrollbar's and the touchpad's
+        s.page("drop", rows=[30, 31, 32, 46, 47, 48, 62, 63, 64, 79, 80, 81])
+    s.hand(["to", 700, 480], ["scroll", 800, BURSTS])
     s.picture("while the person scrolls")
-    s.hand(["scroll", "end", BURSTS])
+    s.hand(["arrows", 1400])
+    s.drag_scrollbar(1900, fastest=5)
+    s.hand(["to", 700, 480], ["touchpad", 2500], ["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False, scrolledBy="user")
-    ctx.expect(not s.injected(), "put.gd turned no wheel itself")
-    s.expect_rows()
+    untouched = lambda: ctx.expect(not s.injected(), "put.gd turned no wheel itself")
+    untouched()
+    if s.missed is None:
+        return s.expect_rows()
+    s.misses(s.expect_rows)
+    s.again()
+    s.begin("putgd")
+    s.moves_past(300)
+    s.misses(untouched)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.auto",), red=freeze, timeout=180)
+@recipe(needs=("scroll",), checks=("scroll.auto",), red=in_turn, timeout=240)
 def by_itself(ctx):
     s = ctx.fixture("scroll")
     s.open()
     ctx.break_here()
+    if s.missed is not None:      # a whole and right picture of this page, but an older one
+        s.begin("putgd")
+        older, s.called = s.by_itself(), "earlier-capture"
+        s.expect_rows()
+        s.called = "saved"
+        s.again()
     s.begin("putgd")
     s.picture("while put.gd scrolls")
+    s.moves_past(600)
+    if s.missed is not None:      # three rows go, far below: put.gd still gets to the end of the page
+        s.page("drop", rows=[80, 81, 82])
     s.by_itself()
     s.expect_end(state="done", endReason="end_of_content", truncated=False, scrolledBy="putgd")
-    s.expect_rows()
+    if s.missed is None:
+        return s.expect_rows()
+    s.misses(s.expect_rows)
+    s.view, s.called = older, "earlier-capture"
+    s.misses(s.expect_rows)
+    never_ends(s)
+    s.tell()
+
+
+def never_ends(s):
+    """In a red run: put.gd turns the wheel, but the page no longer scrolls."""
+    s.again()
+    s.page("freeze")
+    s.begin("putgd")
+    s.by_itself()
+    s.misses(lambda: s.expect_end(state="done"))
+    s.misses(lambda: s.expect_end(endReason="end_of_content"))
 
 
 @recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.sticky",), red=cover_header, timeout=300)
@@ -79,55 +189,155 @@ def sticky(ctx):
     for name, driver in HANDS.items():
         outcomes[name] = s.whole_page(driver)
         s.again()
-    s.expect_all(outcomes, known=2819)
+    with s.due():
+        s.expect_all(outcomes, known=2819)
 
 
-@recipe(needs=("scroll",), checks=("scroll.back-and-down",), red=repeat_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.back-and-down",), red=in_turn, timeout=240)
 def back_and_forth(ctx):
     s = ctx.fixture("scroll")
     s.open()
+    ctx.break_here()
+    if s.missed is not None:      # rows go above the start and on the way down, and four on the way down again come twice
+        s.page("drop", rows=[5, 6, 7, 60, 61, 62])
+        s.page("repeat", rows=[85, 86, 87, 88])
     s.again(1200)
     s.begin("user")
-    ctx.break_here()
     s.hand(["to", 700, 480], ["scroll", 2000, BURSTS], ["scroll", "start", BURSTS], ["scroll", "end", BURSTS], limit=150)
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False, scrolledBy="user")
-    s.expect_rows()
+    if s.missed is None:
+        return s.expect_rows()
+    s.misses(s.expect_rows)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.from-halfway",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.from-halfway",), red=in_turn, timeout=300)
 def from_the_top(ctx):
     s = ctx.fixture("scroll")
     s.open(settings={"scrollCaptureFromTop": True})
-    s.again(1640)
-    s.begin("putgd")
     ctx.break_here()
-    s.by_itself()
-    s.expect_end(state="done", endReason="end_of_content", topReached=None)  # only a missed top is written down
-    s.expect_rows()
+
+    def capture():
+        s.again(1640)
+        s.begin("putgd")
+        s.by_itself()
+        s.expect_end(state="done", endReason="end_of_content", topReached=None)  # only a missed top is written down
+    if s.missed is None:
+        capture()
+        return s.expect_rows()
+    stay_halfway(ctx)
+    capture()
+    s.misses(s.expect_rows)
+    s.scope.patch({"preferences": {"scrollCaptureFromTop": True}})
+    s.page("drop", rows=[80, 81, 82])
+    capture()
+    s.misses(s.expect_rows)
+    never_ends(s)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.auto-midway",), red=drop_rows, timeout=240)
+@recipe("scrollbar.mouse-pauses", needs=("scroll",), red=in_turn, timeout=300)
 def handoff(ctx):
+    midway(ctx)
+
+
+@recipe(needs=("scroll",), checks=("scroll.auto-midway",), red=in_turn, timeout=300)
+def auto_midway(ctx):
+    midway(ctx)
+
+
+def midway(ctx):
+    """Auto-scroll turned on halfway, paused by the mouse, and turned on again."""
     s = ctx.fixture("scroll")
-    s.open()
+    s.open(rows=320)   # long enough that a fast desktop is still scrolling when the check looks
     s.begin("user")
     ctx.break_here()
     s.hand(["to", 700, 480], ["scroll", 500, BURSTS])
-    s.press("autoScroll")
-    s.until(lambda v: v.get("activity") == "autoScrolling", 10, "Auto-scroll on the bar takes over")
-    s.moves_past(1000)
+    if s.missed is not None:      # nobody has clicked Auto-scroll yet
+        s.misses(lambda: s.until(lambda v: v.get("activity") == "autoScrolling", 3, "Auto-scroll on the bar takes over"))
+    resuming(s)
+    y = s.state()["y"]
+    s.says(STATES["resuming"])
+    time.sleep(1.5)
+    s.expect(s.state()["y"] == y and not s.injected(), "Auto-scroll waits while the mouse still moves", f"the page went from {y} to {s.state()['y']} px")
+    s.halt()   # the hand lets go of the mouse
+    takes_over = lambda seconds=10: s.until(lambda v: v.get("activity") == "autoScrolling", seconds, "Auto-scroll on the bar takes over")
+    takes_over()
+    s.moves_past(s.state()["y"] + 500)
+    paused = lambda seconds=5: s.until(lambda v: v.get("activity") == "paused", seconds, "moving the mouse pauses auto-scroll")
+    if s.missed is not None:      # the mouse has not moved yet
+        s.misses(lambda: paused(2))
     s.hand(["nudge", 90, 40])
-    s.until(lambda v: v.get("activity") == "paused", 5, "moving the mouse pauses auto-scroll")
-    turned, y = len(s.injected()), s.state()["y"]
-    s.hand(["rest", 2.5])
-    s.expect(len(s.injected()) == turned and s.look()["activity"] == "paused",
-             "nothing scrolls until Auto-scroll is pressed again", f"the page went from {y} to {s.state()['y']} px")
+    paused()
+    if s.missed is not None:      # the bar says paused, and the page goes on all the same
+        s.page("glide", on=True)
+        s.misses(lambda: stands(s, "after the mouse moved"))
+        s.page("glide", on=False)
+    y = stands(s, "after the mouse moved")
     s.picture("paused by the mouse")
+    tall = s.look()["height"]
+    if s.missed is not None:      # the page goes on, but another one lies over it, so the capture gets none of its rows
+        s.page("foreign", on=True)
+    s.hand(["to", 700, 480], ["scroll", y + 600, BURSTS], lost_is_fine=s.missed is not None)
+    now = s.state()["y"]
+    s.expect(now >= y + 500, "the person scrolls the page on", f"it went from {y} to {now} px")
+    follows = lambda: s.expect(s.look()["height"] >= tall + 500, "the capture follows the person from there", f"it went from {tall} to {s.view['height']} px")
+    if s.missed is not None:
+        s.misses(follows)
+        s.picture("another page over it while the person scrolls on")
+        s.finish("done")
+        s.misses(s.expect_rows)
+        s.page("foreign", on=False)
+        s.again()                 # and once more, without the second click
+        s.begin("user")
+        s.hand(["to", 700, 480], ["scroll", 500, BURSTS])
+        s.press("autoScroll")
+        takes_over()
+        s.hand(["nudge", 90, 40])
+        paused()
+        s.by_itself()
+        s.misses(lambda: s.expect_end(state="done"))
+        s.misses(lambda: s.expect_end(endReason="end_of_content"))
+        s.tell()
+    follows()
     s.press("autoScroll")
     s.by_itself()
     s.expect_end(state="done", endReason="end_of_content", scrolledBy="both")
     s.expect_rows()
+
+
+@recipe("scrollbar.auto-scroll", needs=("scroll",), red=freeze, timeout=240)
+def button_on_and_off(ctx):
+    s = ctx.fixture("scroll")
+    s.open(rows=160)
+    s.begin("user")
+    ctx.break_here()
+    s.press("autoScroll")
+    with s.due():
+        s.moves_past(700)
+        s.expect(s.look()["state"] == "capturing", "auto-scroll goes on")
+    s.picture("Auto-scroll is on, and its button shows the pause sign")
+    s.press("autoScroll")
+    s.picture("just after the click on the pause sign")
+    stands(s, "after its button was clicked again", known=2937)
+    s.picture("Auto-scroll is off")
+
+
+def resuming(s):
+    """Auto-scroll clicked by a hand that goes on moving the mouse until ``halt``."""
+    s.hand(["wiggle", 30], wait=False)
+    s.press("autoScroll")
+    s.until(lambda v: v.get("activity") == "resuming", 5, "Auto-scroll waits for the mouse")
+
+
+def stands(s, when, known=None):
+    """Nothing turns the page for a while; where it stands."""
+    s.hand(["rest", .6])   # a page still glides to where the last turn sent it
+    turned, y = len(s.injected()), s.state()["y"]
+    s.hand(["rest", 2.5])
+    s.expect(len(s.injected()) == turned and s.state()["y"] == y, "the page stands still " + when, f"it went from {y} to {s.state()['y']} px", known)
+    return y
 
 
 def lose(s, times):
@@ -139,29 +349,53 @@ def lose(s, times):
         s.until(lambda v: v.get("activity") == "lost", 10, "the capture says it lost the page")
         if not turn:
             s.picture("the page is lost")
-        s.page("foreign", on=False)
+        if not s.left_out:
+            s.page("foreign", on=False)
         s.hand(["wheel", 2], lost_is_fine=True)
         s.until(lambda v: v.get("activity") == "following", 10, "the capture finds the page again")
 
 
-@recipe(needs=("scroll",), checks=("scroll.lose-and-find",), red=drop_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.lose-and-find",), red=in_turn, timeout=360)
 def lost_and_found(ctx):
     s = ctx.fixture("scroll")
     s.open()
-    for times, words in ((1, "once"), (3, "3 times")):
+    ctx.break_here()
+
+    def capture(times):
         s.begin("user")
-        if times == 3:
-            ctx.break_here()
         s.hand(["to", 700, 480])
         lose(s, times)
         s.hand(["scroll", "end", BURSTS])
         s.finish()
+
+    def counted(times):
         s.expect_end(state="done", endReason="done", truncated=False, foundAgain=times)
+
+    said = lambda words: f"Lost track of the page {words} while scrolling. Check the image for missing sections."
+    noted = lambda words: s.expect(said(words) in str(s.view.get("note")), f"the capture notes it lost the page {words}", str(s.view.get("note")))
+    told = lambda words, seconds=10: ctx.wait(lambda: any(said(words) in str(n.get("body")) for n in ctx.notifications()),
+                                              f"a notification says it lost the page {words}", timeout=seconds)
+    if s.missed is not None:
+        capture(0)            # never lost
+        for no in (lambda: counted(1), lambda: noted("once"), lambda: told("once", 5)):
+            s.misses(no)
+        s.again()
+        s.left_out = True     # the page does not come back
+        s.misses(lambda: capture(1))
+        s.left_out = False
+        s.page("foreign", on=False)
+        dropped(s)
+        s.page("drop", rows=[40, 41, 42])
+        capture(1)
+        for no in (s.expect_rows, lambda: counted(3), lambda: noted("3 times"), lambda: told("3 times", 5)):
+            s.misses(no)
+        s.tell()
+    for times, words in ((1, "once"), (3, "3 times")):
+        capture(times)
+        counted(times)
         s.expect_rows()
-        note = f"Lost track of the page {words} while scrolling. Check the image for missing sections."
-        s.expect(note in str(s.view.get("note")), f"the capture notes it lost the page {words}", str(s.view.get("note")))
-        ctx.wait(lambda: any(note in str(n.get("body")) for n in ctx.notifications()),
-                 f"a notification says it lost the page {words}", timeout=10)
+        noted(words)
+        told(words)
         s.again()
 
 
@@ -187,126 +421,303 @@ def scrollbar_jump(ctx):
     s.hand(["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False)
-    s.expect_rows(known=2872)
+    with s.due():
+        s.expect_rows(known=2872)
 
 
-@recipe(needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
+@recipe(needs=("scroll",), checks=("scroll.height-cap",), red=in_turn, timeout=240)
 def height_limit(ctx):
     s = ctx.fixture("scroll")
     s.open(max_height=2000)
     ctx.break_here()
+    stopped = lambda: s.expect_end(state="done", endReason="height_cap", truncated=True)
+    first_part = lambda: s.expect_rows(height=2000)
+    noted = lambda: s.expect(s.view.get("note") == "Stopped at 2,000 px. The page continues below.", "the capture says where it stopped",
+                             str(s.view.get("note")))
+    told = lambda: ctx.wait(lambda: any(n.get("summary") == "Scrolling capture stopped" for n in ctx.notifications()),
+                            "a notification says the capture stopped", timeout=10)
+    if s.missed is not None:
+        no_limit(ctx)
+        s.begin("putgd")
+        s.by_itself()
+        for seen in (stopped, first_part, noted, told):
+            s.misses(seen)
+        s.scope.patch({"preferences": {"scrollCaptureMaxHeight": 2000}})
+        s.page("drop", rows=[20, 21, 22])      # in the part that is kept
+        s.again()
     s.begin("putgd")
     s.by_itself()
-    s.expect_end(state="done", endReason="height_cap", truncated=True)
-    s.expect_rows(height=2000)
-    s.expect(s.view.get("note") == "Stopped at 2,000 px. The page continues below.", "the capture says where it stopped",
-             str(s.view.get("note")))
-    ctx.wait(lambda: any(n.get("summary") == "Scrolling capture stopped" for n in ctx.notifications()),
-             "a notification says the capture stopped", timeout=10)
+    stopped()
+    if s.missed is not None:
+        s.misses(first_part)
+        s.tell()
+    noted()
+    told()
+    s.picture("the notification")
+    first_part()
 
 
-@recipe(needs=("scroll",), checks=("scroll.long-page",), red=repeat_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.long-page",), red=in_turn, timeout=420)
 def long_page(ctx):
     s = ctx.fixture("scroll")
-    s.open("chromium", rows=700)
+    s.open("chrome", rows=700)
     ctx.break_here()
+    if s.missed is not None:
+        s.page("drop", rows=[600, 601, 602])
     s.begin("putgd")
     s.by_itself(limit=240)
     s.expect_end(state="done", endReason="end_of_content")
-    s.expect_rows()
+    if s.missed is None:
+        return s.expect_rows()
+    s.misses(s.expect_rows)
+    never_ends(s)
+    s.tell()
 
 
 STATES = {"waiting": "Scroll the page", "following": "Following", "autoScrolling": "Auto-scrolling",
-          "paused": "Paused (mouse moved)", "lost": "Lost the page", "scrollingToTop": "Scrolling to the top…"}
+          "paused": "Paused (mouse moved)", "lost": "Lost the page",
+          "resuming": "Auto-scroll in a moment…", "scrollingToTop": "Scrolling to the top"}
+ENDED = ("done", "failed", "cancelled")
 
 
 def reach(s, state):
-    """Bring a new capture into one state of the bar; the page's place when it is told apart from the end."""
-    s.again(2400 if state == "scrollingToTop" else 0)
-    if state in ("waiting", "following", "lost"):
+    """Bring a new capture into one state of the bar."""
+    to_top = state == "scrollingToTop"
+    s.scope.patch({"preferences": {"scrollCaptureFromTop": to_top}})
+    s.again(s.state()["max"] if to_top else 0)
+    if state in ("waiting", "following", "lost", "resuming"):
         s.begin("user")
         if state != "waiting":
             s.hand(["to", 700, 480], ["scroll", 700, BURSTS])
+        if state == "resuming":
+            resuming(s)
+        s.seen_to = s.state()["y"] + 720      # nothing behind another page can get into the picture
         if state == "lost":
             s.page("foreign", on=True)
             s.hand(["wheel", -2], lost_is_fine=True)
     else:
         s.begin("putgd")
-        if state != "scrollingToTop":
+        if not to_top:
             s.moves_past(500)
         if state == "paused":
             s.hand(["nudge", 90, 40])
     s.until(lambda v: v.get("activity") == state, 10, "the capture reaches the state " + state)
+    s.picture("the bar when " + state)
+    if to_top:      # a mouse on its way to a button stops the page first; it has to be before the page is at its top
+        s.hand(["nudge", 90, 40])
+        s.until(lambda v: v.get("activity") == "paused", 5, "the mouse stops the way to the top", known=3099)
+        if not s.state()["y"]:
+            s.ctx.blocked("the page was at its top before the mouse moved")
 
 
-@recipe("scrollbar.done", needs=("scroll",), red=drop_rows, timeout=420)
+def still_running(s):
+    """In a red run: what has to be gone after the end is still there."""
+    if s.missed is not None:
+        s.window_left()
+        reach(s, "following")
+        s.not_over()
+        dropped(s)
+
+
+def let_go(s, state):
+    """The page and the mouse as they were before this state."""
+    if state == "lost":
+        s.page("foreign", on=False)
+    if state == "resuming":
+        s.halt()
+
+
+@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=in_turn, timeout=900)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
-    s.open()
+    s.open(rows=700)
+    ctx.break_here()
+    ends = lambda state, seconds=30: s.until(lambda v: v["state"] in ENDED, seconds, "Done ends the capture when " + state)
     outcomes = {}
+    still_running(s)
     for state in STATES:
-        if state == "scrollingToTop":
-            s.scope.patch({"preferences": {"scrollCaptureFromTop": True}})
         reach(s, state)
-        place, words = s.state()["y"], s.bar_says()
-        if state == "following":
-            ctx.break_here()
-        s.press("done")
-        s.until(lambda v: v["state"] in ("done", "failed", "cancelled"), 30, "Done ends the capture")
+        words = s.bar_says()
+        if s.missed is not None:      # nobody has pressed Done yet
+            s.misses(lambda: ends(state, 1))
+        if s.look()["state"] == "capturing":
+            s.press("done")
+        ends(state)
         reason = "lost_track" if state == "lost" else "done"
-        problems = [] if STATES[state] in words else [f"the bar said {words!r}"]
+        problems = [] if STATES[state] in words or state == "scrollingToTop" else [f"the bar said {words!r}"]
         problems += [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
-        if state == "scrollingToTop":
-            result = s.rows(start=s.state()["y"], height="any")
-        else:
-            result = s.rows(height={"waiting": 720, "following": place + 720}.get(state, "any"))
-        outcomes[state] = "; ".join(problems + result.problems)
-        if state == "lost":
-            s.page("foreign", on=False)
-    s.expect_all(outcomes)
-    ctx.expect(True, "the bar named each of these states")
+        s.called, now = "saved-when-" + state, s.state()["y"]
+        # On the way to the top it is what is on the screen then. Otherwise everything down to where the page stands,
+        # or stood when the page was lost.
+        wanted = {"start": now, "height": 720} if state == "scrollingToTop" else {"height": s.seen_to if state == "lost" else now + 720}
+        picture = s.saved()
+        outcomes[state] = "; ".join(problems + s.read(picture, **wanted).problems)
+        if s.missed is not None:      # the same picture without its last 500 px
+            short = s.read(picture.crop((0, 0, picture.width, picture.height - 500)), **wanted)
+            s.misses(lambda: ctx.expect(short.ok, f"the picture is right when {state} ({short})"))
+        let_go(s, state)
+        s.over()
+    if s.missed is None:
+        s.expect_all(outcomes)
+        return ctx.expect(True, "the bar named each of these states; the last one is on its picture only, it says paused once the mouse has moved")
+    ctx.expect(not any(outcomes.values()), "each of them ended as it should: " + str(outcomes))
+    s.page("drop", rows=[5, 6, 7])
+    reach(s, "following")
+    s.press("done")
+    s.called = "saved-without-three-rows"
+    ends("following")
+    s.misses(lambda: s.expect_rows(height=s.seen_to))
+    reach(s, "following")
+    ctx.call("scroll.cancel", {"id": s.id})
+    ends("following")
+    s.misses(lambda: s.expect_end(endReason="done"))
+    s.misses(s.expect_rows)
+    s.tell()
 
 
-@recipe("scrollbar.cancel", needs=("scroll",), red=finish_instead, timeout=420)
+def pictures(ctx):
+    """Every file in the save folder, and every picture put.gd has anywhere else in this run's own folders."""
+    return set(ctx.fixture("scroll").scope.json('''import json
+from pathlib import Path
+seen = [p for p in Path(OUT).rglob('*') if p.is_file()]
+seen += [p for d in Path(ROOT).rglob('putgd') if d.is_dir() for p in d.rglob('*')
+         if p.is_file() and p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp', '.part', '.tmp')]
+print(json.dumps(sorted({str(p) for p in seen})))
+'''.replace("OUT", repr(ctx.fixture("app-profile").output_dir)).replace("ROOT", repr(ctx.target.root))))
+
+
+@recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=in_turn, timeout=900)
 def cancel(ctx):
     s = ctx.fixture("scroll")
-    s.open()
+    s.open(rows=700)
+    before = pictures(ctx)
+    ctx.break_here()
+    ends = lambda state, seconds=15: s.until(lambda v: v["state"] in ENDED, seconds, "Cancel ends the capture when " + state)
+
+    def nothing_left(state):
+        left, view, new = s.leftovers(), s.look(), pictures(ctx) - before
+        with (ctx.out / "after-cancel.txt").open("a") as found:
+            found.write(f"{state}: the capture is {view['state']}, pictures in History {left['history']}, files left {left['files']}, "
+                        f"new in the save folder and among put.gd's pictures {len(new)}\n")
+        return "; ".join(filter(None, [
+            "" if view["state"] == "cancelled" else "it is " + s.describe(),
+            f"History has {left['history']} pictures" if left["history"] else "",
+            f"{left['files']} files were left behind" if left["files"] else "",
+            f"{len(new)} new pictures, first {sorted(new)[0].rsplit('/', 1)[-1]}" if new else ""]))
     outcomes = {}
+    still_running(s)
     for state in STATES:
-        if state == "scrollingToTop":
-            s.scope.patch({"preferences": {"scrollCaptureFromTop": True}})
         reach(s, state)
-        ctx.break_here()
+        if s.missed is not None:      # nobody has pressed Cancel yet
+            s.misses(lambda: ends(state, 1))
+            s.misses(lambda: ctx.expect(not s.leftovers()["files"], "no file is left when " + state))
         if s.look()["state"] == "capturing":
             s.press("cancel")
-        s.until(lambda v: v["state"] in ("done", "failed", "cancelled"), 15, "Cancel ends the capture")
-        left = s.leftovers()
-        outcomes[state] = "; ".join(filter(None, [
-            "" if s.view["state"] == "cancelled" else "it ended " + s.describe(),
-            f"History has {left['history']} pictures" if left["history"] else "",
-            f"{left['files']} files were left behind" if left["files"] else ""]))
-        if state == "lost":
-            s.page("foreign", on=False)
+        ends(state)
+        outcomes[state] = nothing_left(state)
+        let_go(s, state)
+        s.over()
+    time.sleep(3)                     # one that is written late
+    outcomes["three seconds after the last"] = nothing_left("three seconds after the last")
     wrong = [f"{name}: {problem}" for name, problem in outcomes.items() if problem]
     ctx.expect(not wrong, "; ".join(wrong) if wrong else "Cancel left no picture and no files when " + ", ".join(outcomes))
+    if s.missed is None:
+        return
+    reach(s, "following")
+    ctx.call("scroll.stop", {"id": s.id})
+    ends("following")
+    s.misses(lambda: s.expect_end(state="cancelled"))
+    s.misses(lambda: ctx.expect(not s.leftovers()["history"], "no picture is in History"))
+    saved = [path for path in pictures(ctx) - before if path.startswith(ctx.fixture("app-profile").output_dir + "/")]
+    s.misses(lambda: ctx.expect(not saved, f"no picture is in the save folder ({len(saved)} new)"))
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.browsers",), red=drop_rows, timeout=420)
+@recipe(needs=("scroll",), checks=("scroll.browsers",), red=in_turn, timeout=420)
 def browsers(ctx):
     s = ctx.fixture("scroll")
-    s.open()
+    s.open("firefox")
+    ctx.break_here()
     outcomes = {}
     for app in ("firefox", "chromium"):
         if app != s.app:
             s.show(app)
             s.settle()
+        less(s)
         for name, driver in HANDS.items():
-            outcomes[f"{app} {name}"] = s.whole_page(driver)
+            s.called = f"saved-from-{app}-{name.replace(' ', '-')}"
+            judged(s, outcomes, f"{app} {name}", s.whole_page(driver))
             s.again()
-    s.expect_all(outcomes, known=2827)
+    s.expect_all(outcomes, known=2827) if s.missed is None else s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.toolkits",), red=drop_rows, timeout=600)
+def less(s):
+    """A red run's page lacks three rows from the start."""
+    if s.missed is not None:
+        s.page("drop", rows=[60, 61, 62])
+
+
+def judged(s, outcomes, name, problem):
+    """What is wrong with one case, for the end; a red run needs something wrong with each."""
+    outcomes[name] = problem
+    if s.missed is not None:
+        s.misses(lambda: s.ctx.expect(not problem, f"every row is there once, {name}: {problem}"))
+
+
+def end_unlike(picture, screen):
+    """Where the end of a saved picture differs from the page's last screen, letters and all; empty when nowhere."""
+    from PIL import ImageChops
+    if picture.width != screen.width or picture.height < screen.height:
+        return f"it is {picture.width} by {picture.height} px, and the screen {screen.width} by {screen.height}"
+    top = picture.height - screen.height
+    end = picture.convert("RGB").crop((0, top, *picture.size))
+    for side in (end, screen := screen.convert("RGB")):
+        # A line above the screen can reach a pixel into it. GTK draws that part only while the line itself is in sight.
+        side.paste(0, (0, 0, side.width, 2))
+    box = ImageChops.difference(end, screen).convert("L").point(lambda v: 255 * (v > 16)).getbbox()
+    return f"from {box[0]},{top + box[1]} to {box[2]},{top + box[3]} px it is not what the page shows" if box else ""
+
+
+def cut_letters(s, picture):
+    """The damage of #3047, which the bars don't show: the lower half of the last line's letters is gone."""
+    layout, worn = s.layout(), picture.copy()
+    bottom = picture.height - round(s.state().get("blank", 0))
+    box = round(layout.code_x + BITS * layout.pitch) + 2, bottom - round(layout.row / 2), picture.width, bottom
+    worn.paste(max(picture.crop(box).getcolors(1 << 16))[1], box)      # its commonest colour is the paper
+    return worn
+
+
+def to_the_last_letter(s):
+    """Capture the whole page with auto-scroll. The bars name every row; the last screen is compared with the page itself,
+    which still stands there when the capture is gone. GTK 4 draws a glow at its lower edge there, and #3047 kept that."""
+    kept = []
+    wrong = s.whole_page("putgd", read=lambda picture: kept.append(picture) or s.read(picture).problems, limit=270)
+    if not kept:
+        return wrong
+    now = s.state()
+    if abs(now["y"] - now["max"]) >= 1:
+        return "; ".join(filter(None, [wrong, f"the page stands at {now['y']:.0f} px, not at its end, {now['max']:.0f}"]))
+    shown = None
+    for _ in range(10):      # the glow fades for up to a second
+        before, shown = shown, s.on_screen()
+        if before and before.tobytes() == shown.tobytes():
+            break
+        time.sleep(1)
+    else:
+        s.ctx.blocked("the page's last screen does not come to rest")
+    s.picture("the page at its end")
+
+    def ends_right(picture):
+        unlike = end_unlike(picture, shown)
+        s.expect(not unlike, "the last screen of the picture is the page's own", unlike)
+    if s.missed is not None:
+        ends_right(kept[0])
+        s.misses(lambda: ends_right(cut_letters(s, kept[0])))
+        return wrong
+    return "; ".join(filter(None, [wrong, end_unlike(kept[0], shown)]))
+
+
+@recipe(needs=("scroll",), checks=("scroll.toolkits",), red=in_turn, timeout=1200)
 def text_views(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
@@ -317,14 +728,18 @@ def text_views(ctx):
                 s.settle()
             else:
                 s.open(app, rows=1500, width=width, max_height=60000)
-            outcomes[f"{app.upper() if app == 'gtk' else 'Qt'} {name}"] = s.whole_page("putgd")
-    s.expect_all(outcomes)
+                ctx.break_here()
+            less(s)
+            s.called = f"saved-from-{app}-{name}"
+            judged(s, outcomes, f"{app.upper() if app == 'gtk' else 'Qt'} {name}", to_the_last_letter(s))
+    s.expect_all(outcomes) if s.missed is None else s.tell()
 
 
 @recipe(needs=("scroll",), checks=("scroll.full-region",), red=drop_rows, timeout=240)
 def full_screen(ctx):
     s = ctx.fixture("scroll")
     width, height = s.screen()
+    s.patience = 20
     s.open(left=0, top=0, width=width, height=height, bare=True)
     s.hand(["to", 700, 480])
     s.begin("user")
@@ -344,59 +759,99 @@ def full_screen(ctx):
     s.press("cancel")
     s.until(lambda v: v["state"] != "capturing", 15, "Cancel ends the capture")
     s.expect_end(state="cancelled")
-    s.expect(result.ok, "the saved picture is right: " + str(result), known=2821)
+    s.over()
+    with s.due():
+        s.expect(result.ok, "the saved picture is right: " + str(result), known=2821)
 
 
 CHORD = "Ctrl+Alt+7"
 KEYS = ("ctrl", "alt", "7")
 
 
-def bound(ctx, action):
-    ctx.wait(lambda: ctx.call("ui.snapshot")["diagnostics"].get("shortcuts", {}).get("bindings", {}).get(action, {}).get("bound"),
-             "the hotkey is bound on this desktop", timeout=15)
+def hotkey(ctx, action):
+    return ctx.call("ui.snapshot")["diagnostics"].get("shortcuts", {}).get("bindings", {}).get(action, {}).get("bound")
 
 
-@recipe(needs=("scroll",), checks=("scroll.hotkey-drag",), red=drop_rows, timeout=240)
+def dropped(s):
+    """The capture this run no longer needs ends, and the page is back at its start."""
+    s.ctx.call("scroll.cancel", {"id": s.id})
+    s.until(lambda v: v["state"] in ENDED, 15, "a capture nobody needs ends")
+    s.again()
+
+
+@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.hotkey-drag",), red=in_turn, timeout=300)
 def hotkey_and_drag(ctx):
     s = ctx.fixture("scroll")
-    s.open(shortcut=CHORD)
-    bound(ctx, "scroll")
-    s.hand(["chord", *KEYS])
-    s.select()
-    s.picture("the ring and the bar beside the region")
+    s.open()
+    set_hotkeys(ctx, scroll=CHORD)
     ctx.break_here()
+
+    def asked():
+        s.hand(["chord", *KEYS])
+        s.select()
+    if s.missed is not None:
+        set_hotkeys(ctx, scroll="")
+        s.misses(asked)
+        set_hotkeys(ctx, scroll=CHORD)
+        s.short = 40          # the drag ends 40 px beside the page's edge
+        s.misses(asked)
+        s.short = 0
+        dropped(s)
+    asked()
+    s.picture("the ring and the bar beside the region")
+    if s.missed is not None:
+        s.page("drop", rows=[50, 51, 52])
     s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
-    s.finish("done")
+    ends = lambda seconds=15: s.until(lambda v: v["state"] not in ("capturing", "finishing"), seconds, "the hotkey pressed again ends the capture")
+    if s.missed is not None:
+        s.misses(lambda: ends(3))
+    s.hand(["chord", *KEYS])
+    ends()
     s.expect_end(state="done", endReason="done", scrolledBy="user")
-    s.expect_rows()
+    if s.missed is None:
+        return s.expect_rows()
+    s.misses(s.expect_rows)
+    s.pressed_again(KEYS)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.finish-key",), red=in_turn, timeout=300)
 def finish_keys(ctx):
     s = ctx.fixture("scroll")
-    s.open(shortcut=CHORD)
-    bound(ctx, "scroll")
+    s.open()
+    set_hotkeys(ctx, scroll=CHORD)
+    ctx.break_here()
     ways = {CHORD: KEYS, **({"Esc": ("esc",)} if ctx.profile["session"] == "x11" else {})}
-    outcomes = {}
+    if s.missed is not None:
+        set_hotkeys(ctx, scroll="")
+        s.begin("user")
+        s.misses(lambda: s.says(CHORD))
+        dropped(s)
+        set_hotkeys(ctx, scroll=CHORD)
+        s.page("drop", rows=[30, 31, 32])
     for name, keys in ways.items():
         s.begin("user")
-        ctx.break_here()
-        words = s.bar_says()
+        s.says(name)
+        s.picture(f"the bar names {name}")
         s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
         place = s.state()["y"]
+        ends = lambda seconds=15: s.until(lambda v: v["state"] not in ("capturing", "finishing"), seconds, name + " ends the capture")
+        if s.missed is not None:
+            s.misses(lambda: ends(3))
         s.hand(["chord", *keys])
-        s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, name + " ends the capture")
-        problems = [] if name in words else [f"the bar says {words!r}, not the key {name}"]
-        if s.view["state"] != "done":
-            problems.append("it ended " + s.describe())
+        ends()
+        s.expect_end(state="done", endReason="done")
+        if s.missed is None:
+            s.expect_rows(height=place + 720)
         else:
-            problems += s.rows(height=place + 720).problems
-        outcomes[name] = "; ".join(problems)
+            s.misses(lambda: s.expect_rows(height=place + 720))
         s.again()
-    s.expect_all(outcomes)
+    if s.missed is not None:
+        s.pressed_again(KEYS)
+        s.tell()
 
 
-@recipe("scrollbar.esc", needs=("scroll",), red=drop_rows, timeout=180)
+@recipe("scrollbar.esc", needs=("scroll",), red=hand_lets_be, timeout=180)
 def esc(ctx):
     if ctx.profile["session"] != "x11":
         ctx.blocked("Esc finishes a scrolling capture on X11 only")
@@ -405,92 +860,213 @@ def esc(ctx):
     s.begin("user")
     ctx.break_here()
     s.says("Esc")
+    s.picture("the bar names Esc")
     s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
     place = s.state()["y"]
     s.hand(["chord", "esc"])
-    s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, "Esc ends the capture")
+    with s.due():
+        s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, "Esc ends the capture")
     s.expect_end(state="done", endReason="done")
     s.expect_rows(height=place + 720)
 
 
-@recipe("shortcut.scrolledit", needs=("scroll",), red=drop_rows, timeout=240)
+esc.made_for = lambda desktop, having: desktop.endswith("-x11")   # suite.py asks
+
+
+@recipe("shortcut.scrolledit", needs=("scroll",), red=in_turn, timeout=480)
 def hotkey_edit(ctx):
     s = ctx.fixture("scroll")
     s.open()
-    s.scope.patch({"actions": {"scrolledit": {"shortcut": CHORD}}})
-    bound(ctx, "scrolledit")
-    s.hand(["chord", *KEYS])
-    s.select()
+    set_hotkeys(ctx, scrolledit=CHORD)
     ctx.break_here()
-    s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
-    place = s.state()["y"]
-    s.hand(["chord", *KEYS])
-    s.opens_editor(place + 720)
+
+    def capture(further=0):
+        s.hand(["chord", *KEYS])
+        s.select()
+        s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
+        place = s.state()["y"]
+        if further:
+            s.hand(["scroll", 1600 + further, BURSTS])
+        s.hand(["chord", *KEYS])
+        s.opens_editor(place + 720)
+    if s.missed is None:
+        return capture()
+    set_hotkeys(ctx, scrolledit="")
+    s.misses(capture)
+    set_hotkeys(ctx, scroll=CHORD)       # the same keys, for a capture that does not go to the editor
+    s.misses(capture)
+    set_hotkeys(ctx, scroll="")
+    set_hotkeys(ctx, scrolledit=CHORD)
+    s.again()
+    s.misses(lambda: capture(400))       # a taller picture than the one asked for
+    s.again()
+    s.older_in_editor(capture)
+    if ctx.profile["session"] == "x11":
+        s.tucked = True                  # put.gd says the editor is open, and its window is put away
+        s.misses(capture)
+        s.tucked = False
+        s.again()
+    s.page("drop", rows=[30, 31, 32])
+    s.misses(capture)
+    s.again()
+    s.pressed_again(KEYS)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.rearranging-page",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.rearranging-page",), red=in_turn, timeout=300)
 def rearranging_page(ctx):
     s = ctx.fixture("scroll")
     s.open("any")
+    ctx.break_here()
+    loses = lambda: s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll loses the page")
+    if s.missed is not None:      # a page that stays as it is
+        s.begin("putgd")
+        s.misses(loses)
+        s.again()
     s.begin("putgd")
     s.moves_past(900)
     # Late paragraphs load at the top, as on a pull request: the page it knew is now 4,000 px further down.
     was = s.page("insert", before=0, count=100)["y"]
-    s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll loses the page")
+    loses()
     s.says("Auto-scroll lost the page")
     s.picture("auto-scroll lost the page")
-    ctx.break_here()
+    found = lambda seconds=10: s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", seconds, "scrolled to where it was, it finds the page again")
+    if s.missed is not None:      # nobody has scrolled there yet
+        s.misses(lambda: found(3))
     s.hand(["to", 700, 480], ["scroll", was + 4000, BURSTS], lost_is_fine=True)
-    s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", 10, "scrolled to where it was, it finds the page again")
+    found()
     s.says("Found the page again")
+    tall = 4000
+    if s.missed is not None:
+        s.page("drop", rows=[80, 81, 82])
+        tall -= 120
     s.press("autoScroll")
     s.by_itself()
     s.expect_end(state="done", scrolledBy="both", reachedEnd=True)
     # On the way back the late paragraphs right above row 0 came past, so they are at the top of the image.
     picture = s.saved()
-    late = picture.height - 4000
+    late = picture.height - tall
     colours = [picture.getpixel((900, late - 20 - 40 * n)) for n in range(late // 40)]
     ctx.expect(0 <= late <= 720 and colours == [((0xd8, 0xc3, 0x9a), (0xf4, 0xe6, 0xc2))[n % 2] for n in range(len(colours))],
                "above row 0 the image has only the paragraphs that are there on the page")
     result = s.read(picture.crop((0, late, picture.width, picture.height)))
-    s.expect(result.ok, "the saved picture is right: " + str(result))
+    right = lambda: s.expect(result.ok, "the saved picture is right: " + str(result))
+    if s.missed is None:
+        right()
+        return s.over()
+    s.misses(right)
+    s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.no-notices",), red=notices_stay, timeout=240)
 def no_notices(ctx):
     s = ctx.fixture("scroll")
+    s.patience = 20
     # An ordinary window: many desktops hold notifications back over a full-screen one.
     s.open("any", window=True, left=90, top=10, width=1750, height=840)
     plain = s.on_screen()
+    notice_over_page(s, plain)
+    since = time.monotonic()
+    while s.covered(plain) and time.monotonic() - since < 15:
+        time.sleep(.2)
+    alone = time.monotonic() - since
+    notice_over_page(s, plain)
+    since = time.monotonic()      # from here on, as above: otherwise one that simply ran out would pass
+    s.picture("a notification over the page")
+    ctx.break_here()
+
+    def watched():
+        """Ask for a capture: when that was, whether something lies over the page for 5 s more, and when it was gone."""
+        asked = time.monotonic() - since
+        s.begin("user")
+        until = time.monotonic() + 5
+        while (still := s.covered(plain)) and time.monotonic() < until:
+            time.sleep(.1)
+        return asked, still, time.monotonic() - since
+
+    def cleared():
+        s.expect(not still, "the capture takes put.gd's notification off the page", "it is still there after 5 s")
+
+    def early():
+        ctx.expect(gone < alone - 1.5, f"the capture was asked for after {asked:.1f} s and the notification was gone after {gone:.1f} s; left alone, it stays {alone:.1f} s")
+    asked, still, gone = watched()
+    s.picture("the same place during the capture")
+    s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
+    s.finish("done")
+    s.expect_end(state="done", endReason="done")
+    if s.missed is not None:
+        s.misses(s.expect_rows)
+        s.misses(cleared)
+        s.take_back()
+        s.again()
+        time.sleep(alone + 1)     # put.gd's own word about that capture has gone as well
+        send_two(ctx, round(alone * 1000))      # and two that simply run out, while a capture is under way
+        ctx.wait(lambda: s.covered(plain), "the notifications cover part of the page", timeout=6, interval=.1)
+        since = time.monotonic()
+        time.sleep(max(0, alone - 3.5))
+        asked, still, gone = watched()
+        cleared()
+        s.misses(early)
+        s.tell()
+    s.expect_rows()
+    cleared()
+    early()
+
+
+def notice_over_page(s, plain):
+    """put.gd says that a capture ended at its height limit, in a notification that covers part of the page."""
     s.begin("putgd", max_height=2000)
     s.by_itself()
     s.expect_end(state="done", endReason="height_cap")
     s.id = None
     s.page("top", y=0)
-    ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
-    s.picture("a notification over the page")
-    ctx.break_here()
-    s.begin("putgd")
-    s.by_itself()
-    s.expect_end(state="done", endReason="end_of_content")
-    s.expect_rows()
+    s.ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
 
 
-def drag_out(ctx, ask, *, edit=False):
-    """ASK for a scrolling capture the way a person does, drag the region over a page and scroll it."""
+def drag_out(ctx, ask, plain=None):
+    """ASK for a scrolling capture the way a person does, drag the region over a page and scroll it.
+
+    PLAIN asks for one that does not go to the editor, where ASK's does."""
     s = ctx.fixture("scroll")
     s.open("any", window=True, top=10)
-    ask()
-    s.select()
     ctx.break_here()
-    s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
-    if edit:
-        s.press("done")
-        s.opens_editor(4000)
-    else:
+
+    def capture(way=ask, height=4000):
+        way()
+        s.select()
+        s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
+        if plain:
+            s.press("done")
+            return s.opens_editor(height)
         s.finish("done")
         s.expect_end(state="done", endReason="done", scrolledBy="user")
         s.expect_rows()
+    if s.missed is None:
+        return capture()
+    s.left_out = True
+    s.misses(capture)
+    s.left_out = False
+    s.hand(["chord", "esc"], ["rest", .3], ["chord", "esc"])     # the menu, and one it opened, are still there
+    s.short = 40          # the drag ends 40 px beside the page's edge
+    s.misses(capture)
+    s.short = 0
+    ctx.call("scroll.cancel", {"id": s.id})
+    s.until(lambda v: v["state"] in ENDED, 15, "a capture nobody needs ends")
+    s.id = None
+    if plain:
+        s.misses(lambda: capture(plain))
+        s.id = None
+        s.page("top", y=0)
+        s.older_in_editor(capture)
+        if ctx.profile["session"] == "x11":
+            s.tucked = True              # put.gd says the editor is open, and its window is put away
+            s.misses(capture)
+            s.tucked = False
+            s.id = None
+            s.page("top", y=0)
+    s.page("drop", rows=[50, 51, 52])
+    s.misses(lambda: capture(height=3880))
+    s.tell()
 
 
 def tray_row(ctx, submenu, name):
@@ -499,17 +1075,23 @@ def tray_row(ctx, submenu, name):
     s.readable_panel()
     tray._menu(ctx)
     tray._press(ctx, submenu, "menu item")
-    s.click_row(tray.CONTROLS.get(name, name), application=tray._profile(ctx)["icon"]["application"])
+    if s.left_out:
+        return
+    if tray._by_pixels(ctx):
+        return tray._press(ctx, name, "menu item")
+    # GNOME's panel tells of a row only as the text in it.
+    s.click_row(tray.CONTROLS.get(name, name), application=tray._profile(ctx)["icon"]["application"],
+                role=tray._profile(ctx).get("menu", {}).get("role", "menu item"))
 
 
-@recipe("tray.menu-capture-scroll", needs=("scroll",), red=drop_rows, desktop_drawn=True, timeout=240)
+@recipe("tray.menu-capture-scroll", needs=("scroll",), red=in_turn, desktop_drawn=True, timeout=360)
 def from_the_tray(ctx):
     drag_out(ctx, lambda: tray_row(ctx, "other-captures", "Capture scrolling region"))
 
 
-@recipe("tray.menu-scroll-edit", needs=("scroll",), red=drop_rows, desktop_drawn=True, timeout=240)
+@recipe("tray.menu-scroll-edit", needs=("scroll",), red=in_turn, desktop_drawn=True, timeout=480)
 def tray_edit(ctx):
-    drag_out(ctx, lambda: tray_row(ctx, "edit-sources", "scrolledit"), edit=True)
+    drag_out(ctx, lambda: tray_row(ctx, "edit-sources", "scrolledit"), lambda: tray_row(ctx, "other-captures", "Capture scrolling region"))
 
 
 def shell_row(ctx, button, name):
@@ -517,28 +1099,35 @@ def shell_row(ctx, button, name):
     from tools.lab.surface_driver.recipes import history
     history._open(ctx)
     history._window_buttons_ready(ctx)
+    ctx.fixture("scroll").own_windows = leftovers.windows(ctx)
     box, node, point = history._window_node(ctx, "history", {"name": button})
     ctx.focus("history", raise_window=False)
-    ctx.click_at(point[0] + node["rect"][2] / 2 - 9, point[1], head=box.get("head", 0))
-    ctx.fixture("scroll").click_row(name)
+    scale = 1 if ctx.profile["session"] == "x11" else box.get("scale", 1)
+    ctx.click_at(point[0] + (node["rect"][2] / 2 - 9) * scale, point[1], head=box.get("head", 0))
+    if not ctx.fixture("scroll").left_out:
+        ctx.fixture("scroll").click_row(name)
 
 
-@recipe("shell.command-capture-scroll", needs=("scroll",), red=drop_rows, timeout=300)
+@recipe("shell.command-capture-scroll", needs=("scroll",), red=in_turn, timeout=360)
 def from_the_window(ctx):
     drag_out(ctx, lambda: shell_row(ctx, "Capture region", "Capture scrolling region"))
 
 
-@recipe("shell.edit-menu-scroll", needs=("scroll",), red=drop_rows, timeout=300)
+@recipe("shell.edit-menu-scroll", needs=("scroll",), red=in_turn, timeout=480)
 def window_edit(ctx):
-    drag_out(ctx, lambda: shell_row(ctx, "Capture region*edit", "Capture scrolling region & edit"), edit=True)
+    drag_out(ctx, lambda: shell_row(ctx, "Capture region*edit", "Capture scrolling region & edit"),
+             lambda: shell_row(ctx, "Capture region", "Capture scrolling region"))
 
 
-def by_agent(ctx, call):
+def by_agent(ctx, call, first=None):
     """Every command of a scrolling capture through one of put.gd's own interfaces, with no pointer or key from this side."""
     s = ctx.fixture("scroll")
     s.open()
+    if first:
+        first()
 
     def ask(rect, driver):
+        s.asks()
         s.id = call("prepare", {**({"rect": s.rect} if rect else {}), "driver": driver})["id"]
 
     def reads(page):
@@ -549,7 +1138,8 @@ def by_agent(ctx, call):
     ask(True, "putgd")
     s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
     ctx.break_here()
-    call("start", {"id": s.id})
+    if not s.left_out:
+        call("start", {"id": s.id})
     s.by_itself()
     outcomes["auto-scroll"] = agent_ends(s, call, "putgd")
     s.again()
@@ -563,7 +1153,8 @@ def by_agent(ctx, call):
     reads(120)
     call("stop", {"id": s.id})
     outcomes["a page that scrolls itself"] = agent_ends(s, call, "user")
-    s.again()
+    s.show(s.app, rows=700)     # so long that put.gd isn't at its end before a slow desktop's answer turns auto-scroll off
+    s.settle()
 
     ask(True, "user")
     s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
@@ -578,6 +1169,9 @@ def by_agent(ctx, call):
     s.expect(s.state()["y"] == still, "the page stands still while paused", f"it went from {still} to {s.state()['y']} px")
     call("resume", {"id": s.id})
     s.moves_past(still + 400)
+    call("autoScroll", {"id": s.id, "on": False})
+    s.until(lambda v: v.get("activity") == "following", 10, "auto-scroll turned off hands the page back")
+    stands(s, "after auto-scroll was turned off")
     call("cancel", {"id": s.id})
     s.until(lambda v: v["state"] == "cancelled", 15, "cancel throws the capture away")
     s.expect_all(outcomes)
@@ -586,8 +1180,11 @@ def by_agent(ctx, call):
 def agent_ends(s, call, driver):
     s.until(lambda v: v["state"] not in ("capturing", "finishing"), 30, "the capture ends")
     s.view = call("inspect", {"id": s.id})
-    s.expect_end(state="done", scrolledBy=driver)
-    return "; ".join(s.rows().problems)
+    with s.due():
+        s.expect_end(state="done", scrolledBy=driver)
+    problems = s.rows().problems
+    s.over()
+    return "; ".join(problems)
 
 
 def accepted(ctx, name, reply):
@@ -595,7 +1192,18 @@ def accepted(ctx, name, reply):
     return reply["result"]
 
 
-@recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=drop_rows, timeout=420)
+@recipe("cli.scroll", needs=("scroll",), red=left_out, timeout=300)
+def from_the_command_line(ctx):
+    def call(name, params):
+        return accepted(ctx, "scroll." + name, json.loads(ctx.cli("scroll." + name, json.dumps(params))["stdout"]))
+
+    def able():
+        can = call("capabilities", {})
+        ctx.expect(can.get("available") is True, "capabilities says scrolling capture is there")
+    by_agent(ctx, call, able)
+
+
+@recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=left_out, timeout=420)
 def from_an_agent(ctx):
     names = {"prepare": "prepare_scroll_capture", "inspect": "get_scroll_capture"}
 
@@ -617,6 +1225,7 @@ PAGES = {"user guide": "https://app.put.gd/userguide", "encyclopedia article": "
 def real_pages(ctx):
     s = ctx.fixture("scroll")
     wrong, count = [], 0
+    whole = lambda: s.expect(not wrong, "every page is whole, as copies without scripts of " + ", ".join(PAGES), "; ".join(wrong))
     for app in ("firefox", "chromium"):
         for name, url in PAGES.items():
             # The article itself: these pages keep a header and side columns in place.
@@ -632,21 +1241,59 @@ def real_pages(ctx):
                 s.again()
                 end = s.whole_page(driver, read=lambda picture: s.unlike(picture, shown))
                 wrong += [f"{name} in {app} {hands}: {end}"] if end else []
-    s.expect(not wrong, "every page is whole, as copies without scripts of " + ", ".join(PAGES), "; ".join(wrong))
+                if ctx.broken:      # only this first page lost its paragraph
+                    with s.due():
+                        whole()
+                    ctx.blocked("the check says yes to a page without one of its paragraphs")
+    whole()
 
 
-@recipe(needs=("scroll",), checks=("scroll.fractional",), red=drop_rows, timeout=480)
+@recipe(needs=("scroll",), checks=("scroll.fractional",), red=in_turn, timeout=480)
 def fractional(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
     for scale in (1.25, 1.5):
         s.scale(scale)
         if outcomes:
-            s.show("firefox")
+            s.show(s.app)
             s.settle()
         else:
             s.open(width=800, height=520, top=60)
+            ctx.break_here()
+        less(s)
         for name, driver in HANDS.items():
-            outcomes[f"{scale * 100:g}% {name}"] = s.whole_page(driver)
+            s.called = f"saved-at-{scale * 100:g}-percent-{name.replace(' ', '-')}"
+            judged(s, outcomes, f"{scale * 100:g} percent, {name}", s.whole_page(driver))
             s.again()
-    s.expect_all(outcomes)
+    s.expect_all(outcomes) if s.missed is None else s.tell()
+
+
+@recipe(needs=("scroll",), checks=("scroll.memory",), red=capture_again, timeout=480)
+def memory(ctx):
+    s = ctx.fixture("scroll")
+    s.open()
+    before = at_rest(s, 60)
+    s.begin("putgd")
+    s.moves_past(2000)
+    during = s.memory()
+    s.by_itself()
+    s.expect_end(state="done")
+    s.saved()
+    took = during - before
+    ctx.expect(took > 10 * 1024, "the capture itself needs memory")
+    ctx.break_here()
+    after = at_rest(s, 180)   # the time put.gd's own memory limit is measured after
+    ctx.note(f"MiB before, during and after: {before / 1024:.1f}, {during / 1024:.1f}, {after / 1024:.1f}")
+    with s.due():
+        ctx.expect(after - before < took / 10, f"the capture's memory is given back: {before // 1024} MiB before, {during // 1024} during, {after // 1024} after")
+    ctx.expect(after < 40 * 1024, "put.gd is under its limit of 40 MiB again")
+
+
+def at_rest(s, seconds):
+    """The most memory put.gd uses in the last 20 of SECONDS without work."""
+    time.sleep(seconds - 20)
+    readings = []
+    for _ in range(5):
+        readings.append(s.memory())
+        time.sleep(4)
+    return max(readings)

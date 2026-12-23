@@ -52,12 +52,13 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, results, source  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
+from tools.lab.map_suite import guard, proof, results, source  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, DRIVER, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
 BASE = Path(os.environ.get('PUTGD_MAP_SUITE_BASE', HOME / 'work/map-suite'))   # round.py keeps its own
+READER_KEPT = HOME / 'work/map-suite/reader.json'   # the desktop's own settings during a check: one file for every BASE
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
@@ -283,6 +284,44 @@ def whole_ffmpeg():
     return kept
 
 
+CHROME = 'https://dl.google.com/linux/chrome/deb/'
+
+
+def chrome():
+    """The files of Google's current Chrome as a tar for a guest: the scrolling checks want it, and no desktop comes with it.
+    It lies where no check on this computer's own desktop finds it."""
+    kept = BASE / 'chrome-for-guests.tar.xz'
+    if not kept.exists():
+        fresh = kept.with_name('chrome.' + uuid.uuid4().hex[:8])
+        try:
+            with urllib.request.urlopen(CHROME + 'dists/stable/main/binary-amd64/Packages', timeout=60) as reply:
+                rows = [dict(line.split(': ', 1) for line in block.splitlines() if ': ' in line)
+                        for block in reply.read().decode().split('\n\n')]
+            row, = (r for r in rows if r.get('Package') == 'google-chrome-stable')
+            with urllib.request.urlopen(CHROME + row['Filename'], timeout=60) as reply:
+                package = reply.read()
+            if hashlib.sha256(package).hexdigest() != row['SHA256']:
+                raise CouldntRun('the Chrome download is not the file that Google names')
+            fresh.write_bytes(member(package, 'data.tar.xz'))
+            fresh.rename(kept)
+        except (OSError, ValueError, KeyError) as error:
+            raise CouldntRun('Chrome could not be fetched') from error
+        finally:
+            fresh.unlink(missing_ok=True)
+    return kept
+
+
+def member(package, wanted):
+    """One file of a .deb, which is an `ar` archive: Fedora and NixOS come without a program for it."""
+    at = len(b'!<arch>\n')
+    while at < len(package):
+        name, size = package[at:at + 16].decode().strip().rstrip('/'), int(package[at + 48:at + 58])
+        if name == wanted:
+            return package[at + 60:at + 60 + size]
+        at += 60 + size + size % 2
+    raise ValueError('no %s in this package' % wanted)
+
+
 def programs(tag, asset, package):
     """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
@@ -340,10 +379,11 @@ def never_passes(recipe):
                and getattr(s.value.func, 'attr', '') == 'blocked' for s in body)
 
 
-def choose(patterns, desktop, missing_since=None):
+def choose(patterns, desktop, missing_since=None, package='appimage'):
     from tools.lab.surface_driver.run import discover, validate_recipes
     recipes = [r for r in discover(patterns) if 'local' in r.destinations and not never_passes(r)
-               and not r.name.startswith('outcomes.')]   # Tier 1's own flows: they run every night, in guests
+               and not r.name.startswith('outcomes.')   # Tier 1's own flows: they run every night, in guests
+               and getattr(r.function, 'made_for', lambda *_: True)(desktop, package)]
     validate_recipes(recipes)
     if missing_since is not None:
         newest = results.newest(COVERAGE, desktop)
@@ -502,6 +542,41 @@ def sweep(session_root, before):
     clear_clipboard()
 
 
+READER = [(name + suffix, key) for name in ('org.gnome.desktop', 'org.cinnamon.desktop') for suffix, key in (
+    ('.a11y.applications', 'screen-reader-enabled'), ('.interface', 'toolkit-accessibility'))]
+
+
+def reader_settings():
+    """The desktop's own switches for its screen reader, as [schema, key, value]; none where it has no such settings."""
+    if not shutil.which('gsettings'):
+        return []
+    environment, _ = desktop_environment()
+    asked = [(schema, key, subprocess.run(['gsettings', 'get', schema, key], env=environment, capture_output=True, text=True, timeout=10))
+             for schema, key in READER]
+    return [[schema, key, answer.stdout.strip()] for schema, key, answer in asked if answer.returncode == 0]
+
+
+def put_reader_back():
+    """Opening Settings can switch the screen reader on. Left on, it scrolls the pages of every later check."""
+    if not READER_KEPT.exists():
+        return
+    environment, _ = desktop_environment()
+
+    def ask(*words):
+        return subprocess.run(['gsettings', *words], env=environment, capture_output=True, text=True, timeout=10).stdout.strip()
+    kept = []
+    for schema, key, value in read(READER_KEPT):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            if ask('get', schema, key) != value:
+                ask('set', schema, key, value)
+            if ask('get', schema, key) == value:
+                continue
+        kept.append(schema + ' ' + key)
+    if kept:
+        raise CouldntRun('the desktop kept a changed setting of its screen reader: ' + ', '.join(kept))
+    READER_KEPT.unlink()
+
+
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
@@ -591,6 +666,7 @@ class Run:
         self.plan = read(self.folder / 'run.json')
         kept = self.folder / 'results.json'
         self.results = read(kept)['results'] if kept.exists() else []
+        self.told = threading.Event()   # to stop
 
     @classmethod
     def create(cls, plan):
@@ -603,10 +679,10 @@ class Run:
     def left(self):
         """What still has to run. A check marked `prove` that passed runs once more with the thing broken on purpose,
         before any other one starts."""
-        done = {(r['recipe'], r.get('red', False)): r['result'] for r in self.results}
-        return ([dict(r, red=True) for r in self.plan['recipes']
-                 if r.get('prove') and done.get((r['name'], False)) == PASSED and (r['name'], True) not in done]
-                + [r for r in self.plan['recipes'] if (r['name'], False) not in done])
+        done = {(r['recipe'], r.get('red', False), r.get('older', False)): r['result'] for r in self.results}
+        return ([f for r in self.plan['recipes'] if r.get('prove') and done.get((r['name'], False, False)) == PASSED
+                 for f in failures(r) if (r['name'], True, f.get('older', False)) not in done]
+                + [r for r in self.plan['recipes'] if (r['name'], r.get('red', False), r.get('older', False)) not in done])
 
     def add(self, result):
         self.results.append(result)
@@ -622,13 +698,16 @@ class Run:
         """One private session: written down before it starts, so the next start can clear up after a crash."""
         current = self.folder / 'current.json'
         self.clear()
+        put_reader_back()   # what any earlier run could not, before its changed settings are taken for the desktop's own
         short = 'HYPRLAND_INSTANCE_SIGNATURE' in desktop_environment()[0]
         root = SHORT / uuid.uuid4().hex[:4] if short else BASE / 's' / uuid.uuid4().hex[:8]
         root.parent.mkdir(mode=0o700, exist_ok=True)
         info = root.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise CouldntRun('the folder for private sessions belongs to somebody else')
-        nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units()),
+                               'owner': [os.getpid(), guard.processes()[os.getpid()][0]]})
+        nightly.save(READER_KEPT, reader_settings())
         clear_clipboard()
         try:
             yield root
@@ -639,13 +718,26 @@ class Run:
         current = self.folder / 'current.json'
         if current.exists():
             left = read(current)
-            sweep(left['root'], left)
+            try:
+                sweep(left['root'], left)
+            finally:
+                put_reader_back()
             current.unlink()
+
+
+def marked(name):
+    """Whether a run of this check here has shown that its picture is new. Then it must also refuse an older one."""
+    return any(p['name'] == proof.MARKER for path in (BASE / 'runs').glob('*/recipes/%s-proof.json' % name) for p in read(path)['shown'])
+
+
+def failures(recipe):
+    """The runs in which it must fail: with the thing it checks broken, and with a picture from before the page changed."""
+    return [dict(recipe, red=True)] * recipe.get('breaks', True) + [dict(recipe, red=True, older=True)] * marked(recipe['name'])
 
 
 def finished(recipe, result, reason, **more):
     return dict(recipe=recipe['name'], interactions=recipe['interactions'], checks=recipe['checks'], result=result,
-                reason=reason, at=utc(), **({'red': True} if recipe.get('red') else {}), **more)
+                reason=reason, at=utc(), **{k: True for k in ('red', 'older') if recipe.get(k)}, **more)
 
 
 def enter_job(stack, run, recipe, lock, **needs):
@@ -657,7 +749,7 @@ def enter_job(stack, run, recipe, lock, **needs):
             return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
                                                  output=run.folder, **{**NEEDS, **needs}))
         except CouldntRun as error:
-            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or run.told.is_set() or time.monotonic() >= until:
                 raise
         time.sleep(15)
 
@@ -712,17 +804,32 @@ def this_desktop(run, package, wait):
             run.clear()
 
 
+def reads_albums():
+    """The driver opens encrypted albums with a library that Fedora and NixOS leave out: then the one that put.gd's MCP helper has."""
+    if found('import cryptography'):
+        return {}
+    try:
+        return {'PYTHONPATH': str(mcp_libraries())}
+    except (OSError, CouldntRun, subprocess.SubprocessError) as error:
+        print('checks of encrypted albums will not run: %s' % error, file=sys.stderr)
+        return {}
+
+
 def attempt(run, recipe, place, job):
     """Run one recipe in its own process and private session; always returns a result."""
-    plan, name, red = run.plan, recipe['name'], recipe.get('red') or run.plan['red']
-    out = run.folder / 'recipes' / (name + ('-red' if red else ''))
+    plan, name, older = run.plan, recipe['name'], recipe.get('older')
+    red = (recipe.get('red') or plan['red']) and not older     # an older picture breaks nothing: the check itself must see it
+    out = run.folder / 'recipes' / (name + ('-older' if older else '-red' if red else ''))
     out.parent.mkdir(exist_ok=True)
     if out.exists():   # a run killed in the middle of this recipe
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
     started, code = time.time(), {}
     try:
         code = {'code': recipe_version(name), 'source': source.now()}   # now, not when the result is written: the file may change meanwhile
+        proof.forget(out)
         with place.session(run) as (where, environment):
+            albums = reads_albums() if plan['mode'] == 'guest' else {}
+            paths = [lent['PYTHONPATH'] for lent in (environment, albums) if lent.get('PYTHONPATH')]
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
                        '--destination', 'local', '--recipes', name, '--catalog', plan['catalog'],
@@ -730,7 +837,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env=environment)
+                        stderr=log, env={**environment, **({'PYTHONPATH': os.pathsep.join(map(str, paths))} if paths else {}), **DRIVER, **({proof.OLDER: '1'} if older else {})})
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
@@ -781,14 +888,16 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                             place.passed()
             except CouldntRun as error:
                 problem = str(error)
+            if run.told.is_set():   # a clean-up that failed on the way out has put its own error in place of the stop
+                raise KeyboardInterrupt
             if result is None:
                 print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
                 return 75
             run.add(result)
             if recipe.get('prove') and not recipe.get('red') and result['result'] == PASSED:
-                left.insert(number, dict(recipe, red=True))
+                left[number:number] = failures(recipe)
             print('%3d/%d %-11s %4ds %s%s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
-                                              ', broken on purpose' if recipe.get('red') else '',
+                                              ', given an older picture' if recipe.get('older') else ', broken on purpose' if recipe.get('red') else '',
                                               ': ' + result['reason'] if result['reason'] else ''), flush=True)
             if in_a_row > 2:
                 if streak(run) >= in_a_row:
@@ -818,15 +927,16 @@ def plan_run(args):
         kind = args.package or 'appimage'
         name = asset_name(kind)
     package, commit = published(args.tag, name)
-    recipes = choose(args.recipes, args.desktop, args.missing_since)
+    recipes = [dict(name=r.name, interactions=r.interactions, checks=r.checks, timeout=r.timeout, breaks=bool(r.red),
+                    **({'monitors': 2} if {'two-monitors', 'second-monitor'} & set(r.needs) else {}))
+               for r in choose(args.recipes, args.desktop, args.missing_since, kind)]
     if args.red:
-        recipes = [r for r in recipes if r.red]
+        recipes = [failure for r in recipes for failure in failures(r)]
     if not recipes:
         raise CouldntRun('nothing to run')
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
                 package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
-                parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
-                                             timeout=r.timeout, breaks=bool(r.red)) for r in recipes])
+                parked=args.parked, started=utc(), recipes=recipes)
 
 
 def at_least_two(text):
@@ -871,27 +981,37 @@ def main(argv=None):
         return 0
     if args.action == 'clear':
         run = Run(args.run)
-        if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
-            run.clear()
-            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
+        current = run.folder / 'current.json'
+        if current.exists():   # its owner is gone, or failed to do this itself
+            owner = read(current).get('owner')
+            try:
+                run.clear()
+            finally:
+                if not owner or not guard.alive(*owner):   # one that goes on still needs the desktop
+                    Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
     if args.list:
-        for recipe in choose(args.recipes, args.desktop, args.missing_since):
+        for recipe in choose(args.recipes, args.desktop, args.missing_since, args.package or 'appimage'):
             if args.red and not recipe.red:
                 continue
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical')]), sep=': ')
         return 0
 
-    def terminated(*_):
+    told = threading.Event()
+
+    def stopped(number, _):
+        told.set()
         signal.signal(signal.SIGTERM, lambda *_: None)   # systemd sends it twice; the desktop lock is still to be given back
         raise KeyboardInterrupt   # unlike CouldntRun it is no result: the recipe runs again on --resume
-    signal.signal(signal.SIGTERM, terminated)
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, stopped)
     guard.machine()
     BASE.mkdir(parents=True, exist_ok=True)
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
+        run.told = told
         print(run.folder, flush=True)
         return execute(run, args.wait_lock, args.most, args.minutes, args.in_a_row)
     except KeyboardInterrupt:

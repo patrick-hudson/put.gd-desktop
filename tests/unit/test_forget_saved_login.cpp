@@ -1,0 +1,145 @@
+// #3090: removing a destination deletes its login from the keychain, and only that one. The keychain is a fake here;
+// nothing reaches the OS store.
+#include "app/SetupService.h"
+#include "fixtures/U2Fixtures.h"
+#include "fixtures/Waits.h"
+#include "storage/proton/ProtonProvider.h"
+#include <QJsonArray>
+#include <QTemporaryDir>
+#include <QTest>
+using namespace putgd;
+namespace {
+struct FakeKeychain final : CredentialStore {
+    QStringList deleted;
+    Error refusal;
+    void save(const QString&, const QJsonObject&, Credentials, std::function<void(Error)> reply) override { reply({}); }
+    void eraseEntry(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
+        if (!refusal) deleted.append(reference["reference"].toString());
+        reply(refusal);
+    }
+};
+const QString login = "putgd/first";
+QJsonObject keychain(const QString& reference) { return {{"mode", "keychain"}, {"reference", reference}}; }
+struct Rig {
+    QTemporaryDir dir;
+    SettingsService settings{dir.filePath("config.json"), [](auto, auto) { return Error{}; }};
+    FakeKeychain store;
+    DestinationStatus status{dir.filePath("destination-status.json"), settings};
+    SetupService setup{settings, store, {}};
+    Rig() { setup.setDestinationStatus(&status); }
+    void use(const QStringList& ids, const QJsonObject& encrypt = {}) {
+        auto document = test::configuration(dir.path(), true);
+        const auto model = test::configuration(dir.path())["profiles"].toArray().first().toObject();
+        QJsonArray profiles;
+        for (const auto& id : ids) {
+            auto profile = model;
+            profile["id"] = id;
+            profile["label"] = "Synthetic " + id;
+            profile["credentials"] = keychain(login);
+            if (!encrypt.isEmpty()) profile["encrypt"] = encrypt;
+            profiles.append(profile);
+        }
+        document["profiles"] = profiles;
+        const auto saved = settings.save(document, settings.revision());
+        if (!saved) qFatal("synthetic configuration refused: %s", qPrintable(saved.error.message));
+    }
+    QJsonObject run(const QString& kind, const QString& id, const QJsonObject& input = {}) {
+        QString job;
+        QJsonObject state;
+        setup.start(kind, id, settings.revision(), input, [&](Error e, QJsonObject result) { if (e) qFatal("%s", qPrintable(e.message)); job = result["setupId"].toString(); });
+        const auto ended = [&] { setup.inspect(job, [&](Error, QJsonObject value) { state = value; }); return state["state"] != "running"; };
+        if (!test::waitFor(ended, 5000)) qFatal("the step never ended");
+        return state;
+    }
+    void storeLogin(const QString& id) { run("storeCredentials", id, {{"accessKey", "synthetic"}, {"secretKey", "synthetic"}, {"sessionToken", ""}}); }
+};
+}
+class ForgetSavedLogin : public QObject {
+    Q_OBJECT
+private slots:
+    void theLastDestinationTakesTheLoginWithIt_data() {
+        QTest::addColumn<QString>("removedFirst");
+        QTest::newRow("the one that stored it goes first") << "first";
+        QTest::newRow("the other one goes first") << "second";
+    }
+    void theLastDestinationTakesTheLoginWithIt() {
+        QFETCH(QString, removedFirst);
+        const auto other = removedFirst == "first" ? QString("second") : QString("first");
+        Rig rig;
+        rig.use({"first", "second"});
+        rig.storeLogin("first");
+        QCOMPARE(rig.run("forgetCredentials", removedFirst)["result"].toObject()["kept"].toString(), QString("shared"));
+        QVERIFY(rig.store.deleted.isEmpty());
+        rig.use({other});
+        QVERIFY(rig.run("forgetCredentials", other)["result"].toObject()["deleted"].toBool());
+        QCOMPARE(rig.store.deleted, QStringList{login});
+    }
+    // Older encrypted links need their passphrase, so only the login goes.
+    void anEncryptedLinksPassphraseStays() {
+        Rig rig;
+        rig.use({"first"}, {{"mode", "off"}, {"passphraseCredentials", keychain("putgd/passphrase")}});
+        rig.storeLogin("first");
+        QVERIFY(rig.run("forgetCredentials", "first")["result"].toObject()["deleted"].toBool());
+        QCOMPARE(rig.store.deleted, QStringList{login});
+    }
+    void anEntryPutgdDidNotSaveStays() {
+        Rig rig;
+        rig.use({"first"});
+        QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("not_saved_by_putgd"));
+        QVERIFY(rig.store.deleted.isEmpty());
+    }
+    // #3151: Proton's helper keeps the login, so it deletes it, with the link password unless another destination has it.
+    void aProtonLoginIsDeletedByItsHelper_data() {
+        QTest::addColumn<QString>("password");
+        QTest::addColumn<QString>("othersPassword");
+        QTest::addColumn<QString>("deletedPassword");
+        const QString own = "putgd/proton/link/first", others = "putgd/proton/link/second";
+        QTest::newRow("own link password") << own << others << own;
+        QTest::newRow("shared link password") << own << own << QString();
+        QTest::newRow("named like another login") << "putgd/proton/second" << others << QString();
+        QTest::newRow("named like its own login") << "putgd/proton/first" << others << QString();
+    }
+    void aProtonLoginIsDeletedByItsHelper() {
+        QFETCH(QString, password);
+        QFETCH(QString, othersPassword);
+        QFETCH(QString, deletedPassword);
+        Rig rig;
+        auto document = test::configuration(rig.dir.path(), true);
+        QJsonArray profiles;
+        for (const QString id : {"first", "second"}) {
+            auto settings = ProtonProvider::defaults();
+            settings["sharePasswordReference"] = id == "first" ? password : othersPassword;
+            profiles.append(QJsonObject{{"id", id}, {"label", "Synthetic " + id}, {"provider", "proton-drive"}, {"settings", settings}, {"credentials", keychain("putgd/proton/" + id)}});
+        }
+        document["profiles"] = profiles;
+        const auto saved = rig.settings.save(document, rig.settings.revision());
+        QVERIFY2(saved, qPrintable(saved.error.message));
+        QList<QJsonObject> asked;
+        rig.setup.setProviderSetup([&](const QString& kind, const Destination& destination, const QJsonObject& input, JsonReply reply, auto) {
+            if (kind == "forgetCredentials") asked.append({{"login", destination.credentialReference["reference"]}, {"input", input}});
+            reply({}, {{"deleted", true}, {"revoked", false}});
+        });
+        QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("not_saved_by_putgd"));
+        QVERIFY(asked.isEmpty());
+        rig.run("connectAccount", "first");
+        const auto result = rig.run("forgetCredentials", "first")["result"].toObject();
+        QVERIFY(result["deleted"].toBool() && !result["revoked"].toBool(true));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked[0]["login"].toString(), QString("putgd/proton/first"));
+        QCOMPARE(asked[0]["input"].toObject()["passwordReference"].toString(), deletedPassword);
+        QVERIFY(rig.store.deleted.isEmpty() && !rig.status.keychainSaved("putgd/proton/first"));
+    }
+    void aLockedKeychainSaysSoAndCanBeTriedAgain() {
+        Rig rig;
+        rig.use({"first"});
+        rig.storeLogin("first");
+        rig.store.refusal = {"credential_access_denied", "Synthetic lock", {{"locked", true}}};
+        const auto job = rig.run("forgetCredentials", "first");
+        QCOMPARE(job["state"].toString(), QString("failed"));
+        QVERIFY(job["error"].toObject()["details"].toObject()["locked"].toBool());
+        rig.store.refusal = {};
+        QVERIFY(rig.run("forgetCredentials", "first")["result"].toObject()["deleted"].toBool());
+    }
+};
+QTEST_GUILESS_MAIN(ForgetSavedLogin)
+#include "test_forget_saved_login.moc"

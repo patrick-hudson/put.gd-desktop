@@ -51,6 +51,8 @@ public:
  static QString chooseOtherUploadsLabel() { return putgd::strings::tray::tray_controller::choose_what_happens(); }
  static constexpr const char* refusalCode = "upload_refused";
  static constexpr const char* chooseOtherUploadsKey = "choose-other-uploads";
+ // The Show button of a recording waiting for review (#3156).
+ static constexpr const char* showRecordingKey = "show-recording";
  // Opens Destinations → that destination with its Other uploads "Go to" box focused, or Destinations
  // when it is gone. Never uploads or replays anything.
  void chooseOtherUploads(const QString& profileId);
@@ -130,7 +132,7 @@ public:
  // unless savedHere: diagnostics.bundle wrote that path in this resident (#223).
  static Error revealPackage(const QString& path,bool savedHere=false);
  // An http(s) link in the default browser by host::openLink, logged as target (#326).
- static void openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done={});
+ static void openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done={},const QString& activationToken={});
 
 signals:
  void availabilityResolved();
@@ -140,7 +142,7 @@ private:
  bool albumRefused();
  void invokeAction(const QString&, bool fromShortcut = false, const QJsonObject& options = {});
 #ifdef Q_OS_LINUX
- void openNotificationLink(const QUrl&);
+ void openNotificationLink(const QUrl&,const QString& activationToken);
  // The graphical resident's toast, sent without waiting for the server (#597).
  void showTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions);
  void askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient);
@@ -178,6 +180,12 @@ private:
  QList<QStringList> heldFileManagerNotices_;
  QStringList heldSensitivePrompts_; // #1829: prompts announced while a scrolling capture holds notices
  void announceSensitivePrompt(const QString& id);
+ // #3156: the recording waiting for review was asked for and its window stayed behind another one (or came
+ // forward since). One notice at a time, gone once that recording is no longer waiting.
+ void announceRecordingReview(const QString& id, bool behind);
+ void closeRecordingReviewNotice();
+ bool recordingReviewNotice_ = false;
+ void showWaitingRecording(const QString& id, const QString& activationToken);
  QHash<QString,int> announcedSensitive_; // the last prompt number announced for each capture
  // Build note 1: the finished parts of a split request, by request id, until its last part ends.
  QHash<QString,QHash<QString,QJsonObject>> requestParts_;

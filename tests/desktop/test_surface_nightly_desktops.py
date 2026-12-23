@@ -44,6 +44,12 @@ class FakeGitHub:
 
 
 class NightlyTests(unittest.TestCase):
+    def test_hyprlands_event_socket_can_be_reached_below_the_session_root(self):
+        # Without it put.gd never hears a reload, and its hotkeys stay gone after an Omarchy theme change.
+        instance = '%s_%d_%d' % ('0' * 40, 1797913095, 2**31 - 1)   # commit, start time, random number
+        path = nightly.session_root()+'/runtime/hypr/'+instance+'/.socket2.sock'
+        self.assertLessEqual(len(path), 107)
+
     def test_controller_ssh_proof_requires_parent_start_exact_argv_and_executable(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc = Path(tmp)

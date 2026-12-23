@@ -26,7 +26,7 @@
     putgd_xvfb_display(xvfb)
     add_test(NAME resident_quit_deletion_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_resident_lifecycle> quitDuringAStalledDeletionEndsResident)
     set_tests_properties(resident_quit_deletion_integration PROPERTIES ENVIRONMENT "PUTGD_ISOLATED_RESIDENT_TEST=1;PUTGD_TEST_XVFB_DISPLAY=${quit_display}" TIMEOUT 120)
-    add_executable(test_x11 tests/desktop/x11/test_x11.cpp)
+    add_executable(test_x11 tests/desktop/x11/test_x11.cpp tests/fixtures/CinnamonFixture.h)
     target_link_libraries(test_x11 PRIVATE putgd_x11 Qt6::Test Qt6::DBus PkgConfig::PUTGD_XTEST)
     putgd_xvfb_display(xvfb)
     add_test(NAME x11_isolated COMMAND dbus-run-session -- ${PUTGD_XVFB_RUN} ${xvfb} $<TARGET_FILE:test_x11>)
