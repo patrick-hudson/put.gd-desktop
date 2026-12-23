@@ -6367,6 +6367,11 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
                                TrackResult& r) {
   ++frameSerial_;
   compose(f, cur, ref, d, pos, r);
+  lastGiven_ = given_;
+  if (!taken_.empty()) {
+    for (int y = 0; y < height_; ++y) std::memcpy(&taken_[size_t(y) * width_ * 4], f.row(y), size_t(width_) * 4);
+    takenPos_ = pos;
+  }
   const bool first = !hasFrame_;
   hasFrame_ = true;
   if (first) {
@@ -6621,7 +6626,71 @@ void ScrollTracker::placeWaiting(long long atMs) {
   waited_ = place({frame.data(), width_, height_, std::ptrdiff_t(width_) * 4}, {}, atMs, false);
 }
 
-TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long long atMs, bool mayWait) {
+FrameView ScrollTracker::onSameRows(const FrameView& given) {
+  const Signature& cur = *work_;
+  const size_t bytes = size_t(width_) * 4;
+  if (hasFrame_) {
+    // The same screen again, or most of it: what was found for it holds.
+    int shown = 0, changed = 0;
+    for (int y = 0; y < height_; ++y) {
+      const uint16_t *a = cur.cellRow(y), *t = cur.cellTexRow(y), *was = &given_[size_t(y) * cells_];
+      int n = 0, other = 0;
+      for (int c = cellLo_; c < cellHi_; ++c) {
+        n += t[c] != 0;
+        other += t[c] && a[c] != was[c];
+      }
+      shown += n > 0;
+      changed += 8 * other > n;
+    }
+    if (4 * changed >= shown) {
+      std::vector<uint8_t> hidden = excl_;
+      for (size_t i = 0; i < hidden.size(); ++i) hidden[i] |= exclRef_[i];
+      shift_ = unevenLines({{cur.cell.data(), cur.cellTex.data(), height_, cells_},
+                            {last_->cell.data(), last_->cellTex.data(), height_, cells_}, lastGiven_.data(), given_.data()},
+                           cellLo_, cellHi_, hidden, closed_, opts_.blockRows);
+      if (shift_ && shift_->gone >= 0) {
+        const long long row = takenPos_ ? lastPos_ + shift_->offset + shift_->gone - *takenPos_ : -1;
+        if (row < 0 || row >= height_) {
+          shift_->gone = -1;
+        } else {
+          goneRow_.assign(&taken_[size_t(row) * bytes], &taken_[size_t(row) * bytes] + bytes);
+          const size_t block = size_t(row / opts_.blockRows) * cells_;
+          for (int c = 0; c < cells_; ++c)
+            shift_->stays[size_t(shift_->gone) * cells_ + c] |= shift_->stays[size_t(row) * cells_ + c] | hidden[block + c] | closed_[block + c];
+        }
+      }
+    }
+  }
+  given_ = cur.cell;
+  if (!shift_) return given;
+  taken_.resize(bytes * size_t(height_));
+  const FrameView frame = straighten(given);
+  computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, *work_);
+  return frame;
+}
+
+FrameView ScrollTracker::straighten(const FrameView& given) {
+  const size_t bytes = size_t(width_) * 4;
+  straight_.resize(bytes * size_t(height_));
+  for (int y = 0; y < height_; ++y) {
+    uint8_t* out = &straight_[size_t(y) * bytes];
+    const bool gone = y == shift_->gone;
+    const int from = gone ? y : std::clamp(y + shift_->from[size_t(y)], 0, height_ - 1);
+    std::memcpy(out, gone ? goneRow_.data() : given.row(from), bytes);
+    if (from == y && !gone) continue;
+    // What stays on the screen didn't move with the lines.
+    const uint8_t *here = &shift_->stays[size_t(y) * cells_], *there = &shift_->stays[size_t(from) * cells_];
+    for (int c = 0; c < cells_; ++c) {
+      if (!here[c] && !there[c]) continue;
+      const size_t at = size_t(c) * opts_.cellPx * 4;
+      std::memcpy(out + at, given.row(y) + at, std::min(size_t(opts_.cellPx) * 4, bytes - at));
+    }
+  }
+  return {straight_.data(), width_, height_, std::ptrdiff_t(bytes)};
+}
+
+TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long long atMs, bool mayWait) {
+  FrameView frame = given;
   TrackResult r;
   const bool hadRecovery = pendingRecovery_;
   pendingRecovery_ = false;
@@ -6706,6 +6775,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     r.state = state_;
     return r;
   }
+  frame = onSameRows(given);
   Signature& cur = *work_;
   noteSteady(cur);
   r.texturedRows = texturedRowCount(cur);
@@ -6801,6 +6871,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
       observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, !still || redrawn);
     if (still) {
       std::swap(last_, work_);
+      lastGiven_ = given_;
       newest_ = &cur;
       exclRef_ = excl_;
       prevIsLast_ = true;
@@ -9353,6 +9424,11 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   totals_.top = top_;
   totals_.bottom = bottom_;
   if (!hasFrame_) return totals_;
+  FrameView straight;
+  if (screen && shift_ && screen->data && screen->width == width_ && screen->height == height_) {
+    straight = straighten(*screen);
+    screen = &straight;
+  }
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows;
   closeMask();
   std::vector<uint64_t> blocked, area;

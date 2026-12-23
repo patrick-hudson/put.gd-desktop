@@ -52,6 +52,8 @@
 // composed.
 #pragma once
 
+#include "UnevenLines.h"
+
 #include <array>
 #include <climits>
 #include <cstddef>
@@ -500,6 +502,10 @@ class ScrollTracker {
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);
   const Signature* prevSig() const;
+  // The frame with its lines on the rows they have in the last placed one, where
+  // they moved unevenly (UnevenLines.h); its signature in work_ then is of that.
+  FrameView onSameRows(const FrameView& given);
+  FrameView straighten(const FrameView& given);  // by shift_, into straight_
   bool contradicted(const Signature& cur, long long pos, double keepShare) const;
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
   int diagramStep(const Signature& cur, const Signature& ref) const;
@@ -543,6 +549,18 @@ class ScrollTracker {
   // moved; a skipped one has no place). It points into last_, prev_ or
   // work_ and holds until the next frame's signatures are computed.
   const Signature* newest_ = nullptr;
+  // The newest frame as it came (its cells), how its lines were put back on
+  // their rows, and the frame that gave. Empty where nothing had to be.
+  std::vector<uint16_t> given_;
+  std::optional<LineShift> shift_;
+  std::vector<uint8_t> straight_;
+  std::vector<uint8_t> goneRow_;  // the pixels of row shift_->gone
+  // The cells of last_ as it came.
+  std::vector<uint16_t> lastGiven_;
+  // The last frame placed, as it was taken, and where: kept once lines moved
+  // unevenly, for the row that such a frame loses at its edge.
+  std::vector<uint8_t> taken_;
+  std::optional<long long> takenPos_;
   // height * cells: what each cell of the screen showed when it last changed,
   // and when that was, in milliseconds since the first frame. steadyNow_ is the
   // newest frame's time, movedAt_ that of the newest one placed further on.
