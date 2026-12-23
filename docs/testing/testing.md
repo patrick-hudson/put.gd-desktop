@@ -496,7 +496,9 @@ design is in [scrolling capture](../design/scroll-capture.md).
   `tests/fixtures/ScrollSynthetic.*`; no display): the matching engine. A frame placed at another
   offset than the page's own, a pinned part in the image more than once, a row lost or doubled at a
   seam ([#1527](https://github.com/putgd/put.gd-desktop/pull/1527)); a page's last lines above
-  a blank tail under a header and a footer placed where the page is, never unmatched.
+  a blank tail under a header and a footer placed where the page is, never unmatched;
+  text whose lines are 22.5 px high and drawn on whole pixels, as Kate and Konsole do at 125%, whole
+  and in order over 300 lines ([#2832](https://github.com/putgd/put.gd-desktop/issues/2832)).
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A
   person's scrolling as a script (slow, fast, still, back up, to the end) gives the exact page and not
