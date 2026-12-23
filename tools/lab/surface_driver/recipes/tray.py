@@ -2295,7 +2295,7 @@ def _click_unreported(ctx, notice, place, clicked):
 
 # Asked of a guest's Cinnamon by its own D-Bus method. It names kinds and styles of what it draws, never a text: those can be a person's.
 _CINNAMON_WATCH = r"""(function (id) {
-const Clutter = imports.gi.Clutter, Main = imports.ui.main, tray = Main.messageTray;
+const Clutter = imports.gi.Clutter, GLib = imports.gi.GLib, Main = imports.ui.main, tray = Main.messageTray;
 const ask = f => { try { const v = f(); return v === undefined ? null : v; } catch (e) { return 'not known: ' + e.name; } };
 const plain = text => String(text || '').replace(/[^\w .:#-]/g, '');
 const kind = a => a ? plain([a.constructor.name, a.style_class, a.name].filter(Boolean).join(' ')) : 'nothing';
@@ -2304,17 +2304,20 @@ const under = () => { const [x, y] = global.get_pointer(), all = [];
   return all; };
 if (global.putgdClick) global.putgdClick();
 const shown = tray._notification, banner = shown && shown.actor, heard = [], held = [], since = Date.now();
+let limit = 0;
+const off = () => { delete global.putgdClick; if (limit) GLib.source_remove(limit); limit = 0; for (const [o, handler] of held.splice(0)) ask(() => o.disconnect(handler)); };
 const hear = (o, signal, tell) => held.push([o, o.connect(signal, (a, e) => {
   const words = ask(() => tell(e));
   if (words && heard.length < 30) heard.push([Date.now() - since, words]);
   return false; })]);
 const button = e => e.type() === Clutter.EventType.BUTTON_PRESS ? 'press' : e.type() === Clutter.EventType.BUTTON_RELEASE ? 'release' : null;
+const listen = () => {
 hear(global.stage, 'captured-event', e => button(e) && button(e) + ' at ' + e.get_coords().map(Math.round) + ' for ' + kind(e.get_source()));
 if (banner) {
   for (const signal of ['button-press-event', 'button-release-event']) hear(banner, signal, () => 'banner: ' + signal);
   hear(banner, 'notify::hover', () => 'banner: hover ' + banner.hover);
   hear(banner, 'clicked', () => 'banner: clicked');
-}
+} };
 const state = () => ({
   ours: ask(() => tray._notification === Main.notificationDaemon._notifications[id].notification), same: tray._notification === shown,
   state: ask(() => tray._notificationState), closes_soon: ask(() => tray._notificationTimeoutId > 0), waiting: ask(() => tray._notificationQueue.length),
@@ -2324,10 +2327,13 @@ const state = () => ({
   popup_window: ask(() => Main.layoutManager._chrome._isPopupWindowVisible), full_screen: ask(() => Main.layoutManager.primaryMonitor.inFullscreen),
   grabbed_by: ask(() => kind(Clutter.get_default_backend().get_default_seat().get_pointer().get_grabbed_actor())),
   focus: ask(() => plain(global.display.focus_window && global.display.focus_window.get_wm_class()))});
-const before = state();
-global.putgdClick = () => { delete global.putgdClick; const after = state();
-  for (const [o, handler] of held) ask(() => o.disconnect(handler));
-  return {before, heard, after}; };
+// It never listens longer than the click it is for: not when the check is gone, and not when this stops half way.
+try {
+  listen();
+  const before = state();
+  global.putgdClick = () => { const after = state(); off(); return {before, heard, after}; };
+  limit = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 120, () => { limit = 0; off(); return false; });
+} catch (e) { off(); throw e; }
 return true;
 })(%d)"""
 
@@ -2348,19 +2354,27 @@ def _cinnamon_watched(ctx, notice):
     if ctx.profile.get('notification_server') != 'cinnamon' or getattr(ctx, 'placement', None) != 'guest':
         yield
         return
-    what = 'what Cinnamon saw of the click'
+    what, listens = 'what Cinnamon saw of the click', False
+
+    def ended():
+        with beside_the_failure(ctx, what):
+            _cinnamon(ctx, '!!(global.putgdClick && global.putgdClick())')
+    # The guest runs the next check too, also after one that was stopped or had no time left.
+    ctx._fixture_manager.scope.defer(what, ended, guest_only=True)
     with beside_the_failure(ctx, what):
         _cinnamon(ctx, _CINNAMON_WATCH % notice['id'])
+        listens = True
     try:
         yield
     except Stopped:
         raise
     except (RecipeFailed, RecipeBlocked):
-        with beside_the_failure(ctx, what):
-            ctx.note(what + ': ' + json.dumps(_cinnamon(ctx, 'global.putgdClick()')))
+        if listens:
+            with beside_the_failure(ctx, what):
+                ctx.note(what + ': ' + json.dumps(_cinnamon(ctx, 'global.putgdClick()')))
         raise
-    with beside_the_failure(ctx, what):
-        _cinnamon(ctx, 'global.putgdClick()')
+    if listens:
+        ended()
 
 
 def _card_clicked(ctx, notice):

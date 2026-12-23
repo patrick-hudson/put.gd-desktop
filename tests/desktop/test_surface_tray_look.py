@@ -986,13 +986,13 @@ class AClickOnABanner(unittest.TestCase):
         answers = {'start': "(true, 'true')", 'end': "(true, '%s')" % json.dumps(saw).replace('\\', '\\\\')}
 
         def click(reported, placement='guest', server='cinnamon'):
-            notes, asked, clicked = [], [], []
+            notes, asked, clicked, later = [], [], [], []
 
             def shell(command):
                 script = json.loads(shlex.split(command)[-1])       # as gdbus reads it
-                asked.append('end' if script == 'global.putgdClick()' else 'start')
-                self.assertEqual(bool(clicked), asked[-1] == 'end')
-                self.assertTrue(asked[-1] == 'end' or script.endswith('(4)'))
+                asked.append('start' if script.endswith('(4)') else 'end')
+                self.assertIn(script, ('global.putgdClick()', '!!(global.putgdClick && global.putgdClick())')) if asked[-1] == 'end' else self.assertFalse(clicked)
+                self.assertTrue(later)      # whatever happens from here on, it is told to stop listening
                 return {'returncode': 0, 'stdout': answers[asked[-1]] + '\n'}
 
             def wait(ready, words, timeout):
@@ -1002,7 +1002,8 @@ class AClickOnABanner(unittest.TestCase):
                 if not right:
                     raise RecipeFailed(words)
             row = {**notice, 'action_events': [{'action': 'default'}] if reported else []}
-            ctx = SimpleNamespace(profile={'notification_server': server}, placement=placement, recipe=SimpleNamespace(name='links.notification_open'),
+            scope = SimpleNamespace(defer=lambda label, function, guest_only: later.append((function, guest_only)))
+            ctx = SimpleNamespace(_fixture_manager=SimpleNamespace(scope=scope), profile={'notification_server': server}, placement=placement, recipe=SimpleNamespace(name='links.notification_open'),
                                   notification_action=Mock(side_effect=DriverFailed(self.REFUSED)), note=notes.append, wait=wait, expect=expect,
                                   notifications=lambda: [row], frame=lambda *_: None, shell=shell, blocked=self.blocked)
             with patch.object(tray, '_click_title', lambda ctx, words, button='left', **_: button and clicked.append(1) or (1520, 40)), \
@@ -1012,16 +1013,19 @@ class AClickOnABanner(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RecipeFailed, 'the desktop reports the click'):
                         tray._action(ctx, notice, 'default')
+            for function, guest_only in later:      # the end of the check, also of one that was stopped
+                self.assertTrue(guest_only)
+                function()
             return asked, [n.partition(': ')[2] for n in notes if n.startswith('what Cinnamon saw of the click')] + [n for n in notes if 'is not known' in n]
         asked, told = click(False)
-        self.assertEqual((asked, [json.loads(t) for t in told]), (['start', 'end'], [saw]))
-        self.assertEqual(click(True), (['start', 'end'], []))       # it listens no longer, and there is nothing to explain
+        self.assertEqual((asked, [json.loads(t) for t in told]), (['start', 'end', 'end'], [saw]))
+        self.assertEqual(click(True), (['start', 'end', 'end'], []))       # it listens no longer, and there is nothing to explain
         for elsewhere in ({'placement': 'native'}, {'server': 'gnome-shell'}):
             self.assertEqual(click(False, **elsewhere), ([], []))
-        # A Cinnamon that doesn't answer never takes the place of the failure.
+        # A Cinnamon that doesn't answer never takes the place of the failure, and isn't asked what it saw.
         answers.update(start="(false, '{}')", end='nothing')
         asked, told = click(False)
-        self.assertEqual(asked, ['start', 'end'])
+        self.assertEqual(asked, ['start', 'end'])       # only the end of the check
         self.assertEqual([t.partition(' is not known')[0] for t in told if 'is not known' in t], ['what Cinnamon saw of the click'] * 2)
 
     def test_a_click_that_omarchy_does_not_report_leaves_what_there_was_to_see(self):
