@@ -2132,14 +2132,15 @@ def _cut(message, reads):
     after it in the message was read either. If something was, the reader has missed the part.
     """
     title, body, reads = _plain(message['summary']), _plain(message['body']), [_plain(text) for text in reads]
-    seen = {word for text in reads for word in text.split()}
-    if not any(title in text for text in reads) or not {word for word in body.split() if len(word) > 2 and word not in title.split()} & seen:
+    said = lambda text: {word for word in text.split() if len(word) > 2}
+    # "put.gd" and "Just now" stand above every message.
+    seen = {word for text in reads for word in said(text)} - said(_plain('put.gd Just now'))
+    if not any(title in text for text in reads) or not said(body) - said(title) & seen:
         return None
     missing, whole = [name for name, words in LOG_OUT.items() if not any(_place(words, text) for text in reads)], title + ' ' + body
     for name in missing:
         end = _place(LOG_OUT[name], whole).end()
-        # A word that comes before that place too says nothing, nor does GNOME's own "Just now" beside put.gd's name.
-        if {word for word in whole[end:].split() if len(word) > 2} - {*whole[:end].split(), *_plain('Just now').split()} & seen:
+        if said(whole[end:]) - said(whole[:end]) & seen:     # a word that comes before that place too says nothing
             return None
     return missing
 
