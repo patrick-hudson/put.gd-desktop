@@ -7,7 +7,7 @@ The local scenarios mirror tray_progress.py's regular-file archive obstruction.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import io
 import json
@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 from tools.lab import lab
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
+from tools.lab.surface_driver.browser import default_browser
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
@@ -1099,8 +1100,10 @@ def no_banner(ctx):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 10 or not _press_x(ctx, shown[0]):
+        if tries == 10:
             ctx.blocked('a notification stays on the screen')
+        # Without an x it has just gone by itself: put.gd's "Saved locally" on Ubuntu and Fedora, 2026-12-23. The next look tells.
+        _press_x(ctx, shown[0])
         time.sleep(1)
 
 
@@ -1669,8 +1672,9 @@ def _drag_and_compare(ctx, identity, action, shown):
         ctx.expect(settled['state'] == 'completed' and settled['items'][0]['uploadStatus'] == 'local_only', 'the picture was saved here only')
         path = _saved_paths(ctx, settled)[0]
     else:
+        from tools.lab.surface_driver.recipes import editor
         _editor_opens(ctx, identity)
-        ctx.focus('editor', raise_window=False)
+        editor.in_front_by_itself(ctx, 'the editor comes to the front')
         path = ctx.target.root + '/files/from-the-editor.png'
         ctx.call('editor.saveCopy', {'id': identity, 'path': path, 'overwrite': True})
     _frame(ctx, 'captured')
@@ -2206,11 +2210,12 @@ def _place_of(lines, words, *, alone):
     return None
 
 
-def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
+def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True, rest=0):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
     right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's.
     STILL raises when the banner is gone: it is asked at each look and just before the input.
+    REST: so many seconds the pointer lies on the words before the button goes down. Then only STILL is asked: the pointer hides a letter.
     """
     def banner(image):
         if _budgie(ctx):
@@ -2234,7 +2239,10 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
         ctx._clicked_on = image         # for a click that nobody reports
         read = not button or banner(image) is not None
         return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
-    ctx.click_drawn(x, y, 0, there, button=button)
+    if rest:
+        ctx.click_drawn(x, y, 0, there, button=None)
+        time.sleep(rest)
+    ctx.click_drawn(x, y, 0, (lambda image: still()) if rest else there, button=button)
     return round(x), round(y)
 
 
@@ -2352,7 +2360,10 @@ def _action(ctx, notice, action):
                 _same_words_away(ctx, notice, words)
                 _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
-            place, clicked = _click_title(ctx, words, still=still), time.time()
+                # From there to the words the press still came with the pointer, and Cinnamon heard only the release (Mint, the same day).
+                place, clicked = _click_title(ctx, words, still=still, rest=.25), time.time()
+            else:
+                place, clicked = _click_title(ctx, words, still=still), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
@@ -3062,8 +3073,6 @@ def upload_complete(ctx):
     _browser_closed_after(ctx)
     from tools.lab.surface_driver.recipes import albums
     albums.tested(ctx, ctx.fixture('loopback-s3'))      # put.gd shares an album only where its test has passed
-    first = ctx.fixture('upload')       # last: its banner is there for a few seconds only
-    ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
     server, folder, seen_before = ctx.fixture('loopback-s3'), ctx.target.root + '/files/', set()
     shown, image = 'the words of the banner are on the screen', ctx.fixture('image').path
 
@@ -3147,14 +3156,20 @@ def upload_complete(ctx):
             in_turn.act(ctx, click, fetched, shows=opens)
             _host_opened(ctx, 'notification-link', notice[0].get('at', 0))
         _pointer_away(ctx)      # GNOME kept the banner that came up under the pointer, and the album's never came (Ubuntu and Fedora)
-    banner('Uploaded.', 'one')
-    names = [folder + 'n%d.png' % i for i in range(3)]
-    _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
-        shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
-    ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
-    banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
-    album()
-    banner('Album uploaded.', 'album', title='Album link copied', send=album)
+    # Where nobody chose a browser, the link opens in the first program that says it takes http, and on two of the real desktops that is no
+    # browser (2026-12-23). On Hyprland the window of the desktop's own browser is looked for and closed (_other_windows).
+    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    with nullcontext() if hyprland else default_browser(ctx, 'firefox', on_click=True):
+        first = ctx.fixture('upload')       # last: its banner is there for a few seconds only
+        ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
+        banner('Uploaded.', 'one')
+        names = [folder + 'n%d.png' % i for i in range(3)]
+        _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
+            shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
+        ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
+        banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
+        album()
+        banner('Album uploaded.', 'album', title='Album link copied', send=album)
     in_turn.end(ctx)
 
 
@@ -3504,7 +3519,7 @@ def _record_toggle(ctx):
         time.sleep(1)
     other.focus()
     press = lambda: ctx.keys(CHORDS['record'])
-    # Before the first look at the window: a look that finds it covered closes the banners.
+    # Before the first look at the window: put.gd's message stays only for a few seconds.
     notice = _kept_behind(ctx, press)
     if notice:
         _shown_by_the_message(ctx, notice, press)
@@ -3512,7 +3527,7 @@ def _record_toggle(ctx):
     # Validate activation without raising the review window ourselves; the desktop may take a moment to bring it forward.
     def in_front():
         try:
-            ctx.focus('review', raise_window=False)
+            ctx.focus('review', looks_only=True)
         except (DriverFailed, RecipeBlocked) as error:
             # On X11 put.gd takes the window off the screen for a moment to bring it to the front (Mint, 2026-12-23).
             if not (str(error).startswith("input target 'review' is obscured by ") or

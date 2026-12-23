@@ -102,7 +102,9 @@ struct CursorOutputProbe::Run:QObject {
   for(const auto* output:std::as_const(outputs))if(output->entered&&output->positioned&&!output->name.isEmpty())positions.append({output->name,output->position});
   if(!positions.isEmpty()){finish(std::move(positions),{});return;}
   if(stage<6){advance();return;}
-  finish({},unavailable("no output reported the cursor"));
+  // wlroots reports no cursor that the app under it hides. Which output it is on stays unknown, and a guess could
+  // save another monitor than the one meant (#3463).
+  finish({},{"capture_target",putgd::strings::platform::cursor_output_probe::the_pointer_may_be_hidden(),{{"reason","no output reported the cursor"}}});
  }
  QSocketNotifier* writeNotifier=nullptr;
  void flush(){if(finished)return;bool pending=false;if(!wayland::flush(display,pending)){finish({},unavailable("connection lost"));return;}if(writeNotifier)writeNotifier->setEnabled(pending);}

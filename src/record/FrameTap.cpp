@@ -1,6 +1,7 @@
 #include "FrameTap.h"
 #include "DebugLog.h"
 #include "ImageCopySource.h"
+#include "PipeWireSource.h"
 #include "SourceDescription.h"
 #include <chrono>
 #include <cstdio>
@@ -43,8 +44,13 @@ bool threadTimes(double& cpuMs, double& waitedMs) {
 QString FrameTap::describe(const Source& source) {
     QString description;
     if (source.imageCopy) description = imageCopySourceDescription(source.imageCopy->caps());
-    else if (source.pipewireNode) description = pipewireSourceDescription(QStringLiteral("pipewiresrc"), source.pipewireNode, source.pipewireFd, true);
-    else description = x11SourceDescription(source.x11Rect, 0, source.fps, false);
+    else if (source.pipewireNode) {
+        // #3655: skip GstBaseSrc's live clock sync on PipeWire streams so a
+        // stale first-frame presentation timestamp (KWin 6.3.6 on an idle
+        // screen) never sleeps the source thread on later fresh frames.
+        const QString element = noSyncPipeWireSource();
+        description = pipewireSourceDescription(element.isEmpty() ? QStringLiteral("pipewiresrc") : element, source.pipewireNode, source.pipewireFd, element.isEmpty());
+    } else description = x11SourceDescription(source.x11Rect, 0, source.fps, false);
     // The newest frames only: a slow loop never makes the source wait.
     description += QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=2 max-size-bytes=0 max-size-time=0");
     if (source.crop.isValid() && !source.streamSize.isEmpty()) description += cropDescription(source.streamSize, source.crop);

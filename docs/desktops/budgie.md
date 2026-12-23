@@ -112,9 +112,11 @@ clients no pointer position and has no IPC to ask. put.gd creates one
 own and takes the output whose session reports the cursor's hotspot inside its
 buffer. A cursor image that straddles two outputs is reported by both; only one
 contains the hotspot. No surface is mapped for this and pointer focus never moves,
-so a hover state under the pointer is still in the capture. A seat without a
-pointer, or a compositor without cursor sessions, is refused with `capture_target`
-and the reason. `capabilities.source.capture.monitor.pointer` names the method.
+so a hover state under the pointer is still in the capture. With one monitor put.gd
+takes that monitor and doesn't ask. With several, a seat without a pointer, a
+compositor without cursor sessions, or a pointer that the app under it hides is
+refused with `capture_target` and the reason.
+`capabilities.source.capture.monitor.pointer` names the method.
 
 Repeat last region reads the outputs its remembered rectangle lies on. A delayed
 capture shows its countdown as an overlay layer surface of `putgd-region` (scope

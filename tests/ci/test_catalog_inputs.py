@@ -3,6 +3,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tomllib
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/strings"))
@@ -57,6 +58,13 @@ class CatalogInputs(unittest.TestCase):
             assert.equal(str('sample', {name: 'given', n: 2}), 'Many given');
             assert.equal(str('sample', {n: 1}), 'One');
         """, text=True)
+
+    def test_hidden_pointer_message_fits_budgie_notification(self):
+        catalog = Path(__file__).resolve().parents[2] / "src/strings/en/platform.toml"
+        data = tomllib.loads(catalog.read_text(encoding="utf-8"))
+        text = data["platform"]["cursor_output_probe"]["the_pointer_may_be_hidden"]["text"]
+        self.assertTrue(text.startswith("Move the mouse "), text)
+        self.assertLessEqual(len(text), 75, text)
 
 
 if __name__ == "__main__":

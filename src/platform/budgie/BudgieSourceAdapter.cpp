@@ -78,6 +78,8 @@ void BudgieSourceAdapter::captureActiveWindow(const ResourceLimits& limits,quint
  });
 }
 void BudgieSourceAdapter::probePointer(const QList<CaptureFrame>& frozen,std::function<void(QRectF,Error)> reply){
+ // labwc reports the pointer only while it is shown, and an app may hide it (#3463). The only monitor needs no pointer.
+ if(frozen.size()==1){reply(frozen.first().logicalRect,{});return;}
  pointer_.probe([frozen,reply=std::move(reply)](QList<CursorOutputProbe::Position> positions,Error error){
   if(error){reply({},std::move(error));return;}
   // The cursor image can straddle two outputs; the hotspot lies in one buffer.

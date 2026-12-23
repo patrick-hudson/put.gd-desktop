@@ -650,6 +650,32 @@ class TheAlbumsNotice(unittest.TestCase):
 
 
 class TheBannerThatIsClicked(unittest.TestCase):
+    def test_the_checks_own_browser_takes_links_before_the_first_banner_comes(self):
+        """The real Debian, 2026-12-23: no browser was chosen there, and the link opened in another program that takes http."""
+        for compositor, wanted in ((None, ['browser', 'banner', 'as it was']), ({'kind': 'hyprctl'}, ['banner'])):       # there its window is looked for and closed
+            did = []
+
+            def fixture(name):
+                if name == 'upload':
+                    did.append('banner')
+                    raise RecipeFailed('far enough')
+                return SimpleNamespace(endpoint='', profile_id='', path='')
+
+            @contextlib.contextmanager
+            def default_browser(_ctx, name, on_click=False):
+                self.assertEqual((name, on_click), ('firefox', True))
+                did.append('browser')
+                try:
+                    yield
+                finally:
+                    did.append('as it was')
+            ctx = SimpleNamespace(red=False, profile={'compositor': compositor}, fixture=fixture, target=SimpleNamespace(root='/r'), expect=lambda ok, words: self.assertTrue(ok, words))
+            with self.subTest(compositor=compositor), patch.multiple(tray, _ready=Mock(), _banners_on=Mock(), _browser_closed_after=Mock()), \
+                    patch('tools.lab.surface_driver.recipes.albums.tested'), patch.object(tray, 'default_browser', default_browser, create=True), \
+                    self.assertRaisesRegex(RecipeFailed, 'far enough'):
+                tray.upload_complete(ctx)
+            self.assertEqual(did, wanted)
+
     def test_it_is_a_new_one_where_a_banner_is_soon_gone(self):
         """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came. Mint, the same day: its words were read, and then it lay in the panel."""
         self.assertEqual([tray._soon_gone(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
@@ -843,7 +869,7 @@ class AClickOnABanner(unittest.TestCase):
                               notifications=lambda: [{**row, 'action_events': [{'action': action} for _ in clicked]} for row in rows],
                               expect=lambda ok, words: self.assertTrue(ok, words))
 
-        def click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
+        def click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True, rest=0):
             self.assertTrue(still())
             if button:
                 return clicked.append(summary)
@@ -888,15 +914,16 @@ class AClickOnABanner(unittest.TestCase):
         self.click(self.REFUSED, beside=[{**older, 'summary': 'Saved locally'}, {**older, 'at': 110.0}])
         self.assertEqual(self.closed, [])       # another one, and a newer one
 
-    def really(self, box, now=None, server='cinnamon', drawn=True, does=None, open_for=99):
+    def really(self, box, now=None, server='cinnamon', drawn=True, does=None, open_for=99, pauses=False):
         """A click by the real _click_title on words read at BOX of the 500 x 510 pixels at the top right: where the pointer went, with which button.
-        The banner is open for the first OPEN_FOR times it is asked for, then it is NOW; DRAWN: it is also on the screen then."""
+        The banner is open for the first OPEN_FOR times it is asked for, then it is NOW; DRAWN: it is also on the screen then.
+        PAUSES: with the seconds waited in between."""
         notice = {'id': 4, 'at': 104.0, 'sender': ':1.42', 'server': ':1.10', 'timeout': 10000, 'summary': 'Upload complete', 'actions': ['default', 'Open', 'save-diagnostics', 'Upload complete']}
         moved, asked = [], []
 
         def notifications():
             asked.append(1)
-            return [{**notice, 'action_events': [{'action': 'default'}] if moved and moved[-1][2] else [], **(now if now and len(asked) > open_for else {})}]
+            return [{**notice, 'action_events': [{'action': 'default'}] if any(isinstance(m, tuple) and m[2] for m in moved) else [], **(now if now and len(asked) > open_for else {})}]
 
         def wait(ready, words, timeout):
             return ready() or self.fail_as_the_driver(words)
@@ -919,7 +946,7 @@ class AClickOnABanner(unittest.TestCase):
         self.moved = moved
         lines = lambda ctx, image, **_: [{'rect': box, 'text': 'Upload complete'}] if drawn or not now or len(asked) <= open_for else []
         with patch.multiple(tray, _ocr=lines, _shell=lambda *_: '200.0', _older_banners_away=lambda *_: None, _on_card=lambda *_: True, _click_unreported=lambda *_: None), \
-                patch.object(tray.time, 'sleep'):
+                patch.object(tray.time, 'sleep', moved.append if pauses else lambda seconds: None):
             (does or (lambda ctx, notice: tray._action(ctx, notice, 'default')))(ctx, notice)
         return moved
 
@@ -931,17 +958,24 @@ class AClickOnABanner(unittest.TestCase):
         # A title, "Save diagnostics for this upload", and a title that is read together with the banner's x.
         for box in ([108, 3, 106, 14], [260, 100, 225, 16], [48, 3, 424, 14]):
             with self.subTest(box=box):
-                rested, clicked = self.really(box)
+                rested, _arrived, clicked = self.really(box)
                 x, y, w, h = box[0] + 1420, box[1] + 30, *box[2:]
                 self.assertTrue(x <= rested[0] <= x + w and y + h < rested[1] <= y + h + 5, rested)     # below the words, inside the button's padding
                 self.assertEqual((rested[2], clicked), (None, (x + w / 2, y + h / 2, 'left')))
+
+    def test_the_pointer_lies_on_the_words_for_a_moment_before_the_button_goes_down(self):
+        """links.notification_open, 2026-12-23: pressed as the pointer arrived, Mint's Cinnamon heard the release and no press."""
+        beside, words = (1581, 50, None), (1581, 40)
+        self.assertEqual(self.really([108, 3, 106, 14], pauses=True), [beside, .25, (*words, None), .25, (*words, 'left')])
+        card = self.really([108, 3, 106, 14], server='quickshell', does=tray._card_clicked, pauses=True)
+        self.assertEqual(card, [(*words, 'left')])      # the other desktops' clicks stay as they are
 
     def test_a_banner_that_vanished_before_its_words_were_read_again_says_who_closed_it(self):
         gone = {'reason': 1, 'at': 114.0}
         for closed, kind, words in ((gone, RecipeBlocked, 'its time was up'), ({**gone, 'reason': 2}, RecipeBlocked, 'somebody closed it'),
                                     ({**gone, 'reason': 3}, RecipeBlocked, 'a program closed it, not put.gd'), ({**gone, 'reason': 'replaced'}, RecipeBlocked, 'another notice'),
                                     ({**gone, 'reason': 3, 'by': 'put.gd'}, RecipeFailed, 'put.gd closed it'), ({**gone, 'reason': 'replaced', 'by': 'put.gd'}, RecipeFailed, 'put.gd replaced it')):
-            for open_for in range(1, 6):        # asked for: before the first look, at each look and before each input
+            for open_for in range(1, 8):        # asked for: before the first look, at each look, after the rest and before each input
                 with self.subTest(closed=closed, open_for=open_for), self.assertRaisesRegex(kind, words):
                     self.really([108, 3, 106, 14], {'closed': closed}, drawn=False, open_for=open_for)
                 self.assertFalse([m for m in self.moved if m[2]])
@@ -1276,13 +1310,57 @@ class SelectorOnTheScreen(unittest.TestCase):
         self.assertFalse(self.shown({"role": "push button", "rect": rect}, session="x11"))
 
 
+class ShowRecording(unittest.TestCase):
+    """The tray menu's "Show recording" brings the review window to the front, on a desktop whose profile raises a window before input."""
+
+    def checked(self, answers=True):
+        front, phases = ['review'], iter(('recording', 'paused', 'reviewing', 'reviewing'))
+        rows = iter([['Show recording (%s)' % said] for said in ('live', 'paused', 'review')])
+
+        def focus(role, raise_window=False, looks_only=False):
+            if not looks_only:
+                front[0] = role
+            if front[0] != role:
+                raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, front[0]))
+
+        def wait(ready, words, timeout=10, known=None):
+            return ready() or self.fail_as_the_driver(words)
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+
+        def press(*_):
+            if answers:
+                front[0] = 'review'
+        other = SimpleNamespace(focus=lambda: front.__setitem__(0, 'other'))
+        active = SimpleNamespace(id='r', pause=lambda: None, stop=lambda: None, uncover=None)
+        ctx = SimpleNamespace(profile={}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None, frame=lambda *_, **__: None, break_here=lambda: None,
+                              fixture=lambda name: other if name == 'settings-focus-loss' else active)
+        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=Mock(), _menu_frame=Mock(), _dismiss_menu=Mock(), _panel_in_sight=Mock(),
+                            _row_names=lambda *_: next(rows), _press=press), \
+                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
+            recording.tray_menu_status(ctx)
+
+    @staticmethod
+    def fail_as_the_driver(words):
+        raise RecipeFailed('timeout: ' + words)
+
+    def test_only_the_click_brings_the_review_window_to_the_front(self):
+        self.checked()
+        with self.assertRaisesRegex(RecipeFailed, 'the click brings the review window to the front'):
+            self.checked(answers=False)
+
+
 class RecordToggle(unittest.TestCase):
     """The hotkey that starts a recording also stops it and brings its review window to the front."""
 
     def context(self, refusals):
         ctx, said = Mock(), {role: list(words) for role, words in refusals.items()}
 
-        def focus(role, raise_window=False):
+        def focus(role, raise_window=False, looks_only=False):
+            if role == "review":
+                self.assertTrue(looks_only, "the check may not bring the review window to the front itself")
             if said.get(role):
                 raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, said[role].pop(0)))
 

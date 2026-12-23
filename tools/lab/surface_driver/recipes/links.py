@@ -11,7 +11,8 @@ from __future__ import annotations
 import time
 
 from ..api import recipe
-from ..browser import default_browser, open_and_verify
+from ..browser import default_browser, open_and_verify, private_window
+from ..probe import hyprland_pick
 from ..target import input_release, qcodes
 from . import history, in_turn
 from .breaks import write_clipboard
@@ -56,14 +57,48 @@ def _history(ctx, upload, details=True):
         ctx.view('ui.history', {'action': 'closeDetails'})
 
 
+def _firefox_forward(ctx):
+    """The browser is in front again, the way a person does it on this desktop."""
+    if not ctx.desktop.startswith('nixos-hyprland'):
+        with input_release(ctx.review, label='a key chord'):
+            ctx.target.key(qcodes('Alt+Tab'))
+        time.sleep(1.5)
+        return
+    # NixOS's Hyprland has no key for the next window, so the paste went to put.gd's window and Firefox stayed blank (2026-12-23).
+    # open_and_verify has just asked Firefox to fill the screen again, but the keyboard is still put.gd's: a person clicks into Firefox.
+    from .outcomes import _head_scale
+    shown = lambda: ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+    windows = lambda rows: [w for w in rows if private_window(ctx, w) and not w.get('minimized')]
+    if len(there := windows(rows := shown())) != 1:
+        ctx.blocked('the desktop shows %d windows of the private Firefox to click into' % len(there))
+    left, top, width, height = there[0]['frame']
+    point = left + width // 2, top + height // 2
+
+    def on_top(rows):
+        """Whatever lies over Firefox there would get the click: a floating window, a notification, the launcher."""
+        window = hyprland_pick(point, {'windows': rows})['window']
+        if not window or window['id'] != there[0]['id']:
+            ctx.blocked('Firefox is not on top in its own middle: %s would get the click' % (
+                'the empty desktop' if not window else 'a panel or notification' if window.get('layer') else 'another window'))
+        return True
+    on_top(rows)
+    # The desktop counts in its own units from its first monitor on, a click in the pixels of one monitor.
+    box = ctx.geometry('history')
+    x, y = (round((value - box.get(origin, 0)) * _head_scale(ctx, box)) for value, origin in zip(point, ('screen_x', 'screen_y')))
+    ctx.click_drawn(x, y, box.get('head', 0), lambda image: on_top(shown()))
+    ctx.wait(lambda: any(w.get('focus') for w in windows(shown())), 'a click into Firefox gives it the keyboard')
+
+
 def _paste(ctx, behind=False):
-    """Paste into Firefox's address line. BEHIND: put.gd's window lies over Firefox, and the desktop's own key brings Firefox back."""
+    """Paste into Firefox's address line. BEHIND: put.gd's window has the keyboard or lies over Firefox, so Firefox comes to the front first."""
     # From the desktop clipboard: no URL appears in type_text/logs. The keys go to the desktop itself, because Firefox is no
     # window of put.gd that ctx.keys could ask for. Sent through History they stayed in History, and Firefox's page stayed blank.
-    for chord in (('Alt+Tab',) if behind else ()) + ('Ctrl+L', 'Ctrl+V', 'Return'):
+    if behind:
+        _firefox_forward(ctx)
+    for chord in ('Ctrl+L', 'Ctrl+V', 'Return'):
         with input_release(ctx.review, label='a key chord'):
             ctx.target.key(qcodes(chord))
-        time.sleep(1.5 if chord == 'Alt+Tab' else .3)
+        time.sleep(.3)
 
 
 @recipe('notification.open-in-browser', needs=('notification_upload',), timeout=480,

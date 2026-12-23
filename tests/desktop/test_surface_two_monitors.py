@@ -599,6 +599,33 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                 move(*step[:2])
         self.assertEqual(at, [1026, 770])
 
+    def test_omarchys_menu_is_closed_with_a_click_beside_it(self):
+        """It takes no Escape: the menu of the look before stayed open, and the next right-click brought no new one (2026-12-23)."""
+        for pixels, beside in (({'reveal': 'omarchy-pin'}, 1), ({'edge': 'bottom'}, 0), (None, 0)):
+            did = []
+            ctx = SimpleNamespace(target=SimpleNamespace(key=lambda codes: did.append(codes[0])))
+            with self.subTest(pixels=pixels), mock.patch.multiple(
+                    monitors.tray, _profile=lambda ctx: {'pixels': pixels}, _click_beside=lambda ctx: did.append('beside')):
+                monitors._menu_away(ctx, keys=2)
+                self.assertEqual(did, ['esc', 'esc'] + ['beside'] * beside)
+
+    def test_every_look_into_the_tray_menu_closes_it_before_the_next(self):
+        opened, ctx = [], mock.MagicMock()
+
+        @contextlib.contextmanager
+        def menu(ctx):
+            self.assertFalse(opened, 'the menu is still open')
+            opened.append('menu')
+            yield mock.MagicMock()
+
+        def look(ctx, seen, *rest):
+            if rest[0].startswith('the menu shows'):
+                seen()
+                self.assertFalse(opened, rest[0])
+        with mock.patch.multiple(monitors, _tray=menu, _menu_away=lambda ctx, keys=1: opened.clear(), _behaves=look, _save=mock.Mock(), _keys=mock.MagicMock(),
+                                 _choose_delay=mock.Mock(), _delays=mock.Mock()), mock.patch.object(monitors.tray, '_plasma', return_value=False):
+            monitors.tray_delay.__wrapped__(ctx)
+
     def test_a_menu_that_does_not_come_says_whether_put_gd_was_asked(self):
         did, notes = self.open([3, 3])
         self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
@@ -641,18 +668,30 @@ class TheLitRowIsReadToo(unittest.TestCase):
         self.assertEqual(monitors._no_outlines(page).tobytes(), words.tobytes())
         self.assertEqual(monitors._no_outlines(words).tobytes(), words.tobytes())
 
-    def look(self, plain, bare):
-        """What find() gives when the reader sees PLAIN, and BARE without the outlines. It looks four times at most."""
+    def look(self, plain, bare, label='None', desktop='debian-kde-wayland'):
+        """What find() gives for LABEL when the reader sees PLAIN, and BARE without the outlines. It looks four times at most."""
         def wait(look, words, timeout):
             for _ in range(4):
                 if found := look():
                     return found
             raise RecipeFailed(words)
-        menu = monitors.Menu(SimpleNamespace(wait=wait, target=SimpleNamespace(capture_image=lambda head: None)))
+        menu = monitors.Menu(SimpleNamespace(wait=wait, environment={'desktop': desktop}, target=SimpleNamespace(capture_image=lambda head: None)))
         rows = lambda texts: ('the picture', [{'text': text} for text in texts])
         menu._lines = lambda outlines=True: rows(plain if outlines else bare)
         with mock.patch.object(monitors, '_save'):
-            return menu.find('None')[1]['text']
+            return menu.find(label)[1]['text']
+
+    def test_omarchys_zero_may_be_read_as_an_8_and_its_5_as_an_s_and_nothing_else_may(self):
+        rows, omarchy = ['Capture delay: 3s', 'None', '3 seconds', '5 seconds', '18 seconds'], 'omarchy-hyprland-wayland'
+        self.assertEqual(self.look(rows, rows, '10 seconds', omarchy), '18 seconds')
+        self.assertEqual(self.look([*rows, '10 seconds'], rows, '10 seconds', omarchy), '10 seconds')
+        read = ['Capture delay: 3s', 'None', '3 seconds', 'S seconds', '18 seconds']
+        self.assertEqual(self.look(read, read, '5 seconds', omarchy), 'S seconds')
+        for read, label, desktop in ((rows, '10 seconds', 'debian-kde-wayland'), ([*rows, '18 seconds'], '10 seconds', omarchy), (['15 seconds'], '10 seconds', omarchy),
+                                     (['180 seconds'], '10 seconds', omarchy), (['10 seconds'], '18 seconds', omarchy),
+                                     (read, '5 seconds', 'debian-kde-wayland'), (['3 seconds', '8 seconds'], '5 seconds', omarchy), (['5 seconds'], 'S seconds', omarchy)):
+            with self.subTest(read=read, label=label, desktop=desktop), self.assertRaises(RecipeFailed):
+                self.look(read, read, label, desktop)
 
     def test_a_row_is_looked_for_both_ways_and_must_still_be_there_once(self):
         self.assertEqual(self.look(['None', '3 seconds'], []), 'None')
@@ -660,6 +699,39 @@ class TheLitRowIsReadToo(unittest.TestCase):
         for bare in ([], ['None', 'None']):
             with self.assertRaises(RecipeFailed):
                 self.look(['='], bare)
+
+
+class ASubmenuInItsMenusPlace(unittest.TestCase):
+    """Omarchy, 2026-12-23: a shorter submenu took the menu's place, and the page that showed again below it was read with it."""
+    def test_only_the_submenu_is_read(self):
+        bare = Image.new('RGB', (640, 480), 'white')
+        for x in range(20, 640, 64):
+            for y in range(20, 480, 64):
+                bare.paste((0, 0, 0), (x, y, x + 42, y + 42))
+        menu, submenu = bare.copy(), bare.copy()
+        for page, bottom, rows in ((menu, 450, 12), (submenu, 240, 6)):
+            page.paste((26, 27, 38), (400, 32, 630, bottom))
+            for row in range(rows):
+                page.paste((192, 202, 245), (437, 50 + row * 30 + (page is submenu) * 6, 530, 60 + row * 30 + (page is submenu) * 6))
+        submenu.paste((200, 0, 0), (410, 330, 426, 354))     # the pointer
+        submenu.paste((122, 162, 247), (520, 20, 534, 22))   # the lit icon in the bar
+        shown, read = [bare], []
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: shown[0]), wait=lambda look, *a, **k: look())
+        ocr = lambda ctx, page, *rest: read.append(page) or [{'text': 'a row', 'rect': [37, 18, 93, 10]}]
+        with mock.patch.object(monitors.tray, '_ocr', ocr), mock.patch.object(monitors.time, 'sleep'):
+            opened = monitors.Menu(ctx)
+            shown[0] = menu
+            image, (line,) = opened._lines()
+            self.assertEqual((read[-1].size, line['rect']), ((230, 418), [437, 50, 93, 10]))
+            opened.pressed(line, image)
+            shown[0] = submenu
+            opened._lines()
+            self.assertEqual(read[-1].size, (230, 208))
+            # What was there before the menu stays the same, however many rows are pressed.
+            opened.pressed(line, submenu)
+            shown[0] = menu
+            opened._lines()
+            self.assertIs(opened.bare, bare)
 
 
 class TheDesktopDrawsItsOwnPointer(unittest.TestCase):

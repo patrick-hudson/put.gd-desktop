@@ -505,10 +505,15 @@ class DriverContext(Context):
                 self.note('window walk retried: ' + str(error)[:160])
                 time.sleep(1)
 
-    def focus(self, window, raise_window=False):
-        """Select an input target and verify/optionally raise it before input."""
+    def focus(self, window, raise_window=False, looks_only=False):
+        """Select an input target and verify/optionally raise it before input. LOOKS_ONLY: a check asks what the desktop did, so
+        nothing is raised, activated, closed or selected here. A profile may ask for a raise before each input (raise_before_input):
+        the check then brought the review window to the front itself and found it there (Fedora, 2026-12-23)."""
+        if raise_window and looks_only:
+            raise ValueError('a look raises no window')
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
-        self._current_window, self._popup = owner, None
+        if not looks_only:
+            self._current_window, self._popup = owner, None
         try:
             geometry = self.geometry(owner)
         except RecipeBlocked as error:
@@ -520,8 +525,8 @@ class DriverContext(Context):
             # by a server hit-test at their centre. Keyboard input to them is
             # still refused unless the X input focus is really inside them.
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
-            return self._guard(window=owner, point=centre, geometry=geometry)
-        return self._guard(window=owner, geometry=geometry, raise_window=raise_window)
+            return self._guard(window=owner, point=centre, geometry=geometry, looks_only=looks_only)
+        return self._guard(window=owner, geometry=geometry, raise_window=raise_window, looks_only=looks_only)
 
     def covered(self, error):
         """Whether ERROR says that labwc's window shows nowhere: other windows lie over all of it."""
@@ -587,7 +592,7 @@ class DriverContext(Context):
             self.review(shell['failure'])
         return shell['failure']
 
-    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False):
+    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False, looks_only=False):
         self._check_time()
         if self._input_poisoned or (self._press_open and not holding):
             raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
@@ -598,13 +603,13 @@ class DriverContext(Context):
         if not role:
             raise RecipeBlocked('real input has no target window; use view(), focus(), or click(window=...)')
         geometry = geometry or self.geometry(role)
-        query = {'geometry': geometry, 'point': point, 'popup': popup or self._popup,
-                 'raise': raise_window or self.profile.get('focus',{}).get('raise_before_input',False),
+        query = {'geometry': geometry, 'point': point, 'popup': popup or (None if looks_only else self._popup),
+                 'raise': not looks_only and (raise_window or self.profile.get('focus',{}).get('raise_before_input',False)),
                  'compositor_script': self.profile.get('focus', {}).get('compositor_script')}
         if self.profile.get('session') == 'x11':
             # A just-mapped target may not be active yet (#750): the probe may
             # activate it once if the foreground is 0 or the same private process.
-            query['settle'] = True
+            query['settle'] = not looks_only
             # NativeRegionAccessible's focused bit is the capture helper's
             # successful keyboard-grab reply, rather than X input focus.
             query['keyboard_grab'] = role == 'region'
@@ -619,7 +624,7 @@ class DriverContext(Context):
             return found
         witness = look()
         for _ in range(3):
-            if witness.get('ok'):
+            if witness.get('ok') or looks_only:
                 break
             if not self._try_clear_screen(obscuring=witness.get('obscuring_window_id')):
                 break
@@ -1768,7 +1773,7 @@ def parse_notifications(text,since=0):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active, asked, tokens = [], {}, {}, set(), set()      # tokens: rows whose next click has one
+    rows, pending, active, tokens = [], {}, {}, set()      # tokens: rows whose next click has one
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1793,7 +1798,7 @@ def parse_notifications(text,since=0):
                        'sender':sender[1],'server':None,'timeout':int(timeout[-1]) if timeout else None,
                        'hints':hints, 'resident':hints.get('resident',False),
                        'replaces_id':int(integers[0]) if integers else 0,'at':at,
-                       'action_events':[], 'closed':None}
+                       'action_events':[], 'closed':None, 'close_calls':[]}
                 rows.append(row);pending[(sender[1],serial[1])]=row
         elif block.startswith('method return'):
             serial = re.search(r'\breply_serial=(\d+)',block)
@@ -1807,10 +1812,12 @@ def parse_notifications(text,since=0):
                 if previous:
                     previous['closed'] = {'at':at,'reason':'replaced',**({'by':'put.gd'} if row['replaces_id']==row['id'] else {})}
                 active[(sender[1],row['id'])] = row
-        elif block.startswith('method call') and 'member=CloseNotification' in block:
+        elif sender and 'member=CloseNotification' in block:
+            # Also one that comes after the notification has gone: who asked, and when, is for the reader to judge.
             identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
-            asked.update(id(row) for (_,number),row in active.items()
-                         if identity and sender and number==int(identity[1]) and row['sender']==sender[1])
+            row = next((row for row in reversed(rows) if identity and row['id'] == int(identity[1])),None)
+            if row is not None:
+                row['close_calls'].append({'sender':sender[1],'at':at})
         elif sender and any('member='+member in block for member in ('ActivationToken','ActionInvoked','NotificationClosed')):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
@@ -1825,7 +1832,7 @@ def parse_notifications(text,since=0):
                         tokens.discard(id(row))
                 elif len(integers)>1:
                     row['closed'] = {'reason':int(integers[1]),'at':at,
-                                     **({'by':'put.gd'} if integers[1]=='3' and id(row) in asked else {})}
+                                     **({'by':'put.gd'} if integers[1]=='3' and any(call['sender']==row['sender'] for call in row['close_calls']) else {})}
     return [row for row in rows if row['at']>=since]
 
 

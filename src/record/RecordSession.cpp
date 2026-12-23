@@ -628,7 +628,7 @@ void RecordSession::prepareNative(Reply reply) {
         kde_.streamWindow(target_.identity, logical, [guard, reply, acquisition, logical](Error error, KdeScreencast::Stream stream) {
             if (!guard) return;
             if (error) { reply(error, {}); return; }
-            guard->finishWayland(stream.node, -1, logical, logical, acquisition, reply);
+            guard->finishWayland(stream.node, -1, logical, logical, acquisition, reply, {}, {}, stream.scale);
         });
 #else
         preparePortal(std::move(reply));
@@ -722,7 +722,7 @@ void RecordSession::prepareImageCopy(Reply reply) {
 // `streamCrop` (if valid) names the selected region inside it; `resolved.rect`
 // stays in logical desktop coordinates while `resolved.canvas` and `portalCrop_`
 // use physical pixels.
-void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop) {
+void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop, double windowScale) {
     portalFd_ = fd;
     portalNode_ = node;
     portalCrop_ = {};
@@ -749,9 +749,14 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
     if (target_.kind == "window") {
         // The window's size when recording was asked for, at its output's scale
         // (the stream carries device pixels); later sizes are letterboxed into it.
+        // On KDE Wayland, prefer the true fractional output scale inferred from
+        // wl_output/xdg_output over Qt's integer-ceiling devicePixelRatio (#3525).
         QScreen* screen = QGuiApplication::screenAt(resolved.rect.center());
         if (!screen) screen = QGuiApplication::primaryScreen();
-        resolved.canvas = windowCanvas(resolved.rect.size(), source == "portal" ? 1.0 : screen ? screen->devicePixelRatio() : 1.0);
+        const qreal scale = source == "portal" ? 1.0
+                          : windowScale > 0.0 ? windowScale
+                          : screen ? screen->devicePixelRatio() : 1.0;
+        resolved.canvas = windowCanvas(resolved.rect.size(), scale);
         if (resolved.canvas.isEmpty()) resolved.canvas = QSize(1280, 720);
         if (resolved.rect.isEmpty()) resolved.rect = QRect(QPoint(0, 0), resolved.canvas);
     }

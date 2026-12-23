@@ -2,6 +2,15 @@
 #ifdef PUTGD_WAYLAND_RESTORE
 #include "platform/wayland/MinimizedWindow.h"
 #endif
+#ifdef PUTGD_HYPRLAND_ACTIVATION
+#include "platform/NativeSession.h"
+#include "platform/hyprland/HyprlandIpc.h"
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QPointer>
+#include <QRegularExpression>
+#endif
 
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -62,24 +71,74 @@ bool askedWithItsTime(QWidget* window, const QString& token)
     return false;
 #endif
 }
+
+#ifdef PUTGD_HYPRLAND_ACTIVATION
+// Hyprland leaves misc:focus_on_activate off by default, so an xdg-activation request
+// only marks the window urgent even with a click's token, and its global shortcuts carry
+// no token (#3550). Ask Hyprland to focus this process's own window, only when a click or
+// hotkey asked for it.
+void focusOnHyprland(QWidget* window)
+{
+    if (!window || !desktopNamesHyprland() || HyprlandIpc::requestSocket().isEmpty()) return;
+    auto* top = window->window();
+    if (!top) return;
+    const bool wayland = QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+    if (wayland && top->isActiveWindow()) return;
+    const auto* native = top->windowHandle();
+    const QString title = native && !native->title().isEmpty() ? native->title() : top->windowTitle();
+    if (title.isEmpty()) return;
+    const qint64 pid = QCoreApplication::applicationPid();
+    QPointer<QWidget> guard(top);
+    auto* ipc = new HyprlandIpc(top);
+    ipc->json(QStringLiteral("j/clients"), [ipc, guard, wayland, pid, title](QJsonDocument document, Error error) {
+        if (error || !guard || (wayland && guard->isActiveWindow()) || !document.isArray()) { ipc->deleteLater(); return; }
+        static const QRegularExpression hexAddress(QStringLiteral("^0x[0-9a-fA-F]+$"));
+        int matches = 0;
+        QString address;
+        for (const auto& value : document.array()) {
+            const auto client = value.toObject();
+            if (!client["mapped"].toBool(false)) continue;
+            if (client["pid"].toInteger(-1) != pid) continue;
+            if (client["title"].toString() != title) continue;
+            if (++matches > 1) { ipc->deleteLater(); return; }
+            address = client["address"].toString();
+        }
+        if (matches != 1 || !hexAddress.match(address).hasMatch()) { ipc->deleteLater(); return; }
+        // Hyprland 0.56+ with a Lua configuration takes the dispatcher as Lua; older ones the legacy form.
+        ipc->request(QStringLiteral("dispatch hl.dsp.focus({ window = \"address:%1\" })").arg(address),
+                     [ipc, guard, wayland, address](QByteArray reply, Error err) {
+            if (!err && !HyprlandIpc::okReply(reply) && guard && !(wayland && guard->isActiveWindow())) {
+                ipc->request(QStringLiteral("dispatch focuswindow address:%1").arg(address),
+                             [ipc](QByteArray, Error) { ipc->deleteLater(); });
+                return;
+            }
+            ipc->deleteLater();
+        });
+    });
+}
+#endif
 }
 
 void activateWindow(QWidget* window, const QString& token)
 {
     if (!window) return;
     const bool withToken = validActivationToken(token);
+    const bool xdgToken = withToken && !isHyprlandActivationToken(token) && !x11ActivationTime(token);
     // Never pass on a stale token from the environment this process started with.
     qunsetenv(tokenVariable);
-    if (withToken) qputenv(tokenVariable, token.toLatin1());
+    if (xdgToken) qputenv(tokenVariable, token.toLatin1());
     if (window->isMinimized()) window->showNormal();
     else window->show();
     window->raise();
     // Qt 6.8+ already activates a newly shown window, using and clearing the
     // token; ask again only when it is still there, or when there is none.
     if (withToken && askedWithItsTime(window, token)) { /* a second request with Qt's older time would be refused */ }
-    else if (!withToken || qEnvironmentVariableIsSet(tokenVariable)) window->activateWindow();
+    else if (!xdgToken || qEnvironmentVariableIsSet(tokenVariable)) window->activateWindow();
     qunsetenv(tokenVariable);
     restoreIfMinimized(window);
+#ifdef PUTGD_HYPRLAND_ACTIVATION
+    if (withToken) focusOnHyprland(window);
+#endif
 }
 
 void restoreIfMinimized(QWidget* window)

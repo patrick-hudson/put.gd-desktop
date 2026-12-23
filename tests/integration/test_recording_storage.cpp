@@ -464,6 +464,218 @@ private slots:
         runOutputCase(QRect(0, 0, 640, 360), QSize(), 0, QSize(), QSize(640, 360), QRect(),
                       QString(), QString());
     }
+
+    // #3525: a KDE window recording on a fractionally scaled monitor must size its
+    // canvas from the hosting output's true scale (wl_output/xdg_output) rather than
+    // Qt's integer-ceiling devicePixelRatio (2.0), while keeping portalStreamSize_
+    // empty so window resizes still letterbox smoothly without size-mismatch errors.
+    void kdeWindowFractionalScaleUsesTrueOutputScale() {
+        auto writeAll = [](int fd, const void* data, size_t len) -> bool {
+            const auto* p = static_cast<const uint8_t*>(data);
+            while (len > 0) {
+                const ssize_t n = ::send(fd, p, len, MSG_NOSIGNAL);
+                if (n <= 0) return false;
+                p += n;
+                len -= size_t(n);
+            }
+            return true;
+        };
+        auto readAll = [](int fd, void* data, size_t len) -> bool {
+            auto* p = static_cast<uint8_t*>(data);
+            while (len > 0) {
+                const ssize_t n = ::read(fd, p, len);
+                if (n <= 0) return false;
+                p += n;
+                len -= size_t(n);
+            }
+            return true;
+        };
+        auto packStr = [](std::vector<uint32_t>& words, const char* text) {
+            const uint32_t bytes = uint32_t(std::strlen(text) + 1);
+            words.push_back(bytes);
+            const size_t nWords = (bytes + 3) / 4;
+            const size_t base = words.size();
+            words.resize(base + nWords, 0);
+            std::memcpy(&words[base], text, bytes);
+        };
+        auto sendMsg = [&](int fd, uint32_t obj, uint16_t op, const std::vector<uint32_t>& body) {
+            std::vector<uint32_t> frame;
+            frame.reserve(2 + body.size());
+            frame.push_back(obj);
+            frame.push_back((uint32_t((2 + body.size()) * 4) << 16) | op);
+            frame.insert(frame.end(), body.begin(), body.end());
+            return writeAll(fd, frame.data(), frame.size() * sizeof(uint32_t));
+        };
+        struct MockOutput { QString name; QRect logical; QSize mode; int32_t transform; };
+        auto runWindowCase = [&](const std::vector<MockOutput>& outputs, const QRect& windowLogical,
+                                 double expectedScale, const QSize& expectedCanvas) {
+            QTemporaryDir runtimeDir(QDir::tempPath() + QStringLiteral("/putgd-wl-XXXXXX"));
+            QVERIFY(runtimeDir.isValid());
+            const QByteArray sockPath = (runtimeDir.path() + QStringLiteral("/wl-win-0")).toUtf8();
+            QVERIFY(sockPath.size() < 100);
+            const int listenFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            QVERIFY(listenFd >= 0);
+            auto closeListen = qScopeGuard([&] { ::close(listenFd); });
+            sockaddr_un addr{};
+            addr.sun_family = AF_UNIX;
+            std::memcpy(addr.sun_path, sockPath.constData(), size_t(sockPath.size()) + 1);
+            QCOMPARE(::bind(listenFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+            QCOMPARE(::listen(listenFd, 2), 0);
+
+            std::atomic<bool> stop{false};
+            std::thread server([&] {
+                while (!stop.load()) {
+                    pollfd pfd{listenFd, POLLIN, 0};
+                    if (::poll(&pfd, 1, 20) <= 0) continue;
+                    const int cfd = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+                    if (cfd < 0) continue;
+                    uint32_t regId = 0, xdgMgrId = 0, scId = 0;
+                    std::vector<std::pair<uint32_t, size_t>> wlOutIds;
+                    while (!stop.load()) {
+                        pollfd cp{cfd, POLLIN, 0};
+                        if (::poll(&cp, 1, 20) <= 0) continue;
+                        uint32_t hdr[2]{};
+                        if (!readAll(cfd, hdr, sizeof(hdr))) break;
+                        const uint32_t obj = hdr[0];
+                        const uint16_t op = uint16_t(hdr[1] & 0xffffu);
+                        const uint16_t bytes = uint16_t(hdr[1] >> 16);
+                        if (bytes < 8 || (bytes % 4) != 0) break;
+                        std::vector<uint32_t> args((bytes - 8) / 4, 0);
+                        if (!args.empty() && !readAll(cfd, args.data(), bytes - 8)) break;
+
+                        if (obj == 1 && op == 0 && args.size() >= 1) {  // wl_display::sync
+                            sendMsg(cfd, args[0], 0, {1});
+                            sendMsg(cfd, 1, 1, {args[0]});
+                        } else if (obj == 1 && op == 1 && args.size() >= 1) {  // wl_display::get_registry
+                            regId = args[0];
+                            auto emitGlobal = [&](uint32_t name, const char* iface, uint32_t ver) {
+                                std::vector<uint32_t> b{name};
+                                packStr(b, iface);
+                                b.push_back(ver);
+                                sendMsg(cfd, regId, 0, b);
+                            };
+                            for (size_t i = 0; i < outputs.size(); ++i)
+                                emitGlobal(uint32_t(10 + i), "wl_output", 4);
+                            emitGlobal(100, "zxdg_output_manager_v1", 3);
+                            emitGlobal(101, "zkde_screencast_unstable_v1", 5);
+                        } else if (regId && obj == regId && op == 0 && args.size() >= 4) {  // wl_registry::bind
+                            const uint32_t name = args[0];
+                            const size_t sw = (args[1] + 3) / 4;
+                            if (args.size() < 4 + sw) break;
+                            const uint32_t newId = args[3 + sw];
+                            if (name >= 10 && name < 10 + outputs.size()) {
+                                const size_t idx = name - 10;
+                                const auto& o = outputs[idx];
+                                wlOutIds.push_back({newId, idx});
+                                std::vector<uint32_t> geom{0, 0, 500, 280, 0};
+                                packStr(geom, "TestMake");
+                                packStr(geom, "TestModel");
+                                geom.push_back(uint32_t(o.transform));
+                                sendMsg(cfd, newId, 0, geom);
+                                if (o.mode.isValid())
+                                    sendMsg(cfd, newId, 1, {1u, uint32_t(o.mode.width()), uint32_t(o.mode.height()), 60000u});
+                                std::vector<uint32_t> outName;
+                                packStr(outName, o.name.toUtf8().constData());
+                                sendMsg(cfd, newId, 4, outName);
+                                sendMsg(cfd, newId, 2, {});
+                            } else if (name == 100) {
+                                xdgMgrId = newId;
+                            } else if (name == 101) {
+                                scId = newId;
+                            }
+                        } else if (xdgMgrId && obj == xdgMgrId && op == 1 && args.size() >= 2) {  // get_xdg_output
+                            const uint32_t xdgOut = args[0];
+                            const uint32_t wlOut = args[1];
+                            for (const auto& [id, idx] : wlOutIds) {
+                                if (id != wlOut) continue;
+                                const auto& o = outputs[idx];
+                                sendMsg(cfd, xdgOut, 0, {uint32_t(o.logical.x()), uint32_t(o.logical.y())});
+                                sendMsg(cfd, xdgOut, 1, {uint32_t(o.logical.width()), uint32_t(o.logical.height())});
+                                std::vector<uint32_t> outName;
+                                packStr(outName, o.name.toUtf8().constData());
+                                sendMsg(cfd, xdgOut, 3, outName);
+                                sendMsg(cfd, xdgOut, 2, {});
+                                break;
+                            }
+                        } else if (scId && obj == scId && op == 1 && args.size() >= 3) {  // stream_window
+                            sendMsg(cfd, args[0], 1, {77u});  // zkde_screencast_stream_unstable_v1::created
+                        }
+                    }
+                    ::close(cfd);
+                }
+            });
+            auto stopServer = qScopeGuard([&] {
+                stop.store(true);
+                if (server.joinable()) server.join();
+            });
+
+            const QByteArray oldRuntime = qgetenv("XDG_RUNTIME_DIR");
+            const QByteArray oldWayland = qgetenv("WAYLAND_DISPLAY");
+            qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+            qputenv("WAYLAND_DISPLAY", "wl-win-0");
+            auto restoreEnv = qScopeGuard([&] {
+                if (oldRuntime.isNull()) qunsetenv("XDG_RUNTIME_DIR"); else qputenv("XDG_RUNTIME_DIR", oldRuntime);
+                if (oldWayland.isNull()) qunsetenv("WAYLAND_DISPLAY"); else qputenv("WAYLAND_DISPLAY", oldWayland);
+            });
+
+            KdeScreencast sc;
+            bool gotStream = false;
+            Error scErr;
+            KdeScreencast::Stream stream;
+            sc.streamWindow(QStringLiteral("{win-3525}"), windowLogical, [&](Error e, KdeScreencast::Stream s) {
+                scErr = e;
+                stream = s;
+                gotStream = true;
+            });
+            QVERIFY(putgd::test::waitFor([&] { return gotStream; }, 3000));
+            QVERIFY2(!scErr, qPrintable(scErr.message));
+            QCOMPARE(stream.node, 77u);
+            QCOMPARE(stream.logical, windowLogical);
+            QCOMPARE(stream.scale, expectedScale);
+            QVERIFY(!stream.streamSize.isValid());
+            QVERIFY(stream.crop.isEmpty());
+
+            RecordSession session;
+            session.target_ = {QStringLiteral("window"), QStringLiteral("{win-3525}"), {}, {}};
+            session.window_ = {{"title", QStringLiteral("Test Window")}};
+            session.config_.format = QStringLiteral("mp4");
+            session.config_.codec = QStringLiteral("h264");
+            session.config_.fps = 30;
+            session.barHidden_ = true;
+            session.capabilities_ = {{"formats", QJsonArray{"mp4"}},
+                                     {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}},
+                                     {"acquisition", QStringLiteral("kde-screencast")}};
+            Error replyError;
+            QJsonObject replyResult;
+            session.finishWayland(stream.node, -1, windowLogical, windowLogical, QStringLiteral("kde-screencast"),
+                                  [&](Error e, QJsonObject r) { replyError = e; replyResult = r; },
+                                  {}, {}, stream.scale);
+            QVERIFY2(!replyError, qPrintable(replyError.message));
+            QCOMPARE(session.resolved_.rect, windowLogical);
+            QCOMPARE(session.resolved_.canvas, expectedCanvas);
+            QVERIFY(!session.portalStreamSize_.isValid());
+            QVERIFY(session.portalCrop_.isEmpty());
+        };
+
+        // 125% display (issue #3525 exact example): 1536x820 logical -> 1920x1024 physical even (not 3072x1640).
+        runWindowCase({{QStringLiteral("DP-2"), QRect(0, 0, 1536, 864), QSize(1920, 1080), 0}},
+                      QRect(0, 0, 1536, 820), 1.25, QSize(1920, 1024));
+        // 150% display: 800x600 logical -> 1200x900 physical (not 1600x1200).
+        runWindowCase({{QStringLiteral("DP-2"), QRect(0, 0, 1280, 720), QSize(1920, 1080), 0}},
+                      QRect(100, 50, 800, 600), 1.5, QSize(1200, 900));
+        // 175% display: 800x600 logical -> 1400x1050 physical (not 1600x1200).
+        runWindowCase({{QStringLiteral("DP-2"), QRect(0, 0, 1097, 617), QSize(1920, 1080), 0}},
+                      QRect(50, 50, 800, 600), 1.75, QSize(1400, 1050));
+        // 90-degree rotated 125% display: 800x600 logical -> 1000x750 physical.
+        runWindowCase({{QStringLiteral("DP-2"), QRect(0, 0, 864, 1536), QSize(1920, 1080), 1}},
+                      QRect(20, 100, 800, 600), 1.25, QSize(1000, 750));
+        // Multi-monitor (100% + 150%): window on second monitor uses 1.5, not 1.0 or 2.0.
+        runWindowCase({
+                          {QStringLiteral("DP-1"), QRect(0, 0, 1920, 1080), QSize(1920, 1080), 0},
+                          {QStringLiteral("DP-2"), QRect(1920, 0, 1280, 720), QSize(1920, 1080), 0},
+                      },
+                      QRect(2000, 50, 800, 600), 1.5, QSize(1200, 900));
+    }
 #endif
 };
 }

@@ -32,6 +32,35 @@ class MinimisedEditorOnGnome(unittest.TestCase):
                 self.assertEqual(found['_mapped_window'].called, goes_on)
 
 
+class InFrontByItself(unittest.TestCase):
+    def test_only_the_desktop_brings_the_editor_to_the_front(self):
+        # In the Fedora guest and on Budgie the driver raised it for this question (2026-12-23).
+        covered, notes = "input target 'editor' is obscured by 'another window' (window 1)", []
+
+        def look(answers):
+            answers = iter(answers)
+
+            def focus(role, looks_only=False):
+                self.assertTrue(role == 'editor' and looks_only)
+                answer = next(answers)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+            def wait(ready, words, timeout):
+                if not any(ready() for _ in range(2)):
+                    raise RecipeFailed(words)
+            editor.in_front_by_itself(SimpleNamespace(focus=focus, wait=wait, note=notes.append, covered=lambda error: 'no distinctive pixels' in str(error)), 'it is there')
+        look([DriverFailed(covered), {'ok': True}])
+        look([RecipeBlocked('the window has no distinctive pixels'), {'ok': True}])
+        self.assertEqual(notes, [])
+        with self.assertRaisesRegex(RecipeFailed, 'it is there'):
+            look([DriverFailed(covered)] * 2)
+        self.assertEqual(notes, [covered])
+        with self.assertRaisesRegex(RecipeBlocked, 'no answer'):
+            look([RecipeBlocked('no answer')])
+
+
 class EdgeOfTheEditor(unittest.TestCase):
     def test_plasma_is_given_the_side_where_only_the_width_changes(self):
         # Aurora: the corner lay below Plasma's bar.
