@@ -1,6 +1,7 @@
 // #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
 #include "core/QrImage.h"
+#include "core/TextJobProtocol.h"
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
 #include "ocr/CodeReader.h"
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
+#include <vector>
 using namespace putgd;
 using namespace putgd::ocr;
 namespace {
@@ -47,8 +49,8 @@ private:
 };
 QFont font() {QFont f(QStringLiteral("DejaVu Sans"));f.setPixelSize(20);return f;}
 struct Read { TextResult result;QStringList marks; };
-Read read(const QSize& size,const QList<Cell>& cells,bool panels,int rows=-1,const QString& engine=QStringLiteral("paddle")) {
- const QFontMetrics metrics(font());QImage page(size,QImage::Format_Grayscale8);page.fill(255);
+Read read(const QSize& size,const QList<Cell>& cells,bool panels,int rows=-1,const QString& engine=QStringLiteral("paddle"),const QImage& paper={}) {
+ const QFontMetrics metrics(font());QImage page(size,QImage::Format_Grayscale8);page.fill(255);if(!paper.isNull())page=paper;
  {QPainter painter(&page);painter.setFont(font());for(const auto& cell:cells)painter.drawText(cell.x,cell.y+metrics.ascent(),cell.text);}
  RowEngine backend(cells,metrics,rows,engine);
  JobOptions options;options.words=options.candidates=true;options.panels=panels;
@@ -115,7 +117,7 @@ private slots:
   QCOMPARE(lines,left+middle+right);
   // The same when a bar across the top makes the panels overlap by their margins.
   RowEngine backend(cells,QFontMetrics(font()));
-  lines=copiedText(inPanelOrder(backend.recognize({}).recognition,{QRect(40,0,360,1850),QRect(390,0,1290,1850),QRect(1670,0,300,1850)})).split('\n');lines.removeAll(QString());
+  lines=copiedText(inPanelOrder(backend.recognize({}).recognition,{QRect(40,0,360,1850),QRect(390,0,1290,1850),QRect(1670,0,300,1850)},{})).split('\n');lines.removeAll(QString());
   QCOMPARE(lines,left+middle+right);
  }
  void otherPagesAreCopiedAsBefore_data() {
@@ -175,6 +177,157 @@ private slots:
   Word word;word.text=QStringLiteral("PILNTTs");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=5;job.words={word};
   applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
   QCOMPARE(copiedText(job),QString());
+ }
+ // #3026: a code in one of two columns is copied beside the lines around it, in the column it stands in.
+ void aCodeStaysInItsColumn_data() {
+  QTest::addColumn<QRect>("code");QTest::addColumn<QString>("before");
+  QTest::newRow("right column")<<QRect(1100,1000,120,120)<<rightLine(25);
+  QTest::newRow("left column")<<QRect(100,1000,120,120)<<leftLine(25);
+  QTest::newRow("under the right column")<<QRect(1100,1960,30,30)<<QString();
+  QTest::newRow("under the left column")<<QRect(100,1960,30,30)<<rightLine(0);
+ }
+ void aCodeStaysInItsColumn() {
+  QFETCH(QRect,code);QFETCH(QString,before);
+  auto result=read({2000,2000},columns(),true).result;QVERIFY(result.lineSides.isEmpty());
+  // The sides go to the parent only with a code to place; here they come from the words.
+  int word=0;for(const auto& line:result.text.split('\n')){
+   if(line.isEmpty()){result.lineSides.append(TextResult::Sides{});continue;}
+   const int last=word+int(line.count(' '));result.lineSides.append({result.words[word].rect.left(),result.words[last].rect.right()});word=last+1;
+  }
+  for(qsizetype i=result.lineSides.size()-2;i>=0;--i)if(result.lineSides[i]==TextResult::Sides{})result.lineSides[i]=result.lineSides[i+1];
+  TextCode qr;qr.format="QRCode";qr.text="https://example.com/menu";qr.length=qr.text.size();qr.quad={code.topLeft(),code.topRight(),code.bottomRight(),code.bottomLeft()};result.codes={qr};
+  textjob::Options options;options.words=true;options.languages={"eng"};TextResult decoded;
+  QVERIFY(textjob::decodeResult(textjob::encodeResult(result,options),{2000,2000,2000,6000},options,decoded));QCOMPARE(decoded.lineSides,result.lineSides);
+  auto lines=textjob::copyText(decoded).split('\n');lines.removeAll(QString());
+  const auto at=lines.indexOf(qr.text);QVERIFY(at>0);QCOMPARE(lines.value(at+1),before);
+  // In a text read across the page it goes where it always went: by its height alone.
+  auto across=read({2000,2000},columns(),false).result;across.codes={qr};auto plain=across;
+  across.lineSides=QList<TextResult::Sides>(across.lineTops.size(),{0,10});QCOMPARE(textjob::copyText(across),textjob::copyText(plain));
+ }
+ // Few lines, a code far taller than they stand apart, and rows whose cells don't start at quite the same height.
+ void aCodeAmongFewLines() {
+  const auto copied=[](const QString& text,const QList<int>& tops,const QList<TextResult::Sides>& sides,const QRect& at){
+   TextResult result;result.text=text;result.lineTops=tops;result.lineSides=sides;
+   TextCode qr;qr.format="QRCode";qr.text="code";qr.length=4;qr.quad={at.topLeft(),at.topRight(),at.bottomRight(),at.bottomLeft()};result.codes={qr};return textjob::copyText(result);
+  };
+  const TextResult::Sides left{10,90},right{200,290};
+  // Above the first line of the right column, after the space that parts the columns.
+  QCOMPARE(copied("a\nb\nc\n\nd\ne",{300,330,360,330,330,360},{left,left,left,right,right,right},{200,20,300,300}),QString("a\nb\nc\n\ncode\nd\ne"));
+  QCOMPARE(copied("a\nb\nc\nd",{100,92,130,122},{left,right,left,right},{200,100,20,20}),QString("a\nb\ncode\nc\nd"));
+  // Between two paragraphs of the right column, the first of which ends with a short line; and under the left column,
+  // which ends with one, with a line across the foot of the page.
+  const TextResult::Sides end{200,220},wide{10,290};
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,left,right,right,end,wide,wide},{240,160,40,40}),QString("a\nb\n\nc\nd\n\ncode\ne"));
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,{10,20},right,right,right,wide,wide},{40,160,40,40}),QString("a\nb\ncode\n\nc\nd\n\ne"));
+  // Under a heading in the middle of the page and above the right column.
+  QCOMPARE(copied("h\n\na\nb\nc\n\nd\ne",{10,100,100,130,160,130,130,160},{{80,220},left,left,left,left,right,right,right},{200,60,60,60}),QString("h\n\na\nb\nc\n\ncode\nd\ne"));
+ }
+ // The sides come from the words, a word one pixel wide at the edge of the picture included, and only with a code.
+ void theSidesOfALineAreThoseOfItsWords() {
+  JobResult job;job.recognition.lines={{QRect(0,10,100,20),0},{QRect(0,60,1,20),1},{QRect(30,90,60,20),1}};
+  const auto word=[&](const QString& text,const QRect& rect,int line){Word w;w.text=text;w.rect=rect;w.line=line;w.kept=true;job.recognition.words.append(w);};
+  word("one",{10,10,30,20},0);word("two",{50,10,50,20},0);word("l",{0,60,1,20},1);word("three",{30,90,60,20},2);
+  job.text=copiedText(job.recognition,&job.lineTops,&job.lineSides);
+  QCOMPARE(job.text,QString("one two\n\nl\nthree"));QCOMPARE(job.lineTops,(QList<int>{10,60,60,90}));
+  const QList<TextResult::Sides> sides{{10,99},{0,0},{0,0},{30,89}};QCOMPARE(job.lineSides,sides);
+  QVERIFY(toTextResult(job,{}).lineSides.isEmpty());
+  Code code;code.text=true;code.content="code";code.length=4;code.quad={QPoint(10,120),QPoint(40,120),QPoint(40,150),QPoint(10,150)};job.recognition.codes={code};
+  QCOMPARE(toTextResult(job,{}).lineSides,sides);
+ }
+ // #3020: every column of this table has three or more words, like text set in columns. Its lines or its shaded rows
+ // show that it is read across. Two windows with a picture between them have neither.
+ void aRuledTableIsReadAcross_data() {
+  QTest::addColumn<QString>("look");QTest::addColumn<bool>("across");
+  QTest::newRow("lines between the rows")<<"lines"<<true;
+  QTest::newRow("lines around every cell")<<"grid"<<true;
+  QTest::newRow("every other row shaded")<<"shaded"<<true;
+  QTest::newRow("two lines in the left cells")<<"lines wrapped"<<true;
+  QTest::newRow("two lines in every cell but the heading")<<"lines wrapped both"<<false;
+  QTest::newRow("nothing between the columns")<<"plain"<<false;
+  QTest::newRow("two lines on the left and nothing between")<<"plain wrapped"<<false;
+  QTest::newRow("a few lines on the page")<<"few"<<false;
+  QTest::newRow("a picture between two windows")<<"picture"<<false;
+  QTest::newRow("a window with lines beside another")<<"window"<<false;
+  QTest::newRow("windows with lines and a gap between them")<<"windows"<<false;
+  QTest::newRow("a slow change of shade")<<"gradient"<<false;
+ }
+ void aRuledTableIsReadAcross() {
+  QFETCH(QString,look);QFETCH(bool,across);
+  const bool wrapped=look.contains("wrapped");const int pitch=wrapped?70:43,count=wrapped?26:40,end=9+count*pitch;
+  QList<Cell> cells;
+  for(int i=0;i<count;++i){
+   const int y=20+i*pitch;
+   cells.append({60,y,QStringLiteral("the left cell of row %1").arg(i)});
+   cells.append({1060,y,QStringLiteral("what the right one says %1").arg(i)});
+   if(wrapped)cells.append({60,y+26,QStringLiteral("and more of the cell %1").arg(i)});
+   if(look.contains("both")&&i>0)cells.append({1060,y+26,QStringLiteral("and more on the right %1").arg(i)});
+  }
+  QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  for(int i=0;i<count;++i){
+   const int line=9+(i+1)*pitch;
+   if(look.startsWith("lines")||look=="grid"||(look=="few"&&i%10==0))fill({40,line,1900,1},220);
+   if(look=="shaded"&&i%2)fill({40,line-pitch,1900,pitch},246);
+   if(look=="window"||look=="windows")fill({0,line,980,1},220);
+   if(look=="windows")fill({1040,line,960,1},220);
+  }
+  if(look=="grid")for(const int x:{40,780,1940})fill({x,9,1,end-9},220);
+  if(look=="window")fill({980,0,1,2000},180);
+  if(look=="windows")fill({980,0,60,2000},120);
+  if(look=="picture")for(int y=0;y<2000;++y)for(int x=600;x<1000;++x)page.scanLine(y)[x]=uchar((x*7+y*13)%200);
+  if(look=="gradient")for(int y=0;y<2000;++y)fill({0,y,2000,1},255-y/8);
+  const auto lines=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page).result.text.split('\n',Qt::SkipEmptyParts);
+  QStringList rows,columns;
+  for(const auto& cell:cells)rows.append(cell.text);
+  for(const bool left:{true,false})for(const auto& cell:cells)if((cell.x==60)==left)columns.append(cell.text);
+  QCOMPARE(lines,across?rows:columns);
+ }
+ // One long cell in each column, on rows far apart, and no upright strip of the table is empty.
+ void longCellsDoNotHideTheLinesOfATable() {
+  QList<Cell> cells;QStringList rows;QImage page(1400,600,QImage::Format_Grayscale8);page.fill(255);
+  for(int i=0;i<12;++i){
+   cells.append({40,10+i*43,i==0?QStringLiteral("a left cell with many more words in it than all of the others have"):QStringLiteral("the left cell of row %1").arg(i)});
+   cells.append({i==9?600:900,10+i*43,QStringLiteral("what the right one says %1").arg(i)});
+   for(int x=0;x<1400;++x)page.scanLine(42+i*43)[x]=220;
+  }
+  QVERIFY(40+QFontMetrics(font()).horizontalAdvance(cells[0].text)>600);
+  const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;const QList<QRect> panels{QRect(40,0,560,560),QRect(600,0,760,560)};
+  const auto lines=[&](const GreyView& image){return copiedText(inPanelOrder(job,panels,image)).split('\n',Qt::SkipEmptyParts);};
+  for(const auto& cell:cells)rows.append(cell.text);
+  QCOMPARE(lines({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}),rows);QVERIFY(lines({})!=rows);
+ }
+ // #3098: the two are nearly the same shape. In a number, an O that the model found hardly likelier than a 0 is a 0.
+ void anUncertainOInANumberIsAZero_data() {
+  QTest::addColumn<QString>("read");QTest::addColumn<float>("letter");QTest::addColumn<float>("zero");QTest::addColumn<QString>("word");
+  QTest::newRow("first in a number")<<"O08"<<0.503f<<0.489f<<"008";
+  QTest::newRow("last in a number")<<"01O"<<0.521f<<0.475f<<"010";
+  QTest::newRow("in a date")<<"2026-O1-08"<<0.6f<<0.35f<<"2026-01-08";
+  QTest::newRow("an O the model is sure of")<<"O365"<<0.9f<<0.08f<<"O365";
+  QTest::newRow("beside another letter")<<"RO08"<<0.503f<<0.489f<<"RO08";
+  QTest::newRow("alone")<<"O"<<0.503f<<0.489f<<"O";
+ }
+ void anUncertainOInANumberIsAZero() {
+  QFETCH(QString,read);QFETCH(float,letter);QFETCH(float,zero);QFETCH(QString,word);
+  const QStringList vocab{"","0","1","2","3","5","6","8","O","R","-"};const int classes=int(vocab.size());
+  // Each character over two steps, the first a weaker one, and a blank step after it; then the same as logits.
+  for(const bool logits:{false,true}){
+   std::vector<float> steps;
+   for(const QChar c:read)for(const float strength:{0.5f,1.0f,0.0f}){
+    std::vector<float> row(size_t(classes),0.0f);const int at=int(vocab.indexOf(QString(c)));
+    if(strength==0)row[0]=0.99f;
+    // The weaker step says the opposite: the stronger one decides.
+    else if(c=='O'&&strength<1){row[size_t(at)]=0.3f;row[1]=letter<=2*zero?0.02f:0.25f;}
+    else if(c=='O'){row[size_t(at)]=letter;row[1]=zero;}
+    else row[size_t(at)]=0.98f*strength;
+    // The model's probabilities add up to 1: the other characters share the rest.
+    float rest=1;int others=0;for(const float v:row){rest-=v;others+=v==0;}for(float& v:row)if(v==0)v=rest/float(others);
+    for(const float v:row)steps.push_back(logits?std::log(std::max(v,1e-6f)):v);
+   }
+   const int count=int(read.size())*3;
+   const auto spans=paddle::tokensToCropSpans(paddle::decodeCtcGreedy(steps.data(),count,classes,vocab),count,count*8,count*8,count*8,0);
+   const auto words=paddle::sliceSpanWords(spans,QRect(0,0,count*8,48),QSize(count*8,48),0,0);
+   QCOMPARE(words.size(),1);QCOMPARE(words.first().text,word);
+  }
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {

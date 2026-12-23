@@ -91,6 +91,21 @@ private slots:
   const auto engineSchema=properties.value("engine").toObject().value("properties").toObject();
   for(const auto& key:object.value("engine").toObject().keys())QVERIFY2(engineSchema.contains(key),qPrintable(key));
  }
+ // #3026: the sides of the lines travel with a code. Each line has its pair, inside the picture and in order.
+ void theSidesOfTheLinesTravelWithACode() {
+  Options options;options.languages={"eng"};const InputHeader input{200,100,200,600};
+  TextResult result;result.text="one\ntwo";result.lineTops={10,40};result.lineSides={{5,60},{110,199}};result.languagesUsed={"eng"};
+  TextCode code;code.format="QRCode";code.text="code";code.length=4;code.quad={QPoint(10,60),QPoint(40,60),QPoint(40,90),QPoint(10,90)};result.codes={code};
+  const auto object=QJsonDocument::fromJson(encodeResult(result,options)).object();
+  const auto read=[&](const QJsonValue& sides,TextResult& back){auto changed=object;changed["lineSides"]=sides;return decodeResult(QJsonDocument(changed).toJson(QJsonDocument::Compact),input,options,back);};
+  TextResult back;QVERIFY(read(object.value("lineSides"),back));QCOMPARE(back.lineSides,result.lineSides);
+  for(const auto& sides:QList<QJsonValue>{QJsonArray{QJsonArray{5,60}},QJsonArray{QJsonArray{60,5},QJsonArray{110,199}},QJsonArray{QJsonArray{5,60},QJsonArray{110,201}},QJsonArray{QJsonArray{5,60},QJsonArray{110}},QJsonValue("none")}){
+   TextResult refused;QVERIFY(!read(sides,refused));
+  }
+  QFile file(QStringLiteral(PUTGD_SOURCE_DIR "/schemas/text-recognition.schema.json"));QVERIFY(file.open(QIODevice::ReadOnly));
+  auto schema=QJsonDocument::fromJson(file.readAll()).object();for(const auto* key:{"$defs","helper","$defs","output","properties"})schema=schema.value(QLatin1String(key)).toObject();
+  QVERIFY(schema.contains("lineSides"));
+ }
  // #1981: the script check travels only for a job that asked for it, only
  // when nobody chose the languages, and its result names a known outcome, a
  // script and language of the right shape, and a kept language the job used.
