@@ -166,6 +166,42 @@ def light_omarchy_bar(shells, palette):
     return bool(light_colour(','.join(str(int(digits[at:at + 2], 16)) for at in (0, 2, 4))))
 
 
+def css_colour(text, colours, depth=0):
+    """[red, green, blue, opacity] of a colour in a GTK style sheet, or None (PanelTone.cpp cssColour; only the names below)."""
+    text = {'white': '#ffffff', 'black': '#000000'}.get(text.strip().lower(), text.strip())
+    if depth > 8:
+        return None
+    if text.startswith('@'):
+        return css_colour(colours.get(text[1:], ''), colours, depth + 1)
+    if match := re.fullmatch(r'alpha\(\s*(.+?)\s*,\s*([\d.]+)\s*\)', text):
+        colour = css_colour(match[1], colours, depth + 1)
+        return colour and [*colour[:3], colour[3] * float(match[2])]
+    if match := re.fullmatch(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)', text):
+        return [int(match[1]), int(match[2]), int(match[3]), float(match[4] or 1)]
+    if re.fullmatch('#[0-9A-Fa-f]{3}', text):
+        text = '#' + ''.join(digit * 2 for digit in text[1:])
+    if re.fullmatch('#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?', text):
+        value = bytes.fromhex(text[1:])
+        return [*value[:3], value[3] / 255 if len(value) == 4 else 1]
+    return None
+
+
+def light_waybar(style):
+    """Whether Waybar's bar is light behind the tray, or None when its style sheet doesn't say (PanelTone.cpp lightWaybar)."""
+    definition = r'@define-color\s+([\w-]+)\s+([^;]+);'
+    colours, found = dict(re.findall(definition, style)), {}
+    for selectors, rules in re.findall(r'([^{};]+)\{([^{}]*)\}', re.sub(definition, '', style)):
+        values = [value.strip() for key, _, value in (rule.partition(':') for rule in rules.split(';'))
+                  if key.strip() in ('background', 'background-color')]
+        if values and values[-1]:
+            found.update({selector.strip(): values[-1] for selector in selectors.split(',')})
+    for selector in ('#tray', 'window#waybar'):
+        colour = css_colour(found.get(selector, ''), colours)
+        if colour and colour[3] >= .5:
+            return light_colour(','.join(map(str, colour[:3])))
+    return None
+
+
 def light_colour(value):
     """KDE "r,g,b": light when black text contrasts more than white (PanelTone.cpp)."""
     parts = value.split(',')
@@ -204,6 +240,8 @@ def panel_tone(inputs):
         return (False, 'default') if not theme else ('dark' not in theme, 'cinnamon-theme')
     if 'hyprland' in names and inputs.get('omarchyColors'):
         return light_omarchy_bar(inputs['omarchyShell'], inputs['omarchyColors']), 'omarchy-theme'
+    if 'hyprland' in names and (light := light_waybar(inputs.get('waybarStyle', ''))) is not None:
+        return light, 'waybar-style'
     if any(name in names for name in ('gnome', 'ubuntu', 'unity', 'pantheon')):
         return False, 'gnome-shell'
     return False, 'default'
@@ -252,7 +290,8 @@ print(json.dumps(result))
 # kdedefaults, then XDG_CONFIG_DIRS, first file that sets the key; the Plasma
 # style's colors from the data dirs; Cinnamon's theme through gsettings.
 PANEL_READER = inspect.getsource(ini_value) + r'''
-import json, os, subprocess
+import json, os, re, subprocess
+from urllib.parse import unquote, urlsplit
 home = os.path.expanduser('~')
 def base(var, default):
     value = os.environ.get(var, '')
@@ -303,6 +342,19 @@ if 'hyprland' in names:
     theme = home + '/.local/state/omarchy/current/theme/'
     inputs['omarchyShell'] = [small(home + '/.config/omarchy/shell.toml'), small(theme + 'shell.toml')]
     inputs['omarchyColors'] = small(theme + 'colors.toml')
+    def style(path, seen):
+        if path in seen or len(seen) >= 16:
+            return ''
+        seen.append(path)
+        def imported(match):
+            target = match[1].strip()
+            target = unquote(urlsplit(target).path) if target.startswith('file:') else target
+            return style(os.path.normpath(os.path.join(os.path.dirname(path), target)), seen)
+        return re.sub(r"""@import\s+(?:url\(\s*)?["']?([^"'();]+)["']?\s*\)?\s*;""", imported,
+                      re.sub(r'/\*.*?\*/', '', small(path), flags=re.S))
+    if not os.path.isdir(home + '/.local/state/omarchy/current'):
+        folders = (config + '/waybar', home + '/.config/waybar', home + '/waybar', '/etc/xdg/waybar')
+        inputs['waybarStyle'] = next((style(f + '/style.css', []) for f in folders if os.path.exists(f + '/style.css')), '')
 print(json.dumps(inputs))
 '''
 
