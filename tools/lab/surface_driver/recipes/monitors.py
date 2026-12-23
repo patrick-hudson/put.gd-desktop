@@ -1781,7 +1781,7 @@ def _page(ctx, wall, head=0):
     """A small window with the marker on monitor HEAD, for the captures of _monitor_from."""
     wall.move(head, 600, 560)
     time.sleep(.5)
-    with marker.window(ctx, head=head) as page:
+    with marker.window(ctx, head=head, at=(wall.monitors[head]['x'], wall.monitors[head]['y'])) as page:
         page.show([])   # it opens where the pointer is, so the pointer may only leave when it is there
         before, wall['page'] = wall.get('page'), page
         try:
