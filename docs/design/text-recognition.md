@@ -2156,8 +2156,9 @@ other tool active it does not. The user's side is in the
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
     matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
-    but email) or, for a card or phone, belongs to a key match. Both apply together, so a phone
-    between a glued address and a key keeps its middle.
+    but email) or, for a card or phone, belongs to a key match. For a card it may also be the first word
+    when that holds an `@` (`alice@example.com|4111` then `1111 1111 1111`, #3667). These apply together, so a
+    phone between a glued address and a key keeps its middle.
   - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
     `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
     `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),
