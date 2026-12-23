@@ -1605,6 +1605,27 @@ void sortReadingOrder(QList<PaddleBox>& boxes) {
  boxes = std::move(ordered);
 }
 
+void joinLinePieces(QList<PaddleBox>& boxes) {
+ QList<PaddleBox> joined;
+ joined.reserve(boxes.size());
+ for (const auto& box : std::as_const(boxes)) {
+  if (!joined.isEmpty()) {
+   auto& line = joined.last();
+   const int overlap = std::min(line.rect.bottom(), box.rect.bottom()) - std::max(line.rect.top(), box.rect.top()) + 1;
+   const int taller = std::max(line.rect.height(), box.rect.height());
+   if (overlap * 10 >= taller * 7 && box.rect.left() >= line.rect.left() && box.rect.left() - line.rect.right() - 1 <= taller * 2 / 5) {
+    line.rect = line.rect.united(box.rect);
+    line.score = std::max(line.score, box.score);
+    line.internalEdges |= box.internalEdges;
+    line.touchesInternalEdge = line.internalEdges != PaddleEdgeNone;
+    continue;
+   }
+  }
+  joined.append(box);
+ }
+ boxes = std::move(joined);
+}
+
 QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
                                       int timesteps,
                                       int numClasses,
@@ -2525,6 +2546,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
                               : std::move(rawBoxes);
  capBoxesByScore(boxes, maxBoxes);
  paddle::sortReadingOrder(boxes);
+ paddle::joinLinePieces(boxes);
  // Lines are put together from the boxes as detected: widened ones would close the gap between two columns.
  const QList<PaddleBox> detected = boxes;
  paddle::widenBoxes(boxes, image.width, options_.detWiden);

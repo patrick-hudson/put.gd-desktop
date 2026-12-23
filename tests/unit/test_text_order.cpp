@@ -2,6 +2,7 @@
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
+#include "ocr/PaddleEngine.h"
 #include "ocr/RecognitionBackend.h"
 #include "ocr/Words.h"
 #include <QFontMetrics>
@@ -137,6 +138,15 @@ private slots:
   const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+ }
+ // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
+ void thePiecesOfALineAreReadTogether() {
+  const auto boxes=[](std::initializer_list<QRect> rects){QList<PaddleBox> list;for(const auto& r:rects)list.append({r,0.9f});paddle::sortReadingOrder(list);paddle::joinLinePieces(list);QList<QRect> out;for(const auto& b:list)out.append(b.rect);return out;};
+  // Three pieces: the first two overlap, the third starts a space later. The next line is its own.
+  QCOMPARE(boxes({{885,148,84,17},{967,149,56,15},{1028,147,188,18},{885,168,331,18}}),(QList<QRect>{{885,147,331,18},{885,168,331,18}}));
+  // Two columns, two buttons, and a heading beside small print stay apart.
+  const QList<QRect> apart{{8,10,330,18},{362,10,330,18}},buttons{{8,40,60,18},{78,40,60,18}},sizes{{8,80,120,40},{130,95,90,16}};
+  for(const auto& row:{apart,buttons,sizes})QCOMPARE(boxes({row[0],row[1]}),row);
  }
 };
 QTEST_MAIN(TextOrder)

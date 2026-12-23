@@ -208,6 +208,12 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
 // left-to-right within each row).
 void sortReadingOrder(QList<PaddleBox>& boxes);
 
+// Join the pieces of a line that detection broke at a space, in boxes that
+// sortReadingOrder() put in order. Read alone, a short piece has nothing beside it
+// that shows how tall its letters are, and "Row" comes out as "RoW" (#3122). Only
+// pieces of one height that are no more than a space apart: columns and buttons are not.
+void joinLinePieces(QList<PaddleBox>& boxes);
+
 // Widen boxes sideways by share of their height, since detection can stop short of a
 // line's first or last characters (the dashes of a PEM header, #2851). A side with
 // another box on the same row ends halfway to it, so no text is read twice.
