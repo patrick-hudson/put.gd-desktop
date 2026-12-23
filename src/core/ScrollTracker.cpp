@@ -986,6 +986,13 @@ constexpr int kCompareEveryMs = 200;
 // Milliseconds a cell looks the same before it counts as at rest: longer than
 // a film shows one picture.
 constexpr uint32_t kRestMs = 250;
+// A step is not doubted (doubtfulStep) that agrees in this share of what was
+// compared, nor one of the first placed frames, nor one in which bands and
+// rows of tiles that agree throughout hold this share of it. On two recorded
+// pages this finds 69 of 171 wrong joins after a jump past the screen.
+constexpr double kSureStep = 0.95;
+constexpr int kFirstSteps = 3;
+constexpr double kAgreesThroughout = 0.45;
 int sliverRows(const TrackerOptions& o, int h) {
   return std::max(o.minOverlapRows, int(std::ceil(o.minOverlapFraction * h)));
 }
@@ -3010,6 +3017,58 @@ ScrollTracker::ImageFit ScrollTracker::imageFit(const Signature& cur, long long 
 bool ScrollTracker::mismatches(const ImageFit& fit) {
   return 3 * fit.rows >= fit.tileRows && fit.agree < 0.92 * fit.cells && fit.rowsOff >= 0.80 * fit.rows &&
          fit.bandsOff >= 0.40 * fit.bands;
+}
+
+// Whether a step may have joined two screens that only look alike (#3006):
+// the page moved further than a screen between two frames, so no place is
+// right, and the frame was put where part of it fits (the same column of
+// boxes, a bar at the page's foot like the one at its head). `agree` is the
+// share of what was compared that agreed. A step the page really made agrees
+// nearly all over, or whole bands and rows of tiles do beside what changes by
+// itself: films, advertisements. Two places that look alike differ here and
+// there in all of them. Not doubted: a page that moves on as fast as before,
+// a short step, and the first ones, where a header that stays still counts as
+// a difference.
+bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const {
+  const int H = cur.h, C = cur.cells, B = cur.bands;
+  if (agree >= kSureStep || totals_.placed < kFirstSteps || 5 * std::abs(d) < 2 * H || std::abs(d - lastMove_) <= 2) return false;
+  const unsigned same = unsigned(opts_.cellTolerance) / 4, tol = kRedrawTolerance * unsigned(opts_.cellTolerance);
+  struct Count {
+    int cells = 0, off = 0;
+    bool whole() const { return 50 * off <= cells; }
+  };
+  std::vector<Count> rows(size_t((H + kTileRows - 1) / kTileRows)), bands(static_cast<size_t>(B));
+  std::vector<int> tiles(rows.size() * size_t(B));
+  int cells = 0;
+  for (int y = std::max(0, -d); y < std::min(H, H - d); ++y) {
+    const uint16_t* a = cur.cellRow(y);
+    const uint16_t* b = ref.cellRow(y + d);
+    const uint16_t* there = ref.cellRow(y);
+    const uint16_t* ta = cur.cellTexRow(y);
+    const uint16_t* tb = ref.cellTexRow(y + d);
+    const uint16_t* pin = &closed16_[size_t(y / opts_.blockRows) * C];
+    for (int k = 0; k < B; ++k) {
+      Count n;
+      for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
+        if (pin[c] || (!ta[c] && !tb[c])) continue;
+        const bool off = absDiff(a[c], b[c]) > tol;
+        if (off && absDiff(a[c], there[c]) <= same) continue;  // it stayed where it was
+        ++n.cells;
+        n.off += off;
+      }
+      for (Count* sum : {&rows[size_t(y / kTileRows)], &bands[size_t(k)]}) {
+        sum->cells += n.cells;
+        sum->off += n.off;
+      }
+      tiles[size_t(y / kTileRows) * size_t(B) + size_t(k)] += n.cells;
+      cells += n.cells;
+    }
+  }
+  int whole = 0;
+  for (size_t r = 0; r < rows.size(); ++r)
+    for (size_t k = 0; k < bands.size(); ++k)
+      if (rows[r].whole() || bands[k].whole()) whole += tiles[r * bands.size() + k];
+  return whole < kAgreesThroughout * cells;
 }
 
 // Remembers since when each cell of the screen looks as it does. A change
@@ -7821,6 +7880,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     comparedAt_ = atMs;
     totals_.mismatched += mismatches(imageFit(cur, pos, &ref, d));
   }
+  if (!r.onHint) totals_.mismatched += doubtfulStep(cur, ref, d, r.confidence);
   followPinned(cur, ref, d);
   learn(cur, ref, d);
   noteStatic(frame, d);

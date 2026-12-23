@@ -5627,6 +5627,24 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
     }
 }
 
+// A timeline: every box has the same bar across its top, then one to four
+// lines of its own.
+Buf makeTimeline(int w, int h) {
+  constexpr int bar = 80;
+  Buf page{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)}, head{w, bar, std::vector<uint8_t>(size_t(w) * bar * 4, 255)};
+  fillNoise(head, 32, 0, w - 32, bar, 9);
+  const Buf prose = makeProse(w, h);
+  uint32_t random = 1;
+  for (int y = 0; y + bar + 118 < h;) {
+    random = random * 1103515245u + 12345u;
+    const int lines = 22 * (1 + int((random >> 16) % 4));
+    std::memcpy(&page.px[size_t(y) * size_t(w) * 4], head.px.data(), head.px.size());
+    std::memcpy(&page.px[size_t(y + bar + 10) * size_t(w) * 4], &prose.px[size_t(y + bar + 10) * size_t(w) * 4], size_t(lines) * size_t(w) * 4);
+    y += bar + lines + 30;
+  }
+  return page;
+}
+
 struct Captured {
   TrackTotals totals;
   std::vector<TrackResult> results;
@@ -5725,6 +5743,21 @@ void testImageMismatch() {
     check("a wrong join shows on the way back", c.totals.mismatched >= 1);
   }
 
+  {
+    // #3006: the page moves on by more than the screen between two frames, and
+    // boxes that look alike fit at another place. Nothing on the way down shows
+    // it later, so the step itself is doubted.
+    const Buf page = makeTimeline(W, 4600);
+    for (const int from : {990, 2150}) {
+      std::vector<Buf> f;
+      for (const int y : {from - 600, from - 400, from - 200, from, from + 700, from + 800}) f.push_back(cropFrame(page, y, H));
+      const Captured c = captureAll(f);
+      const TrackResult& jump = c.results[4];
+      check("a jump past the screen is refused, or the capture warns",
+            jump.status != TrackStatus::Placed || jump.position == 1300 || c.totals.mismatched >= 1);
+    }
+  }
+
   // Good captures say nothing.
   {
     std::vector<Buf> f;
@@ -5814,6 +5847,21 @@ void testImageMismatch() {
     for (int y = 0; y <= 1080; y += 120) shot(y, false);
     for (int y = 960; y >= 240; y -= 120) shot(y, true);
     checkNoMismatch("a picture that loads late", captureAll(f), 16);
+  }
+  // Steps of 40 to 60% of the screen past films, and past films beside
+  // advertisements: they differ from frame to frame, all around them agrees.
+  for (const bool adverts : {false, true}) {
+    const Buf longer = makeProse(W, 2200);
+    std::vector<Buf> f;
+    for (const int y : {0, 100, 220, 330, 655, 964, 1213, 1544}) {
+      f.push_back(cropFrame(longer, y, H));
+      const int n = int(f.size());
+      for (int top = 300 - y; top < H; top += 900) {
+        fillFilm(f.back(), adverts ? 100 : 200, top, adverts ? 500 : 600, top + 225, n);
+        if (adverts) fillNoise(f.back(), 640, top, 790, top + 250, uint32_t(n / 3));
+      }
+    }
+    checkNoMismatch(adverts ? "films and advertisements passed in big steps" : "films passed in big steps", captureAll(f, {}, {}, false), 8);
   }
   {
     // A header that shrinks once the page has moved.
