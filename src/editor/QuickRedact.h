@@ -49,6 +49,8 @@ struct Sources {
  QString realName; // the GECOS full name, before the first comma
  QStringList terms; // literal words or phrases
  QStringList patterns; // regular expressions, already validated
+ // #3220: the words were read with red spelling lines taken out (TextJob, PaddleOCR), so an address rarely lost its whole ending.
+ bool spellingLinesOut=false;
 };
 struct Result {
  QList<Match> matches;
