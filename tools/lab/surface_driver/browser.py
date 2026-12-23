@@ -112,11 +112,12 @@ class default_browser:
     (``restore_abandoned``).
     """
 
-    def __init__(self, ctx, browser='firefox', comes_forward=False):
-        """COMES_FORWARD: the check hides Firefox, and what it opens must bring the window back (see _prepare's preferences)."""
+    def __init__(self, ctx, browser='firefox', comes_forward=False, on_click=False):
+        """COMES_FORWARD: the check hides Firefox, and what it opens must bring the window back (see _prepare's preferences).
+        ON_CLICK: it isn't started here. The first link starts it, in an ordinary window, and nothing reads its page."""
         if browser != 'firefox':
             raise ValueError('Only Firefox content verification is implemented')
-        self.ctx, self.comes_forward = ctx, comes_forward
+        self.ctx, self.comes_forward, self.on_click = ctx, comes_forward, on_click
 
     def __enter__(self):
         ctx = self.ctx
@@ -126,6 +127,8 @@ class default_browser:
         options.pop('live_downloads', None)
         if self.comes_forward:
             options['comes_forward'] = True
+        if self.on_click:
+            options['on_click'] = True
         if (getattr(ctx, '_live_admitted', False) and ctx.placement == 'guest'
                 and ctx.destination == 'proton'):
             options['live_downloads'] = True
@@ -254,6 +257,8 @@ def open_and_verify(ctx, trigger, expect):
     """
     if id(ctx) not in _ACTIVE:
         raise RuntimeError('open_and_verify requires default_browser')
+    if _ACTIVE[id(ctx)]['manager'].on_click:
+        raise RuntimeError('open_and_verify cannot read the page of a Firefox with on_click')
     if (expect.get('kind') not in ('s3', 'proton', 'local') or
             not isinstance(expect.get('name'), str) or not expect['name'] or
             type(expect.get('preview')) is not bool):
@@ -848,6 +853,8 @@ def _prepare(options):
     command = options.get('command', ['firefox'])
     if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
         raise ValueError('browser.command must be argv')
+    if options.get('on_click') and not shutil.which(command[0]):
+        raise _TargetError('Firefox is not installed')     # or a click that opens nothing would look like put.gd's fault
     if options.get('live_downloads') and any(arg.startswith(('-private', '--private')) for arg in command):
         raise _TargetError('Streaming recipient Firefox must not use a private-browsing command flag')
     recovered = _recover(root, timeouts['cleanup'] - 30)
@@ -941,12 +948,12 @@ def _prepare(options):
         # The handler forwards to the running instance through profile-keyed
         # remoting. If that instance has gone, the handler starts one on the
         # same profile and Marionette port, so observation still attaches.
-        argv = command + ['--profile', str(directory), '--kiosk']
+        argv = command + ['--profile', str(directory)] + ([] if options.get('on_click') else ['--kiosk'])
         if options.get('live_downloads'):
             argv += ['--remote-allow-system-access']  # Older release Firefox.
         desktop_argv = (['MOZ_APP_REMOTINGNAME=' + token, 'XDG_CONFIG_HOME=' + str(config),
                          'XDG_DATA_HOME=' + str(data)] + [k + '=' + v for k, v in scoped.items()]
-                        + argv + ['--marionette', '%u'])
+                        + argv + ([] if options.get('on_click') else ['--marionette']) + ['%u'])
         def desktop_quote(value):
             return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$') + '"'
         # Keep the executable token unquoted. GLib ignores handlers whose
@@ -958,21 +965,22 @@ def _prepare(options):
                            '\nTerminal=false\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n')
         for alternate in desktops[1:]:
             alternate.write_bytes(desktop.read_bytes())
-        process = subprocess.Popen(argv + ['--marionette', 'about:blank'], env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        state['pid'] = process.pid
-        state['pid_start'] = _start_ticks(process.pid)
-        _write_transaction(state)
-        deadline = time.monotonic() + timeouts['ready']
-        while True:
-            try:
-                client = _Marionette(state['port'], timeouts['protocol'])
-                client.close()
-                break
-            except (OSError, RuntimeError):
-                if process.poll() is not None or time.monotonic() >= deadline:
-                    raise _TargetError('Private Firefox did not become ready within %g s' % timeouts['ready']) from None
-                time.sleep(.25)
+        if not options.get('on_click'):
+            process = subprocess.Popen(argv + ['--marionette', 'about:blank'], env=env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            state['pid'] = process.pid
+            state['pid_start'] = _start_ticks(process.pid)
+            _write_transaction(state)
+            deadline = time.monotonic() + timeouts['ready']
+            while True:
+                try:
+                    client = _Marionette(state['port'], timeouts['protocol'])
+                    client.close()
+                    break
+                except (OSError, RuntimeError):
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise _TargetError('Private Firefox did not become ready within %g s' % timeouts['ready']) from None
+                    time.sleep(.25)
         for profile_config, profile_data in profiles:
             mime_env = _environment(profile_config, profile_data)
             for scheme in ('http', 'https'):
