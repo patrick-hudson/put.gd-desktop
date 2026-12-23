@@ -13,13 +13,13 @@ import types
 import unittest
 from unittest import mock
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked
-from tools.lab.surface_driver.fixtures import text_truth as truth
+from tools.lab.surface_driver.fixtures import text_truth as truth, token_pages
 from tools.lab.surface_driver.recipes import text  # noqa: F401  (registers the recipes)
 
 
@@ -360,6 +360,27 @@ class Redaction(unittest.TestCase):
         self.assertEqual(truth.blackened(self.saved, self.mark), ['email'])
         self.saved.putpixel((5, 5), (0, 0, 0))
         self.assertTrue(truth.outside_changed(self.saved, self.original, self.mark))
+
+    def test_a_page_gets_a_token_of_its_own_and_one_that_stays_readable_is_noticed(self):
+        image, font, words = Image.new('RGB', (700, 60), '#202124'), ImageFont.load_default(), []
+        for row, line in enumerate(('corpus@example.invalid', token_pages.HEAD + 'a' * 36)):
+            place = (12, 12 + row * 17)
+            ImageDraw.Draw(image).text(place, line, font=font, fill='white')
+            words.append(dict(category='token' if row else 'email', text_codepoints=list(map(ord, line)),
+                              box=[round(v) for v in ImageDraw.Draw(image).textbbox(place, line, font=font)]))
+        page, made = token_pages.replaced(image, dict(words=words, font_pixels=10), 'one', 2825, font)
+        self.assertEqual(made[0], words[0])
+        text = ''.join(map(chr, made[1]['text_codepoints']))
+        self.assertRegex(text, '^' + token_pages.HEAD + '[A-Za-z0-9]{36}$')
+        self.assertGreater(len(set(text)), 12)
+        self.assertEqual(text, token_pages.token(2825, 'one'))
+        self.assertNotEqual(text, token_pages.token(2825, 'two'))
+        self.assertEqual(page.crop((0, 0, 700, 26)).tobytes(), image.crop((0, 0, 700, 26)).tobytes())
+        self.assertEqual([i['kind'] for i in truth.visible(page, page, made)], ['email', 'token'])
+        covered = page.copy()
+        for item in made:
+            ImageDraw.Draw(covered).rectangle([item['box'][0] - 1, item['box'][1] - 1, item['box'][2] + 1, item['box'][3] + 1], fill='black')
+        self.assertEqual(truth.visible(covered, page, made), [])
 
     def test_a_name_that_was_missed_is_a_failure_and_not_in_the_kept_picture(self):
         name = [dict(letters=[50, 20, 90, 34], room=[46, 14, 95, 40])]

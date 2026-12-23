@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import random
 import re
 import shlex
@@ -21,7 +22,7 @@ from types import SimpleNamespace
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
-from tools.lab.surface_driver.fixtures import text_truth as truth
+from tools.lab.surface_driver.fixtures import text_truth as truth, token_pages
 from tools.lab.surface_driver.fixtures.base import on_physical_desktop, Scope, require_owned_session
 from tools.lab.surface_driver.recipes import history, selectors, tray
 
@@ -108,7 +109,6 @@ def on_target(ctx, scope, do, timeout=300, **job):
     """One batch on the target (fixtures/text_target.py); its answer comes back outside the command evidence."""
     script = scope.root + '/text_target.py'
     if not getattr(ctx.text, 'sent', False):
-        from pathlib import Path
         from tools.lab.surface_driver import fixtures
         scope.write(script, (Path(fixtures.__file__).parent / 'text_target.py').read_bytes())
         ctx.text.sent, ctx.text.jobs = True, 0
@@ -1039,15 +1039,33 @@ def redacted(ctx, scope, items, timeout=600):
     return out
 
 
+TOKEN_SEED = 2825     # Chosen before any result. A token that stays readable is a fault, not a reason for another seed.
+
+
 def private_pages(ctx, scope, wanted=lambda name: True):
-    """The published pages: their names, what is private in each and where, and where each file is."""
+    """The published pages: their names, what is private in each and where, and where each picture is.
+
+    Each redact-* page gets a random GitHub token in place of the published one of a single letter (fixtures/token_pages.py)."""
     path = public_files(ctx, scope, [truth.PAGES])
     names = sorted(n for row in document(ctx, path(truth.PAGES))['rows'] if wanted(n := row['page'][:-4]))
     path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
     found = documents(ctx, scope, [path(truth.REDACT + n + '.truth.json') for n in names])
-    known = {n: [w for w in json.loads(found[path(truth.REDACT + n + '.truth.json')])['words'] if w['category'] not in ('clean', 'control')]
-             for n in names}
-    return names, known, path
+    words = {n: json.loads(found[path(truth.REDACT + n + '.truth.json')])['words'] for n in names}
+    pictures = {n: path(truth.REDACT + n + '.png') for n in names}
+    pages = [dict(name=n, image=pictures[n], truth=path(truth.REDACT + n + '.truth.json'), out=scope.root + '/token-' + n + '.png')
+             for n in names if n.startswith('redact-')]
+    maker, job, out = (scope.root + '/token_pages' + end for end in ('.py', '.json', '.made.json'))
+    scope.write(maker, Path(token_pages.__file__).read_bytes())
+    scope.write(job, json.dumps(dict(seed=TOKEN_SEED, pages=pages, out=out)).encode())
+    ran = ctx.shell('python3 -I %s %s' % (shlex.quote(maker), shlex.quote(job)), timeout=120)
+    if ran['returncode']:
+        ctx.blocked('the pages with random tokens could not be made on this machine: '
+                    + (ran['stderr'].strip().splitlines() or ['no message'])[-1][:200])
+    words.update(document(ctx, out))
+    pictures.update((page['name'], page['out']) for page in pages)
+    ctx.note('%d pages have a random GitHub token instead of the published one of a single letter, seed %d' % (len(pages), TOKEN_SEED))
+    known = {n: [w for w in words[n] if w['category'] not in ('clean', 'control')] for n in names}
+    return names, known, pictures.__getitem__
 
 
 def before_and_after(original, saved, box, margin=6, times=4):
@@ -1078,7 +1096,7 @@ def redact_known(ctx):
         wrong = []
         for engine in ENGINES:
             use_engine(ctx, scope, engine)
-            ctx.text.items = [dict(id=n, path=path(truth.REDACT + n + '.png'), categories=list(KINDS),
+            ctx.text.items = [dict(id=n, path=path(n), categories=list(KINDS),
                                    saved=scope.root + '/saved-' + engine + '-' + n + '.png') for n in names]
             ctx.break_here()
             covered = total = 0

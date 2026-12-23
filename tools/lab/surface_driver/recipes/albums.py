@@ -364,7 +364,6 @@ def known_pages(ctx):
     An item counts as covered when no letter pixel inside its published box survives in the bytes on the server.
     """
     kinds = {'enabled': True, 'kinds': {kind: 'warn' for kind in text.KINDS}}
-    truth = text.truth
     with text.lane(ctx, sensitiveTextCheck=kinds) as scope:
         service = server(ctx, scope)
         names, known, path = text.private_pages(ctx, scope, lambda name: name.startswith('redact-'))
@@ -376,7 +375,7 @@ def known_pages(ctx):
                 covered, present, asked = Counter(), Counter(), 0
                 for name in names:
                     page = '%s/page-%dx%d-%s.png' % (scope.root, *size, name)
-                    scope.python('from PIL import Image\nImage.open(%r).convert("RGB").crop((0,0,%d,%d)).save(%r)' % (path(truth.REDACT + name + '.png'), *size, page))
+                    scope.python('from PIL import Image\nImage.open(%r).convert("RGB").crop((0,0,%d,%d)).save(%r)' % (path(name), *size, page))
                     was_asked, left = _checked_upload(ctx, scope, service, page, known[name], engine)
                     asked += was_asked
                     present.update(w['category'] for w in known[name])
