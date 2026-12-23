@@ -374,6 +374,7 @@ class RecordingIsNew(unittest.TestCase):
         ctx, looks = PressesInTurn.Context(False), iter(stolen)
         ctx.recipe.interactions, ctx.recipe.checks, ctx.proved, ctx.notes = ['bar.stop'], [], [], []
         ctx.note, ctx.clock, ctx.counters = ctx.notes.append, 100., [0, 0, 0., 0]
+        ctx.programs, ctx.call = {}, lambda *_: {'progress': {'framesDelivered': 40, 'framesCaptured': 31, 'frameRate': 30, 'bytes': 9}}
         ctx._fixture_manager = Mock(scope=Mock(values=['counter-desktop'], root='/run'))
         ctx.asked, ctx.before, ctx.during = [], 60, 60       # pictures a second that the pattern draws
         ctx.fixture = lambda _: SimpleNamespace(began=100., command=ctx.asked.append)
@@ -393,7 +394,7 @@ class RecordingIsNew(unittest.TestCase):
                 ctx.clock += 1
                 share = next(looks, stolen[-1])
                 ctx.counters = [ctx.counters[0] + 1000, ctx.counters[1] + share * 10, ctx.clock, ctx.counters[3]]
-                lines.append(json.dumps(ctx.counters))
+                lines.append(json.dumps([*ctx.counters, ctx.programs]))
             return {'returncode': 0, 'stdout': '\n'.join(lines)}
         ctx.shell = shell
         return ctx
@@ -470,6 +471,38 @@ class RecordingIsNew(unittest.TestCase):
             ctx.out = Path(folder) / 'run'
             recordings.is_new(ctx, 'one')
             self.assertEqual([p['name'] for p in proof.read(ctx.out)['shown']], [proof.MARKER])
+
+    def test_it_says_which_programs_kept_the_machine_busy_and_what_put_gd_counted(self):
+        ctx = self.ctx(0)
+        ctx.programs = {'7 100': ['Hyprland', 50.], '8 100': ['old', 9.]}
+        with recordings.while_shown(ctx, 'one', 'first'):
+            began = ctx.clock
+        # One more of the same name, and another program that took over the number of one that ended.
+        ctx.programs = {'7 100': ['Hyprland', 53.], '9 200': ['Hyprland', 1.], '8 300': ['putgd-record', 2.], '10 1': ['idle', 0.]}
+        ctx.clock = began + 3
+        with recordings.while_shown(ctx, 'one', 'last'):
+            pass
+        self.assertEqual(ctx._load['one']['busiest'], {'Hyprland': 100, 'putgd-record': 50})
+        self.assertEqual(ctx._load['one']['putgd'], {'framesDelivered': 40, 'framesCaptured': 31, 'frameRate': 30})
+
+    def test_a_put_gd_that_does_not_tell_its_counts_changes_nothing_about_the_recording(self):
+        ctx = self.ctx(0)
+        ctx.call = Mock(side_effect=RecipeFailed('recording.inspect was refused'))
+        problems, facts = self.record(ctx)
+        self.assertEqual((problems, 'putgd' in facts), ([], False))
+        self.assertTrue(any('how many pictures put.gd got from the desktop is not known' in note for note in ctx.notes))
+
+    def test_the_programs_of_this_machine_can_be_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / 'cover_player.py'
+            script.write_text('print(flush=True)\nwhile True: pass')
+            pattern = subprocess.Popen([sys.executable, str(script), '--title', 'made up'], stdout=subprocess.PIPE)
+            self.addCleanup(lambda: (pattern.kill(), pattern.wait(), pattern.stdout.close()))
+            pattern.stdout.readline()
+            before, after = (json.loads(line) for line in subprocess.run(
+                [sys.executable, '-c', recordings.PROCESSOR, '1'], capture_output=True, text=True, check=True).stdout.splitlines())
+        self.assertEqual({one.split()[0]: name for one, (name, _) in after[4].items()}[str(pattern.pid)], 'cover_player.py')
+        self.assertGreater(recordings._busiest(before, after)['cover_player.py'], 10)
 
     def test_an_older_one_is_refused(self):
         ctx = self.ctx(0)
