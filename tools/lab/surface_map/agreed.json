@@ -42277,5 +42277,17 @@
   "package": "appimage",
   "notHere": "The system's package manager doesn't update an AppImage, so put.gd has no commands to show or copy.",
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "events.panel_theme_changed",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #131313 with both), so there is no change to follow.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "events.panel_theme_changed",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #000000 with both), so there is no change to follow.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]
