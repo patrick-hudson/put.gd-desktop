@@ -111,6 +111,12 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
     # A pass counts on one desktop, and a failure elsewhere hides it no more than it hides the failure.
     data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.y', interactions=[SCROLL], desktop=FEDORA, package='rpm'))
     assert (items[SCROLL]['functional'], {d: c['functional'] for d, c in items[SCROLL]['desktops'].items()}) == ('failed', {MINT: 'passed', FEDORA: 'failed'})
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (report['passed'], report['both']) == (1, 1)
+    # Where one check passed and another failed on the only desktop, the action hasn't passed.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.z', interactions=[SCROLL]))
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (items[SCROLL]['functional'], items[SCROLL]['passed'], report['passed'], report['both']) == ('failed', '', 0, 0)
     # A pass whose test was shown to catch the fault on another desktop only is never in one number with the others.
     data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL, THEME], shownOn=FEDORA), auto('passed', recipe='x.z', interactions=[SCROLL]))
     assert (items[SCROLL]['functional'], items[THEME]['functional'], data['counts']['passed'], data['counts']['elsewhere']) == ('passed', 'elsewhere', 1, 1)
@@ -132,6 +138,10 @@ def test_a_check_of_several_parts_is_only_as_good_as_the_least_of_them():
     later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
     noted = automated.join([{**parts[0], 'newerFailure': later}, auto('passed', key='k', recipe='b')], {'k': ['a', 'b']})
     assert [(r['result'], r['newerFailure']) for r in noted if r.get('key') == 'k'] == [('passed', later)]
+    # One part that was shown to catch the fault only elsewhere puts the whole check in the second number, whichever part ran last.
+    for a, b, state in ((FEDORA, None, 'elsewhere'), (None, FEDORA, 'elsewhere'), (MINT, None, 'passed'), (None, None, 'passed')):
+        both = [auto('passed', key='k', recipe=n, at='2026-12-22T0%d:00:00Z' % k, **({'shownOn': on} if on else {})) for k, (n, on) in enumerate((('a', a), ('b', b)))]
+        assert [automated.state(r) for r in automated.join(both, {'k': ['a', 'b']}) if 'recipe' not in r] == [state], (a, b)
 
 
 def test_a_run_that_could_not_start_never_replaces_a_result():
@@ -306,7 +316,7 @@ def site(tmp_path_factory):
         auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY, sentence=REPAIRED),
         auto('failed', **{**later, 'at': '2099-12-22T11:00:00Z', 'build': 'v99.1222.2-nightly'}, recipe='x.y', sentence=BARE),
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
-        auto('passed', **{**later, 'interactions': [THEME, OTHER]}, recipe='w.v'), auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
+        auto('passed', **{**later, 'interactions': [THEME, OTHER]}, recipe='w.v'), auto('failed', **{**later, 'interactions': [OTHER], 'desktop': FEDORA, 'package': 'rpm'}, recipe='w.v', issue=7), auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
         {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
     files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
     def set_apart(rows):        # as if all of them were proven, but for the two with this sentence
@@ -331,7 +341,7 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
     assert len(files) > 50 and all((folder / f).is_file() for f in files)
     # A run that we made go wrong on purpose has to fail. It is proof, never a failure of the app.
     failures = {r['id'] for r in json.JSONDecoder().raw_decode(page, page.index('const report = ') + 15)[0]['runs'] if r['at'] > '2099' and r['result'] == 'failed'}
-    assert len(failures) == 1 and 'Broken on purpose.' not in everything and 'x.z' not in everything
+    assert len(failures) == 2 and 'Broken on purpose.' not in everything and 'x.z' not in everything
     private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
     assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
 
@@ -613,8 +623,8 @@ def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome
     address = (site[0] / 'index.html').as_uri()
     for width in (1440, 390):
         chrome.open(address, width)
-        links = chrome.run("""return [...document.querySelectorAll('.proven h1 a, .stat')].map(a => [a.getAttribute('href'), Number((a.querySelector('b') || a).textContent)])""")
-        assert {link.split('/')[0] for link, _ in links} == {'#actions', '#runs', '#checks'} and len(links) > 5
+        links = chrome.run("""return [...document.querySelectorAll('.proven h1 a, .proven .second a, .stat')].map(a => [a.getAttribute('href'), Number((a.querySelector('b') || a).textContent)])""")
+        assert {link.split('/')[0] for link, _ in links} == {'#actions', '#runs', '#checks'} and len(links) > 5 and any(link == '#actions/both' for link, _ in links)
         for link, number in links:
             assert chrome.run("""
               document.querySelector(`a[href="%s"]`).click();
@@ -634,14 +644,25 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     chrome.open((site[0] / 'index.html').as_uri() + '#actions')
     said = chrome.run("""
       const cells = (...results) => desktops.map((d, k) => results[k] ? [results[k], [['2099-12-22T10:20:30Z', 'v99', results[k], 'deb', '']], results[k] === 'failed' ? [7] : []] : null);
-      const mixed = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'failed', cells: cells('passed', 'failed')};
+      const mixed = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'failed', passed: 'passed', cells: cells('passed', 'failed')};
       actionDetail(mixed); const one = sheet.textContent, tiles = $('.outcome', sheet).textContent;
       actionDetail({...mixed, result: 'passed', cells: cells(...desktops.map(() => 'passed'))}); const all = $('.outcome', sheet).textContent;
-      actionDetail({...mixed, result: 'elsewhere', cells: desktops.map((d, k) => k ? null : ['elsewhere', [['2099-12-22T10:20:30Z', 'v99', 'elsewhere', 'deb', '', desktops[1].id]], []])}); const other = $('.item, .desktop', sheet).textContent;
+      actionDetail({...mixed, result: 'elsewhere', passed: 'elsewhere', cells: desktops.map((d, k) => k ? null : ['elsewhere', [['2099-12-22T10:20:30Z', 'v99', 'elsewhere', 'deb', '', desktops[1].id]], []])}); const other = $('.item, .desktop', sheet).textContent;
       actionDetail(catalog.items.find(i => i.result === 'untested'));
       return [one, other, tiles, all, $('.outcome', sheet).textContent, sheet.textContent.includes('Results by desktop'), where(mixed, 'passed'), where(mixed, 'failed')]""")
     names = [d['label'].split('/')[0] for d in site[2]['desktops']]
     assert 'Issue #7' in said[0] and 'Passed. This test was shown to catch the fault on %s.' % names[1] in said[1] and said[2:] == ['PassedFailed', 'PassedPassed on every required desktop', 'Not tested yet', False, names[:1], names[1:2]]
+    # What couldn't run is said beside a pass, in the list and on the closed row of the desktop, and so is a failure that nobody has explained.
+    said = chrome.run("""
+      const run = (result, format) => ['2099-12-22T10:20:30Z', 'v99', result, format, ''], x = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'passed', passed: 'passed'};
+      const mixed = {...x, cells: desktops.map((d, k) => k ? null : ['passed', [run('passed', 'deb'), run('couldnt-run', 'appimage')], []])};
+      const split = {...x, result: 'failed', cells: desktops.map((d, k) => k > 1 ? null : [k ? 'failed' : 'passed', [run(k ? 'failed' : 'passed', 'deb')], []])};
+      const none = {...x, result: 'untested', passed: '', cells: desktops.map(() => null), open: [[desktops[0].label, null], [desktops[1].label, 7]]};
+      const lists = [mixed, split, none].map(i => FILTERS.filter(c => chosen(i, c))), text = html => Object.assign(document.createElement('p'), {innerHTML: html}).textContent;
+      actionDetail(mixed); const row = $('.desktop summary .right', sheet).textContent; actionDetail(none);
+      return [lists, row, where(mixed, 'couldnt-run'), $('.quiet', sheet).textContent, sheet.textContent.includes('issue #7'), text(breakdown([mixed, split, none, x && {...x, cells: split.cells.map((c, k) => k ? null : c)}], ''))]""")
+    assert said == [[['passed', 'couldnt-run'], ['passed', 'failed', 'both'], ['untested']], 'Couldn’t runPassed', [names[0] + ' (AppImage)'],
+                    'A run failed on %s and nobody has explained it yet.' % names[0], True, '3 passed (1 of them failed elsewhere, 1 of them couldn’t run elsewhere)1 not tested yet']
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
@@ -667,7 +688,7 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     chrome.open(address)
     seen = chrome.run(READ_TOWERS)
     runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
-    proven = '%d of %d actions tested and passed' % (len({i for r in runs if r['result'] == 'passed' for i in r['interactions']}), len(MODEL['interactions']))
+    proven = '%d of %d actions tested and passed' % (sum(any(c['functional'] == 'passed' for c in i['desktops'].values()) for i in data['interactions']), len(MODEL['interactions']))
     assert (seen['total'], seen['checks']) == (proven, str(len(checks))) and not proven.startswith('0 ')
     assert [+Counter(t) for t in seen['towers']] == [Counter(c['result'] for c in checks if place(c) == d) for d in shown]
     for area in {c['area'] for c in checks}:
@@ -727,8 +748,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
       history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
-    # The app actions name the release, also after the automated page.
-    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is False
+    # The app actions name the newest automated run, too.
+    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is True
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
     chrome.send('Page.navigate', url='about:blank')
     chrome.send('Page.navigate', url=address + '#something')

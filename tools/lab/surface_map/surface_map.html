@@ -147,6 +147,8 @@ function syncToolbarHeight(){
 new ResizeObserver(syncToolbarHeight).observe(toolbar);
 
 function status(i){ return desktop ? (i.desktops[desktop] || {}).functional || 'untested' : i.functional; }
+// How it passed, if it did, with the rule of the front page: on a desktop where nothing of it failed.
+function passedAs(i){ const s = status(i); return desktop ? (s==='passed' || s==='elsewhere' ? s : '') : i.passed; }
 function word(state){ return {elsewhere:'passed, test shown on another desktop', 'not-run':'not run', 'couldnt-run':"couldn't run", untested:'not tested yet'}[state] || state; }
 function say(i, s){ return i.label + ' — ' + word(s); }
 function swatch(colour){ return '<span class="d" style="background:' + colour + ';cursor:default"></span> '; }
@@ -176,14 +178,14 @@ function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" s
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
 function runLine(c, place){
  const state = c.shownOn && c.result==='passed' ? 'elsewhere' : c.result;
- return mark(state) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(state)) + '</b>: ' + (state==='elsewhere' ? 'This test was shown to catch the fault on ' + esc(desktopLabel[c.shownOn] || c.shownOn) + '. ' : '') + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
+ return mark(state) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(state)) + '</b>: ' + (state==='elsewhere' ? 'This test was shown to catch the fault on ' + esc(c.shownOn.split(' ').map(d => desktopLabel[d] || d).join(' and ')) + '. ' : '') + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
   ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') + '</small>' + lastTry(c) + newerFailure(c);
 }
 // One row per desktop with a result of an automated run.
 function resultRows(i, clicked){
  const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), rest = ds.filter(d => !i.desktops[d.id]);
  return '<table>' + ds.filter(d => i.desktops[d.id]).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + i.desktops[d.id].automated.map(a => '<div>' + runLine(a) + '</div>').join('') + '</td></tr>').join('') +
-  '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.</div>' : '');
+  '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.' + rest.filter(d => d.id in (i.unexplained || {})).map(d => ' A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.').join('') + '</div>' : '');
 }
 
 let pop = null;
@@ -215,9 +217,9 @@ function renderHeader(){
  DATA.desktops.forEach(d => { const b = document.createElement('button'); b.className = 'chip' + (desktop===d.id ? ' on' : ''); b.textContent = d.label; b.onclick = () => { desktop = d.id; render(); }; chips.appendChild(b); });
  document.querySelector('#views [data-v=checks]').hidden = !REL;
  document.querySelectorAll('#views button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.onclick = () => { view = b.dataset.v; render(); }; });
- const n = state => DATA.interactions.filter(i => status(i)===state).length, some = c => c.automated.some(r => r.result==='passed' && !r.shownOn);
- const passed = DATA.interactions.filter(i => (desktop ? [i.desktops[desktop]] : Object.values(i.desktops)).some(c => c && some(c))).length;
- document.getElementById('counts').innerHTML = '<span><b>' + passed + '</b> of ' + DATA.interactions.length + ' actions tested and passed' + (desktop ? '' : ' on at least one desktop') + '</span><span><b>' + n('failed') + '</b> failed' + (desktop ? '' : ' somewhere') + '</span><span><b>' + n('couldnt-run') + "</b> couldn't run</span><span><b>" + n('untested') + '</b> not tested yet</span>';
+ const n = state => DATA.interactions.filter(i => status(i)===state).length, how = state => DATA.interactions.filter(i => passedAs(i)===state).length, both = DATA.interactions.filter(i => passedAs(i)==='passed' && status(i)==='failed').length;
+ document.getElementById('counts').innerHTML = '<span><b>' + how('passed') + '</b> of ' + DATA.interactions.length + ' actions tested and passed' + (desktop ? '' : ' on at least one desktop') + (both ? ', ' + both + ' of them failed on another' : '') + '</span>' +
+  (how('elsewhere') ? '<span><b>' + how('elsewhere') + '</b> more passed with a test that was shown to catch the fault on another desktop</span>' : '') + '<span><b>' + n('failed') + '</b> failed' + (desktop ? '' : ' somewhere') + '</span><span><b>' + n('couldnt-run') + "</b> couldn't run</span><span><b>" + n('untested') + '</b> not tested yet</span>';
  document.getElementById('legend').innerHTML = Object.keys(FL).map(k => '<span>' + mark(k) + esc(FL[k]) + '</span>').join('');
  renderAbout();
 }
@@ -256,7 +258,7 @@ function renderMap(main){
 function surfaceCard(s){
  const items = DATA.interactions.filter(i => i.surface === s.id);
  const card = document.createElement('div'); card.className = 'card surface'; card.id = 'surface-' + s.id;
- const good = items.filter(i => status(i) === 'passed').length;
+ const good = items.filter(i => passedAs(i) === 'passed').length;
  card.innerHTML = '<h3>' + esc(s.label) + (s.kind ? ' <small>' + esc(s.kind) + '</small>' : '') + '<span class="n"><span class="bar"><i style="width:' + (items.length ? Math.round(100*good/items.length) : 0) + '%"></i></span> ' + good + '/' + items.length + ' passed' + '</span></h3>';
  const top = document.createElement('div'); top.className = 'top';
  const gallery = document.createElement('div');
@@ -371,7 +373,7 @@ function gapsText(){
  const lines = ['# Surface map gaps' + (desktop ? ' — ' + desktopLabel[desktop] : ''), ''];
  DATA.surfaces.forEach(s => {
   const items = DATA.interactions.filter(i => i.surface === s.id);
-  const open = items.filter(i => status(i) !== 'passed');
+  const open = items.filter(i => !passedAs(i) || status(i)==='failed');
   if(!open.length && !s.unmodelledControls.length && !s.unmodelledKeys.length) return;
   lines.push('## ' + s.label + ' (' + open.length + ' open)');
   open.forEach(i => lines.push('- [ ] ' + i.label + (i.keys && i.keys.length ? ' [' + i.keys.join(', ') + ']' : '') + ' — ' + word(status(i)) + ' · ' + HOW[i.how.state][0].toLowerCase()));
@@ -384,31 +386,31 @@ function gapsText(){
 function renderGaps(main){
  const wrap = document.createElement('div'); wrap.className = 'card gaps'; wrap.style.gridColumn = '1 / -1';
  const text = gapsText();
- wrap.innerHTML = '<div style="display:flex;gap:10px;align-items:center"><h3 style="margin:0">Open items' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : ' across required desktops') + '</h3><button class="act" id="copy">Copy as markdown</button></div><pre style="white-space:pre-wrap;font:12px/1.5 var(--mono);margin:10px 0 0">' + esc(text) + '</pre>';
+ wrap.innerHTML = '<div style="display:flex;gap:10px;align-items:center"><h3 style="margin:0">' + (desktop ? 'Open items on ' + esc(desktopLabel[desktop]) : 'Actions that passed on no desktop, and those that failed on one') + '</h3><button class="act" id="copy">Copy as markdown</button></div><pre style="white-space:pre-wrap;font:12px/1.5 var(--mono);margin:10px 0 0">' + esc(text) + '</pre>';
  wrap.querySelector('#copy').onclick = () => navigator.clipboard && navigator.clipboard.writeText(text);
  main.appendChild(wrap);
 }
 
-// Every check of the stable release, including those that no dot on the map can show.
+// Every check of the stable release. They colour no dot.
 let only = '';
 const ORDER = ['failed','not-run','passed'];
 function renderChecks(main){
  const wrap = document.createElement('div'); wrap.className = 'card checks'; wrap.style.gridColumn = '1 / -1';
- const count = f => REL.checks.filter(f).length, placed = c => !!c.interactions, cells = f => '<td>' + count(c => f(c) && placed(c)) + '</td><td>' + count(c => f(c) && !placed(c)) + '</td><td>' + count(f) + '</td>';
+ const cells = f => '<td>' + REL.checks.filter(f).length + '</td>';
  const words = {failed:'Failed', 'not-run':'Not run', passed:'Passed'};
- const filters = [['', 'All'], ['automated', 'Automated'], ['failed', 'Failed'], ['not-run', 'Not run'], ['passed', 'Passed'], ['list', 'Not on the map']];
- const shown = REL.checks.filter(c => (!desktop || c.desktop===desktop) && (!only || (only==='list' ? !placed(c) : only==='automated' ? (RUNS.checks[c.id]||{}).state==='automated' : c.result===only)));
- wrap.innerHTML = '<h3>Checks of ' + esc(REL.tag) + '</h3><table class="totals"><tr><th></th><th>On the map</th><th>Only listed here</th><th>Total</th></tr>' +
+ const filters = [['', 'All'], ['automated', 'Automated'], ['failed', 'Failed'], ['not-run', 'Not run'], ['passed', 'Passed']];
+ const shown = REL.checks.filter(c => (!desktop || c.desktop===desktop) && (!only || (only==='automated' ? (RUNS.checks[c.id]||{}).state==='automated' : c.result===only)));
+ wrap.innerHTML = '<h3>Checks of ' + esc(REL.tag) + '</h3><table class="totals"><tr><th></th><th>Checks</th></tr>' +
   ORDER.map(r => '<tr><td>' + swatch(F[r]) + words[r] + '</td>' + cells(c => c.result===r) + '</tr>').join('') + '<tr><td>All checks</td>' + cells(() => true) + '</tr></table>' +
   '<div class="chips">' + filters.map(([k,t]) => '<button type="button" class="chip' + (only===k ? ' on' : '') + '" data-only="' + k + '" aria-pressed="' + (only===k) + '">' + t + '</button>').join('') + '</div>' +
-  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. A check is only listed here when it covers something the map has no control for, when its record does not show which control was used, or when its desktop is no longer tested. Those not run include checks that were not finished. The results of the release never change; those of an automated run stand beside them with their own build and date.</p>';
+  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. They colour no dot on the map. Those not run include checks that were not finished. The results of the release never change; those of an automated run stand beside them with their own build and date.</p>';
  const areas = new Map();
  shown.forEach(c => { if(!areas.has(c.area)) areas.set(c.area, new Map()); const g = areas.get(c.area); if(!g.has(c.check)) g.set(c.check, []); g.get(c.check).push(c); });
  areas.forEach((group, area) => {
   let h = '<h4>' + esc(area) + '</h4><table class="list"><tr><th></th><th>Release ' + esc(REL.tag) + '</th><th>Automated runs</th></tr>';
   group.forEach((cs, title) => {
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
-   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">On the map: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + '</td><td>' +
+   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">Actions: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + '</td><td>' +
     cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', desktop no longer tested' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
     RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + '</td></tr>';
   });

@@ -14,7 +14,7 @@ let checks = released, autoView = false;
 // ------------------------------------------------------------- words and marks
 
 const RESULTS = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'not-run'];
-const LABELS = {passed: 'Passed', elsewhere: 'Passed, test shown elsewhere', failed: 'Failed', 'not-run': 'Not run', 'couldnt-run': 'Couldn’t run', untested: 'Not tested yet'};
+const LABELS = {passed: 'Passed', elsewhere: 'Passed, test shown elsewhere', failed: 'Failed', 'not-run': 'Not run', 'couldnt-run': 'Couldn’t run', untested: 'Not tested yet', both: 'Passed and failed'};
 const PACKAGES = {appimage: 'AppImage', deb: 'DEB', rpm: 'RPM', arch: 'Arch', nix: 'Nix'};
 const SHAPES = {passed: 'M3.5 8l3 3 6-6', elsewhere: 'M3.5 8l3 3 6-6', failed: 'M4.5 4.5l7 7m0-7-7 7'};
 
@@ -32,7 +32,7 @@ const status = (state, text = LABELS[state]) => `<span class="status ${state}">$
 const byRank = ranks => (a, b) => ranks.indexOf(a.result) - ranks.indexOf(b.result);
 const isFixed = c => c.result === 'failed' && (c.auto ? c.fixed : fixed[c.issue]);   // the pull request
 
-const shownElsewhere = id => `This test was shown to catch the fault on ${esc(column(id)?.label.split('/')[0] || id)}.`;
+const shownElsewhere = ids => `This test was shown to catch the fault on ${ids.split(' ').map(id => column(id)?.label.split('/')[0] || id).join(' and ')}.`;
 const passes = rows => count(rows, 'passed') + (count(rows, 'elsewhere') ? '+' + count(rows, 'elsewhere') : '');
 const summary = rows => RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()).join(', ');
 
@@ -78,13 +78,13 @@ const keepTerm = term => history.replaceState({...history.state, term}, '');
 function intro() {
   const latest = automatic[0]?.at;
   return `<div class="intro"><p>put.gd is a Linux app for screenshots, screen recording, editing and sharing.</p><small>${
-    autoView && latest ? 'Latest automated run · ' + time(latest) : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
+    (autoView || current === 'actions') && latest ? 'Latest automated run · ' + time(latest) : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
 }
 
 function footer() {
   const lines = [
-    'A dot in the table means that no such check is recorded. “Not run” includes checks that weren’t finished.',
-    report.waiting && `${report.waiting} more release checks could only start once the release was public. They aren’t counted.`,
+    current === 'release' && 'A dot in the table means that no such check is recorded. “Not run” includes checks that weren’t finished.',
+    current === 'release' && report.waiting && `${report.waiting} more release checks could only start once the release was public. They aren’t counted.`,
     `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked, not a test run.`
   ];
   return `<footer><h2>About this page</h2><ul>${lines.filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul><a class="link" href="${esc(report.detailed)}">Open the detailed map ↗</a></footer>`;
@@ -126,7 +126,9 @@ const repaired = rows => rows.some(isFixed) ? rows.filter(isFixed).length + ' fi
 // The number of the page: the actions that a proven result says worked. What is left stands beside it.
 function proven() {
   const passed = count(automatic, 'passed'), again = report.rerunning;
-  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1><p class="second">${report.elsewhere ? `<a href="#actions/elsewhere"><b>${report.elsewhere}</b> more</a>` : '<b>0</b> more'} passed with a test that was shown to catch the fault on another desktop.</p><p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself, we kept the file that shows the result, the same test failed when we made it go wrong on purpose, and a second agent checked it.${
+  const more = [report.both && `<a href="#actions/both"><b>${report.both}</b> of them</a> failed on another desktop.`,
+    report.elsewhere && `<a href="#actions/elsewhere"><b>${report.elsewhere}</b> more</a> passed with a test that was shown to catch the fault on another desktop.`].filter(Boolean).join(' ');
+  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself, we kept the file that shows the result, the same test failed when we made it go wrong on purpose, and a second agent checked it.${
     again ? ` ${plural(again, 'earlier result is', 'earlier results are')} being run again after a change to ${again === 1 ? 'its check' : 'their checks'}.` : ''}</p></div><div class="stats">${
     stat('passed', passed, '#runs///passed', passed === 1 ? 'result passed' : 'results passed')}${
     stat('elsewhere', count(automatic, 'elsewhere'), '#runs///elsewhere', 'passed, test shown on another desktop')}${
@@ -288,7 +290,7 @@ function check(c) {
     c.olderCheck && `<p class="quiet">${c.result === 'failed' ? 'Found with an older version of this check. No newer run has proven that it works.' : 'This check was changed after this run. The result is for the build named above.'}</p>`,
     c.unrecorded && '<p class="quiet">The version of the check that found this wasn’t recorded. No newer run has proven that it works.</p>',
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
-    c.broke && `<p class="quiet">${c.shownOn ? 'Passed. ' + shownElsewhere(c.shownOn) : 'The same test failed when we made it go wrong on purpose.'} ${esc(c.broke.join(' '))}</p>`,
+    c.broke && `<p class="quiet">${c.shownOn ? 'Passed. ' + esc(shownElsewhere(c.shownOn)) : 'The same test failed when we made it go wrong on purpose.'} ${esc(c.broke.join(' '))}</p>`,
     c.result === 'not-run' && '<p class="quiet">This check wasn’t run for the release, or wasn’t finished.</p>'];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result)}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
     pictured ? figure(pictured) : ''}</div>${
@@ -300,20 +302,34 @@ function check(c) {
 
 // ---------------------------------------------------------------- app actions
 
-// A choice in the list: an action can have passed on one desktop and failed on another, and is in both.
-const CHOICES = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'untested'];
-const sessions = i => i.cells.map((c, k) => [desktops[k].label.split('/')[0].trim(), c ? c[1].map(r => r[2]) : []]);
-const where = (i, result) => unique(sessions(i).filter(([, results]) => results.includes(result)).map(([name]) => name));
-const chosen = (i, choice) => !choice || i.result === choice || where(i, choice).length > 0 && (choice === 'passed' || choice === 'elsewhere' && !where(i, 'passed').length);
+// A choice in the list: an action can have passed on one desktop and failed on another. It is in both lists then, and in “Passed and failed”.
+const CHOICES = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'untested'], FILTERS = ['passed', 'elsewhere', 'failed', 'both', 'couldnt-run', 'untested'];
+const ran = (cell, result) => cell[1].filter(r => r[2] === result);
+// The desktops with this result. A desktop where something of it failed is no desktop where it passed.
+const where = (i, result) => i.cells.flatMap((c, k) => !c || !(c[0] === result || result === 'couldnt-run' && ran(c, result).length) ? [] :
+  [desktops[k].label.split('/')[0].trim() + (c[0] === result ? '' : ` (${unique(ran(c, result).map(r => packageName(r[3]))).join(', ')})`)]);
+const chosen = (i, choice) => !choice || (choice === 'both' ? i.passed === 'passed' && i.result === 'failed' : choice === 'couldnt-run' ? where(i, choice).length > 0 : i.passed === choice || i.result === choice && !['passed', 'elsewhere'].includes(choice));
 const chosenOf = (items, choice) => items.filter(i => chosen(i, choice));
 const outcome = i => CHOICES.filter(c => chosen(i, c)).map(c => status(c)).join('');
+const unexplained = i => (i.open || []).map(([label, issue]) => `A run failed on ${label.split('/')[0]} and ${issue ? `isn’t confirmed yet, issue #${issue}` : 'nobody has explained it yet'}.`);
 let choice = '';
 
+// The numbers of a part of the app. Each action counts once, so that they add up, and a number says what else is true of its actions.
+function breakdown(items, choice) {
+  const words = {passed: 'passed', failed: 'failed', 'couldnt-run': 'couldn’t run'};
+  return CHOICES.map(c => {
+    const mine = items.filter(i => (CHOICES.includes(choice) ? choice : CHOICES.find(k => chosen(i, k))) === c);
+    const too = Object.keys(words).filter(k => k !== c && !(k === 'passed' && c === 'elsewhere')).map(k => [k, mine.filter(i => k === 'passed' ? i.passed : chosen(i, k)).length]).filter(([, n]) => n);
+    return mine.length ? `<span class="${c}">${mine.length} ${LABELS[c].toLowerCase()}${too.length ? ` (${too.map(([k, n]) => `${n < mine.length ? n + ' of them ' : ''}${words[k]} elsewhere`).join(', ')})` : ''}</span>` : '';
+  }).join('');
+}
+
 function actions() {
-  const items = catalog.items;
+  const items = catalog.items, twice = items.filter(i => CHOICES.filter(c => chosen(i, c)).length > 1).length;
   main.innerHTML = `${intro()}<section class="actionhead"><div><h1>${items.length} app actions</h1><p>Buttons, gestures, shortcuts and commands in ${Object.keys(places).length} parts of put.gd. One test can cover several of them.</p></div>
     <div class="fabric" aria-hidden="true">${items.slice().sort(byRank(CHOICES)).map(i => `<i class="${i.result}"></i>`).join('')}<small>One square per action. Red failed somewhere, even if it passed elsewhere.</small></div></section>
-    <div class="choices">${['', ...CHOICES].filter(c => chosenOf(items, c).length).map(c => `<button data-choice="${c}" class="${c}">${LABELS[c] || 'All'} <b>${chosenOf(items, c).length}</b></button>`).join('')}</div>
+    <div class="choices">${['', ...FILTERS].filter(c => chosenOf(items, c).length).map(c => `<button data-choice="${c}" class="${c}">${LABELS[c] || 'All'} <b>${chosenOf(items, c).length}</b></button>`).join('')}</div>${
+    twice ? `<p class="overlap">${plural(twice, 'action')} had different results in different places, and ${twice === 1 ? 'is' : 'are'} in more than one of these lists.</p>` : ''}
     <div class="tools filters">${finder('Find an action…')}</div><div id="rows"></div>${footer()}`;
   const order = Object.keys(places).sort((a, b) => !!places[b][1].length - !!places[a][1].length || items.filter(i => i.place === b).length - items.filter(i => i.place === a).length);
   function draw() {
@@ -323,11 +339,10 @@ function actions() {
     $('#rows').innerHTML = order.map(id => {
       const mine = shown.filter(i => i.place === id);
       if (!mine.length) return '';
-      return `<details class="place" data-place="${esc(id)}" ${term || choice ? 'open' : ''}><summary><span class="area">${thumb(places[id][0])}<span><strong>${esc(places[id][0])}</strong><small>${plural(mine.length, 'action')}</small></span></span><span class="breakdown">${
-        CHOICES.filter(c => chosenOf(mine, c).length).map(c => `<span class="${c}">${chosenOf(mine, c).length} ${LABELS[c].toLowerCase()}</span>`).join('')}</span></summary><div class="placepic"></div>${
+      return `<details class="place" data-place="${esc(id)}" ${term || choice ? 'open' : ''}><summary><span class="area">${thumb(places[id][0])}<span><strong>${esc(places[id][0])}</strong><small>${plural(mine.length, 'action')}</small></span></span><span class="breakdown">${breakdown(mine, choice)}</span></summary><div class="placepic"></div>${
         mine.map(i => {
-          const lines = CHOICES.filter(c => where(i, c).length).map(c => LABELS[c] + ' on ' + where(i, c).join(', '));
-          return `<a class="item" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}${lines.length ? `<small>${esc(lines.join('. '))}</small>` : ''}</span><span class="right">${outcome(i)}</span><span aria-hidden="true">›</span></a>`;
+          const lines = [...CHOICES.filter(c => where(i, c).length).map(c => LABELS[c] + ' on ' + where(i, c).join(', ') + '.'), ...unexplained(i)];
+          return `<a class="item" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}${lines.length ? `<small>${esc(lines.join(' '))}</small>` : ''}</span><span class="right">${outcome(i)}</span><span aria-hidden="true">›</span></a>`;
         }).join('')}</details>`;
     }).join('') || '<p class="amount" role="status">Nothing matches.</p>';
   }
@@ -356,16 +371,18 @@ function desktopRow(label, cell) {
   const name = `<strong>${esc(label)}</strong>`;
   if (!cell) return `<div class="item"><span>${name}</span><small>${LABELS.untested}</small></div>`;
   const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n)];
-  const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span>${status(state)}`;
+  const states = ['failed', 'couldnt-run'].filter(s => ran(cell, s).length);
+  const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span><span class="right">${unique([...states, ...(state === 'failed' ? [] : [state])]).map(s => status(s)).join('')}</span>`;
   const link = (id, text) => automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
   if (runs.length === 1) return link(runs[0][4], line);
   return `<details class="desktop"><summary>${line}</summary><div class="results">${runs.map(([at, build, result, format, id, on]) =>
-    link(id, `<span>${esc(build)} · ${esc(packageName(format))}<small>${time(at)}${on ? ' · ' + shownElsewhere(on) : ''}</small></span>${status(result)}`)).join('')}</div></details>`;
+    link(id, `<span>${esc(build)} · ${esc(packageName(format))}<small>${time(at)}${on ? ' · ' + esc(shownElsewhere(on)) : ''}</small></span>${status(result)}`)).join('')}</div></details>`;
 }
 
 function actionDetail(i) {
-  const issues = unique(i.cells.flatMap(c => c?.[2] || [])), everywhere = desktops.every((d, k) => !d.required || ['passed', 'elsewhere'].includes(i.cells[k]?.[0]));
-  show(i.name, `<div class="outcome">${outcome(i)}${everywhere ? '<span>Passed on every required desktop</span>' : ''}</div>${
+  const issues = unique(i.cells.flatMap(c => c?.[2] || [])), required = i.cells.filter((c, k) => desktops[k].required), other = required.filter(c => c?.[0] === 'elsewhere').length;
+  show(i.name, `<div class="outcome">${outcome(i)}${required.every(c => ['passed', 'elsewhere'].includes(c?.[0])) ? `<span>Passed on every required desktop${other ? `. For ${other} of them the test was shown to catch the fault on another desktop` : ''}</span>` : ''}</div>${
+    unexplained(i).map(line => `<p class="quiet">${esc(line)}</p>`).join('')}${
     issues.length ? `<p class="quiet">GitHub issues: ${issues.map(n => issueLink(n, '#' + n) + (automatic.some(c => c.issue === n && c.fixed) ? ' (fixed since)' : '')).join(', ')}</p>` : ''}${figure(i)}${
     i.result === 'untested' ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell)).join('')}`}`, places[i.place][0]);
   drawFigure(i);
@@ -436,7 +453,7 @@ async function route() {
     if (mine !== turn) return;
   }
   if (PAGES[name]) modal.close();
-  const wanted = name === 'actions' ? CHOICES.find(c => c === rest[0]) || '' : base === current ? choice : '';
+  const wanted = name === 'actions' ? FILTERS.find(c => c === rest[0]) || '' : base === current ? choice : '';
   if (base !== current || wanted !== choice) {
     current = base;
     choice = wanted;

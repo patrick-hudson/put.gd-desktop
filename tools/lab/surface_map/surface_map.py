@@ -333,17 +333,26 @@ def summarise(model, rows):
     for item in out.values():
         for cell in item['desktops'].values():
             cell['functional'] = verdict({automated.state(r) for r in cell['automated']})
-        item['functional'] = verdict({c['functional'] for c in item['desktops'].values()})
+        found = {c['functional'] for c in item['desktops'].values()}
+        # It has passed if there is a desktop where it passed and nothing of it failed. A failure on another one is said beside it.
+        item.update(functional=verdict(found), passed=next((s for s in ('passed', 'elsewhere') if s in found), ''))
     return out
 
 
 def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None):
     # A result that isn't proven, or was taken back, is on the map again once a new run proves it.
-    rows, bare = [row for row in rows if row['result'] != 'no-proof'], [row for row in rows if row['result'] == 'no-proof']
-    if fails := ['%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in bare if r.get('was') == 'failed' or 'newerFailure' in r]:
-        evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(fails), '; '.join(sorted(fails))))
     rows = [row for row in rows if automated.order(row['build']) >= automated.order(FIRST_BUILD)]
+    open_ = [row for row in rows if row['result'] == 'no-proof' and (
+        'newerFailure' in row or row.get('was') == 'failed' and evidence_results.proven.unexplained(row, evidence_results.proven.agreed()))]
+    if open_:
+        evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (
+            len(open_), '; '.join(sorted('%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in open_))))
+    rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in rows if row['result'] != 'no-proof']
     summary, runs = summarise(model, rows), automation(model, releases, rows)
+    for row in open_:       # the actions say so on every desktop where nothing else is known of them
+        for name in row.get('interactions', ()):
+            if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:
+                summary[name].setdefault('unexplained', {})[row['desktop']] = row.get('issue')
     by_surface = {}
     for item in model['interactions']:
         by_surface.setdefault(item['surface'], []).append(item)

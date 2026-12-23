@@ -258,11 +258,14 @@ def join(rows, together):
         elif missing and not (worst and 'failed' in (worst['result'], worst.get('was'))):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code', 'shows')}
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code', 'shows', 'shownOn')}
         if all('code' in r for r in parts.values()):
             whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if less := [r['shows'] for r in parts.values() if 'shows' in r]:
             whole['shows'] = ' '.join(less)
+        if whole['result'] == 'passed' and (shown := {r['shownOn'] for r in parts.values() if 'shownOn' in r}):
+            # Each part has a sentence of its own on the page of its actions. Here the weaker one counts, for all of them.
+            whole['shownOn'] = ' '.join(sorted(shown - {whole.get('desktop')} or shown))
         if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
             whole['interactions'] = []
         elif whole['result'] == 'passed' and all('interactions' in r for r in parts.values()):     # and not all that the release list wants
@@ -358,8 +361,8 @@ def order(build):
 
 
 def state(row):
-    """What the page says of a result. `shownOn` is the only desktop where the test of this pass was shown to catch the fault."""
-    return 'elsewhere' if row['result'] == 'passed' and 'shownOn' in row else row['result']
+    """What the page says of a result: whether the test of a pass was shown to catch the fault there, or only on another desktop."""
+    return 'elsewhere' if row['result'] == 'passed' and not shown_here(row) else row['result']
 
 
 def rank(row):
@@ -370,10 +373,17 @@ def rank(row):
     return weight, order(row['build']), row['result'] == 'failed', row['at']
 
 
+def shown_here(row):
+    """Whether the check of this pass was shown to catch the fault on the desktop of the pass itself."""
+    return row.get('shownOn', row.get('desktop')) == row.get('desktop')
+
+
 def keep_real(out, key, row):
-    """Put `row`, which ran later, in `out` if it outranks what is there. A later try that couldn't run is noted there."""
+    """Put `row`, which ran later, in `out` if it outranks what is there. A later try that couldn't run is noted there. A pass whose
+    check was shown to catch the fault on another desktop never takes the place of one where that was shown here."""
     before = out.get(key)
-    if not before or rank(row) >= rank(before):
+    both = before and before['result'] == row['result'] == 'passed'
+    if not before or both and shown_here(row) > shown_here(before) or rank(row) >= rank(before) and not (both and shown_here(row) < shown_here(before)):
         out[key] = row
     elif row['result'] == 'couldnt-run' != before['result']:
         out[key] = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}

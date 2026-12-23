@@ -491,7 +491,7 @@ class Context:
 
 @dataclass
 class ReceiptRow:
-    """One coverage entry. surface_map.py import accepts these under {"interactions": [...]}."""
+    """One coverage entry. A receipt has these under {"interactions": [...]}."""
     interaction: Optional[str]            # None for a recipe that proves only its named check
     desktop: str
     package: str

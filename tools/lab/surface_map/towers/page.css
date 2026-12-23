@@ -141,6 +141,7 @@ details[open]>summary:after{content:'−'}
 summary .area{flex:1}
 .breakdown{display:flex;gap:18px;font-size:15px;flex-wrap:wrap}
 .breakdown span{white-space:nowrap}
+.overlap{margin:10px 0 0;color:var(--muted)}
 .breakdown .untested,.breakdown .not-run{color:var(--sub)}
 .item{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 8px;border-top:1px solid var(--line)}
 .item>:first-child,summary>:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -256,9 +257,10 @@ footer li{break-inside:avoid;margin-bottom:10px;max-width:68ch}
  .lead{display:grid;grid-template-columns:repeat(3,max-content);gap:0 24px;padding:0 0 16px}
  .lead h3,.lead .why{grid-column:1/-1}
  .headline .lead{display:block}
- .stats{display:flex;flex-wrap:wrap;gap:0 24px}
+ .stats{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:16px}
+ .second{margin:4px 0 14px}
  .recordhead{padding-top:20px}
- .lead h1{margin:0 0 8px}
+ .lead h1{margin:0 0 14px}
  .why{max-width:60ch;margin:0 0 10px}
  .tower{display:grid;grid-template-columns:1fr auto;gap:5px 12px;padding:7px 0;border:0!important}
  .tower>strong,.stack{display:none}
@@ -294,7 +296,7 @@ footer li{break-inside:avoid;margin-bottom:10px;max-width:68ch}
  .intro{padding:16px 0 12px;gap:10px}
  .intro small,.intro code{font-size:13px}
  .sky .lead{display:flex;align-items:flex-start;padding-bottom:8px}
- .lead h1{margin:0 0 6px;font-size:23px}
+ .lead h1{margin:0 0 12px;font-size:23px}
  .lead h1 a{font-size:54px}
  .stat{gap:12px;min-height:34px;padding-block:2px}
  .stat b{font-size:18px}
@@ -313,6 +315,7 @@ footer li{break-inside:avoid;margin-bottom:10px;max-width:68ch}
  .fabric{margin-top:18px}
  .choices button{padding:6px 8px}
  .breakdown{font-size:13px;margin-bottom:12px;max-width:100%}
+ .breakdown span{white-space:normal}
  .place>summary{display:block;position:relative}
  .place>summary:after{position:absolute;right:4px;top:20px}
  .marks{max-width:none;justify-content:flex-start;grid-row:2;grid-column:1/-1}

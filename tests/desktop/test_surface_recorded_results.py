@@ -163,6 +163,12 @@ def test_what_nobody_explained_takes_the_pass_out_of_the_numbers(tmp_path, monke
     monkeypatch.setattr(evidence_results, 'warn', said.append)
     shown = surface_map.build_page_data(MODEL, None, '.', rows=[row])
     assert shown['counts']['untested'] == shown['counts']['total'] and 'editor.a on ' in said[0], 'the build names it'
+    # Without a pass that it could outweigh, the build and the action still say that it failed.
+    action = MODEL['interactions'][0]['id']
+    monkeypatch.setattr(evidence_results.automated, 'claims', lambda: {'editor.a': {action}})
+    (tmp_path / 'a.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
+    shown = surface_map.build_page_data(MODEL, None, '.', rows=evidence_results.load(tmp_path, MODEL)[0])
+    assert (shown['counts']['untested'], shown['interactions'][0]['unexplained']) == (shown['counts']['total'], {ROW['desktop']: None}) and 'editor.a on ' in said[1]
 
 
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])

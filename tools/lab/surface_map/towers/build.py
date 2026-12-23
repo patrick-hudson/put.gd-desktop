@@ -176,14 +176,14 @@ def compile_page(data, output):
     checks = [{**{k: c[k] for k in fields if k in c}, 'key': c.get('key') or c['check']} for c in release['checks']]
     titles = {c.get('key') or c['check']: c['check'] for c in release['checks']}
     issues = {str(c.get('issue')) for c in checks}
-    said = [{automated.state(r) for c in i['desktops'].values() for r in c['automated']} for i in data['interactions']]
     report = {
         'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
         'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
         'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
         'actionCount': len(data['interactions']), 'untested': data['counts']['untested'],
-        'passed': sum('passed' in s for s in said), 'elsewhere': sum('elsewhere' in s and 'passed' not in s for s in said)}
+        **{k: sum(i['passed'] == k for i in data['interactions']) for k in ('passed', 'elsewhere')},
+        'both': sum((i['passed'], i['functional']) == ('passed', 'failed') for i in data['interactions'])}
 
     def cell(action, desktop):
         found = action['desktops'].get(desktop)
@@ -193,7 +193,9 @@ def compile_page(data, output):
             run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('shownOn')]
             for r in found['automated']]
         return [found['functional'], ran, sorted({r['issue'] for r in found['automated'] if 'issue' in r})]
-    items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'],
+    label = {d['id']: d['label'] for d in data['desktops']}
+    items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'passed': i['passed'],
+              **({'open': [[label[d], n] for d, n in i['unexplained'].items()]} if 'unexplained' in i else {}),
               'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
     return report, {'items': items, 'photos': photos}
 
@@ -212,10 +214,11 @@ def verify(data, output, text, catalog):
              Counter(c['result'] for c in data['release']['checks'] if c.get('desktop') == desktop['id']))
     same('app actions', Counter(i['result'] for i in catalog['items']),
          {k: v for k, v in data['counts'].items() if k != 'total'})
-    # The two numbers at the top, and the lists that open behind them.
-    said = [{run[2] for c in i['cells'] if c for run in c[1]} for i in catalog['items']]
-    same('actions that passed', {'passed': sum('passed' in s for s in said), 'elsewhere': sum('elsewhere' in s and 'passed' not in s for s in said)},
-         {k: report[k] for k in ('passed', 'elsewhere')})
+    # The numbers at the top, and the lists that open behind them.
+    said = [{next(s for s in ('failed', 'passed', 'elsewhere', 'couldnt-run') if s in {run[2] for run in c[1]}) for c in i['cells'] if c} for i in catalog['items']]
+    same('actions that passed', {'passed': sum('passed' in s for s in said), 'elsewhere': sum('elsewhere' in s and 'passed' not in s for s in said),
+                                  'both': sum({'passed', 'failed'} <= s for s in said)},
+         {k: report[k] for k in ('passed', 'elsewhere', 'both')})
     same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
          Counter(r['result'] for r in data['automation']['results']))
     where = 'desktop', 'package', 'scale', 'issue'
