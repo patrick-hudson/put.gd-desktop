@@ -11,7 +11,7 @@ import json
 import shlex
 from urllib.parse import urlsplit
 
-from tools.lab.surface_driver.api import Context, DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import Context, DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures.uploads import track
 from . import in_turn, tray
 
@@ -926,7 +926,10 @@ def _panel_theme_event(ctx: Context, spec, read, write):
             except DriverFailed:
                 raise
             except RecipeFailed:
-                ctx.blocked('the panel did not become light with ' + target + '; it is ' + colour(look()[1]))
+                now = ''
+                with beside_the_failure(ctx, 'which colour the panel has'):
+                    now = '; it is ' + colour(look()[1])
+                ctx.blocked('the panel did not become light with ' + target + now)
 
     def recoloured():
         def other():

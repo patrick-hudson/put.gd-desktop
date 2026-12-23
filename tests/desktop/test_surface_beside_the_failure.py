@@ -1,4 +1,5 @@
 """What a check still asks when it has failed already: it may lose no failure, no secret and no time (api.beside_the_failure)."""
+import contextlib
 import os
 from pathlib import Path
 import signal
@@ -14,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import test_review_adversarial as runner  # noqa: E402
 from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure  # noqa: E402
-from tools.lab.surface_driver.recipes import dialogs, history, monitors, selectors, tray  # noqa: E402
+from tools.lab.surface_driver.fixtures.base import Scope  # noqa: E402
+from tools.lab.surface_driver.recipes import albums, dialogs, history, monitors, selectors, tray  # noqa: E402
 
 PRIVATE = 'quarterly-figures-for-nobody'
 GONE = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
@@ -65,6 +67,53 @@ class OnTheRealContext(unittest.TestCase):
             self.assertRegex(note, '^%s is not known: .*the 0.05 s for this question were over, not the recipe.s time' % what)
         self.assertTrue(self.ctx.wait(lambda: True, 'the recipe goes on'))
 
+    def ends(self, *asks):
+        """What each question ends with."""
+        for ask in asks:
+            with self.assertRaises(DriverFailed) as over:
+                ask()
+            yield type(over.exception)
+
+    def test_only_the_end_of_the_recipes_own_time_is_a_stop(self):
+        waits, shell = lambda: self.ctx.wait(lambda: False, 'never', interval=.01), lambda: self.ctx.shell('true')
+        def probe():
+            self.ctx._probe('foreground', {})
+        self.ctx.target.probe = Mock(side_effect=AssertionError('asked too late'))
+
+        def beside():
+            with beside_the_failure(self.ctx, 'it'):
+                shell()
+
+        def late(*_, **__):
+            time.sleep(.1)
+            raise RecipeBlocked('no answer in time')
+        self.ctx.begin(Recipe(('editor.undo',), late, timeout=.05))
+        time.sleep(.1)
+        self.assertEqual(list(self.ends(waits, shell, probe, beside)), [Stopped] * 4)
+        with patch.object(self.ctx, '_check_time'):     # it ran out right after that look
+            self.assertEqual(list(self.ends(probe)), [Stopped])
+        self.assertEqual(self.ctx.notes, [])
+        self.ctx.begin(Recipe(('editor.undo',), late, timeout=.05))
+        self.ctx.target.probe = late        # it runs out while the desktop is asked
+        self.assertEqual(list(self.ends(probe)), [Stopped])
+        # A shorter limit inside the recipe.
+        self.ctx.begin(Recipe(('editor.undo',), late, timeout=60))
+        with beside_the_failure(self.ctx, 'it', seconds=.05):
+            time.sleep(.1)
+            self.assertEqual(list(self.ends(waits, shell, probe)), [DriverFailed] * 3)
+        # The time that the clean-up has for itself, during the recipe and after its end.
+        for timeout in (60, .05):
+            self.ctx.begin(Recipe(('editor.undo',), late, timeout=timeout))
+            time.sleep(.1)
+            scope, found, now = Scope(self.ctx), [], time.monotonic
+
+            def finalizer():
+                shell()
+                with patch('time.monotonic', lambda: now() + 200):
+                    found.extend(self.ends(shell))
+            scope.defer('it', finalizer)
+            self.assertEqual((scope.close(), found), ([], [DriverFailed]))
+
     def run_one(self, ends, timeout=60):
         went_on = []
 
@@ -113,6 +162,14 @@ class WhereAFailureIsCaught(unittest.TestCase):
                     tray._budgie_clicked(ctx, self.NOTICE, 'default')
                 self.assertEqual(ctx.note.call_count, raised is RecipeBlocked)
 
+    def test_a_line_of_the_history_that_is_waited_for(self):
+        for error, broken, raised, missing in ((None, False, None, []), (None, True, RecipeBlocked, []), (RecipeFailed('no'), True, None, ['a lock']),
+                                               (Stopped('over'), False, Stopped, []), (Stopped('over'), True, Stopped, [])):
+            said = []
+            with self.subTest(error=error, broken=broken), self.assertRaises(raised) if raised else contextlib.nullcontext():
+                albums.comes_true(self.ctx(error), 'a lock', None, said, broken)
+            self.assertEqual(said, missing)
+
     def test_a_click_where_the_words_are_read(self):
         ctx = self.ctx(Stopped('over'), notification_action=Mock(side_effect=DriverFailed('did not pick the expected notification control')))
         with patch.object(tray, '_click_title', return_value=(1, 2)), self.assertRaises(Stopped):
@@ -122,7 +179,7 @@ class WhereAFailureIsCaught(unittest.TestCase):
     def test_the_pointer_on_a_banner_and_a_click_on_omarchys_card(self):
         with patch.object(tray, '_click_title', side_effect=Stopped('over')), self.assertRaises(Stopped):
             tray._pointer_on_banner(self.ctx(None), self.NOTICE)
-        for error, raised in ((Stopped('over'), Stopped), (DriverFailed('recipe deadline exceeded'), DriverFailed), (RecipeFailed('no'), RecipeBlocked)):
+        for error, raised in ((Stopped('over'), Stopped), (RecipeFailed('no'), RecipeBlocked)):
             with self.subTest(error=error), patch.object(tray, '_click_title'), self.assertRaises(raised):
                 tray._card_clicked(self.ctx(error), self.NOTICE)
 

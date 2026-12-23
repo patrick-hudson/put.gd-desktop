@@ -275,20 +275,23 @@ print(sent.hex(), len(said))
         gio = SimpleNamespace(bus_get_sync=lambda *_: SimpleNamespace(call_sync=call_sync), BusType=SimpleNamespace(SESSION=1),
                               DBusError=SimpleNamespace(get_remote_error=lambda error: 'org.freedesktop.DBus.Error.UnknownMethod'))
         repository = SimpleNamespace(Gio=gio, GLib=SimpleNamespace(Error=Error, Variant=lambda *_: None, VariantType=lambda *_: None))
-        clock = iter(range(100))
+        clock = iter(range(1000))
 
         def run(code):
-            with mock.patch.dict('sys.modules', {'gi': SimpleNamespace(repository=repository), 'gi.repository': repository}), \
+            with mock.patch('builtins.open', lambda path: io.StringIO(cmdline)), mock.patch.dict('sys.modules', {'gi': SimpleNamespace(repository=repository), 'gi.repository': repository}), \
                     mock.patch('time.monotonic', lambda: next(clock)), mock.patch('time.sleep'), contextlib.redirect_stdout(io.StringIO()) as out:
                 exec(code, {})
             return json.loads(out.getvalue())
         ctx = SimpleNamespace(note=self.fail, blocked=mock.Mock(side_effect=RecipeBlocked('blocked')))
-        with self.assertRaises(RecipeBlocked):
-            keyring.locked(ctx, SimpleNamespace(json=run))
-        said = json.loads(ctx.blocked.call_args.args[0].split(': ', 1)[1])
-        self.assertEqual((said['question'], said['answer'], said['its keyrings']),
-                         ('Get /org/freedesktop/secrets/aliases/default', Error.message, ['/org/freedesktop/secrets/collection/session']))
-        self.assertIn('python', said['service'])
+        # An argument may be a path, a host or a token: only the program's name is told, or a script's.
+        for cmdline, service in (('/usr/bin/gnome-keyring-daemon\0--start\0--token=made-up\0', 'gnome-keyring-daemon'), ('/usr/bin/kwalletd6\0', 'kwalletd6'),
+                                 ('/usr/bin/python3.13\0/home/somebody/private/keyring.py\0made-up\0', 'keyring.py'), ('/usr/bin/python3\0-c\0made_up = 1\0', 'python3'),
+                                 ('kept: made up\0', 'kept:'), ('bash\0', 'bash'), ('', '')):
+            with self.subTest(cmdline=cmdline), self.assertRaises(RecipeBlocked):
+                keyring.locked(ctx, SimpleNamespace(json=run))
+            said = json.loads(ctx.blocked.call_args.args[0].split(': ', 1)[1])
+            self.assertEqual(said, {'question': 'Get /org/freedesktop/secrets/aliases/default', 'answer': Error.message, 'service': service,
+                                    'its keyrings': ['/org/freedesktop/secrets/collection/session']})
 
     def test_the_wallet_of_the_check_before_is_not_put_back_twice(self):
         for wallet, does in (('/', 'opened()'), ('/org/freedesktop/secrets/collection/kdewallet', 'SetAlias')):

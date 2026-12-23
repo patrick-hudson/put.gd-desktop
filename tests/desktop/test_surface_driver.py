@@ -406,7 +406,7 @@ class InputFoundations(unittest.TestCase):
 
     def test_a_search_with_the_wheel_asks_for_the_target_again_with_every_tenth_notch(self):
         turned = lambda events: sum(e[0]['data']['down'] for e in events)
-        for search, clicks, asked in ((False, 25, 26), (True, 25, 3), (True, -3, 1), (True, 60, 6)):
+        for search, clicks, asked in ((False, 25, 26), (True, 25, 4), (True, -3, 2), (True, 10, 2), (True, 60, 7)):
             guards, events = [], []
             self.ctx._guard = lambda **query: guards.append(turned(events))
             self.ctx.target.pointer = lambda *args, **kwargs: None
@@ -414,6 +414,7 @@ class InputFoundations(unittest.TestCase):
             with patch('tools.lab.surface_driver.context.time.sleep'):
                 self.ctx.scroll(10, 10, clicks, search=search)
             self.assertEqual((turned(events), len(guards)), (abs(clicks), asked), (search, clicks))
+            self.assertEqual(guards[-1], abs(clicks) if search else 24)     # a search looks once more after the last notch
             self.assertEqual({e[0]['data']['button'] for e in events}, {'wheel-up' if clicks > 0 else 'wheel-down'})
         # Something came over the window on the way: no more notches than that.
         def guard(**query):
@@ -425,6 +426,15 @@ class InputFoundations(unittest.TestCase):
         with patch('tools.lab.surface_driver.context.time.sleep'), self.assertRaisesRegex(RecipeFailed, 'obscured'):
             self.ctx.scroll(10, 10, 60, search=True)
         self.assertEqual(turned(events), 10)
+
+    def test_a_physical_desktop_gets_the_wheel_as_before_also_in_a_search(self):
+        did = []
+        self.ctx.target.physical = object()
+        self.ctx._guard = lambda **query: did.append('asked')
+        self.ctx.target.scroll_vnc = lambda *args: did.append(args)
+        for search in (False, True):
+            self.ctx.scroll(10, 10, -3, search=search)
+        self.assertEqual(did, ['asked', (10, 10, -3)] * 2)
 
     def test_focus_is_rechecked_between_chords(self):
         probes=[];sent=[]

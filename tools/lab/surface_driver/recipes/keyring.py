@@ -17,7 +17,7 @@ from . import monitors, tray
 
 KEY = 'Ctrl+Shift+F7'
 LOCKED = "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again."
-SECRETS = '''import time
+SECRETS = '''import re, time
 from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 def ask(path, interface, method, args, reply):
@@ -42,7 +42,10 @@ def refused(error):
         call = lambda method, args, reply: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method, args, GLib.VariantType(reply), 0, 5000, None).unpack()[0]
         pid = call('GetConnectionUnixProcessID', GLib.Variant('(s)', ('org.freedesktop.secrets',)), '(u)')
         with open('/proc/%d/cmdline' % pid) as line:
-            who = ' '.join(word.rsplit('/', 1)[-1] for word in line.read().split('\\0')).strip()
+            words = (line.read() + '\\0').split('\\0')
+        # The program's name and nothing else: what follows it may be a path, a host or a token. A script's name follows its interpreter.
+        script = re.match(r'(python|perl|ruby|node|gjs|bash|dash|sh)[0-9.]*$', words[0].rsplit('/', 1)[-1]) and words[1] and not words[1].startswith('-')
+        who = words[1 if script else 0].rsplit('/', 1)[-1].split(' ')[0]
         there = ask(root, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Service', 'Collections')), '(v)')[0]
     except (GLib.Error, OSError) as other:
         there = str(getattr(other, 'message', other))[-200:]

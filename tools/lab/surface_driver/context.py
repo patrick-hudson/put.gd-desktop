@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -86,10 +86,16 @@ class DriverContext(Context):
         self._noted_ids=set()
         self._notifications_since = time.time()
         self._deadline = time.monotonic() + (recipe.timeout if recipe else 120)
+        self._recipe_ends = self._deadline if recipe else None
 
     def _check_time(self):
         if time.monotonic() > self._deadline:
-            raise DriverFailed('recipe deadline exceeded')
+            raise self._time_is_over('recipe deadline exceeded')
+
+    def _time_is_over(self, words):
+        """Stopped when the recipe's own time is over: that ends it, and nothing in it may make another answer of that. A shorter limit
+        inside it (beside_the_failure, fixtures/media.py) and the time that a clean-up gets for itself set another _deadline."""
+        return (Stopped if self._deadline == self._recipe_ends else DriverFailed)(words)
 
     def before_recording(self):
         """Note which windows there are. A check that sends recording.prepare by another way than call asks for this first."""
@@ -258,11 +264,13 @@ class DriverContext(Context):
         if persistent:
             remaining = self._deadline-time.monotonic()
             if remaining <= 0:
-                raise DriverFailed('recipe deadline exceeded before '+name+' probe; no request sent')
+                raise self._time_is_over('recipe deadline exceeded before '+name+' probe; no request sent')
             try:
                 result = persistent(name, query, source, timeout=min(probe_limits()['reply'],remaining))
             except RecipeBlocked as error:
                 if remaining < probe_limits()['reply'] and time.monotonic() >= self._deadline:
+                    if self._deadline == self._recipe_ends:
+                        raise self._time_is_over('recipe deadline exceeded during '+name+' probe; '+error.reason) from error
                     raise RecipeBlocked('recipe deadline exhausted during '+name+' probe; '+error.reason) from error
                 raise
             except RecipeFailed:
@@ -938,9 +946,10 @@ class DriverContext(Context):
     SEARCH_NOTCHES = 10
 
     def scroll(self,x,y,clicks,head=None,search=False):
-        """Turn the wheel over a point. Every notch asks first whether the target is still there. SEARCH is for a way to a
-        control, where only the end of it counts: that question, which takes a second on some desktops, then comes with
-        every tenth notch, and the caller looks for its control anew afterwards."""
+        """Turn the wheel over a point. In a guest every notch asks first whether the target is still there. SEARCH is for a way to
+        a control: that question, which takes a second on some desktops, then comes only before the first notch, with every tenth
+        and after the last. So up to nine notches can reach a window that comes in front meanwhile. That is accepted because a guest
+        is thrown away, and because every caller looks for its control anew before it clicks. A physical desktop knows no SEARCH."""
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
         if not 0 <= x < w or not 0 <= y < h:
@@ -969,6 +978,7 @@ class DriverContext(Context):
                         self._release_events([{'type':'btn','data':{'button':button,'down':False}}],head)
             if search:
                 time.sleep(.2)      # the page draws its new place
+                self._guard(point=self._global_point(x,y,head))
 
     @entry
     def _release_events(self, events, head=None):

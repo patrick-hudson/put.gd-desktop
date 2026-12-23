@@ -17,7 +17,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures import album_truth, text_pages
 from tools.lab.surface_driver.fixtures.base import on_physical_desktop
 from tools.lab.surface_driver.recipes import history, outcomes, settings
@@ -1010,6 +1010,20 @@ def _other_album(ctx):
     ctx.text.undo = ctx.text.other = True
 
 
+def comes_true(ctx, what, wanted, missing, broken=False):
+    """WANTED comes true, or MISSING gets WHAT. What the red run has BROKEN must not come true."""
+    try:
+        # One look can take seconds on a slow desktop, and the first can meet the page while it is still laid out.
+        ctx.wait(wanted, what, timeout=20)
+    except Stopped:
+        raise
+    except RecipeFailed:
+        missing.append(what)
+    else:
+        if broken:
+            ctx.blocked('the check says yes to something broken: ' + what)
+
+
 @recipe('history.page-row', 'history.page-inspector', timeout=900, red=_other_album)
 def in_the_history(ctx):
     """How a shared album looks in History, as a row, in the gallery and in its details; Edit as new album and Delete."""
@@ -1034,15 +1048,7 @@ def in_the_history(ctx):
         row = shared_now(items, title='Elsewhere' if other else title)
 
         def seen(what, wanted, missing=wrong, must_miss=False):
-            """WANTED comes true. With MUST_MISS the red run has broken this, and has to notice."""
-            try:
-                # One look can take seconds on a slow desktop, and the first can meet the page while it is still laid out.
-                ctx.wait(wanted, what, timeout=20)
-            except RecipeFailed:
-                missing.append(what)
-            else:
-                if other and must_miss:
-                    ctx.blocked('the check says yes to something broken: ' + what)
+            comes_true(ctx, what, wanted, missing, broken=other and must_miss)
         history._open(ctx)
         colour = text.pixels(text.read_file(ctx, items[0]['path'])).getpixel((2, 140))
         screen = lambda: ctx.target.capture_image(0).convert('RGB')
@@ -1092,7 +1098,8 @@ def in_the_history(ctx):
         seen('details: all seven names and captions in their order after Show all 7 items',
              lambda: in_order() == [(str(n), i['name'], i['caption']) for n, i in enumerate(items, 1)], must_miss=True)
         if wrong and wrong[-1].startswith('details: all seven') and not other:
-            ctx.note('the details name, from top to bottom: ' + '; '.join(' '.join(entry) for entry in in_order()))
+            with beside_the_failure(ctx, 'what the details name'):
+                ctx.note('the details name, from top to bottom: ' + '; '.join(' '.join(entry) for entry in in_order()))
         ctx.frame('details-of-seven', window='history')
         history._focus_items(ctx)      # The click on Show all took the focus.
         ctx.keys('Down')
