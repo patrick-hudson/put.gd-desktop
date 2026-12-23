@@ -197,6 +197,14 @@ private slots:
    QTest::newRow("AWS key ID with its I read as T and I")<<"Key "+wide+" here"<<all<<QStringList{"key: "+wide};
    QTest::newRow("words that begin as a misread AWS key ID")<<"AKTA BRANDFARLIGT AKTARILAMAMAKTADIR AKTARILAMAMARKTADIR AKTIVITETSRAPPORT"<<all<<QStringList{};
    for(const auto* head:{"gipat-","glipat-"})QTest::newRow(qPrintable(QString("GitLab token read as ")+head))<<QString(head)+body<<all<<QStringList{"key: "+QString(head)+body};
+   // #3339: small serif type loses the l, or it joins the g, and the head can come as two words. The same letters start ordinary text.
+   const QStringList cut{"at-7hWqRt","2LmXc9V","bKd4sPz"};const auto whole=cut.join(QString()).sliced(3);
+   for(const auto& read:{"gpat-"+whole,"dpat-"+whole,"gpat-7hWqRt2L."+whole.sliced(8),"gp "+cut.join(' '),"dp "+cut.join(' ')})
+    QTest::newRow(qPrintable("GitLab token read without its l: "+read.first(13)+read.last(9)))<<"token "+read+" here"<<all<<QStringList{"key: "+read+" here"};
+   // Neon on #3466: "_" and "-" are body characters too, and the next word is no part of the body.
+   for(const auto* own:{"_7hWqRt2LmXc9VbKd4sP","-7hWqRt2LmXc9VbKd4sP","7hWqRt2Lm_Xc9VbKd4sP"})
+    QTest::newRow(qPrintable(QString("GitLab token without its l, before a long word: ")+own))<<QString("token gpat-")+own+" configuration"<<all<<QStringList{QString("key: gpat-")+own+" configuration"};
+   QTest::newRow("words that begin as a GitLab token without its l")<<"the gp at-risk register lists 214 Patients | see gp at-home Visits Monday 14 May | gpat-2026-question-paper-with-Answers | gpat-Installation-Guide-v2-2026 | gpat-7hWqRt2L -question-paper-with-Answers"<<all<<QStringList{};
    QTest::newRow("names that begin nearly as a GitLab token")<<"gift-wrapping-service-guide-2026 gipatch-Harbor-Lantern-2026"<<all<<QStringList{};
    QTest::newRow("Slack token of zeros, read in pieces")<<QString("xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')<<all<<QStringList{QString("key: xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')};}
   {const auto token=QString("gh")+"p_"+QString("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A");
@@ -1339,6 +1347,24 @@ private slots:
   QList<RecognizedWord> listed{{sized,QRect(0,0,int(sized.size())*8,14),90,0},{"refs/tags/v1.4.2",QRect(int(sized.size())*8+16,0,128,14),90,0}};
   QCOMPARE(found(listed,QStringList{"card"}),QStringList{"card: "+sized});
  }
+ // #3328: Tesseract reads AKIA as AKTA and cuts the key ID into words that stand closer than words do.
+ void misreadKeyIdInPieces() {
+  const auto read=[](const QStringList& words,int gap){QList<RecognizedWord> row;int x=12;for(const auto& word:words){const int width=int(word.size())*8;row.append({word,QRect(x,20,width,19),40,0});x+=width+gap;}return found(row,{"key"});};
+  const QStringList two{QString("AK")+"TAQ7XWM2K","D9RTP4VBN"},four{QString("AK")+"T","AYOHJ","S5T","64BKIUAMX"};
+  for(const auto& pieces:{two,four})QCOMPARE(read(pieces,3),QStringList{"key: "+pieces.join(' ')});
+  // A space apart they are words, and so are pieces that make no key ID's length or are all words and numbers.
+  QCOMPARE(read(two,12),QStringList{});
+  QCOMPARE(read({two.first(),"D9RTP4V"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TA","14B","2026","PLANERING"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TASX","OCHREGLR","VIDKOP"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TASXBRQP","KTVNWPMSLX"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+QStringLiteral("TA\u015e"),"2026","PLANERINGEN"},3),QStringList{});
+  // Neon on #3467: punctuation around it, one last character on its own, the longer misreadings, and a public label before it.
+  const QStringList quoted{"\""+two.first(),two.last()+"\","},tail{QString("AK")+"TAQZXWMNKDRTPYVBC","7"},longer{QString("AK")+"TIAQ7XWM2K","D9RTP4VBN"},swapped{QString("AK")+"ITAQ7XWM2K","D9RTP4VBN"};
+  for(const auto& pieces:{quoted,tail,longer,swapped})QCOMPARE(read(pieces,3),QStringList{"key: "+pieces.join(' ')});
+  const QList<RecognizedWord> labelled{{"PublicKey:",QRect(12,20,80,19),90,0},{two.first(),QRect(100,20,88,19),40,0},{two.last(),QRect(191,20,72,19),40,0}};
+  QCOMPARE(found(labelled,{"key"}),QStringList{"key: PublicKey: "+two.join(' ')});
+ }
  // #1940: a value of no fixed length (a DKIM signature, a kubeconfig certificate) runs on only over rows
  // a wrap leaves, each reaching the right edge: a key's row after the certificate's short last row is
  // not the certificate's.
@@ -1351,6 +1377,13 @@ private slots:
  void categoriesMatchTheirShapes() {
   QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(QStringList,expected);
   QCOMPARE(found(words(page),categories),expected);
+ }
+ // #3339: without a digit, the beginning "gpat-" counts only where recognition wasn't sure: it reads a 5 as an S.
+ void gitLabTokenWithoutADigit() {
+  const auto read=[](int confidence){return found({{"gp",QRect(0,20,16,13),90,0},{"at-QwmesU",QRect(18,20,57,13),confidence,0},{"vyKtj",QRect(77,20,27,13),confidence,0},{"MSPmfMbvWr",QRect(106,20,77,13),confidence,0}},{"key"});};
+  QCOMPARE(read(40),QStringList{"key: gp at-QwmesU vyKtj MSPmfMbvWr"});
+  QCOMPARE(read(0),QStringList{"key: gp at-QwmesU vyKtj MSPmfMbvWr"});
+  QCOMPARE(read(95),QStringList{});
  }
  // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
  void recoveryCodesAfterASentenceWithANumber() {
@@ -1784,6 +1817,16 @@ private slots:
   }
   const auto result=quickRedact::find(candidates,categories,sources);
   QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
+ }
+ // #2941: Tesseract leaves a wider gap beside a dot than PaddleOCR, in a monospaced font still narrower than a letter.
+ void aWiderGapBesideADotInAMonospacedFont() {
+  const auto read=[](int gap,int width){
+   const QList<RecognizedWord> row{{"open",QRect(0,20,56,24),90,0},{"build.",QRect(70,20,84,24),90,0},{"lab.example.org",QRect(154+gap,20,width,24),90,0}};
+   return found(row,quickRedact::find(row,{"list"},patterns({R"(\bbuild\.lab\.example\.org\b)"})));};
+  QCOMPARE(read(8,212),QStringList{"list: build. lab.example.org"});
+  // A letter's width is a space, and in other fonts a space can be as narrow as that gap.
+  QCOMPARE(read(14,212),QStringList{});
+  QCOMPARE(read(8,170),QStringList{});
  }
  // Neon on #2961: a line's hits that cross no closed gap are not reported a second time, where they would count toward
  // the child's limit and could drop the whole pattern; long words and many gaps stay quick.
@@ -2404,6 +2447,11 @@ private slots:
   QCOMPARE(marks({{0,272}},176),1);
   QCOMPARE(marks({{0,96},{176,272}},176),2);
   QCOMPARE(marks({{0,496}},400),2);
+  // #3329: ten line heights are the taller word's, since Tesseract's boxes on one line differ in height.
+  {QImage image(1000,60,QImage::Format_RGB32);image.fill(Qt::white);
+   {QPainter p(&image);for(int x=0;x<300;x+=6)p.fillRect(QRect(x,24,5,9),Qt::black);}
+   const QList<RecognizedWord> row{{"ciOiIUzlINilsInR5cCl6lkpX",QRect(0,24,64,9),15,0},{"VCJ9.",QRect(200,20,96,16),80,0}};
+   QCOMPARE(quickRedact::markBoxes(row,{"key",{0,1}},image.rect(),image).size(),1);}
   QCOMPARE(marks({{0,272}},176,{{"note",QRect(120,20,32,20),90,0}}),2);
  }
  // #2825: the pieces of one key, in boxes as Tesseract gave them.
@@ -2446,6 +2494,35 @@ private slots:
   for(const auto* body:{"XXXXX","00000","O0O0","XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
   QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
   for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
+ }
+ // #3329: the pieces of a web token as Tesseract gives them in small type.
+ void webTokenPiecesAsMisread() {
+  const auto at=[](const QString& text,int x,int width,int height=15){return RecognizedWord{text,QRect(x,20,width,height),30,0};};
+  const auto texts=[](const QList<RecognizedWord>& row){QStringList words;for(const auto& word:row)words.append(word.text);return QStringList{"key: "+words.join(' ')};};
+  const auto head=QString("ey")+"JhbGciOiJub251",second=QString("ey")+"JzdWliOiJzeW50aG";
+  // A box far too narrow for its letters: the next piece stands where they end, not a column away.
+  const QList<RecognizedWord> narrow{at(head,12,113),at("In0."+second,126,73),at("VOaWMtaW52Y",292,94,12),at("WxpZCJ9.",393,61),at("bm90LWEtc2InbmF0dXJI",454,157)};
+  QCOMPARE(found(narrow,{"key"}),texts(narrow));
+  // More misread characters than a word may have elsewhere.
+  const QList<RecognizedWord> noisy{at(QString("ey")+"JhbGciOiJSUzl1NilsInRScCl",36,200),at("\u00e9lkpXVC)9.ey|zdW1i0i]",238,140),at("4QWN",380,30),at("In\u00ae@.",412,34),at("A8GI8vWwHtC391t2syo",448,150)};
+  QCOMPARE(found(noisy,{"key"}),texts(noisy));
+  // PaddleOCR reads a zero with a stroke as a theta, a character no token has.
+  const auto theta=QString("ey")+"JhbGci0iJub25lIn\u03b8.ey"+"JzdwIi0iJzew50aGV\u03b8awMtZHlscWF0In\u03b8.SQuSTJSqGPNAHyljolFcCH";
+  QCOMPARE(found({at(theta,14,610)},{"key"}),QStringList{"key: "+theta});
+  // Neon on #3468: also after words that hold an "eyl" or "ey" of their own, and past an equals sign.
+  for(const auto& before:{QStringList{"they","logged","in."},QStringList{"they","left","the","staging","request","for","header="}}){
+   QList<RecognizedWord> row;int x=14;for(const auto& word:before){row.append(at(word,x,int(word.size())*8));x+=int(word.size())*8+8;}
+   row.append(at(theta,x,610));const auto read=found(row,{"key"});
+   QVERIFY2(read.size()==1&&read.first().endsWith(theta),qPrintable(read.join('/')));
+  }
+  // A caret read into the start, before a hole in the second part; and a piece with misread characters after a narrow box.
+  const QList<RecognizedWord> caret{at("l"+head+"In0."+second,12,260),at("VOaWMtaW52Y",340,94)},after{at(head,12,113),at("In0."+second,126,73),at("In\u00ae@Kx7]",292,60)};
+  for(const auto& row:{caret,after})QCOMPARE(found(row,{"key"}),texts(row));
+  // What stands a column away from the token stays readable, and so do words in brackets beside it.
+  auto beside=narrow;beside.append(at("[copy]",620,45));beside.append(at("Rotated",760,55));
+  QCOMPARE(found(beside,{"key"}),texts(narrow));
+  // A word that only begins like a token doesn't draw anything in.
+  QCOMPARE(found({at("eyJafjallajokull",12,113),at("(2010]",126,40),at("Kx7@Qp9]",300,60)},{"key"}),QStringList{});
  }
  // #2825: a web token goes on past a hole as wide as five lines are tall, to a piece that is no word.
  void webTokenRunsOnOverAHole() {
@@ -2780,6 +2857,16 @@ private slots:
   // A word another kind matches stays with that kind: the card keeps its last group.
   const QList<RecognizedWord> card{{"4111",QRect(0,0,32,20),90,0},{"1111",QRect(40,0,32,20),90,0},{"1111",QRect(80,0,32,20),90,0},{"1111",QRect(120,0,32,20),90,0},{"doe@example.com",QRect(150,0,120,20),90,0}};
   QCOMPARE(found(card,QStringList{"email","card"}),(QStringList{"card: 4111 1111 1111 1111","email: doe@example.com"}));
+ }
+ // #3240: PaddleOCR cuts 11 px text at any letter, and both parts of a card number or a local part at once.
+ void smallTextCutIntoPieces() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,60,width,14),100,0};};
+  const QList<RecognizedWord> card{at("with",97,17),at("999",120,18),at("9998905176763",139,80),at("last",221,19)},apart{at("999",120,18),at("9998905176763",143,80)};
+  QCOMPARE(found(card,QStringList{"card"}),QStringList{"card: 999 9998905176763"});
+  // A space apart they stay two numbers.
+  QCOMPARE(found(apart,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> email{at("write",78,25),at("to",104,12),at("jane.ro",118,38),at("e29",155,20),at("@mail.example.net",176,97),at("about",275,33)};
+  QCOMPARE(found(email,QStringList{"email"}),QStringList{"email: jane.ro e29 @mail.example.net"});
  }
  // #2331: overlapping low-confidence OCR noise on text-free photos must not glue into an unprefixed
  // key.run, and ultra-flat texture strips must not bridge wide gaps; regularly spaced faint fragmented

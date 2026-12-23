@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import dialogs, shell_window  # noqa: E402
 
 
@@ -21,6 +21,21 @@ class NameThatDidNotArrive(unittest.TestCase):
         said = ctx.note.call_args.args[0]
         self.assertEqual(said, 'the filename field has 14 characters; 15 were typed, and the first 11 are the same')
         self.assertEqual(ctx.type_text.call_count, 1)
+        # A guest that is gone by then hides that no more.
+        ctx = mock.Mock()
+        ctx.wait.side_effect = [True, RecipeFailed('timeout: the text')]
+        with mock.patch.object(dialogs, '_review_filename', side_effect=RecipeBlocked('no answer')), mock.patch.object(dialogs, '_frame', side_effect=RecipeBlocked('no answer')), \
+                self.assertRaisesRegex(RecipeFailed, 'timeout: the text'):
+            dialogs._type_review_filename(ctx, '/private/output', 'Save a copy')
+        self.assertEqual(ctx.note.call_count, 2)
+
+    def test_a_deadline_is_no_verdict_on_the_desktops_dialog(self):
+        for step in (lambda ctx: dialogs._left_the_path_field(ctx, 'folder'), dialogs._click_name_field):
+            for error, ends in ((RecipeFailed('timeout'), RecipeBlocked), (DriverFailed('recipe deadline exceeded'), DriverFailed)):
+                ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 1}}})
+                ctx.wait.side_effect, ctx.blocked.side_effect = error, RecipeBlocked('blocked')
+                with self.assertRaises(ends):
+                    step(ctx)
 
 
 class CancelInGnomesDialog(unittest.TestCase):

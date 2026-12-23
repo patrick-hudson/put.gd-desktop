@@ -322,6 +322,12 @@ def open_by(ctx, scope, way, action='text'):
         pick_from_tray(ctx, 'Copy text from region' if action == 'text' else 'Copy image from region')
     else:
         ctx.view('ui.show', {'view': 'history'})
+        if _hyprland(ctx) and _leaves_full_screen(ctx, ctx.text.page.role):
+            # On Omarchy put.gd's window opened behind the page (2026-12-23). Now the two stand side by side, once they have moved there.
+            history._wait_window(ctx, 'history')
+            places = []
+            ctx.wait(lambda: places.append({key: value for key, value in ctx.geometry('history').items() if key in ('x', 'y', 'width', 'height')})
+                     or len(places) > 1 and places[-1] == places[-2], "put.gd's window keeps its place", interval=.3)
         if action == 'text':
             history._click_history_node(ctx, {'name': 'Copy text from region'})
         else:
@@ -407,13 +413,28 @@ def break_each(ctx):
         ctx.break_here()
 
 
+def _hyprland(ctx):
+    return (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+
+
+def _leaves_full_screen(ctx, role):
+    """Hyprland ends the full screen of this window, if it has it. Says whether it had."""
+    address = ctx.geometry(role)['window_id']
+    if not any(w['address'] == address and w['fullscreen'] for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])):
+        return False
+    done = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.fullscreen({window="address:%s", action="unset", mode="fullscreen"})' % address))
+    if done['stdout'].strip() != 'ok':
+        ctx.blocked('Hyprland did not take the other window out of the full screen: ' + done['stdout'].strip())
+    return True
+
+
 def tray_reachable(ctx, page_rect, paste):
     """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone. The content's place then."""
     if (ctx.profile.get('compositor') or {}).get('kind') == 'gnome-lab-witness':
         return ctx.text.page.beside_panel()     # GNOME hides its panel as long as a full-screen window is there at all
     x, y, w, h = page_rect
     area = (x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)
-    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    hyprland = _hyprland(ctx)
     if hyprland:        # in a guest it draws the pointer into the screen, and the one of NixOS reached into this area
         screen = ctx.target.capture_image(0).size
         ctx.click_drawn(screen[0] // 2, screen[1] - 60, 0, lambda image: True, button=None)
@@ -423,15 +444,16 @@ def tray_reachable(ctx, page_rect, paste):
     if hyprland:
         # Hyprland puts the two beside each other: the content has another place, and looks there as it did before.
         # Omarchy gives the new window the full screen that the page had (#3404).
-        address = ctx.geometry(paste.role)['window_id']
-        if any(w['address'] == address and w['fullscreen'] for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])):
-            done = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.fullscreen({window="address:%s", action="unset", mode="fullscreen"})' % address))
-            if done['stdout'].strip() != 'ok':
-                ctx.blocked('Hyprland did not take the other window out of the full screen: ' + done['stdout'].strip())
+        _leaves_full_screen(ctx, paste.role)
         ctx.focus(paste.role, raise_window=True)
         x, y, w, h = place = ctx.text.page.now(page_rect)
         if ctx.target.capture_image(0).convert('RGB').crop((x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)).tobytes() != shown:
             ctx.blocked('the content of the page is not to be seen beside the other window')
+        # Hyprland makes the window under the pointer the active one and colours both borders anew. While the tray menu is open the pointer
+        # rests beside it, over the right one of the two: active only then, it had the borders taken for the menu (Omarchy, 2026-12-23).
+        right = max((ctx.geometry(role) for role in (paste.role, ctx.text.page.role)), key=lambda box: box['x'])
+        ctx.click_drawn(right['x'] + right['width'] // 2, right['y'] + right['height'] - 60, 0, lambda image: True, button=None)
+        time.sleep(.3)
         return place
     ctx.focus(paste.role, raise_window=ctx.profile.get('session') != 'wayland')
     if ctx.target.capture_image(0).convert('RGB').crop(area).tobytes() != shown:

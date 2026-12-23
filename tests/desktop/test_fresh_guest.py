@@ -103,7 +103,7 @@ class FreshGuest(unittest.TestCase):
 
     def test_a_map_check_says_why_its_guest_could_not_be_made_new(self):
         def start(error):
-            with tempfile.TemporaryDirectory() as folder, patch.object(map_guest, 'free_display', lambda _: 72), patch.object(lab, 'QMP'), \
+            with tempfile.TemporaryDirectory() as folder, patch.object(map_guest, 'free_display', lambda *_: 72), patch.object(lab, 'QMP'), \
                     patch.object(lab, 'state', return_value={'pid': 1}), patch.object(nightly_desktop_guest, 'before_install', side_effect=error), \
                     contextlib.redirect_stdout(io.StringIO()):
                 lab.QMP.return_value.__enter__.return_value.execute.return_value = ''
