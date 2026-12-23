@@ -552,14 +552,13 @@ private slots:
   if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
   Announcements heard;QWidget window;window.resize(600,400);auto* notice=new Ui::Banner(Ui::Banner::Tone::Error,{},&window);notice->hide();
   auto* line=Ui::floatingFeedback(&window,{notice});
-  const auto fail=[&](const QString& text){notice->setText(text);notice->show();notice->announce(text);putgd::test::settle(20);};
-  Ui::success(line,"Copied");putgd::test::settle(20);QVERIFY(Announcements::said().isEmpty());
-  Ui::feedback(line,{});window.show();QVERIFY(QTest::qWaitForWindowExposed(&window));
-  for(int i=0;i<3;++i){Ui::success(line,"Copied");putgd::test::settle(20);}
-  QCOMPARE(Announcements::said(),QStringList{"Copied"});
-  Ui::feedback(line,{});Ui::success(line,"Copied");putgd::test::settle(20);QCOMPARE(Announcements::said(),(QStringList{"Copied","Copied"}));
-  Announcements::said().clear();fail("Upload failed");fail("Upload failed");notice->hide();fail("Upload failed");
-  QCOMPARE(Announcements::said(),(QStringList{"Upload failed","Upload failed"}));
+  const auto fail=[&]{notice->setText("Upload failed");notice->show();notice->announce("Upload failed");};
+  Ui::success(line,"Copied");PUTGD_VERIFY_STEADY(Announcements::said().isEmpty(),20);
+  Ui::feedback(line,{});window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  for(int i=0;i<3;++i){Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Copied"},20);}
+  Ui::feedback(line,{});Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Copied","Copied"}),20);
+  Announcements::said().clear();for(int i=0;i<2;++i){fail();PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Upload failed"},20);}
+  notice->hide();fail();PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Upload failed","Upload failed"}),20);
  }
  // #2977: "Recording cancelled" is said each time, but not when the page or window with it goes away.
  void theShortcutEditorSaysWhatHappenedWhileItShows(){
@@ -568,9 +567,8 @@ private slots:
   editor.setActions(Settings::defaults()["actions"].toObject());editor.setStatus({{"holder","x11"},{"available",true},{"bindings",QJsonObject{}}});
   editor.show();putgd::test::settle(1);auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");QVERIFY(record);
   Announcements heard;const auto cancelled=putgd::strings::settings::shortcut_editor::recording_cancelled();
-  for(int i=0;i<2;++i){record->click();QTest::keyClick(record,Qt::Key_Escape);putgd::test::settle(20);}
-  QCOMPARE(Announcements::said(),(QStringList{cancelled,cancelled}));
-  record->click();editor.hide();putgd::test::settle(20);QCOMPARE(Announcements::said().size(),2);
+  for(int i=1;i<=2;++i){record->click();QTest::keyClick(record,Qt::Key_Escape);PUTGD_COMPARE_STEADY(Announcements::said(),QStringList(i,cancelled),20);}
+  record->click();editor.hide();PUTGD_COMPARE_STEADY(Announcements::said().size(),2,20);
  }
  // #2977: Settings and Destinations both hold the line at the bottom; only the one that shows is said.
  void theStatusLineIsSaidOnThePageThatShows(){
@@ -579,8 +577,8 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
   Announcements heard;auto* folder=window.findChild<QLineEdit*>("archiveRoot");auto* status=window.findChild<QLabel*>("settingsStatus");
   folder->setText("not/a/full/path");emit folder->editingFinished();
-  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty());putgd::test::settle(50);
-  QCOMPARE(window.findChild<QLabel*>("destinationStatus")->text(),status->text());QCOMPARE(Announcements::said().count(status->text()),1);
+  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty());
+  QCOMPARE(window.findChild<QLabel*>("destinationStatus")->text(),status->text());PUTGD_COMPARE_STEADY(Announcements::said().count(status->text()),1,50);
  }
  // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
  void checkNowSaysWhatItFound(){
