@@ -1564,9 +1564,9 @@ last step expects it there. The frame is counted when one of these holds:
 
 A positive `orderUnsure` adds the History note "Parts of this image may be in the wrong order, so check
 it against the page." and, when there is no other warning and notifications are on, the notice
-`scroll_wrong_order`, titled **Scrolling capture may be out of order**. It takes the place of the
-`mismatched` note, because screens in the wrong order fail that comparison too, and it is added to the
-`foundAgain` note, which asks only for missing sections.
+`scroll_wrong_order`, titled **Scrolling capture may be out of order**. The note and
+the notice take the place of the `mismatched` ones, because screens in the wrong order fail that
+comparison too. The note is added to the `foundAgain` note, which asks only for missing sections.
 
 The warning doesn't come for every reversed capture, and it can come for a right one. That happens where
 the page repeats at about half a screen or more and moves by more than half a screen at once: on
