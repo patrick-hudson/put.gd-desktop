@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab import lab  # noqa: E402
-from tools.lab.map_suite import guest, login, machine, suite  # noqa: E402
+from tools.lab.map_suite import guest, login, machine, nixos, suite  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # noqa: E402
 
 
@@ -123,6 +123,46 @@ class Chrome(unittest.TestCase):
         with mock.patch.object(suite, 'chrome', side_effect=CouldntRun('no network')), contextlib.redirect_stderr(io.StringIO()) as said:
             FakeMachine(types.SimpleNamespace(plan={})).lend_chrome()
         self.assertIn('no network', said.getvalue())
+
+
+class NixTools(unittest.TestCase):
+    """What a NixOS guest gets instead of packages of its own distribution."""
+
+    def lend(self, missing='', export=0, build=0):
+        """The scripts that ran in the guest, and what was exported."""
+        asked, sent = [], []
+
+        def ssh(_run, script, timeout=60):
+            asked.append(script)
+            return missing
+
+        def run(command, **_):
+            return subprocess.CompletedProcess(command, build, '/nix/store/x-map-suite-tools\n', '')
+        archive = mock.MagicMock(returncode=export)
+        archive.__enter__.return_value = archive
+        with mock.patch.multiple(nixos.subprocess, run=run, check_output=lambda *a, **k: '/nix/store/a\n/nix/store/b\n',
+                                 Popen=lambda command, **_: sent.append(command) or archive), \
+                mock.patch.object(nixos.shutil, 'which', lambda _: '/bin/nix'), mock.patch.multiple(nixos.lab, ssh=ssh, ssh_args=lambda _: ['ssh']):
+            nixos.lend_tools(Path('/run'))
+        return asked, sent
+
+    def test_only_what_the_guest_lacks_is_sent(self):
+        asked, sent = self.lend('/nix/store/b\n')
+        self.assertEqual(sent, [['nix-store', '--export', '/nix/store/b']])
+        self.assertIn('/nix/store/a\n/nix/store/b\n', asked[0])
+        self.assertIn('nix-env -i /nix/store/x-map-suite-tools', asked[-1])
+        self.assertEqual(self.lend()[1], [])
+
+    def test_programs_that_were_not_built_or_not_read_are_not_installed(self):
+        for trouble in dict(build=1), dict(missing='/nix/store/b\n', export=1):
+            with self.assertRaises(CouldntRun):
+                self.lend(**trouble)
+
+    def test_a_guest_without_them_is_still_a_guest(self):
+        for error in CouldntRun('no Nix here'), subprocess.TimeoutExpired('nix', 900), lab.LabError('no answer'):
+            with mock.patch.object(nixos, 'lend_tools', side_effect=error), contextlib.redirect_stderr(io.StringIO()) as said:
+                FakeMachine(types.SimpleNamespace(plan={})).lend_nixos_tools()
+            self.assertIn("the lab's programs are not in this virtual machine", said.getvalue())
 
 
 class Aurora(unittest.TestCase):

@@ -477,6 +477,41 @@ class ABrowserThatEnds(unittest.TestCase):
                 running.kill()
                 running.wait()
             self.assertEqual(Scroll._page_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
+            Path(folder, "page2.log").write_text("ValueError: Namespace Gtk not available for version 4.0\n")
+            s.app = "gtk"       # the long text's own window (#3435)
+            self.assertEqual(Scroll._page_ended(s), "gtk ended, it said: ValueError: Namespace Gtk not available for version 4.0")
+
+
+class ChromeOnNixOS(unittest.TestCase):
+    """Google's package doesn't start there. The lab brings Chromium, and only there may it take Chrome's place."""
+
+    def starts(self, asked, nixos, *installed):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            (programs := Path(folder, "bin")).mkdir()
+            for name in installed:
+                (programs / name).write_text("#!/bin/sh\n")
+                (programs / name).chmod(0o755)
+            if nixos:
+                Path(folder, "NIXOS").touch()
+
+            def on_the_desktop(code):
+                self.assertIn("'/etc/NIXOS'", code)
+                code = code.replace("'/etc/NIXOS'", repr(folder + "/NIXOS"))
+                return json.loads(subprocess.run([sys.executable, "-c", code], env={"PATH": str(programs), "HOME": folder},
+                                                 capture_output=True, text=True, check=True).stdout)
+            scope = SimpleNamespace(root=folder, token="0123456789", json=on_the_desktop, defer=lambda *a, **k: None, launch=lambda argv, name: argv)
+            s = SimpleNamespace(scope=scope, shown=1, spec={}, app=None, _native=lambda argv: argv)
+            try:
+                command = Scroll._browser(s, asked, "http://127.0.0.1/")
+            except RecipeBlocked as error:
+                return str(error)
+            return s.app, Path(command[0]).name
+
+    def test_only_there_chromium_is_taken(self):
+        self.assertEqual(self.starts("chrome", True, "chromium", "firefox"), ("chromium", "chromium"))
+        self.assertEqual(self.starts("chrome", False, "chromium", "firefox"), "chrome is not installed on this desktop")
+        self.assertEqual(self.starts("chrome", False, "chromium", "google-chrome"), ("chrome", "google-chrome"))
 
 
 class LastScreen(unittest.TestCase):

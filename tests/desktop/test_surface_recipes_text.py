@@ -219,6 +219,53 @@ class Accuracy(unittest.TestCase):
         self.assertIn('was not read', truth.accuracy([capture], {'a': self.PAGE}, {})[1][0])
 
 
+class GermanOnNixOS(unittest.TestCase):
+    """#3436: put.gd doesn't look inside NixOS's Tesseract, so the check copies the German data to the person's own folder."""
+
+    def lend(self, home, store):
+        """What the check leaves in HOME while it runs, and after it."""
+        def python(code, **_):
+            code = code.replace("'/nix/store/'", repr(str(store) + '/'))
+            return subprocess.run([sys.executable, '-c', code], env={'HOME': str(home), 'PATH': str(store / 'tesseract/bin')},
+                                  capture_output=True, text=True, check=True).stdout
+        scope, deferred = mock.Mock(), []
+        scope.python.side_effect, scope.json.side_effect = python, lambda code: json.loads(python(code))
+        scope.defer.side_effect = lambda _label, function: deferred.append(function)
+        text.lend_german(mock.Mock(), scope)
+        files = lambda: sorted(str(p.relative_to(home)) for p in home.rglob('*'))
+        during = files()
+        for function in deferred:
+            function()
+        return during, files()
+
+    def test_it_is_there_during_the_check_and_what_was_there_stays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store, home = Path(folder).resolve() / 'store', Path(folder) / 'home'
+            home.mkdir()
+            for name in ('bin/tesseract', 'share/tessdata/deu.traineddata'):
+                (store / 'tesseract' / name).parent.mkdir(parents=True)
+                (store / 'tesseract' / name).write_text(name)
+            (store / 'tesseract/bin/tesseract').chmod(0o755)
+            own = '.local/share/putgd/tessdata'
+            during, after = self.lend(home, store)
+            self.assertIn(own + '/deu.traineddata', during)
+            self.assertEqual(after, [])
+            (home / own).mkdir(parents=True)
+            (home / own / 'fra.traineddata').write_text('own')
+            before = sorted(str(p.relative_to(home)) for p in home.rglob('*'))
+            during, after = self.lend(home, store)
+            self.assertEqual((len(during), after), (len(before) + 1, before))
+            (home / own / 'deu.traineddata').write_text('own')
+            during, after = self.lend(home, store)
+            self.assertEqual(during, after)
+            self.assertEqual((home / own / 'deu.traineddata').read_text(), 'own')
+
+    def test_any_other_tesseract_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (home := Path(folder)).joinpath('usr').mkdir()
+            self.assertEqual(self.lend(home, home / 'nothing'), (['usr'], ['usr']))
+
+
 class Codes(unittest.TestCase):
     @staticmethod
     def wrong(payload, code, kind='text'):
