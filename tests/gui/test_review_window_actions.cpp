@@ -1482,6 +1482,38 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
     }
+    // #3369: a message that gets a row of its own above the picture takes the room from the open timeline, not from the picture.
+    void aLateMessageLeavesThePictureItsRoom() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.resize(window.minimumWidth(), window.minimumHeight() + 120);
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* band = window.findChild<QWidget*>("viewerToolBand");
+        QVERIFY(view && band);
+        RecordingEdit edit;
+        edit.revision = 2;
+        for (int i = 0; i < 64; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i + 1), "solid", 0, duration));
+        window.setEdit(edit);
+        // The clip isn't there, so the picture's own message comes. A picture takes it away, a retry brings it back.
+        QTRY_VERIFY(!view->previewErrorText().isEmpty());
+        QImage picture(1280, 720, QImage::Format_RGB32);
+        picture.fill(Qt::gray);
+        view->setFrame(picture, 0);
+        QVERIFY(!band->isVisible());
+        QVERIFY(window.drive({{"action", "timelineHeight"}, {"lanes", 64}}).code.isEmpty());
+        const int alone = timeline(window)->height();
+        QCOMPARE(view->height(), 180);
+        QVERIFY(window.drive({{"action", "retryPreview"}}).code.isEmpty());
+        QTRY_VERIFY(band->isVisible());
+        QCOMPARE(view->height(), 180);
+        QCOMPARE(timeline(window)->height(), alone - band->height());
+        // And the timeline has its height back once the message is gone.
+        view->setFrame(picture, 0);
+        QVERIFY(!band->isVisible());
+        QCOMPARE(timeline(window)->height(), alone);
+        QCOMPARE(view->height(), 180);
+    }
     // #2708: lost with auto-scroll off, the scrolling capture's bar says to
     // scroll back and its Auto-scroll button is off (the session refuses it
     // there); scroll.inspect reads the same rule. The bar keeps its one size.
