@@ -165,7 +165,8 @@ saved or uploaded never change. All uses of text recognition read the cleaned co
 - **What counts as a line.** Red over grey, white or black paper, 10 pixels wide or more and at most 10
   rows high, whose middle goes up and down by at least 0.7 pixels and never pauses. A pattern of 4 to 32
   pixels has to repeat at least three times and explain the pixels that show only paper with a mean error
-  of 5 % or less. Shorter lines count only when they fit a pattern learnt on the same page. Anything else
+  of 5 % or less. Shorter lines, and long ones made of several words, count only when they fit a pattern
+  learnt on the same page. The paper's color must show in two thirds of the rows. Anything else
   stays as it is, to the pixel: red text, straight or dashed lines, borders, charts and pictures.
 - **Limits.** Green or blue lines (grammar) and dotted ones stay. A page with more than 60,000 runs of red
   pixels in one strip is taken for a picture.
@@ -2208,8 +2209,9 @@ other tool active it does not. The user's side is in the
         domain. One letter in four may differ. When the word starts with exactly that domain without its
         ending, what follows must also have at least half of the ending right. So this rule leaves other
         hosts with the company's name as read (`ada@saltmarsh`, `ada@saltmarsh1`, `ada@saltmarsh-nas`), and
-        image files (`logo@saltmarsh.png`) and systemd units too. The third rule doesn't know the company's name
-        and can still cover such a host when three different names stand at nearly that domain (`ada@saltmarshnas`).
+        image files (`logo@saltmarsh.png`) and systemd units too. The third rule can still cover such a host
+        when three different names stand at nearly that domain and the host has more letters than the company's
+        name (`ada@saltmarshnas`).
       - The domain may be read in pieces (`emil@papermeon exauple.orq`, #2921). The word with the `@` is then
         joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
         Joined, their domain must be nearly that of a whole address at that left edge as above, but with only one
@@ -2242,6 +2244,12 @@ other tool active it does not. The user's side is in the
       counts, nor do words that only end like that (`intranet`, `ethernet`, `telecom`, `latest`) or an ending
       right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
       `ada@greentemple`) stays readable.
+
+      A login at the company's own host stays readable too, even among addresses there (`mei@ironwell` beside
+      `ada@ironwell.fr`): its domain has no dot or comma, is nearer to the company's name than to the whole
+      domain, and has no more letters than that name. One letter more is what is left of an ending
+      (`rosa@windueret`). When the ending stands right after it as its own word (`ada@ironwell fr`), it counts
+      as an address.
 
     A number of the cell before can be read as part of the address (`268emil@larkmailtest`, #3181). The word
     then starts too far left for its column. So for up to six digits right before a letter, the second
