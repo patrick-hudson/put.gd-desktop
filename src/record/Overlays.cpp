@@ -655,6 +655,8 @@ void ControlBar::refresh() {
     }
     arrange(false);
     layout()->invalidate();
+    setMinimumSize(0, 0);
+    setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     adjustSize();
     if (!handle && fitWidth_ > 0 && sizeHint().width() > fitWidth_ * 3 / 4) {
         arrange(true);
@@ -675,6 +677,8 @@ void ControlBar::refresh() {
         adjustSize();
     }
     layout()->activate();
+    // A window that could be resized fills half of a GNOME screen when it is dropped at its edge (#3343).
+    setFixedSize(size());
     reposition();
 }
 void ControlBar::setState(const QString& state) {
@@ -704,7 +708,10 @@ void ControlBar::tick() {
     const qint64 now = wall_.nsecsElapsed() / 1000;
     if (const qint64 retained = timeSource_ ? timeSource_() : -1; retained >= 0) clock_.sample(retained, now);
     const QString text = durationTextMs(clock_.shown(now));
-    if (time_->text() != text) time_->setText(text);
+    if (time_->text() == text) return;
+    const bool longer = time_->text().size() != text.size();
+    time_->setText(text);
+    if (longer) refresh();  // the hour came: the bar's size is fixed and does not follow by itself
 }
 qint64 ControlBar::shownUs() { return clock_.shown(wall_.nsecsElapsed() / 1000); }
 bool ControlBar::ticking() const { return ticker_->isActive(); }
