@@ -411,6 +411,45 @@ class ThePanelMayChangeItsShade(unittest.TestCase):
         self.assertGreater(monitors._differs(self.picture, self.screen, True)[0], .05)
 
 
+class TheActiveBorderMayComeBackLater(unittest.TestCase):
+    """Omarchy, 2026-12-23: the window still had its inactive border just after the tray menu, and its active one a moment later."""
+    def screen(self, border, window=(10, 36, 1269, 789), extra=None, width=2):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (1280, 800), (130, 60, 100))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle(window, fill=border)
+        draw.rectangle((window[0] + width, window[1] + width, window[2] - width, window[3] - width), fill='white')
+        if extra:
+            draw.rectangle(extra, fill=(121, 161, 247))
+        return image
+
+    def share(self, picture, screen, desktop='omarchy-hyprland-wayland'):
+        """What _shown_monitor says to PICTURE: None when it is right."""
+        def expect(right, words, **_):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: screen), environment={'desktop': desktop}, note=lambda words: None, expect=expect)
+        with mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors, '_save'):
+            try:
+                monitors._shown_monitor(ctx, picture, 0, 'it', 'the tray menu', None)
+            except RecipeFailed as error:
+                return str(error)
+
+    def test_only_its_colour_and_only_on_hyprland(self):
+        grey, blue = (98, 75, 103), (121, 161, 247)
+        self.assertIsNone(self.share(self.screen(grey), self.screen(blue)))
+        self.assertIn('0.8% of it differs', self.share(self.screen(grey), self.screen(blue), 'mint-cinnamon-x11'))
+        for name, picture, screen in (
+                ('something else is in the picture too', self.screen(grey, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block, and no border', self.screen(blue, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block that is gone', self.screen(blue), self.screen(blue, extra=(600, 300, 700, 380))),
+                ('one side only', self.screen(blue), self.screen(blue, extra=(14, 40, 22, 785))),
+                ('a window of another size', self.screen(blue, window=(10, 36, 1200, 789)), self.screen(blue)),
+                ('a wide frame', self.screen(grey, width=12), self.screen(blue, width=12))):
+            with self.subTest(name):
+                self.assertIn('of it differs', self.share(picture, screen))
+
+
 class AFloatingPanelMayGlideBack(unittest.TestCase):
     """Debian, 2026-12-23: put.gd's window had just gone, and Plasma's floating panel stood two pixels lower in the picture than a moment later."""
     def screen(self, down=0, extra=False, colour=(33, 44, 51)):

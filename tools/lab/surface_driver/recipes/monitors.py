@@ -1592,12 +1592,44 @@ def _differs(picture, screen, plasma=False):
     return (moved, 'the place') if moved < .005 else (shade, 'the shade')
 
 
+BORDER = 4      # pixels: Hyprland's border around a window is 1 to 3 wide on the lab's desktops
+
+
+def _border_since(picture, screen):
+    """PICTURE with the border that SCREEN draws around its active window, or None when more than such a border differs around it.
+
+    Hyprland gives a window its active border back only some time after the tray menu has closed. A border is a frame a few pixels wide,
+    of one colour on the SCREEN, where the PICTURE has another one: everything inside it and outside it still has to be the same."""
+    Image, ImageChops, _ = image_modules()
+    changed = ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 8 else 0)
+    colours = Image.composite(screen, Image.new('RGB', screen.size, 'black'), changed).getcolors(screen.width * screen.height)
+    count, colour = max((found for found in colours if found[1] != (0, 0, 0)), default=(0, None))
+    if not count:
+        return None
+    is_it = ImageChops.difference(screen, Image.new('RGB', screen.size, colour)).convert('L').point(lambda v: 255 if v == 0 else 0)
+    frame = ImageChops.darker(changed, is_it)
+    left, top, right, bottom = frame.getbbox()
+    if min(right - left, bottom - top) <= 4 * BORDER:
+        return None
+    ring = frame.copy()
+    ring.paste(0, (left + BORDER, top + BORDER, right - BORDER, bottom - BORDER))
+    # Most of all that differs is this frame, and all four sides of it are there.
+    sides = ((left, top, right, top + BORDER), (left, bottom - BORDER, right, bottom), (left, top, left + BORDER, bottom), (right - BORDER, top, right, bottom))
+    if ring.histogram()[255] < .9 * changed.histogram()[255] or any(
+            ring.crop(side).histogram()[255] < .8 * max(side[2] - side[0], side[3] - side[1]) for side in sides):
+        return None
+    return Image.composite(screen, picture, ring)
+
+
 def _shown_monitor(ctx, picture, head, what, where, proof):
     """PICTURE is monitor HEAD as its own display shows it, but for a clock that may tick. WHERE: the menu; PROOF: PICTURE's label or None, as in _same."""
     screen = ctx.target.capture_image(head).convert('RGB')
     with _proves(ctx, '%s is what monitor %d shows, from %s' % (what, head + 1, where), proof):
         ctx.expect(picture.size == screen.size, '%s is %dx%d; saved %dx%d' % (what, *screen.size, *picture.size))
         share, shade = _differs(picture.convert('RGB'), screen, 'kde' in ctx.environment['desktop'])
+        if share >= .005 and 'hyprland' in ctx.environment['desktop'] and (now := _border_since(picture.convert('RGB'), screen)):
+            share, _ = _differs(now, screen)
+            ctx.note('the border of the active window had another colour when the picture was taken; %.1f%% differs beside it' % (100 * share))
         if shade:
             ctx.note("only %s of Plasma's panel differs, as put.gd's window had just gone" % shade)
         if share >= .005:
