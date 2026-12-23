@@ -163,12 +163,6 @@ private slots:
  }
  // #1618: what the table cannot show. A message never repeats the value, and
  // a compile error gives Qt's message with the offset in the pattern.
- // #3116: a page full of text isn't called empty because the time ran out.
- void outOfTimeIsNotNoText() {
-  TextResult result;QCOMPARE(textjob::notification(result,"copied",{}),QString("No text found"));
-  result.truncated=true;QCOMPARE(textjob::notification(result,"copied",{}),QString("Couldn't read any text in time. Try a smaller area."));
-  result.text="abc";QCOMPARE(textjob::notification(result,"copied",{}),QString("Copied 3 characters\nThe text was cut at a size or time limit."));
- }
  void redactErrorsNeverRepeatTheValue() {
   const QString canary=QStringLiteral("zq1618canary");
   for(const auto& bad:{canary+"\n"+canary+"x",canary+"\r"+canary,canary+QChar(0x2028)+canary,canary+QString(maxRedactTermLength,'a'),QStringLiteral("..")}){
@@ -183,6 +177,12 @@ private slots:
   const QString astral=QString::fromUcs4(U"\U0001D538");
   QCOMPARE(redactPatternError(astral.repeated(maxRedactPatternLength)),QString());
   QCOMPARE(redactPatternError(astral.repeated(maxRedactPatternLength+1)),QString("A pattern is longer than 500 characters"));
+ }
+ // #3116: a page full of text isn't called empty because the time ran out.
+ void outOfTimeIsNotNoText() {
+  TextResult result;QCOMPARE(textjob::notification(result,"copied",{}),QString("No text found"));
+  result.truncated=true;QCOMPARE(textjob::notification(result,"copied",{}),QString("Couldn't read any text in time. Try a smaller area."));
+  result.text="abc";QCOMPARE(textjob::notification(result,"copied",{}),QString("Copied 3 characters\nThe text was cut at a size or time limit."));
  }
 };
 QTEST_APPLESS_MAIN(TextProtocolTest)

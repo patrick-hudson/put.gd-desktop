@@ -79,6 +79,7 @@ private:
     void emitProgress();
     void showBar(const QString& state);
     void openReview();
+    void applyLimits(const QJsonObject& limits);
     QString targetLabel() const;
     QString id_;
     RecordingTarget target_;

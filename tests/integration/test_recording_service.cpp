@@ -118,6 +118,16 @@ private slots:
   QCOMPARE(h.backend->lastReviewOptions,snapshot);
   QVERIFY(!h.rec("cancel",{{"id",id}}).error);
  }
+ // #3085: the review knows the GIF and WebP limits when it opens, not only once an edit is answered.
+ void theReviewGetsTheAnimationLimitsFromTheStart(){
+  Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+  auto doc=h.settings.snapshot().document;auto limits=doc["limits"].toObject();limits["recordingAnimationSeconds"]=4;limits["recordingAnimationEdge"]=640;doc["limits"]=limits;
+  QVERIFY(h.settings.save(doc,h.settings.revision()));
+  const auto prepared=h.rec("prepare",{{"target",region()},{"format","mp4"}});QVERIFY(!prepared.error);
+  PUTGD_TRY_VERIFY(h.backend->log.contains("prepare"));
+  QCOMPARE(h.backend->lastReviewOptions["limits"].toObject(),(QJsonObject{{"animationSeconds",4},{"animationEdge",640}}));
+  QVERIFY(!h.rec("cancel",{{"id",prepared.result["recordingId"].toString()}}).error);
+ }
  void lifecycleAdmitsOnlyTheExplicitUploadExport(){
   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
   const auto prepared=h.rec("prepare",{{"target",region()},{"format","mp4"},{"audio",QJsonObject{{"system",true}}},{"fps",24}});
