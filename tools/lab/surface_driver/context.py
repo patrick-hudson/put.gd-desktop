@@ -553,20 +553,25 @@ class DriverContext(Context):
         if self.profile.get('focus',{}).get('desktop_hit_test') in ('shell-at-spi','gnome-shell-at-spi'):
             # X11 shells draw banners/panels in their stage, invisible to the X hit-test.
             query['shell_cover'] = self.profile.get('notifications',{}).get('accessible',{}).get('application') or None
-        witness = self._probe('foreground', self._with_display(query))
+        def look():
+            found = self._probe('foreground', self._with_display(query))
+            if found.get('raised'):
+                query['raised'] = found['raised']
+            return found
+        witness = look()
         for _ in range(3):
             if witness.get('ok'):
                 break
             if not self._try_clear_screen(obscuring=witness.get('obscuring_window_id')):
                 break
             time.sleep(.5)
-            witness = self._probe('foreground', self._with_display(query))
+            witness = look()
         for _ in range(2):
             if witness.get('ok') or not witness.get('unverified') or 'display' not in self._with_display(query, probe=False):
                 break
             # A capture of labwc's can still hold pixels the window has since replaced; look again.
             time.sleep(.5)
-            witness = self._probe('foreground', self._with_display(query))
+            witness = look()
         if role.startswith('bar') and self.profile.get('compositor', {}).get('kind') == 'kwin-script':
             self.note('KWin recording bar input=' + json.dumps({
                 'pid': geometry.get('pid'), 'window_id': geometry.get('window_id'),

@@ -432,6 +432,7 @@ class PixelWitness(unittest.TestCase):
                 answer = probe.witness_foreground(query)
             self.assertEqual((answer['ok'], answer['unverified']), (False, True))
             self.assertIn(says, answer['obscuring_window'])
+            self.assertEqual(answer['raised'], 'a' if after == 'b' else None)    # only a window of the same program may keep the keyboard
         target = {'window_id': 'a', 'x': 113, 'y': 60, 'width': 80, 'height': 50}
         with patch.object(probe, 'grim', side_effect=lambda one=None: self.window if one else self.screen), \
                 patch.object(probe, 'toplevel_pixel_windows', return_value=listed('a')):
@@ -709,6 +710,35 @@ class PixelWitness(unittest.TestCase):
                 place(page)
             with self.assertRaisesRegex(RuntimeError, 'nor does it fill the one output'):
                 place(paste(page, (200, 90, noise(200, 90, 5)), 60, 60), fullscreen=True)
+
+    def test_a_viewer_whose_question_keeps_the_keyboard_is_clicked_only_where_it_shows(self):
+        """labwc 0.20 never makes the technical details the active window while "Delete from destination" is open."""
+        from tools.lab.surface_driver.api import RecipeBlocked
+        from tools.lab.surface_driver.context import DriverContext
+        listed = {'windows': [{'id': 'details', 'title': 'Details', 'wm_class': 'putgd-ui', 'focus': False},
+                              {'id': 'question', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': True}]}
+        covered = paste(self.screen, (30, 30, bytes(30 * 30 * 3)), 113, 47)
+        clock = iter(range(0, 9999, 2))
+        for screen, shows in ((self.screen, True), (covered, False)):
+            ctx, raised = object.__new__(DriverContext), []
+            ctx._check_time = lambda: None
+            ctx._input_poisoned = ctx._press_open = False
+            ctx._popup, ctx._current_window = None, 'details'
+            ctx.shell_failure, ctx._try_clear_screen = lambda full: None, lambda obscuring=None: False
+            ctx.profile = {'session': 'wayland', 'compositor': {'kind': 'toplevel-pixels'}, 'focus': {'raise_before_input': True}}
+            ctx._with_display = lambda query, probe=True: dict(query, display=screen)
+            ctx._probe = lambda name, query: probe.witness_foreground(dict(query, compositor=ctx.profile['compositor']))
+            place = dict(window_id='details', x=113, y=47, width=80, height=50)
+            with patch.object(probe, 'compositor_windows', return_value=listed), patch.object(probe, 'toplevel_pixel_windows', return_value=listed), \
+                    patch.object(probe, 'compositor_activate', side_effect=lambda _, wid: raised.append(wid) or True), \
+                    patch.object(probe, 'grim', return_value=self.window), patch.object(probe, 'display_screen', side_effect=lambda display: display), \
+                    patch.object(probe.time, 'sleep'), patch.object(probe.time, 'monotonic', side_effect=lambda: next(clock)):
+                if shows:
+                    self.assertTrue(ctx._guard(point=(150, 70), geometry=place)['ok'])
+                    self.assertEqual(raised, ['details'])
+                else:
+                    with self.assertRaises(RecipeBlocked):
+                        ctx._guard(point=(130, 60), geometry=place)
 
     def test_a_window_that_lies_whole_under_others_comes_to_the_front_when_a_check_asks_for_it(self):
         row = {'pid': 42, 'name': 'put.gd', 'role': 'frame', 'ancestors': []}
