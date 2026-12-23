@@ -427,7 +427,8 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  struct Read {QString domain;QList<qsizetype> starts,hyphens;qsizetype label;bool sure,dense;};
  const auto offMade=[&](const Read& read){
   const auto& domain=read.domain;const bool sure=read.sure;int least=INT_MAX,unknown=INT_MAX;
-  const auto beside=[](const QList<qsizetype>& places,qsizetype front){return std::any_of(places.cbegin(),places.cend(),[&](qsizetype at){return std::abs(at-front)<=1;});};
+  // An ending with "off" letters wrong may seem to start that many letters into a word ("trample"), or on either side of a hyphen.
+  const auto beside=[](const QList<qsizetype>& places,qsizetype front,int before,int off){return std::any_of(places.cbegin(),places.cend(),[&](qsizetype at){return at-front<=qMax(1,before)&&front-at<=qMax(1,off);});};
   // The nearest host for each length of the domain's front, of at least "from" letters.
   QHash<qsizetype,int> nearest;
   const auto offHost=[&](qsizetype front,qsizetype from){
@@ -441,18 +442,24 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   };
   for(const auto& [ending,name]:std::as_const(endings)){
    if(ending.size()<4&&read.label>=0&&read.label<=ending.size()+2)continue;
+   // What follows that name has to be half of the last label or a common one (mei@devsaltmarsh001 and mei@mailsaltmarshvpn are hosts).
+   const auto named=name.isEmpty()?-1:domain.lastIndexOf(name);
+   if(named>=0){
+    static const QSet<QString> common{"com","net","org","edu","gov"};
+    const auto last=ending.mid(name.size()),after=domain.mid(named+name.size());if(!common.contains(after)&&editDistance(after,last)>last.size()/2)continue;
+   }
    const int most=int(ending.size()/(sure?3:5));int closest=most+1,bare=INT_MAX;qsizetype front=0;QList<std::pair<qsizetype,int>> tails;
    for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n){
     const auto tail=QStringView(domain).right(n);const int last=editDistance(tail,ending);
-    if(last>most||beside(read.hyphens,domain.size()-n))continue;
+    if(last>most||beside(read.hyphens,domain.size()-n,last,last))continue;
     if(last<closest){closest=last;front=domain.size()-n;}
-    if(last*6<=ending.size()||!beside(read.starts,domain.size()-n))tails.append({domain.size()-n,last});
+    if(last*6<=ending.size()||!beside(read.starts,domain.size()-n,1,named<0?last:1))tails.append({domain.size()-n,last});
    }
    if(closest>most)continue;
    if(!name.isEmpty())for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n)bare=qMin(bare,editDistance(QStringView(domain).right(n),name));
    if(closest>bare)continue;
    for(const auto& [at,last]:std::as_const(tails))if(last<least)if(const int first=offHost(at,qMax<qsizetype>(3,8-ending.size()));first<INT_MAX)least=qMin(least,last+first);
-   if(sure&&ending.size()>=7&&closest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!beside(read.starts,front)||(read.dense&&closest*6<=ending.size())))unknown=qMin(unknown,closest);
+   if(sure&&ending.size()>=7&&closest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!beside(read.starts,front,1,named<0?closest:1)||(read.dense&&closest*6<=ending.size())))unknown=qMin(unknown,closest);
   }
   // A login at the company's own host is nearer to that host than to an address there.
   const int off=qMin(least,unknown);

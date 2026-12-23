@@ -2262,7 +2262,9 @@ private slots:
   for(const auto* text:{"mei@northmail Riga","mei@northmail-nas Riga","mei@northmail nas","mei@workstation example.org","mei@workstation first","mei@northmail:~$ example.net","git@northmail:example","vite@7.0.1-example Riga",
    "lunch @ northmail.example.net","openQnorthmail Riga",
    // A host or version whose part after the hyphen is nearly an ending, and websites.
-   "mei@northmail-nat Riga","mei@northmail-org Riga","mei@coraldale-example Riga","vite@v7.0.1-example Riga","www.northmail.example.net Riga","openGnorthmail Riga"})kept(text);
+   "mei@northmail-nat Riga","mei@northmail-org Riga","mei@coraldale-example Riga","vite@v7.0.1-example Riga",
+   // A word whose end is nearly an ending.
+   "mei@workstation trample","mei@northmail trample","www.northmail.example.net Riga","openGnorthmail Riga"})kept(text);
  }
  void anAddressAmongGarbledOnes() {
   QFETCH(QString,row);QFETCH(QStringList,expected);
@@ -2289,6 +2291,24 @@ private slots:
  void aHostInTheCompanysNetwork() {
   const auto page=words("ada@mail.saltmarsh.com | liv@ops.saltmarsh.com | kai@fileserver | mei@devsaltmarsh | sue@vpnhost");
   QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.saltmarsh.com","email: liv@ops.saltmarsh.com"}));
+ }
+ void aHostNearACompanysAddresses_data() {
+  QTest::addColumn<QString>("addresses");QTest::addColumn<QString>("host");
+  const auto add=[](const char* addresses,std::initializer_list<const char*> hosts){for(const auto* host:hosts)QTest::newRow(host)<<QString(addresses)<<QString(host);};
+  // A number or network name after the company's name.
+  add("ada@mail.saltmarsh.com | liv@ops.saltmarsh.com",{"mei@devsaltmarsh001","mei@devsaltmarshvpn","mei@mailsaltmarshvpn"});
+  add("ada@mail.saltmarsh.de | liv@ops.saltmarsh.de",{"mei@devsaltmarsh01","mei@devsaltmarshv2"});
+  // A part after a hyphen or a word of its own that is nearly an ending, on a page whose whole address has a hyphen too.
+  add("ada@paper-moon.example | liv@northmail.example",{"vite@v7.0.1-example","mei@srv01.northmail-example"});
+  add("ops@my-org.support | liv@ravenmark.support",{"mei@northmail-support","mei@northmail rapport"});
+  add("ada@north-mail.museum | liv@ravenmark.museum",{"mei@northmail-museum"});
+ }
+ void aHostNearACompanysAddresses() {
+  QFETCH(QString,addresses);QFETCH(QString,host);
+  // The whole addresses stand further up, too far to compare a cell with.
+  const auto page=words(addresses+QStringLiteral(" | order").repeated(9)+" | kai@fileserver | "+host+" | sue@vpnhost");
+  auto expected=addresses.split(" | ");for(auto& address:expected)address.prepend("email: ");
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),expected);
  }
  // One neighbour is no column, also when the cell's own second word stands close to its edge.
  void anAddressBesideOneNeighbour() {
