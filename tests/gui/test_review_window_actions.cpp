@@ -132,6 +132,40 @@ private slots:
         emit review.windowHandle()->screenChanged(review.screen());
         QCOMPARE(review.size(), ReviewWindow::defaultSize());
     }
+    // #3045: Fit shows the whole picture above the playback bar, also with a cover selected, which adds rows:
+    // on 1280x720 and 1366x768 at 150%, and in the smallest window on a large screen.
+    void fitShowsTheWholePictureInASmallWindow_data() {
+        QTest::addColumn<QSize>("room");
+        QTest::newRow("1280x720 at 150%") << QSize(829, 432);
+        QTest::newRow("1366x768 at 150%") << QSize(886, 464);
+        QTest::newRow("smallest window") << QSize(1896, 1032);
+    }
+    void fitShowsTheWholePictureInASmallWindow() {
+        QFETCH(QSize, room);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride(room);
+        ReviewWindow review(options(), config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        review.resize(1, 1);
+        auto* view = review.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const auto covered = [&] {
+            QCoreApplication::processEvents();
+            const QRect picture(view->mapTo(&review, view->imageRect().topLeft()), view->imageRect().size());
+            if (picture.height() < 24) return QStringLiteral("no picture left");
+            for (auto* other : review.findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+                if (other != view && !other->isAncestorOf(view) && other->isVisible() && !other->isWindow() && other->geometry().intersects(picture)) return other->objectName() + " covers the picture";
+            return QString();
+        };
+        QCOMPARE(covered(), QString());
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.masks = {mask("cover", "solid", 0, 1000000)};
+        review.setEdit(edit);
+        QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
+        QCOMPARE(covered(), QString());
+    }
     void initTestCase() {
         // A case must never restore Qt's pre-install font after the app style's lazy
         // install: later data rows would then measure smaller text.
