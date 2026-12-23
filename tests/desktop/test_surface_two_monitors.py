@@ -602,20 +602,20 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
         self.assertFalse(inside((597, 558, 624, 589), 'nixos-hyprland-wayland'))
         self.assertFalse(inside((597, 558, 598, 559), 'kubuntu-kde-wayland'))
 
-    def look(self, desktop, left_over=None, drawn=True):
+    def look(self, desktop, left_over=None, drawn=True, size=(-3, -1, 22, 28)):
         """_nothing_over() on one monitor of 1280 by 800, with the drop where the pointer is. LEFT_OVER: what else is on the page."""
         at, moves, m = [(1240, 740)], [], dict(x=0, y=0, width=1280, height=800)
 
         def screen(head):
             page = Image.new('RGB', (1280, 800), (0, 128, 64))
-            for box in [left_over] * bool(left_over) + [(at[0][0] - 3, at[0][1] - 1, at[0][0] + 22, at[0][1] + 28)] * drawn:
+            for box in [left_over] * bool(left_over) + [tuple(at[0][i % 2] + size[i] for i in range(4))] * drawn:
                 page.paste((20, 200, 230), box)
             return page
 
         def move(head, x, y):
             at[0] = (x, y)
             moves.append((x, y))
-        wall = SimpleNamespace(monitors=[m], move=move, drawn_pointer=lambda rect, at=None, now=at: fixture.pointer_box(desktop, rect, at or now[0]))
+        wall = SimpleNamespace(monitors=[m], move=move, drawn_pointer=lambda rect, at=None, on_screen=False, now=at: fixture.pointer_box(desktop, rect, at or now[0], on_screen))
 
         def expect(right, words):
             if not right:
@@ -652,6 +652,16 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
     def test_a_page_with_nothing_but_the_pointer_is_free(self):
         self.assertEqual(self.look('nixos-hyprland-wayland'), [(600, 560)])
         self.assertEqual(self.look('omarchy-hyprland-wayland', drawn=False), [])
+
+    def test_budgie_draws_the_pointer_into_the_screen_after_a_recording(self):
+        """monitors.bar_other_monitor, 2026-12-23: only the arrow was left on monitor 2, at (983, 708, 997, 730) for the point (984, 708)."""
+        arrow = (-1, 0, 13, 22)
+        self.assertEqual(self.look('fedora-budgie-wayland', size=arrow), [(600, 560)])
+        for left_over in (1241, 741, 1250, 750), (100, 100, 110, 110):
+            with self.assertRaisesRegex(RecipeFailed, 'there is something at'):
+                self.look('fedora-budgie-wayland', left_over, size=arrow)
+        # A picture of put.gd's has no such excuse.
+        self.assertIsNone(fixture.pointer_box('fedora-budgie-wayland', [0, 0, 1024, 768], (984, 708)))
 
     def test_what_lies_under_the_pointer_is_still_found(self):
         for desktop, left_over in (('nixos-hyprland-wayland', (1241, 741, 1250, 750)), ('nixos-hyprland-wayland', (100, 100, 110, 110)), ('kubuntu-kde-wayland', None)):

@@ -625,10 +625,59 @@ class TheAlbumsNotice(unittest.TestCase):
 
 
 class TheBannerThatIsClicked(unittest.TestCase):
-    def test_it_is_a_new_one_where_a_banner_goes_after_ten_seconds(self):
-        """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came."""
-        self.assertEqual([tray._ten_seconds(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
-                         [True, True, False, False])
+    def test_it_is_a_new_one_where_a_banner_is_soon_gone(self):
+        """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came. Mint, the same day: its words were read, and then it lay in the panel."""
+        self.assertEqual([tray._soon_gone(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
+                         [True, True, True, False])
+
+
+class TheWordsOfPlasmasBanner(unittest.TestCase):
+    """Kubuntu, 2026-12-23: the banner with "Show" lay over the review window, and "Show" was not among the rows that were read."""
+    ROWS = [('QF', [170, 108, 40, 15]), ('Recording', [137, 378, 73, 14]), ('local - Local only v Your-récording is waiting for review.', [15, 390, 338, 21])]
+    WORDS = [('put.gd', [157, 350, 38, 12]), ('Recording', [137, 378, 73, 14]), ('Your recording is waiting for review.', [136, 398, 217, 13]), ('Show', [421, 426, 32, 10])]
+
+    # Debian's banner on its wallpaper: nothing as rows, scraps as scattered words, all of it with light and dark told place by place.
+    SCRAPS = [('yut.gi', [163, 358, 26, 7]), ('lipt', [298, 404, 16, 10])]
+    PLACE_BY_PLACE = [('Upload complete', [136, 384, 124, 15]), ('Uploaded. Link copied to clipboard. Click', [137, 404, 246, 14]), ('to open in browser.', [136, 422, 116, 14])]
+
+    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=()):
+        read = {(4, False): rows, (11, False): scattered, (11, True): by_place}
+        clicked, layouts = [], []
+
+        def ocr(_ctx, _image, layout=4, gap=None, uneven=False):
+            layouts.append(layout)
+            return [{'text': text, 'rect': rect} for text, rect in read[layout, uneven]]
+
+        def click_drawn(x, y, _head, still_drawn, button='left'):
+            self.assertTrue(still_drawn(image))
+            clicked.append((x, y, button))
+
+        def wait(ready, what, timeout):
+            return ready() or self.fail(what)
+        image = Image.new('RGB', (1920, 1080))
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, wait=wait, click_drawn=click_drawn, target=SimpleNamespace(capture_image=lambda _head: image))
+        with patch.object(tray, '_ocr', ocr):
+            tray._click_title(ctx, words, button=button)
+        return clicked, layouts
+
+    def test_it_is_read_among_scattered_words(self):
+        self.assertEqual(self.click('Show')[0], [(1857, 971, 'left')])      # the middle of the button in that picture
+
+    def test_on_debians_wallpaper_light_and_dark_are_told_place_by_place(self):
+        self.assertEqual(self.click('Upload complete', button=None, rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)[0], [(1618, 931.5, None)])
+        asked = []
+        with patch.object(tray.shlex, 'quote', lambda text: text):
+            tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
+        self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
+
+    def test_what_the_rows_have_is_read_once(self):
+        self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
+
+    def test_a_banner_without_it_and_other_desktops_are_as_before(self):
+        with self.assertRaises(AssertionError):
+            self.click('Show', scattered=self.WORDS[:-1])
+        with self.assertRaises(AssertionError):
+            self.click('Show', server='cinnamon')
 
 
 class BannersOfEarlierChecks(unittest.TestCase):
@@ -1047,7 +1096,7 @@ class RecordToggle(unittest.TestCase):
             if said.get(role):
                 raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, said[role].pop(0)))
 
-        def wait(predicate, what, timeout=10):
+        def wait(predicate, what, timeout=10, known=None):
             for _ in range(3):
                 if predicate():
                     return
@@ -1256,6 +1305,12 @@ class WhatIsLeftOutOnPurpose(unittest.TestCase):
             selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))
         self.assertEqual((ctx._missed, asked), (['the window is in front'], []))
 
+    def test_a_review_window_that_stays_behind_has_its_issue_by_desktop(self):
+        for desktop, session, issue in (('nixos-hyprland-wayland', 'wayland', 3550), ('omarchy-hyprland-wayland', 'wayland', 3156),
+                                        ('debian-kde-wayland', 'wayland', 3156), ('mint-cinnamon-x11', 'x11', None)):
+            with self.subTest(desktop=desktop):
+                self.assertEqual(tray.kept_back(SimpleNamespace(desktop=desktop, profile={'session': session})), issue)
+
 
 class TheSelectorIsRead(unittest.TestCase):
     """What a check says of a selector that was refused, and of the words in it (2026-12-23)."""
@@ -1349,6 +1404,58 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             tray._budgie_clicked(ctx, notice, 'default')
         self.assertRegex(notes[0], r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms')
 
+    def click_among(self, rows, wanted, now=200.0):
+        """A click on the banner WANTED of ROWS, on a Budgie that shows an older banner above a newer one: (ids closed, id clicked, pauses)."""
+        closed, clicked, pauses = [], [], []
+
+        def shell(script):
+            if script.startswith('date'):
+                return {'returncode': 0, 'stdout': '%.1f\n' % now}
+            closed.append(int(script.split()[-1]))
+            next(n for n in rows if n['id'] == closed[-1])['closed'] = {'reason': 3, 'at': now}
+            return {'returncode': 0, 'stdout': '()'}
+
+        def click(ctx, words):
+            top = next(n for n in rows if not n['closed'] and words.casefold() in [t.casefold() for t in (n['summary'], n['body'], *n['actions'][1::2])])
+            clicked.append(top['id'])
+            wanted['action_events'].append({'action': 'default'})
+
+        def wait(asked, what, timeout=None):
+            if not asked():
+                raise RecipeFailed('timeout: ' + what)
+        ctx = SimpleNamespace(notifications=lambda: rows, shell=shell, wait=wait, blocked=self.blocked, note=lambda words: None,
+                              expect=lambda right, words: self.assertTrue(right, words))
+        with patch.object(tray, '_click_title', click), patch.object(tray.time, 'sleep', pauses.append):
+            tray._budgie_clicked(ctx, wanted, 'default')
+        return closed, clicked, pauses
+
+    @staticmethod
+    def banner(identity, summary='Upload complete', closed=None, body='', button='Open'):
+        return {'id': identity, 'at': 100.0 + identity, 'summary': summary, 'body': body, 'actions': ['default', button],
+                'closed': closed and {'reason': 1, 'at': closed}, 'action_events': []}
+
+    def test_the_click_goes_to_the_new_banner_and_not_to_an_older_one_with_the_same_words(self):
+        """links.notification_open, 2026-12-23: two uploads, and Budgie shows the first one's banner above the second one's."""
+        rows = [self.banner(2, closed=112.0), self.banner(3, 'Saved locally'), self.banner(4), self.banner(5)]
+        self.assertEqual(self.click_among(rows, rows[3]), ([4], [5], [.4]))     # a banner that says something else stays
+
+    def test_a_newer_banner_with_the_same_words_stays(self):
+        """It lies below, and it may be a notice that put.gd sent twice."""
+        rows = [self.banner(4), self.banner(5), self.banner(6)]
+        self.assertEqual(self.click_among(rows, rows[1])[:2], ([4], [5]))
+
+    def test_an_older_banner_is_compared_as_the_card_is_read(self):
+        for older in (self.banner(4, 'UPLOAD complete'), self.banner(4, 'photo.png', body='Upload complete'), self.banner(4, 'photo.png', button='Upload Complete')):
+            with self.subTest(older=older):
+                rows = [older, self.banner(5)]
+                self.assertEqual(self.click_among(rows, rows[1])[:2], ([4], [5]))
+
+    def test_the_click_waits_until_a_banner_that_closed_by_itself_has_faded(self):
+        for closed, pauses in ((199.9, [.4]), (150.0, [])):
+            with self.subTest(closed=closed):
+                rows = [self.banner(4, closed=closed), self.banner(5)]
+                self.assertEqual(self.click_among(rows, rows[1]), ([], [5], pauses))
+
     def test_a_portal_that_does_not_come_back_says_what_systemd_says(self):
         from tools.lab.surface_driver.fixtures import dialogs
         def shell(script, timeout=None, cleanup=False):
@@ -1359,6 +1466,27 @@ class WhatABudgieRunKeeps(unittest.TestCase):
         scope = SimpleNamespace(ctx=ctx, root='/run/x', **{name: lambda *a, **k: None for name in ('initialize', 'write', 'python', 'launch', 'defer')})
         with self.assertRaisesRegex(RecipeBlocked, 'could not be restarted: Dependency failed Id=graphical-session.target ActiveState=inactive'):
             dialogs.failure(scope)
+
+    def test_a_login_without_the_portals_target_is_said_before_anything_is_changed(self):
+        from tools.lab.surface_driver.fixtures import dialogs
+        for needs, target, why in (('graphical-session.target', 'inactive', "needs graphical-session.target, which is inactive in this login"),
+                                   ('graphical-session.target', 'active', 'could not be restarted'),
+                                   ('', 'inactive', 'could not be restarted')):        # an older portal starts without it
+            asked, wrote = [], []
+            def shell(script, timeout=None, cleanup=False):
+                asked.append(script)
+                if '-p Requisite ' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': needs + '\n'}
+                if '-p ActiveState ' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': target + '\n'}
+                return {'returncode': int('restart' in script), 'stdout': '', 'stderr': ''}
+            ctx = SimpleNamespace(placement='guest', host='lab', profile={}, shell=shell)
+            scope = SimpleNamespace(ctx=ctx, root='/run/x', write=lambda *a: wrote.append(a),
+                                    **{name: lambda *a, **k: None for name in ('initialize', 'python', 'launch', 'defer')})
+            with self.subTest(needs=needs, target=target), self.assertRaisesRegex(RecipeBlocked, why) as error:
+                dialogs.failure(scope)
+            self.assertEqual((error.exception.issue, bool(wrote), any('restart' in s for s in asked)),
+                             (3424, False, False) if 'this login' in why else (671, True, True))
 
 
 if __name__ == "__main__":

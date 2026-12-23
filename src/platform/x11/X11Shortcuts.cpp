@@ -1,6 +1,7 @@
 #include "X11Shortcuts.h"
 #include "X11Reply.h"
 #include "platform/SessionLock.h"
+#include "core/ActivationToken.h"
 #include "core/Log.h"
 #include "platform/NativeSession.h"
 #include <QKeySequence>
@@ -36,6 +37,16 @@ void X11Shortcuts::syncMatcher(const xcb_get_modifier_mapping_reply_t* map){
  if(map){auto* codes=xcb_get_modifier_mapping_keycodes(map);for(int m=0;m<8;++m)for(int i=0;i<map->keycodes_per_modifier;++i)if(const auto code=codes[m*map->keycodes_per_modifier+i])bits[code]|=uint16_t(1<<m);}
  matcher_.setModifierMap(bits);matcher_.setLocks(locks_);
  QList<X11RawKeyMatcher::Binding> bindings;for(const auto& grab:std::as_const(grabs_))bindings.append({grab.action,grab.code,grab.modifiers});matcher_.setBindings(std::move(bindings));
+}
+QString X11Shortcuts::activationToken(){
+ // ICCCM 2.1: the server answers a change of a property, here one that adds nothing, with its time.
+ const std::unique_ptr<xcb_connection_t,decltype(&xcb_disconnect)> own(xcb_connect(nullptr,nullptr),&xcb_disconnect);auto* c=own.get();
+ if(xcb_connection_has_error(c))return {};
+ const auto window=xcb_generate_id(c);const uint32_t events=XCB_EVENT_MASK_PROPERTY_CHANGE;
+ xcb_create_window(c,0,window,xcb_setup_roots_iterator(xcb_get_setup(c)).data->root,0,0,1,1,0,XCB_WINDOW_CLASS_INPUT_ONLY,XCB_COPY_FROM_PARENT,XCB_CW_EVENT_MASK,&events);
+ xcb_change_property(c,XCB_PROP_MODE_APPEND,window,XCB_ATOM_WM_NAME,XCB_ATOM_STRING,8,0,nullptr);xcb_flush(c);
+ while(const auto event=x11::reply(xcb_wait_for_event(c)))if((event->response_type&127)==XCB_PROPERTY_NOTIFY)return x11ActivationToken(reinterpret_cast<const xcb_property_notify_event_t*>(event.get())->time);
+ return {};
 }
 void X11Shortcuts::deliver(const QString& action,const QString& path,uint32_t time){
  // A raw-only press means another client holds the keyboard, such as an open

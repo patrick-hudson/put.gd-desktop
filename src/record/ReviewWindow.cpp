@@ -3213,6 +3213,8 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
         show();
         raise();
         activateWindow();
+        // Asked for by a person or an agent. An error leaves a window that was minimised on purpose where it is.
+        if (error.isEmpty()) putgd::restoreIfMinimized(this);
     }
     // An export its destination refused: the warning above Upload says it with the exact size, and
     // offers the destination that would take it, instead of an error line.

@@ -723,11 +723,11 @@ def _same_but_row(first, second, box, row, pad=10):
     return difference.getbbox() is None
 
 
-def _ocr(ctx, image, layout=4, gap=None):
+def _ocr(ctx, image, layout=4, gap=None, uneven=False):
     """Text lines in IMAGE, read by tesseract in the guest, as for Omarchy's banners (_ocr_notice).
 
     LAYOUT is tesseract's page mode: 4 reads the rows of a menu, 11 words scattered over a window.
-    GAP splits a line where two words are further apart than that.
+    GAP splits a line where two words are further apart than that. UNEVEN: tells light from dark place by place, not once for the whole picture.
     """
     import base64
     import io
@@ -735,7 +735,7 @@ def _ocr(ctx, image, layout=4, gap=None):
     stream = io.BytesIO()
     image.convert('RGB').resize((image.width * 2, image.height * 2)).save(stream, format='PNG')
     read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | OMP_THREAD_LIMIT=1 tesseract stdin - --psm ' + str(int(layout)) + ' tsv 2>/dev/null')
+                     + ' | base64 -d | OMP_THREAD_LIMIT=1 tesseract stdin - --psm ' + str(int(layout)) + (' -c thresholding_method=1' if uneven else '') + ' tsv 2>/dev/null')
     if read.get('returncode'):
         ctx.blocked('tesseract could not read the tray menu', 670)
     lines = tray_pixels.ocr_lines(read['stdout'], gap and 2 * gap)
@@ -1682,11 +1682,13 @@ def _drag_and_compare(ctx, identity, action, shown):
 
 
 def _bound(ctx, action):
-    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment."""
+    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment, and so does a busy GNOME."""
     def answered():
         found = ctx.call('ui.snapshot')['diagnostics']
-        state = found.get('shortcuts', {}).get('bindings', {}).get(action, {}).get('state')
-        return found if state != 'pending' else None
+        binding = found.get('shortcuts', {}).get('bindings', {}).get(action, {})
+        # GNOME's has no state: while put.gd waits for GNOME, it is not bound and says no reason. A refusal has its error (GnomeAdapter.cpp).
+        waiting = binding.get('state') == 'pending' or binding.get('requested') and not any(binding.get(key) for key in ('bound', 'error', 'state'))
+        return None if waiting else found
     try:
         return ctx.wait(answered, 'the desktop answers for the shortcut', timeout=15)
     except RecipeFailed:
@@ -2134,6 +2136,27 @@ def _words_on_card(ctx, image, words):
     return None
 
 
+def _same_words_away(ctx, notice, words):
+    """Close put.gd's older banners that say WORDS too. Budgie shows an older one above the new one, and the click went there
+    (links.notification_open, 2026-12-23: the file goes up twice, and both banners say "Upload complete"). A newer one lies below and
+    stays: it may be a notice that put.gd sent twice."""
+    def says(n):
+        """As _words_on_card reads a card: any line of it, in any case. Where the body breaks into lines isn't known, so WORDS may be anywhere in it."""
+        return any(words.casefold() in ' '.join(text.split()).casefold() for text in (n['summary'], n.get('body') or '', *n.get('actions', [])[1::2]))
+    older = lambda: [n for n in ctx.notifications() if n['id'] not in (None, notice['id']) and n['at'] < notice['at'] and says(n)]
+    there = [n['id'] for n in older() if not n.get('closed')]
+    for identity in there:
+        _shell(ctx, 'gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
+                    '--method org.freedesktop.Notifications.CloseNotification %d' % identity)
+    if there:
+        ctx.wait(lambda: all(n.get('closed') for n in older()), 'the older banners with the same words are closed', timeout=3)
+        ctx.note('closed %d older banner(s) that say "%s" too' % (len(there), words))
+    gone = [n['closed']['at'] for n in older() if n.get('closed')]
+    # Budgie fades a banner out for a quarter of a second, also one whose time was up. The notices' times are the guest's own.
+    if gone and float(_shell(ctx, 'date +%s.%N')) - max(gone) < 1:
+        time.sleep(.4)
+
+
 def _budgie_clicked(ctx, notice, action):
     """A click on Budgie's banner or on its button, where its words are read."""
     rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
@@ -2141,6 +2164,7 @@ def _budgie_clicked(ctx, notice, action):
     if len(rows) != 1 or action not in offered:
         ctx.blocked('the banner is gone already, or does not offer ' + action)
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
+    _same_words_away(ctx, notice, words)
     try:
         _click_title(ctx, words)
         clicked = time.monotonic()
@@ -2170,10 +2194,15 @@ def _click_title(ctx, summary, button='left'):
             return _words_on_card(ctx, image, summary)
         left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
-        lines = _ocr(ctx, image.crop((left, top, image.width, bottom)))
-        # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
-        found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
-        return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
+        # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
+        # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
+        for how in ({}, {'layout': 11}, {'layout': 11, 'uneven': True}) if _plasma(ctx) else ({},):
+            lines = [(' '.join(l['text'].split()).casefold(), l['rect']) for l in _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)]
+            # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
+            found = [rect for text, rect in lines if summary.casefold() in text]
+            if found:
+                return [found[0][0] + left, found[0][1] + top, *found[0][2:]]
+        return None
     x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
     ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
     return round(x + w / 2), round(y + h / 2)
@@ -3035,8 +3064,8 @@ def upload_complete(ctx):
 
         def fresh():
             """Omarchy and NixOS show a banner for ten seconds, and reading it took most of them: the click gets a banner of its own, with a link of its own.
-            On NixOS it was gone when the click came (#3403)."""
-            if _ten_seconds(ctx):
+            On NixOS it was gone when the click came (#3403), and on Mint too (2026-12-23)."""
+            if _soon_gone(ctx):
                 ctx.clear_screen()
                 another()
                 links[:] = ctx.clipboard_text().split()
@@ -3044,7 +3073,7 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _ten_seconds(ctx) and ctx.red:     # the red run waited before this click
+            if _soon_gone(ctx) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
@@ -3169,9 +3198,10 @@ def _quiet_under_a_full_screen(ctx):
     return _plasma(ctx) or _cut_short(ctx)
 
 
-def _ten_seconds(ctx):
-    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it."""
-    return ctx.profile.get('notification_server') in ('mako', 'quickshell')
+def _soon_gone(ctx):
+    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it.
+    Cinnamon puts it away in its panel after a few seconds, and doesn't call it closed."""
+    return ctx.profile.get('notification_server') in ('mako', 'quickshell', 'cinnamon')
 
 
 def _words_drawn(ctx, *sentences):
@@ -3330,6 +3360,15 @@ def _drawn_notice(ctx, notice, *, by_body=False):
 WAITS_FOR_REVIEW = 'Your recording is waiting for review.'
 
 
+def kept_back(ctx):
+    """The issue when the review window stays where it is although a click asked for it."""
+    # As it comes, Hyprland gives no window the keyboard because a program asks for it. Omarchy turns that on.
+    if ctx.desktop == 'nixos-hyprland-wayland':
+        return 3550
+    # 26.1222.9898 and older don't hand the click's permission on to the review window.
+    return None if ctx.profile.get('session') == 'x11' else 3156
+
+
 def _kept_behind(ctx, press):
     """The hotkey is PRESSed. put.gd's message that the desktop keeps the review window behind the one in use, or None.
 
@@ -3407,7 +3446,8 @@ def _record_toggle(ctx):
             return False
         return True
 
-    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8)
+    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8,
+             known=lambda: kept_back(ctx) if notice else None)
     ctx.expect(active.inspect()['state'] == 'reviewing', 'toggle raises existing review')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'raise admits no new operation')
     _frame(ctx, 'raised-review')

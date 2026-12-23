@@ -1556,7 +1556,9 @@ else:
     scheme(what)
 """
 
-# GNOME and Cinnamon keep it among their settings. This writes what their own page writes: Appearance in GNOME's Settings, Themes in Cinnamon's.
+# GNOME, Cinnamon and Budgie keep it among their settings. This writes what their own page writes: Appearance in GNOME's Settings, Themes in
+# Cinnamon's, and the switch "Dark theme" under Style in Budgie's, whose daemon then tells the programs. NixOS's Hyprland has no such page: its
+# user gives the word that programs ask for to dconf, which has no schemas there.
 STYLE = """import json, os, subprocess, sys, time
 what, desktop = sys.argv[1], sys.argv[2]
 os.environ['XDG_CONFIG_HOME'] = os.path.expanduser('~/.config')     # the desktop's own settings, not the ones of put.gd's private profile
@@ -1565,13 +1567,29 @@ for line in subprocess.run(['systemctl', '--user', 'show-environment'], capture_
     if line.startswith('XDG_CURRENT_DESKTOP='):       # Ubuntu's own first values depend on it
         os.environ['XDG_CURRENT_DESKTOP'] = line.partition('=')[2]
 from gi.repository import Gio, GLib
-face = {'gnome': 'org.gnome.desktop.interface', 'cinnamon': 'org.cinnamon.desktop.interface'}[desktop]
-SCHEME = (face, 'color-scheme') if desktop == 'gnome' else ('org.x.apps.portal', 'color-scheme')
-PARTS = {'gtk': (face, 'gtk-theme'), 'icons': (face, 'icon-theme')}
+face = 'org.cinnamon.desktop.interface' if desktop == 'cinnamon' else 'org.gnome.desktop.interface'
+SCHEME = (face, 'color-scheme') if desktop != 'cinnamon' else ('org.x.apps.portal', 'color-scheme')
+PARTS = {'gtk': (face, 'gtk-theme'), 'icons': (face, 'icon-theme')} if desktop in ('gnome', 'cinnamon') else {}
 if desktop == 'cinnamon':
     PARTS.update(cinnamon=('org.cinnamon.theme', 'name'), cursor=(face, 'cursor-theme'))
-KEYS = [SCHEME, *PARTS.values()]
-opened = {schema: Gio.Settings.new(schema) for schema in {schema for schema, key in KEYS}}
+SWITCH = ('com.solus-project.budgie-panel', 'dark-theme')
+KEYS = [*([SWITCH] if desktop == 'budgie' else []), SCHEME, *PARTS.values()]
+class Dconf:
+    def __init__(self, schema):
+        self.path = '/' + schema.replace('.', '/') + '/'
+    def run(self, *words):
+        return subprocess.run(['dconf', *words], capture_output=True, text=True, check=True, timeout=20).stdout.strip()
+    def get_user_value(self, key):
+        text = self.run('read', self.path + key)
+        return GLib.Variant.parse(None, text) if text else None
+    def set_value(self, key, value):
+        self.run('write', self.path + key, value.print_(True))
+        return True
+    def set_string(self, key, value):
+        return self.set_value(key, GLib.Variant('s', value))
+    def reset(self, key):
+        self.run('reset', self.path + key)
+opened = {schema: (Dconf if desktop == 'nixos' else Gio.Settings.new)(schema) for schema in {schema for schema, key in KEYS}}
 def says():
     told = subprocess.run(['busctl', '--user', 'call', 'org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Settings',
                            'Read', 'ss', 'org.freedesktop.appearance', 'color-scheme'], capture_output=True, text=True, timeout=20).stdout.strip()
@@ -1611,20 +1629,26 @@ elif what == 'says':
     print(says())
 elif what == 'back':
     before = json.loads(sys.argv[3])
-    for (schema, key), value in zip(KEYS, before):
-        if value is None:
-            opened[schema].reset(key)
-        else:
-            opened[schema].set_value(key, GLib.Variant.parse(None, value))
-    Gio.Settings.sync()
     for _ in range(20):
+        # Again where it differs: Budgie's daemon answers its switch with a word of its own to the programs, a moment later.
+        for (schema, key), value, now in zip(KEYS, before, chosen()):
+            if value is None and now is not None:
+                opened[schema].reset(key)
+            elif value != now:
+                opened[schema].set_value(key, GLib.Variant.parse(None, value))
+        Gio.Settings.sync()
+        time.sleep(.5)
         if chosen() == before and says() == sys.argv[4]:
             break
-        time.sleep(.5)
     else:
         sys.exit('the desktop did not get its own colours back')
 elif desktop == 'cinnamon':
     cinnamon(what)
+elif desktop == 'budgie':
+    if not opened[SWITCH[0]].set_boolean(SWITCH[1], what == 'dark'):
+        sys.exit('the desktop did not take ' + SWITCH[1])
+elif desktop == 'nixos':
+    write(SCHEME, 'prefer-' + what)
 else:
     # As the Appearance page of Settings does it. Ubuntu's own page writes the Yaru themes along with it; GNOME's page, as on Fedora, does not.
     write(SCHEME, {'dark': 'prefer-dark', 'light': 'default'}[what])
@@ -1710,7 +1734,7 @@ def _omarchys_colours(ctx):
 def themes(ctx, fixture='settings', names=None):
     """NAMES: what the check that asks for this promises about the theme, where it promises more."""
     kde = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
-    other = next((name for name in ('gnome', 'cinnamon', 'omarchy') if name in ctx.desktop), None)
+    other = next((name for name in ('gnome', 'cinnamon', 'omarchy', 'budgie', 'nixos') if name in ctx.desktop), None)
     if not kde and not other:
         ctx.blocked('this check knows no switch for light and dark on this desktop')
     if other and (ctx.placement not in ('boat', 'guest') or ctx.target.physical):

@@ -24,6 +24,7 @@
 #include <cerrno>
 #include <cstring>
 #include <algorithm>
+#include <tuple>
 #include "putgd/strings/platform.h"
 
 namespace putgd {
@@ -31,7 +32,8 @@ namespace {
 constexpr int maximumToplevels=512;
 constexpr int maximumText=4096;
 constexpr int captureTimeoutMs=5000;
-constexpr int maximumConstraintRetries=2;
+// A window that grows with an animation announces a new size with every step, 16 ms apart at 60 Hz.
+constexpr int constraintsSettleMs=100;
 QString boundedText(const char* value){const auto length=strnlen(value,maximumText+1);return QString::fromUtf8(value,int(std::min<size_t>(length,maximumText)));}
 }
 QImage::Format shmImageFormat(uint32_t format){
@@ -58,7 +60,7 @@ struct ImageCopyCapture::Impl:QObject {
   // size/formats accumulate the batch being announced; a batch ends with done and is kept until a
   // frame is allocated from it, so one that arrives while a frame is in flight is not lost.
   QSize size,batchSize,allocated;QList<uint32_t> formats,batchFormats;bool batchReady=false;
-  QImage::Format imageFormat=QImage::Format_Invalid;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;int retries=0;QTimer* timer=nullptr;
+  QImage::Format imageFormat=QImage::Format_Invalid;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;QTimer* timer=nullptr;QTimer* settle=nullptr;
  };
  ImageCopyCapture& q;CaptureConnection connection;
  wl_display* display=nullptr;wl_registry* registry=nullptr;wl_shm* shm=nullptr;
@@ -73,7 +75,12 @@ struct ImageCopyCapture::Impl:QObject {
  QString error=putgd::strings::platform::image_copy_capture::image_copy_capture_has_not();bool connected=false,dispatching=false,lossPending=false,closing=false;
  explicit Impl(ImageCopyCapture& q):q(q){reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});open();reconnect.start();}
  ~Impl() override{closing=true;reconnect.stop();cancelAll({"cancelled",putgd::strings::platform::image_copy_capture::image_capture_closed(),{}});reset();for(auto* worker:workers){worker->wait();delete worker;}}
- void notify(){emit q.changed();}
+ void notify(){announcedWindows=windowState();emit q.changed();}
+ // Windows change their title and focus all the time, which status() doesn't show. Each signal costs
+ // the UI a new snapshot and a reload of the History page, so only a change of status() is one.
+ using WindowState=std::tuple<int,bool,QString>;WindowState announcedWindows;
+ WindowState windowState()const{return {int(extToplevels().size()),toplevelOverflow,windowReason()};}
+ void windowsChanged(){if(windowState()!=announcedWindows)notify();}
  // Connection --------------------------------------------------------------
  void open(){
   if(closing||display)return;
@@ -162,8 +169,8 @@ struct ImageCopyCapture::Impl:QObject {
   auto* self=static_cast<Impl*>(data);if(!self->roomForWindow()){ext_foreign_toplevel_handle_v1_destroy(handle);return;}
   auto* window=new ExtWindow;window->owner=self;window->native=handle;self->extWindows.append(window);
   static const ext_foreign_toplevel_handle_v1_listener listener={
-   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);auto* owner=w->owner;owner->extWindows.removeOne(w);ext_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->notify();},
-   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);w->current=w->pending;w->done=true;w->owner->notify();},
+   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);auto* owner=w->owner;owner->extWindows.removeOne(w);ext_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->windowsChanged();},
+   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);w->current=w->pending;w->done=true;w->owner->windowsChanged();},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.title=boundedText(value);},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.appId=boundedText(value);},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.identifier=boundedText(value);}};
@@ -182,8 +189,8 @@ struct ImageCopyCapture::Impl:QObject {
     const auto* values=static_cast<const uint32_t*>(state->data);
     for(size_t i=0;i<state->size/sizeof(uint32_t);++i)if(values[i]==ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED)w->pending.activated=true;
    },
-   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);w->current=w->pending;w->done=true;w->owner->notify();},
-   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);auto* owner=w->owner;owner->wlrWindows.removeOne(w);zwlr_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->notify();},
+   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);w->current=w->pending;w->done=true;w->owner->windowsChanged();},
+   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);auto* owner=w->owner;owner->wlrWindows.removeOne(w);zwlr_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->windowsChanged();},
    [](void*,zwlr_foreign_toplevel_handle_v1*,zwlr_foreign_toplevel_handle_v1*){}};
   zwlr_foreign_toplevel_handle_v1_add_listener(handle,&listener,window);
  }
@@ -225,7 +232,7 @@ struct ImageCopyCapture::Impl:QObject {
   if(request->session){ext_image_copy_capture_session_v1_destroy(request->session);request->session=nullptr;}
   if(request->source){ext_image_capture_source_v1_destroy(request->source);request->source=nullptr;}
   if(request->map!=MAP_FAILED){munmap(request->map,request->mapSize);request->map=MAP_FAILED;}
-  if(request->timer){request->timer->stop();request->timer->deleteLater();request->timer=nullptr;}
+  for(auto* timer:{&request->timer,&request->settle})if(*timer){(*timer)->stop();(*timer)->deleteLater();*timer=nullptr;}
   flush();
  }
  void finish(Request* request,QImage image,Error failure){
@@ -251,13 +258,15 @@ struct ImageCopyCapture::Impl:QObject {
   request->timer=new QTimer(this);request->timer->setSingleShot(true);
   connect(request->timer,&QTimer::timeout,this,[this,id=request->id]{if(auto* r=requests.value(id))finish(r,{},{"capture_timeout",putgd::strings::platform::image_copy_capture::the_compositor_did_not_deliver(),{}});});
   request->timer->start(captureTimeoutMs);
+  request->settle=new QTimer(this);request->settle->setSingleShot(true);request->settle->setInterval(constraintsSettleMs);
+  connect(request->settle,&QTimer::timeout,this,[this,id=request->id]{if(auto* r=requests.value(id))constraints(r);});
   // Screenshots never paint the cursor.
   request->session=ext_image_copy_capture_manager_v1_create_session(copy,source,0);
   static const ext_image_copy_capture_session_v1_listener listener={
    [](void* data,ext_image_copy_capture_session_v1*,uint32_t width,uint32_t height){auto* r=static_cast<Request*>(data);r->size=QSize(int(std::min<uint32_t>(width,65536)),int(std::min<uint32_t>(height,65536)));},
    [](void* data,ext_image_copy_capture_session_v1*,uint32_t format){auto* r=static_cast<Request*>(data);if(r->formats.size()<64)r->formats.append(format);},
    [](void*,ext_image_copy_capture_session_v1*,wl_array*){},[](void*,ext_image_copy_capture_session_v1*,uint32_t,wl_array*){},
-   [](void* data,ext_image_copy_capture_session_v1*){auto* r=static_cast<Request*>(data);r->batchFormats=r->formats;r->batchSize=r->size;r->batchReady=true;r->formats.clear();r->owner->constraints(r);},
+   [](void* data,ext_image_copy_capture_session_v1*){auto* r=static_cast<Request*>(data);r->batchFormats=r->formats;r->batchSize=r->size;r->batchReady=true;r->formats.clear();if(r->settle->isActive())r->settle->start();else r->owner->constraints(r);},
    [](void* data,ext_image_copy_capture_session_v1*){auto* r=static_cast<Request*>(data);r->owner->finish(r,{},{r->window?"target_unavailable":"capture_failed",r->window?putgd::strings::platform::image_copy_capture::the_window_closed_during_capture():putgd::strings::platform::image_copy_capture::the_compositor_stopped_the_capture(),{}});}};
   ext_image_copy_capture_session_v1_add_listener(request->session,&listener,request);
   flush();
@@ -298,9 +307,10 @@ struct ImageCopyCapture::Impl:QObject {
   flush();
  }
  void failed(Request* request,uint32_t reason){
-  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS&&request->retries<maximumConstraintRetries){
-   // Fresh constraints and done follow; if they already arrived during the frame, allocate from them now.
-   ++request->retries;ext_image_copy_capture_frame_v1_destroy(request->frame);request->frame=nullptr;constraints(request);return;
+  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS){
+   // The size changed under the copy. Hyprland grows a window over half a second when its neighbour goes, and ends every copy
+   // on the way, so wait until no new size has come for a moment. The capture's own time limit ends a size that never settles.
+   ext_image_copy_capture_frame_v1_destroy(request->frame);request->frame=nullptr;request->settle->start();return;
   }
   if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){finish(request,{},{request->window?"target_unavailable":"capture_failed",request->window?putgd::strings::platform::image_copy_capture::the_window_closed_during_capture():putgd::strings::platform::image_copy_capture::the_compositor_stopped_the_capture(),{}});return;}
   finish(request,{},{"capture_failed",putgd::strings::platform::image_copy_capture::the_compositor_could_not_copy(),{{"reason",int(reason)}}});
