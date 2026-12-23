@@ -20,9 +20,10 @@ def storage(scope):
     ctx.fixture('app-profile')
     if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
         raise RecipeBlocked('quota filesystem requires a disposable nested guest',issue=682)
-    from .privileges import ensure
+    from .privileges import ensure,program
     ensure(scope)
-    if ctx.shell('sudo -n /usr/bin/mount --version >/dev/null 2>&1')['returncode']:
+    mount,umount=(shlex.quote(program(ctx,name)) for name in ('mount','umount'))
+    if ctx.shell('sudo -n '+mount+' --version >/dev/null 2>&1')['returncode']:
         raise RecipeBlocked('guest needs a noninteractive privileged mount helper',issue=682)
     path=ctx.target.root+'/data/quota-'+scope.token[:8]
     scope.python('from pathlib import Path\nPath('+repr(path)+').mkdir(mode=0o700)')
@@ -30,10 +31,10 @@ def storage(scope):
     def unmount():
         # Stop the owned resident before unmounting its staging filesystem.
         scope.restart() # retire processes using the mounted data directory
-        reply=ctx.shell('if mountpoint -q -- '+shlex.quote(path)+'; then sudo -n /usr/bin/umount -- '+shlex.quote(path)+'; fi')
+        reply=ctx.shell('if mountpoint -q -- '+shlex.quote(path)+'; then sudo -n '+umount+' -- '+shlex.quote(path)+'; fi')
         if reply['returncode']:raise RecipeBlocked('owned tmpfs remains mounted')
     scope.defer('quota tmpfs',unmount)
-    result=ctx.shell('sudo -n /usr/bin/mount -t tmpfs -o size=1792m,mode=0700,uid=$(id -u),gid=$(id -g) tmpfs '+shlex.quote(path))
+    result=ctx.shell('sudo -n '+mount+' -t tmpfs -o size=1792m,mode=0700,uid=$(id -u),gid=$(id -g) tmpfs '+shlex.quote(path))
     if result['returncode']:raise RecipeBlocked('guest cannot create private bounded tmpfs',issue=682)
     # ArtifactStore uses data/putgd; mount only that owned subdirectory and route
     # its app data there while preserving the same session buses and runtime.

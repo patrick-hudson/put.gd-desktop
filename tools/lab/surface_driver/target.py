@@ -125,7 +125,8 @@ functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'contro
              'foreground':'foreground', 'windows':'windows', 'tray':'tray', 'layout':'layout',
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
              'shell_state':'shell_state', 'compositor_windows':'compositor_windows_probe',
-             'clear_screen':'clear_screen', 'live_controls':'live_controls'}
+             'clear_screen':'clear_screen', 'live_controls':'live_controls',
+             'raise_toplevel':'raise_toplevel'}
 waiting = None
 def fresh_child(source):
     # With PRELOAD, the interpreter for this request was started after the last one and has already imported gi,

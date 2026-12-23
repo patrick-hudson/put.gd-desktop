@@ -170,23 +170,6 @@ class AboutBehindTheWindow(unittest.TestCase):
                 self.away(kind, error)
 
 
-class AltGrOnPlasma(unittest.TestCase):
-    def test_the_keyboard_file_is_as_it_was_afterwards(self):
-        for before, back in (('', '--delete'), ('compose:caps\n', '-- compose:caps')):
-            ran = []
-
-            def shell(command, **_):
-                ran.append(command)
-                return {'returncode': 0, 'stdout': before}
-            ctx = SimpleNamespace(profile={'session': 'wayland', 'compositor': {'kind': 'kwin-script'}}, placement='guest', shell=shell,
-                                  expect=lambda ok, words: self.assertTrue(ok, words))
-            with mock.patch.object(settings_effects.time, 'sleep'), self.assertRaises(KeyError), settings_effects._alt_gr(ctx):
-                self.assertIn('-- lv3:ralt_switch && gdbus emit', ran[-1])
-                raise KeyError
-            self.assertIn(back + ' && gdbus emit', ran[-1])
-            self.assertEqual(len(ran), 3)
-
-
 class Apart(unittest.TestCase):
     def test_two_uploads_end_one_after_the_other(self):
         with tempfile.TemporaryDirectory() as root:

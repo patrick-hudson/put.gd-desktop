@@ -1,0 +1,28 @@
+{
+  "dialogs": {
+    "backends": {
+      "portal": {
+        "available": true,
+        "chooser": "gtk",
+        "environment": {
+          "PUTGD_FILE_DIALOG": ""
+        },
+        "location_keys": [
+          "Ctrl+L"
+        ],
+        "folder_first_keys": [
+          "Alt+Home"
+        ],
+        "folder_accept_keys": []
+      },
+      "fallback": {
+        "available": true,
+        "environment": {
+          "PUTGD_FILE_DIALOG": "fallback"
+        },
+        "references": {},
+        "expected_reason": "disabled"
+      }
+    }
+  }
+}

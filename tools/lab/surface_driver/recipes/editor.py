@@ -1955,7 +1955,13 @@ def _another_file(ctx, server):
 
 def _has_keyboard(ctx, window):
     """Whether the desktop has WINDOW in front with the keyboard in it."""
-    return bool(ctx._probe('foreground', {'geometry': ctx.geometry(window)}).get('ok'))
+    try:
+        geometry = ctx.geometry(window)
+    except RecipeBlocked as error:
+        if not ctx.covered(error):
+            raise
+        return False    # Budgie: another window lies over all of it
+    return bool(ctx._probe('foreground', {'geometry': geometry}).get('ok'))
 
 
 def _raise_answers(ctx, ask):

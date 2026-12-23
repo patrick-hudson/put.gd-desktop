@@ -44,3 +44,14 @@ def test_a_drag_that_is_off_counts_only_where_the_picture_is_compared():
         ends(True, 'every pixel of drag 1 is what the screen showed; it differs inside (0, 0, 1, 9)')
     with pytest.raises(RecipeFailed, match='the region selector opened'):
         ends(False, 'the region selector opened')
+
+
+def test_no_check_that_compares_a_whole_desktop_leaves_an_older_banner_in_it():
+    """put.gd's own banner from before the check lay in the compared picture (Omarchy, #3441)."""
+    import inspect
+    import re
+    from tools.lab.surface_driver.recipes import hyprland
+    whole = [part for part in re.split(r'\n(?=@recipe)', inspect.getsource(hyprland)) if "'the desktop')" in part]
+    assert any('def permission_allowed(' in part for part in whole)
+    for part in whole:
+        assert '_no_banners(ctx)' in part, re.search(r'def \w+', part).group()

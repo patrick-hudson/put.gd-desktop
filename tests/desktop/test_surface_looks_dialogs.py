@@ -68,8 +68,34 @@ class Places(unittest.TestCase):
     def test_a_drag_leaves_the_file_manager_at_the_side(self):
         ctx = SimpleNamespace(profile={'session': 'wayland'}, target=mock.Mock())
         ctx.target.capture_image.return_value.width = 1920
-        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380)), (1460, 380))
-        self.assertEqual(shell_window._beside(ctx, {'x': 960, 'width': 960}, (1100, 380)), (940, 380))
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380), (1500, 220)), (1460, 380))
+        self.assertEqual(shell_window._beside(ctx, {'x': 960, 'width': 960}, (1100, 380), (350, 220)), (940, 380))
+        # put.gd's button is at the left: a drag that left at the right would cross the file manager again.
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380), (350, 220)), (520, 380))
+        # The button is where the screen has it: on a second monitor and with a scale that is another number than the window's own.
+        self.assertEqual(shell_window._beside(ctx, {'x': 1400, 'width': 900, 'screen_x': 1280}, (300, 380), (620, 220)), (1040, 380))
+        ctx.target.capture_image.return_value.width = 3840
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900, 'scale': 2}, (1500, 760), (700, 440)), (1060, 760))
+
+    def test_a_button_without_a_size_is_none(self):
+        ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 7}}})
+        ctx.accessible.return_value = [{'rect': [100, 40, 0, 0]}, {'rect': [100, 40, 80, 30]}]
+        self.assertEqual(dialogs._portal_buttons(ctx, 'Close'), [{'rect': [100, 40, 80, 30]}])
+
+    def test_the_file_manager_is_closed_by_the_desktop_where_no_key_does_it(self):
+        """NixOS's Hyprland has no Alt+F4: the file manager stayed open (#3430)."""
+        for kind, wanted in (('hyprctl', []), (None, ['Alt+F4'])):
+            open_, pressed, sent = [True], [], []
+            shell = lambda command: (sent.append(command), open_.clear(), {'returncode': 0, 'stdout': '', 'stderr': ''})[-1]
+            ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, windows=lambda query: list(open_), geometry=lambda role: {'window_id': '0xabc'}, shell=shell,
+                                  focus=lambda role, raise_window: None, keys=lambda key: (pressed.append(key), open_.clear()),
+                                  expect=lambda right, what: self.assertTrue(right, what), wait=lambda right, what, timeout: self.assertTrue(right(), what))
+            shell_window._close_manager(ctx, 'drop-file-manager', 'pictures-1')
+            self.assertEqual((pressed, bool(sent)), (wanted, not wanted))
+            if sent:
+                self.assertIn('hl.dsp.window.close({window="address:0xabc"})', sent[0])
+            shell_window._close_manager(ctx, 'drop-file-manager', 'pictures-1')     # nothing is open any more
+            self.assertEqual(len(pressed) + len(sent), 1)
 
     def test_kdes_folder_field_is_clicked_only_if_it_lacks_the_keyboard(self):
         for focused, clicks in ((False, 1), (True, 0)):
@@ -78,6 +104,35 @@ class Places(unittest.TestCase):
             with mock.patch.object(dialogs, '_click_place') as click:
                 dialogs._click_folder_field(ctx)
             self.assertEqual(click.call_count, clicks)
+
+
+class TheWindowIsClosedAsThisDesktopDoesIt(unittest.TestCase):
+    """NixOS's Hyprland guest, 2026-12-23: Super+Up and Alt+F4 are bound to nothing there. The window stayed, and so did its size."""
+    def closes(self, profile, resized=True):
+        did, size = [], [1700, 980]
+
+        def command(ctx, call, older):
+            did.append(older)
+            if resized and older.startswith('resize'):
+                size[:] = [1580, 900]
+
+        def wait(look, words, timeout=None):
+            if not look():
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(profile=profile, geometry=lambda role: {'window_id': '0xa1'}, wait=wait, key_drawn=lambda key, head, drawn: did.append(key))
+        with mock.patch.object(shell_window.editor, '_hyprland', command), \
+                mock.patch.object(shell_window.editor, '_all_windows', lambda ctx: [{'address': '0xb2', 'size': [1, 1]}, {'address': '0xa1', 'size': list(size)}]):
+            for step in shell_window._closes(ctx):
+                step()
+        return did
+
+    def test_by_its_own_commands_on_hyprland_and_by_its_keys_elsewhere(self):
+        hyprland = {'compositor': {'kind': 'hyprctl'}}
+        self.assertEqual(self.closes(hyprland), ['setfloating address:0xa1', 'resizewindowpixel exact 1580 900,address:0xa1', 'closewindow address:0xa1'])
+        with self.assertRaisesRegex(RecipeFailed, 'has another size'):
+            self.closes(hyprland, resized=False)
+        self.assertEqual(self.closes({'compositor': {'kind': 'kwin-script'}}), ['Super+Up', 'Alt+F4'])
+        self.assertEqual(self.closes({'notification_server': 'cinnamon'}), ['Alt+F10', 'Alt+F4'])
 
 
 if __name__ == '__main__':

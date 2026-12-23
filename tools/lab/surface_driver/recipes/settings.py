@@ -719,7 +719,9 @@ def about_close_recipe(identifier, key, control='closeAbout'):
         if identifier == 'about.close':
             # Close is the default button: Return presses it.
             ctx.keys('Return')
-            ctx.wait(lambda: not visible(ctx, '^About put.gd$'), 'Return closes About')
+            # 26.1222.9898 and older give Build details the keyboard, and some desktops let Return press that.
+            ctx.wait(lambda: not visible(ctx, '^About put.gd$'), 'Return closes About', known=lambda: 3183 if ctx.accessible(
+                {'owned': True, 'window': 'About put.gd', 'name': 'Copy build details', 'showing': True}) else None)
             about_open(ctx)
         if key:
             ctx.keys(key)

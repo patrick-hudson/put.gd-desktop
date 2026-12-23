@@ -439,8 +439,8 @@ class Context:
         * shortcut-settings-recorder: start(action), cancel(), status(),
           recording(), no_operation_baseline() through real controls and
           the actual native shortcut channel. shortcut-keyboard-layout(layout)
-          changes/restores an owned X11 map exactly; Wayland blocks without its
-          native input-source controller. No lock/unlock or ended-session
+          changes/restores the desktop's own setting exactly, on Wayland read
+          back from the compositor's keyboard map; guests only. No lock/unlock or ended-session
           lifecycle is inferred from these fixtures.
         """
         raise NotImplementedError

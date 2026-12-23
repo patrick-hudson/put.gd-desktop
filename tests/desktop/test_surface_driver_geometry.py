@@ -120,6 +120,20 @@ class PhysicalPointerSafety(unittest.TestCase):
             action()
         self.target._rfb.pointer_button.assert_not_called()
 
+    def test_what_is_looked_at_during_a_drag_comes_before_the_release(self):
+        did = []
+        with patch.object(self.ctx, '_press', lambda *a: did.append('press')), patch.object(self.ctx, '_drag_motion', lambda *a: did.append('way')), \
+                patch.object(self.ctx, '_release_pointer', lambda *a: did.append('release')):
+            self.ctx._press_open = True
+            self.ctx.drag((10, 10), (30, 30), held=lambda: did.append('look'))
+            self.assertEqual(did, ['press', 'way', 'look', 'release'])
+
+            def fails():
+                raise RecipeBlocked('no picture')
+            with self.assertRaisesRegex(RecipeBlocked, 'no picture'):
+                self.ctx.drag((10, 10), (30, 30), held=fails)
+        self.assertEqual(did[-1], 'release')
+
     def test_expired_lock_refuses_click_without_release(self):
         self.target.physical.ssh.return_value = self.expired
         self.refused(self.click, 'lock is no longer held')

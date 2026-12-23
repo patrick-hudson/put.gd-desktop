@@ -364,6 +364,25 @@ class FileDialog(unittest.TestCase):
 
 
 class Raise(unittest.TestCase):
+    def test_a_window_that_lies_whole_under_others_has_not_the_keyboard(self):
+        from tools.lab.surface_driver.context import DriverContext
+        ctx = DriverContext.__new__(DriverContext)
+        ctx._probe = mock.Mock(return_value={'ok': True})
+        says = 'geometry: RuntimeError: Wayland window cannot be placed on the desktop: Edit image: '
+        for kind, error, blocked in (('toplevel-pixels', 'the window has no distinctive pixels on the outputs (occluded, moving or flat)', False),
+                                     ('toplevel-pixels', "the window's pixels are not found on the outputs", False),
+                                     ('toplevel-pixels', 'toplevel is missing or ambiguous (0 matches)', True),
+                                     ('kwin-script', 'the window has no distinctive pixels on the outputs', True)):
+            ctx.profile, ctx.geometry = {'compositor': {'kind': kind}}, mock.Mock(side_effect=RecipeBlocked(says + error))
+            with self.subTest(kind=kind, error=error):
+                if blocked:
+                    with self.assertRaises(RecipeBlocked):
+                        editor._has_keyboard(ctx, 'editor')
+                else:
+                    self.assertFalse(editor._has_keyboard(ctx, 'editor'))
+        ctx.geometry = mock.Mock(return_value={'id': 1})
+        self.assertTrue(editor._has_keyboard(ctx, 'editor'))
+
     def test_settings_is_waited_for_when_its_window_comes_late(self):
         looks = []
 

@@ -184,7 +184,8 @@ class DriverContext(Context):
         if text not in self.proved:
             self.proved.append(text)
 
-    def wait(self, predicate, what, timeout=10.0, interval=.2):
+    def wait(self, predicate, what, timeout=10.0, interval=.2, known=None):
+        """KNOWN, asked only when the time is up, returns the issue if the failure shows a known fault of put.gd, or None."""
         if timeout < 0 or interval <= 0:
             raise ValueError('wait needs a nonnegative timeout and positive interval')
         deadline = min(self._deadline, time.monotonic()+timeout)
@@ -197,6 +198,7 @@ class DriverContext(Context):
             if time.monotonic() >= deadline:
                 error = RecipeFailed('timeout: '+what)
                 error.expected = True
+                error.issue = known() if known else None
                 raise error
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
@@ -225,7 +227,7 @@ class DriverContext(Context):
     def _probe(self, name, query, *, history_display=False):
         self._check_time()
         compositor = self.profile.get('compositor')
-        if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize'):
+        if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize','raise_toplevel'):
             # Wayland AT-SPI extents are window-relative: the compositor witness
             # places them on the desktop and answers focus/hit-tests.
             before = getattr(self, '_recording_bar_before', None)
@@ -432,7 +434,12 @@ class DriverContext(Context):
         """Select an input target and verify/optionally raise it before input."""
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
         self._current_window, self._popup = owner, None
-        geometry = self.geometry(owner)
+        try:
+            geometry = self.geometry(owner)
+        except RecipeBlocked as error:
+            if not raise_window or not self._raise_covered(owner, error):
+                raise
+            geometry = self.geometry(owner)
         if geometry.get('override_redirect') or owner in ('region', 'recsel'):
             # Unmanaged bars/covers never become the active window: select them
             # by a server hit-test at their centre. Keyboard input to them is
@@ -440,6 +447,20 @@ class DriverContext(Context):
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
             return self._guard(window=owner, point=centre, geometry=geometry)
         return self._guard(window=owner, geometry=geometry, raise_window=raise_window)
+
+    def covered(self, error):
+        """Whether ERROR says that labwc's window shows nowhere: other windows lie over all of it."""
+        return (self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
+                and any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found')))
+
+    def _raise_covered(self, owner, error):
+        """True when WINDOW lay whole under other windows on labwc, where its own pixels are all there is to place it by, and
+        came to the front. Only for a check that asks for that: on the other desktops the guard raises it."""
+        if self._tier1() or not self.covered(error):
+            return False
+        raised = self._probe('raise_toplevel', self._window_query(owner))
+        self.note(owner + (' lay under other windows and was raised' if raised else ' could not be raised'))
+        return raised
 
     def shell_baseline(self):
         """Record the desktop shell process this run starts on (profile shell_health)."""
@@ -770,8 +791,9 @@ class DriverContext(Context):
         self._guard(point=self._global_point(x,y,head))
         self.target.pointer(x,y,w,h,head=head)
 
-    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None,through=(),leaves=False):
-        """LEAVES: the drag carries a file out of this window onto another one. The desktop may raise that one meanwhile."""
+    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None,through=(),leaves=False,held=None):
+        """LEAVES: the drag carries a file out of this window onto another one. The desktop may raise that one meanwhile.
+        HELD is called at the end of the way, with the button still down."""
         if steps < 1:
             raise ValueError('drag steps must be positive')
         source = self.geometry(self._current_window) if leaves else None
@@ -795,6 +817,8 @@ class DriverContext(Context):
                 self._press(*start,w,h,button,head)
                 self._drag_motion(start,end,w,h,button,head,steps,unmanaged,require_resize,
                                   resize_before,resize_target,last,through,source)
+                if held:
+                    held()
                 if cancel:
                     self._cancel_drag(end,w,h,head,cancel)
             finally:

@@ -17,12 +17,24 @@ from . import monitors, tray
 
 KEY = 'Ctrl+Shift+F7'
 LOCKED = "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again."
-SECRETS = '''from gi.repository import Gio, GLib
+SECRETS = '''import time
+from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 def ask(path, interface, method, args, reply):
     return bus.call_sync('org.freedesktop.secrets', path, interface, method, args, GLib.VariantType(reply), 0, 5000, None).unpack()
-root = '/org/freedesktop/secrets'
+root, late = '/org/freedesktop/secrets', []
 def locked():
+    # The first question in a fresh NixOS guest starts the keyring service, which three times knew no such object yet (#3432).
+    began = time.monotonic()
+    while True:
+        try:
+            return _locked()
+        except GLib.Error as error:
+            if Gio.DBusError.get_remote_error(error) != 'org.freedesktop.DBus.Error.UnknownMethod' or time.monotonic() - began > 5:
+                raise
+            late[:] = [round(time.monotonic() - began, 1), error.message]
+            time.sleep(.2)
+def _locked():
     if ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0] == '/':
         return True   # a new Plasma user has no wallet yet
     return ask(root + '/aliases/default', 'org.freedesktop.DBus.Properties', 'Get',
@@ -204,7 +216,10 @@ assert ask(ours, 'org.freedesktop.Secret.Collection', 'Delete', None, '(o)')[0] 
 
 def locked(ctx, scope):
     """Whether the desktop's own default keyring is locked."""
-    return scope.json(SECRETS + 'import json\nprint(json.dumps(locked()))\n')
+    said, late = scope.json(SECRETS + 'import json\nprint(json.dumps([locked(), late]))\n')
+    if late:
+        ctx.note('the keyring service answered late, after more than %s s; until then it said: %s' % tuple(late))
+    return said
 
 
 def opened_by_the_login(scope):
