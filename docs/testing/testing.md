@@ -1,7 +1,8 @@
 # Testing
 
-Build and run repository tests with `cmake --preset dev`, `cmake --build --preset dev`,
-and `ctest --preset dev`. See [build.md](../release/build.md) for pinned SDK provisioning and
+Run every test on a [lab machine](../lab/remote-builders.md), never on Patrick's workstation,
+not even a single one. Build and run repository tests with `cmake --preset dev`,
+`cmake --build --preset dev`, and `ctest --preset dev`. See [build.md](../release/build.md) for pinned SDK provisioning and
 sanitizer builds. Qt offscreen tests prove core/widget contracts; isolated Xvfb checks
 prove X11 protocol behavior. Neither establishes real Cinnamon or Wayland support.
 

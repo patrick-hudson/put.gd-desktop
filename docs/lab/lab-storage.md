@@ -1,7 +1,7 @@
 # Lab storage and retention
 
-Prefer the [remote Fedora/Debian hosts](remote-builders.md), then fall back to
-local VMs with a recorded reason. Apply the checks below separately on every
+Builds and VMs run only on the [lab machines](remote-builders.md), never on the
+workstation. Apply the checks below separately on every
 actual build/VM host. `storage_preflight.py --host-path` measures the machine
 running the controller, not an SSH builder elsewhere. Run the controller on the
 remote QEMU host for its host/guest checks and export the receipt. Include copied
@@ -62,7 +62,7 @@ Keep current source, SDK installation, packages, profile/history, unresolved
 publication records, protected login input and unknown files. Build retention
 does not authorize deleting user data or unresolved test artifacts.
 
-The same rule covers the workstation's per-commit candidate trees
+The same rule covers a builder's per-commit candidate trees
 (`build/archive-<sha>`, `build/local-install-<sha>` and the CPack staging inside
 `build/packages-lab-*`). Each commit adds about 2.8 GB. Once a newer candidate
 is built, remove superseded trees beyond the one rollback, keeping each final

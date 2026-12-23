@@ -10,7 +10,7 @@ coverage; it does not establish that any row has passed.
 
 | Distribution | Desktop/session baseline | Preferred execution placement |
 | --- | --- | --- |
-| Linux Mint | Cinnamon/X11 | Physical Mint 22.3 Cinnamon/X11 server `.74` (m74) for gates requiring physical Cinnamon; fresh VM on a capable build server for other versions; local VM fallback when needed |
+| Linux Mint | Cinnamon/X11 | Physical Mint 22.3 Cinnamon/X11 server `.74` (m74) for gates requiring physical Cinnamon; fresh VM on a capable build server for other versions |
 | Ubuntu | GNOME/Wayland, with GNOME/X11 coverage on a release that supplies it | Builder-hosted VM of the required Ubuntu version, or an appropriate physical Ubuntu machine |
 | Kubuntu | KDE/Plasma Wayland, with KDE/X11 coverage on a release that supplies it | Builder-hosted VM of the required Kubuntu version, or an appropriate physical Kubuntu machine |
 | Fedora | Fedora 44 GNOME 50/Wayland | Fresh `fedora-gnome-wayland` VM overlay on f44. Use the matching profile for each other declared variant |
@@ -939,8 +939,8 @@ their own visible GNOME/Plasma desktops. Build and test directly there when the
 host matches the required release/desktop/session. Provision a fresh VM on a
 capable builder for missing distributions, versions or sessions. Discover/copy
 [immutable golden inputs](../lab/remote-golden-images.md) and expose each remote guest
-on the [workstation display wall](../lab/remote-vm-displays.md). Use local VMs when the
-builders cannot run the profile, and record the fallback reason.
+on the [workstation display wall](../lab/remote-vm-displays.md). If no
+builder can run the profile, record the gate as blocked; don't use a VM on the workstation.
 
 **A release gate that requires physical/native hardware must run on the
 appropriate physical machine.** A VM result cannot close that gate. Mark the
