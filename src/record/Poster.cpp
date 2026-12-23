@@ -1,17 +1,16 @@
 #include "Poster.h"
+#include "FrameScaler.h"
 #include <QFile>
 #include <QList>
 #include <QThread>
 #include <QTransform>
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/display.h>
 #include <libavutil/frame.h>
-#include <libswscale/swscale.h>
 }
 #include "putgd/strings/record.h"
 
@@ -127,28 +126,15 @@ struct Decoder {
     }
 };
 
-// Scales straight to the poster size in one conversion. The target is an
-// FFmpeg-allocated frame: libswscale's SIMD paths write whole vectors, so a
-// tightly sized buffer would be overrun on its last row.
+// Scales straight to the poster size in one conversion.
 QImage toImage(const AVFrame* source, AVRational aspect, double rotation, int maxEdge) {
     const double stretch = aspect.num > 0 && aspect.den > 0 ? av_q2d(aspect) : 1.0;
     QSize display(std::max(1, int(std::lround(source->width * stretch))), source->height);
     if (display.width() > maxEdge || display.height() > maxEdge) display.scale(maxEdge, maxEdge, Qt::KeepAspectRatio);
     display = display.expandedTo({1, 1});
-    AVFrame* rgb = av_frame_alloc();
-    if (!rgb) return {};
-    rgb->format = AV_PIX_FMT_BGRA;
-    rgb->width = display.width();
-    rgb->height = display.height();
     QImage image;
-    SwsContext* scaler = av_frame_get_buffer(rgb, 64) < 0 ? nullptr : sws_getContext(source->width, source->height, AVPixelFormat(source->format), rgb->width, rgb->height, AV_PIX_FMT_BGRA, SWS_AREA, nullptr, nullptr, nullptr);
-    if (scaler) {
-        sws_scale(scaler, source->data, source->linesize, 0, source->height, rgb->data, rgb->linesize);
-        sws_freeContext(scaler);
-        image = QImage(rgb->width, rgb->height, QImage::Format_RGB32);
-        for (int y = 0; y < rgb->height; ++y) std::memcpy(image.scanLine(y), rgb->data[0] + qint64(y) * rgb->linesize[0], size_t(rgb->width) * 4);
-    }
-    av_frame_free(&rgb);
+    FrameScaler scaler;
+    scaler.scale(source, display, ScaleFilter::Area, image);
     // Phone videos store portrait frames sideways with a display matrix.
     const int quarter = int(std::lround(std::fmod(std::fmod(rotation, 360.0) + 360.0, 360.0) / 90.0)) % 4;
     if (!image.isNull() && quarter) image = image.transformed(QTransform().rotate(90.0 * quarter));
