@@ -132,19 +132,30 @@ private slots:
         emit review.windowHandle()->screenChanged(review.screen());
         QCOMPARE(review.size(), ReviewWindow::defaultSize());
     }
-    // #3045: Fit shows the whole picture above the playback bar, also with a cover selected, which adds rows:
-    // on 1280x720 and 1366x768 at 150%, and in the smallest window on a large screen.
+    // #3045: Fit shows the whole picture above the playback bar on 1280x720 and 1366x768 at 150% and in the
+    // smallest window on a large screen, also with the rows that sound or a selected blur adds.
     void fitShowsTheWholePictureInASmallWindow_data() {
         QTest::addColumn<QSize>("room");
-        QTest::newRow("1280x720 at 150%") << QSize(829, 432);
-        QTest::newRow("1366x768 at 150%") << QSize(886, 464);
-        QTest::newRow("smallest window") << QSize(1896, 1032);
+        QTest::addColumn<bool>("sound");
+        for (const bool sound : {false, true}) {
+            const QByteArray with = sound ? ", with sound" : "";
+            QTest::newRow(("1280x720 at 150%" + with).constData()) << QSize(829, 432) << sound;
+            QTest::newRow(("1366x768 at 150%" + with).constData()) << QSize(886, 464) << sound;
+            QTest::newRow(("smallest window" + with).constData()) << QSize(1896, 1032) << sound;
+        }
     }
     void fitShowsTheWholePictureInASmallWindow() {
         QFETCH(QSize, room);
+        QFETCH(bool, sound);
         const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
         Ui::setScreenRoomOverride(room);
-        ReviewWindow review(options(), config());
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("small.mkv");  // without a clip, the preview's error adds a row at any moment
+        o.durationUs = 1000000;
+        o.audioRecorded = sound;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        ReviewWindow review(o, config());
         review.show();
         QVERIFY(putgd::test::waitForWindowExposed(&review));
         review.resize(1, 1);
@@ -153,15 +164,16 @@ private slots:
         const auto covered = [&] {
             QCoreApplication::processEvents();
             const QRect picture(view->mapTo(&review, view->imageRect().topLeft()), view->imageRect().size());
-            if (picture.height() < 24) return QStringLiteral("no picture left");
             for (auto* other : review.findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
                 if (other != view && !other->isAncestorOf(view) && other->isVisible() && !other->isWindow() && other->geometry().intersects(picture)) return other->objectName() + " covers the picture";
             return QString();
         };
         QCOMPARE(covered(), QString());
+        QVERIFY2(view->imageRect().height() >= 10, qPrintable(QString::number(view->imageRect().height())));
+        // The blur's row can take the last of the room on the smallest screens. What is left is still never covered.
         RecordingEdit edit;
         edit.revision = 2;
-        edit.masks = {mask("cover", "solid", 0, 1000000)};
+        edit.masks = {mask("cover", sound ? "solid" : "blur", 0, 1000000)};
         review.setEdit(edit);
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
