@@ -99,7 +99,7 @@ QString hexView(const QString& word) {
 // is not one, and neither are git@..., name@version and other name@word, which stay as read.
 // Whether word i is a whole address, not a systemd unit or an image file (as in the email rule).
 bool wholeAddress(const QString& word) {
- static const QRegularExpression whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\\w-]))[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$"));
+ static const QRegularExpression whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:[_|\\x{2014}]*[|\\x{2014}])?_{0,2}(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\\w-]))[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$"));
  return word.contains('@')&&whole.match(word).hasMatch();
 }
 // Whether the word after name@host shows a shell prompt: a path or a colon beside it, or the prompt's own sign as
@@ -119,7 +119,7 @@ bool promptAfter(const QList<QString>& plain,const QList<RecognizedWord>& candid
 }
 // The domain's lost dot in word i, or -1. whole: the page's whole addresses, in reading order.
 qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i,const QList<qsizetype>& whole) {
- static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:[_|\\x{2014}]*[|\\x{2014}])?_{0,2}(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
   ending(QStringLiteral("^(?!telecom$|intercom$).{3,}?(com|org|edu|gov|couk|example|invalid)$"),QRegularExpression::CaseInsensitiveOption),
   brief(QStringLiteral("^.{3,}?(net|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
  const auto found=word.match(plain.at(i));if(!found.hasMatch()||found.captured(1)==QLatin1String("git"))return -1;
@@ -193,7 +193,7 @@ QHash<int,int> identifierLines(const QList<RecognizedWord>& candidates) {
 // when all end in the same longer ending. The domain has eight letters or more. A host (mei@laptop, mei@intranet,
 // mei@build-test) shows no ending.
 QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers) {
- static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
   bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
   letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}]")),comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
@@ -248,7 +248,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
 // or a dot or comma before that ending ("ada@web,de"). An underscore read as a space may cut the name, so the column may also start at the
 // word before it. email: the page as the email rule reads it.
 QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
- static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
  // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
  // together with the mention beside it (252@dalia.marlowe) is no address.
@@ -428,7 +428,8 @@ bool wrapEvidence(const QString& left,const QString& right,const QString& catego
  // Name and list terms (#1618) join across a line that ends or starts with a
  // character that joins their parts.
  const QString punctuation=category=="email"?QStringLiteral("@.-_+"):category=="ip"?QStringLiteral(".:"):category=="phone"||category=="card"?QStringLiteral(" .-()"):category=="name"||category=="list"?QStringLiteral("-_."):QString();
- if(punctuation.contains(left.back())||punctuation.contains(right.front()))return true;
+ // Two "_" at the start of an email's line are a cell's border (#3225), one may be the rest of a name.
+ if(punctuation.contains(left.back())||(punctuation.contains(right.front())&&!(category=="email"&&right.startsWith(QLatin1String("__")))))return true;
  if(category!="key")return false;
  static const QRegularExpression alphabet(QStringLiteral("^[A-Za-z0-9+/_=.-]+$"));
  return alphabet.match(left).hasMatch()&&alphabet.match(right).hasMatch();
@@ -3411,7 +3412,7 @@ const QList<Rule>& rules() {
   // (user@1000.service, icon@2x.png), or goes on with ":" and a path (git@github.com:org/repo.git;
   // a port, @db.internal:5432/app, still ends one, and so does a word, jane@example.com:urgent).
   // The last label ends the domain, so a shorter domain is never taken (user@foo.bar.service).
-  {"email",QRegularExpression(R"((?<![\p{L}\p{M}\p{N}_.%+@-])[\p{L}\p{N}][\p{L}\p{M}\p{N}._%+-]*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\w-]))[A-Za-z]{2,}(?![\w-]|\.[A-Za-z0-9]|:(?!\d+/)[\w.~+-]*(?:/|\.git(?![\w-]))))"),{},3},
+  {"email",QRegularExpression(R"((?:(?<![\p{L}\p{M}\p{N}_.%+@-])|(?<=^_|[\s|\x{2014}(<"'\x{201c}]_|^__|[\s|\x{2014}(<"'\x{201c}]__))[\p{L}\p{N}][\p{L}\p{M}\p{N}._%+-]*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\w-]))[A-Za-z]{2,}(?![\w-]|\.[A-Za-z0-9]|:(?!\d+/)[\w.~+-]*(?:/|\.git(?![\w-]))))"),{},3},
   // #1939: a card number is grouped as a card is printed and is no counted row, except after a card
   // label (findOrdered). A diff's sign may start its word before three digits or more
   // (-5493-9997-9808-2174, -411 11111 1111 1111, {+4111...); a country code (+82 10-...) starts none.
