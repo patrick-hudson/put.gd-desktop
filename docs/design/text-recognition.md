@@ -1808,6 +1808,11 @@ other tool active it does not. The user's side is in the
       word has to be as long as a key ID; one character more or less is allowed only in a word with a digit.
       `AKIA` read as `AKITA` counts the same way, and without a digit only when four different letters at most
       follow it, since long names in capitals begin with `AKITA`.
+      Tesseract can also cut such a key ID into several words (#3328). They count when together they have
+      exactly the key ID's length, hold only capitals and digits (punctuation may follow the last one) with at
+      least one digit, and each gap is at most half as wide as the lower of its two words is tall. At least one of
+      the words has to hold a part that is no word or number, so `AKTA 14B 2026 PLANERING` is no key ID however
+      close its words stand.
     - A key ID read with too few characters (`AKIAAADAA`): a word of `AKIA` and 4 to 15 capitals or digits,
       with nothing after them, that is at least twelve times as wide as it is tall. That takes more
       characters than were read. A placeholder stays readable: only `X`, `0` and `O` after `AKIA`, at any
@@ -1824,6 +1829,14 @@ other tool active it does not. The user's side is in the
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
       `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
       last two: `gift-` and `girt-` are words.
+    - A GitLab token whose `l` is lost or read into the `g` (`gpat-…`, `dpat-…`), in one word or in several
+      (`gp` `at-3kQ…`): small serif type stands so unevenly that PaddleOCR takes its gaps for spaces (#3339).
+      Its hyphen has to be read as one, and a dot may be read into the body. Ordinary text begins like that too
+      (`the gp at-risk register lists 214 Patients`, `gpat-2026-question-paper-with-Answers`), so the 20
+      characters after the hyphen have to look random. At least 15 of them are letters and digits, with a
+      capital, a small letter and a digit among them, and change between those at least six times. And at least
+      twice as many of them stand in parts that are no word or number as in parts that are. Without a digit it
+      takes eight changes and a word with a confidence below 60 among them, since a `5` can be read as `S`.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
@@ -1840,14 +1853,24 @@ other tool active it does not. The user's side is in the
       the box of an early piece can run on under the later ones;
     - a hole between two words of one key on a row is covered with the key when the picture shows text
       across it: no blank stretch in it is as wide as the shorter of the two words is tall. A hole wider
-      than ten line heights, or one that holds a recognized word outside the match, stays readable;
+      than ten times the height of the taller word, or one that holds a recognized word outside the match, stays
+      readable;
     - a token of a kind with one length, its separator read as written and at least eight characters of
       its body read with a digit among them, runs on over a hole no wider than the characters it still
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
     - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
-      at most five line heights wide, to a piece of ten characters or more that doesn't look like a word;
+      at most five times as wide as the taller word beside it is tall, to a piece of ten characters or more that
+      doesn't look like a word;
+    - a JSON web token that has begun (twelve characters from its `eyJ` on, three of them capitals) is read more
+      loosely than other text (#3329). A third of a piece's characters, rounded up, may be ones that no token has
+      (`ey|zdW1i0i]`, `In®@.`), when the gap before it is no wider than the taller of the two words is tall. It
+      has to hold a part that is no word or number, or fewer than three letters and digits, so `[copy]` stays out.
+      A piece whose box is less than three quarters as wide as its letters need reaches as far as they do
+      elsewhere in the token, so the next piece isn't taken for another column. And when the second part's
+      own `eyJ` shows, characters that no token has don't end the token (PaddleOCR reads a zero with a stroke
+      as `θ`);
     - a known beginning that stands as a word of its own right before a covered hex, base64 or
       repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
