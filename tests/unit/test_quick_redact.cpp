@@ -1349,8 +1349,8 @@ private slots:
   QCOMPARE(read({two.first(),"D9RTP4V"},3),QStringList{});
   QCOMPARE(read({QString("AK")+"TA","14B","2026","PLANERING"},3),QStringList{});
   QCOMPARE(read({QString("AK")+"TASX","OCHREGLR","VIDKOP"},3),QStringList{});
-  QCOMPARE(read({QString("AK")+"TASXBRQ","KTVNWPMSL"},3),QStringList{});
-  QCOMPARE(read({QString("AK")+u"TA\u015e","2026","PLANERINGEN"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TASXBRQP","KTVNWPMSLX"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+QStringLiteral("TA\u015e"),"2026","PLANERINGEN"},3),QStringList{});
   // Neon on #3467: punctuation around it, one last character on its own, the longer misreadings, and a public label before it.
   const QStringList quoted{"\""+two.first(),two.last()+"\","},tail{QString("AK")+"TAQZXWMNKDRTPYVBC","7"},longer{QString("AK")+"TIAQ7XWM2K","D9RTP4VBN"},swapped{QString("AK")+"ITAQ7XWM2K","D9RTP4VBN"};
   for(const auto& pieces:{quoted,tail,longer,swapped})QCOMPARE(read(pieces,3),QStringList{"key: "+pieces.join(' ')});
