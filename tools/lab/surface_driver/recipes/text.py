@@ -337,7 +337,7 @@ def click_page(ctx, page, rect):
         try:
             ctx.focus(page.role, raise_window=ctx.profile.get('session') != 'wayland')
             return ctx.click_at(rect[0] + rect[2] // 2, rect[1] - 2 * EDGE)
-        except RecipeBlocked as error:
+        except DriverFailed as error:
             if not wait or "obscured by 'putgd paste target'" not in str(error):
                 raise
             time.sleep(wait)    # that window has just opened too, and the desktop had not put it in its place yet (Ubuntu, Kubuntu)

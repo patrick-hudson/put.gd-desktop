@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import editor, text  # noqa: E402
 
 
@@ -45,6 +45,20 @@ class EdgeOfTheEditor(unittest.TestCase):
             self.assertEqual(dragged[0][0], start)
             self.assertEqual(dragged[0][1][0] - start[0], -400)
 
+    def test_a_first_pull_that_fell_short_is_corrected_by_the_same_side(self):
+        box, dragged = {'x': 100, 'y': 100, 'width': 1200, 'height': 900}, []
+
+        def drag(begin, end):
+            dragged.append((begin, end))
+            box['width'] = 900 if len(dragged) == 1 else 800
+
+        def wait(look, *_, **__):
+            if not look():
+                raise RecipeFailed('not that size')
+        ctx = SimpleNamespace(desktop='aurora-kde-wayland', profile={}, geometry=lambda _role: dict(box), drag=drag, wait=wait, note=mock.Mock())
+        editor._resize(ctx, 800, 900)
+        self.assertEqual(dragged, [((1298, 550), (898, 550)), ((998, 550), (898, 550))])
+
 
 class PageAndPanel(unittest.TestCase):
     def test_gnomes_panel_shows_beside_a_page_that_is_no_longer_full_screen(self):
@@ -56,10 +70,10 @@ class PageAndPanel(unittest.TestCase):
 
     def test_the_click_on_the_page_waits_once_for_the_paste_window_to_get_its_place(self):
         for words, tries in (("input target 'proof-page' is obscured by 'putgd paste target' (window 7)", 2), ("input target 'proof-page' is obscured by 'Firefox'", 1)):
-            clicks = mock.Mock(side_effect=RecipeBlocked(words))
+            clicks = mock.Mock(side_effect=DriverFailed(words))
             ctx = SimpleNamespace(profile={'session': 'wayland'}, focus=mock.Mock(), click_at=clicks)
             with mock.patch.object(text.time, 'sleep'):
-                self.assertRaises(RecipeBlocked, text.click_page, ctx, SimpleNamespace(role='proof-page'), [100, 200, 50, 20])
+                self.assertRaises(DriverFailed, text.click_page, ctx, SimpleNamespace(role='proof-page'), [100, 200, 50, 20])
             self.assertEqual(clicks.call_count, tries)
 
 

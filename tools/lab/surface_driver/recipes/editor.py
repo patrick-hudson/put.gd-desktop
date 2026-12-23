@@ -368,15 +368,17 @@ def _resize(ctx, width, height):
                  'the desktop resized the editor')
         return
     if [rect['width'],rect['height']] != [width,height]:
-        # Ui::WindowEdges owns a 10px corner on every custom-framed window.
-        # Dragging it is real compositor input, not a geometry mutation.
-        start=(rect['x']+rect['width']-5,rect['y']+rect['height']-5)
-        end=(rect['x']+width-5,rect['y']+height-5)
-        if abs(rect['height']-height)<=12 and '-kde-' in ctx.desktop:
-            # Only the width is another one: by the right edge, four pixels wide. The corner can lie below Plasma's bar (Aurora, 2026-12-23).
-            start=(rect['x']+rect['width']-2,rect['y']+rect['height']/2)
-            end=(rect['x']+width-2,start[1])
-        ctx.drag(start,end)
+        def pull(now):
+            # Ui::WindowEdges owns a 10px corner on every custom-framed window.
+            # Dragging it is real compositor input, not a geometry mutation.
+            start=(now['x']+now['width']-5,now['y']+now['height']-5)
+            end=(now['x']+width-5,now['y']+height-5)
+            if abs(now['height']-height)<=12 and '-kde-' in ctx.desktop:
+                # Only the width is another one: by the right edge, four pixels wide. The corner can lie below Plasma's bar (Aurora, 2026-12-23).
+                start=(now['x']+now['width']-2,now['y']+now['height']/2)
+                end=(now['x']+width-2,start[1])
+            ctx.drag(start,end)
+        pull(rect)
         def sized():
             r=ctx.geometry('editor')
             # A desktop can snap the lower edge to its panel, some ten pixels away.
@@ -387,9 +389,7 @@ def _resize(ctx, width, height):
             observed=ctx.geometry('editor')
             ctx.note(f'editor resize requested {width}x{height}; observed {observed["width"]}x{observed["height"]}')
             # One real corrective drag. A size the desktop still refuses is not put.gd's fault.
-            start=(observed['x']+observed['width']-5,observed['y']+observed['height']-5)
-            end=(observed['x']+width-5,observed['y']+height-5)
-            ctx.drag(start,end)
+            pull(observed)
             try:
                 ctx.wait(sized,'editor correction reaches the asked size')
             except RecipeFailed:

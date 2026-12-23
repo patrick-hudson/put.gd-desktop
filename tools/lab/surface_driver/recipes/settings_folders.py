@@ -88,7 +88,9 @@ class Folder:
             pid = {'pid': int(self.pid), 'showing': True}
             try:
                 self.ctx.wait(lambda: self.ctx.accessible({**pid, 'name': '*' + glob.escape(file) + '*'}), 'the file manager names the file', timeout=20)
-                bar = [] if only_one else folder.split('/')[-3:]
+                if only_one:
+                    return True
+                bar = folder.split('/')[-3:]
                 return bool(self.ctx.wait(lambda: all(self.ctx.accessible({**pid, 'name': glob.escape(part)}) for part in bar), 'its path bar shows ' + ' / '.join(bar)))
             except RecipeFailed:
                 self.ctx.note("the file manager's window says: " + '; '.join(dict.fromkeys(row['name'] for row in self.ctx.accessible(pid) if row['name']))[:700])
