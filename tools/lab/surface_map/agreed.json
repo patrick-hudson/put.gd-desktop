@@ -211,24 +211,6 @@
   "desktop": "aurora-kde-wayland",
   "package": "appimage",
   "placement": "physical",
-  "recipe": "selectors.recording_drag",
-  "tests": {
-   "recsel.drag": [
-    "a drag of 3 px is no area and cancels",
-    "a drag of 4 by 4 px chooses exactly its area",
-    "a drag of 960 by 540 px chooses exactly its area",
-    "after a slip the window underneath takes a click again",
-    "the recording shows exactly the area of the drag"
-   ]
-  },
-  "by": "Look D",
-  "at": "2026-12-22T16:03:01Z",
-  "tried": "nothing found: a drag that chooses nothing, an area 10 px too wide, an older clip, a slip that chooses an area after all and a picker left over the window were each refused. Which area is chosen is put.gd's own answer. For the drag of 960 by 540 px the clip shows it too, for the one of 4 px no clip is made"
- },
- {
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
   "recipe": "selectors.bar_discard",
   "tests": {
    "bar.discard-question": [
@@ -38681,6 +38663,3536 @@
    "Enter takes the area where the keys left it": [
     "20261222T174011Z-aurora-kde-wayland-6d9f",
     "2026-12-22T17:44:20Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.banner_link_copied",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@ca0ce3273d722987414f267a3917573852802a78",
+  "tests": {
+   "notification.link-copy-result": [
+    "the banner is on the screen",
+    "the banner says the link was copied",
+    "the clipboard has the link of this upload"
+   ]
+  },
+  "files": {
+   "the banner is on the screen": "found.json",
+   "the banner says the link was copied": "found.json",
+   "the clipboard has the link of this upload": "found.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:14:16Z",
+  "tried": "nothing found: a banner that is never shown, the banner of two files instead of one, and something else on the clipboard. The tests noticed each. The banner is found by what Mint tells screen readers, its words are those that put.gd sent to the desktop, and the clipboard is read by another program.",
+  "shows": "After one uploaded file Mint shows a banner, put.gd's words for it say Link copied to clipboard, and the clipboard has the link of that upload. The words for albums, and for a link that couldn't be copied, are not tried.",
+  "pictures": false,
+  "sha256": {
+   "the banner is on the screen": "48db09a9128ce5229ec162951e462efdd89cb31517bcea130d861a3bbf8194d8",
+   "the banner says the link was copied": "48db09a9128ce5229ec162951e462efdd89cb31517bcea130d861a3bbf8194d8",
+   "the clipboard has the link of this upload": "48db09a9128ce5229ec162951e462efdd89cb31517bcea130d861a3bbf8194d8"
+  },
+  "missedBy": {
+   "the banner is on the screen": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:43:26Z"
+   ],
+   "the banner says the link was copied": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:43:26Z"
+   ],
+   "the clipboard has the link of this upload": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:43:26Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.notifications_off",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@ca0ce3273d722987414f267a3917573852802a78",
+  "tests": {
+   "notification.preference-off": [
+    "operation toast suppressed"
+   ]
+  },
+  "files": {
+   "operation toast suppressed": "frames/tray.notifications_off/01-after.png"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:14:16Z",
+  "tried": "nothing found: notifications turned on again behind the check. The test noticed the banner. It reads what put.gd sends to the desktop, until a second after the text is saved.",
+  "shows": "With notifications off, a copied text that is saved here sends no banner Saved locally. Other kinds of banner are not tried.",
+  "pictures": false,
+  "sha256": {
+   "operation toast suppressed": "c27f128a1a367ec881546ab116a111bf531b13ff5a522a29366f5f090ce9802e"
+  },
+  "missedBy": {
+   "operation toast suppressed": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:26Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.redact",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.tool-redact": [
+    "the saved file holds nothing of the original but the picture",
+    "the saved picture has the drawn area in solid black and nothing else changed"
+   ]
+  },
+  "files": {
+   "the saved picture has the drawn area in solid black and nothing else changed": "compared/00.png",
+   "the saved file holds nothing of the original but the picture": "compared/in-the-file-after.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:41:11Z",
+  "tried": "nothing found: covered pixels that aren't black, a redaction that is only on the screen, and a saved file that still carries something of the original: a comment, EXIF, a place, XMP or a colour profile, each with words of its own, also when packed. By the button and by X. The failure takes the box away and hands over the original file, and each is missed.",
+  "shows": "A redaction, drawn after its button or X, is solid black in the saved picture, and the file carries nothing else of the original. That nothing beside the box changes was right too, but no failure broke that. Drawing over another mark isn't tried here.",
+  "pictures": false,
+  "sha256": {
+   "the saved picture has the drawn area in solid black and nothing else changed": "c0b9f6f90e383b47df59d721707cd39c6ddfc66046362fd253fc14c368d978ab",
+   "the saved file holds nothing of the original but the picture": "c0410c3b76cf6466b2d8ae22a8a1b867bdd5d7df4c0f75753d8ba5f208bab834"
+  },
+  "missedBy": {
+   "the saved picture has the drawn area in solid black and nothing else changed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:23:51Z"
+   ],
+   "the saved file holds nothing of the original but the picture": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:23:51Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.style_image",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.style": [
+    "the Look field shows the look that was chosen",
+    "the saved picture has the backdrop and padding that were chosen"
+   ]
+  },
+  "files": {
+   "the Look field shows the look that was chosen": "frames/editor.style_image/07-styled.png",
+   "the saved picture has the backdrop and padding that were chosen": "compared/01.png"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:41:11Z",
+  "tried": "nothing found: a switch, a look or a padding that changes only the window and not the saved picture, and a Look field that goes back to another name or shows none. The backdrop's colour is compared in one corner. The check asks that the word in the field changes with the choice and is still the same after two paddings; that it says Paper is seen in the picture. The failure leaves out each choice and changes the look behind the field, and each one is missed.",
+  "shows": "The chosen look and padding are in the saved picture, and the Look field keeps the chosen look's name when the padding changes. Of the looks Paper and Amber are chosen; the paddings are small, medium and large.",
+  "pictures": false,
+  "sha256": {
+   "the Look field shows the look that was chosen": "9a3f0d628368617e755c1bac6178b1cbf4bda55e71641f8f0778eeb0ff2226d2",
+   "the saved picture has the backdrop and padding that were chosen": "0c9f5c6e088227e81ece237ff42cb97141b68e4714e6c4fbd936c8e6d16aede8"
+  },
+  "missedBy": {
+   "the Look field shows the look that was chosen": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:23:29Z"
+   ],
+   "the saved picture has the backdrop and padding that were chosen": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:23:29Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.mcp_editor",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "mcp.editor-output": [
+    "the cancelled edit has ended",
+    "the clipboard has the picture with the marks",
+    "the picture that was stored has the marks",
+    "the save dialog is closed",
+    "the save dialog is open",
+    "the saved copy has the marks that were asked for, and nothing else changed"
+   ],
+   "mcp.editor": [
+    "the answer lists the six marks as they were asked for",
+    "the editor has the keyboard",
+    "the preview is the picture with the marks",
+    "the window has the asked tool"
+   ]
+  },
+  "files": {
+   "the editor has the keyboard": "receipt.json",
+   "the answer lists the six marks as they were asked for": "receipt.json",
+   "the window has the asked tool": "receipt.json",
+   "the save dialog is open": "receipt.json",
+   "the save dialog is closed": "receipt.json",
+   "the cancelled edit has ended": "receipt.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:41:11Z",
+  "tried": "nothing found: an editor that isn't raised, a mark that isn't set or is another one, a saved copy, preview, clipboard or stored picture without the marks, a tool that isn't chosen, a dialog that doesn't open or close, a submit that stores nothing, and a cancelled edit that stays open. Each step is left out once in the failure, or the marks are taken away, and each is missed. The preview, the clipboard and the stored picture are compared with the saved copy. The refused batch, the refused overwrite and what a cancelled edit leaves behind are looked at, but no failure breaks them. No screenshot is judged: the picture is a test picture made for this run.",
+  "shows": "With the agent tools alone the editor comes to the front, six marks are set, listed, previewed, saved, copied and submitted, the save dialog is opened and closed, and one edit is cancelled. Of drive_editor only choosing a tool is tried.",
+  "pictures": false,
+  "sha256": {
+   "75342fded5e6e1eb1638dc004664fd1ec860a1e8c80ac8380d9f261141a23741": [
+    "the editor has the keyboard",
+    "the answer lists the six marks as they were asked for",
+    "the window has the asked tool",
+    "the save dialog is open",
+    "the save dialog is closed",
+    "the cancelled edit has ended"
+   ]
+  },
+  "missedBy": {
+   "the editor has the keyboard": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ],
+   "the answer lists the six marks as they were asked for": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ],
+   "the window has the asked tool": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ],
+   "the save dialog is open": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ],
+   "the save dialog is closed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ],
+   "the cancelled edit has ended": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:28:11Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray_rows.capture_delay",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray_rows.py@4ab05b233d3910a2f25ce097afb7d82ad15f2564",
+  "tests": {
+   "tray.menu-capture-delay": [
+    "the capture is still waiting"
+   ]
+  },
+  "files": {
+   "the capture is still waiting": "frames/tray_rows.capture_delay/03-waiting.png"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:48:56Z",
+  "tried": "nothing found: the delay set back to none behind the menu, so that the capture did not wait. The test noticed it. It asks put.gd, a little more than a second after the click, whether the capture has ended; the picture of that moment shows the countdown.",
+  "shows": "After 3 seconds is chosen, the next capture from the menu is still waiting a second later. How long it waits isn't measured. None, 5 and 10 seconds aren't chosen, and no hotkey is pressed.",
+  "pictures": false,
+  "sha256": {
+   "the capture is still waiting": "4cb5c77cef06575ffd76d3046aa0216dd4ac1f13e1f1f9343bae8f26e1f19eff"
+  },
+  "missedBy": {
+   "the capture is still waiting": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:34:51Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.tool_pen",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@47eb24d11aeebc4a9448055a0c072b1aec65161d",
+  "tests": {
+   "editor.tool-pen": [
+    "the saved picture has a line along the way of the pointer, and nothing else changed"
+   ]
+  },
+  "files": {
+   "the saved picture has a line along the way of the pointer, and nothing else changed": "compared/00.png"
+  },
+  "run": "20261222T171255Z-mint-cinnamon-x11-878c",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:48:56Z",
+  "tried": "nothing found: a tool that draws nothing, a line that takes a short cut instead of following the pointer round a corner, and a change elsewhere in the picture, by the button and by P. The failure leaves out the tool, removes the line and makes it straight, and each one is missed.",
+  "shows": "The Pen, chosen by its button and by P, draws the way the pointer went, down to a corner and up again. That nothing else in the picture changes was right too, but no failure broke that.",
+  "pictures": false,
+  "sha256": {
+   "the saved picture has a line along the way of the pointer, and nothing else changed": "23bc3b0c973687e7670d91af5d5cc0b5f8ab2dc63cd9f6d0119d4cb701c68d68"
+  },
+  "missedBy": {
+   "the saved picture has a line along the way of the pointer, and nothing else changed": [
+    "20261222T171255Z-mint-cinnamon-x11-878c",
+    "2026-12-22T17:27:36Z"
+   ]
+  }
+ },
+ {
+  "recipe": "capture_routes.no_output",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/capture_routes.py@0d8a992f6f7827afe7de38b25b5ab8d5692ef010",
+  "tests": {
+   "capture.no-output": [
+    "a capture goes to the chosen destination",
+    "a capture is refused",
+    "a capture is saved on this computer"
+   ]
+  },
+  "files": {
+   "a capture is refused": "found.json",
+   "a capture goes to the chosen destination": "found.json",
+   "a capture is saved on this computer": "found.json"
+  },
+  "run": "20261222T162421Z-mint-cinnamon-x11-b6c9",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T23:48:57Z",
+  "tried": "nothing found: a capture that goes ahead although there is no output, one that doesn't go to the chosen destination, and one that isn't saved on this computer. The failure gives put.gd an output behind the page, and takes the destination and the local copy away again, and each one is missed. What the server got and what lies on the disk is looked at outside put.gd.",
+  "shows": "With no output a capture is refused with a reason. After Choose a destination the next one goes to it, and after Keep a local copy the next one is saved on this computer. Only a capture of the whole desktop is tried.",
+  "pictures": false,
+  "sha256": {
+   "a capture is refused": "bfd253b4d0c2f56d3a3aec57794caeb4c9576dd7e645677ebf2591856cd90f1b",
+   "a capture goes to the chosen destination": "bfd253b4d0c2f56d3a3aec57794caeb4c9576dd7e645677ebf2591856cd90f1b",
+   "a capture is saved on this computer": "bfd253b4d0c2f56d3a3aec57794caeb4c9576dd7e645677ebf2591856cd90f1b"
+  },
+  "missedBy": {
+   "a capture is refused": [
+    "20261222T162421Z-mint-cinnamon-x11-b6c9",
+    "2026-12-22T16:41:05Z"
+   ],
+   "a capture goes to the chosen destination": [
+    "20261222T162421Z-mint-cinnamon-x11-b6c9",
+    "2026-12-22T16:41:05Z"
+   ],
+   "a capture is saved on this computer": [
+    "20261222T162421Z-mint-cinnamon-x11-b6c9",
+    "2026-12-22T16:41:05Z"
+   ]
+  }
+ },
+ {
+  "recipe": "text.unusual_pictures",
+  "desktop": "fedora-budgie-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/text.py@002d5111da881bdb09261433af242d70004aff30",
+  "tests": {
+   "text.unusual-pictures": [
+    "very large and unusual pictures are refused plainly, marked as cut short, or read as well as ordinary ones with no part missing, O and 0 are not told apart"
+   ]
+  },
+  "files": {
+   "very large and unusual pictures are refused plainly, marked as cut short, or read as well as ordinary ones with no part missing, O and 0 are not told apart": "compared/how-each-ended.txt"
+  },
+  "run": "20261222T231557Z-fedora-budgie-wayland-651c",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:17Z",
+  "tried": "nothing found: a part of a page that is missing without a word, or two pages mixed up. Both text engines read a page without blank rows, two columns, a page of 24 megapixels, three parts of it, two pictures over the limit, and a large QR code; Tesseract read the large page and its parts in three languages as well. The failure exchanges two pages and empties a part of the large one; both were missed. The two over the limit were refused as too large and the QR code was read, but no failure broke that. Paddle cut the 24-megapixel page short and said so, and so did Tesseract in three languages; in one language Tesseract read it to the end, with 203 of 2587 pieces misread. In the parts a gap counts from three neighbouring pieces on. The pages are files, not captures.",
+  "shows": "Pages without blank rows or with two columns are read in full. In three parts of a 24-megapixel page no larger part is missing, but single words were lost or misread. No failure broke the note on the page cut short or the refusal over the limit. O for 0 is a known fault, let through.",
+  "pictures": false,
+  "sha256": {
+   "very large and unusual pictures are refused plainly, marked as cut short, or read as well as ordinary ones with no part missing, O and 0 are not told apart": "a14195bd521306af42c01c72e4f14f631a601578946d4718283e6203cf35f4b3"
+  },
+  "missedBy": {
+   "very large and unusual pictures are refused plainly, marked as cut short, or read as well as ordinary ones with no part missing, O and 0 are not told apart": [
+    "20261222T231557Z-fedora-budgie-wayland-651c",
+    "2026-12-22T23:40:15Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.picture_zoom",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.picture-zoom": [
+    "100% draws every pixel as one",
+    "Fit fills the window again"
+   ]
+  },
+  "files": {
+   "100% draws every pixel as one": "found.json",
+   "Fit fills the window again": "found.json"
+  },
+  "run": "20261222T231631Z-aurora-kde-wayland-0d50",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:18Z",
+  "tried": "nothing found: 100% and Fit pressed and the picture not drawn at the size asked for. The size is put.gd's own answer, and the kept file holds it before and after each press; the number in the recorded picture is read from the screen at that place each time. The failure leaves out one press at a time; the old size stands in its file, and both were missed.",
+  "shows": "100% draws the clip's picture pixel for pixel, and Fit fills the window with it again. The size is put.gd's own answer; the number in the picture was read from the screen at that size.",
+  "pictures": false,
+  "sha256": {
+   "100% draws every pixel as one": "33bd9ce553ff998e2ed9a0336d6d2dbce40a61a84c0dbcdd23ecfc32c79dda7a",
+   "Fit fills the window again": "33bd9ce553ff998e2ed9a0336d6d2dbce40a61a84c0dbcdd23ecfc32c79dda7a"
+  },
+  "missedBy": {
+   "100% draws every pixel as one": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:37:43Z"
+   ],
+   "Fit fills the window again": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:37:43Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.cover_delete",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.mask-delete": [
+    "Backspace cuts the time selected in the picture",
+    "Backspace removes the cover selected in the timeline",
+    "Delete cuts the time selected in the timeline",
+    "Delete removes the cover selected in the picture",
+    "the exported clip has this edit"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "Delete removes the cover selected in the picture": "frames/review.cover_delete/02-Delete_removes_the_cover_selected_in_the_picture.png",
+   "Backspace removes the cover selected in the timeline": "frames/review.cover_delete/03-Backspace_removes_the_cover_selected_in_the_timeline.png",
+   "Backspace cuts the time selected in the picture": "frames/review.cover_delete/04-Backspace_cuts_the_time_selected_in_the_picture.png",
+   "Delete cuts the time selected in the timeline": "frames/review.cover_delete/05-Delete_cuts_the_time_selected_in_the_timeline.png",
+   "the exported clip has this edit": "receipt.json"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:18Z",
+  "tried": "nothing found: a key that does nothing, and an exported clip in which the cut parts are still there. Four presses are tried: Delete on a cover selected in the picture, Backspace on one selected in the timeline, Backspace on a selected time after the picture took the keyboard, and Delete on a time selected in the timeline. In the failure each press is left out once and the cuts are taken out before the export; each is missed, and an older recording is refused. The covers and cuts are put.gd's own answer; the clip is compared picture by picture.",
+  "shows": "Delete removes a cover selected in the picture and cuts a time selected in the timeline. Backspace removes a cover selected in the timeline and cuts a selected time while the picture has the keyboard. The other four pairs of key and place are not tried.",
+  "sha256": {
+   "Delete removes the cover selected in the picture": "9e1018e11a6f21c9fae7ab5e170afbc75ac6bd61abf6168417e2244d04f1e2dc",
+   "Backspace removes the cover selected in the timeline": "9e1018e11a6f21c9fae7ab5e170afbc75ac6bd61abf6168417e2244d04f1e2dc",
+   "Backspace cuts the time selected in the picture": "7350c00e4b43a8ea76d5d98917a84d015a13581a543c27c12ce23df39a56326f",
+   "Delete cuts the time selected in the timeline": "710fd2dbc2bcae0406f923f0953224f2d1709cb0da4748237afde4ce55f03778",
+   "the exported clip has this edit": "f8b5d8b7ac2396a0f05cca05bb7149a1c951d7f2f075c781932b343406ee620b"
+  },
+  "missedBy": {
+   "Delete removes the cover selected in the picture": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:38:15Z"
+   ],
+   "Backspace removes the cover selected in the timeline": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:38:15Z"
+   ],
+   "Backspace cuts the time selected in the picture": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:38:15Z"
+   ],
+   "Delete cuts the time selected in the timeline": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:38:15Z"
+   ],
+   "the exported clip has this edit": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:38:15Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.dropped",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "page.drop": [
+    "the album on the server holds both files that were dropped"
+   ]
+  },
+  "files": {
+   "the album on the server holds both files that were dropped": "compared/album-1.txt"
+  },
+  "run": "20261222T232449Z-nixos-hyprland-wayland-eb66",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:19Z",
+  "tried": "nothing found: a drop that adds one file of two. Two files are dragged with the mouse from the desktop's file manager, and the kept file lists both on the server. Their bytes are compared too, but no failure changes them. The failure takes one of them out of the album again and tries an album shared earlier, and both are refused. Not looked for: the order of the dropped files.",
+  "shows": "Two files dropped on the album window from the file manager are both in the shared album. Their order isn't checked.",
+  "pictures": false,
+  "sha256": {
+   "the album on the server holds both files that were dropped": "bb55aac11f444aea419dd20bf62cace2673eeaf2d3da23c2c2596c4b8a3c643a"
+  },
+  "missedBy": {
+   "the album on the server holds both files that were dropped": [
+    "20261222T232449Z-nixos-hyprland-wayland-eb66",
+    "2026-12-22T23:27:54Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.annotate",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.annotate": [
+    "A takes the tool arrow",
+    "H takes the tool highlighter",
+    "P takes the tool pen",
+    "R takes the tool rectangle",
+    "Shift+L takes the tool line",
+    "Shift+N takes the tool step",
+    "T takes the tool text",
+    "its tip is pulled up",
+    "the Annotate menu takes the tool ellipse",
+    "the arrow begins in the middle of the clip",
+    "the arrow is 12 px thick",
+    "the arrow is blue",
+    "the arrow is drawn",
+    "the ellipse is drawn",
+    "the highlighter is drawn",
+    "the line is drawn",
+    "the pen is drawn",
+    "the rectangle is drawn",
+    "the step is drawn",
+    "the text is changed",
+    "the text is drawn"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "A takes the tool arrow": "frames/review.annotate/02-A_takes_the_tool_arrow.png",
+   "the arrow is drawn": "frames/review.annotate/03-the_arrow_is_drawn.png",
+   "R takes the tool rectangle": "frames/review.annotate/04-R_takes_the_tool_rectangle.png",
+   "the rectangle is drawn": "frames/review.annotate/05-the_rectangle_is_drawn.png",
+   "the Annotate menu takes the tool ellipse": "frames/review.annotate/07-the_Annotate_menu_takes_the_tool_ellipse.png",
+   "the ellipse is drawn": "frames/review.annotate/08-the_ellipse_is_drawn.png",
+   "Shift+L takes the tool line": "frames/review.annotate/09-Shift_L_takes_the_tool_line.png",
+   "the line is drawn": "frames/review.annotate/10-the_line_is_drawn.png",
+   "P takes the tool pen": "frames/review.annotate/11-P_takes_the_tool_pen.png",
+   "the pen is drawn": "frames/review.annotate/12-the_pen_is_drawn.png",
+   "H takes the tool highlighter": "frames/review.annotate/13-H_takes_the_tool_highlighter.png",
+   "the highlighter is drawn": "frames/review.annotate/14-the_highlighter_is_drawn.png",
+   "T takes the tool text": "frames/review.annotate/15-T_takes_the_tool_text.png",
+   "the text is drawn": "frames/review.annotate/16-the_text_is_drawn.png",
+   "Shift+N takes the tool step": "frames/review.annotate/17-Shift_N_takes_the_tool_step.png",
+   "the step is drawn": "frames/review.annotate/18-the_step_is_drawn.png",
+   "the text is changed": "frames/review.annotate/20-the_text_is_changed.png",
+   "the arrow is blue": "frames/review.annotate/21-the_arrow_is_blue.png",
+   "the arrow is 12 px thick": "frames/review.annotate/22-the_arrow_is_12_px_thick.png",
+   "its tip is pulled up": "frames/review.annotate/23-its_tip_is_pulled_up.png",
+   "the arrow begins in the middle of the clip": "frames/review.annotate/24-the_arrow_begins_in_the_middle_of_the_clip.png"
+  },
+  "run": "20261222T231631Z-aurora-kde-wayland-0d50",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:31Z",
+  "tried": "nothing found: a tool, a mark or a change that doesn't come. Each of the eight marks was drawn with the mouse; the tools were taken with their keys, the ellipse from the Annotate menu. Then the text, colour, size, tip and start were changed. In the failure each of these 21 steps was left out once and an older recording was handed over; all were missed. What a mark is, is put.gd's own answer; the kept pictures show them. That all eight are in the exported clip, and the arrow only from its start on, was right too, but no failure broke that.",
+  "shows": "All eight kinds of mark are drawn. The text of one is changed, and of the arrow the colour, the size, the tip and the start, with Shift+I. The times in the inspector and in the lanes are not tried. That the marks are in the exported clip has no failure of its own.",
+  "sha256": {
+   "A takes the tool arrow": "4acd5bff6ef09fe9ace96e8ae03b89796a6c2f483205f709695ac704086833ab",
+   "the arrow is drawn": "238ab1184595b45676b7d035de65d81f0208130cb9aa28e39903a4d5650c2dbf",
+   "R takes the tool rectangle": "a7d73dbd2913b85e7c7627ecd87fa6331ceb16bac30cfd6e065b55636097c397",
+   "the rectangle is drawn": "b64bfd1521037a7576794dbd697753de19c03cc9dc15677222ec159bf7e795eb",
+   "the Annotate menu takes the tool ellipse": "2387a6cbea87da49a7bdd72edcedfffcff817137d5c2e4f951439223b94010f2",
+   "the ellipse is drawn": "6f286de794aeb7710d898c1c11d2965782b99a0318829d49c289b194cacacbd9",
+   "Shift+L takes the tool line": "37b027f7679d622246dc50b87a51a42f3aad10928be26f552241c7cff1876964",
+   "the line is drawn": "c37add779026f22a4452c65e8e9ea7dff8316ca7bad315ccc9cbc6d0c0ea0d7c",
+   "P takes the tool pen": "069ce1715872cdd5103d5a15d3583df8d822ae807218a123f5fea62977225a1c",
+   "the pen is drawn": "d40be2061a854247a4a6b35d9e019aea98047a6ab85d2af9fc9ca5859166a59d",
+   "H takes the tool highlighter": "06c815c85ce4bd6c378418b96ef22861da62c1b433140a85cbcad786b2bc77ff",
+   "the highlighter is drawn": "632c025f5c68bcef15b26df2b152560a3aa1d45a91eee5a9900c4026da5eb298",
+   "T takes the tool text": "5b5f25d8b6cfe51dfcca4f6f965b3dbeebe385a28ff59e3ebee6f5b318f49cf5",
+   "the text is drawn": "4830251c511c559849fcbb5d18186a8bd8507adcd8524a34b5e44abb689aa8c6",
+   "Shift+N takes the tool step": "10c38a5ebc9301d4287fd2867a0c7023484ffbcb171d7b6b0097cab89405e466",
+   "the step is drawn": "a19c76069d871ad6a986ba24aff1a45411288d79d2d7f2d4ef4f55ebe96d12a0",
+   "the text is changed": "16905b091e28dcee072d910a3979b55f6a2fde87015c8a70db9cbcc69615bcfb",
+   "the arrow is blue": "df3cbfb145f096c3411cf53835c9fe1a7ce762c41e99b8ab43c49aaf9de9f3c4",
+   "the arrow is 12 px thick": "c2209af53cffdafe13840cbcc6f11e85c0cf1701986dd3f8517e4615a755cb0a",
+   "its tip is pulled up": "7b30aecd026469615f8edb68ec153722f8b2293fb0610445be85f8c877b3951c",
+   "the arrow begins in the middle of the clip": "e9997ab6461380b4c66fa7495ba02c4a48db78d5559b8215e0e46e570f3308ca"
+  },
+  "missedBy": {
+   "A takes the tool arrow": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the arrow is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "R takes the tool rectangle": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the rectangle is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the Annotate menu takes the tool ellipse": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the ellipse is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "Shift+L takes the tool line": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the line is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "P takes the tool pen": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the pen is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "H takes the tool highlighter": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the highlighter is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "T takes the tool text": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the text is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "Shift+N takes the tool step": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the step is drawn": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the text is changed": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the arrow is blue": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the arrow is 12 px thick": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "its tip is pulled up": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ],
+   "the arrow begins in the middle of the clip": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:32:06Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.style_in_the_editor",
+  "desktop": "fedora-gnome-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "editor.tool-style": [
+    "the Style tool shows its choices"
+   ],
+   "editor.style": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ],
+   "marker": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ]
+  },
+  "files": {
+   "the Style tool shows its choices": "frames/albums.style_in_the_editor/03-style-tool-large.png",
+   "the uploaded pictures have the look and the padding that were chosen": "compared/uploaded-large.png"
+  },
+  "run": "20261222T232044Z-fedora-gnome-wayland-51d6",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:31Z",
+  "tried": "nothing found: a Style tool that doesn't open, by its button and by S, and an upload without the style. The failure looks before the tool is chosen, and undoes the style before each upload; both were missed, both times. Two choices are tried: Amber with small padding, and Paper with large. The uploaded picture is fetched from the server and its size, its backdrop at two corners, whether one corner of the capture is rounded, and the capture inside are compared, for Paper the shadow too; the failure changes only the size. That the tool is open is read from what put.gd tells a screen reader: Style this image, a list, and small and large padding.",
+  "shows": "The Style tool opens by its button and by S and shows its choices. The look Paper with large padding is in the uploaded picture. The kept pictures are of S and Paper; the button, and Amber with small padding, were tried and broken too.",
+  "new": "every capture has new random words",
+  "sha256": {
+   "the Style tool shows its choices": "dd0bdca69a0cc08297f76ebc11ecbc6d61bb06679abb7a095a1c511066f2ec75",
+   "the uploaded pictures have the look and the padding that were chosen": "a0cc508559c53079a2ba90bfe7d8e302f2f777a4ef47b9d3c833a6d8d8ba3916"
+  },
+  "missedBy": {
+   "the Style tool shows its choices": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:35:32Z"
+   ],
+   "the uploaded pictures have the look and the padding that were chosen": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:35:32Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.style_in_the_editor",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "editor.tool-style": [
+    "the Style tool shows its choices"
+   ],
+   "editor.style": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ],
+   "marker": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ]
+  },
+  "files": {
+   "the Style tool shows its choices": "frames/albums.style_in_the_editor/03-style-tool-large.png",
+   "the uploaded pictures have the look and the padding that were chosen": "compared/uploaded-large.png"
+  },
+  "run": "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:32Z",
+  "tried": "nothing found: a Style tool that doesn't open, by its button and by S, and an upload without the style. The failure looks before the tool is chosen, and undoes the style before each upload; both were missed, both times. Two choices are tried: Amber with small padding, and Paper with large. The uploaded picture is fetched from the server and its size, its backdrop at two corners, whether one corner of the capture is rounded, and the capture inside are compared, for Paper the shadow too; the failure changes only the size. That the tool is open is read from what put.gd tells a screen reader: Style this image, a list, and small and large padding.",
+  "shows": "The Style tool opens by its button and by S and shows its choices. The look Paper with large padding is in the uploaded picture. The kept pictures are of S and Paper; the button, and Amber with small padding, were tried and broken too.",
+  "new": "every capture has new random words",
+  "sha256": {
+   "the Style tool shows its choices": "a7cf6a383dbff266e9ede6d6c2c1013baf4846d50456dfef343f51f02dc6f52e",
+   "the uploaded pictures have the look and the padding that were chosen": "3989a142bb31917e078db457eea56e64ad0157301d0b40d9720784eff7dcccc7"
+  },
+  "missedBy": {
+   "the Style tool shows its choices": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:32:11Z"
+   ],
+   "the uploaded pictures have the look and the padding that were chosen": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:32:11Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.style_in_the_editor",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "editor.tool-style": [
+    "the Style tool shows its choices"
+   ],
+   "editor.style": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ],
+   "marker": [
+    "the uploaded pictures have the look and the padding that were chosen"
+   ]
+  },
+  "files": {
+   "the Style tool shows its choices": "frames/albums.style_in_the_editor/03-style-tool-large.png",
+   "the uploaded pictures have the look and the padding that were chosen": "compared/uploaded-large.png"
+  },
+  "run": "20261222T232533Z-mint-cinnamon-x11-427c",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:44:32Z",
+  "tried": "nothing found: a Style tool that doesn't open, by its button and by S, and an upload without the style. The failure looks before the tool is chosen, and undoes the style before each upload; both were missed, both times. Two choices are tried: Amber with small padding, and Paper with large. The uploaded picture is fetched from the server and its size, its backdrop at two corners, whether one corner of the capture is rounded, and the capture inside are compared, for Paper the shadow too; the failure changes only the size. That the tool is open is read from what put.gd tells a screen reader: Style this image, a list, and small and large padding.",
+  "shows": "The Style tool opens by its button and by S and shows its choices. The look Paper with large padding is in the uploaded picture. The kept pictures are of S and Paper; the button, and Amber with small padding, were tried and broken too.",
+  "new": "every capture has new random words",
+  "sha256": {
+   "the Style tool shows its choices": "c18e19363d248e4d9e2a089a3de0b5d7cfc08e2db441d2a5b5ab80e0f6b3da71",
+   "the uploaded pictures have the look and the padding that were chosen": "f287bc79d334b7c8896c1215855e29e0e30be0040a564512cdd5ace878af391c"
+  },
+  "missedBy": {
+   "the Style tool shows its choices": [
+    "20261222T232533Z-mint-cinnamon-x11-427c",
+    "2026-12-22T23:31:37Z"
+   ],
+   "the uploaded pictures have the look and the padding that were chosen": [
+    "20261222T232533Z-mint-cinnamon-x11-427c",
+    "2026-12-22T23:31:37Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.edit_and_false_alarm",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "sensitive.false-alarm": [
+    "put.gd has a report from the panel, with what was found",
+    "the panel stays open after Not sensitive, and nothing is sent"
+   ],
+   "editor.false-alarm": [
+    "put.gd has a report from the editor, with what was found"
+   ],
+   "sensitive.edit": [
+    "the picture uploaded from the editor hides the address and nothing else"
+   ],
+   "marker": [
+    "the picture uploaded from the editor hides the address and nothing else"
+   ]
+  },
+  "files": {
+   "put.gd has a report from the panel, with what was found": "compared/report-from-the-prompt.txt",
+   "the panel stays open after Not sensitive, and nothing is sent": "compared/still-asking.txt",
+   "put.gd has a report from the editor, with what was found": "compared/report-from-the-editor.txt",
+   "the picture uploaded from the editor hides the address and nothing else": "compared/edited-on-the-server.png"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:45:11Z",
+  "tried": "nothing found: a report that is not saved, a panel that closes after Not sensitive, and an upload from the editor with the address readable. The one private item is an e-mail address. That the reports are saved is put.gd's own answer. The failure throws the reports away, closes the panel, removes the cover and tries an older picture, and each one is missed. That nothing is sent while the panel or the editor is open, and that the other lines stay uncovered, is tested too, but no failure broke that alone. Not looked for: a second file that is sent together with the covered picture.",
+  "shows": "Not sensitive saves a report, from the panel and from the editor, and the panel stays open. From the editor the picture goes out with the address covered. That nothing is sent while the panel or the editor is open was right too, but no failure broke that alone.",
+  "new": "every capture has new random words",
+  "sha256": {
+   "put.gd has a report from the panel, with what was found": "df687df80860fb4f258eafd2f55ca1e3de8cab9e4ea7bbf98e5191a8c02b1386",
+   "the panel stays open after Not sensitive, and nothing is sent": "d9279b51255ac9a43f169e9e43f141bf5b714afe334071acb8896008765688e0",
+   "put.gd has a report from the editor, with what was found": "0082ffa2204644d1832844e6826fda890cf184737f41a1bf2167e8c95e8e2858",
+   "the picture uploaded from the editor hides the address and nothing else": "f4f19a5bae6994404a6d0c8b918fb435919e36554d7d2d339c789e52cf95fd7b"
+  },
+  "missedBy": {
+   "put.gd has a report from the panel, with what was found": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:27:27Z"
+   ],
+   "the panel stays open after Not sensitive, and nothing is sent": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:27:27Z"
+   ],
+   "put.gd has a report from the editor, with what was found": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:27:27Z"
+   ],
+   "the picture uploaded from the editor hides the address and nothing else": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:27:27Z"
+   ]
+  }
+ },
+ {
+  "recipe": "recording.cli_recording",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/recording.py@a38b9126e631a1084f81f1b0c3cef2f5d05f38ea",
+  "tests": {
+   "cli.recording": [
+    "overlay hides the controls",
+    "overlay shows the controls again",
+    "select answers the picker with the area it was given",
+    "the exported file keeps what was left, with its cover and its sound",
+    "the server has the uploaded clip"
+   ],
+   "marker": [
+    "the picture is new"
+   ],
+   "recording.review-export": [
+    "the exported file keeps what was left, with its cover and its sound"
+   ],
+   "dialog.review-save-copy": [
+    "the clip is saved under the name typed in the file window"
+   ]
+  },
+  "files": {
+   "select answers the picker with the area it was given": "frames/recording.cli_recording/01-select_answers_the_picker_with_the_area_it_was_given.png",
+   "overlay hides the controls": "frames/recording.cli_recording/02-overlay_hides_the_controls.png",
+   "overlay shows the controls again": "frames/recording.cli_recording/03-overlay_shows_the_controls_again.png",
+   "the exported file keeps what was left, with its cover and its sound": "receipt.json",
+   "the server has the uploaded clip": "receipt.json",
+   "the clip is saved under the name typed in the file window": "frames/recording.cli_recording/15-the_clip_is_saved_under_the_name_typed_in_the_file_window.png"
+  },
+  "run": "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:39Z",
+  "tried": "nothing found: a command that does nothing, and an export with the wrong pictures or sound. A clip with sound was recorded, paused, trimmed, cut and covered by commands. Every picture of each exported file is compared with the recording, and in MP4 and WebM the sound too. In the failure select, overlay (hide and show), the file window and the upload are each left out once, the export lacks its cut, and an older recording is handed over; all were missed. Only the first format, MP4 with H.264, was broken; H.265, WebM, GIF and WebP were right too. Undo, Redo, the preview and the list of edits were right, but no failure broke them.",
+  "shows": "By command: select an area, hide and show the controls, record with sound, trim, cut, cover, export and upload; and Save a copy through the file window. The MP4 (H.264) lacks what was cut. Other formats, Undo and Redo were right too, but no failure broke those.",
+  "sha256": {
+   "select answers the picker with the area it was given": "a722c336b7a43ade85c31ff5b05ff59160f9be2fd6df7f3bf4c55a6a98219a1b",
+   "overlay hides the controls": "18b177bc26f1d5c9534d641892d9142e17dbc1d9c7178706d9c22d2f3187161a",
+   "overlay shows the controls again": "19c88d9b12bd31c9c451242029300356a2b77a50244db908031c11d774e35b10",
+   "the exported file keeps what was left, with its cover and its sound": "d289724a8c18a5bbf0221b7ca74d7260253551daf5d815668c2c36c55d16e744",
+   "the server has the uploaded clip": "d289724a8c18a5bbf0221b7ca74d7260253551daf5d815668c2c36c55d16e744",
+   "the clip is saved under the name typed in the file window": "97952886bb7fdee834f33ab386de6eaf5f2212813cc461df80762ea7bf40e85d"
+  },
+  "missedBy": {
+   "select answers the picker with the area it was given": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ],
+   "overlay hides the controls": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ],
+   "overlay shows the controls again": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ],
+   "the exported file keeps what was left, with its cover and its sound": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ],
+   "the server has the uploaded clip": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ],
+   "the clip is saved under the name typed in the file window": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:41:48Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.cover_times",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.mask-in-out": [
+    "Shift+I sets that end of the cover at the playhead",
+    "Shift+O sets that end of the cover at the playhead",
+    "the exported clip has this edit"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "Shift+I sets that end of the cover at the playhead": "frames/review.cover_times/02-Shift_I_sets_that_end_of_the_cover_at_the_playhead.png",
+   "Shift+O sets that end of the cover at the playhead": "frames/review.cover_times/03-Shift_O_sets_that_end_of_the_cover_at_the_playhead.png",
+   "the exported clip has this edit": "receipt.json"
+  },
+  "run": "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:39Z",
+  "tried": "nothing found: a key that doesn't move the start or the end of a cover to the playhead, and an exported clip that covers at other times. Shift+I and Shift+O were pressed at a quarter and at three quarters of the clip, and every picture of the exported clip was checked for the cover. In the failure each key was left out once, the times were taken away before the export, and an older recording was handed over; all were missed. The times in the window are put.gd's own answer; the kept pictures show them.",
+  "shows": "Shift+I moves the start of the selected cover to the playhead, and Shift+O its end. The exported clip hides that place from the one to the other. One cover was tried, on one recording.",
+  "sha256": {
+   "Shift+I sets that end of the cover at the playhead": "c3284ac91097909b79361c245af906bdf1a7fabd95461376b2bf4edf55e035be",
+   "Shift+O sets that end of the cover at the playhead": "fe235baed389918184991cfb8993977d45ba50cda9d45e1708d4a5eb3c96d9e9",
+   "the exported clip has this edit": "36a6f80e788264d89980b22a695814192f21526735593c88216c0e7eaaf0413e"
+  },
+  "missedBy": {
+   "Shift+I sets that end of the cover at the playhead": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:45:50Z"
+   ],
+   "Shift+O sets that end of the cover at the playhead": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:45:50Z"
+   ],
+   "the exported clip has this edit": [
+    "20261222T232447Z-kubuntu-kde-wayland-fdbe",
+    "2026-12-22T23:45:50Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.speeds",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.speed": [
+    "2 times L sets 2 times the speed",
+    "3 times L sets 4 times the speed",
+    "L plays",
+    "the clip runs at 0.5 times its speed",
+    "the clip runs at 2 times its speed",
+    "the clip runs at 4 times its speed",
+    "the menu sets 0.5×",
+    "the menu sets 1×",
+    "the menu sets 2×",
+    "the menu sets 4×"
+   ]
+  },
+  "files": {
+   "2 times L sets 2 times the speed": "receipt.json",
+   "3 times L sets 4 times the speed": "receipt.json",
+   "L plays": "receipt.json",
+   "the clip runs at 0.5 times its speed": "receipt.json",
+   "the clip runs at 2 times its speed": "receipt.json",
+   "the clip runs at 4 times its speed": "receipt.json",
+   "the menu sets 0.5×": "receipt.json",
+   "the menu sets 1×": "receipt.json",
+   "the menu sets 2×": "receipt.json",
+   "the menu sets 4×": "receipt.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:40Z",
+  "tried": "nothing found: a speed that is shown but not played. The way of the playhead is measured against the clock: at 0.5 it was between 0.46 and 0.52, at 2 between 1.76 and 2.21, at 4 between 3.46 and 4.66. In the failure each choice is left out once, and the speed is set back to 1 behind each; all were missed. Both ways to choose are tried, the menu and L. That 1× runs at its speed was right too, but no failure broke that. The numbers stand in the check's own receipt; no picture shows a speed.",
+  "shows": "The menu sets 0.5×, 1×, 2× and 4×; L plays, and further presses go to 2× and 4×. At 0.5×, 2× and 4× the clip runs that fast, measured by the clock to within 15 percent. That it does at 1× was right too, but no failure broke that.",
+  "pictures": false,
+  "sha256": {
+   "2 times L sets 2 times the speed": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "3 times L sets 4 times the speed": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "L plays": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the clip runs at 0.5 times its speed": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the clip runs at 2 times its speed": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the clip runs at 4 times its speed": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the menu sets 0.5×": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the menu sets 1×": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the menu sets 2×": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4",
+   "the menu sets 4×": "5dd4a2093089d6a53189eeea3647970889236ecd1b61cdf918745333bbc35bb4"
+  },
+  "missedBy": {
+   "2 times L sets 2 times the speed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "3 times L sets 4 times the speed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "L plays": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the clip runs at 0.5 times its speed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the clip runs at 2 times its speed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the clip runs at 4 times its speed": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the menu sets 0.5×": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the menu sets 1×": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the menu sets 2×": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ],
+   "the menu sets 4×": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:43:01Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.private_item",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "sensitive.page-item": [
+    "an album with a private picture is asked about before it is shared",
+    "the picture in the shared album hides the address and nothing else"
+   ],
+   "marker": [
+    "the picture in the shared album hides the address and nothing else"
+   ]
+  },
+  "files": {
+   "an album with a private picture is asked about before it is shared": "frames/albums.private_item/02-next-album.png",
+   "the picture in the shared album hides the address and nothing else": "compared/album-1-item-1.png"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:40Z",
+  "tried": "nothing found: one picture with one e-mail address, shared in an album after Redact. The picture on the server is compared with the original line by line: the address is covered and the other two lines are untouched. Shared without redacting, that was missed; with the check for sensitive text off, so was the question. Not compared: the rest of the picture. put.gd captures nothing here: the picture is random words of this run, added as a file.",
+  "shows": "An album with a private picture is asked about, and Redact and continue covers the address. Cancel and Continue without redacting worked too, but no failure broke them.",
+  "new": "every capture has new random words",
+  "sha256": {
+   "an album with a private picture is asked about before it is shared": "2eeb3998940956076e8e8377cb6e78f387b71da2c96d058a42f6b6cc4e179f91",
+   "the picture in the shared album hides the address and nothing else": "5b804e351fa5edb6db90222c810e2078d0ffca6619f7992f11c40fc55016e8a1"
+  },
+  "missedBy": {
+   "an album with a private picture is asked about before it is shared": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:23:03Z"
+   ],
+   "the picture in the shared album hides the address and nothing else": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:23:03Z"
+   ]
+  }
+ },
+ {
+  "recipe": "shell_menus.repeat_last_region",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/shell_menus.py@b8731de56160c4730cd9d317bb336280c1f17f5b",
+  "tests": {
+   "shell.region-menu": [
+    "the picture is what the same area shows now"
+   ],
+   "marker": [
+    "the picture is what the same area shows now"
+   ]
+  },
+  "files": {
+   "the picture is what the same area shows now": "found.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:40Z",
+  "tried": "nothing found: another area, and an old picture. The screen changes between the first capture and Repeat last region, and the new picture is compared with the screen, pixel by pixel: all of them match. The failure captures another area in between, and hands over the picture from before the change; 43 and 61 of 100 pixels match, and both were missed. One area on one screen was tried.",
+  "shows": "Repeat last region in the menu of Capture region saves the area of the last capture, as the screen shows it now. One area on one screen was tried.",
+  "new": "the screen changes before every repeat",
+  "sha256": {
+   "the picture is what the same area shows now": "c81ed789a6b6ebeff019003f1908293151f4e6856f3da34c0cad3c5e653dd342"
+  },
+  "missedBy": {
+   "the picture is what the same area shows now": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:37:33Z"
+   ]
+  }
+ },
+ {
+  "recipe": "shell_menus.scroll_entries",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/shell_menus.py@b8731de56160c4730cd9d317bb336280c1f17f5b",
+  "tests": {
+   "shell.command-capture-scroll": [
+    "Capture scrolling region waits for the region to scroll"
+   ],
+   "shell.edit-menu-scroll": [
+    "Capture scrolling region & edit waits for the region to scroll",
+    "the scrolling capture opens in the editor"
+   ]
+  },
+  "files": {
+   "Capture scrolling region waits for the region to scroll": "frames/shell_menus.scroll_entries/02-selector-Capture_scrolling_region.png",
+   "Capture scrolling region & edit waits for the region to scroll": "frames/shell_menus.scroll_entries/04-selector-Capture_scrolling_region___edit.png",
+   "the scrolling capture opens in the editor": "frames/shell_menus.scroll_entries/05-editor.png"
+  },
+  "run": "20261222T233803Z-ubuntu-gnome-wayland-0881",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:41Z",
+  "tried": "nothing found: an entry that doesn't ask for an area, and a capture that doesn't open in the editor. The kept pictures show the hint Drag to select, and the editor with the capture. The failure cancels each selector before the look and takes the entry without & edit; all three were missed, and its pictures show neither hint nor editor. That Escape cancels the first was right too, but no failure broke that. The page didn't scroll, and what the capture shows was not compared.",
+  "shows": "Both entries ask for an area to scroll, and the one with & edit opens the capture in the editor. What the capture shows is not compared, and the page didn't scroll. That Escape cancels was right too, but no failure broke that.",
+  "pictures": false,
+  "sha256": {
+   "Capture scrolling region waits for the region to scroll": "c046f0dbfaa5b3ec43c5a8e1a2ab2c12cba903c108fed04b6b8196e6a5628012",
+   "Capture scrolling region & edit waits for the region to scroll": "c046f0dbfaa5b3ec43c5a8e1a2ab2c12cba903c108fed04b6b8196e6a5628012",
+   "the scrolling capture opens in the editor": "0b6ab03d5238a40da358c49fa76549aca01c4141354272a75e751fe0d288fd79"
+  },
+  "missedBy": {
+   "Capture scrolling region waits for the region to scroll": [
+    "20261222T233803Z-ubuntu-gnome-wayland-0881",
+    "2026-12-22T23:46:43Z"
+   ],
+   "Capture scrolling region & edit waits for the region to scroll": [
+    "20261222T233803Z-ubuntu-gnome-wayland-0881",
+    "2026-12-22T23:46:43Z"
+   ],
+   "the scrolling capture opens in the editor": [
+    "20261222T233803Z-ubuntu-gnome-wayland-0881",
+    "2026-12-22T23:46:43Z"
+   ]
+  }
+ },
+ {
+  "recipe": "monitors.enter_whole_monitor",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/monitors.py@aeefcca48274473be1b7d2045a94c8a465c397b9",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "region.key-enter": [
+    "every pixel of the selection taken with Enter is what the screen showed",
+    "every pixel of the whole of monitor 1, where the pointer is is what the screen showed",
+    "every pixel of the whole of monitor 2, where the pointer is is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the whole of monitor 1, where the pointer is is what the screen showed": "frames/monitors.enter_whole_monitor/02-saved-monitor-1.png",
+   "every pixel of the whole of monitor 2, where the pointer is is what the screen showed": "frames/monitors.enter_whole_monitor/04-saved-monitor-2.png",
+   "every pixel of the selection taken with Enter is what the screen showed": "frames/monitors.enter_whole_monitor/05-saved-selection.png"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:49:41Z",
+  "tried": "nothing found: the other monitor's picture, a selection one step off, an older picture, and an Enter that also reaches the window below. The pictures are compared with what the screen showed, except where the pointer is. The failure swaps what the two monitors show, uses an older picture for each monitor and for the selection, moves the selection by a step, and presses Return with no selector open; each was missed. The selection was made with an arrow key and tried on monitor 1 only.",
+  "shows": "With two monitors, Enter without a selection saves the whole monitor the pointer is on, tried on both. With a selection, made by an arrow key on monitor 1, it saves exactly that. The spot under the pointer is not compared.",
+  "sha256": {
+   "every pixel of the whole of monitor 1, where the pointer is is what the screen showed": "fbebdc1a7d3250d788df4c26091f89c02de8b858eeb3032f0f4ffa2f9229978e",
+   "every pixel of the whole of monitor 2, where the pointer is is what the screen showed": "f58c6f657fedb758a254397c4b96780bb139ebdceac2c5db572b4b9ae6b4e547",
+   "every pixel of the selection taken with Enter is what the screen showed": "23d1fe643b2c66a068ee969ac22dbd0bbdbff2edef7f1606d09cbc786288a816"
+  },
+  "missedBy": {
+   "every pixel of the whole of monitor 1, where the pointer is is what the screen showed": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:47:27Z"
+   ],
+   "every pixel of the whole of monitor 2, where the pointer is is what the screen showed": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:47:27Z"
+   ],
+   "every pixel of the selection taken with Enter is what the screen showed": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:47:27Z"
+   ]
+  }
+ },
+ {
+  "recipe": "text.redact_known",
+  "desktop": "fedora-budgie-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/text.py@002d5111da881bdb09261433af242d70004aff30",
+  "tests": {
+   "text.redact-known": [
+    "nothing private is left in the saved picture"
+   ]
+  },
+  "files": {
+   "nothing private is left in the saved picture": "compared/paddle-first-page-saved.png"
+  },
+  "run": "20261222T231557Z-fedora-budgie-wayland-651c",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:51:05Z",
+  "tried": "nothing found: a private item that can still be read in the saved picture. 24 pages of made-up e-mail and network addresses, phone and card numbers and tokens go through the editor with both text engines, and all 439 items are gone from the saved pictures with each; the picture kept is of one page. The failure leaves two phone numbers of that page uncovered with the default engine, and both were missed. Other kinds and Tesseract were not broken on their own. With the AppImage on Fedora, Tesseract leaves one kind of token readable: issue 2825.",
+  "shows": "On 24 pages of made-up private text, none of the 439 items is left in the saved picture, with either text engine. Only phone numbers on one page were broken. In the AppImage, Tesseract leaves some tokens readable, issue 2825. The dashes around a private key are not judged.",
+  "pictures": false,
+  "sha256": {
+   "nothing private is left in the saved picture": "39f151a971eb39219da031703f9c78a18ecfe5b1fc6b236fc315c74db4a1a74f"
+  },
+  "missedBy": {
+   "nothing private is left in the saved picture": [
+    "20261222T231557Z-fedora-budgie-wayland-651c",
+    "2026-12-22T23:49:09Z"
+   ]
+  }
+ },
+ {
+  "recipe": "selectors.bar_format",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@7f4207af24bbfd1b5e75dde320fd76e1a3cef84b",
+  "tests": {
+   "bar.format": [
+    "the bar takes gif",
+    "the bar takes mp4 h264",
+    "the bar takes mp4 h265",
+    "the bar takes webm vp9",
+    "the bar takes webp",
+    "the saved gif has every picture of the recording",
+    "the saved webm has every picture of the recording",
+    "the saved webp has every picture of the recording"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "the bar takes mp4 h264": "frames/selectors.bar_format/01-the_bar_takes_mp4_h264.png",
+   "the bar takes mp4 h265": "frames/selectors.bar_format/02-the_bar_takes_mp4_h265.png",
+   "the bar takes webm vp9": "frames/selectors.bar_format/03-the_bar_takes_webm_vp9.png",
+   "the bar takes gif": "frames/selectors.bar_format/05-the_bar_takes_gif.png",
+   "the bar takes webp": "frames/selectors.bar_format/07-the_bar_takes_webp.png",
+   "the saved webm has every picture of the recording": "receipt.json",
+   "the saved gif has every picture of the recording": "receipt.json",
+   "the saved webp has every picture of the recording": "receipt.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:51:05Z",
+  "tried": "nothing found: a format that is chosen on the bar and not taken, and a saved clip in another format or with a picture missing. MP4 in H.264 and H.265, WebM, GIF and WebP are each chosen on the bar and recorded; the kept pictures show the choice. In the failure each choice is left out once, one picture is taken out of the GIF and of the WebP, WebM, GIF and WebP are saved in another format, and an older recording is handed over; all were missed. The saved MP4 clips were right too, but no failure broke those.",
+  "shows": "The bar takes each of the five formats, and what is saved as WebM, GIF and WebP is that format, with every picture of the recording. The saved MP4 clips were right too, but no failure broke those.",
+  "sha256": {
+   "the bar takes mp4 h264": "aed124ed32af75a253315175dbf66b573cef141c5d670304985a2494b848945f",
+   "the bar takes mp4 h265": "efd075d8f478d7eb248377a6650ee86e9f3dbc363f3ec0e625c7fc88362296d8",
+   "the bar takes webm vp9": "ebbd31ced7a84d2f0350b0285faa94b9d315dd5dc6e35da9c1902c12f73a0e92",
+   "the bar takes gif": "ed529dc366834e02cf57b7cf38f949c5fb7b6d5df8f74f4f7f7ede33f5459699",
+   "the bar takes webp": "f4187cfb8d549ec4e8ebacaef6e76fe9c24ee1e1f88c08620a78f46665f55163",
+   "the saved webm has every picture of the recording": "c4b80f61fc6065e47814ad7fbd7be51d2b73b1ec134069a1db731584804b59f4",
+   "the saved gif has every picture of the recording": "c4b80f61fc6065e47814ad7fbd7be51d2b73b1ec134069a1db731584804b59f4",
+   "the saved webp has every picture of the recording": "c4b80f61fc6065e47814ad7fbd7be51d2b73b1ec134069a1db731584804b59f4"
+  },
+  "missedBy": {
+   "the bar takes mp4 h264": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the bar takes mp4 h265": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the bar takes webm vp9": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the bar takes gif": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the bar takes webp": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the saved webm has every picture of the recording": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the saved gif has every picture of the recording": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ],
+   "the saved webp has every picture of the recording": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:48:45Z"
+   ]
+  }
+ },
+ {
+  "recipe": "keyring.locked_keyring",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/keyring.py@d26e314c6f1292638e88d0806ae4d7fcbd3e2b87",
+  "tests": {
+   "release.locked-keyring": [
+    "the notice says that the keyring is locked and to unlock it"
+   ]
+  },
+  "files": {
+   "the notice says that the keyring is locked and to unlock it": "frames/keyring.locked_keyring/01-message.png"
+  },
+  "run": "20261222T221439Z-mint-cinnamon-x11-d754",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-22T23:53:26Z",
+  "tried": "nothing found: an upload that fails for a locked keyring and doesn't say so. The guest's own keyring is locked, a capture is sent to Proton Drive with an account that doesn't exist, and the notice is read from the screen: the keyring is locked and must be unlocked first. Older notices were closed before. In the failure the keyring is open, the notice speaks of the Proton session instead, and that was missed. That put.gd asks for the sign-in once the keyring is open was right too, but no failure broke that. No real account was used.",
+  "shows": "When an upload to Proton Drive fails because the desktop's keyring is locked, the notice says so and that it must be unlocked first. That put.gd asks for the sign-in once it is open was right too, but no failure broke that.",
+  "pictures": false,
+  "sha256": {
+   "the notice says that the keyring is locked and to unlock it": "c452aafdc2a73f790f83b2cbd7e3a45b3d3a8b2a4a1b7a3fda073d354aef1cd2"
+  },
+  "missedBy": {
+   "the notice says that the keyring is locked and to unlock it": [
+    "20261222T221439Z-mint-cinnamon-x11-d754",
+    "2026-12-22T22:24:54Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.shortcut_window",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@c8a8abdcbce1d34b4cf4112f7a8d5cd53dbc5cb0",
+  "tests": {
+   "shortcut.window": [
+    "the picture shows the window"
+   ],
+   "marker": [
+    "the picture shows the window"
+   ]
+  },
+  "files": {
+   "the picture shows the window": "receipt.json"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:26Z",
+  "tried": "nothing found: a picture of the test window from before its test pattern ran on for two seconds. The test refused it. The whole saved picture is compared with the window on the screen. The capture was the only one of the run.",
+  "shows": "The hotkey for Capture window, once it is set, saves a picture of the window in front, as it looks on the screen at that moment. That the picture is as large as the window is checked too, but no failure was tried for that. A window that other windows partly cover isn't tried.",
+  "new": "The test window carries a running time code that stops just before the capture. The failure run shows that a picture from two seconds earlier is refused, and put.gd starts each check with an empty folder and an empty History, so there is no earlier picture with this time code to hand out.",
+  "sha256": {
+   "the picture shows the window": "c90fa04310a7b373ce9314bd68e001016ebe48546716d2232233f421486775b1"
+  },
+  "missedBy": {
+   "the picture shows the window": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:32:26Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray_rows.capture_monitor",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray_rows.py@4ab05b233d3910a2f25ce097afb7d82ad15f2564",
+  "tests": {
+   "tray.menu-capture-monitor": [
+    "the picture shows the screen"
+   ],
+   "marker": [
+    "the picture shows the screen"
+   ]
+  },
+  "files": {
+   "the picture shows the screen": "receipt.json"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:26Z",
+  "tried": "nothing found: a picture from before put.gd's window changed its colours. The test refused it. The saved picture is compared with the screen, in the left two thirds of put.gd's window. The rest of the picture is not compared, only its size.",
+  "shows": "Capture monitor in the tray menu saves a picture in which put.gd's window (its left two thirds) looks as it does on the screen at that moment. That the picture has the size of the screen was right too, but no failure broke that. The rest isn't compared. There was only one screen.",
+  "new": "The check turns put.gd's window from dark to light or back just before the capture. The failure run shows that a picture from before such a change is refused, and put.gd starts each check with an empty folder and an empty History, so there is no earlier picture with these colours to hand out.",
+  "sha256": {
+   "the picture shows the screen": "16a40a2e565ed3efc3e1239ae878453b087c1e5f5f66bd5d1fce2010ca6658ad"
+  },
+  "missedBy": {
+   "the picture shows the screen": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:31:08Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.qt_fallback",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@c8a8abdcbce1d34b4cf4112f7a8d5cd53dbc5cb0",
+  "tests": {
+   "tray.qt-fallback": [
+    "a click on the tray icon opens History",
+    "the notice has no button for diagnostics"
+   ]
+  },
+  "files": {
+   "the notice has no button for diagnostics": "found.json",
+   "a click on the tray icon opens History": "frames/tray.qt_fallback/02-shown-2.png"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:26Z",
+  "tried": "nothing found: put.gd with its usual tray icon, whose notice has a button for diagnostics; and History looked for before the click. The test noticed both. Which buttons a notice has is read from what put.gd sends to the desktop.",
+  "shows": "With the plain tray icon, turned on here by the way put.gd is started, a click on the icon opens History, and the notice that a copied text couldn't be saved has no button for diagnostics. No other notice is tried. Saving the text is started by a command, not by the hotkey.",
+  "pictures": false,
+  "sha256": {
+   "the notice has no button for diagnostics": "9d26b1aaa8f0958c38b652cf4f42c98ed33229bdd6023a45be73da1d453b7764",
+   "a click on the tray icon opens History": "06698386fb7fb72238a6076815444304df343e7dc684beaea24e622c18f5c969"
+  },
+  "missedBy": {
+   "the notice has no button for diagnostics": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:29:10Z"
+   ],
+   "a click on the tray icon opens History": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:29:10Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.qt_fallback",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@c8a8abdcbce1d34b4cf4112f7a8d5cd53dbc5cb0",
+  "tests": {
+   "tray.qt-fallback": [
+    "a click on the tray icon opens History",
+    "the notice has no button for diagnostics"
+   ]
+  },
+  "files": {
+   "the notice has no button for diagnostics": "found.json",
+   "a click on the tray icon opens History": "frames/tray.qt_fallback/02-shown-2.png"
+  },
+  "run": "20261222T231917Z-mint-cinnamon-x11-fa84",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:27Z",
+  "tried": "nothing found: put.gd with its usual tray icon, whose notice has a button for diagnostics; and History looked for before the click. The test noticed both. Which buttons a notice has is read from what put.gd sends to the desktop.",
+  "shows": "With the plain tray icon, turned on here by the way put.gd is started, a click on the icon opens History, and the notice that a copied text couldn't be saved has no button for diagnostics. No other notice is tried. Saving the text is started by a command, not by the hotkey.",
+  "pictures": false,
+  "sha256": {
+   "the notice has no button for diagnostics": "9d26b1aaa8f0958c38b652cf4f42c98ed33229bdd6023a45be73da1d453b7764",
+   "a click on the tray icon opens History": "53a090886466a22f4dd4e650cda57738f016d06864f8bd79976470762d0560ba"
+  },
+  "missedBy": {
+   "the notice has no button for diagnostics": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:31:24Z"
+   ],
+   "a click on the tray icon opens History": [
+    "20261222T231917Z-mint-cinnamon-x11-fa84",
+    "2026-12-22T23:31:24Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.qt_fallback",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@c8a8abdcbce1d34b4cf4112f7a8d5cd53dbc5cb0",
+  "tests": {
+   "tray.qt-fallback": [
+    "a click on the tray icon opens History",
+    "the notice has no button for diagnostics"
+   ]
+  },
+  "files": {
+   "the notice has no button for diagnostics": "found.json",
+   "a click on the tray icon opens History": "frames/tray.qt_fallback/02-shown-2.png"
+  },
+  "run": "20261222T231627Z-ubuntu-gnome-wayland-2a72",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:27Z",
+  "tried": "nothing found: put.gd with its usual tray icon, whose notice has a button for diagnostics; and History looked for before the click. The test noticed both. Which buttons a notice has is read from what put.gd sends to the desktop.",
+  "shows": "With the plain tray icon, turned on here by the way put.gd is started, a double click on the icon opens History, and the notice that a copied text couldn't be saved has no button for diagnostics. No other notice is tried. Saving the text is started by a command, not by the hotkey.",
+  "pictures": false,
+  "sha256": {
+   "the notice has no button for diagnostics": "9d26b1aaa8f0958c38b652cf4f42c98ed33229bdd6023a45be73da1d453b7764",
+   "a click on the tray icon opens History": "b967c9946e3fb3d83989d8a3d2c7111698487bdfbf50b93d77a9824490c2d77c"
+  },
+  "missedBy": {
+   "the notice has no button for diagnostics": [
+    "20261222T231627Z-ubuntu-gnome-wayland-2a72",
+    "2026-12-22T23:23:33Z"
+   ],
+   "a click on the tray icon opens History": [
+    "20261222T231627Z-ubuntu-gnome-wayland-2a72",
+    "2026-12-22T23:23:33Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.tray_menu_capture_window",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@c8a8abdcbce1d34b4cf4112f7a8d5cd53dbc5cb0",
+  "tests": {
+   "tray.menu-capture-window": [
+    "the picture shows the window"
+   ],
+   "marker": [
+    "the picture shows the window"
+   ]
+  },
+  "files": {
+   "the picture shows the window": "receipt.json"
+  },
+  "run": "20261222T231627Z-ubuntu-gnome-wayland-2a72",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:27Z",
+  "tried": "nothing found: a picture of the test window from before its test pattern ran on for two seconds. The test refused it. The whole saved picture is compared with the window on the screen. The capture was the only one of the run.",
+  "shows": "Capture window in the tray menu saves a picture of the window in front, as it looks on the screen at that moment. That the picture is as large as the window is checked too, but no failure was tried for that. A window that other windows partly cover isn't tried.",
+  "new": "The test window carries a running time code that stops just before the capture. The failure run shows that a picture from two seconds earlier is refused, and put.gd starts each check with an empty folder and an empty History, so there is no earlier picture with this time code to hand out.",
+  "sha256": {
+   "the picture shows the window": "4a4f13acbee08a27816414221816b64163e5655e98d9ff3d792a346d4c653335"
+  },
+  "missedBy": {
+   "the picture shows the window": [
+    "20261222T231627Z-ubuntu-gnome-wayland-2a72",
+    "2026-12-22T23:22:19Z"
+   ]
+  }
+ },
+ {
+  "recipe": "scroll.button_on_and_off",
+  "desktop": "fedora-budgie-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/scroll.py@1e622a868cda741e5bc806a83350ea309101d6f8",
+  "tests": {
+   "scrollbar.auto-scroll": [
+    "auto-scroll moves the page past 700 px"
+   ]
+  },
+  "files": {
+   "auto-scroll moves the page past 700 px": "frames/scroll.button_on_and_off/01-Auto-scroll_is_on__and_its_button_shows_the_pause_sign.png"
+  },
+  "run": "20261222T231557Z-fedora-budgie-wayland-651c",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:37:28Z",
+  "tried": "nothing found: a page that stops scrolling, as if the button did nothing. The test noticed it. How far the page went is the page's own answer. That a second click stops it is checked too, but no failure tries it.",
+  "shows": "A click on Auto-scroll in the bar makes the page scroll by itself, more than 700 pixels. That a second click stops it is checked too, but no failure was tried for that.",
+  "pictures": false,
+  "sha256": {
+   "auto-scroll moves the page past 700 px": "e4b4312d82f25b1f23245f88912bf527213c34c8edb416605c8c98cb9c4fed60"
+  },
+  "missedBy": {
+   "auto-scroll moves the page past 700 px": [
+    "20261222T231557Z-fedora-budgie-wayland-651c",
+    "2026-12-22T23:22:25Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.shortcut_window",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-22T23:33:38Z",
+  "ours": "put.gd's picture has the whole window with the title bar that Plasma draws, 900 by 628, and the time code that is on the screen. The check expected the size without the title bar. Since 7cedb9e32 it counts the title bar.",
+  "by": "a second agent (Look C), 2026-12-22"
+ },
+ {
+  "recipe": "tray.upload_complete",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-22T23:33:00Z",
+  "ours": "The banner is drawn in full, and its own line shows a quarter of its ten seconds gone. The check clicked about eight seconds after that picture, when the banner was most likely gone, and Plasma reported no click. Since 7cedb9e32 the pointer rests on the banner first, which keeps it open.",
+  "by": "a second agent (Look C), 2026-12-22"
+ },
+ {
+  "recipe": "selectors.region_upload",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-22T23:33:51Z",
+  "ours": "put.gd sent the banner, but Plasma held banners back: the bell in the panel is crossed out right after the drag, and not before it. Plasma does that while a full-screen window has the focus, most likely the check's own test pattern. In another run with that pattern, but with put.gd's window in front of it, the bell is normal and a banner is drawn. Since 7cedb9e32 the pattern is small on Plasma.",
+  "by": "a second agent (Look C), 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.link_domain",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ab5fdf29035a2673d5a9e986980d39d2281327cd",
+  "tests": {
+   "destinations.s3-public-url": [
+    "the link example on the page starts with the new domain",
+    "the link starts with the new domain"
+   ]
+  },
+  "files": {
+   "the link example on the page starts with the new domain": "found.json",
+   "the link starts with the new domain": "found.json"
+  },
+  "run": "20261222T233250Z-mint-cinnamon-x11-cddc",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T23:42:30Z",
+  "tried": "nothing found: a link and an example on the page that still have the old domain. The tests noticed each. That the file comes back through the new link is checked too, but no failure tries it. The new domain is an address of the lab's own server.",
+  "shows": "A new link domain is used in the link of an upload and in the example on the page. The new domain is an address of the lab's own server.",
+  "pictures": false,
+  "sha256": {
+   "the link example on the page starts with the new domain": "19f6b4a5f3bd566dd668452c0b5f14f50bb76af39e0a5b771d9ba838eadd6ba2",
+   "the link starts with the new domain": "19f6b4a5f3bd566dd668452c0b5f14f50bb76af39e0a5b771d9ba838eadd6ba2"
+  },
+  "missedBy": {
+   "the link example on the page starts with the new domain": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:42:02Z"
+   ],
+   "the link starts with the new domain": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:42:02Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.link_domain",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T22:36:57Z",
+  "ours": "The example on the page starts with the new domain, as the picture shows. The check could not find it, because on Mint put.gd's own names for such things can't be read. Since ea086b8ac the check finds it by its words.",
+  "by": "a second agent (Look C), 2026-12-22"
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@7f4207af24bbfd1b5e75dde320fd76e1a3cef84b",
+  "tests": {
+   "recsel.drag": [
+    "a drag of 3 px is no area and cancels",
+    "a drag of 4 by 4 px chooses exactly its area",
+    "a drag of 960 by 540 px chooses exactly its area",
+    "after a slip the window underneath takes a click again",
+    "the recording shows exactly the area of the drag"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "a drag of 960 by 540 px chooses exactly its area": "frames/selectors.recording_drag/01-a_drag_of_960_by_540_px_chooses_exactly_its_area.png",
+   "a drag of 4 by 4 px chooses exactly its area": "frames/selectors.recording_drag/03-a_drag_of_4_by_4_px_chooses_exactly_its_area.png",
+   "a drag of 3 px is no area and cancels": "frames/selectors.recording_drag/04-a_drag_of_3_px_is_no_area_and_cancels.png",
+   "the recording shows exactly the area of the drag": "receipt.json",
+   "after a slip the window underneath takes a click again": "receipt.json"
+  },
+  "run": "20261222T231631Z-aurora-kde-wayland-0d50",
+  "by": "Look D",
+  "at": "2026-12-22T23:34:46Z",
+  "tried": "nothing found: a drag left out, an area 10 px too wide, an older clip, a slip of 120 px that chooses an area, and a window left over the one underneath were each missed. For the drag of 4 px no clip is made: its area is put.gd's own answer, and the picture shows the small frame. No picture shows the click or the exact size of the clip, so the receipt is kept for those",
+  "shows": "A drag chooses exactly its area for a recording, tried with 960 by 540 and with 4 by 4 px, and the clip of the larger one shows exactly that area. A drag of 3 px chooses nothing and cancels, and the window underneath takes a click again.",
+  "sha256": {
+   "a drag of 960 by 540 px chooses exactly its area": "0e77c6da8829c7faa6de804815df6253eb5c8bc05e48c890c5e1b88e965d4259",
+   "a drag of 4 by 4 px chooses exactly its area": "16b61aefe34a2dfa8577fc58df58654fda3127a39c6c7867b8d88f632fee079f",
+   "a drag of 3 px is no area and cancels": "6ef35793ebd28a82979c4b6373e0b3903602c8c1a2aabc174b7faebba9987c0e",
+   "the recording shows exactly the area of the drag": "603e3ada34c34d740fc9f100fc8d04101f9cefaf31826f072547d9bfb6c29ae8",
+   "after a slip the window underneath takes a click again": "603e3ada34c34d740fc9f100fc8d04101f9cefaf31826f072547d9bfb6c29ae8"
+  },
+  "missedBy": {
+   "a drag of 960 by 540 px chooses exactly its area": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:21:17Z"
+   ],
+   "a drag of 4 by 4 px chooses exactly its area": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:21:17Z"
+   ],
+   "a drag of 3 px is no area and cancels": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:21:17Z"
+   ],
+   "the recording shows exactly the area of the drag": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:21:17Z"
+   ],
+   "after a slip the window underneath takes a click again": [
+    "20261222T231631Z-aurora-kde-wayland-0d50",
+    "2026-12-22T23:21:17Z"
+   ]
+  }
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "desktop": "fedora-gnome-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@7f4207af24bbfd1b5e75dde320fd76e1a3cef84b",
+  "tests": {
+   "recsel.drag": [
+    "a drag of 3 px is no area and cancels",
+    "a drag of 4 by 4 px chooses exactly its area",
+    "a drag of 960 by 540 px chooses exactly its area",
+    "after a slip the window underneath takes a click again",
+    "the recording shows exactly the area of the drag"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "a drag of 960 by 540 px chooses exactly its area": "frames/selectors.recording_drag/01-a_drag_of_960_by_540_px_chooses_exactly_its_area.png",
+   "a drag of 4 by 4 px chooses exactly its area": "frames/selectors.recording_drag/03-a_drag_of_4_by_4_px_chooses_exactly_its_area.png",
+   "a drag of 3 px is no area and cancels": "frames/selectors.recording_drag/04-a_drag_of_3_px_is_no_area_and_cancels.png",
+   "the recording shows exactly the area of the drag": "receipt.json",
+   "after a slip the window underneath takes a click again": "receipt.json"
+  },
+  "run": "20261222T232044Z-fedora-gnome-wayland-51d6",
+  "by": "Look D",
+  "at": "2026-12-22T23:34:47Z",
+  "tried": "nothing found: a drag left out, an area 10 px too wide, an older clip, a slip of 120 px that chooses an area, and a window left over the one underneath were each missed. For the drag of 4 px no clip is made: its area is put.gd's own answer, and the picture shows the small frame. No picture shows the click or the exact size of the clip, so the receipt is kept for those",
+  "shows": "A drag chooses exactly its area for a recording, tried with 960 by 540 and with 4 by 4 px, and the clip of the larger one shows exactly that area. A drag of 3 px chooses nothing and cancels, and the window underneath takes a click again.",
+  "sha256": {
+   "a drag of 960 by 540 px chooses exactly its area": "07cbc953c909618a90cb139eae9d23bbd3991199fcf222381ff2a2516fbdf38a",
+   "a drag of 4 by 4 px chooses exactly its area": "38fa2fa6b6ccf335aad4c2170934f45c0229363a2afceed9c9e5198f10594499",
+   "a drag of 3 px is no area and cancels": "ac28a71265aae7e3a70eb6b679345875681fa373524afdadbc51caf3d8626d47",
+   "the recording shows exactly the area of the drag": "4600a0d8af01c1c23339c3ada380d5bf7d569979f5861d816ff1024f7e357566",
+   "after a slip the window underneath takes a click again": "4600a0d8af01c1c23339c3ada380d5bf7d569979f5861d816ff1024f7e357566"
+  },
+  "missedBy": {
+   "a drag of 960 by 540 px chooses exactly its area": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:30:25Z"
+   ],
+   "a drag of 4 by 4 px chooses exactly its area": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:30:25Z"
+   ],
+   "a drag of 3 px is no area and cancels": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:30:25Z"
+   ],
+   "the recording shows exactly the area of the drag": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:30:25Z"
+   ],
+   "after a slip the window underneath takes a click again": [
+    "20261222T232044Z-fedora-gnome-wayland-51d6",
+    "2026-12-22T23:30:25Z"
+   ]
+  }
+ },
+ {
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "recipe": "monitors.window_monitor",
+  "tests": {
+   "shell.command-capture-monitor": [
+    "the picture of the monitor with the menu is what monitor 1 shows, from the window's menu",
+    "the picture of the monitor with the menu is what monitor 2 shows, from the window's menu"
+   ]
+  },
+  "by": "Text",
+  "at": "2026-12-22T23:31:46Z",
+  "tried": "nothing found: looked for a picture of the wrong monitor, of the whole desktop, an older picture and one with put.gd's own window or menu in it; the pass has the right monitor both times, each with that page's own marker, and the failure run refused each of the wrong ones"
+ },
+ {
+  "recipe": "scroll.done_halfway",
+  "fault": 3099,
+  "by": "the author of the check and a second agent (Look A), 2026-12-23",
+  "names": [
+   "scroll.done"
+  ]
+ },
+ {
+  "recipe": "tray.resident_close",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/tray.py@9d20f23a0aa2d7147c1fb9c0ca8a30d0a6de45be",
+  "tests": {
+   "notification.resident-close": [
+    "the used banner is closed"
+   ]
+  },
+  "files": {
+   "the used banner is closed": "receipt.json"
+  },
+  "run": "20261222T234948Z-nixos-hyprland-wayland-b4f7",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:02:32Z",
+  "tried": "nothing found: a used banner that put.gd leaves standing. The failure stops put.gd before the banner's button is used, and then nobody closes the banner for six seconds. The desktop's own list of banners says when it was closed, not put.gd.",
+  "shows": "Where the desktop keeps a banner with a button, put.gd closes it once its button is used. Tried with the banner for a failed local save and its Save diagnostics button, pressed through the desktop's own command, not with the mouse. That an unused banner stays is only read from what put.gd asked for.",
+  "pictures": false,
+  "sha256": {
+   "the used banner is closed": "bcdab18e99ae1d53f5e6ed6a37a9428bf2261cdac0376c34693e87639721b043"
+  },
+  "missedBy": {
+   "the used banner is closed": [
+    "20261222T234948Z-nixos-hyprland-wayland-b4f7",
+    "2026-12-22T23:52:02Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.affected_text",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.affected-text": [
+    "the button picks the label beyond the edge",
+    "the button picks the label the crop cuts and keeps the crop",
+    "the editor warns that the crop cuts the other label",
+    "the editor warns that the edge cuts a label"
+   ]
+  },
+  "files": {
+   "the button picks the label beyond the edge": "receipt.json",
+   "the button picks the label the crop cuts and keeps the crop": "receipt.json",
+   "the editor warns that the edge cuts a label": "receipt.json",
+   "the editor warns that the crop cuts the other label": "receipt.json"
+  },
+  "run": "20261222T234849Z-kubuntu-kde-wayland-fee7",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:02:33Z",
+  "tried": "nothing found: a warning that is always there while cropping, a button that picks the wrong label or gives up the crop, and a warning that stays after the label is gone. The warning is looked for on the screen; which label is picked, and that the crop is kept, is put.gd's own answer. The failure leaves out the labels, the crop, both presses of the button and Delete, and each one is missed.",
+  "shows": "When the edge of the picture or a crop cuts a label off, the editor warns, and its button picks that label. While cropping, the crop stays. Which label is picked is put.gd's own answer. A redaction over a label isn't looked at.",
+  "pictures": false,
+  "sha256": {
+   "the button picks the label beyond the edge": "df8da419da568f43da38e6a0af81266e424788fa7f9f395e5828ce89173e72ca",
+   "the button picks the label the crop cuts and keeps the crop": "df8da419da568f43da38e6a0af81266e424788fa7f9f395e5828ce89173e72ca",
+   "the editor warns that the edge cuts a label": "df8da419da568f43da38e6a0af81266e424788fa7f9f395e5828ce89173e72ca",
+   "the editor warns that the crop cuts the other label": "df8da419da568f43da38e6a0af81266e424788fa7f9f395e5828ce89173e72ca"
+  },
+  "missedBy": {
+   "the button picks the label beyond the edge": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-22T23:52:54Z"
+   ],
+   "the button picks the label the crop cuts and keeps the crop": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-22T23:52:54Z"
+   ],
+   "the editor warns that the edge cuts a label": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-22T23:52:54Z"
+   ],
+   "the editor warns that the crop cuts the other label": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-22T23:52:54Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.add",
+  "desktop": "mint-cinnamon-x11",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@e654520f9a773a80f49c225bd4d997fa8a504859",
+  "tests": {
+   "destinations.add": [
+    "the file and the list have one more destination, of the kind backblaze-b2",
+    "the file and the list have one more destination, of the kind s3"
+   ],
+   "confirm.add-destination-name": [
+    "the backblaze-b2 destination has the name that was typed",
+    "the s3 destination has the name that was typed"
+   ]
+  },
+  "files": {
+   "the file and the list have one more destination, of the kind s3": "found.json",
+   "the file and the list have one more destination, of the kind backblaze-b2": "found.json",
+   "the s3 destination has the name that was typed": "found.json",
+   "the backblaze-b2 destination has the name that was typed": "found.json"
+  },
+  "run": "20261222T234843Z-mint-cinnamon-x11-13c8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:02:52Z",
+  "tried": "nothing found: an Add that adds nothing, adds another kind or shows it only in the list or only in the file, and a name that isn't the typed one. The failure leaves out each Add once and puts another name in place of each typed one, and all four are missed.",
+  "shows": "Add destination makes a new destination with the typed name, in the list and in the settings file, once its bucket is typed in. Tried for Amazon S3 and Backblaze B2, not for the other kinds. The kind was right, but no failure made a wrong one. The dialog for a new Proton folder's name isn't tried.",
+  "pictures": false,
+  "sha256": {
+   "the file and the list have one more destination, of the kind s3": "71cd95bb10f15cd4cd1964750ba59e6c611d271e4677d7eba648bf47b5841757",
+   "the file and the list have one more destination, of the kind backblaze-b2": "71cd95bb10f15cd4cd1964750ba59e6c611d271e4677d7eba648bf47b5841757",
+   "the s3 destination has the name that was typed": "71cd95bb10f15cd4cd1964750ba59e6c611d271e4677d7eba648bf47b5841757",
+   "the backblaze-b2 destination has the name that was typed": "71cd95bb10f15cd4cd1964750ba59e6c611d271e4677d7eba648bf47b5841757"
+  },
+  "missedBy": {
+   "the file and the list have one more destination, of the kind s3": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:01:02Z"
+   ],
+   "the file and the list have one more destination, of the kind backblaze-b2": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:01:02Z"
+   ],
+   "the s3 destination has the name that was typed": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:01:02Z"
+   ],
+   "the backblaze-b2 destination has the name that was typed": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:01:02Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.cancel",
+  "desktop": "mint-cinnamon-x11",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.cancel": [
+    "Cancel with edits asks before it discards them",
+    "the edit without changes has ended",
+    "with edits the button says Discard"
+   ]
+  },
+  "files": {
+   "Cancel with edits asks before it discards them": "receipt.json",
+   "the edit without changes has ended": "receipt.json",
+   "with edits the button says Discard": "receipt.json"
+  },
+  "run": "20261222T234843Z-mint-cinnamon-x11-13c8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:07:04Z",
+  "tried": "nothing found: a Cancel that throws edits away without asking, one that doesn't close an edit without changes, one that leaves something in History or in the archive, and a button that doesn't say Discard once there are edits. The failure leaves out both presses and the edit, and each one is missed.",
+  "shows": "With an edit, the button says Discard and asks before the edit is lost. Without one, it says Cancel and ends the edit at once. The question is put.gd's own answer. What Discard edits then does isn't shown here.",
+  "pictures": false,
+  "sha256": {
+   "Cancel with edits asks before it discards them": "9c54da37bb9f440353b3f0060271bd787909f323ae494eae7878ffa4c832528c",
+   "the edit without changes has ended": "9c54da37bb9f440353b3f0060271bd787909f323ae494eae7878ffa4c832528c",
+   "with edits the button says Discard": "9c54da37bb9f440353b3f0060271bd787909f323ae494eae7878ffa4c832528c"
+  },
+  "missedBy": {
+   "Cancel with edits asks before it discards them": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:03:18Z"
+   ],
+   "the edit without changes has ended": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:03:18Z"
+   ],
+   "with edits the button says Discard": [
+    "20261222T234843Z-mint-cinnamon-x11-13c8",
+    "2026-12-23T00:03:18Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.drag_after_hotkey",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/hyprland.py@6279ed04036149a0b2ebf039bbd67f976c557b55",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "region.drag": [
+    "every pixel of drag 1 is what the screen showed"
+   ],
+   "hypr.drag-after-hotkey": [
+    "every pixel of drag 1 is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of drag 1 is what the screen showed": "saved-1"
+  },
+  "run": "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:08:09Z",
+  "tried": "nothing found: a selection that begins late, ends early or lies one pixel off, and an older picture. The button goes down a tenth of a second after the hotkey, on a full-screen pattern with a new number for each drag, and every pixel is compared. The failure drags one pixel to the side, and that is missed; a second one keeps an old number, and that is refused. Both break only the first of three drags.",
+  "shows": "A drag that starts a tenth of a second after the hotkey for a region saves exactly the area that was dragged over, three times in a row with three sizes. Tried on one monitor without scaling. Which key starts the capture had no failure of its own.",
+  "sha256": {
+   "every pixel of drag 1 is what the screen showed": "dfcb6b109fbe39f7f1303f7f013d2d9b68aa40fd6f5879d5a172619b835ebd19"
+  },
+  "missedBy": {
+   "every pixel of drag 1 is what the screen showed": [
+    "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+    "2026-12-23T00:06:01Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.destination",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.destination": [
+    "a click opens the line in full",
+    "agent local output completes",
+    "the line names the server and says that the link is shared",
+    "the picture is in the local archive and was not uploaded"
+   ]
+  },
+  "files": {
+   "agent local output completes": "receipt.json"
+  },
+  "run": "20261222T234952Z-debian-kde-wayland-f635",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:08:09Z",
+  "tried": "nothing found: a line that still names the local archive after a server was chosen, one that says nothing about sharing, one that can't be opened in full, and an Upload that saves nothing in the local archive. That the picture isn't sent is put.gd's own answer, and no failure broke that. The check compares the line with put.gd's own answer, so another server's name would pass; that it is the right one is seen in the picture. Upload is pressed only with the local archive, not with the server. The failure keeps the old destination, leaves out the click and Upload, and removes the saved file.",
+  "shows": "After a server is chosen the line names it and says that the link is shared, and a click opens the line in full. With the local archive chosen, Upload saves the picture there. That nothing is sent is put.gd's own answer; no failure broke that. Upload to the server isn't tried.",
+  "pictures": false,
+  "sha256": {
+   "agent local output completes": "93db2ee4a2d252454d2cae2fe08405327a7fd9e535700bd9ce8c49db7b2ec55d"
+  },
+  "missedBy": {
+   "agent local output completes": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-23T00:06:29Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.pixel_exact",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-23T00:06:49Z",
+  "ours": "put.gd's picture of the desktop was right: the lab's own picture of the screen, taken right after, is the same in every byte. A banner was on the screen, the one that says that put.gd was added to the file manager's menu, and the check expected the bare pattern. It has to wait until earlier banners are gone.",
+  "by": "a second agent (Look A), 2026-12-23"
+ },
+ {
+  "recipe": "hyprland.clipboard_history",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/hyprland.py@6279ed04036149a0b2ebf039bbd67f976c557b55",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "shell.region-menu-copy-image": [
+    "every pixel of the region pasted by another app is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the region pasted by another app is what the screen showed": "pasted"
+  },
+  "run": "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:12:19Z",
+  "tried": "nothing found: a region that lies one pixel off, an older picture, a copied region that also lands in History, and an entry that disappears from Omarchy's clipboard list. The region is pasted by another app and compared pixel for pixel. The failure drags one pixel to the side and is missed; a second run keeps an old number and is refused. What Omarchy's list holds is looked at three times, but no failure breaks it, so the name for that isn't signed.",
+  "shows": "Copy image from region puts exactly the dragged area on the clipboard, and another app pastes it. Asked for by hotkey, on one monitor without scaling. That Omarchy's clipboard list only grows, and that put.gd takes a picture another app copied, is looked at too, but no failure was made for it.",
+  "sha256": {
+   "every pixel of the region pasted by another app is what the screen showed": "2c88d2ae0575ad62c478b7ad4fcfbdfe82a92ced04b8166d1038f34f54031a37"
+  },
+  "missedBy": {
+   "every pixel of the region pasted by another app is what the screen showed": [
+    "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+    "2026-12-23T00:08:36Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.style_image",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.style": [
+    "the Look field shows the look that was chosen",
+    "the saved picture has the backdrop and padding that were chosen"
+   ]
+  },
+  "files": {
+   "the Look field shows the look that was chosen": "frames/editor.style_image/07-styled.png",
+   "the saved picture has the backdrop and padding that were chosen": "compared/01.png"
+  },
+  "run": "20261222T232449Z-nixos-hyprland-wayland-eb66",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:12:20Z",
+  "tried": "nothing found: a switch, a look or a padding that changes only the window and not the saved picture, and a Look field that goes back to another name or shows none. The backdrop's colour is compared in one corner. The check asks that the word in the field changes with the choice and is still the same after two paddings; that it says Paper is seen in the picture. The failure leaves out each choice and changes the look behind the field, and each one is missed.",
+  "shows": "The chosen look and padding are in the saved picture, and the Look field keeps the chosen look's name when the padding changes. Of the looks Paper and Amber are chosen; the paddings are small, medium and large.",
+  "pictures": false,
+  "sha256": {
+   "the Look field shows the look that was chosen": "ff8699f7a642bb6e72663059f5fa586073110c96e38855624ba2f2ece6ec7c91",
+   "the saved picture has the backdrop and padding that were chosen": "0c9f5c6e088227e81ece237ff42cb97141b68e4714e6c4fbd936c8e6d16aede8"
+  },
+  "missedBy": {
+   "the Look field shows the look that was chosen": [
+    "20261222T232449Z-nixos-hyprland-wayland-eb66",
+    "2026-12-22T23:45:23Z"
+   ],
+   "the saved picture has the backdrop and padding that were chosen": [
+    "20261222T232449Z-nixos-hyprland-wayland-eb66",
+    "2026-12-22T23:45:23Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.move_by_mouse",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.mouse-move-mark": [
+    "text corner drag scales the label",
+    "the drag moves the mark and draws no other"
+   ]
+  },
+  "files": {
+   "text corner drag scales the label": "receipt.json",
+   "the drag moves the mark and draws no other": "receipt.json"
+  },
+  "run": "20261222T235002Z-aurora-kde-wayland-6f57",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:12:20Z",
+  "tried": "nothing found: a drag that leaves the mark where it was, that draws a second mark with a drawing tool chosen, that changes the mark's size, and a drag on a label's corner that leaves the text as big as before. The failure leaves out each drag. The saved picture has the box in its new place and the label. How large the letters are is put.gd's own answer.",
+  "shows": "With the Rectangle tool chosen, a drag moves a redaction and draws no other mark, and a drag on a label's corner makes its text larger. Both are put.gd's own answer; the saved picture is compared, but no failure was made for it.",
+  "pictures": false,
+  "sha256": {
+   "text corner drag scales the label": "f21230a85ec125060afb6ed045c3c88033dc4f79ab9cd75f223720c66bbaaeb8",
+   "the drag moves the mark and draws no other": "f21230a85ec125060afb6ed045c3c88033dc4f79ab9cd75f223720c66bbaaeb8"
+  },
+  "missedBy": {
+   "text corner drag scales the label": [
+    "20261222T235002Z-aurora-kde-wayland-6f57",
+    "2026-12-23T00:09:18Z"
+   ],
+   "the drag moves the mark and draws no other": [
+    "20261222T235002Z-aurora-kde-wayland-6f57",
+    "2026-12-23T00:09:18Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ab5fdf29035a2673d5a9e986980d39d2281327cd",
+  "tests": {
+   "destinations.advanced-connection": [
+    "Reset brings the usual request timeout back",
+    "Reset brings the usual storage class back",
+    "Reset brings the usual time limit of a slow connection back",
+    "the bucket is in the host name",
+    "the upload goes to the new endpoint",
+    "the upload has the new storage class",
+    "with the request timeout of 2 seconds the upload gives up on a server that is silent for 20, before the file is sent",
+    "with the time limit of a slow connection of 2 seconds the upload gives up on a server that is silent for 40, after it got the file"
+   ]
+  },
+  "files": {
+   "the upload goes to the new endpoint": "found.json",
+   "the bucket is in the host name": "found.json",
+   "the upload has the new storage class": "found.json",
+   "with the request timeout of 2 seconds the upload gives up on a server that is silent for 20, before the file is sent": "found.json",
+   "Reset brings the usual request timeout back": "found.json",
+   "with the time limit of a slow connection of 2 seconds the upload gives up on a server that is silent for 40, after it got the file": "found.json",
+   "Reset brings the usual time limit of a slow connection back": "found.json",
+   "Reset brings the usual storage class back": "found.json"
+  },
+  "run": "20261222T231610Z-kubuntu-kde-wayland-831c",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:12:21Z",
+  "tried": "nothing found: a setting that is kept on the page and not used by the upload, and a Reset that changes nothing. The failure puts each setting back before the upload and undoes each Reset, eight in all, and each one is missed. What the upload uses is read at the lab's own server; what Reset brings back is read from put.gd's settings.",
+  "shows": "Endpoint, bucket in the host name, storage class, request timeout and the time limit of a slow connection each show in the next upload; Reset brings back the storage class and both limits. At the new endpoint only the asked-for host is looked at. The minimum speed isn't tried.",
+  "pictures": false,
+  "sha256": {
+   "the upload goes to the new endpoint": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "the bucket is in the host name": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "the upload has the new storage class": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "with the request timeout of 2 seconds the upload gives up on a server that is silent for 20, before the file is sent": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "Reset brings the usual request timeout back": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "with the time limit of a slow connection of 2 seconds the upload gives up on a server that is silent for 40, after it got the file": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "Reset brings the usual time limit of a slow connection back": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a",
+   "Reset brings the usual storage class back": "4e43ff7eae135532cf02d8123f863757f0f9dc7fa4e3f2db5913180c6d78a38a"
+  },
+  "missedBy": {
+   "the upload goes to the new endpoint": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "the bucket is in the host name": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "the upload has the new storage class": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "with the request timeout of 2 seconds the upload gives up on a server that is silent for 20, before the file is sent": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "Reset brings the usual request timeout back": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "with the time limit of a slow connection of 2 seconds the upload gives up on a server that is silent for 40, after it got the file": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "Reset brings the usual time limit of a slow connection back": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ],
+   "Reset brings the usual storage class back": [
+    "20261222T231610Z-kubuntu-kde-wayland-831c",
+    "2026-12-22T23:52:27Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.edit_text_key",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@33f0aeb7ebb4573a3e326b456485809538f85b39",
+  "tests": {
+   "editor.key-edit-text": [
+    "Enter edits the selected label",
+    "the saved picture has the new words in the label, not the old ones"
+   ]
+  },
+  "files": {
+   "Enter edits the selected label": "receipt.json"
+  },
+  "run": "20261222T234849Z-kubuntu-kde-wayland-fee7",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:12:36Z",
+  "tried": "nothing found: an Enter that opens nothing or uploads, a saved picture that keeps the old words, and an Enter that does something with nothing or a redaction selected. The check asks that the label in the saved picture looks different from before; the new words are seen in the picture that was kept. The failure leaves out Enter and takes the new words back, and each one is missed. That an Enter never uploads, and does nothing without a label, is looked for, but no failure tries it.",
+  "shows": "Enter edits the selected label, and the saved picture has the new words. That this Enter never uploads is looked at too, but no failure shows that an upload would be noticed.",
+  "pictures": false,
+  "sha256": {
+   "Enter edits the selected label": "e5dbae7b4db731fc4df29408619f88ddbb15d9c3c4983b15c300af6e1693a612"
+  },
+  "missedBy": {
+   "Enter edits the selected label": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-22T23:56:35Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.hotkeys",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-23T00:07:10Z",
+  "ours": "The banner that says that put.gd was added to the file manager's menu was on the screen, and put.gd's picture shows it. The rest of the picture is the pattern the check expected; only the banner's place differs. The check has to wait until earlier banners are gone.",
+  "by": "a second agent (Look A), 2026-12-23"
+ },
+ {
+  "recipe": "hyprland.upload_capture",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-23T00:07:36Z",
+  "ours": "The banner that says that put.gd was added to the file manager's menu was on the screen, and put.gd's picture shows it. The rest of the picture is the pattern the check expected; only the banner's place differs. The check has to wait until earlier banners are gone.",
+  "by": "a second agent (Look A), 2026-12-23"
+ },
+ {
+  "recipe": "hyprland.record_region",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/hyprland.py@6279ed04036149a0b2ebf039bbd67f976c557b55",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "cli.recording": [
+    "the clip of the region shows what the screen showed"
+   ],
+   "hypr.record": [
+    "the clip of the region shows what the screen showed"
+   ]
+  },
+  "files": {
+   "the clip of the region shows what the screen showed": "clip-region-last"
+  },
+  "run": "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:14:01Z",
+  "tried": "nothing found: a clip with put.gd's own ring, dim strips or bar in it, a clip of another place or size, a frozen clip and an older one. A region of 560 by 420 is recorded for a few seconds while the picture changes; the clip's first and last pictures are compared with the screen in every part. The failure lays something over the page, and it is missed; a second run records an older number, and it is refused. That no picker opens is looked at, but no failure breaks it.",
+  "shows": "A region is recorded, and the clip shows what the screen showed there, at the start and at the end. Only the end was spoiled on purpose. Asked for by command, without sound. No picker opened, but no failure was made for that. Pause, editing and saving a copy aren't part of this.",
+  "sha256": {
+   "the clip of the region shows what the screen showed": "842499d2e75da227cccefecf2e3e73278a11d5696abf276fa313baacc5795820"
+  },
+  "missedBy": {
+   "the clip of the region shows what the screen showed": [
+    "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+    "2026-12-23T00:11:41Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.selector_not_in_picture",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/hyprland.py@6279ed04036149a0b2ebf039bbd67f976c557b55",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "hypr.selector-not-in-picture": [
+    "every pixel of the region is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the region is what the screen showed": "saved-region"
+  },
+  "run": "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:14:02Z",
+  "tried": "nothing found: a selector, a hint or a frame that is still fading when the picture is taken, and an older picture. Hyprland is told to fade layers for three seconds, and every pixel of the region is compared with the screen. The failure leaves a bar like the countdown on the screen, and it is missed; a second run keeps an old number, and it is refused. The desktop after a countdown is compared in the same way, but no failure breaks it.",
+  "shows": "With layers that take three seconds to fade, nothing of the selector is in the picture of a region. The desktop after a countdown is compared too, but no failure was made for it. One monitor without scaling.",
+  "sha256": {
+   "every pixel of the region is what the screen showed": "6a9a2b4f9bbb27e03c30c1c3b411bec1daf34d82c37a94e0f51073514fd91a61"
+  },
+  "missedBy": {
+   "every pixel of the region is what the screen showed": [
+    "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+    "2026-12-23T00:09:59Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.record_window",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/hyprland.py@6279ed04036149a0b2ebf039bbd67f976c557b55",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "cli.recording": [
+    "the clip of the window shows what the screen showed"
+   ],
+   "hypr.record": [
+    "the clip of the window shows what the screen showed"
+   ]
+  },
+  "files": {
+   "the clip of the window shows what the screen showed": "clip-window-last"
+  },
+  "run": "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-23T00:14:28Z",
+  "tried": "nothing found: a clip with put.gd's own bar in it, a clip of another window or size, a frozen clip and an older one. The one window covers the whole monitor and is recorded for a few seconds while the picture changes; the clip's first and last pictures are compared with the screen in every part. The failure lays something over the page, and it is missed; a second run records an older number, and it is refused. That no picker opens and that the window keeps its size is looked at, but no failure breaks it.",
+  "shows": "A window that covers the monitor is recorded, and the clip shows what it showed, at the start and at the end. Only the end was spoiled on purpose. Asked for by command, without sound. No picker opened and the window kept its size, but no failure was made for that.",
+  "sha256": {
+   "the clip of the window shows what the screen showed": "f93b035c15ea4a05676c677292cca2372a5300627dad47b7c11f087c90bcc42b"
+  },
+  "missedBy": {
+   "the clip of the window shows what the screen showed": [
+    "20261223T000010Z-omarchy-hyprland-wayland-b3f8",
+    "2026-12-23T00:13:19Z"
+   ]
+  }
+ },
+ {
+  "recipe": "hyprland.rotated_monitor",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-23T00:10:48Z",
+  "ours": "The banner that says that put.gd was added to the file manager's menu was on the screen, and put.gd's picture shows it. The rest of the picture is the pattern the check expected; only the banner's place differs. The check has to wait until earlier banners are gone.",
+  "by": "a second agent (Look A), 2026-12-23"
+ },
+ {
+  "recipe": "recording.engine_ubuntu24",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/recording.py@a38b9126e631a1084f81f1b0c3cef2f5d05f38ea",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "recording.engine-ubuntu24": [
+    "every media library of the recorder comes from the system",
+    "the exported file keeps what was left, with its cover and its sound"
+   ],
+   "cli.recording": [
+    "the exported file keeps what was left, with its cover and its sound"
+   ]
+  },
+  "files": {
+   "every media library of the recorder comes from the system": "receipt.json",
+   "the exported file keeps what was left, with its cover and its sound": "receipt.json"
+  },
+  "run": "20261222T234901Z-mint-cinnamon-x11-49a7",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:01Z",
+  "tried": "nothing found: an exported file that still has the part that was cut out, and a recorder that uses a media library from outside the system. One recording with sound and a pause was trimmed, cut and covered by command and saved in every format put.gd offers here: MP4 with H.264 and H.265, WebM, GIF and WebP. Each file was compared with the recording, picture by picture, and its sound was checked. Only the H.264 file was broken by the failure; the others were right in the same comparison. The receipt lists the libraries: all lie in the system's own folders. In the failure one library was loaded from another folder, and that was missed. An older recording handed back was missed too.",
+  "shows": "One recording by command, with sound, a pause, a trim, a cut and a cover, is exported, and the recorder's media libraries come from the system. Only the H.264 file was broken on purpose. The commands select, overlay and upload weren't used.",
+  "sha256": {
+   "every media library of the recorder comes from the system": "81505c51c6889b6b1ef60f8aec8c99cd6d55e006b55157c5e5deffb463f76226",
+   "the exported file keeps what was left, with its cover and its sound": "81505c51c6889b6b1ef60f8aec8c99cd6d55e006b55157c5e5deffb463f76226"
+  },
+  "missedBy": {
+   "every media library of the recorder comes from the system": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-22T23:54:43Z"
+   ],
+   "the exported file keeps what was left, with its cover and its sound": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-22T23:54:43Z"
+   ]
+  }
+ },
+ {
+  "recipe": "recording.engine_fedora44",
+  "desktop": "fedora-gnome-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/recording.py@a38b9126e631a1084f81f1b0c3cef2f5d05f38ea",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "recording.engine-fedora44": [
+    "every media library of the recorder comes from the system",
+    "the exported file keeps what was left, with its cover and its sound"
+   ],
+   "cli.recording": [
+    "the exported file keeps what was left, with its cover and its sound"
+   ]
+  },
+  "files": {
+   "every media library of the recorder comes from the system": "receipt.json",
+   "the exported file keeps what was left, with its cover and its sound": "receipt.json"
+  },
+  "run": "20261222T234948Z-fedora-gnome-wayland-7c3c",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:02Z",
+  "tried": "nothing found: an exported file that still has the part that was cut out, and a recorder that uses a media library from outside the system. One recording with sound and a pause was trimmed, cut and covered by command and saved in every format put.gd offers here: MP4 with H.264, WebM, GIF and WebP. Each file was compared with the recording, picture by picture, and its sound was checked. Only the H.264 file was broken by the failure; the others were right in the same comparison. The receipt lists the libraries: all lie in the system's own folders. In the failure one library was loaded from another folder, and that was missed. The run with an older recording stopped too early here: the sound of the recording had a hole of about 0.3 s, 8.68 s of sound for 9.03 s of picture, so it was refused before the older one was tried. The same function refused an older recording in the check for Ubuntu 24.04, from the same commit.",
+  "shows": "One recording by command, with sound, a pause, a trim, a cut and a cover, is exported, and the recorder's media libraries come from the system. Only the H.264 file was broken on purpose. The commands select, overlay and upload weren't used.",
+  "new": "the numbers in the recording are those the screen showed meanwhile, and they only go up",
+  "refusedBy": {
+   "recipe": "recording.engine_ubuntu24",
+   "run": "20261222T234901Z-mint-cinnamon-x11-49a7",
+   "at": "2026-12-22T23:55:36Z",
+   "commit": "d67853a54a7f9ea57a22a929e4f7684aa9b286a7",
+   "words": "the picture is new",
+   "same": "both use _new() in recipes/selectors.py, called by _every_format() in recipes/recording.py after the same recording of the same numbered page"
+  },
+  "sha256": {
+   "every media library of the recorder comes from the system": "00f8a035bf23f8e914eb7c3553484f0e268b87a5addf2ef2f447c79fef54ee08",
+   "the exported file keeps what was left, with its cover and its sound": "00f8a035bf23f8e914eb7c3553484f0e268b87a5addf2ef2f447c79fef54ee08"
+  },
+  "missedBy": {
+   "every media library of the recorder comes from the system": [
+    "20261222T234948Z-fedora-gnome-wayland-7c3c",
+    "2026-12-22T23:58:10Z"
+   ],
+   "the exported file keeps what was left, with its cover and its sound": [
+    "20261222T234948Z-fedora-gnome-wayland-7c3c",
+    "2026-12-22T23:58:10Z"
+   ],
+   "the picture is new": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-22T23:55:36Z"
+   ]
+  }
+ },
+ {
+  "recipe": "dialogs.cancel_portal",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/dialogs.py@49ad2fce78e79af08e17760fe67ab02973464543",
+  "tests": {
+   "dialog.cancel": [
+    "cancel preserves accepted settings"
+   ]
+  },
+  "files": {
+   "cancel preserves accepted settings": "found.json"
+  },
+  "run": "20261222T234901Z-mint-cinnamon-x11-49a7",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:02Z",
+  "tried": "nothing found: a folder that is taken although the person cancelled. In the desktop's own file window another folder is typed in, and Escape or Cancel closes it. All settings are then compared with those from before, and the kept file says what became of the save folder. In the failure the typed folder was taken, once after Escape and once after Cancel, and both were missed. Only the window for the save folder is tried.",
+  "shows": "Another folder is typed into the desktop's own file window for the save folder; Escape and Cancel leave all settings as they were. No other file window is tried.",
+  "pictures": false,
+  "sha256": {
+   "cancel preserves accepted settings": "bd491ca9dd36dd85dfea9f5bba52f457cf7bdcefb40d24268cad2e6f0f11c14b"
+  },
+  "missedBy": {
+   "cancel preserves accepted settings": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-22T23:59:35Z"
+   ]
+  }
+ },
+ {
+  "recipe": "error_log.filters",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/error_log.py@34cac6011114e195f82ce2394b326498bdfd0f52",
+  "tests": {
+   "errors.filter": [
+    "Open problems only leaves Local copy",
+    "a kind that has no failure leaves nothing, and the page says so",
+    "a search for the destination leaves Upload",
+    "a search for the name of the local file leaves Local copy",
+    "the kind Local copy leaves Local copy",
+    "the kind Upload leaves Upload"
+   ]
+  },
+  "files": {
+   "a search for the name of the local file leaves Local copy": "found.json",
+   "a search for the destination leaves Upload": "found.json",
+   "the kind Upload leaves Upload": "found.json",
+   "the kind Local copy leaves Local copy": "found.json",
+   "a kind that has no failure leaves nothing, and the page says so": "found.json",
+   "Open problems only leaves Local copy": "found.json"
+  },
+  "run": "20261222T204232Z-mint-cinnamon-x11-e9b2",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:03Z",
+  "tried": "nothing found: a filter that does nothing or leaves the wrong row. The log has one failed upload and one failed local copy. Each filter is used by itself, with keyboard or mouse, and the table must have exactly the rows that fit, also two seconds later. In the failure each filter was left out, both rows stayed, and all six were missed. Two filters at once and a search for words of the message were not tried.",
+  "shows": "With one failed upload and one failed local copy, each filter by itself leaves exactly the rows that fit: a file name, a destination, Upload, Local copy, Recording (nothing) and Open problems only. Two filters at once are not tried.",
+  "pictures": false,
+  "sha256": {
+   "a search for the name of the local file leaves Local copy": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4",
+   "a search for the destination leaves Upload": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4",
+   "the kind Upload leaves Upload": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4",
+   "the kind Local copy leaves Local copy": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4",
+   "a kind that has no failure leaves nothing, and the page says so": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4",
+   "Open problems only leaves Local copy": "3351329a92e038796c5be5943b4ebe12555b282b82ce36be48c637697e8897c4"
+  },
+  "missedBy": {
+   "a search for the name of the local file leaves Local copy": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ],
+   "a search for the destination leaves Upload": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ],
+   "the kind Upload leaves Upload": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ],
+   "the kind Local copy leaves Local copy": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ],
+   "a kind that has no failure leaves nothing, and the page says so": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ],
+   "Open problems only leaves Local copy": [
+    "20261222T204232Z-mint-cinnamon-x11-e9b2",
+    "2026-12-22T20:49:56Z"
+   ]
+  }
+ },
+ {
+  "recipe": "history.command_desktop",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/history.py@4be0a62c6101b1443814ce96e8347173b02287ce",
+  "tests": {
+   "shell.command-capture-desktop": [
+    "the saved picture is what was on the screen"
+   ],
+   "marker": [
+    "the saved picture is what was on the screen"
+   ]
+  },
+  "files": {
+   "the saved picture is what was on the screen": "frames/history.command_desktop/02-the-saved-picture.png"
+  },
+  "run": "20261222T234849Z-kubuntu-kde-wayland-fee7",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:05Z",
+  "tried": "nothing found: a saved picture that isn't what the screen showed. put.gd's own command captures the whole desktop, and the middle of the saved picture is compared with the screen, pixel by pixel: 100 percent are the same. The test page with a running clock stands still from before the capture until the look. In the failure the page had gone on by more than a second, so the picture was an older one, 61 percent were the same, and that was missed. The edges of the picture, with panel and notices, are not compared.",
+  "shows": "The command Capture desktop saves what is on the screen. The middle of the picture is compared pixel by pixel, not its edges.",
+  "new": "a test page with a running clock stands still from just before the capture until the picture is compared; a picture from before the page went on is refused",
+  "sha256": {
+   "the saved picture is what was on the screen": "7145367082334067174c48ff5e3ae39a35812fb414f1b6f5b05c4f3688a65d37"
+  },
+  "missedBy": {
+   "the saved picture is what was on the screen": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-23T00:00:08Z"
+   ]
+  }
+ },
+ {
+  "recipe": "shorteners.shlink",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/shorteners.py@b9501949ef26ba9464327fc0e970bc6579f6d363",
+  "tests": {
+   "release.link-shortener": [
+    "a refused link stays the original one",
+    "the clipboard has the short link",
+    "the hotkey, with a page address copied: the clipboard has the short link",
+    "the same by an agent: the clipboard has the short link",
+    "the signed link was not shortened",
+    "the upload has the short link"
+   ]
+  },
+  "files": {
+   "the clipboard has the short link": "what-happened.json",
+   "the upload has the short link": "what-happened.json",
+   "a refused link stays the original one": "what-happened.json",
+   "the signed link was not shortened": "what-happened.json"
+  },
+  "run": "20261222T235243Z-kubuntu-kde-wayland-40bf",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:05Z",
+  "tried": "nothing found: a long link where a short one belongs, and a signed link given to the shortener. The Shlink server was the test's own, and it writes down what it is asked. A copied address was shortened by the hotkey and by an agent, and an upload got the short link. When the server refused, the upload kept its own link. A signed link was not sent to it. In the failure the server refused or took what it shouldn't, or the link was a public one; all five were missed. No real Shlink server was used, and other shorteners are not tried here.",
+  "shows": "With a Shlink server of the test's own: a copied address by hotkey and by agent and an upload get the short link, a refused upload keeps its own link, and a signed link isn't sent to it. No other shortener is tried.",
+  "pictures": false,
+  "sha256": {
+   "the clipboard has the short link": "49643f7eb53db1f1bef6344515a82470b8c074352bb97c6b1507d3defe620b8b",
+   "the upload has the short link": "49643f7eb53db1f1bef6344515a82470b8c074352bb97c6b1507d3defe620b8b",
+   "a refused link stays the original one": "49643f7eb53db1f1bef6344515a82470b8c074352bb97c6b1507d3defe620b8b",
+   "the signed link was not shortened": "49643f7eb53db1f1bef6344515a82470b8c074352bb97c6b1507d3defe620b8b"
+  },
+  "missedBy": {
+   "the clipboard has the short link": [
+    "20261222T235243Z-kubuntu-kde-wayland-40bf",
+    "2026-12-23T00:00:11Z"
+   ],
+   "the upload has the short link": [
+    "20261222T235243Z-kubuntu-kde-wayland-40bf",
+    "2026-12-23T00:00:11Z"
+   ],
+   "a refused link stays the original one": [
+    "20261222T235243Z-kubuntu-kde-wayland-40bf",
+    "2026-12-23T00:00:11Z"
+   ],
+   "the signed link was not shortened": [
+    "20261222T235243Z-kubuntu-kde-wayland-40bf",
+    "2026-12-23T00:00:11Z"
+   ]
+  }
+ },
+ {
+  "recipe": "monitors.drag_across",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/monitors.py@aeefcca48274473be1b7d2045a94c8a465c397b9",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "region.multi-display": [
+    "every pixel of the region dragged across both monitors is what the screen showed",
+    "every pixel of the region on monitor 1 is what the screen showed",
+    "every pixel of the region on monitor 2 is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the region on monitor 1 is what the screen showed": "frames/monitors.drag_across/01-saved-region.png",
+   "every pixel of the region on monitor 2 is what the screen showed": "frames/monitors.drag_across/02-saved-region.png",
+   "every pixel of the region dragged across both monitors is what the screen showed": "frames/monitors.drag_across/03-saved-region.png"
+  },
+  "run": "20261222T234856Z-ubuntu-gnome-wayland-ddbe",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:05Z",
+  "tried": "nothing found: a region that is cut from the wrong place on two monitors. A region on each monitor and one dragged from the first into the second are compared with the page on the screen, pixel by pixel. In the failure the page was moved by one pixel for each of the three, and an older picture was handed over; all were missed. That put.gd's own selector isn't in the picture can't be said from a virtual machine with GNOME. The monitors stand side by side and have no scaling.",
+  "shows": "A region on either monitor and one dragged across both are exactly what the screen showed. Two monitors side by side, without scaling.",
+  "sha256": {
+   "every pixel of the region on monitor 1 is what the screen showed": "638603575cc91d3e02328f674bf9d30f4be4c0ec14c2b827dd7d8d6e595f770c",
+   "every pixel of the region on monitor 2 is what the screen showed": "001d81a10dbd85f2926fe1297f43fc6b40ec486247f501987468bfb759e2e885",
+   "every pixel of the region dragged across both monitors is what the screen showed": "86f58f2a0687bab41a469d588045e92a948ed2b48f37951ef49f8197b35d3908"
+  },
+  "missedBy": {
+   "every pixel of the region on monitor 1 is what the screen showed": [
+    "20261222T234856Z-ubuntu-gnome-wayland-ddbe",
+    "2026-12-23T00:00:04Z"
+   ],
+   "every pixel of the region on monitor 2 is what the screen showed": [
+    "20261222T234856Z-ubuntu-gnome-wayland-ddbe",
+    "2026-12-23T00:00:04Z"
+   ],
+   "every pixel of the region dragged across both monitors is what the screen showed": [
+    "20261222T234856Z-ubuntu-gnome-wayland-ddbe",
+    "2026-12-23T00:00:04Z"
+   ]
+  }
+ },
+ {
+  "recipe": "about_website.website",
+  "desktop": "fedora-gnome-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/about_website.py@9a6f229194526aafa2c82ee0eac6a94f6ae36a79",
+  "tests": {
+   "about.website": [
+    "About says that the browser could not be opened, and offers the link",
+    "Copy link copies the address of the website",
+    "default Firefox loaded the expected page content"
+   ]
+  },
+  "files": {
+   "default Firefox loaded the expected page content": "frames/about_website.website/03-browser-content.png",
+   "About says that the browser could not be opened, and offers the link": "found.json",
+   "Copy link copies the address of the website": "found.json"
+  },
+  "run": "20261222T220239Z-fedora-gnome-wayland-6243",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:07Z",
+  "tried": "nothing found: a button that opens nothing, and one that fails without a word. The button in About opened put.gd in Firefox, the default browser here. Then the two programs that open links were taken away and the desktop's own service was stopped: About said that it couldn't open the browser and offered the link, and Copy link copied the address. In the failure none of the three was pressed, and all were missed. The clipboard is kept only as a hash with its length.",
+  "shows": "The website button in About opens put.gd in Firefox. Where nothing can open a link, About says so and offers Copy link, which copies the address. No other browser is tried.",
+  "pictures": false,
+  "sha256": {
+   "default Firefox loaded the expected page content": "4b82c5bf17191a1cf28f083b391196bd1efaa0fbfb31e92d384159cb0d543363",
+   "About says that the browser could not be opened, and offers the link": "1897c02c6070aeee1d03571d26cde6885b218011d6acc77b0cc916ffcb6815bc",
+   "Copy link copies the address of the website": "1897c02c6070aeee1d03571d26cde6885b218011d6acc77b0cc916ffcb6815bc"
+  },
+  "missedBy": {
+   "default Firefox loaded the expected page content": [
+    "20261222T220239Z-fedora-gnome-wayland-6243",
+    "2026-12-22T22:12:45Z"
+   ],
+   "About says that the browser could not be opened, and offers the link": [
+    "20261222T220239Z-fedora-gnome-wayland-6243",
+    "2026-12-22T22:12:45Z"
+   ],
+   "Copy link copies the address of the website": [
+    "20261222T220239Z-fedora-gnome-wayland-6243",
+    "2026-12-22T22:12:45Z"
+   ]
+  }
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/shell_window.py@75298b2f0417ba224fbfc923a90e55ebaeee1df0",
+  "tests": {
+   "shell.button-layout": [
+    "Close, Minimize and Maximize stand on the left, in this order",
+    "Minimize, Maximize and Close stand on the right, in this order",
+    "only Close is there, on the right"
+   ]
+  },
+  "files": {
+   "Close, Minimize and Maximize stand on the left, in this order": "frames/shell_window.button_layout/01-shown-1.png",
+   "Minimize, Maximize and Close stand on the right, in this order": "frames/shell_window.button_layout/02-shown-2.png",
+   "only Close is there, on the right": "frames/shell_window.button_layout/03-shown-3.png"
+  },
+  "run": "20261222T171957Z-ubuntu-gnome-wayland-c3cf",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:08Z",
+  "tried": "nothing found: window buttons that don't follow the desktop. The desktop's setting was changed three times while put.gd's window was open, and each time the buttons moved to where the setting puts them, also in the kept pictures. In the failure each was looked at while the desktop still had the layout before, and all three were missed. That Close works in its new place was right too, but no failure broke that. Only the main window is tried.",
+  "shows": "The buttons of put.gd's main window follow the desktop's setting while it is open: all on the left, all on the right, only Close. That Close works in its new place was right too, but no failure broke that.",
+  "pictures": false,
+  "sha256": {
+   "Close, Minimize and Maximize stand on the left, in this order": "bff6b54f0fd6f8b5d3ddb92b571bc16312ec1ae2b2ffec007f863fef9cdb600f",
+   "Minimize, Maximize and Close stand on the right, in this order": "c837eaa499dd61a5e60f778ad013d4306c2d4bb40602e0f5df8419e89687424b",
+   "only Close is there, on the right": "46cc41a8a5fe19783a7c72e14c30fee6120b4dd96f860f9d8b5cf103caca13cd"
+  },
+  "missedBy": {
+   "Close, Minimize and Maximize stand on the left, in this order": [
+    "20261222T171957Z-ubuntu-gnome-wayland-c3cf",
+    "2026-12-22T17:58:21Z"
+   ],
+   "Minimize, Maximize and Close stand on the right, in this order": [
+    "20261222T171957Z-ubuntu-gnome-wayland-c3cf",
+    "2026-12-22T17:58:21Z"
+   ],
+   "only Close is there, on the right": [
+    "20261222T171957Z-ubuntu-gnome-wayland-c3cf",
+    "2026-12-22T17:58:21Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.update_commands",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.update-commands": [
+    "copyOtherChannelCommands copies exactly the commands shown",
+    "copyUpdateCommand copies exactly the commands shown",
+    "default Firefox loaded the expected page content"
+   ]
+  },
+  "files": {
+   "copyUpdateCommand copies exactly the commands shown": "receipt.json",
+   "copyOtherChannelCommands copies exactly the commands shown": "receipt.json",
+   "default Firefox loaded the expected page content": "frames/settings_updates.update_commands/07-browser-content.png"
+  },
+  "run": "20261222T233250Z-mint-cinnamon-x11-cddc",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:09Z",
+  "tried": "nothing found: a Copy button that copies something else or nothing. The clipboard is compared with the commands that put.gd itself reports, not with letters read from the page; both are blacked out in the kept file, so the receipt stands for them. How switching channels works opened its page on GitHub in Firefox. In the failure no button was pressed, and all three were missed. The newer version was offered by a test server, and the commands were not run.",
+  "shows": "Both Copy buttons beside the update commands copy what put.gd reports as the command, and How switching channels works opens its page in Firefox. The words on the page aren't compared, and the commands aren't run.",
+  "pictures": false,
+  "sha256": {
+   "copyUpdateCommand copies exactly the commands shown": "e69c497586a7f016446ff4eb1ad00c448a7bb59eb6231ee26e99811eaef8ce8f",
+   "copyOtherChannelCommands copies exactly the commands shown": "e69c497586a7f016446ff4eb1ad00c448a7bb59eb6231ee26e99811eaef8ce8f",
+   "default Firefox loaded the expected page content": "a2fa6ff715230e7343e05c91124b66e68f1fdf09c8115656ed5bf97fee76f682"
+  },
+  "missedBy": {
+   "copyUpdateCommand copies exactly the commands shown": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:45:41Z"
+   ],
+   "copyOtherChannelCommands copies exactly the commands shown": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:45:41Z"
+   ],
+   "default Firefox loaded the expected page content": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:45:41Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.destination",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "page.destination": [
+    "the album is on the destination that was chosen",
+    "the window says that the album's own destination can't show it, and Share is off",
+    "the window says why the usual destination is not used"
+   ]
+  },
+  "files": {
+   "the album is on the destination that was chosen": "compared/shared-to.json",
+   "the window says that the album's own destination can't show it, and Share is off": "frames/albums.destination/03-cannot-show-it.png",
+   "the window says why the usual destination is not used": "frames/albums.destination/02-goes-elsewhere.png"
+  },
+  "run": "20261222T234952Z-debian-kde-wayland-f635",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:10Z",
+  "tried": "nothing found: an album that goes to another place than the one chosen under To, and a place that can't show albums without a word about it. Two folders on one S3 test server were the places; the link of the shared album leads to the chosen one. Then Litterbox, which can't show albums, was the usual destination and after that the album's own. In the failure the album was put back on the first place, and Litterbox was neither; all three were missed. That the shared album holds the picture and that the list marks Litterbox was right too, but no failure broke that.",
+  "shows": "An album goes to the destination chosen under To. If the usual one can't show albums, the window says so and takes another; if the album's own can't, it says so and Share is off. Tried with two S3 folders and Litterbox.",
+  "pictures": false,
+  "sha256": {
+   "the album is on the destination that was chosen": "720059fbb374504fc0f3d0f0b74ba75250c6568022af7cb00fa243ea6a8f83e9",
+   "the window says that the album's own destination can't show it, and Share is off": "366483ff1eec1e2b5f4c02268826c415022d5203aee4d3b2f06805d6ad711924",
+   "the window says why the usual destination is not used": "a8577fc9363d9b56e479fe875cd4d37cce79dd99f4630cc76357a47595594779"
+  },
+  "missedBy": {
+   "the album is on the destination that was chosen": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-22T23:54:11Z"
+   ],
+   "the window says that the album's own destination can't show it, and Share is off": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-22T23:54:11Z"
+   ],
+   "the window says why the usual destination is not used": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-22T23:54:11Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.drafted_by_an_agent",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "mcp.page-add-to-draft": [
+    "the unfinished album holds what the agent added, from History and from this computer"
+   ],
+   "mcp.page-draft": [
+    "the unfinished album has the title, the caption and the order the agent set, and is empty after discard"
+   ]
+  },
+  "files": {
+   "the unfinished album holds what the agent added, from History and from this computer": "receipt.json",
+   "the unfinished album has the title, the caption and the order the agent set, and is empty after discard": "receipt.json"
+  },
+  "run": "20261222T235002Z-aurora-kde-wayland-6f57",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:10Z",
+  "tried": "nothing found: two pictures from History and one from this computer are added by the agent tool, then a title, one caption and another order are set, and discard empties the album. All of it is put.gd's own answer to the agent; in the album's window the check looks for one file name and the caption. Adding, setting and discarding were each undone, and each was missed. The shared album read back from the server matches, but no failure broke that alone. put.gd captures nothing here.",
+  "shows": "An agent adds two pictures from History and one from this computer, sets a title, one caption and another order, and empties the album again. What the album holds each time is put.gd's own answer.",
+  "pictures": false,
+  "sha256": {
+   "the unfinished album holds what the agent added, from History and from this computer": "cd8a283395ad60fa670b5bb3a0c3f1e0477a2a2f948485cd74e027d7a275dfd2",
+   "the unfinished album has the title, the caption and the order the agent set, and is empty after discard": "cd8a283395ad60fa670b5bb3a0c3f1e0477a2a2f948485cd74e027d7a275dfd2"
+  },
+  "missedBy": {
+   "the unfinished album holds what the agent added, from History and from this computer": [
+    "20261222T235002Z-aurora-kde-wayland-6f57",
+    "2026-12-22T23:58:43Z"
+   ],
+   "the unfinished album has the title, the caption and the order the agent set, and is empty after discard": [
+    "20261222T235002Z-aurora-kde-wayland-6f57",
+    "2026-12-22T23:58:43Z"
+   ]
+  }
+ },
+ {
+  "recipe": "active_monitor.countdown_monitor",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/active_monitor.py@acae6d3de4239d24392604e88374dc67224db997",
+  "tests": {
+   "two.countdown-monitor": [
+    "a countdown on monitor 2",
+    "the countdown is on the monitor with the pointer and not on the other one"
+   ]
+  },
+  "files": {
+   "a countdown on monitor 2": "frames/active_monitor.countdown_monitor/05-countdown-monitor-2.png"
+  },
+  "run": "20261222T201013Z-kubuntu-kde-wayland-ae28",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:07:37Z",
+  "tried": "nothing found: a countdown on the wrong monitor. The last click and the last change of windows were on the other monitor, and only the pointer was here; the countdown came up here. The kept picture is the one of monitor 2; the same was tried and broken with monitor 1. In the failure the pointer went to the other monitor behind the check's back, the countdown went with it, and that was missed for each monitor. That the other monitor showed no countdown was right too, but no failure put one on both.",
+  "shows": "The countdown of a delayed capture shows on the monitor with the pointer, also when the last click was on the other one. That it isn't on the other monitor too was right, but no failure put one on both.",
+  "pictures": false,
+  "sha256": {
+   "a countdown on monitor 2": "cf95d7f56c45706eb0c78ce99d705ec9bbc25651bf9970702fb9e5f0e8846e10"
+  },
+  "missedBy": {
+   "a countdown on monitor 2": [
+    "20261222T201013Z-kubuntu-kde-wayland-ae28",
+    "2026-12-22T20:20:08Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.into_the_album",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "history.share-page": [
+    "the unfinished album has what each button put into it, and without copies the button is off and says why"
+   ],
+   "page.unfinished": [
+    "the line under the title says that the album is not shared yet, and where it came from"
+   ]
+  },
+  "files": {
+   "the unfinished album has what each button put into it, and without copies the button is off and says why": "receipt.json",
+   "the line under the title says that the album is not shared yet, and where it came from": "receipt.json"
+  },
+  "run": "20261222T234952Z-debian-kde-wayland-f635",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:09:06Z",
+  "tried": "nothing found: the two buttons in History put the chosen items into the album, in order; the line under the title is there only while the album has something in it; without copies the button is off and says why. What is in the album is put.gd's own answer, by file name, and the line and the reason are what it tells a screen reader. Each step was undone in turn, and each was missed; the words of the reason were not broken on their own.",
+  "shows": "Make an album, Add to unfinished album and Edit as new album put their pictures into the album. Without copies, Make an album is off. The line under the title was tried with a title, with pictures and with an earlier album's name. All of it is what put.gd itself says.",
+  "pictures": false,
+  "sha256": {
+   "the unfinished album has what each button put into it, and without copies the button is off and says why": "e9796bc854f5860635b0c71fea507cdbada8f5288e17ca865ce2bb20bec692be",
+   "the line under the title says that the album is not shared yet, and where it came from": "e9796bc854f5860635b0c71fea507cdbada8f5288e17ca865ce2bb20bec692be"
+  },
+  "missedBy": {
+   "the unfinished album has what each button put into it, and without copies the button is off and says why": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-23T00:02:33Z"
+   ],
+   "the line under the title says that the album is not shared yet, and where it came from": [
+    "20261222T234952Z-debian-kde-wayland-f635",
+    "2026-12-23T00:02:33Z"
+   ]
+  }
+ },
+ {
+  "recipe": "monitors.drag_across",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/monitors.py@aeefcca48274473be1b7d2045a94c8a465c397b9",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "region.multi-display": [
+    "every pixel of the region dragged across both monitors is what the screen showed",
+    "every pixel of the region on monitor 1 is what the screen showed",
+    "every pixel of the region on monitor 2 is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the region on monitor 1 is what the screen showed": "frames/monitors.drag_across/01-saved-region.png",
+   "every pixel of the region on monitor 2 is what the screen showed": "frames/monitors.drag_across/02-saved-region.png",
+   "every pixel of the region dragged across both monitors is what the screen showed": "frames/monitors.drag_across/03-saved-region.png"
+  },
+  "run": "20261222T234901Z-mint-cinnamon-x11-49a7",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:10:31Z",
+  "tried": "nothing found: a region that is cut from the wrong place on two monitors. A region on each monitor and one dragged from the first into the second are compared with the page on the screen, pixel by pixel. In the failure the page was moved by one pixel for each of the three, and an older picture was handed over; all were missed. The monitors stand side by side and have no scaling.",
+  "shows": "A region on either monitor and one dragged across both are exactly what the screen showed. Two monitors side by side, without scaling.",
+  "sha256": {
+   "every pixel of the region on monitor 1 is what the screen showed": "ec9153c12dbec58e4bb83caf6bf655d6837fd378aa37534b93e71e0f9d9a8b67",
+   "every pixel of the region on monitor 2 is what the screen showed": "fc446f560fea74adf697bf8916d82561ac05f9492c3b7ac73dfcec9c4667960c",
+   "every pixel of the region dragged across both monitors is what the screen showed": "a28e47b5fc913ee34cad0fcfe2c53945a436f2b8fe53d14d69d95146c5120012"
+  },
+  "missedBy": {
+   "every pixel of the region on monitor 1 is what the screen showed": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-23T00:05:14Z"
+   ],
+   "every pixel of the region on monitor 2 is what the screen showed": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-23T00:05:14Z"
+   ],
+   "every pixel of the region dragged across both monitors is what the screen showed": [
+    "20261222T234901Z-mint-cinnamon-x11-49a7",
+    "2026-12-23T00:05:14Z"
+   ]
+  }
+ },
+ {
+  "recipe": "monitors.tab_between",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/monitors.py@aeefcca48274473be1b7d2045a94c8a465c397b9",
+  "tests": {
+   "marker": [
+    "the picture is new"
+   ],
+   "region.key-tab": [
+    "every pixel of the region after Shift+Tab is what the screen showed",
+    "every pixel of the region after Tab and then Shift+Tab is what the screen showed",
+    "every pixel of the region after Tab is what the screen showed"
+   ]
+  },
+  "files": {
+   "every pixel of the region after Tab is what the screen showed": "frames/monitors.tab_between/01-saved-Tab.png",
+   "every pixel of the region after Tab and then Shift+Tab is what the screen showed": "frames/monitors.tab_between/02-saved-Tab-Shift+Tab.png",
+   "every pixel of the region after Shift+Tab is what the screen showed": "frames/monitors.tab_between/03-saved-Shift+Tab.png"
+  },
+  "run": "20261223T000206Z-kubuntu-kde-wayland-314e",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:10:32Z",
+  "tried": "nothing found: a Tab that leaves the selection where it was or puts it in the wrong place. A selection made with the arrow key on monitor 1 is carried by Tab, by Tab and back by Shift+Tab, and by Shift+Tab alone, and each saved picture is compared with the screen, pixel by pixel. In the failure each selection was moved a little by one more arrow key, and an older picture was handed over; all were missed. With two monitors next and previous are the same one. That put.gd's own selector isn't in the picture can't be said from a virtual machine with Plasma.",
+  "shows": "Tab carries the selection to the other monitor, at its size and place there, and Shift+Tab brings it back. With only two monitors the next and the previous one are the same.",
+  "sha256": {
+   "every pixel of the region after Tab is what the screen showed": "007b6c0bfddd77f6ce66f8df882ea0ac30a055d4cb2dd53331e0f1daf40dd657",
+   "every pixel of the region after Tab and then Shift+Tab is what the screen showed": "26e1da109086f47015ee69f1a078989d5819040788d918e64a3fe1f732ff7e40",
+   "every pixel of the region after Shift+Tab is what the screen showed": "530ab671a703d7409d5450c0461e0c17128ed1641c2f90879f0b473c5c4e22ec"
+  },
+  "missedBy": {
+   "every pixel of the region after Tab is what the screen showed": [
+    "20261223T000206Z-kubuntu-kde-wayland-314e",
+    "2026-12-23T00:08:41Z"
+   ],
+   "every pixel of the region after Tab and then Shift+Tab is what the screen showed": [
+    "20261223T000206Z-kubuntu-kde-wayland-314e",
+    "2026-12-23T00:08:41Z"
+   ],
+   "every pixel of the region after Shift+Tab is what the screen showed": [
+    "20261223T000206Z-kubuntu-kde-wayland-314e",
+    "2026-12-23T00:08:41Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.save_copy",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/review.py@fead17a0d433fd968bcc5c9bb2fbee8ab29847a2",
+  "tests": {
+   "review.save-copy": [
+    "the button opens the file window",
+    "the clip is saved under the typed name with every picture"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "the button opens the file window": "frames/review.save_copy/02-the_button_opens_the_file_window.png",
+   "the clip is saved under the typed name with every picture": "receipt.json"
+  },
+  "run": "20261222T234849Z-kubuntu-kde-wayland-fee7",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:12:21Z",
+  "tried": "nothing found: a Save a copy button that opens nothing, and a saved clip without its first second. The file window was put.gd's own, not the desktop's; a folder and a name are typed there, and the file under that name is compared picture by picture with the recording. In the failure the check looks once before the button is pressed, and saves once a clip that starts a second later; both are missed, and an older recording is refused. That the file window is open is put.gd's own answer, and the kept picture shows it. One format is saved, MP4 with H.264.",
+  "shows": "Save a copy opens put.gd's own file window, and the clip is saved under the name typed there, with every picture. One format was tried, MP4 with H.264; the desktop's own file window was not.",
+  "sha256": {
+   "the button opens the file window": "f5aec604c86d0fee087e839295591e84fc4e67f71da92a2d301a04e7b83cc62e",
+   "the clip is saved under the typed name with every picture": "8708680bd115cd4033236fe96461b8fd43db09a6b55b14f36561281a2989e841"
+  },
+  "missedBy": {
+   "the button opens the file window": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-23T00:10:21Z"
+   ],
+   "the clip is saved under the typed name with every picture": [
+    "20261222T234849Z-kubuntu-kde-wayland-fee7",
+    "2026-12-23T00:10:21Z"
+   ]
+  }
+ },
+ {
+  "recipe": "dialogs.edit_image_fallback",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/dialogs.py@49ad2fce78e79af08e17760fe67ab02973464543",
+  "tests": {
+   "dialog.edit-image": [
+    "the editor has the chosen picture"
+   ]
+  },
+  "files": {
+   "the editor has the chosen picture": "found.json"
+  },
+  "run": "20261223T000153Z-kubuntu-kde-wayland-9fa9",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:12:21Z",
+  "tried": "nothing found: an editor that opens another picture than the chosen one. In put.gd's own file window a PNG and then a JPEG are typed in, and the picture in the editor is saved and compared by size and colour; both are the chosen ones. In the failure another picture was opened in place of the JPEG, and that was missed; the PNG was not broken on its own. That Cancel in the file window opens nothing was right too, but no failure broke that. The desktop's own file window is not tried here.",
+  "shows": "Edit an image file opens the chosen PNG and the chosen JPEG in the editor, through put.gd's own file window. Only the JPEG was broken on purpose. The desktop's own file window is not tried here.",
+  "pictures": false,
+  "sha256": {
+   "the editor has the chosen picture": "100802c790b5074028c816b538aea30adcba2b22ed701e6ec722d9b3041fbf07"
+  },
+  "missedBy": {
+   "the editor has the chosen picture": [
+    "20261223T000153Z-kubuntu-kde-wayland-9fa9",
+    "2026-12-23T00:09:53Z"
+   ]
+  }
+ },
+ {
+  "recipe": "albums.from_the_details_menu",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/albums.py@46b99a34fa9834413209b3a37c0a5de2379c4af8",
+  "tests": {
+   "history.inspector-share-page": [
+    "the album on the server holds the pictures added from their details"
+   ],
+   "history.page-unavailable": [
+    "an album and a picture without a copy cannot go into an album, and put.gd says so"
+   ]
+  },
+  "files": {
+   "the album on the server holds the pictures added from their details": "compared/album-1.txt",
+   "an album and a picture without a copy cannot go into an album, and put.gd says so": "frames/albums.from_the_details_menu/03-nothing-for-an-album.png"
+  },
+  "run": "20261223T000445Z-ubuntu-gnome-wayland-fe09",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:15:07Z",
+  "tried": "nothing found: the album on the server holds the two pictures added from their details, one by Make an album and one by Add to unfinished album; the second one left out before sharing was missed. An album, and a picture without a copy, can't go in; with the copy left in place the switched-off button was missed. That the button is off is what put.gd tells a screen reader. The words of the reason are looked for in the pass, but were not broken on their own.",
+  "shows": "Make an album and Add to unfinished album each put a picture into the shared album. With an album and a picture without a copy selected, Make an album is off; the words of the reason have no failure of their own.",
+  "pictures": false,
+  "sha256": {
+   "the album on the server holds the pictures added from their details": "bd2b647a578010cb3d7191bcab4a46bf20080979f233fff06d69c4a8c0f48792",
+   "an album and a picture without a copy cannot go into an album, and put.gd says so": "4ed8667919fd91375646743636bfaed3a4ee77673b6b8765450c7c54834d90c9"
+  },
+  "missedBy": {
+   "the album on the server holds the pictures added from their details": [
+    "20261223T000445Z-ubuntu-gnome-wayland-fe09",
+    "2026-12-23T00:12:16Z"
+   ],
+   "an album and a picture without a copy cannot go into an album, and put.gd says so": [
+    "20261223T000445Z-ubuntu-gnome-wayland-fe09",
+    "2026-12-23T00:12:16Z"
+   ]
+  }
+ },
+ {
+  "recipe": "history.launcher_history",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/history.py@4be0a62c6101b1443814ce96e8347173b02287ce",
+  "tests": {
+   "cli.launcher-history": [
+    "forwarded launcher selects History"
+   ]
+  },
+  "files": {
+   "forwarded launcher selects History": "frames/history.launcher_history/05-after.png"
+  },
+  "run": "20261222T235002Z-aurora-kde-wayland-6f57",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:15:53Z",
+  "tried": "nothing found: putgd --history that brings the window back on another page than History. The failure switches the window to Settings. That is also the page a second start without the flag opens, so an ignored --history would be noticed. --activity is tried too, but has no failure of its own and isn't signed.",
+  "shows": "put.gd's window, closed before, is back on the History page after putgd --history",
+  "pictures": false,
+  "sha256": {
+   "forwarded launcher selects History": "c4028c3f567e7903c784c0c10a4799a91961051fce0c45f8a26e4398cbdf3f78"
+  },
+  "missedBy": {
+   "forwarded launcher selects History": [
+    "20261222T235002Z-aurora-kde-wayland-6f57",
+    "2026-12-23T00:13:18Z"
+   ]
+  }
+ },
+ {
+  "recipe": "events.cli_update",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/events.py@eee6a489eeeb52b8a42db9182a521726e4412210",
+  "tests": {
+   "cli.update": [
+    "after the command the page names the newer version"
+   ]
+  },
+  "files": {
+   "after the command the page names the newer version": "frames/events.cli_update/01-after.png"
+  },
+  "run": "20261223T001058Z-kubuntu-kde-wayland-90df",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:21:11Z",
+  "tried": "nothing found: a putgd-cli update.check that does nothing. After it the test's own update server had been asked once, and the words on the Settings page name the version that server has. In the failure the page was read before the command was given: it said Not checked yet, the server hadn't been asked, and that was missed. So opening Settings alone doesn't make put.gd ask. The other update commands (--install-update, --update-info, --check-update, --open-software-updates) aren't tried here.",
+  "shows": "After putgd-cli update.check, Settings names the newer version that the test's own update server has. Installing an update and the other update commands aren't tried here.",
+  "pictures": false,
+  "sha256": {
+   "after the command the page names the newer version": "24641d7cd1017e33822e3b74541c14b1ce2772ef182d4b57de33e49bc2228c82"
+  },
+  "missedBy": {
+   "after the command the page names the newer version": [
+    "20261223T001058Z-kubuntu-kde-wayland-90df",
+    "2026-12-23T00:18:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "events.mcp_updates",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/events.py@eee6a489eeeb52b8a42db9182a521726e4412210",
+  "tests": {
+   "mcp.updates": [
+    "after the command the page names the newer version"
+   ]
+  },
+  "files": {
+   "after the command the page names the newer version": "frames/events.mcp_updates/01-after.png"
+  },
+  "run": "20261223T001058Z-kubuntu-kde-wayland-90df",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:21:11Z",
+  "tried": "nothing found: agent tools that say they checked and didn't. After check_for_updates and get_update_status the test's own update server had been asked once, and the words on the Settings page name the version that server has. In the failure the page was read before the command was given: it said Not checked yet, the server hadn't been asked, and that was missed. So opening Settings alone doesn't make put.gd ask. The two tools were used one after the other, not each by itself. install_update, restart_after_update and open_software_updates aren't tried here.",
+  "shows": "After an agent uses check_for_updates and get_update_status, Settings names the newer version that the test's own update server has. Installing, restarting and opening the software updater aren't tried here.",
+  "pictures": false,
+  "sha256": {
+   "after the command the page names the newer version": "8cfa067759c9640d5bd713e7e4201f701938cf85e7726f7246bd0349ee33d5aa"
+  },
+  "missedBy": {
+   "after the command the page names the newer version": [
+    "20261223T001058Z-kubuntu-kde-wayland-90df",
+    "2026-12-23T00:19:37Z"
+   ]
+  }
+ },
+ {
+  "recipe": "history_links.unlock_for_a_link",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/history_links.py@dfc960860841c29475aabffe4e452e21866f9fe8",
+  "tests": {
+   "history.unlock-link-credentials": [
+    "Refresh and copy link copies a new link to the same file",
+    "the button that unlocks loads the saved login, and History says what is next"
+   ]
+  },
+  "files": {
+   "the button that unlocks loads the saved login, and History says what is next": "found.json",
+   "Refresh and copy link copies a new link to the same file": "found.json"
+  },
+  "run": "20261223T001851Z-mint-cinnamon-x11-3a19",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:25:54Z",
+  "tried": "nothing found: an unlock that loads nothing, and a refresh that copies no link or the old one. The link's end was set to the past in put.gd's records and put.gd was started again, so the saved login was not loaded. The button in History loads it and History says what to do next; then Refresh and copy link copies a link that gives back the same file. In the failure neither was pressed, and both were missed. That nothing was copied before the unlock was right too, but no failure broke that.",
+  "shows": "When a link has ended and the saved login isn't loaded, the button in History that unlocks loads it, and Refresh and copy link copies a new link to the same file. The link's end was set to the past in put.gd's records.",
+  "pictures": false,
+  "sha256": {
+   "the button that unlocks loads the saved login, and History says what is next": "762320c90ac09fe741cdd032541da0895f52caa2bc3de2c38ff3019864558d60",
+   "Refresh and copy link copies a new link to the same file": "762320c90ac09fe741cdd032541da0895f52caa2bc3de2c38ff3019864558d60"
+  },
+  "missedBy": {
+   "the button that unlocks loads the saved login, and History says what is next": [
+    "20261223T001851Z-mint-cinnamon-x11-3a19",
+    "2026-12-23T00:24:31Z"
+   ],
+   "Refresh and copy link copies a new link to the same file": [
+    "20261223T001851Z-mint-cinnamon-x11-3a19",
+    "2026-12-23T00:24:31Z"
+   ]
+  }
+ },
+ {
+  "recipe": "review.playback",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/review.py@5f40d187b05652e7a2d8cd0ddf66344a915f69e0",
+  "tests": {
+   "review.play": [
+    "Play pauses before the end",
+    "Play plays",
+    "Space pauses before the end",
+    "Space plays"
+   ]
+  },
+  "files": {
+   "Space plays": "receipt.json",
+   "Space pauses before the end": "receipt.json",
+   "Play plays": "receipt.json",
+   "Play pauses before the end": "receipt.json"
+  },
+  "run": "20261222T232002Z-kubuntu-kde-wayland-0774",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:26:59Z",
+  "tried": "nothing found: Space or the Play button that doesn't play, or doesn't pause again. Whether the clip plays, and where it stands, is put.gd's own answer, at half speed. The failure leaves out one press at a time, and all four were missed. The kept file is the run's own record of its tests: they held in the pass and were missed in the failure. Nothing better was kept, because the found values are written down only when the press was made. Playback in real time over the cut to the trim end was right too, but the two runs have no words in common for that, so it is not signed. That no sound plays was not broken.",
+  "shows": "At half speed, Space and the Play button play the clip, and pressed again they pause it before its end, by put.gd's own answer. That playback jumps over a cut and stops at the trim end was tried too, but isn't signed: the two runs name it differently. Silence was not broken.",
+  "pictures": false,
+  "sha256": {
+   "Space plays": "7fe9e7af01615e9ba932c535108e1be04793d07bfeae80ddecd50acf84f881b1",
+   "Space pauses before the end": "7fe9e7af01615e9ba932c535108e1be04793d07bfeae80ddecd50acf84f881b1",
+   "Play plays": "7fe9e7af01615e9ba932c535108e1be04793d07bfeae80ddecd50acf84f881b1",
+   "Play pauses before the end": "7fe9e7af01615e9ba932c535108e1be04793d07bfeae80ddecd50acf84f881b1"
+  },
+  "missedBy": {
+   "Space plays": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:33:36Z"
+   ],
+   "Space pauses before the end": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:33:36Z"
+   ],
+   "Play plays": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:33:36Z"
+   ],
+   "Play pauses before the end": [
+    "20261222T232002Z-kubuntu-kde-wayland-0774",
+    "2026-12-22T23:33:36Z"
+   ]
+  }
+ },
+ {
+  "recipe": "error_log.clear",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/error_log.py@34cac6011114e195f82ce2394b326498bdfd0f52",
+  "tests": {
+   "errors.clear": [
+    "Clear all leaves nothing, and the page says so",
+    "Clear resolved leaves the one failure that is still open",
+    "Escape and Cancel keep every entry"
+   ]
+  },
+  "files": {
+   "Escape and Cancel keep every entry": "found.json",
+   "Clear resolved leaves the one failure that is still open": "found.json",
+   "Clear all leaves nothing, and the page says so": "frames/error_log.clear/22-after-clear-all.png"
+  },
+  "run": "20261222T201243Z-mint-cinnamon-x11-df6e",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:27:00Z",
+  "tried": "nothing found: a Clear that takes too much or too little. The log has two failed uploads that worked the second time and a local copy that couldn't be saved. Escape and Cancel keep all three, Clear resolved leaves the open one, Clear all leaves none. put.gd's own list and the table on the page are both compared. In the failure one entry was gone after Escape, and the other two were looked at before the click; all three were missed. Cancel on its own was not broken.",
+  "shows": "With two resolved failures and an open one: Escape and Cancel keep all, Clear resolved leaves the open one, Clear all empties the log and the page says No errors. An entry lost after Escape was tried; Cancel on its own was not broken.",
+  "pictures": false,
+  "sha256": {
+   "Escape and Cancel keep every entry": "7c7b482c22006c35dea42c87018394b508f725315bf37ae674e8fe471a0dae86",
+   "Clear resolved leaves the one failure that is still open": "7c7b482c22006c35dea42c87018394b508f725315bf37ae674e8fe471a0dae86",
+   "Clear all leaves nothing, and the page says so": "be38e305e5e8bad6993e7a0eeac6cd70b55f90aad511a50ab275354a646ba80d"
+  },
+  "missedBy": {
+   "Escape and Cancel keep every entry": [
+    "20261222T201243Z-mint-cinnamon-x11-df6e",
+    "2026-12-22T20:18:22Z"
+   ],
+   "Clear resolved leaves the one failure that is still open": [
+    "20261222T201243Z-mint-cinnamon-x11-df6e",
+    "2026-12-22T20:18:22Z"
+   ],
+   "Clear all leaves nothing, and the page says so": [
+    "20261222T201243Z-mint-cinnamon-x11-df6e",
+    "2026-12-22T20:18:22Z"
+   ]
+  }
+ },
+ {
+  "recipe": "error_log.table",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/error_log.py@34cac6011114e195f82ce2394b326498bdfd0f52",
+  "tests": {
+   "errors.table": [
+    "after a retry that worked the row says Resolved, and the other one still Open",
+    "each failure has a row with its time, file, destination, reason and that it is open",
+    "selecting the failed upload says below the table which file it was, the whole reason, and offers to try again"
+   ]
+  },
+  "files": {
+   "each failure has a row with its time, file, destination, reason and that it is open": "found.json",
+   "selecting the failed upload says below the table which file it was, the whole reason, and offers to try again": "found.json",
+   "after a retry that worked the row says Resolved, and the other one still Open": "found.json"
+  },
+  "run": "20261222T200300Z-mint-cinnamon-x11-19fa",
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:27:43Z",
+  "tried": "nothing found: a failure that isn't listed, a click on a row that names no file and offers no retry, and a row that stays Open. One upload was refused by a test server and one local copy couldn't be saved. The kept file has both rows with time, reason and Open; only the upload has a destination. In the failure the upload's row was hidden, the row was not selected, and Retry was not pressed; all three were missed. The local copy's row was never hidden. A wrong time, destination or reason was not broken on its own. The whole reason is looked for below the table too, but the failure found it without selecting anything, because the row itself has it.",
+  "shows": "A refused upload and a failed local copy each have a row. Selecting the upload names its file and offers Retry upload, which makes it Resolved. The failure hides the upload's whole row; a wrong time, destination or reason was not broken on its own. The whole reason below the table isn't proven.",
+  "pictures": false,
+  "sha256": {
+   "each failure has a row with its time, file, destination, reason and that it is open": "f9983b4208476406dffcd3c2b8fe614d0103a5d5a2a1ffc6d2cd357dde8c29f4",
+   "selecting the failed upload says below the table which file it was, the whole reason, and offers to try again": "f9983b4208476406dffcd3c2b8fe614d0103a5d5a2a1ffc6d2cd357dde8c29f4",
+   "after a retry that worked the row says Resolved, and the other one still Open": "f9983b4208476406dffcd3c2b8fe614d0103a5d5a2a1ffc6d2cd357dde8c29f4"
+  },
+  "missedBy": {
+   "each failure has a row with its time, file, destination, reason and that it is open": [
+    "20261222T200300Z-mint-cinnamon-x11-19fa",
+    "2026-12-22T20:07:35Z"
+   ],
+   "selecting the failed upload says below the table which file it was, the whole reason, and offers to try again": [
+    "20261222T200300Z-mint-cinnamon-x11-19fa",
+    "2026-12-22T20:07:35Z"
+   ],
+   "after a retry that worked the row says Resolved, and the other one still Open": [
+    "20261222T200300Z-mint-cinnamon-x11-19fa",
+    "2026-12-22T20:07:35Z"
+   ]
+  }
+ },
+ {
+  "desktop": "fedora-gnome-wayland",
+  "package": "rpm",
+  "placement": "guest",
+  "recipe": "update.open-updater",
+  "tests": {
+   "settings.open-software-updates": [
+    "a click on the button opens the system's updater"
+   ]
+  },
+  "by": "a second agent (Look B), 2026-12-22",
+  "at": "2026-12-23T00:29:57Z",
+  "tried": "nothing found: a button that opens nothing. An older put.gd was installed and offered the newer one from its repository. GNOME Software had no window before the click on Open software updates, and had one after it; the kept picture shows it over put.gd's Settings. In the failure GNOME Software was ended right after the click, and that was missed. The picture also shows its Updates page, and put.gd was in the list there, but no failure broke that. Nothing was installed from there. The updaters of other desktops are not part of this.",
+  "pictures": false
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.update-privacy": [
+    "the list of what is sent shows",
+    "the request carries only what the list says"
+   ]
+  },
+  "files": {
+   "the list of what is sent shows": "frames/settings_updates.update_privacy/03-shown-3.png",
+   "the request carries only what the list says": "found.json"
+  },
+  "run": "20261222T233250Z-mint-cinnamon-x11-cddc",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-23T00:30:39Z",
+  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name and the two no-cache ones",
+  "shows": "The list opens; the picture shows only the start of its first line. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
+  "pictures": false,
+  "sha256": {
+   "the list of what is sent shows": "fa541016bb72c8195b6ac817978134549b63f1a8096e18a7c1df7a5e8b71a6be",
+   "the request carries only what the list says": "0a1b45e38e95e531597494a454c8422c606487b091872c224f2b973e437298f8"
+  },
+  "missedBy": {
+   "the list of what is sent shows": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:39:30Z"
+   ],
+   "the request carries only what the list says": [
+    "20261222T233250Z-mint-cinnamon-x11-cddc",
+    "2026-12-22T23:39:30Z"
    ]
   }
  }
