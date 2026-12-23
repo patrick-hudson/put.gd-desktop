@@ -500,6 +500,9 @@ design is in [scrolling capture](../design/scroll-capture.md).
   a blank tail under a header and a footer placed where the page is, never unmatched;
   text whose lines are 22.5 px high and drawn on whole pixels, as Kate and Konsole do at 125%, whole
   and in order over 300 lines ([#2832](https://github.com/putgd/put.gd-desktop/issues/2832)).
+  Its `video` group runs whole sessions over a page that opens with a drawn film: the video is named by hand
+  and with auto-scroll, also where only its lower half moves, a capture from below it is whole, and a page
+  scrolled too fast, with or without a film in up to 45% of the screen, is never called a video ([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)).
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A
   person's scrolling as a script (slow, fast, still, back up, to the end) gives the exact page and not
@@ -538,6 +541,7 @@ design is in [scrolling capture](../design/scroll-capture.md).
   and 0 say nothing, 1 adds the note and the `scroll_mismatch` notice, an earlier warning keeps its notice, `foundAgain`
   replaces it, and anything but a whole number from 0 up to the largest 32-bit one is refused. It covers `orderUnsure` the same way:
   its note and notice replace the ones for `mismatched`, and the note is added to the one for `foundAgain`.
+  `lostBy: "video"` reaches the view and changes the note; any other value, or one without `endedLost`, is refused.
 - `scroll_capture_x11` (`tests/integration/test_scroll_capture_x11.cpp`): the real `putgd-record` on a
   private Xvfb display against `tests/fixtures/scroll_page_fixture.cpp`. An XInput 2 listener shows that
   while the page scrolls by itself, as under a person's wheel, not one event is injected and Done keeps
