@@ -2134,6 +2134,21 @@ def _words_on_card(ctx, image, words):
     return None
 
 
+def _same_words_away(ctx, notice, words):
+    """Close the other banners of put.gd's that say WORDS too. Budgie shows an older one above the new one, and the click went there
+    (links.notification_open, 2026-12-23: the file goes up twice, and both banners say "Upload complete")."""
+    says = lambda n: words in [' '.join(text.split()) for text in (n['summary'], *n.get('actions', [])[1::2])]
+    others = lambda: [n['id'] for n in ctx.notifications() if n['id'] not in (None, notice['id']) and not n.get('closed') and says(n)]
+    older = others()
+    for identity in older:
+        _shell(ctx, 'gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
+                    '--method org.freedesktop.Notifications.CloseNotification %d' % identity)
+    if older:
+        ctx.wait(lambda: not others(), 'the older banners with the same words are closed', timeout=3)
+        time.sleep(.4)      # Budgie fades a banner out for a quarter of a second
+        ctx.note('closed %d older banner(s) that say "%s" too' % (len(older), words))
+
+
 def _budgie_clicked(ctx, notice, action):
     """A click on Budgie's banner or on its button, where its words are read."""
     rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
@@ -2141,6 +2156,7 @@ def _budgie_clicked(ctx, notice, action):
     if len(rows) != 1 or action not in offered:
         ctx.blocked('the banner is gone already, or does not offer ' + action)
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
+    _same_words_away(ctx, notice, words)
     try:
         _click_title(ctx, words)
         clicked = time.monotonic()

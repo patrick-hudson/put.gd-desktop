@@ -1349,6 +1349,29 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             tray._budgie_clicked(ctx, notice, 'default')
         self.assertRegex(notes[0], r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms')
 
+    def test_the_click_goes_to_the_new_banner_and_not_to_an_older_one_with_the_same_words(self):
+        """links.notification_open, 2026-12-23: two uploads, and Budgie shows the first one's banner above the second one's."""
+        banner = lambda identity, summary='Upload complete', closed=None: {
+            'id': identity, 'at': 100.0 + identity, 'summary': summary, 'actions': ['default', 'Open'], 'closed': closed, 'action_events': []}
+        rows = [banner(2, closed={'reason': 1}), banner(3, 'Saved locally'), banner(4), banner(5)]
+
+        def shell(script):
+            next(n for n in rows if n['id'] == int(script.split()[-1]))['closed'] = {'reason': 3}
+            return {'returncode': 0, 'stdout': '()'}
+
+        def click(ctx, words):
+            next(n for n in rows if n['summary'] == words and not n['closed'])['action_events'].append({'action': 'default'})    # the topmost
+
+        def wait(asked, what, timeout=None):
+            if not asked():
+                raise RecipeFailed('timeout: ' + what)
+        ctx = SimpleNamespace(notifications=lambda: rows, shell=shell, wait=wait, blocked=self.blocked, note=lambda words: None,
+                              expect=lambda right, words: self.assertTrue(right, words))
+        with patch.object(tray, '_click_title', click), patch.object(tray.time, 'sleep'):
+            tray._budgie_clicked(ctx, rows[3], 'default')
+        self.assertEqual([bool(n['action_events']) for n in rows], [False, False, False, True])
+        self.assertEqual([n['id'] for n in rows if n['closed']], [2, 4])       # a banner that says something else stays
+
     def test_a_portal_that_does_not_come_back_says_what_systemd_says(self):
         from tools.lab.surface_driver.fixtures import dialogs
         def shell(script, timeout=None, cleanup=False):
