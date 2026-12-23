@@ -6655,7 +6655,8 @@ FrameView ScrollTracker::onSameRows(const FrameView& given) {
         } else {
           goneRow_.assign(&taken_[size_t(row) * bytes], &taken_[size_t(row) * bytes] + bytes);
           const size_t block = size_t(row / opts_.blockRows) * cells_;
-          for (int c = 0; c < cells_; ++c) shift_->stays[size_t(shift_->gone) * cells_ + c] |= hidden[block + c] | closed_[block + c];
+          for (int c = 0; c < cells_; ++c)
+            shift_->stays[size_t(shift_->gone) * cells_ + c] |= shift_->stays[size_t(row) * cells_ + c] | hidden[block + c] | closed_[block + c];
         }
       }
     }
@@ -6673,8 +6674,8 @@ FrameView ScrollTracker::straighten(const FrameView& given) {
   straight_.resize(bytes * size_t(height_));
   for (int y = 0; y < height_; ++y) {
     uint8_t* out = &straight_[size_t(y) * bytes];
-    const int from = std::clamp(y + shift_->from[size_t(y)], 0, height_ - 1);
     const bool gone = y == shift_->gone;
+    const int from = gone ? y : std::clamp(y + shift_->from[size_t(y)], 0, height_ - 1);
     std::memcpy(out, gone ? goneRow_.data() : given.row(from), bytes);
     if (from == y && !gone) continue;
     // What stays on the screen didn't move with the lines.

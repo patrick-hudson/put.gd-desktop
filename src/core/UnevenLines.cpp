@@ -312,8 +312,9 @@ std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, c
   for (int y = 1; y < H; ++y) {
     bool same = true, blank = true;
     const uint16_t *r0 = cur.row(y - 1), *r1 = cur.row(y), *t = cur.textureRow(y);
+    const uint8_t *skip0 = rows.skipRow(y - 1), *skip1 = rows.skipRow(y);
     for (int c = 0; c < C && same; ++c) {
-      if (pick.stays[size_t(c)]) continue;
+      if (pick.stays[size_t(c)] || skip0[c] || skip1[c]) continue;
       same = r0[c] == r1[c];
       blank &= t[c] == 0;
     }

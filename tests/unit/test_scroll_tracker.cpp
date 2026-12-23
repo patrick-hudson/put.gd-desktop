@@ -6678,7 +6678,8 @@ struct UnevenText {
     for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, 4 * 4);
     for (int y = h - footer; y < h; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 235, size_t(w) * 4);
     drawLines(f, 12, 120, h - footer + 6, h, 16, 0, 0, 55u);
-    for (int y = bar.y; y < bar.y + bar.h; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(bar.x)) * 4], 60, size_t(bar.w) * 4);
+    for (int y = bar.y; y < bar.y + bar.h; ++y)  // no two of its rows are the same
+      std::memset(&f.px[(size_t(y) * size_t(w) + size_t(bar.x)) * 4], 60 + y % 16 * 9, size_t(bar.w) * 4);
     return f;
   }
 };
