@@ -1603,7 +1603,11 @@ SD_CLIPBOARD
 
     def clipboard_text(self, *, expected_json=None):
         command, _ = self._clipboard_reader()
-        result = self.shell('LC_ALL=C ' + shlex.join(command))
+        result, until = self.shell('LC_ALL=C ' + shlex.join(command)), time.monotonic() + 5
+        # A copy arrives a moment after its key: the reader got nothing at all, though the receipt was selected (Budgie in a VM, 2026-12-23).
+        while expected_json is not None and not result['returncode'] and result['stdout'].strip() in ('', '{}') and time.monotonic() < until:
+            time.sleep(.2)
+            result = self.shell('LC_ALL=C ' + shlex.join(command))
         if result['returncode']:
             raise RecipeBlocked('clipboard text unavailable (requires wl-clipboard or xclip and a text owner)')
         value, verified = result['stdout'], False

@@ -3,6 +3,7 @@
 Synthetic unit evidence only. UI strings and editor.view shape follow
 TrayController/MainWindow and EditorWindow::viewState, not a public-text allowlist.
 """
+import itertools
 import json
 from pathlib import Path
 import sys
@@ -14,7 +15,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver import redact, run as runner
+from tools.lab.surface_driver import context, redact, run as runner
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, ReceiptRow
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.redact import Redactor, credential_tokens
@@ -192,6 +193,18 @@ class Observations(unittest.TestCase):
                   'local': {'status': 'saved', 'path': '/tmp/synthetic/' + HISTORY_NAME}}
         self.clipboard(json.dumps(detail), expected_json=detail)
         self.assertFalse(self.ctx.evidence.redactor.audit_literals)
+
+    def test_a_copy_that_arrives_a_moment_later_is_waited_for_and_one_that_never_comes_is_not(self):
+        for late, arrives in ((['', '{}'], True), ([''], False), (['{}'], False)):
+            answers, clock = [*late, *([json.dumps(PREPARATION)] if arrives else [])], itertools.count()
+            self.ctx.target.execute = lambda *a, **kw: {'returncode': 0, 'stdout': answers.pop(0) if len(answers) > 1 else answers[0], 'stderr': ''}
+            with self.subTest(late=late, arrives=arrives), patch.object(context.time, 'sleep'), \
+                    patch.object(context.time, 'monotonic', side_effect=lambda: next(clock) / 4):
+                if arrives:
+                    self.assertEqual(json.loads(self.ctx.clipboard_text(expected_json=PREPARATION)), PREPARATION)
+                else:
+                    with self.assertRaisesRegex(RecipeFailed, 'clipboard JSON differs'):
+                        self.ctx.clipboard_text(expected_json=PREPARATION)
 
     def test_unverified_clipboard_json_stays_opaque(self):
         self.clipboard(json.dumps(PREPARATION))
