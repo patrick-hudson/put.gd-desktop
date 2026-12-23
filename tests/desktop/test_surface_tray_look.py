@@ -752,7 +752,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
 
     def test_a_banner_that_moved_is_clicked_where_it_is_now(self):
         """Debian, 2026-12-23: the banner below closed, Plasma moved this one down by 116 pixels, and the click went to the bare desktop (#3670)."""
-        def click(*tops, button='left'):
+        def click(*tops, button='left', beside=False, still=lambda reads: True):
             reads, sent, notes = list(tops), [], []
 
             def click_drawn(x, y, _head, still_drawn, button='left'):
@@ -763,7 +763,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
                                   note=notes.append, target=SimpleNamespace(capture_image=lambda _head: Image.new('RGB', (1920, 1080))))
             with patch.object(tray, '_ocr', lambda *_, **__: [{'text': 'Upload complete', 'rect': [138, reads.pop(0), 123, 16]}]):
                 try:
-                    return tray._click_title(ctx, 'Upload complete', button=button), sent, len(notes), reads
+                    return tray._click_title(ctx, 'Upload complete', button=button, beside=beside, still=lambda: still(reads)), sent, len(notes), reads
                 except RecipeBlocked as error:
                     return str(error), sent, len(notes), reads
         at = lambda top: (1420 + 138 + 61.5, 540 + top + 8, 'left')
@@ -772,6 +772,13 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(click(266, 382, 266, 382)[0::2], ('the drawn target moved or was covered before the input', 2))
         self.assertEqual(click(266, 382, 266, 382)[1], [])                          # it never lies still: no click at all
         self.assertEqual(click(266, button=None)[2:], (0, []))                      # only resting there reads nothing again
+        self.assertEqual(click(266, 266, beside=True)[1:], ([(1619.5, 825, 'left')], 0, []))     # just below words that lie still
+
+        def closed_meanwhile(reads):
+            if len(reads) == 1:         # after the second look, which finds the words elsewhere
+                raise RecipeBlocked('the banner closed')
+            return True
+        self.assertEqual(click(266, 382, 382, still=closed_meanwhile), ('the banner closed', [], 0, [382]))      # it closed: no second try, and no word of a move
 
     def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
         """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""

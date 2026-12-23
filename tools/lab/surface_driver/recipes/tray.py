@@ -2235,16 +2235,19 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
     place = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
     for again in 2, 1, 0:
         x, y, w, h = place
+        middle = x + w / 2, y + h / 2
         x, y = x + w / 2, y + h + 3 if beside else y - 1.7 * h if above else y + h / 2
         moved = []
 
         def there(image):
             ctx._clicked_on = image         # for a click that nobody reports
             now = banner(image) if button else place
+            if not still():     # reading takes a while; that the banner closed says more than that its words are gone or have moved
+                return False
             # When a banner below it closes, Plasma moves this one down, and the click went to the bare desktop (Debian, 2026-12-23, #3670).
-            if button and now and not (now[0] <= x <= now[0] + now[2] and now[1] <= y <= now[1] + now[3]):
+            if now and not (now[0] <= middle[0] <= now[0] + now[2] and now[1] <= middle[1] <= now[1] + now[3]):
                 moved.append(now)
-            return still() and now is not None and not moved     # reading takes a while; that the banner closed says more than that its words are gone
+            return now is not None and not moved
         try:
             if rest:
                 ctx.click_drawn(x, y, 0, there, button=None)
