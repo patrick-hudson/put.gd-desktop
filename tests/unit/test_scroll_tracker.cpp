@@ -7779,7 +7779,7 @@ void testOpeningVideo() {
     Buf page = makePage(480, 3600), shot, still, next;
     MemoryCanvas canvas{480};
     int64_t time = 0, picture = -1;
-    int height = 360, film = 0, offset = 0;
+    int height = 360, film = 0, sky = 0, offset = 0;  // rows of the film, and of plain sky at its top
     std::function<int(int64_t)> hand;  // where the person has the page
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
@@ -7804,7 +7804,7 @@ void testOpeningVideo() {
       for (int y = offset; y < std::min(film, offset + height); ++y)
         for (int x = 0; x < 480 * 4; ++x) {
           const size_t at = size_t(y) * 480 * 4 + size_t(x);
-          shot.px[at - size_t(offset) * 480 * 4] = uint8_t((still.px[at] * (150 - part) + next.px[at] * part) / 150);
+          shot.px[at - size_t(offset) * 480 * 4] = y < sky ? 228 : uint8_t((still.px[at] * (150 - part) + next.px[at] * part) / 150);
         }
     }
     std::optional<RunFrame> nextFrame(int ms) override { time += std::min(ms, 33); return frame(); }
@@ -7816,9 +7816,10 @@ void testOpeningVideo() {
     void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
   };
   struct Outcome { bool lost = false, ended = false; int64_t saidAt = -1; long long height = 0; };
-  const auto run = [](int film, bool autoScroll, std::function<int(int64_t)> hand) {
+  const auto run = [](int film, bool autoScroll, std::function<int(int64_t)> hand, int sky = 0) {
     Page page;
     page.film = film;
+    page.sky = sky;
     page.hand = std::move(hand);
     std::atomic<bool> stop{false}, discard{false};
     SessionOptions opts;
@@ -7843,12 +7844,14 @@ void testOpeningVideo() {
   check("and the image is the first screen", byHand.height == 360);
   const Outcome byItself = run(360, true, {});
   check("and with auto-scroll", byItself.lost && byItself.ended && byItself.saidAt > 0);
+  const Outcome lowerHalf = run(360, false, slowly, 190);
+  check("and where only the lower half of the video moves", lowerHalf.lost && lowerHalf.ended && lowerHalf.saidAt > 0);
   const Outcome below = run(360, false, [&](int64_t t) { return 360 + slowly(t); });
   check("a capture that starts below the video is whole", !below.lost && !below.ended && below.height == 360 + 1500);
   // Lost for another reason: past more than a screen at once, and on like that.
   for (int start : {0, 2000}) {
     const auto jumps = [start](int64_t t) { return t < start + 50 ? 0 : 400 + int(t / 33 % 5) * 500; };
-    for (int film : {0, 120}) {
+    for (int film : {0, 120, 160}) {
       const Outcome fast = run(film, false, jumps);
       check("a page scrolled too fast is not lost to a video", fast.lost && !fast.ended && fast.saidAt < 0);
     }

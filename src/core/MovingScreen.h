@@ -31,7 +31,8 @@ class MovingScreen {
   int width_ = 0, height_ = 0;
   long long lookedAt_ = 0, frameAt_ = 0;
   long long looks_ = 0;
-  int run_ = 0;                  // the last looks in a row that found most of the screen changed
+  // The last looks in a row that found a large part of the screen changed, or nearly all of it.
+  int large_ = 0, full_ = 0;
   int changes_ = 0, alike_ = 0;  // frames during them that changed, and those of them still like the one before
 };
 

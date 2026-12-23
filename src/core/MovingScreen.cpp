@@ -15,7 +15,10 @@ constexpr int levels = 2;           // brightness steps a pixel must change by
 constexpr double tileShare = 0.01;  // of a tile's pixels, for the tile to have changed
 // A video whose camera stands still changes only here and there from one look to
 // the next. What says that it is large is how far apart those tiles are.
-constexpr double leastShare = 0.20, mostOfScreen = 0.50;
+constexpr double leastShare = 0.20;
+// The box around them, as a share of the screen. While the tracker still follows
+// the page, a video beside other content isn't what will lose it.
+constexpr double largeBox = 0.40, fullBox = 0.75;
 // How far the changed tiles of two frames in a row agree, as a correlation. Most
 // frames of a video reach 0.7 to 0.98; on a page that scrolls too fast to follow
 // most stay under 0.45.
@@ -27,7 +30,7 @@ struct Tile {
 };
 struct Change {
   int tiles = 0, box = 0;  // the changed tiles and the box around them
-  double likeness = 1;
+  double likeness = 0;  // of nothing to compare: a blank screen
 };
 
 Change compare(const std::vector<uint8_t>& was, const std::vector<uint8_t>& is, int w, int h) {
@@ -92,32 +95,34 @@ void MovingScreen::frame(const FrameView& frame, long long atMs, bool lost) {
     uint8_t* to = now_.data() + size_t(y) * size_t(w);
     for (int x = 0; x < w; ++x, from += step * 4) to[x] = uint8_t((from[0] + 2 * from[1] + from[2]) / 4);
   }
-  if (first) {
+  if (first || quiet > stillMs) {
     width_ = w;
     height_ = h;
     lookedAt_ = atMs;
-    changes_ = alike_ = run_ = 0;
+    looks_ += quiet / everyMs;
+    changes_ = alike_ = large_ = full_ = 0;
     look_ = before_ = now_;
     return;
   }
-  constexpr double least = leastShare * columns * rows, most = mostOfScreen * columns * rows;
-  if (const Change since = compare(before_, now_, w, h); since.tiles >= least) {
+  constexpr double all = columns * rows;
+  if (const Change since = compare(before_, now_, w, h); since.tiles >= leastShare * all) {
     ++changes_;
     alike_ += since.likeness >= alike;
   }
   before_ = now_;
   if (atMs - lookedAt_ < everyMs) return;
   lookedAt_ = atMs;
-  if (quiet > stillMs) {
-    looks_ += quiet / everyMs;
-    changes_ = alike_ = run_ = 0;
-  }
   ++looks_;
   const Change change = compare(look_, now_, w, h);
   look_ = now_;
-  if (change.tiles >= least && change.box >= most) ++run_;
-  else changes_ = alike_ = run_ = 0;
-  if (run_ >= enoughLooks && 2 * alike_ >= changes_) verdict_ = Verdict::Moving;
+  if (change.tiles >= leastShare * all && change.box >= largeBox * all) {
+    ++large_;
+    full_ = change.box >= fullBox * all ? full_ + 1 : 0;
+  } else {
+    changes_ = alike_ = large_ = full_ = 0;
+  }
+  const bool lostAtOnce = lost && looks_ == enoughLooks && large_ >= enoughLooks;
+  if ((lostAtOnce || full_ >= enoughLooks) && 2 * alike_ >= changes_) verdict_ = Verdict::Moving;
   else if (lost && looks_ >= enoughLooks) verdict_ = Verdict::Unknown;
 }
 
