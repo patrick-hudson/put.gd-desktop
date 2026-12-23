@@ -1298,37 +1298,40 @@ frame cannot reuse an earlier frame's proof of stillness. On 2026-11-14 KWin twi
 stopped sending new pictures while Chrome kept scrolling. The first frame after
 restarting the stream arrived 33 to 56 seconds later and showed a different position.
 
-**Lost wheel steps.** On Plasma the pointer leaves the page 30 ms after a wheel step. A Qt
-application that is busy just then reads the pointer's arrival, the wheel and the
-departure together, and drops the wheel. Two such steps looked like the end of the page
-([#3229](https://github.com/putgd/put.gd-desktop/issues/3229)). So the second still step
-keeps the pointer on the page until the page answers, or until 300 ms before the step
-counts as still (250 ms in all where the pointer is painted into the frames). Frames from
-that time go to the tracker only once the picture changes, which keeps a tooltip under
-the resting pointer out of the image.
-
-Where a still step was followed by movement earlier in the capture, standing still proves
-nothing any more, and the end has to be proved by an answer: an ordinary step up, then one
-notch more down, or a single notch down where the page did not answer the step up. A page at
-its end comes back to exactly the same picture, and only that is `reachedEnd`. A page that
-is not at its end goes on by that notch, and the capture continues. A page that answers none
-of three such rounds, each with a longer step, is handed back with `pausedBy: no_movement`.
-A video that plays on is not an answer; the page has to scroll. None of these frames go into
-the image, so a header that slides in on the way up stays out of it. Moving the mouse or
-scrolling stops the check as it stops any step. A capture that lost no step never steps up.
-
-One case remains: an application that hangs for longer than both still steps take, about
-1.8 s, and has lost no step before, still looks like a page at its end.
-
 The tracker can also return `NoMovement` while keeping the previous reference and
 wheel hints (`hintsKept`). It could not establish where the new picture belongs.
 On a nonblank final frame that result hands the wheel back with `pausedBy: no_movement`
 and leaves `reachedEnd` false. The user can continue scrolling, finish or cancel.
 When the fresh frame proves the nonblank page stayed still after both centre steps,
-auto-scroll finishes the capture with `reachedEnd` true.
+auto-scroll finishes the capture with `reachedEnd` true, unless a step was lost before
+(below) or the way to the top moved the page and no step down has.
 A blank stretch still follows the [blank-page rule](#known-limits). On the GTK 4
 ruler in #2626, treating the uncertain result as proof of the end saved only 30 of
 100 rows even though the screen already showed rows 18–37, numbered from zero.
+
+**Lost wheel steps.** On Plasma the pointer leaves the page 30 ms after a wheel step. A Qt
+application that is busy just then reads the pointer's arrival, the wheel and the
+departure together, and drops the wheel. Two such steps looked like the end of the page
+([#3229](https://github.com/putgd/put.gd-desktop/issues/3229)). So the second still step
+keeps the pointer on the page until the page answers, or until about 200 ms before the step
+counts as still. The first frame of that wait goes to the tracker, further ones only once
+the picture changes. A change ends the wait, and the pointer leaves. Where the pointer is
+painted into the frames, those frames are left out and show no answer, so the pointer
+always stays 250 ms longer there.
+
+Where a still step was followed by movement earlier in the capture, standing still proves
+nothing any more, and the end has to be proved by an answer: an ordinary step up, then one
+notch more down, or a single notch down where the page did not answer the step up. A page at
+its end comes back to the same picture, or the tracker finds it at the same place after it
+answered. Only then is it `reachedEnd`. A page that is not at its end goes on by that notch,
+and the capture continues. A page that answers none of three such rounds, each with a longer
+step, is handed back with `pausedBy: no_movement`. A video that plays on is not an answer;
+the page has to scroll. None of these frames go into the image, so a header that slides in
+on the way up stays out of it. Moving the mouse stops the check as it stops any step. A
+capture that lost no step never steps up.
+
+One case remains: an application that hangs for longer than both still steps take, about
+1.8 s, and has lost no step before, still looks like a page at its end.
 
 **Scroll to the top first** (`preferences.scrollCaptureFromTop`, off by default; it applies
 to auto-scroll only) runs when auto-scroll begins before anything has moved. Steps up of
@@ -1363,12 +1366,13 @@ A lost step looks like the top as well. In a chat whose first wheel point is a r
 no wheel, each other point gets one step, and one lost there made put.gd start halfway down
 ([#2725](https://github.com/putgd/put.gd-desktop/issues/2725)). So every step that could confirm
 the top keeps the pointer on the page until the page answers, as at the end. Where a step was
-lost on the way, four still steps prove the top instead of two. A part that lights up under the
-resting pointer is no movement; only a picture that went up counts. On Hyprland and Budgie,
-where frames that show the pointer are left out, put.gd takes a fresh picture before it calls
-such a step still, if it left any out. And where the way up moved the page but no step down
-does, the page has stopped answering: it is handed back with `pausedBy: no_movement`, not called
-finished.
+lost on the way, four still steps prove the top instead of two. A part of the page that lights
+up under the pointer is no movement: what changes while the pointer comes in does not count,
+and once the pointer has been gone for 150 ms, a picture that is as it was before the step makes
+the step a still one. On Hyprland and Budgie, where frames that show the pointer are left out,
+put.gd takes a fresh picture before it calls such a step still, if it left any out. And where
+the way up moved the page but no step down does, the page has stopped answering: it is handed
+back with `pausedBy: no_movement`, not called finished.
 
 Done on the way up keeps the screen as it is then. When the mouse moves on the way up, a step
 of up to 40 notches may still be gliding, faster than two frames of it can be joined. The
