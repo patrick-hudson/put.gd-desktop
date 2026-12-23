@@ -1464,16 +1464,23 @@ def _old_rows(ctx, submenu=False):
     return [n for n in rows if menu and (column(n) in menu) is not submenu]
 
 
+def _row_words(ctx, screen, rect):
+    """What is drawn in the row at RECT of Waybar's open menu on the picture SCREEN, as _ocr gives it: its places begin 6 px left of the row and 8 px above it."""
+    from PIL import ImageOps, ImageStat
+    x, y, w, h = rect
+    # A row is known a few pixels too far to the right, as in the submenu. With the menu's edge in it, "Failed uploads (1)" was read as "Failed uploads (1) 1" (NixOS, 2026-12-23).
+    line = screen.convert('L').crop((x + 4, y + 2, x + w - 24, y + h - 2))
+    if ImageStat.Stat(line).median[0] < 128:    # the lit row has white words on blue: the reader gets dark ones on light
+        line = ImageOps.invert(line)
+    return _ocr(ctx, ImageOps.expand(ImageOps.autocontrast(line), 10, 255), 7)
+
+
 def _rows_said(ctx):
     """Each row of Waybar's open menu with the words that are drawn in it, one after the other."""
-    from PIL import ImageOps
     rows = _old_rows(ctx)
-    screen = ctx.target.capture_image(0).convert('L') if rows else None
+    screen = ctx.target.capture_image(0) if rows else None
     for node in rows:
-        x, y, w, h = node['rect']
-        # A row is known a few pixels too far to the right, as in the submenu. With the menu's edge in it, "Failed uploads (1)" was read as "Failed uploads (1) 1" (NixOS, 2026-12-23).
-        line = ImageOps.autocontrast(screen.crop((x + 4, y + 2, x + w - 24, y + h - 2)))
-        yield node, ' '.join(read['text'] for read in _ocr(ctx, ImageOps.expand(line, 10, 255), 7))
+        yield node, ' '.join(read['text'] for read in _row_words(ctx, screen, node['rect']))
 
 
 def _row_names(ctx, names, labels):
@@ -2827,7 +2834,7 @@ def shortcut_suffix(ctx):
                 read = _hotkeys_drawn(ctx, menu, ('region', 'edit', 'record', 'clipboard'))
                 _menu_frame(ctx, 'menu')
                 # Plasma opens the submenu under a resting pointer; the click after that closed the whole menu on Debian (2026-12-23).
-                menu.press('Other captures', opens=_plasma(ctx))
+                menu.press('Other captures', opens=_plasma(ctx) or menu.told)
                 read.update(_hotkeys_drawn(ctx, menu, ('window', 'desktop')))
                 _menu_frame(ctx, 'submenu')
                 for _ in range(2):      # the submenu, then the menu

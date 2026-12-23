@@ -84,16 +84,17 @@ class Submenu(unittest.TestCase):
         ImageDraw.Draw(menu_only).rectangle((120, 60, 370, 380), fill='white')
         over = menu_only.copy()
         ImageDraw.Draw(over).rectangle((130, 90, 390, 240), fill='lightgrey')
-        for server, clicks in (('plasmashell', 0), ('mako', 1)):
+        for server, told, clicks in (('plasmashell', False, 0), ('mako', True, 0), ('mako', False, 1)):     # told: Waybar's
             shown, target = [menu_only], mock.Mock()
             target.capture_image.side_effect = lambda head: shown[0]
             target.pointer.side_effect = lambda *_, **__: shown.__setitem__(0, over)
             ctx = SimpleNamespace(target=target, environment={'desktop': 'debian-kde-wayland'}, profile={'notification_server': server}, note=mock.Mock(), click_drawn=mock.Mock())
             menu = monitors.Menu(ctx)
+            menu.told = told
             with mock.patch.object(menu, 'find', return_value=(menu_only, {'text': 'Other captures', 'rect': [133, 100, 92, 14]})), \
                     mock.patch.object(monitors.time, 'sleep'):
                 monitors._submenu(ctx, menu, 'Other captures')
-            self.assertEqual(ctx.click_drawn.call_count, clicks, server)
+            self.assertEqual(ctx.click_drawn.call_count, clicks, (server, told))
 
 
 class MenuBesideAMovingPicture(unittest.TestCase):

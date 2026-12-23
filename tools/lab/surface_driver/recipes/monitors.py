@@ -1354,6 +1354,8 @@ class Menu:
     def __init__(self, ctx, head=0, layout=4):
         self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
         self.row = None   # the height of the row pressed last
+        self.told = False   # True: Waybar's menu, whose rows are known to screen readers by their place
+        self.moving = ''     # what kept the menu from being read, in words
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
 
     def _lines(self, gap=24, outlines=True):
@@ -1363,6 +1365,8 @@ class Menu:
         Omarchy puts a submenu in its menu's place. Where it is smaller, the page behind shows again, and that has changed too: the block
         pattern of the test's page was read, and "5 seconds" was not (monitors.tray_delay, 2026-12-23). Such a submenu is read as a menu that
         has just come up: what isn't as in BARE."""
+        if self.told:
+            return self._rows_told()
         ctx, (Image, ImageChops, _) = self.ctx, image_modules()
         from PIL import ImageFilter
         def settled():
@@ -1388,8 +1392,11 @@ class Menu:
                 menu.paste(changed.crop(place), place[:2])
                 changed = menu
             box = (0, 0, *two.size) if changed is None else changed.getbbox()
+            self.moving = '; nothing as high as a menu is new, only %s' % (box,) if same else '; something still moved at %s' % (
+                ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox(),)
             return (two, changed, box) if same and box and box[3] - box[1] > 30 else None
         image, changed, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
+        self.moving = ''
         page = image.convert('RGB')
         if changed is not None:
             # A row of the menu that was there before, at the same height, would be read as one line with the new row.
@@ -1404,6 +1411,34 @@ class Menu:
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
+        return image, lines
+
+    def _rows_told(self):
+        """The rows of Waybar's open menu and submenu, each read off the screen by itself once nothing moves there any more.
+
+        Read as a whole, a submenu had the test page's black blocks right beside its first letters: "Capture monitor" was read as
+        "“apture monitor", and two checks failed though the menu was right (NixOS in a VM, 2026-12-23)."""
+        ctx, second = self.ctx, _wall(self.ctx).monitors[self.head] if self.head else None      # a check with one monitor has no wall
+
+        def settled():
+            rects = [list(node['rect']) for node in tray._old_rows(ctx) + tray._old_rows(ctx, submenu=True)]
+            if not rects:
+                return None
+            if second and max(x + w for x, y, w, h in rects) > second['width']:     # counted from the desktop's corner, not the monitor's
+                rects = [[x - second['x'], y - second['y'], w, h] for x, y, w, h in rects]
+            box = min(r[0] for r in rects), min(r[1] for r in rects), max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
+            one = ctx.target.capture_image(self.head)
+            time.sleep(.3)
+            two = ctx.target.capture_image(self.head)
+            return (two, rects) if _still(one.crop(box), two.crop(box), None) else None
+        image, rects = ctx.wait(settled, 'the menu is drawn', timeout=8)
+        lines = []
+        for rect in rects:
+            read = tray._row_words(ctx, image, rect)
+            if read:
+                x, y = min(r['rect'][0] for r in read), min(r['rect'][1] for r in read)
+                right, bottom = max(r['rect'][0] + r['rect'][2] for r in read), max(r['rect'][1] + r['rect'][3] for r in read)
+                lines.append({'text': ' '.join(r['text'] for r in read), 'rect': [rect[0] - 6 + x, rect[1] - 8 + y, right - x, bottom - y]})
         return image, lines
 
     def find(self, label):
@@ -1427,7 +1462,7 @@ class Menu:
             return ctx.wait(look, 'the menu shows "%s"' % label, timeout=10)
         except RecipeFailed:
             _save(ctx, 'menu-without-row', ctx.target.capture_image(self.head))
-            raise RecipeFailed('the menu shows "%s" once; it reads: %s' % (label, ' | '.join(read)))
+            raise RecipeFailed('the menu shows "%s" once; it reads: %s%s' % (label, ' | '.join(read), self.moving))
 
     def pressed(self, line, image):
         """The row LINE is about to be pressed, and IMAGE is what the monitor shows until then."""
@@ -1539,6 +1574,7 @@ def _tray(ctx, head=0):
         x, y, w, h = found['rect']
         _come_over(ctx, head)
         menu, asked = Menu(ctx, head), _menu_asked(ctx)
+        menu.told = bool(tray._profile(ctx).get('menu', {}).get('names_can_be_old'))
         # It rests on the icon before the button is pressed, as a person does it.
         ctx.click_drawn(x + w / 2, y + h / 2, head, lambda image: tray._same_icon(image, panel, glyphs, found['rect']), button=None)
         time.sleep(.25)     # before its tooltip comes up
@@ -1604,6 +1640,27 @@ def _drag_to_monitor_2(ctx):
     ctx.drag_drawn(start, (start[0] + two['x'] - one['x'], start[1] + two['y'] - one['y']), 0, lambda now: True)
 
 
+def _send_to_monitor_2(ctx):
+    """Take put.gd's window to monitor 2 with Hyprland's own command: the settings of the lab's NixOS guest have no key for that.
+
+    Hyprland says "ok" to some commands that it doesn't take, so where the window is afterwards is what counts."""
+    clients = lambda: json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])
+    pid = ctx.geometry('history')['pid']
+    left, found = _wall(ctx).monitors[1]['x'], [w for w in clients() if w['pid'] == pid]
+    window = [w['address'] for w in found]
+    if len(window) != 1:
+        ctx.blocked("Hyprland knows %d windows of put.gd's, so none was sent to monitor 2" % len(window))
+    if found[0]['at'][0] >= left:
+        return      # "+1" would take it back to monitor 1
+    reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.move({ monitor = "+1", follow = true, window = "address:%s" })' % window[0]))
+    try:
+        ctx.wait(lambda: [w['at'][0] >= left for w in clients() if w['address'] == window[0]] == [True], "put.gd's window is on monitor 2", timeout=5)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
+    except RecipeFailed:
+        ctx.blocked("Hyprland did not take put.gd's window to monitor 2: " + reply['stdout'].strip()[-200:])
+
+
 @contextmanager
 def _window_menu(ctx, how='right-click', head=0):
     """The menu of the window's Capture region button, opened by a person: right-click, its arrow or Alt+Down.
@@ -1622,6 +1679,8 @@ def _window_menu(ctx, how='right-click', head=0):
             _drag_to_monitor_2(ctx)
         elif key:
             ctx.target.key(qcodes(key))
+        elif 'hyprland' in ctx.environment['desktop']:
+            _send_to_monitor_2(ctx)
         else:
             ctx.blocked('no key is known here that takes a window to the other monitor')
         time.sleep(1.5)
@@ -1793,9 +1852,10 @@ def _submenu(ctx, menu, label, evidence=None):
 
     Mint opens it for a pointer that rests on the row, and a click closes it again once it has been open for a second. So there is no click there.
     Nor on Plasma: Debian's opens a wide submenu right over its row the first time, and a click there takes a row of the submenu.
+    Nor on Waybar: resting had opened the submenu, the click closed it, and "Capture monitor" was gone (NixOS in a VM, 2026-12-23).
     """
     if 'cinnamon' not in ctx.environment['desktop']:
-        menu.press(label, evidence, opens=tray._plasma(ctx))
+        menu.press(label, evidence, opens=tray._plasma(ctx) or menu.told)
         return
     _, ImageChops, _ = image_modules()
     image, line = menu.find(label)
@@ -2072,7 +2132,7 @@ def tray_delay(ctx):
 
         def says():
             with _tray(ctx) as menu:
-                menu.press('Capture delay', opens=tray._plasma(ctx))
+                menu.press('Capture delay', opens=tray._plasma(ctx) or menu.told)
                 _save(ctx, 'hotkeys-capture-at-once', menu.find('Hotkeys capture at once')[0])
                 _menu_away(ctx, keys=2)
 
