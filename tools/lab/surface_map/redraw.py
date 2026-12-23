@@ -2,7 +2,7 @@
 """What the map-redraw workflow may draw, and whether it may publish now.
 
   redraw.py plan --output FILE        write tag, run_id and artifact_id of the newest published nightly, and the commit to draw with
-       [--if-new-results]             or an empty tag when the published page already shows every recorded result
+       [--if-new-results]             or an empty tag when the published page already shows every recorded result by that commit's rules
   redraw.py clear TAG --output FILE   write clear=true when TAG is still the newest and no nightly is running
 
 A redraw shows the newest published nightly with the results recorded since. The pictures are that nightly's; the rules, the
@@ -45,12 +45,16 @@ def newest(get=api):
 
 
 def rules(tagged, get=api):
-    """The newest commit of the nightly branch that passed CI and has the nightly's commit TAGGED in its history, else TAGGED."""
+    """The newest commit that passed CI, is on the nightly branch now and has the nightly's commit TAGGED in its history, else TAGGED."""
+    def follows(older, newer):
+        return older == newer or get('%s/compare/%s...%s' % (REPOSITORY, older, newer))['status'] == 'ahead'
+    head = get(REPOSITORY + '/git/ref/heads/nightly')['object']['sha']
     for run in sorted(get(CHECKED)['workflow_runs'], key=lambda r: r['created_at'], reverse=True):
         # The question is asked again here: a pull request's branch can be called nightly too.
         if (run['event'], run['head_branch'], run['conclusion']) != ('push', 'nightly', 'success'):
             continue
-        if run['head_sha'] == tagged or get('%s/compare/%s...%s' % (REPOSITORY, tagged, run['head_sha']))['status'] == 'ahead':
+        # A commit that was taken off the branch keeps its green run.
+        if follows(tagged, run['head_sha']) and follows(run['head_sha'], head):
             return run['head_sha']
     return tagged
 
@@ -73,12 +77,12 @@ def plan(get=api):
 
 
 def shown():
-    """The commit of put.gd-evidence that the published page says it was drawn from."""
+    """The commit of put.gd-evidence that the published page says it was drawn from, and the commit whose rules it used."""
     with urllib.request.urlopen(PAGE, timeout=30) as reply:
-        commit = json.load(reply)['automation']['source']['commit']
-    if not re.fullmatch('[0-9a-f]{40}', commit):
+        source = json.load(reply)['automation']['source']
+    if not re.fullmatch('[0-9a-f]{40}', source['commit']):
         raise ValueError
-    return commit
+    return source['commit'], source.get('rules')
 
 
 def recorded(commit, get=api):
@@ -90,13 +94,24 @@ def recorded(commit, get=api):
 
 
 def new_results(get=api, page=shown):
-    """(whether put.gd-evidence has results the page doesn't show, why)"""
+    """(whether put.gd-evidence has results the page doesn't show, why, whose rules the page used)"""
     try:
-        commit = page()
+        commit, used = page()
     except (OSError, ValueError, KeyError, TypeError):
-        return False, '::warning title=Map results::The published map does not say which results it shows, so nothing is drawn. The next nightly draws it.'
+        return False, '::warning title=Map results::The published map does not say which results it shows, so nothing is drawn. The next nightly draws it.', None
     count = len(recorded('main', get) - recorded(commit, get))
-    return count > 0, 'The page shows the results up to %s; records it does not have: %d.' % (commit[:12], count)
+    return count > 0, 'The page shows the results up to %s; records it does not have: %d.' % (commit[:12], count), used
+
+
+def daily(get=api, page=shown):
+    """(what the daily start draws or None, why): a page that lacks a record, or that was judged by older rules or signatures."""
+    new, why, used = new_results(get, page)
+    if why.startswith('::warning'):
+        return None, why
+    values, reason = plan(get)
+    if values and not new and values['commit'] == used:
+        values, reason = None, 'It used the rules and signatures of %s, the newest there are. Nothing to draw.' % used
+    return values, why + '\n' + reason
 
 
 def clear(tag, get=api):
@@ -115,10 +130,7 @@ def main(argv=None):
     command.add_argument('--output', required=True)
     args = parser.parse_args(argv)
     if args.command == 'plan':
-        wanted, why = new_results() if args.if_new_results else (True, None)
-        if why:
-            print(why)
-        values, why = plan() if wanted else (None, 'Nothing to draw.')
+        values, why = daily() if args.if_new_results else plan()
         values = values or {'tag': ''}
     else:
         free = clear(args.tag)
