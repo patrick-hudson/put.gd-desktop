@@ -354,6 +354,7 @@ put.gd reads the region on your computer, in a short-lived helper that has no ne
 | Text and QR codes | The text, with what each code holds on a line of its own | "Copied 214 characters and 1 code" |
 | Only QR codes | What the codes hold, one per line | "Copied 1 code" |
 | Nothing | Unchanged | "No text found" |
+| Nothing, because the time ran out | Unchanged | "Couldn't read any text in time. Try a smaller area." |
 | You copied something else meanwhile | Unchanged | "Text not copied: the clipboard changed" |
 
 Codes that put.gd reads are QR, Micro QR, Data Matrix and Aztec codes. A code that holds binary data rather than text is neither copied nor counted. A very small rotated Micro QR code (about 3 pixels a module), and a code with no white border around it, may not be read. put.gd never opens a link from this action.
@@ -365,7 +366,7 @@ Codes that put.gd reads are QR, Micro QR, Data Matrix and Aztec codes. A code th
 - **Notifications off.** The copy still happens. You just get no message.
 - **One at a time.** Pressing it again while it is still reading says "Text recognition is still running" and changes nothing.
 - **How long it takes.** With **Tesseract**, reading costs roughly a millisecond a character on each processor core: a paragraph takes about half a second, a region packed with text takes several seconds, and a whole 4K screen takes more (read window by window, each at its own scale). On a 2015 low-power CPU (the m74 test machine), the Tesseract build took these times at the 95th percentile over 30 runs: a paragraph 0.66 seconds with the native package and 0.52 with the AppImage, 8,739 characters of terminal text 3.2 and 2.0 seconds, and 4K screens 6.4 to 7.9 seconds and 2.7 to 4.1 seconds. A faster processor with more cores is quicker. These times are recorded, not promised. **PaddleOCR** uses a different tiled neural detection and recognition pipeline on your CPU, so its timing depends on image resolution and detected text boxes rather than per-character Tesseract scaling.
-- **Very long text.** An image over 24 megapixels is refused. A capture with more text than put.gd can read in about 16 seconds, such as a full 4K screen of small dense type, returns what it read so far, in reading order, and the notification adds "The text was cut at a size or time limit." It does not fail. Select a smaller region to read the rest. A copy holds at most 1 MiB of text.
+- **Very long text.** An image over 24 megapixels is refused. A capture with more text than put.gd can read in about 16 seconds, such as a full 4K screen of small dense type, returns what it read so far, from the top, and the notification adds "The text was cut at a size or time limit." It does not fail. Select a smaller region to read the rest. A copy holds at most 1 MiB of text.
 - **If it will not run.** The button and the tray entry say why. The usual reasons are missing English data (for Tesseract), a missing ONNX Runtime library or damaged installation (for PaddleOCR), a missing `putgd-ocr`, or a kernel too old to confine the helper. See [text recognition failures](errors.md#text-recognition-and-qr-codes) for each one and what to do.
 
 ### Recognition engine
@@ -397,7 +398,7 @@ put.gd does not download Tesseract language data. Reading several languages at o
 
 ### Copy text in the editor
 
-Choose the **Copy text** tool (G) in the editor, the last one, after Blur. put.gd then reads the image, and the panel says "Recognizing…" and then how many words it found, for example "214 words", or "No text found". Nothing is read until you choose the tool.
+Choose the **Copy text** tool (G) in the editor, the last one, after Blur. put.gd then reads the image, and the panel says "Recognizing…" and then how many words it found, for example "214 words", or "No text found". On a slow computer with a very large image it can also say "Couldn't read any text in time. Try a smaller area." Nothing is read until you choose the tool.
 
 - Press on a word and drag to another to select every word between them, in reading order. The words are tinted. Shift+click extends the selection, double-click takes a line and Ctrl+A takes everything. Ctrl+C copies the selection while the canvas has focus. Escape clears the selection, and a second Escape returns to Select.
 - **Copy selection** and **Copy all text** are in the panel. Copy all text gives the same text as **Copy text from region**, in the same order, with what any QR codes hold.

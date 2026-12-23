@@ -60,6 +60,7 @@ What it does not do:
    | Text and codes | The text with each code's content on a line of its own | "Copied 214 characters and 1 code" |
    | Only codes | The content, one per line | "Copied 1 code" |
    | Nothing | Unchanged | "No text found" |
+   | Nothing, because the time ran out | Unchanged | "Couldn't read any text in time. Try a smaller area." |
    | The user changed the clipboard first | Unchanged | "Text not copied: the clipboard changed" |
    | The write failed | Unchanged | "Text could not be copied" |
 
@@ -303,8 +304,9 @@ file's own size and SHA-256.
 
 Recognition has a time budget inside the deadline. It stops 16 seconds after the job starts
 and returns what it has recognized so far, in reading order, with `truncated` true. The
-notification and the editor then say the text was cut. A job that has text to give never
-fails for time. This was decided because recognition time follows the number of characters,
+notification and the editor then say the text was cut. If the time ran out before anything was
+read, they say "Couldn't read any text in time. Try a smaller area." instead of "No text found" (#3116).
+A job that has text to give never fails for time. This was decided because recognition time follows the number of characters,
 not the number of pixels. It costs roughly a millisecond a character on each core. On m74 one
 engine costs 0.77 ms a character and on k72 0.53 ms. A 24-megapixel page of dense text, with
 100,000 characters or more, therefore cannot be read on one engine inside the deadline, and no
@@ -553,7 +555,14 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     Zen 4c cores 144, all with the same maximum frequency. With two faster physical cores it keeps
     every CPU, as measured on a dense 4K terminal: 2.18 s on the four Zen 4 CPUs, 2.06 s on four Zen 4c cores,
     1.94 to 2.05 s on any four CPUs, and 1.88 s on eight.
-- **Codes first.** ZXing-cpp reads the full grey image. Then each decoded code's area is
+- **Codes first.** ZXing-cpp reads the full grey image. Above 2.5 megapixels it gets the image in
+  tiles of 1280 pixels that overlap by 320, then the image at half the size in the same tiles, and
+  so on until one tile holds it all, so that a code larger than the overlap is whole in some tile. A
+  code found more than once is reported once. ZXing compares every three finder-like marks of an
+  image, and dense small print has thousands: until #2876 one 4K page took 5.5 seconds and a page
+  of 24 megapixels over a minute, longer than the deadline. In tiles they take 0.4 and about 2 seconds
+  on one core of aurora-amd. The search gets at most half of the [time budget](#time-budget). Tiles
+  not begun by then are left out and the result is marked `truncated`. Then each decoded code's area is
   filled with the background in every band's copy, so a band never needs a code, and code
   modules never leak into the text. Formats read are QR Code, Micro QR Code, Data Matrix and
   Aztec. The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which exists in ZXing-cpp
@@ -638,21 +647,31 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
     fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
-    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. After
+    sorting, boxes on the same row, of about the same height and no more than a space apart, are
+    joined too: detection sometimes breaks a line at its spaces, and a short word read alone gives
+    the wrong case ("RoW" for "Row", #3122). A box is
     dropped as a duplicate only when at least 65% of it lies inside a larger one, so the longer piece
     of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
     nearer), because a tight box cuts the first and last characters of small text. The wider box is
     only for reading: words are put together into lines and blocks from the boxes as detected.
     Decoded QR/code areas are masked with background colour during preprocessing.
-  - **Concurrent LPT `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
+  - **From the top (#3116).** The crops are read in reading order, and a result cut at the time
+    budget ends at the first piece that wasn't read, so it is the text from the top of the page
+    without holes. A picture of 10 megapixels or more (`byRowsPixels`) also goes through detection
+    and recognition one row of tiles at a time, because finding all its lines first can take a slow
+    computer the whole budget. A line that reaches into the next row of tiles waits for that row.
+    The heap is trimmed between the two stages; without that, a page of 24 megapixels peaked 30 MiB
+    higher than in one pass. A 4K screen is below the limit: in rows it needed about 18 MiB more.
+  - **Concurrent `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
     is cropped and aspect-preserving resized to height 48 (`bs = 1`, `recMinWidth = 32`,
     `recMaxWidth = 2048`; ultra-wide lines are chunked with overlap and midpoint-stitched).
     For compact recognizers (`<= 5 MiB` weights, such as `PP-OCRv6 Tiny`'s 4,462,639-byte /
     ~4.26 MiB `rec.onnx`) on multi-core CPUs (`workerCount > 1`), `PaddleEngine` configures
     **one shared `OrtSession`** with `intra_op = 1`, `inter_op = 1`, `DisableMemPattern`,
     `EnableCpuMemArena`, and `session.use_env_allocators = 0`, and runs up to 6 worker threads
-    pulling crops in Longest-Processing-Time-first (widest crop first) order, each with its
+    pulling crops in reading order, each with its
     own `OrtValue` input/output tensors and `OrtRunOptions`, reassembling words in
     deterministic reading order (`1×N` single-session fallback when `workerCount <= 1` or for
     models `> 5 MiB`). A scoped RAII `DeadlineWatchdog` actively requests `RunOptionsSetTerminate`
@@ -1237,8 +1256,8 @@ other tool active it does not. The user's side is in the
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
   Ctrl+C). Escape clears the selection, and a second Escape returns to Select.
-- **Panel.** The state ("Recognizing…", "214 words", "No text found", or a failure's
-  message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
+- **Panel.** The state ("Recognizing…", "214 words", "No text found",
+  "Couldn't read any text in time. Try a smaller area.", or a failure's message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
   original image. Marks you added are not included, and Blur does not hide text from it.", and
   "The text was cut at a size or time limit." for a truncated result.
 - **Codes.** One row each, with its kind (QR code, Micro QR code, Data Matrix or Aztec code),
