@@ -1020,9 +1020,10 @@ bool prefixHead(const QString& word);
 QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
  QList<Segment> out;Segment current;int reached=0;
  // #3329: a JSON web token that has begun in the segment: from its "eyJ" twelve characters or more, three of them capitals.
- // Its pieces' widths, letters and least height tell how wide a letter is.
- struct Web {int from=-1,capitals=0,width=0,characters=0,height=0;} web;
+ // Its pieces' widths, letters and least height tell how wide a letter is. dot: the last one in the segment.
+ struct Web {int from=-1,capitals=0,width=0,characters=0,height=0,dot=-1;} web;
  const auto webBegun=[&]{return web.from>=0&&current.text.size()-web.from>=12&&web.capitals>=3;};
+ const auto secondBegun=[&]{const auto& t=current.text;return webBegun()&&web.dot>=web.from-1&&web.dot>=0&&web.dot+3<t.size()&&t.at(web.dot+1)=='e'&&t.at(web.dot+2)=='y'&&QStringLiteral("JjIl1)]}|[").contains(t.at(web.dot+3));};
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};web={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
  // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
@@ -1031,27 +1032,28 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   return qMin(double(r.width())/qMax<qsizetype>(1,plain.at(w).size()),1.5*qMax(1,r.height()));
  };
  for(const int index:line){
-  const bool shown=skip&&skip->contains(index);
+  // #2825: from the edge the segment reaches: recognition can give a token's piece a box that runs on under the next ones.
+  int gap=current.words.isEmpty()?0:candidates.at(index).rect.left()-reached;
+  // #3329: or one far too narrow for its letters. In a web token that piece reaches as far as its letters do elsewhere in it.
+  if(gap>0&&webBegun()){
+   const int previous=current.words.last();
+   const auto& box=candidates.at(previous).rect;const auto size=plain.at(previous).size();
+   const int others=web.characters-int(size);
+   const double letter=qMin(others>0?double(web.width-box.width())/others:glyph(index),0.7*qMin(web.height,candidates.at(index).rect.height()));
+   if(box.width()*4<3*letter*size)gap=qMin(gap,candidates.at(index).rect.left()-box.left()-int(letter*size));
+  }
   // Inside a web token a third of a piece's characters may be misread ("ey|zdW1i0i]", "In®@."), but it is no word in brackets.
   const auto webPiece=[&]{
-   if(shown||!webBegun()||candidates.at(index).rect.left()-reached>candidates.at(index).rect.height())return false;
    const auto& word=plain.at(index);
+   if(word.isEmpty()||!webBegun()||gap>qMax(candidates.at(current.words.last()).rect.height(),candidates.at(index).rect.height()))return false;
    const auto noise=std::count_if(word.cbegin(),word.cend(),[](QChar c){return !tokenCharacter(c);});
    const auto shape=wordShape(word);
    return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(shape.odd>0||shape.ordinary<3);
   };
-  if(shown||!(tokenPiece(plain.at(index),loose)||webPiece())){close();continue;}
+  const bool piece=tokenPiece(plain.at(index),loose);
+  if((skip&&skip->contains(index))||!(piece||webPiece())){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
-   // #2825: from the edge the segment reaches: recognition can give a token's piece a box that runs on under the next ones.
-   int gap=candidates.at(index).rect.left()-reached;
-   // #3329: or one far too narrow for its letters. In a web token that piece reaches as far as its letters do elsewhere in it.
-   if(gap>0&&webBegun()){
-    const auto& box=candidates.at(previous).rect;const auto size=plain.at(previous).size();
-    const int others=web.characters-int(size);
-    const double letter=qMin(others>0?double(web.width-box.width())/others:glyph(index),0.7*qMin(web.height,candidates.at(index).rect.height()));
-    if(box.width()*4<3*letter*size)gap=qMin(gap,candidates.at(index).rect.left()-box.left()-int(letter*size));
-   }
    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
    // value; between token pieces six (Sol on #1901).
    const auto& left=plain.at(previous);
@@ -1064,20 +1066,20 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));
     if(rest.odd<=rest.ordinary)return false;
     // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
-    static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[][^.,]*$"));
-    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&webBegun()&&second.match(current.text,web.from).hasMatch());};
-   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn())close();
+    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
+   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn()){close();if(!piece)continue;}
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
   if(web.from<0){
-   static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(ey[JjIl1)\\]}|\\[])"));
+   static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])((?:[lI|1!jJ[{](?=eyJ))?ey[JjIl1)\\]}|\\[]|[kb]yJ)"));
    if(const auto m=start.match(plain.at(index));m.hasMatch())web.from=int(current.text.size()+m.capturedStart(1));
   }
   if(web.from>=0){
-   const auto& box=candidates.at(index).rect;
-   web.capitals+=int(std::count_if(plain.at(index).cbegin(),plain.at(index).cend(),[](QChar c){return c.isUpper();}));
+   const auto& box=candidates.at(index).rect;const auto& word=plain.at(index);
+   web.capitals+=int(std::count_if(word.cbegin()+qMax<qsizetype>(0,web.from-current.text.size()),word.cend(),[](QChar c){return c.isUpper();}));
    web.width+=box.width();web.characters+=int(plain.at(index).size());web.height=web.height>0?qMin(web.height,box.height()):box.height();
   }
+  if(const auto dot=qMax(plain.at(index).lastIndexOf('.'),plain.at(index).lastIndexOf(','));dot>=0)web.dot=int(current.text.size()+dot);
   current.starts.append(int(current.text.size()));current.words.append(index);current.text+=plain.at(index);
  }
  close();return out;
@@ -1171,22 +1173,15 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    if(it==at.cend()||*it>=base+text.size())continue;
   }
   if(!views){checkedText=wholeText(text);bodies=wholeText(bodiesOf(text));views=true;}
-  QRegularExpressionMatch match;
   // Each start is tried in turn: a rejected candidate ("gho" in "ghost…") must not swallow a real
   // prefix inside its body, so the search resumes one character after it.
-  // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
   static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[]"));
-  QString misread;
-  if(prefix.dotted&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
-   misread=checkedText;for(qsizetype i=0;i<misread.size();++i)if(auto& c=misread[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c))c=c=='['&&i>1&&misread.at(i-1)=='y'&&misread.at(i-2)=='e'?']':'x';
-   const auto whole=prefix.pattern.match(misread,0,QRegularExpression::NormalMatch,unchecked),read=prefix.pattern.match(checkedText,0,QRegularExpression::NormalMatch,unchecked);
-   if(!whole.hasMatch()||!second.match(whole.captured(3)).hasMatch()||(read.hasMatch()&&read.capturedStart()<=whole.capturedStart()&&(read.captured(3).contains('.')||read.captured(3).contains(','))))misread.clear();
-  }
-  const auto& subject=!misread.isEmpty()?misread:prefix.dotted?checkedText:bodies;
+  const auto search=[&](const QString& subject,bool misread){
   for(qsizetype next=0;next<subject.size();){
    const auto candidate=prefix.pattern.match(subject,next,QRegularExpression::NormalMatch,unchecked);
    if(!candidate.hasMatch())break;
    next=candidate.capturedStart()+1;
+   if(misread&&!second.match(candidate.captured(3),0,QRegularExpression::NormalMatch,unchecked).hasMatch())continue;
    // A prefix starts a piece, or follows a separator inside one.
    const int at=base+int(candidate.capturedStart());
    const bool afterSeparator=!pieceStart(segment,at);
@@ -1247,7 +1242,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    if((afterSeparator&&!diffSign)||stray){const auto body=candidate.captured(3);if(!hasDigit(body)||std::none_of(body.cbegin(),body.cend(),[&](QChar c){return prefix.hex?c.isLetter():c.isUpper();}))continue;}
    // And both read as a JWT part up to the next dot: base64url of JSON, at least 12 characters,
    // a fifth of them capitals and few long lowercase runs, not a dotted name ("archive.eyJanuary2026.pdf").
-   if(payload||stray){
+   if((payload&&afterSeparator)||stray){
     const auto body=candidate.captured(3);const auto part=body.left(body.indexOf(QRegularExpression(QStringLiteral("[.,]"))));
     static const QRegularExpression words(QStringLiteral("[a-z]{5,}"));
     qsizetype lowercase=0;for(auto it=words.globalMatch(part);it.hasNext();)lowercase+=it.next().capturedLength();
@@ -1279,7 +1274,15 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     // A long name in capitals can have that length too (AKITAKATAGAWARVERSIDE), but not with four different letters at most.
     if(!digit&&candidate.captured(1)==QLatin1String("AKITA")&&QSet<QChar>(word.cbegin()+5,word.cend()).size()>4)continue;
    }
-   match=candidate;break;
+   return candidate;
+  }
+  return QRegularExpressionMatch();
+  };
+  auto match=search(prefix.dotted?checkedText:bodies,false);
+  // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
+  if(prefix.dotted&&(!match.hasMatch()||match.capturedStart()>0)&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
+   auto read=checkedText;for(qsizetype i=0;i<read.size();++i)if(auto& c=read[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c))c=c=='['&&i>1&&read.at(i-1)=='y'&&read.at(i-2)=='e'?']':'x';
+   if(const auto other=search(read,true);other.hasMatch()&&(!match.hasMatch()||other.capturedStart()<match.capturedStart()))match=other;
   }
   if(!match.hasMatch())continue;
   const int start=pieceAt(segment,base+match.capturedStart());

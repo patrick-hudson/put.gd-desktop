@@ -2466,6 +2466,15 @@ private slots:
   // PaddleOCR reads a zero with a stroke as a theta, a character no token has.
   const auto theta=QString("ey")+"JhbGci0iJub25lIn\u03b8.ey"+"JzdwIi0iJzew50aGV\u03b8awMtZHlscWF0In\u03b8.SQuSTJSqGPNAHyljolFcCH";
   QCOMPARE(found({at(theta,14,610)},{"key"}),QStringList{"key: "+theta});
+  // Neon on #3468: also after words that hold an "eyl" or "ey" of their own, and past an equals sign.
+  for(const auto& before:{QStringList{"they","logged","in."},QStringList{"they","left","the","staging","request","for","header="}}){
+   QList<RecognizedWord> row;int x=14;for(const auto& word:before){row.append(at(word,x,int(word.size())*8));x+=int(word.size())*8+8;}
+   row.append(at(theta,x,610));const auto read=found(row,{"key"});
+   QVERIFY2(read.size()==1&&read.first().endsWith(theta),qPrintable(read.join('/')));
+  }
+  // A caret read into the start, before a hole in the second part; and a piece with misread characters after a narrow box.
+  const QList<RecognizedWord> caret{at("l"+head+"In0."+second,12,260),at("VOaWMtaW52Y",340,94)},after{at(head,12,113),at("In0."+second,126,73),at("In\u00ae@Kx7]",292,60)};
+  for(const auto& row:{caret,after})QCOMPARE(found(row,{"key"}),texts(row));
   // What stands a column away from the token stays readable, and so do words in brackets beside it.
   auto beside=narrow;beside.append(at("[copy]",620,45));beside.append(at("Rotated",760,55));
   QCOMPARE(found(beside,{"key"}),texts(narrow));
