@@ -18,6 +18,7 @@
 #include "ui/Theme.h"
 #include "ui/ScreenFit.h"
 #include "ui/Ui.h"
+#include "ui/WindowActivation.h"
 #include <QAbstractSpinBox>
 #include <QAccessible>
 #include <QAction>
@@ -3144,11 +3145,14 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
-void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep) {
+void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep, const QString& activationToken) {
     closing_ = false;
-    show();
-    raise();
-    activateWindow();
+    if (!activationToken.isEmpty()) putgd::activateWindow(this, activationToken);
+    else {
+        show();
+        raise();
+        activateWindow();
+    }
     // An export its destination refused: the warning above Upload says it with the exact size, and
     // offers the destination that would take it, instead of an error line.
     if (!exported.isEmpty()) {

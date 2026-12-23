@@ -1,4 +1,5 @@
 #include "ui/NativeTray.h"
+#include "record/RaiseWatch.h"
 #include "platform/HostOpen.h"
 #include "fixtures/Waits.h"
 #include <QDBusArgument>
@@ -8,6 +9,7 @@
 #include <QDBusVirtualObject>
 #include <QJsonObject>
 #include <QTest>
+#include <QWindow>
 using namespace putgd;
 // The desktop's notification server and its portal, on the test's own bus.
 class DesktopFixture : public QDBusVirtualObject {
@@ -38,6 +40,19 @@ public:
 class NotificationLinkTest : public QObject {
     Q_OBJECT
 private slots:
+    // #3156: the recording helper says a window it raised stayed behind, then that it came forward; one that is in front says nothing.
+    void aRaisedWindowThatStaysBehindIsReported() {
+        QList<bool> said;
+        record::RaiseWatch watch([&said](bool behind) { said << behind; }, 50);
+        watch.watch();
+        PUTGD_TRY_COMPARE(said, QList<bool>{true});
+        QWindow window;
+        window.show();
+        window.requestActivate();
+        PUTGD_TRY_COMPARE(said, (QList<bool>{true, false}));
+        watch.watch();
+        PUTGD_COMPARE_STEADY(said.size(), 2, 200);
+    }
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {
         // A connection of its own, as on a real desktop: its answer to a notification then always arrives before the click.

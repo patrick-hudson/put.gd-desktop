@@ -55,6 +55,8 @@ public:
  // there was nothing to close.
  int closeNotifications(std::function<void()> gone = {});
  static constexpr int closeConfirmMs = 1000;
+ // Closes the notifications that carry a button with this key, one still on its way to the server included.
+ void closeNotificationsWith(const QString& actionKey);
  // expire_timeout for a notification on this server (GetServerInformation name):
  // 10 s, or 0 (until used or dismissed) for buttons the server would otherwise lose.
  static int notificationTimeoutMs(const QString& server, bool actions);

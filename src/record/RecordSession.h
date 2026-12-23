@@ -11,6 +11,7 @@
 #endif
 #include "RecordingPipeline.h"
 #include "ImageCopySource.h"
+#include "RaiseWatch.h"
 #include "ReviewWindow.h"
 #include "X11Targets.h"
 #include "core/RecordingModel.h"
@@ -152,6 +153,7 @@ private:
     BoundsOverlay bounds_;
     ControlBar* bar_ = nullptr;
     ReviewWindow* review_ = nullptr;
+    RaiseWatch raised_{[this](bool behind) { if (review_) emit event({{"event", "reviewBehind"}, {"behind", behind}}); }};
     QThread* exportThread_ = nullptr;
     std::shared_ptr<std::atomic_bool> exportCancel_;
 };

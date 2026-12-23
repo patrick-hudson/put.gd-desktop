@@ -21,7 +21,7 @@ endif()
 add_library(putgd_ui_state STATIC src/ui/ViewState.cpp)
 target_include_directories(putgd_ui_state PUBLIC src)
 target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options putgd_strings)
-add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/ScreenFit.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowButtons.cpp)
+add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/ScreenFit.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowActivation.cpp src/ui/WindowButtons.cpp)
 target_include_directories(putgd_visual PUBLIC src)
 target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options putgd_strings)
 # Links and folders opened on the host (#326): the desktop portal and the file
@@ -104,7 +104,7 @@ target_link_libraries(putgd_dialog_attachment PUBLIC Qt6::Core putgd_build_optio
 add_library(putgd_preview_reader STATIC src/ui/PreviewReader.cpp)
 target_include_directories(putgd_preview_reader PUBLIC src)
 target_link_libraries(putgd_preview_reader PUBLIC Qt6::Gui putgd_build_options)
-add_library(putgd_ui STATIC src/ui/MainWindow.cpp src/ui/ErrorLogPage.cpp src/ui/UiWindow.cpp src/ui/WindowActivation.cpp src/ui/UiSession.cpp src/ui/SettingsWindow.cpp src/ui/ShortenersPanel.cpp src/ui/AnnotationPreferences.cpp src/ui/ActivityStrip.cpp src/ui/CustomUploaderPanel.cpp src/ui/SftpPanel.cpp src/ui/GcsPanel.cpp src/ui/GDrivePanel.cpp src/ui/SettingsGDrive.cpp src/ui/DropboxPanel.cpp src/ui/SettingsDropbox.cpp src/ui/UguuPanel.cpp src/ui/CatboxPanel.cpp src/ui/ImgurPanel.cpp src/ui/OtherUploadsCard.cpp src/ui/SettingsImgur.cpp src/ui/EncryptedLinksPanel.cpp src/ui/DavDestinationPanel.cpp src/ui/SettingsDav.cpp src/ui/ShortcutEditor.cpp
+add_library(putgd_ui STATIC src/ui/MainWindow.cpp src/ui/ErrorLogPage.cpp src/ui/UiWindow.cpp src/ui/UiSession.cpp src/ui/SettingsWindow.cpp src/ui/ShortenersPanel.cpp src/ui/AnnotationPreferences.cpp src/ui/ActivityStrip.cpp src/ui/CustomUploaderPanel.cpp src/ui/SftpPanel.cpp src/ui/GcsPanel.cpp src/ui/GDrivePanel.cpp src/ui/SettingsGDrive.cpp src/ui/DropboxPanel.cpp src/ui/SettingsDropbox.cpp src/ui/UguuPanel.cpp src/ui/CatboxPanel.cpp src/ui/ImgurPanel.cpp src/ui/OtherUploadsCard.cpp src/ui/SettingsImgur.cpp src/ui/EncryptedLinksPanel.cpp src/ui/DavDestinationPanel.cpp src/ui/SettingsDav.cpp src/ui/ShortcutEditor.cpp
   src/ui/HistoryWindow.cpp src/ui/HistoryModel.cpp src/ui/HistoryDrag.cpp src/ui/QrCodeWindow.cpp src/ui/PageComposer.cpp)
 target_link_libraries(putgd_ui PUBLIC putgd_core putgd_client putgd_ui_state putgd_visual putgd_fonts putgd_appearance putgd_file_dialog putgd_encrypt_page PRIVATE putgd_editor putgd_capture_style_render putgd_s3_wire putgd_host_open putgd_shortcut_keyboard putgd_preview_reader)
 # Editing model and canvas for the on-demand editor helper; no storage or IPC.
