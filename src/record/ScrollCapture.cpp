@@ -761,6 +761,8 @@ void ScrollCapture::start(Reply reply) {
             if (error) { refused(unavailable(QStringLiteral("frame_source_unavailable"), error.message)); return; }
             FrameTap::Source source;
             source.pipewireNode = stream.node;
+            source.streamSize = stream.streamSize;
+            source.crop = stream.crop;
             guard->begin(source, reply);
         }, true, true);
         return;

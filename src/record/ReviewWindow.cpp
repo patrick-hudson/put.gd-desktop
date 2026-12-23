@@ -4711,7 +4711,11 @@ void ReviewWindow::refreshNote() {
     frameError_->setVisible(showError);
     blurBanner_->setVisible(showBlur);
     toolNote_->setVisible(showNote);
-    if (viewerToolBand_) viewerToolBand_->setVisible(toViewer);
+    if (viewerToolBand_ && viewerToolBand_->isVisibleTo(this) != toViewer) {
+        viewerToolBand_->setVisible(toViewer);
+        // The row takes its room from the open timeline: a message can come long after the last resize (#3369).
+        clampTimelineHeight();
+    }
 }
 bool ReviewWindow::blurApplies() const {
     const auto* mask = selectedMask();

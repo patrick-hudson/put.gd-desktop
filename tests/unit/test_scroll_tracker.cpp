@@ -6291,13 +6291,17 @@ void testTopInterrupted() {
     MemoryCanvas canvas{320};
     int64_t time = 0, wheeled = -10000, sentAt = -1, began = -1;
     int from = 7000, to = 7000, glideMs = 400, steps = 0, sent = -1, lowest = 9000;
+    int firstMs = -1, secondMs = -1;  // a slow browser: the step drawn half at the one, whole at the other
     bool video = false;
     std::atomic<bool> stop{false};
     std::function<void()> tick;
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
     bool movePointer(int, int) override { return true; }
-    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / double(glideMs), 0.0, 1.0))); }
+    int offset() const {
+      if (steps >= 3 && firstMs >= 0) return time - wheeled < firstMs ? from : time - wheeled < secondMs ? (from + to) / 2 : to;
+      return from + int(std::lround((to - from) * std::clamp((time - wheeled) / double(glideMs), 0.0, 1.0)));
+    }
     void turn(int by) {
       from = offset();
       to = std::clamp(to + by, 0, page.h - 480);
@@ -6381,6 +6385,17 @@ void testTopInterrupted() {
       check("the person's own scrolling is followed from where the page turned", turns == 8 && shows(*on, on->lowest) && on->bottom() - on->top() > 480);
     }
   }
+  // #3426: as logged on a slow desktop, one step drawn in two parts 600 ms apart.
+  struct Parts {
+    int after, first, second;
+  };
+  for (const Parts& parts : {Parts{30, 367, 979}, Parts{409, 260, 860}, Parts{30, 60, 250}}) {
+    const auto moved = run(parts.after, false, [&](Page& p, int64_t) { p.firstMs = parts.first; p.secondMs = parts.second; });
+    check("a step drawn in two parts is waited for", shows(*moved, moved->to) && moved->bottom() - moved->top() == 480);
+  }
+  // Where the page answers at once, nobody waits long after it has come to rest at 200 ms.
+  const auto quick = run(180, false, [](Page& p, int64_t) { p.glideMs = 200; });
+  check("a quick page's image starts within 300 ms of its rest", quick->began - quick->sentAt <= 200 + 300);
   const auto video = run(96, false, [](Page& p, int64_t) { p.video = true; });
   check("a page that never rests gets its image too", video->bottom() - video->top() >= 480);
 }
@@ -6949,7 +6964,78 @@ void testUnevenLines() {
   checkUnevenText("lines of 22 rows", even, steps(3, 60));
 }
 
+// #2721: an off-hint pair match overlapping less than half the frame must meet
+// recoverCells across the whole overlap (c.cells), not just the kept columns
+// (c.cellsKept). A repeating right side with disagreeing row identifiers on the
+// left must be refused, while a true off-hint whole-frame jump and a near-hint
+// partial-layer move remain placed.
+void testOffHintPairMatchRequiresWholeCells() {
+  constexpr int W = 768, H = 640;
+  const Buf page = makePage(W, 2400);
+  const auto prime = [&](MemoryCanvas& canvas, ScrollTracker& tracker) {
+    int64_t t = 0;
+    for (int y : {0, 50, 100, 150, 200, 250}) {
+      const Buf f = cropFrame(page, y, H);
+      const TrackerHint h = y == 0 ? TrackerHint{} : TrackerHint{.known = true, .offset = 50, .uncertainty = 22, .driven = true};
+      const TrackResult r = tracker.addFrame(f.view(), h, t);
+      check("#2721 prime frame placed", r.status == TrackStatus::Placed);
+      t += 100;
+    }
+    return t;
+  };
+  const TrackerHint smallHint{.known = true, .offset = 35, .uncertainty = 16, .driven = true};
+
+  // 1. Off-hint partial look-alike (d = +550 > H/2, hint 35±16): the right 75%
+  // matches ref at +550 (high cellsKept >= 0.95) while the left 25% disagrees
+  // (whole overlap cells ~ 0.75 < recoverCells). Must be refused.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    Buf alias = cropFrame(page, 800, H);
+    const Buf other = cropFrame(page, 1400, H);
+    for (int y = 0; y < H; ++y)
+      std::memcpy(alias.px.data() + size_t(y) * size_t(W) * 4,
+                  other.px.data() + size_t(y) * size_t(W) * 4,
+                  size_t(192) * 4);
+    const TrackResult r = tracker.addFrame(alias.view(), smallHint, t);
+    check("#2721 off-hint partial look-alike pair match is refused",
+          r.status == TrackStatus::Skipped && r.position == 250);
+  }
+
+  // 2. Control: genuine off-hint jump (d = +550 > H/2, hint 35±16) where the
+  // entire overlap agrees with ref at +550.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    const Buf genuine = cropFrame(page, 800, H);
+    const TrackResult r = tracker.addFrame(genuine.view(), smallHint, t);
+    check("#2721 genuine off-hint whole-frame jump stays placed",
+          r.status == TrackStatus::Placed && r.offset == 550);
+  }
+
+  // 3. Control: near-hint step (d = +50 <= H/2, hint 35±16) where the left 25%
+  // changed while the right 75% moves cleanly by +50. Nearer steps keep the
+  // lenient check and stay placed.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    Buf near = cropFrame(page, 300, H);
+    const Buf other = cropFrame(page, 1400, H);
+    for (int y = 0; y < H; ++y)
+      std::memcpy(near.px.data() + size_t(y) * size_t(W) * 4,
+                  other.px.data() + size_t(y) * size_t(W) * 4,
+                  size_t(192) * 4);
+    const TrackResult r = tracker.addFrame(near.view(), smallHint, t);
+    check("#2721 near-hint partial-layer step stays placed",
+          r.status == TrackStatus::Placed && r.offset == 50);
+  }
+}
+
 void testLoss() {
+  testOffHintPairMatchRequiresWholeCells();
   testInvalidInputsAndHeightCap();
   testSmallMark();
   testRepeatWithChrome();

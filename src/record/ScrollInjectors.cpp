@@ -100,7 +100,7 @@ QJsonObject probeScroll() {
         QString why;
         KdeScreencast cast;
         if (!cast.available(facts, &why)) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::kwin_screen_casting_is_unavailable(why));
-        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::the_pipewire_session_gstreamers_pipewiresrc());
+        else if (pipewireSocket(env).isEmpty() || !tap || !has("pipewiresrc") || !has("videocrop")) refuse("frame_source_unavailable", putgd::strings::record::scroll_injectors::the_pipewire_session_gstreamers_pipewiresrc());
         const KdeFakeInput fake;
         if (!fake.unavailableReason().isEmpty()) refuse("injection_unavailable", fake.unavailableReason());
 #else

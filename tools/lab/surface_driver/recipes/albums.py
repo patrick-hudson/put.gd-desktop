@@ -17,7 +17,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures import album_truth, text_pages
 from tools.lab.surface_driver.fixtures.base import on_physical_desktop
 from tools.lab.surface_driver.recipes import history, outcomes, settings
@@ -858,6 +858,27 @@ def shared_each_way(ctx):
         ctx.note('three albums, shared by a click, Ctrl+Return and Ctrl+Enter on the keypad, each opened from the link on the clipboard')
 
 
+def select_rows(ctx, rows):
+    """Select ROWS of the History list by keys, counted from the newest."""
+    keys = ('End', 'Home', *('Down',) * (rows[0] - 1), *('Shift+Down',) * (len(rows) - 1))
+    ctx.keys(*keys)
+    try:
+        ctx.wait(lambda: history._state(ctx)['selectedRows'] == len(rows), 'the rows are selected in History')
+    except Stopped:
+        raise
+    except RecipeFailed:
+        # On Omarchy one row was selected instead of two (2026-12-23), and the run didn't say which key had done nothing.
+        with beside_the_failure(ctx, 'what each key selects', seconds=20):
+            place = {record['id']: n for n, record in enumerate(ctx.call('history.list', {'limit': 50})['records'], 1)}
+            chosen = lambda: ' '.join(map(str, sorted(place.get(one, 0) for one in history._state(ctx)['selectedIds']))) or 'none'
+            ctx.note('rows selected instead of %s: %s' % (' '.join(map(str, rows)), chosen()))
+            for key in keys:
+                ctx.keys(key)
+                time.sleep(.3)
+                ctx.note('the same keys again, one by one: after %s: %s' % (key, chosen()))
+        raise
+
+
 def _undo_and_keep_copy(ctx):
     """Red: pictures put into the album are taken out again at once, and the item that should have no copy keeps it."""
     ctx.text.undo, ctx.text.remove = True, False
@@ -892,8 +913,7 @@ def into_the_album(ctx):
             """Select these rows of the History list, counted from the newest."""
             history._open(ctx)
             history._focus_items(ctx)
-            ctx.keys('End', 'Home', *('Down',) * (rows[0] - 1), *('Shift+Down',) * (len(rows) - 1))
-            ctx.wait(lambda: history._state(ctx)['selectedRows'] == len(rows), 'the rows are selected in History')
+            select_rows(ctx, rows)
         command = lambda label: {**album_button(ctx), 'name': label}
         open_album(ctx)
         if says(ctx, 'not shared yet', 'album'):
