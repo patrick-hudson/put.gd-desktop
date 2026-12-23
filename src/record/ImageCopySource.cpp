@@ -251,8 +251,8 @@ struct ImageCopySource::Impl {
  void copyArea(){
   if(!offerUsable()){ended=true;fail({"recording_unsupported",putgd::strings::record::image_copy_source::capture_format_missing(),{{"width",offer.size.width()},{"height",offer.size.height()}}});return;}
   if(offer.size!=size||offer.format!=format){
-   // The monitor's scale, mode or rotation changed: new buffers first, then the area again.
-   dropAreaFrame();inFlight=nullptr;size=offer.size;format=offer.format;reallocate=true;constraintChanges.fetch_add(1);return;
+   // The monitor's mode or colours changed: new buffers first, then the area as it is.
+   dropAreaFrame();inFlight=nullptr;size=offer.size;format=offer.format;reallocate=areaFresh=true;constraintChanges.fetch_add(1);return;
   }
   // The first picture is the screen as it is; every later one waits until the screen changed.
   if(areaFresh)zwlr_screencopy_frame_v1_copy(areaFrame,inFlight->buffer);

@@ -34,7 +34,7 @@
 if(BUILD_TESTING AND TARGET putgd_wayland)
   pkg_check_modules(PUTGD_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
   set(putgd_capture_server_headers)
-  foreach(protocol_name ext-image-copy-capture-v1 ext-image-capture-source-v1)
+  foreach(protocol_name ext-image-copy-capture-v1 ext-image-capture-source-v1 wlr-screencopy-unstable-v1)
     set(protocol_xml "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/wayland/protocols/${protocol_name}.xml")
     add_custom_command(OUTPUT "${protocol_dir}/${protocol_name}-server-protocol.h"
       COMMAND "${PUTGD_WAYLAND_SCANNER}" server-header "${protocol_xml}" "${protocol_dir}/${protocol_name}-server-protocol.h"
@@ -46,6 +46,14 @@ if(BUILD_TESTING AND TARGET putgd_wayland)
   target_link_libraries(test_image_copy_capture PRIVATE putgd_wayland Qt6::Test PkgConfig::PUTGD_WAYLAND_SERVER Threads::Threads)
   add_test(NAME image_copy_capture_contract COMMAND test_image_copy_capture)
   set_tests_properties(image_copy_capture_contract PROPERTIES TIMEOUT 60)
+  # An area recording on Hyprland copies its area alone (#3505), against a compositor of the test's own too.
+  if(TARGET putgd_record_session)
+    add_executable(test_recording_area_copy tests/integration/test_recording_area_copy.cpp ${putgd_capture_server_headers})
+    target_include_directories(test_recording_area_copy PRIVATE src tests "${protocol_dir}")
+    target_link_libraries(test_recording_area_copy PRIVATE putgd_record_session Qt6::Test PkgConfig::PUTGD_WAYLAND_SERVER Threads::Threads)
+    add_test(NAME recording_area_copy_contract COMMAND test_recording_area_copy)
+    set_tests_properties(recording_area_copy_contract PROPERTIES TIMEOUT 60)
+  endif()
 endif()
 # The Budgie adapter's lock-screen refusal against a real headless labwc (#1275, #1385).
 # Skips where labwc is not installed; the Ubuntu 26.04 CI leg has it.
