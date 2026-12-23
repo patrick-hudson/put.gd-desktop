@@ -3,7 +3,6 @@
 Synthetic unit evidence only. UI strings and editor.view shape follow
 TrayController/MainWindow and EditorWindow::viewState, not a public-text allowlist.
 """
-import itertools
 import json
 from pathlib import Path
 import sys
@@ -15,7 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver import context, redact, run as runner
+from tools.lab.surface_driver import redact, run as runner
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, ReceiptRow
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.redact import Redactor, credential_tokens
@@ -194,17 +193,14 @@ class Observations(unittest.TestCase):
         self.clipboard(json.dumps(detail), expected_json=detail)
         self.assertFalse(self.ctx.evidence.redactor.audit_literals)
 
-    def test_a_copy_that_arrives_a_moment_later_is_waited_for_and_one_that_never_comes_is_not(self):
-        for late, arrives in ((['', '{}'], True), ([''], False), (['{}'], False)):
-            answers, clock = [*late, *([json.dumps(PREPARATION)] if arrives else [])], itertools.count()
-            self.ctx.target.execute = lambda *a, **kw: {'returncode': 0, 'stdout': answers.pop(0) if len(answers) > 1 else answers[0], 'stderr': ''}
-            with self.subTest(late=late, arrives=arrives), patch.object(context.time, 'sleep'), \
-                    patch.object(context.time, 'monotonic', side_effect=lambda: next(clock) / 4):
-                if arrives:
-                    self.assertEqual(json.loads(self.ctx.clipboard_text(expected_json=PREPARATION)), PREPARATION)
-                else:
-                    with self.assertRaisesRegex(RecipeFailed, 'clipboard JSON differs'):
-                        self.ctx.clipboard_text(expected_json=PREPARATION)
+    def test_the_failure_names_the_fields_that_differ_and_never_what_is_in_them(self):
+        mine = {'id': 'x', 'local': {'status': 'saved', 'path': '/home/someone'}, 'a b': 1}
+        for copied, wanted in (({**mine, 'local': {**mine['local'], 'path': '/else'}}, 'in local.path'), ({**mine, 'deletion': {'id': 'secret'}}, 'in deletion'),
+                               ({**mine, 'a b': 2}, r'in \?'), ([], 'in the whole value')):
+            with self.subTest(wanted=wanted), self.assertRaisesRegex(RecipeFailed, 'observation: ' + wanted + '$'):
+                self.clipboard(json.dumps(copied), expected_json=mine)
+        with self.assertRaisesRegex(RecipeFailed, 'observation: it is no JSON$'):
+            self.clipboard('Saved', expected_json=mine)
 
     def test_unverified_clipboard_json_stays_opaque(self):
         self.clipboard(json.dumps(PREPARATION))

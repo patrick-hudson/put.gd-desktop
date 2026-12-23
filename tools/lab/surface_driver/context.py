@@ -42,6 +42,15 @@ print(json.dumps(sorted(rows)[-4:]))
 '''
 
 
+def _fields_that_differ(one, two, name=''):
+    """The names of the fields in which two JSON values differ, such as local.status. Only names: what is in them can be private."""
+    if type(one) is type(two) is dict:
+        return [field for key in sorted(one.keys() | two.keys()) if one.get(key, ...) != two.get(key, ...)
+                for field in _fields_that_differ(one.get(key, ...), two.get(key, ...),
+                                                 (name and name + '.') + (key if re.fullmatch('[A-Za-z]{1,40}', key) else '?'))]
+    return [name or 'the whole value']
+
+
 class DriverContext(Context):
     def __init__(self, target, environment, profile, catalog, out):
         self.target, self.environment, self.profile = target, environment, profile
@@ -1603,14 +1612,10 @@ SD_CLIPBOARD
 
     def clipboard_text(self, *, expected_json=None):
         command, _ = self._clipboard_reader()
-        result, until = self.shell('LC_ALL=C ' + shlex.join(command)), time.monotonic() + 5
-        # A copy arrives a moment after its key: the reader got nothing at all, though the receipt was selected (Budgie in a VM, 2026-12-23).
-        while expected_json is not None and not result['returncode'] and result['stdout'].strip() in ('', '{}') and time.monotonic() < until:
-            time.sleep(.2)
-            result = self.shell('LC_ALL=C ' + shlex.join(command))
+        result = self.shell('LC_ALL=C ' + shlex.join(command))
         if result['returncode']:
             raise RecipeBlocked('clipboard text unavailable (requires wl-clipboard or xclip and a text owner)')
-        value, verified = result['stdout'], False
+        value, verified, other = result['stdout'], False, 'it is no JSON'
         if expected_json is not None:
             def unique_object(pairs):
                 item = dict(pairs)
@@ -1621,6 +1626,7 @@ SD_CLIPBOARD
                 decoded = json.loads(value, object_pairs_hook=unique_object)
                 canonical = lambda v: json.dumps(v, sort_keys=True, allow_nan=False)
                 verified = isinstance(expected_json, dict) and canonical(decoded) == canonical(expected_json)
+                other = 'in ' + ', '.join(_fields_that_differ(decoded, expected_json)[:8])
             except (TypeError, ValueError):
                 pass
         # Only an exact local production observation avoids propagating opaque
@@ -1628,7 +1634,7 @@ SD_CLIPBOARD
         # remember still scans every field for links, credentials and markers.
         self.evidence.redactor.remember(value, opaque=self.destination != 'local' or not verified)
         if expected_json is not None and not verified:
-            raise RecipeFailed('clipboard JSON differs from the production observation')
+            raise RecipeFailed('clipboard JSON differs from the production observation: ' + other)
         return value
 
     def fixture(self, name, **options):
