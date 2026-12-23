@@ -1452,12 +1452,15 @@ def _plain(text):
 
 
 def _old_rows(ctx, submenu=False):
-    """What screen readers know of Waybar's open menu, or of the SUBMENU beside it: where a row is, and maybe an old name for it."""
+    """What screen readers know of Waybar's open menu, or of the SUBMENU beside it: where a row is, and maybe an old name for it.
+
+    put.gd's row for an upload is hidden and without words until a file goes up, and Waybar keeps that first, empty name:
+    "Uploading 1 file…" was on the screen and never read (NixOS, nine times until 2026-12-23, #3646). The menu itself has no name either, but it is no "menu item"."""
     policy = _profile(ctx)['menu']
     column = lambda n: (n['rect'][0], n['rect'][2])
     rows = [n for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
-            if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
-    menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
+            if n.get('role') in policy['roles'] and (n.get('name') or not submenu and n['role'] == 'menu item') and n.get('showing', True) and n.get('rect') and n['rect'][2] > 0 and n['rect'][3] > 0]
+    menu = {column(n) for n in rows if n.get('name') == 'Open put.gd'}
     return [n for n in rows if menu and (column(n) in menu) is not submenu]
 
 
