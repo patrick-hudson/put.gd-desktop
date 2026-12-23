@@ -679,6 +679,12 @@ def panel_theme_changed(ctx: Context):
     spec = ctx.profile.get('events', {}).get('panelTheme')
     if ctx.profile.get('compositor', {}).get('kind') == 'kwin-script':
         spec = _plasma_colour_schemes(ctx)
+    elif 'omarchy' in ctx.environment['desktop']:
+        spec = _omarchy_themes(ctx)
+    elif ctx.profile.get('notification_server') == 'budgie-daemon':
+        spec = _budgie_styles(ctx)
+    elif 'nixos' in ctx.environment['desktop']:
+        spec = _waybar_styles(ctx)
     if not spec:
         ctx.blocked('Profile needs reversible native panelTheme commands and light/dark theme names')
     read, write = spec['read'], spec['write']
@@ -687,6 +693,89 @@ def panel_theme_changed(ctx: Context):
     _share_session_dconf(ctx, spec.get('sessionDconf'))
     _panel_theme_event(ctx, spec, read, write)
     in_turn.end(ctx)
+
+
+def _omarchy_themes(ctx: Context):
+    """Omarchy's bar has the colours of its theme, and its own commands change that."""
+    from .hyprland import THEMES, theme_programs
+    source = _result(ctx, 'ui.snapshot')['diagnostics']['trayTint']['source']
+    if source != 'omarchy-theme':
+        ctx.blocked("put.gd takes the panel's colours from " + source + ", and this check changes only Omarchy's theme")
+    names = {'light' if light else 'dark': name for name, light in THEMES.items()}
+    read, write = theme_programs()
+    return dict(names, read=read, write=write)
+
+
+# A person changes Waybar's colours with a style.css of their own, which it takes instead of the system's, and a signal that makes it read that.
+# These are the rules of tools/lab/nixos66/nightly-image.nix with light colours.
+WAYBAR = r'''import os, signal, sys, time
+LIGHT = """* { font-family: "Noto Sans", "Symbols Nerd Font", "Font Awesome 6 Free"; font-size: 13px; min-height: 0; }
+window#waybar { background: #eff1f5; color: #4c4f69; border-bottom: 1px solid #ccd0da; }
+#workspaces button { padding: 0 8px; color: #6c6f85; border-radius: 0; }
+#workspaces button.active { color: #1e1e2e; background: #bcc0cc; }
+#workspaces button:hover { background: #dce0e8; }
+#clock { font-weight: bold; }
+#tray { padding: 0 10px; }
+"""
+what, folder = sys.argv[1], os.path.expanduser('~/.config/waybar')
+file = folder + '/style.css'
+
+def now():
+    if not os.path.lexists(folder):
+        return 'own'
+    if os.listdir(folder) == ['style.css'] and open(file).read() == LIGHT:
+        return 'light'
+    sys.exit('Waybar has a configuration of its user here')
+
+def bar():
+    found = []
+    for pid in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            if os.stat('/proc/' + pid).st_uid == os.getuid() and open('/proc/' + pid + '/comm').read().strip() in ('waybar', '.waybar-wrapped'):
+                found.append(int(pid))
+        except OSError:
+            pass
+    if len(found) != 1:
+        sys.exit('%d Waybars run here' % len(found))
+    return found[0]
+
+before = now()
+if what == 'now':
+    print(before)
+elif what == 'again' or what != before:
+    pid = bar()
+    if what == 'light':
+        os.makedirs(folder)
+        with open(file, 'w') as out:
+            out.write(LIGHT)
+    elif what == 'own':
+        os.unlink(file)
+        os.rmdir(folder)
+    os.kill(pid, signal.SIGUSR2)
+    time.sleep(2)       # it closes its bar and opens a new one
+'''
+
+
+def _waybar_styles(ctx: Context):
+    """The bar of NixOS's guest has the colours of a file, and its user gives it another one."""
+    program = ['python3', '-c', WAYBAR]
+    now = ctx.shell(shlex.join([*program, 'now']))
+    if now['returncode'] or now['stdout'].strip() != 'own':
+        ctx.blocked("Waybar already has a configuration of its user here, and this check doesn't touch that")
+    # A new bar in the old colours first: put.gd's icon has to come back on it. If it is gone after the change, the colours are the reason.
+    _shell(ctx, shlex.join([*program, 'again']), 'Waybar reads its configuration again')
+    return {'light': 'light', 'dark': 'own', 'read': [*program, 'now'], 'write': program, 'prove_light': True}
+
+
+def _budgie_styles(ctx: Context):
+    """Budgie draws its panel in its own style, #161616 whatever its "Dark theme" switch says, and white with the theme HighContrast
+    (src/theme/common/_colors.scss of 10.10.2). The panel of every other theme that Fedora's Budgie brings is dark too."""
+    # The desktop's own settings: ctx.shell has the run's private folders.
+    settings = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings '
+    if _shell(ctx, settings + 'get com.solus-project.budgie-panel builtin-theme', "read whether Budgie's own style is on").strip() != 'true':
+        ctx.blocked("Budgie's own style is off here, and this check knows only that one's light panel")
+    program = lambda what, *names: ['sh', '-c', settings + what + ' org.gnome.desktop.interface gtk-theme' + ''.join(names), 'sh']
+    return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'), 'prove_light': True}
 
 
 def _plasma_colour_schemes(ctx: Context):
@@ -766,6 +855,17 @@ def _share_session_dconf(ctx: Context, relative):
            'share the session dconf database with the private profile')
 
 
+def _luminance(rgb):
+    red, green, blue = (v / 3294.6 if v <= 10 else ((v / 255 + .055) / 1.055) ** 2.4 for v in rgb)
+    return .2126 * red + .7152 * green + .0722 * blue
+
+
+def _contrast(one, other):
+    """As the WCAG counts it: 1 is no difference, 21 is black on white."""
+    dark, light = sorted((_luminance(one), _luminance(other)))
+    return (light + .05) / (dark + .05)
+
+
 def _panel_theme_event(ctx: Context, spec, read, write):
     original = _shell(ctx, shlex.join(read), 'read existing native panel theme').strip()
     # gsettings prints a GVariant string; parse it as one shell word, then quote
@@ -795,23 +895,43 @@ def _panel_theme_event(ctx: Context, spec, read, write):
     ctx.frame('before')
     glyphs = tray._published_glyphs(ctx)[0]
     wanted = lambda tint: tuple(int(tint['color'].lstrip('#')[-6:][i:i + 2], 16) for i in (0, 2, 4))
-    # What the panel shows, not what put.gd says about itself.
-    drawn = lambda: tray._look(ctx, tray._on_bar(ctx, glyphs)[0]).main_colour()
+    place = []
+
+    def look():
+        """The icon's colour and the panel's, as the screen shows them and not as put.gd says. An icon nobody can see has the panel's."""
+        try:
+            place[:] = [tray._on_bar(ctx, glyphs)[0]]
+        except RecipeFailed:
+            if not place:
+                raise       # else it was there before the change, and nothing of its shape stands out there now
+        seen = tray._look(ctx, place[0])
+        return seen.main_colour() if seen.solid else seen.panel, seen.panel
     near = lambda one, other: max(abs(a - b) for a, b in zip(one, other)) <= 64
-    ctx.expect(near(drawn(), wanted(before)), 'before the change the icon on the panel has the colour for the old one')
+    colour = lambda rgb: '#%02x%02x%02x' % tuple(rgb)
+    icon, panel = look()
+    ctx.note('before the change: icon %s, panel %s, contrast %.1f to 1' % (colour(icon), colour(panel), _contrast(icon, panel)))
+    ctx.expect(near(icon, wanted(before)), 'before the change the icon on the panel has the colour for the old one')
+
     def change():
         _shell(ctx, shlex.join(write + [target]), 'change real desktop panel theme')
         changed = shlex.split(_shell(ctx, shlex.join(read), 'read actual native panel theme after event').strip())
         ctx.expect(changed == [target], 'native panel theme really changed')
         ctx.note('Native panel theme after event: ' + changed[0])
+        if spec.get('prove_light'):
+            # put.gd is asked for nothing on a panel that stayed dark.
+            try:
+                ctx.wait(lambda: _luminance(look()[1]) > .5, 'the panel is light', timeout=20)
+            except RecipeFailed:
+                ctx.blocked('the panel did not become light with ' + target + '; it is ' + colour(look()[1]))
 
     def recoloured():
         def other():
             tint = _result(ctx, 'ui.snapshot')['diagnostics']['trayTint']
-            on_panel = drawn()
-            in_turn.found(ctx, putgd_wants=tint['color'], the_icon_on_the_panel='#%02x%02x%02x' % on_panel)
+            icon, panel = look()
+            in_turn.found(ctx, putgd_wants=tint['color'], the_icon_on_the_panel=colour(icon), the_panel=colour(panel),
+                          contrast='%.1f to 1' % _contrast(icon, panel))
             return (tint['panel'] != before['panel'] and tint['color'] != before['color']
-                    and near(on_panel, wanted(tint)) and not near(on_panel, wanted(before)))
+                    and near(icon, wanted(tint)) and not near(icon, wanted(before)))
         ctx.wait(other, 'the tray icon has the colour for the new panel', timeout=15)
     try:
         # Red: looked at before the theme changes.

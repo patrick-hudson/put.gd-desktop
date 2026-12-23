@@ -4,6 +4,7 @@ Guests only: a desktop setting is changed and put back, and put.gd's own residen
 """
 from __future__ import annotations
 
+import functools
 import glob
 import io
 import json
@@ -16,11 +17,16 @@ from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import recipe
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.fixtures.resident import identity
-from . import history, in_turn
+from . import editor, history, in_turn
 
 ONE = {'owned': True, 'visible': True, 'showing': True}
 # ctx.shell has the run's private folders. These are the desktop's own.
 NATIVE = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings '
+# What the user chose, or nothing where the desktop's own first value holds: that one depends on the desktop's name and isn't written back.
+CHOSEN = NATIVE.removesuffix('gsettings ') + '''python3 -c "
+from gi.repository import Gio
+value = Gio.Settings.new('{}').get_user_value('button-layout')
+print('' if value is None else value.get_string())"'''
 
 
 @contextmanager
@@ -104,7 +110,9 @@ def _new_window(ctx):
 @in_turn.check
 def button_layout(ctx):
     """The buttons of put.gd's window stand where the desktop has them, also after that changes while the window is open: all on the left, all on the right, and only Close."""
-    schema = next((name for desktop, name in (('cinnamon', 'org.cinnamon.desktop.wm.preferences'), ('gnome', 'org.gnome.desktop.wm.preferences')) if desktop in ctx.desktop), None)
+    schema = next((name for desktop, name in (
+        ('cinnamon', 'org.cinnamon.desktop.wm.preferences'), ('gnome', 'org.gnome.desktop.wm.preferences'),
+        ('budgie', 'org.gnome.desktop.wm.preferences')) if desktop in ctx.desktop), None)     # Budgie's Settings write GNOME's key (set_button_style)
     plasma = '-kde-' in ctx.desktop
     if not schema and not plasma:
         ctx.blocked("this check knows no setting for the window buttons of this desktop")
@@ -116,10 +124,13 @@ def button_layout(ctx):
             key = ' ' + schema + ' button-layout '
             old = ctx.shell(NATIVE + 'get' + key)
             ctx.expect(old['returncode'] == 0 and ':' in old['stdout'], 'the desktop says where its window buttons are')
+            chosen = ctx.shell(CHOSEN.format(schema))
+            ctx.expect(chosen['returncode'] == 0, 'the desktop says whether its user chose that')
+            back = 'set' + key + shlex.quote(chosen['stdout'].strip()) if chosen['stdout'].strip() else 'reset' + key
 
             def set_to(value):
                 _done(ctx, NATIVE + 'set' + key + shlex.quote(value), 'the desktop has the buttons at ' + value)
-            scope.defer("the desktop's window buttons", lambda: _done(ctx, NATIVE + 'set' + key + shlex.quote(old['stdout'].strip()), 'the buttons of the desktop are back', cleanup=True),
+            scope.defer("the desktop's window buttons", lambda: _done(ctx, NATIVE + back, 'the buttons of the desktop are back', cleanup=True),
                         priority=10, guest_only=True)
             settings, values = _session_settings(ctx, scope), ((':minimize',), ('close,minimize,maximize:',), (':minimize,maximize,close',), ('appmenu:close',))
         with settings:
@@ -154,8 +165,8 @@ def _picture():
     return image, written.getvalue()
 
 
-def _beside(ctx, box, icon):
-    """The point at the height of ICON where a drag has left the window BOX, at its right if there is room, or else at its left.
+def _beside(ctx, box, icon, button):
+    """The point at the height of ICON where a drag has left the window BOX: on the side of BUTTON where there is room, or else at its right.
 
     GNOME's file manager opens a folder that a drag rests on: straight up to put.gd's button the drag crosses the path at the top of the
     window, which went to the folder / and lost the picture (2026-12-23).
@@ -163,7 +174,22 @@ def _beside(ctx, box, icon):
     scale = 1 if ctx.profile['session'] == 'x11' else box.get('scale', 1)
     left = (box['x'] - box.get('screen_x', 0)) * scale
     right = left + box['width'] * scale
-    return (round(right + 20) if right + 40 < ctx.target.capture_image(box.get('head', 0)).width else max(0, round(left - 20)), icon[1])
+    room = right + 40 < ctx.target.capture_image(box.get('head', 0)).width and not (button[0] < left and left >= 20)
+    return (round(right + 20) if room else max(0, round(left - 20)), icon[1])
+
+
+def _close_manager(ctx, role, folder):
+    """Close the file manager's window that shows FOLDER, if there is one."""
+    shown = lambda: ctx.windows({'title': re.escape(folder)})
+    if not shown():
+        return
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':      # Alt+F4 does nothing there, see _closes() (#3430)
+        window = 'address:' + ctx.geometry(role)['window_id']
+        editor._hyprland(ctx, 'close({window="%s"})' % window, 'closewindow ' + window)
+    else:
+        ctx.focus(role, raise_window=True)
+        ctx.keys('Alt+F4')
+    ctx.wait(lambda: not shown(), 'the file manager is closed again', timeout=15)
 
 
 @recipe('shell.drop-image', desktop_drawn=True, timeout=300, red=in_turn.red)
@@ -192,13 +218,7 @@ def drop_image(ctx):
         ctx.profile['windows'] = {**windows, role: {'title': re.escape(folder), **manager.get('window', {})}}
         scope.defer('file manager input role', lambda: ctx.profile.__setitem__('windows', windows))
 
-        def close_manager():
-            shown = lambda: ctx.windows({'title': re.escape(folder)})
-            if shown():
-                ctx.focus(role, raise_window=True)
-                ctx.keys('Alt+F4')
-                ctx.wait(lambda: not shown(), 'the file manager is closed again', timeout=15)
-        scope.defer('file manager window', close_manager, priority=100, guest_only=True)
+        scope.defer('file manager window', lambda: _close_manager(ctx, role, folder), priority=100, guest_only=True)
         history._wait_window(ctx, role)
 
         def places():
@@ -207,7 +227,7 @@ def drop_image(ctx):
             nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
                                       if n.get('rect') and min(n['rect'][2:]) > 0], 'the picture is visible in ' + manager['process'], timeout=30)
             box, icon = _node_point(ctx, role, min(nodes, key=lambda n: n['rect'][2] * n['rect'][3]))
-            ctx.leaves_at = [_beside(ctx, box, icon)] if manager.get('opens_under_a_drag') else []
+            ctx.leaves_at = [_beside(ctx, box, icon, button)] if manager.get('opens_under_a_drag') else []
             covered = all(box[at] - 10 <= value < box[at] + box[size] + 10 for value, at, size in zip(button, ('x', 'y'), ('width', 'height')))
             return icon, None if covered else button
         ctx.focus(role, raise_window=False)
@@ -244,10 +264,12 @@ def drop_image(ctx):
             in_turn.picture(ctx, 'as-opened', image)
             ctx.expect(image.size == picture.size and max(max(abs(a - b) for a, b in zip(one, other)) for one, other in zip(image.getdata(), picture.getdata())) <= 4,
                        'the editor has the picture from the file manager, pixel for pixel')
+        # On Budgie nothing opened once, and no picture showed whether the file was on its way (#3419).
+        held = lambda: in_turn.picture(ctx, 'just-before-the-drop', seen.screen(ctx))
         ctx.focus(role, raise_window=False)
         ctx.frame('two-windows')
         # Red: looked at before the drag.
-        in_turn.act(ctx, lambda: (ctx.focus(role, raise_window=False), ctx.drag(icon, button, steps=40, leaves=True,
+        in_turn.act(ctx, lambda: (ctx.focus(role, raise_window=False), ctx.drag(icon, button, steps=40, leaves=True, held=held,
                                                                                           through=[(x, y) for x, _ in ctx.leaves_at for y in (icon[1], button[1])])), opened, shows=shows)
         ctx.frame('after')
     in_turn.end(ctx)
@@ -257,6 +279,28 @@ TITLE = r'^Error — put\.gd$'
 SAVING = 'Still saving window state. Your draft is open. Try closing the window again.'
 TOO_LONG = 'Closing took too long. Your draft is still open. Try closing the window again.'
 UNSAVED = 'Save or clear unfinished credentials in Destinations before taking a screen capture.'
+
+
+def _closes(ctx):
+    """How a person makes put.gd's window larger or smaller and closes it here: (CHANGE, CLOSE), each a call that asks put.gd nothing.
+
+    A Hyprland desktop has the keys its owner chose. NixOS's guest has none of the usual ones: Super+Up and Alt+F4 did nothing there
+    (#3391). So the window gets the commands that such keys give. A tiled window has no size of its own and floats first."""
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        # Cinnamon tiles with Super+Up, and the window on the screen stayed as it was (2026-12-22): its key for maximizing is Alt+F10.
+        larger = 'Alt+F10' if ctx.profile.get('notification_server') == 'cinnamon' else 'Super+Up'
+        return tuple(functools.partial(ctx.key_drawn, key, 0, lambda image: True) for key in (larger, 'Alt+F4'))
+    address = ctx.geometry('history')['window_id']
+    window = 'address:' + address
+    size = lambda: next(w['size'] for w in editor._all_windows(ctx) if w['address'] == address)
+
+    def change():
+        before = size()
+        width, height = before[0] - 120, before[1] - 80
+        editor._hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
+        editor._hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (width, height, window), 'resizewindowpixel exact %d %d,%s' % (width, height, window))
+        ctx.wait(lambda: size() != before, "put.gd's window has another size", timeout=3)
+    return change, lambda: editor._hyprland(ctx, 'close({window="%s"})' % window, 'closewindow ' + window)
 
 
 @recipe('confirm.in-app-notices', needs=('destinations',), destinations=('local',), desktop_drawn=True, timeout=400, red=in_turn.red)
@@ -281,19 +325,19 @@ def in_app_notices(ctx):
                 ctx.expect(history._main_windows(ctx), 'the window is still open')
             return look
 
-        def closed_while_stopped(change):
-            """Alt+F4 while the resident stands still, right after a CHANGE of the window or with nothing left to save."""
+        def closed_while_stopped(changed):
+            """The window is told to close while the resident stands still, right after it got another size (CHANGED) or with nothing left to save."""
             ctx.view('ui.show', {'view': 'history'})
             history._wait_window(ctx, 'history')
             ctx.focus('history')
             time.sleep(3)       # what the window had to save is saved
-            resident = identity(scope)['pid']
+            resident, (change, close) = identity(scope)['pid'], _closes(ctx)
             try:
                 _done(ctx, 'kill -STOP %d' % resident, 'the resident stands still')
-                if change:
-                    ctx.key_drawn(change, 0, lambda image: True)
+                if changed:
+                    change()
                     time.sleep(1)
-                ctx.key_drawn('Alt+F4', 0, lambda image: True)
+                close()
                 time.sleep(7)
             finally:
                 _done(ctx, 'kill -CONT %d' % resident, 'the resident goes on', cleanup=True)
@@ -302,14 +346,15 @@ def in_app_notices(ctx):
             """Close on the notice."""
             ctx.click('text:Close', window='errorNotice')
             ctx.wait(lambda: not shown(words), 'the notice is closed')
-        # Cinnamon tiles with Super+Up, and the window on the screen stayed as it was (2026-12-22): its key for maximizing is Alt+F10.
-        larger = 'Alt+F10' if ctx.profile.get('notification_server') == 'cinnamon' else 'Super+Up'
-        for change, words in ((larger, SAVING), (None, TOO_LONG)):
+        for changed, words in ((True, SAVING), (False, TOO_LONG)):
             # Red: looked at before the window was told to close.
-            in_turn.act(ctx, lambda: closed_while_stopped(change), says(words), shows='the window says: ' + words, kept=in_turn.SCREEN)
+            in_turn.act(ctx, lambda: closed_while_stopped(changed), says(words), shows='the window says: ' + words, kept=in_turn.SCREEN)
             answered(words)
         ctx.focus('history')
-        ctx.keys('Alt+F4')
+        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            _closes(ctx)[1]()
+        else:
+            ctx.keys('Alt+F4')
         ctx.wait(lambda: not history._main_windows(ctx), 'the window closes now, as the notice said', timeout=15)
 
         destinations._open(ctx)

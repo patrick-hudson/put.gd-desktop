@@ -67,8 +67,8 @@ def website(ctx):
     clicking = [True]
 
     def click():
-        if ctx.environment['desktop'].startswith(('ubuntu-gnome', 'fedora-gnome', 'debian-kde')):
-            ctx.focus('settings', raise_window=True)    # Ubuntu and Debian's Plasma leave it behind the check's Firefox, so a person goes back to it first
+        if ctx.environment['desktop'].startswith(('ubuntu-gnome', 'fedora-gnome', 'debian-kde', 'fedora-budgie', 'nixos-hyprland')):
+            ctx.focus('settings', raise_window=True)    # Ubuntu, Budgie, NixOS and Debian's Plasma leave it behind the check's Firefox, so a person goes back to it first
         settings.about_open(ctx)
         ctx.click('putgdWebsite', window='about')
     with default_browser(ctx, 'firefox'):

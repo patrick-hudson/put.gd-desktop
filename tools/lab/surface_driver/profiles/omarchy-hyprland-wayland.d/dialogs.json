@@ -3,16 +3,18 @@
     "backends": {
       "portal": {
         "available": true,
-        "chooser": "gtk",
+        "chooser": "folio",
         "environment": {
           "PUTGD_FILE_DIALOG": ""
         },
         "location_keys": [
           "Ctrl+L"
         ],
-        "folder_accept_keys": [
-          "Alt+O"
-        ]
+        "accept_buttons": {
+          "folder": "Choose",
+          "open": "Open",
+          "save": "Save"
+        }
       },
       "fallback": {
         "available": true,

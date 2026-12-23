@@ -253,7 +253,9 @@ def unlock(ctx):
     def loaded():
         there = lambda: (destinations._hint(ctx, identity)['available'], 'Credentials loaded. Choose Retry upload to try again.' in _says(ctx))
         try:
-            ctx.wait(lambda: there() == (True, True), shows, timeout=20)
+            # 26.1222.9898 and older look for the login of an upload that never began, and find none.
+            ctx.wait(lambda: there() == (True, True), shows, timeout=20,
+                     known=lambda: 3125 if 'Destination is unavailable. Restore access to it in Destinations.' in _says(ctx) else None)
         finally:
             in_turn.found(ctx, login_loaded=there()[0], the_page_says_so=there()[1], the_upload_is=status())
     in_turn.act(ctx, lambda: live_click(ctx, 'errorLogStep_unlock_credentials'), loaded, shows=shows)

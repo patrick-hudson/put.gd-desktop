@@ -78,7 +78,7 @@ class PutBack(unittest.TestCase):
         """Mint's guest had none. The check called that locked, and put.gd was wrong for saying that there is no login."""
         for name in ('/', '/org/freedesktop/secrets/collection/login'):
             made = name == '/'
-            replies = iter(['made' if made else 'unlocked', False, True])   # made, or opened with the login's password; open; locked
+            replies = iter(['made' if made else 'unlocked', [False, []], [True, []]])   # made, or opened with the login's password; open; locked
             scope, notes = mock.Mock(), []
             scope.json.side_effect = lambda code: next(replies)
             ctx = SimpleNamespace(placement='guest', environment={'desktop': 'mint-cinnamon-x11'}, note=notes.append, blocked=mock.Mock(side_effect=RecipeBlocked),
@@ -95,7 +95,7 @@ class PutBack(unittest.TestCase):
         """GNOME's guests have one. The check takes its own, and the desktop's is the default again afterwards."""
         theirs = '/org/freedesktop/secrets/collection/login'
         ours = '/org/freedesktop/secrets/collection/put_2egd_20check'
-        replies, scope, notes = iter([[theirs, ours], False, True]), mock.Mock(), []
+        replies, scope, notes = iter([[theirs, ours], [False, []], [True, []]]), mock.Mock(), []
         scope.json.side_effect = lambda code: next(replies)
         ctx = SimpleNamespace(placement='guest', environment={'desktop': 'fedora-gnome-wayland'}, note=notes.append,
                               wait=lambda ready, what: self.assertTrue(ready(), what))
@@ -229,6 +229,36 @@ print(sent.hex(), len(said))
                 compile(call.args[0], 'sent to the desktop', 'exec')
             if opens:   # after the fixture that wants the same service until its end
                 self.assertLess(scope.defer.call_args.kwargs['priority'], -100)
+
+    def test_a_keyring_that_is_only_late_is_asked_again(self):
+        """In a fresh NixOS guest the first question starts the service, which three times knew no such object yet (#3432)."""
+        class Error(Exception):
+            message = 'No such object'
+
+        def ask(errors, name='org.freedesktop.DBus.Error.UnknownMethod'):
+            errors, clock = iter(errors), iter(range(100))
+            def call_sync(*_):
+                if next(errors, False):
+                    raise Error()
+                return SimpleNamespace(unpack=lambda: (False,))
+            gio = SimpleNamespace(bus_get_sync=lambda *_: SimpleNamespace(call_sync=call_sync), BusType=SimpleNamespace(SESSION=1),
+                                  DBusError=SimpleNamespace(get_remote_error=lambda error: name))
+            glib = SimpleNamespace(Error=Error, Variant=lambda *_: None, VariantType=lambda *_: None)
+            repository = SimpleNamespace(Gio=gio, GLib=glib)
+            with mock.patch.dict('sys.modules', {'gi': SimpleNamespace(repository=repository), 'gi.repository': repository}), \
+                    mock.patch('time.monotonic', lambda: next(clock)), mock.patch('time.sleep'):
+                there = {}
+                exec(keyring.SECRETS + 'answer = locked()', there)
+            return there['answer'], there['late']
+        self.assertEqual(ask([]), (False, []))
+        self.assertEqual(ask([True]), (False, [2, 'No such object']))
+        for errors, name in (([True] * 50, 'org.freedesktop.DBus.Error.UnknownMethod'), ([True], 'org.freedesktop.DBus.Error.NoReply')):
+            with self.subTest(name), self.assertRaises(Error):
+                ask(errors, name)
+        scope, notes = mock.Mock(), []
+        scope.json.return_value = [True, [1.4, 'No such object']]
+        self.assertIs(keyring.locked(SimpleNamespace(note=notes.append), scope), True)
+        self.assertIn('1.4 s; until then it said: No such object', notes[0])
 
     def test_the_wallet_of_the_check_before_is_not_put_back_twice(self):
         for wallet, does in (('/', 'opened()'), ('/org/freedesktop/secrets/collection/kdewallet', 'SetAlias')):

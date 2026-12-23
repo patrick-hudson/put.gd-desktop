@@ -20,15 +20,17 @@ from tools.lab.surface_driver.recipes import settings_input  # noqa: E402
 class TitleWithTheApplicationsName(unittest.TestCase):
     def test_dolphin_on_debian(self):
         window = dict(pid=7, title='pictures — Dolphin', frame=[579, 228, 762, 579], content=[580, 257, 760, 550], id='w', type=0)
-        for changed, right in (({}, True), ({'pid': 8}, False), ({'content': [580, 257, 700, 550]}, False), ({'title': 'pictures of a cat'}, False), ({'content': None}, False)):
-            placement = probe.WaylandPlacement({})
-            placement._windows = [{**window, **changed}]
-            with mock.patch.object(probe, 'owned', return_value=False), mock.patch.object(placement, 'MAP_SETTLE', 0):
-                if right:
-                    self.assertEqual(placement.toplevel(7, 'pictures', [0, 0, 760, 550])['dx'], 580)
-                else:
-                    with self.assertRaisesRegex(RuntimeError, '0 matches'):
-                        placement.toplevel(7, 'pictures', [0, 0, 760, 550])
+        # Started by hand, or by a check in put.gd's own private session (albums.dropped on Debian, 2026-12-23).
+        for private in (False, True):
+            for changed, right in (({}, True), ({'pid': 8}, False), ({'content': [580, 257, 700, 550]}, False), ({'title': 'pictures of a cat'}, False), ({'content': None}, False)):
+                placement = probe.WaylandPlacement({})
+                placement._windows = [{**window, **changed}]
+                with mock.patch.object(probe, 'owned', return_value=private), mock.patch.object(placement, 'MAP_SETTLE', 0):
+                    if right:
+                        self.assertEqual(placement.toplevel(7, 'pictures', [0, 0, 760, 550])['dx'], 580)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, '0 matches'):
+                            placement.toplevel(7, 'pictures', [0, 0, 760, 550])
 
 
 class WindowsByName(unittest.TestCase):

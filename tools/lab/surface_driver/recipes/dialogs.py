@@ -12,15 +12,15 @@ are explicitly sent to review. Never compare a portal frame to a Qt catalog.
 from __future__ import annotations
 
 import base64
+import glob
 import json
 import re
 import shlex
-from os.path import commonprefix
 from pathlib import PurePosixPath
 from urllib.parse import quote
 from uuid import uuid4
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from . import in_turn
 from .settings_input import enter_text
 
@@ -147,7 +147,7 @@ def _same_path(actual, expected, mode):
 
 def _portal_buttons(ctx, name):
     pid = ctx.profile['dialogs']['portal_identity']['pid']
-    return [n for n in ctx.accessible({'pid': pid, 'name': name, 'role': 'push button', 'visible': True, 'showing': True}) if n.get('rect')]
+    return [n for n in ctx.accessible({'pid': pid, 'name': name, 'role': 'push button', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
 
 
 def _click_portal(ctx, name):
@@ -223,6 +223,33 @@ def _click_folder_field(ctx):
         _click_place(ctx, fields[0]['rect'], "the folder's field")
 
 
+def _left_the_path_field(ctx, name):
+    """Omarchy's file window (Folio): Return in the path field only goes to that place, and the field gives way to the folder's name."""
+    scope = {'pid': ctx.profile['dialogs']['portal_identity']['pid'], 'visible': True, 'showing': True}
+    try:
+        ctx.wait(lambda: not any(str(n.get(key) or '').startswith('/') for n in ctx.accessible({**scope, 'states': {'editable': True}})
+                                 for key in ('text', 'value')), 'the dialog goes to the typed place')
+    except RecipeFailed:
+        ctx.blocked('the desktop\'s dialog did not go to the typed place')
+    try:
+        ctx.wait(lambda: ctx.accessible({**scope, 'name': glob.escape(name)}), 'the dialog names the typed place', timeout=5)
+    except RecipeFailed:
+        ctx.note('the dialog does not tell screen readers the name of the place it went to')
+
+
+def _click_name_field(ctx):
+    """The one field for the file's name, below the list."""
+    def field():
+        found = [n for n in ctx.accessible({'pid': ctx.profile['dialogs']['portal_identity']['pid'], 'visible': True, 'showing': True, 'states': {'editable': True}})
+                 if n.get('rect') and min(n['rect'][2:]) > 0 and any(n.get(key) for key in ('text', 'value'))]
+        return found[0] if len({tuple(n['rect']) for n in found}) == 1 else None
+    try:
+        place = ctx.wait(field, 'the dialog has one field with a name')['rect']
+    except RecipeFailed:
+        ctx.blocked('the desktop\'s dialog has no single field for the file\'s name')
+    _click_place(ctx, place, "the field for the file's name")
+
+
 def _typed(ctx, backend, path, mode, *, paste=True):
     """Put the path into the open dialog, and accept nothing yet. Without PASTE the clipboard stays as it is."""
     write = enter_text if paste else (lambda ctx, text: ctx.type_text(text))
@@ -237,6 +264,10 @@ def _typed(ctx, backend, path, mode, *, paste=True):
     else:
         # KDE's chooser opens with the cursor in its Name field, which takes a whole path. Its location
         # bar only goes to the file's folder on Return.
+        if mode == 'folder' and settings.get('folder_first_keys'):
+            # GTK's window opens on "Recent" when put.gd has no folder to begin with. There the button Select is off, and stays off while a path
+            # is typed, so Return does nothing (NixOS, 2026-12-23). A user goes to a real place first, and types the path there.
+            ctx.keys(*settings['folder_first_keys'])
         if mode not in settings.get('name_field_modes', ()):
             ctx.keys(*settings['location_keys'])
         if mode == 'folder' and settings.get('chooser') == 'kde':
@@ -249,6 +280,15 @@ def _typed(ctx, backend, path, mode, *, paste=True):
             _portal_content(ctx, folder, 'folder')
             ctx.keys('Return')
             _save_name_focus(ctx, settings)
+            ctx.keys('Ctrl+A')
+        elif mode == 'save' and settings.get('accept_buttons'):
+            # A file that isn't there yet is refused in the path field ("doesn't exist"): its folder goes there, and its name below.
+            folder, typed_path = path.rsplit('/', 1)
+            write(ctx, folder)
+            _portal_content(ctx, folder, 'folder')
+            ctx.keys('Return')
+            _left_the_path_field(ctx, folder.rsplit('/', 1)[1])
+            _click_name_field(ctx)
             ctx.keys('Ctrl+A')
     if backend == 'fallback' and not paste and mode == 'save':
         # Qt lists what fits each letter, and on Debian that list lies over the dialog (2026-12-23). Nothing begins with "!", so that
@@ -268,6 +308,22 @@ def _typed(ctx, backend, path, mode, *, paste=True):
 def _input(ctx, backend, path, mode, inspect, *, paste=True):
     settings = ctx.profile['dialogs']['backends'][backend]
     _typed(ctx, backend, path, mode, paste=paste)
+    if backend == 'portal' and settings.get('accept_buttons'):
+        if mode != 'save':
+            ctx.keys('Return')
+            _left_the_path_field(ctx, path.rstrip('/').rsplit('/', 1)[1])
+        name = settings['accept_buttons'][mode]
+        try:
+            _click_portal(ctx, '*' + name + '*')
+        except RecipeFailed as error:
+            if 'the desktop\'s dialog has one button' not in str(error):
+                raise
+            ctx.blocked('the desktop\'s dialog has no single button ' + name)
+        try:
+            ctx.wait(lambda: not inspect()['open'], 'the button ' + name + ' closes the dialog', timeout=5)
+        except RecipeFailed:
+            _frame(ctx, 'still-open', backend)      # the caller judges what became of it
+        return
     ctx.keys('Return')
     accept_keys = (settings['folder_accept_keys'] if mode == 'folder' else
                    settings.get(mode + '_accept_keys', [])) if backend == 'portal' else []
@@ -307,7 +363,7 @@ def _type_review_filename(ctx, path, title):
         # Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why).
         text = (_review_filename(ctx, title) or {}).get('text')
         ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
-            len(text), len(path), len(commonprefix([text, path]))))
+            len(text), len(path), next((n for n, (a, b) in enumerate(zip(text, path)) if a != b), min(len(text), len(path)))))
         _frame(ctx, 'filename-differs', 'fallback')
         raise
 
@@ -533,6 +589,8 @@ def _cancelled(ctx, backend, files):
                     ctx.wait(lambda: not inspect()['open'], 'the button closes the dialog', timeout=3)
                     ctx.note('the dialog was left with its button ' + leave.strip('*'))
                     break
+                except DriverFailed:
+                    raise
                 except RecipeFailed:
                     ctx.note('the dialog is still open after a click on ' + leave.strip('*'))
                     _frame(ctx, 'still-open', backend)
@@ -586,7 +644,11 @@ def _whose(ctx, backend, files):
             def drawn():
                 nodes = ctx.accessible({'name': state['title'], 'visible': True, 'showing': True})
                 # Fedora 45's GTK calls its file window "filler". put.gd has a "filler" of that name too, which it never draws, and its own dialog is a "dialog".
-                return [node['owned'] for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame') or node.get('role') == 'filler' and not node['owned']]
+                found = [node for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame') or node.get('role') == 'filler' and not node['owned']]
+                # Debian, NixOS and Omarchy call that window of put.gd's a "dialog" too (2026-12-23). While the desktop's own dialog is there,
+                # it counts only if the desktop has a place for it.
+                others = any(not node['owned'] for node in found)
+                return [node['owned'] for node in found if not node['owned'] or node.get('rect') or not others]
             owned = ctx.wait(drawn, 'the dialog is on the screen', timeout=12)
             in_turn.found(ctx, the_dialog_belongs_to=sorted({'put.gd' if one else 'the desktop' for one in owned}))
             ctx.frame('dialog-of-' + ('put.gd' if owned[0] else 'the-desktop'))
