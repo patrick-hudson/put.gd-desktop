@@ -6949,7 +6949,78 @@ void testUnevenLines() {
   checkUnevenText("lines of 22 rows", even, steps(3, 60));
 }
 
+// #2721: an off-hint pair match overlapping less than half the frame must meet
+// recoverCells across the whole overlap (c.cells), not just the kept columns
+// (c.cellsKept). A repeating right side with disagreeing row identifiers on the
+// left must be refused, while a true off-hint whole-frame jump and a near-hint
+// partial-layer move remain placed.
+void testOffHintPairMatchRequiresWholeCells() {
+  constexpr int W = 768, H = 640;
+  const Buf page = makePage(W, 2400);
+  const auto prime = [&](MemoryCanvas& canvas, ScrollTracker& tracker) {
+    int64_t t = 0;
+    for (int y : {0, 50, 100, 150, 200, 250}) {
+      const Buf f = cropFrame(page, y, H);
+      const TrackerHint h = y == 0 ? TrackerHint{} : TrackerHint{.known = true, .offset = 50, .uncertainty = 22, .driven = true};
+      const TrackResult r = tracker.addFrame(f.view(), h, t);
+      check("#2721 prime frame placed", r.status == TrackStatus::Placed);
+      t += 100;
+    }
+    return t;
+  };
+  const TrackerHint smallHint{.known = true, .offset = 35, .uncertainty = 16, .driven = true};
+
+  // 1. Off-hint partial look-alike (d = +550 > H/2, hint 35±16): the right 75%
+  // matches ref at +550 (high cellsKept >= 0.95) while the left 25% disagrees
+  // (whole overlap cells ~ 0.75 < recoverCells). Must be refused.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    Buf alias = cropFrame(page, 800, H);
+    const Buf other = cropFrame(page, 1400, H);
+    for (int y = 0; y < H; ++y)
+      std::memcpy(alias.px.data() + size_t(y) * size_t(W) * 4,
+                  other.px.data() + size_t(y) * size_t(W) * 4,
+                  size_t(192) * 4);
+    const TrackResult r = tracker.addFrame(alias.view(), smallHint, t);
+    check("#2721 off-hint partial look-alike pair match is refused",
+          r.status == TrackStatus::Skipped && r.position == 250);
+  }
+
+  // 2. Control: genuine off-hint jump (d = +550 > H/2, hint 35±16) where the
+  // entire overlap agrees with ref at +550.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    const Buf genuine = cropFrame(page, 800, H);
+    const TrackResult r = tracker.addFrame(genuine.view(), smallHint, t);
+    check("#2721 genuine off-hint whole-frame jump stays placed",
+          r.status == TrackStatus::Placed && r.offset == 550);
+  }
+
+  // 3. Control: near-hint step (d = +50 <= H/2, hint 35±16) where the left 25%
+  // changed while the right 75% moves cleanly by +50. Nearer steps keep the
+  // lenient check and stay placed.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    const int64_t t = prime(canvas, tracker);
+    Buf near = cropFrame(page, 300, H);
+    const Buf other = cropFrame(page, 1400, H);
+    for (int y = 0; y < H; ++y)
+      std::memcpy(near.px.data() + size_t(y) * size_t(W) * 4,
+                  other.px.data() + size_t(y) * size_t(W) * 4,
+                  size_t(192) * 4);
+    const TrackResult r = tracker.addFrame(near.view(), smallHint, t);
+    check("#2721 near-hint partial-layer step stays placed",
+          r.status == TrackStatus::Placed && r.offset == 50);
+  }
+}
+
 void testLoss() {
+  testOffHintPairMatchRequiresWholeCells();
   testInvalidInputsAndHeightCap();
   testSmallMark();
   testRepeatWithChrome();
