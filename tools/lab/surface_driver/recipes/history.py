@@ -1720,6 +1720,21 @@ def cli_version(ctx):
     _frame(ctx, 'after')
 
 
+def _pointer_moves(ctx):
+    """The window has just opened under the pointer, which still rests where Close was clicked. A hand moves the mouse before the next click.
+
+    Hyprland 0.57 doesn't tell a new window about a pointer that was on a surface of the desktop's own, such as a wallpaper, until
+    the pointer moves (CInputManager::sendMotionEventsToFocused). On Omarchy the click on Close was lost that way (#3443).
+    """
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        return
+    box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
+    for at in ((x - 160, y + 120), (x, y)):
+        ctx.hover(*at, head=box.get('head', 0))
+        time.sleep(.5)
+    ctx.note('the pointer moved off Close and back before the click, because Hyprland tells a new window of no pointer that rests')
+
+
 def _close_after_moving(ctx):
     """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
     say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
@@ -1774,6 +1789,8 @@ def launcher_history(ctx):
     epoch = _result(ctx.call('ui.snapshot'))['residentEpoch']
     for flag in ('--history', '--activity'):
         _window_buttons_ready(ctx)
+        if flag == '--activity':
+            _pointer_moves(ctx)
         _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
         try:
             ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
