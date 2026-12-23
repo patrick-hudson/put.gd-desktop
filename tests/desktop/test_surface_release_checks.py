@@ -503,6 +503,40 @@ def test_a_plain_result_does_not_repeat_its_title_also_when_that_is_a_long_one()
     assert run['saw'] == []
 
 
+DRAG = dict(recipe='selectors.bar_drag', interactions=['bar.drag'], desktop=FEDORA, package='rpm')
+NOWHERE = {'recipe': 'selectors.bar_drag', 'desktop': FEDORA, 'notHere': 'Only X11 has it.', 'by': 'x'}
+
+
+def drag(*rows, **entry):
+    with mock.patch.object(proven, 'agreed', lambda: [{**NOWHERE, **entry}]):
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows))
+    return data, next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+
+
+def test_where_a_check_does_not_apply_the_map_says_so_with_the_reason():
+    tried, mint = auto('couldnt-run', **DRAG), auto('passed', **{**DRAG, 'desktop': MINT, 'package': 'deb'})
+    for rows in ([tried, mint], [mint]):       # also where nobody has tried it
+        data, item = drag(*rows)
+        assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.'}]} and list(item['desktops']) == [MINT] and item['functional'] == 'passed'
+    data, item = drag(tried)
+    assert item['functional'] == 'untested' and data['counts']['untested'] == data['counts']['total'], 'it is in no number of results'
+    # A real result says more than the entry, and an entry about one package says nothing of another.
+    for result in ('passed', 'failed'):
+        _, item = drag(auto(result, **DRAG))
+        assert 'notHere' not in item and item['desktops'][FEDORA]['functional'] == result
+    _, item = drag(tried, package='appimage')
+    assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.', 'package': 'appimage'}]} and item['desktops'][FEDORA]['functional'] == 'couldnt-run'
+
+
+def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reason():
+    entries, recipes = [a for a in proven.agreed() if 'notHere' in a], {name for names in automated.recipes()[0].values() for name in names}
+    assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
+    for entry in entries:
+        assert set(entry) - {'package'} == {'recipe', 'desktop', 'notHere', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
+        assert entry['recipe'] in recipes and entry['desktop'] in {d['id'] for d in MODEL['desktops']}
+        assert 20 < len(entry['notHere']) <= 300 and entry['notHere'].isprintable() and not release_checks.PRIVATE.search(entry['notHere'])
+
+
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
     value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
     signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value
@@ -693,6 +727,24 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
+
+
+def test_both_pages_say_where_an_action_does_not_apply(site, chrome):
+    names = {d['id']: d['label'] for d in site[2]['desktops']}
+    entry = next(a for a in proven.agreed() if 'notHere' in a and a['recipe'] == 'selectors.bar_drag')
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    said = chrome.run("""
+      const i = catalog.items.find(i => i.id === 'bar.drag'); actionDetail(i);
+      return [notHere(i)[0], [...sheet.querySelectorAll('.item')].map(r => r.textContent), document.querySelector('a.item[href="#action/bar.drag"]').textContent]""")
+    row = names[entry['desktop']] + entry['notHere'] + 'Doesn’t apply'
+    assert row in said[1] and said[0].startswith('Doesn’t apply on ') and names[entry['desktop']].split('/')[0] in said[0] and said[0] in said[2]
+    chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
+    chrome.run("while (document.readyState !== 'complete' || !document.querySelector('#desktops .chip')) await new Promise(r => setTimeout(r, 20))")
+    said = chrome.run("""
+      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === '%s').click();
+      const dot = [...document.querySelectorAll('.row')].find(r => r.querySelector('.lbl')?.title === 'bar.drag').querySelector('.d'); dot.click();
+      return [dot.title, document.querySelector('.pop').textContent, document.getElementById('counts').textContent]""" % names[entry['desktop']])
+    assert said[0].endswith(" — doesn't apply") and "doesn't apply: " + entry['notHere'] in said[1] and "don't apply here" in said[2]
 
 
 def test_no_page_says_anything_of_older_results(site):

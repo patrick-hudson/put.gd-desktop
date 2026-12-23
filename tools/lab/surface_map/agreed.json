@@ -42185,5 +42185,97 @@
     "2026-12-22T23:39:30Z"
    ]
   }
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "debian-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "settings_updates.update_commands",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "notHere": "The system's package manager doesn't update an AppImage, so put.gd has no commands to show or copy.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "settings_updates.update_commands",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "notHere": "The system's package manager doesn't update an AppImage, so put.gd has no commands to show or copy.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]

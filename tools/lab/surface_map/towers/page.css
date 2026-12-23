@@ -67,7 +67,7 @@ nav a[aria-current]:after{content:'';position:absolute;inset:auto 0 -1px;height:
 .tile svg{height:100%;width:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tile.failed{background:var(--bad)}
 .tile.elsewhere{background:none;color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
-.tile.not-run,.tile.untested{background:var(--selected);color:var(--muted);box-shadow:inset 0 0 0 1px var(--strong)}
+.tile.not-run,.tile.untested,.tile.not-here{background:var(--selected);color:var(--muted);box-shadow:inset 0 0 0 1px var(--strong)}
 .tile.couldnt-run{background:none;color:var(--muted);box-shadow:inset 0 0 0 1px var(--strong)}
 .status{display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:500}
 .status .tile{width:14px;height:14px}

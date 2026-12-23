@@ -32,7 +32,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import automated, evidence_results, link_keys  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, link_keys, proven  # noqa: E402
 
 MODEL_PATH = HERE / 'model.json'
 TEMPLATE_PATH = HERE / 'surface_map.html'
@@ -350,7 +350,13 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     if named := sorted({'%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in open_}):
         evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
+    not_here, rows = proven.not_here(rows)
     summary, runs = summarise(model, rows), automation(model, releases, rows)
+    recipes = automated.recipes()[0] if not_here else {}
+    for entry in not_here:
+        for name in (n for n in summary if entry['recipe'] in recipes.get(n, ())):
+            summary[name].setdefault('notHere', {}).setdefault(entry['desktop'], []).append(
+                {'why': entry['notHere'], **({'package': entry['package']} if 'package' in entry else {})})
     for row in open_:       # the actions say so on every desktop where nothing else is known of them
         for name in row.get('interactions', ()):
             if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:

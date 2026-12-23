@@ -14,7 +14,7 @@ let checks = released, autoView = false;
 // ------------------------------------------------------------- words and marks
 
 const RESULTS = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'not-run'];
-const LABELS = {passed: 'Passed', elsewhere: 'Passed, test shown elsewhere', failed: 'Failed', 'not-run': 'Not run', 'couldnt-run': 'Couldn’t run', untested: 'Not tested yet', both: 'Passed and failed'};
+const LABELS = {passed: 'Passed', elsewhere: 'Passed, test shown elsewhere', failed: 'Failed', 'not-run': 'Not run', 'couldnt-run': 'Couldn’t run', untested: 'Not tested yet', 'not-here': 'Doesn’t apply', both: 'Passed and failed'};
 const PACKAGES = {appimage: 'AppImage', deb: 'DEB', rpm: 'RPM', arch: 'Arch', nix: 'Nix'};
 const SHAPES = {passed: 'M3.5 8l3 3 6-6', elsewhere: 'M3.5 8l3 3 6-6', failed: 'M4.5 4.5l7 7m0-7-7 7'};
 
@@ -312,6 +312,8 @@ const chosen = (i, choice) => !choice || (choice === 'both' ? i.passed === 'pass
 const chosenOf = (items, choice) => items.filter(i => chosen(i, choice));
 const outcome = i => CHOICES.filter(c => chosen(i, c)).map(c => status(c)).join('');
 const unexplained = i => (i.open || []).map(([label, issue]) => `A run failed on ${label.split('/')[0]} and ${issue ? `isn’t confirmed yet, issue #${issue}` : 'nobody has explained it yet'}.`);
+// Where the desktop, or put.gd with this package, doesn't have what the action is about.
+const notHere = i => i.notHere ? [`Doesn’t apply on ${i.notHere.map(([label, format]) => label.split('/')[0] + (format ? ` (${packageName(format)})` : '')).join(', ')}.`] : [];
 let choice = '';
 
 // The numbers of a part of the app. Each action counts once, so that they add up, and a number says what else is true of its actions.
@@ -341,7 +343,7 @@ function actions() {
       if (!mine.length) return '';
       return `<details class="place" data-place="${esc(id)}" ${term || choice ? 'open' : ''}><summary><span class="area">${thumb(places[id][0])}<span><strong>${esc(places[id][0])}</strong><small>${plural(mine.length, 'action')}</small></span></span><span class="breakdown">${breakdown(mine, choice)}</span></summary><div class="placepic"></div>${
         mine.map(i => {
-          const lines = [...CHOICES.filter(c => where(i, c).length).map(c => LABELS[c] + ' on ' + where(i, c).join(', ') + '.'), ...unexplained(i)];
+          const lines = [...CHOICES.filter(c => where(i, c).length).map(c => LABELS[c] + ' on ' + where(i, c).join(', ') + '.'), ...unexplained(i), ...notHere(i)];
           return `<a class="item" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}${lines.length ? `<small>${esc(lines.join(' '))}</small>` : ''}</span><span class="right">${outcome(i)}</span><span aria-hidden="true">›</span></a>`;
         }).join('')}</details>`;
     }).join('') || '<p class="amount" role="status">Nothing matches.</p>';
@@ -367,10 +369,11 @@ function actions() {
   draw();
 }
 
-function desktopRow(label, cell) {
+function desktopRow(label, cell, not) {
   const name = `<strong>${esc(label)}</strong>`;
+  if (!cell && not.length) return `<div class="item"><span>${name}<small>${esc(not.join(' '))}</small></span><span class="right">${status('not-here')}</span></div>`;
   if (!cell) return `<div class="item"><span>${name}</span><small>${LABELS.untested}</small></div>`;
-  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n)];
+  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n), ...not.map(why => LABELS['not-here'] + ': ' + why)];
   const states = ['failed', 'couldnt-run'].filter(s => ran(cell, s).length);
   const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span><span class="right">${unique([...states, ...(state === 'failed' ? [] : [state])]).map(s => status(s)).join('')}</span>`;
   const link = (id, text) => automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
@@ -384,7 +387,7 @@ function actionDetail(i) {
   show(i.name, `<div class="outcome">${outcome(i)}${required.every(c => ['passed', 'elsewhere'].includes(c?.[0])) ? `<span>Passed on every required desktop${other ? `. For ${other} of them the test was shown to catch the fault on another desktop` : ''}</span>` : ''}</div>${
     unexplained(i).map(line => `<p class="quiet">${esc(line)}</p>`).join('')}${
     issues.length ? `<p class="quiet">GitHub issues: ${issues.map(n => issueLink(n, '#' + n) + (automatic.some(c => c.issue === n && c.fixed) ? ' (fixed since)' : '')).join(', ')}</p>` : ''}${figure(i)}${
-    i.result === 'untested' ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell)).join('')}`}`, places[i.place][0]);
+    i.result === 'untested' && !i.notHere ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell, (i.notHere || []).filter(n => n[0] === desktops[k].label).map(n => n[2]))).join('')}`}`, places[i.place][0]);
   drawFigure(i);
 }
 

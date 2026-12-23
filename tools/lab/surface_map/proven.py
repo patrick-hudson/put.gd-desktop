@@ -43,6 +43,10 @@ again. If the failure was ours and not put.gd's, this entry in agreed.json bring
 explains the one failure of that time, and no other. A pass also says when its check failed in the same run folder (`failedAt`), and a
 batch that leaves a later failure out is refused.
 
+Where a desktop or package doesn't have what a check is about, agreed.json says so: {"recipe", "desktop", "notHere": WHY, "by"}, and `package`
+if it is only so with that one. The page then says "doesn't apply" with the reason, in place of "couldn't run". A real result of that
+check in that place outweighs the entry. Only for what put.gd or the desktop doesn't have, never for what is hard to test.
+
 voided.json has the checks that turned out to be wrong: {"check", "before", "commit", "reason"}, with the commit that repaired it.
 No pass from before that time counts any more, and no second look either.
 """
@@ -77,6 +81,17 @@ def kept_folder():
 
 def agreed():
     return json.loads(AGREED.read_text(encoding='utf-8'))
+
+
+def not_here(rows):
+    """(the entries that say where a check doesn't apply, the rows without its tries there). An entry that a real result contradicts is left out."""
+    entries = []
+    for entry in (a for a in agreed() if 'notHere' in a):
+        there = [r for r in rows if _same(r, entry, ('recipe', 'desktop')) and entry.get('package') in (None, r.get('package'))]
+        if all(r['result'] == 'couldnt-run' for r in there):
+            entries.append(entry)
+            rows = [r for r in rows if r not in there]
+    return entries, rows
 
 
 def void(entry):

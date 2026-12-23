@@ -196,6 +196,7 @@ def compile_page(data, output):
     label = {d['id']: d['label'] for d in data['desktops']}
     items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'passed': i['passed'],
               **({'open': [[label[d], n] for d, n in i['unexplained'].items()]} if 'unexplained' in i else {}),
+              **({'notHere': [[label[d], n.get('package'), n['why']] for d, notes in i['notHere'].items() for n in notes]} if 'notHere' in i else {}),
               'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
     return report, {'items': items, 'photos': photos}
 
