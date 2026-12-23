@@ -171,13 +171,18 @@ def _counter(ctx, rid, label, dimmed=False):
     return number
 
 
+def _numbers_until(ctx, rid, moment):
+    """How far the numbers have gone from the recording's first picture to the one at MOMENT."""
+    # What the recording itself holds there: its first picture may be up to clips.FIRST off the clock of all others.
+    if frames := getattr(ctx, '_each_frame', {}).get(rid):
+        return next((n for at, n in frames if at >= moment / 1000 - 1), frames[-1][1]) - frames[0][1]
+    return moment * RATE / 1_000_000
+
+
 def _shows(ctx, rid, label, zero, moment):
     """The picture on screen is the one recorded at MOMENT; ZERO is the number the recording starts with."""
     number = _counter(ctx, rid, label)
-    since = moment * RATE / 1_000_000
-    # What the recording itself holds there: its first picture may be up to clips.FIRST off the clock of all others.
-    if frames := getattr(ctx, '_each_frame', {}).get(rid):
-        since = next((n for at, n in frames if at >= moment / 1000 - 1), frames[-1][1]) - frames[0][1]
+    since = _numbers_until(ctx, rid, moment)
     ctx.expect(abs(number - zero - since) <= RATE / 10, 'the window shows the picture of that moment')
     return number
 
@@ -2067,6 +2072,12 @@ def stop_notice(ctx):
     _frame(ctx, 'after')
 
 
+def _a_second_in(ctx, rid, right, zero, before):
+    """RIGHT is the number recorded a second in, ZERO the recording's first, BEFORE the one that was on screen with the error."""
+    since = _numbers_until(ctx, rid, 1_000_000)
+    ctx.expect(abs(right - zero - since) <= 6 and before != right, 'the picture is the one recorded a second in: %d after %d, where the recording has %d, and %d before' % (right, zero, zero + since, before))
+
+
 @recipe('review.preview-error', needs=('recording-preview-error',), timeout=CAPTURE_BUDGET, red=_in_turn)
 def preview_error(ctx):
     """A picture that can't be read is named with an earlier one on screen, and Retry preview brings the right one."""
@@ -2098,6 +2109,6 @@ def preview_error(ctx):
     _seek(ctx, rid, 0)
     _shown(ctx, rid, 0)
     zero = _counter(ctx, rid, 'first-picture')
-    ctx.expect(abs(right - zero - 120) <= 6 and number != right, 'the picture is the one recorded a second in: %d after %d, and %d before' % (right, zero, number))
+    _a_second_in(ctx, rid, right, zero, number)
     _frame(ctx, 'after')
     _tell(ctx)
