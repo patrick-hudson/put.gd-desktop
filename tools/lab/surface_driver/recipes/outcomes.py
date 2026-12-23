@@ -635,13 +635,15 @@ def _file_manager_window(ctx, scope, manager, count=1, pictures=()):
 
 
 def _show_banners(ctx, scope):
-    """Nightly GNOME guests turn banners off; this flow asserts one, so turn them on for it."""
+    """Nightly GNOME guests turn banners off; this flow asserts one, so turn them on for it. Returns what turns them off again, or None."""
     native = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings '
     key = ' org.gnome.desktop.notifications show-banners'
     if ctx.shell(native + 'get' + key)['stdout'].strip() != 'false':
         return
     ctx.expect(ctx.shell(native + 'set' + key + ' true')['returncode'] == 0, 'GNOME banners turned on')
-    scope.defer('GNOME banners', lambda: ctx.shell(native + 'set' + key + ' false', cleanup=True))
+    off = lambda: ctx.shell(native + 'set' + key + ' false', cleanup=True)
+    scope.defer('GNOME banners', off)
+    return off
 
 
 def _head_scale(ctx, box):

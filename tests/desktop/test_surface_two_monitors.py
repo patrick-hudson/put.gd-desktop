@@ -285,20 +285,28 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         ctx.call.return_value = {'document': {'preferences': {}}}
         with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
                 mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
-                mock.patch.multiple(monitors.tray, _banners_on=lambda ctx: order.append('notifications on'), no_banner=lambda ctx: order.append('message closed')), \
+                mock.patch.object(monitors.outcomes, '_show_banners', lambda ctx, scope: order.append('notifications on') or (lambda: order.append('notifications off'))), \
+                mock.patch.multiple(monitors.tray, _pointer_away=lambda ctx: order.append('pointer away'), no_banner=lambda ctx: order.append('message closed')), \
                 mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
                 mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
             monitors.gnome_outdated(ctx)
-        # Each of the three refusals sends one, and the next menu is only opened without it.
-        self.assertEqual(order, ['notifications on', *['message closed'] * 3, 'window closed', 'message closed', 'looked'])
+        # The lab's GNOME guests start without ordinary notifications, and put.gd's is one. The later ones would come up beside a menu.
+        self.assertEqual(order, ['notifications on', 'message closed', 'notifications off', 'pointer away', 'window closed', 'message closed', 'looked'])
 
-    def test_a_message_that_is_still_on_its_way_is_waited_for_and_one_that_never_comes_only_for_a_while(self):
-        for comes, looks in ((3, 3), (None, 25)):
-            asked, closed = [], []
-            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}}, accessible=lambda query: asked.append(query) or ['it'] * (len(asked) == comes))
-            with mock.patch.object(monitors.time, 'sleep'), mock.patch.object(monitors.tray, 'no_banner', closed.append):
-                monitors._refusal_away(ctx)
-            self.assertEqual((len(asked), closed), (looks, [ctx]))
+    def test_the_notification_has_to_be_gone_before_the_next_menu(self):
+        def wait(ready, words, timeout):
+            if not ready():
+                error = RecipeFailed(words)
+                error.expected = True
+                raise error
+        for stays in (False, True):
+            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}}, accessible=lambda query: ['it'] * stays, wait=wait,
+                                  blocked=mock.Mock(side_effect=RecipeBlocked('GNOME keeps it')), _fixture_manager=SimpleNamespace(scope=None))
+            with mock.patch.object(monitors.outcomes, '_show_banners', lambda ctx, scope: None), mock.patch.object(monitors.time, 'sleep'), \
+                    mock.patch.multiple(monitors.tray, no_banner=mock.Mock(), _pointer_away=mock.Mock()), \
+                    self.assertRaisesRegex(RecipeBlocked, 'GNOME keeps') if stays else contextlib.nullcontext():
+                with monitors._notifications_shown(ctx):
+                    pass
 
 
 class WhatPutGdSaysOnTheScreen(unittest.TestCase):

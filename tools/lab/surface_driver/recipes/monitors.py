@@ -2209,18 +2209,28 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
-def _refusal_away(ctx):
-    """Close what put.gd said about a refusal. It must not come up beside the next menu, which is read off what is new on the screen."""
+@contextmanager
+def _notifications_shown(ctx):
+    """GNOME shows ordinary notifications meanwhile, which the lab's guests start without. Afterwards none is on the screen and none comes:
+    a menu is read off what is new on the screen, and a notification beside it would be read with it."""
+    off = outcomes._show_banners(ctx, ctx._fixture_manager.scope)
+    time.sleep(1)
+    tray.no_banner(ctx)     # one that has waited, such as GNOME's own about updates: put.gd's would come behind it
+    yield
+    if off:
+        off()
+    tray._pointer_away(ctx)     # GNOME keeps the one under the pointer
     policy = ctx.profile['notifications']['accessible']
-    for _ in range(25):     # it may still be on its way; without one there is nothing to close
-        if ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}):
-            break
-        time.sleep(.2)
-    tray.no_banner(ctx)
+    try:
+        ctx.wait(lambda: not ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}), "put.gd's notification leaves the screen", timeout=30)
+    except RecipeFailed as error:
+        if not getattr(error, 'expected', False):
+            raise
+        ctx.blocked('GNOME keeps the notification on the screen for more than 30 s')
 
 
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
-        desktop_drawn=True, timeout=480)
+        desktop_drawn=True, timeout=420)
 def gnome_outdated(ctx):
     """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
 
@@ -2228,23 +2238,23 @@ def gnome_outdated(ctx):
     """
     _outdated(ctx, 19)
     ctx.break_here()
-    tray._banners_on(ctx)     # what put.gd says is an ordinary notification, and the lab's GNOME guests start without those
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
-    m, empty = wall.monitors[1], ctx.target.capture_image(0)
-    with _window_menu(ctx) as menu:
-        operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
-    _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension', before=empty)
+    m = wall.monitors[1]
+    with _notifications_shown(ctx):
+        empty = ctx.target.capture_image(0)
+        with _window_menu(ctx) as menu:
+            operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
+        _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension', before=empty)
     done = _leaves_nothing(ctx, before, operation, 'helper_outdated')
     if isinstance(done, dict):
         message = (done.get('error') or {}).get('message', '')
         ctx.expect(all(part in message for part in REFUSED), 'the message names all three: ' + ', '.join(REFUSED) + ('' if all(part in message for part in REFUSED) else ': ' + message))
-    _refusal_away(ctx)
+    # From the tray: the notification covers the window's button.
     with _tray(ctx) as menu:
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Repeat last region'))
     _leaves_nothing(ctx, before, operation, 'helper_outdated')
-    _refusal_away(ctx)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('3 seconds')
@@ -2253,7 +2263,6 @@ def gnome_outdated(ctx):
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Capture desktop'))
     _leaves_nothing(ctx, before, operation, 'helper_outdated')
-    _refusal_away(ctx)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('None')
