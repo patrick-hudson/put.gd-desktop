@@ -1429,7 +1429,7 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
   columns = panels(image, areas, heights[heights.size() / 2]);
  }
  if (columns.size() > 1) {
-  auto ordered = inPanelOrder(result.recognition, columns);
+  auto ordered = inPanelOrder(result.recognition, columns, image);
   result.text = copiedText(ordered, &result.lineTops, &result.lineSides);
   result.ordered = std::move(ordered.words);
  } else {
