@@ -197,8 +197,8 @@ class BudgiesPanel(unittest.TestCase):
     """Budgie's own style draws a #161616 panel, and a white one with the theme HighContrast. put.gd's icon has to be seen on both."""
     WHITE, BLACK = (223, 223, 223), (35, 38, 41)
 
-    def run_it(self, follows=True, turns=True, own_style='true'):
-        self.theme, self.notes, self.found, cleanup = 'Pocillo-dark', [], [], []
+    def run_it(self, follows=True, turns=True, own_style='true', gone=False):
+        self.theme, self.notes, self.found, cleanup, waited = 'Pocillo-dark', [], [], [], []
         light = lambda: turns and self.theme == 'HighContrast'
         tint = lambda: {'panel': 'light', 'color': '#ff232629'} if follows and light() else {'panel': 'dark', 'color': '#ffdfdfdf'}
 
@@ -217,12 +217,14 @@ class BudgiesPanel(unittest.TestCase):
             return image
 
         def on_bar(ctx, glyphs):
+            if gone and waited:
+                raise RecipeBlocked('the guest does not answer')
             if not Look(bar(), (10, 0, 50, 35)).solid:
                 raise RecipeFailed("timeout: put.gd's own icon is drawn on the bar")
             return [(10, 0, 50, 35)]
 
         def wait(ready, words, timeout=5):
-            return ready() or self.fail_with(words)
+            return ready() or waited.append(words) or self.fail_with(words)
 
         def blocked(words):
             raise RecipeBlocked(words)
@@ -260,6 +262,10 @@ class BudgiesPanel(unittest.TestCase):
     def test_a_panel_that_stays_dark_asks_nothing_of_putgd(self):
         with self.assertRaisesRegex(RecipeBlocked, 'the panel did not become light with HighContrast; it is #161616'):
             self.run_it(follows=False, turns=False)
+        # The guest is gone when the check asks for the colour: what it knows already stays the answer.
+        with self.assertRaisesRegex(RecipeBlocked, '^the panel did not become light with HighContrast$'):
+            self.run_it(follows=False, turns=False, gone=True)
+        self.assertIn('which colour the panel has is not known: RecipeBlocked', self.notes)
         with self.assertRaisesRegex(RecipeBlocked, "own style is off"):
             self.run_it(own_style='false')
 

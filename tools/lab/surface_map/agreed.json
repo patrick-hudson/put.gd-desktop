@@ -40749,6 +40749,11 @@
   "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
  },
  {
+  "recipe": "scroll.scrollbar_jump",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23"
+ },
+ {
   "recipe": "scroll.tray_edit",
   "fault": 2831,
   "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
@@ -43222,5 +43227,11 @@
   "desktop": "aurora-kde-wayland",
   "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "history.maximize",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Omarchy's own rule for Hyprland ignores Maximize from every app.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]

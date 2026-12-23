@@ -2143,6 +2143,7 @@ def _budgie_clicked(ctx, notice, action):
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
     try:
         _click_title(ctx, words)
+        clicked = time.monotonic()
     except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
@@ -2156,7 +2157,9 @@ def _budgie_clicked(ctx, notice, action):
         raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
-            ctx.note(_how_long(ctx, notice))
+            # The notices' times are the guest's own.
+            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - rows[0]['at']
+            ctx.note('the click was made %.1f s after the banner came; %s' % (made, _how_long(ctx, notice)))
         ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
@@ -2206,17 +2209,33 @@ def _pointer_on_banner(ctx, notice):
     """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only."""
     try:
         _click_title(ctx, ' '.join(notice['summary'].split()), button=None)
+    except Stopped:
+        raise
     except (RecipeFailed, RecipeBlocked) as error:
         ctx.note('the pointer could not rest on the banner: ' + str(error))
 
 
+def _click_unreported(ctx, notice, place, clicked):
+    """What there is to see when the desktop reports no click: when it was made, at time.time() CLICKED, where it went, and the screen."""
+    with beside_the_failure(ctx, 'how long the banner was there'):
+        ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+    with beside_the_failure(ctx, 'where the click went'):
+        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
+    with beside_the_failure(ctx, 'what the screen showed then'):
+        _frame(ctx, 'click-not-reported')
+
+
 def _card_clicked(ctx, notice):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
-    _click_title(ctx, ' '.join(notice['summary'].split()))
+    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split())), time.time()
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
     except RecipeFailed:
+        _click_unreported(ctx, notice, place, clicked)
         ctx.blocked('Omarchy did not report a click on this card')
 
 
@@ -2251,13 +2270,7 @@ def _action(ctx, notice, action):
             except Stopped:
                 raise
             except RecipeFailed:
-                with beside_the_failure(ctx, 'how long the banner was there'):
-                    ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
-                with beside_the_failure(ctx, 'where the click went'):
-                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-                        ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
-                with beside_the_failure(ctx, 'what the screen showed then'):
-                    _frame(ctx, 'click-not-reported')
+                _click_unreported(ctx, notice, place, clicked)
                 raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
@@ -3148,6 +3161,12 @@ def _how_long(ctx, notice):
 def _cut_short(ctx):
     """Omarchy's cards show two lines of a message and end it with "…": the last sentence of a long one is never on the screen."""
     return ctx.profile.get('notification_server') == 'quickshell'
+
+
+def _quiet_under_a_full_screen(ctx):
+    """Plasma holds banners back while a full-screen window has the focus. Omarchy never shows one that came while a full-screen window
+    was on the monitor (quietReason in its shell/plugins/notifications/Delivery.js, read 2026-12-23); a maximized window doesn't count."""
+    return _plasma(ctx) or _cut_short(ctx)
 
 
 def _ten_seconds(ctx):

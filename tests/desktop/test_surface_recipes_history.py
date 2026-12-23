@@ -2,12 +2,13 @@
 """History recipe contract tests. This fake is not desktop acceptance evidence."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -432,7 +433,7 @@ class FakeContext(Context):
             return [{'name': 'Total size: 3 MB'}] if self.pane() and len(self.selected) > 1 else []
         return [{'name': 'Size: 1 MB · 640×320'}]
 
-    def scroll(self, x, y, clicks, head=None):
+    def scroll(self, x, y, clicks, head=None, search=False):
         self.events.append(('scroll', x, y, clicks))
         # The pane's scroll range ends with the receipt inside it.
         self.receipt_top += 120 * clicks
@@ -570,11 +571,125 @@ class RetryPreview(unittest.TestCase):
         self.assertEqual(self.steps(states=came), ['found', 'focus', 'aims', 'mv', (7, 9, 0), itself])
 
 
+class MaximizeOnHyprland(unittest.TestCase):
+    """A lone tile can't get larger, and Omarchy ignores Maximize from every app (2026-12-23)."""
+    OMARCHY = '-- See the wiki\n\no.window(".*", { suppress_event = "maximize" })\n'
+
+    def ctx(self, config, desktop='omarchy-hyprland-wayland', kind='hyprctl'):
+        self.size, self.did, self.notes = [1900, 1030], [], []
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+
+        def wait(ready, words, timeout=10):
+            if not (value := ready()):
+                raise RecipeFailed(words)
+            return value
+
+        def shell(command):
+            if 'suppress' in command or '/hypr/' in command:
+                return {'stdout': config}
+            self.did.append('floats' if 'float' in command else 'resized')
+            self.size[:] = [1440, 880]
+            return {'returncode': 0, 'stdout': 'ok'}
+        return SimpleNamespace(profile={'desktop': desktop, 'compositor': {'kind': kind}}, shell=shell, blocked=blocked, wait=wait, note=self.notes.append,
+                               break_here=lambda: None, call=lambda *_: None, expect=lambda ok, words: self.assertTrue(ok, words),
+                               geometry=lambda _: {'window_id': '0x1', 'width': self.size[0], 'height': self.size[1]})
+
+    def maximize(self, ctx):
+        def click(_ctx, query):
+            self.did.append(query['name'])
+            self.size[:] = [1440, 880] if self.size[0] > 1440 else [1900, 1030]
+        with patch.multiple(history, _row=lambda _: None, _all_window_buttons=lambda _: contextlib.nullcontext(), _window_buttons_ready=lambda _: None,
+                            _frame=lambda *_: None, _click_history_node=click):
+            history.maximize(ctx)
+
+    def test_the_window_floats_before_it_is_maximized(self):
+        self.maximize(self.ctx('', desktop='nixos-hyprland-wayland'))
+        self.assertEqual(self.did, ['floats', 'resized', 'Maximize', 'Maximize'])
+
+    def test_a_desktop_that_ignores_maximize_is_no_fault_of_put_gd(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'for any app'):
+            self.maximize(self.ctx(self.OMARCHY))
+        self.assertNotIn('Maximize', self.did)
+        self.assertEqual(self.notes, ['Hyprland is told here to ignore Maximize from every app'])
+
+    def menu(self, config, desktop, red=False):
+        ctx, there = self.ctx(config, desktop=desktop), [True]
+        ctx.frame = lambda label: None
+
+        def view(*_):
+            there[0] = True
+            self.did.append('opened again')
+
+        def entry(_ctx, name):
+            self.did.append(name)
+            if name == 'Close':
+                there[0] = False
+            else:
+                self.size[:] = [1440, 880] if self.size[0] > 1440 else [1900, 1030]
+        ctx.view, ctx.break_here = view, lambda: red and history._menu_undone(ctx)
+        with patch.multiple(history, _row=lambda _: None, _window_buttons_ready=lambda _: None, _frame=lambda *_: None, _header_menu=entry,
+                            _wait_window=lambda *_: None, _main_windows=lambda _: there[0]), patch.object(history.time, 'sleep'):
+            history.header_context_menu(ctx)
+        return self.did
+
+    def test_the_header_menu_is_tested_without_maximize_where_the_desktop_ignores_it(self):
+        self.assertEqual(self.menu('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'Maximize', 'Maximize', 'Close', 'opened again'])
+        self.assertEqual(self.menu(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'Close', 'opened again'])
+        self.assertIn('Maximize and Restore were not tried', self.notes)
+        with self.assertRaisesRegex(RecipeFailed, 'Maximize enlarges the window'):
+            self.menu('', 'nixos-hyprland-wayland', red=True)
+        with self.assertRaisesRegex(RecipeFailed, 'Close closes the window'):
+            self.menu(self.OMARCHY, 'omarchy-hyprland-wayland', red=True)
+
+    def drag(self, config, desktop):
+        ctx = self.ctx(config, desktop=desktop)
+        shell, box = ctx.shell, {'window_id': '0x1', 'x': 100, 'y': 50, 'width': 1900, 'height': 1030}
+
+        def command(words):
+            reply = shell(words)
+            box.update(width=self.size[0], height=self.size[1])
+            return reply
+
+        def drag(begin, end):
+            self.did.append('drag')
+            box.update(x=box['x'] + end[0] - begin[0], y=box['y'] + end[1] - begin[1])
+
+        def double_click(x, y):
+            self.did.append('double click')
+            large = box['width'] > 1440
+            box.update(width=1440 if large else 1900, height=880 if large else 1030)
+        ctx.shell, ctx.drag, ctx.double_click_at, ctx.geometry = command, drag, double_click, lambda _: dict(box)
+        with patch.multiple(history, _row=lambda _: None, _frame=lambda *_: None, _header_point=lambda _, box: (box['x'] + 9, box['y'] + 9)), \
+                patch.object(history.time, 'sleep'):
+            history.header_drag(ctx)
+        return self.did
+
+    def test_the_header_is_dragged_off_its_tile_and_double_clicked_only_where_that_maximizes(self):
+        self.assertEqual(self.drag('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag', 'double click', 'double click'])
+        self.assertEqual(self.drag(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag'])
+
+    def test_only_a_rule_that_is_in_force_counts(self):
+        example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'
+        for config, kind, ignored in ((self.OMARCHY, 'hyprctl', True), (example % 'maximize', 'hyprctl', True), (example % 'fullscreen maximize', 'hyprctl', True),
+                                      (example % 'fullscreen', 'hyprctl', False), ('  -- ' + self.OMARCHY.splitlines()[2], 'hyprctl', False), (self.OMARCHY, 'kwin', False),
+                                      # for one app only, or for some windows of every app
+                                      (self.OMARCHY.replace('.*', 'steam'), 'hyprctl', False), ((example % 'maximize').replace('.*', 'steam'), 'hyprctl', False),
+                                      ((example % 'maximize').replace('".*"', '".*", floating = true'), 'hyprctl', False),
+                                      # the rule for every app says something else, and the next one is for one app
+                                      ('o.window(".*", { opacity = 1 })\n' + self.OMARCHY.replace('.*', 'steam'), 'hyprctl', False),
+                                      # only a comment says so
+                                      ('o.window(".*", { opacity = 1 }) -- not suppress_event = "maximize"\n', 'hyprctl', False),
+                                      ('--[[\n' + self.OMARCHY + ']]\n', 'hyprctl', False), ('o.bind("Print", "x --y")\n' + self.OMARCHY, 'hyprctl', True)):
+            self.assertEqual(history._ignores_maximize(self.ctx(config, kind=kind)), ignored, (config, kind))
+
+
 class CloseAfterMoving(unittest.TestCase):
     """Omarchy, 2026-12-23: a click on Close did nothing where the window had opened under a pointer that stood still (#3443)."""
     def note(self, open_after, click=None):
         did, notes = [], []
-        ctx = SimpleNamespace(frame=did.append, note=notes.append, hover=lambda x, y, head: did.append((x, y)),
+        ctx = SimpleNamespace(profile={}, frame=did.append, note=notes.append, hover=lambda x, y, head: did.append((x, y)),
                               click_at=click or (lambda x, y, head: did.append('click')))
         with patch.object(history, '_window_node', lambda *_: ({'head': 0}, {}, (900, 40))), patch.object(history.time, 'sleep'), \
                 patch.object(history, '_main_windows', lambda ctx: open_after):
@@ -586,6 +701,47 @@ class CloseAfterMoving(unittest.TestCase):
         self.assertEqual(did, [(740, 160), 'pointer-away', (900, 40), 'pointer-back', 'click'])
         self.assertIn('closed the window', notes[0])
         self.assertIn('did nothing', self.note(['a window'])[1][0])
+
+    def without_animations(self, had={'bool': True}, takes='ok', click=None, open_after=()):
+        did, notes = [], []
+
+        def shell(command, cleanup=False):
+            if 'getoption' in command:
+                return {'stdout': json.dumps(had)}
+            did.append(('on' if 'enabled = true' in command else 'off') + (' at any time' if cleanup else ''))
+            return {'stdout': takes + '\n'}
+        ctx = SimpleNamespace(profile={'compositor': {'kind': 'hyprctl'}}, frame=did.append, note=notes.append, hover=lambda x, y, head: None, shell=shell,
+                              click_at=lambda x, y, head: click() if click and 'opened' in did else did.append((x, y)))
+        with patch.object(history, '_window_node', lambda *_: ({'head': 0}, {}, (900, 40))), patch.object(history.time, 'sleep'), \
+                patch.object(history, '_main_windows', lambda ctx: open_after if 'opened' in did else []), \
+                patch.object(history, '_wait_window', lambda *_: did.append('opened')), patch.object(history, '_launcher', lambda ctx, flag: did.append(flag)):
+            history._close_after_moving(ctx)
+        return did[3:], notes[1:]
+
+    def test_on_hyprland_it_asks_whether_the_moving_window_is_the_cause(self):
+        did, notes = self.without_animations()
+        self.assertEqual(did, ['off', '--history', 'opened', 'open-without-animations', (900, 40), 'on at any time'])
+        self.assertIn('closed the window', notes[0])
+        self.assertIn('did nothing', self.without_animations(open_after=['a window'])[1][0])
+
+    def test_the_second_question_has_its_own_time(self):
+        """Each question has 20 s, and a slow guest needs most of the first ones."""
+        asked = []
+
+        @contextlib.contextmanager
+        def question(ctx, what, seconds):
+            asked.append('asks')
+            yield
+            asked.append('done')
+        with patch.object(history, 'beside_the_failure', question):
+            self.without_animations()
+        self.assertEqual(asked, ['asks', 'done'] * 2)
+
+    def test_animations_come_back_whatever_happens_and_are_left_alone_where_there_are_none(self):
+        did, notes = self.without_animations(click=Mock(side_effect=RecipeBlocked('covered')))
+        self.assertEqual((did[-1], notes), ('on at any time', ['whether a click on Close works without animations is not known: RecipeBlocked']))
+        self.assertEqual(self.without_animations(had={'int': 0}), ([], ['Hyprland had no animations']))
+        self.assertEqual(self.without_animations(takes='error')[0], ['off', 'on at any time'])
 
     def test_a_click_that_is_refused_does_not_hide_the_failure(self):
         def refused(x, y, head):

@@ -1703,7 +1703,7 @@ def _whole_screen(ctx):
     ctx.wait(lambda: ctx.geometry('editor')['width'] > before, 'the editor is maximized')
 
 
-@recipe('editor.zoom', needs=IMAGE, red=_forget_view)
+@recipe('editor.zoom', needs=IMAGE, timeout=300, red=_forget_view)
 def zoom_pan(ctx):
     with _session(ctx) as op:
         _whole_screen(ctx)

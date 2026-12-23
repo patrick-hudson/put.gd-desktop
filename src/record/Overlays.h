@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 class QTimer;
 #include <functional>
@@ -210,6 +211,10 @@ private:
     // after a drag, kept by its right edge on the screen it was dropped on.
     void reposition();
     void apply(const QRect& logical, int screen);
+    // Moves a layer surface under the pointer, which is at `local` in the bar.
+    void dragLayer(const QPoint& local);
+    void finishDragStep();
+    void endDrag();
     // The largest size the full bar takes in any state; placement decides with it.
     QSize widestSize();
     RecordingConfig config_;
@@ -223,7 +228,11 @@ private:
     QRect recorded_, spot_;
     int screen_ = -1, layerScreen_ = -1, fitWidth_ = 0;
     bool outside_ = false, handle_ = false, dragged_ = false, dragging_ = false, twoRows_ = false, confirming_ = false;
-    QPoint dragOffset_;
+    QPoint dragOffset_, lastStep_, lastLocal_;
+    bool lateFromNew_ = false;    // late_ is measured from the bar's new corner
+    QTimer rest_;                 // the pointer rests after a move
+    std::optional<QPoint> late_;  // where the pointer was last heard while a move was under way
+    int moveFrames_ = 0;  // frames until the place a drag asked for last is on the screen
     QLabel *formatAudio_ = nullptr, *lockedAudio_ = nullptr, *lockedFormat_ = nullptr, *lockedFacts_ = nullptr;
     Ui::Dot* dot_ = nullptr;
     QLabel *state_label_ = nullptr, *time_ = nullptr, *target_ = nullptr, *question_ = nullptr;

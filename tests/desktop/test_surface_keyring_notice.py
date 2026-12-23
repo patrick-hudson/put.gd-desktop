@@ -1,6 +1,8 @@
 """Which notices tell a person that the keyring is locked and has to be unlocked."""
 import contextlib
 import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -78,7 +80,7 @@ class PutBack(unittest.TestCase):
         """Mint's guest had none. The check called that locked, and put.gd was wrong for saying that there is no login."""
         for name in ('/', '/org/freedesktop/secrets/collection/login'):
             made = name == '/'
-            replies = iter(['made' if made else 'unlocked', [False, []], [True, []]])   # made, or opened with the login's password; open; locked
+            replies = iter(['made' if made else 'unlocked', [False, [], None], [True, [], None]])   # made, or opened with the login's password; open; locked
             scope, notes = mock.Mock(), []
             scope.json.side_effect = lambda code: next(replies)
             ctx = SimpleNamespace(placement='guest', environment={'desktop': 'mint-cinnamon-x11'}, note=notes.append, blocked=mock.Mock(side_effect=RecipeBlocked),
@@ -95,7 +97,7 @@ class PutBack(unittest.TestCase):
         """GNOME's guests have one. The check takes its own, and the desktop's is the default again afterwards."""
         theirs = '/org/freedesktop/secrets/collection/login'
         ours = '/org/freedesktop/secrets/collection/put_2egd_20check'
-        replies, scope, notes = iter([[theirs, ours], [False, []], [True, []]]), mock.Mock(), []
+        replies, scope, notes = iter([[theirs, ours], [False, [], None], [True, [], None]]), mock.Mock(), []
         scope.json.side_effect = lambda code: next(replies)
         ctx = SimpleNamespace(placement='guest', environment={'desktop': 'fedora-gnome-wayland'}, note=notes.append,
                               wait=lambda ready, what: self.assertTrue(ready(), what))
@@ -256,9 +258,40 @@ print(sent.hex(), len(said))
             with self.subTest(name), self.assertRaises(Error):
                 ask(errors, name)
         scope, notes = mock.Mock(), []
-        scope.json.return_value = [True, [1.4, 'No such object']]
+        scope.json.return_value = [True, [1.4, 'No such object'], None]
         self.assertIs(keyring.locked(SimpleNamespace(note=notes.append), scope), True)
         self.assertIn('1.4 s; until then it said: No such object', notes[0])
+
+    def test_a_keyring_that_refuses_the_question_says_who_and_which_question(self):
+        """The run of 2026-12-23 kept only the name of the error, and two questions can end with it (#3432)."""
+        class Error(Exception):
+            message = 'Object does not exist at path "/org/freedesktop/secrets/collection/login"'
+
+        def call_sync(name, path, interface, method, *_):
+            if method == 'Get' and path.endswith('default'):
+                raise Error()
+            return SimpleNamespace(unpack=lambda: {'ReadAlias': ('/org/freedesktop/secrets/collection/login',), 'Get': (['/org/freedesktop/secrets/collection/session'],),
+                                                   'GetConnectionUnixProcessID': (os.getpid(),)}[method])
+        gio = SimpleNamespace(bus_get_sync=lambda *_: SimpleNamespace(call_sync=call_sync), BusType=SimpleNamespace(SESSION=1),
+                              DBusError=SimpleNamespace(get_remote_error=lambda error: 'org.freedesktop.DBus.Error.UnknownMethod'))
+        repository = SimpleNamespace(Gio=gio, GLib=SimpleNamespace(Error=Error, Variant=lambda *_: None, VariantType=lambda *_: None))
+        clock = iter(range(1000))
+
+        def run(code):
+            with mock.patch('builtins.open', lambda path: io.StringIO(cmdline)), mock.patch.dict('sys.modules', {'gi': SimpleNamespace(repository=repository), 'gi.repository': repository}), \
+                    mock.patch('time.monotonic', lambda: next(clock)), mock.patch('time.sleep'), contextlib.redirect_stdout(io.StringIO()) as out:
+                exec(code, {})
+            return json.loads(out.getvalue())
+        ctx = SimpleNamespace(note=self.fail, blocked=mock.Mock(side_effect=RecipeBlocked('blocked')))
+        # An argument may be a path, a host or a token: only the program's name is told, or a script's.
+        for cmdline, service in (('/usr/bin/gnome-keyring-daemon\0--start\0--token=made-up\0', 'gnome-keyring-daemon'), ('/usr/bin/kwalletd6\0', 'kwalletd6'),
+                                 ('/usr/bin/python3.13\0/home/somebody/private/keyring.py\0made-up\0', 'keyring.py'), ('/usr/bin/python3\0-c\0made_up = 1\0', 'python3'),
+                                 ('kept: made up\0', 'kept:'), ('bash\0', 'bash'), ('', '')):
+            with self.subTest(cmdline=cmdline), self.assertRaises(RecipeBlocked):
+                keyring.locked(ctx, SimpleNamespace(json=run))
+            said = json.loads(ctx.blocked.call_args.args[0].split(': ', 1)[1])
+            self.assertEqual(said, {'question': 'Get /org/freedesktop/secrets/aliases/default', 'answer': Error.message, 'service': service,
+                                    'its keyrings': ['/org/freedesktop/secrets/collection/session']})
 
     def test_the_wallet_of_the_check_before_is_not_put_back_twice(self):
         for wallet, does in (('/', 'opened()'), ('/org/freedesktop/secrets/collection/kdewallet', 'SetAlias')):

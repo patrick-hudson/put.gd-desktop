@@ -17,7 +17,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures import album_truth, text_pages
 from tools.lab.surface_driver.fixtures.base import on_physical_desktop
 from tools.lab.surface_driver.recipes import history, outcomes, settings
@@ -858,6 +858,27 @@ def shared_each_way(ctx):
         ctx.note('three albums, shared by a click, Ctrl+Return and Ctrl+Enter on the keypad, each opened from the link on the clipboard')
 
 
+def select_rows(ctx, rows):
+    """Select ROWS of the History list by keys, counted from the newest."""
+    keys = ('End', 'Home', *('Down',) * (rows[0] - 1), *('Shift+Down',) * (len(rows) - 1))
+    ctx.keys(*keys)
+    try:
+        ctx.wait(lambda: history._state(ctx)['selectedRows'] == len(rows), 'the rows are selected in History')
+    except Stopped:
+        raise
+    except RecipeFailed:
+        # On Omarchy one row was selected instead of two (2026-12-23), and the run didn't say which key had done nothing.
+        with beside_the_failure(ctx, 'what each key selects', seconds=20):
+            place = {record['id']: n for n, record in enumerate(ctx.call('history.list', {'limit': 50})['records'], 1)}
+            chosen = lambda: ' '.join(map(str, sorted(place.get(one, 0) for one in history._state(ctx)['selectedIds']))) or 'none'
+            ctx.note('rows selected instead of %s: %s' % (' '.join(map(str, rows)), chosen()))
+            for key in keys:
+                ctx.keys(key)
+                time.sleep(.3)
+                ctx.note('the same keys again, one by one: after %s: %s' % (key, chosen()))
+        raise
+
+
 def _undo_and_keep_copy(ctx):
     """Red: pictures put into the album are taken out again at once, and the item that should have no copy keeps it."""
     ctx.text.undo, ctx.text.remove = True, False
@@ -892,8 +913,7 @@ def into_the_album(ctx):
             """Select these rows of the History list, counted from the newest."""
             history._open(ctx)
             history._focus_items(ctx)
-            ctx.keys('End', 'Home', *('Down',) * (rows[0] - 1), *('Shift+Down',) * (len(rows) - 1))
-            ctx.wait(lambda: history._state(ctx)['selectedRows'] == len(rows), 'the rows are selected in History')
+            select_rows(ctx, rows)
         command = lambda label: {**album_button(ctx), 'name': label}
         open_album(ctx)
         if says(ctx, 'not shared yet', 'album'):
@@ -1010,6 +1030,20 @@ def _other_album(ctx):
     ctx.text.undo = ctx.text.other = True
 
 
+def comes_true(ctx, what, wanted, missing, broken=False):
+    """WANTED comes true, or MISSING gets WHAT. What the red run has BROKEN must not come true."""
+    try:
+        # One look can take seconds on a slow desktop, and the first can meet the page while it is still laid out.
+        ctx.wait(wanted, what, timeout=20)
+    except Stopped:
+        raise
+    except RecipeFailed:
+        missing.append(what)
+    else:
+        if broken:
+            ctx.blocked('the check says yes to something broken: ' + what)
+
+
 @recipe('history.page-row', 'history.page-inspector', timeout=900, red=_other_album)
 def in_the_history(ctx):
     """How a shared album looks in History, as a row, in the gallery and in its details; Edit as new album and Delete."""
@@ -1034,14 +1068,7 @@ def in_the_history(ctx):
         row = shared_now(items, title='Elsewhere' if other else title)
 
         def seen(what, wanted, missing=wrong, must_miss=False):
-            """WANTED comes true. With MUST_MISS the red run has broken this, and has to notice."""
-            try:
-                ctx.wait(wanted, what, timeout=5)
-            except RecipeFailed:
-                missing.append(what)
-            else:
-                if other and must_miss:
-                    ctx.blocked('the check says yes to something broken: ' + what)
+            comes_true(ctx, what, wanted, missing, broken=other and must_miss)
         history._open(ctx)
         colour = text.pixels(text.read_file(ctx, items[0]['path'])).getpixel((2, 140))
         screen = lambda: ctx.target.capture_image(0).convert('RGB')
@@ -1090,6 +1117,9 @@ def in_the_history(ctx):
             return [entry.fullmatch(n['name']).groups() for n in sorted(nodes, key=lambda n: n['rect'][1])]
         seen('details: all seven names and captions in their order after Show all 7 items',
              lambda: in_order() == [(str(n), i['name'], i['caption']) for n, i in enumerate(items, 1)], must_miss=True)
+        if wrong and wrong[-1].startswith('details: all seven') and not other:
+            with beside_the_failure(ctx, 'what the details name'):
+                ctx.note('the details name, from top to bottom: ' + '; '.join(' '.join(entry) for entry in in_order()))
         ctx.frame('details-of-seven', window='history')
         history._focus_items(ctx)      # The click on Show all took the focus.
         ctx.keys('Down')

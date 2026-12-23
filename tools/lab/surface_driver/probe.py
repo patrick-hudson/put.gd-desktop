@@ -1320,8 +1320,8 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     """Where a toplevel's pixels are on the outputs: {'rect', 'visible', 'by'} or RuntimeError.
 
     A window a lab window rule places must show at the rule's position. Any other is found by its
-    own pixels. When it has none to find (a blank fullscreen kiosk) or they change from one capture to
-    the next (a playing video with its clock), only a toplevel the compositor reports active and
+    own pixels. When it has none to find (a blank fullscreen kiosk), they change from one capture to
+    the next (a playing video with its clock) or they fit at several places (a page with little on it), only a toplevel the compositor reports active and
     fullscreen (`fullscreen`), on the guest's single enabled output and exactly its size, is placed
     on that output, and only while the output shows it almost everywhere: flat pixels alone prove
     no position.
@@ -1339,7 +1339,7 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     try:
         return dict(locate_pixels(window, screen), by='pixels')
     except RuntimeError as error:
-        if not fullscreen or not any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found')):
+        if not fullscreen or not any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found', 'pixels are ambiguous')):
             raise
         outputs = wlr_outputs()
         shown = [o for o in outputs if o[2:] == size and pixel_share(window, screen, o[0], o[1]) >= KNOWN_SHARE]
@@ -1536,7 +1536,7 @@ def toplevel_pixels_foreground(compositor, target, point, attempts=3, display=No
             reason = str(error)
             continue
         if where[:2] != [target.get('x'), target.get('y')]:
-            reason = 'the window moved since it was placed'
+            reason = 'the window moved since it was placed: from %s to %s' % ([target.get('x'), target.get('y')], where[:2])
             continue
         if not (where[0] <= point[0] < where[0] + where[2] and where[1] <= point[1] < where[1] + where[3]):
             return {'ok': False, 'backend': 'toplevel-pixels-pick', 'target': wid,
@@ -3254,8 +3254,15 @@ def witness_foreground(query):
             time.sleep(.1)
         if point is not None and query.get('display'):
             # The driver read the display before this activation: it says nothing about now.
+            windows = compositor_windows(compositor)['windows']
+            why = 'activated after the display was read; read it again'
+            if not any(w['id'] == wid and w.get('focus') for w in windows):
+                own = next((w.get('wm_class') for w in windows if w['id'] == wid), None)
+                why = 'activated, but not the active window 2.5 s later: that is %s' % (    # another program's title is its own affair
+                    ', '.join(repr(w['title'] if own and w.get('wm_class') == own else w.get('wm_class') or 'another program')
+                              for w in windows if w.get('focus')) or 'none the compositor names')
             return {'ok': False, 'unverified': True, 'backend': 'toplevel-pixels-pick', 'target': wid,
-                    'obscuring_window': 'activated after the display was read; read it again', 'obscuring_window_id': None}
+                    'obscuring_window': why, 'obscuring_window_id': None}
     if point is not None and query.get('popup') and compositor.get('kind') in ('toplevel-pixels', 'hyprctl'):
         # A popup is drawn above its own parent; neither compositor lists or captures it alone.
         popup = query['popup']
