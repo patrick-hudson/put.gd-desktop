@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace putgd::record {
@@ -181,21 +182,37 @@ private:
         const auto& before = seen_.front();
         if (start_.size() != stride * size_t(frame.height)) return;
         const auto hidden = [](const scroll::TrackerRect& r, int y, int x) { return y >= r.y && y < r.y + r.h && x >= r.x && x < r.x + r.w; };
-        for (int y = 0; y < frame.height; ++y) {
-            uint8_t& rowMoves = rowMoves_[size_t(y / block_)];
-            uint8_t* start = &start_[size_t(y) * stride];
-            for (int c = 0; c < cells_; ++c) {
-                const int x = c * cell_;
-                const size_t bytes = size_t(std::min(cell_, width_ - x)) * 4;
-                if (hidden(before.box, y, x)) {
-                    uint8_t& clear = clear_[startCell(y, x)];
-                    if (clear || hidden(box, y, x)) continue;
-                    std::memcpy(start + x * 4, frame.row(y) + x * 4, bytes);
-                    clear = 1;
-                } else if (pos != before.pos && (!moves_[size_t(c)] || !rowMoves) && !hidden(box, y, x) && std::memcmp(frame.row(y) + x * 4, start + x * 4, bytes) != 0) {
-                    moves_[size_t(c)] = rowMoves = 1;
-                }
+        const auto bytes = [&](int c) { return size_t(std::min(cell_, width_ - c * cell_)) * 4; };
+        for (int y = before.box.y; y < before.box.y + before.box.h; ++y)
+            for (int x = before.box.x; x < before.box.x + before.box.w; x += cell_) {
+                uint8_t& clear = clear_[startCell(y, x)];
+                if (clear || hidden(box, y, x)) continue;
+                std::memcpy(&start_[size_t(y) * stride + size_t(x) * 4], frame.row(y) + x * 4, bytes(x / cell_));
+                clear = 1;
             }
+        if (pos == before.pos) return;
+        // A header or a side bar never moves, so it is compared in every frame:
+        // a whole stretch at once, and cell by cell only where that differs.
+        const auto compare = [&](int y, int from, int to) {
+            const uint8_t* now = frame.row(y);
+            const uint8_t* start = &start_[size_t(y) * stride];
+            const size_t at = size_t(from) * size_t(cell_) * 4;
+            if (std::memcmp(now + at, start + at, std::min(stride, size_t(to) * size_t(cell_) * 4) - at) == 0) return;
+            for (int c = from; c < to; ++c) {
+                const int x = c * cell_;
+                if (!hidden(before.box, y, x) && !hidden(box, y, x) && std::memcmp(now + x * 4, start + x * 4, bytes(c)) != 0) moves_[size_t(c)] = rowMoves_[size_t(y / block_)] = 1;
+            }
+        };
+        std::vector<std::pair<int, int>> stands;  // columns that never moved yet
+        for (int c = 0; c < cells_; ++c)
+            if (!moves_[size_t(c)]) {
+                if (!stands.empty() && stands.back().second == c) ++stands.back().second;
+                else stands.emplace_back(c, c + 1);
+            }
+        for (int y = 0; y < frame.height; ++y) {
+            if (!rowMoves_[size_t(y / block_)]) compare(y, 0, cells_);
+            else
+                for (const auto& [from, to] : stands) compare(y, from, to);
         }
     }
     // A cell of the place the pointer had in the first frame.
