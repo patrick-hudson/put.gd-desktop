@@ -2404,6 +2404,11 @@ private slots:
   QCOMPARE(marks({{0,272}},176),1);
   QCOMPARE(marks({{0,96},{176,272}},176),2);
   QCOMPARE(marks({{0,496}},400),2);
+  // #3329: ten line heights are the taller word's, since Tesseract's boxes on one line differ in height.
+  {QImage image(1000,60,QImage::Format_RGB32);image.fill(Qt::white);
+   {QPainter p(&image);for(int x=0;x<300;x+=6)p.fillRect(QRect(x,24,5,9),Qt::black);}
+   const QList<RecognizedWord> row{{"ciOiIUzlINilsInR5cCl6lkpX",QRect(0,24,64,9),15,0},{"VCJ9.",QRect(200,20,96,16),80,0}};
+   QCOMPARE(quickRedact::markBoxes(row,{"key",{0,1}},image.rect(),image).size(),1);}
   QCOMPARE(marks({{0,272}},176,{{"note",QRect(120,20,32,20),90,0}}),2);
  }
  // #2825: the pieces of one key, in boxes as Tesseract gave them.
@@ -2446,6 +2451,26 @@ private slots:
   for(const auto* body:{"XXXXX","00000","O0O0","XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
   QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
   for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
+ }
+ // #3329: the pieces of a web token as Tesseract gives them in small type.
+ void webTokenPiecesAsMisread() {
+  const auto at=[](const QString& text,int x,int width,int height=15){return RecognizedWord{text,QRect(x,20,width,height),30,0};};
+  const auto texts=[](const QList<RecognizedWord>& row){QStringList words;for(const auto& word:row)words.append(word.text);return QStringList{"key: "+words.join(' ')};};
+  const auto head=QString("ey")+"JhbGciOiJub251",second=QString("ey")+"JzdWliOiJzeW50aG";
+  // A box far too narrow for its letters: the next piece stands where they end, not a column away.
+  const QList<RecognizedWord> narrow{at(head,12,113),at("In0."+second,126,73),at("VOaWMtaW52Y",292,94,12),at("WxpZCJ9.",393,61),at("bm90LWEtc2InbmF0dXJI",454,157)};
+  QCOMPARE(found(narrow,{"key"}),texts(narrow));
+  // More misread characters than a word may have elsewhere.
+  const QList<RecognizedWord> noisy{at(QString("ey")+"JhbGciOiJSUzl1NilsInRScCl",36,200),at("\u00e9lkpXVC)9.ey|zdW1i0i]",238,140),at("4QWN",380,30),at("In\u00ae@.",412,34),at("A8GI8vWwHtC391t2syo",448,150)};
+  QCOMPARE(found(noisy,{"key"}),texts(noisy));
+  // PaddleOCR reads a zero with a stroke as a theta, a character no token has.
+  const auto theta=QString("ey")+"JhbGci0iJub25lIn\u03b8.ey"+"JzdwIi0iJzew50aGV\u03b8awMtZHlscWF0In\u03b8.SQuSTJSqGPNAHyljolFcCH";
+  QCOMPARE(found({at(theta,14,610)},{"key"}),QStringList{"key: "+theta});
+  // What stands a column away from the token stays readable, and so do words in brackets beside it.
+  auto beside=narrow;beside.append(at("[copy]",620,45));beside.append(at("Rotated",760,55));
+  QCOMPARE(found(beside,{"key"}),texts(narrow));
+  // A word that only begins like a token doesn't draw anything in.
+  QCOMPARE(found({at("eyJafjallajokull",12,113),at("(2010]",126,40),at("Kx7@Qp9]",300,60)},{"key"}),QStringList{});
  }
  // #2825: a web token goes on past a hole as wide as five lines are tall, to a piece that is no word.
  void webTokenRunsOnOverAHole() {

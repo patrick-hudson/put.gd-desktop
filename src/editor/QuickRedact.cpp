@@ -1019,7 +1019,11 @@ bool prefixHead(const QString& word);
 // segment as a word outside the token alphabet does.
 QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
  QList<Segment> out;Segment current;int reached=0;
- const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};};
+ // #3329: a JSON web token that has begun in the segment: from its "eyJ" twelve characters or more, three of them capitals.
+ // Its pieces' widths, letters and least height tell how wide a letter is.
+ struct Web {int from=-1,capitals=0,width=0,characters=0,height=0;} web;
+ const auto webBegun=[&]{return web.from>=0&&current.text.size()-web.from>=12&&web.capitals>=3;};
+ const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};web={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
  // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
  const auto glyph=[&](int w){
@@ -1027,11 +1031,27 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   return qMin(double(r.width())/qMax<qsizetype>(1,plain.at(w).size()),1.5*qMax(1,r.height()));
  };
  for(const int index:line){
-  if((skip&&skip->contains(index))||!tokenPiece(plain.at(index),loose)){close();continue;}
+  const bool shown=skip&&skip->contains(index);
+  // Inside a web token a third of a piece's characters may be misread ("ey|zdW1i0i]", "In®@."), but it is no word in brackets.
+  const auto webPiece=[&]{
+   if(shown||!webBegun()||candidates.at(index).rect.left()-reached>candidates.at(index).rect.height())return false;
+   const auto& word=plain.at(index);
+   const auto noise=std::count_if(word.cbegin(),word.cend(),[](QChar c){return !tokenCharacter(c);});
+   const auto shape=wordShape(word);
+   return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(shape.odd>0||shape.ordinary<3);
+  };
+  if(shown||!(tokenPiece(plain.at(index),loose)||webPiece())){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
    // #2825: from the edge the segment reaches: recognition can give a token's piece a box that runs on under the next ones.
-   const int gap=candidates.at(index).rect.left()-reached;
+   int gap=candidates.at(index).rect.left()-reached;
+   // #3329: or one far too narrow for its letters. In a web token that piece reaches as far as its letters do elsewhere in it.
+   if(gap>0&&webBegun()){
+    const auto& box=candidates.at(previous).rect;const auto size=plain.at(previous).size();
+    const int others=web.characters-int(size);
+    const double letter=qMin(others>0?double(web.width-box.width())/others:glyph(index),0.7*qMin(web.height,candidates.at(index).rect.height()));
+    if(box.width()*4<3*letter*size)gap=qMin(gap,candidates.at(index).rect.left()-box.left()-int(letter*size));
+   }
    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
    // value; between token pieces six (Sol on #1901).
    const auto& left=plain.at(previous);
@@ -1044,11 +1064,20 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));
     if(rest.odd<=rest.ordinary)return false;
     // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
-    static const QRegularExpression token(QStringLiteral("ey[JjIl1][A-Za-z0-9_-]{8,}[.,]ey[JjIl1][A-Za-z0-9_-]*$"));
-    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*candidates.at(index).rect.height()&&token.match(current.text).hasMatch());};
+    static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[][^.,]*$"));
+    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&webBegun()&&second.match(current.text,web.from).hasMatch());};
    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn())close();
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
+  if(web.from<0){
+   static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(ey[JjIl1)\\]}|\\[])"));
+   if(const auto m=start.match(plain.at(index));m.hasMatch())web.from=int(current.text.size()+m.capturedStart(1));
+  }
+  if(web.from>=0){
+   const auto& box=candidates.at(index).rect;
+   web.capitals+=int(std::count_if(plain.at(index).cbegin(),plain.at(index).cend(),[](QChar c){return c.isUpper();}));
+   web.width+=box.width();web.characters+=int(plain.at(index).size());web.height=web.height>0?qMin(web.height,box.height()):box.height();
+  }
   current.starts.append(int(current.text.size()));current.words.append(index);current.text+=plain.at(index);
  }
  close();return out;
@@ -1145,7 +1174,15 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   QRegularExpressionMatch match;
   // Each start is tried in turn: a rejected candidate ("gho" in "ghost…") must not swallow a real
   // prefix inside its body, so the search resumes one character after it.
-  const auto& subject=prefix.dotted?checkedText:bodies;
+  // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
+  static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[]"));
+  QString misread;
+  if(prefix.dotted&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
+   misread=checkedText;for(qsizetype i=0;i<misread.size();++i)if(auto& c=misread[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c))c=c=='['&&i>1&&misread.at(i-1)=='y'&&misread.at(i-2)=='e'?']':'x';
+   const auto whole=prefix.pattern.match(misread,0,QRegularExpression::NormalMatch,unchecked),read=prefix.pattern.match(checkedText,0,QRegularExpression::NormalMatch,unchecked);
+   if(!whole.hasMatch()||!second.match(whole.captured(3)).hasMatch()||(read.hasMatch()&&read.capturedStart()<=whole.capturedStart()&&(read.captured(3).contains('.')||read.captured(3).contains(','))))misread.clear();
+  }
+  const auto& subject=!misread.isEmpty()?misread:prefix.dotted?checkedText:bodies;
   for(qsizetype next=0;next<subject.size();){
    const auto candidate=prefix.pattern.match(subject,next,QRegularExpression::NormalMatch,unchecked);
    if(!candidate.hasMatch())break;
@@ -4954,7 +4991,7 @@ std::optional<int> reach(const QImage& image,const QRect& box,const QRect& other
 bool inkAcross(const QImage& image,const QRect& left,const QRect& right) {
  const QRect hole=QRect(QPoint(left.right()+1,qMax(left.top(),right.top())),QPoint(right.left()-1,qMin(left.bottom(),right.bottom()))).intersected(image.rect());
  const int widest=qMin(left.height(),right.height());
- if(hole.isEmpty()||hole.width()>10*widest)return false;
+ if(hole.isEmpty()||hole.width()>10*qMax(left.height(),right.height()))return false;
  const auto band=image.copy(hole).convertToFormat(QImage::Format_ARGB32);
  QHash<QRgb,int> colors;QRgb paper=0;int most=0;
  for(int y=0;y<band.height();++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<band.width();++x)if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}
