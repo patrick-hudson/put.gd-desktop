@@ -1897,8 +1897,23 @@ def _bare(ctx, wall):
     return True
 
 
+def _budgie_panel(ctx, head):
+    """Budgie's panel goes to monitor 2 with the setting that its own Settings write, and moves at once. HEAD 0: the setting is as it was before."""
+    # The desktop's own settings: ctx.shell has the run's private folders.
+    settings, key = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings ', ' com.solus-project.budgie-panel primary-monitor-list'
+    wall = _wall(ctx)
+    if head:
+        before = ctx.shell(settings + 'get' + key)
+        if before['returncode']:
+            ctx.blocked("this Budgie has no setting for the monitor that its panel is on (Budgie has it since 10.10.3): " + before['stderr'].strip()[-200:])
+        wall['budgie_panel'] = before['stdout'].strip()
+    elif 'budgie_panel' not in wall:
+        return {'returncode': 0}    # it was never moved
+    return ctx.shell(settings + 'set' + key + ' ' + shlex.quote("['Virtual-2']" if head else wall['budgie_panel']))
+
+
 def _main_monitor(ctx, head):
-    """Make monitor HEAD the desktop's main one, which has the panel with the tray."""
+    """Make monitor HEAD the desktop's main one, which has the panel with the tray. Where every monitor has a tray, nothing changes."""
     a, b = _wall(ctx).monitors
     if 'gnome' in ctx.environment['desktop']:
         modes = re.findall(r'\d+x\d+@[\d.]+', ctx.shell('gdctl show')['stdout'])
@@ -1912,6 +1927,15 @@ def _main_monitor(ctx, head):
         done = ctx.shell('kscreen-doctor output.Virtual-%d.priority.1 output.Virtual-%d.priority.2' % (head + 1, 2 - head))
     elif 'cinnamon' in ctx.environment['desktop']:
         done = ctx.shell('xrandr --output Virtual-%d --primary' % (head + 1))
+    elif 'budgie' in ctx.environment['desktop']:
+        done = _budgie_panel(ctx, head)
+    elif 'hyprland' in ctx.environment['desktop']:
+        # Nothing to move: Omarchy's shell draws its bar on every monitor (Bar.qml makes one for each of Quickshell.screens), and so does
+        # Waybar on NixOS, whose settings name no "output". Each bar has a tray. _tray() looks for the icon in the picture of the
+        # monitor it is asked for and clicks there, and without an icon on that monitor it stops the check.
+        ctx.note('every monitor has a bar with a tray here, so nothing moves; the tray used is the one on monitor %d' % (head + 1))
+        time.sleep(1)
+        return
     else:
         ctx.blocked('not tried on this desktop: making the other monitor the main one')
     if done['returncode']:

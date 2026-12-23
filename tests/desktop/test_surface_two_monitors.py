@@ -2,6 +2,7 @@
 import contextlib
 import json
 from pathlib import Path
+import shlex
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -626,6 +627,77 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                     mock.patch.object(monitors.time, 'sleep', lambda s: None):
                 next(monitors._window_menu.__wrapped__(ctx, head=head))
             self.assertEqual(did, ['look', *([(512, 384, 1, None)] if head else []), 'look', (460, 31, head, 'right')])
+
+
+class TheTrayOnMonitorTwo(unittest.TestCase):
+    """monitors.tray_monitor stopped on Hyprland and Budgie before its second half, and its clean-up failed too (#3639)."""
+    def run_it(self, desktop, setting="['Virtual-1']", known=True, fails=False):
+        """The whole check with a desktop that has one Budgie setting. Gives the tray's monitors, the commands and what the setting is afterwards."""
+        self.setting, self.asked, self.trays, self.notes, late = setting, [], [], [], []
+        wall = fixture.Fixture(monitors=[{'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768}], drawn=lambda *a: True)
+
+        def shell(command, **_):
+            self.asked.append(command)
+            words = shlex.split(command)
+            if 'gsettings' not in words:
+                return {'returncode': 0, 'stdout': '', 'stderr': ''}
+            self.assertEqual(words[:2], ['XDG_CONFIG_HOME=$HOME/.config', 'XDG_RUNTIME_DIR=$PIPEWIRE_RUNTIME_DIR'])     # the desktop's, not the run's
+            self.assertEqual(words[4:6], ['com.solus-project.budgie-panel', 'primary-monitor-list'])
+            if not known:
+                return {'returncode': 1, 'stdout': '', 'stderr': 'No such key “primary-monitor-list”\n'}
+            if words[3] == 'set':
+                self.setting, = words[6:]
+            return {'returncode': 0, 'stdout': self.setting + '\n', 'stderr': ''}
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+
+        def capture(ctx, wall, opened, head=0):
+            self.trays.append((head, self.setting))
+            if head and fails:
+                raise RecipeFailed('another picture')
+        scope = SimpleNamespace(processes=['picture'], stop=lambda process: self.asked.append('stop ' + process), defer=lambda label, act: late.append(act))
+        ctx = SimpleNamespace(environment={'desktop': desktop}, red=False, shell=shell, blocked=blocked, note=self.notes.append,
+                              click_drawn=lambda *a: None, _fixture_manager=SimpleNamespace(scope=scope))
+        with mock.patch.multiple(monitors, _wall=lambda ctx: wall, _keys=lambda ctx: contextlib.nullcontext(wall), _page=lambda *a: contextlib.nullcontext(),
+                                 _show=lambda *a: None, _monitor_from=capture, _older=lambda ctx: None, _all_caught=lambda ctx: None,
+                                 _behaves=lambda ctx, look, *a: look()), mock.patch.object(monitors.time, 'sleep', lambda s: None):
+            try:
+                monitors.tray_monitor.__wrapped__(ctx)
+            finally:
+                for act in late:    # the run's clean-up comes after the check's own
+                    act()
+
+    def test_on_hyprland_nothing_moves_and_the_tray_on_monitor_2_is_used(self):
+        for desktop in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland'):
+            self.run_it(desktop)
+            self.assertEqual([head for head, _ in self.trays], [0, 1])
+            self.assertEqual(self.asked, ['stop picture'])
+            self.assertIn('the tray used is the one on monitor 2', self.notes[0])
+
+    def test_budgies_panel_goes_to_monitor_2_and_its_setting_comes_back(self):
+        for before in ("['Virtual-1']", '@as []', "['Virtual-1', 'Virtual-2']"):
+            self.run_it('fedora-budgie-wayland', before)
+            self.assertEqual(self.trays, [(0, before), (1, "['Virtual-2']")])
+            self.assertEqual(self.setting, before)
+
+    def test_it_comes_back_after_a_failure_too(self):
+        with self.assertRaisesRegex(RecipeFailed, '^another picture$'):
+            self.run_it('fedora-budgie-wayland', '@as []', fails=True)
+        self.assertEqual((self.trays[-1], self.setting), ((1, "['Virtual-2']"), '@as []'))
+
+    def test_an_older_budgie_says_that_its_panel_stays(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'no setting for the monitor that its panel is on .*10.10.3'):
+            self.run_it('fedora-budgie-wayland', known=False)
+        self.assertEqual(self.trays, [(0, "['Virtual-1']")])
+        self.assertFalse([command for command in self.asked if ' set ' in command])
+
+    def test_the_other_desktops_do_what_they_did(self):
+        for desktop, there, back in (
+                ('debian-kde-wayland', 'kscreen-doctor output.Virtual-2.priority.1 output.Virtual-1.priority.2', 'kscreen-doctor output.Virtual-1.priority.1 output.Virtual-2.priority.2'),
+                ('mint-cinnamon-x11', 'xrandr --output Virtual-2 --primary', 'xrandr --output Virtual-1 --primary')):
+            self.run_it(desktop)
+            self.assertEqual(self.asked, ['stop picture', there, back])
 
 
 class TheLitRowIsReadToo(unittest.TestCase):
