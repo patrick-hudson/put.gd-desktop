@@ -475,8 +475,9 @@ class GnomesBannerThatNeverComes(unittest.TestCase):
         colours, kept = ['grey', 'grey', 'black', 'black', 'red'], []
 
         def waits(ready, words, timeout):
-            while colours:
+            for left in range(len(colours), 0, -1):     # no endless loop where a look takes no picture
                 self.assertFalse(ready())
+                self.assertEqual(len(colours), left - 1, 'each look takes one picture')
             raise RecipeFailed(words)
         ctx = SimpleNamespace(recipe=SimpleNamespace(name='tray.upload_complete', red=None), profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}},
                               accessible=lambda query: [], expect=lambda ok, words: self.assertTrue(ok, words), wait=waits, notifications=lambda: [],
