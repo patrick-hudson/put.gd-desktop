@@ -96,6 +96,8 @@ private slots:
         QTemporaryDir dir; QVERIFY(dir.isValid());
         RecordSession session; setup(session, dir);
         session.capabilities_ = {{"formats", QJsonArray{"mp4", "gif"}}, {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}}};
+        session.config_.format = "gif";
+        session.config_.codec.clear();
         session.reviewOptions_ = {{"limits", QJsonObject{{"animationSeconds", 1}, {"animationEdge", 160}}}};
         auto& pipeline = session.pipeline_;
         RecordingStorage sample = healthy();
@@ -104,7 +106,7 @@ private slots:
         QSignalSpy events(&session, &RecordSession::event);
         QSignalSpy budgets(&pipeline, &RecordingPipeline::budgetReached);
         const auto error = start(session); QVERIFY2(!error, qPrintable(error.message));
-        PUTGD_TRY_VERIFY_WITH_TIMEOUT(pipeline.retainedUs() > 200000 && pipeline.fileBytes() > 0 && samples >= 2, 8000);
+        PUTGD_TRY_VERIFY_WITH_TIMEOUT(pipeline.retainedUs() > 1200000 && pipeline.fileBytes() > 0 && samples >= 2, 8000);
         QVERIFY(terminal(events).isEmpty());
         if (paused) { QVERIFY(!pipeline.pause()); QVERIFY(pipeline.paused()); }
         // Healthy/recovered space must not stop a recording before the next low
@@ -135,11 +137,12 @@ private slots:
         QCOMPARE(budgets.count(), 1);
         QVERIFY(!pipeline.running()); QVERIFY(!pipeline.bus_.isActive());
         QVERIFY(session.phase_ == HelperPhase::Recorded); QVERIFY(session.review_); QVERIFY(session.review_->isVisible());
-        // #3085: the review warns of a GIF over the resident's limits before anything is edited.
-        QVERIFY(session.review_->drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+        // #3085: before anything is edited the review warns of a GIF over the resident's length limit. One over its
+        // size limit is made smaller, so nothing is said about that.
         const auto facts = QString::fromUtf8(QJsonDocument(session.review_->inspect()["statusFacts"].toArray()).toJson());
-        QVERIFY2(facts.contains("160 px"), qPrintable(facts));
-        if (session.durationUs_ > 1000000) QVERIFY2(facts.contains("trimToLimit"), qPrintable(facts));
+        QVERIFY2(facts.contains("trimToLimit"), qPrintable(facts));
+        QVERIFY2(!facts.contains("160 px"), qPrintable(facts));
+        QCOMPARE(session.config_.maxEdge, 160);
         QVERIFY(QFileInfo(session.workingClip_).size() > 0);
         QImage frame;
         QVERIFY(!previewFrame(session.workingClip_, {}, session.config_, 0, 64, session.resolved_.canvas, frame));
