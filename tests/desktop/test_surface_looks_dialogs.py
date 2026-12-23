@@ -8,8 +8,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import dialogs, shell_window  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
+from tools.lab.surface_driver.catalog import image_modules  # noqa: E402
+from tools.lab.surface_driver.profiles import load_profile  # noqa: E402
+from tools.lab.surface_driver.recipes import dialogs, outcomes, shell_window  # noqa: E402
 
 
 class NameThatDidNotArrive(unittest.TestCase):
@@ -91,6 +93,54 @@ class Places(unittest.TestCase):
         self.assertEqual(shell_window._beside(ctx, {'x': 1400, 'width': 900, 'screen_x': 1280}, (300, 380), (620, 220)), (1040, 380))
         ctx.target.capture_image.return_value.width = 3840
         self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900, 'scale': 2}, (1500, 760), (700, 440)), (1060, 760))
+
+    def test_folios_file_is_read_off_the_screen_and_the_drag_leaves_at_the_side(self):
+        """Omarchy: Folio tells other programs no file. With put.gd's window beside it, the drag goes out between the two."""
+        manager = load_profile('omarchy-hyprland-wayland')['file_manager']
+        box, ctx = {'x': 966, 'y': 38, 'width': 943, 'height': 1030}, mock.Mock(profile={'session': 'wayland'})
+        ctx.target.capture_image.return_value.width = 1920
+        with mock.patch.object(outcomes, '_drawn_file', return_value=(box, (1300, 130))) as read:
+            self.assertEqual(shell_window._file(ctx, 'scope', 'role', 'dropped.png', manager, (300, 90)), (box, (1300, 130), [(946, 130)]))
+        read.assert_called_once_with(ctx, 'scope', 'role', 'dropped.png', manager)
+        ctx.accessible.assert_not_called()
+
+    def test_the_pictures_preview_is_not_read_as_letters_of_its_name(self):
+        """Folio draws the preview beside the name. The old picture's was read as part of it: "waljdropped.png"."""
+        Image, ImageChops, _ = image_modules()
+        picture, _ = shell_window._picture()
+        for part in (picture, picture.crop((60, 0, 260, 200))):
+            for size in ((20, 20), (20, 13)):
+                for scaling in (Image.Resampling.NEAREST, Image.Resampling.BILINEAR, Image.Resampling.BICUBIC, Image.Resampling.BOX):
+                    window = Image.new('RGB', (200, 60), (26, 27, 38))
+                    window.paste(part.resize(size, scaling), (20, 20))
+                    for curve in outcomes._DARK_FILE_CURVES:
+                        read, dark = outcomes._prepare_drawn_file(window, dark_curve=curve)
+                        self.assertTrue(dark)
+                        self.assertGreaterEqual(read.getextrema()[0], 230, (size, scaling, curve))      # 255 is empty, 0 is a letter
+        # It still tells every other picture apart: bright and dark in each colour, and no pixel row or column like the next.
+        self.assertTrue(all(low <= 40 and high >= 200 for low, high in picture.getextrema()))
+        for x, y in ((1, 0), (0, 1)):
+            moved = ImageChops.difference(picture.crop((0, 0, 319, 199)), picture.crop((x, y, 319 + x, 199 + y)))
+            self.assertGreater(max(high for _, high in moved.getextrema()), 100)
+
+    def test_a_name_that_is_not_read_leaves_a_picture_of_the_file_manager(self):
+        manager = load_profile('omarchy-hyprland-wayland')['file_manager']
+        for error, frames in ((RecipeFailed('timeout: the file is visible in folio'), 1), (Stopped('the run was stopped'), 0)):
+            for frame in (None, RecipeBlocked('no answer')):
+                ctx = mock.Mock(profile={'session': 'wayland'})
+                ctx.frame.side_effect = frame
+                with mock.patch.object(outcomes, '_drawn_file', side_effect=error), self.assertRaises(type(error)) as raised:
+                    shell_window._file(ctx, 'scope', 'role', 'dropped.png', manager, (300, 90))
+                self.assertIs(raised.exception, error)
+                self.assertEqual(ctx.frame.call_count, frames)
+
+    def test_other_file_managers_are_asked_where_the_file_is(self):
+        nodes = [{'rect': [980, 120, 900, 32]}, {'rect': [1000, 124, 90, 20]}]
+        for desktop, way in (('kubuntu-kde-wayland', []), ('ubuntu-gnome-wayland', [(940, 134)])):
+            ctx = mock.Mock(profile={'session': 'wayland'}, wait=lambda look, *_, **__: look())
+            ctx.accessible.return_value, ctx.geometry.return_value = nodes, {'x': 960, 'y': 38, 'width': 940}
+            ctx.target.capture_image.return_value.width = 1920
+            self.assertEqual(shell_window._file(ctx, 'scope', 'role', 'dropped.png', load_profile(desktop)['file_manager'], (300, 90))[1:], ((1040, 134), way))
 
     def test_a_button_without_a_size_is_none(self):
         ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 7}}})
