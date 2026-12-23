@@ -241,7 +241,7 @@ Queue leaks and late grabs step 60 → 30 → 15; other explicit rates halve to 
 30 fps below that floor. Each reduction restarts the warm-up. The rate never
 rises during the recording. X11 gates frames after the source; PipeWire changes
 the cadence lock's period, retaining its configured-frame tolerance.
-`videorate` follows `videoconvert`, so repeated frames are not converted again.
+`videorate` follows the colour converter (`vapostproc` or `videoconvert`), so repeated frames are not converted again.
 After a reduction its repeats (the buffers it flags `GAP`) stop before the
 encoder, which encodes only the kept frames with variable-rate timestamps
 ([#1045](https://github.com/putgd/put.gd-desktop/issues/1045)). The caps
