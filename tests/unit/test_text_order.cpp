@@ -153,9 +153,10 @@ private slots:
   QTest::newRow("lines between the rows")<<"lines"<<true;
   QTest::newRow("lines around every cell")<<"grid"<<true;
   QTest::newRow("every other row shaded")<<"shaded"<<true;
-  QTest::newRow("a heading almost to the next column")<<"lines heading"<<true;
   QTest::newRow("two lines in the left cells")<<"lines wrapped"<<true;
+  QTest::newRow("two lines in every cell but the heading")<<"lines wrapped both"<<false;
   QTest::newRow("nothing between the columns")<<"plain"<<false;
+  QTest::newRow("two lines on the left and nothing between")<<"plain wrapped"<<false;
   QTest::newRow("a few lines on the page")<<"few"<<false;
   QTest::newRow("a picture between two windows")<<"picture"<<false;
   QTest::newRow("a window with lines beside another")<<"window"<<false;
@@ -168,11 +169,11 @@ private slots:
   QList<Cell> cells;
   for(int i=0;i<count;++i){
    const int y=20+i*pitch;
-   cells.append({60,y,look.contains("heading")&&i==0?QStringLiteral("what every row of this long table holds, in so many words that it ends just before the next"):QStringLiteral("the left cell of row %1").arg(i)});
+   cells.append({60,y,QStringLiteral("the left cell of row %1").arg(i)});
    cells.append({1060,y,QStringLiteral("what the right one says %1").arg(i)});
    if(wrapped)cells.append({60,y+26,QStringLiteral("and more of the cell %1").arg(i)});
+   if(look.contains("both")&&i>0)cells.append({1060,y+26,QStringLiteral("and more on the right %1").arg(i)});
   }
-  if(look.contains("heading")){const int right=60+QFontMetrics(font()).horizontalAdvance(cells[0].text);for(int i=1;i<cells.size();i+=2)cells[i].x=right+12;}
   QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
   const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
   for(int i=0;i<count;++i){
@@ -192,6 +193,20 @@ private slots:
   for(const auto& cell:cells)rows.append(cell.text);
   for(const bool left:{true,false})for(const auto& cell:cells)if((cell.x==60)==left)columns.append(cell.text);
   QCOMPARE(lines,across?rows:columns);
+ }
+ // One long cell in each column, on rows far apart, and no upright strip of the table is empty.
+ void longCellsDoNotHideTheLinesOfATable() {
+  QList<Cell> cells;QStringList rows;QImage page(1400,600,QImage::Format_Grayscale8);page.fill(255);
+  for(int i=0;i<12;++i){
+   cells.append({40,10+i*43,i==0?QStringLiteral("a left cell with many more words in it than all of the others have"):QStringLiteral("the left cell of row %1").arg(i)});
+   cells.append({i==9?600:900,10+i*43,QStringLiteral("what the right one says %1").arg(i)});
+   for(int x=0;x<1400;++x)page.scanLine(42+i*43)[x]=220;
+  }
+  QVERIFY(40+QFontMetrics(font()).horizontalAdvance(cells[0].text)>600);
+  const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;const QList<QRect> panels{QRect(40,0,560,560),QRect(600,0,760,560)};
+  const auto lines=[&](const GreyView& image){return copiedText(inPanelOrder(job,panels,image)).split('\n',Qt::SkipEmptyParts);};
+  for(const auto& cell:cells)rows.append(cell.text);
+  QCOMPARE(lines({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}),rows);QVERIFY(lines({})!=rows);
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {

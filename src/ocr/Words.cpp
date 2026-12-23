@@ -326,9 +326,10 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   }
   return false;
  };
- // Whether the empty space between two panels has a line, or another shade, between most of the rows they share. It has
- // to reach from the words on one side to those on the other, but for the few pixels of an upright line: a window's own
- // lines end at its border. And it has to begin sharply, which the slow change of a wallpaper or a gradient does not.
+ // Whether the empty space between two panels has a line, or another shade, between two in three of the rows they share.
+ // With two lines in every cell it is only half: read across, those would be mixed up. It has to reach from the words on
+ // one side to those on the other, but for the few pixels of an upright line: a window's own lines end at its border. And
+ // it has to begin sharply, which the slow change of a wallpaper or a gradient does not.
  const auto ruled=[&](int a,int b){
   if(!image.valid())return false;
   const int l=panels[a].center().x()<=panels[b].center().x()?a:b,r=l==a?b:a;
@@ -362,7 +363,7 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
     recent[size_t(y%3)]=next;
    }
   }
-  return pairs>=3&&2*parted>=pairs;
+  return pairs>=3&&3*parted>=2*pairs;
  };
  for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
   if(whole[a]==whole[b]||!shareRows(a,b)||apart(a,b)||(std::min(typical[a],typical[b])>2&&!ruled(a,b)))continue;
