@@ -542,7 +542,10 @@ t.write_text(TEXT);t.replace(p)
             place = (height, self.poll()["state"]["y"], view["state"], view.get("activity"))
             if place != tall:
                 tall, since = place, time.monotonic()
-            if view.get("activity") in ("lost", "paused") and time.monotonic() - since > 2:
+            # "lost" while put.gd still has the wheel: it is on its way back to where it lost the page, and on a slow guest three
+            # seconds lie between two of its steps (Debian, 2026-12-22). Once it gave up, the capture says "paused".
+            waits = view.get("activity") == "paused" or view.get("activity") == "lost" and (view.get("paused") or view.get("driver") != "putgd")
+            if waits and time.monotonic() - since > 2:
                 return view
             if time.monotonic() - since > quiet or time.monotonic() > deadline:
                 return view
@@ -1042,7 +1045,11 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             self.finish()
             wanted = {"state": "done", "endReason": "done", "scrolledBy": "user"}
         if self.view["state"] not in ENDED:
+            if driver == "putgd":
+                self.picture("where put.gd stopped")
             self.finish()
+        elif driver == "putgd" and self._end_after_skipped():
+            wanted["endReason"] = "done"
         wrong = [f"{name} is {self.view.get(name)} instead of {value}" for name, value in wanted.items()
                  if self.view.get(name) != value]
         if not self.view.get("result"):
@@ -1050,6 +1057,18 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         wrong += read(self.saved()) if read else self.rows().problems
         self.over()
         return "; ".join(wrong)
+
+    def _end_after_skipped(self):
+        """put.gd ended the capture itself at the end of the page, and says that it left out frames on the way.
+
+        It calls that "done" and not "end_of_content" (docs/design/scroll-capture.md). Whether the picture is whole is judged all the same.
+        """
+        result = self.view.get("result") or {}
+        ended = self.view.get("endReason") == "done" and result.get("reachedEnd") is True and result.get("endedLost") is False \
+            and (result.get("framesSkipped") or 0) > 0
+        if ended:
+            self.ctx.note(f"put.gd came to the end of the page and left out {result['framesSkipped']} frames on the way")
+        return ended
 
     def expect_all(self, outcomes, known=None):
         """Every case of one check, told together: {name: what is wrong}."""
