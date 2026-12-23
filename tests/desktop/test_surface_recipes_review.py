@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof
 from tools.lab.surface_driver import api
+from tools.lab.surface_driver.target import Target
 from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.fixtures import recordings
@@ -625,6 +626,91 @@ class RecordingIsNew(unittest.TestCase):
         before = [0, 0, 0., 0, {}]
         after = [0, 0, 10., 0, {'%d 1' % n: ['p%d' % n, float(n)] for n in range(12)}]
         self.assertEqual(recordings._busiest(before, after), {'p%d' % n: 10 * n for n in range(11, 3, -1)})
+
+    def viewer(self, hold=0, back=0, held='held'):
+        """A physical desktop whose wall viewer answers so; what was asked of it stands in ctx.viewer."""
+        ctx = self.ctx(0)
+        ctx.placement, ctx.viewer, ctx.ends, plain = 'native', [], [], ctx.shell
+        ctx.target = SimpleNamespace(physical=True, pictures_taken=0, before_picture=None)
+        ctx._fixture_manager.scope.defer = lambda label, function, **_: ctx.ends.append(function)
+
+        def shell(command, **how):
+            if recordings.VIEWER not in command:
+                return plain(command, **how)
+            holding = 'systemd-run' in command
+            ctx.viewer.append('hold' if holding else 'back')
+            return {'returncode': hold if holding else back, 'stdout': '' if holding else held}
+        ctx.shell = shell
+        return ctx
+
+    def test_the_wall_s_viewer_is_held_still_only_while_it_records_and_the_result_says_so(self):
+        ctx = self.viewer()
+        with recordings.while_shown(ctx, 'one', 'first'):
+            self.assertEqual(ctx.viewer, ['hold'])
+        with recordings.while_shown(ctx, 'one', 'last'):
+            self.assertEqual(ctx.viewer, ['hold'])
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+        self.assertIn('"wallViewer": "held still, except for our own pictures"', self.record(ctx) and ctx.notes[-1])
+        self.assertEqual((ctx.viewer, len(ctx.ends)), (['hold', 'back'] * 2, 1))
+
+    def test_it_goes_on_when_the_check_ends_before_the_recording_does(self):
+        ctx = self.viewer()
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        ctx.ends[0]()
+        ctx.ends[0]()
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+
+    def test_it_goes_on_for_a_picture_and_is_held_again_after_it(self):
+        ctx, seen = self.viewer(), []
+        ctx.target._read_display = lambda *_: seen.append(list(ctx.viewer))
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual((seen, ctx.viewer), ([['hold', 'back']], ['hold', 'back', 'hold']))
+        with recordings.while_shown(ctx, 'one', 'last'):
+            pass
+        self.assertEqual((ctx.viewer[3:], ctx._load['one']['wallViewer']), (['back'], 'held still, except for our own pictures'))
+        Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual(ctx.viewer[4:], [], 'nothing is recorded any more')
+
+    def test_it_is_held_again_after_a_picture_that_failed(self):
+        ctx = self.viewer()
+        ctx.target._read_display = Mock(side_effect=TimeoutError)
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        with self.assertRaises(TimeoutError):
+            Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual(ctx.viewer, ['hold', 'back', 'hold'])
+
+    def test_the_result_says_when_it_was_not_still_all_the_time(self):
+        for let_go, held in ((True, 'held'), (False, '')):      # for good, or by its own time limit
+            with self.subTest(let_go=let_go):
+                ctx = self.viewer(held=held)
+                with recordings.while_shown(ctx, 'one', 'first'):
+                    pass
+                if let_go:
+                    ctx.target.before_picture()
+                with recordings.while_shown(ctx, 'one', 'last'):
+                    pass
+                self.assertEqual((ctx.viewer, ctx._load['one']['wallViewer']), (['hold', 'back'], 'held still for only a part of it'))
+
+    def test_a_desktop_without_that_viewer_is_left_alone(self):
+        ctx = self.viewer(hold=4)
+        self.assertNotIn('wallViewer', self.record(ctx)[1])
+        self.assertEqual(ctx.viewer, ['hold'])
+        ctx = self.viewer()
+        ctx.placement = 'guest'
+        self.assertNotIn('wallViewer', self.record(ctx)[1])
+        self.assertEqual(ctx.viewer, [])
+
+    def test_a_viewer_that_cannot_be_held_or_does_not_go_on_blocks_the_check(self):
+        ctx = self.viewer(hold=1)
+        with self.assertRaisesRegex(RecipeBlocked, 'could not be held still'):
+            self.record(ctx)
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+        with self.assertRaisesRegex(RecipeBlocked, 'did not go on after the recording'):
+            self.record(self.viewer(back=1))
 
     def test_an_older_one_is_refused(self):
         ctx = self.ctx(0)
