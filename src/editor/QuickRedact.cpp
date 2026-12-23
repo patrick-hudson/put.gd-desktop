@@ -1233,23 +1233,23 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
    if(index==0&&(candidate.captured(1).startsWith(QLatin1String("AKT"))||candidate.captured(1)==QLatin1String("AKITA"))){
-    const auto pieceEnd=[&](int p){return p+1<segment.starts.size()?segment.starts.at(p+1):int(segment.text.size());};
-    int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
-    int stop=pieceEnd(piece);const int length=prefix.length+int(candidate.capturedLength(1)-4);
-    // #3328: cut into several words, it is a key ID when they have its length together, are capitals and digits alone, stand
-    // closer than half the line's height, and at least one of them is no word or number.
-    if(candidates&&stop-at<length-1){
-     int odd=0,last=pieceAt(segment,at);
-     const auto part=[&](int p){return segment.text.mid(qMax(at,segment.starts.at(p)),pieceEnd(p)-qMax(at,segment.starts.at(p)));};
-     const auto fits=[&](int p){
-      const auto &left=candidates->at(segment.words.at(p-1)).rect,&right=candidates->at(segment.words.at(p)).rect;const auto text=part(p);
-      return (right.left()-left.right()-1)*2<=qMin(left.height(),right.height())&&std::all_of(text.cbegin(),text.cend(),[](QChar c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9');});
+    // A piece's end without the punctuation after it.
+    const auto pieceEnd=[&](int p){int end=p+1<segment.starts.size()?segment.starts.at(p+1):int(segment.text.size());while(end>at&&!segment.text.at(end-1).isLetterOrNumber())--end;return end;};
+    const int head=pieceAt(segment,at+int(candidate.capturedLength(1)));
+    int stop=pieceEnd(head);const int length=prefix.length+int(candidate.capturedLength(1)-4);
+    // #3328: cut into several words, it is a key ID when they have its length together, are capitals and digits alone (but for
+    // punctuation after the last), stand closer than half the line's height, and at least one of them is no word or number.
+    if(candidates&&stop-at<length){
+     int odd=0,piece=pieceAt(segment,at);
+     const auto add=[&](int p){
+      const auto part=segment.text.mid(qMax(at,segment.starts.at(p)),pieceEnd(p)-qMax(at,segment.starts.at(p)));odd+=wordShape(part).odd;
+      return !part.isEmpty()&&std::all_of(part.cbegin(),part.cend(),[](QChar c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9');});
      };
-     odd+=wordShape(part(last)).odd;
-     while(last+1<segment.words.size()&&pieceEnd(last)-at<length&&fits(last+1)){++last;odd+=wordShape(part(last)).odd;}
-     if(pieceEnd(last)-at==length&&odd>0&&hasDigit(segment.text.mid(at,length)))stop=pieceEnd(last);
+     const auto beside=[&](int p){const auto &left=candidates->at(segment.words.at(p-1)).rect,&right=candidates->at(segment.words.at(p)).rect;return (right.left()-left.right()-1)*2<=qMin(left.height(),right.height());};
+     bool fits=add(piece);
+     while(fits&&pieceEnd(piece)-at<length&&piece<last&&pieceEnd(piece)==segment.starts.at(piece+1)&&beside(piece+1))fits=add(++piece);
+     if(fits&&pieceEnd(piece)-at==length&&odd>0&&hasDigit(segment.text.mid(at,length)))stop=pieceEnd(piece);
     }
-    while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
     const auto word=QStringView(segment.text).mid(at,stop-at);
     const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
     if(std::abs(stop-at-length)>(digit?1:0))continue;
@@ -2207,7 +2207,7 @@ QSet<int> publicWords(const QMap<int,QList<int>>& lines,const QList<QString>& pl
    bool unknown=std::any_of(segment.words.cbegin(),segment.words.cend(),unknownWord);
    // A known prefix's token or a JSON web token in the segment as joined ("ghp_" "<body>" split by
    // recognition after a public label) keeps it as it was too.
-   if(!unknown){QList<Found> tokens;segmentMatches(segment,0,int(segment.words.size())-1,tokens);unknown=std::any_of(tokens.cbegin(),tokens.cend(),[](const Found& f){return f.length>0;});}
+   if(!unknown){QList<Found> tokens;segmentMatches(segment,0,int(segment.words.size())-1,tokens,&candidates);unknown=std::any_of(tokens.cbegin(),tokens.cend(),[](const Found& f){return f.length>0;});}
    // #2084: not after a row that ends with the evidence for its public words (a digest's file name): a
    // token's head would end the row, and the row below is a row of the listing, matched as its own.
    if(!unknown&&segment.words.last()==line.last()&&!names.contains(line.last())&&k+1<keys.size()){
