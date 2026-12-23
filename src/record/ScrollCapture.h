@@ -11,6 +11,7 @@
 #include "KdeScreencast.h"
 #endif
 #include "core/Error.h"
+#include <QDeadlineTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
@@ -23,7 +24,7 @@
 #include <optional>
 #include <thread>
 
-namespace putgd { class HyprlandIpc; class LayerShellRegionOverlay; }
+namespace putgd { class CinnamonRegionCapture; class HyprlandIpc; class LayerShellRegionOverlay; }
 namespace putgd::record {
 // The helper's scroll-capture session (#1376, rebuilt on the tracker for
 // #1515), the second session kind of putgd-record. It reuses the recording
@@ -84,6 +85,8 @@ private:
     Error setRect(const QRect& rect);
     void showBar();
     void start(Reply);
+    // Runs `next` once Cinnamon has drawn this many times, or at the deadline.
+    void afterCinnamonDraws(int drawings, QDeadlineTimer deadline, std::function<void()> next);
     void begin(const FrameTap::Source&, Reply);
     void stop(Reply);
     void cancel(Reply);
@@ -144,6 +147,8 @@ private:
     Reply selectReply_, stopReply_, cancelReply_;
     QJsonObject finished_;
     SelectionOverlay* selection_ = nullptr;
+    bool outlineClosed_ = false;     // the X11 selector's outline closed and nothing was read since
+    QPointer<CinnamonRegionCapture> cinnamonWait_;     // the drawing a start waits for
     LayerShellRegionOverlay* layerSelection_ = nullptr;
     BoundsOverlay bounds_;
     // KWin: damage on the region's output every heartbeatMs while frames are read (BoundsOverlay::showHeartbeat).
