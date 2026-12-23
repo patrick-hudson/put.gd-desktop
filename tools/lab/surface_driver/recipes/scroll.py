@@ -985,8 +985,9 @@ def no_notices(ctx):
     s = ctx.fixture("scroll")
     s.patience = 20
     _show_banners(ctx, s.scope)     # the lab's GNOME guests keep every banner back but an urgent one
-    # An ordinary window: many desktops hold notifications back over a full-screen one.
-    s.open("any", window=True, left=90, top=10, width=1750, height=840)
+    # An ordinary window: many desktops hold notifications back over a full-screen one. Ubuntu's dock moves the page 67 px to the right,
+    # and 1750 px of it reached the browser's own scrollbar, which was taken for something of put.gd's (2026-12-23).
+    s.open("any", window=True, left=90, top=10, width=1690, height=840)
     plain = nothing_over_page(s)
     before = notice_over_page(s, plain)
     s.picture("a notification over the page")
