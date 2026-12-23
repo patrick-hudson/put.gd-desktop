@@ -505,6 +505,7 @@ bool wrapEvidence(const QString& left,const QString& right,const QString& catego
 // on to the "@", itself or through more such words; the joined part starts with
 // a letter or digit, as the email rule needs. Entry i is true when word i joins
 // word i - 1.
+bool splitAddress(const QString& left,const QString& right,const QRect& a,const QRect& b);
 QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& candidates) {
  static const QRegularExpression part(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+$")),address(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+@"));
  QList<bool> local(words.size()+1,false);
@@ -518,7 +519,9 @@ QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& 
   // The last label of a domain whose dot was restored ("alice@example." "com") starts no address.
   static const QRegularExpression restored(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+\\.$"));
   if(i>1&&candidates.at(i-2).line==before.line&&restored.match(words.at(i-2)).hasMatch())continue;
-  local[i]=address.match(words.at(i)).hasMatch()||(part.match(words.at(i)).hasMatch()&&local.at(i+1));
+  // #3240: or to a word that the "@" of its address was cut from ("jane.ro" "e29" "@mail.example.net").
+  local[i]=address.match(words.at(i)).hasMatch()||(part.match(words.at(i)).hasMatch()&&(local.at(i+1)
+   ||(i+1<words.size()&&words.at(i+1).startsWith('@')&&candidates.at(i+1).line==after.line&&splitAddress(words.at(i),words.at(i+1),after.rect,candidates.at(i+1).rect))));
  }
  for(int i=1;i<words.size();++i)if(local.at(i)&&!local.at(i-1)&&!words.at(i-1).front().isLetterOrNumber())local[i]=false;
  return local;
@@ -4668,6 +4671,11 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto text=joined.text.mid(from,length);
      if(rule.valid(text))return true;
      if(rule.category!="card"||!cardNumber(text)||from>=joined.owner.size()||joined.owner.at(from)<0)return false;
+     // #3240: recognition cuts a number printed without spaces anywhere ("999" "9998905176763"); its pieces stand closer
+     // than a space is wide, so they are judged as one number.
+     {const auto inside=owners(joined,from,length);bool cut=inside.size()>1;
+      for(qsizetype i=1;cut&&i<inside.size();++i){const auto& l=candidates.at(inside.at(i-1));const auto& r=candidates.at(inside.at(i));cut=l.line==r.line&&r.rect.left()>l.rect.left()&&(r.rect.left()-l.rect.right()-1)*10<=qMin(l.rect.height(),r.rect.height());}
+      if(cut&&rule.valid(QString(text).remove(' ')))return true;}
      static const QRegularExpression label(QStringLiteral("^(?:card|cards|visa|mastercard|mc|amex|discover|jcb|diners|maestro|unionpay|cc|ccn|pan|credit|debit|kreditkarte|karte|carte|tarjeta)[:.#]*$"),QRegularExpression::CaseInsensitiveOption);
      const int w=joined.owner.at(from);
      for(int k=w-1;k>=0&&k>=w-2&&candidates.at(k).line==candidates.at(w).line;--k)if(label.match(plain.at(k)).hasMatch())return true;
