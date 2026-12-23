@@ -689,6 +689,10 @@ context = "User feedback and command results for the History database."
 text = "An earlier deletion of this file saved its progress. Select Retry deletion in History instead."
 context = "User feedback and command results for the History database."
 
+[core.history_store.couldnt_read_save_history]
+text = "Couldn't read or save History. Try again."
+context = "User feedback and command results for the History database."
+
 [core.history_store.couldnt_read_save_history_free]
 text = "Couldn't read or save History. Free up disk space and try again."
 context = "User feedback and command results for the History database."

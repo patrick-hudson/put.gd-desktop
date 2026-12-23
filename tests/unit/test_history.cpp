@@ -1,6 +1,8 @@
 #include "core/HistoryStore.h"
+#include "core/Log.h"
 #include "fixtures/U2Fixtures.h"
 #include <QTemporaryDir>
+#include <QDir>
 #include <QSqlQuery>
 #include <QJsonDocument>
 #include <QTest>
@@ -272,6 +274,15 @@ private slots:
   QVERIFY(!QFile::exists(path+"-wal"));QVERIFY(corruptLastLeaf(path,"operations"));
   HistoryStore reopened(path);QVERIFY(!reopened.error());Error error;const auto recovered=reopened.recover(&error);
   QCOMPARE(error.code,QString("history_io"));QVERIFY(recovered.isEmpty());
+ }
+ // #3135: a failure that isn't a full disk doesn't ask for disk space, and the log says what SQLite reported.
+ void aDatabaseErrorIsNotBlamedOnTheDisk() {
+  QTemporaryDir d;const auto path=d.filePath("history.sqlite"),connection=QString("other");HistoryStore store(path);QVERIFY(!store.error());
+  {auto db=QSqlDatabase::addDatabase("QSQLITE",connection);db.setDatabaseName(path);QVERIFY(db.open());QVERIFY(QSqlQuery(db).exec("DROP TABLE operations"));db.close();}QSqlDatabase::removeDatabase(connection);
+  logging::open(d.filePath("logs"));Error error;store.operation("any",&error);logging::close();
+  QCOMPARE(error.code,QString("history_io"));QCOMPARE(error.message,QString("Couldn't read or save History. Try again."));
+  QByteArray log;const QDir logs(d.filePath("logs"));for(const auto& name:logs.entryList(QDir::Files)){QFile file(logs.filePath(name));QVERIFY(file.open(QIODevice::ReadOnly));log+=file.readAll();}
+  QVERIFY2(log.contains("no such table: operations"),log.constData());
  }
  // Read-then-write transactions must take BEGIN IMMEDIATE
  // so they wait on SQLite's busy timeout instead of failing immediately with SQLITE_BUSY when another

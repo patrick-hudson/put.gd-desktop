@@ -112,6 +112,7 @@ private:
  bool releasable(const QString& historyId,const QSet<QString>& running,QStringList* release=nullptr) const;
  bool writeDeletion(QJsonObject&,bool claim,Error* refused);
  bool beginWrite();
+ Error sqlError() const;
  Error persistOperation(const Operation&,const ProviderRegistry*,const QSet<QString>* changedItems);
  // Stored artifact and preview paths are absolute. A journal moved with its
  // data folder (#56) reads them under the folder it is in now.
