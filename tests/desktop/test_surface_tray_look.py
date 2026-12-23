@@ -1087,6 +1087,7 @@ class RecordToggle(unittest.TestCase):
                 notices.append(dict(id=7, at=float(len(did)), body=tray.WAITS_FOR_REVIEW, summary=summary,
                                     actions=list(offers if then is None or did.count("press") == 2 else then)))
         ctx.keys.side_effect = keys
+        ctx.fixture.return_value.small.side_effect = lambda: did.append("no longer full screen")
         with patch.object(tray, "_recent", return_value=[]), patch.object(tray, "_frame"), \
                 patch.object(tray, "_pointer_away", lambda ctx: did.append("the pointer moves")), \
                 patch.object(tray, "_drawn_notice", lambda ctx, notice: did.append(("drawn", notice["id"], notice["at"]))), \
@@ -1103,8 +1104,8 @@ class RecordToggle(unittest.TestCase):
 
     def test_gnome_shows_the_message_from_the_second_press_on(self):
         # Its own banner goes only when somebody was active since it came up.
-        again = ["press", "press", "the pointer moves", "press"]
-        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 4.), ("show-recording", 7)])
+        again = ["press", "no longer full screen", "press", "the pointer moves", "press"]
+        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 5.), ("show-recording", 7)])
         self.assertEqual(self.told([1], "gnome-shell*"), again + ["the next press says again that the recording waits"])
         self.assertEqual(self.told([1, 2], "gnome-shell*", then=()), again + ["the message about the waiting recording has the button Show"])
 
