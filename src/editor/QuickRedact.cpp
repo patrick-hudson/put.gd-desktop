@@ -913,7 +913,8 @@ const QList<Prefix>& prefixes() {
  static const QList<Prefix> list{
   // #2851: capitals that look like their small letters are read as those in small text (w for W, l for I).
   // #2825: its I read as T, or as T and I (AKTA…, AKTIA…, AKITA…): only in a word of a key ID's own length (see segmentMatches).
-  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AKITA|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
+  // So is a dot read into one (AKIA.JFE3…).
+  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AKITA|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}|(?<=A[KS]IA)[A-Z0-9]{0,15}[.][A-Z0-9]{1,16}))"),20,false,false,true},
   {QRegularExpression(R"(([gaq]h[pousr])([_,.\-]?)([A-Za-z0-9]{24,}))"),40,true,false,true},
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
@@ -922,10 +923,12 @@ const QList<Prefix>& prefixes() {
   // takes (see segmentMatches).
   {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat|[gd]pat)([-_.,]?)([A-Za-z0-9_-]{15,}|(?<=[gd]pat-)[A-Za-z0-9_-]{4,}[.][A-Za-z0-9_-]{8,}))"),26,true},
   // #2851: its first x read as X too, or twice (xXOxb-).
-  {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
+  // #2825: its o read as a, as a letter no token has or twice, and its second x as r or t: only before the first long number.
+  {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr]|x[oO0ax]{1,2}[xrt]b(?=-\d{9,}-))([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
   // #1894: a publishable key (pk_live_, pk_test_) is public by design and stays visible.
-  {QRegularExpression(R"(((?:sk|rk)[_,.]?(?:live|test))([_,.]?)([A-Za-z0-9]{10,}))"),40,true},
+  // #2825: the l of "live" lost or read twice (sk_ive_, sk_lLive_), a dot read into the body.
+  {QRegularExpression(R"(((?:sk|rk)[_,.]?(?:live|test)|(?:sk|rk)_[lLI1|]{0,2}ive(?=_))([_,.]?)([A-Za-z0-9]{10,}|(?<=ive_)[A-Za-z0-9]{4,}[.][A-Za-z0-9]{8,}))"),40,true},
   {QRegularExpression(R"((whsec)([_,.]?)([A-Za-z0-9]{20,}))"),38,true,false,true},
   // #1894: more providers' distinctive prefixes, their shapes as gitleaks' default rules give them
   // (MIT, github.com/gitleaks/gitleaks), tolerant of a lost or misread separator as above.
@@ -1026,7 +1029,17 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
  struct Web {int from=-1,capitals=0,width=0,characters=0,height=0,dot=-1;} web;
  const auto webBegun=[&]{return web.from>=0&&current.text.size()-web.from>=12&&web.capitals>=3;};
  const auto secondBegun=[&]{const auto& t=current.text;return webBegun()&&web.dot>=web.from-1&&web.dot>=0&&web.dot+3<t.size()&&t.at(web.dot+1)=='e'&&t.at(web.dot+2)=='y'&&QStringLiteral("JjIl1)]}|[").contains(t.at(web.dot+3));};
- const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};web={};};
+ // #2825: a key of a known length that has begun in the segment, its separator as read. missing(): how many characters it
+ // still lacks, once ten stand there with a digit, or with a capital and a small letter.
+ struct Known {int from=-1,length=0;} known;
+ const auto missing=[&]{
+  const int length=int(current.text.size())-known.from;
+  if(known.from<0||length<10||length>=known.length)return 0;
+  bool digit=false,upper=false,lower=false;
+  for(int i=known.from+4;i<current.text.size();++i){const auto c=current.text.at(i);digit=digit||c.isDigit();upper=upper||c.isUpper();lower=lower||c.isLower();}
+  return digit||(upper&&lower)?known.length-length:0;
+ };
+ const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};web={};known={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
  // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
  const auto glyph=[&](int w){
@@ -1045,15 +1058,16 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    if(box.width()*4<3*letter*size)gap=qMin(gap,candidates.at(index).rect.left()-box.left()-int(letter*size));
   }
   // Inside a web token a third of a piece's characters may be misread ("ey|zdW1i0i]", "In®@."), but it is no word in brackets.
-  const auto webPiece=[&]{
-   const auto& word=plain.at(index);
-   if(word.isEmpty()||!webBegun()||gap>qMax(candidates.at(current.words.last()).rect.height(),candidates.at(index).rect.height()))return false;
+  // #2825: so may a piece of a key that has begun, when it is no longer than what the key lacks and no word.
+  const auto misreadPiece=[&]{
+   const auto& word=plain.at(index);const int lacks=missing();
+   if(word.isEmpty()||(!webBegun()&&(lacks==0||word.size()>lacks+2))||gap>qMax(candidates.at(current.words.last()).rect.height(),candidates.at(index).rect.height()))return false;
    const auto noise=std::count_if(word.cbegin(),word.cend(),[](QChar c){return !tokenCharacter(c);});
    const auto shape=wordShape(word);
-   return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(shape.odd>0||shape.ordinary<3);
+   return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(webBegun()?shape.odd>0||shape.ordinary<3:shape.odd>shape.ordinary);
   };
   const bool piece=tokenPiece(plain.at(index),loose);
-  if((skip&&skip->contains(index))||!(piece||webPiece())){close();continue;}
+  if((skip&&skip->contains(index))||!(piece||misreadPiece())){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
@@ -1068,7 +1082,7 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));
     if(rest.odd<=rest.ordinary)return false;
     // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
-    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
+    return gap<=qMax(unfinishedKey(left),missing())*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn()){close();if(!piece)continue;}
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
@@ -1076,6 +1090,9 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])((?:[lI|1!jJ[{](?=eyJ))?ey[JjIl1)\\]}|\\[]|[kb]yJ)"));
    if(const auto m=start.match(plain.at(index));m.hasMatch())web.from=int(current.text.size()+m.capturedStart(1));
   }
+  {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|(g[lLiI1|]{1,2}pat-)|([xX]{1,2}[o0O][xX]{1,2}[abposr]-)|([sr]k_[lLI1|]{0,2}(?:ive|test)_))"));
+   static const std::array<int,5> lengths{20,40,26,56,32};
+   if(const auto m=start.match(plain.at(index));m.hasMatch()){const int kind=m.lastCapturedIndex();known={int(current.text.size()+m.capturedStart(kind)),lengths.at(size_t(kind-1))};}}
   if(web.from>=0){
    const auto& box=candidates.at(index).rect;const auto& word=plain.at(index);
    web.capitals+=int(std::count_if(word.cbegin()+qMax<qsizetype>(0,web.from-current.text.size()),word.cend(),[](QChar c){return c.isUpper();}));
@@ -1119,12 +1136,19 @@ constexpr auto unchecked=QRegularExpression::DontCheckSubjectStringMatchOption;
 // letters or digits (#1839).
 QString bodiesOf(const QString& text) {
  QString bodies=text;
+ // #2825: or right after a key's own beginning ("glpat-/kEHW…").
+ const auto beginning=[&](qsizetype i){
+  if(text.at(i-1)!='-'&&text.at(i-1)!='_')return false;
+  qsizetype from=i-1;while(from>0&&i-from<16&&!keySeparators().contains(text.at(from-1)))--from;
+  static const QRegularExpression head(QStringLiteral("(?:g[lLiI1|]{1,2}pat-|[gaq]h[pousr]_|[xX][o0O][xX][abposr]-|[sr]k_(?:live|test)_)$"));
+  return head.match(text.mid(from,i-from)).hasMatch();
+ };
  for(qsizetype i=0;i<bodies.size();++i){
   auto& c=bodies[i];
   // An l is read as "|" in large text ("g|pat-…").
   if(c=='|')c='l';
   else if(!tokenCharacter(c))c='x';
-  else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i-1).isLetterOrNumber()&&text.at(i+1).isLetterOrNumber())c='x';
+  else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i+1).isLetterOrNumber()&&(text.at(i-1).isLetterOrNumber()||beginning(i)))c='x';
  }
  return bodies;
 }
@@ -1243,6 +1267,10 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // digits six times or more ("Frisk_test_Case12345" changes twice).
    const auto labelled=[&]{
     if(!afterSeparator||candidate.capturedLength(2)==0)return false;
+    // #2825: or any word before a Slack token's two long numbers or a GitLab token's random body ("usexoxb-…", "earerglpat-…").
+    static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,12}$")),numbers(QStringLiteral("^\\d{9,}-\\d{9,}-"));
+    if(letters.match(segment.text.mid(segment.starts.at(pieceAt(segment,at)),at-segment.starts.at(pieceAt(segment,at)))).hasMatch()
+     &&(numbers.match(candidate.captured(3)).hasMatch()||(candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence))))return true;
     static const QRegularExpression word(QStringLiteral("^[A-Z][a-z]{1,11}$"));
     const int piece=segment.starts.at(pieceAt(segment,at));
     if(!word.match(segment.text.mid(piece,at-piece)).hasMatch())return false;
@@ -1269,7 +1297,9 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     qsizetype lowercase=0;for(auto it=words.globalMatch(part);it.hasNext();)lowercase+=it.next().capturedLength();
     if(part.size()<12||std::count_if(part.cbegin(),part.cend(),[](QChar c){return c.isUpper();})*5<part.size()||lowercase*10>part.size()*3)continue;
    }
-   if(prefix.boundary&&candidate.capturedLength(2)==0&&!pieceStart(segment,base+int(candidate.capturedStart(3))))continue;
+   // #2825: "glpat" is no word, so its body may follow it without a separator when it is random ("glpatJSULW140ev…").
+   if(prefix.boundary&&candidate.capturedLength(2)==0&&!pieceStart(segment,base+int(candidate.capturedStart(3)))
+    &&!(candidate.captured(1).endsWith(QLatin1String("lpat"))&&!afterSeparator&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
    // #1895: a placeholder ("sk_live_XXXXXXXX…", "AKIAXXXXXXXXXXXXXXXX") is no secret: a body, up to the
    // kind's length, of mask characters alone.
    // A kind of one length is judged on its body up to that length (a word can run on past it); any
@@ -1285,6 +1315,15 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
    // #3339: "gpat" and "gp" "at-" are also written in ordinary text ("the gp at-home visits").
    if((candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat"))&&(candidate.captured(2)!=QLatin1String("-")||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+   // #2825: with a dot read into it, a key ID is a word of its own that has its length besides the dot, a digit and four
+   // different characters or more.
+   if(index==0&&candidate.captured(3).contains('.')){
+    const int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
+    int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
+    while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
+    const auto word=segment.text.mid(at,stop-at);
+    if(word.size()!=prefix.length+1||word.count('.')!=1||!hasDigit(word)||QSet<QChar>(word.cbegin()+4,word.cend()).size()<5)continue;
+   }
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
    if(index==0&&(candidate.captured(1).startsWith(QLatin1String("AKT"))||candidate.captured(1)==QLatin1String("AKITA"))){
@@ -1318,7 +1357,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   auto match=search(prefix.dotted?checkedText:bodies,false);
   // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
   if(prefix.dotted&&(!match.hasMatch()||match.capturedStart()>0)&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
-   auto read=checkedText;for(qsizetype i=0;i<read.size();++i)if(auto& c=read[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c))c=c=='['&&i>1&&read.at(i-1)=='y'&&read.at(i-2)=='e'?']':'x';
+   auto read=checkedText;for(qsizetype i=0;i<read.size();++i)if(auto& c=read[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c)&&!((c=='{'||c=='[')&&QStringView(read).mid(i+1,3)==QLatin1String("eyJ")))c=c=='['&&i>1&&read.at(i-1)=='y'&&read.at(i-2)=='e'?']':'x';
    if(const auto other=search(read,true);other.hasMatch()&&(!match.hasMatch()||other.capturedStart()<match.capturedStart()))match=other;
   }
   if(!match.hasMatch())continue;
