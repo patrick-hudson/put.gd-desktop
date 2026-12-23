@@ -5675,6 +5675,61 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
     }
 }
 
+// A file manager's list (#2822): rows of 52 px on two shades in turn, all with
+// one icon, one size and one type, told apart by the number in the name only:
+// none, the row's own, or a month and a day apart from it.
+constexpr int kFileRow = 52, kListHead = 30;
+enum class Names { Alike, Numbered, Dated };
+Buf makeFileList(int w, int rows, Names names) {
+  Buf page{w, rows * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(rows * kFileRow) * 4, 255)};
+  const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
+    for (int i = 0; i < letters; ++i)
+      for (int part = 0; part < 12; ++part)
+        if (((seed + uint32_t(i) * 7u) * 2654435761u >> (part + 8)) & 1)
+          fillRect(page, x0 + i * 8 + part % 3 * 2, y0 + part / 3 * 3, x0 + i * 8 + part % 3 * 2 + 2, y0 + part / 3 * 3 + 3, 230, 230, 230);
+  };
+  // A seven-segment digit, 7 by 13.
+  const auto digit = [&](int x, int y, int value) {
+    constexpr int lit[] = {0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f};
+    constexpr int box[][4] = {{0, 0, 7, 2}, {0, 0, 2, 7}, {5, 0, 7, 7}, {0, 5, 7, 7}, {0, 6, 2, 13}, {5, 6, 7, 13}, {0, 11, 7, 13}};
+    for (int k = 0; k < 7; ++k)
+      if ((lit[value] >> k) & 1) fillRect(page, x + box[k][0], y + box[k][1], x + box[k][2], y + box[k][3], 230, 230, 230);
+  };
+  for (int r = 0; r < rows; ++r) {
+    const int y = r * kFileRow, shade = r % 2 ? 30 : 22;
+    fillRect(page, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
+    fillRect(page, 72, y + 4, 106, y + 48, 236, 236, 236);
+    for (int line = 0; line < 6; ++line) fillRect(page, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
+    const bool dated = names == Names::Dated;
+    int n = dated ? (r / 31 + 1) * 100 + r % 31 + 1 : names == Names::Numbered ? r + 1 : 0;
+    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9 + (dated && place < 2 ? 30 : 0), y + 20, n % 10);
+    word(dated ? 190 : 160, y + 20, 13, 5);
+    word(w - 300, y + 20, 6, 77);
+    word(w - 170, y + 20, 14, 901);
+  }
+  return page;
+}
+
+// #3473: a hand jumps past all that the list last showed. The rows there are as
+// alike as before, so several places agree in 0.95 of the cells and more, but for
+// each row's number. The frame is refused at all of them, and so are the next.
+void testJumpInNumberedFiles() {
+  constexpr int w = 760, h = 860;
+  const Buf files = makeFileList(w, 140, Names::Numbered);
+  for (const auto& [rows, more] : {std::pair{25, 9}, {30, 44}, {30, 60}, {80, 60}, {101, 9}}) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int placed = 0, wrong = 0;
+    const int far = 84 + rows * kFileRow + more;
+    for (int y : {0, 8, 32, 84, far, far + 24, far + 65}) {
+      const auto r = tracker.addFrame(cropFrame(files, y, h).view());
+      if (r.status == TrackStatus::Skipped) continue;
+      if (r.position == y) ++placed; else ++wrong;
+    }
+    check("a jump past the numbered rows on screen joins none of them", placed == 4 && !wrong);
+  }
+}
+
 // A timeline: every box has the same bar across its top, then one to four
 // lines of its own.
 Buf makeTimeline(int w, int h) {
@@ -7059,6 +7114,7 @@ void testSnapping() {
 }
 
 void testAliases() {
+  testJumpInNumberedFiles();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
