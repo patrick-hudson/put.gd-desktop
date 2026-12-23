@@ -2313,6 +2313,10 @@ context = "A file over the Largest file limit in Settings, with where to raise i
 text = "No text found"
 context = "Copy text notification when the region held no readable text or codes."
 
+[core.text_job_protocol.out_of_time]
+text = "Couldn't read any text in time. Try a smaller area."
+context = "Copy text notification, and the status in History and the image editor, when reading reached its time limit before any text or code was read. The picture can be full of text."
+
 [core.text_job_protocol.not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"
 context = "Copy text notification when something else was copied while text was being read."

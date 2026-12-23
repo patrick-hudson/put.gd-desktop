@@ -2,6 +2,7 @@
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
+#include "ocr/OrtLoader.h"
 #include "ocr/PaddleEngine.h"
 #include "ocr/RecognitionBackend.h"
 #include "ocr/Words.h"
@@ -147,6 +148,29 @@ private slots:
   // Two columns, two buttons, and a heading beside small print stay apart.
   const QList<QRect> apart{{8,10,330,18},{362,10,330,18}},buttons{{8,40,60,18},{78,40,60,18}},sizes{{8,80,120,40},{130,95,90,16}};
   for(const auto& row:{apart,buttons,sizes})QCOMPARE(boxes({row[0],row[1]}),row);
+ }
+ // #3116: of a page read in rows of tiles, only the lines that end above the next row are complete.
+ void aLineThatReachesTheNextTilesWaits() {
+  QList<PaddleBox> list;for(const auto& r:{QRect(400,190,100,20),QRect(10,100,300,20),QRect(10,186,300,20),QRect(10,150,300,20)})list.append({r,0.9f});
+  QCOMPARE(paddle::sortReadingOrder(list,205),2);QCOMPARE(list[2].rect,QRect(10,186,300,20));QCOMPARE(list[3].rect,QRect(400,190,100,20));
+  QCOMPARE(paddle::sortReadingOrder(list),4);
+ }
+ // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
+ void aCutLargePageKeepsItsTop() {
+  if(!OrtRuntime::load().available()){if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL("ONNX Runtime is required here");QSKIP("no compatible ONNX Runtime on this host");}
+  QImage page(1200,3600,QImage::Format_Grayscale8);page.fill(255);QStringList written;
+  {QPainter painter(&page);painter.setFont(font());for(int y=30;y<3580;y+=60){written.append(QString::number(1000+written.size()*7));painter.drawText(40,y,"Line "+written.last());}}
+  JobOptions options;options.budgetMs=600000;const QList<Quad> codes;const Profile profile;
+  const auto numbers=[&](int cutAtTile){
+   BackendInput input;input.image={page.constBits(),page.width(),page.height(),int(page.bytesPerLine())};input.options=&options;input.codes=&codes;input.profile=&profile;input.startedAt=std::chrono::steady_clock::now();
+   int tile=0;PaddleOptions::TestHooks hooks;hooks.onBeforeDetRun=[&](const std::atomic<bool>*){if(++tile==cutAtTile)input.startedAt-=std::chrono::hours(1);};
+   PaddleOptions paddle;paddle.modelDir=QStringLiteral(PUTGD_PADDLE_PACK_DIR);paddle.testHooks=&hooks;const auto out=PaddleEngine(paddle).recognize(input);
+   QStringList read;for(const auto& word:out.recognition.words)for(const auto& number:written)if(word.text==number)read.append(number);
+   return std::tuple(out.error,out.truncated,read);
+  };
+  QCOMPARE(numbers(0),std::tuple(QString(),false,written));
+  const auto [error,truncated,top]=numbers(5);QCOMPARE(error,QString());QVERIFY(truncated);
+  QVERIFY2(top.size()>=20&&top.size()<written.size(),qPrintable(QString::number(top.size())));QCOMPARE(top,written.first(top.size()));
  }
 };
 QTEST_MAIN(TextOrder)

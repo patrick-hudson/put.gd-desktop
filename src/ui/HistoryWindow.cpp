@@ -2170,7 +2170,7 @@ void HistoryWindow::pollText(){
   if(state=="cancelled"){Ui::feedback(g->status_,strings::history::window::text_recognition_was_cancelled());return;}
   if(state!="completed"){g->showError(record["error"].toObject()["message"].toString(strings::history::window::text_recognition_failed()),QJsonObject{{"operationId",record["id"].toString(record["operationId"].toString())},{"kind","text_recognition"}});return;}
   const auto characters=record["characterCount"].toInt(),codes=record["codeCount"].toInt();const auto copied=record["copyStatus"].toString();
-  if(characters==0&&codes==0){Ui::feedback(g->status_,strings::history::window::no_text_found());return;}
+  if(characters==0&&codes==0){Ui::feedback(g->status_,record["truncated"].toBool()?strings::core::text_job_protocol::out_of_time():strings::history::window::no_text_found());return;}
   if(copied=="suppressed"){g->notice(strings::history::window::text_not_copied_clipboard_changed());return;}
   if(copied!="copied"){g->localError("text_recognition","text_copy_failed",strings::history::window::couldnt_copy_the_text(),g->currentDetail_.value("id").toString());return;}
   const auto what=characters&&codes?strings::list({strings::history::window::characters(characters),strings::history::window::codes(codes)},strings::Conjunction::And):characters?strings::history::window::characters(characters):strings::history::window::codes(codes);

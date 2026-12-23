@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <thread>
 
@@ -205,8 +206,9 @@ QList<PaddleBox> extractDbNetBoxes(const float* probMap,
 QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
 
 // Strict-weak-ordering reading-order sort (visual rows top-to-bottom, boxes
-// left-to-right within each row).
-void sortReadingOrder(QList<PaddleBox>& boxes);
+// left-to-right within each row). Returns how many boxes come before the first row
+// that reaches down to ABOVE.
+int sortReadingOrder(QList<PaddleBox>& boxes, int above = std::numeric_limits<int>::max());
 
 // Join the pieces of a line that detection broke at a space, in boxes that
 // sortReadingOrder() put in order. Read alone, a short piece has nothing beside it
