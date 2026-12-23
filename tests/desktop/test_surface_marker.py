@@ -1,5 +1,6 @@
 """The marker that tells a new picture from an older one."""
 from contextlib import contextmanager
+from collections import Counter
 import io
 from pathlib import Path
 import os
@@ -239,13 +240,15 @@ class CheckTests(unittest.TestCase):
 
     def test_the_page_is_white_while_text_is_read_and_has_its_marker_again(self):
         for shown in ([], marker.stamp(7)):
-            seen, ctx = [], SimpleNamespace(proved=['before'])
-            page = SimpleNamespace(shown=shown, show=lambda blocks: (seen.append(blocks), ctx.proved.append('the marker window drew')))
-            with self.assertRaises(RecipeFailed), marker.plain(ctx, page):
+            seen, screen = [], [Counter(), Counter({7: 40})]       # the screen shows the blocks a moment after the page has drawn them
+            ctx = SimpleNamespace(proved=['before'], target=SimpleNamespace(capture_image=lambda head: screen.pop(0)))
+            page = SimpleNamespace(shown=shown, heads=(0,), show=lambda blocks: (seen.append(blocks), ctx.proved.append('the marker window drew')))
+            with mock.patch.object(marker, 'read', lambda image: image), self.assertRaises(RecipeFailed), marker.plain(ctx, page):
                 self.assertEqual(seen, [[]] if shown else [], 'a page without a marker is left alone')
                 ctx.proved.append('the menu shows a row')
                 raise RecipeFailed('the row is not there')
             self.assertEqual(seen, [[], shown] if shown else [])
+            self.assertEqual(len(screen), 0 if shown else 2, 'whoever comes next finds them on the screen')
             self.assertEqual(ctx.proved, ['before', 'the menu shows a row'], 'only what the check itself saw')
         with marker.plain(ctx, None):
             pass

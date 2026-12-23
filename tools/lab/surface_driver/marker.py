@@ -269,6 +269,11 @@ def plain(ctx, page):
         yield
     finally:
         show(blocks)
+        # The page has drawn them, and the screen shows them a moment later. Whoever compares the screen with a picture from in between takes
+        # the whole page for something new: a menu beside it was not read (NixOS in a VM, 2026-12-23). A page that is covered shows none.
+        until = time.monotonic() + 2
+        while not any(read(ctx.target.capture_image(head)) for head in page.heads) and time.monotonic() < until:
+            time.sleep(.1)
 
 
 def _full(ctx, head, seconds=8):

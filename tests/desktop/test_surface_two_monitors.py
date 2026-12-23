@@ -658,7 +658,7 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
     def test_the_key_that_takes_the_window_to_monitor_2_is_the_desktop_s_own(self):
         right = ['meta_l', 'shift', 'right']
         for desktop, keys in {'ubuntu-gnome-wayland': right, 'kubuntu-kde-wayland': right, 'mint-cinnamon-x11': right,
-                              'omarchy-hyprland-wayland': ['meta_l', 'shift', 'ctrl', 'right'], 'nixos-hyprland-wayland': None}.items():
+                              'omarchy-hyprland-wayland': ['meta_l', 'shift', 'ctrl', 'right'], 'debian-lxqt-wayland': None}.items():
             pressed = []
             ctx = SimpleNamespace(
                 recipe='shell.region-menu', environment={'desktop': desktop}, view=lambda *a: None, click_drawn=lambda *a, **how: None,
@@ -670,6 +670,36 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                 with self.assertRaises(RecipeBlocked) if keys is None else contextlib.nullcontext():
                     next(monitors._window_menu.__wrapped__(ctx, head=1))
                 self.assertEqual(pressed, [keys] if keys else [])
+
+    def sent(self, taken=True, windows=1):
+        """What Hyprland is told on NixOS, whose lab guest has no key for it. TAKEN: the window goes there."""
+        told, at = [], [20, 50]
+
+        def shell(command):
+            if ' dispatch ' in command:
+                told.append(shlex.split(command)[-1])
+                at[0] += 1280 if taken else 0
+                return {'stdout': 'ok'}
+            put_gd = [{'address': '0x%d' % n, 'pid': 7, 'at': list(at)} for n in range(windows)]
+            return {'stdout': json.dumps([*put_gd, {'address': '0xf', 'pid': 8, 'at': [1300, 50]}])}
+
+        def wait(look, words, timeout):
+            if not look():
+                raise RecipeFailed(words)
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+        ctx = SimpleNamespace(shell=shell, geometry=lambda window: {'pid': 7}, wait=wait, blocked=blocked)
+        with mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(monitors=({'x': 0}, {'x': 1280}))):
+            monitors._send_to_monitor_2(ctx)
+        return told
+
+    def test_on_nixos_hyprland_is_told_to_take_the_window_there_and_its_ok_is_not_believed(self):
+        self.assertEqual(self.sent(), ['hl.dsp.window.move({ monitor = "+1", follow = true, window = "address:0x0" })'])
+        with self.assertRaisesRegex(RecipeBlocked, 'did not take'):
+            self.sent(taken=False)
+        with self.assertRaisesRegex(RecipeBlocked, 'knows 2 windows'):
+            self.sent(windows=2)
 
     def budgie(self, lines, picture=None, monitors_=({'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768})):
         """What the check does with the mouse and the keyboard to take put.gd's window to monitor 2 on Budgie. LINES: what it reads on monitor 1."""
@@ -829,6 +859,36 @@ class TheLitRowIsReadToo(unittest.TestCase):
         for bare in ([], ['None', 'None']):
             with self.assertRaises(RecipeFailed):
                 self.look(['='], bare)
+
+
+class WaybarsRowsOneByOne(unittest.TestCase):
+    """NixOS in a VM, 2026-12-23: with the test page's black blocks beside it, "Capture monitor" in the submenu was read as "“apture monitor"."""
+    def rows(self, head, corner):
+        """What the menu on monitor HEAD says. Its rows are known at CORNER plus the place that they have in the picture."""
+        screen, drawn = Image.new('RGB', (1280, 800), 'white'), {(1047, 21): 'Capture region', (1047, 46): 'Other captures', (832, 96): 'Capture monitor'}
+        for x in range(608, 832, 64):
+            screen.paste((0, 0, 0), (x, 60, x + 24, 140))
+        nodes = {at: {'rect': [corner[0] + at[0], corner[1] + at[1], 213, 25]} for at in drawn}
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda at: screen if at == head else None), wait=lambda look, *a, **k: look())
+        menu = monitors.Menu(ctx, head)
+        menu.told = True
+        words = {tuple(node['rect'][:2]): drawn[at] for at, node in nodes.items()}
+
+        def read(ctx, image, rect):
+            at = tuple(rect[:2])
+            self.assertIn(at, drawn, 'the place in the picture')
+            return [{'text': word, 'rect': [20 + 60 * n, 11, 50, 12]} for n, word in enumerate(drawn[at].split())]
+        self.assertEqual(len(words), 3)
+        old = lambda ctx, submenu=False: [node for at, node in nodes.items() if (at[0] == 832) is submenu]
+        with mock.patch.multiple(monitors.tray, _old_rows=old, _row_words=read), mock.patch.object(monitors.time, 'sleep'), \
+                mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(monitors=({'x': 0, 'y': 0}, {'x': 1280, 'y': 0}))):
+            return {line['text']: line['rect'] for line in menu._lines()[1]}
+
+    def test_each_row_is_read_by_itself_on_either_monitor(self):
+        wanted = {'Capture region': [1061, 24, 110, 12], 'Other captures': [1061, 49, 110, 12], 'Capture monitor': [846, 99, 110, 12]}
+        for head, corner in ((0, (0, 0)), (1, (1280, 0)), (1, (0, 0))):
+            with self.subTest(head=head, corner=corner):
+                self.assertEqual(self.rows(head, corner), wanted)
 
 
 class ASubmenuInItsMenusPlace(unittest.TestCase):
