@@ -493,18 +493,18 @@ private slots:
   selectRow(list,0);
   PUTGD_TRY_COMPARE(link->text(),item.receipt.directUrl);
   int reloads=0;fixture.client.hold=[&reloads](const QString& method,const QJsonObject&){if(method=="history.detail")++reloads;return false;};
-  const auto reload=[&]{const int before=reloads;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(reloads>before);QTest::qWait(100);};
+  const auto reload=[&]{const int before=reloads;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(reloads>before);};
   link->setFocus(Qt::MouseFocusReason);link->selectAll();
   reload();
-  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(link));
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(link),100);
   QCOMPARE(link->selectedText(),item.receipt.directUrl);
   link->setSelection(3,7);reload();
-  QCOMPARE(link->selectedText(),item.receipt.directUrl.mid(3,7));
+  PUTGD_COMPARE_STEADY(link->selectedText(),item.receipt.directUrl.mid(3,7),100);
   open->setFocus(Qt::TabFocusReason);reload();
-  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(open));
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(open),100);
   // The keyboard stays in the list where it was there.
   list->setFocus(Qt::OtherFocusReason);reload();
-  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(list));
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(list),100);
  }
  // #2691: copying a link reloads the selected file. A paint before the reply
  // must still have the link and actions, even if the preview is already cached.
