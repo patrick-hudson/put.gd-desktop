@@ -409,6 +409,39 @@ private slots:
   QVERIFY(!retry->isVisible());QVERIFY(!details->toPlainText().contains(block));QVERIFY(!changed.isEmpty());
   QVERIFY(window.historyState()["deletion"].toObject().isEmpty());
  }
+ // While a deletion runs, History asks about it twice a second. Text marked in Advanced file details and their scroll
+ // position stay as long as nothing changed, and a late answer doesn't bring an older state back.
+ void aRunningDeletionLeavesTheDetailsAlone(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
+  Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.invoke("clipboard",[](Error e,QJsonObject){QVERIFY(!e);});PUTGD_TRY_COMPARE(provider->uploads.load(),1);PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  int answers=0;HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1400,800);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),1);
+  const auto file=model->record(0)["records"].toArray().first().toObject();
+  const auto save=[&](const QString& state,const QString& status){HistoryStore ledger(operations.databasePath());
+   QVERIFY(!ledger.saveDeletion({{"id","synthetic-deletion"},{"state",state},{"items",QJsonArray{QJsonObject{{"historyId",file["id"]},{"receipt",file["receipt"]},{"status",status}}}}}));};
+  save("running","deleting");window.refresh();PUTGD_TRY_COMPARE(model->record(0)["deleteOperationId"].toString(),QString("synthetic-deletion"));selectRow(list,0);
+  auto* cancel=window.findChild<QPushButton*>("cancelHistoryDeletion");auto* details=window.findChild<QPlainTextEdit*>("historyDetails");auto* receipt=window.findChild<QToolButton*>("historyReceiptExpanded");QVERIFY(cancel&&details&&receipt);
+  receipt->setChecked(true);PUTGD_TRY_VERIFY(cancel->isVisible()&&details->isVisible());
+  auto& client=fixture.client;client.answered=[&answers](const QString& method){if(method=="delete.inspect")++answers;};
+  PUTGD_TRY_VERIFY(answers>=2);
+  auto cursor=details->textCursor();cursor.setPosition(3);cursor.setPosition(20,QTextCursor::KeepAnchor);details->setTextCursor(cursor);const auto marked=cursor.selectedText();
+  auto* bar=details->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(bar->maximum());const int scrolled=bar->value();
+  const int before=answers;PUTGD_TRY_VERIFY(answers>=before+2);
+  QCOMPARE(details->textCursor().selectedText(),marked);QCOMPARE(bar->value(),scrolled);
+  // A poll that waits here while a reload asks and is answered first.
+  client.hold=[](const QString& method,const QJsonObject&){return method=="delete.inspect";};
+  const auto answer=[&](int index){const int before=answers;QVERIFY(client.release(index));PUTGD_TRY_VERIFY(answers>before);};
+  const auto overtaken=[&]{PUTGD_TRY_COMPARE(int(client.held.size()),1);emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(client.held.size()>1);putgd::test::settle(100);};
+  const auto running=QStringLiteral("\"state\": \"running\""),block=QStringLiteral("\"deletion\"");
+  overtaken();save("completed","failed");answer(int(client.held.size())-1);QVERIFY(!details->toPlainText().contains(running));
+  save("running","deleting");answer(0);QVERIFY(details->toPlainText().contains(block));QVERIFY(!details->toPlainText().contains(running));
+  while(!client.held.isEmpty())answer(0);
+  // The same when the newer answer took the deletion away.
+  overtaken();client.failOnce["delete.inspect"]=Error{"history_io","Synthetic read failure",{}};answer(int(client.held.size())-1);
+  QVERIFY(!details->toPlainText().contains(block));answer(0);QVERIFY(!details->toPlainText().contains(block));
+ }
  // A Proton Drive target carrying S3 effects cannot be confirmed.
  void deletionConfirmationRejectsStaleProtonEffects(){
   QWidget parent;parent.resize(1060,680);parent.show();QJsonArray targets;QHash<QString,QString> names;

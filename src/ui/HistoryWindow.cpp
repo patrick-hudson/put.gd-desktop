@@ -2841,7 +2841,7 @@ void HistoryWindow::inspectSelectedDeletion(){
  const auto id=currentDetail_.value("deleteOperationId").toString(),file=currentDetail_.value("id").toString();if(id.isEmpty()||model_->busy())return;
  // A reload and a finished preview both ask, and the answers can overtake each other: only the newest counts.
  const auto seq=++deletionRequest_;
- session_.request("delete.inspect",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),seq,id,file](Error e,QJsonObject data){if(!g||g->deletionRequest_!=seq||g->model_->busy()||g->currentDetail_.value("id")!=file||g->currentDetail_.value("deleteOperationId")!=id)return;
+ session_.request("delete.inspect",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),seq,id,file](Error e,QJsonObject data){if(!g||g->deletionRequest_!=seq)return;g->deletionAnswered_=seq;if(g->model_->busy()||g->currentDetail_.value("id")!=file||g->currentDetail_.value("deleteOperationId")!=id)return;
   QJsonObject item;for(const auto& v:data["items"].toArray())if(v.toObject()["historyId"]==file)item=v.toObject();if(e||item.isEmpty()){if(!g->selectedDeletion_.isEmpty()){g->clearSelectedDeletion();g->showDetailsText();emit g->viewStateChanged();}return;}
   const bool running=data["state"]=="running"||data["state"]=="accepted";const auto state=item["status"].toString();const bool activeTarget=running&&QStringList{"pending","deleting"}.contains(state);const bool retryable=!running&&QStringList{"pending","deleting","failed","unknown","hidden_version_retained","version_retained","unsupported_safe_removal"}.contains(state);
   g->selectedDeletion_=data;g->showDetailsText();g->deletionRetry_->setVisible(retryable);g->deletionCancel_->setVisible(activeTarget);g->deletionCancel_->setEnabled(activeTarget);g->deletionCancel_->setToolTip(activeTarget?strings::history::window::cancel_deletion_requests_not_sent():strings::history::window::deletion_has_stopped_requests_already());Ui::role(g->copy_,retryable||activeTarget?"secondary":"primary");g->deletionStatus_->setVisible(activeTarget||retryable);
@@ -2875,8 +2875,8 @@ void HistoryWindow::deletionAction(const QString& method){
 }
 void HistoryWindow::pollDeletion(){
  if(deletionPollActive_)return;if(deletionId_.isEmpty()){deletionTimer_->stop();return;}
- deletionPollActive_=true;const auto id=deletionId_;
- session_.request("delete.inspect",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id](Error e,QJsonObject data){
+ deletionPollActive_=true;const auto id=deletionId_;const auto shown=deletionRequest_;
+ session_.request("delete.inspect",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id,shown](Error e,QJsonObject data){
   if(!g)return;g->deletionPollActive_=false;if(g->deletionId_!=id)return;
   if(e){g->deletionTimer_->stop();g->deletionId_.clear();if(std::exchange(g->deletionAnnounce_,false))g->notify(e);emit g->viewStateChanged();return;}
   const bool running=data["state"]=="running"||data["state"]=="accepted";
@@ -2917,7 +2917,8 @@ void HistoryWindow::pollDeletion(){
    }
    g->refresh();
   }
-  if(g->currentDetail_.value("deleteOperationId")==id){auto advanced=g->currentDetail_;advanced["deletion"]=data;g->details_->setPlainText(QString::fromUtf8(QJsonDocument(advanced).toJson(QJsonDocument::Indented)));}
+  // The details follow while it runs, unless inspectSelectedDeletion() has asked since or still waits: its answer decides.
+  if(g->selectedDeletion_["id"]==id&&g->deletionRequest_==shown&&g->deletionAnswered_==shown){g->selectedDeletion_=data;g->showDetailsText();}
   emit g->viewStateChanged();
  });
 }
