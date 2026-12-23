@@ -1360,6 +1360,27 @@ class WhatABudgieRunKeeps(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'could not be restarted: Dependency failed Id=graphical-session.target ActiveState=inactive'):
             dialogs.failure(scope)
 
+    def test_a_login_without_the_portals_target_is_said_before_anything_is_changed(self):
+        from tools.lab.surface_driver.fixtures import dialogs
+        for needs, target, why in (('graphical-session.target', 'inactive', "needs graphical-session.target, which is inactive in this login"),
+                                   ('graphical-session.target', 'active', 'could not be restarted'),
+                                   ('', 'inactive', 'could not be restarted')):        # an older portal starts without it
+            asked, wrote = [], []
+            def shell(script, timeout=None, cleanup=False):
+                asked.append(script)
+                if '-p Requisite ' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': needs + '\n'}
+                if '-p ActiveState ' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': target + '\n'}
+                return {'returncode': int('restart' in script), 'stdout': '', 'stderr': ''}
+            ctx = SimpleNamespace(placement='guest', host='lab', profile={}, shell=shell)
+            scope = SimpleNamespace(ctx=ctx, root='/run/x', write=lambda *a: wrote.append(a),
+                                    **{name: lambda *a, **k: None for name in ('initialize', 'python', 'launch', 'defer')})
+            with self.subTest(needs=needs, target=target), self.assertRaisesRegex(RecipeBlocked, why) as error:
+                dialogs.failure(scope)
+            self.assertEqual((error.exception.issue, bool(wrote), any('restart' in s for s in asked)),
+                             (3424, False, False) if 'this login' in why else (671, True, True))
+
 
 if __name__ == "__main__":
     unittest.main()
