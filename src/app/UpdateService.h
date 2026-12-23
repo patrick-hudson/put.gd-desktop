@@ -85,6 +85,8 @@ public:
  // Starts the image once this process has exited; true when it started.
  void setRestarter(std::function<bool(qint64 pid,const QString& image)> restarter) {restarter_=std::move(restarter);}
  qint64 nextCheckInMs() const {return timer_.isActive()?timer_.remainingTime():-1;}
+ // Whether an in-app AppImage update download/swap is running (#2976).
+ bool installing() const {return bool(installer_);}
 signals:
  void changed();
  // A newer stable version that has not been announced before.

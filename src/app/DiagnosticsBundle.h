@@ -105,6 +105,8 @@ public:
  void uploadTarget(const QString& profileId,JsonReply);
  static Error parse(const QJsonObject& params,BundleRequest&);
  void create(const BundleRequest&,JsonReply);
+ // Whether a diagnostics package is currently being built (#2976).
+ bool busy() const {return running_;}
  // Whether create saved a package at this absolute path in this resident, so
  // Show in folder accepts it under any name (#223).
  bool saved(const QString& path) const {return saved_.contains(QDir::cleanPath(path));}

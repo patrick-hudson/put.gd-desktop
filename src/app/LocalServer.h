@@ -34,6 +34,10 @@ public:
  void setUiDiagnostics(std::function<QJsonObject()> callback) {uiDiagnostics_=std::move(callback);}
  void setCommandLineToolsDiagnostics(std::function<QJsonObject()> callback) {commandLineToolsDiagnostics_=std::move(callback);}
  void setUiQuit(std::function<void()> callback) {uiQuit_=std::move(callback);}
+ // AppImage handover (#2976): checked and committed atomically on the resident's session thread.
+ void setHandoverHandler(std::function<void(const QJsonObject&,JsonReply)> handler) {handover_=std::move(handler);}
+ // Once handover commits, refuse any new session request until the resident exits.
+ void setStopping(bool stopping) {stopping_=stopping;}
  void setUiViewState(std::function<QJsonObject()> callback) {uiViewState_=std::move(callback);}
  static QString defaultRuntimeDirectory();
  static QString defaultSocketPath();
@@ -66,6 +70,8 @@ private:
  std::function<void(const QJsonObject&,JsonReply)> uploaderImport_;
  std::function<QJsonObject()> uiDiagnostics_,commandLineToolsDiagnostics_,uiViewState_;
  std::function<void()> uiQuit_;
+ std::function<void(const QJsonObject&,JsonReply)> handover_;
+ bool stopping_=false;
  std::function<void(const QJsonObject&)> diagnosticsSaved_;
  std::function<Error(const QString&)> revealPackage_;
  std::function<void(const QUrl&,std::function<void(const QJsonObject&)>)> openLink_;

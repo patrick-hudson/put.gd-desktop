@@ -51,6 +51,8 @@ public:
  // every running deletion, and of a Copy Link renewal, is killed, so it sends nothing more. What it had sent is
  // recorded unknown with its journaled intent; work that sent nothing is left as it was.
  void stopDeletions();
+ // Whether any remote deletion or share-link change is currently running (#2976).
+ bool active() const {return !active_.isEmpty();}
  // Share as one page (#2179). Whether a History record's file can go on a page now: {ok} or {ok:false, reason},
  // the reason in the user's words. Cheap: at most two stats, no hashing. `op` is the record's operation (its
  // private paths), null when it has none; `activeOperationIds` are OperationService::activeOperationIds(), read

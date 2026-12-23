@@ -67,6 +67,12 @@ public:
  void setFalseAlarmReports(FalseAlarmReports* reports) {falseAlarms_=reports;}
  FalseAlarmReports* falseAlarmReports() const {return falseAlarms_;}
  QString editingOperation() const {return editingId_;}
+ // Handover busy probes (#2976): every active work path on OperationService.
+ bool hasActiveEditor() const {return !editingId_.isEmpty()||bool(editor_);}
+ bool hasActiveCaptureOrSelection() const {return !selectingId_.isEmpty()||imageCopy_.has_value();}
+ bool hasActiveSensitiveCheck() const {return !checkSessions_.isEmpty()||!checkQueue_.isEmpty();}
+ bool hasActiveUploads() const {return !active_.isEmpty()||!queue_.isEmpty()||running_>0||storageRequests_>0;}
+ bool hasActiveClipboardWork() const {return shorteningClipboard_||!copies_.isEmpty()||bool(currentCopy_);}
  // Relays one recording.* command to the shared recording service.
  void recordingCommand(const QString& command,const QJsonObject& params,JsonReply);
  // Tests inject a fake backend; production installs the helper supervisor.

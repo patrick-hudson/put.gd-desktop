@@ -220,6 +220,60 @@ while :; do sleep 0.05; done
         self.assertEqual(foreign.read_text(), "[Desktop Entry]\nName=user entry\n")
         self.assertEqual((self.host_data / "applications/putgd-ui.desktop").read_text(), "distro entry\n")
 
+    def test_handover_refreshes_appimage_owned_icon_entries_on_usr1(self):
+        self.mount_windowed_helpers()
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0",
+                        APPIMAGE=str(self.root / "putgd-new.AppImage"))
+        applications = self.data / "applications"
+        applications.mkdir(parents=True)
+        # Simulate another running AppImage owning the icon entries when the new one starts.
+        holder = subprocess.Popen(["/bin/sleep", "30"])
+        self.addCleanup(lambda: (holder.kill(), holder.wait()) if holder.poll() is None else None)
+        holder_stat = Path(f"/proc/{holder.pid}/stat").read_text()
+        holder_start = holder_stat.rsplit(") ", 1)[1].split()[19]
+        old_owner = f"{holder.pid} {holder_start}"
+        for name in ("putgd-ui.desktop", "putgd-record.desktop"):
+            (applications / name).write_text(
+                f"[Desktop Entry]\nType=Application\nExec=\"/old.AppImage\"\nX-PutGD-AppImage-Owner={old_owner}\n"
+            )
+        ready_flag = self.root / "ready"
+        proceed_flag = self.root / "proceed"
+        quit_flag = self.root / "quit"
+        self.write(self.app / "usr/bin/putgd-launcher", f"""#!/bin/sh
+printf '%s %s\\n' "${{PUTGD_APPRUN_PID-}}" "${{PUTGD_APPRUN_START-}}" > "$PG_TEST_RECEIPT"
+: > "{ready_flag}"
+while [ ! -f "{proceed_flag}" ]; do sleep 0.05; done
+kill -USR1 "$PUTGD_APPRUN_PID"
+while [ ! -f "{quit_flag}" ]; do sleep 0.05; done
+""")
+        process = subprocess.Popen([str(APP_RUN)], env=self.env)
+        self.addCleanup(lambda: (process.kill(), process.wait()) if process.poll() is None else None)
+        deadline = time.monotonic() + 10
+        while not ready_flag.exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        # AppRun kept its supervisor alive and exported its PID and start time.
+        exported = self.receipt.read_text().strip().split()
+        self.assertEqual(len(exported), 2)
+        self.assertEqual(int(exported[0]), process.pid)
+        # Old AppImage exits and removes its entries; new launcher signals USR1.
+        holder.kill()
+        holder.wait(timeout=5)
+        (applications / "putgd-ui.desktop").unlink()
+        (applications / "putgd-record.desktop").unlink()
+        proceed_flag.write_text("go\n")
+        deadline = time.monotonic() + 10
+        while not ((applications / "putgd-ui.desktop").exists() and (applications / "putgd-record.desktop").exists()):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        ui_text = (applications / "putgd-ui.desktop").read_text()
+        self.assertIn(f'Exec="{self.root / "putgd-new.AppImage"}"', ui_text)
+        self.assertIn(f"X-PutGD-AppImage-Owner={process.pid} ", ui_text)
+        # New launch exits cleanly and cleans up the refreshed entries.
+        quit_flag.write_text("bye\n")
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertEqual(self.entries(), [])
+
     def test_cli_flag_and_argv0_dispatch_headless(self):
         self.mount_windowed_helpers()
         # Even on KDE/Wayland with a broken kbuildsycoca6, CLI dispatch must stay

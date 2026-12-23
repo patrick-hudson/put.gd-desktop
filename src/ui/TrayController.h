@@ -111,6 +111,9 @@ public:
  void notifyDesktopSetup(const QString& code, const QString& message);
  // A problem setting the menu up, e.g. COSMIC's action list could not be read.
  void notifyFileManagerProblem(const QString& message);
+ // AppImage handover deferred because work is in progress (#2976). Returns true when
+ // a desktop notification path is active to deliver the message.
+ bool notifyHandoverDeferred(const QString& title, const QString& message);
  // Quits a file manager FileManagerIntegration::restartScript knows; a PCManFM
  // drawing the desktop starts again in the background. False for other names.
  static bool restartFileManager(const QString& name);

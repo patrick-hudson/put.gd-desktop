@@ -3753,3 +3753,140 @@ context = "Link shorteners. shorteners archived."
 [resident.shorteners.tinyurl_permission]
 text = "TinyURL didn’t allow deletion. You need a paid plan and a token with the Delete TinyURL permission."
 context = "Link shorteners. shorteners tinyurl permission."
+
+[resident.local_server.handover_unavailable]
+text = "This resident cannot hand over to another AppImage."
+context = "Error message returned by LocalServer for app.handover when the resident has no handover handler."
+
+[resident.handover.stopping]
+text = "put.gd is switching to the new AppImage."
+context = "Error message returned when a session request arrives after the resident has committed to handing over to a new AppImage."
+
+[resident.handover.busy_title]
+text = "New version didn't start"
+context = "Desktop notification title when opening a newer or replacement AppImage leaves the running put.gd in place because work is in progress."
+
+[resident.handover.busy_body]
+text = "put.gd %{version} stayed running. %{reason} Open the new AppImage again once it finishes."
+params = {version = "string", reason = "string"}
+context = "Desktop notification body and stderr line when AppImage handover is deferred because work is in progress. version is the running version; reason is one of the resident.handover.busy_* sentences."
+
+[resident.handover.older_title]
+text = "Older version still running"
+context = "Desktop notification title when opening a newer or replacement AppImage reaches an older running AppImage that does not support handover."
+
+[resident.handover.older_body]
+text = "put.gd %{version} is still running. Quit it from its menu and open the new one again."
+params = {version = "string"}
+context = "Desktop notification body and stderr line when opening a newer or replacement AppImage reaches an older AppImage that does not support handover. version is the running version."
+
+[resident.handover.older_body_unknown_version]
+text = "An older put.gd is still running. Quit it from its menu and open the new one again."
+context = "Fallback notification body and stderr line when an older running AppImage does not report its version."
+
+[resident.handover.timeout_title]
+text = "New version didn't start"
+context = "Desktop notification title when the previous AppImage resident approved handover but did not exit within the wait timeout."
+
+[resident.handover.timeout_body]
+text = "put.gd %{version} didn't finish quitting in time. Quit it from its menu and open the new one again."
+params = {version = "string"}
+context = "Desktop notification body and stderr line when the previous AppImage resident approved handover but did not exit in time. version is the previous version."
+
+[resident.handover.timeout_body_unknown_version]
+text = "The previous put.gd didn't finish quitting in time. Quit it from its menu and open the new one again."
+context = "Fallback notification body and stderr line when the previous AppImage resident approved handover without reporting a version and did not exit in time."
+
+[resident.handover.start_failed_title]
+text = "New version didn't start"
+context = "Desktop notification title when the new AppImage fails to start after the previous resident has already quit during handover."
+
+[resident.handover.start_failed_body]
+text = "The previous version quit, and the new one couldn't start. %{reason}"
+params = {reason = "string"}
+context = "Desktop notification body and stderr line when the new AppImage fails to start after the previous resident quit during handover. reason is the startup error message."
+
+[resident.handover.busy_upload]
+text = "An upload is in progress."
+context = "Handover busy reason when an upload or file operation is active."
+
+[resident.handover.busy_recording]
+text = "A screen recording is in progress."
+context = "Handover busy reason when a screen recording, review or export is active."
+
+[resident.handover.busy_scroll_capture]
+text = "A scrolling capture is in progress."
+context = "Handover busy reason when a scrolling capture is active."
+
+[resident.handover.busy_image_editor]
+text = "An image is open in the editor."
+context = "Handover busy reason when the image editor window is open."
+
+[resident.handover.busy_capture]
+text = "A capture is in progress."
+context = "Handover busy reason when a screen selection, countdown or image copy is active."
+
+[resident.handover.busy_sensitive_check]
+text = "A sensitive-text check is waiting."
+context = "Handover busy reason when a sensitive-text scan or prompt is active."
+
+[resident.handover.busy_text_recognition]
+text = "Text recognition is in progress."
+context = "Handover busy reason when Copy text / OCR is running."
+
+[resident.handover.busy_history]
+text = "A History action is in progress."
+context = "Handover busy reason when a remote deletion or share-link change is running."
+
+[resident.handover.busy_album]
+text = "An album is being prepared."
+context = "Handover busy reason when an album share or image import is in progress."
+
+[resident.handover.busy_setup]
+text = "A destination setup or test is in progress."
+context = "Handover busy reason when a destination test, sign-in or credential job is running."
+
+[resident.handover.busy_update_install]
+text = "An update is being installed."
+context = "Handover busy reason when an in-app AppImage update is running."
+
+[resident.handover.busy_ocr_download]
+text = "A text recognition model is downloading."
+context = "Handover busy reason when a PaddleOCR model pack is downloading or verifying."
+
+[resident.handover.busy_diagnostics]
+text = "A diagnostics package is being created."
+context = "Handover busy reason when a diagnostics bundle is being built."
+
+[resident.handover.busy_clipboard]
+text = "A clipboard copy is finishing."
+context = "Handover busy reason when a clipboard copy or link shortener call is finishing."
+
+[resident.handover.busy_cleanup]
+text = "Temporary files are being cleared."
+context = "Handover busy reason when manual temporary file cleanup is running."
+
+[resident.handover.busy_shortcut_recording]
+text = "A hotkey is being recorded."
+context = "Handover busy reason when Settings is recording a hotkey."
+
+[resident.handover.busy_ui_busy]
+text = "A put.gd window is busy."
+context = "Handover busy reason when the interface helper is starting, closing, or answering a command."
+
+[resident.handover.busy_unsaved_settings]
+text = "Settings has unsaved changes."
+context = "Handover busy reason when Settings has unsaved edits, conflicts or typed credentials."
+
+[resident.handover.busy_unsaved_album]
+text = "The album window has unsaved changes."
+context = "Handover busy reason when the album composer has edits still being saved."
+
+[resident.handover.busy_open_dialog]
+text = "A dialog is open in put.gd."
+context = "Handover busy reason when a file chooser or modal dialog is open in put.gd."
+
+[resident.handover.busy_unconfigured]
+text = "Another task may be in progress."
+context = "Fail-closed handover busy reason when a busy check probe was not wired."
+

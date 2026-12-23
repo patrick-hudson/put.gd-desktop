@@ -326,6 +326,40 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto answer=[guard=QPointer<UiApplicationController>(this),sequence](Error error,QJsonObject result){if(guard&&!guard->exiting_)guard->control_.send("commandResult",{{"replyTo",sequence},{"error",error.toJson()},{"result",result}});};
   Error error;QJsonObject result;
   if(payload["version"]!=1)error={"ui_command_unsupported",putgd::strings::ui::ui_application_controller::window_does_not_support_that(),{{"version",payload["version"]}}};
+  else if(name=="handoverCheck"){
+   // Live check before AppImage handover (#2976): refuses handover when the UI
+   // holds unsaved edits, typed credentials, an open dialog or a pending action.
+   QString busyPart;
+   if(exiting_||quitting_||closing_||!pendingAction_.isEmpty()||actionDispatching_||uploadFilesWaiting_||!recordingRequests_.isEmpty())
+    busyPart=QStringLiteral("ui_action");
+   else if(uploadPickerPending_||albumPickerPending_||QApplication::activeModalWidget()||QGuiApplication::modalWindow())
+    busyPart=QStringLiteral("open_dialog");
+   if(busyPart.isEmpty()){
+    for(auto* widget:QApplication::topLevelWidgets())
+     if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog!=about_.get()&&dialog->isVisible()){busyPart=QStringLiteral("open_dialog");break;}
+   }
+   if(busyPart.isEmpty()){
+    for(auto* root:QList<QWidget*>{main_.get(),about_.get(),page_.get()}){
+     if(!root)continue;
+     for(auto* chooser:root->findChildren<FileDialog*>())if(chooser->isOpen()){busyPart=QStringLiteral("open_dialog");break;}
+     if(!busyPart.isEmpty())break;
+    }
+   }
+   if(busyPart.isEmpty()){
+    if(main_&&main_->existingSettings()){
+     if(main_->existingSettings()->hasUnsavedEdits())busyPart=QStringLiteral("unsaved_settings");
+    }else{
+     const auto settingsState=saved_.value("settings").toObject();
+     bool unsaved=settingsState["dirty"].toBool()||settingsState["conflict"].toBool()||settingsState["autosaveBlocked"].toBool()||!settingsState["provisionalProfile"].toObject().isEmpty();
+     for(const auto& editor:settingsState["profileEditors"].toArray())unsaved|=editor.toObject()["providers"].toObject().size()>1;
+     if(unsaved)busyPart=QStringLiteral("unsaved_settings");
+    }
+   }
+   if(busyPart.isEmpty()&&page_&&page_->hasUnsavedEdits())busyPart=QStringLiteral("unsaved_album");
+   QJsonObject out{{"busy",!busyPart.isEmpty()}};
+   if(!busyPart.isEmpty())out["part"]=busyPart;
+   answer({},out);return;
+  }
   else if(!QStringList{"moveDestination","diagnostics","historySaveDiagnostics","history","historyQr","fileDialog","customUploader","r2Destination","davDestination","sftpDestination","gcsDestination","gdriveDestination","dropboxDestination","catboxDestination","protonDestination","errorLog","encryptedLinks","settingsPage","hotkeys","page","uguuDestination","imgurDestination"}.contains(name))error={"ui_command_unknown",putgd::strings::ui::ui_application_controller::unsupported_window_command(),{}};
   // #2179: ui.page drives the composer; the resident opens it first for open and editPage.
   else if(name=="page"){

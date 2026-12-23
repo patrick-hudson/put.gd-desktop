@@ -17,10 +17,18 @@
     add_dependencies(test_resident_lifecycle putgd putgd-cli putgd-ui putgd-http-worker test_stale_resident_fixture)
     add_test(NAME resident_retire_integration COMMAND test_resident_lifecycle retireEndsTheExactResident retireRefusesAnyOtherProcess)
     set_tests_properties(resident_retire_integration PROPERTIES TIMEOUT 60)
+    # #2976: legacy 9027 resident warning and handover timeout without killing.
+    add_test(NAME resident_handover_legacy_integration COMMAND test_resident_lifecycle handoverLegacy9027AndTimeout)
+    set_tests_properties(resident_handover_legacy_integration PROPERTIES TIMEOUT 90)
     get_property(resident_display GLOBAL PROPERTY PUTGD_XVFB_DISPLAY)
     putgd_xvfb_display(xvfb)
     add_test(NAME resident_display_loss_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_resident_lifecycle> displayLossEndsResident)
     set_tests_properties(resident_display_loss_integration PROPERTIES ENVIRONMENT "PUTGD_ISOLATED_RESIDENT_TEST=1;PUTGD_TEST_XVFB_DISPLAY=${resident_display}" TIMEOUT 90)
+    # #2976: idle AppImage handover and busy deferral during an active upload.
+    get_property(handover_display GLOBAL PROPERTY PUTGD_XVFB_DISPLAY)
+    putgd_xvfb_display(xvfb)
+    add_test(NAME resident_handover_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_resident_lifecycle> handoverIdleAndBusyDuringUpload)
+    set_tests_properties(resident_handover_integration PROPERTIES ENVIRONMENT "PUTGD_ISOLATED_RESIDENT_TEST=1;PUTGD_TEST_XVFB_DISPLAY=${handover_display}" TIMEOUT 120)
     # #1602: Quit during a deletion stalled on its server ends the resident quickly.
     get_property(quit_display GLOBAL PROPERTY PUTGD_XVFB_DISPLAY)
     putgd_xvfb_display(xvfb)

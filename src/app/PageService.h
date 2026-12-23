@@ -38,6 +38,8 @@ public:
  // What ui.snapshot carries: {revision, rows, typed}. typed: the draft holds typed work (a title, or a caption), so
  // it counts as a draft even without rows.
  QJsonObject snapshot() const {return {{"revision",double(revision_)},{"rows",draft_.value("rows").toArray().size()},{"typed",typed()}};}
+ // Whether an album share admission or local-image import is currently running (#2976).
+ bool busy() const {return !sharing_.isEmpty()||!pendingCopies_.isEmpty();}
  // The UI view a returned draft opens ("page:returned").
  void setUiActivation(std::function<void(const QString&)> activate) {activate_=std::move(activate);}
  // Tests: runs on the worker that looks up a draft's pins, before it does, so a test can hold it there, or fail the

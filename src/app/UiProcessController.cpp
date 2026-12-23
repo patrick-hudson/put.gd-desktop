@@ -1,4 +1,5 @@
 #include "UiProcessController.h"
+#include "AppImageHandover.h"
 #include "core/ActivationToken.h"
 #include "core/BuildInfo.h"
 #include <QJsonArray>
@@ -334,5 +335,38 @@ QJsonObject UiProcessController::viewState()const{
  // The appearance in use (#60): setting, desktop preference, scheme and tokens.
  if(state_.contains("appearance"))result["appearance"]=state_["appearance"];
  return result;
+}
+bool UiProcessController::hasUnsavedCheckpoint()const{
+ return handover::hasUnsavedSettingsState(state_["settings"].toObject());
+}
+void UiProcessController::checkHandoverBusy(std::function<void(QString part)> reply,int timeoutMs){
+ if(!reply)return;
+ if(!stopping_&&phase_==Phase::Stopped){reply({});return;}
+ if(!helperReady()||commands_.size()>=8){reply(QStringLiteral("ui_busy"));return;}
+ QPointer<UiProcessController> guard(this);
+ const auto sequence=control_->send("command",{{"version",1},{"command","handoverCheck"},{"params",QJsonObject{}}});
+ if(!guard)return;
+ if(sequence.isEmpty()){reply(QStringLiteral("ui_busy"));return;}
+ auto answered=std::make_shared<bool>(false);
+ auto done=std::make_shared<std::function<void(QString)>>(std::move(reply));
+ commands_.insert(sequence,[answered,done](Error error,QJsonObject result){
+  if(std::exchange(*answered,true))return;
+  if(error){(*done)(QStringLiteral("ui_busy"));return;}
+  if(result["busy"].toBool()){
+   const auto part=result["part"].toString();
+   (*done)(part.isEmpty()?QStringLiteral("ui_busy"):part);
+   return;
+  }
+  (*done)({});
+ });
+ commandDeadline_.start();
+ QTimer::singleShot(qMax(100,timeoutMs),this,[guard,sequence,answered,done]{
+  if(std::exchange(*answered,true))return;
+  if(guard&&guard->commands_.remove(sequence)>0){
+   guard->expiredCommands_.insert(sequence);
+   if(guard->commands_.isEmpty())guard->commandDeadline_.stop();
+  }
+  (*done)(QStringLiteral("ui_busy"));
+ });
 }
 }

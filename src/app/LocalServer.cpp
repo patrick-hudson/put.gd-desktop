@@ -102,6 +102,7 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  if(method=="update.check")return UpdateService::childTimeoutMs+base;
  // PaddleOCR model SHA-256 verification and lifecycle calls (#2364).
  if(method=="text.status"||method=="text.downloadModel"||method=="text.cancelModelDownload"||method=="text.deleteModel")return 30000+base;
+ if(method=="app.handover")return 10000;
  return base;
 }
 // A host's delete keys (Imgur's) delete an upload by themselves: History's store keeps them, and no reply carries them,
@@ -140,6 +141,18 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(!request["schemaVersion"].isDouble()||request["schemaVersion"].toDouble()!=1) {reply({"unsupported_version",putgd::strings::resident::local_server::request_schema_version(),{}},{});return;}
  if(request["session"].toString()!=socketPath()) {reply({"wrong_session",putgd::strings::resident::local_server::request_targets_a_different_resident(),{}},{});return;}
  const auto method=request["method"].toString();const auto p=request["params"].toObject();
+ if(stopping_){reply({"ui_stopping",putgd::strings::resident::handover::stopping(),{}},{});return;}
+ if(method=="app.handover") {
+  if(!fields(p,{"image","version","channel","view","background"})||
+     !string(p,"image",4096)||!QDir::isAbsolutePath(p["image"].toString())||
+     !p["version"].isString()||p["version"].toString().size()>128||
+     !p["channel"].isString()||!QStringList{"","stable","nightly"}.contains(p["channel"].toString())||
+     !p["view"].isString()||!QStringList{"settings","history","activity"}.contains(p["view"].toString())||
+     !p["background"].isBool()){reply(invalid(),{});return;}
+  if(!handover_){reply({"handover_unavailable",putgd::strings::resident::local_server::handover_unavailable(),{}},{});return;}
+  handover_(p,std::move(reply));
+  return;
+ }
  if(!operations_.ready()&&(method.startsWith("operation.")||method.startsWith("history.")||method.startsWith("delete.")||method=="cache.clear"||(method.startsWith("recording.")&&method!="recording.capabilities"&&method!="recording.windows"&&method!="recording.microphones"))) {reply(operations_.notReadyError(),{});return;}
  if(method=="ui.quit") {
   if(!p.isEmpty()){reply(invalid(),{});return;}

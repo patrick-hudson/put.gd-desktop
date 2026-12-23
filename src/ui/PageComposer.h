@@ -56,6 +56,8 @@ public:
  // 1080p screen's, since the offscreen screen is 800×600).
  void setScreenRoom(const QSize& room){room_=room;}
  bool previewsLoading() const {return !thumbLoading_.isEmpty();}
+ // Unsaved title, caption, ordering, removal or destination edits not yet acknowledged by the resident (#2976).
+ bool hasUnsavedEdits() const {return pendingEdits();}
  // The status lines as the window shows them, for the catalog and tests.
  // A blocking reason (error, and it disables Share unless blocks is false) or a note, with its action.
  // body: a note in body text rather than muted (a privacy fact the person should not miss).

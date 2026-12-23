@@ -37,6 +37,8 @@ public:
  QString autosaveText()const;
  // A conflict or a refused save: edits wait in this window, not in the file.
  bool changesUnsaved()const{return conflict_||autosaveBlocked_;}
+ // Any unsaved change, pending autosave, typing pause, typed credential or provisional destination (#2976).
+ bool hasUnsavedEdits()const;
  // Output settings (#2151: Settings → Save & share): Capture output, focused on the affected
  // actions' exceptions when they have their own output, or Local copies' Keep a local copy.
  void showCaptureSettings(const QStringList& affectedActions={});void showLocalCopySettings();

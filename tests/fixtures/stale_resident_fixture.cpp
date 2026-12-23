@@ -5,9 +5,15 @@
 #include <QTimer>
 #include <csignal>
 #include <cstdio>
-// A resident left behind by an ended login (#490), as its session socket shows
-// it: it answers every request, and after ui.quit it exits (quit), stays until
-// SIGTERM (stay), or ignores SIGTERM too, so only SIGKILL ends it (stubborn).
+// A resident left behind by an ended login (#490), or a simulated AppImage
+// resident for handover tests (#2976):
+//   quit          - answers ui.quit and exits
+//   stay          - answers ui.quit and stays until SIGTERM
+//   stubborn      - ignores SIGTERM too, so only SIGKILL ends it
+//   legacy9027    - answers unknown_method to app.handover, 26.1221.9027 to
+//                   update.status, shown to ui.show; prints "UI_QUIT_SEEN" if
+//                   ui.quit is ever sent
+//   handover_hang - approves app.handover with handedOver:true, then never exits
 int main(int argc,char* argv[]) {
  QCoreApplication app(argc,argv);
  if(argc!=3)return 2;
@@ -21,10 +27,29 @@ int main(int argc,char* argv[]) {
    QObject::connect(connection,&putgd::LocalIpcConnection::readyRead,connection,[&app,connection,mode]{
     const auto request=QJsonDocument::fromJson(connection->readAll()).object();
     connection->stopReading();
-    const QJsonObject error{{"code",""},{"message",""},{"details",QJsonObject{}}};
-    const QJsonObject response{{"schemaVersion",1},{"requestId",request["requestId"]},{"ok",true},{"result",QJsonObject{{"quitting",true}}},{"error",error}};
+    const auto method=request["method"].toString();
+    QJsonObject error{{"code",""},{"message",""},{"details",QJsonObject{}}};
+    QJsonObject result{{"quitting",true}};
+    bool ok=true;
+    if(mode=="legacy9027"){
+     if(method=="app.handover"){
+      ok=false;result={};error={{"code","unknown_method"},{"message","Unknown session method."},{"details",QJsonObject{}}};
+     }else if(method=="update.status"){
+      result={{"build",QJsonObject{{"version","26.1221.9027"},{"kind","stable"},{"channel","stable"},{"packageTarget","appimage"}}},
+              {"install",QJsonObject{{"image","/nonexistent/putgd-26.1221.9027-x86_64.AppImage"}}}};
+     }else if(method=="ui.show"){
+      result={{"shown",request["params"].toObject()["view"].toString()}};
+     }else if(method=="ui.quit"){
+      std::printf("UI_QUIT_SEEN\n");std::fflush(stdout);
+     }
+    }else if(mode=="handover_hang"){
+     if(method=="app.handover"){
+      result={{"handedOver",true},{"eligible",true},{"reason","file_gone"},{"runningVersion","26.1223.1-nightly"},{"pid",QCoreApplication::applicationPid()}};
+     }
+    }
+    const QJsonObject response{{"schemaVersion",1},{"requestId",request["requestId"]},{"ok",ok},{"result",result},{"error",error}};
     connection->sendAndClose(QJsonDocument(response).toJson(QJsonDocument::Compact)+'\n');
-    if(request["method"]=="ui.quit"&&mode=="quit")QTimer::singleShot(0,&app,&QCoreApplication::quit);
+    if(method=="ui.quit"&&mode=="quit")QTimer::singleShot(0,&app,&QCoreApplication::quit);
    });
   }
  });
