@@ -24,6 +24,7 @@
 #include <cerrno>
 #include <cstring>
 #include <algorithm>
+#include <tuple>
 #include "putgd/strings/platform.h"
 
 namespace putgd {
@@ -74,7 +75,12 @@ struct ImageCopyCapture::Impl:QObject {
  QString error=putgd::strings::platform::image_copy_capture::image_copy_capture_has_not();bool connected=false,dispatching=false,lossPending=false,closing=false;
  explicit Impl(ImageCopyCapture& q):q(q){reconnect.setInterval(1000);connect(&reconnect,&QTimer::timeout,this,[this]{if(!display)open();});open();reconnect.start();}
  ~Impl() override{closing=true;reconnect.stop();cancelAll({"cancelled",putgd::strings::platform::image_copy_capture::image_capture_closed(),{}});reset();for(auto* worker:workers){worker->wait();delete worker;}}
- void notify(){emit q.changed();}
+ void notify(){announcedWindows=windowState();emit q.changed();}
+ // Windows change their title and focus all the time, which status() doesn't show. Each signal costs
+ // the UI a new snapshot and a reload of the History page, so only a change of status() is one.
+ using WindowState=std::tuple<int,bool,QString>;WindowState announcedWindows;
+ WindowState windowState()const{return {int(extToplevels().size()),toplevelOverflow,windowReason()};}
+ void windowsChanged(){if(windowState()!=announcedWindows)notify();}
  // Connection --------------------------------------------------------------
  void open(){
   if(closing||display)return;
@@ -163,8 +169,8 @@ struct ImageCopyCapture::Impl:QObject {
   auto* self=static_cast<Impl*>(data);if(!self->roomForWindow()){ext_foreign_toplevel_handle_v1_destroy(handle);return;}
   auto* window=new ExtWindow;window->owner=self;window->native=handle;self->extWindows.append(window);
   static const ext_foreign_toplevel_handle_v1_listener listener={
-   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);auto* owner=w->owner;owner->extWindows.removeOne(w);ext_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->notify();},
-   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);w->current=w->pending;w->done=true;w->owner->notify();},
+   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);auto* owner=w->owner;owner->extWindows.removeOne(w);ext_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->windowsChanged();},
+   [](void* data,ext_foreign_toplevel_handle_v1*){auto* w=static_cast<ExtWindow*>(data);w->current=w->pending;w->done=true;w->owner->windowsChanged();},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.title=boundedText(value);},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.appId=boundedText(value);},
    [](void* data,ext_foreign_toplevel_handle_v1*,const char* value){static_cast<ExtWindow*>(data)->pending.identifier=boundedText(value);}};
@@ -183,8 +189,8 @@ struct ImageCopyCapture::Impl:QObject {
     const auto* values=static_cast<const uint32_t*>(state->data);
     for(size_t i=0;i<state->size/sizeof(uint32_t);++i)if(values[i]==ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED)w->pending.activated=true;
    },
-   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);w->current=w->pending;w->done=true;w->owner->notify();},
-   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);auto* owner=w->owner;owner->wlrWindows.removeOne(w);zwlr_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->notify();},
+   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);w->current=w->pending;w->done=true;w->owner->windowsChanged();},
+   [](void* data,zwlr_foreign_toplevel_handle_v1*){auto* w=static_cast<WlrWindow*>(data);auto* owner=w->owner;owner->wlrWindows.removeOne(w);zwlr_foreign_toplevel_handle_v1_destroy(w->native);delete w;owner->windowsChanged();},
    [](void*,zwlr_foreign_toplevel_handle_v1*,zwlr_foreign_toplevel_handle_v1*){}};
   zwlr_foreign_toplevel_handle_v1_add_listener(handle,&listener,window);
  }
