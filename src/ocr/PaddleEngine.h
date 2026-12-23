@@ -18,8 +18,8 @@
 // Implements the validated Turbo configuration (#2364):
 //  - Post-confinement preWarm() overlaps ORT dlopen + det init with pixel transfer
 //  - Background rec session preload during det execution, with det destroyed before rec
-//  - SHARED_SESSION LPT multi-worker rec (1 shared OrtSession, intra_op=1,
-//    DisableMemPattern, use_env_allocators=0, up to 6 physical cores widest-first)
+//  - SHARED_SESSION multi-worker rec (1 shared OrtSession, intra_op=1,
+//    DisableMemPattern, use_env_allocators=0, up to 6 physical cores in reading order)
 //    for compact pure-CNN recognizers (<= 5 MiB), with 1xN fallback for larger models
 //  - DBNet detection at the picture's own size, in overlapping tiles + pure-C++ CCL
 //    with clamped perimeter min(exposedEdges, 2*(bw+bh)) + unclip
@@ -84,7 +84,7 @@ struct PaddleOptions {
  // Maximum worker/intra-op threads (0 => physical CPU cores within affinity, capped at 6).
  int intraOpThreads = 0;
  // Maximum recognizer model byte size eligible for SHARED_SESSION multi-worker
- // LPT execution (1 shared OrtSession with intra_op=1 across N worker threads).
+ // execution (1 shared OrtSession with intra_op=1 across N worker threads).
  // Compact pure-CNN models like PP-OCRv6_tiny_rec (4.46 MB) scale ~6x without
  // thrashing L3; larger SVTR models fall back to 1xN intra-op parallelism.
  // Set to 0 to force 1xN sequential crop execution.

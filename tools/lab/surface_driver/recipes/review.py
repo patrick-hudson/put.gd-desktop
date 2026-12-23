@@ -225,8 +225,8 @@ def _verify(ctx, path, info):
 
 
 def _saved_copy_actions(state):
-    """The saved-copy status's actions still offered in the status band."""
-    return {a['drive'].get('action') for row in state['statusFacts'] for a in row['actions']
+    """The saved-copy status's actions the status band shows now."""
+    return {a['drive'].get('action') for row in state['statusRow'] for a in row['actions']
             } & {'copyPath', 'showInFolder', 'dismissSavedCopy'}
 
 
@@ -1475,7 +1475,7 @@ def formats(ctx):
               lambda: shows(FORMAT_NAMES[fmt, codec] + ' is chosen', lambda: ctx.wait(
                   lambda: (c := _inspect(ctx, rid)['config'])['format'] == fmt and c.get('codec', '') == codec, FORMAT_NAMES[fmt, codec] + ' is chosen')))
         if fmt == 'gif':
-            if _saved_copy_actions(_state(ctx, rid)):       # #3086: the line about the earlier copy hides the one about the length
+            if _saved_copy_actions(_state(ctx, rid)):       # a build from before #3086: the line about the earlier copy hides the one about the length
                 ctx.click('text:Dismiss', window='review')
                 ctx.wait(lambda: not _saved_copy_actions(_state(ctx, rid)), 'the line about the earlier copy is gone')
             ctx.wait(lambda: any('4' in f['text'] for f in _state(ctx, rid)['statusFacts']), 'the window says that this clip is over the limit')
@@ -1554,7 +1554,7 @@ def status_actions(ctx):
     _export(ctx, rid, 'kept')
     _undo(ctx, rid)
     ctx.wait(lambda: _inspect(ctx, rid)['edit']['trimEnd'] is None, 'the whole clip is back')
-    if _saved_copy_actions(_state(ctx, rid)):       # one line at a time: the one about the earlier copy stands before the next
+    if _saved_copy_actions(_state(ctx, rid)):       # a build from before #3086: the line about the earlier copy stands before the next
         press('Dismiss')()
         ctx.wait(lambda: not _saved_copy_actions(_state(ctx, rid)), 'the line about the earlier copy is gone')
     each(press('Use MP4 (H.264)'), lambda: _state(ctx, rid)['format'] == {'format': 'mp4', 'codec': 'h264'}, 'the clip will be an MP4')

@@ -706,6 +706,35 @@ private slots:
         if (auto* menu = window.findChild<QToolButton*>("uploadDestinationMenu")->menu()) menu->close();
         QToolTip::hideText();
     }
+    // #3086: the status row says one thing at a time. The copy just saved is said; once GIF is chosen for a clip over
+    // its length limit, the row warns and offers to shorten it, and the earlier copy waits until that is settled.
+    void theLengthLimitComesBeforeAnEarlierCopy() {
+        ReviewWindow window(options(), config());
+        window.setLimits(4000000, 1280);
+        window.show();
+        const auto row = [&] {
+            const auto lines = window.inspect()["statusRow"].toArray();
+            return lines.size() == 1 ? lines[0].toObject() : QJsonObject{};
+        };
+        const auto firstAction = [&] { return row()["actions"].toArray()[0].toObject()["drive"].toObject()["action"].toString(); };
+        window.setSavedCopy("/tmp/holiday.mp4", 1, config());
+        QCOMPARE(row()["tone"].toString(), QString("success"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+
+        QVERIFY(window.drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+        QCOMPARE(row()["tone"].toString(), QString("warning"));
+        QCOMPARE(firstAction(), QString("trimToLimit"));
+        QCOMPARE(window.inspect()["statusFacts"].toArray().size(), 2);
+
+        RecordingEdit shorter;
+        shorter.revision = 2;
+        shorter.trimEnd = 4000000;
+        window.setEdit(shorter);
+        QCOMPARE(row()["tone"].toString(), QString("info"));
+        QVERIFY(row()["text"].toString().contains("holiday.mp4"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+    }
+
     void theTimeIsReadAloud() {
         ReviewWindow window(options(), config());
         auto* time = window.findChild<QLabel*>("time");
@@ -952,6 +981,24 @@ private slots:
     // then doesn't ask for a second retry itself.
     // U29: a paused playback's queued frames and end are dropped: its end never
     // seeks after the user paused.
+    // #3103: the frame left on screen can come from before or after the time that couldn't be read. The message
+    // names its time and never calls it earlier.
+    void thePreviewErrorNamesTheFrameStillShown() {
+        ReviewWindow window(options(), config());
+        auto* view = window.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const QString error = QStringLiteral("Couldn't read the recording at 0:03.0.");
+        view->setPreviewError(error);
+        QCOMPARE(view->previewErrorText(), error);
+        QImage frame(64, 36, QImage::Format_RGB32);
+        frame.fill(Qt::gray);
+        for (const auto& [at, text] : {std::pair<qint64, QString>{1000000, "0:01.0"}, {6000000, "0:06.0"}}) {
+            view->setFrame(frame, at);
+            view->setPreviewError(error);
+            QCOMPARE(view->previewErrorText(), error + QStringLiteral(" Still showing the frame from %1.").arg(text));
+        }
+    }
+
     // While recording, Stop keeps the clip and Discard only asks.
     void stoppingKeepsTheClipAndDiscardStillAsks() {
         ControlBar::Options o;
@@ -1510,6 +1557,53 @@ private slots:
                 QVERIFY(std::abs(rect[0].toInt() - 540 - travel.x() * scale) <= 1);
                 QVERIFY(std::abs(rect[1].toInt() - 300 - travel.y() * scale) <= 1);
             }
+    }
+
+    // #3114: the clip's file can't be read for a moment, then holds its content again. The message stays while the
+    // file is damaged; afterwards Retry preview shows the playhead's picture, and so does going to another time.
+    void theFrameComesBackOnceTheFileReadsAgain_data() {
+        QTest::addColumn<bool>("retry");
+        QTest::newRow("Retry preview") << true;
+        QTest::newRow("another time") << false;
+    }
+    void theFrameComesBackOnceTheFileReadsAgain() {
+        QFETCH(bool, retry);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("retry.mkv");
+        o.durationUs = 8000000;
+        QVERIFY(test::gopclip::write(o.workingClip, 8, 640, 360));
+        QFile file(o.workingClip);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const QByteArray content = file.readAll();
+        // Other bytes in the same file, which the window's readers have open.
+        const auto fill = [&](const QByteArray& bytes) { return file.seek(0) && file.write(bytes) == bytes.size() && file.flush(); };
+        ReviewWindow window(o, config());
+        window.show();
+        const auto shownUs = [&] { return window.inspect()["preview"].toObject()["shownUs"].toDouble(-1); };
+        const auto seek = [&](qint64 at) { return window.drive({{"action", "seek"}, {"time", double(at)}}).code.isEmpty(); };
+        QVERIFY(seek(7000000));
+        PUTGD_TRY_COMPARE(shownUs(), 7000000.0);
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* button = window.findChild<QPushButton*>("retryPreview");
+        auto* frames = window.findChild<FrameSkimmer*>("playheadFrames");
+        QVERIFY(view && button && frames);
+
+        QSignalSpy failures(frames, &FrameSkimmer::frameFailed);
+        QVERIFY(fill(QByteArray(content.size(), 'Z')));
+        QVERIFY(seek(1000000));
+        PUTGD_TRY_COMPARE(failures.size(), 1);
+        QVERIFY(!view->previewError().isEmpty());
+        button->click();
+        PUTGD_TRY_COMPARE(failures.size(), 2);
+        QVERIFY(!view->previewError().isEmpty());
+        QCOMPARE(shownUs(), -1.0);
+
+        QVERIFY(fill(content));
+        if (retry) button->click();
+        else QVERIFY(seek(2000000));
+        PUTGD_TRY_COMPARE(shownUs(), retry ? 1000000.0 : 2000000.0);
+        QCOMPARE(view->previewError(), QString());
     }
 };
 
