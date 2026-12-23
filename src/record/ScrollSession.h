@@ -398,20 +398,20 @@ private:
     int toTopRows_ = 0;
     std::vector<uint8_t> lastPixels_;
     int lastPixelsW_ = 0, lastPixelsH_ = 0;
-    int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopChangedAt_ = -1;
+    int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopFirstAt_ = -1, toTopChangedAt_ = -1;
     int64_t toTopAnimObserveFrom_ = -1, toTopAnimUntil_ = -1, toTopAnimMaxUntil_ = -1;
     int toTopNotchesNow_ = 0, toTopStill_ = 0, toTopAnimFrames_ = 0;
     // Wheel points the way has turned the wheel at, and whether a step of the
     // way really moved the page (at the point it is at).
     int toTopPointsTried_ = 0;
-    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
+    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false, toTopMovedBefore_ = false, toTopLostStep_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
     // Lost wheel steps (#3229). The picture watched for an answer while the
     // pointer stays on the page, and when it changed; and whether a still step
     // was ever followed by movement, so that standing still does not prove the
     // page's end.
     std::vector<uint64_t> watched_;
-    int64_t changedAt_ = -1;
+    int64_t changedAt_ = -1, visitedAt_ = -1;
     bool staying_ = false, stillSince_ = false, missedStep_ = false;
     // The proof of the end then: rounds since the image last grew, whether the
     // page answered a step up in one, and the round under way.
