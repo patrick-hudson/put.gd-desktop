@@ -434,10 +434,10 @@ class Hand:
             time.sleep(.02)
 
     def to(self, x, y, near=12):
-        """Move there the way a hand does: look, correct, look again."""
+        """Move there the way a hand does: look, correct, look again. A hand that is told to stop stays where it is."""
         self.devices.rel(3, 2)
         last, until, force, unheard = None, time.time() + self.ARRIVED, .6, 0
-        while time.time() < until:
+        while time.time() < until and not self.halt():
             time.sleep(.06)
             point = self.state()["point"]
             # Where drawing is slow the page tells late: correct only what the last push did, not what is still under way. After
@@ -445,6 +445,8 @@ class Hand:
             for _ in range(40):
                 if point is None or point != last:
                     break
+                if self.halt():
+                    return
                 time.sleep(.05)
                 point = self.state()["point"]
             unheard = unheard + 1 if point is not None and point == last else 0
@@ -460,18 +462,20 @@ class Hand:
             # Acceleration makes a long push overshoot, so push less than the way left.
             self.devices.rel(round(max(-90, min(90, dx * force))) or (dx > 0) - (dx < 0),
                              round(max(-90, min(90, dy * force))) or (dy > 0) - (dy < 0))
+        if self.halt():
+            return
         raise Stuck("the pointer never reached the page" + ("" if last is None else f"'s point {x},{y}: at the end it was at {last[0]:.0f},{last[1]:.0f}"))
 
     def come_in(self, before, until):
         """From the corner no desktop has an action on, until the page says another point than BEFORE."""
         pushes = 0
-        while time.time() < until:
+        while time.time() < until and not self.halt():
             # From the corner again before it has crossed the page: until then the page may only have been silent.
             self.devices.rel(*((30, -30) if pushes % 16 else (-6000, 6000)))
             pushes += 1
             for _ in range(10):
                 time.sleep(.04)
-                if self.state()["point"] != before:
+                if self.halt() or self.state()["point"] != before:
                     return
 
     def notch(self, step):
@@ -604,6 +608,8 @@ class Hand:
         FASTEST is in px of the mouse 30 times a second. A fast pull overshoots and swings back.
         """
         self.to(*start, near=3)
+        if self.halt():
+            return
         self.devices.button("left", True)
         until = time.time() + self.ARRIVED
         try:

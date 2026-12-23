@@ -412,7 +412,7 @@ t.write_text(TEXT);t.replace(p)
             if self.ctx.profile["session"] == "x11":
                 active = [w["name"] for w in self.ctx.windows({"owned": False}) if w["states"].get("active")]
             else:
-                active = [w["title"] for w in self.ctx._probe("compositor_windows", {"compositor": self.ctx.profile["compositor"]})["windows"] if w.get("focus")]
+                active = [w["title"] for w in self.ctx._probe("compositor_windows", {"compositor": self.ctx.profile.get("compositor")})["windows"] if w.get("focus")]
             time.sleep(1)
             self.ctx.note("the active window now: %s; the page %s" % (
                 ", ".join(name or "one without a name" for name in active) or "none that the desktop names", "has the keyboard again" if self.state()["focus"] else "still doesn't have it"))

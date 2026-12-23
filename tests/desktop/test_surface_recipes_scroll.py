@@ -325,7 +325,7 @@ class TheHandWaitsForThePointer(unittest.TestCase):
             pushes.append((x, y))
             was.append((now[0], was[-1][1] + x, was[-1][2] + y))
         hand = scroll_host.Hand.__new__(scroll_host.Hand)
-        hand.devices = SimpleNamespace(rel=push)
+        hand.devices, hand.halt = SimpleNamespace(rel=push), lambda: False
         hand.state = lambda: {"point": list(next(row for row in reversed(was) if row[0] <= max(0, now[0] - late))[1:])}
         with patch.object(scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
             hand.to(140, 370)
@@ -351,12 +351,27 @@ class TheHandWaitsForThePointer(unittest.TestCase):
                     if now[0] >= silent and page[0] <= at[0] and page[1] <= at[1] <= page[3]:
                         told[0] = list(at)
                 hand = scroll_host.Hand.__new__(scroll_host.Hand)
-                hand.devices = SimpleNamespace(rel=push)
+                hand.devices, hand.halt = SimpleNamespace(rel=push), lambda: False
                 hand.state = lambda: {"point": told[0]}
                 with self.subTest(to=to, silent=silent), patch.object(
                         scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
                     hand.to(*to, near=3)
                     self.assertLessEqual(max(abs(at[0] - to[0]), abs(at[1] - to[1])), 3)
+
+    def test_a_hand_that_is_told_to_stop_is_still_at_once(self):
+        """put.gd ended the capture, or time is up: the driver waits 5 seconds for the hand and takes it away 3 seconds later."""
+        for name, point in ("under another window", lambda now: None), ("beside the point", lambda now: [900, 200]), ("on its way", lambda now: [900 + now, 200]):
+            for at in (.03, 2, 7.77):
+                now, did = [0.0], []
+                hand = scroll_host.Hand.__new__(scroll_host.Hand)
+                hand.devices = SimpleNamespace(rel=lambda *_: did.append(now[0]), button=lambda *_: did.append("pressed"))
+                hand.halt, hand.state = lambda: now[0] >= at, lambda: {"point": point(now[0])}
+                with self.subTest(name, at=at), patch.object(
+                        scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
+                    hand.drag([1915, 300], 2500)
+                    self.assertNotIn("pressed", did)
+                    self.assertLessEqual(max(did), at + .1)
+                    self.assertLess(now[0], at + .2)
 
     def test_the_scrollbar_is_pulled_no_further_than_the_page_went(self):
         """#3413: on NixOS a page that is drawn late was pulled to and fro until the hand gave up."""
