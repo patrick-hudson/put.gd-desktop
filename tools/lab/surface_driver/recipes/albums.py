@@ -2445,6 +2445,8 @@ def style_settings(ctx):
             ctx.keys('Esc', 'Alt+Down', 'Home', 'Down', 'Down', 'Return')
             file_names(ctx, scope, scope.root + '/backdrop.png')
             ctx.keys('Return')
+            ctx.wait(lambda: not ctx.windows(ctx.profile['windows']['putgdFileDialog']), 'the file dialog to close')
+            ctx.focus('settings')
         kind = lambda name: lambda s: s.get('backdrop', {}).get('kind') == name
         first = lambda name: lambda s: s.get('backdrop', {}).get('color', '').lower() == '#' + name
         case('on, Graphite', lambda: settings.scroll_click(ctx, 'captureStyleEnabled'), lambda s: s.get('enabled') is True,
