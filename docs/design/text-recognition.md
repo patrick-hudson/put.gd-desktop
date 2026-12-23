@@ -2319,7 +2319,7 @@ other tool active it does not. The user's side is in the
       the break that is not part of the match, such as `foo(?=\nbar)`, matches the pair but adds no
       mark. So `quick\sredact` matches across a
       wrapped line, a literal space does not, and nothing spans three lines. A line in which
-      recognition split a dotted name is one more subject, described in the next item. Each subject is
+      recognition split a dotted name is one more subject, and so is one with a likely misreading: the next two items describe them. Each subject is
       searched once, from its start, as global matching does. Examples: `\bJIRA-\d+\b` and
       `(?i)\b[a-z0-9-]+\.corp\.example\b`. A hit marks every word box it touches. An empty hit
       marks nothing. A pattern that matches everything (`.+`) is allowed, and the result says
@@ -2348,6 +2348,22 @@ other tool active it does not. The user's side is in the
       allow a space and a dot between their parts. A shell prompt with a split host or login
       (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
       text still copies the space.
+    - **A host or number read wrong (#3230).** A pattern is typed for the text as it is, so one misread
+      character hides its match: `nodeI7.corp.invalid` for `node17.corp.invalid`. Two more kinds of
+      subject are made of a visual line, each from the line as shown:
+      - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
+        `urllib3@21.1.1` would become a host.
+      - for each pattern, with a space at most 0.6 line heights wide as a dot, only between two words that have a
+        literal dot (`\.` or `[.]`) between them in the pattern (`lab-3.office invalid` for
+        `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and two such words
+        (`web34 intra.test`). So "welcome to corp.example" keeps its "to", and `\.(?:dev|test)` makes no
+        host of "dev test". The words may be choices, as in `corp\.(?:invalid|test)`. These lines together
+        hold at most as much text as the lines and line pairs as shown, or 100,000 characters if that is
+        more; the later patterns do without them after that.
+
+      A hit counts only if it holds a character that was put back; every other match comes from the line as
+      shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
+      `nodeI7.corp invalid` is missed. Other misread letters still hide a match.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
@@ -2366,8 +2382,8 @@ other tool active it does not. The user's side is in the
       and the editor kills it at the deadline (2 s by default, counted from the start of the
       matching worker, which includes the account lookup's wait). The editor is already
       `putgd-ui`, so no new binary or package change is needed. The child gets the subject
-      texts, the offsets of the line breaks in the pair subjects and of the closed gaps in the
-      closed lines, and the patterns as JSON on stdin and
+      texts, the offsets of the line breaks in the pair subjects, of the closed gaps in the closed lines
+      and of the characters put back in the repaired lines, and the patterns as JSON on stdin and
       writes one line per pattern as each ends: the pattern's index, whether it finished, and
       (subject, start, length) ranges. Word ownership and the one-match-per-word rule stay in
       the editor. Patterns that finished, the saved words and every other category still land. A
