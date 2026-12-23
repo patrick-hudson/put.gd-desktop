@@ -108,10 +108,12 @@ private slots:
   QTest::newRow("menu, until nothing of it is left")<<"1"<<QString("fades")<<500<<5000;
   // Drawn empty before it closes, it leaves nothing to wait for: only the window's 434 ms (#3293).
   QTest::newRow("menu drawn empty first, slower animations")<<"2"<<QString("empty")<<400<<900;
+  // One that went away without its empty frame keeps the whole wait.
+  QTest::newRow("menu never drawn empty, slower animations")<<"2"<<QString("hidden")<<950<<5000;
  }
  void plasmaCapturesWaitForTheClosedWindowAndMenu(){
   QFETCH(QString,speed);QFETCH(QString,menu);QFETCH(int,least);QFETCH(int,most);
-  PopupBlank::setOverride(menu=="empty"?1:-1);const auto ask=qScopeGuard([]{PopupBlank::setOverride(0);});
+  PopupBlank::setOverride(menu=="fades"||menu.isEmpty()?-1:1);const auto ask=qScopeGuard([]{PopupBlank::setOverride(0);});
   QTemporaryDir dir;QFile kde(dir.filePath("kdeglobals"));QVERIFY(kde.open(QIODevice::WriteOnly));kde.write("[KDE]\nAnimationDurationFactor="+speed.toUtf8()+"\n");kde.close();
   // Only these settings, not the ones of the machine it runs on.
   const QList<QPair<const char*,QByteArray>> environment{{"XDG_CURRENT_DESKTOP","KDE"},{"XDG_CONFIG_HOME",dir.path().toUtf8()},{"XDG_CONFIG_DIRS",dir.path().toUtf8()}};
@@ -125,9 +127,13 @@ private slots:
   // A menu made on demand, as History's row menu is.
   QMenu rows(window);rows.addAction("Synthetic row");
   if(!menu.isEmpty()){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
-  if(menu=="empty")QCOMPARE(rows.grab().toImage().pixelColor(rows.width()/2,2).alpha(),255);
-  closed.start();rows.close();
-  if(menu=="empty"){rows.repaint();QCOMPARE(rows.grab().toImage().pixelColor(rows.width()/2,2).alpha(),0);}
+  const auto drawn=[&]{return rows.grab().toImage().pixelColor(rows.width()/2,2).alpha();};
+  if(menu=="empty"){
+   QCOMPARE(drawn(),255);rows.close();QCOMPARE(drawn(),0);
+   // The same menu opened again is drawn as before.
+   rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());QCOMPARE(drawn(),255);
+  }
+  closed.start();if(menu=="hidden")rows.hide();else rows.close();
   emit window->actionRequested("monitor");
   PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least&&waited<=most,qPrintable(QString("captured %1 ms after closing").arg(waited)));
  }

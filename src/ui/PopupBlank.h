@@ -19,5 +19,6 @@ private:
     // Draws `popup` empty; true once the compositor has shown that frame.
     bool empty(QWidget* popup);
     QElapsedTimer& fading_;
+    bool emptying_ = false;
 };
 }
