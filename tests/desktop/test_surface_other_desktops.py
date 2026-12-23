@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab import native_acceptance  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import hyprland, in_turn, shell_window  # noqa: E402
+from tools.lab.surface_driver.recipes import editor, hyprland, in_turn, shell_window  # noqa: E402
 
 GI = '''
 import os
@@ -33,6 +33,71 @@ class Gio:
             assert schema == 'org.gnome.desktop.wm.preferences'
             return Store()
 '''
+
+
+class ANotificationOverAWindow(unittest.TestCase):
+    """NixOS, 2026-12-23: mako draws nothing over a window that fills the screen, so there the window floats, as large as before."""
+    def floats(self, moves=True, stops=None):
+        window = {'title': 'put.gd geometry head 0', 'address': '0x7', 'fullscreen': 2, 'floating': False, 'at': [0, 0], 'size': [1920, 1080]}
+        told, seen = [], []
+
+        def tell(_ctx, call, _old):
+            told.append(call.split('(')[0])
+            if 'action="unset"' in call:
+                window.update(fullscreen=0, at=[22, 52], size=[1876, 1006])
+            elif 'action="enable"' in call:
+                window.update(floating=True)
+            elif call.startswith('resize') and moves:
+                window.update(size=[1920, 1080])
+            elif call.startswith('move'):
+                window.update(at=[0, 0])
+
+        def wait(look, words, **_):
+            if not (found := look()):
+                raise RecipeFailed(words)
+            return found
+
+        def blocked(words, issue=None):
+            raise RecipeBlocked(words)
+
+        def shell(command, cleanup=False):
+            self.assertTrue(cleanup)
+            told.append(command)
+        ctx = SimpleNamespace(wait=wait, blocked=blocked, shell=shell)
+        wall = SimpleNamespace(monitors=[{'x': 0, 'y': 0, 'width': 1920, 'height': 1080}])
+        with patch.object(hyprland, '_ask', lambda *_: [window]), patch.object(editor, '_hyprland', tell), patch.object(hyprland.time, 'sleep'):
+            try:
+                with hyprland._in_front(ctx, wall):
+                    seen.append(dict(window))
+                    if stops:
+                        raise stops
+            finally:
+                self.assertIn('disable', told[-2])
+                self.assertIn('mode="fullscreen"', told[-1])
+        return seen[0]
+
+    def test_it_covers_the_same_pixels_without_full_screen(self):
+        now = self.floats()
+        self.assertEqual((now['fullscreen'], now['floating'], now['at'], now['size']), (0, True, [0, 0], [1920, 1080]))
+
+    def test_another_size_is_never_compared(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'as large as the monitor'):
+            self.floats(moves=False)
+
+    def test_a_wrong_picture_stays_the_result(self):
+        with self.assertRaisesRegex(RecipeFailed, 'every pixel'):
+            self.floats(stops=RecipeFailed('every pixel of the window'))
+
+
+class ADesktopThatDoesNotLock(unittest.TestCase):
+    def test_the_reason_is_the_missing_locker_only_where_there_is_none(self):
+        def blocked(words, issue=None):
+            raise RecipeBlocked(words)
+        for desktop, found, says in (('nixos-hyprland-wayland', 1, 'no screen locker is set up on this machine'), ('nixos-hyprland-wayland', 0, 'did not lock with Super'),
+                                     ('omarchy-hyprland-wayland', 1, 'did not lock with Super')):
+            ctx = SimpleNamespace(environment={'desktop': desktop}, blocked=blocked, shell=lambda *_: {'returncode': found})
+            with self.subTest(desktop=desktop, found=found), self.assertRaisesRegex(RecipeBlocked, says):
+                hyprland.m._no_lock(ctx, 'Super+Ctrl+L')
 
 
 class TheScreenAfterAReload(unittest.TestCase):

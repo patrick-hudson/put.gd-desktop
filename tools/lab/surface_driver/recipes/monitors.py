@@ -1035,6 +1035,13 @@ def _unlock(ctx):
     ctx.target.key(['shift'])
 
 
+def _no_lock(ctx, chord):
+    """The key did not lock the screen. The lab's NixOS comes without a program that could."""
+    if 'nixos' in ctx.environment['desktop'] and ctx.shell('command -v hyprlock || command -v swaylock || command -v gtklock')['returncode']:
+        ctx.blocked('no screen locker is set up on this machine')
+    ctx.blocked('this desktop did not lock with ' + chord)
+
+
 @recipe(needs=('two-monitors',), checks=('two.lock',), red=_in_turn, desktop_drawn=True, timeout=240)
 @_every_break
 def lock_during_countdown(ctx):
@@ -1058,7 +1065,7 @@ def lock_during_countdown(ctx):
                     try:
                         ctx.wait(lambda: _locked(ctx), 'the screen locked', timeout=5)
                     except RecipeFailed:
-                        ctx.blocked('this desktop did not lock with ' + chord)
+                        _no_lock(ctx, chord)
                     # The session says so a moment before the lock screen is up, or the monitors are off.
                     ctx.wait(lambda: not any(wall.drawn(ctx.target.capture_image(head), head) for head in (0, 1)),
                              'neither monitor shows the desktop any more', timeout=8, interval=.3)
