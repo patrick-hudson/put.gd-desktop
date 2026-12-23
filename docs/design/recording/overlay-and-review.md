@@ -195,7 +195,8 @@ design was agreed by a council in the
     inspector's row instead of a strip above the picture. A selected edit keeps its controls
     there: the prompt and the hint about the arrows don't show then, and an error or a short
     note takes the strip. The tool stays armed and Esc still leaves it.
-  - A two-row footer sits closer together.
+  - The rows of a two-row footer sit closer together. The 10 px below the buttons stay: on
+    Wayland the desktop's panel, which the app can't see, can lie over the window's last pixels.
   - The warning for a selected blur keeps its own strip while no tool is armed. With a two-row
     footer the picture is then about a fifth of the window.
 - **Title:** "Review recording". Duration, resolution, frame rate and
