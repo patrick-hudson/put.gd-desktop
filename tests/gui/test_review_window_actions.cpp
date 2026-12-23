@@ -1177,6 +1177,26 @@ private slots:
         discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
         bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
     }
+
+    // #3340: a folder chooser with no folder to start in opens in the home folder, never where the desktop likes.
+    void aFolderChooserAlwaysStartsInAFolder() {
+        const auto before = qgetenv("PUTGD_FILE_DIALOG");
+        const auto restore = qScopeGuard([&before] { before.isEmpty() ? qunsetenv("PUTGD_FILE_DIALOG") : qputenv("PUTGD_FILE_DIALOG", before); });
+        qputenv("PUTGD_FILE_DIALOG", "fallback");
+        QTemporaryDir set;
+        // Not home, where Qt's own window would start by itself.
+        const auto back = qScopeGuard([was = QDir::currentPath()] { QDir::setCurrent(was); });
+        QVERIFY(QDir::setCurrent(set.path()));
+        QWidget owner;
+        owner.show();
+        for (const auto& [folder, opens] : {std::pair<QString, QString>{{}, QDir::homePath()}, {".", QDir::homePath()}, {set.filePath("gone"), QDir::homePath()}, {set.path(), set.path()}}) {
+            FileDialog chooser(&owner);
+            QVERIFY(chooser.open({FileDialog::Mode::Folder, "Choose the output folder", folder, {}, {}}, [](const FileDialog::Result&) {}));
+            PUTGD_TRY_VERIFY(chooser.fallbackDialog());
+            QCOMPARE(chooser.fallbackDialog()->directory().canonicalPath(), QDir(opens).canonicalPath());
+            chooser.cancel();
+        }
+    }
     // #2405: encrypted, what goes out is a page: a refused export is said by the page's size (a 10 MB clip fits a
     // 12 MB limit, its page doesn't), and the switcher offers only destinations that take the encrypted page; choosing
     // one turns Upload back on, so the kept export goes there without exporting again.
