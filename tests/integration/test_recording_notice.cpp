@@ -39,7 +39,8 @@ private slots:
   QVERIFY(settings.save(configuration(dir.path(),true),{}));
   OperationService operations(dir.filePath("data"),settings,registry,source);
   auto fake=std::make_unique<FakeRecordingBackend>();auto* backend=fake.get();operations.setRecordingBackend(std::move(fake));
-  TrayController tray(operations,[](const QString&){},[]{});
+  QList<QPair<QString,QString>> openedViews;
+  TrayController tray(operations,[&](const QString& view,const QString& token){openedViews.append({view,token});},[]{});
   PUTGD_TRY_VERIFY(operations.ready());
   auto& recording=operations.recording();
   const auto step=[&](const char* command,QJsonObject params){if(recording.active())params["id"]=recording.activeId();bool ok=false;recording.command(command,params,[&ok](Error error,QJsonObject){ok=!error;});return waitFor([&]{return ok;});};
@@ -70,11 +71,26 @@ private slots:
   QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString("synthetic-token"));
 
   // X11 hands no permission with a press: put.gd makes one, and the desktop's own still goes first (#3536).
+  // Hyprland uses the same generator for hotkeys and tokenless clicks, never for views opened by themselves (#3550).
   tray.setActivationTokens([]{return QString("made-token");});
   for(const auto& [given,used]:{std::pair{"","made-token"},std::pair{"synthetic-token","synthetic-token"}}){
    backend->log.clear();tray.invokeShortcut(Settings::recordingActionName(),given);
    PUTGD_TRY_VERIFY(backend->log.contains("raise"));QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString(used));
   }
+  // A Show click with no desktop token still gets the generated marker.
+  desktop.shown.clear();
+  behind(true);PUTGD_TRY_COMPARE(desktop.shown.size(),1);
+  backend->log.clear();
+  {auto signal=QDBusMessage::createSignal("/org/freedesktop/Notifications","org.freedesktop.Notifications","ActionInvoked");signal<<desktop.shown.first().id<<QString("show-recording");QVERIFY(bus.send(signal));}
+  PUTGD_TRY_VERIFY(backend->log.contains("raise"));
+  QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString("made-token"));
+  // A view opened by itself (not a click or hotkey) carries no activation token, even with a generator installed.
+  openedViews.clear();tray.showHistory();
+  QCOMPARE(openedViews.size(),1);QCOMPARE(openedViews.first().first,QString("history"));QVERIFY(openedViews.first().second.isEmpty());
+  // A hotkey that opens a view carries the generated token.
+  tray.setPageDraft({{"rows",1}});
+  openedViews.clear();tray.invokeShortcut(Settings::albumActionName());
+  QCOMPARE(openedViews.size(),1);QCOMPARE(openedViews.first().first,QString("page"));QCOMPARE(openedViews.first().second,QString("made-token"));
   // Gone once the window comes forward, and once the recording is discarded.
   desktop.shown.clear();
   behind(true);PUTGD_TRY_COMPARE(desktop.shown.size(),1);behind(false);PUTGD_TRY_VERIFY(desktop.shown.isEmpty());

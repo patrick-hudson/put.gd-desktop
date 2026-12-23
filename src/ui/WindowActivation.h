@@ -17,6 +17,8 @@ namespace putgd {
 // with `token` when one is given. Qt's Wayland plugin reads the token from
 // XDG_ACTIVATION_TOKEN; this sets it only around the request and clears it.
 // On X11 a token carries the time of the press, and the request goes out with it (#3536).
+// On Hyprland, where misc:focus_on_activate is off by default, a click or hotkey's
+// token also asks Hyprland over its IPC to focus this process's own window (#3550).
 void activateWindow(QWidget* window, const QString& token = {});
 // Whether one of this process's windows is the one in use, by the desktop's own word where X11 has it.
 bool hasActiveWindow();

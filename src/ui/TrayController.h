@@ -257,10 +257,13 @@ private:
  void runMenuCommand(const QString& action,const QString& token);
  TrayMenuSettle menuSettle_;
  void showView(const QString&);
+ QString effectiveActivationToken(const QString& token = {}) const;
  OperationService& operations_;
  ViewOpener openView_;
  // The host's token while a native tray click is dispatched; empty otherwise.
  QString activationToken_;
+ // True only while dispatching a person's tray click, notification button or hotkey.
+ bool userInitiated_ = false;
  std::function<QString()> makeActivationToken_;
  std::function<void()> quit_;
  QSystemTrayIcon* tray_ = nullptr;

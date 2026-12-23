@@ -43,8 +43,8 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # RemoteDesktop, KWin fake input, a wlroots virtual pointer).
     target_sources(putgd_record_session PRIVATE src/core/ScrollTracker.cpp src/core/UnevenLines.cpp src/record/ScrollSession.cpp src/record/ScrollSpool.cpp src/record/FrameTap.cpp
       src/record/ScrollCapture.cpp src/record/ScrollInjectors.cpp src/record/X11ScrollInjector.cpp src/record/X11EscapeWatch.cpp src/platform/wayland/VirtualPointer.cpp
-      src/platform/hyprland/HyprlandIpc.cpp src/platform/x11/X11Capture.cpp src/platform/x11/CinnamonRegionCapture.cpp)
-    target_link_libraries(putgd_record_session PUBLIC PkgConfig::PUTGD_XCB_XTEST)
+      src/platform/x11/X11Capture.cpp src/platform/x11/CinnamonRegionCapture.cpp)
+    target_link_libraries(putgd_record_session PUBLIC PkgConfig::PUTGD_XCB_XTEST putgd_hyprland_ipc)
     target_link_libraries(putgd_record_session PUBLIC putgd_record_review putgd_ui_control
       putgd_dialog_attachment putgd_x11_native_snapshot Qt6::DBus PkgConfig::PUTGD_GST PkgConfig::PUTGD_XCB)
     if(TARGET putgd_kde)

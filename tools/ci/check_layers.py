@@ -114,6 +114,7 @@ TOLERATED = {
     ('src/ui/SettingsWindow.cpp', 'storage/proton'): 'Settings bounds its timeout field with the provider\'s limit',
     ('src/ui/SettingsWindow.cpp', 'storage/s3'): 'Settings previews public links with the S3 URL rules',
     ('src/ui/ShortcutKeyboard.cpp', 'platform/wayland'): 'the shortcut recorder shares the compositor keymap reader',
+    ('src/ui/WindowActivation.cpp', 'platform/hyprland'): 'every window put.gd is asked for comes back through here, also on Hyprland with misc:focus_on_activate off',
     ('src/ui/WindowActivation.cpp', 'platform/wayland'): 'every window put.gd is asked for comes back through here, also a minimised one on labwc',
     ('src/ui/TrayController.cpp', 'app'): 'the tray runs in the resident and calls its services directly',
     ('src/ui/TrayController.h', 'app'): 'the tray runs in the resident and calls its services directly',

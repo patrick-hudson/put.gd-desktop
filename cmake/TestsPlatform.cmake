@@ -30,6 +30,12 @@
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/Testing/version-contract-$<CONFIG>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/version_contract.cmake")
   set_tests_properties(version_contract PROPERTIES TIMEOUT 90)
+  if(TARGET putgd_hyprland_ipc)
+    add_executable(test_hyprland_activation tests/unit/test_hyprland_activation.cpp)
+    target_link_libraries(test_hyprland_activation PRIVATE putgd_visual Qt6::Test)
+    add_test(NAME hyprland_activation_contract COMMAND test_hyprland_activation)
+    set_tests_properties(hyprland_activation_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  endif()
 # A window that changes its size while it is copied, against a small compositor in the test itself.
 if(BUILD_TESTING AND TARGET putgd_wayland)
   pkg_check_modules(PUTGD_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)

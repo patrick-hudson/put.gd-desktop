@@ -22,4 +22,9 @@ inline std::optional<quint32> x11ActivationTime(const QString& token)
     const auto time = at < 0 ? 0 : token.mid(at + 5).toUInt(&number);
     return number && time ? std::optional<quint32>(time) : std::nullopt;
 }
+// Hyprland's global shortcuts carry no xdg-activation token, and Hyprland leaves
+// misc:focus_on_activate off by default. A click or hotkey carries this marker when the
+// desktop gave no token of its own (#3550); WindowActivation never puts it in XDG_ACTIVATION_TOKEN.
+inline QString hyprlandActivationToken() { return QStringLiteral("putgd_hyprland"); }
+inline bool isHyprlandActivationToken(const QString& token) { return token == QLatin1String("putgd_hyprland"); }
 }
