@@ -2133,6 +2133,10 @@ other tool active it does not. The user's side is in the
         hosts with the company's name as read (`ada@saltmarsh`, `ada@saltmarsh1`, `ada@saltmarsh-nas`), and
         image files (`logo@saltmarsh.png`) and systemd units too. The third rule doesn't know the company's name
         and can still cover such a host when three different names stand at nearly that domain (`ada@saltmarshnas`).
+      - The domain may be read in pieces (`emil@papermeon exauple.orq`, #2921). The word with the `@` is then
+        joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
+        Joined, they must be nearly the domain of a whole address at that left edge as above, but with only one
+        letter in six wrong. A known ending after their last dot or comma must be that domain's own.
 
       This rule runs after the key rules and the other email rules, and takes only words that none of
       them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
