@@ -2134,6 +2134,27 @@ def _words_on_card(ctx, image, words):
     return None
 
 
+def _same_words_away(ctx, notice, words):
+    """Close put.gd's older banners that say WORDS too. Budgie shows an older one above the new one, and the click went there
+    (links.notification_open, 2026-12-23: the file goes up twice, and both banners say "Upload complete"). A newer one lies below and
+    stays: it may be a notice that put.gd sent twice."""
+    def says(n):
+        """As _words_on_card reads a card: any line of it, in any case. Where the body breaks into lines isn't known, so WORDS may be anywhere in it."""
+        return any(words.casefold() in ' '.join(text.split()).casefold() for text in (n['summary'], n.get('body') or '', *n.get('actions', [])[1::2]))
+    older = lambda: [n for n in ctx.notifications() if n['id'] not in (None, notice['id']) and n['at'] < notice['at'] and says(n)]
+    there = [n['id'] for n in older() if not n.get('closed')]
+    for identity in there:
+        _shell(ctx, 'gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
+                    '--method org.freedesktop.Notifications.CloseNotification %d' % identity)
+    if there:
+        ctx.wait(lambda: all(n.get('closed') for n in older()), 'the older banners with the same words are closed', timeout=3)
+        ctx.note('closed %d older banner(s) that say "%s" too' % (len(there), words))
+    gone = [n['closed']['at'] for n in older() if n.get('closed')]
+    # Budgie fades a banner out for a quarter of a second, also one whose time was up. The notices' times are the guest's own.
+    if gone and float(_shell(ctx, 'date +%s.%N')) - max(gone) < 1:
+        time.sleep(.4)
+
+
 def _budgie_clicked(ctx, notice, action):
     """A click on Budgie's banner or on its button, where its words are read."""
     rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
@@ -2141,6 +2162,7 @@ def _budgie_clicked(ctx, notice, action):
     if len(rows) != 1 or action not in offered:
         ctx.blocked('the banner is gone already, or does not offer ' + action)
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
+    _same_words_away(ctx, notice, words)
     try:
         _click_title(ctx, words)
         clicked = time.monotonic()
