@@ -132,7 +132,8 @@ to the top could not reach the top, so the image starts partway down) are marked
 `truncated`, with a warning and a note in History. Losing the page doesn't end a
 capture. Try scrolling back a little to a part you already captured. At 125%, 150% or 175%
 display scale that may not work. If put.gd doesn't find its place, select **Done** to keep the
-image so far.
+image so far. When a playing video fills the first screen (`lostBy: "video"`), scrolling back
+doesn't help: scroll below the video and start a new capture.
 
 | Code | `details` | User action |
 |---|---|---|
