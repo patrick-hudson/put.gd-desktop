@@ -71,8 +71,11 @@ QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstrea
 QString encodeQueue() { return QStringLiteral(" ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString convert(const QString& gpuConverter, bool allCores) {
     if (gpuConverter.isEmpty()) return QStringLiteral(" ! videoconvert name=vconv n-threads=%1").arg(cpuThreads(2, 4, allCores));
+    // Test-only seam: a multi-element or parameterized override fragment is spliced as given.
     if (gpuConverter.contains(' ') || gpuConverter.contains('!')) return QStringLiteral(" ! ") + gpuConverter;
-    return QStringLiteral(" ! %1 name=vconv").arg(gpuConverter);
+    // Pin system-memory video/x-raw ahead of vapostproc so throttled PipeWire
+    // streams cannot negotiate DMA_DRM (which bypasses stampFrame and tagRgbColorimetry).
+    return QStringLiteral(" ! video/x-raw ! %1 name=vconv").arg(gpuConverter);
 }
 bool hasGstElement(const QString& name) {
     if (name.isEmpty()) return false;
@@ -527,7 +530,6 @@ GstPadProbeReturn RecordingPipeline::tapAudio(GstPad* pad, GstPadProbeInfo* info
 
 QString RecordingPipeline::gpuConverterFor(const QString& encoder) {
     if (encoder == "vah264lpenc" || encoder == "vah264enc") return QStringLiteral("vapostproc");
-    if (encoder == "vaapih264enc") return QStringLiteral("vaapipostproc");
     return {};
 }
 
@@ -588,7 +590,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // green on Mesa), and vapostproc stays directly coupled to the VA
         // encoder's surface pool.
         if (options.canvas.isValid() && useGpuConvert)
-            description += QStringLiteral(" ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(options.canvas.width()).arg(options.canvas.height());
+            description += QStringLiteral(" ! videoscale n-threads=%1 add-borders=true ! video/x-raw,width=%2,height=%3,pixel-aspect-ratio=1/1")
+                               .arg(cpuThreads(2, 4, options.allCores)).arg(options.canvas.width()).arg(options.canvas.height());
         description += convert(gpuConverter, options.allCores);
         if (options.canvas.isValid() && !useGpuConvert)
             description += QStringLiteral(" ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(options.canvas.width()).arg(options.canvas.height());
@@ -783,8 +786,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Live sources report ASYNC/NO_PREROLL; watch the bus briefly for a
     // negotiation or device error before accepting this encoder. A PipeWire
     // stream negotiates on its streaming thread after the pipeline is PLAYING,
-    // so an unthrottled request keeps watching for its refusal a while longer
-    // (relaunchThrottled covers one that arrives later still).
+    // so an unthrottled or GPU-converted request keeps watching for its refusal
+    // a while longer (relaunchFallback covers one that arrives later still).
     GstBus* bus = gst_element_get_bus(pipeline);
     QElapsedTimer clock; clock.start();
     bool failed = false;
@@ -850,6 +853,7 @@ Error RecordingPipeline::start(const Options& options) {
     streamSizeMismatch_.store(false);
     allowGpuConvert_ = true;
     gpuConvert_ = false;
+    droppedUnthrottledOnGpu_ = false;
     converter_.clear();
     if (launchAny(options, audioEncoder, failures, &microphoneFailed)) return {};
     if (pipewireUnreachable_) return pipewireUnreachable(failures);
@@ -939,7 +943,7 @@ RecordingStorage RecordingPipeline::storage() const {
 qint64 RecordingPipeline::framesEncoded() const { return video_.passed.load(); }
 qint64 RecordingPipeline::framesDropped() const { return dropped_.load(); }
 QJsonObject RecordingPipeline::status() const {
-    QJsonObject status{{"durationUs", double(retainedUs())}, {"bytes", double(fileBytes())}, {"paused", timeline_.paused()}, {"encoder", encoder_}, {"audioEncoder", audioEncoder_},
+    QJsonObject status{{"durationUs", double(retainedUs())}, {"bytes", double(fileBytes())}, {"paused", timeline_.paused()}, {"encoder", encoder_}, {"converter", converter_}, {"audioEncoder", audioEncoder_},
             {"framesEncoded", double(framesEncoded())}, {"framesDropped", double(framesDropped())}};
     // What the audio track holds, and a microphone that went away mid-recording (#1364).
     status["audioSources"] = QJsonObject{{"system", recordsSystemAudio()}, {"microphone", recordsMicrophone()}};
@@ -1029,11 +1033,16 @@ void RecordingPipeline::poll() {
         }
         // A compositor that refused the unthrottled request after PLAYING, or a
         // GPU converter that refused the negotiated format on the first buffer:
-        // relaunch with the fallback while nothing has been encoded yet.
+        // relaunch with the fallback while nothing has been encoded yet. Leave
+        // microphone disconnects and closed-window source errors to their own
+        // recovery handlers below.
         const QString srcName = GST_MESSAGE_SRC(message) ? QString::fromUtf8(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) : QString();
-        if ((unthrottled_ || gpuConvert_) && !stopping_ && framesEncoded() == 0) {
+        const bool notNegotiated = e && e->domain == GST_STREAM_ERROR && (e->code == GST_STREAM_ERROR_FORMAT || (debug && std::strstr(debug, "not-negotiated")));
+        const bool skipFallback = srcName == "msrc" || (srcName == "src" && options_.reopenableSource && !notNegotiated);
+        if (!skipFallback && (unthrottled_ || gpuConvert_) && !stopping_ && framesEncoded() == 0) {
             const bool dropGpu = gpuConvert_ && (!unthrottled_ || srcName == "vconv");
             const bool dropUnthrottled = unthrottled_ && !dropGpu;
+            if (dropUnthrottled && gpuConvert_) droppedUnthrottledOnGpu_ = true;
             debugLog(QStringLiteral("%1 stream failed before any frame (%2); relaunching%3")
                          .arg(dropGpu ? QStringLiteral("GPU-converted") : QStringLiteral("unthrottled"),
                               e ? QString::fromUtf8(e->message) : QString(),
@@ -1212,7 +1221,12 @@ Error RecordingPipeline::pipewireUnreachable(const QStringList& attempts) {
     return {"recording_start_failed", putgd::strings::record::recording_pipeline::pipewire_isnt_running_so_the(), {{"reason", "pipewire_unreachable"}, {"attempts", QJsonArray::fromStringList(attempts)}}};
 }
 bool RecordingPipeline::relaunchFallback(bool dropGpu, bool dropUnthrottled) {
-    const bool keepUnthrottled = unthrottled_ && !dropUnthrottled;
+    // If an ambiguous error on an unthrottled GPU pipeline first tried GPU
+    // throttled and that also failed before any frame, try CPU unthrottled
+    // again before settling for CPU throttled.
+    const bool restoreUnthrottled = dropGpu && droppedUnthrottledOnGpu_;
+    if (restoreUnthrottled) droppedUnthrottledOnGpu_ = false;
+    const bool keepUnthrottled = (unthrottled_ && !dropUnthrottled) || restoreUnthrottled;
     if (dropGpu) allowGpuConvert_ = false;
     pipewireUnreachable_ = false;
     tearDown();

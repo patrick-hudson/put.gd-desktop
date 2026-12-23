@@ -261,6 +261,7 @@ private:
     bool unthrottled_ = false;
     bool gpuConvert_ = false;
     bool allowGpuConvert_ = true;
+    bool droppedUnthrottledOnGpu_ = false;
     // Test-only seam to inject a failing converter element without VA-API hardware.
     QString gpuConverterOverride_;
     bool relaunchFallback(bool dropGpu, bool dropUnthrottled);

@@ -22,13 +22,11 @@ struct ImageCopySource::Impl {
     std::atomic_bool stopping{false};
     std::atomic_int pushed{0};
     int attached = 0;
-    int startDelayMs = 0;
+    std::atomic_bool gateOpen{true};
     bool colorChart = false;
     qint64 clipTimeAtAttach = -1;  // how long the clip had been running when the pictures started
     void run() {
-        if (startDelayMs > 0) {
-            for (int waited = 0; waited < startDelayMs && !stopping; waited += 10) g_usleep(10000);
-        }
+        while (!gateOpen && !stopping) g_usleep(5000);
         for (guint8 shade = 0; !stopping; shade += 7) {
             GstBuffer* buffer = gst_buffer_new_allocate(nullptr, 320 * 240 * 4, nullptr);
             if (colorChart) {
@@ -173,20 +171,36 @@ private slots:
         PUTGD_TRY_VERIFY(stopped);
         QCOMPARE(framesIn(clip()), pipeline.video_.passed.load());
     }
-    // #3519: hardware VA encoders map to their matching GPU postprocessor; CPU encoders stay on videoconvert.
+    // #3519: modern VA encoders map to vapostproc; legacy vaapih264enc and CPU encoders stay on videoconvert.
     void gpuConverterMatchesHardwareEncoders() {
         QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vah264lpenc")), QStringLiteral("vapostproc"));
         QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vah264enc")), QStringLiteral("vapostproc"));
-        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vaapih264enc")), QStringLiteral("vaapipostproc"));
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vaapih264enc")), QString());
         QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("x264enc")), QString());
         QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("openh264enc")), QString());
     }
-    // #3519: when the GPU converter refuses the negotiated format at start, the pipeline falls back
-    // to CPU videoconvert on the same encoder rather than failing or skipping that encoder.
+    // #3519: when the GPU converter refuses the stream's format (not-negotiated), the pipeline
+    // falls back to CPU videoconvert on the same encoder rather than failing or skipping it.
     void refusedGpuConverterFallsBackToCpuVideoconvert() {
         ImageCopySource source;
         RecordingPipeline pipeline;
         pipeline.gpuConverterOverride_ = QStringLiteral("capsfilter name=vconv caps=video/x-raw,format=GRAY8 ! videoconvert");
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        PUTGD_TRY_VERIFY(pipeline.converter() == QStringLiteral("videoconvert") && pipeline.video_.passed > 5);
+        QCOMPARE(pipeline.encoder(), encoder_);
+        QCOMPARE(pipeline.status()["converter"].toString(), QStringLiteral("videoconvert"));
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QVERIFY(framesIn(clip()) > 0);
+    }
+    // #3519: when the GPU converter itself posts an error during launch(), launchAny() breaks out
+    // of the GPU loop and retries immediately with CPU videoconvert on the same encoder.
+    void launchTimeVconvErrorFallsBackToCpuVideoconvert() {
+        ImageCopySource source;
+        RecordingPipeline pipeline;
+        pipeline.gpuConverterOverride_ = QStringLiteral("identity name=vconv error-after=1 ! videoconvert");
         const auto error = pipeline.start(options(source, {encoder_}));
         QVERIFY2(!error, qPrintable(error.message));
         QCOMPARE(pipeline.encoder(), encoder_);
@@ -201,12 +215,13 @@ private slots:
     // encoded), poll() relaunches with CPU videoconvert on the same encoder.
     void postStartGpuConverterFailureFallsBackToCpuVideoconvert() {
         ImageCopySource source;
-        source.d_->startDelayMs = 1650; // arrive right after launch()'s 1.5 s wait returns
+        source.d_->gateOpen = false; // hold first frame until start() returns so failure arrives in poll()
         RecordingPipeline pipeline;
         pipeline.gpuConverterOverride_ = QStringLiteral("identity name=vconv error-after=1 ! videoconvert");
         const auto error = pipeline.start(options(source, {encoder_}));
         QVERIFY2(!error, qPrintable(error.message));
         QVERIFY(pipeline.gpuConvert_);
+        source.d_->gateOpen = true;
         PUTGD_TRY_VERIFY_WITH_TIMEOUT(pipeline.converter() == QStringLiteral("videoconvert") && pipeline.video_.passed > 5, 10000);
         QCOMPARE(pipeline.encoder(), encoder_);
         bool stopped = false;
@@ -236,6 +251,7 @@ private slots:
             QVERIFY2(!error, qPrintable(error.message));
             QCOMPARE(pipeline.encoder(), vaEncoder);
             QCOMPARE(pipeline.converter(), QStringLiteral("vapostproc"));
+            QCOMPARE(pipeline.status()["converter"].toString(), QStringLiteral("vapostproc"));
             PUTGD_TRY_VERIFY(pipeline.video_.passed > 3);
             pipeline.addClick(QPointF(160, 120), ClickOverlay::Left);
             PUTGD_TRY_VERIFY(pipeline.clicks_.drawn() > 0 && pipeline.video_.passed > 15);
