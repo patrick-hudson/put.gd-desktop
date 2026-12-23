@@ -4469,6 +4469,14 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      if(!whole&&date.hasMatch()&&timestamp(date.captured().trimmed())){offset=found.capturedStart()+date.capturedLength();continue;}
      if(whole){offset=found.capturedEnd();continue;}
     }
+    // #2989: a phone number after the status and size of a web server's log line ("GET /call HTTP/1.1" 200 39653 415 555 0143):
+    // matching starts again after the size when ten to twelve digits follow it, with single spaces at most. Fewer may be the rest
+    // of a number whose start was read together with the size. An address, a date or "120ms" after the number doesn't count. "202 555 0143" right after a request is a phone number itself.
+    if(rule.category=="phone"){
+     static const QRegularExpression request(QStringLiteral("HTTP/[^\\s\"]{1,4}[\"'\\x{201c}\\x{201d}]+ ?\\z")),counts(QStringLiteral("^[1-5]\\d\\d (?!\\d{3} \\d{4}(?!\\d))\\d+ (?=(\\d+(?![\\w-]|[./:]\\d)(?: \\d{2,}(?![\\w-]|[./:]\\d)){0,4}))"));
+     const auto after=counts.match(joined.text.mid(start,48));const auto count=digits(after.captured(1));
+     if(count>=10&&count<=12&&request.match(joined.text.mid(qMax<qsizetype>(0,start-12),qMin<qsizetype>(12,start))).hasMatch()){offset=start+after.capturedLength();continue;}
+    }
     // #2076: a process's ID in a log line (kwin_wayland_wrapper[1445660]:: unbroken digits in brackets
     // right after a word that names no phone, a colon after them) and a count after a setting that
     // names one (pid=3945093, auid=…, ses=…, max-age=31536000) are no numbers to call. This runs before
