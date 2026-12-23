@@ -122,7 +122,7 @@ class WhereAFailureIsCaught(unittest.TestCase):
     def test_the_pointer_on_a_banner_and_a_click_on_omarchys_card(self):
         with patch.object(tray, '_click_title', side_effect=Stopped('over')), self.assertRaises(Stopped):
             tray._pointer_on_banner(self.ctx(None), self.NOTICE)
-        for error, raised in ((Stopped('over'), Stopped), (RecipeFailed('no'), RecipeBlocked)):
+        for error, raised in ((Stopped('over'), Stopped), (DriverFailed('recipe deadline exceeded'), DriverFailed), (RecipeFailed('no'), RecipeBlocked)):
             with self.subTest(error=error), patch.object(tray, '_click_title'), self.assertRaises(raised):
                 tray._card_clicked(self.ctx(error), self.NOTICE)
 

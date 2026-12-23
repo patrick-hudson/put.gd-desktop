@@ -2221,7 +2221,7 @@ def _card_clicked(ctx, notice):
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
-    except Stopped:
+    except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
         ctx.blocked('Omarchy did not report a click on this card')
