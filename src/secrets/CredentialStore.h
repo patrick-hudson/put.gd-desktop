@@ -31,6 +31,8 @@ public:
     // they are saved in the keychain and only have to be unlocked, empty when they have to be entered (again).
     QJsonObject notLoaded(const QString& profileId, const QJsonObject& reference) const;
     virtual void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
+    // Whether the keychain is locked now. It only asks for the state and never opens a password prompt.
+    virtual bool keychainLocked() const;
     // save and erase can wait on the secret store for as long as its prompt stays open.
     // Virtual so a test can stand in a store that never answers.
     virtual void save(const QString& profileId, const QJsonObject& reference, Credentials, std::function<void(Error)>);

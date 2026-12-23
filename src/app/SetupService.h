@@ -51,8 +51,9 @@ public:
  void revealCredentialSecret(const QString& profileId,const QString& expectedRevision,JsonReply);
  // Once per resident: starts an unlock job for each saved S3 keychain profile
  // that is not cached, unless the preference is off. The desktop keyring may
- // show its own unlock prompt. Returns the started setup IDs.
- QStringList unlockSavedCredentials();
+ // show its own unlock prompt: the first job runs alone, and when the keychain is
+ // still locked after it, the rest are left for this start (#3136).
+ void unlockSavedCredentials();
  QJsonObject shortenerStatus() const;
  // Whether that startup read has run and every job it started has ended. A
  // file-manager upload waits for it (#1105): a resident started for one would
@@ -70,6 +71,9 @@ private:
  bool startupUnlocking_=false;
  quint64 credentialGeneration_=0;
  QSet<QString> startupUnlocks_;
+ // The startup read that runs before the others.
+ QString firstStartupUnlock_;
+ void startStartupReads();
  struct CompletionContext {std::mutex mutex;SetupService* owner=nullptr;};
  void finish(const QString& id,Error,QJsonObject result={});
  // Whether another destination names this keychain entry too.

@@ -155,6 +155,7 @@ void CredentialStore::startNextKeychain(const QString& key) {
         guard->startNextKeychain(key);
     });
 }
+bool CredentialStore::keychainLocked() const { return loginKeyringLocked(); }
 void CredentialStore::unlock(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
     if (reference["mode"] != "keychain" || cacheKey(profile, reference).isEmpty()) {
         reply({"credential_setup_required", putgd::strings::core::credential_store::no_keychain_credentials_are_saved(), {}});
