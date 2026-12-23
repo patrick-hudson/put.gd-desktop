@@ -437,7 +437,9 @@ void LabwcBridgeBackend::reread(){
    it=pending_.erase(it);
    const auto gen=pendingWriteGen_.take(action);
    if(gen==actionGen_.value(action)){
-    settled_.insert(action);lastApplied_[action]=requested_.value(action);
+    // Paused, the key goes away again right after this.
+    if(!paused_)settled_.insert(action);
+    lastApplied_[action]=requested_.value(action);
     desktopChanged_.remove(action);commandEdited_.remove(action);previous_.remove(action);desktopKey_.remove(action);restoring_.remove(action);restoreFailedKey_.remove(action);
     finishActionOp(action,gen,{});
    }
@@ -506,7 +508,8 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  // labwc runs a bound key's command instead of sending it to the recorder, so
  // only keys that still invoke put.gd come out of rc.xml while recording and go back afterwards.
  auto remaining=std::make_shared<int>(0);auto failure=std::make_shared<Error>();
- QSet<QString> keys;
+ // A key still being written gets there after this, so it has to be emptied too.
+ QSet<QString> keys=pending_;
  for(const auto& keybind:std::as_const(keybinds_)){
   if(!keybind.bridge.startsWith(ownPrefix)||keybind.command!=trigger(keybind.bridge.mid(ownPrefix.size())))continue;
   const auto action=keybind.bridge.mid(ownPrefix.size());
