@@ -6797,6 +6797,179 @@ void testAliases() {
   testImageMismatch();
 }
 
+// #3229: a Qt view that is busy while the pointer comes, turns the wheel and
+// leaves drops the wheel. Two such steps looked like the end of the page.
+void testLostWheelSteps() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(320, 1800), shot;
+    MemoryCanvas canvas{320};
+    int64_t time = 0, wheeled = -1000, grewAt = 0, firstUpAt = -1;
+    int height = 480, from = 0, to = 0, steps = 0, ups = 0, more = 0, film = 0;
+    int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
+    bool here = true, header = false, up = false;
+    std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
+    std::function<void()> tick;
+    std::vector<std::pair<int64_t, int>> due;
+    std::atomic<bool> stop{false};
+    int end() const { return page.h - height; }
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int x, int y) override {
+      here = x >= 0 && y >= 0 && x < page.w && y < height;
+      read();
+      if (!here) due.clear();
+      return true;
+    }
+    bool rest() override {
+      to = std::min(to, end());
+      from = std::min(from, end());
+      return slack > 0;
+    }
+    bool scroll(int n) override {
+      ++steps;
+      if (n < 0 && ups++ == 0) firstUpAt = time;
+      if (const int ms = readAfter ? readAfter(steps) : 0; ms >= 0) due.push_back({time + ms, n});
+      return true;
+    }
+    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / 120.0, 0.0, 1.0))); }
+    void read() {
+      while (!due.empty() && due.front().first <= time) {
+        up = due.front().second < 0;
+        turn(90 * due.front().second);
+        due.erase(due.begin());
+      }
+    }
+    void turn(int by) {
+      from = offset();
+      to = std::clamp(to + by, 0, end() + slack);
+      wheeled = time;
+    }
+    RunFrame frame() {
+      read();
+      if (tick) tick();
+      // More of the page loads once its end has been seen for a while.
+      if (more && offset() >= end() && time - wheeled > 900) {
+        page = makePage(320, page.h + more);
+        more = 0;
+      }
+      shot = cropFrame(page, std::min(offset(), end()), height);
+      if (header && up) fillRect(shot, 0, 0, shot.w, 40, 30, 60, 90);
+      if (film && offset() >= end() - 100 && offset() <= end()) fillFilm(shot, 80, film + end() - offset(), 240, film + 80 + end() - offset(), int(time / 40));
+      return {shot.view(), time};
+    }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += std::min(ms, 30);
+      return frame();
+    }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(320); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  struct Outcome {
+    SessionEnd end = SessionEnd::Finished;
+    HandBack by = HandBack::None;
+    bool reached = false, whole = false;
+    int64_t endMs = 0;
+    int ups = 0, steps = 0;
+  };
+  const auto run = [](const char* name, const std::function<void(Page&, SessionOptions&)>& set) {
+    Page page;
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = true;
+    opts.away = RunPoint{16, -34};
+    set(page, opts);
+    Outcome out;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) out.by = p.pausedBy;
+      if (p.pausedBy != HandBack::None || page.time > 120000) page.stop = true;
+    };
+    opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { if (r.addedBottom > 0) page.grewAt = page.time; };
+    ScrollSession session(page, page, page, page, opts);
+    out.end = session.run(page.stop, discard);
+    out.reached = session.stats().reachedEnd;
+    out.whole = page.bottom() - page.top() == page.page.h && page.canvas.image(page.top(), page.bottom()) == page.page.px;
+    out.endMs = page.time - page.grewAt;
+    out.ups = page.ups;
+    out.steps = page.steps;
+    if (std::getenv("PUTGD_TEST_VERBOSE"))
+      std::printf("%-44s %s by '%s' reached %d whole %d, %lld ms after the last row, %d steps, %d up, %lld ms\n", name, toString(out.end), toString(out.by), out.reached, out.whole,
+                  static_cast<long long>(out.endMs), out.steps, out.ups, static_cast<long long>(page.time));
+    return out;
+  };
+  const auto ended = [](const Outcome& o) { return o.end == SessionEnd::PageEnd && o.reached && o.by == HandBack::None; };
+  const auto handedBack = [](const Outcome& o) { return !o.reached && o.by == HandBack::NoMovement; };
+
+  // Where no step gets lost nothing is new: no step up, and no longer an end.
+  const Outcome plain = run("a page that takes every step", [](Page&, SessionOptions&) {});
+  check("a page's end is its end", ended(plain) && plain.whole);
+  check("without a step up, and in the same time", plain.ups == 0 && plain.endMs <= 4200);
+  const Outcome atEnd = run("already at its end", [](Page& p, SessionOptions&) { p.from = p.to = p.end(); });
+  check("a page at its end from the start is handed back as before", handedBack(atEnd) && atEnd.ups == 0 && atEnd.steps == 8);
+  const Outcome small = run("a page that fits", [](Page& p, SessionOptions&) { p.page = makePage(320, 480); });
+  check("so is one that fits the region", handedBack(small) && small.ups == 0 && small.steps == 8);
+
+  // The page reads a step only after it was busy, and has lost it if the pointer is gone by then.
+  for (int busy : {60, 250, 700}) {
+    const Outcome two = run("busy at two steps", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step == 6 || step == 7 ? busy : 0; }; });
+    check("two steps a busy page lost are not its end", ended(two) && two.whole);
+    const Outcome often = run("busy at two steps of three", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 && step % 3 ? busy : 0; }; });
+    check("nor where most steps get lost", ended(often) && often.whole);
+    const Outcome always = run("always busy", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 ? busy : 0; }; });
+    check("nor where all do", ended(always) && always.whole);
+  }
+  // Steps that never reach the page at all, and a page that stops for good.
+  const auto lose = [](Page& p, int from, int count) { p.readAfter = [=](int step) { return step == 4 || (step >= from && step < from + count) ? -1 : 0; }; };
+  for (int count : {2, 4, 6}) {
+    const Outcome o = run("loses one step, then some", [&](Page& p, SessionOptions&) { lose(p, 9, count); });
+    check("a page that lost a step before must answer at its end", ended(o) && o.whole);
+  }
+  const Outcome dead = run("loses one step, then all", [&](Page& p, SessionOptions&) { lose(p, 9, 100000); });
+  check("one that stops answering is handed back, not called done", handedBack(dead) && !dead.whole);
+  check("within twelve seconds", dead.endMs <= 12000);
+
+  // What a page may do on the way up and back down.
+  for (int height : {200, 480}) {
+    const Outcome o = run("pulled past its end", [&](Page& p, SessionOptions&) { p.slack = 100; p.height = height; lose(p, 0, 0); });
+    check("a page pulled past its end answers", ended(o) && o.whole && o.ups > 0);
+  }
+  const Outcome header = run("a header comes back", [&](Page& p, SessionOptions&) { p.header = true; lose(p, 0, 0); });
+  check("a header that comes back on the way up is not in the image", ended(header) && header.whole && header.ups > 0);
+  const Outcome stays = run("a header comes back and stays", [&](Page& p, SessionOptions&) {
+    p.header = true;
+    lose(p, 0, 0);
+    p.tick = [&p] { p.up = p.ups > 0; };
+  });
+  check("nor one that stays, and it is tried once", (ended(stays) || handedBack(stays)) && stays.whole && stays.ups == 1);
+  const Outcome more = run("more of the page loads", [&](Page& p, SessionOptions&) { p.more = 700; lose(p, 0, 0); });
+  check("what loads at the end is captured", ended(more) && more.whole && more.ups > 0);
+  const Outcome film = run("a video at the end", [&](Page& p, SessionOptions&) { p.film = 250; lose(p, 0, 0); });
+  check("a video at the end does not hold it up", (ended(film) || handedBack(film)) && film.ups <= 3 && film.endMs <= 12000);
+
+  // The person wins at any time.
+  for (int after : {10, 150, 400}) {
+    bool paused = false;
+    const Outcome o = run("the mouse moves meanwhile", [&](Page& p, SessionOptions& opts) {
+      lose(p, 0, 0);
+      p.tick = [&p, &paused, after] { paused = p.firstUpAt >= 0 && p.time - p.firstUpAt >= after; };
+      opts.paused = [&paused] { return paused; };
+    });
+    check("the mouse stops the check", o.by == HandBack::Pointer && !o.reached);
+    bool pressed = false;
+    const Outcome key = run("Home is pressed meanwhile", [&](Page& p, SessionOptions&) {
+      lose(p, 0, 0);
+      p.tick = [&p, &pressed, after] {
+        if (!pressed && p.firstUpAt >= 0 && p.time - p.firstUpAt >= after) { pressed = true; p.turn(-900); }
+      };
+    });
+    check("so does a key that scrolls the page away", key.by == HandBack::Scrolled && !key.reached);
+  }
+}
+
 struct Group {
   const char* name;
   void (*run)();
@@ -6813,6 +6986,7 @@ constexpr Group groups[] = {
     {"controls", testWideStripedControls},
     {"aliases", testAliases},
     {"uneven", testUnevenLines},
+    {"lost", testLostWheelSteps},
 };
 }  // namespace
 
