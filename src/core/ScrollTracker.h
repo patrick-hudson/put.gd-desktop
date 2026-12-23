@@ -449,6 +449,8 @@ class ScrollTracker {
 
   void computeExcluded(const Signature& cur, const Signature& ref, long long refPos);
   void refreshRefIncl(long long refPos);
+  bool leaveOutRowInFront(const Signature& cur, const Signature& ref);
+  void leaveOutFront(const Signature& cur, const Signature& ref);
   void bandTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
   void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every = 2) const;
   void storeBandTally(const Signature& cur, long long pos, int rowStep, Tally& t) const;
@@ -754,6 +756,13 @@ class ScrollTracker {
   // The excluded rectangle per block as it lay when last_ was taken (a moved bar
   // uncovers cells that then differ from that frame without the screen changing).
   std::vector<uint8_t> exclRef_;
+  // The rows of blocks a lit row covers in this frame and in last_, while they are left
+  // out of the comparison (leaveOutRowInFront); empty otherwise.
+  std::vector<uint8_t> front_[2];
+  bool inFront(const Signature& sig, int y) const {
+    const std::vector<uint8_t>& rows = front_[&sig == last_.get()];
+    return !rows.empty() && rows[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1))];
+  }
 
   TrackerCanvas& canvas_;
   TrackerOptions opts_;

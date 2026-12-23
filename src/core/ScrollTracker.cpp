@@ -696,6 +696,7 @@ std::vector<uint8_t> ScrollTracker::pinnedMask(int& blockCols, int& blockRowsOut
 // for a frame that moved: a frame that did not is all still.
 void ScrollTracker::computeExcluded(const Signature& cur, const Signature& ref, long long refPos) {
   const int B = cur.bands, C = cur.cells, H = cur.h;
+  for (std::vector<uint8_t>& rows : front_) rows.clear();
   bandIncl_.resize(size_t(H) * B);
   cellIncl_.resize(size_t(H) * C);
   texturedRows_.assign(size_t(H) + 1, 0);
@@ -2474,8 +2475,9 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
     const uint16_t *a = cur.cellRow(y), *b = ref.cellRow(y + d), *ta = cur.cellTexRow(y), *tb = ref.cellTexRow(y + d);
     const long long p = lastPos_ + y + d;
     const uint8_t* sd = store_->has(p) ? store_->dynRow(p) : nullptr;
+    const bool lit = inFront(cur, y) || inFront(ref, y + d);
     for (int k = 0; k < B; ++k) {
-      if (sd && sd[k]) continue;
+      if (lit || (sd && sd[k])) continue;
       for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
         if (pa[c] || pb[c] || !(ta[c] | tb[c])) continue;
         ++inf;
@@ -2509,7 +2511,7 @@ double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long
       unsigned agree = 0, inf = 0;
       for (int y = y0; y < y1; y += 2) {
         const int z = y + dir * s;
-        if (z < 0 || z >= H) continue;
+        if (z < 0 || z >= H || inFront(sig, y) || inFront(sig, z)) continue;
         const uint16_t* pa = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * B];
         const uint16_t* pb = &bandPinned16_[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * B];
         const uint8_t* da = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
@@ -2683,6 +2685,57 @@ void ScrollTracker::closeRowInFront(const Signature& sig, std::vector<uint16_t>&
   }
 }
 
+// A place found with a row left out has to fit in all that is left, but for a caret,
+// and no other may fit nearly as well.
+constexpr double kFitsAll = .998, kFitsNearlyAll = .995;
+
+// Leaves the lit row under the pointer out of the comparison of two frames: where it
+// is now and where it was. Those rows disagree at the step a list moved by, while a
+// step too many leaves them out of the overlap and fits better (#3650). False unless
+// one row stands in front in each frame, and one pointer can be on both: a row that
+// moves with the page belongs to it.
+bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& ref) {
+  const int C = cur.cells;
+  const int step = rowStep(cur, closed16_.data());
+  if (!step) return false;
+  int first[2] = {-1, -1}, last[2] = {-1, -1};
+  std::vector<uint8_t> front[2];
+  for (int k : {0, 1}) {
+    std::vector<uint16_t> closed = closed16_;
+    for (size_t i = 0; k && i < closed.size(); ++i) closed[i] = uint16_t(closed[i] | exclRef_[i]);
+    const std::vector<uint16_t> before = closed;
+    closeRowInFront(k ? ref : cur, closed, step);
+    front[k].assign(size_t(blockRowCount_), 0);
+    for (int r = 0; r < blockRowCount_; ++r) {
+      const size_t at = size_t(r) * size_t(C);
+      if (std::equal(&before[at], &before[at] + C, &closed[at])) continue;
+      front[k][size_t(r)] = 1;
+      if (first[k] < 0) first[k] = r;
+      last[k] = r;
+    }
+    if (first[k] < 0 || (last[k] - first[k] - 1) * opts_.blockRows >= step) return false;
+  }
+  if (first[0] > last[1] || first[1] > last[0]) return false;
+  front_[0] = std::move(front[0]);
+  front_[1] = std::move(front[1]);
+  leaveOutFront(cur, ref);
+  return true;
+}
+
+void ScrollTracker::leaveOutFront(const Signature& cur, const Signature& ref) {
+  const int B = cur.bands, C = cur.cells;
+  for (int y = 0; y < cur.h; ++y) {
+    if (inFront(cur, y)) {
+      std::fill_n(&bandIncl_[size_t(y) * B], B, uint16_t(0));
+      std::fill_n(&cellIncl_[size_t(y) * C], C, uint16_t(0));
+    }
+    if (inFront(ref, y)) {
+      std::fill_n(&refBandIncl_[size_t(y) * B], B, uint16_t(0));
+      std::fill_n(&refCellIncl_[size_t(y) * C], C, uint16_t(0));
+    }
+  }
+}
+
 // A cell stands beside the list, as in a side panel, where nothing changed since
 // `other` and nothing repeats. Such cells may not be most of the frame.
 void ScrollTracker::closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed,
@@ -2831,6 +2884,21 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
       curBandMask = curBandBuf.data();
       refBandMask = refBandBuf.data();
     }
+  }
+  if (d != 0 && !front_[0].empty()) {
+    const size_t cells = size_t(blockRowCount_) * size_t(C);
+    curClosedBuf.assign(curCellMask, curCellMask + cells);
+    refClosedBuf = std::vector<uint16_t>(refCellMask, refCellMask + cells);
+    for (int r = 0; r < blockRowCount_; ++r) {
+      if (front_[0][size_t(r)]) std::fill_n(&curClosedBuf[size_t(r) * size_t(C)], C, uint16_t(1));
+      if (front_[1][size_t(r)]) std::fill_n(&refClosedBuf[size_t(r) * size_t(C)], C, uint16_t(1));
+    }
+    curBandBuf = closedBands(curClosedBuf);
+    refBandBuf = closedBands(refClosedBuf);
+    curCellMask = curClosedBuf.data();
+    refCellMask = refClosedBuf.data();
+    curBandMask = curBandBuf.data();
+    refBandMask = refBandBuf.data();
   }
   const int L = y1 - y0;
   if (L < opts_.minOverlapRows) return false;
@@ -7617,6 +7685,71 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
                       std::any_of(cands.begin(), cands.end(), [](const Candidate& c) { return c.accepted && c.cells >= 1.0; });
   };
   noteExactTie();
+  // A list under a resting pointer: nothing fits it exactly before the lit row is left
+  // out. Then one step has to, in its cells and in its bands, and no other nearly.
+  std::vector<uint8_t> litRows[2];  // of a step found with the lit row in, see cachedRepeats
+  int litStep = 0;
+  if (!mark && (pick < 0 || cands[size_t(pick)].cells < 1.0 || cands[size_t(pick)].bands < 1.0) &&
+      leaveOutRowInFront(cur, ref)) {
+    std::vector<Candidate> open = searchPair(cur, ref, expected);
+    bool ob = false;
+    SkipReason ow = SkipReason::None;
+    int op = decide(open, expected, uncertainty, hinted, &ob, &ow, nullptr, dropPhantom, &cur, &ref);
+    // A page that scrolls on at the same pace keeps its step, unless one that fits is as
+    // near to it. Auto-scroll knows how far it went.
+    const auto paced = [&](const Candidate& c) { return (!byExp && !hinted) || std::abs(c.d - expected) <= uncertainty; };
+    // As in wholeRescue: a few rows, or stripes whose edges disagree, say nothing.
+    const auto nearly = [&](const Candidate& c) {
+      return std::min(c.cells, c.bands) >= kFitsNearlyAll && c.rows >= opts_.minEvidenceRows &&
+             !(dropPhantom && c.edgeKept < 0.50);
+    };
+    // Where little of the picture changed, as in a list on one shade, none is accepted
+    // yet (wholeRescue does that further down).
+    const bool accepted = std::any_of(open.begin(), open.end(), [&](const Candidate& c) { return c.accepted && nearly(c); });
+    int fits = -1, others = 0, unaccepted = 0;
+    for (size_t i = 0; i < open.size(); ++i) {
+      if (!nearly(open[i])) continue;
+      if (open[i].accepted != accepted) {
+        ++unaccepted;
+        continue;
+      }
+      others += fits >= 0;
+      fits = int(i);
+    }
+    const bool one = fits >= 0 && !others && !unaccepted &&
+                     std::min(open[size_t(fits)].cells, open[size_t(fits)].bands) >= kFitsAll;
+    // With a hint, choose() has its own reasons to refuse a tie (#2708).
+    if (one && accepted && !hinted && op < 0 && ow == SkipReason::Ambiguous) {
+      op = fits;
+      ow = SkipReason::None;
+    }
+    // A step that already agreed in every cell stays as it was found, with those rows in.
+    const bool found = one && pick >= 0 && cands[size_t(pick)].cells >= 1.0 && cands[size_t(pick)].d == open[size_t(fits)].d;
+    if (one && !found && op == (accepted ? fits : -1) && paced(open[size_t(fits)])) {
+      cands = std::move(open);
+      pick = op;
+      byExp = ob;
+      why = ow;
+      unexplainedPick = -1;
+      noteExactTie();
+    } else {
+      if (found) {
+        std::swap(litRows, front_);
+        litStep = open[size_t(fits)].d;
+      }
+      computeExcluded(cur, ref, lastPos_);
+      // Several fit, and what was found with the lit row is none of them.
+      const auto better = [&](const Candidate& c) { return nearly(c) && paced(c); };
+      const auto same = [&](const Candidate& c) { return nearly(c) && c.d == cands[size_t(pick)].d; };
+      if (others && pick >= 0 && std::any_of(open.begin(), open.end(), better) && std::none_of(open.begin(), open.end(), same)) {
+        pick = -1;
+        byExp = false;
+        why = SkipReason::Ambiguous;
+        for (Candidate& c : cands) c.accepted = false;
+        exactTieRefused = true;
+      }
+    }
+  }
   if (mark) {
     Tally bands, cells;
     bandTally(cur, ref, mark, bands);
@@ -7643,11 +7776,13 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   const bool noMatch = why == SkipReason::NoMatch ||
                        (why == SkipReason::NoEvidence && texturedRows_.back() >= 4 * opts_.minEvidenceRows &&
                         texturedRowCount(ref) >= 4 * opts_.minEvidenceRows);
+  // A step that fits with the lit row left out needs no video marked: wholeRescue has it.
+  const bool maybeVideo = noMatch && front_[0].empty();
   // The lower floor is only a probe for dynamic content. Its candidates
   // can be accepted under looser area rules, which would hide them from
   // wholeRescue below even if the probe marked nothing (#2626).
   std::vector<Candidate> retry;
-  if (pick < 0 && noMatch && unexplainedPick < 0 && !viewMoved_) {
+  if (pick < 0 && maybeVideo && unexplainedPick < 0 && !viewMoved_) {
     std::vector<Candidate> lowCands = searchPair(cur, ref, expected, std::min(opts_.minArea, 0.08));
     bool lb = false;
     SkipReason lw = SkipReason::None;
@@ -7664,7 +7799,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       }
     }
   }
-  if (pick < 0 && noMatch && unexplainedPick >= 0) {
+  if (pick < 0 && maybeVideo && unexplainedPick >= 0) {
     const auto& probe = retry.empty() ? cands : retry;
     const int ud = probe[size_t(unexplainedPick)].d;
     const long long upos = lastPos_ + ud;
@@ -7696,7 +7831,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       hasRefusedCand = true;
       refusedUnexplained = true;
     }
-  } else if (pick < 0 && noMatch && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
+  } else if (pick < 0 && maybeVideo && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
     computeExcluded(cur, *prevSig(), prevPos_);
     std::vector<Candidate> prevCands = searchPair(cur, *prevSig(), 0, std::min(opts_.minArea, 0.10));
     bool pb = false;
@@ -7788,13 +7923,23 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     if (c.accepted) peerPool.push_back(c);
   std::vector<std::pair<int, bool>> repeatCache;
   std::vector<std::pair<int, bool>> jointRepeatCache;
+  // The only step that fits, with the lit row in and without it, has to repeat both ways.
+  const auto repeats = [&](int step, const std::vector<int>* peers) {
+    bool v = overlapRepeats(cur, ref, step, nullptr, peers);
+    if (v && step == litStep) {
+      std::swap(litRows, front_);
+      v = overlapRepeats(cur, ref, step, nullptr, peers);
+      std::swap(litRows, front_);
+    }
+    return v;
+  };
   const auto cachedRepeats = [&](int step, bool joint = false) {
     if (step == 0) return false;
     auto& cache = joint ? jointRepeatCache : repeatCache;
     for (const auto& [k, v] : cache)
       if (k == step) return v;
     if (!joint) {
-      const bool v = overlapRepeats(cur, ref, step);
+      const bool v = repeats(step, nullptr);
       cache.emplace_back(step, v);
       return v;
     }
@@ -7819,7 +7964,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
         }
       }
     }
-    const bool v = overlapRepeats(cur, ref, step, nullptr, peers.empty() ? nullptr : &peers);
+    const bool v = repeats(step, peers.empty() ? nullptr : &peers);
     cache.emplace_back(step, v);
     return v;
   };
@@ -8562,6 +8707,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
           observeOnce(cur, *other, pos, otherPos, &cands, pick, true)) {
         clearRepeatCache();
         refreshRefIncl(lastPos_);
+        leaveOutFront(cur, ref);
         Tally tb, tc;
         bandTally(cur, ref, d, tb);
         cellTally(cur, ref, d, tc);
