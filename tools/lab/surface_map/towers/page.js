@@ -371,9 +371,9 @@ function actions() {
 
 function desktopRow(label, cell, not) {
   const name = `<strong>${esc(label)}</strong>`;
-  if (!cell && not.length) return `<div class="item"><span>${name}<small>${esc(not.join(' '))}</small></span><span class="right">${status('not-here')}</span></div>`;
+  if (!cell && not.length) return `<div class="item"><span>${name}<small>${esc(not.map(([, format, why]) => (format ? packageName(format) + ': ' : '') + why).join(' '))}</small></span><span class="right">${status('not-here')}</span></div>`;
   if (!cell) return `<div class="item"><span>${name}</span><small>${LABELS.untested}</small></div>`;
-  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n), ...not.map(why => LABELS['not-here'] + ': ' + why)];
+  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n), ...not.map(([, format, why]) => LABELS['not-here'] + (format ? ` (${packageName(format)})` : '') + ': ' + why)];
   const states = ['failed', 'couldnt-run'].filter(s => ran(cell, s).length);
   const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span><span class="right">${unique([...states, ...(state === 'failed' ? [] : [state])]).map(s => status(s)).join('')}</span>`;
   const link = (id, text) => automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
@@ -387,7 +387,7 @@ function actionDetail(i) {
   show(i.name, `<div class="outcome">${outcome(i)}${required.every(c => ['passed', 'elsewhere'].includes(c?.[0])) ? `<span>Passed on every required desktop${other ? `. For ${other} of them the test was shown to catch the fault on another desktop` : ''}</span>` : ''}</div>${
     unexplained(i).map(line => `<p class="quiet">${esc(line)}</p>`).join('')}${
     issues.length ? `<p class="quiet">GitHub issues: ${issues.map(n => issueLink(n, '#' + n) + (automatic.some(c => c.issue === n && c.fixed) ? ' (fixed since)' : '')).join(', ')}</p>` : ''}${figure(i)}${
-    i.result === 'untested' && !i.notHere ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell, (i.notHere || []).filter(n => n[0] === desktops[k].label).map(n => n[2]))).join('')}`}`, places[i.place][0]);
+    i.result === 'untested' && !i.notHere ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell, (i.notHere || []).filter(n => n[0] === desktops[k].label))).join('')}`}`, places[i.place][0]);
   drawFigure(i);
 }
 

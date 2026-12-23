@@ -145,7 +145,7 @@ function syncToolbarHeight(){
 }
 new ResizeObserver(syncToolbarHeight).observe(toolbar);
 
-function on(i, id){ return (i.desktops[id] || {}).functional || ((i.notHere || {})[id] ? 'not-here' : 'untested'); }
+function on(i, id){ return (i.desktops[id] || {}).functional || ((i.notHere || {})[id] && !(id in (i.unexplained || {})) ? 'not-here' : 'untested'); }
 function status(i){ return desktop ? on(i, desktop) : i.functional; }
 // How it passed, if it did, with the rule of the front page: on a desktop where nothing of it failed.
 function passedAs(i){ const s = status(i); return desktop ? (s==='passed' || s==='elsewhere' ? s : '') : i.passed; }
@@ -184,7 +184,7 @@ function runLine(c, place){
 // One row per desktop with a result of an automated run.
 function resultRows(i, clicked){
  const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), not = d => (i.notHere || {})[d.id] || [], rest = ds.filter(d => on(i, d.id)==='untested');
- return '<table>' + ds.filter(d => !rest.includes(d)).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + (i.desktops[d.id] || {automated:[]}).automated.map(a => '<div>' + runLine(a) + '</div>').join('') + not(d).map(n => '<div>' + mark('not-here') + '<b>' + esc(word('not-here')) + '</b>: ' + esc(n.why) + '</div>').join('') + '</td></tr>').join('') +
+ return '<table>' + ds.filter(d => !rest.includes(d) || not(d).length).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + (i.desktops[d.id] || {automated:[]}).automated.map(a => '<div>' + runLine(a) + '</div>').join('') + not(d).map(n => '<div>' + mark('not-here') + '<b>' + esc(word('not-here') + (n.package ? ' (' + pkg(n.package) + ')' : '')) + '</b>: ' + esc(n.why) + '</div>').join('') + '</td></tr>').join('') +
   '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.' + rest.filter(d => d.id in (i.unexplained || {})).map(d => ' A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.').join('') + '</div>' : '');
 }
 

@@ -731,7 +731,7 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
 
 
-def test_both_pages_say_where_an_action_does_not_apply(site, chrome):
+def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):
     names = {d['id']: d['label'] for d in site[2]['desktops']}
     entry = next(a for a in proven.agreed() if 'notHere' in a and a['recipe'] == 'selectors.bar_drag')
     chrome.open((site[0] / 'index.html').as_uri() + '#actions')
@@ -739,14 +739,27 @@ def test_both_pages_say_where_an_action_does_not_apply(site, chrome):
       const i = catalog.items.find(i => i.id === 'bar.drag'); actionDetail(i);
       return [notHere(i)[0], [...sheet.querySelectorAll('.item')].map(r => r.textContent), document.querySelector('a.item[href="#action/bar.drag"]').textContent]""")
     row = names[entry['desktop']] + entry['notHere'] + 'Doesn’t apply'
+    text = "Object.assign(document.createElement('p'), {innerHTML: %s}).textContent"
+    assert chrome.run('return ' + text % "desktopRow('Here', null, [['Here', 'appimage', 'Only one package.']])") == 'HereAppImage: Only one package.Doesn’t apply'
     assert row in said[1] and said[0].startswith('Doesn’t apply on ') and names[entry['desktop']].split('/')[0] in said[0] and said[0] in said[2]
-    chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
-    chrome.run("while (document.readyState !== 'complete' || !document.querySelector('#desktops .chip')) await new Promise(r => setTimeout(r, 20))")
-    said = chrome.run("""
-      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === '%s').click();
-      const dot = [...document.querySelectorAll('.row')].find(r => r.querySelector('.lbl')?.title === 'bar.drag').querySelector('.d'); dot.click();
-      return [dot.title, document.querySelector('.pop').textContent, document.getElementById('counts').textContent]""" % names[entry['desktop']])
+    def clicked(page):
+        chrome.send('Page.navigate', url=page.as_uri())
+        chrome.run("while (document.readyState !== 'complete' || !document.querySelector('#desktops .chip')) await new Promise(r => setTimeout(r, 20))")
+        return chrome.run("""
+          [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === '%s').click();
+          const dot = [...document.querySelectorAll('.row')].find(r => r.querySelector('.lbl')?.title === 'bar.drag').querySelector('.d'); dot.click();
+          return [dot.title, document.querySelector('.pop').textContent, document.getElementById('counts').textContent]""" % names[entry['desktop']])
+    said = clicked(site[0] / 'details.html')
     assert said[0].endswith(" — doesn't apply") and "doesn't apply: " + entry['notHere'] in said[1] and "don't apply here" in said[2]
+    # A failure with another package that nobody has confirmed yet is still said, and the action is still open there.
+    before, data, after = re.split('(?<=id="data">)(.*?)(?=</script>)', (site[0] / 'details.html').read_text(encoding='utf-8'), maxsplit=1, flags=re.S)
+    data = json.loads(data)
+    item = next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+    item.update(desktops={}, notHere={entry['desktop']: [{'why': 'Only one package.', 'package': 'appimage'}]}, unexplained={entry['desktop']: 7})
+    (tmp_path / 'other.html').write_text(before + json.dumps(data).replace('<', '\\u003c') + after, encoding='utf-8')
+    said = clicked(tmp_path / 'other.html')
+    assert said[0].endswith(' — not tested yet') and "doesn't apply (AppImage): Only one package." in said[1]
+    assert "A run failed on %s and isn't confirmed yet, issue #7" % names[entry['desktop']] in said[1]
 
 
 def test_no_page_says_anything_of_older_results(site):
