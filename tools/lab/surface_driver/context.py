@@ -27,6 +27,19 @@ RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.canc
 
 from .fixtures import Fixture, FixtureManager
 
+# SQLite's own code behind a history_io, read before cleanup removes the private log: put.gd's answer only says that
+# the database failed (albums.one_private_item, Linux Mint, 2026-12-23). Codes and times leave the target, no text.
+DATABASE_CODES = r'''import glob,json,os,re
+rows=[]
+for path in glob.glob(os.environ['XDG_STATE_HOME']+'/putgd/logs/*.jsonl'):
+ for line in open(path,errors='replace'):
+  try:
+   r=json.loads(line);code=str(r['fields']['sqliteCode'])
+   if r['message']=='The History database reported an error' and re.fullmatch('[0-9]{1,5}',code):rows.append([str(r['time'])[:24],int(code)])
+  except (ValueError,KeyError,TypeError):continue
+print(json.dumps(sorted(rows)[-4:]))
+'''
+
 
 class DriverContext(Context):
     def __init__(self, target, environment, profile, catalog, out):
@@ -169,7 +182,20 @@ class DriverContext(Context):
                 continue
             if code in ('editor_starting','initializing') and not cleanup:
                 self._stop_if_over(method)
+            if code=='history_io' and not cleanup:
+                self.note('SQLite reported (time, code): '+self._database_codes())
             raise DriverFailed('resident '+method+': '+code)
+
+    def _database_codes(self):
+        """For a note only: the failure being reported stays the failure, whatever happens here."""
+        try:
+            result=self.shell("python3 - <<'SD_CODES'\n"+DATABASE_CODES+'SD_CODES\n',timeout=10)
+            rows=json.loads(result['stdout']) if not result['returncode'] else None
+        except Exception as error:
+            return 'not read, '+type(error).__name__
+        if rows is None:
+            return 'not read, exit '+str(result['returncode'])
+        return ', '.join('%s %d' % (at,code) for at,code in rows) or 'nothing in the log'
 
     def view(self, method, params=None):
         params = dict(params or {})
