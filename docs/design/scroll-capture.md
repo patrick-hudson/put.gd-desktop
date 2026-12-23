@@ -1451,6 +1451,7 @@ helper exit until the resident has admitted them.
 | `hiddenCells`, `hiddenRows` | Cells of the page that only the bar inside the region ever covered (filled with their column's plain colour), and the rows that hold them. `hiddenRows` also counts rows that no placed frame covered (since a frame is placed on the hint only where it overlaps the image, none should occur). Absent when there are none |
 | `foundAgain` | Times the tracker lost the page while the user scrolled and found it again; included in the helper result, `scroll.inspect`, `putgd-cli` and MCP `get_scroll_capture` |
 | `mismatched` | Frames that did not show what the image holds at their place, or that may be joined at the wrong one ([below](#comparing-the-image-with-the-screen)); 0 when there are none. Reported in the same places as `foundAgain` |
+| `orderUnsure` | Frames that may belong on the other side of the one before ([below](#screens-that-may-be-in-the-wrong-order)); 0 when there are none. Reported in the same places as `foundAgain` |
 | `stats` | `steps`, `pixelsPerNotch` (auto-scroll's), `lowConfidenceSteps` (frames placed by expectation or on the hint), `elapsedMs`, `frames`, `recovered`, `pinnedRegions`, `framesPerSecond`, `rowsAtDone` (rows that Done's fresh frame added), and for X11 `sourceRate`: `asked` and `atEnd` (frames a second), `delivered` (the source's average frames a second while the session read, over both rates when it fell back; frames the tracker took are `framesPerSecond`), `fallback` (why it went down to 30, only when it did) and `atAsked` (while it ran at the rate asked for: `ms` and `framesTaken`, and `loopCpuMsPerFrame`, `loopWaitedMs`, `grabCpuMsPerFrame`, `grabWaitedMs`, `copyCpuMsPerFrame` and `copyWaitedMs`, the waits being time ready to run without a CPU) and `fallbackWindows` (the same fields over the two pace windows that made it go down, only when it did and both windows were measured). Either is absent when no time was measured. Their six thread-time fields are absent unless every read of the threads' times succeeded, the loop took at least one frame, and at least two grabs and two copies were measured (in `fallbackWindows`, each window needs a measurable grab interval and copy interval: one new grab and one new copy in the window when that thread had a frame before it began, or two when it had none) |
 
 | `endReason` | `truncated` | Meaning |
@@ -1540,6 +1541,35 @@ the start. The doubt about the step itself finds some of the wrong joins after a
 two rows missing in [#3036](https://github.com/putgd/put.gd-desktop/issues/3036). The comparison
 also misses damaged columns whose rows are all in place. It can warn about a good image when most of
 the screen changes at rest: a paused film, or a page that swaps its content.
+
+### Screens that may be in the wrong order
+
+When a piece of the page appears again (a heading, an advertisement), the top of the first screen can
+fit the bottom of the second one in every cell. One step down can then put the second screen above the
+first ([#2804](https://github.com/putgd/put.gd-desktop/issues/2804)). The page's own step often agrees
+a little less, and no rule was found that tells the two apart. So the frame stays where the tracker
+puts it, and the tracker counts it in `orderUnsure` when another step has about as much for it.
+
+This is decided on the frame's final place (`orderUnsure`), and only where the frame shares less than
+half a screen with the last one and with the image, and neither the driver's step nor the pace of the
+last step expects it there. The frame is counted when one of these holds:
+
+- **Another accepted step fits the rest.** Outside the rows that the chosen place shares, the other step
+  disagrees in at most a tenth of its rows of 32 px, agrees in at least the share of cells that a place
+  found again needs, and has at least 80% as many agreeing cells as the chosen place. A step whose
+  overlap repeats doesn't count.
+- **The page moved by a part of a row.** At 125%, 150% and 175% no whole step agrees. Over an overlap at
+  least twice as large, at least 92% of one screen's cells lie between two neighbouring rows of the
+  other, and at most 80% agree with one row (`fitsBetweenRows`).
+
+A positive `orderUnsure` adds the History note "Parts of this image may be in the wrong order, so check
+it against the page." and, when there is no other warning and notifications are on, the notice
+`scroll_wrong_order`, titled **Scrolling capture may be out of order**. It takes the place of the
+`mismatched` note, because screens in the wrong order fail that comparison too, and it is added to the
+`foundAgain` note, which asks only for missing sections.
+
+The warning doesn't come for every reversed capture, and it can come for a right one: on a table that
+repeats every 400 rows, a far step that only one heading proves is called unsure as well.
 
 ## Known limits
 
