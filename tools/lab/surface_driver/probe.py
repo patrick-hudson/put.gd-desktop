@@ -1296,12 +1296,6 @@ def pixel_share(window, screen, x, y, detailed=False, corner=0):
     return equal / total if total else 0.0
 
 
-def rule_names(rule, title):
-    """Whether a lab window rule is for the window with this title. A "*" in it stands for the name of a file."""
-    head, star, tail = rule.partition('*')
-    return title == rule or bool(star) and len(title) > len(head + tail) and title.startswith(head) and title.endswith(tail)
-
-
 def rule_rect(compositor, title, app_id, size):
     """The rectangle the lab guest's window rule puts this window at (labwc), or None.
 
@@ -1310,7 +1304,7 @@ def rule_rect(compositor, title, app_id, size):
     position is the content's.
     """
     rules = [r for r in (compositor or {}).get('window_rules', ())
-             if rule_names(r.get('title') or '', title) and r.get('app_id') == app_id and r.get('position')]
+             if r.get('title') == title and r.get('app_id') == app_id and r.get('position')]
     if len(rules) > 1:
         raise RuntimeError('more than one window rule places %r' % title)
     return [int(rules[0]['position'][0]), int(rules[0]['position'][1])] + list(size) if rules else None

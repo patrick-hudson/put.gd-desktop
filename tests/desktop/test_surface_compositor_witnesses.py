@@ -589,15 +589,6 @@ class PixelWitness(unittest.TestCase):
         self.owned.side_effect = lambda pid: True
         self.assertEqual(placement.pixel_windows(42, 'Create diagnostics'), [])
 
-    def test_one_rule_can_be_for_the_windows_that_are_named_after_a_file(self):
-        rule = 'Preview: * \u2014 put.gd'
-        for title, right in (('Preview: a.png \u2014 put.gd', True), ('Preview: \u2014 put.gd', False), ('Preview: a.png', False),
-                             ('QR code: a.png \u2014 put.gd', False), ('Preview:  \u2014 put.gd', False)):
-            self.assertIs(probe.rule_names(rule, title), right, title)
-        self.assertFalse(probe.rule_names('Error \u2014 put.gd', 'Error \u2014 put.gd 2'))
-        rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': rule, 'position': [113, 47]}]}
-        self.assertEqual(probe.rule_rect(rules, 'Preview: a.png \u2014 put.gd', 'putgd-ui', (80, 50)), [113, 47, 80, 50])
-
     def test_a_window_that_has_no_place_is_not_looked_for_again_for_each_of_its_rows(self):
         placement = self.labwc('put.gd')
         with patch.object(placement, '_toplevel', side_effect=RuntimeError('not found')) as look:
