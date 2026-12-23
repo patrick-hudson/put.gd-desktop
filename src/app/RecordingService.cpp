@@ -862,7 +862,10 @@ void RecordingService::beginPrepare(quint64 generation) {
 }
 void RecordingService::prepareBackend(quint64 generation) {
     auto& s = *session_;
-    backend_->prepare(s.op.id, s.target, s.config, s.staging, marshal(generation, [this](Error error, QJsonObject result) { prepared(error, result); }), host_.reviewOptions ? host_.reviewOptions(s.op) : QJsonObject{});
+    auto review = host_.reviewOptions ? host_.reviewOptions(s.op) : QJsonObject{};
+    // The review warns of a GIF or WebP over its limits from the start, before any edit is answered (#3085).
+    review["limits"] = limitsJson(s);
+    backend_->prepare(s.op.id, s.target, s.config, s.staging, marshal(generation, [this](Error error, QJsonObject result) { prepared(error, result); }), review);
 }
 void RecordingService::prepared(Error error, const QJsonObject& result) {
     auto& s = *session_;

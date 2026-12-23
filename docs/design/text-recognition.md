@@ -60,6 +60,7 @@ What it does not do:
    | Text and codes | The text with each code's content on a line of its own | "Copied 214 characters and 1 code" |
    | Only codes | The content, one per line | "Copied 1 code" |
    | Nothing | Unchanged | "No text found" |
+   | Nothing, because the time ran out | Unchanged | "Couldn't read any text in time. Try a smaller area." |
    | The user changed the clipboard first | Unchanged | "Text not copied: the clipboard changed" |
    | The write failed | Unchanged | "Text could not be copied" |
 
@@ -68,7 +69,7 @@ What it does not do:
    #1941 and #1962).
 
    One character reads "1 character" and one code "1 code". Characters are counted as a person
-   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut, the
+   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut but holds something, the
    message adds a second line, "The text was cut at a size or time limit.". When a language
    from Settings had no data, it adds "(German data is missing)" or "(German and French data
    are missing)". So does Copy text of a page whose script was detected but whose language has no
@@ -303,8 +304,9 @@ file's own size and SHA-256.
 
 Recognition has a time budget inside the deadline. It stops 16 seconds after the job starts
 and returns what it has recognized so far, in reading order, with `truncated` true. The
-notification and the editor then say the text was cut. A job that has text to give never
-fails for time. This was decided because recognition time follows the number of characters,
+notification and the editor then say the text was cut. If the time ran out before anything was
+read, they say "Couldn't read any text in time. Try a smaller area." instead of "No text found" (#3116).
+A job that has text to give never fails for time. This was decided because recognition time follows the number of characters,
 not the number of pixels. It costs roughly a millisecond a character on each core. On m74 one
 engine costs 0.77 ms a character and on k72 0.53 ms. A 24-megapixel page of dense text, with
 100,000 characters or more, therefore cannot be read on one engine inside the deadline, and no
@@ -420,8 +422,8 @@ across all panels.
   the result's bounds would cut them: a word over 256 bytes, the 20,000-word cap, or the 8 MiB
   output. They join only a result those bounds left whole.
 
-`truncated` still means what it did: the first pass did not finish, or the first pass's own
-result was cut at a size bound. Until #1929 the token read ran on one engine for as long as the first pass
+`truncated` means that the first pass did not finish, that its own result was cut at a size bound, or
+that the search for codes ran out of its time (#2876). Until #1929 the token read ran on one engine for as long as the first pass
 took, which doubled a dense 4K check on a 4-core i5 (5.2 s to 10.3 s). On the 978-image corpus
 test split the one budget covered 1,351 secrets against 1,347 and flagged 642 decoys against
 652, with the copied text identical.
@@ -553,7 +555,18 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     Zen 4c cores 144, all with the same maximum frequency. With two faster physical cores it keeps
     every CPU, as measured on a dense 4K terminal: 2.18 s on the four Zen 4 CPUs, 2.06 s on four Zen 4c cores,
     1.94 to 2.05 s on any four CPUs, and 1.88 s on eight.
-- **Codes first.** ZXing-cpp reads the full grey image. Then each decoded code's area is
+- **Codes first.** ZXing-cpp reads the full grey image. From 2.5 megapixels it gets the image in
+  tiles of 1280 pixels that overlap by 320, then the image at half the size in the same tiles, and
+  so on until one tile holds it all, so that a code larger than the overlap is whole in some tile.
+  Two reads of one format with the same bytes are one code when the boxes around them share at least
+  half of the smaller box.
+  ZXing works a code's corners out and can put one just outside the image. put.gd refuses a result
+  with such a corner, text and all, so the helper moves it to the image's edge. ZXing compares every
+  three finder-like marks of an image, and dense small print has thousands: until #2876 one 4K page
+  took 5.5 seconds and a page of 24 megapixels over a minute, longer than the deadline. In tiles they
+  take about half a second and 2 seconds on one core of aurora-amd. The search gets at most half of
+  the [time budget](#time-budget). Tiles not begun by then are left out and the result is marked
+  `truncated`. Then each decoded code's area is
   filled with the background in every band's copy, so a band never needs a code, and code
   modules never leak into the text. Formats read are QR Code, Micro QR Code, Data Matrix and
   Aztec. The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which exists in ZXing-cpp
@@ -623,7 +636,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `sharedRecMaxModelBytes` (5 MiB, checked consistently for single-tile and multi-tile
     jobs), a background thread preloads `recSession` under the same shared `OrtEnv` during
     `det` inference (with synchronous fallback otherwise, and cooperative cancellation across
-    stages on early return or timeout); `detSession` is destroyed before `rec` runs while
+    stages on early return or timeout); `detSession` is destroyed once the last tiles have been
+    through `det`, which is before any `rec` run on a picture below 10 megapixels, while
     the shared `OrtEnv` and its allocator stay alive for `recSession` (preventing ORT 1.21
     concurrent `CreateEnv` schema-registry stderr noise).
   - **DBNet detection at full size, in tiles (#2851).** Detection reads the picture at its own
@@ -638,21 +652,31 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
     fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
-    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. After
+    sorting, boxes on the same row, of about the same height and no more than a space apart, are
+    joined too: detection sometimes breaks a line at its spaces, and a short word read alone gives
+    the wrong case ("RoW" for "Row", #3122). A box is
     dropped as a duplicate only when at least 65% of it lies inside a larger one, so the longer piece
     of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
     nearer), because a tight box cuts the first and last characters of small text. The wider box is
     only for reading: words are put together into lines and blocks from the boxes as detected.
     Decoded QR/code areas are masked with background colour during preprocessing.
-  - **Concurrent LPT `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
+  - **From the top (#3116).** The crops are read in reading order, and a result cut at the time
+    budget ends at the first piece that wasn't read, so it is the text from the top of the page
+    without holes. A picture of 10 megapixels or more (`byRowsPixels`) also goes through detection
+    and recognition one row of tiles at a time, because finding all its lines first can take a slow
+    computer the whole budget. A line that reaches into the next row of tiles waits for that row.
+    The heap is trimmed between the two stages; without that, a page of 24 megapixels peaked 30 MiB
+    higher than in one pass. A 4K screen is below the limit: in rows it needed about 18 MiB more.
+  - **Concurrent `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
     is cropped and aspect-preserving resized to height 48 (`bs = 1`, `recMinWidth = 32`,
     `recMaxWidth = 2048`; ultra-wide lines are chunked with overlap and midpoint-stitched).
     For compact recognizers (`<= 5 MiB` weights, such as `PP-OCRv6 Tiny`'s 4,462,639-byte /
     ~4.26 MiB `rec.onnx`) on multi-core CPUs (`workerCount > 1`), `PaddleEngine` configures
     **one shared `OrtSession`** with `intra_op = 1`, `inter_op = 1`, `DisableMemPattern`,
     `EnableCpuMemArena`, and `session.use_env_allocators = 0`, and runs up to 6 worker threads
-    pulling crops in Longest-Processing-Time-first (widest crop first) order, each with its
+    pulling crops in reading order, each with its
     own `OrtValue` input/output tensors and `OrtRunOptions`, reassembling words in
     deterministic reading order (`1×N` single-session fallback when `workerCount <= 1` or for
     models `> 5 MiB`). A scoped RAII `DeadlineWatchdog` actively requests `RunOptionsSetTerminate`
@@ -1237,10 +1261,10 @@ other tool active it does not. The user's side is in the
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
   Ctrl+C). Escape clears the selection, and a second Escape returns to Select.
-- **Panel.** The state ("Recognizing…", "214 words", "No text found", or a failure's
-  message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
+- **Panel.** The state ("Recognizing…", "214 words", "No text found",
+  "Couldn't read any text in time. Try a smaller area.", or a failure's message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
   original image. Marks you added are not included, and Blur does not hide text from it.", and
-  "The text was cut at a size or time limit." for a truncated result.
+  "The text was cut at a size or time limit." for a truncated result that holds something.
 - **Codes.** One row each, with its kind (QR code, Micro QR code, Data Matrix or Aztec code),
   its content on one elided line with unusual characters escaped, and Copy. A valid http or https
   URL's row shows the whole URL wrapped, with the host in its ASCII form, so it is in view before
@@ -2484,8 +2508,9 @@ other tool active it does not. The user's side is in the
     the part that was checked." in place of the second, and always adds "Quick redact stopped before
     checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
     picture full of small text can run out of time, and so can an ordinary one on a slow or busy
-    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
-    verdict and no upload confirmation.
+    computer. PaddleOCR reads from the top, so the lines it left out are the last ones, but the search
+    for codes and the matching stop at limits of their own. There is no "safe" verdict and no upload
+    confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username
