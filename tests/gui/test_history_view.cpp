@@ -395,9 +395,9 @@ private slots:
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},{{"0","Synthetic.png"}},{}));dialog->show();
   auto* toggle=dialog->findChild<QToolButton*>("deleteConfirmationDetailsExpanded");QVERIFY(toggle);toggle->click();
   auto* details=dialog->findChild<QPlainTextEdit*>("deleteConfirmationDetails");QVERIFY(details);auto* window=qobject_cast<QDialog*>(details->window());QVERIFY(window&&window!=dialog.get());
-  QTRY_VERIFY(window->isVisible());QCOMPARE(window->isModal(),modal);
+  PUTGD_TRY_VERIFY(window->isVisible());QCOMPARE(window->isModal(),modal);
   // Closing the details gives the question back, still open and with the keyboard where it was.
-  window->reject();QTRY_COMPARE(QApplication::activeWindow(),dialog.get());QTRY_VERIFY(toggle->hasFocus());
+  window->reject();PUTGD_TRY_COMPARE(QApplication::activeWindow(),dialog.get());PUTGD_TRY_VERIFY(toggle->hasFocus());
   QVERIFY(dialog->isVisible());QVERIFY(!toggle->isChecked());
  }
  // #2179: deleting an item that is also on a live page says the page keeps its copy. Without the line the
