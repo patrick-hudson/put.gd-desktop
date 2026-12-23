@@ -235,6 +235,32 @@ GstPadProbeReturn RecordingPipeline::stampFrame(GstPad* pad, GstPadProbeInfo* in
     GstBuffer* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
     const gint64 running = runningNow(pad);
     if (!buffer || running < 0) return GST_PAD_PROBE_OK;
+    if (clock->sizeMismatch) return GST_PAD_PROBE_DROP;
+    if (!clock->sizeChecked && clock->expectedSize.isValid()) {
+        clock->sizeChecked = true;
+        if (GstCaps* caps = gst_pad_get_current_caps(pad)) {
+            GstVideoInfo video;
+            if (gst_video_info_from_caps(&video, caps)) {
+                const QSize actual(GST_VIDEO_INFO_WIDTH(&video), GST_VIDEO_INFO_HEIGHT(&video));
+                if (actual != clock->expectedSize) {
+                    clock->sizeMismatch = true;
+                    debugLog(QStringLiteral("pipewire: frame size %1x%2 does not match expected %3x%4")
+                                 .arg(actual.width()).arg(actual.height())
+                                 .arg(clock->expectedSize.width()).arg(clock->expectedSize.height()));
+                    if (GstObject* parent = gst_pad_get_parent(pad)) {
+                        GST_ELEMENT_ERROR(GST_ELEMENT(parent), STREAM, FORMAT,
+                                          ("Stream frame size does not match expected region size"),
+                                          ("got %dx%d, expected %dx%d", actual.width(), actual.height(),
+                                           clock->expectedSize.width(), clock->expectedSize.height()));
+                        gst_object_unref(parent);
+                    }
+                    gst_caps_unref(caps);
+                    return GST_PAD_PROBE_DROP;
+                }
+            }
+            gst_caps_unref(caps);
+        }
+    }
     // The adaptive rate lowers the lock's period; its tolerance stays the
     // configured frame's, so frames at the old pace fall early and are dropped.
     if (clock->gate) {
@@ -572,6 +598,9 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     frameClock_.locked = qEnvironmentVariable("PUTGD_RECORD_PIPEWIRE_TIMESTAMPS") != "arrival";
     frameClock_.lock = frameLock(options.fps, options.imageCopy ? ImageCopySource::cursorIntervalNs : 0);
     frameClock_.ownFrames = options.imageCopy != nullptr;
+    frameClock_.expectedSize = options.expectedStreamSize;
+    frameClock_.sizeChecked = false;
+    frameClock_.sizeMismatch = false;
     frameClock_.gate = &gate_;
     gate_.periodNs = GST_SECOND / options.fps; gate_.delivered = 0; gate_.kept = 0; gate_.lastKept = -1; gate_.toleranceNs = GST_SECOND / options.fps / 2;
     // Lab A/B: PUTGD_RECORD_ENCODE_REPEATS=on keeps encoding videorate's repeats after a step.

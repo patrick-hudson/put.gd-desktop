@@ -216,9 +216,24 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
             d_->listen(d_->stream);
             return;
         }
+        // Fallback when no single aligned output plan applies (spanning outputs,
+        // sub-100% output on v5+, or overlapping higher-scale output): predict
+        // KWin's stream texture size so recordings still crop odd physical axes
+        // to even dimensions and set the true physical canvas.
+        const double sendScale = kwinChooses ? 0.0 : kdeRegionKwinScale(logical, infos);
+        const double effectiveScale = kwinChooses
+            ? kdeRegionKwinScale(logical, infos)
+            : wl_fixed_to_double(wl_fixed_from_double(sendScale));
+        d_->pending.streamSize = kdeFallbackRegionSize(logical, effectiveScale);
+        debugLog(QStringLiteral("kde screencast: region %1,%2 %3x%4 fallback (%5x%6) scale %7 (asked %8), pointer %9")
+                     .arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height())
+                     .arg(d_->pending.streamSize.width()).arg(d_->pending.streamSize.height())
+                     .arg(effectiveScale, 0, 'f', 4).arg(sendScale).arg(pointerHidden ? "hidden" : "embedded"));
+        d_->stream = zkde_screencast_unstable_v1_stream_region(d_->screencast, logical.x(), logical.y(), uint32_t(logical.width()), uint32_t(logical.height()), wl_fixed_from_double(sendScale), Impl::pointerMode(pointerHidden));
+        d_->listen(d_->stream);
+        return;
     }
-    const double scale = outputScale ? regionScale(logical) : 1.0;
-    if (outputScale) debugLog(QStringLiteral("kde screencast: region at scale %1 (0 = KWin's choice), pointer %2").arg(scale).arg(pointerHidden ? "hidden" : "embedded"));
+    const double scale = 1.0;
     d_->stream = zkde_screencast_unstable_v1_stream_region(d_->screencast, logical.x(), logical.y(), uint32_t(logical.width()), uint32_t(logical.height()), wl_fixed_from_double(scale), Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);
 }

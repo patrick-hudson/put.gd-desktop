@@ -46,6 +46,10 @@ public:
         // through appsrc; rect is the stream size. Replaces ximagesrc.
         ImageCopySource* imageCopy = nullptr;
         QRect crop;                  // optional stream-relative crop for region recording
+        // When valid, verify the PipeWire stream's negotiated frame size matches
+        // this prediction so static videocrop margins cannot leak outside pixels
+        // or produce a clip whose dimensions disagree with the session canvas.
+        QSize expectedStreamSize;
         // A window stream: its frames change size with the window, so they are
         // scaled, letterboxed, into this fixed canvas before the encoder.
         QSize canvas;
@@ -164,7 +168,7 @@ private:
     // advancing through videorate.
     // A passed repeat must not cost a changed frame its slot: a change arriving
     // early after a repeat takes the next slot instead of being dropped.
-    struct FrameClock { RateGate* gate = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; Spread age, interval; FrameLock lock; };
+    struct FrameClock { RateGate* gate = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; QSize expectedSize; bool sizeChecked = false, sizeMismatch = false; Spread age, interval; FrameLock lock; };
     static GstPadProbeReturn probe(GstPad*, GstPadProbeInfo*, gpointer);
     // One capture branch before the mix (or the microphone alone): keeps a
     // runaway device clock out of the mixer (#129), feeds the level meter and
