@@ -1593,13 +1593,14 @@ def _differs(picture, screen, plasma=False):
 
 
 BORDER = 4      # pixels: Hyprland's border around a window is 1 to 3 wide on the lab's desktops
+INACTIVE = 56, 148      # what each channel of its inactive border, #595959aa, can be over any wallpaper: 59 to 144
 
 
 def _border_since(picture, screen):
     """PICTURE with the border that SCREEN draws around its active window, or None when more than such a border differs around it.
 
     Hyprland gives a window its active border back only some time after the tray menu has closed. A border is a frame a few pixels wide,
-    of one colour on the SCREEN, where the PICTURE has another one: everything inside it and outside it still has to be the same."""
+    of one colour on the SCREEN, where the PICTURE has the inactive border's grey: everything inside it and outside it still has to be the same."""
     Image, ImageChops, _ = image_modules()
     changed = ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 8 else 0)
     colours = Image.composite(screen, Image.new('RGB', screen.size, 'black'), changed).getcolors(screen.width * screen.height)
@@ -1613,10 +1614,21 @@ def _border_since(picture, screen):
         return None
     ring = frame.copy()
     ring.paste(0, (left + BORDER, top + BORDER, right - BORDER, bottom - BORDER))
-    # Most of all that differs is this frame, and all four sides of it are there.
-    sides = ((left, top, right, top + BORDER), (left, bottom - BORDER, right, bottom), (left, top, left + BORDER, bottom), (right - BORDER, top, right, bottom))
-    if ring.histogram()[255] < .9 * changed.histogram()[255] or any(
-            ring.crop(side).histogram()[255] < .8 * max(side[2] - side[0], side[3] - side[1]) for side in sides):
+    many = lambda mask: mask.histogram()[255]
+    # Most of all that differs is this frame, and the PICTURE has the inactive border's grey there, which the wallpaper shines through.
+    grey = [band.point(lambda v: 255 if INACTIVE[0] <= v <= INACTIVE[1] else 0) for band in picture.split()]
+    before = ImageChops.darker(ring, ImageChops.darker(grey[0], ImageChops.darker(grey[1], grey[2])))
+    if many(ring) < .9 * many(changed) or many(before) < .9 * many(ring):
+        return None
+    # All four sides are there along their length, and the SCREEN has another colour just inside them: it draws a border, not a plain area.
+    for side in ((left, top, right, top + BORDER), (left, bottom - BORDER, right, bottom), (left, top, left + BORDER, bottom), (right - BORDER, top, right, bottom)):
+        part = ring.crop(side)
+        flat = (part.width, 1) if part.width > part.height else (1, part.height)
+        if many(part.reduce((part.width // flat[0], part.height // flat[1])).point(lambda v: 255 if v else 0)) < .8 * max(flat):
+            return None
+    inside = ((left + BORDER, top + BORDER, right - BORDER, top + BORDER + 1), (left + BORDER, bottom - BORDER - 1, right - BORDER, bottom - BORDER),
+              (left + BORDER, top + BORDER, left + BORDER + 1, bottom - BORDER), (right - BORDER - 1, top + BORDER, right - BORDER, bottom - BORDER))
+    if any(many(is_it.crop(line)) > .2 * max(line[2] - line[0], line[3] - line[1]) for line in inside):
         return None
     return Image.composite(screen, picture, ring)
 
@@ -1627,7 +1639,8 @@ def _shown_monitor(ctx, picture, head, what, where, proof):
     with _proves(ctx, '%s is what monitor %d shows, from %s' % (what, head + 1, where), proof):
         ctx.expect(picture.size == screen.size, '%s is %dx%d; saved %dx%d' % (what, *screen.size, *picture.size))
         share, shade = _differs(picture.convert('RGB'), screen, 'kde' in ctx.environment['desktop'])
-        if share >= .005 and 'hyprland' in ctx.environment['desktop'] and (now := _border_since(picture.convert('RGB'), screen)):
+        if share >= .005 and where == 'the tray menu' and 'hyprland' in ctx.environment['desktop'] and (
+                now := _border_since(picture.convert('RGB'), screen)):
             share, _ = _differs(now, screen)
             ctx.note('the border of the active window had another colour when the picture was taken; %.1f%% differs beside it' % (100 * share))
         if shade:
