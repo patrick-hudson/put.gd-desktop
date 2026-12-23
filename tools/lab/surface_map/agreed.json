@@ -7,7 +7,11 @@
  {
   "recipe": "scroll.text_views",
   "fault": 2820,
-  "by": "the author of the check and a second agent, 2026-12-22"
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 3048,
+  "builds": [
+   "v26.1221.9027"
+  ]
  },
  {
   "recipe": "scroll.full_screen",
@@ -22,12 +26,20 @@
  {
   "recipe": "scroll.scrollbar_jump",
   "fault": 2829,
-  "by": "the author of the check and a second agent, 2026-12-22"
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 3005,
+  "builds": [
+   "v26.1221.9027"
+  ]
  },
  {
   "recipe": "text.unusual_pictures",
   "fault": 2852,
-  "by": "the author of the check and a second agent, 2026-12-22"
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 3007,
+  "builds": [
+   "v26.1221.9027"
+  ]
  },
  {
   "recipe": "scroll.scrollbar_jump",
@@ -37,7 +49,11 @@
  {
   "recipe": "scroll.button_on_and_off",
   "fault": 2937,
-  "by": "the author of the check and a second agent, 2026-12-22"
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 3011,
+  "builds": [
+   "v26.1221.9027"
+  ]
  },
  {
   "recipe": "text.redact_own",
@@ -48,6 +64,10 @@
   "recipe": "scroll.done_halfway",
   "fault": 2829,
   "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 3005,
+  "builds": [
+   "v26.1222.9554-nightly"
+  ],
   "names": [
    "scroll.done"
   ]
@@ -18985,7 +19005,12 @@
  {
   "recipe": "review.viewer_covers",
   "fault": 3117,
-  "by": "a second agent (Look B), 2026-12-22"
+  "by": "a second agent (Look B), 2026-12-22",
+  "fixed": 3158,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "settings_effects.package_contents",
@@ -20082,12 +20107,22 @@
  {
   "recipe": "text.unusual_pictures",
   "fault": 3116,
-  "by": "a second agent (Look B), 2026-12-22"
+  "by": "a second agent (Look B), 2026-12-22",
+  "fixed": 3260,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "text.unusual_pictures",
   "fault": 3122,
-  "by": "a second agent (Look B), 2026-12-22"
+  "by": "a second agent (Look B), 2026-12-22",
+  "fixed": 3249,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "tray.upload_complete",
@@ -40719,6 +40754,11 @@
   "recipe": "scroll.window_edit",
   "fault": 2831,
   "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "shell_menus.capture_monitor",
+  "fault": 3463,
+  "by": "the agent that traces the failures, from put.gd's own error on Budgie, 2026-12-23"
  },
  {
   "recipe": "tray.resident_close",
