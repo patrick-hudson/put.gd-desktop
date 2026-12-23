@@ -998,7 +998,8 @@ def no_notices(ctx):
     wrong = not_taken_back(s, plain, before, card)
     s.picture("the same place during the capture")
     sent = sent_since(ctx, before)
-    if not is_put_gds(ctx, card, sent):
+    # Read as put.gd's after 5 s, it was put.gd's from the beginning, whatever the first picture let anybody read.
+    if wrong != STILL_THERE and not is_put_gds(ctx, card, sent):
         ctx.blocked(f"what covers the page is not what put.gd sent ({', '.join(n['summary'] for n in sent) or 'nothing'})")
 
     def cleared():
@@ -1013,6 +1014,9 @@ def no_notices(ctx):
         s.tell()
     cleared()
     s.expect_rows()
+
+
+STILL_THERE = "it is still there after 5 s"
 
 
 def not_taken_back(s, plain, before, card):
@@ -1057,8 +1061,8 @@ def not_taken_back(s, plain, before, card):
         time.sleep(.3)              # one that has just come up is not in the list yet
         sent = sent_since(s.ctx, before)
         if not is_put_gds(s.ctx, over, sent) and not (same_card(card, over) and is_put_gds(s.ctx, card, sent)):
-            s.ctx.blocked("5 s after the capture began something covers the page that is not what put.gd sent")
-        return "it is still there after 5 s"
+            s.ctx.blocked("5 s after the capture began something covers the page, and it could not be read as put.gd's: the pictures show what it is")
+        return STILL_THERE
     if alone or early or not still or any(n["closed"] and n["closed"]["at"] < requests(n)[0] for n in still):
         s.ctx.blocked("a notification of put.gd's left by itself, because its time was up, before put.gd asked for that")
     return ""
