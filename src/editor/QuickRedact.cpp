@@ -206,7 +206,7 @@ QString dottedI(QString domain) {
 // have nearly that row's domain, or in half of the rows as a longer one (net, test). Three names at different domains count
 // when all end in the same longer ending. The domain has eight letters or more. A host (mei@laptop, mei@intranet,
 // mei@build-test) shows no ending, and one with another number of hyphens (mei@windmere-nas) is not nearly the same domain.
-QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers) {
+QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers,bool spellingLinesOut) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
   bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
@@ -215,7 +215,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
  struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;QStringList recent;Names names;int ended=0,dots=0;};
  // recent: the last different domains (of a group, those with an ending), so a long column of them stays quick. ended: the names per longer ending.
  struct Edge {int left;QList<Group> groups;QHash<QString,int> group;QStringList recent;QHash<QString,Names> ended;};
- QList<Edge> edges;QHash<int,QString> endings;QList<QList<int>> found;
+ QList<Edge> edges;QHash<int,QString> endings,unmarked;QList<QList<int>> found;
  for(int i=0;i<plain.size();++i){
   if(!plain.at(i).contains('@')||identifiers.contains(candidates.at(i).line))continue;
   const auto parts=word.match(plain.at(i));
@@ -237,7 +237,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   if(!mark.isEmpty()){
    ++into.dots;++into.marks[mark];if(!into.marked.contains(domain))into.recent.append(domain);into.marked.insert(domain,mark);
    if(into.recent.size()>64)into.marked.remove(into.recent.takeFirst());
-  }else if(read.contains(comma))++into.dots;
+  }else{if(read.contains(comma))++into.dots;else if(!read.contains('.'))unmarked.insert(i,domain);}
   // After a comma an ending is the domain's own only where the rows agree on it (shown).
   if(!ending.isEmpty()){into.ended+=mark.isEmpty()||wholeAddress(plain.at(i));edge->ended[ending].insert(name);endings.insert(i,ending);}
  }
@@ -250,9 +250,20 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   }
   return false;
  };
+ // A login at the company's own host (mei@ironwell beside ironwell.fr) is nearer to the host than to the whole domain, and
+ // has no letter more than it: one more is what is left of an ending ("rosa@windueret"). Not when the ending stands right
+ // after it as a word of its own ("ada@ironwell fr"). Only where spelling lines were taken out: with one through the letters,
+ // an address can lose its whole ending ("ingrid@windmere" of ingrid@windmere.fr) and look like such a login.
+ const auto login=[&](const Group& group,int i){
+  const auto domain=unmarked.value(i);if(!spellingLinesOut||domain.isEmpty()||group.marked.isEmpty())return false;
+  if(i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&candidates.at(i+1).rect.left()-candidates.at(i).rect.right()<=candidates.at(i).rect.height()&&group.marks.contains(QString(plain.at(i+1)).toLower().remove(other)))return false;
+  int host=INT_MAX,full=INT_MAX;
+  for(auto at=group.marked.cbegin();at!=group.marked.cend();++at){const auto name=at.key().chopped(at.value().size());if(domain.size()<=name.size())host=qMin(host,editDistance(domain,name));full=qMin(full,editDistance(domain,at.key()));}
+  return host<full;
+ };
  for(const auto& edge:std::as_const(edges))for(const auto& group:edge.groups){
   const bool all=group.names.size()>=3&&(group.ended*2>=group.rows.size()||shown(group));
-  for(const int i:group.rows)if(all||edge.ended.value(endings.value(i)).size()>=3)found.append(QList<int>{i});
+  for(const int i:group.rows)if((all&&!login(group,i))||edge.ended.value(endings.value(i)).size()>=3)found.append(QList<int>{i});
  }
  return found;
 }
@@ -448,11 +459,11 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
  if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
  if(guess)for(qsizetype i=0;i<plain.size();++i){
   // #2954: an "@" read as "(@" ("ada(@mail.example"), before a domain that ends like one, not a call's
-  // annotation (run(@javax.annotation.Nullable).
-  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid)[.,;)>]*$"));
+  // annotation (run(@javax.annotation.Nullable). A dot in it can be read as a comma (#3220).
+  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:[.,][A-Za-z0-9-]+)*[.,](?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid|test)[.,;)>]*$"));
   if(!out.at(i).contains('@'))continue;
   // A closing bracket belongs to one before the name, or it is a call's (require(@app.js)).
-  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')')))out[i].remove(m.capturedStart(1),1);
+  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')'))){out[i].remove(m.capturedStart(1),1);if(const auto dotted=commaAsDot(out.at(i));!dotted.isEmpty())out[i]=dotted;}
   else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i,whole):-1;dot>0)out[i].insert(dot,'.');
  }
  return out;
@@ -3698,7 +3709,7 @@ bool luhn(const QString& number) {
  return count>0&&sum%10==0;
 }
 namespace {
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen);
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut);
 // #1618, decision 3: name and list terms. Literal text, never a regex: an
 // entry's parts (split at spaces, - _ . and lower-to-upper changes between its
 // letters and digits; punctuation before the first or after the last stays
@@ -4295,7 +4306,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   for(const int i:row){auto word=candidates.at(i);word.line=r;ordered.append(word);original.append(i);}
  }
  Result result;
- result.matches=findOrdered(ordered,chosen);
+ result.matches=findOrdered(ordered,chosen,sources.spellingLinesOut);
  // #1618: name, then list, after the five kinds; a word belongs to one match.
  const bool name=chosen.contains("name"),list=chosen.contains("list");
  const int patternCount=list?int(sources.patterns.size()):0;
@@ -4494,7 +4505,7 @@ QString cardAtRuns(const QString& word,int confidence) {
  }
  return {};
 }
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen) {
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));if(const auto card=cardAtRuns(numbers.last(),word.confidence);!card.isEmpty())numbers.last()=card;}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
@@ -4968,7 +4979,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
     pending.append(words);
    }
-   pending.append(domainColumns(plain,candidates,identifiers));
+   pending.append(domainColumns(plain,candidates,identifiers,spellingLinesOut));
   }
   for(auto words:pending){
    QList<int> joined;

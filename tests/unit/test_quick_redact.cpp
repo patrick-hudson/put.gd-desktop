@@ -2024,6 +2024,9 @@ private slots:
   QTest::newRow("a prompt with a folder's name")<<"mei@prodorg docs % ls | mei@prodorg big docs $ ls"<<QStringList{};
   QTest::newRow("git's own account")<<"git clone git@prodorg | ssh git@buildcom"<<QStringList{};
   QTest::newRow("units and images are no list of addresses")<<"getty@tty1.service, x | getty@tty2.service, x | wg-quick@homenet x | icon@2x.png x | logo@2x.png x | ada@studio x"<<QStringList{};
+  // #3220: and its last dot as a comma.
+  QTest::newRow("a bracket and a comma")<<"ada@sparrowpass.example x | abernathy(@sparrowpass,example x | leif(@hazelmoor.test x"<<QStringList{"email: ada@sparrowpass.example","email: abernathy(@sparrowpass,example","email: leif(@hazelmoor.test"};
+  QTest::newRow("a call with two arguments")<<"ada@sparrowpass.example x | set(@Param,id x | run(@Nullable,test x"<<QStringList{"email: ada@sparrowpass.example"};
   QTest::newRow("a call's annotation")<<"run(@javax.annotation.Nullable String) get(@Param url(@import.css) require(@app.js) open(@file.py) import(@my.dev)"<<QStringList{};
  }
  void anAddressWithoutItsLastDot() {
@@ -2101,6 +2104,13 @@ private slots:
   QStringList many;for(char a='a';a<'k';++a)for(char b='a';b<'k';++b)many.append(QStringLiteral("ada@%1%2%1%2%1%2%1%2.example").arg(QLatin1Char(a)).arg(QLatin1Char(b)));
   const QStringList last{"hugo74@windmerefr","leif@windmere,fr","kaja@windmeref"};
   QCOMPARE(found(words((many+last).join(" | ")),email).last(3),all(last));
+  // A login at the company's own host stays readable, and with the ending as a word of its own it is an address. Only on a
+  // page read without its spelling lines: with one, an address can lose its whole ending.
+  quickRedact::Sources clean;clean.spellingLinesOut=true;
+  const auto logins=words("hugo74@windmere.fr | mei@windmere | leif@windmere.fr | rosa@windmere from | kaja@windmere.fr"),ended=words("hugo74@windmere.fr | mei@windmere fr | leif@windmere.fr | kaja@windmere.fr");
+  QCOMPARE(found(logins,quickRedact::find(logins,email,clean)),(QStringList{"email: hugo74@windmere.fr","email: leif@windmere.fr","email: kaja@windmere.fr"}));
+  QVERIFY(found(ended,quickRedact::find(ended,email,clean)).join(' ').contains("mei@windmere"));
+  QCOMPARE(found(logins,email).size(),5);
   // Elsewhere on the page the same words are no column.
   QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
  }

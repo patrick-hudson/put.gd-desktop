@@ -1552,7 +1552,7 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
   if(error){stopWith(error.code=="edit_stale"?putgd::strings::editor::editor_window::a_redaction_the_crop_changed():error.message,"danger",error);return;}
   // The saved list and an agent's own terms, for this run (#1618). Never stored or logged. The account is
   // looked up by the runner, on its worker thread, only when name is chosen.
-  editor::quickRedact::Sources sources;
+  editor::quickRedact::Sources sources;sources.spellingLinesOut=g->text_->readsWithoutSpellingLines();
   sources.terms=g->redactTerms_+terms;sources.patterns=g->redactPatterns_+patterns;
   // Matching runs off the UI thread: a pattern can be slow. The document may change meanwhile.
   const auto revision=g->text_->revision();

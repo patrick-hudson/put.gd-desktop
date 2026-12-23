@@ -37,7 +37,7 @@ sys.path.insert(0, str(HERE))
 ALL = ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']
 CHECK = ['card', 'key', 'list']  # the upload check's default kinds (all on warn: one pass)
 TERMS = ['Falcon Ridge', 'ACME-4471']
-DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'core/Strings.cpp',
+DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/SpellingLine.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'core/Strings.cpp',
                   'core/StringsList.cpp', 'core/Log.cpp', 'core/CrashRecord.cpp', 'ipc/UiControl.cpp']
 
 
