@@ -214,6 +214,9 @@ struct SessionOptions {
     double responseFactor = 3.0;
     int responseMaxMs = 3000;
     int stepTimeoutMs = 3000;   // a step whose page never rests is taken as settled after this
+    // The longest step before two steps have agreed on the distance per notch (#3612).
+    int unsureNotches = 2;
+    int partWaitMs = 1000;      // the longest wait for a further part of a step on a slow desktop (#3612)
     int stepGapMs = 40;
     // How long an animated wheel step is expected to take, for the hint.
     int animationMs = 300;
@@ -323,6 +326,9 @@ private:
     int planNotches() const;
     int responseWaitMs() const;
     void settled(int64_t t);
+    void measured(double sample);
+    void unsure();
+    void partSeen(int64_t t);
     void startRecover();
     int frameRowsFull() const { return frameH_; }
     void stillStep(int64_t t);
@@ -375,6 +381,16 @@ private:
     int recoverTries_ = 0, stepCap_ = 0, goodSteps_ = 0, backNotches_ = 1, framesSinceStep_ = 0;
     int recoversWithoutGrowth_ = 0;  // ways back begun since the image last grew
     int animationMs_ = 0;        // the longest recent step animation seen
+    bool notchSure_ = false;     // two steps gave stats_.pxPerNotch
+    double notchBefore_ = 0;     // what the last measured step gave, until then; after that what they agreed on
+    bool lateBefore_ = false;    // a part of the step before came once that one was over
+    int notchTries_ = 0;         // steps that did not agree
+    int mostNotches_ = 0;        // how long the next step may be, but for unsureNotches
+    int64_t askedAt_ = -1;       // the first wheel the page has not answered yet
+    int64_t wheeledAt_ = -1;     // when this step's wheel was turned; -1: not yet
+    int64_t lateAnswerMs_ = 0;   // how long that wheel had waited when the page moved
+    int64_t slowestPartMs_ = 0;  // how long the desktop has held back a part of a step lately
+    int64_t lastPartAt_ = -1;    // when the last part came, of whatever step
     bool restedBefore_ = true, stepFromRest_ = true;
     long long stepMoved_ = 0;
     long long lastStepMove_ = 0;  // how far the last placed frame of this step moved

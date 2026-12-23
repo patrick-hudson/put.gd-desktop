@@ -3410,7 +3410,7 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   std::atomic<bool> stop{false}, discard{false};
   SessionOptions opts;
   opts.autoScroll = true;
-  opts.maxNotches = periodic || clamped || split != Split::None ? 4 : 1;
+  opts.maxNotches = opts.unsureNotches = periodic || clamped || split != Split::None ? 4 : 1;
   opts.pointer = clamped;
   bool early = false, remainder = false, cleared = false;
   opts.paused = [&] { return split == Split::Takeover && page.part >= 1; };
@@ -7459,6 +7459,94 @@ void testLostWheelSteps() {
   check("a page that stops answering on the way is not called done", handedBack(gone));
 }
 
+// #3612: a desktop that draws slowly shows one wheel step in several late parts, with the page at rest in between.
+// The first part was taken for the whole step, the next step went up to twelve notches, and the page was lost.
+void testStepInLateParts() {
+  using namespace putgd::record;
+  constexpr int notch = 60, height = 480;
+  struct Part { int after, px; };      // ms after the wheel, and how much of the notch is drawn then
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(320, 4200), shot;
+    MemoryCanvas canvas{320};
+    std::vector<Part> parts;
+    std::vector<std::pair<int64_t, int>> due;
+    std::vector<uint8_t> sent;
+    std::vector<int> steps;
+    std::function<bool(int)> slow;     // whether this step comes in parts
+    bool onDamage = false;
+    int64_t time = 0;
+    int at = 0;
+    std::atomic<bool> stop{false};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int, int) override { return true; }
+    bool scroll(int n) override {
+      steps.push_back(n);
+      if (slow(int(steps.size()))) for (const Part& part : parts) due.push_back({time + part.after, n * part.px});
+      else due.push_back({time + 20, n * notch});
+      return true;
+    }
+    RunFrame frame() {
+      for (size_t i = 0; i < due.size();) {
+        if (due[i].first > time) { ++i; continue; }
+        at = std::clamp(at + due[i].second, 0, page.h - height);
+        due.erase(due.begin() + long(i));
+      }
+      shot = cropFrame(page, at, height);
+      return {shot.view(), time};
+    }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += std::min(ms, 30);
+      const RunFrame now = frame();
+      if (onDamage && shot.px == sent) return {};
+      sent = shot.px;
+      return now;
+    }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(320); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  struct Outcome { bool whole; int largest, single; double perNotch; int64_t ms; };
+  const auto run = [&](const char* name, std::vector<Part> parts, bool onDamage, std::function<bool(int)> slow) {
+    Page page;
+    page.parts = std::move(parts);
+    page.onDamage = onDamage;
+    page.slow = std::move(slow);
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = true;
+    opts.away = RunPoint{16, -34};
+    opts.onProgress = [&](const SessionProgress& p) { if (p.pausedBy != HandBack::None || page.time > 180000) page.stop = true; };
+    ScrollSession session(page, page, page, page, opts);
+    const auto end = session.run(page.stop, discard);
+    Outcome out{end == SessionEnd::PageEnd && page.bottom() - page.top() == page.page.h && page.canvas.image(page.top(), page.bottom()) == page.page.px,
+                *std::max_element(page.steps.begin(), page.steps.end()), 0, session.stats().pxPerNotch, page.time};
+    while (out.single < int(page.steps.size()) && page.steps[size_t(out.single)] == 1) ++out.single;
+    if (std::getenv("PUTGD_TEST_VERBOSE"))
+      std::printf("%-34s damage %d: %s whole %d, %d rows, largest step %d after %d single, %.0f px per notch, %zu steps, %lld ms\n", name, onDamage, toString(end), out.whole,
+                  int(page.bottom() - page.top()), out.largest, out.single, out.perNotch, page.steps.size(), static_cast<long long>(page.time));
+    return out;
+  };
+  const auto all = [](int) { return true; };
+  const auto first = [](int step) { return step == 1; };
+  for (bool onDamage : {false, true}) {
+    // As on Debian and on NixOS (2026-12-23), then with a quick first answer, and with a rest longer than the first answer took.
+    const std::vector<std::pair<const char*, std::vector<Part>>> slow = {
+        {"three parts", {{350, 7}, {560, 7}, {790, 46}}}, {"a late second part", {{740, 18}, {1090, 42}}},
+        {"a quick first part", {{90, 12}, {310, 12}, {540, 36}}}, {"a long rest", {{100, 15}, {700, 45}}}};
+    for (const auto& [name, parts] : slow) for (bool only : {false, true}) {
+      const Outcome o = run(name, parts, onDamage, only ? std::function<bool(int)>(first) : all);
+      check("a step drawn in late parts loses no row", o.whole);
+      check("and no step goes past what a frame can follow", o.largest * notch <= height * 3 / 4);
+    }
+    const Outcome quick = run("a quick page", {}, onDamage, [](int) { return false; });
+    check("a quick page is measured by its first step", quick.whole && quick.single == 1 && quick.perNotch == notch);
+  }
+}
+
 struct Group {
   const char* name;
   void (*run)();
@@ -7476,6 +7564,7 @@ constexpr Group groups[] = {
     {"aliases", testAliases},
     {"uneven", testUnevenLines},
     {"lost", testLostWheelSteps},
+    {"parts", testStepInLateParts},
 };
 }  // namespace
 

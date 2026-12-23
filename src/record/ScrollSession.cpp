@@ -601,6 +601,7 @@ void ScrollSession::account(const TrackResult& r, int64_t t) {
                 if (auto_) ++stats_.movedByPutgd;
                 else ++stats_.movedByUser;
                 if (auto_ && phase_ != Phase::Off) {
+                    if (d > 0 && (phase_ == Phase::Step || phase_ == Phase::Settle)) partSeen(t);
                     stepMoved_ += d;
                     lastStepMove_ = std::abs(d);
                     lastMoveAt_ = t;
@@ -823,7 +824,7 @@ int ScrollSession::planNotches() const {
     // The first step learns the distance per notch; a still step is asked again with one.
     if (!movedDown_ || stillSteps_ > 0 || stats_.pxPerNotch <= 0) return 1;
     int n = int(std::floor(height_ * opts_.stepFraction / stats_.pxPerNotch));
-    n = std::clamp(n, 1, opts_.maxNotches);
+    n = std::clamp(n, 1, std::min(std::max(mostNotches_, opts_.unsureNotches), opts_.maxNotches));
     if (stepCap_ > 0) n = std::min(n, stepCap_);
     // A late paint can hide the whole step when it moves one period.
     // Shorten only if the smaller step breaks that exact repeat (#1547).
@@ -953,6 +954,9 @@ bool ScrollSession::visit(int notches) {
     unplacedNotches_ = notches;
     notchPixels_ = stats_.pxPerNotch > 0 && stats_.pxPerNotch <= INT_MAX ? int(stats_.pxPerNotch) : 0;
     if (notchPixels_ != stats_.pxPerNotch) notchPixels_ = 0;
+    wheeledAt_ = clock_.nowMs();
+    if (phase_ != Phase::Settle) askedAt_ = -1;
+    else if (askedAt_ < 0) askedAt_ = wheeledAt_;  // else a step before still has no answer
     ++stats_.steps;
     stats_.notches += std::abs(notches);
     if (opts_.onStep) opts_.onStep(notches, at);
@@ -995,6 +999,7 @@ void ScrollSession::autoTick() {
     const int64_t now = clock_.nowMs();
     if (phase_ == Phase::Step) {
         if (now < nextStepAt_) return;
+        if (std::exchange(lateBefore_, false) && !notchSure_) unsure();
         const int notches = planNotches();
         // Sent before the visit: the frames of the visit already belong to this step.
         stepSentAt_ = now;
@@ -1002,11 +1007,11 @@ void ScrollSession::autoTick() {
         // per notch; the first one only from a rest a frame proved. After a
         // step that settled unmeasured, the page may still have been on its
         // way: 29 px seen, then 171 after the next 100 px notch (#1535).
-        stepFromRest_ = restedBefore_ && (stats_.pxPerNotch > 0 || lastProvedStill_);
+        stepFromRest_ = restedBefore_ && (notchSure_ || lastProvedStill_);
         stepNotches_ = notches;
         stepMoved_ = 0;
         lastStepMove_ = 0;
-        stepFirstMoveAt_ = lastMoveAt_ = -1;
+        stepFirstMoveAt_ = lastMoveAt_ = wheeledAt_ = -1;
         upSinceStep_ = 0;
         upPending_ = false;
         lastStill_ = false;
@@ -1020,8 +1025,15 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Prove) { proofTick(); return; }
     if (phase_ != Phase::Settle && phase_ != Phase::Recover) return;
     if (stepFirstMoveAt_ >= 0) {
-        const bool quiet = opts_.restQuietMs > 0 && lastMoveAt_ >= 0 && now - lastMoveAt_ >= opts_.restQuietMs && now - lastFrameAt_ >= opts_.restQuietMs;
-        const bool rested = lastStill_ && stillRun_ >= opts_.restFrames && now - lastMoveAt_ >= opts_.settleMs;
+        // A desktop that draws slowly shows a step in several late parts, and the page stands still in between
+        // (#3612). While the distance per notch is not sure, and where the step has come less far than it should,
+        // the page is at rest only after a little longer than the desktop has held a part back before.
+        const bool measures = phase_ == Phase::Settle && stepNotches_ > 0 && !notchSure_;
+        const bool isShort = phase_ == Phase::Settle && stepNotches_ > 0 && notchSure_ && double(stepMoved_) < 0.95 * stepNotches_ * stats_.pxPerNotch;
+        const int64_t rest = measures || isShort ? std::min<int64_t>(slowestPartMs_ + slowestPartMs_ / 4, opts_.partWaitMs) : 0;
+        const bool waited = now - lastMoveAt_ >= rest;
+        const bool quiet = waited && opts_.restQuietMs > 0 && lastMoveAt_ >= 0 && now - lastMoveAt_ >= opts_.restQuietMs && now - lastFrameAt_ >= opts_.restQuietMs;
+        const bool rested = waited && lastStill_ && stillRun_ >= opts_.restFrames && now - lastMoveAt_ >= opts_.settleMs;
         const bool timedOut = now - stepSentAt_ >= opts_.stepTimeoutMs;
         if (rested || quiet || timedOut) {
             // The step that measures the distance per notch rests only where
@@ -1041,8 +1053,7 @@ void ScrollSession::autoTick() {
             // sends only changes, every step after one that settled unmeasured
             // began unproved, and the whole capture went one notch a step
             // (#2000: 78 steps for 24 after a 3.5 s stall).
-            const bool measuring = phase_ == Phase::Settle && stepNotches_ > 0 && stats_.pxPerNotch <= 0;
-            if (measuring && quiet && !rested && !timedOut) {
+            if (measures && quiet && !rested && !timedOut) {
                 const int64_t movedAt = lastMoveAt_;
                 const int wait = int(std::min<int64_t>(opts_.freshAtDoneMs > 0 ? opts_.freshAtDoneMs : 1500, opts_.stepTimeoutMs - (now - stepSentAt_)));
                 auto fresh = source_.freshFrame(std::max(1, wait));
@@ -1137,21 +1148,71 @@ void ScrollSession::dropOwed() {
     chainHinted_ = true;
 }
 
+// A part of a step has come: how long the desktop held it back.
+void ScrollSession::partSeen(int64_t t) {
+    int64_t held = 0;
+    if (phase_ == Phase::Step || wheeledAt_ < 0) {
+        // The page goes on before the wheel is turned again: the step before was measured too short (#3612).
+        if (lastPartAt_ >= 0) held = t - lastPartAt_;
+        restedBefore_ = stepFromRest_ = false;
+        lateBefore_ = true;
+    } else {
+        held = t - std::max(lastMoveAt_, wheeledAt_);
+        if (lastMoveAt_ < 0) {
+            held -= answerLateMs_;  // a late pointer answer hid the page
+            if (askedAt_ >= 0 && askedAt_ < wheeledAt_) lateAnswerMs_ = t - askedAt_ - answerLateMs_;
+        }
+    }
+    slowestPartMs_ = std::max(slowestPartMs_, held);
+    lastPartAt_ = t;
+    askedAt_ = -1;
+}
+
+// One step says how far a notch goes only where the desktop is quick: a slow one can hold back the rest of the step
+// and look at rest meanwhile, and a distance several times too small sent twelve notches at once (#3612). So the
+// distance is sure once two steps agree on it. Until then a quick desktop gets at most two notches, a slow one a
+// single notch again, and after that each step may be twice as long as the last. A page that never gives the same
+// distance twice goes on with the larger of the last two, the fewer notches.
+void ScrollSession::measured(double sample) {
+    if (notchSure_) {
+        if (sample > 1.5 * notchBefore_) { unsure(); return; }
+        // A short step (the last, partial one at the end) keeps the distance per notch. The bounds stay where two
+        // steps agreed, or one step cut short after another makes it smaller and smaller.
+        if (sample >= 0.7 * notchBefore_) stats_.pxPerNotch = sample;
+        mostNotches_ = std::min(std::max(mostNotches_, 2 * stepNotches_), opts_.maxNotches);
+        return;
+    }
+    const double before = std::exchange(notchBefore_, sample);
+    notchSure_ = before > 0 && sample >= 0.85 * before && sample <= 1.15 * before;
+    if (!notchSure_ && ++notchTries_ >= 6) { notchSure_ = true; notchBefore_ = std::max(sample, before); }
+    const bool quick = slowestPartMs_ <= opts_.settleMs;
+    stats_.pxPerNotch = notchSure_ || (quick && before <= 0) ? notchBefore_ : 0;
+    mostNotches_ = notchSure_ ? std::max(opts_.unsureNotches, 2 * stepNotches_) : opts_.unsureNotches;
+}
+
+// The distance per notch was wrong, or may have been: it is measured again, a notch at a time.
+void ScrollSession::unsure() {
+    notchSure_ = false;
+    notchTries_ = 0;
+    stats_.pxPerNotch = notchBefore_ = 0;
+    mostNotches_ = opts_.unsureNotches;
+}
+
 void ScrollSession::settled(int64_t now) {
     if (stepFirstMoveAt_ >= 0) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(stepFirstMoveAt_ - stepSentAt_));
     dropOwed();
     // The first distance per notch only from a step that ends on a frame
     // that proves the page still: not one whose time ran out while the page
     // moved on, nor one the tracker let through as still unproved (#1535).
-    const bool measure = stepFromRest_ && (stats_.pxPerNotch > 0 || lastProvedStill_);
+    const bool measure = stepFromRest_ && (notchSure_ || lastProvedStill_);
+    // The wheel before had no answer yet. It was lost (#3229), or the page is slow and this was the answer to both.
+    const int64_t late = std::exchange(lateAnswerMs_, 0);
+    if (late > 0 && !notchSure_ && slowestPartMs_ > opts_.settleMs)
+        stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(std::min<int64_t>(late, opts_.responseMaxMs)));
     restedBefore_ = true;
     if (phase_ == Phase::Settle && measure && stepNotches_ > 0 && stepMoved_ > 0) {
         const double sample = double(stepMoved_) / stepNotches_;
-        // A short step (the last, partial one at the end) keeps the distance per
-        // notch, and so does one that moved far more than a notch can: a page
-        // that laid itself out anew during the step (GitHub in Chrome gave
-        // 540 px for a notch of 180, and every later step was one notch).
-        if (stats_.pxPerNotch <= 0 || (sample >= 0.7 * stats_.pxPerNotch && sample <= 1.5 * stats_.pxPerNotch)) stats_.pxPerNotch = sample;
+        if (late == 0 || !notchSure_) measured(sample);
         // How long the step took. Not where one movement was seen, after a late
         // pointer answer: the page may have been at rest long before.
         if (lastMoveAt_ >= 0 && (answerLateMs_ == 0 || lastMoveAt_ > stepFirstMoveAt_))
@@ -1168,10 +1229,12 @@ void ScrollSession::settled(int64_t now) {
         // Found again: smaller steps from here.
         recoverTries_ = 0;
         stepCap_ = std::max(1, planNotches() / 2);
+        unsure();
         goodSteps_ = 0;
     } else if (stepCap_ > 0 && ++goodSteps_ >= 6) {
         stepCap_ = 0;
     }
+    slowestPartMs_ = slowestPartMs_ * 9 / 10;  // one stall is not the desktop's pace
     phase_ = Phase::Step;
     nextStepAt_ = now + opts_.stepGapMs;
 }
