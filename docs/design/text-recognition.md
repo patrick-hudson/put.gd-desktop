@@ -2070,16 +2070,17 @@ other tool active it does not. The user's side is in the
       and so do the commas `，` and `、`. A list such as `a,com` has no `@` and stays as read.
     - It garbles the domain's end (`mlarkspur@mail.example` read as `markspu@ualexauple`). Such a word
       counts as an address only in a column of addresses: at least two whole ones start at the same
-      left edge, at most half a line height off and seven line heights away. An address with a comma
-      for its dot counts as whole; one whose lost dot was put back does not. When an underscore in the
-      name was read as a space, the edge may also be that of the word just before.
+      left edge, at most half a line height off and seven line heights away. An address repaired
+      by the first rule counts as whole; one whose lost dot was put back does not. In case an underscore
+      in the name was read as a space, the edge may also be that of the word just before on the line,
+      when that word has no `@` and ends at most half a line height away.
       - With a dot or comma in the domain, what follows the last one must be a known ending (those
         above, `info`, `dev`, `app` and the common country endings, `ada@web,de`) or the ending of an
         address in that column, near or far. In a domain of at least eight letters or digits
         it may also differ from the column's ending by one letter in three, unless it holds a hyphen.
-      - Without one, the domain needs eight letters or digits. Its last letters, after its last
-        hyphen, must match a column ending of three letters or more in the same loose way, with at
-        least three characters before them.
+      - Without one, the domain needs eight letters or digits. What follows its last hyphen must end like
+        a column ending of three letters or more, in the same loose way, with at least three characters
+        before that ending.
 
       This rule runs after the key rules and the other email rules, and takes only words that none of
       them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
