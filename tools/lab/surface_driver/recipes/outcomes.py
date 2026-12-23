@@ -635,13 +635,20 @@ def _file_manager_window(ctx, scope, manager, count=1, pictures=()):
 
 
 def _show_banners(ctx, scope):
-    """Nightly GNOME guests turn banners off; this flow asserts one, so turn them on for it."""
+    """Nightly GNOME guests turn banners off; this flow asserts one, so turn them on for it. Returns what turns them off before the check ends."""
     native = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings '
     key = ' org.gnome.desktop.notifications show-banners'
-    if ctx.shell(native + 'get' + key)['stdout'].strip() != 'false':
-        return
-    ctx.expect(ctx.shell(native + 'set' + key + ' true')['returncode'] == 0, 'GNOME banners turned on')
-    scope.defer('GNOME banners', lambda: ctx.shell(native + 'set' + key + ' false', cleanup=True))
+    turn = lambda value, **more: ctx.shell(native + 'set' + key + ' ' + value, **more)
+    before = ctx.shell(native + 'get' + key)['stdout'].strip()
+    if before == 'false':
+        ctx.expect(turn('true')['returncode'] == 0, 'GNOME banners turned on')
+        scope.defer('GNOME banners', lambda: turn('false', cleanup=True))
+
+    def off():
+        if before == 'true':
+            scope.defer('GNOME banners', lambda: turn('true', cleanup=True))
+        ctx.expect(turn('false')['returncode'] == 0, 'GNOME banners turned off')
+    return off
 
 
 def _head_scale(ctx, box):
