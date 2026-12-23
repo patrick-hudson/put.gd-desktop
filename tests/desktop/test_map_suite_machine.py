@@ -477,6 +477,12 @@ class WindowRules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 merge_labwc_rules('<labwc_config/>', [dict(app_id='putgd-ui', title=title, position=[1, 1])])
 
+    def test_the_help_lies_above_the_panel_with_its_close_button(self):
+        """Measured in the runs of 2026-12-23: the help is 991 px high on seven desktops, and Budgie's panel starts at 1045 of 1080."""
+        help_window, = [rule for rule in machine.LABWC_RULES if rule['title'] == 'Help — put.gd']
+        self.assertGreaterEqual(help_window['position'][1], 0)
+        self.assertLessEqual(help_window['position'][1] + 991, 1045)
+
     def test_every_question_in_put_gd_has_a_place(self):
         import re
         import tomllib
