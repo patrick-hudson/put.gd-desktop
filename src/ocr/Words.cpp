@@ -5,6 +5,7 @@
 #include <QSet>
 #include <algorithm>
 #include <array>
+#include <numeric>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -273,6 +274,43 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
   for(int i=0;i<256;++i){seen+=histogram[i];if(seen*2>=area){background=i;break;}}
   qint64 strong=0;for(int i=0;i<256;++i)if(std::abs(i-background)>=filter.contrast)strong+=histogram[i];
   if(strong<std::max<qint64>(3,area/200))word.kept=false;
+ }
+ // #2940: a line whose letters are under the minimum height isn't copied either. An engine's box can have a margin:
+ // PaddleOCR gives letters 3 px high a box of 6 to 11 px. When in doubt a line is kept, so only low boxes with Latin
+ // letters or digits are measured: other scripts have letters of flat strokes with rows between them.
+ QHash<int,QList<Word*>> lines;
+ for(auto& word:job.words)if(word.kept&&!word.emoji)lines[word.line].append(&word);
+ const QRect picture(0,0,source.width,source.height);
+ for(const auto& words:std::as_const(lines)){
+  QRect box;bool latin=false;
+  for(const auto* word:words){box=box.united(word->rect.intersected(picture));for(const auto c:word->text.toUcs4())latin|=c<0x250&&(QChar::isLetter(c)||QChar::isDigit(c));}
+  if(!latin||box.height()>3*filter.minimumLineHeight)continue;
+  // A tight box around such letters holds more of their grey edges than background, so the background is measured with
+  // some space above and below. That shade counts only when it is far from the box's own: a field or a button has its
+  // own background, and a bar around it in nearly the same shade would take contrast from pale text.
+  std::array<qint64,256> inside{},around{};
+  const auto count=[&](const QRect& r,std::array<qint64,256>& shades){for(int y=r.top();y<=r.bottom();++y){const auto* row=source.row(y);for(int x=r.left();x<=r.right();++x)++shades[row[x]];}};
+  for(const auto* word:words){
+   const QRect r=word->rect.intersected(picture);
+   count(r,inside);count(r.adjusted(0,-filter.minimumLineHeight,0,filter.minimumLineHeight).intersected(picture),around);
+  }
+  const auto median=[](const std::array<qint64,256>& shades){
+   const qint64 all=std::accumulate(shades.begin(),shades.end(),qint64(0));qint64 seen=0;
+   for(int i=0;i<256;++i){seen+=shades[i];if(seen*2>=all)return i;}
+   return 0;
+  };
+  int background=median(inside);if(const int outer=median(around);std::abs(outer-background)>=filter.contrast)background=outer;
+  // The height is the longest run of rows with ink, because a box can also hold the edge of the next line.
+  int height=0,run=0;
+  for(int y=box.top();y<=box.bottom();++y){
+   const auto* row=source.row(y);bool inked=false;
+   for(const auto* word:words){
+    const QRect r=word->rect.intersected(picture);
+    if(y>=r.top()&&y<=r.bottom())for(int x=r.left();!inked&&x<=r.right();++x)inked=std::abs(row[x]-background)>=filter.contrast;
+   }
+   run=inked?run+1:0;height=std::max(height,run);
+  }
+  if(height<filter.minimumLineHeight)for(auto* word:words)word->kept=false;
  }
 }
 Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const GreyView& image){

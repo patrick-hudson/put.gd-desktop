@@ -148,6 +148,37 @@ private slots:
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
  }
+ // #2940: PaddleOCR's box around a line has a margin, so letters 3 px high arrive in a box of 11 px. The letters decide.
+ void aLineTooSmallToReadIsNotCopied_data() {
+  QTest::addColumn<QString>("text");QTest::addColumn<int>("ink");QTest::addColumn<bool>("copied");
+  QTest::newRow("3 px letters")<<"Tmmut2"<<3<<false;
+  QTest::newRow("3 px letters, read as one")<<"m"<<3<<false;
+  QTest::newRow("5 px letters")<<"sea"<<5<<true;
+  QTest::newRow("a Chinese character of one stroke")<<QString(QChar(0x4e00))<<2<<true;
+  QTest::newRow("Japanese letters of flat strokes")<<QStringLiteral("ここ")<<2<<true;
+  QTest::newRow("a symbol of code")<<"=="<<4<<true;
+ }
+ void aLineTooSmallToReadIsNotCopied() {
+  QFETCH(QString,text);QFETCH(int,ink);QFETCH(bool,copied);
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(255);
+  const auto bar=[&](const QRect& r){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=0;};
+  // The word below reaches into the last row of the small line's box.
+  for(int x=20;x<60;x+=6)bar({x,24,3,ink});
+  bar({20,30,40,14});
+  Recognition job;job.lines={{QRect(16,20,48,11)},{QRect(16,30,48,16)}};
+  for(int i=0;i<2;++i){Word word;word.text=i==0?text:QStringLiteral("TIMBER");word.rect=job.lines[i].rect;word.confidence=90;word.line=i;word.lineHeight=word.rect.height();job.words.append(word);}
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),copied?text+"\nTIMBER":QStringLiteral("TIMBER"));
+ }
+ // #2940: a tight box around such letters holds more of their grey edges than background, which made its margin look like ink.
+ void aTightBoxAroundTinyLettersIsNotCopied() {
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(255);
+  for(int y=21;y<24;++y)for(int x=20;x<44;++x)page.scanLine(y)[x]=x%3?187:100;
+  Recognition job;job.lines={{QRect(20,20,24,5)}};
+  Word word;word.text=QStringLiteral("PILNTTs");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=5;job.words={word};
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),QString());
+ }
  // #3026: a code in one of two columns is copied beside the lines around it, in the column it stands in.
  void aCodeStaysInItsColumn_data() {
   QTest::addColumn<QRect>("code");QTest::addColumn<QString>("before");
@@ -298,6 +329,23 @@ private slots:
    const auto words=paddle::sliceSpanWords(spans,QRect(0,0,count*8,48),QSize(count*8,48),0,0);
    QCOMPARE(words.size(),1);QCOMPARE(words.first().text,word);
   }
+ }
+ // The pale text of a white field differs from the bar around the field by less than from the field.
+ void paleTextInAFieldIsCopied_data() {
+  QTest::addColumn<int>("bar");QTest::addColumn<int>("ink");QTest::addColumn<int>("edge");
+  QTest::newRow("grey bar")<<225<<195<<195;
+  QTest::newRow("grey bar, letters with soft edges")<<225<<195<<225;
+  QTest::newRow("bar in nearly the field's shade")<<240<<212<<212;
+ }
+ void paleTextInAFieldIsCopied() {
+  QFETCH(int,bar);QFETCH(int,ink);QFETCH(int,edge);
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(bar);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  fill({10,20,100,12},255);for(int x=20;x<60;x+=6){fill({x,22,3,8},edge);fill({x+1,22,1,8},ink);}
+  Recognition job;job.lines={{QRect(18,20,44,12)}};
+  Word word;word.text=QStringLiteral("Search");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=12;job.words={word};
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),word.text);
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
