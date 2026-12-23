@@ -1185,7 +1185,7 @@ context = "Notification body after Copy image from region; the size is in pixels
 
 [tray.notice.click_to_show]
 text = "Click to show it."
-context = "Sentence added to a notification balloon (no notification server, no buttons) that brings the waiting window forward on a click: the sensitive text prompt, or a recording's review."
+context = "Sentence added to a notification balloon (no notification server, no buttons) that raises the sensitive text prompt on a click."
 
 [tray.notice.click_to_restart]
 text = "Click to restart it."

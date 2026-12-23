@@ -312,7 +312,8 @@ TrayController::TrayController(OperationService& operations,
    if(key=="save-diagnostics")saveDiagnostics(value);
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
-   else if(showWaiting(key,value,token)){}
+   else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key==showRecordingKey)showWaitingRecording(value,token);
    else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
@@ -1432,7 +1433,7 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
   trayBalloon_=true;disconnect(trayRestartClick_);
   const auto icon=warning?QSystemTrayIcon::Warning:QSystemTrayIcon::Information;
   if(actions.isEmpty()){tray->showMessage(title,message,icon);return;}
-  // A waiting sensitive text prompt (#1829) or recording (#3156): a click on the balloon brings it forward.
+  // A waiting sensitive text prompt (#1829): a click on the balloon brings it forward.
   // A rule refusal Other uploads can fix: a click on the balloon opens the setting, as the notice's button does (CodeRabbit).
   if(actions.first().key==QLatin1String(chooseOtherUploadsKey)){
    const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))chooseOtherUploads(id);},Qt::SingleShotConnection);
@@ -1440,8 +1441,8 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
    QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
    return;
   }
-  if(actions.first().key==showSensitiveKey||actions.first().key==showRecordingKey){
-   const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,action=actions.first()]{if(tray&&!tray->geometry().contains(QCursor::pos()))showWaiting(action.key,action.value,{});},Qt::SingleShotConnection);
+  if(actions.first().key=="show-sensitive"){
+   const auto clicked=trayRestartClick_=connect(tray,&QSystemTrayIcon::messageClicked,this,[this,tray,id=actions.first().value]{if(tray&&!tray->geometry().contains(QCursor::pos()))operations_.raiseSensitivePrompt(id,{});},Qt::SingleShotConnection);
    tray->showMessage(title,message+' '+strings::tray::notice::click_to_show(),icon,balloonMs);
    QTimer::singleShot(balloonMs,this,[clicked]{disconnect(clicked);});
    return;
@@ -1491,7 +1492,7 @@ void TrayController::trayNotificationAction(uint id,const QString& key) {
  close<<id;QDBusConnection::sessionBus().asyncCall(close);
  if(key=="default"){const auto chosen=value.section('\n',0,0);if(chosen==chooseOtherUploadsKey)chooseOtherUploads(value.section('\n',1));return;}
  if(key.startsWith("restart-file-manager-"))restartFileManager(value);
- else if(showWaiting(key,value,{})){}
+ else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,{});
  else if(key==chooseOtherUploadsKey)chooseOtherUploads(value);
 }
 #endif
@@ -1595,7 +1596,7 @@ void TrayController::announceSensitivePrompt(const QString& id) {
  const auto message=strings::tray::notice::review_message();const auto title=strings::tray::phase::review();
  logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","sensitive_text_found"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
 #ifdef Q_OS_LINUX
- const QList<NotificationAction> actions{{showSensitiveKey,strings::tray::notice::show(),id}};
+ const QList<NotificationAction> actions{{"show-sensitive",strings::tray::notice::show(),id}};
  if(native_){native_->notify(title,message,false,{},actions);return;}
  if(tray_)showTrayMessage(title,message,false,actions);
 #else
@@ -1603,38 +1604,27 @@ void TrayController::announceSensitivePrompt(const QString& id) {
 #endif
 }
 void TrayController::closeRecordingReviewNotice() {
- if(!std::exchange(recordingReviewNotice_,false))return;
 #ifdef Q_OS_LINUX
- if(native_){native_->closeNotificationsWith(showRecordingKey);return;}
- for(const uint id:trayActions_.keys())if(trayActions_.value(id).contains(showRecordingKey)){
-  trayActions_.remove(id);trayOpen_.removeAll(id);
-  auto close=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","CloseNotification");
-  close<<id;QDBusConnection::sessionBus().asyncCall(close);
- }
+ if(std::exchange(recordingReviewNotice_,false)&&native_)native_->closeNotificationsWith(showRecordingKey);
 #endif
 }
 void TrayController::announceRecordingReview(const QString& id,bool behind) {
  closeRecordingReviewNotice();
  if(!behind||holdNotices_||!operations_.settingsSnapshot().notifications)return;
+#ifdef Q_OS_LINUX
+ // The Qt tray (X11, where the window comes forward, and desktops without an adapter) has no permission to hand on.
+ if(!native_)return;
  recordingReviewNotice_=true;
  const auto message=strings::tray::notice::recording_waiting();const auto title=strings::tray::notice::recording();
  logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","recording_waiting"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
-#ifdef Q_OS_LINUX
- const QList<NotificationAction> actions{{showRecordingKey,strings::tray::notice::show(),id}};
- if(native_){native_->notify(title,message,false,{},actions);return;}
- if(tray_)showTrayMessage(title,message,false,actions);
-#else
- if(tray_)tray_->showMessage(title,message,QSystemTrayIcon::Information);
+ native_->notify(title,message,false,{},{{showRecordingKey,strings::tray::notice::show(),id}});
 #endif
 }
-bool TrayController::showWaiting(const QString& key,const QString& value,const QString& activationToken) {
- if(key==showSensitiveKey){operations_.raiseSensitivePrompt(value,activationToken);return true;}
- if(key!=showRecordingKey)return false;
+void TrayController::showWaitingRecording(const QString& id,const QString& activationToken) {
  // Never a new recording: the one this notice was about may be gone by now.
- if(!operations_.recording().reviewing()||operations_.recording().activeId()!=value)return true;
+ if(!operations_.recording().reviewing()||operations_.recording().activeId()!=id)return;
  const auto previous=std::exchange(activationToken_,activationToken);const auto restore=qScopeGuard([this,previous]{activationToken_=previous;});
  invokeAction(Settings::recordingActionName());
- return true;
 }
 void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem",strings::tray::notice::file_manager_menu(),message,true);}
 bool TrayController::restartFileManager(const QString& name) {

@@ -51,8 +51,7 @@ public:
  static QString chooseOtherUploadsLabel() { return putgd::strings::tray::tray_controller::choose_what_happens(); }
  static constexpr const char* refusalCode = "upload_refused";
  static constexpr const char* chooseOtherUploadsKey = "choose-other-uploads";
- // The Show buttons of a waiting sensitive text prompt (#1829) and a recording waiting for review (#3156).
- static constexpr const char* showSensitiveKey = "show-sensitive";
+ // The Show button of a recording waiting for review (#3156).
  static constexpr const char* showRecordingKey = "show-recording";
  // Opens Destinations → that destination with its Other uploads "Go to" box focused, or Destinations
  // when it is gone. Never uploads or replays anything.
@@ -186,8 +185,7 @@ private:
  void announceRecordingReview(const QString& id, bool behind);
  void closeRecordingReviewNotice();
  bool recordingReviewNotice_ = false;
- // A notice's Show button, or a click on its balloon: false when `key` is another button.
- bool showWaiting(const QString& key, const QString& value, const QString& activationToken);
+ void showWaitingRecording(const QString& id, const QString& activationToken);
  QHash<QString,int> announcedSensitive_; // the last prompt number announced for each capture
  // Build note 1: the finished parts of a split request, by request id, until its last part ends.
  QHash<QString,QHash<QString,QJsonObject>> requestParts_;

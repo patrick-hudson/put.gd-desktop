@@ -46,12 +46,16 @@ private slots:
         record::RaiseWatch watch([&said](bool behind) { said << behind; }, 50);
         watch.watch();
         PUTGD_TRY_COMPARE(said, QList<bool>{true});
+        QList<bool> early;
+        record::RaiseWatch inTime([&early](bool behind) { early << behind; }, 2000);
+        inTime.watch();
         QWindow window;
         window.show();
         window.requestActivate();
         PUTGD_TRY_COMPARE(said, (QList<bool>{true, false}));
         watch.watch();
-        PUTGD_COMPARE_STEADY(said.size(), 2, 200);
+        PUTGD_COMPARE_STEADY(said.size(), 2, 2200);
+        QVERIFY(early.isEmpty());
     }
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {
