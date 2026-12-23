@@ -19,6 +19,7 @@
 #pragma once
 #include "core/ScrollTracker.h"
 #include "ScrollPointerHistory.h"
+#include "ScrollPointerVeil.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -231,6 +232,10 @@ struct SessionOptions {
     // The frames show the pointer (Hyprland paints it whatever was asked):
     // frames from a wheel step's visit, and the next, do not go to the tracker.
     bool blindVisits = false;
+    // Where the pointer is painted while a person scrolls (Hyprland), in frame
+    // pixels: the box the picture of a pointer at its hot spot may fill. Asked
+    // for every frame, so it must not block long. Nothing: not known now.
+    std::function<std::optional<scroll::TrackerRect>()> pointerBox;
     int entryInset = 48, pointerSettleMs = 60, leaveDelayMs = 30;
     // The user took the pointer, or auto-scroll is off on the helper's side:
     // nothing may be injected while it returns true (#1514).
@@ -297,6 +302,9 @@ private:
     void placeWaiting();
     void feedTracker(const scroll::FrameView&, int64_t t);
     void account(const scroll::TrackResult&, int64_t t);
+    bool pointerVeiled() const { return opts_.pointerBox && opts_.excluded.empty(); }
+    void keepPointerOut(const scroll::FrameView&);
+    void veilFrame(const scroll::FrameView&, const scroll::TrackResult&);
     scroll::TrackerHint hintFor(int64_t t);
     void observeToTop(const scroll::FrameView&, int64_t t);
     void keepScreen(const scroll::FrameView& view);
@@ -343,6 +351,11 @@ private:
     SessionOptions opts_;
     std::unique_ptr<scroll::ScrollTracker> tracker_;
     std::optional<scroll::FrameView> screen_;  // the frame given last, taken fresh; no other is asked for after it
+    // The pointer in a person's scrolling (pointerBox): where the last frame
+    // had it, and the frame the tracker holds back until the next one.
+    ScrollPointerVeil veil_;
+    std::optional<scroll::TrackerRect> pointerSeen_;
+    std::vector<uint8_t> heldPixels_;
     SessionStats stats_;
     const std::atomic<bool>* stop_ = nullptr;
     const std::atomic<bool>* discard_ = nullptr;

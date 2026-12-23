@@ -1522,14 +1522,25 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         if (job->hyprland) {
             // Worker only, after Stop. The live watch may already be gone.
             // Never move the pointer to obtain a clean final frame.
-            options.pointerOffPage = [job] {
+            const auto pointer = [job](int timeoutMs) -> std::optional<QPointF> {
                 QByteArray bytes;
-                if (job->discard.load() || HyprlandIpc::requestBlocking("j/cursorpos", &bytes, 250)) return false;
+                if (job->discard.load() || HyprlandIpc::requestBlocking("j/cursorpos", &bytes, timeoutMs)) return {};
                 const auto pos = QJsonDocument::fromJson(bytes).object();
-                if (!pos["x"].isDouble() || !pos["y"].isDouble()) return false;
-                const double x = pos["x"].toDouble(), y = pos["y"].toDouble();
-                const auto& rect = job->rect;
-                return !job->discard.load() && paintedPointerClear(x - rect.x(), y - rect.y(), rect.width(), rect.height());
+                if (!pos["x"].isDouble() || !pos["y"].isDouble()) return {};
+                return QPointF(pos["x"].toDouble(), pos["y"].toDouble()) - job->rect.topLeft();
+            };
+            options.pointerOffPage = [job, pointer] {
+                const auto at = pointer(250);
+                return at && !job->discard.load() && paintedPointerClear(at->x(), at->y(), job->rect.width(), job->rect.height());
+            };
+            // While a person scrolls nothing moves the pointer off the page:
+            // its place is kept out of the image instead (#2831).
+            options.pointerBox = [pointer, sx, sy]() -> std::optional<scroll::TrackerRect> {
+                const auto at = pointer(50);
+                if (!at) return {};
+                const auto box = paintedPointerBox(at->x(), at->y());
+                const int x = int(std::floor(box.left * sx)), y = int(std::floor(box.top * sy));
+                return scroll::TrackerRect{x, y, int(std::ceil(box.right * sx)) - x, int(std::ceil(box.bottom * sy)) - y};
             };
             options.checkPointer = [owner, job](std::shared_ptr<std::atomic<PointerCheck>> reply) {
                 // No send lock across IPC. This request can only answer its own

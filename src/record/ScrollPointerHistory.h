@@ -40,6 +40,11 @@ inline bool paintedPointerClear(double x, double y, int width, int height) {
            (x + 24 <= -2 || y + 32 <= -2 || x - 2 >= width + 2.0 || y - 2 >= height + 2.0);
 }
 
+// Where a painted pointer with its hot spot at x, y may be drawn. More room
+// than the arrow above needs: a text cursor's hot spot is in its middle.
+struct PaintedPointerBox { double left, top, right, bottom; };
+inline PaintedPointerBox paintedPointerBox(double x, double y) { return {x - 20, y - 24, x + 28, y + 36}; }
+
 // Hyprland cursorpos has no event timestamp. Only compare a sample taken
 // entirely between two completed placements in the same auto-scroll run.
 enum class PointerCheck { Pending, Clear, Moved, Unavailable };

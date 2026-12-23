@@ -3720,6 +3720,85 @@ void testWheelPointerCheck() {
   }
 }
 
+// #2831: a person scrolls, and the desktop paints the pointer into every frame.
+void testPointerInHandScrolling() {
+  using namespace putgd::record;
+  struct Look { int offset; RunPoint pointer; };
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(1280, 2400), shot;
+    MemoryCanvas canvas{page.w};
+    std::vector<Look> looks;
+    size_t at = 0;
+    int64_t time = 0;
+    int header = 0;
+    std::atomic<bool> stop{false};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int, int) override { return false; }
+    bool scroll(int) override { return false; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      if (at == looks.size()) { stop = true; time += ms; return {}; }
+      const Look& look = looks[at++];
+      shot = cropFrame(page, look.offset, 800, header);
+      paint(shot, 0, look.pointer);
+      return RunFrame{shot.view(), time += 40};
+    }
+    static void paint(Buf& to, int top, RunPoint p) {
+      for (int y = std::max(0, p.y); y < std::min(800, p.y + 24); ++y)
+        for (int x = std::max(0, p.x); x < std::min(to.w, p.x + 16); ++x) std::memset(to.px.data() + ((top + y) * to.w + x) * 4, 0, 4);
+    }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  SessionStats stats;
+  const auto run = [&](Page& page, std::vector<Look> looks) {
+    page.looks = std::move(looks);
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.blindVisits = true;
+    opts.pointerBox = [&page]() -> std::optional<TrackerRect> {
+      const RunPoint p = page.looks[page.at - 1].pointer;
+      return TrackerRect{p.x - 20, p.y - 24, 48, 60};
+    };
+    ScrollSession session(page, page, page, page, opts);
+    session.run(page.stop, discard);
+    stats = session.stats();
+    return page.canvas.image(page.top(), page.bottom());
+  };
+  const auto expected = [](const Page& page, int height) {
+    return std::vector<uint8_t>(page.page.px.begin(), page.page.px.begin() + size_t(height) * page.page.w * 4);
+  };
+  std::vector<Look> down;
+  for (int offset = 0; offset <= 1600; offset += 80) down.push_back({offset, {600, 300}});
+  Page rests;
+  check("a resting pointer is not in the picture", run(rests, down) == expected(rests, 2400));
+  check("the pointer's place is not reported as hidden", stats.hiddenCells == 0 && stats.hiddenRows == 0);
+  for (size_t i = 0; i < down.size(); ++i) down[i].pointer = {300 + int(i) * 30, 500 - int(i) * 12};
+  Page moves;
+  check("a moving pointer is not in the picture", run(moves, down) == expected(moves, 2400));
+  // Nothing scrolled: only the frames themselves can show what is there.
+  Page aside;
+  check("a pointer moved away without scrolling uncovers the page",
+        run(aside, {{0, {600, 300}}, {0, {600, 300}}, {0, {900, 600}}, {0, {900, 600}}}) == expected(aside, 800));
+  // No frame shows the page there: it stays as it was seen, not blanked.
+  Page still;
+  Buf seen = cropFrame(still.page, 0, 800);
+  Page::paint(seen, 0, {600, 300});
+  check("a place no frame showed clear stays as it was seen", run(still, {{0, {600, 300}}, {0, {600, 300}}}) == seen.px);
+  // The same under a header that stays: no later frame shows it either.
+  Page header;
+  header.header = 96;
+  std::vector<Look> under;
+  for (int offset = 0; offset <= 800; offset += 40) under.push_back({offset, {600, 40}});
+  const auto image = run(header, under);
+  Buf top = cropFrame(header.page, 0, 96);
+  Page::paint(top, 0, {600, 40});
+  check("a pointer over a header blanks nothing", image.size() >= top.px.size() && std::equal(top.px.begin(), top.px.end(), image.begin()));
+}
+
 // #2820: a page that redraws once per wheel step, where the desktop paints the
 // pointer into the frames. The one frame of a step comes during the visit.
 void testOneRedrawPerStep() {
@@ -6249,6 +6328,7 @@ void testPointerAndRedraw() {
   testLatePointerAnswers();
   testWheelPointerCheck();
   testOneRedrawPerStep();
+  testPointerInHandScrolling();
   {
     using putgd::record::PointerCorrection;
     using putgd::record::pointerCorrection;
