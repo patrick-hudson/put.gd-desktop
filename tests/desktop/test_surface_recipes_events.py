@@ -309,18 +309,24 @@ class WaybarsStyle(unittest.TestCase):
         self.home = Path(folder.name)
         self.style = self.home / '.config/waybar/style.css'
         (self.home / '.config').mkdir()
+        # The processes that the recipe's program sees. A Waybar of this machine's desktop, or of another run of these tests, is none of its business.
+        self.proc = self.home / 'proc'
+        self.proc.mkdir()
 
-    def waybar(self):
-        """Its name is all that counts. At each signal it writes down the style it would take."""
-        program = self.home / '.waybar-wrapped'
+    def waybar(self, home=None):
+        """Its name is all that counts. At each signal it writes down the style it would take. With a HOME it is a stranger's."""
+        stranger, home = home is not None, home or self.home
+        program = home / '.waybar-wrapped'
         program.write_text('#!/bin/bash\ntrap \'cat "$HOME/.config/waybar/style.css" > "$HOME/new" 2>/dev/null || echo system > "$HOME/new"; mv "$HOME/new" "$HOME/taken"\' USR2\n'
                            'touch "$HOME/ready"\nwhile true; do sleep .02; done\n')
         program.chmod(0o755)
-        process = subprocess.Popen([program], env={'HOME': str(self.home), 'PATH': os.environ['PATH']})
+        process = subprocess.Popen([program], env={'HOME': str(home), 'PATH': os.environ['PATH']})
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
-        while not (self.home / 'ready').exists():
+        while not (home / 'ready').exists():
             time.sleep(.01)
+        if not stranger:
+            (self.proc / str(process.pid)).symlink_to('/proc/%d' % process.pid)
 
     def taken(self):
         deadline = time.monotonic() + 5
@@ -331,7 +337,8 @@ class WaybarsStyle(unittest.TestCase):
         return text
 
     def run_it(self, arguments):
-        arguments = [word.replace('time.sleep(2)', 'pass') for word in arguments]
+        self.assertIn("'/proc'", events.WAYBAR)
+        arguments = [word.replace('time.sleep(2)', 'pass').replace('/proc', str(self.proc)) for word in arguments]
         return subprocess.run(arguments, capture_output=True, text=True, timeout=20, env={'HOME': str(self.home), 'PATH': os.environ['PATH']})
 
     def spec(self):
@@ -363,6 +370,14 @@ class WaybarsStyle(unittest.TestCase):
         # The cleanup asks for the same once more: nothing to do.
         self.assertEqual(self.run_it([*spec['write'], spec['dark']]).returncode, 0)
         self.assertFalse((self.home / 'taken').exists())
+
+    def test_a_waybar_that_is_not_the_tests_own_gets_no_signal_and_disturbs_nothing(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.waybar(Path(folder.name))
+        self.test_without_one_single_waybar_nothing_is_written()
+        self.test_the_light_style_is_taken_and_the_old_one_comes_back()
+        self.assertFalse((Path(folder.name) / 'taken').exists())
 
     def test_a_users_own_configuration_is_never_touched(self):
         self.waybar()
