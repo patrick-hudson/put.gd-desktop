@@ -528,7 +528,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     connect(cancel_, &QPushButton::clicked, this, [this] { if (state_ == "ready") emit cancelRequested(); else askDiscard(); });
     setTabOrder(keep_, discard_);
     connect(keep_, &QPushButton::clicked, this, &ControlBar::keepRecording);
-    connect(discard_, &QPushButton::clicked, this, [this] { confirming_ = false; refresh(); emit cancelRequested(); });
+    connect(discard_, &QPushButton::clicked, this, [this] { keepRecording(); emit cancelRequested(); });
     connect(audio_, &QCheckBox::toggled, this, [this](bool on) { if (audioIntent_ == on) return; audioIntent_ = on; config_.audio.system = on && options_.audioSupported && !config_.silent(); emit configChanged(config_); });
     connect(microphone_, &QCheckBox::toggled, this, [this](bool on) {
         if (microphoneIntent_ == on) return;
@@ -567,9 +567,10 @@ void ControlBar::askDiscard() {
     if (state_ != "recording" && state_ != "paused") return;
     confirming_ = true;
     refresh();
+    updateEscapeWatch();
     keep_->setFocus();
 }
-void ControlBar::keepRecording() { confirming_ = false; refresh(); }
+void ControlBar::keepRecording() { confirming_ = false; refresh(); updateEscapeWatch(); }
 void ControlBar::refresh() {
     const bool ready = state_ == "ready", recording = state_ == "recording", paused = state_ == "paused";
     const bool handle = handle_ && !ready;
@@ -683,6 +684,7 @@ void ControlBar::setState(const QString& state) {
     state_ = state;
     refresh();
     updateTicker();
+    updateEscapeWatch();
 }
 void ControlBar::updateTicker() {
     const bool shown = isVisible() && !handle_ && (state_ == "recording" || state_ == "paused" || state_ == "stopping");
@@ -709,10 +711,12 @@ bool ControlBar::ticking() const { return ticker_->isActive(); }
 void ControlBar::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     updateTicker();
+    updateEscapeWatch();
 }
 void ControlBar::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
     updateTicker();
+    updateEscapeWatch();
 }
 QJsonObject ControlBar::microphoneState() const {
     QJsonObject state{{"requested", microphoneIntent_}, {"effective", config_.audio.microphone}, {"available", options_.microphoneAvailable}};
@@ -863,7 +867,37 @@ void ControlBar::mouseReleaseEvent(QMouseEvent* e) {
 }
 void ControlBar::keyPressEvent(QKeyEvent* e) {
     // Escape is the safe answer to the discard question; before Record it cancels.
-    if (e->key() == Qt::Key_Escape) { if (confirming_) keepRecording(); else if (state_ == "ready") emit cancelRequested(); return; }
+    if (e->key() == Qt::Key_Escape) { escapePressed(e->timestamp()); return; }
     QWidget::keyPressEvent(e);
+}
+void ControlBar::escapePressed(quint64 time) {
+    if (time && time == escapeTime_) return;
+    escapeTime_ = time;
+    if (confirming_) keepRecording();
+    else if (state_ == "ready") emit cancelRequested();
+}
+bool ControlBar::eventFilter(QObject* watched, QEvent* event) {
+    // Esc that closes the open format list is the list's, also when the watch reports it afterwards.
+    if (event->type() == QEvent::KeyPress && QApplication::activePopupWidget()) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) escapeTime_ = key->timestamp();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+void ControlBar::updateEscapeWatch() {
+    const bool wanted = isVisible() && (state_ == "ready" || confirming_) && QGuiApplication::platformName() == "xcb";
+    if (wanted == watchingEscape_) return;
+    watchingEscape_ = wanted;
+    if (!wanted) {
+        escape_.stop();
+        qApp->removeEventFilter(this);
+        return;
+    }
+    qApp->installEventFilter(this);
+    escape_.start([this](quint32 time) {
+        if (QApplication::activePopupWidget()) { escapeTime_ = time; return; }
+        // Answered from the event loop: the answer can stop the watch that is calling.
+        QMetaObject::invokeMethod(this, [this, time] { if (watchingEscape_) escapePressed(time); }, Qt::QueuedConnection);
+    });
 }
 }
