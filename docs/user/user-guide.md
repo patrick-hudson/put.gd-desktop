@@ -171,7 +171,9 @@ Local image results copy image MIME, text results copy text, and file results us
 **Capture monitor** takes the monitor your pointer is on, at its full size. On a desk
 with several monitors, Capture desktop gives one very wide picture of all of them;
 this is the one in between. It has its own output and its own hotkey, both set like
-the other captures' (the hotkey starts unassigned).
+the other captures' (the hotkey starts unassigned). On Budgie with several
+monitors, put.gd can't find a pointer that an app hides, such as a video in full screen.
+It then says so: move the mouse until the pointer shows and capture again.
 
 **Capture delay** waits 3, 5 or 10 seconds before a region, window, monitor or desktop
 capture, and before Repeat last region, Capture region & edit, Copy text from region and

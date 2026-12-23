@@ -34,6 +34,12 @@ scaled: a 2560×1440 monitor at 150% gives a 2560×1440 image. Only that output 
 read. A pointer that is over no output (a gap in the layout) is refused with
 `capture_target`.
 
+labwc reports a pointer only while it is shown, and a video player or another
+full-screen app hides it. With one monitor put.gd on Budgie doesn't ask and captures
+that monitor. With several, nothing says which one a hidden pointer is on. The capture
+is refused with `capture_target` and a message that says what to do, because a guess
+could save or upload the wrong monitor.
+
 ## Delayed capture
 
 `delaySeconds` is an option of the existing actions, not a new set of actions.
@@ -190,7 +196,7 @@ checks ([GNOME](../desktops/gnome.md)).
 | `repeat_layout_changed` | Repeat last region after the monitor layout changed |
 | `session_locked` | The screen was locked when a capture delay ended, or the countdown was not on screen at that moment |
 | `delay_unavailable` | The desktop cannot show the countdown, or its helper failed |
-| `capture_target` | Capture monitor with the pointer over no monitor, or the desktop did not report the pointer |
+| `capture_target` | Capture monitor with the pointer over no monitor, or the desktop did not report the pointer, as on Budgie with several monitors while an app hides it |
 | `invalid_request` | `delaySeconds` other than 0, 3, 5 or 10, on an action that takes none, or on an edit of the clipboard or a file |
 
 ## Tests
