@@ -10,7 +10,7 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # generated protocols, Qt resources and desktop-specific definitions.
     # Export and poster tests need only the media code, without acquisition.
     add_library(putgd_record_export STATIC
-      src/record/Annotation.cpp src/record/ClipExporter.cpp src/record/HwDecode.cpp
+      src/record/Annotation.cpp src/record/ClipExporter.cpp src/record/FrameScaler.cpp src/record/HwDecode.cpp
       src/record/Poster.cpp src/record/DebugLog.cpp src/record/AvSync.cpp)
     target_link_libraries(putgd_record_export PUBLIC putgd_editor putgd_core PkgConfig::PUTGD_AV)
 
@@ -109,6 +109,11 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_executable(test_poster tests/unit/test_poster.cpp)
       target_link_libraries(test_poster PRIVATE putgd_record_export Qt6::Test)
       add_test(NAME poster_contract COMMAND test_poster)
+      # #3683: preview, playback, filmstrip, skimmer and poster follow each frame's colorspace and range.
+      add_executable(test_frame_colorspace tests/unit/test_frame_colorspace.cpp)
+      target_link_libraries(test_frame_colorspace PRIVATE putgd_record_review Qt6::Test)
+      add_test(NAME frame_colorspace_contract COMMAND test_frame_colorspace)
+      set_tests_properties(frame_colorspace_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
       # #283: discarding a recording only after its confirmation, upload waiting for edits, and cover masks.
       # The catalog and offscreen review use the same overlays without layer shell.
       add_library(test_review_window_support OBJECT

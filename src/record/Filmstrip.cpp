@@ -1,6 +1,7 @@
 #include "Filmstrip.h"
 #include "ClipExporter.h"
 #include "DebugLog.h"
+#include "FrameScaler.h"
 #include "HwDecode.h"
 #include <QFile>
 #include <QHash>
@@ -11,7 +12,6 @@
 #include <QWaitCondition>
 #include <algorithm>
 #include <atomic>
-#include <cstring>
 #include <deque>
 #include <optional>
 #include <vector>
@@ -19,7 +19,6 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/imgutils.h>
-#include <libswscale/swscale.h>
 }
 #include "putgd/strings/record.h"
 
@@ -318,8 +317,7 @@ struct Filmstrip::Private final : QThread {
 
     void run() override {
         Source source(&quit);
-        SwsContext* scaler = nullptr;
-        FramePtr tileFrame;
+        FrameScaler scaler;
         FramePtr decoded(av_frame_alloc());
         while (true) {
             Item item;
@@ -387,19 +385,10 @@ struct Filmstrip::Private final : QThread {
             if (!decodedOk) continue;
             const qint64 keyUs = source.clipTime(keyPts);
             // Straight to the tile size; the scaler and its buffer outlive one tile.
-            if (!tileFrame || tileFrame->width != size.width() || tileFrame->height != size.height()) {
-                tileFrame.reset(av_frame_alloc());
-                tileFrame->format = AV_PIX_FMT_BGRA;
-                tileFrame->width = size.width();
-                tileFrame->height = size.height();
-                if (av_frame_get_buffer(tileFrame.get(), 64) < 0) { tileFrame.reset(); continue; }
-            }
-            scaler = sws_getCachedContext(scaler, decoded->width, decoded->height, AVPixelFormat(decoded->format), size.width(), size.height(), AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-            if (!scaler) continue;
-            sws_scale(scaler, decoded->data, decoded->linesize, 0, decoded->height, tileFrame->data, tileFrame->linesize);
+            QImage tile;
+            const bool scaledOk = scaler.scale(decoded.get(), size, ScaleFilter::Bilinear, tile);
             av_frame_unref(decoded.get());
-            QImage tile(size, QImage::Format_RGB32);
-            for (int y = 0; y < size.height(); ++y) std::memcpy(tile.scanLine(y), tileFrame->data[0] + qint64(y) * tileFrame->linesize[0], size_t(size.width()) * 4);
+            if (!scaledOk) continue;
             {
                 QMutexLocker lock(&mutex);
                 if (quit) break;
@@ -410,7 +399,6 @@ struct Filmstrip::Private final : QThread {
             }
             for (const qint64 t : std::as_const(item.times)) deliver(t, keyUs, tile);
         }
-        if (scaler) sws_freeContext(scaler);
     }
 };
 
@@ -520,8 +508,7 @@ struct FrameSkimmer::Private final : QThread {
         qint64 keptRequest = 0, keptPts = 0;
         int keptEdge = 0;
         QSize keptSourceSize;
-        SwsContext* scaler = nullptr;
-        FramePtr scaled;  // the scaler's padded output, reused while the size holds
+        FrameScaler scaler;
         while (true) {
             qint64 time = 0;
             FrameOverlays edit;
@@ -609,7 +596,7 @@ struct FrameSkimmer::Private final : QThread {
             }
             const qint64 frameUs = source.clipTime(keptPts);
             QImage image;
-            if (!renderScaled(scaler, scaled, kept.get(), keptSourceSize, edit, frameUs, time, canvasSize, edge, image)) {
+            if (!renderScaled(scaler, kept.get(), keptSourceSize, edit, frameUs, time, canvasSize, edge, image)) {
                 if (!abort()) fail(time, generation, putgd::strings::record::failure::frame_conversion());
                 continue;
             }
@@ -621,34 +608,20 @@ struct FrameSkimmer::Private final : QThread {
                 if (d->cancelled.load() == generation) emit o->frameReady(time, frameUs, image, revision, exact);
             }, Qt::QueuedConnection);
         }
-        if (scaler) sws_freeContext(scaler);
     }
     // The frame scaled straight to the preview size (long edge at most maxEdge,
     // as fitPreview sizes it) with the covers active at its time, or at the
     // time it is shown for, painted at that size: a 4K frame is never
     // converted at full size for a 1280 px viewer.
-    static bool renderScaled(SwsContext*& scaler, FramePtr& scaled, const AVFrame* frame, const QSize& sourceSize, const FrameOverlays& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
+    static bool renderScaled(FrameScaler& scaler, const AVFrame* frame, const QSize& sourceSize, const FrameOverlays& edit, qint64 frameUs, qint64 requestedUs, const QSize& canvas, int maxEdge, QImage& out) {
         const QSize full = sourceSize.isValid() ? sourceSize : QSize(frame->width, frame->height);
         const QSize size = recording::outputSize(full, maxEdge);
         if (size.isEmpty()) return false;
         const bool sameSize = size.width() == frame->width && size.height() == frame->height;
-        scaler = sws_getCachedContext(scaler, frame->width, frame->height, AVPixelFormat(frame->format), size.width(), size.height(), AV_PIX_FMT_BGRA, sameSize ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
-        if (!scaler) return false;
-        // libswscale's SIMD paths write whole vectors past a row that is not a
-        // multiple of 16 pixels: scale into a frame FFmpeg pads, then copy rows.
-        if (!scaled || scaled->width != size.width() || scaled->height != size.height()) {
-            scaled.reset(av_frame_alloc());
-            if (!scaled) return false;
-            scaled->format = AV_PIX_FMT_BGRA;
-            scaled->width = size.width();
-            scaled->height = size.height();
-            if (av_frame_get_buffer(scaled.get(), 64) < 0) { scaled.reset(); return false; }
-        }
-        sws_scale(scaler, frame->data, frame->linesize, 0, frame->height, scaled->data, scaled->linesize);
-        QImage image(size, QImage::Format_RGB32);
-        for (int y = 0; y < size.height(); ++y) std::memcpy(image.scanLine(y), scaled->data[0] + qint64(y) * scaled->linesize[0], size_t(size.width()) * 4);
+        QImage image;
+        if (!scaler.scale(frame, size, sameSize ? ScaleFilter::Point : ScaleFilter::Area, image)) return false;
         paintReviewOverlays(image, edit, canvas.isEmpty() ? full : canvas, frameUs, requestedUs);
-        out = image;
+        out = std::move(image);
         return true;
     }
 };
