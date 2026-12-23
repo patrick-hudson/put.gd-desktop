@@ -1737,13 +1737,17 @@ DriverContext.live_gate = staticmethod(_gate)
 
 
 def parse_notifications(text,since=0):
-    """Correlate Notify replies and action/close signals by unique bus owner + ID."""
+    """Correlate Notify replies and action/close signals by unique bus owner + ID.
+
+    A notice that put.gd itself closed or replaced has 'by': 'put.gd' in its 'closed'. The desktop's reason alone
+    doesn't say so: it is 3 also when a tool of the lab closed it.
+    """
     import ast
     def strings(block):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active = [], {}, {}
+    rows, pending, active, asked = [], {}, {}, set()
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1780,8 +1784,12 @@ def parse_notifications(text,since=0):
                 row.update(id=int(identity[1]),server=sender[1])
                 previous = active.get((sender[1],row['id']))
                 if previous:
-                    previous['closed'] = {'at':at,'reason':'replaced'}
+                    previous['closed'] = {'at':at,'reason':'replaced',**({'by':'put.gd'} if row['replaces_id']==row['id'] else {})}
                 active[(sender[1],row['id'])] = row
+        elif block.startswith('method call') and 'member=CloseNotification' in block:
+            identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
+            asked.update(id(row) for (_,number),row in active.items()
+                         if identity and sender and number==int(identity[1]) and row['sender']==sender[1])
         elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
@@ -1791,7 +1799,8 @@ def parse_notifications(text,since=0):
                     if values:
                         row['action_events'].append({'action':values[0],'at':at})
                 elif len(integers)>1:
-                    row['closed'] = {'reason':int(integers[1]),'at':at}
+                    row['closed'] = {'reason':int(integers[1]),'at':at,
+                                     **({'by':'put.gd'} if integers[1]=='3' and id(row) in asked else {})}
     return [row for row in rows if row['at']>=since]
 
 
