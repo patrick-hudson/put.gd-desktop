@@ -99,6 +99,7 @@ QJsonObject probeMedia() {
         QJsonObject elements;
         QStringList directories;
         for (const char* name : {"ximagesrc", "pipewiresrc", "appsrc", "pulsesrc", "vah264lpenc", "vah264enc", "vaapih264enc", "x264enc", "openh264enc",
+                                 "vapostproc", "vaapipostproc",
                                  "avenc_aac", "fdkaacenc", "voaacenc", "matroskamux", "mp4mux", "webmmux", "videoconvert", "videoscale", "videorate",
                                  "videocrop", "compositor", "appsink", "webpenc", "vp9enc", "x265enc", "h264parse", "aacparse", "audioconvert", "audioresample", "audiomixer", "identity"})
             elements[name] = element(name, directories);

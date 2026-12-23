@@ -69,7 +69,18 @@ QString encoderDescription(const QString& name, int kbps, int fps, const QSize& 
 // output is queued before the muxer, which also waits on the audio branch.
 QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString encodeQueue() { return QStringLiteral(" ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
-QString convert(bool allCores) { return QStringLiteral(" ! videoconvert n-threads=%1").arg(cpuThreads(2, 4, allCores)); }
+QString convert(const QString& gpuConverter, bool allCores) {
+    if (gpuConverter.isEmpty()) return QStringLiteral(" ! videoconvert name=vconv n-threads=%1").arg(cpuThreads(2, 4, allCores));
+    if (gpuConverter.contains(' ') || gpuConverter.contains('!')) return QStringLiteral(" ! ") + gpuConverter;
+    return QStringLiteral(" ! %1 name=vconv").arg(gpuConverter);
+}
+bool hasGstElement(const QString& name) {
+    if (name.isEmpty()) return false;
+    GstElementFactory* factory = gst_element_factory_find(name.toUtf8().constData());
+    if (!factory) return false;
+    gst_object_unref(factory);
+    return true;
+}
 QString encoderFormat(const QString& name) { return name.startsWith("va") ? QStringLiteral("NV12") : QStringLiteral("I420"); }
 QString audioDescription(const QString& name) {
     if (name == "avenc_aac" || name == "fdkaacenc" || name == "voaacenc") return name + " bitrate=128000";
@@ -343,6 +354,26 @@ GstPadProbeReturn RecordingPipeline::dropSourceEos(GstPad*, GstPadProbeInfo* inf
     return event && GST_EVENT_TYPE(event) == GST_EVENT_EOS ? GST_PAD_PROBE_DROP : GST_PAD_PROBE_OK;
 }
 
+GstPadProbeReturn RecordingPipeline::tagRgbColorimetry(GstPad*, GstPadProbeInfo* info, gpointer) {
+    GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
+    if (!event || GST_EVENT_TYPE(event) != GST_EVENT_CAPS) return GST_PAD_PROBE_OK;
+    GstCaps* caps = nullptr;
+    gst_event_parse_caps(event, &caps);
+    if (!caps || !gst_caps_is_fixed(caps)) return GST_PAD_PROBE_OK;
+    GstStructure* s = gst_caps_get_structure(caps, 0);
+    if (!s || gst_structure_has_field(s, "colorimetry")) return GST_PAD_PROBE_OK;
+    GstVideoInfo video;
+    if (!gst_video_info_from_caps(&video, caps) || !GST_VIDEO_INFO_IS_RGB(&video)) return GST_PAD_PROBE_OK;
+    GstCaps* tagged = gst_caps_copy(caps);
+    gst_structure_set(gst_caps_get_structure(tagged, 0), "colorimetry", G_TYPE_STRING, "sRGB", nullptr);
+    GstEvent* replaced = gst_event_new_caps(tagged);
+    gst_event_set_seqnum(replaced, gst_event_get_seqnum(event));
+    gst_caps_unref(tagged);
+    gst_event_unref(event);
+    GST_PAD_PROBE_INFO_DATA(info) = replaced;
+    return GST_PAD_PROBE_OK;
+}
+
 GstPadProbeReturn RecordingPipeline::applyCropMeta(GstPad* pad, GstPadProbeInfo* info, gpointer user) {
     auto* follow = static_cast<CropFollow*>(user);
     GstBuffer* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
@@ -494,7 +525,20 @@ GstPadProbeReturn RecordingPipeline::tapAudio(GstPad* pad, GstPadProbeInfo* info
     return GST_PAD_PROBE_OK;
 }
 
-bool RecordingPipeline::launch(const Options& options, const QString& encoder, const QString& audioEncoder, bool unthrottled, QString& failure, QString* failedElement) {
+QString RecordingPipeline::gpuConverterFor(const QString& encoder) {
+    if (encoder == "vah264lpenc" || encoder == "vah264enc") return QStringLiteral("vapostproc");
+    if (encoder == "vaapih264enc") return QStringLiteral("vaapipostproc");
+    return {};
+}
+
+QString RecordingPipeline::resolveGpuConverter(const QString& encoder) const {
+    if (!gpuConverterOverride_.isEmpty()) return gpuConverterOverride_;
+    if (qEnvironmentVariable("PUTGD_RECORD_GPU_CONVERT") == "off") return {};
+    const QString name = gpuConverterFor(encoder);
+    return hasGstElement(name) ? name : QString{};
+}
+
+bool RecordingPipeline::launch(const Options& options, const QString& encoder, const QString& audioEncoder, bool unthrottled, const QString& gpuConverter, QString& failure, QString* failedElement) {
     const QSize encoded = options.canvas.isValid() ? options.canvas : options.crop.isValid() ? options.crop.size() : options.rect.size();
     const int kbps = bitrateKbps(encoded, options.fps);
     QString description;
@@ -515,13 +559,14 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         }
         pipewireFd = session.fd();
     }
+    const bool useGpuConvert = !gpuConverter.isEmpty();
     if (options.imageCopy) {
         // The stream's caps follow the source; a window that changes size is
         // scaled, borders added, into the size it started at.
         description = imageCopySourceDescription(options.imageCopy->caps()) + QStringLiteral(" ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1")
             .arg(options.rect.width()).arg(options.rect.height()) + captureQueue();
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
-        description += convert(options.allCores);
+        description += convert(gpuConverter, options.allCores);
     } else if (options.pipewireNode) {
         // The stream arrives at the compositor's pace; videorate after the
         // conversion holds the configured frame rate, and a region is cropped
@@ -537,8 +582,16 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // stretches the new size onto the canvas instead of adding borders.
         if (options.canvas.isValid()) description += QStringLiteral(" ! video/x-raw,pixel-aspect-ratio=1/1");
         if (options.followCrop) description += QStringLiteral(" ! videocrop name=wcrop");
-        description += convert(options.allCores);
-        if (options.canvas.isValid()) description += QStringLiteral(" ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(options.canvas.width()).arg(options.canvas.height());
+        // With GPU conversion (#3519), place videoscale before the VA
+        // postprocessor so unresized window frames pass through at zero cost,
+        // resized frames get true black borders (vapostproc add-borders fills
+        // green on Mesa), and vapostproc stays directly coupled to the VA
+        // encoder's surface pool.
+        if (options.canvas.isValid() && useGpuConvert)
+            description += QStringLiteral(" ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(options.canvas.width()).arg(options.canvas.height());
+        description += convert(gpuConverter, options.allCores);
+        if (options.canvas.isValid() && !useGpuConvert)
+            description += QStringLiteral(" ! videoscale add-borders=true ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1").arg(options.canvas.width()).arg(options.canvas.height());
     } else {
         // ximagesrc skips frame numbers when a grab runs late, leaving gaps in
         // the timestamps. The va encoders (vah264lpenc, vah264enc) stamp their
@@ -546,7 +599,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // skipped frame (a 10 s capture played in 7 s on a three-monitor X11
         // desktop). videorate fills the gaps with repeats, as on Wayland.
         // Recordings draw the cursor in; the scroll capture's frame tap does not.
-        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue() + convert(options.allCores);
+        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue() + convert(gpuConverter, options.allCores);
     }
     // The pause probes sit on the encoders' sink pads (raw frames and samples):
     // dropping encoded buffers would leave P-frames whose references are gone,
@@ -631,6 +684,15 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     } else if (GstElement* source = gst_bin_get_by_name(GST_BIN(pipeline), "src")) {
         attachSourceProbes(source, false, options.reopenableSource);
         gst_object_unref(source);
+    }
+    if (useGpuConvert) {
+        if (GstElement* conv = gst_bin_get_by_name(GST_BIN(pipeline), "vconv")) {
+            if (GstPad* pad = gst_element_get_static_pad(conv, "sink")) {
+                gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, &RecordingPipeline::tagRgbColorimetry, nullptr, nullptr);
+                gst_object_unref(pad);
+            }
+            gst_object_unref(conv);
+        }
     }
     cropFollow_ = {};
     if (GstElement* crop = options.followCrop ? gst_bin_get_by_name(GST_BIN(pipeline), "wcrop") : nullptr) {
@@ -727,7 +789,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     QElapsedTimer clock; clock.start();
     bool failed = false;
     qint64 playingAt = -1;
-    const qint64 settleMs = options.pipewireNode && unthrottled ? 500 : 0;
+    const qint64 settleMs = options.pipewireNode && (unthrottled || useGpuConvert) ? 500 : 0;
     while (clock.elapsed() < 1500 && !failed) {
         if (playingAt >= 0 && clock.elapsed() - playingAt >= settleMs) break;
         GstMessage* message = gst_bus_timed_pop_filtered(bus, 100 * GST_MSECOND, GstMessageType(GST_MESSAGE_ERROR | GST_MESSAGE_STATE_CHANGED));
@@ -757,11 +819,14 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         QFile::remove(options.output);
         return false;
     }
+    const QString converterName = useGpuConvert ? gpuConverter : QStringLiteral("videoconvert");
     if (GstClock* clock = gst_pipeline_get_clock(GST_PIPELINE(pipeline))) { clockName_ = QString::fromUtf8(G_OBJECT_TYPE_NAME(clock)); gst_object_unref(clock); }
-    debugLog("started with " + encoder + (audioEncoder.isEmpty() ? QString() : " + " + audioEncoder + (mixed ? QStringLiteral(" (system audio and microphone mixed)") : options.microphone ? QStringLiteral(" (microphone)") : QStringLiteral(" (system audio)"))) + " on " + clockName_ + (options.pipewireNode ? (unthrottled ? QStringLiteral(", max_framerate unthrottled") : QStringLiteral(", max_framerate throttled")) : QString()));
+    debugLog("started with " + encoder + " (convert: " + converterName + ")" + (audioEncoder.isEmpty() ? QString() : " + " + audioEncoder + (mixed ? QStringLiteral(" (system audio and microphone mixed)") : options.microphone ? QStringLiteral(" (microphone)") : QStringLiteral(" (system audio)"))) + " on " + clockName_ + (options.pipewireNode ? (unthrottled ? QStringLiteral(", max_framerate unthrottled") : QStringLiteral(", max_framerate throttled")) : QString()));
     pipeline_ = pipeline;
     options_ = options;
+    converter_ = converterName;
     unthrottled_ = options.pipewireNode && unthrottled;
+    gpuConvert_ = useGpuConvert;
     return true;
 }
 
@@ -783,6 +848,9 @@ Error RecordingPipeline::start(const Options& options) {
     bool microphoneFailed = false;
     pipewireUnreachable_ = false;
     streamSizeMismatch_.store(false);
+    allowGpuConvert_ = true;
+    gpuConvert_ = false;
+    converter_.clear();
     if (launchAny(options, audioEncoder, failures, &microphoneFailed)) return {};
     if (pipewireUnreachable_) return pipewireUnreachable(failures);
     if (streamSizeMismatch_.load()) return {"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}};
@@ -812,16 +880,28 @@ bool RecordingPipeline::launchAny(const Options& options, const QString& audioEn
     // that ended with the condition, and GCC never stores their values (#1115).
     const QList<bool> requests = options.pipewireNode ? QList<bool>{true, false} : QList<bool>{false};
     for (const auto& encoder : options.encoders) {
-        for (const bool unthrottled : requests) {
-            QString failure, element;
-            if (launch(options, encoder, audioEncoder, unthrottled, failure, &element)) { encoder_ = encoder; audioEncoder_ = audioEncoder; bus_.start(); return true; }
-            failures.append(failure);
-            // The microphone fails the same way with every video encoder.
-            if (element == "msrc") { if (microphoneFailed) *microphoneFailed = true; return false; }
-            // So does a session PipeWire that nothing answers on (#1994).
-            if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
-            // And a stream whose negotiated size disagrees with the region crop.
-            if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
+        const QString gpuConv = allowGpuConvert_ ? resolveGpuConverter(encoder) : QString();
+        const QList<bool> converters = !gpuConv.isEmpty() ? QList<bool>{true, false} : QList<bool>{false};
+        for (const bool useGpu : converters) {
+            for (const bool unthrottled : requests) {
+                QString failure, element;
+                if (launch(options, encoder, audioEncoder, unthrottled, useGpu ? gpuConv : QString(), failure, &element)) {
+                    encoder_ = encoder;
+                    audioEncoder_ = audioEncoder;
+                    bus_.start();
+                    return true;
+                }
+                failures.append(failure);
+                // The microphone fails the same way with every video encoder.
+                if (element == "msrc") { if (microphoneFailed) *microphoneFailed = true; return false; }
+                // So does a session PipeWire that nothing answers on (#1994).
+                if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
+                // And a stream whose negotiated size disagrees with the region crop.
+                if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
+                // A GPU converter that refused the format won't accept a throttled stream either;
+                // drop straight to CPU videoconvert on this same encoder.
+                if (useGpu && element == "vconv") break;
+            }
         }
     }
     return false;
@@ -947,15 +1027,22 @@ void RecordingPipeline::poll() {
             else emit failed(error);
             return;
         }
-        // A compositor that refused the unthrottled request after PLAYING: start
-        // again with the plain request while nothing has been encoded yet.
-        if (unthrottled_ && !stopping_ && framesEncoded() == 0) {
-            debugLog(QStringLiteral("unthrottled stream failed before any frame (%1); relaunching throttled").arg(e ? QString::fromUtf8(e->message) : QString()));
+        // A compositor that refused the unthrottled request after PLAYING, or a
+        // GPU converter that refused the negotiated format on the first buffer:
+        // relaunch with the fallback while nothing has been encoded yet.
+        const QString srcName = GST_MESSAGE_SRC(message) ? QString::fromUtf8(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) : QString();
+        if ((unthrottled_ || gpuConvert_) && !stopping_ && framesEncoded() == 0) {
+            const bool dropGpu = gpuConvert_ && (!unthrottled_ || srcName == "vconv");
+            const bool dropUnthrottled = unthrottled_ && !dropGpu;
+            debugLog(QStringLiteral("%1 stream failed before any frame (%2); relaunching%3")
+                         .arg(dropGpu ? QStringLiteral("GPU-converted") : QStringLiteral("unthrottled"),
+                              e ? QString::fromUtf8(e->message) : QString(),
+                              dropGpu ? QStringLiteral(" with CPU videoconvert") : QStringLiteral(" throttled")));
             if (e) g_error_free(e);
             g_free(debug);
             gst_message_unref(message);
             gst_object_unref(bus);
-            if (relaunchThrottled()) return;
+            if (relaunchFallback(dropGpu, dropUnthrottled)) return;
             if (pipewireUnreachable_) { emit failed(pipewireUnreachable(relaunchFailures_)); return; }
             if (streamSizeMismatch_.load()) { emit failed({"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}}); return; }
             emit failed({"recording_failed", putgd::strings::record::recording_pipeline::recording_failed_the_video_stream(), {{"attempts", QJsonArray::fromStringList(relaunchFailures_)}}});
@@ -1124,24 +1211,41 @@ bool RecordingPipeline::reopenSource() {
 Error RecordingPipeline::pipewireUnreachable(const QStringList& attempts) {
     return {"recording_start_failed", putgd::strings::record::recording_pipeline::pipewire_isnt_running_so_the(), {{"reason", "pipewire_unreachable"}, {"attempts", QJsonArray::fromStringList(attempts)}}};
 }
-bool RecordingPipeline::relaunchThrottled() {
+bool RecordingPipeline::relaunchFallback(bool dropGpu, bool dropUnthrottled) {
+    const bool keepUnthrottled = unthrottled_ && !dropUnthrottled;
+    if (dropGpu) allowGpuConvert_ = false;
     pipewireUnreachable_ = false;
     tearDown();
     const auto options = options_;
     const QString audioEncoder = (options.audio || options.microphone) && !options.audioEncoders.isEmpty() ? options.audioEncoders.first() : QString();
+    const QList<bool> requests = options.pipewireNode && keepUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
     relaunchFailures_.clear();
     for (const auto& encoder : options.encoders) {
-        QString failure, element;
-        if (launch(options, encoder, audioEncoder, false, failure, &element)) { encoder_ = encoder; audioEncoder_ = audioEncoder; bus_.start(); return true; }
-        debugLog("relaunch failed: " + failure);
-        relaunchFailures_.append(failure);
-        if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
-        if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
+        const QString gpuConv = allowGpuConvert_ ? resolveGpuConverter(encoder) : QString();
+        const QList<bool> converters = !gpuConv.isEmpty() ? QList<bool>{true, false} : QList<bool>{false};
+        for (const bool useGpu : converters) {
+            for (const bool unthrottled : requests) {
+                QString failure, element;
+                if (launch(options, encoder, audioEncoder, unthrottled, useGpu ? gpuConv : QString(), failure, &element)) {
+                    encoder_ = encoder;
+                    audioEncoder_ = audioEncoder;
+                    bus_.start();
+                    return true;
+                }
+                debugLog("relaunch failed: " + failure);
+                relaunchFailures_.append(failure);
+                if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
+                if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
+                if (useGpu && element == "vconv") break;
+            }
+        }
     }
     return false;
 }
 void RecordingPipeline::tearDown() {
     bus_.stop();
+    unthrottled_ = false;
+    gpuConvert_ = false;
     if (!pipeline_) return;
     // The capture thread pushes into appsrc; it stops before the pipeline does.
     if (options_.imageCopy) options_.imageCopy->stop();

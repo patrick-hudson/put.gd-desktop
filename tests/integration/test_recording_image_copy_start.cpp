@@ -1,9 +1,15 @@
 #include "record/ImageCopySource.h"
 #include "record/RecordingPipeline.h"
+#include "record/ClipExporter.h"
 #include "fixtures/Waits.h"
 #include <QFileInfo>
+#include <QImage>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <array>
+#include <cmath>
+#include <cstring>
 #include <gst/app/gstappsrc.h>
 
 // #3100: the start of a recording whose frames the recorder fetches itself (Hyprland, Budgie). The
@@ -16,11 +22,37 @@ struct ImageCopySource::Impl {
     std::atomic_bool stopping{false};
     std::atomic_int pushed{0};
     int attached = 0;
+    int startDelayMs = 0;
+    bool colorChart = false;
     qint64 clipTimeAtAttach = -1;  // how long the clip had been running when the pictures started
     void run() {
+        if (startDelayMs > 0) {
+            for (int waited = 0; waited < startDelayMs && !stopping; waited += 10) g_usleep(10000);
+        }
         for (guint8 shade = 0; !stopping; shade += 7) {
             GstBuffer* buffer = gst_buffer_new_allocate(nullptr, 320 * 240 * 4, nullptr);
-            gst_buffer_memset(buffer, 0, shade, 320 * 240 * 4);
+            if (colorChart) {
+                GstMapInfo map{};
+                if (gst_buffer_map(buffer, &map, GST_MAP_WRITE)) {
+                    // 4 vertical BGRx patches (black, gray, red, green) + 1 moving top strip so frames stay distinct.
+                    static constexpr std::array<std::array<guint8, 4>, 4> patches{{
+                        {0, 0, 0, 255}, {128, 128, 128, 255}, {0, 0, 255, 255}, {0, 255, 0, 255},
+                    }};
+                    for (int y = 0; y < 240; ++y) {
+                        auto* row = map.data + y * 320 * 4;
+                        for (int x = 0; x < 320; ++x) {
+                            const auto& c = patches[x / 80];
+                            row[x * 4 + 0] = (y < 8) ? shade : c[0];
+                            row[x * 4 + 1] = (y < 8) ? shade : c[1];
+                            row[x * 4 + 2] = (y < 8) ? shade : c[2];
+                            row[x * 4 + 3] = 255;
+                        }
+                    }
+                    gst_buffer_unmap(buffer, &map);
+                }
+            } else {
+                gst_buffer_memset(buffer, 0, shade, 320 * 240 * 4);
+            }
             GST_BUFFER_PTS(buffer) = GstClockTime(g_get_monotonic_time()) * 1000;
             if (gst_app_src_push_buffer(GST_APP_SRC(appsrc), buffer) != GST_FLOW_OK) return;
             ++pushed;
@@ -75,9 +107,12 @@ private slots:
     void initTestCase() {
         gst_init(nullptr, nullptr);
         for (const char* name : {"x264enc", "openh264enc"}) if (GstElementFactory* factory = encoder_.isEmpty() ? gst_element_factory_find(name) : nullptr) { encoder_ = name; gst_object_unref(factory); }
-        QVERIFY2(!encoder_.isEmpty(), "no software H.264 encoder");
+        if (encoder_.isEmpty()) {
+            for (const char* name : {"vah264lpenc", "vah264enc"}) if (GstElementFactory* factory = encoder_.isEmpty() ? gst_element_factory_find(name) : nullptr) { encoder_ = name; gst_object_unref(factory); }
+        }
+        QVERIFY2(!encoder_.isEmpty(), "no H.264 encoder");
         // Starts like any other, then fails on its first picture.
-        failing_ = "identity error-after=1 ! " + encoder_;
+        failing_ = encoder_.startsWith("va") ? QString() : ("identity error-after=1 ! " + encoder_);
     }
     // The first picture was fetched only after the start's wait of 1.5 s, which nothing but a picture
     // can end sooner: every clip began with a still picture of that length.
@@ -94,6 +129,7 @@ private slots:
         QVERIFY(!source.d_->thread.joinable());
     }
     void theNextEncoderStartsWithItsOwnPictures() {
+        if (failing_.isEmpty()) QSKIP("software encoder required for synthetic failing encoder chain");
         ImageCopySource source;
         RecordingPipeline pipeline;
         const auto error = pipeline.start(options(source, {failing_, encoder_}));
@@ -110,6 +146,7 @@ private slots:
         QVERIFY(!source.d_->thread.joinable());
     }
     void nothingFetchesOnAfterEveryEncoderFailed() {
+        if (failing_.isEmpty()) QSKIP("software encoder required for synthetic failing encoder chain");
         ImageCopySource source;
         RecordingPipeline pipeline;
         QVERIFY(pipeline.start(options(source, {failing_})));
@@ -135,6 +172,112 @@ private slots:
         pipeline.stop([&](Error e, qint64) { stopped = !e; });
         PUTGD_TRY_VERIFY(stopped);
         QCOMPARE(framesIn(clip()), pipeline.video_.passed.load());
+    }
+    // #3519: hardware VA encoders map to their matching GPU postprocessor; CPU encoders stay on videoconvert.
+    void gpuConverterMatchesHardwareEncoders() {
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vah264lpenc")), QStringLiteral("vapostproc"));
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vah264enc")), QStringLiteral("vapostproc"));
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("vaapih264enc")), QStringLiteral("vaapipostproc"));
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("x264enc")), QString());
+        QCOMPARE(RecordingPipeline::gpuConverterFor(QStringLiteral("openh264enc")), QString());
+    }
+    // #3519: when the GPU converter refuses the negotiated format at start, the pipeline falls back
+    // to CPU videoconvert on the same encoder rather than failing or skipping that encoder.
+    void refusedGpuConverterFallsBackToCpuVideoconvert() {
+        ImageCopySource source;
+        RecordingPipeline pipeline;
+        pipeline.gpuConverterOverride_ = QStringLiteral("capsfilter name=vconv caps=video/x-raw,format=GRAY8 ! videoconvert");
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        QCOMPARE(pipeline.encoder(), encoder_);
+        QCOMPARE(pipeline.converter(), QStringLiteral("videoconvert"));
+        PUTGD_TRY_VERIFY(pipeline.video_.passed > 5);
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QVERIFY(framesIn(clip()) > 0);
+    }
+    // #3519: when the GPU converter fails on the first buffer after PLAYING (before any frame is
+    // encoded), poll() relaunches with CPU videoconvert on the same encoder.
+    void postStartGpuConverterFailureFallsBackToCpuVideoconvert() {
+        ImageCopySource source;
+        source.d_->startDelayMs = 1650; // arrive right after launch()'s 1.5 s wait returns
+        RecordingPipeline pipeline;
+        pipeline.gpuConverterOverride_ = QStringLiteral("identity name=vconv error-after=1 ! videoconvert");
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        QVERIFY(pipeline.gpuConvert_);
+        PUTGD_TRY_VERIFY_WITH_TIMEOUT(pipeline.converter() == QStringLiteral("videoconvert") && pipeline.video_.passed > 5, 10000);
+        QCOMPARE(pipeline.encoder(), encoder_);
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QVERIFY(framesIn(clip()) > 0);
+    }
+    // #3519: on a host with VA-API + vapostproc, the pipeline uses vapostproc, keeps click highlights
+    // working alongside the VA surface pool, preserves colorimetry, and honors PUTGD_RECORD_GPU_CONVERT=off.
+    void vapostprocConvertsPreservesColorsAndDrawsClicksWhenAvailable() {
+        QString vaEncoder;
+        for (const char* name : {"vah264lpenc", "vah264enc"}) {
+            if (GstElementFactory* f = gst_element_factory_find(name)) { vaEncoder = QString::fromLatin1(name); gst_object_unref(f); break; }
+        }
+        GstElementFactory* post = gst_element_factory_find("vapostproc");
+        if (post) gst_object_unref(post);
+        if (vaEncoder.isEmpty() || !post) QSKIP("VA-API encoder or vapostproc not present on this host");
+
+        // 1. GPU path with color chart + click highlight ring.
+        {
+            ImageCopySource source;
+            source.d_->colorChart = true;
+            RecordingPipeline pipeline;
+            auto opts = options(source, {vaEncoder});
+            opts.output = dir_.filePath(QStringLiteral("va_gpu.mkv"));
+            const auto error = pipeline.start(opts);
+            QVERIFY2(!error, qPrintable(error.message));
+            QCOMPARE(pipeline.encoder(), vaEncoder);
+            QCOMPARE(pipeline.converter(), QStringLiteral("vapostproc"));
+            PUTGD_TRY_VERIFY(pipeline.video_.passed > 3);
+            pipeline.addClick(QPointF(160, 120), ClickOverlay::Left);
+            PUTGD_TRY_VERIFY(pipeline.clicks_.drawn() > 0 && pipeline.video_.passed > 15);
+            qint64 durationUs = 0;
+            bool stopped = false;
+            pipeline.stop([&](Error e, qint64 us) { stopped = !e; durationUs = us; });
+            PUTGD_TRY_VERIFY(stopped);
+            QVERIFY(durationUs > 0);
+            QImage frame;
+            const auto prevErr = previewFrame(opts.output, {}, {}, durationUs / 2, 320, QSize(320, 240), frame);
+            QVERIFY2(!prevErr, qPrintable(prevErr.message));
+            QCOMPARE(frame.size(), QSize(320, 240));
+            const auto checkPatch = [&](int x, int r, int g, int b) {
+                const QColor c = frame.pixelColor(x, 180);
+                QVERIFY2(std::abs(c.red() - r) <= 5 && std::abs(c.green() - g) <= 5 && std::abs(c.blue() - b) <= 5,
+                         qPrintable(QStringLiteral("patch x=%1 expected (%2,%3,%4) got (%5,%6,%7)")
+                                        .arg(x).arg(r).arg(g).arg(b).arg(c.red()).arg(c.green()).arg(c.blue())));
+            };
+            checkPatch(40, 0, 0, 0);
+            checkPatch(120, 128, 128, 128);
+            checkPatch(200, 255, 0, 0);
+            checkPatch(280, 0, 255, 0);
+        }
+
+        // 2. Lab override PUTGD_RECORD_GPU_CONVERT=off forces CPU videoconvert on the same VA encoder.
+        {
+            qputenv("PUTGD_RECORD_GPU_CONVERT", "off");
+            const auto restore = qScopeGuard([] { qunsetenv("PUTGD_RECORD_GPU_CONVERT"); });
+            ImageCopySource source;
+            RecordingPipeline pipeline;
+            auto opts = options(source, {vaEncoder});
+            opts.output = dir_.filePath(QStringLiteral("va_cpu_override.mkv"));
+            const auto error = pipeline.start(opts);
+            QVERIFY2(!error, qPrintable(error.message));
+            QCOMPARE(pipeline.encoder(), vaEncoder);
+            QCOMPARE(pipeline.converter(), QStringLiteral("videoconvert"));
+            PUTGD_TRY_VERIFY(pipeline.video_.passed > 5);
+            bool stopped = false;
+            pipeline.stop([&](Error e, qint64) { stopped = !e; });
+            PUTGD_TRY_VERIFY(stopped);
+            QVERIFY(framesIn(opts.output) > 0);
+        }
     }
 };
 }
