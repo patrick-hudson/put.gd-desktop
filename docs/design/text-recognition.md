@@ -1840,12 +1840,14 @@ other tool active it does not. The user's side is in the
     - More beginnings that small type spoils (#2825). Each needs something after it that ordinary text doesn't have:
       - an `AKIA` or `ASIA` key ID with a dot read into it (`AKIA.JFE3…`): a word of the key ID's length and that dot,
         with a digit and at least four different letters or digits after the beginning;
-      - a Slack token read as `xaxb-`, `xo0xb-` or `xarb-`: a number of nine digits or more and another hyphen have to follow;
-      - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in the body after `live_`;
-      - a `/` right after a GitLab, GitHub, Slack or Stripe beginning, which counts as a letter there;
+      - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice, or whose second `x` is read as
+        `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`): a number of nine digits or more and another hyphen have to follow;
+      - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body;
+      - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
+        letter there;
       - `glpat` at the start of a word with its hyphen lost, when the 20 characters after it look random as above;
       - a word of 2 to 12 letters joined to the token (`usexoxb-…`): only a Slack token that goes on with two numbers of
-        nine digits or more, or a `glpat-` token whose body looks random as above.
+        nine digits or more, or a `glpat-` token whose body looks random as above and has a digit.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
