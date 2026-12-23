@@ -41,6 +41,13 @@ test('raw passwords accepted only by storeSharePassword', () => {
     expect(parseRequest(encode({ ...request, method: 'storeSharePassword', options: { reference: 'password-ref', password: 'test-only' } })).method)
         .toBe('storeSharePassword');
 });
+test('forgetting a login takes the link password beside it, never the login itself (#3151)', () => {
+    const forget = (options: JsonObject) => parseRequest(encode({ ...request, method: 'forgetCredentials', options }));
+    expect(forget({}).method).toBe('forgetCredentials');
+    expect(forget({ passwordReference: 'password-ref' }).options.passwordReference).toBe('password-ref');
+    expect(() => forget({ passwordReference: destination.credentials.reference })).toThrow();
+    expect(() => forget({ passwordReference: '' })).toThrow();
+});
 test('upload receipt uses exact completion identities and opaque checksum', () => {
     const proof = makeReceipt(request, 'file-node', 'file-revision');
     expect(proof.objectReference).toEqual({ accountRootUid: 'root', folderUid: 'folder', name: 'photo.png',

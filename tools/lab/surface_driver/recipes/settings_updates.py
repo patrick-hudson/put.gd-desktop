@@ -88,10 +88,14 @@ def theme_and_updates(ctx):
 
 def _heard(ctx, name):
     """All that a screen reader can say for one label of the page."""
-    nodes = [node for node in ctx.accessible({'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']})
-             if node.get('objectName') == name]
-    ctx.expect(len(nodes) == 1, 'the page has the label ' + name)
-    return ' '.join(' '.join(str(nodes[0].get(key) or '') for key in ('name', 'text')).replace('\u2011', '-').split())
+    nodes = ctx.accessible({'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']})
+    if any(node.get('objectName') for node in nodes):
+        nodes = [node for node in nodes if node.get('objectName') == name]
+        ctx.expect(len(nodes) == 1, 'the page has the label ' + name)
+    else:   # Mint's Qt gives no control an id: the sentence is looked for in every label of the page
+        nodes = [node for node in nodes if node.get('role') == 'label']
+        ctx.expect(nodes, 'the page has labels')
+    return ' '.join(' '.join(str(node.get(key) or '') for node in nodes for key in ('name', 'text')).replace('\u2011', '-').split())
 
 
 @recipe('settings.update-status', 'advanced.unclean-exit', needs=NEEDS, timeout=400, red=in_turn.red)
@@ -212,6 +216,8 @@ def update_commands(ctx):
         clicking = [True]
 
         def click():
+            settings.result(ctx, ctx.view('ui.show', {'view': 'settings'}))
+            ctx.focus('settings', raise_window=True)    # Debian leaves it behind the check's Firefox, so a person goes back to it first
             settings.opened(ctx, 0, fixture='settings-update-feed')
             settings.live_click(ctx, 'otherChannelDocs')
         with default_browser(ctx, 'firefox'):

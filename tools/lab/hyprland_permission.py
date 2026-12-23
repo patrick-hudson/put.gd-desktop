@@ -39,19 +39,23 @@ def edited(text, mode):
     return text + block(mode)
 
 
+def load(run, mode):
+    """Write the rule for MODE into the guest of this run and restart it, so that Hyprland reads it."""
+    lab.verify_owned_guest(run)
+    path = '"$HOME/.config/hypr/hyprland.lua"'
+    text = lab.ssh(run, 'cat ' + path, timeout=15)
+    new = edited(text, mode)
+    lab.ssh(run, "python3 - <<'LAB_EDIT'\nfrom pathlib import Path\np=Path.home()/'.config/hypr/hyprland.lua'\n"
+            't=p.with_name("hyprland.lua.lab-new")\nt.write_text(' + repr(new) + ')\nt.replace(p)\nLAB_EDIT\nsync\n', timeout=15)
+    return dict(guest_reboot.reboot(run), permission=mode)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=Path)
     parser.add_argument('mode', choices=('deny', 'allow', 'off'))
     args = parser.parse_args()
-    run = args.run.absolute()
-    lab.verify_owned_guest(run)
-    path = '"$HOME/.config/hypr/hyprland.lua"'
-    text = lab.ssh(run, 'cat ' + path, timeout=15)
-    new = edited(text, args.mode)
-    lab.ssh(run, "python3 - <<'LAB_EDIT'\nfrom pathlib import Path\np=Path.home()/'.config/hypr/hyprland.lua'\n"
-            't=p.with_name("hyprland.lua.lab-new")\nt.write_text(' + repr(new) + ')\nt.replace(p)\nLAB_EDIT\nsync\n', timeout=15)
-    print(json.dumps(dict(guest_reboot.reboot(run), permission=args.mode)))
+    print(json.dumps(load(args.run.absolute(), args.mode)))
 
 
 if __name__ == '__main__':

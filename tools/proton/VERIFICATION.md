@@ -1,3 +1,19 @@
+# Helper 0e89e88c: a removed destination's login (#3151), gates open
+
+`forgetCredentials` ends put.gd's session at Proton and deletes the login and the
+link password from the keychain. It made the helper
+`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, which
+reopened the native relink and P6 gates; both are listed in
+`notices/SOURCES.json` and have not run for this helper.
+
+The compiled helper ran against a private gnome-keyring with made-up entries and
+no network: the login and its link password went, another login stayed, and a
+missing login and a locked keyring were both reported as no session, which the
+application then tells apart. The sign-out itself (`DELETE /auth/v4?Child=1`) is
+tested against made-up answers only. Whether Proton accepts it for this kind of
+session is still to be checked with a login made for that, never the shared lab
+login, which the call would end.
+
 # Helper 51b50c9c: native relink and P6 (#2459)
 
 #2459's helper changes (reads joining the first connection choice, the read
@@ -5,7 +21,7 @@ beside the link and the wait for a token refresh before exit, at the end of this
 file) made the helper
 `51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, which
 reopened the native relink and P6 gates. Both ran again on 2026-12-08, and
-`notices/SOURCES.json` has no open gate.
+`notices/SOURCES.json` then had no open gate.
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, at head `367a73c49`,
 from 21:46 to 22:08 UTC (15:46 to 16:08 US Central). The transport
@@ -101,9 +117,9 @@ operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; wit
 the sensitive text check on, an upload to Proton Drive is warmed when it is
 invoked, not at enqueue. That change left the helper binary alone: it was made
 and tested with `148d4c62…` and reopened none of its gates (the native relink
-proof and the desktop acceptance of helper 148d4c62 below). The current helper
-is `51b50c9c…`, from the helper changes at the end of this file; its native
-relink and P6 gates passed on 2026-12-08 (the section above). The application's
+proof and the desktop acceptance of helper 148d4c62 below). The next helper
+was `51b50c9c…`, from the helper changes at the end of this file; its native
+relink and P6 gates passed on 2026-12-08 (its section above). The application's
 lifecycle for the helper has changed, the tests below are synthetic, and live
 account checks are a separate run. These rules are what the tests below hold the transport to:
 
@@ -443,7 +459,7 @@ transfer mode is tracked as #2456; #2457 neither causes nor changes it.
 helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
 which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
 and `notices/SOURCES.json` then had no open gate. The helpers since reopened
-both; for the current helper, `51b50c9c…`, both passed again (top of this file).
+both; for helper `51b50c9c…`, both passed again (top of this file).
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
 `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the

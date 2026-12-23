@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MemberRole, NodeType, RevisionState, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity } from '@protontech/drive-sdk';
-import { checkName, createFolder, destinationFolder, endSession, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
+import { checkName, createFolder, destinationFolder, endSession, forgetCredentials, readDestination, inspectAccount, keychainFailure, sessionUnread, sharePasswordTarget, stat, upload, share, serviceFailure, transferHost, REREAD_PAUSES_MS } from './runtime';
 import { ProtocolError, makeReceipt, type JsonObject } from './protocol';
 import { RequestCache } from './crypto-cache';
-import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SessionApiClient, SharedAccountReads, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain, sessionSaved } from './account';
+import { LINK_AHEAD_MS, LinkAhead, LinkOpenPGP, SLOW_ANSWER_MS, SessionApiClient, SharedAccountReads, endProtonSession, fastestConnectionFetch, keepUserDataAcrossRefresh, keychain, linkPasswordAhead, linkPreparation, saveToKeychain, sessionSaved } from './account';
 import { initSharingModule } from '@protontech/drive-sdk/internal/sharing';
 import { Addresses } from 'proton-drive-sdk-account';
 import { Credentials } from './upstream/cli/src/credentials/credentials';
@@ -394,6 +394,68 @@ test('a link password the keychain answers with nothing hands the share to a fre
         expect((failure as ProtocolError).code).toBe('session_unread');
         expect(read).toHaveBeenCalledTimes(1); expect(stub.mutations()).toBe(0);
     } finally { read.mockRestore(); }
+});
+// A keychain in memory in place of Bun's: nothing reaches the desktop's.
+async function withKeychain(entries: Record<string, string>, run: (left: () => string[], erased: ReturnType<typeof spyOn>) => Promise<void>) {
+    const kept = new Map(Object.entries(entries));
+    const get = spyOn(Bun.secrets, 'get').mockImplementation((async ({ name }: { name: string }) => kept.get(name) ?? null) as any);
+    const set = spyOn(Bun.secrets, 'set').mockImplementation((async ({ name, value }: { name: string; value: string }) => { kept.set(name, value); }) as any);
+    const erased = spyOn(Bun.secrets, 'delete').mockImplementation((async ({ name }: { name: string }) => kept.delete(name)) as any);
+    try { await run(() => [...kept.keys()].sort(), erased); }
+    finally { get.mockRestore(); set.mockRestore(); erased.mockRestore(); }
+}
+const forgetting = (passwordReference?: string) => ({ method: 'forgetCredentials', options: { passwordReference },
+    destination: { settings: {}, credentials: { mode: 'keychain', reference: 'login' } } });
+const failureCode = (run: Promise<unknown>) => run.then(() => 'none', error => (error as ProtocolError).code);
+test('forgetting a login deletes it and the link password, whether or not Proton answers (#3151)', async () => {
+    const entries = { login: 'synthetic', link: 'synthetic', other: 'synthetic' };
+    for (const [end, revoked] of [[async () => true, true], [async () => false, false], [async () => { throw new Error('offline'); }, false]] as const)
+        await withKeychain(entries, async left => {
+            expect(await forgetCredentials(forgetting('link'), false, end)).toEqual({ deleted: true, revoked });
+            expect(left()).toEqual(['other']);
+        });
+    await withKeychain(entries, async left => {
+        await forgetCredentials(forgetting(), false, async () => true);
+        expect(left()).toEqual(['link', 'other']);
+    });
+});
+test('a login that is not there, or cannot be deleted, is never called deleted (#3151)', async () => {
+    let ended = 0; const end = async () => { ended++; return true; };
+    await withKeychain({ other: 'synthetic' }, async left => {
+        expect(await failureCode(forgetCredentials(forgetting('link'), false, end))).toBe('session_unread');
+        // The helper told so believes it, and the application then looks for a locked keychain.
+        expect(await failureCode(forgetCredentials(forgetting('link'), true, end))).toBe('authentication_required');
+        expect(ended).toBe(0); expect(left()).toEqual(['other']);
+    });
+    await withKeychain({ login: 'synthetic' }, async (left, erased) => {
+        erased.mockImplementation((async () => { throw new Error('refused'); }) as any);
+        expect(await failureCode(forgetCredentials(forgetting(), false, end))).toBe('session_unread');
+        expect(await failureCode(forgetCredentials(forgetting(), true, end))).toBe('keychain_unavailable');
+        expect(left()).toEqual(['login']);
+    });
+});
+test('signing out ends only the session put.gd made, and an ended one counts as over (#3151)', async () => {
+    const originalFetch = globalThis.fetch, logger = { debug() {}, info() {}, warn() {}, error() {} } as any;
+    const signOut = async (answer: (path: string) => number) => {
+        const asked: string[] = [];
+        globalThis.fetch = (async (input: RequestInfo | URL) => {
+            const request = input as Request, url = new URL(request.url);
+            asked.push(`${request.method} ${url.pathname}${url.search} ${request.headers.get('x-pm-uid')}`);
+            return Response.json({ Code: 0 }, { status: answer(url.pathname) });
+        }) as typeof fetch;
+        const credentials = new Credentials({ save: async () => {}, remove: async () => {}, load: async () => ({ userKeyPassword: 'synthetic',
+            session: { uid: 'synthetic-uid', accessToken: 'synthetic-access', refreshToken: 'synthetic-refresh' } }) } as any, logger);
+        await credentials.load();
+        const apiClient = new SessionApiClient({ baseUrl: 'https://synthetic.invalid', appVersion: 'synthetic', credentials, logger });
+        return { over: await endProtonSession({ auth: credentials, apiClient }), asked };
+    };
+    try {
+        expect(await signOut(() => 200)).toEqual({ over: true, asked: ['DELETE /auth/v4?Child=1 synthetic-uid'] });
+        expect((await signOut(() => 403)).over).toBe(false);
+        // Expired: over when Proton refuses to refresh it, not known when Proton is only busy.
+        expect((await signOut(path => path.endsWith('/refresh') ? 422 : 401)).over).toBe(true);
+        expect((await signOut(path => path.endsWith('/refresh') ? 503 : 401)).over).toBe(false);
+    } finally { globalThis.fetch = originalFetch; }
 });
 test('a link password never replaces an entry: a helper told sessionRetry saves anything else elsewhere (#2314)', () => {
     const serialized = JSON.stringify({ schemaVersion: 1, kind: 'share-password', value: 'synthetic' });

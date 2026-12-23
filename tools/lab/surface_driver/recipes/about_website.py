@@ -22,6 +22,10 @@ folder.mkdir(mode=0o700)
 for program in Path('/usr/bin').iterdir():
     if program.name not in ('gio', 'xdg-open'):
         (folder / program.name).symlink_to(program)
+ours = Path(sys.argv[2])
+if ours.parent != Path('/usr/bin'):
+    (folder / ours.name).unlink(missing_ok=True)
+    (folder / ours.name).symlink_to(ours)
 '''
 PORTAL = '''import gi
 gi.require_version('Gio', '2.0')
@@ -36,7 +40,11 @@ def _nothing_opens_links(ctx):
     """put.gd starts without gio and xdg-open, and the desktop's portal doesn't answer until the check is over."""
     scope = ctx._fixture_manager.scope
     folder = scope.root + '/programs'
-    _script(ctx, NO_OPENER, folder)
+    # An AppImage is started by a program outside /usr/bin, in a folder that a guest and a real desktop don't share (Aurora, 2026-12-23).
+    ours = ctx.shell('command -v -- ' + shlex.quote(ctx.target.app_executable))['stdout'].strip()
+    if not ours.startswith('/'):
+        ctx.blocked("the program that starts put.gd was not found")
+    _script(ctx, NO_OPENER, folder, ours)
     scope.restart({'PATH': folder})
     ctx.wait(lambda: settings.call(ctx, 'ui.snapshot').get('operationsReady'), 'put.gd has started')
     settings.about_open(ctx)
@@ -59,6 +67,8 @@ def website(ctx):
     clicking = [True]
 
     def click():
+        if ctx.environment['desktop'].startswith(('ubuntu-gnome', 'fedora-gnome', 'debian-kde')):
+            ctx.focus('settings', raise_window=True)    # Ubuntu and Debian's Plasma leave it behind the check's Firefox, so a person goes back to it first
         settings.about_open(ctx)
         ctx.click('putgdWebsite', window='about')
     with default_browser(ctx, 'firefox'):
