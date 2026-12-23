@@ -2598,21 +2598,48 @@ int ScrollTracker::rowStep(const Signature& sig, const uint16_t* closed) const {
   const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C); };
   std::vector<uint16_t> open(size_t(blockRowCount_) * size_t(C));
   std::transform(closed, closed + open.size(), open.begin(), [](uint16_t c) { return uint16_t(c ? 0 : 1); });
+  // How much of the frame looks like the frame `s` lines on: in all lines, or in
+  // the best two thirds of them.
+  struct Line {
+    unsigned agree, inf;
+  };
+  std::vector<Line> lines;
+  const auto alike = [&](int s, bool best) {
+    lines.clear();
+    unsigned all = 0, agree = 0, inf = 0;
+    for (int y : anchors_) {
+      if (y + s >= H) continue;
+      Line l{0, 0};
+      lanes(sig.cellRow(y) + cellLo_, sig.cellRow(y + s) + cellLo_, sig.cellTexRow(y) + cellLo_,
+            sig.cellTexRow(y + s) + cellLo_, &open[block(y) + size_t(cellLo_)], &open[block(y + s) + size_t(cellLo_)],
+            cellHi_ - cellLo_, unsigned(opts_.cellTolerance), l.agree, l.inf);
+      lines.push_back(l);
+      all += l.inf;
+    }
+    if (best)
+      std::sort(lines.begin(), lines.end(), [](const Line& a, const Line& b) { return a.agree * b.inf > b.agree * a.inf; });
+    for (const Line& l : lines) {
+      if (best && 3 * inf >= 2 * all) break;
+      agree += l.agree;
+      inf += l.inf;
+    }
+    return inf >= unsigned(2 * opts_.minEvidenceRows) ? double(agree) / inf : 0.0;
+  };
   std::vector<double> like(size_t(H / 3 + 2), 0.0);
-  for (int s = kSamePlaceRows; 3 * s <= H; ++s) {
-    unsigned agree = 0, inf = 0;
-    for (int y : anchors_)
-      if (y + s < H)
-        lanes(sig.cellRow(y) + cellLo_, sig.cellRow(y + s) + cellLo_, sig.cellTexRow(y) + cellLo_,
-              sig.cellTexRow(y + s) + cellLo_, &open[block(y) + size_t(cellLo_)], &open[block(y + s) + size_t(cellLo_)],
-              cellHi_ - cellLo_, unsigned(opts_.cellTolerance), agree, inf);
-    if (inf >= unsigned(2 * opts_.minEvidenceRows)) like[size_t(s)] = double(agree) / inf;
-  }
+  for (int s = kSamePlaceRows; 3 * s <= H; ++s) like[size_t(s)] = alike(s, false);
   const double most = *std::max_element(like.begin(), like.end());
   if (most < kRowsAlike) return 0;
-  for (int s = kSamePlaceRows; 3 * s <= H; ++s)
-    if (like[size_t(s)] >= most - kRepeatMargin && like[size_t(s)] >= like[size_t(s) + 1]) return s;
-  return 0;
+  int step = kSamePlaceRows;
+  while (3 * step <= H && !(like[size_t(step)] >= most - kRepeatMargin && like[size_t(step)] >= like[size_t(step) + 1])) ++step;
+  if (3 * step > H) return 0;
+  // In a short list the lit row is in many of the pairs, but in fewer of them at a
+  // step of some rows too many. In its best lines the list then fits nearly as well
+  // at the right one, which a wrong one is far from.
+  const double best = alike(step, true);
+  for (int rows = 6; rows > 1; --rows)
+    if (step % rows == 0 && step / rows >= kSamePlaceRows && alike(step / rows, true) >= best - 3 * kRepeatMargin)
+      return step / rows;
+  return step;
 }
 
 bool ScrollTracker::sameCell(const Signature& a, int y, const Signature& b, int z, int c) const {

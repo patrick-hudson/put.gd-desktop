@@ -5817,13 +5817,18 @@ void testNumberedFilesBehindWhatStays() {
       check("a list moved under a lit row is not taken for one at rest", !wrongPlaces({0, rows * kFileRow, 2 * rows * kFileRow}, lit));
     check("nor after a step that was refused", !wrongPlaces({0, 156, 312, 468, 624, 780}, lit));
   }
-  // Shades that differ in their tint only, also with just five rows on screen.
-  for (const auto& [high, row] : {std::pair{5 * kFileRow, 0}, {h, 0}, {h, 1}, {h, 9}})
-    check("nor is one whose shades are equally light", !wrongPlaces({0, 2 * kFileRow, 4 * kFileRow}, [&, row = row](Buf& f, int) {
-      for (size_t p = 0; p < f.px.size(); p += 4)
-        if (f.px[p] == 30 && f.px[p + 1] == 31) f.px[p] = 36, f.px[p + 1] = 23, f.px[p + 2] = 25;
-      light(f, row * kFileRow, (row + 1) * kFileRow);
-    }, high));
+  // Any row lit, with fewer rows on screen, also where the two shades are equally
+  // light and differ in their tint only.
+  int tinted = 0;
+  for (bool tint : {false, true})
+    for (int high : {7 * kFileRow, 9 * kFileRow, 10 * kFileRow, 15 * kFileRow})
+      for (int top = 0; top < high; top += kFileRow)
+        check("nor is one with fewer rows on screen, whichever is lit", !wrongPlaces({0, 2 * kFileRow, 4 * kFileRow}, [&, top = top](Buf& f, int) {
+          for (size_t p = 0; tint && p < f.px.size(); p += 4)
+            if (f.px[p + 2] == 30 && f.px[p + 1] == 31) f.px[p] = 39, f.px[p + 1] = 23, f.px[p + 2] = 8, ++tinted;
+          light(f, top, top + kFileRow);
+        }, high));
+  check("the tint was painted", tinted > 0);
   // Nor beside a panel, which is still the same. Either the numbers that changed
   // show that the list moved, or a frame was skipped, and the page may be anywhere.
   // The skipped one is as Dolphin draws it while it scrolls, with the icons a
