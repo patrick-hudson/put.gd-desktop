@@ -92,6 +92,7 @@ private slots:
         QFETCH(bool, locked);
         Rig rig;
         rig.store.locked = locked;
+        rig.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
         rig.use({"first", "second", "third"}, {}, false);
         rig.setup.unlockSavedCredentials();
         QVERIFY(!rig.setup.savedCredentialsSettled());
