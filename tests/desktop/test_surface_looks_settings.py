@@ -82,6 +82,19 @@ class NothingOpensLinks(unittest.TestCase):
                 subprocess.run([sys.executable, '-c', about_website.NO_OPENER, str(folder), ours], check=True)
                 self.assertEqual((os.readlink(folder / Path(ours).name), (folder / 'gio').is_symlink(), (folder / 'xdg-open').is_symlink()), (ours, False, False))
 
+    def test_programs_come_from_every_folder_of_the_path(self):
+        # NixOS, 2026-12-23: /usr/bin has only env there, so put.gd's own starter found no program and put.gd never came back.
+        with tempfile.TemporaryDirectory() as root:
+            first, second, folder = Path(root, 'wrappers'), Path(root, 'system'), Path(root, 'programs')
+            for place, names in ((first, ('fusermount3',)), (second, ('fusermount3', 'only-here', 'gio', 'xdg-open'))):
+                place.mkdir()
+                for name in names:
+                    (place / name).touch(mode=0o755)
+            subprocess.run([sys.executable, '-c', about_website.NO_OPENER, str(folder), '/elsewhere/putgd'], check=True,
+                           env={'PATH': '%s:%s:%s/missing::here' % (first, second, root)})
+            self.assertEqual([os.readlink(folder / name) for name in ('fusermount3', 'only-here')], [str(first / 'fusermount3'), str(second / 'only-here')])
+            self.assertEqual([(folder / name).is_symlink() for name in ('gio', 'xdg-open', 'env')], [False, False, True])
+
 
 class CommandsOfTheUser(unittest.TestCase):
     def test_they_run_outside_the_checks_own_folders_and_say_what_went_wrong(self):
