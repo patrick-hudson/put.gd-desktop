@@ -652,15 +652,16 @@ class NoticeDesk:
     TAKES: how long after it was asked for the capture put.gd takes its own back, or None. FORGETS: the title of one it never takes back.
     SAVED: when "Saved locally" comes. BUSY: how long the check needs before it asks for the capture. LIVES: how long a banner of that title stays.
     DEAF: put.gd hasn't heard that a banner ran out. PREMATURE: put.gd asked for them before the capture, to no effect. SPECK: a dot on the page.
+    OTHER: what another program's banner says that comes right after put.gd's first and stays: beside it, or in the queue behind it.
     """
 
     def __init__(self, title="", *, kind="all", before=False, closes=True, sends=True, takes=.1, forgets=None, life=8.0, lives=None, saved=0.0, busy=0.0,
-                 slow=.6, holds=True, caller=":1.42", deaf=False, premature=False, speck=False, red=False):
+                 slow=.6, holds=True, caller=":1.42", deaf=False, premature=False, speck=False, red=False, other=None):
         self.now, self.rows, self.up, self.waiting, self.later, self.ids, self.next, self.pointer = 100.0, [], [], [], [], {}, 0, None
         self.title, self.kind, self.closes, self.sends, self.takes, self.forgets, self.life = title, kind, closes, sends, takes, forgets, life
         self.lives, self.before, self.saved, self.busy, self.slow, self.holds, self.caller = lives or {}, before, saved, busy, slow, holds, caller
         self.proved, self.settled, self.running, self.spoilt = [], 0, [], False
-        self.deaf, self.premature, self.speck = deaf, premature, speck
+        self.deaf, self.premature, self.speck, self.other = deaf, premature, speck, other
         self.page = page(range(21), Layout(1000)).crop((0, 0, 1000, 840))
         self.ctx = SimpleNamespace(
             profile={"desktop": "a-desktop", "notifications": {"accessible": {"application": "cinnamon*" if kind == "queue" else "plasmashell*"}}},
@@ -792,6 +793,8 @@ class NoticeDesk:
     def ended(self, endReason, **_more):
         if endReason == "height_cap":
             self.notify("Scrolling capture stopped")
+            if self.other:
+                self.notify(self.other, own=False)
             self.later.append((self.now + self.saved, lambda: self.notify("Saved locally")))
             self.sleep(.1)
 
@@ -919,8 +922,21 @@ class WhoseNotice(unittest.TestCase):
     def test_another_programs_banner_is_not_taken_for_it(self):
         for title in "Low Disk Space on Filesystem root", "Scrolling capture incomplete", "Saved to Downloads":
             with self.subTest(title):
-                self.couldnt_run("not what put.gd sent.*read there: " + title, title)
-        self.couldnt_run("not what put.gd sent.*read there: Saved locally", "Saved locally", saved=1000.0)
+                self.couldnt_run(r"not what put.gd sent \(Scrolling capture stopped, Saved locally\)$", title)
+        self.couldnt_run(r"not what put.gd sent \(Scrolling capture stopped\)$", "Saved locally", saved=1000.0)
+
+    def test_another_programs_banner_that_stays_is_not_put_gds_fault(self):
+        """It lies beside put.gd's, or comes up when put.gd's is gone. What it says is somebody's own and is told to nobody."""
+        for kind in "all", "queue":
+            with self.subTest(kind), self.assertRaisesRegex(RecipeBlocked, "5 s after the capture began something covers the page") as why:
+                NoticeDesk(kind=kind, other="Anna: see you at eight").run()
+            self.assertNotRegex(str(why.exception), "Anna|eight")
+
+    def test_put_gds_own_fault_is_seen_beside_another_programs_banner(self):
+        self.fails("still there", kind="card", life=60.0, other="Anna: see you at eight")
+        for kind in "all", "queue":
+            with self.subTest(kind):
+                self.fails("asked the desktop for nothing", kind=kind, life=60.0, takes=None, other="Anna: see you at eight")
 
     def test_a_banner_without_a_word_from_put_gd_fails(self):
         with self.assertRaisesRegex(RecipeFailed, "desktop notification: Scrolling capture stopped"):

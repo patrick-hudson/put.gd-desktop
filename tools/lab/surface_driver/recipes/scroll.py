@@ -996,7 +996,9 @@ def no_notices(ctx):
     s.begin("user")
     wrong = not_taken_back(s, plain, before)
     s.picture("the same place during the capture")
-    is_put_gds(ctx, card, sent_since(ctx, before))
+    sent = sent_since(ctx, before)
+    if not is_put_gds(ctx, card, sent):
+        ctx.blocked(f"what covers the page is not what put.gd sent ({', '.join(n['summary'] for n in sent) or 'nothing'})")
 
     def cleared():
         s.expect(not wrong, "the capture takes put.gd's notification off the page", wrong)
@@ -1017,13 +1019,14 @@ def not_taken_back(s, plain, before):
 
     A desktop's word that a banner was closed doesn't say that put.gd did it in time: GNOME and Cinnamon don't tell when a banner's time
     is up, and answer a later request as if it had still been there. So put.gd's own requests on the bus count, and the picture."""
-    asked, until, free, alone, early = s.asked, time.monotonic() + 5, None, False, None
+    asked, until, free, alone, early, over = s.asked, time.monotonic() + 5, None, False, None, None
 
     def requests(n):
         return [call["at"] for call in n["close_calls"] if call["at"] >= asked and call["sender"] == n["sender"]]
     while True:
-        if s.covered(plain):
-            free = None
+        card = s.card_over(plain)
+        if card is not None:
+            free, over = None, card
         elif free is None:
             free = time.monotonic()
             time.sleep(.3)          # the bus monitor keeps a message back for a moment
@@ -1047,6 +1050,9 @@ def not_taken_back(s, plain, before):
     if silent:
         return "put.gd asked the desktop for nothing about: " + ", ".join(n["summary"] for n in silent)
     if free is None:
+        # Another program's banner can have lain beside put.gd's, or have waited behind it.
+        if not is_put_gds(s.ctx, over, sent_since(s.ctx, before)):
+            s.ctx.blocked("5 s after the capture began something covers the page that is not what put.gd sent")
         return "it is still there after 5 s"
     if alone or early or not still or any(n["closed"] and n["closed"]["at"] < requests(n)[0] for n in still):
         s.ctx.blocked("a notification of put.gd's left by itself, because its time was up, before put.gd asked for that")
@@ -1093,7 +1099,8 @@ def notice_over_page(s, plain):
 
 
 def is_put_gds(ctx, card, sent):
-    """CARD, a picture of what covered the page, says what put.gd SENT. Any other program's banner can lie there as well.
+    """Whether CARD, a picture of what covered the page, says what put.gd SENT. Any other program's banner can lie there as well,
+    with somebody's mail or chat: what is read there is told to nobody.
 
     Where one banner is shown at a time, "Saved locally" can have followed (Mint, 2026-12-23), and it is put.gd's too."""
     from .tray import _ocr
@@ -1101,14 +1108,12 @@ def is_put_gds(ctx, card, sent):
     # capture incomplete", has "stopped" and one of these.
     marks = {"Scrolling capture stopped": lambda words: "stopped" in words and any(one in words for one in ("scrolling", "capture", "continues")),
              "Saved locally": lambda words: "saved" in words and "locally" in words}
-    told, read = [n["summary"] for n in sent], []
+    told = [n["summary"] for n in sent]
     for layout in (4, 11):
-        seen = [line["text"] for line in _ocr(ctx, card, layout)]
-        words = " ".join(seen).casefold()
+        words = " ".join(line["text"] for line in _ocr(ctx, card, layout)).casefold()
         if any(title.startswith(start) and fits(words) for title in told for start, fits in marks.items()):
-            return
-        read += seen
-    ctx.blocked(f"what covers the page is not what put.gd sent ({', '.join(told) or 'nothing'}); read there: " + (" | ".join(read) or "nothing"))
+            return True
+    return False
 
 
 def drag_out(ctx, ask, plain=None):
