@@ -3698,10 +3698,16 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
     QList<StatusEntry> entries;
     if (!uploadNotice_.text.isEmpty()) entries.append(uploadNotice_);
     if (!message_.text.isEmpty()) entries.append(message_);
-    if (!savedPath_.isEmpty() && !savedDismissed_ && !exporting_)
-        entries.append({savedCurrent() ? putgd::strings::record::review_window::saved_name(QFileInfo(savedPath_).fileName()) : putgd::strings::record::review_window::earlier_copy_saved_name(QFileInfo(savedPath_).fileName()),
-            savedCurrent() ? QStringLiteral("success") : QStringLiteral("info"),
-            {{putgd::strings::record::review_window::copy_path(), {{"action", "copyPath"}}}, {putgd::strings::record::review_window::show_in_folder(), {{"action", "showInFolder"}}}, {putgd::strings::record::review_window::dismiss(), {{"action", "dismissSavedCopy"}}}}});
+    // The copy just saved comes first. Once the clip or its format has changed since, what stands in the way of the
+    // next export matters more, so an earlier copy's line comes after the warnings below (#3086).
+    const auto savedCopy = [this](bool current) {
+        const QString name = QFileInfo(savedPath_).fileName();
+        return StatusEntry{current ? putgd::strings::record::review_window::saved_name(name) : putgd::strings::record::review_window::earlier_copy_saved_name(name),
+            current ? QStringLiteral("success") : QStringLiteral("info"),
+            {{putgd::strings::record::review_window::copy_path(), {{"action", "copyPath"}}}, {putgd::strings::record::review_window::show_in_folder(), {{"action", "showInFolder"}}}, {putgd::strings::record::review_window::dismiss(), {{"action", "dismissSavedCopy"}}}}};
+    };
+    const bool saved = !savedPath_.isEmpty() && !savedDismissed_ && !exporting_, current = saved && savedCurrent();
+    if (current) entries.append(savedCopy(true));
     if (exporting_) return entries;
     // A switch to a format this recording offers, when one would resolve the problem.
     const auto offerCompatibleVideo = [this]() -> std::optional<QPair<QString, QJsonObject>> {
@@ -3731,6 +3737,7 @@ QList<ReviewWindow::StatusEntry> ReviewWindow::statusEntries() const {
             entries.append(edge);
         }
     }
+    if (saved && !current) entries.append(savedCopy(false));
     return entries;
 }
 void ReviewWindow::showEncryptReason() {
