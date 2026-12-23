@@ -176,9 +176,14 @@ def compile_page(data, output):
     checks = [{**{k: c[k] for k in fields if k in c}, 'key': c.get('key') or c['check']} for c in release['checks']]
     titles = {c.get('key') or c['check']: c['check'] for c in release['checks']}
     issues = {str(c.get('issue')) for c in checks}
+    label = {d['id']: d['label'] for d in data['desktops']}
+
+    def not_here(places):
+        return [[label[d], n.get('package'), n['why']] for d, notes in places.items() for n in notes]
     report = {
         'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
         'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
+        'notHere': {key: not_here(places) for key, places in data['checksNotHere'].items()},
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
         'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
         'actionCount': len(data['interactions']), 'untested': data['counts']['untested'],
@@ -193,10 +198,9 @@ def compile_page(data, output):
             run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('shownOn')]
             for r in found['automated']]
         return [found['functional'], ran, sorted({r['issue'] for r in found['automated'] if 'issue' in r})]
-    label = {d['id']: d['label'] for d in data['desktops']}
     items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'passed': i['passed'],
               **({'open': [[label[d], n] for d, n in i['unexplained'].items()]} if 'unexplained' in i else {}),
-              **({'notHere': [[label[d], n.get('package'), n['why']] for d, notes in i['notHere'].items() for n in notes]} if 'notHere' in i else {}),
+              **({'notHere': not_here(i['notHere'])} if 'notHere' in i else {}),
               'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
     return report, {'items': items, 'photos': photos}
 

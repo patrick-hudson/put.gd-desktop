@@ -42547,7 +42547,10 @@
  {
   "recipe": "scroll.finish_keys",
   "fault": 2831,
-  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23"
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23",
+  "names": [
+   "scroll.finish-key"
+  ]
  },
  {
   "recipe": "text.hidden",
@@ -42565,6 +42568,9 @@
   "fixed": 3141,
   "builds": [
    "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "two.menus"
   ]
  },
  {
@@ -42944,7 +42950,11 @@
  {
   "recipe": "scroll.rearranging_page",
   "fault": 3338,
-  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23"
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.rearranging-page",
+   "scrollbar.auto-scroll"
+  ]
  },
  {
   "recipe": "tray.recorder_releases_grabs",

@@ -530,6 +530,26 @@ def test_where_a_check_does_not_apply_the_map_says_so_with_the_reason():
     assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.', 'package': 'appimage'}]} and item['desktops'][FEDORA]['functional'] == 'couldnt-run'
 
 
+def test_an_action_applies_where_another_check_of_it_does():
+    nixos, ubuntu = 'nixos-hyprland-wayland', 'ubuntu-gnome-wayland'
+
+    def places(recipes, *entries):
+        with mock.patch.object(proven, 'agreed', lambda: [{**NOWHERE, 'recipe': r, 'desktop': d, **more} for r, d, more in entries]), \
+                mock.patch.object(automated, 'recipes', lambda real=automated.recipes(): ({**real[0], 'bar.drag': recipes}, {**real[1], 'a.check': recipes})):
+            data = surface_map.build_page_data(MODEL, None, '.')
+        action, check = next(i for i in data['interactions'] if i['id'] == 'bar.drag').get('notHere', {}), data['checksNotHere'].get('a.check', {})
+        assert action == check, 'the check with the same tests says the same'
+        return {d: [n.get('package') for n in notes] for d, notes in action.items()}
+
+    both, one, other = ['hyprland.hotkeys', 'tray.shortcut_region'], ('hyprland.hotkeys', nixos, {}), ('tray.shortcut_region', nixos, {})
+    assert places(both[:1], one) == {nixos: [None]}
+    assert places(both, one) == {}, 'the other check still looks at it there'
+    assert places(both, one, other) == {nixos: [None]}, 'the same reason once'
+    assert places(both, ('tray.shortcut_region', ubuntu, {})) == {ubuntu: [None]}, "Hyprland's own check has nothing to look at on GNOME"
+    # With one package only: the other check still looks at the others.
+    assert places(both, one, (*other[:2], {'package': 'appimage'})) == {nixos: ['appimage']}
+
+
 def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reason():
     entries = [a for a in proven.agreed() if 'notHere' in a]
     recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}     # also of the checks that show no action
@@ -538,6 +558,18 @@ def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reas
         assert set(entry) - {'package'} == {'recipe', 'desktop', 'notHere', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
         assert entry['recipe'] in recipes and entry['desktop'] in {d['id'] for d in MODEL['desktops']}
         assert 20 < len(entry['notHere']) <= 300 and entry['notHere'].isprintable() and not release_checks.PRIVATE.search(entry['notHere'])
+
+
+def test_the_page_says_every_reason_why_a_check_does_not_apply(site):
+    folder, _, data = site
+    page = (folder / 'index.html').read_text(encoding='utf-8')
+    report = json.JSONDecoder().raw_decode(page, page.index('const report = ') + len('const report = '))[0]
+    items = json.loads((folder / report['catalog']).read_text(encoding='utf-8').removeprefix('window.catalog=').rstrip(';\n'))['items']
+    sheets = {c['key'] for c in report['checks'] + report['runs']}      # a check can be opened once a release or a run has a result of it
+    said = [n for i in items for n in i.get('notHere', ())] + [n for key, places in report['notHere'].items() if key in sheets for n in places]
+    names = {d['id']: d['label'] for d in data['desktops']}
+    for entry in (a for a in proven.agreed() if 'notHere' in a):
+        assert [names[entry['desktop']], entry.get('package'), entry['notHere']] in said, '%s on %s' % (entry['recipe'], entry['desktop'])
 
 
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
@@ -710,10 +742,14 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
       actionDetail(mixed); const one = sheet.textContent, tiles = $('.outcome', sheet).textContent;
       actionDetail({...mixed, result: 'passed', cells: cells(...desktops.map(() => 'passed'))}); const all = $('.outcome', sheet).textContent;
       actionDetail({...mixed, result: 'elsewhere', passed: 'elsewhere', cells: desktops.map((d, k) => k ? null : ['elsewhere', [['2099-12-22T10:20:30Z', 'v99', 'elsewhere', 'deb', '', desktops[1].id]], []])}); const other = $('.item, .desktop', sheet).textContent;
-      actionDetail(catalog.items.find(i => i.result === 'untested'));
+      actionDetail(catalog.items.find(i => i.result === 'untested' && !i.notHere));
       return [one, other, tiles, all, $('.outcome', sheet).textContent, sheet.textContent.includes('Results by desktop'), where(mixed, 'passed'), where(mixed, 'failed')]""")
     names = [d['label'].split('/')[0] for d in site[2]['desktops']]
     assert 'Issue #7' in said[0] and 'Passed. This test was shown to catch the fault on %s.' % names[1] in said[1] and said[2:] == ['PassedFailed', 'PassedPassed on every required desktop', 'Not tested yet', False, names[:1], names[1:2]]
+    # Without a result too, a place where the action doesn't apply is said with its reason.
+    assert chrome.run("""
+      actionDetail({...catalog.items.find(i => i.result === 'untested' && !i.notHere), notHere: [[desktops[0].label, null, 'Only one desktop has it.']]});
+      return [$('.outcome', sheet).textContent, sheet.textContent.includes('Results by desktop'), sheet.textContent.includes('Only one desktop has it.')]""") == ['Not tested yet', True, True]
     # What couldn't run is said beside a pass, in the list and on the closed row of the desktop, and so is a failure that nobody has explained.
     said = chrome.run("""
       const run = (result, format) => ['2099-12-22T10:20:30Z', 'v99', result, format, ''], x = {id: 'x', name: 'x', place: catalog.items[0].place, result: 'passed', passed: 'passed'};
@@ -743,6 +779,11 @@ def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):
     text = "Object.assign(document.createElement('p'), {innerHTML: %s}).textContent"
     assert chrome.run('return ' + text % "desktopRow('Here', null, [['Here', 'appimage', 'Only one package.']])") == 'HereAppImage: Only one package.Doesn’t apply'
     assert row in said[1] and said[0].startswith('Doesn’t apply on ') and names[entry['desktop']].split('/')[0] in said[0] and said[0] in said[2]
+    # A check without an action says it on its own sheet.
+    login = next(a for a in proven.agreed() if 'notHere' in a and a['recipe'] == 'monitors.before_login')
+    sheet = chrome.run("check(released.find(c => c.key === 'release.gnome-relogin')); return [...sheet.querySelectorAll('.item')].map(r => r.textContent)")
+    assert sheet.count(names[login['desktop']] + login['notHere'] + 'Doesn’t apply') == 1
+
     def clicked(page):
         chrome.send('Page.navigate', url=page.as_uri())
         chrome.run("while (document.readyState !== 'complete' || !document.querySelector('#desktops .chip')) await new Promise(r => setTimeout(r, 20))")
