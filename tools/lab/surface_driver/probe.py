@@ -453,8 +453,11 @@ def desktop_root():
     return RawNode(a11y_bus(), REGISTRY, ROOT_PATH)
 
 
-def popup_roots(query):
-    """Extra walk roots for the watcher's showing popups, with the same app scoping."""
+def popup_roots(query, strict=False):
+    """Extra walk roots for the watcher's showing popups, with the same app scoping.
+
+    A popup that is gone is left out. So is one that doesn't answer in time, unless STRICT: then that is an error.
+    """
     path = popup_file()
     try:
         with open(path) as stream:
@@ -480,7 +483,9 @@ def popup_roots(query):
                 continue
             name = RawNode(connection, entry['bus'], ROOT_PATH, pid).name
             window = node.window() if entry.get('focus') else ''
-        except NotImplementedError:
+        except NotImplementedError as error:
+            if strict and unanswered(error):
+                raise
             continue
         if query.get('application') and not fnmatch.fnmatchcase(name, query['application']):
             continue
@@ -489,6 +494,25 @@ def popup_roots(query):
         roots.append(((pid, entry['path']), (node, 3 if entry.get('focus') else 2, window, name, None,
                       [app, {'name': window, 'role': 'frame', 'rect': None, 'pid': pid}] if entry.get('focus') else [app])))
     return roots
+
+
+def open_menus(pid):
+    """The rectangle of every open menu of this process; None for one that says none.
+
+    Qt 6 reports an open QMenu as a window of its own: its parent is the application, and its name
+    the program's or empty. So which window a menu belongs to can't be read here.
+    """
+    found = []
+    for _, (node, depth, *_) in popup_roots({'pid': pid}, strict=True):
+        if depth != 2:
+            continue  # the focused widget; a focused menu is listed as a popup as well
+        try:
+            if normalize_role(node.getRoleName()) in ('menu', 'popup menu'):
+                found.append(extents(node))
+        except NotImplementedError as error:
+            if unanswered(error):
+                raise
+    return found
 
 
 UNREAD = object()
@@ -1194,6 +1218,26 @@ def own_pixels(compositor, image, width, height):
     return box or image
 
 
+def without_menu(image, window, menu):
+    """The window's own corner of a labwc capture that is exactly as large as WINDOW and its open MENU together.
+
+    labwc captures a window together with its open menu. put.gd's window ends 12 px before the edge
+    of a small screen, so a menu at its right edge can reach past it. A capture of any other size
+    comes back as it is.
+    """
+    x, y, width, height = window
+    if not menu or min(menu[2:]) <= 0:
+        return image
+    left, top = menu[0] - x, menu[1] - y
+    # A menu left of or above the window would move the window's own corner; one at that corner
+    # could be captured alone.
+    if left < 0 or top < 0 or left == top == 0:
+        return image
+    if image[:2] != (max(width, left + menu[2]), max(height, top + menu[3])):
+        return image
+    return crop(image, 0, 0, width, height)
+
+
 # A window shown where the desktop is known to put it must match there almost everywhere.
 KNOWN_SHARE = .9
 
@@ -1351,8 +1395,8 @@ def toplevel_pixels_activate(compositor, window_id):
     return module.activate(module.socket_path(), window_id)
 
 
-def wlr_outputs(*, strict=False):
-    """Each enabled output's logical rectangle from wlr-output-management (wlr-randr --json)."""
+def wlr_randr():
+    """The outputs as wlr-output-management describes them (wlr-randr --json)."""
     try:
         reply = subprocess.run(['wlr-randr', '--json'], capture_output=True, text=True, timeout=5)
         outputs = json.loads(reply.stdout) if reply.returncode == 0 else None
@@ -1360,6 +1404,12 @@ def wlr_outputs(*, strict=False):
         outputs = None
     if not isinstance(outputs, list):
         raise RuntimeError('wlr-randr could not list the outputs')
+    return outputs
+
+
+def wlr_outputs(*, strict=False):
+    """Each enabled output's logical rectangle."""
+    outputs = wlr_randr()
     if strict and (any(not isinstance(o, dict) or not isinstance(o.get('enabled'), bool) for o in outputs)
                    or sum(o['enabled'] for o in outputs) != 1):
         raise RuntimeError('History placement requires one known enabled output')
@@ -1612,7 +1662,13 @@ class WaylandPlacement:
 
         def capture():
             image = grim(found[0]['id'])
-            return own_pixels(self.compositor, image, width, height) if popups and not ruled else image
+            if popups:
+                return image if ruled else own_pixels(self.compositor, image, width, height)
+            larger = image[0] >= width and image[1] >= height and image[:2] != (width, height)
+            # A shadow around the window explains a larger capture too, and own_pixels() below takes it off.
+            if larger and content_box(image, width, height) is None:
+                return self.without_open_menu(image, pid, rect)
+            return image
 
         image = capture()
         display = self.compositor.get('history_display')
@@ -1656,19 +1712,33 @@ class WaylandPlacement:
                 self._screen = None
                 # It may have repainted as its cover closed: compare its current pixels, and
                 # only those (a capture of another size places nothing; look again).
-                image = own_pixels(self.compositor, grim(found[0]['id']), width, height)
+                image = own_pixels(self.compositor, capture(), width, height)
                 while image[:2] != (width, height):
                     if time.monotonic() >= deadline:
                         raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                            % (title, image[0], image[1], width, height))
                     time.sleep(.2)
-                    image = own_pixels(self.compositor, grim(found[0]['id']), width, height)
+                    image = own_pixels(self.compositor, capture(), width, height)
                 # Then its state as of those pixels: it may have become active meanwhile (the kiosk
                 # once a closing window is gone), or lost focus. One no longer listed has no state.
                 self._windows = None
                 found = ([w for w in self.windows() if w['id'] == found[0]['id']]
                          or [dict(found[0], focus=False, fullscreen=False)])
         return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
+
+    def without_open_menu(self, image, pid, rect):
+        """IMAGE without the process's one open menu, if it is sure whose menu it is and how far it sticks out."""
+        menus = open_menus(pid)
+        if len(menus) != 1:
+            return image
+        # Nothing says which window a menu belongs to (see open_menus), so the process may have only this one.
+        if sum(app_id_names(w['wm_class'], pid) for w in compositor_windows(self.compositor)['windows']) != 1:
+            return image
+        # The menu's rectangle is in logical pixels, the capture in the output's own.
+        scales = [output.get('scale') for output in wlr_randr() if output.get('enabled')]
+        if not scales or any(scale != 1 for scale in scales):
+            return image
+        return without_menu(image, rect, menus[0])
 
     def _dialog(self, pid, title, rect, window):
         """A dialog labwc captures as 1x1, at its window-rule position (see dialog_place)."""

@@ -299,6 +299,126 @@ class PixelWitness(unittest.TestCase):
         self.assertEqual(probe.own_pixels({}, capture, 80, 50), capture)    # as Tier 1 asks: refused like before
         self.assertEqual(probe.own_pixels({'popups_in_captures': True}, self.window, 80, 50), self.window)
 
+    MENU = [62, 10, 30, 20]     # relative to the window: it sticks out 12 px to the right
+
+    def captured(self, width, height, window=None, at=(0, 0)):
+        """The window with its open menu, as labwc captures them."""
+        return paste(paste((width, height, bytes(width * height * 3)), window or self.window, *at), (30, 20, noise(30, 20, 2)), 62, 10)
+
+    def place(self, capture, menus, window=(0, 0, 80, 50), display=False, windows=('putgd-ui',), scale=1, screens=None, settle=0):
+        """Where the driver places put.gd's window when labwc captures CAPTURE (or each of several in turn) and MENUS are open."""
+        shown = paste(self.screen, (30, 20, noise(30, 20, 2)), 113 + 62, 47 + 10)
+        captures, screens = iter(capture if isinstance(capture, list) else [capture] * 99), iter(screens or [shown] * 99)
+        placement = probe.WaylandPlacement({'kind': 'toplevel-pixels', **({'history_display': dict(
+            size=[320, 200], rect=[0, 0, 320, 200])} if display else {})})
+        placement.MAP_SETTLE = settle
+        listed = [dict(id=str(i), title='put.gd' if i == 0 else 'Another', wm_class=c) for i, c in enumerate(windows)]
+        opened = {'side_effect': menus} if isinstance(menus, Exception) else {'return_value': menus}
+        with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', side_effect=lambda c, pid: c == 'putgd-ui'), \
+             patch.object(probe, 'compositor_windows', return_value={'windows': listed}), patch.object(probe.time, 'sleep'), \
+             patch.object(probe, 'grim', side_effect=lambda wid=None: next(captures if wid else screens)), \
+             patch.object(probe, 'display_screen', return_value=shown), patch.object(probe, 'open_menus', **opened), \
+             patch.object(probe, 'wlr_randr', return_value=[dict(enabled=True, scale=scale, position=dict(x=0, y=0),
+                                                                 modes=[dict(current=True, width=320, height=200)])]):
+            return placement.toplevel(42, 'put.gd', list(window))['frame']
+
+    def test_a_capture_with_the_open_menu_is_accepted_only_at_exactly_their_size(self):
+        """Nightly 9898 on Fedora Budgie: the file menu reached 12 px past put.gd's window (1268x752 for 1256x752)."""
+        for display in (False, True):
+            self.assertEqual(self.place(self.captured(92, 50), [self.MENU], display=display), [113, 47, 80, 50])
+        self.assertEqual(self.place(self.captured(92, 50), [[67, 14, 30, 20]], window=(5, 4, 80, 50)), [113, 47, 80, 50])
+        self.assertEqual(self.place(self.captured(92, 60), [[62, 40, 30, 20]]), [113, 47, 80, 50])
+        self.assertEqual(self.place(self.captured(92, 50), [self.MENU], windows=('putgd-ui', 'firefox')), [113, 47, 80, 50])
+        for name, size, menus, more in (
+                ('no menu is open', (92, 50), [], {}),
+                ('wider than the menu reaches', (93, 50), [self.MENU], {}),
+                ('narrower than the menu reaches', (91, 50), [self.MENU], {}),
+                ('taller, and the menu ends inside', (92, 51), [self.MENU], {}),
+                ('the menu lies inside the window', (92, 50), [[40, 10, 30, 20]], {}),
+                ('the menu starts left of the window', (92, 50), [[-1, 10, 93, 20]], {}),
+                ('the menu starts above the window', (92, 50), [[62, -1, 30, 20]], {}),
+                ('the menu covers the window and could be captured alone', (92, 60), [[0, 0, 92, 60]], {}),
+                ('the menu has no rectangle', (92, 50), [None], {}),
+                ('the menu has no size', (92, 50), [[92, 10, 0, 0]], {}),
+                ('the menu has a negative width', (92, 50), [[100, 10, -8, 20]], {}),
+                ('the menu has a negative height', (92, 60), [[62, 70, 30, -10]], {}),
+                ('two menus are open', (92, 50), [self.MENU, [40, 10, 30, 20]], {}),
+                ('one of two menus has no rectangle', (92, 50), [self.MENU, None], {}),
+                ('the process has another window', (92, 50), [self.MENU], {'windows': ('putgd-ui', 'putgd-ui')}),
+                ('the output is scaled', (92, 50), [self.MENU], {'scale': 1.25}),
+                ('the scale is unknown', (92, 50), [self.MENU], {'scale': None})):
+            with self.subTest(name), self.assertRaisesRegex(RuntimeError, 'captures %dx%d but its accessible window is 80x50' % size):
+                self.place(self.captured(*size), menus, **more)
+        with self.assertRaisesRegex(probe.HistoryDisplayMiss, 'History is resizing'):
+            self.place(self.captured(92, 50), [], display=True)
+        with self.assertRaisesRegex(NotImplementedError, 'NoReply'):      # place() reports it as no placement
+            self.place(self.captured(92, 50), NotImplementedError('NoReply'))
+
+    def test_a_menu_never_makes_another_window_pass(self):
+        """Another window of the right size, menu and all: its pixels are not on the outputs."""
+        for display in (False, True):
+            with self.assertRaisesRegex(probe.HistoryDisplayMiss if display else RuntimeError, 'pixels are not found on the outputs'):
+                self.place(self.captured(92, 50, (80, 50, noise(80, 50, 9))), [self.MENU], display=display)
+
+    def test_a_shadow_is_taken_off_before_a_menu_is_looked_for(self):
+        shadow = paste((92, 62, bytes(92 * 62 * 3)), self.window, 6, 6)
+        self.assertEqual(self.place(shadow, [[62, 40, 30, 22]]), [113, 47, 80, 50])
+
+    def test_the_menu_is_cut_off_again_when_the_window_is_captured_once_more(self):
+        """The window is still covered at first; its second capture, and a third of another size, have the menu as well."""
+        covered, menu = (320, 200, bytes(320 * 200 * 3)), self.captured(92, 50)
+        self.assertEqual(self.place([menu, menu], [self.MENU], screens=[covered] + [paste(
+            self.screen, (30, 20, noise(30, 20, 2)), 175, 57)] * 9, settle=5), [113, 47, 80, 50])
+        self.assertEqual(self.place([menu, self.captured(95, 50), menu], [self.MENU], screens=[covered] + [paste(
+            self.screen, (30, 20, noise(30, 20, 2)), 175, 57)] * 9, settle=5), [113, 47, 80, 50])
+
+    def open_menus(self, *entries):
+        """open_menus() over the watcher's file. Each entry: (role, rectangle, focused, what a call to it raises)."""
+        import json
+        import tempfile
+        roles = {'popup menu': 41, 'tool tip': 51, 'push button': 43}
+        class Node(probe.RawNode):
+            def __init__(self, connection, bus, path, pid=None):
+                self.connection, self.bus, self.path, self.pid = connection, bus, path, pid
+            def _call(self, interface, method, *args):
+                if self.path == probe.ROOT_PATH:
+                    return {'Get': 'put.gd'}[method]
+                role, rect, _, error = entries[int(self.path)]
+                if error and method == error[0]:
+                    raise NotImplementedError(error[1])
+                # Qt 6: an open QMenu is a window, so its parent is the application, and it has the program's name.
+                return {'GetRole': roles[role], 'GetState': [1 << 25 | 1 << 12, 0], 'GetExtents': rect,
+                        'Get': {'Parent': (self.bus, probe.ROOT_PATH), 'Name': 'putgd-ui'}.get(args[-1] if args else None)}[method]
+            def getRoleName(self):
+                return {v: k for k, v in roles.items()}[self._call(self.ACCESSIBLE, 'GetRole')]
+            def getExtents(self, coordinates):
+                return self._call('Component', 'GetExtents')
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / 'popups.json'
+            file.write_text(json.dumps([{'bus': ':1.7', 'path': str(i), 'pid': 42, **({'focus': True} if e[2] else {})}
+                                        for i, e in enumerate(entries)] + [{'bus': ':1.8', 'path': '0', 'pid': 43}]))
+            with patch.dict(sys.modules, pyatspi=SimpleNamespace(STATE_SHOWING=25, STATE_FOCUSED=12, DESKTOP_COORDS=0)), \
+                 patch.object(probe, 'popup_file', return_value=str(file)), patch.object(probe, 'a11y_bus'), \
+                 patch.object(probe, 'RawNode', Node):
+                return probe.open_menus(42)
+
+    def test_the_open_menus_of_a_process_are_found_as_qt_6_reports_them(self):
+        menu = ('popup menu', self.MENU, False, None)
+        self.assertEqual(self.open_menus(menu), [self.MENU])
+        self.assertEqual(self.open_menus(('tool tip', [2, 2, 9, 9], False, None), menu), [self.MENU])
+        # A menu with the keyboard is listed twice, as a popup and as the focused widget: it is one menu.
+        self.assertEqual(self.open_menus(menu, ('popup menu', self.MENU, True, None)), [self.MENU])
+        self.assertEqual(self.open_menus(menu, ('popup menu', [9, 9, 9, 9], False, None)), [self.MENU, [9, 9, 9, 9]])
+
+    def test_a_menu_that_does_not_answer_is_never_left_out_in_silence(self):
+        menu = ('popup menu', self.MENU, False, None)
+        for method in ('GetState', 'GetRole', 'GetExtents'):
+            with self.subTest(method), self.assertRaisesRegex(NotImplementedError, 'NoReply'):
+                self.open_menus(menu, ('popup menu', [9, 9, 9, 9], False, (method, 'org.freedesktop.DBus.Error.NoReply')))
+        # One that closed meanwhile is gone; one that says no rectangle still counts as open.
+        self.assertEqual(self.open_menus(menu, ('popup menu', [9, 9, 9, 9], False, ('GetState', 'UnknownObject'))), [self.MENU])
+        self.assertEqual(self.open_menus(menu, ('popup menu', [9, 9, 9, 9], False, ('GetExtents', 'UnknownObject'))), [self.MENU, None])
+
     def test_a_popup_captured_for_a_dialog_is_never_cut_into_the_dialog(self):
         rule = {'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}
         menu, window = (90, 60, noise(90, 60, 3)), dict(id='owned', title='Delete', wm_class='putgd-ui')
