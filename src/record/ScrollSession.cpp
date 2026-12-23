@@ -410,6 +410,7 @@ void ScrollSession::finishTracker() {
     stats_.hiddenCells = totals.hiddenCells;
     stats_.hiddenRows = totals.hiddenRows;
     stats_.mismatched = totals.mismatched;
+    stats_.orderUnsure = totals.orderUnsure;
     stats_.filledCells = totals.filledCells;
     stats_.top = totals.top;
     stats_.bottom = totals.bottom;

@@ -330,6 +330,10 @@ struct TrackTotals {
   // And steps that may have joined two places that look alike (#3006, see
   // doubtfulStep). Nothing is refused or drawn differently for it.
   int mismatched = 0;
+  // Frames that may belong on the other side of the one before: a strip of
+  // the page that appears again fits there, and another step has about as
+  // much for it (#2804, see orderUnsure). Drawn as they are all the same.
+  int orderUnsure = 0;
   // Cells of the image that no frame gave: finish() filled them with a
   // neighbour's colour or the plain one. For the log only.
   long long filledCells = 0;
@@ -544,6 +548,8 @@ class ScrollTracker {
   ImageFit imageFit(const Signature& cur, long long pos, const Signature* before, int step) const;
   static bool mismatches(const ImageFit& fit);
   bool doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const;
+  bool orderUnsure(const Signature& cur, const Signature& ref, const std::vector<Candidate>& places, const Candidate& strip) const;
+  bool fitsBetweenRows(const Signature& cur, const Signature& ref, int strip) const;
   void noteSteady(const Signature& cur);
   // The newest frame, while the tracker says where it is (placed, or not
   // moved; a skipped one has no place). It points into last_, prev_ or
