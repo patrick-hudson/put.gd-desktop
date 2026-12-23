@@ -24,8 +24,14 @@ constexpr double kBoth = 0.90;
 constexpr double kEach = 0.05;
 constexpr int kEachRows = 8;
 // ... in an overlap of at least so many rows, and no other place comes near.
+// When the two offsets explain nearly every shown row (kExact), a rival at a
+// repeating row pitch (e.g. identical icons filling most of every row while
+// unique names fill less than kClear, #3447) still stands apart if it leaves at
+// least kEach and kEachRows rows unexplained. Non-zero steps under kLineRows
+// need the same kExact bar.
 constexpr int kRowsNeeded = 48;
 constexpr double kClear = 0.15;
+constexpr double kExact = 0.99;
 // Lines take turns: from one offset to the other and back at least so often. A
 // single band that moved a row further is a redraw caught half way.
 constexpr int kTurns = 3;
@@ -280,10 +286,15 @@ std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, c
     if (fits.back().explained() > fits[most].explained()) most = fits.size() - 1;
   }
   const Fit& pick = fits[most];
-  double other = 0;
-  for (const Fit& f : fits)
-    if (&f != &pick && f.shown >= kRowsNeeded && 2 * f.shown >= pick.shown) other = std::max(other, f.both());
-  if (std::abs(pick.d) < kLineRows || pick.shown < kRowsNeeded || pick.both() < kBoth || pick.one() >= kOneOffset || other > pick.both() - kClear ||
+  const bool exact = pick.both() >= kExact;
+  const bool nonZero = pick.d != 0 && pick.d != -1;
+  const bool rival = std::any_of(fits.begin(), fits.end(), [&](const Fit& f) {
+    if (&f == &pick || f.shown < kRowsNeeded || 2 * f.shown < pick.shown) return false;
+    if (f.both() <= pick.both() - kClear) return false;
+    return !(exact && f.both() <= pick.both() - kEach && f.shown - f.explained() >= kEachRows);
+  });
+  if (!nonZero || (std::abs(pick.d) < kLineRows && !exact) || pick.shown < kRowsNeeded || pick.both() < kBoth ||
+      pick.one() >= kOneOffset || rival ||
       std::min(pick.only[0], pick.only[1]) < std::max<double>(kEachRows, kEach * pick.shown))
     return {};
   // Every row of the frame gets one of the two offsets: where the rows are

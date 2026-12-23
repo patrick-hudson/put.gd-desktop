@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "core/ScrollTracker.h"
+#include "core/UnevenLines.h"
 #include "record/ScrollSession.h"
 #include "record/ScrollPointerHistory.h"
 #include "../fixtures/RepeatPageRows.h"
@@ -7487,6 +7488,203 @@ void testUnevenLines() {
   checkUnevenText("lines of 22.5 rows under put.gd's bar", bar, steps(3, 60));
   checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));
   checkUnevenText("lines of 22 rows", even, steps(3, 60));
+
+  // Dolphin icon view (#3447): identical icons fill most of every row while unique
+  // filenames occupy less than kClear of the shown rows. During smooth scroll,
+  // icons and labels round 1 px apart on mid-animation frames.
+  struct IconGrid {
+    int w = 393, h = 443, pitch = 121, textRows = 16;
+    bool identical = false;
+    Buf frame(int yIcon, int yText) const {
+      Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
+      const int colX[3] = {20, 148, 276};
+      for (int y = 0; y < h; ++y) {
+        const int gi = yIcon + y;
+        const int rIcon = gi % pitch;
+        if (rIcon >= 10 && rIcon < 84) {
+          uint8_t* row = &f.px[size_t(y) * size_t(w) * 4];
+          const bool border = rIcon == 10 || rIcon == 83;
+          const int k = rIcon - 10;
+          const bool line = (k % 5 == 0) || (k % 7 == 2);
+          const uint8_t fill = uint8_t(245 - k / 2);
+          for (int c = 0; c < 3; ++c) {
+            const int x0 = colX[c], x1 = x0 + 88;
+            for (int x = x0; x < x1; ++x) {
+              const bool edge = border || x == x0 || x == x1 - 1;
+              const uint8_t v = edge ? 90 : (line && x >= x0 + 8 && x < x1 - (k < 12 ? 28 : 8) ? 140 : fill);
+              row[size_t(x) * 4] = v;
+              row[size_t(x) * 4 + 1] = v;
+              row[size_t(x) * 4 + 2] = v;
+            }
+          }
+        }
+        const int gt = yText + y;
+        const int rText = gt % pitch;
+        if (rText >= 88 && rText < 88 + textRows) {
+          const int itemRow = gt / pitch;
+          const int sub = (rText - 88) / 9;
+          const int ly = (rText - 88) % 9;
+          if (ly < 7) {
+            uint8_t* row = &f.px[size_t(y) * size_t(w) * 4];
+            for (int c = 0; c < 3; ++c) {
+              const uint32_t seed =
+                  uint32_t((identical ? 1 : itemRow * 3 + c + 1)) * 2654435761u ^ uint32_t(sub * 1315423911u);
+              drawSparseText(row, w, ly, 0, colX[c], colX[c] + 92, seed, 30, 30, 30);
+            }
+          }
+        }
+      }
+      return f;
+    }
+  };
+  const auto toCellRows = [](const Buf& b, std::vector<uint16_t>& cell, std::vector<uint16_t>& tex) {
+    constexpr int P = 8, kTex = 256;
+    const int C = (b.w + P - 1) / P;
+    cell.assign(size_t(b.h) * size_t(C), 0);
+    tex.assign(size_t(b.h) * size_t(C), 0);
+    for (int y = 0; y < b.h; ++y) {
+      const uint8_t* row = &b.px[size_t(y) * size_t(b.w) * 4];
+      for (int c = 0; c < C; ++c) {
+        const int x0 = c * P, x1 = std::min(b.w, x0 + P);
+        unsigned sum = 0;
+        for (int x = x0; x < x1; ++x) sum += unsigned(row[4 * x]) + 2u * row[4 * x + 1] + row[4 * x + 2];
+        cell[size_t(y) * size_t(C) + size_t(c)] = uint16_t(sum * 16u / unsigned(x1 - x0));
+      }
+    }
+    for (int y = 0; y < b.h; ++y)
+      for (int c = 0; c < C; ++c) {
+        const int v = int(cell[size_t(y) * size_t(C) + size_t(c)]);
+        bool t = (y > 0 && std::abs(v - int(cell[size_t(y - 1) * size_t(C) + size_t(c)])) >= kTex) ||
+                 (y + 1 < b.h && std::abs(v - int(cell[size_t(y + 1) * size_t(C) + size_t(c)])) >= kTex) ||
+                 (c > 0 && std::abs(v - int(cell[size_t(y) * size_t(C) + size_t(c - 1)])) >= kTex) ||
+                 (c + 1 < C && std::abs(v - int(cell[size_t(y) * size_t(C) + size_t(c + 1)])) >= kTex);
+        tex[size_t(y) * size_t(C) + size_t(c)] = t ? 1 : 0;
+      }
+    return C;
+  };
+  const auto checkSplitPair = [&](const char* name, const IconGrid& grid, int y0, int step, int split) {
+    const Buf f0 = grid.frame(y0, y0);
+    const Buf f1 = grid.frame(y0 + step, y0 + step + split);
+    MemoryCanvas canvas(grid.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(f0.view(), {}, 0);
+    TrackerHint h;
+    h.known = true;
+    h.driven = true;
+    h.offset = step;
+    h.uncertainty = 6;
+    h.sentNotches = 1;
+    h.notchPixels = 110;
+    const TrackResult r = tracker.addFrame(f1.view(), h, 16);
+    const bool ok = r.status == TrackStatus::Placed && std::abs(r.offset - step) <= 1 && r.confidence >= 0.99;
+    check(name, ok);
+    if (!ok)
+      std::fprintf(stderr, "  %s: status=%s offset=%d (want %d) conf=%.4f\n", name, toString(r.status), r.offset, step,
+                   r.confidence);
+  };
+  const IconGrid icons;
+  IconGrid shortNames;
+  shortNames.textRows = 7;
+  // y0=244 puts the bottom 66 px of f0 strictly inside one icon band (no labels),
+  // so +3*pitch (377/389/369) matches 100% on icons alone unless UnevenLines straightens f1.
+  checkSplitPair("icon grid 1 px split at step 14 does not jump +3 rows", icons, 244, 14, 1);
+  checkSplitPair("icon grid 1 px split at step 26 does not jump +3 rows", icons, 244, 26, 1);
+  checkSplitPair("icon grid 1 px split at small ease-out step 6", icons, 244, 6, 1);
+  checkSplitPair("icon grid 1 px split at small upward step -6", icons, 250, -6, 1);
+  checkSplitPair("icon grid short 1-line filenames 1 px split at step 26", shortNames, 244, 26, 1);
+  {
+    // Multi-frame smooth-scroll notch with mid-animation 1 px icon/text splits
+    // (including a small ease-out step of 6 px) must land at the exact total height.
+    const std::vector<std::pair<int, int>> seq = {
+        {244, 244}, {246, 246}, {267, 268}, {314, 314}, {340, 341}, {358, 358}, {364, 365}, {368, 368}};
+    MemoryCanvas canvas(icons.w);
+    ScrollTracker tracker(canvas);
+    long long t = 0;
+    int prevY = seq[0].first;
+    bool allExact = true;
+    for (size_t i = 0; i < seq.size(); ++i) {
+      const Buf f = icons.frame(seq[i].first, seq[i].second);
+      TrackerHint h;
+      if (i > 0) {
+        h.known = true;
+        h.driven = true;
+        h.offset = seq[i].first - prevY;
+        h.uncertainty = 6;
+        h.sentNotches = 1;
+        h.notchPixels = 110;
+      }
+      const TrackResult r = tracker.addFrame(f.view(), h, t);
+      t += 16;
+      allExact &= r.status == TrackStatus::Placed && (i == 0 || r.confidence >= 0.99);
+      prevY = seq[i].first;
+    }
+    const TrackTotals totals = tracker.finish();
+    const long long wantH = (seq.back().first - seq.front().first) + icons.h;
+    const bool seqOk = allExact && std::llabs((totals.bottom - totals.top) - wantH) <= 1 && totals.mismatched == 0 &&
+                       totals.orderUnsure == 0;
+    check("icon grid smooth-scroll sequence with 1 px splits keeps exact height", seqOk);
+    if (!seqOk)
+      std::fprintf(stderr, "  seq: allExact=%d gotH=%lld wantH=%lld mis=%d ord=%d\n", int(allExact),
+                   totals.bottom - totals.top, wantH, totals.mismatched, totals.orderUnsure);
+  }
+  const auto checkUnevenRefused = [&](const char* name, const Buf& f0, const Buf& f1, const Buf* onScr = nullptr) {
+    std::vector<uint16_t> c0, t0, c1, t1, cs, ts;
+    const int C = toCellRows(f0, c0, t0);
+    toCellRows(f1, c1, t1);
+    const uint16_t* onScreen = c0.data();
+    if (onScr) {
+      toCellRows(*onScr, cs, ts);
+      onScreen = cs.data();
+    }
+    const int side = int(std::lround(0.05 * f0.w));
+    const int lo = std::min(C - 1, (side + 7) / 8);
+    const int hi = std::max(lo + 1, (f0.w - side) / 8);
+    const std::vector<uint8_t> zeros(size_t((f0.h + 7) / 8) * size_t(C), 0);
+    const auto shift = unevenLines({{c1.data(), t1.data(), f1.h, C}, {c0.data(), t0.data(), f0.h, C}, c0.data(), onScreen},
+                                   lo, hi, zeros, zeros, 8);
+    check(name, !shift.has_value());
+    if (shift) std::fprintf(stderr, "  %s: unexpectedly straightened offset=%d\n", name, shift->offset);
+  };
+  {
+    IconGrid same = icons;
+    same.identical = true;
+    checkUnevenRefused("unevenLines refuses identical repeating icon rows", same.frame(244, 244), same.frame(270, 271));
+  }
+  {
+    // Wide numbered rows (Dolphin Details-style 52 px pitch, <= kSameMax rows in view)
+    // where >95% of cells repeat across rows so a shifted-period rival stays within
+    // kEach of pick.both() and must be refused even when pick is 100% exact.
+    constexpr int W = 800, H = 443, P = 52;
+    const auto makeNumbered = [&](int yEven, int yOdd) {
+      Buf f{W, H, std::vector<uint8_t>(size_t(W) * size_t(H) * 4, 255)};
+      for (int y = 0; y < H; ++y) {
+        const int g = (((y / P) & 1) ? yOdd : yEven) + y;
+        const int r = g % P;
+        if (r < 12 || r >= 38) continue;
+        const int idx = g / P;
+        const int sub = (r - 12) / 9;
+        const int ly = (r - 12) % 9;
+        uint8_t* row = &f.px[size_t(y) * size_t(W) * 4];
+        const uint32_t subSalt = uint32_t(sub) * 1315423911u;
+        drawSparseText(row, W, ly, 0, 48, 64, (uint32_t(idx + 1) * 2654435761u) ^ subSalt, 30, 30, 30);
+        drawSparseText(row, W, ly, 0, 80, 740, 0x12345678u ^ subSalt, 30, 30, 30);
+      }
+      return f;
+    };
+    checkUnevenRefused("unevenLines refuses numbered rows differing in under 5% of cells",
+                       makeNumbered(100, 100), makeNumbered(126, 127));
+  }
+  {
+    // 1 px settle at rest (d=0/+1 or d=-1/0): must be refused both when onScreen
+    // equals before and when onScreen differs (so the nonZero guard itself is hit).
+    const Buf prev = icons.frame(300, 300);
+    checkUnevenRefused("unevenLines refuses 1 px settle at rest (d=0/+1)", icons.frame(244, 244), icons.frame(244, 245));
+    checkUnevenRefused("unevenLines refuses 1 px settle at rest (d=-1/0)", icons.frame(244, 245), icons.frame(244, 244));
+    checkUnevenRefused("unevenLines refuses 1 px settle at rest with prior onScreen (d=0/+1)",
+                       icons.frame(244, 244), icons.frame(244, 245), &prev);
+    checkUnevenRefused("unevenLines refuses 1 px settle at rest with prior onScreen (d=-1/0)",
+                       icons.frame(244, 245), icons.frame(244, 244), &prev);
+  }
 }
 
 // #2721: an off-hint pair match overlapping less than half the frame must meet
