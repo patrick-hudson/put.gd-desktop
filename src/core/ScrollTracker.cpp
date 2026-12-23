@@ -6206,6 +6206,14 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
   // own margin), so its votes count as in the page's area.
   std::vector<uint64_t> clearCols(full);
   for (size_t k = 0; k < blocked.size(); ++k) clearCols[k % size_t(words)] &= ~blocked[k];
+  // The same but for put.gd's own bar, which is not something the page holds
+  // back. A column that changes too little from row to row to prove a step got
+  // no votes at all over the bar, and came out in one colour (#2821).
+  std::vector<uint64_t> barCols(clearCols);
+  if (!exclWords_.empty()) {
+    barCols = full;
+    for (size_t k = 0; k < blocked.size(); ++k) barCols[k % size_t(words)] &= ~(blocked[k] & ~exclWords_[k]);
+  }
   // A cell in the page's own background colour: most of its pixels are (a
   // rule down the page through the cell's middle leaves it the page's).
   const auto pageColouredCell = [&](const uint8_t* row, int c) {
@@ -6311,7 +6319,12 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         const bool margin = c < cellLo_ || c >= cellHi_;
         const bool pageRow = fresh || margin || (brow >= pageRow0 && brow <= pageRow1);
         const bool strict = !fresh && !margin && strictRow[size_t(brow)];
-        const bool inArea = ((page[w] | clearCols[size_t(w)]) & bit) != 0 && pageRow;
+        const bool inArea = ((page[w] | barCols[size_t(w)]) & bit) != 0 && pageRow;
+        // Only the bar kept this column from being clear, and the colour is
+        // not the page's background: one frame may have shown a picture's flat
+        // piece there. It is drawn, but the rows under the bar are not filled
+        // in from it before a second frame shows it too (as cells seen once).
+        const bool overBar = inArea && ((page[w] | clearCols[size_t(w)]) & bit) == 0 && !pageBackgroundBin(v);
         // Where the screen does not show the page, only the page's own
         // background counts: another colour there is the flat inside of what
         // stays on the screen (an advertisement's red beside its artwork,
@@ -6361,6 +6374,10 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
             lead[c] = now;
           }
           votes[c] = uint8_t(count | (fromArea ? 0x80 : 0));
+          if (overBar && count == 1)
+            store_->once[at + size_t(w)] |= bit;
+          else if (!exclWords_.empty() && count >= 2)
+            store_->once[at + size_t(w)] &= ~bit;
           // A cell seen once, overruled only by plain votes from the page's area.
           if (hasProv && inArea && fromArea && count >= 2 && agrees) {
             store_->prov[at + size_t(w)] &= ~bit;

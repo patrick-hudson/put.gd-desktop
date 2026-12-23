@@ -583,6 +583,51 @@ void testExcludedBarAndStickyHeader() {
   check("odd-width canvas size", img.size() == size_t(w) * size_t(totals.bottom - totals.top) * 4);
 }
 
+// #2821: numbered rows beside coloured columns, with put.gd's own bar inside
+// the area. Most columns change a lot from one row to the next. One changes by
+// less than one step of 255, so no frame proves there that the page moved, and
+// above the bar it came out in one colour down to the end of the page.
+void testSlowColumnAboveTheBar(bool withBar) {
+  constexpr int W = 640, H = 400, kRow = 40, kRows = 60, kStep = 80, kColours = 240, kColumn = 16;
+  Buf page{W, kRows * kRow, std::vector<uint8_t>(size_t(W) * size_t(kRows * kRow) * 4, 255)};
+  for (int y = 0; y < page.h; ++y)
+    for (int x = 0; x < W; ++x) {
+      const int row = y / kRow;
+      uint8_t* p = page.px.data() + (size_t(y) * W + size_t(x)) * 4;
+      if (x < kColours) {  // the row's number, as black and white boxes
+        const int bit = x / 24;
+        const bool ink = y % kRow >= 8 && y % kRow < 32 && bit < 8 && ((row + 1) >> bit & 1);
+        p[0] = p[1] = p[2] = ink ? 0 : 255;
+      } else {
+        const int column = (x - kColours) / kColumn;
+        const int level = 255 * ((row * 571 + column * 941 + row * column * 47) % 997) / 997;
+        p[0] = 79;
+        p[1] = uint8_t(255 - level);
+        p[2] = uint8_t(level);
+      }
+    }
+  constexpr TrackerRect kBar{304, 336, 320, 56};
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  if (withBar) tracker.setExcluded(kBar);
+  Buf frame;
+  int at = 0;
+  bool placed = true;
+  for (int y = 0; y + H <= page.h; y += kStep) {
+    frame = cropFrame(page, y, H);
+    placed &= tracker.addFrame(frame.view(), {}, at += 100).position == y;
+  }
+  check("slow column: every step", placed);
+  const FrameView last = frame.view();
+  const TrackTotals totals = tracker.finish(&last);
+  const auto image = canvas.image(totals.top, totals.bottom);
+  check("slow column: the whole page", totals.top == 0 && totals.bottom == page.h);
+  int wrong = 0;  // the page's last rows under the bar were never in sight
+  for (int y = 0; y < std::min(page.h, int(totals.bottom - totals.top)) - (withBar ? H - kBar.y : 0); ++y)
+    for (int x = 0; x < W * 4; ++x) wrong += image[size_t(y) * W * 4 + size_t(x)] != page.px[size_t(y) * W * 4 + size_t(x)];
+  check(withBar ? "slow column above the bar" : "slow column without a bar", wrong == 0);
+}
+
 // A chat pane with short, aligned labels in its topic and input bars.
 // The first few rows of each wheel notch move slowly enough for the
 // edge of a bar to be seen repeatedly over the same part of the page.
@@ -6579,6 +6624,8 @@ void testPointerAndRedraw() {
   testVideoAtPageEnd();
   testScreenAtPageEnd();
   testExcludedBarAndStickyHeader();
+  testSlowColumnAboveTheBar(false);
+  testSlowColumnAboveTheBar(true);
 }
 
 // #3177: small pictures in a column that is blank otherwise, each in one frame
