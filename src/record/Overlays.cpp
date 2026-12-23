@@ -846,10 +846,39 @@ void ControlBar::mousePressEvent(QMouseEvent* e) {
         e->accept();
         return;
     }
+    if (e->button() == Qt::LeftButton && placed_ == Placed::Layer) {
+        dragging_ = true;
+        dragOffset_ = e->position().toPoint();
+        moveFrames_ = 0;
+        windowHandle()->installEventFilter(this);
+        e->accept();
+        return;
+    }
+    // GNOME moves its windows itself; its extension keeps the bar where it is dropped.
+    if (e->button() == Qt::LeftButton && surfaceMode() == SurfaceMode::Compositor && windowHandle() && windowHandle()->startSystemMove()) {
+        e->accept();
+        return;
+    }
     QWidget::mousePressEvent(e);
+}
+// A layer surface learns where the pointer is only from its own corner. What it
+// hears between asking for a new place and being drawn there is still measured
+// from the old one, and following that makes the bar shake (see eventFilter).
+void ControlBar::dragLayer(const QPoint& local) {
+    const auto screens = QGuiApplication::screens();
+    if (moveFrames_ > 0 || local == dragOffset_ || screen_ < 0 || screen_ >= screens.size()) return;
+    const QRect rect = clampToScreen(spot_.translated(local - dragOffset_), screens[screen_]->geometry());
+    // A bar that stays out of the clip cannot be dragged into it.
+    if (rect == spot_ || (outside_ && rect.intersects(recorded_))) return;
+    dragged_ = true;
+    apply(rect, screen_);
+    // One frame carries the new place, the next begins once that one is on the screen.
+    moveFrames_ = 2;
+    windowHandle()->requestUpdate();
 }
 void ControlBar::mouseMoveEvent(QMouseEvent* e) {
     if (!dragging_) { QWidget::mouseMoveEvent(e); return; }
+    if (placed_ == Placed::Layer) { dragLayer(e->position().toPoint()); return; }
     const QPoint global = e->globalPosition().toPoint();
     const QList<QRect> screens = screenRects();
     int screen = -1;
@@ -877,6 +906,8 @@ void ControlBar::escapePressed(quint64 time) {
     else if (state_ == "ready") emit cancelRequested();
 }
 bool ControlBar::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::UpdateRequest && watched == windowHandle() && moveFrames_ > 0 && --moveFrames_ > 0)
+        QMetaObject::invokeMethod(this, [this] { if (windowHandle()) windowHandle()->requestUpdate(); }, Qt::QueuedConnection);
     // Esc that closes the open format list is the list's, also when the watch reports it afterwards.
     if (event->type() == QEvent::KeyPress && QApplication::activePopupWidget()) {
         const auto* key = static_cast<QKeyEvent*>(event);
