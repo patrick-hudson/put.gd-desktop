@@ -233,17 +233,22 @@ class HiddenPanel(unittest.TestCase):
     LARGE=('_NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ',(0,0,1920,1040))
 
     def hidden(self,*windows,cover=PANEL):
-        """WINDOWS from the back to the front, as X11 lists them."""
+        """WINDOWS from the back to the front, as X11 lists them: state, place and, if it isn't a normal one, kind."""
         told={hex(n):w for n,w in enumerate(windows,1)}
         info=lambda wid:dict(zip(('x','y','width','height'),told[wid][1]),viewable=True)
-        with patch.object(probe,'run',return_value=' '.join(told)),patch.object(probe,'xprop',side_effect=lambda wid,_:told[wid][0]),\
+        with patch.object(probe,'run',return_value=' '.join(told)),patch.object(probe,'xprop',side_effect=lambda wid,name:told[wid][0] if name=='_NET_WM_STATE' else (*told[wid],'_NET_WM_WINDOW_TYPE_NORMAL')[2]),\
              patch.object(probe,'xwininfo',side_effect=info):
             return probe.hidden_panel(cover)
 
-    def test_a_maximized_window_in_front_of_the_full_screen_one_brings_it_back(self):
+    def test_a_normal_window_in_front_of_the_full_screen_one_brings_it_back(self):
         self.assertTrue(self.hidden(self.PAGE))
         self.assertTrue(self.hidden(self.LARGE,self.PAGE))
-        self.assertTrue(self.hidden(self.PAGE,('',(300,200,800,600))))
+        self.assertTrue(self.hidden(('',(300,200,800,600)),self.PAGE))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600))))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600),'')))      # it names no kind
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,60,20))))
+        self.assertTrue(self.hidden(self.PAGE,('_NET_WM_STATE_ABOVE',(300,200,800,600))))
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,800,600),'_NET_WM_WINDOW_TYPE_DIALOG')))
         self.assertFalse(self.hidden(self.PAGE,self.LARGE))
         self.assertTrue(self.hidden(self.PAGE,(self.LARGE[0],(1920,0,1920,1080))))     # on the other monitor
         self.assertFalse(self.hidden(self.LARGE))

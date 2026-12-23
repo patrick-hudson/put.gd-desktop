@@ -3,6 +3,7 @@
 #include "app/SetupService.h"
 #include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
+#include "storage/proton/ProtonProvider.h"
 #include <QJsonArray>
 #include <QTemporaryDir>
 #include <QTest>
@@ -86,6 +87,47 @@ private slots:
         rig.use({"first"});
         QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("not_saved_by_putgd"));
         QVERIFY(rig.store.deleted.isEmpty());
+    }
+    // #3151: Proton's helper keeps the login, so it deletes it, with the link password unless another destination has it.
+    void aProtonLoginIsDeletedByItsHelper_data() {
+        QTest::addColumn<QString>("password");
+        QTest::addColumn<QString>("othersPassword");
+        QTest::addColumn<QString>("deletedPassword");
+        const QString own = "putgd/proton/link/first", others = "putgd/proton/link/second";
+        QTest::newRow("own link password") << own << others << own;
+        QTest::newRow("shared link password") << own << own << QString();
+        QTest::newRow("named like another login") << "putgd/proton/second" << others << QString();
+        QTest::newRow("named like its own login") << "putgd/proton/first" << others << QString();
+    }
+    void aProtonLoginIsDeletedByItsHelper() {
+        QFETCH(QString, password);
+        QFETCH(QString, othersPassword);
+        QFETCH(QString, deletedPassword);
+        Rig rig;
+        auto document = test::configuration(rig.dir.path(), true);
+        QJsonArray profiles;
+        for (const QString id : {"first", "second"}) {
+            auto settings = ProtonProvider::defaults();
+            settings["sharePasswordReference"] = id == "first" ? password : othersPassword;
+            profiles.append(QJsonObject{{"id", id}, {"label", "Synthetic " + id}, {"provider", "proton-drive"}, {"settings", settings}, {"credentials", keychain("putgd/proton/" + id)}});
+        }
+        document["profiles"] = profiles;
+        const auto saved = rig.settings.save(document, rig.settings.revision());
+        QVERIFY2(saved, qPrintable(saved.error.message));
+        QList<QJsonObject> asked;
+        rig.setup.setProviderSetup([&](const QString& kind, const Destination& destination, const QJsonObject& input, JsonReply reply, auto) {
+            if (kind == "forgetCredentials") asked.append({{"login", destination.credentialReference["reference"]}, {"input", input}});
+            reply({}, {{"deleted", true}, {"revoked", false}});
+        });
+        QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("not_saved_by_putgd"));
+        QVERIFY(asked.isEmpty());
+        rig.run("connectAccount", "first");
+        const auto result = rig.run("forgetCredentials", "first")["result"].toObject();
+        QVERIFY(result["deleted"].toBool() && !result["revoked"].toBool(true));
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked[0]["login"].toString(), QString("putgd/proton/first"));
+        QCOMPARE(asked[0]["input"].toObject()["passwordReference"].toString(), deletedPassword);
+        QVERIFY(rig.store.deleted.isEmpty() && !rig.status.keychainSaved("putgd/proton/first"));
     }
     void aLockedKeychainSaysSoAndCanBeTriedAgain() {
         Rig rig;

@@ -14,7 +14,7 @@ import shlex
 import time
 
 from tools.lab.surface_driver import leftovers, marker
-from tools.lab.surface_driver.api import DriverFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from . import breaks, destinations, history, in_turn, settings
 from .breaks import write_clipboard
 from .settings import call, choose, frame, get, opened, patch, replace, saved
@@ -113,7 +113,11 @@ def _upload(ctx, paths, state='completed'):
 
 def _told(ctx, words, times=1):
     """The desktop showed a notification with exactly these words."""
-    ctx.wait(lambda: sum(html.unescape(n['body']) == words for n in ctx.notifications()) == times, 'the desktop says: ' + words)
+    said = lambda: [html.unescape(n['body']) for n in ctx.notifications()]
+    try:
+        ctx.wait(lambda: said().count(words) == times, 'the desktop says: ' + words)
+    finally:
+        in_turn.found(ctx, the_desktop_said=said())
 
 
 def _output_page(ctx):
@@ -133,11 +137,12 @@ def _clipboard_is(ctx, wanted, what):
 def capture_after_upload(ctx):
     """Two files at once: one list holds both links in order, or each link is copied as its file finishes."""
     _output_page(ctx)
-    log, turn = _watch_clipboard(ctx), iter(range(1, 20))
+    log, turn, server = _watch_clipboard(ctx), iter(range(1, 20)), ctx.fixture('loopback-s3')
 
     def two():
         n = next(turn)
-        return [item['link'] for item in _upload(ctx, _files(ctx, 'two%d' % n, **{'a%d__png' % n: n, 'b%d__png' % n: n + 20}))['items']]
+        with _read_again_and_again(ctx, n):
+            return [item['link'] for item in _upload(ctx, _files(ctx, 'two%d' % n, **{'a%d__png' % n: n, 'b%d__png' % n: n + 20}))['items']]
 
     def told(chosen, links):
         time.sleep(2)
@@ -150,10 +155,15 @@ def capture_after_upload(ctx):
         links = two()
         told('one list', links)
         _clipboard_is(ctx, '\n'.join(links), 'the clipboard holds one list with both links, in the order of the files')
+        if _digest('\n'.join(links)) not in log():
+            ctx.blocked('the check did not hear of the list on the clipboard, so it cannot say what else was on it')
         ctx.expect(not set(map(_digest, links)) & set(log()), 'neither link was copied by itself')
 
     def each_link():
+        # Two that end in the same moment change the clipboard twice in a row, and who watches it can miss the first link.
+        server.control(apart=2)
         links = two()
+        server.control()
         told('each link', links)
         ctx.wait(lambda: set(map(_digest, links)) <= set(log()), 'each of the two links was on the clipboard by itself', timeout=10)
         ctx.expect(settings.clipboard_text(ctx) in links, 'the last link stays on the clipboard')
@@ -170,13 +180,41 @@ def _digest(text):
     return sha256(text.encode()).hexdigest()
 
 
+WATCH_X11 = '''import gi, hashlib
+gi.require_version('Gdk', '3.0')
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gdk, Gtk
+def tell(board, text):
+    if text is not None:
+        print(hashlib.sha256(text.encode()).hexdigest(), flush=True)
+board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+board.connect('owner-change', lambda *_: board.request_text(tell))
+Gtk.main()
+'''
+
+
 def _watch_clipboard(ctx):
     """The digest of everything the clipboard holds from now on, one for each change: what was on it before is nobody's business."""
-    if ctx.profile['session'] != 'wayland':
-        ctx.blocked('this check watches the clipboard with wl-paste, which this desktop does not have')
     scope = ctx._fixture_manager.scope
-    scope.launch(['wl-paste', '--watch', 'sha256sum'], name='clipboard-watch')
-    return lambda: ctx.shell('cat ' + shlex.quote(scope.root + '/clipboard-watch.log'))['stdout'].split()
+    scope.launch(['wl-paste', '--watch', 'sha256sum'] if ctx.profile['session'] == 'wayland' else ['python3', '-c', WATCH_X11], name='clipboard-watch')
+    return lambda: ctx.shell('cat ' + shlex.quote(scope.root) + '/clipboard-*.log')['stdout'].split()
+
+
+@contextlib.contextmanager
+def _read_again_and_again(ctx, turn):
+    """The digest of each text on the clipboard meanwhile, where wl-paste cannot watch it: GNOME, and Kubuntu 26.04 (2026-12-23: not even
+    the list that was on it was heard of). Reading takes the keyboard for a moment on GNOME, so it goes on only while nothing is typed."""
+    if ctx.profile['session'] != 'wayland' or not ('gnome' in ctx.desktop or ctx.desktop.startswith('kubuntu')):
+        yield
+        return
+    scope, reader = ctx._fixture_manager.scope, shlex.join(ctx._clipboard_reader()[0])
+    reading = scope.launch(['sh', '-c', 'while :; do now=$(LC_ALL=C timeout 2 ' + reader + ' 2>/dev/null) && [ "$now" != "$old" ] && '
+                            'printf %s "$now" | sha256sum && old=$now; sleep .2; done'], name='clipboard-read-%d' % turn)
+    try:
+        yield
+        time.sleep(1.5)     # the last link is copied a moment after its file is there
+    finally:
+        scope.stop(reading)
 
 
 @recipe('capture.link-format', needs=OUTPUT, timeout=300, red=in_turn.red)
@@ -776,6 +814,21 @@ def _alt_gr(ctx):
         finally:
             german.restore()
         return
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'kwin-script' and ctx.placement == 'guest':
+        # Plasma's own keyboard file, and the signal with which its Settings tell KWin to read it again.
+        rc = 'XDG_CONFIG_HOME="$HOME/.config" %s --file kxkbrc --group Layout --key Options'
+        old = ctx.shell(rc % 'kreadconfig6')
+        write = lambda value: ctx.shell(rc % 'kwriteconfig6' + (' -- ' + shlex.quote(value) if value else ' --delete') + ' && '
+                                        'gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig', cleanup=True)
+        if old['returncode']:
+            ctx.blocked('this Plasma has no program that changes its keyboard file')
+        try:
+            ctx.expect(write('lv3:ralt_switch')['returncode'] == 0, 'the right Alt key is AltGr')
+            time.sleep(2)
+            yield
+        finally:
+            ctx.expect(write(old['stdout'].strip())['returncode'] == 0, 'the keyboard is as it was')
+        return
     # The desktop's own setting: ctx.shell has the run's private folders.
     ask = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings {} org.gnome.desktop.input-sources xkb-options'
     old = ctx.shell(ask.format('get'))
@@ -868,7 +921,11 @@ def capture_region_mode(ctx):
                 before = mark.value
                 identity = call(ctx, 'action.invoke', {'action': 'region'})['operationId']
                 try:
-                    ctx.geometry('region')
+                    try:
+                        ctx.geometry('region')
+                    except (RecipeBlocked, RecipeFailed):
+                        ctx.frame('no-area-to-choose-' + mode)
+                        raise
                     time.sleep(1)
                     after = mark.change(on_screen=False)
                     time.sleep(1.5)
@@ -972,16 +1029,20 @@ def unlock_at_startup(ctx):
         def seen():
             n = next(turn)
             ctx._fixture_manager.scope.restart({})
-            if wanted:
-                ctx.wait(unlocked, 'after the start the saved login is unlocked by itself', timeout=15)
-            else:
-                time.sleep(8)
-                ctx.expect(not unlocked(), 'after the start the saved login stays locked')
+            try:
+                if wanted:
+                    ctx.wait(unlocked, 'after the start the saved login is unlocked by itself', timeout=15)
+                else:
+                    time.sleep(8)
+                    ctx.expect(not unlocked(), 'after the start the saved login stays locked')
+            finally:
+                # Also what a red run misses.
+                in_turn.found(ctx, chosen='on' if wanted else 'off', login_unlocked_after_the_start=unlocked())
             done = _upload(ctx, _files(ctx, 'start%d' % n, **{'start%d__png' % n: n}), state='completed' if wanted else None)
             if not wanted:
                 _refused(ctx, done)
             item = done['items'][0]
-            in_turn.found(ctx, chosen='on' if wanted else 'off', login_unlocked_after_the_start=unlocked(), the_upload_then=item['uploadStatus'], it_has_a_link=bool(item.get('link')))
+            in_turn.found(ctx, the_upload_then=item['uploadStatus'], it_has_a_link=bool(item.get('link')))
             ctx.expect(bool(item.get('link')) == wanted, 'an upload ' + ('works' if wanted else 'is refused'))
             ctx.expect(not (item.get('local') or {}).get('path') and not ctx.shell(
                 'find ' + shlex.quote(get(ctx)['document']['archive']['root']) + ' -type f -name ' + shlex.quote('start%d*' % n))['stdout'],
@@ -989,7 +1050,8 @@ def unlock_at_startup(ctx):
         in_turn.setting(ctx, {'preferences': {'unlockCredentialsAtStartup': not wanted}}, seen,
                         shows='after the start the saved login ' + ('is unlocked by itself' if wanted else 'stays locked'))
         ctx.frame('after-' + ('on' if wanted else 'off'))
-    _told(ctx, 'Upload failed: the destination needs to be set up again in Destinations.')
+    # These words since #3070.
+    _told(ctx, 'Upload failed: the saved credentials are locked in the keyring and must be unlocked in Destinations.')
     in_turn.end(ctx)
 
 
@@ -1370,8 +1432,7 @@ def package_contents(ctx):
     """Package contents shows a list, and every file in the saved ZIP is in it."""
     _package(ctx)
     pid = ctx.geometry('diagnostics')['pid']
-    shown = lambda: [node for node in ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'pid': pid})
-                     if node.get('objectName') == 'packageContents']
+    shown = lambda: _contents_list(ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'pid': pid}))
     ctx.expect(not shown(), 'the list is closed at first')
     in_turn.act(ctx, lambda: settings.package_click(ctx, 'packageContentsToggle'), lambda: ctx.wait(shown, 'the list shows', timeout=10),
                 shows='the list shows', kept=in_turn.SCREEN)
@@ -1392,6 +1453,13 @@ def package_contents(ctx):
 
 
 ONE_MORE = "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'a') as packed:\n    packed.writestr('logs/putgd.json', 'x')\n"
+
+
+def _contents_list(nodes):
+    """The list of what is in the package. Mint's Qt gives no control an id: there it is the text that names the first file."""
+    if any(node.get('objectName') for node in nodes):
+        return [node for node in nodes if node.get('objectName') == 'packageContents']
+    return [node for node in nodes if node.get('role') == 'label' and 'manifest.json' in (node.get('name') or node.get('text') or '')]
 
 
 @recipe('diagnostics.close', needs=OUTPUT, timeout=300, red=in_turn.red)
@@ -1516,6 +1584,85 @@ else:
     scheme(what)
 """
 
+# GNOME and Cinnamon keep it among their settings. This writes what their own page writes: Appearance in GNOME's Settings, Themes in Cinnamon's.
+STYLE = """import json, os, subprocess, sys, time
+what, desktop = sys.argv[1], sys.argv[2]
+os.environ['XDG_CONFIG_HOME'] = os.path.expanduser('~/.config')     # the desktop's own settings, not the ones of put.gd's private profile
+os.environ['XDG_RUNTIME_DIR'] = '/run/user/%d' % os.getuid()
+for line in subprocess.run(['systemctl', '--user', 'show-environment'], capture_output=True, text=True, timeout=20).stdout.splitlines():
+    if line.startswith('XDG_CURRENT_DESKTOP='):       # Ubuntu's own first values depend on it
+        os.environ['XDG_CURRENT_DESKTOP'] = line.partition('=')[2]
+from gi.repository import Gio, GLib
+face = {'gnome': 'org.gnome.desktop.interface', 'cinnamon': 'org.cinnamon.desktop.interface'}[desktop]
+SCHEME = (face, 'color-scheme') if desktop == 'gnome' else ('org.x.apps.portal', 'color-scheme')
+PARTS = {'gtk': (face, 'gtk-theme'), 'icons': (face, 'icon-theme')}
+if desktop == 'cinnamon':
+    PARTS.update(cinnamon=('org.cinnamon.theme', 'name'), cursor=(face, 'cursor-theme'))
+KEYS = [SCHEME, *PARTS.values()]
+opened = {schema: Gio.Settings.new(schema) for schema in {schema for schema, key in KEYS}}
+def says():
+    told = subprocess.run(['busctl', '--user', 'call', 'org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.portal.Settings',
+                           'Read', 'ss', 'org.freedesktop.appearance', 'color-scheme'], capture_output=True, text=True, timeout=20).stdout.strip()
+    names = {'1': 'dark', '2': 'light'}
+    if desktop == 'gnome':
+        names['0'] = 'light'      # GNOME has no word of its own for light: its page writes 'default'
+    return names.get(told.split()[-1] if told else '', told)
+def chosen():
+    values = [opened[schema].get_user_value(key) for schema, key in KEYS]
+    return [None if value is None else value.print_(True) for value in values]
+def write(place, value):
+    if not opened[place[0]].set_string(place[1], value):
+        sys.exit('the desktop did not take ' + place[1])
+def cinnamon(mode):
+    # As /usr/share/cinnamon/cinnamon-settings/modules/cs_themes.py does it: the same colour of the same style, or the first one of it.
+    now = {part: opened[schema].get_string(key) for part, (schema, key) in PARTS.items()}
+    folder, styles, active = '/usr/share/cinnamon/styles.d', [], None
+    for name in sorted(os.listdir(folder)):
+        if name.endswith('.styles'):
+            styles += json.load(open(os.path.join(folder, name)))['styles']
+    themes = lambda variant: {part: variant.get(part, variant.get('themes')) for part in PARTS}
+    for style in styles:
+        for variants in (style.get(m, []) for m in ('mixed', 'dark', 'light')):
+            for variant in variants:
+                if themes(variant) == now:
+                    active = style, variant['name']
+    if not active or not active[0].get(mode):
+        sys.exit('the Themes page has no ' + mode + ' for the style of this desktop')
+    offered = active[0][mode]
+    first = next((v for v in offered if v.get('default') == 'true'), offered[0])
+    write(SCHEME, 'prefer-' + mode)
+    for part, theme in themes(next((v for v in offered if v['name'] == active[1]), first)).items():
+        write(PARTS[part], theme)
+if what == 'now':
+    print(json.dumps(chosen()))
+elif what == 'says':
+    print(says())
+elif what == 'back':
+    before = json.loads(sys.argv[3])
+    for (schema, key), value in zip(KEYS, before):
+        if value is None:
+            opened[schema].reset(key)
+        else:
+            opened[schema].set_value(key, GLib.Variant.parse(None, value))
+    Gio.Settings.sync()
+    for _ in range(20):
+        if chosen() == before and says() == sys.argv[4]:
+            break
+        time.sleep(.5)
+    else:
+        sys.exit('the desktop did not get its own colours back')
+elif desktop == 'cinnamon':
+    cinnamon(what)
+else:
+    # As the Appearance page of Settings does it. Ubuntu's own page writes the Yaru themes along with it; GNOME's page, as on Fedora, does not.
+    write(SCHEME, {'dark': 'prefer-dark', 'light': 'default'}[what])
+    for part in PARTS.values():
+        theme = opened[part[0]].get_string(part[1]).removesuffix('-dark')
+        if theme.partition('-')[0] == 'Yaru':
+            write(part, theme + ('-dark' if what == 'dark' else ''))
+Gio.Settings.sync()
+"""
+
 
 # Texts of the General page from every part of the window: the top bar, the list of pages, a heading, a row and a list to choose from.
 READ = ('History', 'Destinations', 'Save & share', 'Hotkeys', 'Startup and notifications', 'Launch at login', 'Upload as a .zip')
@@ -1556,15 +1703,22 @@ def _painted_over(window, part):
 
 def themes(ctx, fixture='settings', names=None):
     """NAMES: what the check that asks for this promises about the theme, where it promises more."""
-    if ctx.profile.get('compositor', {}).get('kind') != 'kwin-script':
-        ctx.blocked('this check changes the colours of a KDE desktop')
+    kde = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
+    other = next((name for name in ('gnome', 'cinnamon') if name in ctx.desktop), None)
+    if not kde and not other:
+        ctx.blocked('this check knows no switch for light and dark on this desktop')
+    if other and (ctx.placement not in ('boat', 'guest') or ctx.target.physical):
+        ctx.blocked('this check changes the colours of the desktop, and here it does that only in a guest')
     # put.gd's private profile has no kdeglobals, so Qt would never hear of the desktop's colours. Show it the desktop's own file.
-    ctx.shell('ln -s "$HOME/.config/kdeglobals" "$XDG_CONFIG_HOME/kdeglobals"')
+    # A link and not a copy: below the desktop changes its colours twice, and put.gd has to see each change. The file gets its own bytes back at the end.
+    if kde:
+        ctx.shell('ln -s "$HOME/.config/kdeglobals" "$XDG_CONFIG_HOME/kdeglobals"')
     opened(ctx, 0, fixture=fixture)
     scope = ctx._fixture_manager.scope
     scope.initialize()
     spare = scope.root + '/kdeglobals'
-    desktop = lambda *what: _script(ctx, SCHEME, what[0], spare, *what[1:]).strip()
+    code, its = (SCHEME, spare) if kde else (STYLE, other)
+    desktop = lambda *what: _script(ctx, code, what[0], its, *what[1:]).strip()
 
     hidden = []
 
@@ -1598,21 +1752,26 @@ def themes(ctx, fixture='settings', names=None):
     def stays(theme, what):
         """put.gd may take a colour back a moment later, so look twice."""
         in_turn.stays(ctx, lambda: drawn(theme), what)
-    for theme, other in (('light', 'dark'), ('dark', 'light')):
+    for theme, wrong in (('light', 'dark'), ('dark', 'light')):
         live_click(ctx, 'schemeCard_' + theme)
         saved(ctx, 'preferences.appearance.theme', theme, 0)
         time.sleep(1)
-        in_turn.setting(ctx, {'preferences': {'appearance': {'theme': other}}}, lambda: stays(theme, 'the window is drawn ' + theme),
+        in_turn.setting(ctx, {'preferences': {'appearance': {'theme': wrong}}}, lambda: stays(theme, 'the window is drawn ' + theme),
                         shows='the window is drawn ' + theme, names=names, kept=in_turn.SCREEN)
         each_part_readable(theme)
         ctx.frame(theme, window='settings')
     before, colours = desktop('now'), desktop('says')
-    desktop('keep')
-    scope.defer("the desktop's own colours", lambda: desktop('back', before, colours), priority=700)
+    if kde:
+        desktop('keep')
+        scope.defer("the desktop's own colours", lambda: desktop('back', before, colours), priority=700)
+    else:
+        put_back = 'python3 - ' + shlex.join(['back', other, before, colours]) + " <<'SCRIPT'\n" + STYLE + '\nSCRIPT\n'
+        scope.defer("the desktop's own colours", lambda: ctx.expect(ctx.shell(put_back, cleanup=True)['returncode'] == 0, 'the desktop has its own colours back'),
+                    priority=700, guest_only=True)
     live_click(ctx, 'schemeCard_system')
     saved(ctx, 'preferences.appearance.theme', 'system', 0)
     for scheme, theme in (('BreezeDark', 'dark'), ('BreezeLight', 'light')):
-        desktop(scheme)
+        desktop(scheme if kde else theme)
         deadline = time.monotonic() + 10
         while desktop('says') != theme:
             if time.monotonic() > deadline:
