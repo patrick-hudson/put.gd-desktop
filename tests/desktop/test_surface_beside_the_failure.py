@@ -102,14 +102,11 @@ class OnTheRealContext(unittest.TestCase):
                 time.sleep(.1)
                 return answer
             return ask
-        starting = {'returncode': 0, 'stderr': '', 'stdout': '{"ok": false, "error": {"code": "initializing"}}'}
+        starting, editor = ({'returncode': 0, 'stderr': '', 'stdout': '{"ok": false, "error": {"code": "%s"}}' % code} for code in ('initializing', 'editor_starting'))
         known = Mock(side_effect=AssertionError('asked too late'))
-        for ask in (lambda: self.ctx.wait(slow(False), 'never', timeout=5, known=known), lambda: self.ctx.shell('true'), beside, lambda: self.ctx.cli('ui.show'),
-                    lambda: self.ctx.call('ui.show'), lambda: self.ctx.call('history.list')):
-            target = {'execute': late, 'cli': late}
-            if ask.__code__.co_names[-1:] == ('call',):
-                target['cli'] = slow(starting)
-            with patch.multiple(self.ctx.target, **target):
+        for ask, answers in ((lambda: self.ctx.wait(slow(False), 'never', timeout=5, known=known), late), (shell, late), (beside, late), (lambda: self.ctx.cli('ui.show'), late),
+                             (lambda: self.ctx.call('ui.show'), slow(starting)), (lambda: self.ctx.call('history.list'), slow(editor))):
+            with patch.multiple(self.ctx.target, execute=late, cli=answers):
                 self.ctx.begin(Recipe(('editor.undo',), late, timeout=.05))
                 self.assertEqual(list(self.ends(ask)), [Stopped])
                 self.assertEqual([note for note in self.ctx.notes if 'is not known' in note], [])
@@ -118,8 +115,9 @@ class OnTheRealContext(unittest.TestCase):
         with patch.multiple(self.ctx.target, execute=late, cli=late):
             for ask, error in ((lambda: self.ctx.wait(lambda: False, 'never', timeout=.01, interval=.01), RecipeFailed), (shell, RecipeBlocked),
                                (lambda: self.ctx.cli('ui.show'), RecipeBlocked)):
-                with self.assertRaises(error):
+                with self.assertRaises(error) as raised:
                     ask()
+                self.assertIs(type(raised.exception), error)
         # A shorter limit inside the recipe.
         self.ctx.begin(Recipe(('editor.undo',), late, timeout=60))
         with beside_the_failure(self.ctx, 'it', seconds=.05):
