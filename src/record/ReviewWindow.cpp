@@ -445,7 +445,7 @@ void FrameView::setPreviewError(const QString& message) {
 }
 QString FrameView::previewErrorText() const {
     if (error_.isEmpty()) return {};
-    // A frame still on screen is an earlier one: say which, as well as dimming it.
+    // A frame still on screen is from another time, before or after (#3103): say which, as well as dimming it.
     return frame_.isNull() ? error_ : putgd::strings::record::review_window::error_showing_an_earlier_frame(error_, durationText(timeUs_));
 }
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
@@ -796,7 +796,7 @@ void FrameView::paintEvent(QPaintEvent*) {
         painter.drawImage(target, fading_);
         painter.setOpacity(1.0);
     }
-    // An earlier frame under a preview error is dimmed so it never reads as current.
+    // A frame left on screen under a preview error is dimmed so it never reads as current.
     if (stale() && !skimming) painter.fillRect(target, QColor(0, 0, 0, 140));
     const qint64 at = skimming ? skimUs_ : timeUs_;
     if (!playing_) for (const auto& mask : std::as_const(masks_)) {

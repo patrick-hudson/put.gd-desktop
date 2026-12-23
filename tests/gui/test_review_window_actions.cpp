@@ -981,6 +981,24 @@ private slots:
     // then doesn't ask for a second retry itself.
     // U29: a paused playback's queued frames and end are dropped: its end never
     // seeks after the user paused.
+    // #3103: the frame left on screen can come from before or after the time that couldn't be read. The message
+    // names its time and never calls it earlier.
+    void thePreviewErrorNamesTheFrameStillShown() {
+        ReviewWindow window(options(), config());
+        auto* view = window.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const QString error = QStringLiteral("Couldn't read the recording at 0:03.0.");
+        view->setPreviewError(error);
+        QCOMPARE(view->previewErrorText(), error);
+        QImage frame(64, 36, QImage::Format_RGB32);
+        frame.fill(Qt::gray);
+        for (const auto& [at, text] : {std::pair<qint64, QString>{1000000, "0:01.0"}, {6000000, "0:06.0"}}) {
+            view->setFrame(frame, at);
+            view->setPreviewError(error);
+            QCOMPARE(view->previewErrorText(), error + QStringLiteral(" Still showing the frame from %1.").arg(text));
+        }
+    }
+
     // While recording, Stop keeps the clip and Discard only asks.
     void stoppingKeepsTheClipAndDiscardStillAsks() {
         ControlBar::Options o;
