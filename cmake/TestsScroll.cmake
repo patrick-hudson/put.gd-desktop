@@ -27,6 +27,13 @@ if(BUILD_TESTING AND TARGET putgd-record)
   target_link_libraries(test_scroll_capture_x11 PRIVATE putgd_app putgd_ui_control putgd_build_identity Qt6::DBus Qt6::Gui Qt6::Test PkgConfig::PUTGD_XCB PkgConfig::PUTGD_XCB_XINPUT PkgConfig::PUTGD_XTEST)
   target_compile_definitions(test_scroll_capture_x11 PRIVATE PUTGD_RECORD_HELPER="$<TARGET_FILE:putgd-record>" PUTGD_SCROLL_FIXTURE="$<TARGET_FILE:test_scroll_page_fixture>")
   add_dependencies(test_scroll_capture_x11 putgd-record test_scroll_page_fixture)
+  # #3238: Esc reaches the recording controls while another window has the keyboard.
+  add_executable(test_recording_controls_x11 tests/integration/test_recording_controls_x11.cpp)
+  target_include_directories(test_recording_controls_x11 PRIVATE tests)
+  target_link_libraries(test_recording_controls_x11 PRIVATE test_review_window_support Qt6::Test PkgConfig::PUTGD_XTEST)
+  putgd_xvfb_display(xvfb)
+  add_test(NAME recording_controls_x11 COMMAND ${PUTGD_XVFB_RUN} ${xvfb} -s "-screen 0 1280x900x24 -noreset" $<TARGET_FILE:test_recording_controls_x11>)
+  set_tests_properties(recording_controls_x11 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=xcb;XDG_SESSION_TYPE=x11;WAYLAND_DISPLAY=" TIMEOUT 60)
   # A lab driver: one capture through the production backend and helper, without a resident.
   add_executable(test_scroll_capture_driver tests/fixtures/scroll_capture_driver.cpp)
   target_link_libraries(test_scroll_capture_driver PRIVATE putgd_app putgd_ui_control Qt6::Gui)
