@@ -944,7 +944,7 @@ private slots:
         QVERIFY(putgd::test::waitForWindowExposed(&window));
         // The frame on screen for the playhead, by its place in the clip.
         const auto onScreen = [&] {
-            const auto time = window.inspect()["preview"].toObject()["shownUs"];
+            const QJsonValue time = window.inspect()["preview"].toObject()["shownUs"];
             return time.isNull() ? -1 : int(times.indexOf(int(std::lround(time.toDouble() / 1000))));
         };
         const auto playhead = [&] { return qint64(window.inspect()["playheadUs"].toDouble()); };
