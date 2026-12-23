@@ -137,6 +137,11 @@ def bands(size, lines):
     return [(0, round(text.EDGE + i * height), size[0], round(text.EDGE + (i + 1) * height)) for i in range(lines)]
 
 
+def apart(lines):
+    """LINES with an empty one between each two: a cover reaches a little into the lines next to it (#3101), and there it finds nothing."""
+    return [shown for line in lines for shown in (line, '')][:-1]
+
+
 def judged(original, saved, lines=3, private=1):
     """What is wrong with SAVED: every pixel of the private line must be covered and every other line untouched."""
     if saved.size != original.size:
@@ -237,7 +242,7 @@ def upload_or_cancel(ctx):
     with text.lane(ctx, sensitiveTextCheck=CHECK) as scope:
         ctx.text.other = False
         service, page = _panel_lane(ctx, scope)
-        proofs, other, sent, words = text.Proofs(ctx), ctx.text.other, [], 'the server has exactly what was on screen'
+        proofs, other, sent, counts, words = text.Proofs(ctx), ctx.text.other, [], [], 'the server has exactly what was on screen'
         older = _earlier(ctx, scope, page, service, 'Upload anyway')
         shown, previous, _ = panel(ctx, scope, page, service, 'upload')
         ctx.click('text:' + ('Redact and upload' if other else 'Upload anyway'), window='sensitive')
@@ -257,9 +262,12 @@ def upload_or_cancel(ctx):
                 ctx.keys('Esc')
             gone(ctx, 'sensitive', 'the panel to close')
             history._settle(ctx, operation)
-            if writes(ctx, scope, service) != before:
+            after = writes(ctx, scope, service)
+            counts.append('%s: the server had been sent %d files before, %d after\n' % (way, before, after))
+            if after != before:
                 sent.append(way)
-        proofs.nothing(sent, 'sensitive.cancel', 'nothing is sent to the server after Cancel or Esc', 'cancel-button-panel')
+        text.keep(ctx, 'after-cancel.txt', ''.join(counts).encode())
+        proofs.nothing(sent, 'sensitive.cancel', 'nothing is sent to the server after Cancel or Esc', 'compared/after-cancel.txt')
         proofs.end()
 
 
@@ -271,27 +279,32 @@ def edit_and_false_alarm(ctx):
         service, page = _panel_lane(ctx, scope)
         proofs, other = text.Proofs(ctx), ctx.text.other
 
-        def reported(name, where, words, label):
+        def reported(name, where, words):
             """One more report, saved from WHERE. A red run throws it away before the look."""
             reports = lambda: [r for r in ctx.call('diagnostics.falseAlarms')['reports'] if r['reportedFrom'] == where]
             if other:
                 ctx.wait(reports, 'the report that is thrown away', timeout=30)
                 ctx.call('logs.clear')
-            with proofs.block(name, words, label):
-                ctx.wait(lambda: len(reports()) == 1, 'a report from the ' + where, timeout=3 if other else 30)
-                ctx.expect(reports()[0]['found'].get('email') == 1, 'the report says what was found')
+            file = 'report-from-the-' + where + '.txt'
+            with proofs.block(name, words, 'compared/' + file):
+                try:
+                    ctx.wait(lambda: [r['found'].get('email') for r in reports()] == [1], words, timeout=3 if other else 30)
+                finally:
+                    there = reports()
+                    text.keep(ctx, file, ('%d reports from the %s; addresses found: %s\n' % (len(there), where, [r['found'].get('email', 0) for r in there])).encode())
         _, _, before = panel(ctx, scope, page, service, 'false-alarm')
         ctx.click('text:Not sensitive', window='sensitive')
         ctx.wait(lambda: ctx.call('diagnostics.falseAlarms')['reports'], 'a report', timeout=30)
         ctx.frame('report-saved')
-        reported('sensitive.false-alarm', 'prompt', 'put.gd has a report from the panel, with what was found', 'report-saved')
+        reported('sensitive.false-alarm', 'prompt', 'put.gd has a report from the panel, with what was found')
         if other:       # The panel is closed, as if the answer had ended the question.
             ctx.click('text:Cancel', window='sensitive')
             gone(ctx, 'sensitive', 'the panel to close')
         ctx.frame('still-asking')
         words = 'the panel stays open after Not sensitive, and nothing is sent'
-        with proofs.block('sensitive.false-alarm', words, 'still-asking'):
-            ctx.expect(bool(ctx.windows({'title': WINDOWS['sensitive']})) and writes(ctx, scope, service) == before, words)
+        still, after = bool(ctx.windows({'title': WINDOWS['sensitive']})), writes(ctx, scope, service)
+        text.keep(ctx, 'still-asking.txt', ('the panel is %s; the server had been sent %d files before, %d after\n' % ('open' if still else 'closed', before, after)).encode())
+        proofs.nothing([] if still and after == before else ['it went on'], 'sensitive.false-alarm', words, 'compared/still-asking.txt')
         if not other:
             ctx.click('text:Cancel', window='sensitive')
             gone(ctx, 'sensitive', 'the panel to close')
@@ -310,7 +323,7 @@ def edit_and_false_alarm(ctx):
         ctx.view('editor.view', {'id': identity, 'action': 'inspect'})
         ctx.frame('editor-with-suggestions')
         ctx.click('text:Not sensitive', window='editor')
-        reported('editor.false-alarm', 'editor', 'put.gd has a report from the editor, with what was found', 'editor-with-suggestions')
+        reported('editor.false-alarm', 'editor', 'put.gd has a report from the editor, with what was found')
         ctx.expect(writes(ctx, scope, service) == before, 'nothing is sent while the editor is open')
         if other:       # The covers that came with the picture are taken away again.
             ctx.call('editor.apply', {'id': identity, 'commands': [{'op': 'remove', 'shapeId': s['id']} for s in inspect(identity)['result']['shapes']]})
@@ -325,6 +338,11 @@ def edit_and_false_alarm(ctx):
 
 
 PAGE_SIZES = ((2200, 1400), (1920, 1080))
+
+
+def left_name(engine, page, number):
+    """A kept picture's name says which page it is from, but not by the page's whole file name: links hold that, so the driver takes it for a secret."""
+    return '%s-%s-%d.png' % (engine, Path(page).stem.replace('-', '_'), number)
 
 
 def _checked_upload(ctx, scope, service, page, items, name):
@@ -353,7 +371,7 @@ def _checked_upload(ctx, scope, service, page, items, name):
     left = text.truth.visible(saved, original, items)
     if asked:
         for n, item in enumerate(left):
-            text.keep_picture(ctx, '%s-%s-%d.png' % (name, Path(page).stem, n), text.before_and_after(original, saved, item['box']))
+            text.keep_picture(ctx, left_name(name, page, n), text.before_and_after(original, saved, item['box']))
     return asked, left
 
 
@@ -626,6 +644,13 @@ def left_out(ctx, wrong, what, look):
         ctx.blocked('the check says yes without: ' + what)
 
 
+def looked(ctx, what, album):
+    """What was in the ALBUM after WHAT, for a file a person can read: in a failure run what the look got that has to notice."""
+    rows = album.get('rows') or []
+    ctx.text.looked = [*getattr(ctx.text, 'looked', ()), '%s: %d picture%s, %s title, %s caption' % (
+        what, len(rows), '' if len(rows) == 1 else 's', 'a' if album.get('title') else 'no', 'a' if any(r.get('caption') for r in rows) else 'no')]
+
+
 def step(ctx, wrong, what, act, wanted, read=draft_now):
     """One thing a person does to the album, then the saved album must be as WANTED(draft) says. If it isn't, WHAT is wrong.
 
@@ -638,10 +663,14 @@ def step(ctx, wrong, what, act, wanted, read=draft_now):
         if getattr(ctx.text, 'undo', False) and not getattr(ctx.text, 'other', False):      # with OTHER it was another album to begin with
             text.not_broken(ctx, error)
         wrong.append(what)
+        looked(ctx, what, read(ctx))
         return
-    if getattr(ctx.text, 'undo', False):
+    if not getattr(ctx.text, 'undo', False):
+        looked(ctx, what, read(ctx))
+    else:
         after = read(ctx)
         put(ctx, before)
+        looked(ctx, what, read(ctx))
         left_out(ctx, wrong, what, lambda: saved_draft(ctx, wanted, what, timeout=1, read=read))
         # put.gd deletes its copy of an image from this computer with the row, so such a row can only be added again.
         if any(r.get('copyId') for r in after['rows'] if r not in before['rows']):
@@ -661,7 +690,9 @@ def stays(ctx, wrong, what, act):
             text.not_broken(ctx, what)
         # A row from History: put.gd deletes its copy of an image from this computer with the row, and that can't be put back.
         change_draft(ctx, lambda draft: draft['rows'].remove(next(r for r in draft['rows'] if not r.get('copyId'))))
-    if not same(draft_now(ctx)):
+    now = draft_now(ctx)
+    looked(ctx, what, now)
+    if not same(now):
         wrong.append(what)
         put(ctx, before)
     elif getattr(ctx.text, 'undo', False):
@@ -1297,6 +1328,8 @@ def discarded(ctx):
             stays(ctx, wrong, 'Esc on the question, with ' + what, lambda: (discard(), answered(ctx, 'Discard album', LOST, 'Esc')))
             step(ctx, wrong, 'Discard, with ' + what, lambda: (discard(), answered(ctx, 'Discard album', LOST, 'Discard')), empty)
 
+        kept = lambda name: (text.keep(ctx, name, ('\n'.join(ctx.text.looked) + '\n').encode()), ctx.text.looked.clear())
+        kept('album-after-each-answer.txt')
         album(title='Mine', caption='only this')
 
         def escape():
@@ -1305,6 +1338,7 @@ def discarded(ctx):
             gone(ctx, 'album', 'the album window to close with Esc')
             open_album(ctx)
         stays(ctx, escaped, 'the album after Esc', escape)
+        kept('album-after-esc.txt')
         ctx.frame('back-after-esc', window='album')
         ctx.expect(composer(ctx)['title'] == 'Mine', 'the album is there again with its title')
 
@@ -1329,8 +1363,8 @@ def discarded(ctx):
         shows(15)
         ctx.frame('open-history')
         proofs = text.Proofs(ctx)
-        proofs.nothing(wrong, 'page.discard', 'the album goes or stays as the question was answered, and goes at once without a title or captions', 'discard-asks-title')
-        proofs.nothing(escaped, 'page.key-esc', 'Esc closes the window and the album is there again afterwards', 'back-after-esc')
+        proofs.nothing(wrong, 'page.discard', 'the album goes or stays as the question was answered, and goes at once without a title or captions', 'compared/album-after-each-answer.txt')
+        proofs.nothing(escaped, 'page.key-esc', 'Esc closes the window and the album is there again afterwards', 'compared/album-after-esc.txt')
         proofs.nothing(nothing, 'page.empty', 'the empty album says what to do, and both of its ways lead there', 'album-empty')
         proofs.end()
         ctx.note('Discard asked only with a title or a caption; Cancel and Esc kept the album; the empty album led to the file chooser and to History')
@@ -1514,7 +1548,11 @@ def dropped(ctx):
         end = tuple(round((value - album.get(origin, 0)) * scale) for value, origin in zip(free, ('screen_x', 'screen_y')))
         ctx.break_here()
         ctx.focus(role, raise_window=True)
-        ctx.drag(start, end, steps=30, head=box.get('head', 0))
+        head = box.get('head', 0)
+        if ctx.profile['session'] == 'wayland':     # Hyprland and KWin give the keyboard to the window the files are held over.
+            ctx.drag_drawn(start, end, head, lambda image: ctx._guard(point=ctx._global_point(*start, head))['ok'], steps=30)
+        else:
+            ctx.drag(start, end, steps=30, head=head)
         _added(ctx, [], 'dropped', 2)
         ctx.frame('dropped')
         page = shared(ctx, scope, share(ctx, scope))
@@ -1634,14 +1672,18 @@ def destination(ctx):
         items = files(ctx, scope, 1)
         ctx.call('page.addToDraft', {'paths': [items[0]['path']]})
         open_album(ctx)
+        time.sleep(1)       # a click in the moment the window opens is lost on Hyprland, and the keys went to the title
         history._click_window_node(ctx, 'album', {'role': 'combo box'})     # Qt 6.4 names it by its choice
+        ctx.wait(lambda: ctx.accessible({'owned': True, 'visible': True, 'name': 'Second place (S3)'}), 'the list with the second destination opens', timeout=8)
         ctx.keys('Home', 'Down', 'Return')
-        saved_draft(ctx, lambda d: d['profileId'] == second['id'], 'the second destination is saved')
+        saved_draft(ctx, lambda d: d.get('profileId') == second['id'], 'the second destination is saved')
         ctx.frame('second-destination', window='album')
         ctx.break_here()
         link = share(ctx, scope)
-        proofs = text.Proofs(ctx)
-        proofs.nothing([] if '/second/' in link else ['it is on another'], 'page.destination', 'the album is on the destination that was chosen', 'second-destination')
+        # The window looks the same in a failure run, so this file tells them apart. The link itself is secret.
+        proofs, there = text.Proofs(ctx), '/second/' in link
+        text.keep(ctx, 'shared-to.json', json.dumps({'chosen': 'second/', 'folder in the shared link': 'second/' if there else 'none, or another one'}).encode())
+        proofs.nothing([] if there else ['it is on another'], 'page.destination', 'the album is on the destination that was chosen', 'compared/shared-to.json')
         ctx.expect(not album_truth.differences(shared(ctx, scope, link), '', items), 'and holds the picture')
 
         # A destination that can't show albums: where captures go by default, and then the album's own.
@@ -1662,7 +1704,7 @@ def destination(ctx):
         told('the window says why the usual destination is not used', 'goes-elsewhere',
              lambda: says(ctx, "Litter place (Litterbox) can't show an album, so this album goes to", 'album'))
         change_draft(ctx, lambda draft: draft.update(profileId=service.profile_id if ctx.red else litter['id']))
-        saved_draft(ctx, lambda d: d['profileId'] == (service.profile_id if ctx.red else litter['id']), 'the album has another destination')
+        saved_draft(ctx, lambda d: d.get('profileId') == (service.profile_id if ctx.red else litter['id']), 'the album has another destination')
         time.sleep(1)
         ctx.frame('cannot-show-it', window='album')
         told("the window says that the album's own destination can't show it, and Share is off", 'cannot-show-it',
@@ -1721,9 +1763,13 @@ def private_item(ctx):
         mark = text.sentinel(scope)
         if ctx.text.open:
             _turn_check_off(ctx)
+        before, words = writes(ctx, scope, service), 'an album with a private picture is asked about before it is shared'
         ctx.click('text:Share album', window='album')
-        with proofs.block('sensitive.page-item', 'an album with a private picture is asked about before it is shared', 'album-panel'):
-            appears(ctx, 'sensitive', 'the panel for the next album')
+        with proofs.block('sensitive.page-item', words, 'next-album'):
+            try:
+                ctx.wait(lambda: ctx.windows({'title': WINDOWS['sensitive']}) and writes(ctx, scope, service) == before, words, timeout=20 if ctx.text.open else 45, interval=.3)
+            finally:
+                ctx.frame('next-album')
         proofs.end()
         ctx.click('text:Continue without redacting', window='sensitive')
         link = ctx.wait(lambda: (c if (c := text.clipboard(scope)) not in (None, mark) else None), 'the link of the next album', timeout=45).decode()
@@ -1796,11 +1842,12 @@ def back_from_history(ctx):
         cancel_an_album(ctx, scope, service, 'Unsent', rows)
         history._open(ctx)
         # History leaves cancelled items out until they are asked for.
-        ctx.click('historyFiltersExpanded', window='history')
-        ctx.click('text:Include cancelled', window='historyAddFilterMenu')
+        # Not by its menu: on Hyprland the album window, closed by now, still counts as a second owner of that menu.
+        ctx.view('ui.history', {'action': 'setFilter', 'key': 'includeCanceled', 'value': 'true'})
         ctx.wait(lambda: history._state(ctx)['rows'] == 5, 'History lists the cancelled album')
         back('a cancelled album', 'Unsent', rows)
-        text.one_proof(ctx, wrong, 'history.edit-page', 'Edit album brings back the title, the captions and the order', 'a-cancelled-album-back')
+        text.keep(ctx, 'what-came-back.txt', ('\n'.join(ctx.text.looked) + '\n').encode())
+        text.one_proof(ctx, wrong, 'history.edit-page', 'Edit album brings back the title, the captions and the order', 'compared/what-came-back.txt')
         ctx.note('an album that failed before it was built and a cancelled one came back with title, captions and order')
 
 
@@ -1836,7 +1883,12 @@ def from_the_details_menu(ctx):
         ctx.wait(lambda: history._state(ctx)['selectedIds'] == [other['id']], 'the second picture is selected in History')
         ctx.click('historyInspectorMore', window='history')
         ctx.frame('details-menu-unfinished')
-        ctx.click('text:Add to unfinished album', window='historyInspectorMenu')
+        # By the keys: on Hyprland the album window, closed by now, still counts as a second owner of this menu, so no row can be clicked.
+        ctx.keys('Up')      # from no row at all to the last one
+        ctx.wait(lambda: any(any((n.get('states') or {}).get(s) for s in ('focused', 'selected'))
+                             for n in history._nodes(ctx, name='Add to unfinished album', role='menu item')),
+                 'the arrow key chose Add to unfinished album in the details menu')
+        ctx.keys('Return')
         appears(ctx, 'album', 'the album window after Add to unfinished album in the details menu')
         ctx.wait(lambda: names(composer(ctx)) == [item['name'], other['name']], 'the album holds both pictures')
         if ctx.text.less:
@@ -2138,6 +2190,15 @@ def leave_settings(ctx):
     ctx.wait(lambda: not history._main_windows(ctx), 'Settings to close')
 
 
+def page_up(ctx, page):
+    """The page over the whole monitor again. Hyprland takes it out of full screen when Settings opens over it, and leaves it so."""
+    page.up()
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        from tools.lab.surface_driver.recipes.editor import _hyprland
+        window = 'address:' + ctx.geometry(page.role)['window_id']
+        _hyprland(ctx, 'fullscreen({action="set",mode="fullscreen",window="%s"})' % window, 'fullscreenstate 2 2')
+
+
 LABELS = {'card': 'Card numbers', 'key': 'Keys and tokens', 'list': 'My redaction list', 'email': 'Email addresses', 'phone': 'Phone numbers',
           'ip': 'IP addresses', 'name': 'My username and name'}
 CHOICES = ('off', 'warn', 'redact')
@@ -2186,10 +2247,10 @@ def check_settings(ctx):
             if ctx.text.undo:
                 scope.patch({'preferences': {'sensitiveTextCheck': instead}})
             leave_settings(ctx)
-            page.up()
+            page_up(ctx, page)
             previous = (newest(ctx) or {}).get('id')
             lines = [login if kind == 'name' else 'Zephyr Harbor' if kind == 'list' else text_pages.value(kind, pick) for kind in kinds]
-            shown, _ = capture(ctx, scope, page, lines)
+            shown, _ = capture(ctx, scope, page, apart(lines))
             asked = set()
 
             def ended():
@@ -2211,7 +2272,7 @@ def check_settings(ctx):
                 if got.size != shown.size:
                     return [what + ': the uploaded picture has another size than the capture']
                 found = []
-                for kind, band in zip(kinds, bands(shown.size, len(kinds))):
+                for kind, band in zip(kinds, bands(shown.size, len(apart(kinds)))[::2], strict=True):
                     ink = _ink(shown, band)
                     covered = max(high for _, high in got.crop(ink).getextrema()) <= MARK
                     same = got.crop(ink).tobytes() == shown.crop(ink).tobytes()
@@ -2432,16 +2493,23 @@ def style_in_the_editor(ctx):
             ctx.focus('editor')
             ctx.expect(not says(ctx, 'Style this image', 'editor'), 'another tool is chosen at first')
 
-            def chosen(timeout=10):
-                ctx.wait(lambda: says(ctx, 'Style this image', 'editor'), 'Style this image is on the screen', timeout=timeout)
-                ctx.frame('style-tool', window='editor')
-            shows = lambda: proofs.block('editor.tool-style', 'the Style tool shows its choices', 'style-tool')
+            words = 'the Style tool shows its choices'
+
+            def choices():
+                lists = dict(owned=True, visible=True, showing=True, pid=ctx.geometry('editor')['pid'], role='combo box')
+                return says(ctx, 'Style this image', 'editor') and ctx.accessible(lists) and all(says(ctx, 'Padding: ' + p, 'editor') for p in ('small', 'large'))
+
+            def chosen(picture, timeout=15):
+                try:
+                    ctx.wait(choices, words, timeout=timeout)
+                finally:
+                    ctx.frame(picture, window='editor')
             if ctx.text.undo:       # looks before the tool is chosen
-                with shows():
-                    chosen(timeout=2)
+                with proofs.block('editor.tool-style', words, 'before-the-tool-' + padding):
+                    chosen('before-the-tool-' + padding, timeout=2)
             pick_tool()
-            with contextlib.nullcontext() if ctx.text.undo else shows():
-                chosen()
+            with contextlib.nullcontext() if ctx.text.undo else proofs.block('editor.tool-style', words, 'style-tool-' + padding):
+                chosen('style-tool-' + padding)
             ctx.click('text:Style this image', window='editor')
             history._click_window_node(ctx, 'editor', {'role': 'combo box'})
             ctx.keys('Home', *('Down',) * look, 'Return')
@@ -2451,8 +2519,9 @@ def style_in_the_editor(ctx):
                 ctx.keys('Ctrl+Z', 'Ctrl+Z', 'Ctrl+Z')
             ctx.keys('Ctrl+Return')
             got = rgba(download(ctx, scope, link_of(uploaded(ctx, previous))))
+            text.keep_picture(ctx, 'uploaded-%s.png' % padding, got.convert('RGB'))
             wrong += [way + ': ' + w for w in framed(original, got, rule, corners, shadow=shadow)]
-        proofs.nothing(wrong, 'editor.style', 'the uploaded pictures have the look and the padding that were chosen', 'styled-large')
+        proofs.nothing(wrong, 'editor.style', 'the uploaded pictures have the look and the padding that were chosen', 'compared/uploaded-large.png')
         proofs.end()
         ctx.note('Amber with small padding by the button and Paper with large padding by S, both in the uploaded pictures')
 
@@ -2481,10 +2550,10 @@ def to_the_end(ctx, page, patience=2):
         at = page.hand(['scroll', 'end', BURSTS], limit=240)
         if page.look()['state'] in ENDED or follows() and at['y'] >= at['max'] - 1:
             break
-        for back in range(1, 7):
-            if follows():
-                break
-            page.hand(['scroll', max(0, at['y'] - 600 * back), BURSTS], lost_is_fine=True)
+        y = at['y']
+        while not follows() and y > 0:      # On a slow machine the wheel is thousands of pixels past what put.gd has.
+            y = max(0, y - 600)
+            page.hand(['scroll', y, BURSTS], lost_is_fine=True)
         ctx.expect(follows(), 'put.gd finds the page again when it is scrolled back')
     if times:
         ctx.note('put.gd lost the page %d times and found it again when it was scrolled back' % times)
@@ -2519,7 +2588,7 @@ def too_large(ctx):
         service, sent, copied, thrown = server(ctx, scope, 'edit'), [], [], []     # Capture scrolling region & edit has a hotkey only, and Edit's output.
         scope.patch({'actions': {'scrolledit': {'shortcut': scroll.CHORD}}})
         ctx.wait(lambda: scroll.hotkey(ctx, 'scrolledit'), 'the hotkey is bound on this desktop', timeout=15)
-        ctx.text.sneak = False
+        ctx.text.sneak, number = False, iter(range(1, 6))      # each picture that is slipped in has its own name
 
         def whole(wrong, what, picture):
             result = page.read(picture, height=page.whole())
@@ -2536,7 +2605,7 @@ def too_large(ctx):
             ctx.wait(lambda: not [o for o in ctx.call('operation.recent')['operations'] if o['state'] in ('acquiring', 'editing', 'uploading')],
                      'the capture to end', timeout=30)
             if ctx.text.sneak:
-                in_history(ctx, files(ctx, scope, 1), service)
+                in_history(ctx, files(ctx, scope, 1, first=next(number)), service)
             if (writes(ctx, scope, service), kept()) != before:
                 wrong.append(what + ' uploads or keeps something')
 
