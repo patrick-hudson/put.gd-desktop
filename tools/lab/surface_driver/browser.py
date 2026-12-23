@@ -276,6 +276,7 @@ def open_and_verify(ctx, trigger, expect):
             result = ctx.wait(observe, 'default Firefox loaded the expected page content',
                               timeout=max(timeouts['page'], 120) if expect['kind'] == 'proton' else timeouts['page'])
         except RecipeFailed as error:
+            _left_behind(ctx, state)
             if pending:
                 told = RecipeFailed(str(error) + '; last Firefox answer: ' + pending[0])
                 told.__dict__.update(error.__dict__)    # it is still the wait that missed it
@@ -321,6 +322,39 @@ def live_link_unavailable(ctx, kind):
     ctx.frame(label,
               window=None)
     return result
+
+
+# How put.gd says it opened the last link: by the portal, which hands the desktop's token on, or by a program that gets none.
+_OPENED = """python3 - <<'PYLOG'
+import json,os
+from pathlib import Path
+rows=[]
+for path in Path(os.environ['XDG_STATE_HOME']).rglob('putgd-*.jsonl'):
+ for line in path.read_text().splitlines():
+  try: row=json.loads(line)
+  except ValueError: continue
+  if row.get('message') in ('Opened on the host','Could not open on the host'): rows.append((row['time'],row.get('fields',{})))
+print(json.dumps({k:v for k,v in max(rows,key=lambda r:r[0])[1].items() if k in ('target','route','opened','fallbackFrom','error')} if rows else None))
+PYLOG
+"""
+
+
+def _left_behind(ctx, state):
+    """The page isn't in front. Whether the desktop's token got lost on the way to Firefox, or KWin refused it (Debian, 2026-12-23:
+    Plasma had sent one, and Firefox stayed hidden). KWin marks a window that asks with a token it refuses."""
+    from .api import beside_the_failure
+    what = 'how put.gd opened the link'
+    with beside_the_failure(ctx, what):
+        ctx.note(what + ': ' + ctx.shell(_OPENED)['stdout'].strip())
+    compositor = ctx.profile.get('compositor') or {}
+    if compositor.get('kind') != 'kwin-script':
+        return
+    what = 'what KWin has of Firefox'
+    with beside_the_failure(ctx, what):
+        name = Path(state['directory']).name.replace('-', '').lower()
+        windows = ctx._probe('compositor_windows', {'compositor': compositor})['windows']
+        ctx.note(what + ': ' + json.dumps([{key: w[key] for key in ('focus', 'attention', 'minimized')} for w in windows
+                                          if name in w['wm_class'].lower()]))
 
 
 def _failure_frame(ctx, state, timeouts, frames):
