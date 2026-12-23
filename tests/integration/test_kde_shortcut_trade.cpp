@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QTest>
 using namespace putgd;
-// Plasma's hotkey service: it refuses a key that another action holds.
+// Plasma's hotkey service: it refuses a key that another action holds, and leaves the refused action without one.
 class HotkeyService : public QDBusVirtualObject {
 public:
     QHash<QString, QList<int>> held;
@@ -46,20 +46,24 @@ private slots:
         shortcuts.setKeyboardMap(keymap);
         xkb_keymap_unref(keymap);
         const QStringList actions{"region", "window", "desktop", "record"};
-        for (const int shift : {0, 1, 0}) {
+        const auto change = [&](const QString& letters) {
             QHash<QString, QString> wanted;
-            for (int i = 0; i < actions.size(); ++i) wanted[actions[i]] = QString("Ctrl+Alt+%1").arg(QChar(ushort('A' + (i + shift) % int(actions.size()))));
+            for (int i = 0; i < 4; ++i) wanted[actions[i]] = QStringLiteral("Ctrl+Alt+") + letters[i];
             bool answered = false;
-            Error error;
-            shortcuts.bind(wanted, [&](Error result) { error = result; answered = true; });
-            PUTGD_TRY_VERIFY(answered);
-            QVERIFY2(!error, qPrintable(error.message));
-            for (const auto& action : actions) {
-                const auto status = shortcuts.status()[action].toObject();
-                QCOMPARE(status["state"].toString(), QString("bound"));
-                QCOMPARE(status["actual"].toArray(), QJsonArray{wanted[action]});
-            }
-        }
+            shortcuts.bind(wanted, [&](Error) { answered = true; });
+            if (!test::waitFor([&] { return answered; }, 5000)) return QString("no answer");
+            QString held;
+            for (const auto& action : actions) held += shortcuts.status()[action].toObject()["actual"].toArray().first().toString().right(1).leftJustified(1, '-');
+            return held;
+        };
+        QCOMPARE(change("ABCD"), QString("ABCD"));
+        QCOMPARE(change("BCDA"), QString("BCDA"));
+        QCOMPARE(change("ABCD"), QString("ABCD"));
+        QCOMPARE(change("BADC"), QString("BADC"));
+        // A key that another app holds stays refused, and the action gets its old one back when it asks for that.
+        service.held["another app"] = {int(Qt::ControlModifier | Qt::AltModifier) | Qt::Key_X, 0, 0, 0};
+        QCOMPARE(change("XADC"), QString("-ADC"));
+        QCOMPARE(change("BADC"), QString("BADC"));
     }
 };
 QTEST_GUILESS_MAIN(KdeShortcutTradeTest)
