@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stands in for gsettings and for Budgie's labwc bridge: get SCHEMA KEY / set SCHEMA KEY VALUE /
 # reset-recursively SCHEMA, stored as "SCHEMA KEY<TAB>VALUE" lines. Each change writes rc.xml anew.
-store="$FAKE_GSETTINGS_STORE"; touch "$store"
+store="$FAKE_GSETTINGS_STORE"; touch "$store"; sleep "${FAKE_GSETTINGS_DELAY:-0}"
 media=org.buddiesofbudgie.settings-daemon.plugins.media-keys
 value() { grep -F -- "$1 $2	" "$store" | tail -n1 | cut -f2-; }
 drop() { grep -v -F -- "$1" "$store" > "$store.tmp"; mv "$store.tmp" "$store"; }
