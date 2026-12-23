@@ -2830,7 +2830,7 @@ def shortcut_suffix(ctx):
                 read = _hotkeys_drawn(ctx, menu, ('region', 'edit', 'record', 'clipboard'))
                 _menu_frame(ctx, 'menu')
                 # Plasma opens the submenu under a resting pointer; the click after that closed the whole menu on Debian (2026-12-23).
-                menu.press('Other captures', opens=_plasma(ctx))
+                menu.press('Other captures', opens=_plasma(ctx) or menu.told)
                 read.update(_hotkeys_drawn(ctx, menu, ('window', 'desktop')))
                 _menu_frame(ctx, 'submenu')
                 for _ in range(2):      # the submenu, then the menu

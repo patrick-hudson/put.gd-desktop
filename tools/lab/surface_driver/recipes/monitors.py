@@ -2131,7 +2131,7 @@ def tray_delay(ctx):
 
         def says():
             with _tray(ctx) as menu:
-                menu.press('Capture delay', opens=tray._plasma(ctx))
+                menu.press('Capture delay', opens=tray._plasma(ctx) or menu.told)
                 _save(ctx, 'hotkeys-capture-at-once', menu.find('Hotkeys capture at once')[0])
                 _menu_away(ctx, keys=2)
 
