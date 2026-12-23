@@ -153,6 +153,26 @@ private slots:
         verifyFrame(tap.freshFrame(2000));
         framePixels.clear();
     }
+    // S2: if the compositor delivers a frame whose size disagrees with the
+    // planned streamSize, videocrop's output dimensions won't match crop.size().
+    // FrameTap must refuse to deliver shifted/border-leaking pixels and mark the tap lost.
+    void mismatchedStreamSizeMarksTapLost() {
+        const KdeRegionPlan plan = planKdeRegion(QRect(268, 138, 886, 514), QRect(0, 0, 1536, 864), 1.25, QSize(1920, 1080));
+        frameW = plan.streamSize.width() + 2;
+        frameH = plan.streamSize.height();
+        framePixels.clear();
+        script = {{180, false}};
+        FrameTap::Source source;
+        source.pipewireNode = 1;
+        source.streamSize = plan.streamSize;
+        source.crop = plan.crop;
+        FrameTap tap;
+        const auto error = tap.start(source);
+        QVERIFY2(!error, qPrintable(error.message));
+        const auto frame = tap.nextFrame(2000);
+        QVERIFY(!frame.has_value());
+        QVERIFY(tap.lost());
+    }
 };
 QTEST_GUILESS_MAIN(FrameTapTest)
 #include "test_frame_tap.moc"

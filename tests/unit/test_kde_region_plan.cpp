@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+using putgd::record::KdeOutputInfo;
 using putgd::record::KdeRegionPlan;
 using putgd::record::inferKdeOutputScale;
 using putgd::record::planKdeRegion;
+using putgd::record::planKdeRegionForOutputs;
 
 namespace {
 int kwinRound(double v) { return int(std::lround(v)); }
@@ -242,6 +244,56 @@ private slots:
         QVERIFY(y1 >= barPhysB);
         QVERIFY(x1 <= frameW);
         QVERIFY(y1 <= frameH);
+    }
+
+    // S1: KWin v5+ (scale == 0) picks max(1.0, max intersecting output scale).
+    // Never align/crop against a different scale on sub-100% or overlapping mixed-scale outputs.
+    void multiOutputAndSubUnitScaleRespectKwinSelection() {
+        // 1. Sub-100% output (75%): KWin v5 streams at 1.0, not 0.75 -> skip crop plan on v5.
+        {
+            const std::vector<KdeOutputInfo> outs{{{0, 0, 2560, 1440}, {1920, 1080}, 0.75}};
+            QVERIFY(!planKdeRegionForOutputs(QRect(100, 100, 400, 300), outs, true).has_value());
+            // Before v5, put.gd passes the inferred scale explicitly, so planning is valid.
+            QVERIFY(planKdeRegionForOutputs(QRect(100, 100, 400, 300), outs, false).has_value());
+        }
+        // 2. Mirrored outputs (100% projector + 150% laptop at same logical position, either order):
+        // KWin v5 streams at max(1.0, 1.5) = 1.5, so we must pick the 150% output regardless of order.
+        for (const bool projectorFirst : {true, false}) {
+            const KdeOutputInfo laptop{{0, 0, 1280, 720}, {1920, 1080}, 1.5};
+            const KdeOutputInfo proj{{0, 0, 1280, 720}, {1280, 720}, 1.0};
+            const std::vector<KdeOutputInfo> outs = projectorFirst ? std::vector<KdeOutputInfo>{proj, laptop}
+                                                                   : std::vector<KdeOutputInfo>{laptop, proj};
+            const auto sel = planKdeRegionForOutputs(QRect(101, 81, 401, 301), outs, true);
+            QVERIFY(sel.has_value());
+            QCOMPARE(sel->outputIndex, projectorFirst ? 1 : 0);
+            QCOMPARE(sel->scale, 1.5);
+            QCOMPARE(sel->plan.streamSize, QSize(603, 453));
+            QCOMPARE(sel->plan.crop, QRect(2, 2, 601, 451));
+        }
+        // 3. Partially overlapping outputs: 150% laptop [0,0,1280,720] overlaps 100% projector [0,0,1920,1080].
+        // A region starting inside the laptop must not be planned at 1.0, and a region just to the right
+        // of the laptop whose aligned expansion would intersect the laptop must fall back cleanly.
+        {
+            const std::vector<KdeOutputInfo> outs{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{0, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            // Inside both: picks 1.5.
+            const auto both = planKdeRegionForOutputs(QRect(101, 81, 401, 301), outs, true);
+            QVERIFY(both.has_value());
+            QCOMPARE(both->scale, 1.5);
+            // Straddling x=1280 on the 100% projector: intersects the 150% laptop -> KWin uses 1.5, not 1.0 -> fall back.
+            const auto straddle = planKdeRegionForOutputs(QRect(1200, 100, 400, 300), outs, true);
+            QVERIFY(!straddle.has_value());
+            // Entirely to the right of the laptop ([1,0,1280,720] ends at x=1281) on a 125% output
+            // whose leftward expansion to x=1280 crosses onto the 150% laptop -> fall back.
+            const std::vector<KdeOutputInfo> outs125{
+                {{0, 0, 1536, 864}, {1920, 1080}, 1.25},
+                {{1, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            const auto encroaching = planKdeRegionForOutputs(QRect(1281, 100, 200, 200), outs125, true);
+            QVERIFY(!encroaching.has_value());
+        }
     }
 };
 

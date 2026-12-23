@@ -35,10 +35,9 @@ struct KdeScreencast::Impl {
     static double outputScale(const Output& output) {
         return inferKdeOutputScale(output.mode, output.logical.size(), isTurned(output));
     }
-    const Output* outputFor(const QRect& logical, bool* contains = nullptr) const {
-        if (contains) *contains = false;
+    const Output* outputFor(const QRect& logical) const {
         for (const auto* output : outputs)
-            if (output->logical.contains(logical)) { if (contains) *contains = true; return output; }
+            if (output->logical.contains(logical)) return output;
         const Output* chosen = nullptr;
         qint64 best = 0;
         for (const auto* output : outputs) {
@@ -178,13 +177,19 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
     d_->pending = {0, logical, {}, {}, {}};
     d_->done = std::move(done);
     if (outputScale) {
-        bool contained = false;
-        if (const auto* chosen = d_->outputFor(logical, &contained); contained && chosen && !chosen->mode.isEmpty() && chosen->logical.isValid()) {
-            const QSize phys = Impl::isTurned(*chosen) ? chosen->mode.transposed() : chosen->mode;
-            const double inferred = Impl::outputScale(*chosen);
-            const double sendScale = d_->screencastVersion >= 5 ? 0.0 : inferred;
-            const double effectiveScale = d_->screencastVersion >= 5 ? inferred : wl_fixed_to_double(wl_fixed_from_double(inferred));
-            const KdeRegionPlan plan = planKdeRegion(logical, chosen->logical, effectiveScale, phys);
+        const bool kwinChooses = d_->screencastVersion >= 5;
+        std::vector<KdeOutputInfo> infos;
+        infos.reserve(size_t(d_->outputs.size()));
+        for (const auto* o : std::as_const(d_->outputs)) {
+            const QSize phys = Impl::isTurned(*o) ? o->mode.transposed() : o->mode;
+            const double inferred = Impl::outputScale(*o);
+            const double effective = kwinChooses ? inferred : wl_fixed_to_double(wl_fixed_from_double(inferred));
+            infos.push_back({o->logical, phys, effective});
+        }
+        if (const auto selected = planKdeRegionForOutputs(logical, infos, kwinChooses)) {
+            const Impl::Output* chosen = d_->outputs[selected->outputIndex];
+            const KdeRegionPlan& plan = selected->plan;
+            const double sendScale = kwinChooses ? 0.0 : Impl::outputScale(*chosen);
             d_->pending.streamSize = plan.streamSize;
             d_->pending.crop = plan.crop;
             const QString cropText = plan.crop.isValid()
@@ -195,7 +200,7 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
                 debugLog(QStringLiteral("kde screencast: region %1,%2 %3x%4 via output (%5x%6) crop %7 scale %8, pointer %9")
                              .arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height())
                              .arg(plan.streamSize.width()).arg(plan.streamSize.height()).arg(cropText)
-                             .arg(effectiveScale, 0, 'f', 4).arg(pointerHidden ? "hidden" : "embedded"));
+                             .arg(selected->scale, 0, 'f', 4).arg(pointerHidden ? "hidden" : "embedded"));
                 d_->stream = zkde_screencast_unstable_v1_stream_output(d_->screencast, chosen->native, Impl::pointerMode(pointerHidden));
                 d_->listen(d_->stream);
                 return;
@@ -204,7 +209,7 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
                          .arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height())
                          .arg(plan.streamLogical.x()).arg(plan.streamLogical.y()).arg(plan.streamLogical.width()).arg(plan.streamLogical.height())
                          .arg(plan.streamSize.width()).arg(plan.streamSize.height()).arg(cropText)
-                         .arg(effectiveScale, 0, 'f', 4).arg(sendScale).arg(pointerHidden ? "hidden" : "embedded"));
+                         .arg(selected->scale, 0, 'f', 4).arg(sendScale).arg(pointerHidden ? "hidden" : "embedded"));
             d_->stream = zkde_screencast_unstable_v1_stream_region(d_->screencast, plan.streamLogical.x(), plan.streamLogical.y(),
                                                                    uint32_t(plan.streamLogical.width()), uint32_t(plan.streamLogical.height()),
                                                                    wl_fixed_from_double(sendScale), Impl::pointerMode(pointerHidden));

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace putgd::record {
 
@@ -151,6 +152,55 @@ inline KdeRegionPlan planKdeRegion(const QRect& requested, const QRect& outputLo
     if (!crop.isValid()) return {false, requested, {}, {}};
     if (crop == QRect(QPoint(0, 0), outPhys)) crop = {};
     return {true, outputLogical, outPhys, crop};
+}
+
+struct KdeOutputInfo {
+    QRect logical;
+    QSize physical;  // panel mode after transform
+    double scale = 1.0;
+};
+
+struct KdeSelectedRegionPlan {
+    int outputIndex = -1;
+    double scale = 1.0;
+    KdeRegionPlan plan;
+};
+
+// Mirrors KWin's ScreencastManager::devicePixelRatioForRegion: starts at 1.0
+// and takes the maximum scale across every output intersecting `region`.
+inline double kdeRegionKwinScale(const QRect& region, const std::vector<KdeOutputInfo>& outputs) {
+    double scale = 1.0;
+    for (const auto& o : outputs)
+        if (o.logical.intersects(region)) scale = std::max(scale, o.scale);
+    return scale;
+}
+
+// Selects an output containing `requested` and plans a non-resampling stream
+// for it. When `kwinChoosesScale` is true (zkde_screencast_unstable_v1 v5+,
+// scale == 0), KWin picks kdeRegionKwinScale(streamLogical, outputs): if the
+// output is scaled below 1.0 or an intersecting output has a higher scale than
+// the chosen output, returns std::nullopt so the caller falls back to an
+// uncropped stream rather than cropping against a mismatched scale.
+inline std::optional<KdeSelectedRegionPlan> planKdeRegionForOutputs(const QRect& requested,
+                                                                    const std::vector<KdeOutputInfo>& outputs,
+                                                                    bool kwinChoosesScale) {
+    int chosen = -1;
+    for (int i = 0; i < int(outputs.size()); ++i) {
+        const auto& o = outputs[size_t(i)];
+        if (!o.logical.isValid() || o.physical.isEmpty() || !o.logical.contains(requested)) continue;
+        if (chosen < 0 || o.scale > outputs[size_t(chosen)].scale) chosen = i;
+    }
+    if (chosen < 0) return std::nullopt;
+    const auto& out = outputs[size_t(chosen)];
+    if (kwinChoosesScale) {
+        if (out.scale < 1.0 - 1e-6) return std::nullopt;
+        if (std::abs(kdeRegionKwinScale(requested, outputs) - out.scale) > 1e-6) return std::nullopt;
+    }
+    const KdeRegionPlan plan = planKdeRegion(requested, out.logical, out.scale, out.physical);
+    if (kwinChoosesScale && !plan.useOutput &&
+        std::abs(kdeRegionKwinScale(plan.streamLogical, outputs) - out.scale) > 1e-6)
+        return std::nullopt;
+    return KdeSelectedRegionPlan{chosen, out.scale, plan};
 }
 
 } // namespace putgd::record
