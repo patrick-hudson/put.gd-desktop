@@ -14,7 +14,7 @@ import time
 from contextlib import contextmanager, nullcontext
 
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.fixtures.resident import identity
 from . import editor, history, in_turn
@@ -157,9 +157,20 @@ def button_layout(ctx):
 
 
 def _picture():
+    """A picture that is no other one, pixel for pixel, and whose small preview is dark.
+
+    Omarchy's Folio draws the preview right beside the name, and the name is read off the screen. A colourful one was read as letters of it:
+    "waljdropped.png" (2026-12-23). What is as dark as this counts as empty there. The bright colours are single pixels, which no preview shows.
+    """
     from tools.lab.surface_driver.catalog import image_modules
+
+    def colour(x, y):
+        odd = (x // 40 + y // 40) % 2
+        if x % 40 == 12 and y % 40 == 22:
+            return x * 255 // 320, y * 255 // 200, 200 if odd else 40
+        return y * 60 // 200, 20 if odd else 0, x * 255 // 320
     image = image_modules()[0].new('RGB', (320, 200))
-    image.putdata([(x * 255 // 320, y * 255 // 200, 200 if (x // 40 + y // 40) % 2 else 40) for y in range(200) for x in range(320)])
+    image.putdata([colour(x, y) for y in range(200) for x in range(320)])
     written = io.BytesIO()
     image.save(written, 'PNG')
     return image, written.getvalue()
@@ -182,7 +193,14 @@ def _file(ctx, scope, role, name, manager, button):
     """Where the file NAME is in the file manager: (the window, the point, the points a drag to BUTTON leaves the window by)."""
     from .outcomes import _drawn_file, _node_point
     if manager.get('files') == 'drawn':     # Omarchy's Folio names no file to other programs: its name is read off the screen
-        box, icon = _drawn_file(ctx, scope, role, name, manager)
+        try:
+            box, icon = _drawn_file(ctx, scope, role, name, manager)
+        except Stopped:
+            raise
+        except RecipeFailed:
+            with beside_the_failure(ctx, 'what the file manager showed then'):
+                ctx.frame('name-not-read')
+            raise
         # Whether it opens a folder under a drag isn't known. Its path is at the top too, and the way at the side does no harm.
         return box, icon, [_beside(ctx, box, icon, button)]
     nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
