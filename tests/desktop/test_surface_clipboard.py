@@ -132,7 +132,9 @@ class ClipboardLeaseTests(unittest.TestCase):
         """On Kubuntu only "restoration deadline exceeded" was kept, from ending a keeper that had never been ready."""
         from tools.lab.surface_driver import clipboard
         from tools.lab.surface_driver.api import RecipeBlocked
-        for says, where in (('', 'before it said who it is'), (json.dumps({'identity': {'argv': ['python3'], 'pid': 4242}}), 'while it read the clipboard')):
+        keeper = json.dumps({'identity': {'argv': ['python3'], 'pid': 4242, 'start': 1, 'boot': 'unit'}})
+        for says, where in (([], 'before it said who it is'), ([keeper], 'while it started Qt and read the clipboard'),
+                            ([keeper, '{"ready": true}'], 'while older keepers were ended')):
             process = mock.Mock(stdin=mock.Mock(closed=False))
             process.poll.return_value = 0
             process.wait.side_effect = subprocess.TimeoutExpired('ssh', 8)
@@ -141,7 +143,13 @@ class ClipboardLeaseTests(unittest.TestCase):
             target.prefix.return_value = ''
             target.physical.ssh_arguments, target.physical.endpoint = ['ssh'], 'unit'
             target.execute.return_value = {'returncode': 0, 'stdout': '[]'}
-            lines = [(says.encode(), b'')] if says else []
+            lines = [(line.encode(), b'') for line in says]
+            if len(says) == 2:
+                def reap_hangs(command, **_):
+                    if command.startswith("python3 - <<'SD_CLIP_REAP'"):
+                        raise RuntimeError('clipboard readiness timed out')
+                    return {'returncode': 0, 'stdout': '[]'}
+                target.execute.side_effect = reap_hangs
             with mock.patch('subprocess.Popen', return_value=process), \
                     mock.patch.object(clipboard, 'read_line', side_effect=[*lines, RuntimeError('clipboard readiness timed out')]):
                 with self.assertRaises(RecipeBlocked) as blocked:
