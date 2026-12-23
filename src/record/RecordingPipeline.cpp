@@ -85,6 +85,24 @@ bool hasGstElement(const QString& name) {
     return true;
 }
 QString encoderFormat(const QString& name) { return name.startsWith("va") ? QStringLiteral("NV12") : QStringLiteral("I420"); }
+// Keep the BT.709 YUV matrix with sRGB transfer and BT.709 primaries on VA-API
+// output at every size. Below 720p, vapostproc defaults to smpte170m (BT.601)
+// while keeping sRGB transfer and BT.709 primaries; Intel iHD still converts
+// with the BT.709 matrix and shifts red/green by ~23, while plain bt709
+// (transfer=bt709) triggers an sRGB-to-BT.709 gamma lift on Mesa AMD
+// (mid-gray 128->135).
+QString gpuOutputColorimetry() {
+    GstVideoColorimetry colorimetry{};
+    colorimetry.range = GST_VIDEO_COLOR_RANGE_16_235;
+    colorimetry.matrix = GST_VIDEO_COLOR_MATRIX_BT709;
+    colorimetry.transfer = GST_VIDEO_TRANSFER_SRGB;
+    colorimetry.primaries = GST_VIDEO_COLOR_PRIMARIES_BT709;
+    gchar* text = gst_video_colorimetry_to_string(&colorimetry);
+    if (!text) return {};
+    const QString out = QString::fromUtf8(text);
+    g_free(text);
+    return out;
+}
 QString audioDescription(const QString& name) {
     if (name == "avenc_aac" || name == "fdkaacenc" || name == "voaacenc") return name + " bitrate=128000";
     return name;
@@ -608,8 +626,13 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // dropping encoded buffers would leave P-frames whose references are gone,
     // which strict decoders (OpenH264 on Fedora) refuse while FFmpeg's conceals.
     // videorate after the conversion holds the configured rate for both sources.
-    description += QStringLiteral(" ! videorate ! video/x-raw,format=%1,framerate=%2/1").arg(encoderFormat(encoder)).arg(options.fps) + encodeQueue() + QStringLiteral(" ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%2")
-        .arg(encoderDescription(encoder, kbps, options.fps, encoded, options.allCores), shellQuote(options.output));
+    const QString colorimetry = useGpuConvert ? gpuOutputColorimetry() : QString();
+    description += QStringLiteral(" ! videorate ! video/x-raw,format=%1%2,framerate=%3/1")
+                       .arg(encoderFormat(encoder),
+                            colorimetry.isEmpty() ? QString() : QStringLiteral(",colorimetry=") + colorimetry,
+                            QString::number(options.fps))
+                   + encodeQueue() + QStringLiteral(" ! %1 name=venc ! h264parse ! queue name=vq max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 ! matroskamux name=mux ! filesink name=sink location=%2")
+                         .arg(encoderDescription(encoder, kbps, options.fps, encoded, options.allCores), shellQuote(options.output));
     const bool mixed = options.audio && options.microphone && !audioEncoder.isEmpty();
     if (mixed)
         description += QStringLiteral(" audiomixer name=amix latency=150000000") + audioEncodeBranch(audioEncoder)

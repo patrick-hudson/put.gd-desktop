@@ -1,6 +1,5 @@
 #include "record/ImageCopySource.h"
 #include "record/RecordingPipeline.h"
-#include "record/ClipExporter.h"
 #include "fixtures/Waits.h"
 #include <QFileInfo>
 #include <QImage>
@@ -11,6 +10,11 @@
 #include <cmath>
 #include <cstring>
 #include <gst/app/gstappsrc.h>
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libswscale/swscale.h>
+}
 
 // #3100: the start of a recording whose frames the recorder fetches itself (Hyprland, Budgie). The
 // pipeline is the real one; this ImageCopySource stands in for the compositor's and pushes a new
@@ -100,6 +104,62 @@ class RecordingImageCopyStart : public QObject {
         gst_element_set_state(reader, GST_STATE_NULL);
         for (gpointer object : {gpointer(bus), gpointer(pad), gpointer(sink), gpointer(reader)}) gst_object_unref(object);
         return whole ? frames.load() : -1;
+    }
+    // Decode one frame honoring its declared H.264 VUI colorspace and range
+    // (previewFrame currently uses libswscale's default BT.601 matrix).
+    static bool decodeFrameRespectingColorimetry(const QString& path, QImage& out, AVColorSpace& colorspace, AVColorRange& range) {
+        AVFormatContext* format = nullptr;
+        if (avformat_open_input(&format, path.toUtf8().constData(), nullptr, nullptr) < 0) return false;
+        const auto closeFmt = qScopeGuard([&] { avformat_close_input(&format); });
+        if (avformat_find_stream_info(format, nullptr) < 0) return false;
+        int streamIndex = -1;
+        for (unsigned i = 0; i < format->nb_streams; ++i)
+            if (format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) { streamIndex = int(i); break; }
+        if (streamIndex < 0) return false;
+        const AVCodecParameters* par = format->streams[streamIndex]->codecpar;
+        const AVCodec* codec = avcodec_find_decoder(par->codec_id);
+        if (!codec) return false;
+        AVCodecContext* dec = avcodec_alloc_context3(codec);
+        if (!dec) return false;
+        const auto closeDec = qScopeGuard([&] { avcodec_free_context(&dec); });
+        if (avcodec_parameters_to_context(dec, par) < 0 || avcodec_open2(dec, codec, nullptr) < 0) return false;
+        AVPacket* pkt = av_packet_alloc();
+        AVFrame* frame = av_frame_alloc();
+        const auto freeMedia = qScopeGuard([&] { av_packet_free(&pkt); av_frame_free(&frame); });
+        bool got = false;
+        while (!got && av_read_frame(format, pkt) >= 0) {
+            if (pkt->stream_index == streamIndex && avcodec_send_packet(dec, pkt) >= 0)
+                got = avcodec_receive_frame(dec, frame) == 0;
+            av_packet_unref(pkt);
+        }
+        if (!got) {
+            avcodec_send_packet(dec, nullptr);
+            got = avcodec_receive_frame(dec, frame) == 0;
+        }
+        if (!got) return false;
+        colorspace = frame->colorspace;
+        range = frame->color_range;
+        int swsCs = SWS_CS_DEFAULT;
+        if (colorspace == AVCOL_SPC_BT709) swsCs = SWS_CS_ITU709;
+        else if (colorspace == AVCOL_SPC_SMPTE170M || colorspace == AVCOL_SPC_BT470BG) swsCs = SWS_CS_ITU601;
+        const int srcRange = (range == AVCOL_RANGE_JPEG) ? 1 : 0;
+        SwsContext* sws = sws_getContext(frame->width, frame->height, AVPixelFormat(frame->format),
+                                         frame->width, frame->height, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+        if (!sws) return false;
+        const auto freeSws = qScopeGuard([&] { sws_freeContext(sws); });
+        const int* table = sws_getCoefficients(swsCs);
+        sws_setColorspaceDetails(sws, table, srcRange, table, 1, 0, 1 << 16, 1 << 16);
+        AVFrame* rgb = av_frame_alloc();
+        const auto freeRgb = qScopeGuard([&] { av_frame_free(&rgb); });
+        rgb->format = AV_PIX_FMT_BGRA;
+        rgb->width = frame->width;
+        rgb->height = frame->height;
+        if (av_frame_get_buffer(rgb, 64) < 0) return false;
+        sws_scale(sws, frame->data, frame->linesize, 0, frame->height, rgb->data, rgb->linesize);
+        out = QImage(frame->width, frame->height, QImage::Format_RGB32);
+        for (int y = 0; y < frame->height; ++y)
+            std::memcpy(out.scanLine(y), rgb->data[0] + qint64(y) * rgb->linesize[0], size_t(frame->width) * 4);
+        return true;
     }
 private slots:
     void initTestCase() {
@@ -261,8 +321,11 @@ private slots:
             PUTGD_TRY_VERIFY(stopped);
             QVERIFY(durationUs > 0);
             QImage frame;
-            const auto prevErr = previewFrame(opts.output, {}, {}, durationUs / 2, 320, QSize(320, 240), frame);
-            QVERIFY2(!prevErr, qPrintable(prevErr.message));
+            AVColorSpace colorspace = AVCOL_SPC_UNSPECIFIED;
+            AVColorRange range = AVCOL_RANGE_UNSPECIFIED;
+            QVERIFY(decodeFrameRespectingColorimetry(opts.output, frame, colorspace, range));
+            QCOMPARE(colorspace, AVCOL_SPC_BT709);
+            QCOMPARE(range, AVCOL_RANGE_MPEG);
             QCOMPARE(frame.size(), QSize(320, 240));
             const auto checkPatch = [&](int x, int r, int g, int b) {
                 const QColor c = frame.pixelColor(x, 180);
