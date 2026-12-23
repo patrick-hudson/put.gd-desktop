@@ -215,6 +215,15 @@ void FrameTap::take(GstSample* sample) {
     const int width = GST_VIDEO_FRAME_WIDTH(&frame), height = GST_VIDEO_FRAME_HEIGHT(&frame);
     const auto* data = static_cast<const uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&frame, 0));
     const int stride = GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0);
+    if (source_.crop.isValid() && (width != source_.crop.width() || height != source_.crop.height())) {
+        gst_video_frame_unmap(&frame);
+        debugLog(QStringLiteral("scroll tap: cropped frame %1x%2 did not match expected %3x%4")
+                     .arg(width).arg(height).arg(source_.crop.width()).arg(source_.crop.height()));
+        { std::lock_guard lock(mutex_); if (reason_.isEmpty()) reason_ = putgd::strings::record::frame_tap::the_stream_ended(); }
+        { std::lock_guard lock(mailbox_); lost_.store(true); }
+        fresh_.notify_all();
+        return;
+    }
     bool published = false;
     if (width > 0 && height > 0 && data && stride >= width * 4) {
         const size_t row = size_t(width) * 4;
@@ -255,7 +264,8 @@ void FrameTap::take(GstSample* sample) {
 std::optional<RunFrame> FrameTap::nextFrame(int timeoutMs) {
     if (!pipeline_ || !sink_) return std::nullopt;
     std::unique_lock lock(mailbox_);
-    if (!fresh_.wait_for(lock, std::chrono::milliseconds(std::max(0, timeoutMs)), [this] { return arrivedCount_ != givenCount_; })) {
+    if (!fresh_.wait_for(lock, std::chrono::milliseconds(std::max(0, timeoutMs)), [this] { return arrivedCount_ != givenCount_ || lost_.load(); }) ||
+        arrivedCount_ == givenCount_) {
         lock.unlock();
         noteBus();
         return std::nullopt;
