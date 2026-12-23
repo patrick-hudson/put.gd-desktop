@@ -100,6 +100,7 @@ private:
  void unbindThen(QList<Chord>,std::function<void()>);
  void configReloaded();
  void ensureLayerRule(std::function<void()> next);
+ bool needsBindRetry() const;
  HyprlandIpc* ipc_;
  std::unique_ptr<Registry> registry_;
  QHash<QString,QString> requested_;
@@ -109,6 +110,6 @@ private:
  bool paused_=false,applying_=false,reapply_=false,layerRule_=false,applied_=false;
  QList<std::function<void(Error)>> pauseReplies_;
  QTimer debounce_;
- quint64 reloadsIssued_=0,reloadsSeen_=0,applies_=0,unbinds_=0;int ipcRetryMs_=0;
+ quint64 reloadsIssued_=0,reloadsSeen_=0,applies_=0,unbinds_=0;int ipcRetryMs_=0,refusalRetries_=0,reapplyDelayMs_=0;
 };
 }
