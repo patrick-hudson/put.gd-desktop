@@ -24,7 +24,7 @@ from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E
 
 # The first that fits the run's own reason. What fits none gets OTHER.
 REASONS = (
-    (r'graphics chip', 'The machine’s graphics chip was reset, so what its screen showed says nothing about put.gd.'),
+    (r'graphics chip was reset', 'The machine’s graphics chip was reset, so what its screen showed says nothing about put.gd.'),
     (r'only for |this check is about|this desktop (closes|draws)|^only |on x11 only|this package|kwin leaves|knows no setting', 'This check isn’t for this desktop or package.'),
     (r'not installed|there is no browser|ffmpeg|tesseract|needs grim|wl-clipboard|wl-paste|clipboard writer', 'A program or data file that the test needs isn’t on this machine.'),
     (r'two monitors|disposable|guest qmp only', 'The test needs another setup, such as a second monitor or a virtual machine of its own.'),
