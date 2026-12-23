@@ -1865,7 +1865,7 @@ other tool active it does not. The user's side is in the
       doesn't look like a word;
     - a JSON web token that has begun (twelve characters from its `eyJ` on, three of them capitals) is read more
       loosely than other text (#3329). A third of a piece's characters, rounded up, may be ones that no token has
-      (`ey|zdW1i0i]`, `In®@.`), when it stands at most its own height from the edge the token reaches so far. It
+      (`ey|zdW1i0i]`, `In®@.`), when the gap before it is no wider than the taller of the two words is tall. It
       has to hold a part that is no word or number, or fewer than three letters and digits, so `[copy]` stays out.
       A piece whose box is less than three quarters as wide as its letters need reaches as far as they do
       elsewhere in the token, so the next piece isn't taken for another column. And when the second part's
