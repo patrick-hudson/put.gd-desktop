@@ -352,6 +352,13 @@ def drawing(ctx, identity):
     return {'drawnBefore':max(drawn(ctx,.5,2),drawn(ctx,pressed-1.2,pressed)),'drawnDuring':drawn(ctx,since,until)}
 
 
+class Late(RecipeBlocked):
+    """The recording IDENTITY is right but for its clock."""
+    def __init__(self, words, identity):
+        super().__init__(words)
+        self.identity=identity
+
+
 def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
     recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
@@ -371,7 +378,7 @@ def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     ctx.note('recording '+identity+': '+json.dumps(facts,sort_keys=True))
     # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
     if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
-        raise RecipeBlocked('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)))
+        raise Late('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)),identity)
     if few and rates and rates['drawnBefore']<ENOUGH and set(problems)<={*few,*facts.get('slow',[])}:
         raise RecipeBlocked('this desktop is too slow to judge a recording on, also with nothing recording: '+'; '.join(problems))
     if not problems:
@@ -492,6 +499,18 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
     return identity,path
 
 
+def _to_edit(scope, scene):
+    """A recording of SCENE that is right, and a copy of it."""
+    ctx=scope.ctx
+    identity,_=capture(scope,scene,seconds=6)
+    source=keep_source(ctx,identity)
+    problems,facts=grade_source(ctx,identity,source,scene.rect,pauses=[])
+    if problems and set(problems)<=set(facts.get('slow',[])):
+        raise Late('the recording made to be edited is late: '+'; '.join(problems),identity)
+    if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
+    return identity,source
+
+
 def recording(scope, *, automatic=False):
     """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
@@ -503,14 +522,18 @@ def recording(scope, *, automatic=False):
         scope.patch({'limits':{'maxFileBytes':getattr(ctx,'_file_limit',65*1024**2)}})
     else:
         scene=ctx.fixture('counter-desktop')
-    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
     source=None
-    if not automatic:       # the review recipes need a good clip to edit
-        source=keep_source(ctx,identity)
-        problems,facts=grade_source(ctx,identity,source,scene.rect,pauses=[])
-        if problems and set(problems)<=set(facts.get('slow',[])):      # the recording checks answer for its clock
-            raise RecipeBlocked('the recording made to be edited is late: '+'; '.join(problems))
-        if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
+    if automatic:
+        identity,_=capture(scope,scene,seconds=6,automatic=True)
+    else:       # the review recipes need a good clip to edit
+        try:identity,source=_to_edit(scope,scene)
+        except Late as late:
+            # In GNOME guests some recordings miss a quarter of a second at their start (#3381). The recording checks answer for
+            # that; what is tried here is the review, so it gets one more. Anything else that is wrong with a recording is told at once.
+            ctx.note('a second recording was made to be edited, because of the first one: '+str(late))
+            ctx.call('recording.cancel',{'id':late.identity})
+            ctx.wait(lambda:ctx.call('recording.capabilities').get('active')!=late.identity,'the first recording is gone',timeout=20)
+            identity,source=_to_edit(scope,scene)
     ctx._ids['review']=identity
     ctx.call('recording.review',{'id':identity,'action':'pause'})
     ctx.call('recording.review',{'id':identity,'action':'seek','time':0})
