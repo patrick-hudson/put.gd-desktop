@@ -62,7 +62,7 @@ without `PUTGD_RECORDING` has no scroll capture: `scroll_unavailable`, reason
 | `ScrollSession` | `src/record/ScrollSession.*` | The loop: every frame to the tracker, the two drivers, the way to the top, the end of the page, the idle bound. Standard library only, so the same loop runs against a synthetic application in tests |
 | `ScrollTracker` | `src/core/ScrollTracker.*` | The matching engine ([below](#the-tracker)) |
 | `SpoolCanvas` | `src/record/ScrollSpool.*` | The image on disk, with room at both ends |
-| `FrameTap` | `src/record/FrameTap.*` | Source into `videoconvert ! video/x-raw,format=BGRx ! appsink`; no `videorate`, no `videoscale` |
+| `FrameTap` | `src/record/FrameTap.*`, `src/record/PipeWireSource.*` | Source (no-sync `putgdpipewiresrc` on PipeWire) into `videoconvert ! video/x-raw,format=BGRx ! appsink`; no `videorate`, no `videoscale` |
 
 The contract in `ScrollBackend.h`:
 
@@ -133,6 +133,18 @@ newest, so a frame the loop had no time for is dropped, never queued.
 | GNOME | Mutter `RecordArea` in a screen cast linked to a RemoteDesktop session | `cursor-mode` 0. The Shell shows its screen-sharing indicator while it runs; ending the session from it is Stop. The extension repaints one transparent pixel of the area every 40 ms (`beat`), because Mutter's area stream sends a frame only for damage inside it |
 | Plasma | KWin `zkde_screencast_unstable_v1` `stream_region` | pointer hidden, at the output's scale (from protocol version 5 scale 0 lets KWin pick). A 1×1 layer surface commits every 30 ms while frames are read, because KWin drops an isolated repaint |
 | Budgie (labwc), Hyprland | `ext-image-copy-capture-v1` through `appsrc` and `videocrop` | session created without `paint_cursors`. On the Omarchy lab guest Hyprland still composited a software cursor into every copy |
+
+PipeWire scroll streams use the shared private no-sync `putgdpipewiresrc` subclass
+(`src/record/PipeWireSource.*`, shared with `RecordingPipeline`, #86) whose
+`GstBaseSrc::get_times` returns `GST_CLOCK_TIME_NONE`. `FrameTap` pulls frames with
+`appsink sync=false` and stamps arrival times from `FrameTap::nowMs()`, so nothing in
+the scrolling pipeline reads GStreamer buffer timestamps. Skipping `GstBaseSrc`'s live
+clock sync prevents a stale initial presentation timestamp — such as KWin 6.3.6's
+`RegionScreenCastSource` stamping `lastPresentationTimestamp()` after the output sat
+idle before the capture started — from locking a positive sync offset and sleeping the
+streaming thread on later fresh frames while KWin's four-buffer pool fills (three
+circulating buffers plus one held in `last_buffer`), which otherwise delivered frames in
+bursts of three separated by the idle gap ([#3655](https://github.com/putgd/put.gd-desktop/issues/3655)).
 
 Frames per second while a person scrolls, from the helper's log line `scroll: source N
 frames in M ms` (the tracker takes 2 to 7 ms a frame at 1900 × 950 on the slowest
