@@ -4596,9 +4596,14 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       textOn_[was] = cur.cellRow(y0)[c];
       textAt_[was] = frameSerial_;
     }
+    // Not in a column where something stood still among the page's rows: what
+    // moves there may be that part, come loose (a side menu at the page's end).
+    std::vector<uint8_t> stood(size_t(C), 0);
+    for (size_t k = 0; k < pinned_.size(); ++k)
+      if ((pinned_[k] || released_[k]) && !beyond[k / size_t(C)]) stood[k % size_t(C)] = 1;
     std::vector<size_t> texts;
     for (size_t k = 0; k < textAt_.size(); ++k)
-      if (textAt_[k] && frameSerial_ - textAt_[k] <= kAreaFrames) texts.push_back(k);
+      if (textAt_[k] && frameSerial_ - textAt_[k] <= kAreaFrames && !stood[k % size_t(C)]) texts.push_back(k);
 
     std::vector<uint8_t> flooded(stillNow_.size(), 0);
     std::vector<int> floodId(stillNow_.size(), -1), pageId(stillNow_.size(), -1);
