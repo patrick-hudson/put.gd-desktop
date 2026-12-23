@@ -2225,41 +2225,42 @@ private slots:
  }
  // #3101: the margin above and below ends where the letters of the next line begin, and only where the picture shows
  // that everything of the match stays covered. The match "abcd" has its ink in rows 42 to 57 and its margin is 5 rows.
- void marksStayClearOfTheNextLine_data() {
+ void marksStayClearOfALineAbove_data() {
   using Bars=QList<QRect>;
-  QTest::addColumn<Bars>("bars");QTest::addColumn<int>("top");QTest::addColumn<int>("bottom");
-  const QRect above(40,10,100,22),below(40,68,100,20);
-  QTest::newRow("nothing near")<<Bars{above,below}<<35<<64;
-  QTest::newRow("a tail above and tall letters below")<<Bars{above,{80,32,3,6},below,{65,63,3,5},{90,64,3,4}}<<38<<62;
-  QTest::newRow("a tail close to the match")<<Bars{above,{80,32,3,9},below}<<35<<64;
-  QTest::newRow("a dot of the line below")<<Bars{above,below,{70,63,3,2},{70,66,3,2}}<<35<<62;
-  // The match's own ink outside its box, alone and touched by a letter of the next line.
-  QTest::newRow("an underscore")<<Bars{above,below,{65,63,3,5},{70,60,10,2}}<<35<<64;
-  QTest::newRow("an underscore on a tall letter")<<Bars{above,below,{74,62,3,6},{70,60,10,2}}<<35<<64;
-  QTest::newRow("a ring over a letter")<<Bars{above,{80,32,3,7},{60,36,4,3},{60,41,4,1},below}<<35<<64;
-  QTest::newRow("a ring that a tail touches")<<Bars{above,{61,32,3,4},{60,36,4,3},{60,41,4,1},below}<<35<<64;
-  QTest::newRow("a tail through an underline")<<Bars{above,below,{65,63,3,5},{40,60,99,1},{70,58,3,5}}<<35<<64;
-  // Lines so tight that no row between them is blank.
-  QTest::newRow("no blank row")<<Bars{above,{80,32,3,11},below,{65,57,3,11}}<<35<<64;
+  QTest::addColumn<Bars>("bars");QTest::addColumn<int>("top");
+  const QRect above(40,10,100,22);
+  QTest::newRow("nothing near")<<Bars{above}<<35;
+  QTest::newRow("a tail")<<Bars{above,{80,32,3,5}}<<37;
+  QTest::newRow("a slanted tail")<<Bars{above,{80,32,3,3},{81,35,3,1},{82,36,3,1}}<<37;
+  QTest::newRow("a tail close to the words")<<Bars{above,{80,32,3,6}}<<35;
+  QTest::newRow("a tail that reaches the words' box")<<Bars{above,{80,32,3,9}}<<35;
+  // The match's own ink outside its box: a ring alone, beside a tail, touched by one, and one the box cuts through.
+  QTest::newRow("a ring")<<Bars{above,{60,35,6,2}}<<35;
+  QTest::newRow("a ring beside a tail")<<Bars{above,{80,32,3,5},{60,35,6,2}}<<35;
+  QTest::newRow("a ring that a tail touches")<<Bars{above,{62,32,2,3},{60,35,6,2}}<<35;
+  QTest::newRow("a ring across the edge of the box")<<Bars{above,{80,32,3,5},{60,38,6,3}}<<35;
+  QTest::newRow("a tail through an underline")<<Bars{above,{80,32,3,5},{40,35,99,1}}<<35;
  }
- void marksStayClearOfTheNextLine() {
-  QFETCH(QList<QRect>,bars);QFETCH(int,top);QFETCH(int,bottom);
-  QImage image(200,100,QImage::Format_RGB32);image.fill(Qt::white);
-  const auto ink=[&](const QRect& bar){for(int y=bar.top();y<=bar.bottom();++y)for(int x=bar.left();x<=bar.right();++x)image.setPixel(x,y,qRgb(0,0,0));};
-  // The lines above and below are strokes with gaps, as letters are.
-  ink({60,42,40,16});for(const auto& bar:bars)if(bar.width()<100)ink(bar);else for(int x=bar.left();x<bar.right();x+=6)ink({x,bar.top(),3,bar.height()});
-  const QList<RecognizedWord> page{{"above",QRect(40,10,100,22),90,0},{"abcd",QRect(60,40,40,20),90,1},{"below",QRect(40,66,100,22),90,2}};
-  const auto mark=quickRedact::markBoxes(page,{"list",{1}},image.rect(),image).first().mark;
-  QCOMPARE(mark.top(),top);QCOMPARE(mark.bottom(),bottom);
-  // Without a line read there, without the picture, or where it is transparent, the margin stays whole.
-  const auto whole=[&](const QList<RecognizedWord>& words,const QImage& picture){const auto m=quickRedact::markBoxes(words,{"list",{words.size()>1?1:0}},image.rect(),picture).first().mark;return m.top()==35&&m.bottom()==64;};
-  QVERIFY(whole({page.at(1)},image));QVERIFY(whole(page,{}));
-  auto clear=image.convertToFormat(QImage::Format_ARGB32);for(int y=0;y<clear.height();++y)clear.setPixel(50,y,qRgba(255,255,255,128));
-  QVERIFY(whole(page,clear));
-  // A faint match beside black lines: its own tail, below its box, counts all the same.
-  for(int y=42;y<58;++y)for(int x=60;x<100;++x)image.setPixel(x,y,qRgb(240,240,240));
-  for(int y=58;y<63;++y)for(int x=70;x<73;++x)image.setPixel(x,y,qRgb(240,240,240));
-  QCOMPARE(quickRedact::markBoxes(page,{"list",{1}},image.rect(),image).first().mark.bottom(),64);
+ // The letters stand low in their box, as those of "sea" do: the empty rows inside it are no proof.
+ void marksStayClearOfALineAbove() {
+  QFETCH(QList<QRect>,bars);QFETCH(int,top);
+  const auto mark=[&](QRgb paper,QRgb own,bool line=true,int alpha=255,bool picture=true){
+   QImage image(200,100,QImage::Format_ARGB32);image.fill(paper);
+   const auto ink=[&](const QRect& bar,QRgb color){for(int y=bar.top();y<=bar.bottom();++y)for(int x=bar.left();x<=bar.right();++x)image.setPixel(x,y,color);};
+   for(int x=60;x<100;x+=6)ink({x,45,3,10},own);
+   for(const auto& bar:bars)if(bar.left()!=40||bar.width()!=100)ink(bar,bar.left()==60||bar.left()==40?own:qRgb(0,0,0));else for(int x=bar.left();x<=bar.right();x+=6)ink({x,bar.top(),3,bar.height()},qRgb(0,0,0));
+   image.setPixel(62,37,qRgba(255,255,255,alpha));
+   // The tops of the line below come close too: that side keeps its margin.
+   ink({70,63,3,20},qRgb(0,0,0));
+   QList<RecognizedWord> page{{"abcd",QRect(60,40,40,20),90,1}};if(line)page.prepend({"above",QRect(40,10,100,22),90,0});
+   return quickRedact::markBoxes(page,{"list",{line?1:0}},image.rect(),picture?image:QImage()).first().mark;
+  };
+  const QRgb white=qRgb(255,255,255),black=qRgb(0,0,0);
+  QCOMPARE(mark(white,black).top(),top);QCOMPARE(mark(white,black).bottom(),64);
+  // The match's own ink can be far fainter than the line above it.
+  QCOMPARE(mark(white,qRgb(247,247,247)).top(),top);
+  // Without a line read there, where the picture is transparent, and without a picture the margin stays whole.
+  QCOMPARE(mark(white,black,false).top(),35);QCOMPARE(mark(white,black,true,128).top(),35);QCOMPARE(mark(white,black,true,255,false).top(),35);
  }
  // #1846: one match whose words sit in two columns of a row (two windows side by side, as k72's
  // capture showed) gets a mark per column, so no mark spans the space between them; words a word

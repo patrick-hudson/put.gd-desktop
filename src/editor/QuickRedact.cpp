@@ -4903,9 +4903,9 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
     break;
    }
   }
-  // #3101: the margin above and below stays clear of the letters of the next line.
+  // #3101: the margin above stays clear of a tail of the line above.
   QList<QRect> others;for(qsizetype i=0;i<candidates.size();++i)if(!match.words.contains(int(i))&&view.sees(candidates.at(i)))others.append(candidates.at(i).rect);
-  const auto mark=clearOfLines(image,QRect(QPoint(left,rowBox.top()-pad),QPoint(right,rowBox.bottom()+pad)),rowBox,others).intersected(bounds);if(!mark.isEmpty())out.append({mark,box});
+  const auto mark=clearOfLineAbove(image,QRect(QPoint(left,rowBox.top()-pad),QPoint(right,rowBox.bottom()+pad)),rowBox,others).intersected(bounds);if(!mark.isEmpty())out.append({mark,box});
  }
  return out;
 }
