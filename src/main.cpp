@@ -1037,7 +1037,7 @@ int main(int argc,char* argv[]) {
   return {};
  });
  updates.setQuit(quitApplication);
- QObject::connect(&ui,&putgd::UiProcessController::failure,&tray,&putgd::TrayController::notifyFailure);
+ QObject::connect(&ui,&putgd::UiProcessController::failure,&tray,[&tray](const putgd::Error& error){tray.notifyFailure(error);});
  server.setUiActivation([&](const QString& requested,std::function<void(putgd::Error)> reply){startupRecovery.stop();ui.activate(requested,std::move(reply));});
  server.setUiViewState([&]{return ui.viewState();});
  server.setUiCommand([&](const QString& name,const QJsonObject& params,putgd::JsonReply reply){ui.command(name,params,std::move(reply));});

@@ -52,12 +52,12 @@ namespace putgd::UploadClient {
 // never replayed once it reached the socket (outcomeUnknown), a missing or
 // silent resident is client_unavailable or client_timeout, and a reply that
 // breaks the protocol is invalid_response.
-QJsonObject request(const QString& socketPath,const QString& method,const QJsonObject& params,Error& error){
+QJsonObject request(const QString& socketPath,const QString& method,const QJsonObject& params,Error& error,int deadlineMs){
  error={};
  const auto wireId=QUuid::createUuid().toString(QUuid::WithoutBraces);
  const auto frame=SessionProtocol::encodeRequest(wireId,socketPath,method,params);
  if(frame.size()>SessionProtocol::maximumRequest){error={"request_too_large",putgd::strings::resident::upload_client::request_too_large(),{}};return {};}
- const auto exchange=exchangeLocalSession(socketPath,frame,SessionProtocol::deadlineMs(method),SessionProtocol::maximumResponse);
+ const auto exchange=exchangeLocalSession(socketPath,frame,deadlineMs>0?deadlineMs:SessionProtocol::deadlineMs(method),SessionProtocol::maximumResponse);
  const auto unknown=[&](Error e){if(exchange.sent)e.details["outcomeUnknown"]=true;return e;};
  if(!exchange.connected||exchange.errorCode=="transport_failed"){error=unknown({"client_unavailable",putgd::strings::resident::upload_client::cannot_exchange_a_complete_response(),{}});return {};}
  if(exchange.errorCode=="activation_timeout"){error=unknown({"client_timeout",putgd::strings::resident::upload_client::resident_request_exceeded_its_deadline(),{}});return {};}
@@ -65,8 +65,10 @@ QJsonObject request(const QString& socketPath,const QString& method,const QJsonO
  if(!exchange.errorCode.isEmpty()||!SessionProtocol::decodeReply(exchange.response,wireId,error,result)){error=SessionProtocol::invalidResponse(exchange.sent);return {};}
  return result;
 }
+// The notice is on screen and its button waits for this: a resident that hangs is not waited for.
+constexpr int recordDeadlineMs=2000;
 bool recordNotice(const QString& socketPath,const QString& code,const QString& message){
- Error error;request(socketPath,"errors.record",{{"kind","upload"},{"code",code},{"message",message.left(4096)}},error);return !error;
+ Error error;request(socketPath,"errors.record",{{"kind","upload"},{"code",code},{"message",message.left(4096)}},error,recordDeadlineMs);return !error;
 }
 namespace {
 // Every systemd-run call: newer systemd expands ${...} in a scope's arguments,
@@ -131,8 +133,11 @@ constexpr int noticeHoldMs=120000;
 // `unrecorded`: the error log's code for a refusal the resident doesn't know of, empty when it recorded it itself.
 void notify(const QString& title,const QString& body,const QString& unrecorded){
  const auto bytes=(title+": "+body).toUtf8();std::fwrite(bytes.constData(),1,size_t(bytes.size()),stderr);std::fputc('\n',stderr);
+ // The notice goes by itself, so it is kept where the person can look it up. No resident is started for it.
+ const auto keep=[&]{if(!unrecorded.isEmpty())UploadClient::recordNotice(LocalServer::defaultSocketPath(),unrecorded,body);};
  // No notification server: the same notice in a dialog, or nothing shows at all.
  const auto dialog=[&]{
+  keep();
   auto environment=host::environment();
   const auto libraries=withoutPrivateLibraries(environment.value("LD_LIBRARY_PATH"),binaryDirectory());
   if(libraries.isEmpty())environment.remove("LD_LIBRARY_PATH");else environment.insert("LD_LIBRARY_PATH",libraries);
@@ -154,8 +159,7 @@ void notify(const QString& title,const QString& body,const QString& unrecorded){
  const auto reply=bus.call(call,QDBus::Block,5000);
  if(reply.type()!=QDBusMessage::ReplyMessage||reply.arguments().isEmpty()){dialog();return;}
  held.track(reply.arguments().first().toUInt());
- // The notice goes by itself, so it is kept where the person can look it up. No resident is started for it.
- if(!unrecorded.isEmpty())UploadClient::recordNotice(LocalServer::defaultSocketPath(),unrecorded,body);
+ keep();
  QTimer::singleShot(noticeHoldMs,&loop,&QEventLoop::quit);
  loop.exec();
 }
