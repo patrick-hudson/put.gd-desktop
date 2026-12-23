@@ -1,4 +1,5 @@
 """Production Context: real desktop input, resident assertions and saved evidence."""
+import contextlib
 import dataclasses
 import json
 from pathlib import Path
@@ -638,9 +639,10 @@ class DriverContext(Context):
                 if '(0 matches)' not in error.reason or window in ('settings', 'destinations'):
                     raise
                 if last:
-                    told = self.accessible({'owned': True, 'pid': geometry.get('pid'), 'visible': True, 'showing': True})
-                    self.note('no %s among the %d controls the desktop tells of; buttons: %s' % (
-                        control, len(told), ', '.join(sorted({n['name'] for n in told if 'button' in n['role'] and n['name']}))[:300]))
+                    with contextlib.suppress(RecipeBlocked):    # the missing control stays the answer, also when this look fails
+                        told = self.accessible({'owned': True, 'pid': geometry.get('pid'), 'visible': True, 'showing': True})
+                        self.note('no %s among the %d controls the desktop tells of; buttons: %s' % (
+                            control, len(told), ', '.join(sorted({n['name'] for n in told if 'button' in n['role'] and n['name']}))[:300]))
                     raise
             time.sleep(1)
 
@@ -837,12 +839,13 @@ class DriverContext(Context):
             self._check_time()
             # GNOME's file manager names no window of its own while a file is dragged out of it. The press was checked.
             nameless = source and self.profile.get('compositor',{}).get('kind') == 'gnome-lab-witness'
-            if source and (nameless or not (source['x'] <= x < source['x']+source['width'] and source['y'] <= y < source['y']+source['height'])):
+            gx,gy = self._global_point(x,y,head)     # SOURCE is where the desktop says it is, X and Y are pixels of this monitor
+            if source and (nameless or not (source['x'] <= gx < source['x']+source['width'] and source['y'] <= gy < source['y']+source['height'])):
                 failure = self.shell_failure(full=False)
                 if failure:
                     raise RecipeBlocked(failure, issue=814)
             else:
-                self._guard(holding=True, **({'point':self._global_point(x,y,head)} if unmanaged else {}))
+                self._guard(holding=True, **({'point':(gx,gy)} if unmanaged else {}))
             self.target.pointer(x,y,w,h,head=head)
             last[0] = (x,y)
             time.sleep(.025)
