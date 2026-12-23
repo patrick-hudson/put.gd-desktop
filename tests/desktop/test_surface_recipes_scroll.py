@@ -479,6 +479,55 @@ class ABrowserThatEnds(unittest.TestCase):
             self.assertEqual(Scroll._browser_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
 
 
+class PutgdOnItsOwn(unittest.TestCase):
+    """Debian, 2026-12-22: Done was pressed while put.gd was finding its way back, and its own word for a page end was called wrong."""
+    BACK = {"state": "capturing", "activity": "lost", "driver": "putgd", "paused": False}
+    END = {"state": "done", "endReason": "done", "scrolledBy": "putgd", "result": {"reachedEnd": True, "endedLost": False, "framesSkipped": 23}}
+
+    def watched(self, *views):
+        """by_itself() with one view a second, the last one for good; and the seconds it took."""
+        clock = [0.0]
+        s = SimpleNamespace(look=lambda: views[min(int(clock[0]), len(views) - 1)], poll=lambda: {"state": {"y": 0}}, ctx=MagicMock())
+        with patch.object(scroll_fixture.time, "monotonic", lambda: clock[0]), \
+                patch.object(scroll_fixture.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            return Scroll.by_itself(s), clock[0]
+
+    def test_its_way_back_may_take_longer_than_two_seconds(self):
+        self.assertEqual(self.watched(*[self.BACK] * 6, self.END)[0], self.END)
+
+    def test_a_way_back_that_leads_nowhere_ends(self):
+        view, after = self.watched(self.BACK)
+        self.assertEqual(view, self.BACK)
+        self.assertLess(after, 32)
+
+    def test_once_it_waits_for_the_person_nobody_waits_for_it(self):
+        for more in ({"activity": "paused"}, {"paused": True, "pausedBy": "lost"}, {"driver": "user"}):
+            self.assertLess(self.watched({**self.BACK, **more})[1], 3)
+
+    def outcome(self, view, *, problems=()):
+        s = MagicMock(view=view)
+        s._end_after_skipped = lambda: Scroll._end_after_skipped(s)
+        s.finish.side_effect = lambda: setattr(s, "view", self.END)
+        s.rows.return_value.problems = list(problems)
+        return Scroll.whole_page(s, "putgd"), s
+
+    def test_a_page_end_after_frames_left_out_is_a_page_end(self):
+        self.assertEqual(self.outcome(self.END)[0], "")
+        self.assertEqual(self.outcome({**self.END, "endReason": "end_of_content"})[0], "")
+
+    def test_the_picture_is_judged_all_the_same(self):
+        self.assertEqual(self.outcome(self.END, problems=["rows 5-9 are missing"])[0], "rows 5-9 are missing")
+
+    def test_any_other_done_is_none(self):
+        for more in ({"reachedEnd": False}, {"endedLost": True}, {"framesSkipped": 0}):
+            self.assertIn("endReason is done", self.outcome({**self.END, "result": {**self.END["result"], **more}})[0])
+
+    def test_a_capture_the_check_had_to_end_did_not_come_to_the_end(self):
+        said, s = self.outcome(self.BACK)
+        self.assertIn("endReason is done instead of end_of_content", said)
+        s.picture.assert_called_once_with("where put.gd stopped")
+
+
 class LastScreen(unittest.TestCase):
     """The last lines of two captures put.gd really damaged (#3047), beside the same lines of the page."""
 
