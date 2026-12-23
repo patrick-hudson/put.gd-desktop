@@ -122,38 +122,6 @@ def repo_settings(g):
         "opens the system's updater" if opened else 'gives the update command')
 
 
-def updater_ended(g):
-    """The system's updater is gone again, as if the button had opened nothing."""
-    g.ssh("pkill -f -- '[%s]%s'; sleep 3" % (g.updater[0], g.updater[1:]), check=False)
-
-
-# Ubuntu has no updater that put.gd can open.
-@guest_check('update.open-updater', packages=NATIVE, desktops=('fedora-gnome-wayland', 'kubuntu-kde-wayland', 'mint-cinnamon-x11'), timeout=1200,
-             red=updater_ended, interactions=('settings.open-software-updates',), checks=())
-def open_updater(g):
-    old = g.earlier(g.channel)
-    ready_to_use(g, old)
-    start(g)
-    updater = offered(g)['action']['updater']
-    g.expect_lab(updater, 'put.gd knows no updater on this desktop')
-    g.updater = updater['program'].rpartition('/')[2]
-    g.expect_lab(not g.ask('shown', program=g.updater), "the system's updater was open already")
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    g.scroll_to('put.gd', 'Open software updates')
-    g.frame('settings')
-    g.click('put.gd', 'Open software updates')
-    time.sleep(8)
-    g.break_here()
-    end = time.monotonic() + 40
-    while not (opened := g.ask('shown', program=g.updater)) and time.monotonic() < end:
-        time.sleep(2)
-    g.frame('updater')
-    g.keep('opened', dict(program=g.updater, shows=opened))
-    with proves(g, 'settings.open-software-updates', "a click on the button opens the system's updater", 'updater.png'):
-        g.expect(opened, 'Open software updates opened nothing')
-    return "Open software updates in put.gd's Settings opened %s." % updater['name']
-
-
 # --- the other channel, with the commands Settings shows
 
 def spoiled_channel_file(g):

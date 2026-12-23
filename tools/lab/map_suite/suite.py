@@ -828,6 +828,8 @@ def attempt(run, recipe, place, job):
         code = {'code': recipe_version(name), 'source': source.now()}   # now, not when the result is written: the file may change meanwhile
         proof.forget(out)
         with place.session(run) as (where, environment):
+            albums = reads_albums() if plan['mode'] == 'guest' else {}
+            paths = [lent['PYTHONPATH'] for lent in (environment, albums) if lent.get('PYTHONPATH')]
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
                        '--destination', 'local', '--recipes', name, '--catalog', plan['catalog'],
@@ -835,7 +837,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env={**(reads_albums() if plan['mode'] == 'guest' else {}), **environment, **DRIVER, **({proof.OLDER: '1'} if older else {})})
+                        stderr=log, env={**environment, **({'PYTHONPATH': os.pathsep.join(map(str, paths))} if paths else {}), **DRIVER, **({proof.OLDER: '1'} if older else {})})
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)

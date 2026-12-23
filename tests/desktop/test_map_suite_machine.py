@@ -125,13 +125,14 @@ class Chrome(unittest.TestCase):
 class Aurora(unittest.TestCase):
     """Its system is read-only: every tool comes in one layer, and that takes more of the builder's disk."""
 
-    def prepare(self, desktop):
-        """The scripts for the guest up to the nightly's own preparation, which is left out here."""
+    def prepare(self, desktop, versions=('kwin 6.5', 'kwin 6.5'), ends=KeyboardInterrupt):
+        """The scripts for the guest up to the nightly's own preparation, which is left out here. VERSIONS: its desktop's, before and after."""
         ran, made = [], machine.Machine(types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage')), 'p.AppImage')
         made.held, made.run_folder = mock.Mock(), Path('r')
         made.held.run.return_value.returncode = 0
         with tempfile.TemporaryDirectory() as out, mock.patch.object(lab, 'guest_session', lambda run, script, **_: ran.append(script) or ''), \
-                mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                mock.patch.object(lab, 'ssh', side_effect=list(versions)), \
+                mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt), self.assertRaises(ends):
             made.prepare({}, Path(out))
         return ran
 
@@ -142,6 +143,9 @@ class Aurora(unittest.TestCase):
             self.assertIn(name, wanted.partition(';')[0].split())
         self.assertIn('donationmessage', layer)
         self.assertEqual(self.prepare('kubuntu-kde-wayland'), [])
+
+    def test_a_layer_that_changes_the_desktop_makes_no_guest(self):
+        self.prepare('aurora-kde-wayland', ('kwin 6.5', 'kwin 6.6'), CouldntRun)
 
     def test_it_asks_for_the_disk_that_it_needs(self):
         asked = []
@@ -209,6 +213,13 @@ class TwoMonitors(unittest.TestCase):
                     self.assertEqual([call.args for call in load.call_args_list], [(Path('r'), step) for step in wanted], (name, red))
                 made.passed()
                 self.assertEqual(made.clean, not wanted, (name, red))
+
+    def test_nixos_keeps_its_own_hyprland_configuration(self):
+        for name in machine.PERMISSION:
+            made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='nixos-hyprland-wayland', red=False)), None)
+            self.assertEqual(made.steps(dict(name=name)), [])
+            self.assertIn('NixOS', suite.parked(name, 'nixos-hyprland-wayland', 'guest'))
+            self.assertIsNone(suite.parked(name, 'omarchy-hyprland-wayland', 'guest'))
 
     def test_a_state_that_did_not_load_is_loaded_again_and_the_machine_goes_on(self):
         """QEMU leaves the machine standing still after a load that failed, also when the next load works."""

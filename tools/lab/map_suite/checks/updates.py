@@ -903,6 +903,44 @@ def notifications(g):
             'passed: the clock was moved and the daily check switched off and on.' % (silent, stable))
 
 
+# --- the system's updater
+
+def updater_ended(g):
+    """The system's updater is gone again, as if the button had opened nothing."""
+    g.ssh("pkill -f -- '[%s]%s'; sleep 3" % (g.updater[0], g.updater[1:]), check=False)
+
+
+# Ubuntu has no updater that put.gd can open. On Mint's X11 nothing in the guest says yet which windows are open.
+@guest_check('update.open-updater', packages=NATIVE, desktops=('fedora-gnome-wayland', 'kubuntu-kde-wayland'), timeout=1200,
+             red=updater_ended, interactions=('settings.open-software-updates',), checks=())
+def open_updater(g):
+    """The button of this build, which hears of a newer version from the test's own feed."""
+    ready_to_use(g)
+    if g.ask('processes'):
+        g.ask('quit')
+    start(g, environment={'PUTGD_UPDATE_FEED_URL': feed(g, NEXT)})
+    status = g.ask('call', method='update.check')
+    g.expect_lab(str((status.get('result') or {}).get('latest')) in (NEXT, NEXT + '-nightly'), "put.gd did not read the test's feed")
+    updater = status['action']['updater']
+    g.expect_lab(updater, 'put.gd knows no updater on this desktop')
+    g.updater = updater['program'].rpartition('/')[2]
+    g.expect_lab(not g.ask('shown', program=g.updater), "the system's updater was open already")
+    updates_page(g)
+    g.scroll_to('put.gd', 'Open software updates')
+    g.frame('settings')
+    g.click('put.gd', 'Open software updates')
+    time.sleep(8)
+    g.break_here()
+    end = time.monotonic() + 40
+    while not (opened := g.ask('shown', program=g.updater)) and time.monotonic() < end:
+        time.sleep(2)
+    g.frame('updater')
+    g.keep('opened', dict(program=g.updater, shows=opened, offered=status['result']['latest']))
+    with proves(g, 'settings.open-software-updates', "a click on the button opens the system's updater", 'updater.png'):
+        g.expect(opened, 'Open software updates opened nothing')
+    return "Open software updates in put.gd's Settings opened %s." % updater['name']
+
+
 # --- nothing left behind
 
 def start_up_left(g):
@@ -1000,7 +1038,7 @@ ADDRESS = (0, 76, 1280, 117)
 
 def page_closed(g):
     """The browser is gone again, as if the button had opened nothing."""
-    g.ssh("pkill -f -- '[f]irefox'; sleep 3", check=False)
+    g.ssh("pkill -f -- '[f]irefox'; pkill -f -- '[c]hromium'; sleep 3", check=False)     # Omarchy has Chromium
 
 
 def download_lost(g):
@@ -1014,7 +1052,8 @@ def browser_saves(g, seconds=600):
     while True:
         # Firefox writes beside the file, into one that ends in .part. Two looks alike: that one may come a moment after the file's name.
         now = g.ssh('cd "$HOME/Downloads" 2>/dev/null && stat -c "%s %n" -- *; true', check=False)[1].splitlines()
-        whole = any(line.endswith('.AppImage') for line in now) and not any(line.endswith('.part') for line in now)
+        # Until its download has ended, Firefox can leave the file itself empty.
+        whole = any(line.endswith('.AppImage') and not line.startswith('0 ') for line in now) and not any(line.endswith('.part') for line in now)
         if whole and now == before or time.monotonic() > end:
             break
         before = now

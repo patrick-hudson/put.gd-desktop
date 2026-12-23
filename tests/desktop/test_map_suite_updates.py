@@ -1,4 +1,5 @@
 """What the update checks read from a picture of the screen."""
+import contextlib
 import json
 from types import SimpleNamespace
 
@@ -88,7 +89,7 @@ def test_the_way_to_the_other_channel_and_back_is_not_judged_once_a_newer_build_
 
 def test_a_download_is_read_only_once_the_browser_has_ended_it(monkeypatch):
     monkeypatch.setattr(updates.time, 'sleep', lambda seconds: None)
-    looks = ['', '0 a.AppImage\n', '0 a.AppImage\n5 x.part\n', '0 a.AppImage\n9 x.part\n', '9 a.AppImage\n', '9 a.AppImage\n']
+    looks = ['', '0 a.AppImage\n', '0 a.AppImage\n', '0 a.AppImage\n5 x.part\n', '0 a.AppImage\n9 x.part\n', '9 a.AppImage\n', '9 a.AppImage\n']
 
     def ssh(script, check=True):
         if 'sha256sum' in script:
@@ -112,3 +113,37 @@ def test_an_address_that_only_its_own_strip_gives_is_read(monkeypatch):
 
 def test_nothing_downloaded_is_said_so():
     assert updates.browser_saves(SimpleNamespace(ssh=lambda script, check=True: '' if 'sha256sum' in script else (0, '')), 0) == {}
+
+
+@pytest.mark.parametrize('latest, opened, error', [('99.101.1-nightly', ['Updates'], None), ('99.101.1-nightly', [], pytest.fail.Exception),
+                                                   ('26.1222.9898-nightly', ['Updates'], CouldntRun)])
+def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, opened, error):
+    """Not from an older one that the build under test is offered to."""
+    clock, did = iter(range(0, 10_000, 10)), []
+    monkeypatch.setattr(updates, 'time', SimpleNamespace(sleep=lambda seconds: None, monotonic=lambda: next(clock)))
+    monkeypatch.setattr(updates, 'ready_to_use', lambda g, tag=None: did.append(tag))
+    monkeypatch.setattr(updates, 'start', lambda g, environment: did.append(environment))
+    monkeypatch.setattr(updates, 'feed', lambda g, version: 'feed of ' + version)
+
+    @contextlib.contextmanager
+    def proves(*_):
+        yield
+    monkeypatch.setattr(updates, 'proves', proves)
+
+    def ask(command, **more):
+        if command == 'shown':
+            return opened if 'click' in did else []
+        return {'action': {'updater': {'program': '/usr/bin/gnome-software', 'name': 'Software'}}, 'result': {'latest': latest}} if command == 'call' else []
+
+    def expect(right, words):
+        if not right:
+            pytest.fail(words)
+
+    def expect_lab(right, words):
+        if not right:
+            raise CouldntRun(words)
+    g = SimpleNamespace(ask=ask, expect=expect, expect_lab=expect_lab, click=lambda *_: did.append('click'), scroll_to=lambda *_: None,
+                        frame=lambda name: None, keep=lambda *_: None, break_here=lambda: None)
+    with pytest.raises(error) if error else contextlib.nullcontext():
+        assert updates.open_updater(g) == "Open software updates in put.gd's Settings opened Software."
+    assert did[:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}]

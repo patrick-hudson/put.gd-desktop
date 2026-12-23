@@ -272,6 +272,15 @@ class Batch(unittest.TestCase):
         done = suite.attempt(self.run_, dict(name='gone.away', interactions=[], checks=['x.y'], timeout=1), place, None)
         self.assertEqual((done['result'], 'code' in done), (COULDNT_RUN, False))
 
+    def test_the_library_for_encrypted_albums_does_not_push_out_what_the_driver_was_lent(self):
+        for mode, lent, wanted in (('guest', {'PYTHONPATH': '/qt'}, '/qt:/mcp'), ('guest', {}, '/mcp'), ('physical', {'PYTHONPATH': '/qt'}, '/qt')):
+            place, job = mock.Mock(), mock.Mock()
+            place.session.return_value = contextlib.nullcontext(([], lent))
+            self.run_.plan.update(mode=mode, catalog='c')
+            with mock.patch.object(suite, 'reads_albums', lambda: {'PYTHONPATH': Path('/mcp')}):
+                suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, job)
+            self.assertEqual(job.run.call_args.kwargs['env']['PYTHONPATH'], wanted, (mode, lent))
+
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
         code, started = self.execute({'a.one': bad, 'a.two': good, 'a.three': (FAILED, 'x'), 'a.four': good}, parked=('a.two',))

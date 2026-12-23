@@ -37,6 +37,7 @@ READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-c
            'pacman': 'pacman -S --noconfirm --needed tesseract-data-deu tesseract-data-fra'}
 # Aurora's system is read-only, and each layer on it is a second copy of the system: these come in one layer with the lab's own tools.
 LAYERED = 'zbar tesseract-langpack-deu tesseract-langpack-fra'
+AURORA_DESKTOP = 'kwin plasma-workspace qt6-qtbase qt6-qtwayland xdg-desktop-portal xdg-desktop-portal-kde'
 AURORA_GIB = 20                         # the first guest had used 12.3 GiB, with two layers, before its state was saved
 # Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
 # shows it still runs; after that the banner stayed in two guests.
@@ -54,6 +55,7 @@ REBOOT = 'reboot'
 EXTENSION = {'monitors.gnome_outdated': ([19], []), 'monitors.gnome_update_waiting': ([25], []), 'monitors.before_login': ([25], []),
              'monitors.after_login': ([25, REBOOT], [25])}
 # What Hyprland is told about put.gd's screen capture before the check, and before its deliberate failure. It reads that only at its start.
+# Only on Omarchy: NixOS writes Hyprland's configuration anew at every start.
 PERMISSION = {'hyprland.permission': (['deny'], ['allow']), 'hyprland.permission_allowed': (['allow'], ['deny'])}
 STEP_SECONDS = 500                      # for one of these steps: a download and a reboot
 # Budgie's compositor gives a dialog no place, so the checks need it at a known one (see the profile's own rules).
@@ -193,7 +195,11 @@ class Machine:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
         if aurora := 'aurora' in self.plan['desktop']:
             tools = nightly_desktop_guest.ATOMIC_TOOLS.replace(' gnome-keyring;', ' gnome-keyring %s;' % LAYERED)
+            # The nightly's own look at these comes after this layer, so it can't see what this one changes.
+            before = lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP)
             (out / 'layer.txt').write_text(lab.guest_session(run, tools + NO_DONATION, timeout=1200))
+            if lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP) != before:
+                raise CouldntRun("the lab's tools changed a part of Aurora's desktop")
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
         if 'mint' in self.plan['desktop']:
             lab.ssh(run, UPDATE_MANAGER_OFF)
@@ -309,7 +315,7 @@ class Machine:
 
     def load_step(self, step):
         self.hang_up()
-        if 'hyprland' in self.plan['desktop']:
+        if 'omarchy' in self.plan['desktop']:
             hyprland_permission.load(self.run_folder, step)
             self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)   # the restart took that back
         elif step == REBOOT:
@@ -321,7 +327,7 @@ class Machine:
 
     def steps(self, recipe):
         broken = (recipe.get('red') or self.plan['red']) and not recipe.get('older')
-        known = EXTENSION if 'gnome' in self.plan['desktop'] else PERMISSION if 'hyprland' in self.plan['desktop'] else {}
+        known = EXTENSION if 'gnome' in self.plan['desktop'] else PERMISSION if 'omarchy' in self.plan['desktop'] else {}
         return known.get(recipe['name'], ([], []))[bool(broken)]
 
     def seconds(self, recipe):

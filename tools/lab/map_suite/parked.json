@@ -23,6 +23,8 @@
   "reason": "only GNOME has a put.gd extension"},
  {"recipe": "hyprland.menus_and_themes", "desktops": ["nixos-hyprland-wayland"], "reason": "the check is about Omarchy's own menus and themes"},
  {"recipe": "hyprland.hotkeys", "desktops": ["nixos-hyprland-wayland"], "reason": "the check is about Omarchy"},
+ {"recipe": "hyprland.permission", "desktops": ["nixos-hyprland-wayland"], "reason": "NixOS writes Hyprland's configuration anew at every start, so the check's rule would be gone"},
+ {"recipe": "hyprland.permission_allowed", "desktops": ["nixos-hyprland-wayland"], "reason": "NixOS writes Hyprland's configuration anew at every start, so the check's rule would be gone"},
  {"recipe": "hyprland.clipboard_history", "desktops": ["nixos-hyprland-wayland"], "reason": "the check is about Omarchy"},
  {"recipe": "settings_updates.update_commands", "desktops": ["debian-kde-wayland"], "modes": ["physical"],
   "reason": "the AppImage runs there, and the system doesn't update that"},
