@@ -105,8 +105,8 @@ reports it as `acquisition`:
   the output goes away; #3505). `open()` probes one copy before committing and
   falls back silently to `ext-image-copy-capture` if area copying is
   unavailable, offers no usable format/size, or fails; after start, area copies
-  that keep failing for 2 s end the capture with `source_lost` (and an unusable
-  later offer ends it with `recording_unsupported`). Click highlights on
+  that keep failing for 2 s or an unusable later offer end the capture with
+  `source_lost`. Click highlights on
   Hyprland come from `hyprland-mouse-binds` in desktop coordinates, so the
   compositor keeps painting the cursor and area copying stays active when click
   highlights are enabled. Whole-monitor, desktop, window, scaled, rotated, and

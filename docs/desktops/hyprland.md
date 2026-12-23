@@ -65,11 +65,11 @@ Nothing is chosen by the word Omarchy. `capabilities` reports
 Screenshots, scrolling capture, and full-monitor, window, scaled and rotated
 recordings do not use `wlr-screencopy`. put.gd does not use
 `hyprland-toplevel-export`, grim, slurp, the Screenshot portal, the
-GlobalShortcuts portal or the ScreenCast portal (its share picker). Both Hyprland protocol files are vendored unmodified from
-hyprwm/hyprland-protocols (commit `cd1aba6`, BSD-3-Clause), and
-`wlr-screencopy-unstable-v1.xml` is vendored unmodified from wlr-protocols
-(last changed in commit `a741f0a`, MIT-style); all are installed with the
-package's notices.
+GlobalShortcuts portal or the ScreenCast portal (its share picker). Both
+Hyprland protocol files are vendored unmodified from hyprwm/hyprland-protocols
+(commit `cd1aba6`, BSD-3-Clause), and `wlr-screencopy-unstable-v1.xml` is
+vendored unmodified from wlr-protocols (last changed in commit `a741f0a`,
+MIT-style); all are installed with the package's notices.
 
 Hyprland's IPC is spoken directly on its sockets, never through `hyprctl`, so an
 AppImage's library path never reaches a child process: `j/activewindow`,
@@ -227,9 +227,10 @@ reports it under `source.shortcuts` (`backend: hyprland-ipc`, per-action
 Recording uses the `wlr-capture` acquisition (`ext-image-copy-capture` frames
 into `appsrc`, or `zwlr_screencopy_manager_v1.capture_output_region` v3+ for a
 strict sub-area of an unscaled, unrotated monitor, #3505), never the ScreenCast
-portal, whose `SelectSources` opens `hyprland-preview-share-picker`. Recordings paint the cursor (Hyprland paints it, even with click highlights on,
-since clicks arrive in desktop coordinates through `hyprland-mouse-binds`). A
-window recording without an identity records the active window by `stableId`;
+portal, whose `SelectSources` opens `hyprland-preview-share-picker`. Recordings
+paint the cursor (Hyprland paints it, even with click highlights on, since
+clicks arrive in desktop coordinates through `hyprland-mouse-binds`). A window
+recording without an identity records the active window by `stableId`;
 `recording.windows` lists external windows from Hyprland's IPC. `desktop` is a
 target only with one output; with several, record a monitor. A region
 recording on an unscaled, unrotated output copies just that area and falls back
