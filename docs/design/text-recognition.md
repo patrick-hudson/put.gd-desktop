@@ -79,7 +79,9 @@ What it does not do:
    notifies "Text recognition is still running" and changes nothing else. With notifications
    off the copy still happens.
 
-   A code's line goes before the first text line whose top edge is below the code's centre.
+   A code's line goes before the first text line whose top edge is below the code's centre. When the
+   text gives one column after the other, the code goes among the lines of its own column (#3026): the
+   lines above and below it that share some of its width show which column that is.
 5. **Nothing recognized is stored.** See [operations, journal and clipboard](#operations-journal-and-clipboard).
 
 The action never opens a link.
@@ -689,7 +691,9 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     splitting so Quick redact, `TextLayer` selection and emoji placement operate at word and
     character granularity. All recognized words stay in unfiltered Quick redact candidates;
     copied text applies a 15% mean CTC confidence floor (`recMinConfidence = 0.15`,
-    `minCopyConfidence = 15.0`).
+    `minCopyConfidence = 15.0`). A capital O and a zero have nearly the same shape. In a word with a
+    digit whose other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
+    read as a 0 (#3098). An O it was sure of stays, as in `O365`.
   - **Fail-closed model checks and metadata.** Production `putgd-ocr` verifies every file's
     exact byte size and SHA-256 against `src/core/PaddleModelManifest.h`, validates tensor
     input/output shapes (probing the recognizer even when detection finds no boxes so corrupt
@@ -863,8 +867,13 @@ selects from `words`, so a selection goes down one column at a time (#3025). `ca
 keep the engine's order, which is why the change is not made in `PaddleEngine`: Quick redact and the
 check before uploading work from `candidates`, as before.
 
-A table with wide gaps whose every column holds three or more words a line is still copied column
-by column on such a picture (#3020). The positions of its words don't tell it from text set in columns.
+A table with wide gaps whose every column holds three or more words a line looks, by the positions of
+its words, the same as text set in columns. The picture decides (#3020): the panels stay together when
+a line or another shade runs from the words of one column to those of the other between at least two in
+three of the rows they share. A window's own lines end at its border, so two windows stay apart. A table
+with two or more lines of text in every cell stays column by column, or the lines of its cells would be
+mixed up. A table with neither lines nor shaded rows is still copied column by column on such a picture: two
+terminals side by side look just like it, and those have to stay apart.
 
 ### What the copy keeps
 
