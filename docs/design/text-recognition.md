@@ -2087,11 +2087,35 @@ other tool active it does not. The user's side is in the
       read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
 
     On 40 made-up Calc sheets with 1,221 addresses, the mostly readable ones went from 202 to 97 with
-    PaddleOCR and from 166 to 113 with Tesseract. Limits: an `@` that is itself misread or has a space
-    beside it (#3180), a number of the next column read as part of the address (#3181), and an ending
+    PaddleOCR and from 166 to 113 with Tesseract. Limits: a number of the next column read as part of
+    the address (#3181), and an ending
     too garbled to compare or a column with no address read whole (#3220). A host with a comma and one
     of those seven endings in the same word (`mei@laptop,net`) is covered by mistake, and so is a host
     in a column of `.example` addresses that ends almost like that (`mei@greentemple`).
+  - The `@` itself may be read with spaces beside it or as a letter (#3180). The column rule above also
+    takes these readings, under all its conditions:
+    - An address in two or three words around its `@` (`ashgrove @ wexley,example`) counts as one when
+      the gaps are too narrow for two real spaces: together at most 1.25 times the page's usual space,
+      which is the middle one of the gaps between two ordinary words, and at most 0.35 of the line
+      height. On a page with fewer than five such gaps the limit is 0.25 of the line height.
+      `lunch @ mail.example` has two real spaces and stays as read. When the name has a dot, digit,
+      hyphen or underscore after a letter, the limit is half as wide again. A domain ending
+      may stand alone too (`ada @tidewater example`) when an address on the page has that ending; its gap
+      is added to the others, and together they must fit in the limit. A split address with a known ending
+      also counts as a whole one for the column.
+    - A letter or digit that looks like an `@` (`Q`, `C`, `G`, `A`, `D`, `E`, `F` or `O` in either case, or
+      `0`) counts as one when the domain of a whole address at the same left edge follows it
+      (`corinQmail.example`). The part before it has at least three letters and ends in a letter or digit.
+      One letter in six of that domain may be misread. `mail.example`, `docs.mail.example`,
+      `mymail.example` and every word that starts with `www.` stay as read. Only the first 64 different
+      domains at an edge are compared, so a tall page stays quick.
+
+    On 120 made-up Calc sheets with 3,405 addresses, the mostly readable ones went from 301 to 251 with
+    Tesseract and from 191 to 173 with PaddleOCR. Limits: an `@` read as a letter before a domain that no
+    other address at that edge has stays readable, because the word looks like a website's name. The
+    other way round, a website is covered by mistake when its name ends in such a letter and another
+    address's whole domain (`officemail.example` beside `ada@mail.example`), and so is
+    `lunch @ mail.example` when the text engine reads its spaces as very narrow.
   - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
     While that part has no known ending, the next words of the line go on with it, up to eight, each at
     most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
