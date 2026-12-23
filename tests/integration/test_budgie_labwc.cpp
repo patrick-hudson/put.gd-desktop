@@ -18,6 +18,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QVersionNumber>
 #include <QCoreApplication>
 #include <QProcessEnvironment>
@@ -68,6 +69,27 @@ private slots:
  }
  void cleanupTestCase(){
   if(labwc_.state()!=QProcess::NotRunning){labwc_.terminate();if(!labwc_.waitForFinished(3000))labwc_.kill();}
+ }
+ // Every capabilitiesChanged() makes the UI load its data again. A window that opens
+ // or closes changes what the diagnostics say; another title does not.
+ void aWindowsTitleIsNoChangeOfCapabilities(){
+  BudgieSourceAdapter adapter;const auto listed=[&]{return adapter.capabilities()["imageCopy"].toObject()["windows"].toObject()["listed"].toInt();};
+  QVERIFY(waitFor([&]{return adapter.capabilities()["capture"].toObject()["window"].toObject()["available"].toBool();}));
+  const int before=listed();ImageCopyCapture watcher;QSignalSpy changes(&adapter,&BudgieSourceAdapter::capabilitiesChanged);
+  QProcess window;auto environment=QProcessEnvironment::systemEnvironment();environment.insert("QT_QPA_PLATFORM","wayland");window.setProcessEnvironment(environment);
+  auto cleanup=qScopeGuard([&]{if(window.state()!=QProcess::NotRunning){window.closeWriteChannel();if(!window.waitForFinished(3000)){window.kill();window.waitForFinished(1000);}}});
+  window.start(QCoreApplication::applicationDirPath()+"/putgd-title-window-fixture",{});
+  QVERIFY2(waitFor([&]{return window.readAllStandardOutput().contains("shown");}),window.readAllStandardError().constData());
+  QVERIFY(waitFor([&]{return listed()==before+1;}));QVERIFY(!changes.isEmpty());
+  // The window has its place and focus once it was drawn; what still arrives of that is let through first.
+  QTest::qWait(300);changes.clear();
+  const auto titled=[&](const QString& title){
+   window.write(title.toUtf8()+'\n');
+   return waitFor([&]{ImageCopyCapture::Toplevel active;Error error;bool done=false;watcher.freezeActive([&](ImageCopyCapture::Toplevel found,Error failure){active=std::move(found);error=std::move(failure);done=true;});
+    return waitFor([&]{return done;})&&!error&&active.title==title;});
+  };
+  QVERIFY(titled("second"));QVERIFY(titled("third"));QTest::qWait(100);QCOMPARE(changes.size(),0);
+  window.write("close\n");QVERIFY(waitFor([&]{return listed()==before;}));QVERIFY(!changes.isEmpty());
  }
  void lockDuringCopyIsRefused(){
   const QString action("desktop");BudgieSourceAdapter adapter;ImageCopyCapture probe;
