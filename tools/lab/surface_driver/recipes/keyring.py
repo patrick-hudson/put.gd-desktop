@@ -21,10 +21,11 @@ SECRETS = '''import time
 from gi.repository import Gio, GLib
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 def ask(path, interface, method, args, reply):
+    asked[:] = [method, path]
     return bus.call_sync('org.freedesktop.secrets', path, interface, method, args, GLib.VariantType(reply), 0, 5000, None).unpack()
-root, late = '/org/freedesktop/secrets', []
+root, late, asked = '/org/freedesktop/secrets', [], []
 def locked():
-    # The first question in a fresh NixOS guest starts the keyring service, which three times knew no such object yet (#3432).
+    # The first question in a fresh guest starts the keyring service. It can be late.
     began = time.monotonic()
     while True:
         try:
@@ -34,6 +35,18 @@ def locked():
                 raise
             late[:] = [round(time.monotonic() - began, 1), error.message]
             time.sleep(.2)
+def refused(error):
+    # Three checks in one guest got the same error for more than five seconds each, and nothing said from whom and to which question (#3432).
+    question, who, there = ' '.join(asked), 'not known', None
+    try:
+        call = lambda method, args, reply: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method, args, GLib.VariantType(reply), 0, 5000, None).unpack()[0]
+        pid = call('GetConnectionUnixProcessID', GLib.Variant('(s)', ('org.freedesktop.secrets',)), '(u)')
+        with open('/proc/%d/cmdline' % pid) as line:
+            who = ' '.join(word.rsplit('/', 1)[-1] for word in line.read().split('\\0')).strip()
+        there = ask(root, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Service', 'Collections')), '(v)')[0]
+    except (GLib.Error, OSError) as other:
+        there = str(getattr(other, 'message', other))[-200:]
+    return {'question': question, 'answer': error.message[-200:], 'service': who, 'its keyrings': there}
 def _locked():
     if ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0] == '/':
         return True   # a new Plasma user has no wallet yet
@@ -216,7 +229,15 @@ assert ask(ours, 'org.freedesktop.Secret.Collection', 'Delete', None, '(o)')[0] 
 
 def locked(ctx, scope):
     """Whether the desktop's own default keyring is locked."""
-    said, late = scope.json(SECRETS + 'import json\nprint(json.dumps([locked(), late]))\n')
+    said, late, refused = scope.json(SECRETS + '''import json
+try:
+    said, no = locked(), None
+except GLib.Error as error:
+    said, no = None, refused(error)
+print(json.dumps([said, late, no]))
+''')
+    if refused:
+        ctx.blocked("the desktop's keyring service doesn't say whether it is locked: " + json.dumps(refused, sort_keys=True))
     if late:
         ctx.note('the keyring service answered late, after more than %s s; until then it said: %s' % tuple(late))
     return said

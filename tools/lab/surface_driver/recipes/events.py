@@ -11,7 +11,7 @@ import json
 import shlex
 from urllib.parse import urlsplit
 
-from tools.lab.surface_driver.api import Context, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import Context, DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.uploads import track
 from . import in_turn, tray
 
@@ -901,6 +901,8 @@ def _panel_theme_event(ctx: Context, spec, read, write):
         """The icon's colour and the panel's, as the screen shows them and not as put.gd says. An icon nobody can see has the panel's."""
         try:
             place[:] = [tray._on_bar(ctx, glyphs)[0]]
+        except DriverFailed:
+            raise
         except RecipeFailed:
             if not place:
                 raise       # else it was there before the change, and nothing of its shape stands out there now
@@ -921,6 +923,8 @@ def _panel_theme_event(ctx: Context, spec, read, write):
             # put.gd is asked for nothing on a panel that stayed dark.
             try:
                 ctx.wait(lambda: _luminance(look()[1]) > .5, 'the panel is light', timeout=20)
+            except DriverFailed:
+                raise
             except RecipeFailed:
                 ctx.blocked('the panel did not become light with ' + target + '; it is ' + colour(look()[1]))
 

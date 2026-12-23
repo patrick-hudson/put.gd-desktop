@@ -37,7 +37,7 @@ class Gio:
 
 class TheScreenAfterAReload(unittest.TestCase):
     """NixOS's real desktop, 2026-12-23: "preferred" gave its monitor 1024x768 after a reload, and every check after that one ran on it."""
-    def after(self, reloaded, takes_it=True, modes=('1024x768@60.00Hz', '640x480@59.94Hz')):
+    def after(self, reloaded, takes_it=True, modes=('1024x768@60.00Hz', '640x480@59.94Hz'), fails=None):
         full = dict(name='HDMI-A-2', width=1920, height=1080, refreshRate=60.0, x=0, y=0, scale=1.0, transform=0, availableModes=list(modes))
         now, told, notes = dict(full), [], []
 
@@ -55,7 +55,8 @@ class TheScreenAfterAReload(unittest.TestCase):
             if not ok:
                 raise RecipeFailed(words)
         with patch.object(hyprland.time, 'sleep'), hyprland._changed(SimpleNamespace(shell=shell, note=notes.append, expect=expect)):
-            pass
+            if fails:
+                raise fails
         return now['width'], told, len(notes)
 
     def test_it_gets_its_own_size_back(self):
@@ -70,6 +71,10 @@ class TheScreenAfterAReload(unittest.TestCase):
     def test_a_desktop_that_stays_wrong_fails_the_check(self):
         with self.assertRaisesRegex(RecipeFailed, 'size back'):
             self.after({'width': 1024, 'height': 768}, takes_it=False)
+
+    def test_nor_does_that_take_the_place_of_what_went_wrong_before(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the check itself'):
+            self.after({'width': 1024, 'height': 768}, takes_it=False, fails=RecipeFailed('the check itself'))
 
 
 class ButtonsOnBudgie(unittest.TestCase):

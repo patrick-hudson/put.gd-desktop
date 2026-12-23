@@ -1249,10 +1249,12 @@ class WhatABudgieRunKeeps(unittest.TestCase):
         def wait(asked, what, timeout=None):
             raise RecipeFailed('timeout: ' + what)
         notice = {'id': 4, 'at': 100.0, 'summary': 'Upload complete', 'actions': ['default', 'Open'], 'timeout': 10000}
-        ctx = SimpleNamespace(notifications=lambda: [dict(notice)], shell=lambda script: {'stdout': '109.25\n'}, wait=wait, blocked=self.blocked)
+        notes = []
+        ctx = SimpleNamespace(notifications=lambda: [dict(notice)], shell=lambda script: {'stdout': '109.25\n'}, wait=wait, blocked=self.blocked, note=notes.append)
         with patch.object(tray, '_click_title'), patch.object(tray.time, 'monotonic', side_effect=[50.0, 55.0]), \
-                self.assertRaisesRegex(RecipeBlocked, r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms'):
+                self.assertRaisesRegex(RecipeBlocked, 'did not report a click'):
             tray._budgie_clicked(ctx, notice, 'default')
+        self.assertRegex(notes[0], r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms')
 
     def test_a_portal_that_does_not_come_back_says_what_systemd_says(self):
         from tools.lab.surface_driver.fixtures import dialogs

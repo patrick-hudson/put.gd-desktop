@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import test_review_adversarial as runner  # noqa: E402
 from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure  # noqa: E402
-from tools.lab.surface_driver.recipes import history, monitors, selectors, tray  # noqa: E402
+from tools.lab.surface_driver.recipes import dialogs, history, monitors, selectors, tray  # noqa: E402
 
 PRIVATE = 'quarterly-figures-for-nobody'
 GONE = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
@@ -118,6 +118,22 @@ class WhereAFailureIsCaught(unittest.TestCase):
         with patch.object(tray, '_click_title', return_value=(1, 2)), self.assertRaises(Stopped):
             tray._action(ctx, self.NOTICE, 'default')
         self.assertEqual((ctx.note.call_count, ctx.frame.call_count), (1, 0))      # only where the click goes
+
+    def test_the_pointer_on_a_banner_and_a_click_on_omarchys_card(self):
+        with patch.object(tray, '_click_title', side_effect=Stopped('over')), self.assertRaises(Stopped):
+            tray._pointer_on_banner(self.ctx(None), self.NOTICE)
+        for error, raised in ((Stopped('over'), Stopped), (RecipeFailed('no'), RecipeBlocked)):
+            with self.subTest(error=error), patch.object(tray, '_click_title'), self.assertRaises(raised):
+                tray._card_clicked(self.ctx(error), self.NOTICE)
+
+    def test_the_filename_of_a_recordings_review(self):
+        for error, asked in ((Stopped('over'), 0), (RecipeFailed('no'), 1)):
+            ctx = Mock(evidence=None)
+            ctx.wait.side_effect = [True, error]
+            with self.subTest(error=error), patch.object(dialogs, '_review_filename', return_value=None) as field, patch.object(dialogs, '_frame') as frame, \
+                    self.assertRaises(type(error)):
+                dialogs._type_review_filename(ctx, '/made/up', 'Save')
+            self.assertEqual((field.call_count, frame.call_count), (asked, asked))
 
     def test_a_banner_that_is_waited_for(self):
         ctx = self.ctx(Stopped('over'))
