@@ -128,7 +128,10 @@ def pixel_exact(ctx):
                 ctx.blocked('this machine can send no notification of another app')
             try:
                 covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
-                ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                try:
+                    ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                except RecipeFailed:    # mako on NixOS, 2026-12-23. put.gd has no part in it yet.
+                    ctx.blocked("this desktop shows another app's notification not over a window that fills the screen")
                 m._show(ctx, 'covered-window')
                 operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
                 rect = m._rect(wall.monitors[0])
