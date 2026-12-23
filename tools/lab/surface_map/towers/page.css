@@ -255,7 +255,7 @@ footer li{break-inside:avoid;margin-bottom:10px;max-width:68ch}
  nav{gap:16px}
  .intro{flex-wrap:wrap}
  .sky{display:block;padding-top:0}
- .lead{display:grid;grid-template-columns:repeat(3,max-content);gap:0 24px;padding:0 0 16px}
+ .lead{display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;gap:0 24px;padding:0 0 16px}
  .lead h3,.lead .why{grid-column:1/-1}
  .lead.proven{display:block}
  .stats{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:16px}
