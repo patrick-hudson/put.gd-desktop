@@ -2283,8 +2283,14 @@ other tool active it does not. The user's side is in the
       `Patrick,`, but not `patricks` or `pattern`.
     - **Misreads.** A term with 6 letters or more also reads `I`, `l`, `1` and `|` as one
       character, `O` and `0` as one, and `rn` as `m`, on both sides. A shorter term must match
-      exactly, since folding it hits ordinary words. There is no edit-distance matching, so a
-      misread beyond these folds is missed.
+      exactly, since folding it hits ordinary words. There is no edit-distance matching outside a home
+      folder's path (next item), so a misread beyond these folds is missed.
+    - **Home folders (#3283).** What follows `/home/` or `/Users/` is a login, so there the user's own
+      counts with one character changed, lost or added, and `rn` read as `m`: `/home/lvates/notes` for
+      `lyates`. It also counts when the slash was read as a letter or `|` (`/homeMwillem`), or when the name
+      was read in two words at most half a line height apart (`/home/kwhit` `lock`). In these two cases the rest
+      has to be right. A login shorter than 4 characters is left out. A folder that differs from yours in one
+      character (`/home/alec` beside `alex`) is covered too, though it may be somebody else's.
     - **A list entry matches only whole.** `Patrick Hudson` in the list does not match `Patrick`
       alone; the user adds `Patrick` as its own line for that.
     - **`name` knows which part is which.** It matches the whole real name as an entry would,
@@ -2297,8 +2303,8 @@ other tool active it does not. The user's side is in the
       forms may end in up to 4 digits, so `phudson2` matches. The longest form is tried first, so
       a whole name is one match and not one per part.
     - **Never matched.** A part shorter than 3 characters on its own (`Li`, `Al`), though it
-      still counts inside a whole-name match; a single initial; and anything that needs
-      edit-distance fuzziness. With the name `Patrick Hudson`, `Patricks`, `pattern`, `pat` and
+      still counts inside a whole-name match; a single initial; and, outside a home folder's path,
+      anything that needs edit-distance fuzziness. With the name `Patrick Hudson`, `Patricks`, `pattern`, `pat` and
       `hudsonia` get no mark. `Hudson` in `Hudson Bay` does, since it is the user's surname.
     - **Patterns.** A pattern is ordinary PCRE2 search (`QRegularExpression`) with Unicode
       properties on. Case is as written, and `(?i)` turns it off, which is the usual regex
@@ -3334,7 +3340,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   code with a black frame is. On the busy multi-code page the original read 3 of 4 codes and the framed
   page 4 of 4. Of 183 contract-safe code fixtures, 182 decoded.
 - Quick redact suggests only. `name` and `list` find only the spellings described above, so a
-  nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
+  nickname or, outside a home folder's path, a misread beyond the folds is missed. A hit covers the whole
+  word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
   number read with one digit too many is found only when it is printed in groups and the extra digit
