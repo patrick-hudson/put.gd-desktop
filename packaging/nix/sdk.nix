@@ -40,7 +40,7 @@ let
       "/*" "!/generated/*" "/generated/src/" "!/generated/src/*"
       "/generated/src/aws-cpp-sdk-s3/" "!/tools/code-generation/"
     ];
-    hash = "sha256-2Gwq+mMYaJEwck0r+n+aDfOPIWUCmUHSRBDRg0BkniI=";
+    hash = "sha256-P1Vj6z+aThK9U/rp0btfMMoRnfEmrOtfARniDzWEre8=";
   };
 
 in
