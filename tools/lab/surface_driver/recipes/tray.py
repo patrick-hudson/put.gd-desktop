@@ -2293,6 +2293,76 @@ def _click_unreported(ctx, notice, place, clicked):
         _frame(ctx, 'click-not-reported')
 
 
+# Asked of a guest's Cinnamon by its own D-Bus method. It names kinds and styles of what it draws, never a text: those can be a person's.
+_CINNAMON_WATCH = r"""(function (id) {
+const Clutter = imports.gi.Clutter, Main = imports.ui.main, tray = Main.messageTray;
+const ask = f => { try { const v = f(); return v === undefined ? null : v; } catch (e) { return 'not known: ' + e.name; } };
+const plain = text => String(text || '').replace(/[^\w .:#-]/g, '');
+const kind = a => a ? plain([a.constructor.name, a.style_class, a.name].filter(Boolean).join(' ')) : 'nothing';
+const under = () => { const [x, y] = global.get_pointer(), all = [];
+  for (let a = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y); a && all.length < 8; a = a.get_parent()) all.push(kind(a));
+  return all; };
+if (global.putgdClick) global.putgdClick();
+const shown = tray._notification, banner = shown && shown.actor, heard = [], held = [], since = Date.now();
+const hear = (o, signal, tell) => held.push([o, o.connect(signal, (a, e) => {
+  const words = ask(() => tell(e));
+  if (words && heard.length < 30) heard.push([Date.now() - since, words]);
+  return false; })]);
+const button = e => e.type() === Clutter.EventType.BUTTON_PRESS ? 'press' : e.type() === Clutter.EventType.BUTTON_RELEASE ? 'release' : null;
+hear(global.stage, 'captured-event', e => button(e) && button(e) + ' at ' + e.get_coords().map(Math.round) + ' for ' + kind(e.get_source()));
+if (banner) {
+  for (const signal of ['button-press-event', 'button-release-event']) hear(banner, signal, () => 'banner: ' + signal);
+  hear(banner, 'notify::hover', () => 'banner: hover ' + banner.hover);
+  hear(banner, 'clicked', () => 'banner: clicked');
+}
+const state = () => ({
+  ours: ask(() => tray._notification === Main.notificationDaemon._notifications[id].notification), same: tray._notification === shown,
+  state: ask(() => tray._notificationState), closes_soon: ask(() => tray._notificationTimeoutId > 0), waiting: ask(() => tray._notificationQueue.length),
+  hover: ask(() => tray._notification.actor.hover), pressed: ask(() => tray._notification.actor.pressed),
+  place: ask(() => [...tray._notification.actor.get_transformed_position(), ...tray._notification.actor.get_transformed_size()].map(Math.round)),
+  pointer: ask(() => global.get_pointer()), under: ask(under), modal: ask(() => Main.modalCount), input: ask(() => global.stage_input_mode),
+  popup_window: ask(() => Main.layoutManager._chrome._isPopupWindowVisible), full_screen: ask(() => Main.layoutManager.primaryMonitor.inFullscreen),
+  grabbed_by: ask(() => kind(Clutter.get_default_backend().get_default_seat().get_pointer().get_grabbed_actor())),
+  focus: ask(() => plain(global.display.focus_window && global.display.focus_window.get_wm_class()))});
+const before = state();
+global.putgdClick = () => { delete global.putgdClick; const after = state();
+  for (const [o, handler] of held) ask(() => o.disconnect(handler));
+  return {before, heard, after}; };
+return true;
+})(%d)"""
+
+
+def _cinnamon(ctx, script):
+    """What Cinnamon answers to SCRIPT."""
+    said = _shell(ctx, 'gdbus call --session --dest org.Cinnamon --object-path /org/Cinnamon --method org.Cinnamon.Eval ' + shlex.quote(json.dumps(script)))
+    answer = re.fullmatch(r"\((true|false), '(.*)'\)", said, re.S)
+    if not answer or answer[1] != 'true':
+        ctx.blocked('Cinnamon could not answer')
+    return json.loads(answer[2].replace('\\\\', '\\'))
+
+
+@contextmanager
+def _cinnamon_watched(ctx, notice):
+    """In a guest, a click that Cinnamon doesn't report leaves what Cinnamon itself saw of it: three times a banner lay there in full, before
+    the click and five seconds after it, and nothing told where the click had gone (Mint, 2026-12-23)."""
+    if ctx.profile.get('notification_server') != 'cinnamon' or getattr(ctx, 'placement', None) != 'guest':
+        yield
+        return
+    what = 'what Cinnamon saw of the click'
+    with beside_the_failure(ctx, what):
+        _cinnamon(ctx, _CINNAMON_WATCH % notice['id'])
+    try:
+        yield
+    except Stopped:
+        raise
+    except (RecipeFailed, RecipeBlocked):
+        with beside_the_failure(ctx, what):
+            ctx.note(what + ': ' + json.dumps(_cinnamon(ctx, 'global.putgdClick()')))
+        raise
+    with beside_the_failure(ctx, what):
+        _cinnamon(ctx, 'global.putgdClick()')
+
+
 def _card_clicked(ctx, notice):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
     place, clicked = _click_title(ctx, ' '.join(notice['summary'].split()), still=lambda: _banner_open(ctx, notice)), time.time()
@@ -2352,15 +2422,16 @@ def _action(ctx, notice, action):
                 _same_words_away(ctx, notice, words)
                 _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
-            place, clicked = _click_title(ctx, words, still=still), time.time()
-            try:
-                ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
-                                     for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
-            except Stopped:
-                raise
-            except RecipeFailed:
-                _click_unreported(ctx, notice, place, clicked)
-                raise
+            with _cinnamon_watched(ctx, notice):
+                place, clicked = _click_title(ctx, words, still=still), time.time()
+                try:
+                    ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
+                                         for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
+                except Stopped:
+                    raise
+                except RecipeFailed:
+                    _click_unreported(ctx, notice, place, clicked)
+                    raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
                'ActionInvoked belongs to the exact notification ID and action')

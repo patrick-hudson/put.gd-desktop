@@ -4,6 +4,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -978,6 +979,50 @@ class AClickOnABanner(unittest.TestCase):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # the card lay there with its button, 2026-12-23
         self.assertEqual(self.click(missing, kind=RecipeBlocked, server='quickshell', action='save-diagnostics'),
                          ['the pointer goes away', 'Save diagnostics for this upload'])      # it lay over the words "Show in folder" of the next card
+
+    def test_a_click_that_mint_does_not_report_leaves_what_cinnamon_saw_of_it(self):
+        notice = {'id': 4, 'summary': 'Upload complete', 'at': 1, 'timeout': 10000, 'actions': ['default', 'Open']}
+        saw = {'before': {'hover': True}, 'heard': [[31, 'press at 1520,40 for St_Table notification']], 'after': {'focus': 'a\\b'}}
+        answers = {'start': "(true, 'true')", 'end': "(true, '%s')" % json.dumps(saw).replace('\\', '\\\\')}
+
+        def click(reported, placement='guest', server='cinnamon'):
+            notes, asked, clicked = [], [], []
+
+            def shell(command):
+                script = json.loads(shlex.split(command)[-1])       # as gdbus reads it
+                asked.append('end' if script == 'global.putgdClick()' else 'start')
+                self.assertEqual(bool(clicked), asked[-1] == 'end')
+                self.assertTrue(asked[-1] == 'end' or script.endswith('(4)'))
+                return {'returncode': 0, 'stdout': answers[asked[-1]] + '\n'}
+
+            def wait(ready, words, timeout):
+                return ready() or self.fail_as_the_driver(words)
+
+            def expect(right, words):
+                if not right:
+                    raise RecipeFailed(words)
+            row = {**notice, 'action_events': [{'action': 'default'}] if reported else []}
+            ctx = SimpleNamespace(profile={'notification_server': server}, placement=placement, recipe=SimpleNamespace(name='links.notification_open'),
+                                  notification_action=Mock(side_effect=DriverFailed(self.REFUSED)), note=notes.append, wait=wait, expect=expect,
+                                  notifications=lambda: [row], frame=lambda *_: None, shell=shell, blocked=self.blocked)
+            with patch.object(tray, '_click_title', lambda ctx, words, button='left', **_: button and clicked.append(1) or (1520, 40)), \
+                    patch.object(tray, '_same_words_away'), patch.object(tray.time, 'sleep'):
+                if reported:
+                    tray._action(ctx, notice, 'default')
+                else:
+                    with self.assertRaisesRegex(RecipeFailed, 'the desktop reports the click'):
+                        tray._action(ctx, notice, 'default')
+            return asked, [n.partition(': ')[2] for n in notes if n.startswith('what Cinnamon saw of the click')] + [n for n in notes if 'is not known' in n]
+        asked, told = click(False)
+        self.assertEqual((asked, [json.loads(t) for t in told]), (['start', 'end'], [saw]))
+        self.assertEqual(click(True), (['start', 'end'], []))       # it listens no longer, and there is nothing to explain
+        for elsewhere in ({'placement': 'native'}, {'server': 'gnome-shell'}):
+            self.assertEqual(click(False, **elsewhere), ([], []))
+        # A Cinnamon that doesn't answer never takes the place of the failure.
+        answers.update(start="(false, '{}')", end='nothing')
+        asked, told = click(False)
+        self.assertEqual(asked, ['start', 'end'])
+        self.assertEqual([t.partition(' is not known')[0] for t in told if 'is not known' in t], ['what Cinnamon saw of the click'] * 2)
 
     def test_a_click_that_omarchy_does_not_report_leaves_what_there_was_to_see(self):
         notes, notice = [], {'id': 4, 'summary': 'Local save failed', 'at': 1, 'timeout': 0, 'actions': ['save-diagnostics', 'Save diagnostics for this upload']}
