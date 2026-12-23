@@ -101,20 +101,20 @@ class MessageOfTheCrash(unittest.TestCase):
 class UrgentBanner(unittest.TestCase):
     def test_an_urgent_notification_of_another_program_is_closed_before_the_screen_is_recorded(self):
         from PIL import Image
-        for obeys in (True,False):
-            shown,clicks=[[702,4,516,102]],[]
+        for waiting,obeys in ((1,True),(5,True),(1,False)):     # five: what monitors.gnome_outdated leaves, one behind the other
+            shown,clicks=[[702,4,516,102]]*waiting,[]
             def look(query):
-                return [{'rect':r} for r in shown] if query['role']=='notification' else [{'rect':[1180,16,24,24]}]
+                return [{'rect':r} for r in shown[:1]] if query['role']=='notification' else [{'rect':[1180,16,24,24]}]
             def click(x,y,*_):
                 clicks.append((x,y))
-                if obeys:shown.clear()
+                if obeys:shown.pop()
             def blocked(reason):raise RecipeBlocked(reason)
             ctx=SimpleNamespace(profile=load_profile('fedora-gnome-wayland'),accessible=look,click_drawn=click,blocked=blocked,
                                 target=SimpleNamespace(capture_image=lambda head:Image.new('RGB',(1920,1080))))
             with mock.patch.object(tray,'time',SimpleNamespace(sleep=lambda s:None)):
                 if obeys:tray.no_banner(ctx)
                 else:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
-            self.assertEqual(clicks,[(1192,28)]*(1 if obeys else 3))
+            self.assertEqual(clicks,[(1192,28)]*(waiting if obeys else 10))
 
 
 class NamedOtherwiseOnMint(unittest.TestCase):

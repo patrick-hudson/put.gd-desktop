@@ -1078,15 +1078,16 @@ def _close_warning(ctx, titles):
 
 
 def no_banner(ctx):
-    """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it."""
+    """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it,
+    and the others wait behind it: a check can leave five, and up to ten are closed here."""
     policy = ctx.profile.get('notifications', {}).get('accessible', {})
     if not policy.get('application', '').startswith('gnome-shell'):
         return
-    for tries in range(4):
+    for tries in range(11):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 3 or not _press_x(ctx, shown[0]):
+        if tries == 10 or not _press_x(ctx, shown[0]):
             ctx.blocked('a notification stays on the screen')
         time.sleep(1)
 
