@@ -3579,6 +3579,72 @@ def upload_failed_notice(ctx):
     ctx.note('Not checked here: the words for an interrupted upload, with and without a local copy.')
 
 
+FAILED_ROW = 'Failed uploads (1)'
+
+
+def _refused_upload(ctx, server):
+    """One small file that the storage server refuses."""
+    path = ctx.target.root + '/files/refused.txt'
+    _shell(ctx, 'mkdir -p -m 700 -- %s && echo refused > %s' % (shlex.quote(ctx.target.root + '/files'), shlex.quote(path)))
+    server.control(failWrites=True)
+    try:
+        sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
+        if _settled(ctx, {'id': sent.get('operationId') or sent['id']})['state'] not in ('failed', 'partial'):
+            ctx.blocked('the storage server took the file that it should refuse')
+    finally:
+        server.control()
+    _earlier_banners_away(ctx)
+
+
+@recipe('tray.menu-failed-uploads', desktop_drawn=True, timeout=600, red=in_turn.red)
+@in_turn.check
+def failed_uploads_row(ctx):
+    """A failed upload leaves a row in the menu. The row opens the failed uploads in History, and then it is gone."""
+    _begin(ctx)
+    server = ctx.fixture('loopback-s3')
+    _refused_upload(ctx, server)
+
+    def has_row(name):
+        try:
+            return bool(_row_read(ctx, name))
+        except RecipeFailed:
+            return False
+
+    def in_menu(right, words, label):
+        _menu(ctx)
+        try:
+            row, whole = has_row(FAILED_ROW), has_row('Open put.gd')
+            _menu_frame(ctx, label)
+        finally:
+            _dismiss_menu(ctx)
+        if not whole:
+            ctx.blocked('the menu closed while it was read')
+        ctx.expect(row is right, words)
+
+    def press():
+        _menu(ctx)
+        _press(ctx, FAILED_ROW, 'menu item')
+        time.sleep(1)
+
+    def opened():
+        try:
+            _page(ctx, 'History')
+            ctx.wait(lambda: ctx.call('ui.history', {'action': 'inspect'})['query']['uploadStatus'] == 'failed', 'the list has the failed uploads', timeout=10)
+            right = True
+        except RecipeFailed:
+            right = False
+        _frame(ctx, 'failed-uploads')
+        ctx.expect(right, 'the row opens the failed uploads in History')
+    there = lambda: in_menu(True, 'the menu has the row ' + FAILED_ROW, 'with-the-row')
+    # A person who opened the row before takes it away.
+    in_turn.look(ctx, press, there, lambda: _refused_upload(ctx, server), shows='the menu has the row ' + FAILED_ROW, kept='with-the-row')
+    ctx.view('ui.show', {'view': 'settings'})
+    in_turn.act(ctx, press, opened, shows='the row opens the failed uploads in History', kept='failed-uploads')
+    in_turn.look(ctx, lambda: _refused_upload(ctx, server), lambda: in_menu(False, 'the row is gone once it was opened', 'without-the-row'), press,
+                 shows='the row is gone once it was opened', kept='without-the-row')
+    in_turn.end(ctx)
+
+
 # Explicit declarations are independent rows, so unavailable scenarios never
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
@@ -3586,7 +3652,7 @@ BLOCKED = {
     'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
     'shortcut.closes-tray-menu': 'Needs a deliberate failure in which the menu stays open: taking the selector away says nothing about the menu',
     'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
-    'tray.menu-attention': 'Needs a deliberate failure in which the row is missing: closing the whole menu says nothing about the row',
+    'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
     'tray.tooltip': 'Needs a check that reads each title and the progress in the drawn tooltip; one look at the idle title is not that',
     'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
 }

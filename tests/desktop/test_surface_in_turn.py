@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import breaks, in_turn  # noqa: E402
+from tools.lab.surface_driver.recipes import breaks, in_turn, tray  # noqa: E402
 
 
 class Context:
@@ -185,6 +185,47 @@ class InTurn(unittest.TestCase):
         for recipe in found:
             self.assertEqual(recipe.function.__code__, in_turn.check(len).__code__, recipe.name + ' has @in_turn.check first')
             self.assertEqual(inspect.getsource(inspect.unwrap(recipe.function)).rstrip().splitlines()[-1].strip(), 'in_turn.end(ctx)', recipe.name)
+
+
+class TheRowOfAFailedUpload(unittest.TestCase):
+    """tray.failed_uploads_row, against a small model of put.gd's menu and History."""
+
+    def run_it(self, red, **wrong):
+        app = {'row': False, 'page': 'Settings', 'list': 'all'}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ctx = Context(Path(folder.name) / 'run', red, names=('tray.menu-failed-uploads',))
+        def press(ctx, name, role):
+            self.assertTrue(app['row'], 'only a row that is there can be pressed')
+            app.update(row=wrong.get('stays', False), page='History', list=wrong.get('list', 'failed'))
+        def page(ctx, name):
+            if app['page'] != name:
+                raise RecipeFailed('selected main page: ' + name)
+        def wait(look, what, timeout=0):
+            if not look():
+                raise RecipeFailed(what)
+        def read(ctx, name):
+            if name == tray.FAILED_ROW and not app['row']:
+                raise RecipeFailed('visible desktop node: ' + name)
+            return {'name': name}
+        ctx.wait, ctx.fixture = wait, lambda name: None
+        ctx.view = lambda method, options: app.update(page='Settings')
+        ctx.call = lambda method, options: {'query': {'uploadStatus': app['list']}}
+        with mock.patch.multiple(tray, _begin=mock.Mock(), _menu=mock.Mock(), _dismiss_menu=mock.Mock(), _press=press, _page=page, _row_read=read,
+                                 _refused_upload=lambda ctx, server: app.update(row=not wrong.get('no_row')),
+                                 _frame=lambda ctx, label: ctx.frame(label), _menu_frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch.object(tray.time, 'sleep'):
+            tray.failed_uploads_row(ctx)
+
+    def test_it_passes_when_putgd_is_right_and_says_what_is_wrong_when_it_is_not(self):
+        self.run_it(False)
+        for wrong, words in (({'no_row': True}, 'the menu has the row'), ({'list': 'all'}, 'the row opens the failed uploads'), ({'stays': True}, 'the row is gone')):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **wrong)
+
+    def test_each_of_the_three_is_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, '^3 broken in turn, each one missed: the menu has the row .*; the row opens .*; the row is gone'):
+            self.run_it(True)
 
 
 if __name__ == '__main__':
