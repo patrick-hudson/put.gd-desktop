@@ -2031,12 +2031,20 @@ private slots:
   const QStringList email{"email"};
   const auto page=[](const QStringList& column){return words(column.join(" Cork | "));};
   const auto all=[](const QStringList& column){QStringList out;for(const auto& word:column)out.append("email: "+word);return out;};
-  for(const auto& column:{QStringList{"ada@saltmarsh.invalid","silas@saltmarsh.invalid","liv@saltmarshinvl","mei@saltnarshjnvald","kai@saltmarsh,lnvaid"},QStringList{"ada@rowanporchjnvalid","liv@rwanporchjnvalid","kai@rowanporchjnvalid","mei@rowanporchjnyalid"},QStringList{"ada@mossmailjt","liv@mossmailjit","mei@mossmaljit"},QStringList{"ada@mail.test","liv@post.test","mei@saltmarshtest","kai@saltmarsh,test"}})
+  for(const auto& column:{QStringList{"ada@saltmarsh.invalid","silas@saltmarsh.invalid","liv@saltmarshinvl","mei@saltnarshjnvald","kai@saltmarsh,lnvaid"},QStringList{"ada@rowanporchjnvalid","liv@rwanporchjnvalid","kai@rowanporchjnvalid","mei@rowanporchjnyalid"},QStringList{"ada@mossmailjt","liv@mossmailjit","mei@mossmaljit"},QStringList{"ada@mail.net","liv@post.net","mei@saltmarshtest","kai@saltmarsh,test"}})
    QCOMPARE(found(page(column),email),all(column));
   // The company's own name as a host, another host and hosts with a hyphen are none, and neither is a dojo.
   QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga paid | liv@saltmarsh | mei@workstation | kai@saltmarsh-nas | silas@saltmarsh-de"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
   QCOMPARE(found(page({"ada@codingdojo","liv@codingdojo","mei@codingdojo"}),email),QStringList{});
-  QCOMPARE(found(page({"ada@mail.test","liv@post.test","jest@latest","vite@latest"}),email),(QStringList{"email: ada@mail.test","email: liv@post.test"}));
+  QCOMPARE(found(page({"ada@mail.net","liv@post.net","vite@v2latest","mei@contest","mei@protest","mei@unittest"}),email),(QStringList{"email: ada@mail.net","email: liv@post.net"}));
+  // Nor are other hosts with the company's name, files at it, or short hosts in "jo". With a third name there the column of one domain counts.
+  for(const auto* end:{"net","io","org"}){
+   const QStringList whole{QStringLiteral("ada@saltmarsh.%1").arg(end),QStringLiteral("hugo@saltmarsh.%1").arg(end)};
+   for(const auto* host:{"ada@saltmarsh1","ada@saltmarshdb","ada@saltmarshnas","ada@saltmarsh,yes","ada@saltmarsh.png","ada@saltmarsh.ico","mei@navajo","mei@tojo"})
+    QCOMPARE(found(page(whole+QStringList{host}),email).join('|'),all(whole).join('|'));
+  }
+  // A line that ends in the middle of a domain joins the next one.
+  QCOMPARE(found(words("ada@mail.net Cork | hugo@post.net Riga | kai@build-test | .com paid"),email),(QStringList{"email: ada@mail.net","email: hugo@post.net","email: kai@build-test .com"}));
   // Nor does a domain count outside its column.
   QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga | Porto paid liv@saltmarshtst"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
  }
@@ -2052,6 +2060,9 @@ private slots:
   // Beside two whole addresses, one of them with a number too.
   const QStringList rows{"noor@papermoon.example","41emil@papermoon.example","346liv_silverton@papermoon,exale"};
   QCOMPARE(sorted(found(column(rows),email)),all(rows));
+  // Also with a border or a short word right before the number.
+  auto page=column(rows);page.insert(4,{"|",QRect(168,60,4,20),90,2});
+  QCOMPARE(sorted(found(page,email)),all(rows));
   // A host with a number in front stays a host.
   QCOMPARE(found(column({"noor@papermoon.example","emil@papermoon.example","346liv@workstation","12mei@papermoon"}),email),(QStringList{"email: noor@papermoon.example","email: emil@papermoon.example"}));
  }
