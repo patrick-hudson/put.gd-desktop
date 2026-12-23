@@ -1906,6 +1906,66 @@ private slots:
   const auto candidates=words(page);
   QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
  }
+ // #3001: a spelling line under an address: its dot is read as a comma, or the end of its domain is misread.
+ void anAddressUnderASpellingLine_data() {
+  QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
+  const auto rows=[](const QString& page,const QStringList& matches){QTest::newRow(qPrintable(page))<<page<<matches;};
+  const QString list=QStringLiteral("ada@mail.example Cork | liv@post.example.org Porto | ");const QStringList both{"email: ada@mail.example","email: liv@post.example.org"};
+  // A comma before a known ending, anywhere on the page.
+  rows("write to noor@mail,example or <kai.h@post,org>; today",{"email: noor@mail,example","email: <kai.h@post,org>;"});
+  rows(QStringLiteral("noor@mail，example kai@north、post、com"),{QStringLiteral("email: noor@mail，example"),QStringLiteral("email: kai@north、post、com")});
+  rows("mei@laptop,de mei@laptop,paid react@18,2 mei@laptop,example.net/a mei@laptop, com git@host,company",{});
+  rows("noor@mail,example, <kai.h@post,org>, today",{"email: noor@mail,example,","email: <kai.h@post,org>,"});
+  // The word after a whole address in a list stays the list's.
+  rows("ada@mail.example,com",{"email: ada@mail.example,com"});
+  // In a column of addresses: what was read in place of its endings, or a known ending after another comma.
+  for(const auto* word:{"noor@ualexauple","dunmore@vexevexampleorq","corinthistledoww@nothumailexauple","noor@mailexampplle","kai@post,example.com","noor.h@post,exanple.orq","n,hollis@mailexanple","(noor@mailexauple)","noor@mailexauple,","(noor@mailexauple),","noor@post,.example","noor@north-mailexauple","noor@..mailexauple"})
+   rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+word});
+  rows("noor@mailexauple Riga | "+list+"kai@postexauple",QStringList{"email: noor@mailexauple"}+both+QStringList{"email: kai@postexauple"});
+  rows("ada@web.de Cork | liv@post.de Porto | noor@web,de Riga | kai@web,fr Riga | eva@web,paid Riga",{"email: ada@web.de","email: liv@post.de","email: noor@web,de","email: kai@web,fr"});
+  // Any other ending has to be the column's own.
+  rows("ada@web.ro Cork | liv@post.ro Porto | noor@web,ro Riga | kai@web,ar Riga",{"email: ada@web.ro","email: liv@post.ro","email: noor@web,ro"});
+  // Its ending may stand anywhere in the column, the two addresses close by.
+  rows("ada@web.ro Cork | liv@post.com Porto | a | b | c | d | e | f | noor@web,ro",{"email: ada@web.ro","email: liv@post.com"});
+  rows("ada@web.ro Cork | a | b | c | d | e | f | liv@post.com Porto | kai@post.com Riga | noor@web,ro",{"email: ada@web.ro","email: liv@post.com","email: kai@post.com","email: noor@web,ro"});
+  // An address whose dot was read as a comma counts for the column.
+  rows("ada@mail,example Cork | liv@post,example Porto | noor@mailexauple Riga",{"email: ada@mail,example","email: liv@post,example","email: noor@mailexauple"});
+  // Hosts, mentions, versions, prompts and notes in such a column are none.
+  for(const auto* word:{"mei@laptop","mei@unicorn","mei@exampler","mei@greendimple","mei@thinkpad","mei@buildstation","@noor","eslint@canary","eslint@canary,eslint","mei@workstation,Cork","react@18.2.0","vite@7.0.1-beta.2","vite@7.0.1-example","git@mailexauple","git@thinkpad:docs","mei@mailexauple:~$ ls","mei@mailexauple ~ % ls","3 @ 4.50","252@mailexauple","paid","mailexauple"})
+   rows(list+word,both);
+  rows("ada@post.net Cork | liv@mail.net Porto | eslint@canary,eslint",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.net Cork | liv@mail.net Porto | mei@a.box-b-magnat | mei@workstation-new | backup@nightly.socket | mei@app,new",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.org Cork | liv@mail.org Porto | mei@1build-org | mei@projector",{"email: ada@post.org","email: liv@mail.org"});
+  rows("ada@post.dev Cork | liv@mail.dev Porto | vite@7.0.1-dev | vite@1.0-beta-dev | noor@.dev | noor@..dev",{"email: ada@post.dev","email: liv@mail.dev"});
+  rows("ada@post.test Cork | liv@mail.test Porto | mei@build-test | mei@build-tests | noor@mailtesf",{"email: ada@post.test","email: liv@mail.test","email: noor@mailtesf"});
+  // Two addresses or more, and close by.
+  rows("ada@mail.example Cork | noor@mailexauple Riga",{"email: ada@mail.example"});
+  rows("ada@mail.example Cork | Porto liv@post.example.org | noor@mailexauple Riga",both);
+  rows(list+"a | b | c | d | e | f | g | h | i | j | noor@mailexauple",both);
+  // The addresses must stand at the word's own edge, not elsewhere on the page.
+  rows("Cork ada@mail.example | Porto liv@post.example.org | noor@mailexauple Riga",both);
+  // Numbers beside mentions are no addresses, so theirs is no column of addresses.
+  rows("252@dalia.example Cork | 118@milo.example Porto | noor@mailexauple Riga",{"email: 252@dalia.example","email: 118@milo.example"});
+  // Two addresses that got their dot back are a guess themselves, and no column for a third.
+  rows("ada@mailexample Cork | liv@northexample Porto | noor@mailexauple Riga",{"email: ada@mailexample","email: liv@northexample"});
+ }
+ void anAddressUnderASpellingLine() {
+  QFETCH(QString,page);QFETCH(QStringList,expected);
+  const auto candidates=words(page);
+  QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
+ }
+ // An underscore read as a space leaves the name's first part at the column's edge.
+ void anAddressCutInAColumn() {
+  auto page=words("ada@mail.example Cork | liv@mail.example Porto | petra kestrel@mailexauple Riga | petra kestrel@mailexauple Riga");
+  // The first cut is as wide as an underscore, the second a real space's width and more.
+  for(auto& word:page)if(word.line==3&&word.text!="petra")word.rect.translate(30,0);
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example","email: kestrel@mailexauple"}));
+  // One address at each of the two edges is no column.
+  page=words("ada@mail.example Cork | petra kestrel@mailexauple Riga | Porto liv@mail.example");
+  const auto edge=page.at(3).rect.left();
+  for(auto& word:page)if(word.text.startsWith("liv"))word.rect.moveLeft(edge);
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example"}));
+ }
  // A pattern that backtracks for minutes stops within the budget, is named as
  // skipped, and the other patterns' marks are kept.
  void runawayPatternIsSkipped() {
