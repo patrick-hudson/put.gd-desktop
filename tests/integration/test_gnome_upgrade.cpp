@@ -1,8 +1,10 @@
 #include "platform/gnome/GnomeAdapter.h"
 #include "platform/gnome/GnomeProtocol.h"
 #include "platform/gnome/GnomeExtensionSetup.h"
+#include "putgd/strings/platform.h"
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTemporaryDir>
@@ -134,8 +136,8 @@ private slots:
             QCOMPARE(monitorError["code"].toString(), failure);
             if (failure == "helper_outdated") {
                 QVERIFY(monitorError["details"].toObject()["loginRequired"].toBool());
-                QVERIFY(monitorError["message"].toString().startsWith(QStringLiteral("Log out and back in once to load the updated GNOME extension.")));
-                QVERIFY(monitorError["message"].toString().contains(QStringLiteral("capture one monitor, repeat a region or delay a capture")));
+                QVERIFY(monitorError["message"].toString().startsWith(strings::platform::gnome_extension_setup::the_put_gd_gnome_shell()));
+                QVERIFY(monitorError["message"].toString().contains(strings::platform::gnome_adapter::update_for_monitor_capture()));
             }
         }
         QVERIFY(adapter.selectsRegions());
@@ -160,7 +162,7 @@ private slots:
                     QCOMPARE(result.details["packaged"].toInt(), gnome::extensionVersion);
                     if (failure == "helper_outdated") {
                         QVERIFY(result.details["loginRequired"].toBool());
-                        QVERIFY(result.message.startsWith(QStringLiteral("Log out and back in once to load the updated GNOME extension.")));
+                        QVERIFY(result.message.startsWith(strings::platform::gnome_extension_setup::the_put_gd_gnome_shell()));
                     } else {
                         QVERIFY(!result.details.contains("loginRequired"));
                     }
@@ -202,6 +204,20 @@ private slots:
         QCOMPARE(result.toJson(), adapter.windowListError().toJson());
         adapter.selectRegion([&](Error error, QJsonObject) { result = error; });
         QCOMPARE(result.toJson(), adapter.regionError().toJson());
+    }
+    void outdatedWithoutLoginRequired() {
+        const auto savedDirs = qgetenv("XDG_DATA_DIRS");
+        const auto restoreDirs = qScopeGuard([&] { qputenv("XDG_DATA_DIRS", savedDirs); });
+        qputenv("XDG_DATA_DIRS", data.filePath("empty").toUtf8());
+        shell.hello = {{"version", 1}, {"shellMajor", 50}, {"extensionVersion", 25},
+                       {"captureVersion", 1}, {"previewVersion", 1}, {"recordingVersion", 3}, {"uiProcessVersion", 1}};
+        GnomeAdapter adapter;
+        PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+        PUTGD_TRY_VERIFY(adapter.desktopSetup()["state"].toString() != QString("checking"));
+        QVERIFY(adapter.desktopSetup()["state"].toString() != QString("login_required"));
+        const auto monitorError = adapter.capabilities()["capture"].toObject()["monitor"].toObject()["error"].toObject();
+        QCOMPARE(monitorError["code"].toString(), QString("helper_outdated"));
+        QVERIFY(!monitorError["details"].toObject().contains("loginRequired"));
     }
     void setupRecovery() {
         const gnome::SetupStatus login{"login_required", "gnome_login_required", "first login", {}};

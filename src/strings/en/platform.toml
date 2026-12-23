@@ -585,7 +585,7 @@ text = "The put.gd GNOME Shell extension returned an invalid capture request rep
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_the_put_gd_gnome]
-text = "Update the put.gd GNOME Shell extension to use window capture while put.gd is open."
+text = "The loaded GNOME extension can't capture a window while put.gd is open."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_monitor_capture]
@@ -593,15 +593,15 @@ text = "The loaded GNOME extension can't capture one monitor, repeat a region or
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_recording_frames]
-text = "Update the put.gd GNOME Shell extension to show recording frames."
+text = "The loaded GNOME extension can't show recording frames."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_window_recording]
-text = "Update the put.gd GNOME extension to record windows."
+text = "The loaded GNOME extension can't record windows."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_clicks]
-text = "Update the put.gd GNOME extension to highlight clicks."
+text = "The loaded GNOME extension can't highlight clicks."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_extension_setup.a_copy_of_the_put]
