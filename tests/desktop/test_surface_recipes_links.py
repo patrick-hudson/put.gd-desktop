@@ -12,7 +12,7 @@ import unittest.mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.lab.surface_driver import browser
+from tools.lab.surface_driver import browser, probe
 from tools.lab.surface_driver.api import Context, Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import links
 
@@ -270,17 +270,39 @@ class RecipeContracts(unittest.TestCase):
 class PasteIntoFirefox(unittest.TestCase):
     """The link goes into Firefox while put.gd's window has the keyboard."""
 
-    def paste(self, desktop, windows):
-        ctx, done = FakeContext(), []
+    def setUp(self):
+        self.done = []
+
+    @staticmethod
+    def desktop(*, history=None, notice=None, x=0):
+        """NixOS's Hyprland as its own tools list it, bottom to top: History beside a Firefox that fills the screen, and what else is there."""
+        client = lambda address, name, pid, frame, more: {'address': address, 'class': name, 'pid': pid, 'at': frame[:2], 'size': frame[2:], 'workspace': {'id': 1}, **more}
+        clients = [client('0x1', 'gd.put.putgd', 7, [x + 960, 30, 960, 1050], {'focusHistoryID': 0, **(history or {})}),
+                   client('0x2', 'putgdsurfacek3_x9qab', 5000, [x, 0, 1920, 1080], {'fullscreen': 2, 'focusHistoryID': 1})]
+        layers = {'Virtual-1': {'levels': {'0': [{'address': '0x3', 'x': x, 'y': 0, 'w': 1920, 'h': 1080, 'namespace': 'wallpaper', 'pid': 8}],
+                                           '3': [{'address': '0x4', 'namespace': 'notifications', 'pid': 9, **notice}] if notice else []}}}
+        return probe.hyprland_parse(clients, [{'activeWorkspace': {'id': 1}}], layers, {'address': '0x1'})['windows']
+
+    def paste(self, desktop, windows, box=None, later=()):
+        """What was clicked and pressed. The desktop gives a click to what is on top there. LATER comes up once the click is on its way."""
+        ctx, done = FakeContext(), self.done
+        done.clear()
         ctx.desktop, ctx.profile = desktop, {'compositor': {'kind': 'hyprctl'}}
         ctx.target = SimpleNamespace(key=lambda chord: done.append(chord))
         ctx._probe = lambda name, query: {'windows': windows}
 
+        box = {'x': 960, 'y': 30, 'width': 960, 'height': 1050, **(box or {})}
+        ctx.geometry = lambda role: box
+
         def click(x, y, head, still_drawn):
+            windows.extend(later)
+            if not still_drawn(None):
+                raise RecipeBlocked('the drawn target moved or was covered before the input')
             done.append((x, y))
+            at = x / box.get('scale', 1) + box.get('screen_x', 0), y / box.get('scale', 1) + box.get('screen_y', 0)
+            hit = probe.hyprland_pick(at, {'windows': windows})['window']
             for w in windows:
-                left, top, width, height = w['frame']
-                w['focus'] = left <= x < left + width and top <= y < top + height
+                w['focus'] = w is hit
         ctx.click_drawn = click
         running = {id(ctx): {'state': {'directory': '/home/lab/.cache/x/putgd-surface-k3_x9qab', 'port': 1, 'pid': 4100}}}
         with patch.dict(browser._ACTIVE, running), patch.object(links, 'qcodes', lambda chord: chord), patch.object(links, 'input_release', lambda *_, **__: contextlib.nullcontext()), \
@@ -291,16 +313,36 @@ class PasteIntoFirefox(unittest.TestCase):
     def test_nixos_has_no_key_for_it_so_the_browser_is_clicked(self):
         # 2026-12-23: Alt+Tab did nothing there, the link was pasted into History, and Firefox stayed blank.
         # The window's class is the name that default_browser gives its private Firefox, not "firefox". It fills the screen again by then.
-        mine = {'wm_class': 'gd.put.putgd', 'pid': 7, 'frame': [960, 30, 960, 1050], 'focus': True}
-        firefox = {'wm_class': 'putgdsurfacek3_x9qab', 'pid': 5000, 'frame': [0, 0, 1920, 1080], 'focus': False}
+        _, mine, firefox = self.desktop()
         clicked = [(960, 540), 'Ctrl+L', 'Ctrl+V', 'Return']
-        self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, dict(firefox)]), clicked)
+        self.assertEqual(self.paste('nixos-hyprland-wayland', self.desktop()), clicked)
         # A wrapper that gives Firefox another name leaves its process.
         self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, dict(firefox, wm_class='firefox', pid=4100)]), clicked)
         # A Firefox of somebody else never gets the link.
         for windows in ([mine, dict(firefox, minimized=True)], [mine, dict(firefox, wm_class='firefox')]):
             with self.assertRaisesRegex(RecipeBlocked, '0 windows of the private Firefox'):
                 self.paste('nixos-hyprland-wayland', windows)
+
+    def test_what_lies_over_firefox_never_gets_the_click(self):
+        # History floats over the middle of a Firefox that fills the screen, or a notification or the launcher is there.
+        floating = {'floating': True, 'at': [600, 200], 'size': [900, 700]}
+        over = {'x': 760, 'y': 400, 'w': 400, 'h': 200}
+        cases = ((self.desktop(history={**floating, 'allowedOverFullscreen': True}), 'another window'), (self.desktop(history={**floating, 'pinned': True}), 'another window'),
+                 (self.desktop(notice=over), 'a panel or notification'))
+        for windows, who in cases:
+            with self.assertRaisesRegex(RecipeBlocked, who + ' would get the click'):
+                self.paste('nixos-hyprland-wayland', windows)
+            self.assertEqual(self.done, [])
+        # It came up while the click was on its way.
+        with self.assertRaisesRegex(RecipeBlocked, 'a panel or notification would get the click'):
+            self.paste('nixos-hyprland-wayland', self.desktop(), later=self.desktop(notice=over)[-1:])
+        self.assertEqual(self.done, [])
+        # At the corner it is in nobody's way.
+        self.assertEqual(self.paste('nixos-hyprland-wayland', self.desktop(notice={'x': 1500, 'y': 20, 'w': 400, 'h': 120}))[0], (960, 540))
+
+    def test_the_click_is_in_the_monitors_own_pixels(self):
+        self.assertEqual(self.paste('nixos-hyprland-wayland', self.desktop(), box={'scale': 2})[0], (1920, 1080))
+        self.assertEqual(self.paste('nixos-hyprland-wayland', self.desktop(x=1280), box={'screen_x': 1280, 'scale': 1.5})[0], (1440, 810))
 
     def test_the_others_keep_their_key(self):
         for desktop in ('omarchy-hyprland-wayland', 'fedora-budgie-wayland', 'mint-cinnamon-x11'):

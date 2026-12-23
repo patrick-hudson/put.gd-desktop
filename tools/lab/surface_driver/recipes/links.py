@@ -12,6 +12,7 @@ import time
 
 from ..api import recipe
 from ..browser import default_browser, open_and_verify, private_window
+from ..probe import hyprland_pick
 from ..target import input_release, qcodes
 from . import history, in_turn
 from .breaks import write_clipboard
@@ -65,13 +66,27 @@ def _firefox_forward(ctx):
         return
     # NixOS's Hyprland has no key for the next window, so the paste went to put.gd's window and Firefox stayed blank (2026-12-23).
     # open_and_verify has just asked Firefox to fill the screen again, but the keyboard is still put.gd's: a person clicks into Firefox.
-    windows = lambda: [w for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
-                       if private_window(ctx, w) and not w.get('minimized')]
-    if len(there := windows()) != 1:
+    from .outcomes import _head_scale
+    shown = lambda: ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+    windows = lambda rows: [w for w in rows if private_window(ctx, w) and not w.get('minimized')]
+    if len(there := windows(rows := shown())) != 1:
         ctx.blocked('the desktop shows %d windows of the private Firefox to click into' % len(there))
-    x, y, width, height = there[0]['frame']
-    ctx.click_drawn(x + width // 2, y + height // 2, 0, lambda image: True)
-    ctx.wait(lambda: any(w.get('focus') for w in windows()), 'a click into Firefox gives it the keyboard')
+    left, top, width, height = there[0]['frame']
+    point = left + width // 2, top + height // 2
+
+    def on_top(rows):
+        """Whatever lies over Firefox there would get the click: a floating window, a notification, the launcher."""
+        window = hyprland_pick(point, {'windows': rows})['window']
+        if not window or window['id'] != there[0]['id']:
+            ctx.blocked('Firefox is not on top in its own middle: %s would get the click' % (
+                'the empty desktop' if not window else 'a panel or notification' if window.get('layer') else 'another window'))
+        return True
+    on_top(rows)
+    # The desktop counts in its own units from its first monitor on, a click in the pixels of one monitor.
+    box = ctx.geometry('history')
+    x, y = (round((value - box.get(origin, 0)) * _head_scale(ctx, box)) for value, origin in zip(point, ('screen_x', 'screen_y')))
+    ctx.click_drawn(x, y, box.get('head', 0), lambda image: on_top(shown()))
+    ctx.wait(lambda: any(w.get('focus') for w in windows(shown())), 'a click into Firefox gives it the keyboard')
 
 
 def _paste(ctx, behind=False):
