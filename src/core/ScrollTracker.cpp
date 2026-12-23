@@ -989,7 +989,7 @@ constexpr uint32_t kRestMs = 250;
 // A step is not doubted (doubtfulStep) that agrees in this share of what was
 // compared, nor one of the first placed frames, nor one in which bands and
 // rows of tiles that agree throughout hold this share of it. On two recorded
-// pages this finds 69 of 171 wrong joins after a jump past the screen.
+// pages this finds about 4 in 10 wrong joins after a jump past the screen.
 constexpr double kSureStep = 0.95;
 constexpr int kFirstSteps = 3;
 constexpr double kAgreesThroughout = 0.45;
@@ -3046,13 +3046,13 @@ bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int
     const uint16_t* there = ref.cellRow(y);
     const uint16_t* ta = cur.cellTexRow(y);
     const uint16_t* tb = ref.cellTexRow(y + d);
-    const uint16_t* pin = &closed16_[size_t(y / opts_.blockRows) * C];
+    const size_t row = size_t(y / opts_.blockRows) * C, rowRef = size_t((y + d) / opts_.blockRows) * C;
     for (int k = 0; k < B; ++k) {
       Count n;
       for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
-        if (pin[c] || (!ta[c] && !tb[c])) continue;
+        if (closed16_[row + c] || closed16_[rowRef + c] || exclRef_[rowRef + c] || (!ta[c] && !tb[c])) continue;
         const bool off = absDiff(a[c], b[c]) > tol;
-        if (off && absDiff(a[c], there[c]) <= same) continue;  // it stayed where it was
+        if (off && !exclRef_[row + c] && absDiff(a[c], there[c]) <= same) continue;  // it stayed where it was
         ++n.cells;
         n.off += off;
       }
@@ -7875,12 +7875,15 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   // Back over rows the image has: the one moment while scrolling at which a
   // wrong join shows. Before the frame is painted, and at most five times a
   // second, for the image has to be read for it.
+  bool wrong = false;
   if (d != 0 && !r.onHint && pos >= extentLo0_ && pos + height_ <= extentHi0_ &&
       (atMs < 0 || comparedAt_ < 0 || atMs - comparedAt_ >= kCompareEveryMs)) {
     comparedAt_ = atMs;
-    totals_.mismatched += mismatches(imageFit(cur, pos, &ref, d));
+    wrong = mismatches(imageFit(cur, pos, &ref, d));
   }
-  if (!r.onHint) totals_.mismatched += doubtfulStep(cur, ref, d, r.confidence);
+  // Not a step that verifiedRedraw() proved: only one place fits it.
+  if (!wrong && !r.onHint && !redrawPick) wrong = doubtfulStep(cur, ref, d, r.confidence);
+  totals_.mismatched += wrong;
   followPinned(cur, ref, d);
   learn(cur, ref, d);
   noteStatic(frame, d);

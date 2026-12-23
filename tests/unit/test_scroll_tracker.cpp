@@ -5848,10 +5848,13 @@ void testImageMismatch() {
     for (int y = 960; y >= 240; y -= 120) shot(y, true);
     checkNoMismatch("a picture that loads late", captureAll(f), 16);
   }
-  // Steps of 40 to 60% of the screen past films, and past films beside
-  // advertisements: they differ from frame to frame, all around them agrees.
-  for (const bool adverts : {false, true}) {
+  // Steps of 40 to 60% of the screen past films, past films beside
+  // advertisements, and past films above a bar that stays: the films differ
+  // from frame to frame, the bar covers other rows, all around them agrees.
+  enum class Beside { Nothing, Adverts, Bar };
+  for (const Beside beside : {Beside::Nothing, Beside::Adverts, Beside::Bar}) {
     const Buf longer = makeProse(W, 2200);
+    const bool adverts = beside == Beside::Adverts;
     std::vector<Buf> f;
     for (const int y : {0, 100, 220, 330, 655, 964, 1213, 1544}) {
       f.push_back(cropFrame(longer, y, H));
@@ -5860,8 +5863,10 @@ void testImageMismatch() {
         fillFilm(f.back(), adverts ? 100 : 200, top, adverts ? 500 : 600, top + 225, n);
         if (adverts) fillNoise(f.back(), 640, top, 790, top + 250, uint32_t(n / 3));
       }
+      if (beside == Beside::Bar) fillNoise(f.back(), 0, H - 120, W, H, 77);
     }
-    checkNoMismatch(adverts ? "films and advertisements passed in big steps" : "films passed in big steps", captureAll(f, {}, {}, false), 8);
+    const char* name = adverts ? "films and advertisements passed in big steps" : beside == Beside::Bar ? "films above a bar passed in big steps" : "films passed in big steps";
+    checkNoMismatch(name, captureAll(f, {}, {}, false), 8);
   }
   {
     // A header that shrinks once the page has moved.
