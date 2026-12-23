@@ -625,10 +625,10 @@ class TheAlbumsNotice(unittest.TestCase):
 
 
 class TheBannerThatIsClicked(unittest.TestCase):
-    def test_it_is_a_new_one_where_a_banner_goes_after_ten_seconds(self):
-        """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came."""
-        self.assertEqual([tray._ten_seconds(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
-                         [True, True, False, False])
+    def test_it_is_a_new_one_where_a_banner_is_soon_gone(self):
+        """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came. Mint, the same day: its words were read, and then it lay in the panel."""
+        self.assertEqual([tray._soon_gone(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
+                         [True, True, True, False])
 
 
 class BannersOfEarlierChecks(unittest.TestCase):

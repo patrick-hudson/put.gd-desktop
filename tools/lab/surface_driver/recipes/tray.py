@@ -3035,8 +3035,8 @@ def upload_complete(ctx):
 
         def fresh():
             """Omarchy and NixOS show a banner for ten seconds, and reading it took most of them: the click gets a banner of its own, with a link of its own.
-            On NixOS it was gone when the click came (#3403)."""
-            if _ten_seconds(ctx):
+            On NixOS it was gone when the click came (#3403), and on Mint too (2026-12-23)."""
+            if _soon_gone(ctx):
                 ctx.clear_screen()
                 another()
                 links[:] = ctx.clipboard_text().split()
@@ -3044,7 +3044,7 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _ten_seconds(ctx) and ctx.red:     # the red run waited before this click
+            if _soon_gone(ctx) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
@@ -3169,9 +3169,10 @@ def _quiet_under_a_full_screen(ctx):
     return _plasma(ctx) or _cut_short(ctx)
 
 
-def _ten_seconds(ctx):
-    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it."""
-    return ctx.profile.get('notification_server') in ('mako', 'quickshell')
+def _soon_gone(ctx):
+    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it.
+    Cinnamon puts it away in its panel after a few seconds, and doesn't call it closed."""
+    return ctx.profile.get('notification_server') in ('mako', 'quickshell', 'cinnamon')
 
 
 def _words_drawn(ctx, *sentences):
