@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import json
+import re
 import time
 
 from tools.lab.surface_driver import api, leftovers
@@ -994,7 +995,7 @@ def no_notices(ctx):
     if card is None:
         ctx.blocked("put.gd's notification was gone before the capture was asked for")
     s.begin("user")
-    wrong = not_taken_back(s, plain, before)
+    wrong = not_taken_back(s, plain, before, card)
     s.picture("the same place during the capture")
     sent = sent_since(ctx, before)
     if not is_put_gds(ctx, card, sent):
@@ -1014,8 +1015,9 @@ def no_notices(ctx):
     s.expect_rows()
 
 
-def not_taken_back(s, plain, before):
+def not_taken_back(s, plain, before, card):
     """What is wrong with how put.gd took its notifications off the page for the capture that has just begun; empty if nothing.
+    CARD is what lay over the page before it.
 
     A desktop's word that a banner was closed doesn't say that put.gd did it in time: GNOME and Cinnamon don't tell when a banner's time
     is up, and answer a later request as if it had still been there. So put.gd's own requests on the bus count, and the picture."""
@@ -1024,9 +1026,9 @@ def not_taken_back(s, plain, before):
     def requests(n):
         return [call["at"] for call in n["close_calls"] if call["at"] >= asked and call["sender"] == n["sender"]]
     while True:
-        card = s.card_over(plain)
-        if card is not None:
-            free, over = None, card
+        now = s.card_over(plain)
+        if now is not None:
+            free, over = None, now
         elif free is None:
             free = time.monotonic()
             time.sleep(.3)          # the bus monitor keeps a message back for a moment
@@ -1041,7 +1043,8 @@ def not_taken_back(s, plain, before):
         if free and still and len(silent) == len(still):
             alone = True            # the page is free, and put.gd has asked for nothing so far
         # For a whole second: another banner may be on its way.
-        if time.monotonic() > until or free and not silent and time.monotonic() - free > 1:
+        late = time.monotonic() > until
+        if late and free is None or free and (late or not silent) and time.monotonic() - free > 1:
             break
         time.sleep(.1)
     others = [n["summary"] for n in silent if any(call["at"] >= asked for call in n["close_calls"])]
@@ -1050,8 +1053,10 @@ def not_taken_back(s, plain, before):
     if silent:
         return "put.gd asked the desktop for nothing about: " + ", ".join(n["summary"] for n in silent)
     if free is None:
-        # Another program's banner can have lain beside put.gd's, or have waited behind it.
-        if not is_put_gds(s.ctx, over, sent_since(s.ctx, before)):
+        # Another program's banner can have lain beside put.gd's, or have waited behind it. The very picture that was put.gd's still is.
+        time.sleep(.3)              # one that has just come up is not in the list yet
+        sent = sent_since(s.ctx, before)
+        if not is_put_gds(s.ctx, over, sent) and not (same_card(card, over) and is_put_gds(s.ctx, card, sent)):
             s.ctx.blocked("5 s after the capture began something covers the page that is not what put.gd sent")
         return "it is still there after 5 s"
     if alone or early or not still or any(n["closed"] and n["closed"]["at"] < requests(n)[0] for n in still):
@@ -1098,22 +1103,41 @@ def notice_over_page(s, plain):
     return before
 
 
+def same_card(one, other):
+    """Whether two pictures of what lay over the page show the same: the same place, and all but a hundredth of it alike.
+    A banner that comes up after another has the same place as well, but other words."""
+    from PIL import ImageChops
+    if one.info["place"] != other.info["place"] or one.size != other.size:
+        return False
+    return sum(ImageChops.difference(one, other).convert("L").histogram()[25:]) < one.width * one.height * .01
+
+
 def is_put_gds(ctx, card, sent):
     """Whether CARD, a picture of what covered the page, says what put.gd SENT. Any other program's banner can lie there as well,
     with somebody's mail or chat: what is read there is told to nobody.
 
-    Where one banner is shown at a time, "Saved locally" can have followed (Mint, 2026-12-23), and it is put.gd's too."""
+    The whole title is enough, or most of the text below it: the edge of the region can cut the title off, and in Mint's guest only
+    "Stopped at 2,000 px. The page continues below." was read (2026-12-23). Where one banner is shown at a time, "Saved locally" can have
+    followed, and it is put.gd's too."""
     from .tray import _ocr
-    # In Mint's guest only its body was read: "Stopped at 2,000 px. The page continues below." No other title, not even "Scrolling
-    # capture incomplete", has "stopped" and one of these.
-    marks = {"Scrolling capture stopped": lambda words: "stopped" in words and any(one in words for one in ("scrolling", "capture", "continues")),
-             "Saved locally": lambda words: "saved" in words and "locally" in words}
-    told = [n["summary"] for n in sent]
+
+    def words(text):
+        return {word for word in re.findall(r"\w+(?:[.,]\w+)*", text.casefold()) if len(word) > 3}
     for layout in (4, 11):
-        words = " ".join(line["text"] for line in _ocr(ctx, card, layout)).casefold()
-        if any(title.startswith(start) and fits(words) for title in told for start, fits in marks.items()):
-            return True
+        read = words(" ".join(line["text"] for line in _ocr(ctx, card, layout)))
+        for n in sent:
+            title, body = ({word for word in words(n[part]) if any(one_letter_off(word, other) for other in read)} for part in ("summary", "body"))
+            if len(title) > 1 and title == words(n["summary"]) or len(body) > 2 and len(body) >= .6 * len(words(n["body"])):
+                return True
     return False
+
+
+def one_letter_off(word, read):
+    """Whether READ is WORD, or has one letter wrong, missing or too many."""
+    if len(word) > len(read):
+        word, read = read, word
+    same = next((i for i, letter in enumerate(word) if letter != read[i]), len(word))
+    return len(read) - len(word) < 2 and word[same + (len(word) == len(read)):] == read[same + 1:]
 
 
 def drag_out(ctx, ask, plain=None):

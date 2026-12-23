@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.fixtures import scroll as scroll_fixture, scroll_host
@@ -653,15 +653,16 @@ class NoticeDesk:
     SAVED: when "Saved locally" comes. BUSY: how long the check needs before it asks for the capture. LIVES: how long a banner of that title stays.
     DEAF: put.gd hasn't heard that a banner ran out. PREMATURE: put.gd asked for them before the capture, to no effect. SPECK: a dot on the page.
     OTHER: what another program's banner says that comes right after put.gd's first and stays: beside it, or in the queue behind it.
+    LATER: what the reader makes of the banners that are still there 5 s after the capture was asked for.
     """
 
     def __init__(self, title="", *, kind="all", before=False, closes=True, sends=True, takes=.1, forgets=None, life=8.0, lives=None, saved=0.0, busy=0.0,
-                 slow=.6, holds=True, caller=":1.42", deaf=False, premature=False, speck=False, red=False, other=None):
+                 slow=.6, holds=True, caller=":1.42", deaf=False, premature=False, speck=False, red=False, other=None, later=None):
         self.now, self.rows, self.up, self.waiting, self.later, self.ids, self.next, self.pointer = 100.0, [], [], [], [], {}, 0, None
         self.title, self.kind, self.closes, self.sends, self.takes, self.forgets, self.life = title, kind, closes, sends, takes, forgets, life
         self.lives, self.before, self.saved, self.busy, self.slow, self.holds, self.caller = lives or {}, before, saved, busy, slow, holds, caller
         self.proved, self.settled, self.running, self.spoilt = [], 0, [], False
-        self.deaf, self.premature, self.speck, self.other = deaf, premature, speck, other
+        self.deaf, self.premature, self.speck, self.other, self.reread = deaf, premature, speck, other, later
         self.page = page(range(21), Layout(1000)).crop((0, 0, 1000, 840))
         self.ctx = SimpleNamespace(
             profile={"desktop": "a-desktop", "notifications": {"accessible": {"application": "cinnamon*" if kind == "queue" else "plasmashell*"}}},
@@ -804,6 +805,8 @@ class NoticeDesk:
         for place, one in enumerate(self.up):
             screen.paste((40, 40, 40), (600, 20 + 100 * place, 960, 100 + 100 * place))
             screen.paste((200, 10, one["id"]), (610, 30 + 100 * place, 620, 40 + 100 * place))      # which one it is, for the reader below
+            body = one["row"]["body"] if one["row"] else ""
+            ImageDraw.Draw(screen).text((630, 30 + 100 * place), one["title"] + "\n" + body, fill="white")
         if self.before:
             screen.paste((40, 40, 40), (600, 20, 960, 100))
         if self.speck:
@@ -814,7 +817,18 @@ class NoticeDesk:
 
     def run(self):
         """The whole check. What the reader sees of a banner is its title, or this desktop's TITLE."""
+        over = self.s.card_over
+
+        def card_over(plain):
+            card = over(plain)
+            if card is not None:
+                card.info["before"] = self.s.id is None
+            return card
+        self.s.card_over = card_over
+
         def read(_ctx, card, _layout):
+            if self.reread is not None and not card.info["before"]:
+                return [{"text": self.reread}]
             shown = {pixel[2] for _count, pixel in card.getcolors(1 << 20) if pixel[:2] == (200, 10)}
             return [{"text": self.title or self.ids[one]["title"]} for one in sorted(shown)]
         with patch.object(scroll, "time") as clock, patch("tools.lab.surface_driver.recipes.outcomes._show_banners"), \
@@ -931,6 +945,32 @@ class WhoseNotice(unittest.TestCase):
             with self.subTest(kind), self.assertRaisesRegex(RecipeBlocked, "5 s after the capture began something covers the page") as why:
                 NoticeDesk(kind=kind, other="Anna: see you at eight").run()
             self.assertNotRegex(str(why.exception), "Anna|eight")
+
+    def test_put_gds_banner_that_stays_is_known_by_its_place_and_look(self):
+        """What is read of it the second time takes nothing back."""
+        for later in "", "Sto", "Anna: see you at eight":
+            with self.subTest(later):
+                self.fails("still there", kind="card", life=60.0, later=later)
+
+    def test_a_banner_is_known_by_what_put_gd_sent(self):
+        """The region's edge can cut its title off, and a letter can be read wrong."""
+        for read in ("Stopped at 2,000 px. The page continues below.", "2.000 px. The page contlnues below", "Scrolllng capture stopped", "Saved local1y"):
+            with self.subTest(read):
+                self.fails("still there", title=read, kind="card", life=60.0)
+                self.fails("asked the desktop for nothing", title=read, takes=None, life=60.0)
+        for read in ("The page you sent", "below", "Saved", "Capture the flag: scrolling team", "He stopped at the shop", ""):
+            with self.subTest(read):
+                self.couldnt_run("not what put.gd sent", title=read or "-", takes=None, life=60.0)
+
+    def test_the_page_is_free_for_a_whole_second_also_when_put_gd_was_late(self):
+        self.assertIn(self.PASSED, NoticeDesk(takes=4.5, life=60.0).run().proved)
+        self.fails("Saved locally", takes=4.5, life=60.0, saved=7.2, forgets="Saved locally")
+        self.fails("still there", takes=4.5, life=60.0, saved=7.0, forgets="Saved locally")     # it comes up in the last moment
+
+    def test_one_letter(self):
+        for read, near in {"locally": True, "local1y": True, "locall": True, "locallyy": True, "ocally": True, "local": False, "l0cal1y": False}.items():
+            with self.subTest(read):
+                self.assertEqual(scroll.one_letter_off("locally", read), near)
 
     def test_put_gds_own_fault_is_seen_beside_another_programs_banner(self):
         self.fails("still there", kind="card", life=60.0, other="Anna: see you at eight")
