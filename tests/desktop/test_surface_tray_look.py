@@ -729,6 +729,7 @@ class AClickOnABanner(unittest.TestCase):
 
     def test_where_the_desktop_names_another_part_the_click_goes_to_the_words(self):
         self.assertEqual(self.click(self.REFUSED), ['Upload complete'])
+        self.assertEqual(self.rested, ['Upload complete'])      # Cinnamon counts no click that comes together with the pointer (Mint, 2026-12-23)
         self.assertEqual(self.click(self.REFUSED, 'save-diagnostics'), ['Save diagnostics for this upload'])     # Mint, 2026-12-22: the button too
         for case in ((self.REFUSED, 'not-offered'), (self.REFUSED, 'default', 'outcomes.upload'), ('notification generation changed',)):
             with self.assertRaises(DriverFailed):

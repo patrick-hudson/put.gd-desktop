@@ -2263,6 +2263,11 @@ def _action(ctx, notice, action):
             ctx.note('the click goes where "' + words + '" is read on the screen: ' + str(error))
             if _cut_short(ctx):
                 _pointer_away(ctx)      # left on the last card's button, it lay over the words of this one: "Show in _older"
+            elif not _plasma(ctx):
+                # Cinnamon counts a click only where it already knows of the pointer. Sent together with it, the click on
+                # "Upload complete" did nothing (Mint, 2026-12-23). The banner may move under the pointer, so it is read again.
+                _click_title(ctx, ' '.join(words.split()), button=None)
+                time.sleep(.25)
             place, clicked = _click_title(ctx, ' '.join(words.split())), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
