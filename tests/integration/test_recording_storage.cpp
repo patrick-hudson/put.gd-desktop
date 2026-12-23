@@ -148,6 +148,69 @@ private slots:
         QVERIFY(!previewFrame(session.workingClip_, {}, session.config_, 0, 64, session.resolved_.canvas, frame));
         QVERIFY(!frame.isNull());
     }
+    // #3455: KDE Plasma region recordings keep logical bounds/bar/click mapping
+    // while encoding even physical pixels, physical crop margins, and physical
+    // GIF/WebP animation edge clamping.
+    void kdeRegionPhysicalCanvasAndCrop() {
+        auto runCase = [](const QRect& logical, const QSize& streamSize, const QRect& streamCrop,
+                          const QSize& expectedCanvas, const QRect& expectedCrop, const QString& format,
+                          int animationEdge, std::optional<int> expectedMaxEdge) {
+            RecordSession session;
+            session.target_ = {QStringLiteral("region"), {}, logical, {}};
+            session.config_.format = format;
+            session.config_.codec = format == "mp4" ? QStringLiteral("h264") : QString();
+            session.config_.clickHighlights = true;
+            session.barHidden_ = true;
+            session.capabilities_ = {{"formats", QJsonArray{"mp4", "gif", "webp"}},
+                                     {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}},
+                                     {"acquisition", QStringLiteral("kde-screencast")}};
+            Error replyError;
+            QJsonObject replyResult;
+            session.finishWayland(42, -1, logical, logical, QStringLiteral("kde-screencast"),
+                                  [&](Error e, QJsonObject r) { replyError = e; replyResult = r; },
+                                  streamSize, streamCrop);
+            QVERIFY2(!replyError, qPrintable(replyError.message));
+            // Bounds, control bar, and desktop click coordinates stay in logical desktop space.
+            QCOMPARE(session.resolved_.rect, logical);
+            QCOMPARE(replyResult["rect"].toArray(), QJsonArray({logical.x(), logical.y(), logical.width(), logical.height()}));
+            // Encoded canvas and reported size use even physical pixels.
+            QCOMPARE(session.resolved_.canvas, expectedCanvas);
+            QCOMPARE(replyResult["canvas"].toArray(), QJsonArray({expectedCanvas.width(), expectedCanvas.height()}));
+            QCOMPARE(session.portalStreamSize_, streamSize);
+            QCOMPARE(session.portalCrop_, expectedCrop);
+            QCOMPARE(session.resolved_.layout["stream"].toArray(), QJsonArray({streamSize.width(), streamSize.height()}));
+            QVERIFY2(session.targetLabel().contains(QStringLiteral("%1").arg(expectedCanvas.width())),
+                     qPrintable(session.targetLabel()));
+            if (animationEdge > 0) {
+                recording::clampAnimationSize(session.config_, session.resolved_.canvas, {.animationMaxEdge = animationEdge});
+                QCOMPARE(session.config_.maxEdge, expectedMaxEdge);
+            }
+        };
+        // 125% aligned region [268,138,886,514] -> stream 1110x645, crop [0,3,1108,642], canvas 1108x642.
+        runCase(QRect(268, 138, 886, 514), QSize(1110, 645), QRect(0, 3, 1108, 642),
+                QSize(1108, 642), QRect(0, 3, 1108, 642), QStringLiteral("mp4"), 0, std::nullopt);
+        // 175% right/bottom edge [796,414,301,203] -> stream 527x359, odd physical 527x355 -> even 526x354.
+        runCase(QRect(796, 414, 301, 203), QSize(527, 359), QRect(0, 4, 527, 355),
+                QSize(526, 354), QRect(0, 4, 526, 354), QStringLiteral("mp4"), 0, std::nullopt);
+        // 200% region 900x600 logical -> 1800x1200 physical: GIF/WebP animationEdge=1280 clamps it!
+        runCase(QRect(100, 100, 900, 600), QSize(1800, 1200), QRect(),
+                QSize(1800, 1200), QRect(), QStringLiteral("gif"), 1280, 1280);
+        runCase(QRect(100, 100, 900, 600), QSize(1800, 1200), QRect(),
+                QSize(1800, 1200), QRect(), QStringLiteral("webp"), 1280, 1280);
+        // 4K 200% region [60,40,1800,1000] -> 3600x2000 physical, no crop needed.
+        runCase(QRect(60, 40, 1800, 1000), QSize(3600, 2000), QRect(),
+                QSize(3600, 2000), QRect(), QStringLiteral("mp4"), 0, std::nullopt);
+        // Degenerate 1-px physical region is rejected cleanly instead of sending an empty crop.
+        {
+            RecordSession session;
+            session.target_ = {QStringLiteral("region"), {}, QRect(10, 10, 1, 10), {}};
+            session.barHidden_ = true;
+            Error replyError;
+            session.finishWayland(42, -1, QRect(10, 10, 1, 10), QRect(10, 10, 1, 10), QStringLiteral("kde-screencast"),
+                                  [&](Error e, QJsonObject) { replyError = e; }, QSize(1, 10), QRect());
+            QCOMPARE(replyError.code, QStringLiteral("recording_target"));
+        }
+    }
 };
 }
 QTEST_MAIN(putgd::record::RecordingStorageContract)

@@ -203,4 +203,37 @@ inline std::optional<KdeSelectedRegionPlan> planKdeRegionForOutputs(const QRect&
     return KdeSelectedRegionPlan{chosen, out.scale, plan};
 }
 
+// Physical size KWin's RegionScreenCastSource allocates for an unaligned
+// fallback stream_region of `logical` at `scale` (spanning outputs, sub-100%
+// on v5+, or overlapping higher-scale outputs).
+inline QSize kdeFallbackRegionSize(const QRect& logical, double scale) {
+    if (!logical.isValid() || !(scale > 0.0)) return {};
+    return QSize(int(std::lround(double(logical.width()) * scale)),
+                 int(std::lround(double(logical.height()) * scale)));
+}
+
+struct KdeRecordingGeometry {
+    // Physical size of the PipeWire stream frames (for videocrop right/bottom margins).
+    QSize streamSize;
+    // Stream-relative physical crop for videocrop; empty when streamSize already
+    // equals `canvas` (no alignment expansion and already even).
+    QRect crop;
+    // Encoded output canvas in physical pixels (always even width and height, >= 2).
+    QSize canvas;
+};
+
+// Computes the encoder-safe (even-sized) physical crop and canvas for a KWin
+// stream whose frames arrive at `streamSize` with desired stream-relative
+// physical rectangle `requestedCrop` (empty means the full stream).
+inline KdeRecordingGeometry kdeEvenRecordingGeometry(const QSize& streamSize, const QRect& requestedCrop) {
+    if (streamSize.width() < 2 || streamSize.height() < 2) return {};
+    const QRect full(QPoint(0, 0), streamSize);
+    QRect target = requestedCrop.isValid() ? requestedCrop.intersected(full) : full;
+    target.setWidth(target.width() & ~1);
+    target.setHeight(target.height() & ~1);
+    if (target.width() < 2 || target.height() < 2) return {};
+    const QRect crop = target == full ? QRect{} : target;
+    return {streamSize, crop, target.size()};
+}
+
 } // namespace putgd::record

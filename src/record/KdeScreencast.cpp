@@ -35,18 +35,6 @@ struct KdeScreencast::Impl {
     static double outputScale(const Output& output) {
         return inferKdeOutputScale(output.mode, output.logical.size(), isTurned(output));
     }
-    const Output* outputFor(const QRect& logical) const {
-        for (const auto* output : outputs)
-            if (output->logical.contains(logical)) return output;
-        const Output* chosen = nullptr;
-        qint64 best = 0;
-        for (const auto* output : outputs) {
-            if (output->logical.contains(logical.center())) return output;
-            const QRect piece = output->logical.intersected(logical);
-            if (qint64(piece.width()) * piece.height() > best) { best = qint64(piece.width()) * piece.height(); chosen = output; }
-        }
-        return chosen;
-    }
     explicit Impl(KdeScreencast& owner) : q(owner) {}
     static void logical_position(void* data, zxdg_output_v1*, int32_t x, int32_t y) { auto* o = static_cast<Output*>(data); o->logical.moveTopLeft({x, y}); }
     static void logical_size(void* data, zxdg_output_v1*, int32_t w, int32_t h) { auto* o = static_cast<Output*>(data); o->logical.setSize({w, h}); }
@@ -160,15 +148,6 @@ void KdeScreencast::streamOutput(const QString& name, Done done, bool pointerHid
     d_->listen(d_->stream);
 }
 
-double KdeScreencast::regionScale(const QRect& logical) {
-    QJsonObject facts;
-    if (!available(facts)) return 1.0;
-    if (d_->screencastVersion >= 5) return 0.0;
-    const Impl::Output* chosen = d_->outputFor(logical);
-    if (!chosen || chosen->logical.width() < 1 || chosen->mode.isEmpty()) return 1.0;
-    return Impl::outputScale(*chosen);
-}
-
 void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHidden, bool outputScale) {
     QJsonObject facts;
     QString reason;
@@ -216,9 +195,24 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
             d_->listen(d_->stream);
             return;
         }
+        // Fallback when no single aligned output plan applies (spanning outputs,
+        // sub-100% output on v5+, or overlapping higher-scale output): predict
+        // KWin's stream texture size so recordings still crop odd physical axes
+        // to even dimensions and set the true physical canvas.
+        const double sendScale = kwinChooses ? 0.0 : kdeRegionKwinScale(logical, infos);
+        const double effectiveScale = kwinChooses
+            ? kdeRegionKwinScale(logical, infos)
+            : wl_fixed_to_double(wl_fixed_from_double(sendScale));
+        d_->pending.streamSize = kdeFallbackRegionSize(logical, effectiveScale);
+        debugLog(QStringLiteral("kde screencast: region %1,%2 %3x%4 fallback (%5x%6) scale %7 (asked %8), pointer %9")
+                     .arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height())
+                     .arg(d_->pending.streamSize.width()).arg(d_->pending.streamSize.height())
+                     .arg(effectiveScale, 0, 'f', 4).arg(sendScale).arg(pointerHidden ? "hidden" : "embedded"));
+        d_->stream = zkde_screencast_unstable_v1_stream_region(d_->screencast, logical.x(), logical.y(), uint32_t(logical.width()), uint32_t(logical.height()), wl_fixed_from_double(sendScale), Impl::pointerMode(pointerHidden));
+        d_->listen(d_->stream);
+        return;
     }
-    const double scale = outputScale ? regionScale(logical) : 1.0;
-    if (outputScale) debugLog(QStringLiteral("kde screencast: region at scale %1 (0 = KWin's choice), pointer %2").arg(scale).arg(pointerHidden ? "hidden" : "embedded"));
+    const double scale = 1.0;
     d_->stream = zkde_screencast_unstable_v1_stream_region(d_->screencast, logical.x(), logical.y(), uint32_t(logical.width()), uint32_t(logical.height()), wl_fixed_from_double(scale), Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);
 }

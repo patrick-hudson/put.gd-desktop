@@ -29,6 +29,9 @@ for _ in 1 2 3 4 5; do
   pids=$(pgrep -u "$(id -u)" -x mintUpdate) || exit 0
   kill $pids; sleep 1
 done'''
+# GNOME warns below 1 GB and 5 % free. Ubuntu's image starts with 3 GB, a run took it below that, and the banner lay over the page of a
+# scrolling capture (2026-12-23, #3520). The size is the one it never warns above.
+LOW_DISK_OFF = 'gsettings set org.gnome.settings-daemon.plugins.housekeeping free-size-gb-no-notify 0\n'
 # Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
 # Fedora has the second reader only as a Python module. FFmpeg and Pillow grade the recordings, pactl gives them sound.
 # python3-gi-cairo: SHADES and the driver's own windows draw with it, and Debian's Plasma comes without it.
@@ -72,7 +75,9 @@ DIALOGS = {
                  'Switch to an older version', "Upload didn't start", 'Upload encrypted files', 'Upload files',
                  'Use an untested destination'),
     'putgd-record': ('Discard recording', 'Export failed', 'Recording error', 'Save a copy')}
-LABWC_RULES = [dict(app_id=app, title=topic + ' — put.gd', position=[120, 100]) for app, topics in DIALOGS.items() for topic in topics]
+# "How capture actions work" is 991 px high: from 100 down its Close button lies behind the panel, and its end below the screen.
+LABWC_RULES = [dict(app_id=app, title=topic + ' — put.gd', position=[120, 20 if topic == 'Help' else 100])
+               for app, topics in DIALOGS.items() for topic in topics]
 # A state that is saved while the screen draws can be a bad one: after every `loadvm` of it the screen stands still for good, while
 # everything else works, and each picture from then on is an old one. This window has another shade in every frame, on every
 # monitor, so a living screen changes with it.
@@ -219,6 +224,8 @@ class Machine:
             (out / 'layer.txt').write_text(lab.guest_session(run, tools + NO_DONATION, timeout=1200))
             if lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP) != before:
                 raise CouldntRun("the lab's tools changed a part of Aurora's desktop")
+        if 'gnome' in self.plan['desktop']:
+            lab.guest_session(run, LOW_DISK_OFF, timeout=30)
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
         if 'mint' in self.plan['desktop']:
             lab.ssh(run, UPDATE_MANAGER_OFF)
