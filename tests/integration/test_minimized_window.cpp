@@ -100,14 +100,21 @@ private slots:
     }
     void twoOfTheSameNameStayWhereTheyAre()
     {
-        auto one = shown("photo.png");
-        QVERIFY(one);
+        // They get names of their own to be looked at: active() can't tell two of the same name apart either.
+        auto one = shown("one"), two = shown("two");
+        QVERIFY(one && two);
+        QVERIFY(minimized(*two, "putgd-ui/one"));
         QVERIFY(minimized(*one));
-        auto two = shown("photo.png");
-        QVERIFY(two);
-        QVERIFY(minimized(*two));
+        one->setWindowTitle("photo.png");
+        two->setWindowTitle("photo.png");
         restoreIfMinimized(two.get());
-        PUTGD_COMPARE_STEADY(active(), QString(), 500);
+        test::settle(500);
+        one->setWindowTitle("one");
+        two->setWindowTitle("two");
+        PUTGD_COMPARE_STEADY(active(), QString(), 300);
+        // Now that the names differ, it comes back.
+        restoreIfMinimized(two.get());
+        PUTGD_TRY_COMPARE(active(), QString("putgd-ui/two"));
     }
     void aWindowClosedMeanwhileIsNoProblem()
     {
