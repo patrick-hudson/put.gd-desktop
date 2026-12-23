@@ -31,9 +31,6 @@ public:
     // from protocol version 5 a scale of 0.0 lets KWin take the highest scale in
     // the region; before that the inferred output scale is passed.
     void streamRegion(const QRect& logical, Done, bool pointerHidden = false, bool outputScale = false);
-    // The scale an outputScale region stream of this rectangle asks for
-    // (0 from version 5, where KWin chooses).
-    double regionScale(const QRect& logical);
     // The window's frame size follows it: KWin renegotiates the stream on a resize.
     // `logical` is the window's frame rectangle when the stream was requested.
     void streamWindow(const QString& uuid, const QRect& logical, Done, bool pointerHidden = false);

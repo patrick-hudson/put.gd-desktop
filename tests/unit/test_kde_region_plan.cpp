@@ -366,6 +366,7 @@ private slots:
 
             const QRect spanning(1700, 200, 402, 302);
             QVERIFY(!planKdeRegionForOutputs(spanning, outs, true).has_value());
+            QVERIFY(!planKdeRegionForOutputs(spanning, outs, false).has_value());
             const double kwinScale = kdeRegionKwinScale(spanning, outs);
             QCOMPARE(kwinScale, 1.5);
             const QSize fallbackSize = kdeFallbackRegionSize(spanning, kwinScale);
@@ -374,6 +375,19 @@ private slots:
             QCOMPARE(gf.streamSize, QSize(603, 453));
             QCOMPARE(gf.crop, QRect(0, 0, 602, 452));
             QCOMPARE(gf.canvas, QSize(602, 452));
+            // v3/v4 spanning fallback uses wl_fixed-quantized kdeRegionKwinScale (e.g. 1.75 -> 448/256 = 1.75).
+            const std::vector<KdeOutputInfo> outs175{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{1920, 0, 1097, 617}, {1920, 1080}, 1.75},
+            };
+            const QRect span175(1800, 100, 201, 151);
+            QVERIFY(!planKdeRegionForOutputs(span175, outs175, false).has_value());
+            const double scale175 = std::round(kdeRegionKwinScale(span175, outs175) * 256.0) / 256.0;
+            QCOMPARE(scale175, 1.75);
+            const KdeRecordingGeometry gf175 = kdeEvenRecordingGeometry(kdeFallbackRegionSize(span175, scale175), {});
+            QCOMPARE(gf175.streamSize, QSize(352, 264));
+            QVERIFY(gf175.crop.isEmpty());
+            QCOMPARE(gf175.canvas, QSize(352, 264));
         }
         // 6. All scales and residue classes always yield even canvas >= 2 and crop inside stream.
         const QSize phys(1920, 1080);

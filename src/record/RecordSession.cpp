@@ -740,7 +740,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
     resolved.canvas = QSize(resolved.rect.width() & ~1, resolved.rect.height() & ~1);
     if (streamSize.isValid()) {
         const auto geom = kdeEvenRecordingGeometry(streamSize, streamCrop);
-        if (geom.canvas.isEmpty()) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::the_region_is_not_on(), {{"shared", rectJson(shared)}}}, {}); return; }
+        if (geom.canvas.isEmpty()) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::region_too_small_to_record(), {{"shared", rectJson(shared)}}}, {}); return; }
         portalStreamSize_ = geom.streamSize;
         portalCrop_ = geom.crop;
         resolved.canvas = geom.canvas;

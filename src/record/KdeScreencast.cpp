@@ -35,18 +35,6 @@ struct KdeScreencast::Impl {
     static double outputScale(const Output& output) {
         return inferKdeOutputScale(output.mode, output.logical.size(), isTurned(output));
     }
-    const Output* outputFor(const QRect& logical) const {
-        for (const auto* output : outputs)
-            if (output->logical.contains(logical)) return output;
-        const Output* chosen = nullptr;
-        qint64 best = 0;
-        for (const auto* output : outputs) {
-            if (output->logical.contains(logical.center())) return output;
-            const QRect piece = output->logical.intersected(logical);
-            if (qint64(piece.width()) * piece.height() > best) { best = qint64(piece.width()) * piece.height(); chosen = output; }
-        }
-        return chosen;
-    }
     explicit Impl(KdeScreencast& owner) : q(owner) {}
     static void logical_position(void* data, zxdg_output_v1*, int32_t x, int32_t y) { auto* o = static_cast<Output*>(data); o->logical.moveTopLeft({x, y}); }
     static void logical_size(void* data, zxdg_output_v1*, int32_t w, int32_t h) { auto* o = static_cast<Output*>(data); o->logical.setSize({w, h}); }
@@ -158,15 +146,6 @@ void KdeScreencast::streamOutput(const QString& name, Done done, bool pointerHid
     d_->done = std::move(done);
     d_->stream = zkde_screencast_unstable_v1_stream_output(d_->screencast, chosen->native, Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);
-}
-
-double KdeScreencast::regionScale(const QRect& logical) {
-    QJsonObject facts;
-    if (!available(facts)) return 1.0;
-    if (d_->screencastVersion >= 5) return 0.0;
-    const Impl::Output* chosen = d_->outputFor(logical);
-    if (!chosen || chosen->logical.width() < 1 || chosen->mode.isEmpty()) return 1.0;
-    return Impl::outputScale(*chosen);
 }
 
 void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHidden, bool outputScale) {

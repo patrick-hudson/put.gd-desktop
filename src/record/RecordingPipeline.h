@@ -168,7 +168,7 @@ private:
     // advancing through videorate.
     // A passed repeat must not cost a changed frame its slot: a change arriving
     // early after a repeat takes the next slot instead of being dropped.
-    struct FrameClock { RateGate* gate = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; QSize expectedSize; bool sizeChecked = false, sizeMismatch = false; Spread age, interval; FrameLock lock; };
+    struct FrameClock { RateGate* gate = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; QSize expectedSize; bool sizeChecked = false; std::atomic<bool>* sizeMismatch = nullptr; Spread age, interval; FrameLock lock; };
     static GstPadProbeReturn probe(GstPad*, GstPadProbeInfo*, gpointer);
     // One capture branch before the mix (or the microphone alone): keeps a
     // runaway device clock out of the mixer (#129), feeds the level meter and
@@ -205,6 +205,10 @@ private:
     int sourceReopens_ = 0;
     // The last start failed because nothing answered on the session PipeWire socket (#1994).
     bool pipewireUnreachable_ = false;
+    // Set from stampFrame when the negotiated PipeWire buffer size disagrees with
+    // the predicted physical region size; checked by launch/launchAny/poll so we
+    // fail once with a clear error instead of retrying encoders.
+    std::atomic<bool> streamSizeMismatch_{false};
     static Error pipewireUnreachable(const QStringList& attempts);
     // What each throttled relaunch attempt failed on.
     QStringList relaunchFailures_;
