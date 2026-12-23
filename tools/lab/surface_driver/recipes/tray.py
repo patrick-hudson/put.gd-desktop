@@ -2143,6 +2143,7 @@ def _budgie_clicked(ctx, notice, action):
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
     try:
         _click_title(ctx, words)
+        clicked = time.monotonic()
     except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
@@ -2156,7 +2157,9 @@ def _budgie_clicked(ctx, notice, action):
         raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
-            ctx.note(_how_long(ctx, notice))
+            # The notices' times are the guest's own.
+            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - rows[0]['at']
+            ctx.note('the click was made %.1f s after the banner came; %s' % (made, _how_long(ctx, notice)))
         ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
@@ -2206,6 +2209,8 @@ def _pointer_on_banner(ctx, notice):
     """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only."""
     try:
         _click_title(ctx, ' '.join(notice['summary'].split()), button=None)
+    except Stopped:
+        raise
     except (RecipeFailed, RecipeBlocked) as error:
         ctx.note('the pointer could not rest on the banner: ' + str(error))
 

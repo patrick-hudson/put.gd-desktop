@@ -93,8 +93,12 @@ def failure(scope):
         if ctx.shell('printf %s '+shlex.quote(place)+' > '+shlex.quote(chosen))['returncode']:
             raise RecipeBlocked('the stand-in file dialog did not get its answer')
     def portal(variable):
-        if ctx.shell(manager+variable+' && '+manager+'restart xdg-desktop-portal.service',cleanup=True)['returncode']:
-            raise RecipeBlocked('the desktop portal could not be restarted',issue=671)
+        reply=ctx.shell(manager+variable+' && '+manager+'restart xdg-desktop-portal.service',cleanup=True)
+        if reply['returncode']:
+            # What systemd says of it, and of the target that the service needs: on Budgie it never came back (2026-12-23).
+            state=ctx.shell(manager+'show -p Id,ActiveState,SubState,Result xdg-desktop-portal.service graphical-session.target',cleanup=True)
+            said=' '.join((reply.get('stderr') or '').split()+(state.get('stdout') or '').split())
+            raise RecipeBlocked('the desktop portal could not be restarted: '+said[:600],issue=671)
         version=('gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop '
                  '--method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version')
         if ctx.shell('for i in $(seq 40); do '+version+' && exit 0; sleep .5; done; exit 1',cleanup=True)['returncode']:

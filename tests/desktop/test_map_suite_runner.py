@@ -684,7 +684,7 @@ class Driver(unittest.TestCase):
 
     def test_a_failure_that_says_what_went_wrong_keeps_its_words(self):
         context = self.context(False, None)
-        context._deadline, context._check_time = float('inf'), lambda: None
+        context._deadline, context._recipe_ends, context._check_time = float('inf'), None, lambda: None
         with self.assertRaises(RecipeFailed) as caught:
             context.wait(lambda: False, 'the file is saved', timeout=0)
         self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the file is saved')

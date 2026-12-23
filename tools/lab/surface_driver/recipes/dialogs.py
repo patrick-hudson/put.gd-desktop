@@ -20,7 +20,7 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 from uuid import uuid4
 
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from . import in_turn
 from .settings_input import enter_text
 
@@ -229,10 +229,14 @@ def _left_the_path_field(ctx, name):
     try:
         ctx.wait(lambda: not any(str(n.get(key) or '').startswith('/') for n in ctx.accessible({**scope, 'states': {'editable': True}})
                                  for key in ('text', 'value')), 'the dialog goes to the typed place')
+    except DriverFailed:
+        raise
     except RecipeFailed:
         ctx.blocked('the desktop\'s dialog did not go to the typed place')
     try:
         ctx.wait(lambda: ctx.accessible({**scope, 'name': glob.escape(name)}), 'the dialog names the typed place', timeout=5)
+    except DriverFailed:
+        raise
     except RecipeFailed:
         ctx.note('the dialog does not tell screen readers the name of the place it went to')
 
@@ -245,6 +249,8 @@ def _click_name_field(ctx):
         return found[0] if len({tuple(n['rect']) for n in found}) == 1 else None
     try:
         place = ctx.wait(field, 'the dialog has one field with a name')['rect']
+    except DriverFailed:
+        raise
     except RecipeFailed:
         ctx.blocked('the desktop\'s dialog has no single field for the file\'s name')
     _click_place(ctx, place, "the field for the file's name")
@@ -316,11 +322,13 @@ def _input(ctx, backend, path, mode, inspect, *, paste=True):
         try:
             _click_portal(ctx, '*' + name + '*')
         except RecipeFailed as error:
-            if 'the desktop\'s dialog has one button' not in str(error):
+            if isinstance(error, DriverFailed) or 'the desktop\'s dialog has one button' not in str(error):
                 raise
             ctx.blocked('the desktop\'s dialog has no single button ' + name)
         try:
             ctx.wait(lambda: not inspect()['open'], 'the button ' + name + ' closes the dialog', timeout=5)
+        except DriverFailed:
+            raise
         except RecipeFailed:
             _frame(ctx, 'still-open', backend)      # the caller judges what became of it
         return
@@ -359,12 +367,16 @@ def _type_review_filename(ctx, path, title):
     try:
         ctx.wait(lambda: (_review_filename(ctx, title) or {}).get('text') == path,
                  'the filename field contains the exact requested text')
+    except Stopped:
+        raise
     except RecipeFailed:
         # Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why).
-        text = (_review_filename(ctx, title) or {}).get('text')
-        ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
-            len(text), len(path), next((n for n, (a, b) in enumerate(zip(text, path)) if a != b), min(len(text), len(path)))))
-        _frame(ctx, 'filename-differs', 'fallback')
+        with beside_the_failure(ctx, 'what the filename field has'):
+            text = (_review_filename(ctx, title) or {}).get('text')
+            ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
+                len(text), len(path), next((n for n, (a, b) in enumerate(zip(text, path)) if a != b), min(len(text), len(path)))))
+        with beside_the_failure(ctx, 'what the screen showed then'):
+            _frame(ctx, 'filename-differs', 'fallback')
         raise
 
 

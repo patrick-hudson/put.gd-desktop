@@ -249,7 +249,7 @@ def unclean_exit_shows(ctx):
         scale = box.get('scale', 1)
         ctx.focus('settings')
         ctx.scroll(round((box['x'] - box.get('screen_x', 0) + box['width'] - 24) * scale),
-                   round((box['y'] - box.get('screen_y', 0) + box['height'] / 2) * scale), -3, head=box.get('head'))
+                   round((box['y'] - box.get('screen_y', 0) + box['height'] / 2) * scale), -3, head=box.get('head'), search=True)
         time.sleep(.5)
     ctx.expect(False, 'the sentence about the last unclean exit can be scrolled into the window')
 

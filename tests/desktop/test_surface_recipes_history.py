@@ -432,7 +432,7 @@ class FakeContext(Context):
             return [{'name': 'Total size: 3 MB'}] if self.pane() and len(self.selected) > 1 else []
         return [{'name': 'Size: 1 MB · 640×320'}]
 
-    def scroll(self, x, y, clicks, head=None):
+    def scroll(self, x, y, clicks, head=None, search=False):
         self.events.append(('scroll', x, y, clicks))
         # The pane's scroll range ends with the receipt inside it.
         self.receipt_top += 120 * clicks
