@@ -1,12 +1,13 @@
 """Show in folder in Settings: the desktop's file manager opens the folder that holds the file."""
 from __future__ import annotations
 
+import glob
 import json
 import re
 import shlex
 import time
 
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeFailed, recipe
 from . import in_turn, settings
 
 FILE_MANAGERS = ('dolphin', 'nautilus', 'nemo', 'folio')
@@ -34,10 +35,12 @@ def ask(*args):
     return json.loads(done.stdout)['data'] if done.returncode == 0 else None
 if name == 'dolphin':
     said = ask('call', 'org.kde.dolphin-' + pid, '/dolphin/Dolphin_1', 'org.kde.dolphin.MainWindow', 'isUrlOpen', 's', Path(folder).as_uri())
-    print(json.dumps(None if said is None else said[0]))
+    print(json.dumps(None if said is None else [said[0], said[0]]))
 else:
-    said = ask('get-property', 'org.freedesktop.FileManager1', '/org/freedesktop/FileManager1', 'org.freedesktop.FileManager1', 'OpenLocations')
-    print(json.dumps(None if said is None else [unquote(urlsplit(uri).path).rstrip('/') for uri in said] == [folder]))
+    # On Mint the common name belongs to nemo-desktop, which draws the icons and knows only its own windows. The window's own Nemo is asked.
+    said = ask('get-property', 'org.Nemo' if name == 'nemo' else 'org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
+               'org.freedesktop.FileManager1', 'OpenLocations')
+    print(json.dumps(None if said is None else [[unquote(urlsplit(uri).path).rstrip('/') for uri in said] == [folder], said]))
 '''
 
 
@@ -75,14 +78,33 @@ class Folder:
         self.pid = str(int(window['pid']))
         return window
 
-    def holds(self, window, folder):
-        """Whether this window has the folder with this whole path open, as the file manager itself says."""
+    def holds(self, window, folder, wait=10, file=None, only_one=True):
+        """Whether this window has the folder with this whole path open, as the file manager itself says. Nemo shows the window before it can say that.
+        Nemo on Mint says no folder at all, so there the window has to name FILE. If other folders have a file of that name too (not ONLY_ONE),
+        its path bar also has to show the folder and the two above it; the uppermost of them exists only in this run."""
         name = next(name for name in FILE_MANAGERS if name in window['wm_class'].lower())
-        reply = self.ctx.shell(' '.join(['python3 -c', *map(shlex.quote, (OPEN, name, self.pid, folder))]))
-        said = json.loads(reply['stdout']) if reply['returncode'] == 0 else None
+        if name == 'nemo' and file:
+            # In icon view it doesn't name its files, but the line at the foot names the one that is selected.
+            pid = {'pid': int(self.pid), 'showing': True}
+            try:
+                self.ctx.wait(lambda: self.ctx.accessible({**pid, 'name': '*' + glob.escape(file) + '*'}), 'the file manager names the file', timeout=20)
+                bar = [] if only_one else folder.split('/')[-3:]
+                return bool(self.ctx.wait(lambda: all(self.ctx.accessible({**pid, 'name': glob.escape(part)}) for part in bar), 'its path bar shows ' + ' / '.join(bar)))
+            except RecipeFailed:
+                self.ctx.note("the file manager's window says: " + '; '.join(dict.fromkeys(row['name'] for row in self.ctx.accessible(pid) if row['name']))[:700])
+                raise
+        ask, until = ' '.join(['python3 -c', *map(shlex.quote, (OPEN, name, self.pid, folder))]), time.monotonic() + wait
+        while True:
+            reply = self.ctx.shell(ask)
+            said = json.loads(reply['stdout']) if reply['returncode'] == 0 else None
+            if said and said[0] or time.monotonic() > until:
+                break
+            time.sleep(.5)
         if said is None:
             self.ctx.blocked('the file manager does not say which folder it has open')
-        return said
+        if not said[0]:
+            self.ctx.note('asked which folder it has open, the file manager says: ' + repr(said[1]))
+        return said[0]
 
     def open(self):
         return any(str(w['pid']) == self.pid for w in _windows(self.ctx))
@@ -96,9 +118,10 @@ class Folder:
             self.ctx.wait(lambda: not _windows(self.ctx), 'the file manager is closed again', timeout=15)
 
 
-def _shows(ctx, press, path):
-    """The file manager shows this file's folder, by its whole path. A red run looks before Show in folder is pressed."""
-    folder, shows = path.rstrip('/').rpartition('/')[0], 'the file manager shows the folder that holds the file'
+def _shows(ctx, press, path, only_one=False):
+    """The file manager shows this file's folder, by its whole path. A red run looks before Show in folder is pressed.
+    only_one: no other folder has a file with this name."""
+    folder, file, shows = path.rstrip('/').rpartition('/')[0], path.rpartition('/')[2], 'the file manager shows the folder that holds the file'
     ctx.folder = Folder(ctx)
 
     def seen():
@@ -106,7 +129,7 @@ def _shows(ctx, press, path):
         try:
             windows = ctx.wait(lambda: _windows(ctx), shows, timeout=30)
             window = ctx.folder.shown(folder.rpartition('/')[2])
-            right = ctx.folder.holds(window, folder)
+            right = ctx.folder.holds(window, folder, file=file, only_one=only_one)
         finally:
             in_turn.found(ctx, file_manager_windows=[window.get('title') for window in windows], it_has_the_whole_path_open=right)
         ctx.expect(right, shows)
@@ -141,6 +164,6 @@ def saved_package(ctx):
         settings.package_click(ctx, 'uploadPackage')
     settings.package_click(ctx, 'savePackage')
     saved = ctx.wait(lambda: settings.package(ctx).get('saved'), 'the package is saved')
-    _shows(ctx, lambda: ctx.click('text:Show in folder', window='diagnostics'), saved['path'])
+    _shows(ctx, lambda: ctx.click('text:Show in folder', window='diagnostics'), saved['path'], only_one=True)
     settings.package_click(ctx, 'closePackage')
     in_turn.end(ctx)
