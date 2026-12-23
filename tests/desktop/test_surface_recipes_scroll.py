@@ -550,7 +550,7 @@ class ChromeOnNixOS(unittest.TestCase):
                                                  capture_output=True, text=True, check=True).stdout)
             scope = SimpleNamespace(root=folder, token="0123456789", json=on_the_desktop, defer=lambda *a, **k: None, launch=lambda argv, name: argv)
             self.said = []
-            s = SimpleNamespace(scope=scope, ctx=SimpleNamespace(note=self.said.append), shown=1, spec={}, app=None, _native=lambda argv: argv)
+            s = SimpleNamespace(scope=scope, ctx=SimpleNamespace(note=self.said.append), shown=1, spec={}, app=None, _native=lambda argv: argv, _drop_profile=lambda: None)
             try:
                 command = Scroll._browser(s, asked, "http://127.0.0.1/")
             except RecipeBlocked as error:

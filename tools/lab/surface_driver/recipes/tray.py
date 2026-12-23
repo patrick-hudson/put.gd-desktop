@@ -3453,13 +3453,18 @@ def _kept_behind(ctx, press):
     return None
 
 
+def _gnome_shell(ctx):
+    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
+    return str(policy.get('application', '')).startswith('gnome-shell')
+
+
 def _shown_by_the_message(ctx, notice, press):
     """The person's way when the window stays behind: the message is on the screen, and its Show is clicked."""
     def has_show(notice):
         ctx.expect(notice.get('actions', [])[:2] == ['show-recording', 'Show'], 'the message about the waiting recording has the button Show')
     has_show(notice)
-    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
-    if str(policy.get('application', '')).startswith('gnome-shell'):
+    if _gnome_shell(ctx):
+        policy = ctx.profile['notifications']['accessible']
         # GNOME has a banner of its own for the first press, "... is ready", and puts put.gd's straight in its list. From the second press on it shows put.gd's.
         # It lets a banner go only when somebody was active since it came up.
         _pointer_away(ctx)
@@ -3493,6 +3498,10 @@ def _record_toggle(ctx):
     other = ctx.fixture('settings-focus-loss')
     from tools.lab.surface_driver.recipes import outcomes
     outcomes._show_banners(ctx, ctx._fixture_manager.scope)
+    if _gnome_shell(ctx):
+        # GNOME shows no banner while a full-screen window is on the monitor, also one that others cover (Ubuntu, 2026-12-23). The recording is over.
+        active.small()
+        time.sleep(1)
     other.focus()
     press = lambda: ctx.keys(CHORDS['record'])
     # Before the first look at the window: a look that finds it covered closes the banners.
