@@ -138,7 +138,8 @@ AboutWindow::AboutWindow(const QJsonObject& residentBuild,QWidget* parent):QDial
 }
 // Grow to the content, up to a readable maximum inside the screen; the facts scroll only beyond it.
 int AboutWindow::maximumFitHeight()const{const auto* display=screen()?screen():QGuiApplication::primaryScreen();const int screenRoom=display?display->availableGeometry().height()-2*Ui::space(Ui::Space::xl):Ui::scaled(600);return qMin(Ui::scaled(600),screenRoom);}
-void AboutWindow::showEvent(QShowEvent* event){fitHeight();QDialog::showEvent(event);}
+// Build details is first in the tab order, and on some desktops Return presses the focused button instead of Close (#3183).
+void AboutWindow::showEvent(QShowEvent* event){fitHeight();if(!event->spontaneous())findChild<QPushButton*>("closeAbout")->setFocus();QDialog::showEvent(event);}
 // A failed browser open reports back later; the fixed-height window makes room for it.
 bool AboutWindow::eventFilter(QObject* watched,QEvent* event){if(event->type()==QEvent::Show||event->type()==QEvent::Hide)QTimer::singleShot(0,this,[this]{if(isVisible())fitHeight();});return QDialog::eventFilter(watched,event);}
 void AboutWindow::fitHeight(){layout()->setSizeConstraint(QLayout::SetNoConstraint);setMinimumHeight(0);setMaximumHeight(maximumFitHeight());auto* facts=findChild<QScrollArea*>("aboutBuildScroll");
