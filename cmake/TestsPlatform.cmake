@@ -30,6 +30,23 @@
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/Testing/version-contract-$<CONFIG>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/version_contract.cmake")
   set_tests_properties(version_contract PROPERTIES TIMEOUT 90)
+# A window that changes its size while it is copied, against a small compositor in the test itself.
+if(BUILD_TESTING AND TARGET putgd_wayland)
+  pkg_check_modules(PUTGD_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+  set(putgd_capture_server_headers)
+  foreach(protocol_name ext-image-copy-capture-v1 ext-image-capture-source-v1)
+    set(protocol_xml "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/wayland/protocols/${protocol_name}.xml")
+    add_custom_command(OUTPUT "${protocol_dir}/${protocol_name}-server-protocol.h"
+      COMMAND "${PUTGD_WAYLAND_SCANNER}" server-header "${protocol_xml}" "${protocol_dir}/${protocol_name}-server-protocol.h"
+      DEPENDS "${protocol_xml}" VERBATIM)
+    list(APPEND putgd_capture_server_headers "${protocol_dir}/${protocol_name}-server-protocol.h")
+  endforeach()
+  add_executable(test_image_copy_capture tests/integration/test_image_copy_capture.cpp ${putgd_capture_server_headers})
+  target_include_directories(test_image_copy_capture PRIVATE src tests "${protocol_dir}")
+  target_link_libraries(test_image_copy_capture PRIVATE putgd_wayland Qt6::Test PkgConfig::PUTGD_WAYLAND_SERVER Threads::Threads)
+  add_test(NAME image_copy_capture_contract COMMAND test_image_copy_capture)
+  set_tests_properties(image_copy_capture_contract PROPERTIES TIMEOUT 60)
+endif()
 # The Budgie adapter's lock-screen refusal against a real headless labwc (#1275, #1385).
 # Skips where labwc is not installed; the Ubuntu 26.04 CI leg has it.
 if(BUILD_TESTING AND TARGET putgd_budgie)
@@ -42,13 +59,20 @@ if(BUILD_TESTING AND TARGET putgd_budgie)
     "${protocol_dir}/ext-session-lock-v1-client-protocol.h" "${protocol_dir}/ext-session-lock-v1-protocol.c")
   target_include_directories(putgd-session-lock-fixture PRIVATE "${protocol_dir}")
   target_link_libraries(putgd-session-lock-fixture PRIVATE PkgConfig::PUTGD_WAYLAND)
-  add_executable(test_budgie_labwc tests/integration/test_budgie_labwc.cpp)
-  add_dependencies(test_budgie_labwc putgd-session-lock-fixture)
+  add_executable(test_budgie_labwc tests/integration/test_budgie_labwc.cpp src/platform/wayland/VirtualPointer.cpp)
+  add_executable(putgd-title-window-fixture tests/fixtures/title_window.cpp)
+  target_link_libraries(putgd-title-window-fixture PRIVATE Qt6::Gui)
+  add_dependencies(test_budgie_labwc putgd-session-lock-fixture putgd-title-window-fixture)
   target_include_directories(test_budgie_labwc PRIVATE src "${protocol_dir}")
   target_link_libraries(test_budgie_labwc PRIVATE putgd_budgie Qt6::Test PkgConfig::PUTGD_WAYLAND)
   add_test(NAME budgie_labwc_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_budgie_labwc>)
   # A whole-suite skip (labwc missing or too old) shows as Skipped, not Passed.
   set_tests_properties(budgie_labwc_integration PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "SKIP +: [A-Za-z_]+::initTestCase\\(\\)")
+  # A minimised window comes back when put.gd is asked for it, on a real headless labwc (#3570).
+  add_executable(test_minimized_window tests/integration/test_minimized_window.cpp)
+  target_link_libraries(test_minimized_window PRIVATE putgd_visual putgd_wayland Qt6::Test)
+  add_test(NAME minimized_window_labwc COMMAND test_minimized_window)
+  set_tests_properties(minimized_window_labwc PROPERTIES TIMEOUT 60 SKIP_REGULAR_EXPRESSION "SKIP: ")
   # A field in Settings that waits for a new chord loses no hotkey (#3389); the test brings its own gsettings.
   add_executable(test_budgie_hotkeys tests/integration/test_budgie_hotkeys.cpp)
   target_link_libraries(test_budgie_hotkeys PRIVATE putgd_budgie Qt6::Test)

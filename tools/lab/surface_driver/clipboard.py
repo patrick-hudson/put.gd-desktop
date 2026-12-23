@@ -401,10 +401,11 @@ class Lease:
                                         stderr=subprocess.DEVNULL, bufsize=0)
         try:
             line, self.buffer = read_line(self.process.stdout, 8, self.buffer)
-            self.identity = json.loads(line)['identity']
-            self.identity['argv'] = [os.fsencode(a) for a in self.identity['argv']]
-            if type(self.identity['pid']) is not int or self.identity['pid'] < 2:
+            said = json.loads(line)['identity']
+            said['argv'] = [os.fsencode(a) for a in said['argv']]
+            if type(said['pid']) is not int or said['pid'] < 2:
                 raise ValueError('invalid keeper identity')
+            self.identity = said
             line, self.buffer = read_line(self.process.stdout, 8, self.buffer)
             ready = json.loads(line)
             if ready.get('blocked'):
@@ -423,10 +424,20 @@ class Lease:
                 raise RecipeBlocked('exact clipboard orphan recovery failed; no resident started')
             self.report['reaped_pids'] = json.loads(result['stdout'])
         except (OSError, ValueError, RuntimeError, RecipeBlocked) as error:
-            self.close()
-            if isinstance(error, RecipeBlocked):
+            blocked = error
+            if not isinstance(error, RecipeBlocked):
+                # It starts Qt between the two, too, and can't say which of them hangs.
+                when = ('while older keepers were ended' if self.report.get('ready') else
+                        'while it started Qt and read the clipboard' if self.identity else 'before it said who it is')
+                blocked = RecipeBlocked('clipboard preservation unavailable; no resident started: ' + when + ', '
+                                        + (str(error) if type(error) is RuntimeError else type(error).__name__))
+            try:
+                self.close()
+            except RecipeBlocked as closing:       # a keeper that hangs doesn't end in time either, and that alone says nothing
+                blocked = RecipeBlocked(str(blocked) + '; then ' + str(closing), issue=blocked.issue)
+            if blocked is error:
                 raise
-            raise RecipeBlocked('clipboard preservation unavailable; no resident started') from error
+            raise blocked from error
 
     def close(self):
         import subprocess

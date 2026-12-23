@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.lab.surface_driver import clips
-from tools.lab.surface_driver.fixtures import counter_pattern
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.fixtures import counter_pattern, recordings
 
 COVER = {'rect': [80, 140, 150, 70], 'start': 5000, 'end': 6000}
 PLAN = {'path': __file__, 'working': 'working.mkv', 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'sound': True,
@@ -358,6 +359,39 @@ class Pattern(unittest.TestCase):
                 pattern.draw(None, MagicMock())
             pattern.command('drawn 0.9 3.5')
         self.assertEqual(said[-1], {'ok': True, 'state': 'drawn', 'since': .9, 'until': 3.5, 'pictures': 4})
+
+    def test_it_covers_the_screen_again_when_asked(self):
+        from unittest.mock import MagicMock
+        # A review opened beside it: it is no full-screen window, then one, but still as high as beside the panel.
+        whole = ([0, 0, 1920, 1080], [1920, 1080])
+        for places, asked in (([whole], 0), ([None, (whole[0], [1920, 1050]), whole], 2)):
+            said, places = [], iter(places)
+            window, glib = MagicMock(), MagicMock()
+            glib.timeout_add = lambda _delay, again: again() and glib.timeout_add(_delay, again)
+            names = {'command': 'whole 3', 'state': {'pipeline': MagicMock()}, 'window': window, 'GLib': glib, 'index': 1,
+                     'target': {'rect': whole[0]}, 'placed': lambda: next(places), 'emit': lambda **words: said.append(words)}
+            exec('def run():\n' + counter_pattern.COMMANDS + 'run()', names)
+            self.assertEqual(said, [{'ok': True, 'state': 'whole', 'serial': '3', 'asked': asked}])
+            self.assertEqual(window.fullscreen_on_monitor.call_count, asked)
+
+    def test_only_hyprland_is_asked_and_a_pattern_that_stays_small_blocks_the_check(self):
+        from unittest.mock import MagicMock
+        ctx = MagicMock(profile={'compositor': {'kind': 'hyprctl'}}, _whole=4)
+        ctx._fixture_manager.scope.values, ctx._fixture_manager.scope.root = {'counter-desktop': 1}, '/run'
+        ctx.wait = lambda look, words, timeout: look() or self.fail(words)
+        answers = '{"state": "whole", "serial": "4", "asked": 9}\n{"state": "whole", "serial": "5", "asked": 1}\n{"state": "wh'
+        ctx.shell.return_value = {'stdout': answers}
+        with patch('time.sleep'):
+            recordings.whole_again(ctx)
+        ctx.fixture.return_value.command.assert_called_once_with('whole 5')
+        ctx.note.assert_called_once()
+        ctx.wait = MagicMock(side_effect=RecipeFailed('it stays'))
+        with self.assertRaises(RecipeBlocked):
+            recordings.whole_again(ctx)
+        ctx.fixture.reset_mock()
+        ctx.profile = {'compositor': {'kind': 'kwin-script'}}
+        recordings.whole_again(ctx)
+        ctx.fixture.assert_not_called()
 
 
 if __name__ == '__main__':

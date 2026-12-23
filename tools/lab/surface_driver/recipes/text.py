@@ -673,10 +673,52 @@ def _hide_characters(ctx):
     ctx.text.numbers['path'] = paths[0]     # And the page of numbers for one without them.
 
 
+def lend_german(ctx, scope):
+    """On NixOS Tesseract's own languages lie inside its package, where put.gd doesn't look. As a person there would do it, the
+    German ones are copied to the folder for a person's own languages, for this check only."""
+    found = scope.json("""import json,os,shutil
+from pathlib import Path
+program=os.path.realpath(shutil.which('tesseract') or '/')
+source=Path(program).parent.parent/'share/tessdata/deu.traineddata'
+folder=Path.home()/'.local/share/putgd/tessdata'
+good=program.startswith('/nix/store/') and source.is_file() and not os.path.lexists(folder/source.name)
+print(json.dumps(dict(source=str(source),copy=str(folder/source.name),made=[str(p) for p in (folder,*folder.parents) if not p.exists()]) if good else None))
+""")
+    if not found:
+        return
+    # Said before anything is written, so a copy that breaks off is taken away too.
+    scope.defer('the German data', lambda: scope.python("""import os
+from pathlib import Path
+found=FOUND
+Path(found['copy']).unlink(missing_ok=True)
+for folder in found['made']:
+ if os.path.isdir(folder) and not os.listdir(folder):os.rmdir(folder)
+""".replace('FOUND', repr(found))))
+    scope.python("""import shutil
+from pathlib import Path
+found=FOUND
+Path(found['copy']).parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(found['source'],found['copy'])
+""".replace('FOUND', repr(found)))
+    ctx.note("Tesseract's German data copied to the person's own folder for this check")
+
+
+READING_LIMIT = 16      # seconds: budgetMs of src/ocr/main.cpp. put.gd then gives what it has read so far, with "truncated".
+
+
+def how_it_ended(row):
+    """What put.gd says about the end of one reading, and its time beside the limit."""
+    took = (row.get('timings') or {}).get('totalMs')
+    return '%s%s, truncated %s, %s (put.gd stops reading after %d s)' % (
+        row.get('state'), ' (%s)' % row['error'] if row.get('error') else '', row.get('truncated'),
+        'no time given' if took is None else '%.1f s in all' % (took / 1000), READING_LIMIT)
+
+
 @recipe(checks=('text.accuracy',), timeout=1500, red=_hide_characters)
 def accuracy(ctx):
     """The published captures of real desktops, read by each engine this package brings, and a page of numbers with zeros."""
     with lane(ctx) as scope:
+        lend_german(ctx, scope)
         path = public_files(ctx, scope, [truth.CORPUS + 'manifest.json'])
         captures = truth.corpus_captures(document(ctx, path(truth.CORPUS + 'manifest.json')))
         synthetic = public_files(ctx, scope, [truth.SYNTHETIC + 'manifest.json'])
@@ -707,14 +749,17 @@ def accuracy(ctx):
                                                  for name, row in sorted(classes.items())))
             ctx.note(rates[-1])
             wrong += [engine + ': ' + w for w in bad]
-            read = on_target(ctx, scope, 'recognize', items=[ctx.text.numbers], timeout=200)['numbers'].get('text') or ''
-            found = truth.numbers_with_o(read)
+            row = on_target(ctx, scope, 'recognize', items=[ctx.text.numbers], timeout=200)['numbers']
+            read = row.get('text') or ''
+            found, whole = truth.numbers_with_o(read), re.findall(r'\b[0-9]{3}\b', read)
             rates.append('%s: %d of %d numbers read with the letter O for a zero (#3098)' % (engine, len(found), len(numbered)))
+            ctx.note(rates[-1])
+            rates.append('%s: the page of numbers: %d of %d read as three digits; %s' % (engine, len(whole), len(numbered), how_it_ended(row)))
             ctx.note(rates[-1])
             if found:
                 with_o.append('%s: %d of %d numbers have the letter O for a zero: %s' % (engine, len(found), len(numbered), ', '.join(found[:5])))
-            elif len(re.findall(r'\b[0-9]{3}\b', read)) < len(numbered) * .9:
-                wrong.append(engine + ': the page of numbers was not read')
+            elif len(whole) < len(numbered) * .9:
+                wrong.append('%s: the page of numbers was not read: %d of %d; %s' % (engine, len(whole), len(numbered), how_it_ended(row)))
         evidence_frame(ctx, scope)
         keep(ctx, 'error-rates.txt', '\n'.join(rates).encode())
         one_proof(ctx, wrong + with_o, 'text.accuracy', 'the copied text is accurate enough for each kind of page, and a zero in a number is copied as a zero',
@@ -752,6 +797,22 @@ def copy_from_screen(ctx, scope, page, rect, what):
     return ctx.wait(lambda: (c if (c := clipboard(scope)) != before else None), 'put.gd copied something (' + what + ')', timeout=30, interval=.3)
 
 
+SPACES = 3379       # Copy text puts a space inside a word now and then, or leaves one out
+
+
+def only_two_lines(engine, text, lines, spaced):
+    """What is wrong with TEXT, copied from a page whose readable LINES are the only ones a person sees. Words that are right but for a
+    space are no hidden text: SPACED collects them, and they fail the check with an issue of their own."""
+    # The space the hidden lines take may come out as an empty line.
+    got = [l for l in text.decode().split('\n') if l]
+    if got == lines:
+        return []
+    if [l.replace(' ', '') for l in got] == [l.replace(' ', '') for l in lines]:
+        spaced.append('%s: the spaces are wrong in %r, which reads %r on the screen' % (engine, text.decode(), '\n'.join(lines)))
+        return spaced[-1:]
+    return ['%s: the page on screen gave %r, not only its two readable lines' % (engine, text.decode())]
+
+
 @recipe(checks=('text.hidden',), desktop_drawn=True, timeout=600, red=_let_hidden_text_out)
 def hidden(ctx):
     """Almost white text, 3 px text and invisible characters never reach the clipboard; a small code in a page does."""
@@ -767,7 +828,7 @@ def hidden(ctx):
                           'code': with_code, 'ordinary': path(names['clean-prose'])}
         ctx.text.hidden_ink, ctx.text.hidden_size, ctx.text.unfiltered = '#fefefe', 3, False
         bind(ctx, scope, 'text', CHORD)
-        page, wrong, proofs, older = ctx.fixture('proof-page'), [], Proofs(ctx), None
+        page, wrong, spaced, proofs, older = ctx.fixture('proof-page'), [], [], Proofs(ctx), None
 
         def from_screen(engine):
             """(two readable lines, what put.gd copied of a page with them and the hidden ones between them)"""
@@ -793,9 +854,7 @@ def hidden(ctx):
             lines, got = from_screen(engine)
             ctx.frame(engine + '-half-hidden-page')
             keep(ctx, engine + '-half-hidden.txt', got)
-            # The space the hidden lines take may come out as an empty line.
-            test = lambda text: [] if [l for l in text.decode().split('\n') if l] == lines else [
-                '%s: the page on screen gave %r, not only its two readable lines' % (engine, text.decode())]
+            test = lambda text: only_two_lines(engine, text, lines, spaced)
             wrong += test(got)
             proofs.refuses(older, test, 'text.hidden')
             for name in ('near-white', 'tiny'):
@@ -835,7 +894,8 @@ def hidden(ctx):
         ctx.frame('invisible-characters')
         if got.decode() != truth.VISIBLE_PART:
             wrong.append('invisible characters: the clipboard holds ' + (', '.join(truth.forbidden(got.decode())) or ascii(got.decode())))
-        proofs.nothing(wrong, 'text.hidden', 'nobody gets text they could not see', 'paddle-half-hidden-page')
+        proofs.nothing(wrong, 'text.hidden', 'nobody gets text they could not see', 'paddle-half-hidden-page',
+                       issue=SPACES if wrong and wrong == spaced else None)
         proofs.end()
         ctx.note('both engines: only the readable lines were copied, the hidden pages left the clipboard alone, the small code was copied; '
                  'of %d invisible characters in the answer none reached the clipboard' % len(truth.forbidden(INVISIBLE + INVISIBLE_CODE)))

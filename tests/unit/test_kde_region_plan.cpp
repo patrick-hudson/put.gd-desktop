@@ -415,6 +415,93 @@ private slots:
         QVERIFY(kdeEvenRecordingGeometry(QSize(1, 100), {}).canvas.isEmpty());
         QVERIFY(kdeEvenRecordingGeometry(QSize(100, 100), QRect(0, 0, 1, 10)).canvas.isEmpty());
     }
+
+    void outputPhysicalSizeHandlesScaleRotationAndOddModes() {
+        using putgd::record::KdeRecordingGeometry;
+        using putgd::record::kdeEvenRecordingGeometry;
+        using putgd::record::kdeOutputPhysicalSize;
+        // Normal scaled monitor (125%–200%): physical size is the output's mode.
+        const QSize p1080 = kdeOutputPhysicalSize(QSize(1920, 1080), false);
+        QCOMPARE(p1080, QSize(1920, 1080));
+        const KdeRecordingGeometry g1080 = kdeEvenRecordingGeometry(p1080, {});
+        QCOMPARE(g1080.streamSize, QSize(1920, 1080));
+        QVERIFY(g1080.crop.isEmpty());
+        QCOMPARE(g1080.canvas, QSize(1920, 1080));
+        // 4K 200% monitor.
+        QCOMPARE(kdeOutputPhysicalSize(QSize(3840, 2160), false), QSize(3840, 2160));
+        // 90/270 degree rotated output transposes the panel mode.
+        const QSize prot = kdeOutputPhysicalSize(QSize(1920, 1080), true);
+        QCOMPARE(prot, QSize(1080, 1920));
+        QCOMPARE(kdeEvenRecordingGeometry(prot, {}).canvas, QSize(1080, 1920));
+        // Odd physical mode trims 1 px to even canvas with explicit crop.
+        const KdeRecordingGeometry godd = kdeEvenRecordingGeometry(kdeOutputPhysicalSize(QSize(1365, 768), false), {});
+        QCOMPARE(godd.streamSize, QSize(1365, 768));
+        QCOMPARE(godd.crop, QRect(0, 0, 1364, 768));
+        QCOMPARE(godd.canvas, QSize(1364, 768));
+        // Missing or degenerate mode returns empty size so callers fall back cleanly.
+        QVERIFY(!kdeOutputPhysicalSize(QSize(), false).isValid());
+        QVERIFY(!kdeOutputPhysicalSize(QSize(1, 1080), false).isValid());
+    }
+
+    // #3525: KDE window recordings use the hosting output's true fractional scale
+    // rather than Qt's integer-ceiling QScreen::devicePixelRatio().
+    void windowOutputScalePicksFractionalHostOutput() {
+        using putgd::record::kdeOutputPhysicalSize;
+        using putgd::record::kdeWindowOutputScale;
+        // 1. Single output at 100%, 125%, 150%, 175%, 200% (including rotated 90 deg at 125%).
+        for (const int pct : {100, 125, 150, 175, 200}) {
+            const double s = double(pct) / 100.0;
+            const QSize phys(1920, 1080);
+            const QRect out(0, 0, kwinRound(phys.width() / s), kwinRound(phys.height() / s));
+            const std::vector<KdeOutputInfo> outs{{out, phys, inferKdeOutputScale(phys, out.size(), false)}};
+            QCOMPARE(kdeWindowOutputScale(QRect(10, 10, 600, 400), outs), s);
+        }
+        {
+            const QSize mode(1920, 1080);
+            const QSize phys = kdeOutputPhysicalSize(mode, true);
+            const QRect out(0, 0, 864, 1536);
+            const std::vector<KdeOutputInfo> outs{{out, phys, inferKdeOutputScale(mode, out.size(), true)}};
+            QCOMPARE(kdeWindowOutputScale(QRect(20, 20, 800, 600), outs), 1.25);
+        }
+        // 2. Two side-by-side monitors (100% + 150%) and mirrored outputs (either order).
+        {
+            const std::vector<KdeOutputInfo> outs{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{1920, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            QCOMPARE(kdeWindowOutputScale(QRect(100, 100, 800, 600), outs), 1.0);
+            QCOMPARE(kdeWindowOutputScale(QRect(2000, 50, 800, 600), outs), 1.5);
+            // Center on left monitor even though right edge crosses onto 150% monitor.
+            QCOMPARE(kdeWindowOutputScale(QRect(1200, 100, 1000, 500), outs), 1.0);
+            // Center on right monitor.
+            QCOMPARE(kdeWindowOutputScale(QRect(1700, 100, 1000, 500), outs), 1.5);
+        }
+        for (const bool lowFirst : {true, false}) {
+            const KdeOutputInfo low{{0, 0, 1280, 720}, {1280, 720}, 1.0};
+            const KdeOutputInfo high{{0, 0, 1280, 720}, {1920, 1080}, 1.5};
+            const std::vector<KdeOutputInfo> outs = lowFirst ? std::vector<KdeOutputInfo>{low, high}
+                                                             : std::vector<KdeOutputInfo>{high, low};
+            QCOMPARE(kdeWindowOutputScale(QRect(50, 50, 600, 400), outs), 1.5);
+        }
+        // 3. Center falls in an L-shaped gap between monitors -> picks largest overlap area.
+        {
+            const std::vector<KdeOutputInfo> outs{
+                {{0, 0, 1000, 1000}, {1000, 1000}, 1.0},
+                {{1000, 500, 1000, 500}, {1500, 750}, 1.5},
+            };
+            // Window [900, 0, 1000, 700] has center (1399, 349) in the empty top-right quadrant.
+            // Overlaps left monitor by 100x700 = 70,000 and right monitor by 900x200 = 180,000 -> picks 1.5.
+            QCOMPARE(kdeWindowOutputScale(QRect(900, 0, 1000, 700), outs), 1.5);
+        }
+        // 4. Unreported mode, empty window rect, or offscreen window returns 0.0 (fallback to QScreen).
+        {
+            const std::vector<KdeOutputInfo> noMode{{{0, 0, 1536, 864}, QSize(), 1.0}};
+            QCOMPARE(kdeWindowOutputScale(QRect(0, 0, 800, 600), noMode), 0.0);
+            const std::vector<KdeOutputInfo> valid{{{0, 0, 1536, 864}, {1920, 1080}, 1.25}};
+            QCOMPARE(kdeWindowOutputScale(QRect(), valid), 0.0);
+            QCOMPARE(kdeWindowOutputScale(QRect(5000, 5000, 800, 600), valid), 0.0);
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(KdeRegionPlanTest)

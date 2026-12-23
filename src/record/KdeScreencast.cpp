@@ -142,7 +142,16 @@ void KdeScreencast::streamOutput(const QString& name, Done done, bool pointerHid
     Impl::Output* chosen = nullptr;
     for (auto* output : std::as_const(d_->outputs)) if (name.isEmpty() || output->name == name) { chosen = output; break; }
     if (!chosen) { done({"recording_target", putgd::strings::record::failure::monitor_missing(), {{"identity", name}}}, {}); return; }
-    d_->pending = {0, chosen->logical, chosen->name, {}, {}};
+    const QSize phys = kdeOutputPhysicalSize(chosen->mode, Impl::isTurned(*chosen));
+    d_->pending = {0, chosen->logical, chosen->name, phys, {}};
+    if (phys.isValid()) {
+        debugLog(QStringLiteral("kde screencast: output %1 logical %2,%3 %4x%5 physical %6x%7, pointer %8")
+                     .arg(chosen->name)
+                     .arg(chosen->logical.x()).arg(chosen->logical.y())
+                     .arg(chosen->logical.width()).arg(chosen->logical.height())
+                     .arg(phys.width()).arg(phys.height())
+                     .arg(pointerHidden ? "hidden" : "embedded"));
+    }
     d_->done = std::move(done);
     d_->stream = zkde_screencast_unstable_v1_stream_output(d_->screencast, chosen->native, Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);
@@ -160,7 +169,7 @@ void KdeScreencast::streamRegion(const QRect& logical, Done done, bool pointerHi
         std::vector<KdeOutputInfo> infos;
         infos.reserve(size_t(d_->outputs.size()));
         for (const auto* o : std::as_const(d_->outputs)) {
-            const QSize phys = Impl::isTurned(*o) ? o->mode.transposed() : o->mode;
+            const QSize phys = kdeOutputPhysicalSize(o->mode, Impl::isTurned(*o));
             const double inferred = Impl::outputScale(*o);
             const double effective = kwinChooses ? inferred : wl_fixed_to_double(wl_fixed_from_double(inferred));
             infos.push_back({o->logical, phys, effective});
@@ -222,7 +231,18 @@ void KdeScreencast::streamWindow(const QString& uuid, const QRect& logical, Done
     QString reason;
     if (!available(facts, &reason)) { done({"recording_unsupported", putgd::strings::record::kde_screencast::kwin_screen_casting_is_unavailable_reason(reason), {}}, {}); return; }
     if (d_->done || d_->stream) { done({"recording_state", putgd::strings::record::kde_screencast::a_kwin_screen_cast_is(), {}}, {}); return; }
-    d_->pending = {0, logical, putgd::strings::record::kde_screencast::window_uuid(uuid), {}, {}};
+    std::vector<KdeOutputInfo> infos;
+    infos.reserve(size_t(d_->outputs.size()));
+    for (const auto* o : std::as_const(d_->outputs))
+        infos.push_back({o->logical, kdeOutputPhysicalSize(o->mode, Impl::isTurned(*o)), Impl::outputScale(*o)});
+    const double scale = kdeWindowOutputScale(logical, infos);
+    d_->pending = {0, logical, putgd::strings::record::kde_screencast::window_uuid(uuid), {}, {}, scale};
+    if (scale > 0.0) {
+        debugLog(QStringLiteral("kde screencast: window %1 logical %2,%3 %4x%5 scale %6, pointer %7")
+                     .arg(uuid)
+                     .arg(logical.x()).arg(logical.y()).arg(logical.width()).arg(logical.height())
+                     .arg(scale, 0, 'f', 4).arg(pointerHidden ? "hidden" : "embedded"));
+    }
     d_->done = std::move(done);
     d_->stream = zkde_screencast_unstable_v1_stream_window(d_->screencast, uuid.toUtf8().constData(), Impl::pointerMode(pointerHidden));
     d_->listen(d_->stream);

@@ -2,6 +2,9 @@
 
     marker_window.py WANTED DRAWN MONITOR full|WIDTH HEIGHT
 
+MONITOR is GTK's number of it, or X,Y: the corner of the monitor, for a small window. GTK's numbers begin with the
+main monitor on X11, whichever that is just now.
+
 WANTED holds [serial, stamp]. When it changes, the window draws that stamp all over and writes the serial to DRAWN.
 """
 import json
@@ -20,13 +23,21 @@ def blocks(stamp, width, height):
                 yield left + column * BLOCK, top + row * BLOCK, length * BLOCK, BLOCK
 
 
+def corner(monitor, display):
+    """The left and top edge of MONITOR on the desktop."""
+    if ',' in monitor:
+        return tuple(map(int, monitor.split(',')))
+    place = display.get_monitor(int(monitor)).get_geometry()
+    return place.x, place.y
+
+
 def main():
     import gi
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, GLib, Gtk
     wanted, drawn, monitor, *size = sys.argv[1:]
-    wanted, drawn, monitor, shown = Path(wanted), Path(drawn), int(monitor), [0, []]
+    wanted, drawn, shown = Path(wanted), Path(drawn), [0, []]
     window = Gtk.Window(title='putgd marker')
     window.set_decorated(False)
     area = Gtk.DrawingArea()
@@ -55,11 +66,11 @@ def main():
     window.connect('destroy', Gtk.main_quit)
     if size == ['full']:
         window.show_all()
-        window.fullscreen_on_monitor(Gdk.Screen.get_default(), monitor)
+        window.fullscreen_on_monitor(Gdk.Screen.get_default(), int(monitor))
     else:
-        place = Gdk.Display.get_default().get_monitor(monitor).get_geometry()
+        x, y = corner(monitor, Gdk.Display.get_default())
         window.set_default_size(*map(int, size))
-        window.move(place.x + 80, place.y + 120)
+        window.move(x + 80, y + 120)
         window.set_keep_above(True)
         window.set_accept_focus(False)
         window.set_skip_taskbar_hint(True)

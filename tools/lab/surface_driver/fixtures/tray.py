@@ -30,6 +30,7 @@ def recording(scope):
     return Fixture(id=identity,recording_id=identity,synthetic=True,
                    uncover=lambda:capture.scene.command('quit'),   # the full-screen pattern hides the bar with the tray
                    freeze=lambda:capture.scene.command('freeze'),
+                   small=lambda:capture.scene.command('small'),    # no longer full screen
                    inspect=lambda:ctx.call('recording.inspect',{'id':identity}),
                    pause=lambda:ctx.call('recording.pause',{'id':identity}),
                    resume=lambda:ctx.call('recording.resume',{'id':identity}),

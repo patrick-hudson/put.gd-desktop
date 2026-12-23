@@ -262,6 +262,10 @@ context = "Shared capture feedback for users and agents across supported desktop
 text = "The compositor did not report which monitor the pointer is on"
 context = "User feedback and command results for finding the display under the pointer."
 
+[platform.cursor_output_probe.the_pointer_may_be_hidden]
+text = "Couldn't find the mouse pointer. The app under it may hide it. Move the mouse until the pointer shows and capture again, or use Capture region."
+context = "Error of Capture monitor on Budgie with several monitors, when no monitor reports the pointer. Capture region is the action's name."
+
 [platform.data_control_clipboard.a_native_wayland_core_session]
 text = "A native Wayland Core session or Qt Wayland platform is required"
 context = "User feedback and command results for the Wayland clipboard."

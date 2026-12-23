@@ -203,6 +203,44 @@ inline std::optional<KdeSelectedRegionPlan> planKdeRegionForOutputs(const QRect&
     return KdeSelectedRegionPlan{chosen, out.scale, plan};
 }
 
+// Physical pixel size of a KWin output stream (`stream_output`): the output's
+// current wl_output mode, transposed when rotated 90 or 270 degrees. Empty when
+// no usable mode (>= 2 px on each axis) was reported.
+inline QSize kdeOutputPhysicalSize(const QSize& mode, bool turned) {
+    if (mode.width() < 2 || mode.height() < 2) return {};
+    return turned ? mode.transposed() : mode;
+}
+
+// Infers the scale of the KWin output hosting a window at `logical` from
+// wl_output's physical mode and xdg_output's logical size (#3525). Prefers
+// outputs containing the window's center (picking the highest scale when
+// mirrored outputs overlap), then the largest-overlap output (breaking ties by
+// highest scale). Returns 0.0 when no output with a usable physical mode
+// intersects the window so the caller falls back to QScreen::devicePixelRatio.
+inline double kdeWindowOutputScale(const QRect& logical, const std::vector<KdeOutputInfo>& outputs) {
+    if (!logical.isValid() || outputs.empty()) return 0.0;
+    const QPoint center = logical.center();
+    double centerScale = 0.0;
+    for (const auto& o : outputs) {
+        if (!o.logical.isValid() || o.physical.isEmpty() || !(o.scale > 0.0)) continue;
+        if (o.logical.contains(center)) centerScale = std::max(centerScale, o.scale);
+    }
+    if (centerScale > 0.0) return centerScale;
+    qint64 bestArea = 0;
+    double bestScale = 0.0;
+    for (const auto& o : outputs) {
+        if (!o.logical.isValid() || o.physical.isEmpty() || !(o.scale > 0.0)) continue;
+        const QRect inter = o.logical.intersected(logical);
+        if (!inter.isValid()) continue;
+        const qint64 area = qint64(inter.width()) * qint64(inter.height());
+        if (area > bestArea || (area == bestArea && o.scale > bestScale)) {
+            bestArea = area;
+            bestScale = o.scale;
+        }
+    }
+    return bestScale;
+}
+
 // Physical size KWin's RegionScreenCastSource allocates for an unaligned
 // fallback stream_region of `logical` at `scale` (spanning outputs, sub-100%
 // on v5+, or overlapping higher-scale outputs).

@@ -136,7 +136,8 @@ def movie(data, proof, references):
               stream['width'] == 640 and stream['height'] == 320 and not info['chapters']
               and int(stream['nb_frames']) == len(frames) and not stream['disposition']['attached_pic'])
         tags = info['format']['tags'].copy()
-        check(re.fullmatch(r'Lavf[0-9.]+', tags.pop('encoder')))
+        # ffmpeg 9 writes its version twice, "Lavf63.1.103;Lavf63.1.103" (#3648).
+        check(re.fullmatch(r'(Lavf[0-9.]+)(?:;\1)?', tags.pop('encoder')))
         check(tags == dict(major_brand='isom', minor_version='512', compatible_brands='isomiso2avc1mp41'))
         stream_tags = stream['tags'].copy()
         if 'encoder' in stream_tags:

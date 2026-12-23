@@ -14,7 +14,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver.api import Context, Frame, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import REGISTRY, Context, Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import history
 
 
@@ -528,6 +528,11 @@ class HistoryRecipeTests(unittest.TestCase):
         self.assertNotIn('historyConfirmCancelAll', [e[1] for e in ctx.events if e[0] == 'click'])
         self.assertTrue(all(op['state'] == 'running' for op in ctx.operations.values()))
 
+    def test_the_deletion_check_has_time_for_its_two_questions(self):
+        """Budgie, 2026-12-23: the first question alone took the 120 seconds. NixOS needed 107 for both."""
+        found = [r for r in REGISTRY if r.function is history.delete_remote]
+        self.assertEqual([r.timeout >= 300 for r in found], [True])
+
     def test_wrong_deletion_identity_never_confirms(self):
         ctx = FakeContext(('history_delete',), fault='wrong-delete-id')
         with self.assertRaisesRegex(RecipeFailed, 'exact fixture identity'):
@@ -669,6 +674,51 @@ class MaximizeOnHyprland(unittest.TestCase):
     def test_the_header_is_dragged_off_its_tile_and_double_clicked_only_where_that_maximizes(self):
         self.assertEqual(self.drag('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag', 'double click', 'double click'])
         self.assertEqual(self.drag(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag'])
+
+    def dragged_home(self, places, kind='hyprctl'):
+        """The window stood at 240,82 and the first drag took it to 303,129. PLACES: where each further drag leaves it."""
+        now, places = {'x': 303, 'y': 129, 'width': 1440, 'height': 880}, iter(places)
+        ctx = self.ctx('', kind=kind)
+        ctx.geometry, ctx.review = lambda _: dict(now), self.notes.append
+        with patch.object(history.time, 'sleep'):
+            return history._dragged_home(ctx, dict(now, x=240, y=82), dict(now), lambda: now.update(zip(('x', 'y'), next(places))))
+
+    def test_the_second_drag_does_not_begin_where_the_pointer_is(self):
+        """Hyprland gives the pointer back to a window that was dragged with its next movement only (#3628)."""
+        ways, box = [], {'pid': 1, 'x': 100, 'y': 50, 'width': 1440, 'height': 880}
+
+        def drag(begin, end):
+            stood = not ways or ways[-1][1] != begin        # without a movement the press reaches no window
+            ways.append((begin, end))
+            if stood:
+                box.update(x=box['x'] + end[0] - begin[0], y=box['y'] + end[1] - begin[1])
+        ctx = self.ctx(self.OMARCHY)
+        ctx.drag, ctx.geometry = drag, lambda _: dict(box)
+        with patch.multiple(history, _row=lambda _: None, _off_its_tile=lambda _: None, _frame=lambda *_: None, _header_point=lambda _, box: (box['x'] + 9, box['y'] + 9)):
+            history.header_drag(ctx)
+            self.assertEqual((len(ways), box['x'], box['y']), (2, 100, 50))
+            # The red run takes it back too, and must not miss for that reason.
+            ways.clear()
+            ctx.break_here = lambda: history._dragged_back(ctx)
+            with self.assertRaisesRegex(RecipeFailed, 'real header drag moves window'):
+                history.header_drag(ctx)
+            self.assertEqual((len(ways), box['x'], box['y']), (2, 100, 50))
+
+    def test_only_budgie_may_lose_the_pixels_that_its_compositor_cuts_off(self):
+        self.assertEqual(self.dragged_home([(240, 82)])['x'], 240)
+        found = self.dragged_home([(239, 81)], 'toplevel-pixels')
+        self.assertEqual((found['x'], found['y']), (239, 81))       # what the double clicks after it are compared with
+        self.dragged_home([(238, 80)], 'toplevel-pixels')
+        for kind, place in (('hyprctl', (239, 82)), ('toplevel-pixels', (237, 82)), ('toplevel-pixels', (241, 82)), ('toplevel-pixels', (240, 83))):
+            with self.subTest(kind=kind, place=place), self.assertRaisesRegex(RecipeFailed, 'restores original rectangle'):
+                self.dragged_home([place], kind)
+
+    def test_a_window_that_a_second_drag_does_not_move_fails_and_says_what_a_third_one_does(self):
+        # Omarchy, 2026-12-23
+        with self.assertRaisesRegex(RecipeFailed, 'restores original rectangle'):
+            self.dragged_home([(303, 129), (240, 82)])
+        self.assertEqual(self.notes, ['the window was at 240,82 1440x880, the first drag took it to 303,129 1440x880, the second to 303,129 1440x880',
+                                      'a third drag took it to 240,82 1440x880'])
 
     def test_only_a_rule_that_is_in_force_counts(self):
         example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'

@@ -244,6 +244,13 @@ def _restore_transaction(ctx, state, timeouts, failing):
     return None
 
 
+def private_window(ctx, window):
+    """Whether WINDOW, as the compositor lists it, is default_browser's own Firefox and not another one: by its class, or by its
+    process where a distribution's wrapper gives Firefox a name of its own."""
+    state = _ACTIVE[id(ctx)]['state']
+    return window.get('wm_class') == _name(state['directory']) or window.get('pid') is not None and window['pid'] == state.get('pid')
+
+
 def open_and_verify(ctx, trigger, expect):
     """Exercise an entry point and inspect the page in the real default browser.
 
@@ -842,6 +849,11 @@ def _recover(root, wait):
     return {'recovered': count, **({'dropped': dropped} if dropped else {})}
 
 
+def _name(directory):
+    """What the private Firefox of this transaction is called: its desktop entry, and on Wayland the class of its windows."""
+    return Path(directory).name.replace('-', '')
+
+
 def _prepare(options):
     config, data, root, profiles = _locations(options)
     timeouts = _timeouts(options)
@@ -865,7 +877,7 @@ def _prepare(options):
         _remove_created(created, browser_created)
         raise
     os.chmod(directory, 0o700)
-    token = directory.name.replace('-', '')
+    token = _name(directory)
     desktops = list(dict.fromkeys(d / 'applications' / (token + '.desktop') for c, d in profiles))
     desktop = desktops[0]
     state = {'directory': str(directory), 'desktops': [str(p) for p in desktops], 'created': created,
@@ -983,7 +995,7 @@ def _prepare(options):
                                        env=mime_env, capture_output=True, text=True, check=True, timeout=10)
                 if check.stdout.strip() != desktop.name:
                     raise _TargetError('Real or isolated MIME handler verification failed')
-        return {'directory': str(directory), 'port': state['port'], **recovered}
+        return {'directory': str(directory), 'port': state['port'], 'pid': process.pid, **recovered}
     except BaseException:
         _restore(state)
         raise

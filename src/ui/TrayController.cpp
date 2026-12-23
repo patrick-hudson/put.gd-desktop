@@ -1243,7 +1243,8 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  auto effective = action == Settings::recordingActionName() && options.isEmpty() ? QJsonObject{{"mode", fromShortcut ? "toggle" : "open"}} : options;
  // A click's token raises the editor that is already open (#657).
  // And the recording's review window (#3156).
- if ((action == "edit" || action == Settings::recordingActionName()) && !activationToken_.isEmpty()) effective["activationToken"] = activationToken_;
+ if (action == "edit" || action == Settings::recordingActionName())
+  if (const auto token = activationToken_.isEmpty() && makeActivationToken_ ? makeActivationToken_() : activationToken_; !token.isEmpty()) effective["activationToken"] = token;
  // The tray's captures start after the chosen delay (#1363). A shortcut waits
  // only when preferences.captureDelayShortcuts says so, and an edit only when it
  // captures the screen (the clipboard and a file have nothing to wait for).

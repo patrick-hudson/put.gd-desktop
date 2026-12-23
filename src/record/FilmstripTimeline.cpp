@@ -6,6 +6,7 @@
 #include <QAccessible>
 #include <QAccessibleWidget>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QFocusEvent>
 #include <QKeyEvent>
@@ -2392,11 +2393,17 @@ void FilmstripTimeline::keyPressEvent(QKeyEvent* e) {
     if (drag_ != Drag::None && e->key() == Qt::Key_Escape) { cancelDrag(); e->accept(); return; }
     QWidget::keyPressEvent(e);
 }
+// Pixels alone don't make it a trackpad: since Qt 6.12 a mouse wheel on Wayland carries them too (qtbase 4637e1a53a5a, #3626).
+// Wayland names the source; X11 calls every wheel event a mouse's, so there the pixels still decide.
+static bool fromTrackpad(const QWheelEvent* e) {
+    if (e->pixelDelta().isNull()) return false;
+    return e->source() != Qt::MouseEventNotSynthesized || QGuiApplication::platformName() == QLatin1String("xcb");
+}
 void FilmstripTimeline::wheelEvent(QWheelEvent* e) {
     const QPoint pixels = e->pixelDelta(), angle = e->angleDelta();
     const auto dominant = [](QPoint d) { return d.x() != 0 && std::abs(d.x()) >= std::abs(d.y()) ? d.x() : d.y(); };
     const qint64 anchor = timeAt(e->position().x());
-    const bool trackpad = !pixels.isNull();
+    const bool trackpad = fromTrackpad(e);
     // A gesture starts afresh at its begin phase or after kGestureIdleMs idle (T12).
     if (e->phase() == Qt::ScrollBegin || !wheelClock_.isValid() || wheelClock_.elapsed() > kGestureIdleMs) {
         latchedAxis_ = 0;

@@ -246,7 +246,7 @@ SHORTCUT = re.compile(r'\b(?:ctrl|shift|alt|super|meta)\s*\+\S*', re.I)
 
 
 def ocr_lines(tsv, gap=None):
-    """Tesseract TSV as text lines top to bottom: dict(text, rect=[x, y, w, h]).
+    """Tesseract TSV as text lines top to bottom: dict(text, rect=[x, y, w, h], words=[(word, its own rect), ...]).
 
     A line's box is that of its words with a letter or digit. Tesseract reads a popup's corner or
     border as a mark (Budgie's menu corner as '‘') and puts it on the nearest line; boxed with
@@ -265,16 +265,17 @@ def ocr_lines(tsv, gap=None):
         part, end = last.get(key, (0, left))
         part += gap is not None and left - end > gap
         last[key] = part, left + width
-        line = lines.setdefault((*key, part), dict(words=[], boxes=[], marks=[]))
+        line = lines.setdefault((*key, part), dict(words=[], boxes=[], marks=[], each=[]))
         word = cells[11].strip()
         line['words'].append(word)
+        line['each'].append((word, [left, top, width, height]))
         line['boxes' if re.search(r'[^\W_]', word) else 'marks'].append((left, top, left + width, top + height))
     result = []
     for v in lines.values():
         boxes = v['boxes'] or v['marks']
         x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        result.append(dict(text=' '.join(v['words']), rect=[x0, y0, x1 - x0, y1 - y0]))
+        result.append(dict(text=' '.join(v['words']), rect=[x0, y0, x1 - x0, y1 - y0], words=v['each']))
     return sorted(result, key=lambda line: (line['rect'][1], line['rect'][0]))
 
 

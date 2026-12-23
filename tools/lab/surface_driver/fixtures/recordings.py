@@ -10,7 +10,7 @@ from .. import marker
 from ..api import RecipeBlocked, RecipeFailed, beside_the_failure
 from ..clips import EDGE, RATE
 from . import consent, counter_pattern, media
-from .base import Fixture, require_owned_session
+from .base import Fixture, on_physical_desktop, require_owned_session
 from .uploads import track
 
 PATTERN_PLUGINS = '''import gi
@@ -212,6 +212,29 @@ def private_output(scope):
     return Fixture(sink=sink,tone=tone,server='unix:'+server)
 
 
+def whole_again(ctx):
+    """The numbered pattern covers the first screen again before another recording of it.
+
+    Hyprland takes it out of the full screen when put.gd's review opens beside it, and it stays that way after the review has gone:
+    the numbers then stand lower by half the panel, outside the area that is recorded (NixOS, 2026-12-23).
+    """
+    scope=ctx._fixture_manager.scope
+    if (ctx.profile.get('compositor') or {}).get('kind')!='hyprctl' or 'counter-desktop' not in scope.values:return
+    serial=ctx._whole=getattr(ctx,'_whole',0)+1
+    ctx.fixture('counter-desktop').command('whole %d'%serial)
+    def covers():
+        rows=[]
+        for line in ctx.shell('grep \'"whole"\' '+shlex.quote(scope.root+'/pattern.log'))['stdout'].splitlines():
+            try:rows.append(json.loads(line))
+            except ValueError:pass       # not written to its end yet
+        return next((row for row in rows if row.get('serial')==str(serial)),None)
+    try:row=ctx.wait(covers,'the pattern covers the screen again',timeout=12)
+    except RecipeFailed:raise RecipeBlocked('the test pattern does not cover the screen again after another window opened') from None
+    if row['asked']:
+        ctx.note('the pattern had left the full screen and covers it again')
+        time.sleep(1)       # Hyprland lets it grow to its full size
+
+
 def grade(ctx, mode, *arguments):
     """Run clips.py on the target. (problems, facts), or None for the tone and a picture taken out."""
     root=ctx._fixture_manager.scope.root
@@ -297,8 +320,57 @@ def _busiest(before, after):
     return {name:round(100*seconds/max(.01,after[2]-before[2])) for name,seconds in most if seconds>0}
 
 
+# On the lab's real Hyprland desktop this viewer for the display wall copies the screen all the time, which no user has. It slows
+# the desktop and the recording (#3571). It is held still, not ended: the driver checks before every click that it still listens.
+VIEWER, AWAY, HOLDER = 'wall-vnc.service', 120, 'putgd-viewer-away.service'
+# The unit that holds it lets it go when it ends, however it ends: by viewer_back, or by itself after AWAY seconds if this run was killed.
+HOLD = """systemctl --user is-active --quiet VIEWER || exit 4
+systemctl --user stop HOLDER 2>/dev/null   # left by a run that was killed: it would let go in the middle of this one
+s=$(command -v systemctl) && systemd-run --user --quiet --collect --unit=HOLDER -p ExecStartPre="$s --user freeze VIEWER" \
+ -p ExecStopPost="$s --user thaw VIEWER" -p RuntimeMaxSec=AWAY sleep infinity"""
+LET_GO = """systemctl --user is-active --quiet HOLDER && echo held
+systemctl --user stop HOLDER 2>/dev/null
+[ "$(systemctl --user show -p FreezerState --value VIEWER)" = running ] || systemctl --user thaw VIEWER   # HOLDER was gone already"""
+
+
+def _viewer(ctx, script, **how):
+    for name,value in (('HOLDER',HOLDER),('VIEWER',VIEWER),('AWAY',str(AWAY))):script=script.replace(name,value)
+    return ctx.shell('export XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR"\n'+script,**how)      # the run's own folder has no way to the user's services
+
+
+def viewer_away(ctx):
+    """Hold the wall's viewer still until viewer_back, which comes with the end of the check at the latest. The driver's own pictures
+    come through that viewer: it goes on for each of them, and is held again after it."""
+    if not on_physical_desktop(ctx):return
+    scope=ctx._fixture_manager.scope        # each check of a run has its own
+    if getattr(ctx,'_viewer_scope',None) is not scope:
+        scope.defer('wall viewer',lambda:viewer_back(ctx,cleanup=True),priority=900)
+        ctx._viewer_scope=scope
+    if getattr(ctx.target,'before_picture',None):return
+    def picture():
+        viewer_back(ctx)
+        return lambda:viewer_away(ctx)
+    ctx.target.before_picture=picture
+    held=_viewer(ctx,HOLD)['returncode']
+    if held==4:ctx.target.before_picture=None       # this desktop has none
+    elif held:
+        viewer_back(ctx)
+        raise RecipeBlocked("the lab's screen viewer could not be held still for the recording",issue=3571)
+
+
+def viewer_back(ctx, cleanup=False):
+    """Let it go on, and note whether it was still until now, each time since the recording began."""
+    if not getattr(ctx.target,'before_picture',None):return
+    reply=_viewer(ctx,LET_GO,cleanup=cleanup)
+    ctx._viewer=getattr(ctx,'_viewer',None) is not False and 'held' in reply['stdout'].split()
+    if reply['returncode']:raise RecipeBlocked("the lab's screen viewer did not go on after the recording",issue=3571)
+    ctx.target.before_picture=None      # only now: after a try that failed or was cut off, the next picture or the end of the check tries again
+
+
 def quiet(ctx, identity):
     """Wait until the host leaves this machine alone, up to half a minute, and note where its counters stand."""
+    ctx._viewer=None
+    viewer_away(ctx)
     until=time.monotonic()+30
     while True:
         before,after=_processor(ctx,1)
@@ -313,7 +385,11 @@ def quiet(ctx, identity):
 def load(ctx, identity):
     """The recording has ended: how busy the machine was meanwhile."""
     before,after=ctx._load[identity],_processor(ctx)[0]
+    whole=bool(getattr(getattr(ctx,'target',None),'before_picture',None))       # it was not let go for good meanwhile
+    if whole:viewer_back(ctx)
     ctx._load[identity]={**_share(before,after),'busiest':_busiest(before,after),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    if getattr(ctx,'_viewer',None) is not None:
+        ctx._load[identity]['wallViewer']='held still, except for our own pictures' if whole and ctx._viewer else 'held still for only a part of it'
     with beside_the_failure(ctx,'how many pictures put.gd got from the desktop'):
         told=ctx.call('recording.inspect',{'id':identity}).get('progress',{})
         ctx._load[identity]['putgd']={key:told[key] for key in COUNTED if key in told}
@@ -352,6 +428,13 @@ def drawing(ctx, identity):
     return {'drawnBefore':max(drawn(ctx,.5,2),drawn(ctx,pressed-1.2,pressed)),'drawnDuring':drawn(ctx,since,until)}
 
 
+class Late(RecipeBlocked):
+    """The recording IDENTITY is right but for its clock."""
+    def __init__(self, words, identity):
+        super().__init__(words)
+        self.identity=identity
+
+
 def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
     recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
@@ -371,7 +454,7 @@ def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     ctx.note('recording '+identity+': '+json.dumps(facts,sort_keys=True))
     # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
     if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
-        raise RecipeBlocked('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)))
+        raise Late('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)),identity)
     if few and rates and rates['drawnBefore']<ENOUGH and set(problems)<={*few,*facts.get('slow',[])}:
         raise RecipeBlocked('this desktop is too slow to judge a recording on, also with nothing recording: '+'; '.join(problems))
     if not problems:
@@ -451,6 +534,7 @@ def on_disk(ctx, identity):
 def started(scope, scene, watched=None):
     """The ID of a recording of SCENE that has just begun. It is cancelled when the check ends."""
     ctx=scope.ctx
+    whole_again(ctx)
     scene.command('raise')
     # Observe the portal before prepare: consent is driven only for this request.
     watch=consent.start(scope, target=scene.prepare.get('target'))
@@ -492,7 +576,19 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
     return identity,path
 
 
-def recording(scope, *, automatic=False):
+def _to_edit(scope, scene, seconds):
+    """A recording of SCENE that is right, and a copy of it."""
+    ctx=scope.ctx
+    identity,_=capture(scope,scene,seconds=seconds)
+    source=keep_source(ctx,identity)
+    problems,facts=grade_source(ctx,identity,source,scene.rect,pauses=[])
+    if problems and set(problems)<=set(facts.get('slow',[])):
+        raise Late('the recording made to be edited is late: '+'; '.join(problems),identity)
+    if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
+    return identity,source
+
+
+def recording(scope, *, automatic=False, seconds=6):
     """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
     ctx.fixture('destination') # route/settings snapshot must precede prepare
@@ -503,14 +599,18 @@ def recording(scope, *, automatic=False):
         scope.patch({'limits':{'maxFileBytes':getattr(ctx,'_file_limit',65*1024**2)}})
     else:
         scene=ctx.fixture('counter-desktop')
-    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
     source=None
-    if not automatic:       # the review recipes need a good clip to edit
-        source=keep_source(ctx,identity)
-        problems,facts=grade_source(ctx,identity,source,scene.rect,pauses=[])
-        if problems and set(problems)<=set(facts.get('slow',[])):      # the recording checks answer for its clock
-            raise RecipeBlocked('the recording made to be edited is late: '+'; '.join(problems))
-        if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
+    if automatic:
+        identity,_=capture(scope,scene,seconds=seconds,automatic=True)
+    else:       # the review recipes need a good clip to edit
+        try:identity,source=_to_edit(scope,scene,seconds)
+        except Late as late:
+            # In GNOME guests some recordings miss a quarter of a second at their start (#3381). The recording checks answer for
+            # that; what is tried here is the review, so it gets one more. Anything else that is wrong with a recording is told at once.
+            ctx.note('a second recording was made to be edited, because of the first one: '+str(late))
+            ctx.call('recording.cancel',{'id':late.identity})
+            ctx.wait(lambda:ctx.call('recording.capabilities').get('active')!=late.identity,'the first recording is gone',timeout=20)
+            identity,source=_to_edit(scope,scene,seconds)
     ctx._ids['review']=identity
     ctx.call('recording.review',{'id':identity,'action':'pause'})
     ctx.call('recording.review',{'id':identity,'action':'seek','time':0})
