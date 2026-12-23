@@ -6733,9 +6733,9 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
 void testRepeatedStrip() {
   constexpr int w = 400, h = 800;
   const Buf page = makePage(w, 2200);
-  Buf rows{w, 2200, std::vector<uint8_t>(size_t(w) * 2200 * 4)};  // every 400 rows alike but for one line in each
+  Buf rows{w, 2200, std::vector<uint8_t>(size_t(w) * 2200 * 4)};  // every 400 rows alike but for the first 120 of each
   for (int y = 0; y < rows.h; ++y)
-    std::memcpy(&rows.px[size_t(y) * w * 4], &page.px[size_t(y % 400 < 40 ? y : y % 400) * w * 4], size_t(w) * 4);
+    std::memcpy(&rows.px[size_t(y) * w * 4], &page.px[size_t(y % 400 < 120 ? y : y % 400) * w * 4], size_t(w) * 4);
   struct Case {
     const char* name;
     const Buf* page;
@@ -6751,10 +6751,11 @@ void testRepeatedStrip() {
       {"up, the strip reaches into the common rows", &page, 486, 400, 100, none, 700, true},
       {"down by a part of a row", &page, 400, 507.5, 80, none, -720, true},
       {"up by a part of a row", &page, 507.5, 400, 80, none, 720, true},
-      {"down with the driver's step", &page, 400, 486, 100, {true, 86, 34}, 86, false},
+      {"down with the driver's step", &page, 400, 486, 100, {true, 86, 34}, -700, true},
       {"up for real, a narrow rest in common", &page, 1100, 400, 0, none, -700, false},
       {"down for real, a narrow rest in common", &page, 400, 1100, 0, none, 700, false},
       {"down for real on a page that repeats", &rows, 100, 600, 0, none, 500, false},
+      {"up for real on a page that repeats", &rows, 600, 100, 0, none, -500, false},
   };
   for (const Case& c : cases) {
     const Buf first = cropFrameFractional(*c.page, c.from, h);
