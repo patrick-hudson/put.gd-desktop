@@ -611,9 +611,9 @@ private slots:
   // #3223: opened over put.gd's window, it never grows past that window's lower edge, whatever it shows; the text scrolls.
   auto* over=dialog->parentWidget()->window();const int tall=qMax(over->minimumHeight(),height+100);over->resize(over->width(),tall);PUTGD_TRY_COMPARE(over->height(),tall);
   QVERIFY(open());const int opened=dialog->height();const int lowest=(opened+over->height())/2;
-  auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&result&&scroll);
+  auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* operationList=dialog->findChild<QLabel*>("packageOperations");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&operationList&&result&&scroll);
   const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
-  contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
+  contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(operationList)&&inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
   save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
   command({{"action","closePackage"}});
   operations.shutdown();
