@@ -38,6 +38,12 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
 - On Fedora's GNOME desktop only checks that don't need a window's place can run, because GNOME doesn't tell
   programs where a window is. `tools/lab/map_suite/parked.json` lists them. The others need a virtual
   machine, which a round doesn't start.
+- On a Plasma desktop nothing starts after a reset of the graphics chip until KWin has been started again,
+  because KWin can draw windows black after one. The run says when the reset was. A check during which it
+  happens gets the result "couldn't run".
+- Kubuntu has no GNOME keyring, which the checks with a made-up destination need. The runner downloads
+  Ubuntu's own signed package and unpacks it in its own folder. Nothing is installed on the desktop. On
+  Aurora it does the same with Fedora's package.
 - A round that breaks off is carried on by the next `run`, without repeating finished checks.
 - After two rounds in a row without one real result, a machine is switched off, and the summary says so
   once. `round.py on MACHINE` uses it again. A round in which somebody else had the desktop doesn't count.
@@ -54,9 +60,14 @@ python3 tools/lab/map_suite/suite.py run TAG --desktop ubuntu-gnome-wayland --gu
 
 - The builder lists its images in `~/work/map-suite/guests.json`: `desktop`, `profile`, `golden` (the image)
   and `knownHosts` (its public host key). Each run makes its own login key and removes it at the end.
-- The desktop's own package is installed: deb on Ubuntu, rpm on Fedora.
+- Budgie's image is on f44, d69, k72, aurora-amd and nixos66. Omarchy's checks run on nixos66 and f44.
+- The desktop's own package is installed: deb on Ubuntu, rpm on Fedora, the pacman package on Omarchy.
+  `--package appimage` takes the AppImage instead, but not on Kubuntu, Debian or Budgie.
 - One virtual machine serves all checks of a run and takes about five minutes to prepare. It needs 4 GB of
-  memory and 2 CPUs, and one runs per builder.
+  memory and 2 CPUs.
+- At most five run at once on nixos66 and three on each of the other builders. `tools/lab/map_suite/guard.py`
+  has these numbers and decides: it also refuses a start that would leave less than 30 GiB of disk or 4 GiB
+  of memory free.
 - After a check that didn't pass, the virtual machine goes back to its state after setup. If it dies, only
   the check it was running is lost.
 - The run prints the VNC display of its screen. `suite.py`'s `--resume` carries on a run that stopped.
