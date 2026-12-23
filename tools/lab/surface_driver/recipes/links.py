@@ -190,6 +190,8 @@ def history_open_link(ctx):
 
         def row_menu():
             _history(ctx, upload, details=False)
+            if ctx.environment['desktop'].startswith('nixos-hyprland'):
+                ctx.focus('history', raise_window=True)     # NixOS leaves it behind the page of the first way, so a person goes back to it first
             history._click_history_node(ctx, {'name': 'History items and upload activity'})     # waits until the details are closed
             ctx.view('ui.history', {'action': 'select', 'ids': [_value(upload, 'history_id')]})
             if opening:

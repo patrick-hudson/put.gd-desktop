@@ -471,6 +471,28 @@ class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
                 tray._drawn_notice(ctx, notice)
             self.assertEqual((len(read), seen_by[-1]), (2, 3))
 
+    def test_it_is_read_in_the_same_three_ways_as_before_a_click(self):
+        """Debian, 2026-12-23: the whole banner lay on its wallpaper, and the corner was read as one block only: "Jpload complete"."""
+        block, scattered, by_place = '--psm 6 2', '--psm 11 2', '--psm 11 -c thresholding_method=1 2'
+        body = 'Uploaded. Link copied to clipboard. Click\n\nto open in browser.'
+        notice = {'summary': 'Upload complete', 'body': 'Uploaded. Link copied to clipboard.'}
+
+        def drawn(says, server='plasmashell', by_body=False):
+            asked = []
+
+            def shell(command):
+                asked.append(next(how for how in (block, scattered, by_place) if how in command))
+                return {'returncode': 0, 'stdout': says.get(asked[-1], '')}
+            ctx = SimpleNamespace(profile={'notification_server': server}, shell=shell, target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (40, 40))))
+            return tray._ocr_frame(ctx, notice, (0, 0, 40, 40), by_body), asked
+        found = 'put.gd\n\nUpload complete\n\n' + body
+        self.assertEqual(drawn({block: 'Jpload complete\nUploaded.', scattered: 'yut.gi\n\naad', by_place: found}), (True, [block, scattered, by_place]))
+        self.assertEqual(drawn({block: found}), (True, [block]))
+        self.assertEqual(drawn({by_place: found}, by_body=True), (True, [block, scattered, by_place]))
+        # Words that lie scattered over the corner are not the banner's title, and other words are not on the screen.
+        self.assertEqual(drawn({scattered: 'Upload\n\ncomplete', by_place: 'put.gd\n\nUpload failed\n\n' + body}), (False, [block, scattered, by_place]))
+        self.assertEqual(drawn({by_place: found}, server='gnome-shell'), (False, [block]))
+
 
 class GnomesBannerThatNeverComes(unittest.TestCase):
     """Fedora, 2026-12-23: the banner before it was gone, the album's never came, and the one picture at the end couldn't say what stood there meanwhile."""
@@ -673,6 +695,50 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
             tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
 
+    def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
+        """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made. On the real Debian
+        the pointer is a bar as high as a line where text can be marked: just below the title, it covered letters of it and of the line below."""
+        x, y, w, h = title = [138, 382, 123, 16]
+        moved, notes = [], []
+
+        def ocr(_ctx, _image, **_how):
+            # The arrow is 14 wide and 21 high in that picture, to the right of its tip and below it. The bar goes 12 up and down.
+            hidden = moved and x - 14 < moved[-1][0] - 1420 < x + w and y - 21 < moved[-1][1] - 540 < y + h + 12
+            return [{'text': 'Upload camplete' if hidden else 'Upload complete', 'rect': title}]
+
+        def wait(ready, what, timeout):
+            found = ready()
+            if not found:
+                raise RecipeFailed('timeout: ' + what)
+            return found
+
+        def click_drawn(x, y, _head, still_drawn, button='left'):
+            self.assertTrue(still_drawn(ctx.target.capture_image(0)))
+            moved.append((x, y, button))
+        ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'notifications': {}}, wait=wait, click_drawn=click_drawn, note=notes.append,
+                              target=SimpleNamespace(capture_image=lambda _head: Image.new('RGB', (1920, 1080))))
+        with patch.object(tray, '_ocr', ocr):
+            tray._pointer_on_banner(ctx, {'summary': 'Upload complete'})
+            tray._pointer_on_banner(ctx, {'summary': 'Upload complete'})     # once to look at the banner, once before the click
+            tray._click_title(ctx, 'Upload complete')
+        self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
+        self.assertTrue(540 + y - 36 + 4 < moved[0][1] <= 540 + y - 21, moved)     # above the title, still on the banner, which begins 36 higher
+
+    def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
+        """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""
+        longer = ('Click to show it.', [20, 200, 110, 14])
+        self.assertEqual(self.click('Show', rows=[longer, ('i Show', [330, 426, 123, 10])])[0], [(1857, 971, 'left')])     # the button's own, among scattered words
+        with self.assertRaises(AssertionError):
+            self.click('Show', rows=[longer], scattered=[longer])
+
+    def test_a_click_goes_to_the_words_and_not_to_the_middle_of_a_longer_line(self):
+        def row(*words):
+            return {'text': ' '.join(word for word, _ in words), 'rect': [0, 0, 500, 40], 'words': list(words)}
+        lines = [row(('Upload', [138, 382, 50, 16]), ('completed', [192, 382, 80, 16])), row(('=', [2, 380, 9, 9]), ('Upload', [138, 402, 50, 16]), ('Complete×', [192, 402, 69, 14]), ('put.gd', [400, 402, 40, 16]))]
+        self.assertEqual(tray._place_of(lines, 'Upload complete', alone=False), [138, 402, 123, 16])
+        self.assertIsNone(tray._place_of(lines, 'Upload complete', alone=True))
+        self.assertEqual(tray._place_of([row(('=', [2, 380, 9, 9]), ('Show', [421, 426, 32, 10]))], 'Show', alone=True), [421, 426, 32, 10])     # a mark is no word
+
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
 
@@ -777,11 +843,11 @@ class AClickOnABanner(unittest.TestCase):
                               notifications=lambda: [{**row, 'action_events': [{'action': action} for _ in clicked]} for row in rows],
                               expect=lambda ok, words: self.assertTrue(ok, words))
 
-        def click_title(ctx, summary, button='left', beside=False, still=lambda: True):
+        def click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
             self.assertTrue(still())
             if button:
                 return clicked.append(summary)
-            self.rested.append((summary, 'beside it') if beside else summary)
+            self.rested.append((summary, 'beside it') if beside else (summary, 'above it') if above else summary)
             rows[0].update(becomes or {})
 
         def shell(ctx, script):
@@ -904,7 +970,7 @@ class AClickOnABanner(unittest.TestCase):
     def test_a_banner_plasma_does_not_name_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # k72, 2026-12-22: it lay there in full
         self.assertEqual(self.click(missing, kind=RecipeBlocked, server='plasmashell'), ['Upload complete'])
-        self.assertEqual(self.rested, ['Upload complete'])      # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
+        self.assertEqual(self.rested, [('Upload complete', 'above it')])       # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
         with self.assertRaises(RecipeBlocked):
             self.click(missing, kind=RecipeBlocked)
 
@@ -931,6 +997,12 @@ class AClickOnABanner(unittest.TestCase):
                 tray._action(ctx, notice, 'save-diagnostics')
         click()
         self.assertEqual(notes[-2:], ['it was sent to 1725,126, and Hyprland has the pointer at 960, 540', 'click-not-reported'])
+        # Elsewhere the place too, and everywhere the picture in which the words were read last.
+        ctx.profile['compositor'], ctx._clicked_on = {'kind': 'kwin-script'}, Image.new('RGB', (9, 9))
+        with patch.object(tray.in_turn, 'picture') as kept:
+            click()
+        self.assertEqual((notes[-2:], kept.call_args.args[1:]), (['it was sent to 1725,126', 'click-not-reported'], ('before-the-click', ctx._clicked_on)))
+        ctx.profile['compositor'], ctx._clicked_on = {'kind': 'hyprctl'}, None
         # The guest is gone: that hides the failure no more.
         ctx.shell = ctx.frame = Mock(side_effect=RecipeBlocked('no answer'))
         with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
@@ -1254,6 +1326,7 @@ class RecordToggle(unittest.TestCase):
                 notices.append(dict(id=7, at=float(len(did)), body=tray.WAITS_FOR_REVIEW, summary=summary,
                                     actions=list(offers if then is None or did.count("press") == 2 else then)))
         ctx.keys.side_effect = keys
+        ctx.fixture.return_value.small.side_effect = lambda: did.append("no longer full screen")
         with patch.object(tray, "_recent", return_value=[]), patch.object(tray, "_frame"), \
                 patch.object(tray, "_pointer_away", lambda ctx: did.append("the pointer moves")), \
                 patch.object(tray, "_drawn_notice", lambda ctx, notice: did.append(("drawn", notice["id"], notice["at"]))), \
@@ -1270,8 +1343,8 @@ class RecordToggle(unittest.TestCase):
 
     def test_gnome_shows_the_message_from_the_second_press_on(self):
         # Its own banner goes only when somebody was active since it came up.
-        again = ["press", "press", "the pointer moves", "press"]
-        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 4.), ("show-recording", 7)])
+        again = ["press", "no longer full screen", "press", "the pointer moves", "press"]
+        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 5.), ("show-recording", 7)])
         self.assertEqual(self.told([1], "gnome-shell*"), again + ["the next press says again that the recording waits"])
         self.assertEqual(self.told([1, 2], "gnome-shell*", then=()), again + ["the message about the waiting recording has the button Show"])
 

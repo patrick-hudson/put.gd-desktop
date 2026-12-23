@@ -2,6 +2,7 @@
 """The scrolling checks' reader: a right picture passes, and each way a capture goes wrong is named."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -161,7 +162,7 @@ class SavedPicture(unittest.TestCase):
 class SavedDuringThisCapture(unittest.TestCase):
     """k72, 2026-12-22: two captures of one page were the same to the byte, and History still listed only the first."""
 
-    def saved(self, *answers):
+    def saved(self, *answers, said=()):
         from types import SimpleNamespace
         from tools.lab.surface_driver.api import RecipeFailed
         from tools.lab.surface_driver.fixtures.scroll import Scroll
@@ -177,7 +178,7 @@ class SavedDuringThisCapture(unittest.TestCase):
             if not right:
                 raise RecipeFailed(f"{what} ({seen})")
         records = lambda: [{"id": path, "sha256": "same", "local": {"status": "saved", "path": path}} for path in answers.pop(0)]
-        s = SimpleNamespace(view={"result": {"sha256": "same"}}, asked=100.0, expect=expect, describe=str, _fetched=lambda path: path,
+        s = SimpleNamespace(view={"result": {"sha256": "same"}}, asked=100.0, expect=expect, describe=str, _fetched=lambda path: path, _refused=lambda: list(said),
                             ctx=SimpleNamespace(wait=wait, call=lambda *_: {"records": records()}),
                             scope=SimpleNamespace(json=lambda code: next(at for path, at in written.items() if repr(path) in code)))
         with patch('tools.lab.surface_driver.recipes.in_turn.found') as self.found:
@@ -200,6 +201,19 @@ class SavedDuringThisCapture(unittest.TestCase):
     def test_no_picture_of_this_capture_fails(self):
         with self.assertRaisesRegex(Exception, "saved during this capture .the one it has is 23 s older"):
             self.saved(["old"], ["old"])
+
+    def test_why_putgd_did_not_save_it_is_told(self):
+        """#3256: put.gd's own notice had said it all along: not enough free disk space."""
+        with self.assertRaisesRegex(RecipeFailed, "saved during this capture .put.gd says disk_space_insufficient: Not enough"):
+            self.saved([], said=["put.gd says disk_space_insufficient: Not enough free disk space."])
+        full = {"code": "disk_space_insufficient", "message": "Not enough free disk space."}
+        none = {"code": "", "message": ""}
+        operations = [{"id": "other", "error": {"code": "cancelled"}, "items": []},
+                      {"id": "mine", "error": none, "items": [{"error": full, "local": {"status": "failed", "error": full}}]}]
+        s = SimpleNamespace(id="mine", ctx=SimpleNamespace(call=lambda *_: {"operations": operations}))
+        self.assertEqual(Scroll._refused(s), ["put.gd says disk_space_insufficient: Not enough free disk space."])
+        s.id = "gone"
+        self.assertEqual(Scroll._refused(s), [])
 
 
 class NothingOverTheRegion(unittest.TestCase):
@@ -437,6 +451,39 @@ class ThePageIsSeen(unittest.TestCase):
             self.found(*[(60 + n % 2, 32) for n in range(200)])
 
 
+class OneProfileAtATime(unittest.TestCase):
+    """#3256: the profiles of seven browsers lay in memory beside put.gd's data, until it had too little space to save a picture."""
+
+    def test_the_browser_before_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder, "bin", "firefox")
+            program.parent.mkdir()
+            program.write_text("#!/bin/sh\n")
+            program.chmod(0o755)
+            environment = {"PATH": f"{program.parent}:/usr/bin:/bin", "HOME": folder}
+            left, later, stopped = lambda: [found.name for found in Path(folder).rglob("putgd-scroll-*")], [], []
+
+            def python(code):
+                return subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True, check=True).stdout
+
+            def stop(process):
+                self.assertTrue(left() or process == "page1", "a browser that runs still needs its profile")
+                stopped.append(process)
+            scope = SimpleNamespace(root=folder, token="0123456789", python=python, json=lambda code: json.loads(python(code)), stop=stop,
+                                    defer=lambda _label, function, **_more: later.append(function), launch=lambda _argv, name: name)
+            s = Scroll.__new__(Scroll)
+            s.scope, s.folder, s.windows, s.spec, s.shown, s.profile = scope, folder, [], {"left": 0, "top": 0, "width": 9, "height": 9}, 0, None
+            s._soon = lambda *_wanted, **_more: {"url": "http://localhost"}
+            with patch.object(scroll_fixture.time, "sleep"):
+                for shown in (1, 2, 3):
+                    s.show("firefox")
+                    self.assertEqual(left(), [f"putgd-scroll-01234567-{shown}-firefox"])
+            self.assertEqual(stopped, ["page1", "browser1", "page2", "browser2"])
+            for function in later:
+                function()
+            self.assertEqual(left(), [])
+
+
 class ABrowserThatEnds(unittest.TestCase):
     """#3414: on NixOS nothing came for 40 seconds, and the run didn't say why."""
 
@@ -502,7 +549,7 @@ class ChromeOnNixOS(unittest.TestCase):
                                                  capture_output=True, text=True, check=True).stdout)
             scope = SimpleNamespace(root=folder, token="0123456789", json=on_the_desktop, defer=lambda *a, **k: None, launch=lambda argv, name: argv)
             self.said = []
-            s = SimpleNamespace(scope=scope, ctx=SimpleNamespace(note=self.said.append), shown=1, spec={}, app=None, _native=lambda argv: argv)
+            s = SimpleNamespace(scope=scope, ctx=SimpleNamespace(note=self.said.append), shown=1, spec={}, app=None, _native=lambda argv: argv, _drop_profile=lambda: None)
             try:
                 command = Scroll._browser(s, asked, "http://127.0.0.1/")
             except RecipeBlocked as error:
@@ -517,6 +564,55 @@ class ChromeOnNixOS(unittest.TestCase):
         self.assertEqual(self.starts("chrome", False, "chromium", "firefox"), "chrome is not installed on this desktop")
         self.assertEqual(self.starts("chrome", False, "chromium", "google-chrome"), ("chrome", "google-chrome"))
         self.assertEqual(self.said, [])
+
+
+class PutgdOnItsOwn(unittest.TestCase):
+    """Debian, 2026-12-22: Done was pressed while put.gd was finding its way back, and its own word for a page end was called wrong."""
+    BACK = {"state": "capturing", "activity": "lost", "driver": "putgd", "paused": False}
+    END = {"state": "done", "endReason": "done", "scrolledBy": "putgd", "result": {"reachedEnd": True, "endedLost": False, "framesSkipped": 23}}
+
+    def watched(self, *views):
+        """by_itself() with one view a second, the last one for good; and the seconds it took."""
+        clock = [0.0]
+        s = SimpleNamespace(look=lambda: views[min(int(clock[0]), len(views) - 1)], poll=lambda: {"state": {"y": 0}}, ctx=MagicMock())
+        with patch.object(scroll_fixture.time, "monotonic", lambda: clock[0]), \
+                patch.object(scroll_fixture.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            return Scroll.by_itself(s), clock[0]
+
+    def test_its_way_back_may_take_longer_than_two_seconds(self):
+        self.assertEqual(self.watched(*[self.BACK] * 6, self.END)[0], self.END)
+
+    def test_a_way_back_that_leads_nowhere_ends(self):
+        view, after = self.watched(self.BACK)
+        self.assertEqual(view, self.BACK)
+        self.assertLess(after, 32)
+
+    def test_once_it_waits_for_the_person_nobody_waits_for_it(self):
+        for more in ({"activity": "paused"}, {"paused": True, "pausedBy": "lost"}, {"driver": "user"}):
+            self.assertLess(self.watched({**self.BACK, **more})[1], 3)
+
+    def outcome(self, view, *, problems=()):
+        s = MagicMock(view=view)
+        s._end_after_skipped = lambda: Scroll._end_after_skipped(s)
+        s.finish.side_effect = lambda: setattr(s, "view", self.END)
+        s.rows.return_value.problems = list(problems)
+        return Scroll.whole_page(s, "putgd"), s
+
+    def test_a_page_end_after_frames_left_out_is_a_page_end(self):
+        self.assertEqual(self.outcome(self.END)[0], "")
+        self.assertEqual(self.outcome({**self.END, "endReason": "end_of_content"})[0], "")
+
+    def test_the_picture_is_judged_all_the_same(self):
+        self.assertEqual(self.outcome(self.END, problems=["rows 5-9 are missing"])[0], "rows 5-9 are missing")
+
+    def test_any_other_done_is_none(self):
+        for more in ({"reachedEnd": False}, {"endedLost": True}, {"framesSkipped": 0}):
+            self.assertIn("endReason is done", self.outcome({**self.END, "result": {**self.END["result"], **more}})[0])
+
+    def test_a_capture_the_check_had_to_end_did_not_come_to_the_end(self):
+        said, s = self.outcome(self.BACK)
+        self.assertIn("endReason is done instead of end_of_content", said)
+        s.picture.assert_called_once_with("where put.gd stopped")
 
 
 class LastScreen(unittest.TestCase):

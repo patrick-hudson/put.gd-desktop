@@ -44,9 +44,9 @@ a guest to make a mismatched package install. Compare the installed
 ## Prepare a new worker and built tree
 
 The repeatable implementation is `tools/lab/boat/snapshots.py`. Its lightweight
-contracts run with `python3 tests/desktop/test_boat_snapshots.py` and
+contracts run on a lab machine with `python3 tests/desktop/test_boat_snapshots.py` and
 `python3 tests/desktop/test_boat_candidate.py`. All builds and VMs run on Boat;
-only control, editing and these unit tests run on the workstation.
+only control and editing happen on the workstation.
 
 Agree the start budget and keep at most three workers active. Create a preparation
 worker with `boat new --from OLD_NAME --type large --ttl 14400 --no-env`,

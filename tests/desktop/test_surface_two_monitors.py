@@ -411,6 +411,75 @@ class ThePanelMayChangeItsShade(unittest.TestCase):
         self.assertGreater(monitors._differs(self.picture, self.screen, True)[0], .05)
 
 
+class TheActiveBorderMayComeBackLater(unittest.TestCase):
+    """Omarchy, 2026-12-23: the window still had its inactive border just after the tray menu, and its active one a moment later."""
+    def screen(self, border, window=(10, 36, 1269, 789), extra=None, width=2):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (1280, 800), (130, 60, 100))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle(window, fill=border)
+        draw.rectangle((window[0] + width, window[1] + width, window[2] - width, window[3] - width), fill='white')
+        if extra:
+            draw.rectangle(extra, fill=(121, 161, 247))
+        return image
+
+    def drawn(self, *bars, colours=((200, 40, 40),)):
+        """The screen with its active border, and thin BARS that only the picture has."""
+        from PIL import ImageDraw
+        image = self.screen((121, 161, 247))
+        for number, bar in enumerate(bars):
+            ImageDraw.Draw(image).rectangle(bar, fill=colours[number % len(colours)])
+        return image
+
+    def border_in_pieces(self):
+        from PIL import ImageDraw
+        image = self.screen((98, 75, 103))
+        ImageDraw.Draw(image).rectangle((10, 36, 1269, 37), fill=(200, 40, 40))
+        return image
+
+    def half_a_border(self):
+        """The active border along a part of each side only; four pixels wide, so that it is more than the limit."""
+        from PIL import ImageDraw
+        image = self.screen((98, 75, 103), width=4)
+        for bar in ((10, 36, 700, 39), (560, 786, 1269, 789), (10, 36, 13, 400), (1266, 400, 1269, 789)):
+            ImageDraw.Draw(image).rectangle(bar, fill=(121, 161, 247))
+        return image
+
+    def share(self, picture, screen, desktop='omarchy-hyprland-wayland', where='the tray menu'):
+        """What _shown_monitor says to PICTURE: None when it is right."""
+        def expect(right, words, **_):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: screen), environment={'desktop': desktop}, note=lambda words: None, expect=expect)
+        with mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors, '_save'):
+            try:
+                monitors._shown_monitor(ctx, picture, 0, 'it', where, None)
+            except RecipeFailed as error:
+                return str(error)
+
+    def test_only_its_colour_and_only_on_hyprland(self):
+        grey, blue = (98, 75, 103), (121, 161, 247)
+        self.assertIsNone(self.share(self.screen(grey), self.screen(blue)))
+        self.assertIn('0.8% of it differs', self.share(self.screen(grey), self.screen(blue), 'mint-cinnamon-x11'))
+        self.assertIn('0.8% of it differs', self.share(self.screen(grey), self.screen(blue), where="the window's menu"))
+        around = (100, 100, 1180, 102), (100, 698, 1180, 700), (100, 100, 102, 700), (1178, 100, 1180, 700)
+        pieces = (100, 100, 500, 103), (780, 697, 1180, 700), (100, 100, 103, 400), (1177, 400, 1180, 700)
+        for name, picture, screen in (
+                ('a frame inside the window that the screen has not', self.drawn(*around), self.screen(blue)),
+                ('one as grey as an inactive border', self.drawn(*around, colours=((98, 75, 103),)), self.screen(blue)),
+                ('pieces of a frame', self.drawn(*pieces), self.screen(blue)),
+                ('a border that is partly red', self.border_in_pieces(), self.screen(blue)),
+                ('half of each side', self.screen(grey, width=4), self.half_a_border()),
+                ('something else is in the picture too', self.screen(grey, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block, and no border', self.screen(blue, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block that is gone', self.screen(blue), self.screen(blue, extra=(600, 300, 700, 380))),
+                ('one side only', self.screen(blue), self.screen(blue, extra=(14, 40, 22, 785))),
+                ('a window of another size', self.screen(blue, window=(10, 36, 1200, 789)), self.screen(blue)),
+                ('a wide frame', self.screen(grey, width=12), self.screen(blue, width=12))):
+            with self.subTest(name):
+                self.assertIn('of it differs', self.share(picture, screen))
+
+
 class AFloatingPanelMayGlideBack(unittest.TestCase):
     """Debian, 2026-12-23: put.gd's window had just gone, and Plasma's floating panel stood two pixels lower in the picture than a moment later."""
     def screen(self, down=0, extra=False, colour=(33, 44, 51)):
