@@ -148,6 +148,10 @@ class Aurora(unittest.TestCase):
         self.assertIn('donationmessage', layer)
         self.assertEqual(self.prepare('kubuntu-kde-wayland'), [])
 
+    def test_gnome_does_not_warn_of_a_disk_that_is_nearly_full(self):
+        for desktop in ('ubuntu-gnome-wayland', 'mint-cinnamon-x11'):
+            self.assertEqual(self.prepare(desktop, versions=['']), [machine.LOW_DISK_OFF] if 'gnome' in desktop else [], desktop)
+
     def test_a_layer_that_changes_the_desktop_makes_no_guest(self):
         self.prepare('aurora-kde-wayland', ('kwin 6.5', 'kwin 6.6'), CouldntRun)
 
@@ -476,6 +480,12 @@ class WindowRules(unittest.TestCase):
         for title in ('*', 'Preview* — put.gd', 'Preview: * — *', 'Save [it] — put.gd', 'Real?y — put.gd'):
             with self.assertRaises(ValueError):
                 merge_labwc_rules('<labwc_config/>', [dict(app_id='putgd-ui', title=title, position=[1, 1])])
+
+    def test_the_help_lies_above_the_panel_with_its_close_button(self):
+        """Measured in the runs of 2026-12-23: the help is 991 px high on seven desktops, and Budgie's panel starts at 1045 of 1080."""
+        help_window, = [rule for rule in machine.LABWC_RULES if rule['title'] == 'Help — put.gd']
+        self.assertGreaterEqual(help_window['position'][1], 0)
+        self.assertLessEqual(help_window['position'][1] + 991, 1045)
 
     def test_every_question_in_put_gd_has_a_place(self):
         import re

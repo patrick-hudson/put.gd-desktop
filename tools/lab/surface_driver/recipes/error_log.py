@@ -237,7 +237,8 @@ def unlock(ctx):
     call(ctx, 'settings.patch', {'patch': {'captureDefaults': {'destination': 'upload', 'profileId': identity}},
                                  'expectedRevision': get(ctx)['metadata']['observedRevision']})
     ctx.expect(not destinations._hint(ctx, identity)['available'], 'the saved login is not loaded')
-    item, = settings_effects._refused(ctx, settings_effects._upload(ctx, settings_effects._files(ctx, 'locked', locked__png=1), state=None))['items']
+    # An uploaded file's name is part of its link, and no part of a link may be in the name of a frame: not 'locked'.
+    item, = settings_effects._refused(ctx, settings_effects._upload(ctx, settings_effects._files(ctx, 'waits', harbour__png=1), state=None))['items']
     row = item['artifact']['id']
     opened(ctx, 0, fixture='destinations-uncached')
     live_click(ctx, 'settingsSection6')

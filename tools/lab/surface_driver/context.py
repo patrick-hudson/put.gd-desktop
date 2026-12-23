@@ -22,6 +22,7 @@ CLEANUP_TIMEOUT_CAP = 600
 DOUBLE_CLICK_SECONDS = .4
 # How long a check of the map suite asks again while put.gd is still starting, and what is worth a remark.
 STARTING_SECONDS, STARTING_LONG = 60, 20
+DISPLAY_READ_FAILED = 'the display could not be read'
 RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.cancel'))
 
 
@@ -229,17 +230,33 @@ class DriverContext(Context):
         return (isinstance(heads, list) and len(heads) == 1
                 and isinstance(heads[0], dict) and heads[0].get('head') == 0)
 
+    def _history_on_display(self):
+        """Whether History is placed by what the guest's display shows. grim's output can hold older pixels than the window
+        (see _with_display): while History's details move, most of what it shows then fits a few pixels beside the window
+        (77 was found and 82 was right, Budgie, 2026-12-23)."""
+        return (self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels' and self._single_guest_display()
+                and len(self.profile.get('screens', [])) <= 1)
+
+    HISTORY_SETTLE = 2.5    # as long as the probe waits for a window that was just shown (MAP_SETTLE)
+
     def _history_probe(self, name, query):
-        # Each retry needs a new host display AND a new native accessibility walk.
-        for attempt in range(3):
+        """NAME with History placed on the display, never on grim's picture; refused when the display can't be used.
+
+        Each retry needs a new host display AND a new native accessibility walk.
+        """
+        attempt, settled = 1, time.monotonic()+self.HISTORY_SETTLE
+        while True:
             try:
                 return self._probe(name, query, history_display=True)
             except RecipeBlocked as error:
-                if attempt == 2 or not error.reason.startswith(name + ': HistoryDisplayMiss: '):
+                if not error.reason.startswith((name + ': HistoryDisplayMiss: ', DISPLAY_READ_FAILED)):
                     raise
+                if attempt >= 3 and time.monotonic() >= settled:
+                    raise
+                attempt += 1
                 time.sleep(.2)
 
-    def _probe(self, name, query, *, history_display=False):
+    def _probe(self, name, query, *, history_display=False, history_unplaced=None):
         self._check_time()
         compositor = self.profile.get('compositor')
         if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize','raise_toplevel'):
@@ -257,17 +274,17 @@ class DriverContext(Context):
             # The whole request is capped, not only the display crop: send it without the crop (grim).
             self.note('display crop dropped: the '+name+' request would exceed 1 MiB')
             query = {k: v for k, v in query.items() if k != 'display'}
-        if history_display and witness.get('kind') == 'toplevel-pixels':
-            # One fresh, uncropped display per walk. Never carry pixels into the next probe.
+        if history_unplaced:
+            query = dict(query, compositor=dict(query['compositor'], history_unplaced=history_unplaced))
+        if history_display:
+            # One fresh, uncropped display per walk. Never carry pixels into the next probe, and never let grim stand in for them.
             display = self._display_snapshot()
-            if display:
-                candidate = dict(query, compositor=dict(query['compositor'], history_display=display))
-                if len(json.dumps({'probe': name, 'query': candidate}))+1 <= self.PROBE_REQUEST_BYTES:
-                    query = candidate
-                    if name == 'geometry':
-                        self.note('History geometry requested with full VNC display')
-                else:
-                    self.note('History display dropped: request would exceed 1 MiB')
+            if isinstance(display, str):
+                raise RecipeBlocked(display)
+            query = dict(query, compositor=dict(query['compositor'], history_display=display))
+            size = len(json.dumps({'probe': name, 'query': query}))+1
+            if size > self.PROBE_REQUEST_BYTES:
+                raise RecipeBlocked('History cannot be placed: the %s request with the display is %d bytes, over 1 MiB' % (name, size))
         source = Path(__file__).with_name('probe.py').read_text()
         persistent = getattr(self.target, 'probe', None)
         if persistent:
@@ -402,21 +419,13 @@ class DriverContext(Context):
         else:
             for attempt in range(3):
                 try:
-                    result = self._probe('geometry', query)
+                    if window == 'history' and self._history_on_display():
+                        result = self._history_probe('geometry', query)
+                        self._history_display_pid = result['pid']   # its controls are read from the display too
+                    else:
+                        result = self._probe('geometry', query)
                     break
                 except RecipeBlocked as error:
-                    # labwc can keep old link-row pixels in grim's output even after
-                    # MAP_SETTLE. Retry only a miss, never an ambiguous placement.
-                    if (window == 'history'
-                            and self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
-                            and self._single_guest_display() and len(self.profile.get('screens', [])) <= 1
-                            and str(error).startswith("geometry: RuntimeError: Wayland window cannot be placed on the desktop: "
-                                                      "put.gd: the window's pixels are not found on the outputs (")
-                            and '; ' not in str(error)):
-                        self.note('History placement missed on grim; requesting fresh display reads')
-                        result = self._history_probe('geometry', query)
-                        self._history_display_pid = result['pid']
-                        break
                     # For a moment after a question over it closes, the window is there and has no place yet.
                     if attempt < 2 and '(0 matches)' in str(error) and "frame 'put.gd'" in str(error) and re.search(query.get('title') or '$^', 'put.gd') \
                             and query['title'] not in ('', '.*'):
@@ -553,20 +562,25 @@ class DriverContext(Context):
         if self.profile.get('focus',{}).get('desktop_hit_test') in ('shell-at-spi','gnome-shell-at-spi'):
             # X11 shells draw banners/panels in their stage, invisible to the X hit-test.
             query['shell_cover'] = self.profile.get('notifications',{}).get('accessible',{}).get('application') or None
-        witness = self._probe('foreground', self._with_display(query))
+        def look():
+            found = self._probe('foreground', self._with_display(query))
+            if found.get('raised'):
+                query['raised'] = found['raised']
+            return found
+        witness = look()
         for _ in range(3):
             if witness.get('ok'):
                 break
             if not self._try_clear_screen(obscuring=witness.get('obscuring_window_id')):
                 break
             time.sleep(.5)
-            witness = self._probe('foreground', self._with_display(query))
+            witness = look()
         for _ in range(2):
             if witness.get('ok') or not witness.get('unverified') or 'display' not in self._with_display(query, probe=False):
                 break
             # A capture of labwc's can still hold pixels the window has since replaced; look again.
             time.sleep(.5)
-            witness = self._probe('foreground', self._with_display(query))
+            witness = look()
         if role.startswith('bar') and self.profile.get('compositor', {}).get('kind') == 'kwin-script':
             self.note('KWin recording bar input=' + json.dumps({
                 'pid': geometry.get('pid'), 'window_id': geometry.get('window_id'),
@@ -580,7 +594,7 @@ class DriverContext(Context):
         return witness
 
     # The display crop travels base64-encoded in the probe request, which is capped at 1 MiB.
-    DISPLAY_BYTES = 640 * 1024
+    DISPLAY_BYTES = 720 * 1024
     PROBE_REQUEST_BYTES = 1024 * 1024  # target.py's limit on one serialized probe request
 
     def _with_display(self, query, probe=True):
@@ -602,25 +616,31 @@ class DriverContext(Context):
             return dict(query, display=None)  # only says that a display would be read
         rect = [int(geometry[k]) for k in ('x', 'y', 'width', 'height')]
         display = self._display_snapshot(rect)
-        return dict(query, display=display) if display else query
+        if isinstance(display, str):
+            self.note(display + '; keeping grim')
+            return query
+        return dict(query, display=display)
 
     def _display_snapshot(self, rect=None):
-        import base64, zlib
-        # Endpoint and lease failures still stop the run; only a failed VNC read falls back to grim.
+        """What the display shows in RECT (or everywhere) for the probe, or a string that says why it can't be sent."""
+        import base64, lzma
+        # Endpoint and lease failures still stop the run.
         image = self.target.display_image(0)
         if image is None:
-            self.note('display read failed; keeping grim')
-            return None
+            return DISPLAY_READ_FAILED
         image = image.convert('RGB')
         if rect is None:
             rect = [0, 0, image.width, image.height]
         if rect[0] < 0 or rect[1] < 0 or rect[0]+rect[2] > image.width or rect[1]+rect[3] > image.height:
-            return None
-        data = zlib.compress(image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes(), 6)
-        if len(data) > self.DISPLAY_BYTES:
-            self.note('display snapshot dropped: compressed image exceeds %d bytes; keeping grim' % self.DISPLAY_BYTES)
-            return None
-        return {'size': [image.width, image.height], 'rect': rect, 'rgb': base64.b64encode(data).decode('ascii')}
+            return 'the window lies partly outside the display'
+        pixels = image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes()
+        # Budgie's whole 1920x1080 screen with History on it is 677 and 745 KB with zlib, 526 and 541 KB with preset 3 and
+        # 445 and 458 KB with preset 6, which takes a second. Line filters and PNG make more of the same screens, not less.
+        for preset in (3, 6):
+            data = lzma.compress(pixels, preset=preset)
+            if len(data) <= self.DISPLAY_BYTES:
+                return {'size': [image.width, image.height], 'rect': rect, 'xz': base64.b64encode(data).decode('ascii')}
+        return 'the display\'s picture is too large: %d bytes compressed, %d at most' % (len(data), self.DISPLAY_BYTES)
 
     def use_catalog(self, window, reference):
         self.catalog.reference(reference)
@@ -1099,7 +1119,13 @@ asyncio.run(main())
             query = {**{k: v for k, v in query.items() if k != 'objectName'}, 'name': live['name'], 'role': live['role']}
             return [{**row, 'objectName': control} for row in self.accessible(query)]
         if self._history_display_pid and query.get('owned') and query.get('pid') == self._history_display_pid:
-            return self._history_probe('accessible', query)
+            try:
+                return self._history_probe('accessible', query)
+            except RecipeBlocked as error:
+                # A question can lie over History: its own rows are wanted all the same. History's then say why they have no place.
+                if query.get('within') or not error.reason.startswith(('accessible: HistoryDisplayMiss: ', 'accessible: HistoryDisplayError: ')):
+                    raise
+                return self._probe('accessible', query, history_unplaced=error.reason.split(': ', 2)[2])
         return self._probe('accessible',query)
 
     def start_notifications(self):
