@@ -165,6 +165,15 @@ private slots:
   QVERIFY(service.patch({{"preferences",QJsonObject{{"notifications",true}}}},service.revision()));
   PUTGD_TRY_VERIFY(notifications->isChecked());QVERIFY(!window.settings()->saveViewState()["conflict"].toBool());
  }
+ // #3140: clicking the share choice that is already selected keeps it selected.
+ void protonShareChoiceStaysSelectedWhenClickedAgain(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto proton=profiles[0].toObject();auto settings=ProtonProvider::defaults();settings["shareByDefault"]=false;proton["provider"]="proton-drive";proton["settings"]=settings;profiles[0]=proton;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* share=window.findChild<QRadioButton*>("protonCreateShareLink");auto* keep=window.findChild<QRadioButton*>("protonKeepPrivate");QVERIFY(share&&keep);
+  QVERIFY(keep->isChecked()&&!share->isChecked());
+  for(auto* choice:{keep,share}){for(int n=0;n<2;++n){choice->click();QVERIFY(choice->isChecked());QCOMPARE(share->isChecked(),choice==share);QCOMPARE(keep->isChecked(),choice==keep);}}
+ }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
  void openingExistingConfigurationPreservesExactFileAndRoutes(){
