@@ -3,6 +3,7 @@
 // invalid inputs, height caps, and finish() composition without synthetic matrices.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -4264,6 +4265,50 @@ void checkKnownFailure(const char* name, bool ok) {
   }
 }
 
+// #3152: a video plays above the page's end while the page goes on by a few
+// pixels, or by most of the frame. The video disagrees at the page's own step
+// and is hardly in the overlap further away, so a frame was placed hundreds of
+// rows from its place, and the image went on from there.
+void testVideoBesideLookAlikes() {
+  constexpr int h = 720, wide = 432, tall = 240, left = 820;
+  const Buf page = numberedRows(0, 33 * 40);
+  const auto shown = [&](int at, int rows, int picture) {
+    Buf f = cropFrame(page, at, h);
+    const int top = rows * 40 - 40 - tall - at;
+    for (int y = std::max(0, -top); y < tall && top + y < h; ++y)
+      for (int x = 0; x < wide; ++x)
+        for (int c = 0; c < 3; ++c)  // soft colours that drift
+          f.px[size_t((top + y) * f.w + left + x) * 4 + c] =
+              uint8_t(128 + 110 * std::sin(x * 0.045 + picture * (0.5 + 0.2 * c)) * std::cos(y * 0.06 - picture * 0.3 + c));
+    return f;
+  };
+  const struct {
+    const char* name;
+    int rows, from, to;
+    TrackerHint hint;
+  } steps[] = {
+      {"4 px down", 22, 156, 160, {true, 15, 19}},
+      {"10 px down", 23, 190, 200, {true, 34, 38}},
+      {"402 px down", 26, 70, 472, {true, 402, 144}},
+      {"301 px up", 20, 311, 10, {true, -301, 109}},
+  };
+  for (const auto& step : steps) {
+    int off = 0, missed = 0;
+    for (int picture = 0; picture < 30; picture += 2) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(shown(step.from, step.rows, picture).view(), {}, 0);
+      const auto r = tracker.addFrame(shown(step.to, step.rows, picture + 3).view(), step.hint, 120);
+      off += r.status == TrackStatus::Placed && r.position != step.to - step.from;
+      missed += r.status != TrackStatus::Placed;
+    }
+    if (off || missed) std::fprintf(stderr, "beside a video, %s: %d misplaced, %d not placed of 15\n", step.name, off, missed);
+    check("a look-alike never beats the page's step beside a video", off == 0);
+    // A picture that hides too much of a step is waited out, but most are placed.
+    check("the page's step beside a video is placed", missed <= 3);
+  }
+}
+
 void testInsufficientOverlapAndFractionalGuards() {
   // GTK 4 at 125% moves 85.67 logical px per wheel notch: 107.0875 stream
   // pixels. The 100% integer-step control must stay placed; every fractional
@@ -5627,6 +5672,24 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
     }
 }
 
+// A timeline: every box has the same bar across its top, then one to four
+// lines of its own.
+Buf makeTimeline(int w, int h) {
+  constexpr int bar = 80;
+  Buf page{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)}, head{w, bar, std::vector<uint8_t>(size_t(w) * bar * 4, 255)};
+  fillNoise(head, 32, 0, w - 32, bar, 9);
+  const Buf prose = makeProse(w, h);
+  uint32_t random = 1;
+  for (int y = 0; y + bar + 118 < h;) {
+    random = random * 1103515245u + 12345u;
+    const int lines = 22 * (1 + int((random >> 16) % 4));
+    std::memcpy(&page.px[size_t(y) * size_t(w) * 4], head.px.data(), head.px.size());
+    std::memcpy(&page.px[size_t(y + bar + 10) * size_t(w) * 4], &prose.px[size_t(y + bar + 10) * size_t(w) * 4], size_t(lines) * size_t(w) * 4);
+    y += bar + lines + 30;
+  }
+  return page;
+}
+
 struct Captured {
   TrackTotals totals;
   std::vector<TrackResult> results;
@@ -5725,6 +5788,21 @@ void testImageMismatch() {
     check("a wrong join shows on the way back", c.totals.mismatched >= 1);
   }
 
+  {
+    // #3006: the page moves on by more than the screen between two frames, and
+    // boxes that look alike fit at another place. Nothing on the way down shows
+    // it later, so the step itself is doubted.
+    const Buf page = makeTimeline(W, 4600);
+    for (const int from : {990, 2150}) {
+      std::vector<Buf> f;
+      for (const int y : {from - 600, from - 400, from - 200, from, from + 700, from + 800}) f.push_back(cropFrame(page, y, H));
+      const Captured c = captureAll(f);
+      const TrackResult& jump = c.results[4];
+      check("a jump past the screen is refused, or the capture warns",
+            jump.status != TrackStatus::Placed || jump.position == 1300 || c.totals.mismatched >= 1);
+    }
+  }
+
   // Good captures say nothing.
   {
     std::vector<Buf> f;
@@ -5814,6 +5892,26 @@ void testImageMismatch() {
     for (int y = 0; y <= 1080; y += 120) shot(y, false);
     for (int y = 960; y >= 240; y -= 120) shot(y, true);
     checkNoMismatch("a picture that loads late", captureAll(f), 16);
+  }
+  // Steps of 40 to 60% of the screen past films, past films beside
+  // advertisements, and past films above a bar that stays: the films differ
+  // from frame to frame, the bar covers other rows, all around them agrees.
+  enum class Beside { Nothing, Adverts, Bar };
+  for (const Beside beside : {Beside::Nothing, Beside::Adverts, Beside::Bar}) {
+    const Buf longer = makeProse(W, 2200);
+    const bool adverts = beside == Beside::Adverts;
+    std::vector<Buf> f;
+    for (const int y : {0, 100, 220, 330, 655, 964, 1213, 1544}) {
+      f.push_back(cropFrame(longer, y, H));
+      const int n = int(f.size());
+      for (int top = 300 - y; top < H; top += 900) {
+        fillFilm(f.back(), adverts ? 100 : 200, top, adverts ? 500 : 600, top + 225, n);
+        if (adverts) fillNoise(f.back(), 640, top, 790, top + 250, uint32_t(n / 3));
+      }
+      if (beside == Beside::Bar) fillNoise(f.back(), 0, H - 120, W, H, 77);
+    }
+    const char* name = adverts ? "films and advertisements passed in big steps" : beside == Beside::Bar ? "films above a bar passed in big steps" : "films passed in big steps";
+    checkNoMismatch(name, captureAll(f, {}, {}, false), 8);
   }
   {
     // A header that shrinks once the page has moved.
@@ -6225,8 +6323,57 @@ void testPointerAndRedraw() {
   testExcludedBarAndStickyHeader();
 }
 
+// #3177: small pictures in a column that is blank otherwise, each in one frame
+// only. Nothing proves that the page moves there, and they came out with
+// holes. A list that stays beside the page and the strip that folds it (the
+// Python documentation has both) are still not drawn down the image.
+enum class Beside { Nothing, List, Bar };
+
+void testPicturesSeenOnce(Beside beside) {
+  constexpr int W = 800, H = 600, kStep = 400, kFrames = 7;
+  Buf page = makeProse(W, kStep * (kFrames - 1) + H);
+  fillRect(page, 0, 0, 160, page.h, 255, 255, 255);
+  fillRect(page, 640, 0, W, page.h, 255, 255, 255);
+  for (int k = 0; k + 1 < kFrames; ++k) {
+    const int top = kStep * k + (k % 2 ? 210 : 284);
+    fillNoise(page, 48, top, 108, top + 60, uint32_t(k + 1));
+  }
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  for (int k = 0; k < kFrames; ++k) {
+    Buf f = cropFrame(page, kStep * k, H);
+    // put.gd's own bar right under the pictures, and in the last frame where they were on the screen.
+    if (beside == Beside::Bar) tracker.setExcluded(k + 1 < kFrames ? TrackerRect{32, 344, 96, 56} : TrackerRect{32, 280, 96, 120});
+    if (beside == Beside::List) {
+      fillNoise(f, 648, 40, 712, 560, 99);
+      fillNoise(f, 640, 0, W, 24, 98);  // a header over both
+      // The strip that folds the list comes up later. It is one even colour, so no pair learns that it stays.
+      if (k >= 3) fillRect(f, 768, 24, 776, H, 85, 85, 85);
+    }
+    tracker.addFrame(f.view(), {}, 100 * (k + 1));
+  }
+  const TrackTotals t = tracker.finish();
+  check("pictures seen once: followed", t.placed == kFrames && t.bottom - t.top == page.h);
+  if (t.bottom - t.top != page.h) return;
+  const std::vector<uint8_t> image = canvas.image(t.top, t.bottom);
+  const auto differs = [&](int y, int from, int to) {
+    for (size_t i = (size_t(y) * W + size_t(from)) * 4; i < (size_t(y) * W + size_t(to)) * 4; ++i)
+      if (i % 4 != 3 && image[i] != page.px[i]) return true;
+    return false;
+  };
+  int pictures = 0, drawn = 0;
+  for (int y = 0; y < page.h; ++y) {
+    pictures += y >= H && differs(y, 0, 160);
+    drawn += y >= H && y < page.h - H && differs(y, 640, W);
+  }
+  check("pictures seen once are whole", pictures == 0);
+  check("a list beside them is not drawn down the image", drawn == 0);
+  if (pictures || drawn) std::fprintf(stderr, "  rows wrong with %d: pictures %d, list %d\n", int(beside), pictures, drawn);
+}
+
 void testSidebars() {
   testBarsReachTheirPlace();
+  for (const Beside beside : {Beside::Nothing, Beside::List, Beside::Bar}) testPicturesSeenOnce(beside);
   testBoxScrollsOnInAMovingPage(150);
   testBoxScrollsOnInAMovingPage(380);
   testChatHighlight(true);
@@ -6492,6 +6639,120 @@ void testHalfDrawnFrames() {
         capture({{0, at(1000)}, {500, at(800, 200)}, {530, at(580)}}, 1000, 580, 1000, 1000).exact);
 }
 
+// Text at a fractional display scale (#2832): a line is 22.5 rows high, and the
+// editor draws every line on whole rows. After an odd number of lines half of
+// the lines on the screen moved a row further than the others.
+struct UnevenText {
+  double pitch = 22.5;
+  int w = 900, h = 600;
+  int header = 0, side = 0;  // rows and columns that stand still
+  int footer = 0;            // rows at the bottom that do too, with short lines close together
+  TrackerRect bar;           // put.gd's own bar over the page
+  bool shade = false;        // the header is a shade lighter in every other frame
+  bool terminal = false;     // every line begins with the same digit, beside a mark that comes and goes
+  int lines = 400;
+  // The text from its first line on, with line `first` at the top of `rows` rows.
+  Buf at(int first, int rows) const {
+    Buf f{w, rows, std::vector<uint8_t>(size_t(w) * size_t(rows) * 4, 255)};
+    for (int i = first; i < lines; ++i) {
+      const int y = int(std::lround((i - first) * pitch));
+      if (y >= rows) break;
+      if (i % 7 == 5) continue;  // an empty line
+      const uint32_t seed = uint32_t(i + 1) * 2654435761u;
+      for (int k = 0; k < 14 && y + 4 + k < rows; ++k) {
+        uint8_t* row = &f.px[size_t(y + 4 + k) * size_t(w) * 4];
+        if (terminal) drawSparseText(row, w, k / 2, 0, side + 5, side + 13, 0xFFFFFFFFu, 40, 30, 20);
+        drawSparseText(row, w, k / 2, 0, side + 14, side + 200 + int(seed >> 23), seed, 40, 30, 20);
+      }
+    }
+    return f;
+  }
+  Buf screen(int first) const {
+    Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
+    const Buf text = at(first, h - header);
+    std::memcpy(&f.px[size_t(header) * size_t(w) * 4], text.px.data(), text.px.size());
+    if (header) std::memset(f.px.data(), 225 + (shade ? first % 2 : 0), size_t(header) * size_t(w) * 4);
+    drawLines(f, 12, 500, 8, header - 8, 26, 0, 0, 77u);
+    for (int y = header; y < h && side; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 240, size_t(side) * 4);
+    drawLines(f, 12, side - 12, header + 6, header + 300, 31, 0, 0, 91u);
+    for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, 4 * 4);
+    for (int y = h - footer; y < h; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 235, size_t(w) * 4);
+    drawLines(f, 12, 120, h - footer + 6, h, 16, 0, 0, 55u);
+    for (int y = bar.y; y < bar.y + bar.h; ++y)  // no two of its rows are the same
+      std::memset(&f.px[(size_t(y) * size_t(w) + size_t(bar.x)) * 4], 60 + y % 16 * 9, size_t(bar.w) * 4);
+    return f;
+  }
+};
+
+// Every line once and whole, on the rows its number gives it: compared pixel by
+// pixel with the text drawn in one piece. `spare` pixels may differ.
+void checkUnevenText(const char* name, const UnevenText& text, const std::vector<int>& firstLines, long long spare = 0) {
+  MemoryCanvas canvas(text.w);
+  ScrollTracker tracker(canvas);
+  tracker.setExcluded(text.bar);
+  int most = 0, placed = 0;
+  long long at = 0, last = 0;
+  Buf screen;
+  for (int first : firstLines) {
+    screen = text.screen(first);
+    placed += tracker.addFrame(screen.view(), {}, at += 100).status != TrackStatus::Skipped;
+    last = tracker.addFrame(screen.view(), {}, at += 100).position;  // the screen at rest
+    most = std::max(most, first);
+  }
+  const FrameView shown = screen.view();
+  const TrackTotals totals = tracker.finish(&shown);
+  const long long rows = std::lround(most * text.pitch) + text.h;
+  check((std::string(name) + ": every step is followed").c_str(), placed == int(firstLines.size()));
+  // A row off is the rounding; it must not add up.
+  check((std::string(name) + ": the place doesn't drift").c_str(), std::llabs(last - std::lround(firstLines.back() * text.pitch)) <= 1);
+  check((std::string(name) + ": nothing is reported as doubtful").c_str(), totals.mismatched == 0);
+  const std::vector<uint8_t> got = canvas.image(0, rows);
+  const Buf want = text.at(0, int(rows) - text.header);
+  const auto hidden = [&](long long y, int x) {  // by the bar on the last screen
+    y -= rows - text.h;
+    return y >= text.bar.y && y < text.bar.y + text.bar.h && x >= text.bar.x && x < text.bar.x + text.bar.w;
+  };
+  long long wrong = 0;
+  for (int y = text.header; y < rows - text.footer; ++y)
+    for (int x = text.side + (text.terminal ? 4 : 0); x < text.w; ++x)
+      wrong += !hidden(y, x) && std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
+                                            &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
+  check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= spare && totals.bottom == rows);
+  if (wrong > spare || totals.bottom != rows)
+    std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
+}
+
+void testUnevenLines() {
+  const auto steps = [](int lines, int count) {
+    std::vector<int> v;
+    for (int i = 0; i <= count; ++i) v.push_back(i * lines);
+    return v;
+  };
+  const std::vector<int> back = {0, 3, 6, 9, 14, 19, 16, 13, 8, 3, 0, 5, 12, 19, 26};
+  UnevenText plain, chrome, terminal, panel, bar;
+  chrome.header = 44;
+  chrome.side = 160;
+  terminal.terminal = true;
+  panel.footer = 260;
+  bar.bar = {300, 480, 240, 48};
+  UnevenText even = plain, quarter = plain, shade = chrome;
+  shade.shade = true;
+  even.pitch = 22;
+  quarter.pitch = 18.75;
+  checkUnevenText("lines of 22.5 rows, a notch at a time", plain, steps(3, 100));
+  checkUnevenText("lines of 22.5 rows, 13 lines at a time", plain, steps(13, 20));
+  checkUnevenText("lines of 22.5 rows, one line at a time", plain, steps(1, 60));
+  checkUnevenText("lines of 22.5 rows, down and up", plain, back);
+  checkUnevenText("lines of 22.5 rows beside a side bar, under a header", chrome, steps(3, 60));
+  // One row of such a header is left in the page, as at whole line heights.
+  checkUnevenText("lines of 22.5 rows under a header that changes its shade", shade, steps(3, 60), 400);
+  checkUnevenText("lines of 22.5 rows that all begin with the same digit", terminal, steps(3, 60));
+  checkUnevenText("lines of 22.5 rows above a panel with more lines than the page", panel, steps(3, 60));
+  checkUnevenText("lines of 22.5 rows under put.gd's bar", bar, steps(3, 60));
+  checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));
+  checkUnevenText("lines of 22 rows", even, steps(3, 60));
+}
+
 void testLoss() {
   testInvalidInputsAndHeightCap();
   testSmallMark();
@@ -6526,6 +6787,7 @@ void testSnapping() {
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);
+  testVideoBesideLookAlikes();
   testInsufficientOverlapAndFractionalGuards();
 }
 
@@ -6550,6 +6812,7 @@ constexpr Group groups[] = {
     {"stripes", testWideStripedPages},
     {"controls", testWideStripedControls},
     {"aliases", testAliases},
+    {"uneven", testUnevenLines},
 };
 }  // namespace
 

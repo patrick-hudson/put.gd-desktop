@@ -52,6 +52,8 @@
 // composed.
 #pragma once
 
+#include "UnevenLines.h"
+
 #include <array>
 #include <climits>
 #include <cstddef>
@@ -325,7 +327,8 @@ struct TrackTotals {
   // looked at once more in finish(). Above 0 the image has rows missing or
   // repeated though every frame matched the one before it: a jump to a place
   // that looks alike, or movement taken for standing still (#2828, #2819).
-  // Nothing is refused or drawn differently for it.
+  // And steps that may have joined two places that look alike (#3006, see
+  // doubtfulStep). Nothing is refused or drawn differently for it.
   int mismatched = 0;
   // Cells of the image that no frame gave: finish() filled them with a
   // neighbour's colour or the plain one. For the log only.
@@ -408,6 +411,7 @@ class ScrollTracker {
     double other = 0;        // tiles that neither move with d nor stood still
     int movingTiles = 0;
     std::vector<uint8_t> moving;  // per tile: 1 moves with d, 2 shows something else (it disagrees or stood still), 0 blank
+    std::vector<uint16_t> tileAgree, tileInf;  // agreeing and compared cells per tile
     double bandsKept = 0, cellsKept = 0;  // agreement within the moving tiles (the acceptance)
     // Share of kept moving band agreements not contradicted by a masked-out
     // immediate vertical neighbour on a one-sided textured lane (#2704, #2705).
@@ -422,6 +426,8 @@ class ScrollTracker {
     // Per row of tiles of the frame: 0 where no cell was compared, 1 where
     // every compared cell agreed, 2 where one disagreed (see decide).
     std::vector<uint8_t> rowVerdicts;
+    // Listed for how much of the frame it explains only (see decide).
+    bool extra = false;
   };
   // Agreeing and informative lanes per tile (a voting band by kTileRows rows
   // of the incoming frame), for one candidate.
@@ -440,7 +446,7 @@ class ScrollTracker {
   void computeExcluded(const Signature& cur, const Signature& ref, long long refPos);
   void refreshRefIncl(long long refPos);
   void bandTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
-  void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
+  void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every = 2) const;
   void storeBandTally(const Signature& cur, long long pos, int rowStep, Tally& t) const;
   void storeCellSigs(long long from, int n, std::vector<uint16_t>& sigs, std::vector<uint8_t>& have) const;
   void storeCellTally(const Signature& cur, long long pos, const std::vector<uint16_t>& sigs, const std::vector<uint8_t>& have,
@@ -454,6 +460,9 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
+  void toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const;
+  void searchByCells(const Signature& cur, const Signature& ref, int expected, int uncertainty,
+                     std::vector<Candidate>& out) const;
   std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected,
                                              bool hinted = false, double* repeatFloor = nullptr) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
@@ -470,7 +479,21 @@ class ScrollTracker {
   // and where the next one starts.
   static constexpr long long kSweepRows = 4096;
   long long sweep_ = LLONG_MIN;
+  bool explains(unsigned agree, unsigned inf) const;
+  // Of the tiles that two candidates could both explain: those only the one does
+  // where the other disagrees, and the other way round; all that the other does
+  // and those that both do; and there, how many cells fewer disagree with the
+  // other (a digit).
+  struct Explained {
+    int a = 0, b = 0, byB = 0, both = 0, lessB = 0;
+  };
+  Explained explainedAlone(const Candidate& a, const Candidate& b) const;
+  const Candidate* betterStep(const std::vector<Candidate>& cands, const Candidate& pick, int expected,
+                              int uncertainty) const;
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
+             bool* byExpectation, SkipReason* why, int* unexplainedPick, bool rejectEdgePhantom,
+             const Signature* cur = nullptr, const Signature* ref = nullptr) const;
+  int choose(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
              bool* byExpectation, SkipReason* why, int* unexplainedPick,
              bool rejectEdgePhantom) const;
   static std::vector<uint8_t> rowVerdicts(const Tally& cells);
@@ -479,6 +502,10 @@ class ScrollTracker {
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);
   const Signature* prevSig() const;
+  // The frame with its lines on the rows they have in the last placed one, where
+  // they moved unevenly (UnevenLines.h); its signature in work_ then is of that.
+  FrameView onSameRows(const FrameView& given);
+  FrameView straighten(const FrameView& given);  // by shift_, into straight_
   bool contradicted(const Signature& cur, long long pos, double keepShare) const;
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
   int diagramStep(const Signature& cur, const Signature& ref) const;
@@ -516,11 +543,24 @@ class ScrollTracker {
   };
   ImageFit imageFit(const Signature& cur, long long pos, const Signature* before, int step) const;
   static bool mismatches(const ImageFit& fit);
+  bool doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const;
   void noteSteady(const Signature& cur);
   // The newest frame, while the tracker says where it is (placed, or not
   // moved; a skipped one has no place). It points into last_, prev_ or
   // work_ and holds until the next frame's signatures are computed.
   const Signature* newest_ = nullptr;
+  // The newest frame as it came (its cells), how its lines were put back on
+  // their rows, and the frame that gave. Empty where nothing had to be.
+  std::vector<uint16_t> given_;
+  std::optional<LineShift> shift_;
+  std::vector<uint8_t> straight_;
+  std::vector<uint8_t> goneRow_;  // the pixels of row shift_->gone
+  // The cells of last_ as it came.
+  std::vector<uint16_t> lastGiven_;
+  // The last frame placed, as it was taken, and where: kept once lines moved
+  // unevenly, for the row that such a frame loses at its edge.
+  std::vector<uint8_t> taken_;
+  std::optional<long long> takenPos_;
   // height * cells: what each cell of the screen showed when it last changed,
   // and when that was, in milliseconds since the first frame. steadyNow_ is the
   // newest frame's time, movedAt_ that of the newest one placed further on.
@@ -849,9 +889,18 @@ class ScrollTracker {
     std::vector<uint64_t> open;
     std::vector<uint64_t> plain;   // of those, the plain ones (a vote, not a write)
     std::vector<uint16_t> cells;   // the row's cell values (the signature's)
+    std::vector<uint64_t> passed;  // cells whose place on the screen showed something else in the next frame, the page moved
     std::vector<PendingEdge> edges;  // shared-cell pixels captured directly at compose time
   };
   std::vector<Pending> pending_, spare_;  // spare_: flushed, their buffers kept for reuse
+  // Cells c to e of page row `pos` that one frame showed at row `y` of the
+  // screen, outside the page's area: their pixels are in the image, and
+  // finish() takes them where it has nothing better (#3177).
+  struct SeenOnce {
+    long long pos = 0;
+    int y = 0, c = 0, e = 0;
+  };
+  std::vector<SeenOnce> seenOnce_;
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;
   long long allowLo_ = 0, allowHi_ = 0;
   std::vector<uint64_t> gave_;  // per row of the last placed frame, as words: the cells it wrote as proved

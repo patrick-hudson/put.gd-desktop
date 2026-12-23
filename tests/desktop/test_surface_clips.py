@@ -90,6 +90,21 @@ class Export(unittest.TestCase):
                 for i, at in enumerate(k * step for k in range(15, 105) if not 30 <= k < 60)]
         self.assertEqual(self.grade(rows, fps=15), [])
 
+    def test_a_cover_inside_another_does_not_spill_over(self):
+        # viewer_covers draws one on top of another: around the small one the picture is dark because of the large one.
+        large, small = [100, 130, 60, 40], [115, 140, 30, 20]
+        self.assertEqual(drawn(7, large).cover(small, others=[large])[1], 255)
+        self.assertLess(drawn(7, large).cover(small)[1], 200)
+        self.assertLess(drawn(7, large).cover([100, 130, 60, 30], others=[small])[1], 200)
+
+    def test_a_cover_that_is_not_there_now_excuses_no_spill(self):
+        large, small = {'rect': [80, 130, 150, 80], 'start': 1000, 'end': 1500}, {'rect': [200, 150, 60, 36], 'start': 5000, 'end': 6000}
+        oversized = [180, 150, 80, 36]      # 20 pixels too many at the left, where the large one was: its time is long over
+        rows = lambda box: [[i * TICK, TICK, value, drawn(value, large['rect'] if at < 1499 else box if 4999 < at < 5999 else None)]
+                            for i, at in enumerate(k * TICK for k in range(30, 210) if not 60 <= k < 120) for value in [number(at)]]
+        self.assertEqual(self.grade(rows(small['rect']), masks=[large, small]), [])
+        self.assertIn('spilling over', ' '.join(self.grade(rows(oversized), masks=[large, small])))
+
     def test_a_cut_on_a_frame_edge_takes_the_frame_after_it(self):
         # put.gd keeps whole microseconds, so the cut starts a hair after the frame it begins with.
         cut = [2066.667, 3266.667]

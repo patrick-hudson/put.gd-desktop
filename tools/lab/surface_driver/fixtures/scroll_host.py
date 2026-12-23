@@ -231,8 +231,20 @@ def gtk_view(folder, spec):
     pressed.connect("pressed", lambda *_: state.update(clicks=state["clicks"] + 1))
     window.add_controller(pressed)
 
+    def blank(on):
+        scroller.set_opacity(0 if on else 1)
+        if on:
+            return
+        # The glow at the end stood still while the page was away. The page that is compared with a picture has none.
+        scroller.set_kinetic_scrolling(False)
+        adjustment = scroller.get_vadjustment()
+        y = adjustment.get_value()
+        adjustment.set_value(y - 1)
+        adjustment.set_value(y)
+        scroller.set_kinetic_scrolling(True)
+
     def tell():
-        gone, state["seen"] = asked(folder, state["seen"], lambda on: scroller.set_opacity(0 if on else 1))
+        gone, state["seen"] = asked(folder, state["seen"], blank)
         for row in gone:
             buffer.delete(buffer.get_iter_at_line(row)[1], buffer.get_iter_at_line(row + 1)[1])
         adjustment = scroller.get_vadjustment()
@@ -437,7 +449,7 @@ class Hand:
             # Acceleration makes a long push overshoot, so push less than the way left.
             self.devices.rel(round(max(-90, min(90, dx * .6))) or (dx > 0) - (dx < 0),
                              round(max(-90, min(90, dy * .6))) or (dy > 0) - (dy < 0))
-        raise Stuck("the pointer never reached the page")
+        raise Stuck("the pointer never reached the page" + ("" if last is None else f"'s point {x},{y}: at the end it was at {last[0]:.0f},{last[1]:.0f}"))
 
     def notch(self, step):
         before = self.state()
@@ -460,6 +472,12 @@ class Hand:
                 before = self.notch(-1 if goal > now["y"] else 1)
                 self.rest(pause)
                 after = self.state()
+                # A big page on a guest that draws in software hears of a notch late (Ubuntu, 2026-12-23): no further one until then.
+                for _ in range(40):
+                    if after["wheels"] != before["wheels"] or self.halt():
+                        break
+                    time.sleep(.05)
+                    after = self.state()
                 if after["wheels"] == before["wheels"]:
                     quiet += 1
                     if quiet > 5:
@@ -532,6 +550,11 @@ class Hand:
             self.devices.rel(way, 0)
             way = -way
             time.sleep(.05)
+
+    def click(self):
+        self.devices.button("left", True)
+        time.sleep(.08)
+        self.devices.button("left", False)
 
     def nudge(self, dx, dy):
         for _ in range(6):

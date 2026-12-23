@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import shlex
+import time
 
 from ..api import RecipeBlocked
 from .base import Fixture, require_owned_session
@@ -69,7 +70,16 @@ def page(scope):
             raise RecipeBlocked('the page content does not fit on the first monitor')
         return drawn['rect']
 
-    return Fixture(show=show, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['page'])
+    def beside_panel():
+        """The same page as a maximized window, which leaves GNOME's panel on the screen: the content's place now. SHOW makes it full screen again."""
+        shown[0] += 1
+        send(do='beside panel')
+        fits = lambda r: r['serial'] == shown[0] and r['window'] != r['monitor'][2:] and all(a > .9 * b for a, b in zip(r['window'], r['monitor'][2:]))
+        scope.ctx.wait(lambda: any(fits(r) for r in rows('drawn')), 'the page to be drawn beside the panel', timeout=10)
+        time.sleep(1)
+        return [r for r in rows('drawn') if fits(r)][-1]['rect']
+
+    return Fixture(show=show, beside_panel=beside_panel, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['page'])
 
 
 def paste_target(scope):

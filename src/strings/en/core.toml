@@ -689,6 +689,10 @@ context = "User feedback and command results for the History database."
 text = "An earlier deletion of this file saved its progress. Select Retry deletion in History instead."
 context = "User feedback and command results for the History database."
 
+[core.history_store.couldnt_read_save_history]
+text = "Couldn't read or save History. Try again."
+context = "User feedback and command results for the History database."
+
 [core.history_store.couldnt_read_save_history_free]
 text = "Couldn't read or save History. Free up disk space and try again."
 context = "User feedback and command results for the History database."
@@ -2312,6 +2316,10 @@ context = "A file over the Largest file limit in Settings, with where to raise i
 [core.text_job_protocol.no_text_found]
 text = "No text found"
 context = "Copy text notification when the region held no readable text or codes."
+
+[core.text_job_protocol.out_of_time]
+text = "Couldn't read any text in time. Try a smaller area."
+context = "Copy text notification, and the status in History and the image editor, when reading reached its time limit before any text or code was read. The picture can be full of text."
 
 [core.text_job_protocol.not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"

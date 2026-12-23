@@ -106,6 +106,22 @@
       "name": "Storage class",
       "role": "text"
     },
+    "s3RequestTimeoutMsControl": {
+      "name": "Request timeout",
+      "role": "spin button"
+    },
+    "s3RequestTimeoutMsReset": {
+      "name": "Reset Request timeout",
+      "role": "push button"
+    },
+    "s3LowSpeedTimeSecondsControl": {
+      "name": "Low-speed window",
+      "role": "spin button"
+    },
+    "s3LowSpeedTimeSecondsReset": {
+      "name": "Reset Low-speed window",
+      "role": "push button"
+    },
     "s3ConnectTimeoutMsControl": {
       "name": "Connect timeout",
       "role": "spin button"
@@ -160,6 +176,11 @@
         "role": "combo box",
         "label": "Upload access request"
       },
+      "s3Addressing": {
+        "name": "*",
+        "role": "combo box",
+        "label": "Addressing"
+      },
       "credentialMode": {
         "name": "*",
         "role": "combo box",
@@ -204,6 +225,22 @@
       "s3StorageClass": {
         "name": "Storage class",
         "role": "text"
+      },
+      "s3RequestTimeoutMsControl": {
+        "name": "Request timeout",
+        "role": "spin button"
+      },
+      "s3RequestTimeoutMsReset": {
+        "name": "Reset Request timeout",
+        "role": "push button"
+      },
+      "s3LowSpeedTimeSecondsControl": {
+        "name": "Low-speed window",
+        "role": "spin button"
+      },
+      "s3LowSpeedTimeSecondsReset": {
+        "name": "Reset Low-speed window",
+        "role": "push button"
       },
       "s3ConnectTimeoutMsControl": {
         "name": "Connect timeout",
@@ -251,7 +288,8 @@
       },
       "testDestination": {
         "name": "Test upload and link",
-        "role": "push button"
+        "role": "push button",
+        "label": "Connection test"
       }
     }
   }

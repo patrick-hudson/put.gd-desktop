@@ -26,7 +26,7 @@ filenames, history URLs, authorization values or credential references.
 | `keychain_unavailable` (Proton Drive, `details.locked: true`) | "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." The keychain's default collection is locked. Your saved session is still in it. Unlock the keychain, then select **Retry upload** or check again. Reconnect only if Proton still asks you to sign in |
 | `unsupported_capability` | Choose a provider/policy that supports the required safeguards |
 | `existence_unknown`, `collision_exhausted`, `precondition_changed` | Inspect the saved candidate and retry deliberately |
-| `history_io` | put.gd could not read or write its History database (a full disk, an I/O error). Free disk space and try again. If History couldn't save an upload's result, put.gd says once "Couldn't save recent items to History. Restart put.gd to finish saving them." (when notifications are on). Until the restart, that upload's row may be out of date (a later successful save can still update it), and retrying it answers `history_io` either way. After it, History shows what put.gd could establish. The **Upload** line in the file's details may read "Upload status unknown", and **Retry upload** checks with the destination as usual. If a local save made its file but couldn't record it, the copy may already be in your folder: check there before saving again |
+| `history_io` | put.gd could not read or write its History database. "Free up disk space and try again." means that the disk is full. Otherwise put.gd says "Couldn't read or save History. Try again.", for example after a disk error or when the database was busy for more than 10 seconds. put.gd's [log files](../design/diagnostics.md#location-and-permissions), not the error log in Settings, have SQLite's own error code and text ("The History database reported an error"). If History couldn't save an upload's result, put.gd says once "Couldn't save recent items to History. Restart put.gd to finish saving them." (when notifications are on). Until the restart, that upload's row may be out of date (a later successful save can still update it), and retrying it answers `history_io` either way. After it, History shows what put.gd could establish. The **Upload** line in the file's details may read "Upload status unknown", and **Retry upload** checks with the destination as usual. If a local save made its file but couldn't record it, the copy may already be in your folder: check there before saving again |
 | `unknown` upload / `publication_unknown` | put.gd couldn't confirm whether the upload succeeded, or whether a file already there with this name came from this upload. Check the destination, then select **Retry upload**. On S3 it can also mean put.gd couldn't clean up an unfinished multipart upload before starting a new one. Select **Retry upload**, or grant `s3:AbortMultipartUpload` if the cleanup was denied. When S3 attempts ran out after a lost reply, the message names the last attempt's error |
 | `s3_upload_interrupted` | Every S3 attempt ended (a stall, a dropped connection, or a server error) before S3 had the whole file, so nothing was stored. Check the network and select **Retry upload**. The message names the last attempt's error |
 | copy `suppressed` / `failed` | Explicitly copy the existing result; no new PUT is needed |
@@ -126,7 +126,7 @@ an image is not a failure: its `endReason` says how it ended and the image is ke
 `end_of_content` (put.gd scrolled to the end of the page) and `done` (you finished it) are
 whole as far as the page was scrolled, unless the note in History says otherwise: after put.gd
 lost the page and found it again (`foundAgain`), rows may be missing there, so check the image. When the note says "Parts of this image
-may be missing or repeated" (`mismatched`), the screen showed something else than the image at the same place: compare it with the page. `height_cap`, `lost_track` (finished while put.gd
+may be missing or repeated" (`mismatched`), the screen showed something else than the image at the same place, or the page may have jumped by more than a screen while you scrolled: compare it with the page. `height_cap`, `lost_track` (finished while put.gd
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
 `truncated`, with a warning and a note in History. Losing the page doesn't end a
@@ -167,7 +167,8 @@ without hashing files (preliminary availability, not verified integrity). `putgd
 returns the same block and can re-probe ONNX Runtime or request full SHA-256 verification of
 installed PaddleOCR files (`{"verify":true}`; check `paddle.model.verified` and
 `paddle.model.state`). A completed operation that found nothing is not a failure: it ends as
-"No text found".
+"No text found", or as "Couldn't read any text in time. Try a smaller area." when the
+time ran out first.
 
 | Code | `details` | Message and user action |
 |---|---|---|

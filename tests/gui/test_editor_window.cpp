@@ -1,4 +1,5 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
+#include "Announcements.h"
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
 #include "core/PaddleModel.h"
@@ -110,6 +111,18 @@ private slots:
   Ui::setScreenRoomOverride({1069,566});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
   EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1180,820);window.show();QCOMPARE(window.size(),QSize(1069,566));
   auto* upload=window.findChild<QPushButton*>("editorUpload");QVERIFY(upload);PUTGD_TRY_VERIFY(window.rect().contains(QRect(upload->mapTo(&window,QPoint()),upload->size())));
+ }
+ // #3044: on a 1280x720 screen at 150% the bottom row keeps its height, and the text beside the buttons its own place.
+ void bottomRowKeepsItsHeightOnASmallScreen(){
+  Ui::setScreenRoomOverride({767,444});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.setDestination("Project archive","Project archive","private",false);window.resize(1180,820);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));QCOMPARE(window.size(),QSize(767,444));
+  const auto place=[&](const char* name){auto* widget=window.findChild<QWidget*>(name);return QRect(widget->mapTo(&window,QPoint()),widget->size());};
+  const auto text=place("editorDocument");
+  for(const auto* name:{"editorCopyImage","editorSaveCopy","editorCancel","editorUpload"}){
+   auto* button=window.findChild<QPushButton*>(name);QVERIFY2(button&&button->isVisible(),name);
+   QVERIFY2(button->height()>=button->sizeHint().height(),name);QVERIFY2(window.rect().contains(place(name)),name);QVERIFY2(!place(name).intersects(text),name);
+  }
+  QVERIFY(!place("editorFooter").intersects(QRect(window.canvas().mapTo(&window,QPoint()),window.canvas().size())));
  }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
@@ -269,6 +282,13 @@ private slots:
   window.viewCommand({{"action","tool"},{"tool","crop"}},code,message);window.viewCommand({{"action","geometry"},{"rect",QJsonArray{20,30,50,40}}},code,message);
   QString reason;const auto png=writeCopy(window,dir.filePath("second.png"),reason);QVERIFY2(!png.isEmpty(),qPrintable(reason));
   QCOMPARE(QImage::fromData(png,"PNG").size(),QSize(50,40));
+ }
+ // #2977: a failure is said when it shows, and said again when the same thing fails again.
+ void aRepeatedFailureIsSaidAgain(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 can't make announcements");
+  Announcements heard;EditDocument doc(canvasImage());EditorWindow window(doc);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),1);
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),2);
  }
  // #1898: the sensitive text prompt offers Redact and upload (the default, one step), Open in editor, Upload anyway
  // and Cancel, each choosing its own decision once; a variant drops only what it can't do.

@@ -287,7 +287,7 @@ Every request carries `schemaVersion:1`, `method`, and `destination` containing
 service are fixed. No plaintext credential store is supported.
 
 Methods: `connect`, `inspectAccount`, `createFolder`, `storeSharePassword`,
-`checkName`, `upload`, `stat`, `reconcile`, `share`, `remove`.
+`checkName`, `upload`, `stat`, `reconcile`, `share`, `remove`, `forgetCredentials`.
 Account inspection lists only top-level MyFiles folders. Folder creation takes
 `options.name` and creates directly under MyFiles. File operations require
 configured root/folder UIDs and a folder equal to MyFiles or its direct child.
@@ -318,6 +318,14 @@ someone else made. So no entry is ever replaced: a first helper that finds the
 reference holding anything else answers `reference_in_use`, and the helper told
 `sessionRetry` saves under a new `putgd/proton/link/<uuid>` reference and returns
 it, which Settings stores. The leftover entry stays, holding nothing readable.
+
+`forgetCredentials` is for a destination about to be removed (#3151). It ends
+put.gd's session at Proton, waiting 20 seconds at most, and deletes the login and
+the link password named in `options.passwordReference` from the keychain. It
+answers `{deleted:true,revoked}`; `revoked:false` means that Proton didn't confirm
+the sign-out, and the entries are gone all the same. With no login there it
+answers `authentication_required`, and the application checks whether a locked
+keychain hides it. The caller leaves out what another destination still uses.
 
 Upload accepts only `condition:"absent"`, plus `candidate`, `publicationId`,
 and `artifact:{path,name,mime,bytes,sha256}`. It hashes and streams the same open

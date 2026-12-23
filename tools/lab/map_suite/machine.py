@@ -14,7 +14,7 @@ import time
 import types
 import uuid
 
-from tools.lab import fresh_guest, guest_reboot, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
+from tools.lab import fresh_guest, guest_reboot, hyprland_permission, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
 from tools.lab.map_suite import guard, guest, suite
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.surface_driver.profiles import load_profile
@@ -31,8 +31,22 @@ for _ in 1 2 3 4 5; do
 done'''
 # Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
 # Fedora has only one of the readers. FFmpeg and Pillow grade the recordings, pactl gives them sound.
-READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil pulseaudio-utils',
-           'dnf': 'dnf --color=never install -y zbar tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow'}
+# python3-gi-cairo: SHADES and the driver's own windows draw with it, and Debian's Plasma comes without it.
+READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil python3-gi-cairo pulseaudio-utils',
+           'dnf': 'dnf --color=never install -y zbar tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow',
+           'pacman': 'pacman -S --noconfirm --needed tesseract-data-deu tesseract-data-fra'}
+# Aurora's system is read-only, and each layer on it is a second copy of the system: these come in one layer with the lab's own tools.
+LAYERED = 'zbar tesseract-langpack-deu tesseract-langpack-fra'
+AURORA_DESKTOP = 'kwin plasma-workspace qt6-qtbase qt6-qtwayland xdg-desktop-portal xdg-desktop-portal-kde'
+AURORA_GIB = 20                         # the first guest had used 12.3 GiB, with two layers, before its state was saved
+# Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
+# shows it still runs; after that the banner stayed in two guests.
+NO_DONATION = '''set +e
+export XDG_CONFIG_HOME="$HOME/.config"
+for n in $(seq 1 30); do busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u $n; done
+kwriteconfig6 --file kded6rc --group Module-donationmessage --key autoload --type bool false
+busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s donationmessage
+true'''
 SCREEN = '1920x1080+0+0'                # the scrolling pages don't fit on the 1280x800 a guest starts with
 TWO_SCREENS = '1280x800+0+0,1024x768+1280+0'   # for the checks that need two monitors
 # Checks of put.gd's GNOME extension: what GNOME loads before the check, and before its deliberate failure. A number is an
@@ -40,10 +54,60 @@ TWO_SCREENS = '1280x800+0+0,1024x768+1280+0'   # for the checks that need two mo
 REBOOT = 'reboot'
 EXTENSION = {'monitors.gnome_outdated': ([19], []), 'monitors.gnome_update_waiting': ([25], []), 'monitors.before_login': ([25], []),
              'monitors.after_login': ([25, REBOOT], [25])}
-EXTENSION_SECONDS = 500                 # for one of these steps: a download and a reboot
+# What Hyprland is told about put.gd's screen capture before the check, and before its deliberate failure. It reads that only at its start.
+# Only on Omarchy: NixOS writes Hyprland's configuration anew at every start.
+PERMISSION = {'hyprland.permission': (['deny'], ['allow']), 'hyprland.permission_allowed': (['allow'], ['deny'])}
+STEP_SECONDS = 500                      # for one of these steps: a download and a reboot
 # Budgie's compositor gives a dialog no place, so the checks need it at a known one (see the profile's own rules).
-LABWC_RULES = [dict(app_id='putgd-ui', title='Save a copy — put.gd', position=[120, 100])]
+# Without a rule here a check never finds the dialog it has opened. These are all of put.gd's dialogs that belong to another window.
+DIALOGS = {
+    'putgd-ui': ('Add destination', 'Backdrop color', 'Cancel all uploads', "Can't delete from Proton Drive", 'Choose a ShareX custom uploader file',
+                 'Choose a backdrop picture', 'Choose output folder', 'Choose the SSH key file', 'Choose the browser program', 'Clear error log',
+                 'Clear history records', 'Clear logs', 'Clear temporary files', 'Create diagnostics package', 'Custom color', 'Destination removed',
+                 'Discard edits', 'Edit an image file', 'Error', 'Forget key', 'Gradient end color', 'Help', 'Import Google OAuth Client JSON',
+                 'Import Service Account JSON', 'Import a ShareX custom uploader', 'Make an album from images', 'New Dropbox folder',
+                 'New Google Drive folder', 'New Proton folder', 'Reload settings from file', 'Remove destination', 'Remove from History only',
+                 'Reset limits to defaults', 'Save QR code', 'Save a copy', 'Save diagnostics packages to', 'Save original file as',
+                 'Switch to an older version', "Upload didn't start", 'Upload encrypted files', 'Upload files',
+                 'Use an untested destination'),
+    'putgd-record': ('Discard recording', 'Export failed', 'Recording error', 'Save a copy')}
+LABWC_RULES = [dict(app_id=app, title=topic + ' — put.gd', position=[120, 100]) for app, topics in DIALOGS.items() for topic in topics]
+# A state that is saved while the screen draws can be a bad one: after every `loadvm` of it the screen stands still for good, while
+# everything else works, and each picture from then on is an old one. This window has another shade in every frame, on every
+# monitor, so a living screen changes with it.
+SHADES = '''import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GLib, Gtk
+shade, areas = [0], []
+def draw(_area, paint):
+    paint.set_source_rgb(*[shade[0] * 37 % 256 / 255] * 3)
+    paint.paint()
+def turn():
+    shade[0] += 1
+    for area in areas:
+        area.queue_draw()
+    return True
+for number in range(Gdk.Display.get_default().get_n_monitors()):
+    window = Gtk.Window(title='putgd screen')
+    window.set_decorated(False)
+    areas.append(Gtk.DrawingArea())
+    areas[-1].connect('draw', draw)
+    window.add(areas[-1])
+    window.show_all()
+    window.fullscreen_on_monitor(Gdk.Screen.get_default(), number)
+GLib.timeout_add(100, turn)
+GLib.timeout_add_seconds(40, Gtk.main_quit)
+Gtk.main()
+'''
+LIVE_PICTURES, LIVE_WAIT = 5, 15        # so many different pictures within so many seconds
+STATES, SETTLE = ('ready', 'spare'), 3  # what is saved of a guest, each after so many seconds in which nothing should move
+GUESTS = 3                              # so many are started when none of these states can be used
 TROUBLE = (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError, ValueError)
+
+
+class StandsStill(CouldntRun):
+    """This guest has no state to go back to with a screen that moves."""
 
 
 def asset(desktop, package=None):
@@ -70,7 +134,7 @@ class Machine:
     def __init__(self, run, package):
         self.plan, self.owner, self.package = run.plan, run, package
         self.held = self.run_folder = self.profiles = self.guest = None
-        self.clean, self.monitors, self.recipe = False, 1, {}
+        self.clean, self.monitors, self.recipe, self.state = False, 1, {}, STATES[0]
 
     def __enter__(self):
         return self
@@ -99,11 +163,12 @@ class Machine:
         self.run_folder = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7])
         self.stack = contextlib.ExitStack()
         try:
-            self.held = suite.enter_job(self.stack, self.owner, {'timeout': limit - suite.SETUP_SECONDS}, self, **NEEDS)
+            self.held = suite.enter_job(self.stack, self.owner, {'timeout': limit - suite.SETUP_SECONDS}, self,
+                                        **dict(NEEDS, need_disk_gib=AURORA_GIB if 'aurora' in self.plan['desktop'] else NEEDS['need_disk_gib']))
             print('starting a virtual machine', flush=True)
             guest.launch(row, self.run_folder, out, self.held, TWO_SCREENS if self.monitors == 2 else None)
             self.prepare(row, out)
-            monitor(self.run_folder, 'savevm ready')
+            self.save()
         except TROUBLE as error:
             # Its own words are only for the log: they may name addresses and folders.
             print('the virtual machine could not be prepared: %s' % error, file=sys.stderr, flush=True)
@@ -130,20 +195,29 @@ class Machine:
                 if self.held.run([sys.executable, ROOT / 'tools/lab/lab.py', 'install', '--run', run, '--' + kind, self.package],
                                  stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
+        if aurora := 'aurora' in self.plan['desktop']:
+            tools = nightly_desktop_guest.ATOMIC_TOOLS.replace(' gnome-keyring;', ' gnome-keyring %s;' % LAYERED)
+            # The nightly's own look at these comes after this layer, so it can't see what this one changes.
+            before = lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP)
+            (out / 'layer.txt').write_text(lab.guest_session(run, tools + NO_DONATION, timeout=1200))
+            if lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP) != before:
+                raise CouldntRun("the lab's tools changed a part of Aurora's desktop")
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
         if 'mint' in self.plan['desktop']:
             lab.ssh(run, UPDATE_MANAGER_OFF)
         self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
         # Without them those checks say so themselves.
-        self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
+        if not aurora:
+            self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
         if (out / 'lab-libraries.json').exists():
             brought = fresh_guest.added(run, out)['libraries']
             print("the lab's own tools brought %d system libraries; %s/lab-libraries.json has them" % (len(brought), out.name), flush=True)
         # Fedora's own FFmpeg decodes no H.264 or H.265, which the check of a recording's exports reads (clips.py).
         lab.ssh(run, 'mkdir -p "$HOME/.local/bin"')
         lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')
-        # Some checks have a mouse and a keyboard of their own. Fedora's image lets its account run only dnf as root;
-        # there those checks say so, and after go_back() the clock stays behind.
+        if any(recipe['name'].startswith('scroll.') for recipe in self.owner.left()):
+            self.lend_chrome()
+        # Some checks have a mouse and a keyboard of their own.
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
@@ -165,15 +239,74 @@ class Machine:
         if not self.screens():
             raise CouldntRun('the virtual machine did not take its screen size')
 
+    def lend_chrome(self):
+        """Chrome beside the system, where the scrolling checks look for it. Without it those that want it say so themselves."""
+        try:
+            with suite.chrome().open('rb') as archive:
+                subprocess.run([*map(str, lab.ssh_args(self.run_folder)),
+                                'mkdir -p {0} && tar -xJf - -C {0} ./opt'.format('work/map-suite/borrowed/google-chrome')],
+                               stdin=archive, check=True, timeout=300)
+        except (CouldntRun, OSError, subprocess.SubprocessError) as error:
+            print('no Chrome in this virtual machine: %s' % error, file=sys.stderr, flush=True)
+
     def screens(self):
         return lab.layout(self.run_folder, TWO_SCREENS if self.monitors == 2 else SCREEN)['ok']
+
+    def moves(self):
+        """The screen shows what changes on it: on each monitor several different pictures in a row."""
+        number = int(lab.guest_session(self.run_folder, 'python3 -c %s < /dev/null > /dev/null 2>&1 &\necho $!\n' % shlex.quote(SHADES), timeout=30).split()[-1])
+        seen, end = [set() for _ in range(self.monitors)], time.monotonic() + LIVE_WAIT
+        try:
+            while time.monotonic() < end:
+                for head, pictures in enumerate(seen):
+                    pictures.add(lab.screenshot(self.run_folder, 'live', head)['sha256'])
+                if min(map(len, seen)) >= LIVE_PICTURES:
+                    return True
+                time.sleep(.1)
+        finally:
+            ran = lab.ssh(self.run_folder, 'kill {0} 2> /dev/null && echo ran; while kill -0 {0} 2> /dev/null; do sleep .1; done'.format(number), timeout=30)
+        print('its screen stands still' if ran.strip() else 'the window that shows whether its screen moves did not run', file=sys.stderr, flush=True)
+        return False
+
+    def save(self):
+        """The state that go_back() returns to: the first that comes back with a screen that moves. After a bad one the guest
+        itself can't be saved again, so there are two before either is loaded."""
+        for state in STATES:
+            time.sleep(SETTLE)
+            monitor(self.run_folder, 'savevm ' + state)
+        for self.state in STATES:
+            if self.loads() and self.moves():
+                break
+            print('the saved state %r is a bad one' % self.state, flush=True)
+        else:
+            raise StandsStill('the screen of the virtual machine stands still after it went back')
+        for state in STATES:
+            if state != self.state:
+                monitor(self.run_folder, 'delvm ' + state)
+
+    def loads(self):
+        """Load the state, once more after a refusal. With two monitors QEMU now and then can't
+        ("Missing section footer ... virtio-gpu"); the next try can."""
+        for _ in range(2):
+            try:
+                self.load()
+                return True
+            except CouldntRun as error:
+                print('the virtual machine did not go back: %s' % error, file=sys.stderr, flush=True)
+        return False
+
+    def load(self):
+        self.hang_up()
+        monitor(self.run_folder, 'loadvm ' + self.state)
+        monitor(self.run_folder, 'cont')    # after a load that failed it stands still, also when the next one works
+        self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
 
     def answers(self):
         try:
             lab.verify_owned_guest(self.run_folder)
             lab.guest_session(self.run_folder, 'true', timeout=30)
             if self.monitors == 1 or self.screens():   # a check may have moved the monitors
-                return True
+                return self.moves()
             print('its monitors are not as they were', file=sys.stderr, flush=True)
         except TROUBLE as error:
             print('it does not answer: %s: %s' % (type(error).__name__, error), file=sys.stderr, flush=True)
@@ -185,9 +318,12 @@ class Machine:
             subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
                            capture_output=True, timeout=20)
 
-    def load_extension(self, step):
+    def load_step(self, step):
         self.hang_up()
-        if step == REBOOT:
+        if 'omarchy' in self.plan['desktop']:
+            hyprland_permission.load(self.run_folder, step)
+            self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)   # the restart took that back
+        elif step == REBOOT:
             guest_reboot.reboot(self.run_folder)
         else:
             old_gnome_extension.load(self.run_folder, step)
@@ -196,20 +332,17 @@ class Machine:
 
     def steps(self, recipe):
         broken = (recipe.get('red') or self.plan['red']) and not recipe.get('older')
-        return EXTENSION.get(recipe['name'], ([], []))[bool(broken)] if 'gnome' in self.plan['desktop'] else []
+        known = EXTENSION if 'gnome' in self.plan['desktop'] else PERMISSION if 'omarchy' in self.plan['desktop'] else {}
+        return known.get(recipe['name'], ([], []))[bool(broken)]
 
     def seconds(self, recipe):
-        return recipe['timeout'] + suite.SETUP_SECONDS + EXTENSION_SECONDS * len(self.steps(recipe))
+        return recipe['timeout'] + suite.SETUP_SECONDS + STEP_SECONDS * len(self.steps(recipe))
 
     def go_back(self):
-        """To the state right after the setup. With two monitors QEMU 11.1 now and then can't load it
-        ("Missing section footer ... virtio-gpu"); the next try can."""
+        """To the state right after the setup. The next try can work after one that was refused, see loads()."""
         for _ in range(2):
             try:
-                self.hang_up()
-                monitor(self.run_folder, 'loadvm ready')
-                monitor(self.run_folder, 'cont')    # after a load that failed it stands still, also when the next one works
-                self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
+                self.load()
                 self.clean = self.answers()
             except (CouldntRun, *TROUBLE) as error:
                 print('the virtual machine did not go back: %s: %s' % (type(error).__name__, error), file=sys.stderr, flush=True)
@@ -230,7 +363,14 @@ class Machine:
                 self.close()
         if not self.held:
             self.monitors = monitors
-            self.open(whole)
+            for left in reversed(range(GUESTS)):
+                try:
+                    self.open(whole)
+                    break
+                except StandsStill as error:
+                    print('%s; %s' % (error, 'a new one is started' if left else 'that was the last try'), flush=True)
+                    if not left:
+                        raise
         self.clean = False
         yield types.SimpleNamespace(run=functools.partial(self.drive, limit))
 
@@ -245,14 +385,15 @@ class Machine:
         """What the driver must know to work in this guest, and its environment."""
         try:
             for step in self.steps(self.recipe):
-                self.load_extension(step)
+                self.load_step(step)
         except TROUBLE as error:
-            print('GNOME did not load the extension: %s' % error, file=sys.stderr, flush=True)
-            raise CouldntRun('GNOME did not load the extension that this check needs') from error
+            print('the virtual machine was not prepared for this check: %s' % error, file=sys.stderr, flush=True)
+            raise CouldntRun('the virtual machine did not load what this check needs before it') from error
         yield (['--placement', 'guest', '--guest', self.profile, '--run', str(self.run_folder), '--profiles', str(self.profiles),
                 '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8]],
                dict(os.environ, PUTGD_LAB_SSH_SHARE='1', PUTGD_PROBE_PRELOAD='1'))
 
     def passed(self):
-        self.clean = self.monitors == 1   # with two, a check may leave another extension or main monitor
+        # With two, a check may leave another extension or main monitor. A permission stays until the guest goes back.
+        self.clean = self.monitors == 1 and not self.steps(self.recipe)
 

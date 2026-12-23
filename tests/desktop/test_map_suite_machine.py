@@ -1,6 +1,7 @@
 """The map suite's guest mode: which guest a recipe gets, and what a lost one costs."""
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -92,6 +93,71 @@ class Guests(unittest.TestCase):
         self.assertEqual((code, did), (0, ['new', 'a', 'new with two monitors', 'b', 'back', 'c', 'new', 'd']))
 
 
+class Chrome(unittest.TestCase):
+    def fetch(self, base, digest=None):
+        """suite.chrome() with a small package in the place of Google's."""
+        def part(name, data):
+            return name.encode().ljust(48) + str(len(data)).encode().ljust(10) + b'`\n' + data + b'\n' * (len(data) % 2)
+        package = b'!<arch>\n' + part('debian-binary', b'2.0\n') + part('control.tar.xz', b'odd') + part('data.tar.xz', b'its files')
+        index = 'Package: google-chrome-beta\nFilename: pool/b.deb\nSHA256: 0\n\nPackage: google-chrome-stable\n' \
+            'Description: a browser\n Homepage: none\nFilename: pool/s.deb\nSHA256: %s\n' % (digest or hashlib.sha256(package).hexdigest())
+        pages = {suite.CHROME + 'pool/s.deb': package, suite.CHROME + 'dists/stable/main/binary-amd64/Packages': index.encode()}
+        with mock.patch.object(suite, 'BASE', Path(base)), \
+                mock.patch.object(suite.urllib.request, 'urlopen', lambda url, timeout: io.BytesIO(pages[url])):
+            return suite.chrome().read_bytes()
+
+    def test_a_guest_gets_the_files_of_googles_current_package(self):
+        with tempfile.TemporaryDirectory() as base:
+            self.assertEqual(self.fetch(base), b'its files')
+
+    def test_another_file_than_google_names_is_not_kept(self):
+        with tempfile.TemporaryDirectory() as base:
+            with self.assertRaisesRegex(CouldntRun, 'not the file'):
+                self.fetch(base, digest='0')
+            self.assertEqual(list(Path(base).iterdir()), [])
+
+    def test_a_guest_without_it_is_still_a_guest(self):
+        with mock.patch.object(suite, 'chrome', side_effect=CouldntRun('no network')), contextlib.redirect_stderr(io.StringIO()) as said:
+            FakeMachine(types.SimpleNamespace(plan={})).lend_chrome()
+        self.assertIn('no network', said.getvalue())
+
+
+class Aurora(unittest.TestCase):
+    """Its system is read-only: every tool comes in one layer, and that takes more of the builder's disk."""
+
+    def prepare(self, desktop, versions=('kwin 6.5', 'kwin 6.5'), ends=KeyboardInterrupt):
+        """The scripts for the guest up to the nightly's own preparation, which is left out here. VERSIONS: its desktop's, before and after."""
+        ran, made = [], machine.Machine(types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage')), 'p.AppImage')
+        made.held, made.run_folder = mock.Mock(), Path('r')
+        made.held.run.return_value.returncode = 0
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(lab, 'guest_session', lambda run, script, **_: ran.append(script) or ''), \
+                mock.patch.object(lab, 'ssh', side_effect=list(versions)), \
+                mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={})), \
+                mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt), self.assertRaises(ends):
+            made.prepare({}, Path(out))
+        return ran
+
+    def test_the_text_checks_tools_are_in_the_same_layer_as_the_labs_own(self):
+        layer, = self.prepare('aurora-kde-wayland')
+        wanted = next(line for line in layer.splitlines() if line.startswith('for package in '))
+        for name in ('python3-pyqt6', 'gnome-keyring', *machine.LAYERED.split()):
+            self.assertIn(name, wanted.partition(';')[0].split())
+        self.assertIn('donationmessage', layer)
+        self.assertEqual(self.prepare('kubuntu-kde-wayland'), [])
+
+    def test_a_layer_that_changes_the_desktop_makes_no_guest(self):
+        self.prepare('aurora-kde-wayland', ('kwin 6.5', 'kwin 6.6'), CouldntRun)
+
+    def test_it_asks_for_the_disk_that_it_needs(self):
+        asked = []
+        for desktop in ('aurora-kde-wayland', 'kubuntu-kde-wayland'):
+            owner = types.SimpleNamespace(plan=dict(desktop=desktop, host='x'), folder=Path(self.enterContext(tempfile.TemporaryDirectory())), left=lambda: [])
+            with mock.patch.object(guest, 'rows', lambda: {desktop: {'golden': 'g'}}), mock.patch.object(suite, 'enter_job', side_effect=lambda *_, **needs: asked.append(needs) or 1 / 0), \
+                    mock.patch.object(machine.guard, 'free_until', lambda host, now: now + machine.dt.timedelta(hours=9)), self.assertRaises(ZeroDivisionError):
+                machine.Machine(owner, None).open(0)
+        self.assertEqual([needs['need_disk_gib'] for needs in asked], [machine.AURORA_GIB, machine.NEEDS['need_disk_gib']])
+
+
 class Image(unittest.TestCase):
     def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
         place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
@@ -136,13 +202,33 @@ class TwoMonitors(unittest.TestCase):
         for name, passing, broken in (('before_login', [25], []), ('after_login', [25, machine.REBOOT], [25]), ('gnome_outdated', [19], []), ('menus', [], [])):
             did = []
             made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='ubuntu-gnome-wayland', red=False)), None)
-            made.profile, made.run_folder, made.profiles, made.load_extension = 'p', Path('r'), 'x', did.append
+            made.profile, made.run_folder, made.profiles, made.load_step = 'p', Path('r'), 'x', did.append
             for more, wanted in (({}, passing), ({'red': True}, broken), ({'red': True, 'older': True}, passing)):
                 did.clear()
                 made.recipe = dict(name='monitors.' + name, timeout=300, **more)
                 with made.session(None):
                     self.assertEqual(did, wanted, (name, more))
-                self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.EXTENSION_SECONDS * len(wanted))
+                self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.STEP_SECONDS * len(wanted))
+
+    def test_hyprland_is_told_about_the_screen_before_each_permission_check_and_the_next_check_gets_a_clean_guest(self):
+        known = {r.name for r in suite.choose('hyprland', 'omarchy-hyprland-wayland', None, 'arch')}
+        self.assertLessEqual(set(machine.PERMISSION), known)
+        for name, passing, broken in (('permission', ['deny'], ['allow']), ('permission_allowed', ['allow'], ['deny']), ('hotkeys', [], [])):
+            for red, wanted in ((False, passing), (True, broken)):
+                made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='omarchy-hyprland-wayland', red=red)), None)
+                made.profile, made.run_folder, made.profiles, made.guest, made.hang_up, made.screens = 'p', Path('r'), 'x', mock.Mock(), mock.Mock(), lambda: True
+                made.recipe = dict(name='hyprland.' + name, timeout=180)
+                with mock.patch.object(machine.hyprland_permission, 'load') as load, made.session(None):
+                    self.assertEqual([call.args for call in load.call_args_list], [(Path('r'), step) for step in wanted], (name, red))
+                made.passed()
+                self.assertEqual(made.clean, not wanted, (name, red))
+
+    def test_nixos_keeps_its_own_hyprland_configuration(self):
+        for name in machine.PERMISSION:
+            made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='nixos-hyprland-wayland', red=False)), None)
+            self.assertEqual(made.steps(dict(name=name)), [])
+            self.assertIn('NixOS', suite.parked(name, 'nixos-hyprland-wayland', 'guest'))
+            self.assertIsNone(suite.parked(name, 'omarchy-hyprland-wayland', 'guest'))
 
     def test_a_state_that_did_not_load_is_loaded_again_and_the_machine_goes_on(self):
         """QEMU leaves the machine standing still after a load that failed, also when the next load works."""
@@ -161,9 +247,106 @@ class TwoMonitors(unittest.TestCase):
     def test_an_extension_that_does_not_load_is_no_result_about_the_app(self):
         made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='ubuntu-gnome-wayland', red=False)), None)
         made.recipe = dict(name='monitors.before_login', timeout=300)
-        made.load_extension = mock.Mock(side_effect=lab.LabError('no'))
+        made.load_step = mock.Mock(side_effect=lab.LabError('no'))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(CouldntRun), made.session(None):
             pass
+
+
+class StillScreen(unittest.TestCase):
+    """A guest that answers, but whose screen shows the same old picture after it went back (2026-12-22)."""
+
+    def machine(self, monitors=1, pictures=None, alive=True, bad=machine.STATES):
+        """PICTURES: how many different ones each monitor still shows after a BAD state is loaded; else there is a new one at every look."""
+        made, self.did, shown = machine.Machine(types.SimpleNamespace(plan=dict(desktop='kubuntu-kde-wayland', red=False)), None), [], []
+        made.monitors, made.guest, made.hang_up, made.screens = monitors, mock.Mock(), mock.Mock(), lambda: True
+
+        def screenshot(_run, _name, head):
+            shown.append(head)
+            most = (pictures or {}).get(head)
+            loaded = [d for d in self.did if d.startswith('loadvm')][-1:]
+            return {'sha256': '%d %d' % (head, min(len(shown), most) if most and loaded and loaded[0].split()[1] in bad else len(shown))}
+        clock = iter(range(10 ** 6))
+        for patch in (mock.patch.multiple(machine.lab, verify_owned_guest=mock.Mock(), guest_session=lambda *_, **__: '4711\n', screenshot=screenshot,
+                                          ssh=lambda *_, **__: 'ran\n' if alive else ''),
+                      mock.patch.object(machine, 'monitor', lambda _run, command: self.did.append(command)),
+                      mock.patch.object(machine.time, 'monotonic', lambda: next(clock)), mock.patch.object(machine.time, 'sleep')):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.said = io.StringIO()
+        for redirect in (contextlib.redirect_stderr(self.said), contextlib.redirect_stdout(self.said)):
+            redirect.__enter__()
+            self.addCleanup(redirect.__exit__, None, None, None)
+        return made
+
+    def test_a_guest_that_answers_but_stands_still_is_not_clean(self):
+        made = self.machine(pictures={0: 1})
+        made.go_back()
+        self.assertEqual((made.clean, self.did.count('loadvm ready')), (False, 2))
+        self.assertIn('its screen stands still', self.said.getvalue())
+
+    def test_a_screen_that_moves_is_enough(self):
+        made = self.machine()
+        made.go_back()
+        self.assertEqual((made.clean, self.did), (True, ['loadvm ready', 'cont']))
+
+    def test_the_few_pictures_that_were_on_their_way_prove_nothing(self):
+        made = self.machine(pictures={0: machine.LIVE_PICTURES - 1})
+        made.go_back()
+        self.assertFalse(made.clean)
+
+    def test_each_of_two_monitors_must_move(self):
+        made = self.machine(monitors=2, pictures={1: 1})
+        made.go_back()
+        self.assertFalse(made.clean)
+
+    def test_a_window_that_did_not_run_is_told_from_a_screen_that_stands_still(self):
+        made = self.machine(pictures={0: 1}, alive=False)
+        made.go_back()
+        self.assertFalse(made.clean)
+        self.assertIn('did not run', self.said.getvalue())
+
+    def test_a_state_is_tried_before_the_first_check_and_a_bad_one_is_not_used(self):
+        for bad, used, loads in (((), 'ready', 1), (('ready',), 'spare', 2)):
+            made = self.machine(pictures={0: 1}, bad=bad)
+            made.save()
+            other, = set(machine.STATES) - {used}
+            self.assertEqual((made.state, self.did[:2], self.did[-1]), (used, ['savevm ready', 'savevm spare'], 'delvm ' + other))
+            self.assertEqual(self.did.count('cont'), loads)
+            self.did.clear()
+            made.go_back()
+            self.assertEqual((made.clean, self.did), (True, ['loadvm ' + used, 'cont']))
+        with self.assertRaises(machine.StandsStill):
+            self.machine(pictures={0: 1}).save()
+
+    def test_a_state_that_qemu_refuses_is_asked_for_once_more_while_the_guest_is_set_up(self):
+        """Kubuntu with two monitors, 2026-12-22: the first `loadvm` said "Missing section footer", and the run ended there."""
+        for refused, used in ((1, 'ready'), (2, 'spare'), (4, None)):
+            made, left = self.machine(monitors=2), [refused]
+
+            def monitor(_run, command, left=left):
+                self.did.append(command)
+                if command.startswith('loadvm') and left[0]:
+                    left[0] -= 1
+                    raise CouldntRun('Missing section footer')
+            with mock.patch.object(machine, 'monitor', monitor), self.assertRaises(machine.StandsStill) if not used else contextlib.nullcontext():
+                made.save()
+            if used:
+                self.assertEqual((made.state, self.did[-2]), (used, 'cont'))
+            self.assertEqual(sum(d.startswith('loadvm') for d in self.did), min(refused + 1, 4))
+            self.assertEqual(self.said.getvalue().count('Missing section footer'), refused)
+
+    def test_a_state_that_stands_still_gets_a_new_guest_and_the_third_ends_it(self):
+        for bad, starts in ((1, 2), (2, 3), (3, 3)):
+            made, tries = self.machine(), []
+
+            def start(_seconds, tries=tries, bad=bad):
+                tries.append(1)
+                if len(tries) <= bad:
+                    raise machine.StandsStill('it stands still')
+            made.open = start
+            with self.assertRaises(CouldntRun) if bad == 3 else contextlib.nullcontext(), made.job(dict(name='history.search', timeout=60)):
+                pass
+            self.assertEqual(len(tries), starts)
 
 
 class Packages(unittest.TestCase):
@@ -187,6 +370,17 @@ class Key(unittest.TestCase):
                 login.write(Path('x'), desktop, command)
         known = set('abcdefghijklmnopqrstuvwxyz0123456789') | set(login.PLAIN.values()) | set(login.SHIFTED.values())
         self.assertLessEqual(set(typed), known | {'ctrl', 'alt', 't', 'f2', 'shift'})
+
+
+class WindowRules(unittest.TestCase):
+    def test_budgies_guest_has_one_place_for_each_window(self):
+        from tools.lab.nightly_desktop_guest import merge_labwc_rules
+        from tools.lab.surface_driver.profiles import load_profile
+        rules = load_profile('fedora-budgie-wayland')['compositor']['window_rules'] + machine.LABWC_RULES
+        names = [(rule['app_id'], rule['title']) for rule in rules]
+        self.assertEqual(len(names), len(set(names)))       # a window with two rules is refused
+        self.assertIn(('putgd-ui', 'Custom color — put.gd'), names)
+        self.assertEqual(merge_labwc_rules('<labwc_config/>', rules).count('<windowRule '), len(rules))
 
 
 if __name__ == '__main__':

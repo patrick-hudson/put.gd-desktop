@@ -4,7 +4,7 @@
 #include "SettingsWindow.h"
 #include "DavDestinationPanel.h"
 #include "Ui.h"
-#include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include "storage/dav/DavCommon.h"
 #include <QApplication>
 #include <QCheckBox>
@@ -83,7 +83,7 @@ void SettingsWindow::openDavBrowser() {
     const auto settings = dav_->settings();
     if (!dav::loginPageAllowed(dav_->signInUrl(), settings["server"].toString(), settings["allowInsecureHttp"].toBool())) return;
     const auto id = davSignInSetup_;
-    host::openLink(dav_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
+    Ui::openLink(dav_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
         if (!guard || guard->davSignInSetup_ != id || guard->dav_->signIn() == DavDestinationPanel::SignIn::Idle) return;
         guard->dav_->setSignIn(result["opened"].toBool() ? DavDestinationPanel::SignIn::Waiting : DavDestinationPanel::SignIn::BrowserFailed);
         emit guard->viewStateChanged();

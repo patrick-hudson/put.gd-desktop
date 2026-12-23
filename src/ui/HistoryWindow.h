@@ -35,6 +35,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  void command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  QJsonObject historyState()const;
  void chooseView(const QString& mode);
+ // Whether the wide list opens details for a selection, as put.gd last left it (#3237). Later choices come as detailsChosen.
+ void startWithDetails(bool wanted);
  // history.qr show (#1428): the resident refreshed the link and asks for its
  // window; params historyId, url. The reply is the window's state.
  void showQrCode(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -63,7 +65,7 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
-signals:void viewChosen(const QString& mode);void viewStateChanged();void activityChanged();
+signals:void viewChosen(const QString& mode);void detailsChosen(bool wanted);void viewStateChanged();void activityChanged();
  // Open error log on History's error notice: the entry {id}, or the newest about {historyId, kind} (#1753).
  void errorLogRequested(const QJsonObject& target);
  // Open destination settings for a file whose destination's credentials aren't loaded.
@@ -89,13 +91,14 @@ private:
  // The status line's notes put.gd clears later carry a kind, so clearing one never reads its words.
  enum class StatusNote { None, DeletionProgress, DeletionAccepted };
  void setStatus(const QString& text,StatusNote note);StatusNote statusNote()const;StatusNote statusNote_=StatusNote::None;QString statusNoteText_;
- void notify(const Error&,const QString& success={},StatusNote note=StatusNote::None);void showError(const QString& text,const QJsonObject& target);void notice(const QString& text);void dismissNotice();
+ void notify(const Error&,const QString& success={},StatusNote note=StatusNote::None);void showError(const QString& text,const QJsonObject& target);void notice(const QString& text);void dismissNotice();void notifyLocked(const Error&,const QString& entry);void credentialsUnlocked(const QString& entry);static QString keychainEntry(const QJsonObject& item);
  void localError(const QString& kind,const QString& code,const QString& text,const QString& historyId={},const QString& operationId={});
  static QJsonObject errorTarget(const Error&,const QString& historyId={},const QString& kind={});
  Ui::Banner* errorNotice_=nullptr;QTimer* errorNoticeTimer_=nullptr;QJsonObject errorNoticeTarget_;
  QPushButton *deletionUnlock_=nullptr,*deletionDestination_=nullptr;
  // A deletion or link change seen running in this window: its outcome is announced once.
  bool deletionAnnounce_=false,sharingAnnounce_=false,deletionProgressShown_=false;quint64 noticeSerial_=0;
+ QString lockedEntry_; // the keychain entry the shown notice says is locked, if it says only that
  void refreshPreview(const QString& id,bool remote=false,const QString& job={});
  void startPreview();void previewFailure(const Error&);void updatePreviewState();void updateActions();
  bool expandPreview();void updateSavedCopy();void showSavedCopy();void copySavedPath();void dismissSavedCopy();

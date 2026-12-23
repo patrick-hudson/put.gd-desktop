@@ -6,6 +6,7 @@
 // its control pipe, and nothing once another client moved the pointer (#1514).
 #include "app/ScrollHelperBackend.h"
 #include "core/BuildInfo.h"
+#include "fixtures/CinnamonFixture.h"
 #include "fixtures/ScrollRuler.h"
 #include "fixtures/Waits.h"
 #include "ipc/UiControl.h"
@@ -375,6 +376,30 @@ private slots:
         const QImage image(done.result["path"].toString());
         const auto verdict = ruler::verify(image, 0, 0, 0, 59);
         QVERIFY2(verdict.problem.isEmpty(), qPrintable(verdict.problem));
+        QVERIFY(capture.leave());
+    }
+    // Cinnamon can still show the selector's outline when the capture starts (#3097). A green
+    // window stands for the outline here: it leaves the screen when Cinnamon draws a second time.
+    void theFirstPictureWaitsForCinnamonToDraw() {
+        Fixture fixture;
+        QVERIFY(fixture.start({"--rows=60", "--step=74"}));
+        X11DesktopFixture outline;
+        const uint32_t at[]{uint32_t(page.x() + 200), uint32_t(page.y() + 20)};
+        xcb_configure_window(outline.connection, outline.window, XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y, at);
+        CinnamonFixture cinnamon(outline);
+        QVERIFY(cinnamon.registered);
+        Capture capture;
+        capture.prepare({{"maxHeight", 30000}, {"autoStart", true}, {"driver", "user"}});
+        QVERIFY(putgd::test::waitFor([&] { return capture.answered; }, 20000));
+        QVERIFY2(!capture.prepareError, qPrintable(capture.prepareError.message));
+        const auto selected = capture.control("select", {{"rect", rectJson(page)}});
+        QVERIFY2(!selected.error, qPrintable(selected.error.message));
+        QVERIFY(putgd::test::waitFor([&] { return capture.has("progress") || capture.ended(); }, 20000));
+        const auto done = capture.control("stop");
+        QVERIFY2(!done.error, qPrintable(done.error.message));
+        const QImage image(done.result["path"].toString());
+        QCOMPARE(image.width(), page.width());
+        QVERIFY2(image.pixelColor(240, 40) != QColor(0, 255, 0), "the closed outline is in the image");
         QVERIFY(capture.leave());
     }
     // Auto-scroll left alone: it turns the page to its end and ends the

@@ -258,11 +258,14 @@ def join(rows, together):
         elif missing and not (worst and 'failed' in (worst['result'], worst.get('was'))):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code', 'shows')}
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code', 'shows', 'shownOn')}
         if all('code' in r for r in parts.values()):
             whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if less := [r['shows'] for r in parts.values() if 'shows' in r]:
             whole['shows'] = ' '.join(less)
+        if whole['result'] == 'passed' and (shown := {r['shownOn'] for r in parts.values() if 'shownOn' in r}):
+            # Each part has a sentence of its own on the page of its actions. Here the weaker one counts, for all of them.
+            whole['shownOn'] = ' '.join(sorted(shown - {whole.get('desktop')} or shown))
         if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
             whole['interactions'] = []
         elif whole['result'] == 'passed' and all('interactions' in r for r in parts.values()):     # and not all that the release list wants
@@ -306,16 +309,10 @@ def plan(model, rules):
     return document
 
 
-def how(entry, names, ran, red):
-    """How one check or interaction is run, as (state, why).
-
-    `ran`: an automated run gave it a real result. `red`: a run failed when we made it
-    go wrong on purpose. Only both together count as automated.
-    """
-    if ran and red:
-        return 'automated', None
+def how(entry, names, ran):
+    """How one check or interaction is run, as (state, why). `ran`: an automated run gave it a real result."""
     if ran:
-        return 'script', 'It runs by itself, but nobody has yet seen it fail when we made it go wrong on purpose.'
+        return 'automated', None
     if names:
         return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
             entry.get('why') or 'A recipe is written, but it has not given a result yet.'
@@ -336,25 +333,13 @@ def outdated(row):
     return 'code' in row and now(row['code'].partition('@')[0]) != row['code']
 
 
-def seen_to_fail(rows):
-    """check or interaction -> the runs that failed when we made them go wrong on purpose, each as [code, build]."""
-    found = {}
-    for row in rows:
-        if row.get('red'):
-            for name in {row.get('key'), *row.get('interactions', [])} - {None}:
-                found.setdefault(name, []).append([row.get('code'), row['build']])
-    return found
-
-
-def can_fail(row, name, failures):
-    """Whether one of these `failures` came from the version of the check that gave `row`: a stricter version says
-    nothing about an older one. Where only one of the two names its version, they must be of one build."""
-    return any(code == row.get('code') if code and row.get('code') else not (code or row.get('code')) or build == row['build']
-               for code, build in failures.get(name, ()))
-
-
 def order(build):
     return [int(n) for n in re.findall('[0-9]+', build)]
+
+
+def state(row):
+    """What the page says of a result: whether the test of a pass was shown to catch the fault there, or only on another desktop."""
+    return 'elsewhere' if row['result'] == 'passed' and not shown_here(row) else row['result']
 
 
 def rank(row):
@@ -365,10 +350,17 @@ def rank(row):
     return weight, order(row['build']), row['result'] == 'failed', row['at']
 
 
+def shown_here(row):
+    """Whether the check of this pass was shown to catch the fault on the desktop of the pass itself."""
+    return row.get('shownOn', row.get('desktop')) == row.get('desktop')
+
+
 def keep_real(out, key, row):
-    """Put `row`, which ran later, in `out` if it outranks what is there. A later try that couldn't run is noted there."""
+    """Put `row`, which ran later, in `out` if it outranks what is there. A later try that couldn't run is noted there. A pass whose
+    check was shown to catch the fault on another desktop never takes the place of one where that was shown here."""
     before = out.get(key)
-    if not before or rank(row) >= rank(before):
+    both = before and before['result'] == row['result'] == 'passed'
+    if not before or both and shown_here(row) > shown_here(before) or rank(row) >= rank(before) and not (both and shown_here(row) < shown_here(before)):
         out[key] = row
     elif row['result'] == 'couldnt-run' != before['result']:
         out[key] = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
@@ -409,7 +401,8 @@ def claims():
     for names in recipes():
         for name, by in names.items():
             for recipe in by:
-                found.setdefault(recipe, set()).update([name, *always.get(name, [])])
+                # One of several recipes of a check says itself which of its actions it shows.
+                found.setdefault(recipe, set()).update([name, *(always.get(name, []) if len(by) == 1 else [])])
     for path in sorted((HERE.parent / 'map_suite/checks').glob('*.py')):
         for call in (d for f in ast.parse(path.read_text(encoding='utf-8')).body for d in getattr(f, 'decorator_list', ())):
             if getattr(getattr(call, 'func', None), 'id', None) == 'guest_check':

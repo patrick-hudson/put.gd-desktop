@@ -29,7 +29,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, root):
         super().__init__(('127.0.0.1',0),Handler)
         self.root=Path(root)
-        self.objects={};self.uploads={};self.events=[];self.received=0
+        self.objects={};self.uploads={};self.events=[];self.received=0;self.answers=0
         self.lock=threading.RLock()
 
     def control(self):
@@ -125,9 +125,14 @@ class Handler(BaseHTTPRequestHandler):
             started=time.monotonic()
             while time.monotonic()-started<self.server.control().get('stallSeconds',0):
                 time.sleep(.1)
+            if ctl.get('apart'):    # files that arrive together end one after the other, this many seconds apart
+                with self.server.lock:turn=self.server.answers=max(time.monotonic(),self.server.answers+ctl['apart'])
+                time.sleep(max(0,turn-time.monotonic()))
             if ctl.get('failWrites'):return self.error(403,'AccessDenied')
         started=time.monotonic()
         while command=='DELETE' and self.server.control().get('stallDeletes') and time.monotonic()-started<60:
+            time.sleep(.1)
+        while command in ('GET','HEAD') and time.monotonic()-started<self.server.control().get('stallReads',0):
             time.sleep(.1)
         # A bucket that isn't public: a visitor with the plain link gets nothing, which counts as not given out.
         if ctl.get('onlySigned') and command in ('GET','HEAD') and '/' in key and not self.signed(query):return self.error(403,'AccessDenied')

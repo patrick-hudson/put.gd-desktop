@@ -16,7 +16,7 @@ from tools.lab.surface_map.towers import build as towers
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = surface_map.load_model()
 ROW = {'key': 'scroll.sticky', 'interactions': ['scrollbar.auto-scroll'], 'desktop': 'mint-cinnamon-x11', 'package': 'deb',
-       'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly', 'commit': '0a1b2c3',
+       'placement': 'guest', 'result': 'passed', 'build': 'v26.1222.9030-nightly', 'commit': '0a1b2c3',
        'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
 GOOD, OTHER = '2026-12-21-map-results-good', '2026-12-21-map-results-other'
 
@@ -72,12 +72,12 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
         'records/2026-12-21-something-else/mint.json': results({**ROW, 'result': 'failed'})})
     commit, names = evidence_results.fetch(tmp_path / 'fetched', remote)
     data = build(tmp_path / 'map', '--results', str(tmp_path / 'fetched'))
-    assert [(r['sentence'], r['result'], r.get('was')) for r in data['automation']['results']] == [('Nobody saw it.', 'no-proof', 'passed')]
+    assert [(r['sentence'], r['result']) for r in data['automation']['results']] == [('No window opened.', 'couldnt-run')], 'and not the pass of an unknown commit'
     source = data['automation']['source']
     assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
     assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
     warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
-    assert '1 results have no kept proof, such as None: it has no proof' in warnings
+    assert '1 results are not shown, such as None: it does not name its check' in warnings
     assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
 
 
@@ -148,8 +148,9 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
     assert '"rerunning":%d,' % (shown or 0) in (tmp_path / 'map/index.html').read_text(encoding='utf-8')
 
 
-def test_what_nobody_explained_reaches_the_page_beside_the_pass(tmp_path, monkeypatch):
+def test_what_nobody_explained_takes_the_pass_out_of_the_numbers(tmp_path, monkeypatch):
     monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, *_: (rows, []))     # as if all of them were proven
+    monkeypatch.setattr(evidence_results.automated, 'claims', lambda: {'editor.a': {ROW['key']}})
     at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime(automated.TIME)
     later = {'at': at[:-3] + '59Z', 'build': 'v99.1.1-nightly'}
     fact = {'recipe': 'editor.a', **{k: ROW[k] for k in ('desktop', 'package', 'placement')}, **later}
@@ -157,8 +158,19 @@ def test_what_nobody_explained_reaches_the_page_beside_the_pass(tmp_path, monkey
     document = json.loads(results(unexplained=[fact]))
     (tmp_path / 'b.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
     (tmp_path / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json', 'b.json']}), encoding='utf-8')
-    row, = evidence_results.load(tmp_path, MODEL)[0]
+    (row,), _, failures = evidence_results.load(tmp_path, MODEL)
     assert (row['result'], row['was'], row['newerFailure']) == ('no-proof', 'passed', later)
+    said = []
+    monkeypatch.setattr(evidence_results, 'warn', said.append)
+    shown = surface_map.build_page_data(MODEL, None, '.', rows=[row], failures=failures)
+    assert shown['counts']['untested'] == shown['counts']['total'] and 'editor.a on ' in said[0], 'the build names it'
+    # Without a pass that it could outweigh, the build and the action still say that it failed.
+    action = MODEL['interactions'][0]['id']
+    monkeypatch.setattr(evidence_results.automated, 'claims', lambda: {'editor.a': {action}})
+    (tmp_path / 'a.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
+    rows, _, failures = evidence_results.load(tmp_path, MODEL)
+    shown = surface_map.build_page_data(MODEL, None, '.', rows=rows, failures=failures)
+    assert (shown['counts']['untested'], shown['interactions'][0]['unexplained']) == (shown['counts']['total'], {ROW['desktop']: None}) and 'editor.a on ' in said[1]
 
 
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])

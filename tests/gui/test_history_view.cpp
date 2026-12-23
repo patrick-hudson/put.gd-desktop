@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
+#include "Announcements.h"
 #include "ui/HistoryDrag.h"
 #include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
@@ -90,6 +91,7 @@ private slots:
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   selectRow(list,0);
   PUTGD_TRY_VERIFY(view.historyState()["pageShare"].toObject()["action"].toObject()["enabled"].toBool());
+  Announcements heard;
   QVERIFY(QFile::rename(path,d.filePath("moved.png")));
   QJsonObject result;
   view.command({{"action","sharePage"}},[&](Error error,QJsonObject state){
@@ -104,6 +106,7 @@ private slots:
   QVERIFY(!view.historyState()["errorNotice"].toObject().isEmpty());
   PUTGD_TRY_VERIFY(notice->isVisible());
   QCOMPARE(notice->text(),QString("Nothing to add. sample.png (local copy moved or changed)."));
+  if(Announcements::supported)PUTGD_TRY_COMPARE(Announcements::said().count(notice->text()),1);
  }
  void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
   const auto reason=QStringLiteral("Item (a. Select Edit page b, so c.png) changed! Try again.");
@@ -233,6 +236,33 @@ private slots:
   PUTGD_TRY_VERIFY(strip->isVisible()&&stage->isVisible());
  }
 
+ // #3237: the wide list's choice to keep details closed is handed out to be kept, and a new window can start with it.
+ // The gallery's pane, opened and closed on request, is no such choice.
+ void aClosedDetailsPaneStaysClosedInTheNextWindow(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;source.payload=textPayload();
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="one";op.action="region";op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="item";item.artifact.name="item.txt";item.artifact.mime="text/plain";item.artifact.category="text";
+   item.uploadStatus="local_only";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow first(fixture.session),next(fixture.session);
+  const auto open=[](HistoryWindow& window){
+   window.resize(1280,800);window.show();auto* list=window.findChild<QListView*>("historyList");
+   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);PUTGD_TRY_COMPARE(window.historyState()["selectedRows"].toInt(),1);
+  };
+  const auto drive=[](HistoryWindow& window,QJsonObject params){window.command(params,[](Error e,QJsonObject){QVERIFY(!e);});};
+  const auto shown=[](HistoryWindow& window){return window.historyState()["inspectorVisible"].toBool();};
+  QSignalSpy chosen(&first,&HistoryWindow::detailsChosen);
+  open(first);QVERIFY(shown(first));
+  drive(first,{{"action","closeDetails"}});QVERIFY(!shown(first));QCOMPARE(chosen.size(),1);QCOMPARE(chosen.at(0).at(0).toBool(),false);
+  next.startWithDetails(false);open(next);QVERIFY(!shown(next));
+  auto* toggle=next.findChild<QToolButton*>("historyDetailsToggle");QVERIFY(!toggle->isChecked());QCOMPARE(toggle->accessibleName(),strings::history::window::show_details());
+  toggle->click();QVERIFY(shown(next));
+  drive(first,{{"action","openDetails"}});QCOMPARE(chosen.size(),2);QCOMPARE(chosen.at(1).at(0).toBool(),true);
+  drive(first,{{"action","setView"},{"view","gallery"}});drive(first,{{"action","openDetails"}});QVERIFY(shown(first));drive(first,{{"action","closeDetails"}});QVERIFY(!shown(first));
+  QCOMPARE(chosen.size(),2);
+ }
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
  void failedJournalRecoveryShowsItsError(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;
@@ -249,6 +279,68 @@ private slots:
   auto add=[&](const QString& id){HistoryStore ledger(operations.databasePath());Operation op;op.id=id;op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);op.restore(OperationState::Running);op.phase="uploading";op.settings=settings.snapshot();QVERIFY(!ledger.saveOperation(op));window.refresh();};add("first-active");add("second-active");PUTGD_TRY_COMPARE(window.historyState()["activeOperationCount"].toInt(),2);
   QStringList cancellations;fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject& p){if(method=="operation.cancel")cancellations.append(p["id"].toString());};auto drive=[&](const QString& action){bool done=false;Error error;fixture.client.request("ui.history",{{"action",action}},&window,[&](Error e,QJsonObject){error=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!error,qPrintable(error.message));};
   drive("cancelAll");QVERIFY(cancellations.isEmpty());drive("keepUploading");QVERIFY(cancellations.isEmpty());drive("cancelAll");add("new-active");PUTGD_TRY_COMPARE(window.historyState()["activeOperationCount"].toInt(),3);drive("confirmCancelAll");PUTGD_TRY_COMPARE(cancellations.size(),2);cancellations.sort();QCOMPARE(cancellations,QStringList({"first-active","second-active"}));
+ }
+ // #3174: a notice that credentials are locked goes when they are unlocked; a notice about anything else stays.
+ void theLockedNoticeGoesOnceTheCredentialsAreUnlocked(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
+  Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;item.artifact.id="image";item.artifact.name="image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="present";
+  item.receipt.destination={"opaque","synthetic","revision",{{"workspace","one"}},{{"mode","keychain"},{"reference","synthetic-reference"}}};item.receipt.publicationId="synthetic-publication";
+  item.receipt.objectReference={{"fileId","synthetic-file"},{"linkExpiresAt","2000-01-02T00:00:00.000Z"}};item.receipt.directUrl="https://example.invalid/image.png";
+  op.destination=item.receipt.destination;op.items={item};{HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");auto* copy=view.findChild<QPushButton*>("copyHistoryLink");auto* unlock=view.findChild<QPushButton*>("historyUnlockLinkCredentials");QVERIFY(list&&copy&&unlock);
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());
+  const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
+  const auto refuse=[&](const char* method,const QString& text){fixture.client.failOnce[method]={"credential_setup_required",text,{}};};
+  refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),1);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString());
+  // An unlock that fails says so, and that notice goes as well once the next one succeeds.
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  refuse("history.unlockLinkCredentials","Synthetic: still locked");unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
+  unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),2);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString());
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());
+  refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};view.refresh();PUTGD_TRY_COMPARE(notice(),QString("Synthetic read failure"));
+  PUTGD_TRY_VERIFY(unlock->isVisible()&&unlock->isEnabled());unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),3);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString("Synthetic read failure"));
+ }
+ // #3174: the same for a deletion the credentials stopped; unlocking one destination leaves a notice about another.
+ void aDeletionsLockedNoticeGoesOnlyWithItsOwnCredentials(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  provider->removeOverride=[](const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> cb){cb({"failed",{},{"credential_setup_required","Synthetic: locked",{}}});};
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  auto document=configuration(d.path());auto profiles=document["profiles"].toArray();const auto sample=profiles.first().toObject();
+  for(const QString id:{"a","b","c"}){auto profile=sample;profile["id"]="synthetic-"+id;profile["label"]="Synthetic "+id;profile["settings"]=QJsonObject{{"workspace",id}};profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","synthetic-"+id}};profiles.append(profile);}
+  document["profiles"]=profiles;QVERIFY(settings.save(document,{}));
+  Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const QJsonObject locked{{"code","credential_setup_required"},{"message","Synthetic: locked"}};QHash<QString,QJsonObject> failed;
+  {HistoryStore ledger(operations.databasePath());
+   for(const QString id:{"a","b","c"}){
+    Operation op;op.id="capture-"+id;op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+    OperationItem item;item.artifact.id=id;item.artifact.name=id+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="present";
+    item.receipt.destination={"opaque","synthetic-"+id,"revision",{{"workspace",id}},{{"mode","keychain"},{"reference","synthetic-"+id}}};item.receipt.publicationId="publication-"+id;item.receipt.objectReference={{"fileId","file-"+id}};item.receipt.directUrl="https://example.invalid/"+id+".png";
+    op.destination=item.receipt.destination;op.items={item};QVERIFY(!ledger.saveOperation(op));provider->objects["file-"+id]=item.receipt;failed[id]={{"historyId",id},{"receipt",item.receipt.toJson()},{"status","failed"},{"error",locked}};
+   }
+   QVERIFY(!ledger.saveDeletion({{"id","two"},{"state","completed"},{"items",QJsonArray{failed["a"],failed["b"]}}}));
+   QVERIFY(!ledger.saveDeletion({{"id","one"},{"state","completed"},{"items",QJsonArray{failed["c"]}}}));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow view(fixture.session);view.resize(1400,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());auto* retry=view.findChild<QPushButton*>("retryHistoryDeletion");auto* unlock=view.findChild<QPushButton*>("unlockHistoryDeletionCredentials");QVERIFY(model&&retry&&unlock);
+  PUTGD_TRY_COMPARE(model->rowCount(),3);
+  const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
+  const auto pick=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==id)selectRow(list,row);return waitFor([&]{return view.historyState()["deletion"].toObject()["historyId"]==id&&unlock->isVisible()&&unlock->isEnabled()&&retry->isEnabled();});};
+  // The reply enables the button again; details still loading from the retry may show it once more.
+  const auto unlocks=[&](int count){unlock->click();return waitFor([&]{return provider->unlocks.load()==count&&unlock->isEnabled();});};
+  QVERIFY(pick("c"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
+  // Copying a link that hasn't expired needs no credentials, so it doesn't prove that they are unlocked.
+  auto* copy=view.findChild<QPushButton*>("copyHistoryLink");auto* status=view.findChild<QLabel*>("historyStatus");QVERIFY(copy&&status);
+  QVERIFY(pick("c"));PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());copy->click();PUTGD_TRY_VERIFY(status->text().contains("copied"));QVERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("a"));QVERIFY(unlocks(1));QVERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("c"));QVERIFY(unlocks(2));QCOMPARE(notice(),QString());
+  // Two destinations are locked: unlocking one doesn't settle the notice.
+  QVERIFY(pick("b"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("b"));QVERIFY(unlocks(3));QVERIFY(notice().contains("Synthetic: locked"));
  }
  // Deleting a selection names exactly the selected files and deletes only those.
  void multiSelectionOffersBatchActionsWithExactIds(){

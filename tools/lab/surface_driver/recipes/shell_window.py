@@ -10,7 +10,7 @@ import json
 import re
 import shlex
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import recipe
@@ -66,6 +66,30 @@ def _session_settings(ctx, scope):
     yield
 
 
+# KWin's letters for the buttons, as its own Window Decorations page writes them. Its file gets its own bytes back at the end.
+KWIN = 'set -eu; kwinrc="$HOME/.config/kwinrc"; '
+KWIN_READS = '; XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gdbus call --session --dest org.kde.KWin --object-path /KWin --method org.kde.KWin.reconfigure >/dev/null'
+
+
+def _kwin_buttons(ctx, scope):
+    """Plasma's own setting. The answer sets it: the letters on the left and on the right."""
+    kept, link = shlex.quote(scope.root + '/kwinrc'), '"$XDG_CONFIG_HOME/kwinrc"'
+    _done(ctx, KWIN + 'touch "$kwinrc"; cp -p "$kwinrc" ' + kept, "the desktop's window settings are kept")
+    scope.defer("the desktop's window buttons", lambda: _done(ctx, KWIN + 'cp -p ' + kept + ' "$kwinrc"' + KWIN_READS, 'the buttons of the desktop are back', cleanup=True),
+                priority=10, guest_only=True)
+    # put.gd reads the file in this run's folder, which nothing writes: show it the desktop's.
+    scope.defer("this run's own window settings", lambda: _done(
+        ctx, 'set -eu; if test -L {0}; then rm {0}; fi; if test -e {0}.own; then mv -T {0}.own {0}; fi'.format(link), 'this run has its own window settings again',
+        cleanup=True), priority=20, guest_only=True)
+    _done(ctx, 'set -eu; if test -e {0}; then mv -T {0} {0}.own; fi; ln -sT "$HOME/.config/kwinrc" {0}'.format(link), "put.gd reads the desktop's own window settings")
+
+    def set_to(left, right):
+        write = 'XDG_CONFIG_HOME="$HOME/.config" kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key '
+        _done(ctx, KWIN + write + 'ButtonsOnLeft ' + shlex.quote(left) + '; ' + write + 'ButtonsOnRight ' + shlex.quote(right) + KWIN_READS,
+              'the desktop has the buttons at ' + left + ':' + right)
+    return set_to
+
+
 def _new_window(ctx):
     """Close the window and open it again: another process, which reads the settings anew."""
     pid = int(ctx.geometry('history')['pid'])
@@ -81,32 +105,39 @@ def _new_window(ctx):
 def button_layout(ctx):
     """The buttons of put.gd's window stand where the desktop has them, also after that changes while the window is open: all on the left, all on the right, and only Close."""
     schema = next((name for desktop, name in (('cinnamon', 'org.cinnamon.desktop.wm.preferences'), ('gnome', 'org.gnome.desktop.wm.preferences')) if desktop in ctx.desktop), None)
-    if not schema:
+    plasma = '-kde-' in ctx.desktop
+    if not schema and not plasma:
         ctx.blocked("this check knows no setting for the window buttons of this desktop")
     with _guest(ctx) as scope:
-        key = ' ' + schema + ' button-layout '
-        old = ctx.shell(NATIVE + 'get' + key)
-        ctx.expect(old['returncode'] == 0 and ':' in old['stdout'], 'the desktop says where its window buttons are')
+        if plasma:
+            set_to = _kwin_buttons(ctx, scope)
+            settings, values = nullcontext(), (('', 'I'), ('XIA', ''), ('M', 'IAX'), ('', 'X'))
+        else:
+            key = ' ' + schema + ' button-layout '
+            old = ctx.shell(NATIVE + 'get' + key)
+            ctx.expect(old['returncode'] == 0 and ':' in old['stdout'], 'the desktop says where its window buttons are')
 
-        def set_to(value):
-            _done(ctx, NATIVE + 'set' + key + shlex.quote(value), 'the desktop has the buttons at ' + value)
-        scope.defer("the desktop's window buttons", lambda: _done(ctx, NATIVE + 'set' + key + shlex.quote(old['stdout'].strip()), 'the buttons of the desktop are back', cleanup=True),
-                    priority=10, guest_only=True)
-        with _session_settings(ctx, scope):
-            set_to(':minimize')
+            def set_to(value):
+                _done(ctx, NATIVE + 'set' + key + shlex.quote(value), 'the desktop has the buttons at ' + value)
+            scope.defer("the desktop's window buttons", lambda: _done(ctx, NATIVE + 'set' + key + shlex.quote(old['stdout'].strip()), 'the buttons of the desktop are back', cleanup=True),
+                        priority=10, guest_only=True)
+            settings, values = _session_settings(ctx, scope), ((':minimize',), ('close,minimize,maximize:',), (':minimize,maximize,close',), ('appmenu:close',))
+        with settings:
+            set_to(*values[0])
             ctx.view('ui.show', {'view': 'history'})
             _new_window(ctx)
             ctx.wait(lambda: _buttons(ctx) == [[], ['Minimize']], 'the window begins with one button on the right')
             # Red: each is looked at while the desktop still has the one before.
-            for value, wanted, shows in (('close,minimize,maximize:', [['Close window', 'Minimize', 'Maximize'], []], 'Close, Minimize and Maximize stand on the left, in this order'),
-                                         (':minimize,maximize,close', [[], ['Minimize', 'Maximize', 'Close window']], 'Minimize, Maximize and Close stand on the right, in this order'),
-                                         ('appmenu:close', [[], ['Close window']], 'only Close is there, on the right')):
+            for value, (wanted, shows) in zip(values[1:], (
+                    ([['Close window', 'Minimize', 'Maximize'], []], 'Close, Minimize and Maximize stand on the left, in this order'),
+                    ([[], ['Minimize', 'Maximize', 'Close window']], 'Minimize, Maximize and Close stand on the right, in this order'),
+                    ([[], ['Close window']], 'only Close is there, on the right'))):
                 def drawn():
                     try:
                         ctx.wait(lambda: _buttons(ctx) == wanted, shows, timeout=8)
                     finally:
-                        in_turn.found(ctx, the_desktop_was_set_to=value, on_the_left_and_on_the_right=_buttons(ctx))
-                in_turn.act(ctx, lambda: set_to(value), drawn, shows=shows, kept=in_turn.SCREEN)
+                        in_turn.found(ctx, the_desktop_was_set_to=':'.join(value), on_the_left_and_on_the_right=_buttons(ctx))
+                in_turn.act(ctx, lambda: set_to(*value), drawn, shows=shows, kept=in_turn.SCREEN)
             # A button in its new place works.
             history._click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
             ctx.wait(lambda: not history._main_windows(ctx), 'the button closes the window')
@@ -121,6 +152,18 @@ def _picture():
     written = io.BytesIO()
     image.save(written, 'PNG')
     return image, written.getvalue()
+
+
+def _beside(ctx, box, icon):
+    """The point at the height of ICON where a drag has left the window BOX, at its right if there is room, or else at its left.
+
+    GNOME's file manager opens a folder that a drag rests on: straight up to put.gd's button the drag crosses the path at the top of the
+    window, which went to the folder / and lost the picture (2026-12-23).
+    """
+    scale = 1 if ctx.profile['session'] == 'x11' else box.get('scale', 1)
+    left = (box['x'] - box.get('screen_x', 0)) * scale
+    right = left + box['width'] * scale
+    return (round(right + 20) if right + 40 < ctx.target.capture_image(box.get('head', 0)).width else max(0, round(left - 20)), icon[1])
 
 
 @recipe('shell.drop-image', desktop_drawn=True, timeout=300, red=in_turn.red)
@@ -164,6 +207,7 @@ def drop_image(ctx):
             nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
                                       if n.get('rect') and min(n['rect'][2:]) > 0], 'the picture is visible in ' + manager['process'], timeout=30)
             box, icon = _node_point(ctx, role, min(nodes, key=lambda n: n['rect'][2] * n['rect'][3]))
+            ctx.leaves_at = [_beside(ctx, box, icon)] if manager.get('opens_under_a_drag') else []
             covered = all(box[at] - 10 <= value < box[at] + box[size] + 10 for value, at, size in zip(button, ('x', 'y'), ('width', 'height')))
             return icon, None if covered else button
         ctx.focus(role, raise_window=False)
@@ -203,7 +247,8 @@ def drop_image(ctx):
         ctx.focus(role, raise_window=False)
         ctx.frame('two-windows')
         # Red: looked at before the drag.
-        in_turn.act(ctx, lambda: (ctx.focus(role, raise_window=False), ctx.drag(icon, button, steps=40)), opened, shows=shows)
+        in_turn.act(ctx, lambda: (ctx.focus(role, raise_window=False), ctx.drag(icon, button, steps=40, leaves=True,
+                                                                                          through=[(x, y) for x, _ in ctx.leaves_at for y in (icon[1], button[1])])), opened, shows=shows)
         ctx.frame('after')
     in_turn.end(ctx)
 
@@ -230,9 +275,9 @@ def in_app_notices(ctx):
         scope.defer('the window of a notice', lambda: ctx.profile.__setitem__('windows', windows))
         shown = lambda words: bool(ctx.accessible({**ONE, 'name': glob.escape(words) + '*'}))
 
-        def says(words):
+        def says(words, test=None):
             def look():
-                ctx.wait(lambda: shown(words), 'the window says: ' + words, timeout=8)
+                ctx.wait(lambda: shown(words), test or 'the window says: ' + words, timeout=8)
                 ctx.expect(history._main_windows(ctx), 'the window is still open')
             return look
 
@@ -257,7 +302,9 @@ def in_app_notices(ctx):
             """Close on the notice."""
             ctx.click('text:Close', window='errorNotice')
             ctx.wait(lambda: not shown(words), 'the notice is closed')
-        for change, words in (('Super+Up', SAVING), (None, TOO_LONG)):
+        # Cinnamon tiles with Super+Up, and the window on the screen stayed as it was (2026-12-22): its key for maximizing is Alt+F10.
+        larger = 'Alt+F10' if ctx.profile.get('notification_server') == 'cinnamon' else 'Super+Up'
+        for change, words in ((larger, SAVING), (None, TOO_LONG)):
             # Red: looked at before the window was told to close.
             in_turn.act(ctx, lambda: closed_while_stopped(change), says(words), shows='the window says: ' + words, kept=in_turn.SCREEN)
             answered(words)
@@ -277,7 +324,9 @@ def in_app_notices(ctx):
                 destinations._click(ctx, 'credentialAccessKey')
             ctx.type_text('lab' + scope.token[:10])
             history._click_history_node(ctx, {'name': 'Capture region'})
-        in_turn.act(ctx, pressed, says(UNSAVED), shows='the window says: ' + UNSAVED, kept=in_turn.SCREEN)
+        # The list of signed passes takes no text with put.gd's own word for a login.
+        unsaved = 'the window says to save or clear the unfinished login in Destinations before a capture'
+        in_turn.act(ctx, pressed, says(UNSAVED, unsaved), shows=unsaved, kept=in_turn.SCREEN)
         ctx.expect(captures() == before, 'no capture was started')
         answered(UNSAVED)
     in_turn.end(ctx)

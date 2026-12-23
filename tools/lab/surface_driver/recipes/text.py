@@ -333,8 +333,14 @@ def open_by(ctx, scope, way, action='text'):
 
 def click_page(ctx, page, rect):
     """Make the page the active window. The click also closes any menu someone left open, which would keep our keys."""
-    ctx.focus(page.role, raise_window=ctx.profile.get('session') != 'wayland')
-    ctx.click_at(rect[0] + rect[2] // 2, rect[1] - 2 * EDGE)
+    for wait in (1, 0):
+        try:
+            ctx.focus(page.role, raise_window=ctx.profile.get('session') != 'wayland')
+            return ctx.click_at(rect[0] + rect[2] // 2, rect[1] - 2 * EDGE)
+        except DriverFailed as error:
+            if not wait or "obscured by 'putgd paste target'" not in str(error):
+                raise
+            time.sleep(wait)    # that window has just opened too, and the desktop had not put it in its place yet (Ubuntu, Kubuntu)
 
 
 WATCH = r"""import json,os,sys,time
@@ -400,7 +406,9 @@ def break_each(ctx):
 
 
 def tray_reachable(ctx, page_rect, paste):
-    """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone."""
+    """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone. The content's place then."""
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'gnome-lab-witness':
+        return ctx.text.page.beside_panel()     # GNOME hides its panel as long as a full-screen window is there at all
     x, y, w, h = page_rect
     area = (x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)
     shown = ctx.target.capture_image(0).convert('RGB').crop(area).tobytes()
@@ -408,6 +416,7 @@ def tray_reachable(ctx, page_rect, paste):
     ctx.focus(paste.role, raise_window=ctx.profile.get('session') != 'wayland')
     if ctx.target.capture_image(0).convert('RGB').crop(area).tobytes() != shown:
         ctx.blocked('a window covers what is to be copied on this desktop')
+    return page_rect
 
 
 def _copy_and_paste(ctx, scope, way, whole=False):
@@ -423,7 +432,7 @@ def _copy_and_paste(ctx, scope, way, whole=False):
         break_each(ctx)
     ctx.frame(way + '-page')
     if way == 'tray':
-        tray_reachable(ctx, ctx.text.rect, paste)
+        ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
     with selectors._portal_scope(ctx):
         open_by(ctx, scope, way)
         select(ctx, ctx.text.rect)
@@ -514,7 +523,7 @@ def copy_image(ctx):
                 break_each(ctx)
             ctx.frame(way + '-picture')
             if way == 'tray':
-                tray_reachable(ctx, ctx.text.rect, paste)
+                ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
             with selectors._portal_scope(ctx):
                 open_by(ctx, scope, way, action='copyimage')
                 select(ctx, ctx.text.rect)
@@ -769,9 +778,15 @@ def hidden(ctx):
         text_available(ctx)
         bind(ctx, scope, 'text', CHORD)
         scope.python('open(' + repr(mode) + ",'w').write('invisible characters')")
-        page.up()
-        rect = page.show(lines=fresh_lines(), font='Sans 24')
-        got = copy_from_screen(ctx, scope, page, rect, 'invisible characters')
+        if ctx.profile.get('compositor', {}).get('kind') == 'kwin-script':
+            # KWin lets only the installed put.gd take screenshots, not a copy of it, so this one reads and copies a file.
+            before = sentinel(scope)
+            on_target(ctx, scope, 'recognize', items=[{'id': 'invisible', 'path': ctx.text.files['ordinary'], 'copy': True}])
+            got = ctx.wait(lambda: (c if (c := clipboard(scope)) != before else None), 'put.gd copied something (invisible characters)', timeout=30, interval=.3)
+        else:
+            page.up()
+            rect = page.show(lines=fresh_lines(), font='Sans 24')
+            got = copy_from_screen(ctx, scope, page, rect, 'invisible characters')
         if ctx.text.unfiltered:
             got = sentinel(scope, '\n'.join((INVISIBLE, INVISIBLE_CODE)).encode())
         keep(ctx, 'invisible-characters.txt', ascii(got.decode()).encode())
@@ -902,7 +917,9 @@ def unusual_pictures(ctx):
         one_proof(ctx, wrong, 'text.unusual-pictures',
                   'very large and unusual pictures are refused plainly, marked as cut short, or read as well as ordinary ones with no part missing, O and 0 are not told apart',
                   'compared/how-each-ended.txt',
-                  issue=2852 if 'paddle: two columns: the columns are mixed' in wrong else None)
+                  issue=2852 if 'paddle: two columns: the columns are mixed' in wrong
+                  else 3116 if wrong and all(w.startswith('paddle: 24-megapixel page: cut short after') for w in wrong)
+                  else 3122 if len(wrong) == 1 and re.fullmatch(r'paddle: 24-megapixel page: \d+ of \d+ pieces read right, but \d+ in ordinary pictures', wrong[0]) else None)
 
 
 # ------------------------------------------------------------------ codes
@@ -1395,21 +1412,52 @@ def keeps_newer_copy(ctx):
         ctx.frame('pasted-after-quit')
 
 
+def made_up_word():
+    """Fourteen letters that look like no other, each at most once: VV side by side is easily read as W."""
+    return ''.join(random.SystemRandom().sample('BCDFHJKLMNPRTVXZ', 14))
+
+
 def _leave_canary(ctx):
-    """Red: one word of the page is written into put.gd's own log."""
-    ctx.text.scope.python('import glob,os\np=sorted(glob.glob(os.environ["XDG_STATE_HOME"]+"/putgd/logs/*.jsonl"))[-1]\n'
-                          'with open(p,"a") as f:f.write(' + repr('{"red":"' + ctx.text.canary + '"}\n') + ')')
+    """Red: a made-up word is left in each of the PLACES in turn, another one for each, and the search has to find it there."""
+    ctx.text.leave = True
 
 
-@recipe(checks=('text.nothing-on-disk',), timeout=300, red=_leave_canary)
+# How a word gets into each place that is searched. ELSEWHERE is a new file in /tmp, BUNDLE the diagnostics package.
+PLACES = {
+    "put.gd's log": """p = sorted(glob.glob(os.environ['XDG_STATE_HOME'] + '/putgd/logs/*.jsonl'))[-1]
+with open(p, 'a') as f: f.write(json.dumps({'red': WORD}) + '\\n')""",
+    "put.gd's database": """with contextlib.closing(sqlite3.connect('file:' + os.environ['XDG_DATA_HOME'] + '/putgd/history.sqlite?mode=rw', uri=True, timeout=10)) as db, db:
+    db.execute('create table if not exists red_run (word text)')
+    db.execute('insert into red_run values (?)', (WORD,))""",
+    'a file in /tmp': """with os.fdopen(os.open(ELSEWHERE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f: f.write(WORD.encode('utf-16-le'))""",
+    'the diagnostics package': """with zipfile.ZipFile(BUNDLE, 'a', zipfile.ZIP_DEFLATED) as z: z.writestr('red.txt', WORD * 40)""",
+    'the system log': """subprocess.run(['systemd-cat', '-t', 'putgd-check'], input=WORD.encode(), check=True, timeout=10)
+seen = lambda: WORD.encode() in subprocess.run(['journalctl', '--no-pager', '--output=cat', '--since=-2min', '_UID=%d' % os.getuid()], capture_output=True, timeout=30).stdout
+end = time.monotonic() + 10
+while not seen():
+    if time.monotonic() > end: sys.exit(1)
+    time.sleep(.3)""",
+}
+
+
+def _leave(ctx, scope, place, word, bundle):
+    """Red: WORD is in PLACE, as if put.gd had left it there."""
+    elsewhere = '/tmp/putgd-red-' + os.urandom(8).hex()
+    if 'ELSEWHERE' in PLACES[place]:
+        scope.defer('the file of the red run', lambda: ctx.shell('rm -f -- ' + shlex.quote(elsewhere)))
+    scope.python('import contextlib, glob, json, os, sqlite3, subprocess, sys, time, zipfile\nWORD, BUNDLE, ELSEWHERE = %r, %r, %r\n'
+                 % (word, bundle, elsewhere) + PLACES[place])
+
+
+@recipe(checks=('text.nothing-on-disk',), timeout=480, red=_leave_canary)
 def nothing_on_disk(ctx):
     """With debug logging on, a made-up word read off the screen is in no file, log, history or diagnostics package."""
-    letters = ''.join(random.SystemRandom().choice('BCDFHJKLMNPRTVXZ') for _ in range(14))
+    letters = made_up_word()
     with lane(ctx, notifications=True, diagnostics={'debugLogging': True}) as scope:
         text_available(ctx)
         page = ctx.fixture('proof-page')
         page.up()
-        ctx.text.canary = letters
+        ctx.text.leave = False
         since = scope.json('import json,time\nprint(json.dumps(time.time()-1))')
         rect = page.show(lines=['Marker ' + letters], font='Sans 28')
         bind(ctx, scope, 'text', CHORD)
@@ -1426,19 +1474,34 @@ def nothing_on_disk(ctx):
         ctx.call('diagnostics.bundle', {'since': '1h', 'includeNames': False, 'output': bundle, 'upload': False})
         ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(bundle))['returncode'] == 0, 'the diagnostics package', timeout=30)
         ctx.break_here()
-        # The page's own command file and the clipboard owners are this check's, not put.gd's.
-        rows = on_target(ctx, scope, 'scan', roots=[ctx.target.root, '/tmp', '/dev/shm'], since=since,
-                         needles=[letters.encode().hex(), letters.encode('utf-16-le').hex()],
-                         skip=[scope.root + '/proof-page', scope.root + '/proof-page.log'], bundle=bundle)
-        ctx.expect(rows['read'] > 10 and rows['journal_read'], 'files and the system log were really searched')
-        ctx.expect(rows['databases'] > 0 and rows['logs'] > 0, "put.gd's own database and log were among them")
-        found = len(rows['holding']) + rows['journal_holding']
-        keep(ctx, 'searched.txt', ('%d files, %d databases, %d logs and %d bytes of the system log searched; the word was found %d times\n' % (
-            rows['read'], rows['databases'], rows['logs'], rows['journal_bytes'], found)).encode())
-        with proves(ctx, 'text.nothing-on-disk', 'the word read off the screen is in no file and not in the system log', 'compared/searched.txt'):
-            ctx.expect(not found, 'the word is in no file and not in the system log (found in %d)' % found)
+        words, proofs = 'the word read off the screen is in no file and not in the system log', Proofs(ctx)
+
+        def search(word, file, place=None):
+            """Looks for WORD everywhere; PLACE is where a failure run has just left it."""
+            # The page's own command file and the clipboard owners are this check's, not put.gd's.
+            rows = on_target(ctx, scope, 'scan', roots=[ctx.target.root, '/tmp', '/dev/shm'], since=since,
+                             needles=[word.encode().hex(), word.encode('utf-16-le').hex()],
+                             skip=[scope.root + '/proof-page', scope.root + '/proof-page.log'], bundle=bundle)
+            ctx.expect(rows['read'] > 10 and rows['journal_read'], 'files and the system log were really searched')
+            ctx.expect(rows['databases'] > 0 and rows['logs'] > 0, "put.gd's own database and log were among them")
+            keep(ctx, file, ('%d files, %d databases, %d logs and %d bytes of the system log searched; %s was found in %d files and %s\n' % (
+                rows['read'], rows['databases'], rows['logs'], rows['journal_bytes'], 'a word left in ' + place if place else 'the word',
+                len(rows['holding']), 'in the system log' if rows['journal_holding'] else 'not in the system log')).encode())
+            found = [where for where, there in (('in files', rows['holding']), ('in the system log', rows['journal_holding'])) if there]
+            if place and found != ['in the system log' if place == 'the system log' else 'in files']:
+                found = []      # not where it was left: then the search has not noticed it
+            proofs.nothing(['found in ' + place] if place and found else found, 'text.nothing-on-disk', words, 'compared/' + file)
+            return rows
+        if ctx.text.leave:
+            for number, place in enumerate(PLACES, 1):
+                word = made_up_word()
+                _leave(ctx, scope, place, word, bundle)
+                rows = search(word, 'left-%d.txt' % number, place)
+        else:
+            rows = search(letters, 'searched.txt')
         ctx.expect(not rows['pictures'], 'no picture of the screen is left in put.gd\'s folders')
         ctx.expect(not ctx.call('history.list', {'limit': 20}).get('records'), 'Copy text leaves nothing in History')
+        proofs.end()
         ctx.note('%d files, %d log bytes and the diagnostics package searched; the word is nowhere' % (rows['read'], rows['journal_bytes']))
 
 
@@ -1461,7 +1524,7 @@ def _spare_the_helper(ctx):
 @recipe(checks=('text.failures',), timeout=600, red=_spare_the_helper)
 def failures(ctx):
     """Fifteen ways the text helper can fail each end in put.gd's own error, with the helper gone and nothing on disk."""
-    word = ''.join(random.SystemRandom().choice('BCDFHJKLMNPRTVXZ') for _ in range(14))
+    word = made_up_word()
     with lane(ctx, diagnostics={'debugLogging': True}) as scope:
         text_available(ctx)
         # Over 16 megapixels, so there is time to break the helper while it works; the word is on every line.

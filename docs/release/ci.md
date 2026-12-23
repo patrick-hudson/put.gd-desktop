@@ -429,6 +429,22 @@ input it runs for real. Each run's summary has the same dependency table and
 its log is an artifact. The Renovate image is pinned by version and digest in
 `renovate.yml`.
 
+## Secret scan before a push
+
+Run `python3 tools/git-hooks/install.py` before the first push from any checkout or
+worktree. It fetches the gitleaks version CI pins into `~/.cache/putgd-tools/` (under
+`XDG_CACHE_HOME` when set) and copies `tools/git-hooks` to `putgd-hooks` in the git common
+directory, so branches without the hooks stay covered. It points `core.hooksPath` there: for
+this worktree only when `extensions.worktreeConfig` is on, otherwise for every worktree of
+the repository.
+
+The pre-push hook scans only the outgoing commits, with the checkout's `.gitleaks.toml`, and
+fails closed. It refuses the push on a finding, or when that config, the pinned gitleaks or
+the scan itself fails. Other hooks forward to the hooks directory it replaced; rerun the
+installer after adding one there. `PUTGD_SKIP_GITLEAKS=1 git push` is the emergency
+override. It skips only the scan, not a replaced pre-push hook. CI still scans every
+branch's history, so rewrite a flagged commit instead of adding a fix-up commit.
+
 ## Notifying put.gd-site
 
 The download site ([putgd/put.gd-site](https://github.com/putgd/put.gd-site))

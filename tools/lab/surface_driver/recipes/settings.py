@@ -304,6 +304,10 @@ OWN_CONTROLS = {'General': 'notifications', 'Capture': 'mainCaptureAction', 'Out
 def _rail(ctx, nodes):
     """The entries of the rail from top to bottom, known to this check or not."""
     x, y, w, h = next((n['rect'] for n in nodes if n.get('objectName') == 'settingsNavigation' and n.get('rect')), (0, 0, 0, 0))
+    if not w:
+        # Debian and Ubuntu tell the entries and not the rail itself (2026-12-23): there it is all that is left of the page's heading.
+        page = [n['rect'] for n in nodes if (n.get('objectName') or '').startswith('settingsPageHeading') and n.get('rect')]
+        x, y, w, h = (0, 0, page[0][0], 1 << 16) if len(page) == 1 else (0, 0, 0, 0)
     return sorted((n for n in nodes if n['role'] == 'list item' and n.get('rect') and x <= n['rect'][0] < x + w and y <= n['rect'][1] < y + h),
                   key=lambda n: n['rect'][1])
 
@@ -329,9 +333,20 @@ def navigation(ctx):
     opened(ctx, 0)
     if not any(n.get('objectName') for n in _settings_nodes(ctx)):
         ctx.blocked("this desktop does not pass on the names of put.gd's controls, so the check cannot tell the pages apart")
-    listed = [n['name'] for n in _rail(ctx, _settings_nodes(ctx))]
-    in_turn.found(ctx, entries_from_top_to_bottom=listed)
-    ctx.expect(listed == list(HEADINGS.values()), 'the rail has these eight entries and no other')
+    listed, right = [], 'the rail has these eight entries and no other'
+
+    def eight():
+        listed[:] = [n['name'] for n in _rail(ctx, _settings_nodes(ctx))]
+        return listed == list(HEADINGS.values())
+    try:
+        # They were on the screen, and the desktop's tree had none of them yet (Debian's virtual machine, 2026-12-23).
+        ctx.wait(eight, right, timeout=10)
+    except RecipeFailed:
+        ctx.note('told of the rail: ' + json.dumps([{k: n.get(k) for k in ('name', 'role', 'objectName', 'rect')} for n in _settings_nodes(ctx)
+                                                    if n['name'] in HEADINGS.values() or n.get('objectName') == 'settingsNavigation'])[:1500])
+        raise
+    finally:
+        in_turn.found(ctx, entries_from_top_to_bottom=listed)
     order = [*list(HEADINGS)[1:], 'General']
     press = lambda key: _click_window_node(ctx, 'settings', {'name': HEADINGS[key], 'role': 'list item'})
     for before, key in zip(('General', *order), order):
@@ -445,7 +460,7 @@ def shortcut_field(ctx):
 @recipe('advanced.desktop-support', timeout=600, red=in_turn.red)
 @in_turn.check
 def desktop_support(ctx):
-    """Copy details puts what put.gd knows about the desktop on the clipboard, and after Refresh that is what it knows now."""
+    """Copy details puts what put.gd knows about the desktop on the clipboard, and Refresh brings the page up to what it knows now."""
     from .history import _leaves
     opened(ctx, 3)
     call(ctx, 'ui.diagnostics', {'action': 'setDesktopDetails', 'enabled': False})
@@ -454,10 +469,18 @@ def desktop_support(ctx):
     ctx.wait(lambda: call(ctx, 'ui.diagnostics', {'action': 'inspect'})['desktopSupport']['expanded'],
              'desktop support disclosure expands')
     ctx.use_catalog('settings', 'settings-desktop-support-expanded')
+    everything = lambda: _leaves(call(ctx, 'ui.snapshot')['diagnostics'])
     # Not the log's size and the memory: they change all the time.
-    knows = lambda: {path: value for path, value in _leaves(call(ctx, 'ui.snapshot')['diagnostics']).items() if path[0] not in ('logging', 'memory')}
+    knows = lambda: {path: value for path, value in everything().items() if path[0] not in ('logging', 'memory')}
+    leaves = lambda text: _leaves(json.JSONDecoder().raw_decode(text)[0])
+
+    def copy():
+        write_clipboard(ctx, 'text from before')
+        scroll_click(ctx, 'copyDesktopDetails')
+        return ctx.wait(lambda: (text if 'capabilities' in (text := clipboard_text(ctx)) else None), 'copied desktop diagnostics')
+    old = copy()
     before, known = knows(), {o['id'] for o in ctx.call('operation.recent')['operations']}
-    # A selector that opens and is cancelled changes what put.gd knows, and nobody tells the page.
+    # A selector that opens and is cancelled changes what put.gd knows.
     ctx.call('action.invoke', {'action': 'region'})
     started = ctx.wait(lambda: next((o['id'] for o in ctx.call('operation.recent')['operations'] if o['id'] not in known), None), 'a selector was asked for')
     time.sleep(3)
@@ -470,20 +493,35 @@ def desktop_support(ctx):
     fresh = {path: value for path, value in after.items() if again.get(path) == value and before.get(path) != value}
     if not fresh:
         ctx.blocked('nothing changed in what put.gd knows about the desktop')
-    shows = 'after Refresh the copied details are what put.gd knows now'
+    scroll_click(ctx, 'refreshDesktopSupport')
+    time.sleep(1)
+    copies, copying = 'the copied details are what put.gd knows now', [True]
 
     def copied():
         said = {}
-        write_clipboard(ctx, 'text from before')
-        scroll_click(ctx, 'copyDesktopDetails')
         try:
-            text = ctx.wait(lambda: (text if 'capabilities' in (text := clipboard_text(ctx)) else None), 'copied desktop diagnostics')
-            said = _leaves(json.JSONDecoder().raw_decode(text)[0])
+            said = leaves(copy() if copying else clipboard_text(ctx))
         finally:
             in_turn.found(ctx, changed_since_the_page_opened=len(fresh), as_put_gd_knows_it=sum(said.get(path) == value for path, value in fresh.items()),
                           still_as_before=sorted('.'.join(map(str, path)) for path, value in fresh.items() if said.get(path) != value)[:8])
-        ctx.expect(all(said.get(path) == value for path, value in fresh.items()), shows)
-    in_turn.act(ctx, lambda: scroll_click(ctx, 'refreshDesktopSupport'), copied, shows=shows)
+        ctx.expect(all(said.get(path) == value for path, value in fresh.items()), copies)
+    # Red: the clipboard has the details from before the selector.
+    in_turn.look(ctx, lambda: (copying.clear(), write_clipboard(ctx, old)), copied, lambda: copying.append(True), shows=copies)
+
+    # Everything else reaches the page by itself. That the log has grown is told to nobody, and only Refresh asks.
+    size, refreshes = ('logging', 'bytes'), "after Refresh the copied details have the log's size of now"
+    on_the_page = leaves(copy())[size]
+    ctx.cli('operation.inspect', '{}')      # put.gd refuses this and writes that into its log
+    now = ctx.wait(lambda: (bytes_ if (bytes_ := everything()[size]) > on_the_page else None), "put.gd's log has grown")
+
+    def refreshed():
+        said = None
+        try:
+            said = leaves(copy())[size]
+        finally:
+            in_turn.found(ctx, log_on_the_page_before=on_the_page, log_just_before_refresh=now, log_in_the_copied_details=said)
+        ctx.expect(said >= now, refreshes)
+    in_turn.act(ctx, lambda: (scroll_click(ctx, 'refreshDesktopSupport'), time.sleep(1)), refreshed, shows=refreshes)
     ctx.expect(persisted(ctx) == get(ctx)['document'], 'support inspection preserves configuration')
     frame(ctx, 'after', 3)
     in_turn.end(ctx)
@@ -705,8 +743,27 @@ about_close_recipe('about.key-esc', 'Esc')
 about_close_recipe('about.window-close', None, 'windowClose')
 
 
-@recipe('about.modeless', red=lambda ctx: live_click(ctx, 'settingsSection0'))
+def _general_again(ctx):
+    """Red run: Settings shows General, as if the click on Capture had done nothing. For a moment after this click it still shows Capture."""
+    live_click(ctx, 'settingsSection0')
+    ctx.wait(lambda: page(ctx) == 'General', 'Settings shows General')
+
+
+def _about_away(ctx):
+    """About is closed again. Budgie's compositor raises no window for a program, so there About lies behind put.gd's window after
+    the click in it and has no place on the screen: it goes when the check ends put.gd."""
+    try:
+        ctx.focus('about', raise_window=True)
+    except RecipeBlocked as error:
+        if ctx.profile.get('compositor', {}).get('kind') != 'toplevel-pixels' or 'no distinctive pixels' not in str(error):
+            raise
+        return ctx.note('About stays open behind the window')
+    ctx.keys('Esc')
+
+
+@recipe('about.modeless', red=_general_again)
 def about_modeless(ctx):
+    """The window behind About can be used while About is open."""
     about_open(ctx)
     try:
         result(ctx, ctx.view('ui.show', {'view': 'settings'}))
@@ -716,8 +773,7 @@ def about_modeless(ctx):
         ctx.expect(bool(visible(ctx, '^About put.gd$')), 'About remains open during main-window input')
         ctx.frame('modeless-after')
     finally:
-        ctx.focus('about', raise_window=True)
-        ctx.keys('Esc')
+        _about_away(ctx)
 
 
 def _nothing_selected(ctx):
@@ -969,6 +1025,9 @@ def shortcut_refresh(ctx):
         ctx.expect(ctx.shell('gnome-extensions enable ' + shlex.quote(fixture.helper_uuid))['returncode'] == 0, "the desktop's helper is on again")
         control, works, shows = 'refreshShortcutBanner', lambda: fixture.observe().get('available') is True, "put.gd finds the desktop's helper"
     time.sleep(3)
+    if fixture.state != 'conflict' and works():
+        # GNOME's helper tells put.gd as soon as it is on again (Ubuntu, 2026-12-23, twice).
+        ctx.blocked('put.gd has its hotkeys back before anyone can click Check again, and the button is gone')
 
     def checked():
         try:

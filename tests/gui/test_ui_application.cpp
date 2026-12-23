@@ -1,6 +1,7 @@
 // Settings edits survive quit and close, and a capture started from Settings
 // never photographs a credential the user is typing.
 #include "ui/UiApplicationController.h"
+#include "ui/ClosingFade.h"
 #include "ui/MainWindow.h"
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
@@ -79,6 +80,11 @@ private slots:
    }
   }
  }
+ // #3183: where Return presses the focused button, it still closes About, also when the window opens again.
+ void aboutOpensWithCloseFocused(){
+  AboutWindow about(QJsonObject{});about.show();QVERIFY(about.focusWidget());QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+  about.findChild<QToolButton*>("buildDetails")->setFocus();about.close();about.show();QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+ }
  // A capture started from the rail saves the open edits first and hides every
  // put.gd window for a screen action, so none of them lands in the image.
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch_data(){QTest::addColumn<QString>("action");for(const auto& name:Settings::actionNames())QTest::newRow(qPrintable(name))<<name;}
@@ -117,6 +123,27 @@ private slots:
   if(menu){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
   closed.start();rows.hide();emit window->actionRequested("monitor");
   PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least,qPrintable(QString("captured %1 ms after closing").arg(waited)));
+ }
+ // Hyprland says how long it fades a closed menu and window; what has no time of its own takes its parent's (#3076).
+ void hyprlandCapturesWaitForItsOwnFades_data(){
+  QTest::addColumn<QByteArray>("animations");QTest::addColumn<QByteArray>("enabled");QTest::addColumn<int>("menu");QTest::addColumn<int>("window");
+  const auto one=[](const char* name,double speed,bool on=true){return QJsonObject{{"name",name},{"overridden",speed>0},{"enabled",on},{"speed",speed}};};
+  const auto list=[](const QJsonArray& animations){return QJsonDocument(QJsonArray{animations,QJsonArray{}}).toJson(QJsonDocument::Compact);};
+  const QJsonArray omarchy{one("global",8),one("fade",2.42),one("fadeOut",1.17),one("fadePopups",0),one("fadePopupsOut",0),one("windows",3.03),one("windowsOut",1.19)};
+  const int frame=closingfade::frameMarginMs;
+  QTest::newRow("Omarchy")<<list(omarchy)<<QByteArray(R"({"option":"animations:enabled","bool":true})")<<242+frame<<119+frame;
+  QTest::newRow("nothing configured")<<list({one("global",0),one("fade",0),one("fadeOut",0),one("windowsOut",0)})<<QByteArray(R"({"int":1})")<<800+frame<<800+frame;
+  QTest::newRow("menus without a fade")<<list({one("global",8),one("fadePopupsOut",1,false),one("fadeOut",3),one("windowsOut",1)})<<QByteArray(R"({"bool":true})")<<frame<<300+frame;
+  QTest::newRow("animations off")<<list(omarchy)<<QByteArray(R"({"bool":false})")<<frame<<frame;
+  QTest::newRow("slower than any wait")<<list({one("global",1e9)})<<QByteArray(R"({"bool":true})")<<closingfade::longestFadeMs<<closingfade::longestFadeMs;
+  QTest::newRow("no answer")<<QByteArray()<<QByteArray()<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("an option it doesn't know")<<list(omarchy)<<QByteArray("no such option")<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("no time given")<<list({QJsonObject{{"name","global"},{"overridden",true},{"enabled",true}}})<<QByteArray(R"({"bool":true})")<<closingfade::unknownFadeMs<<0;
+ }
+ void hyprlandCapturesWaitForItsOwnFades(){
+  QFETCH(QByteArray,animations);QFETCH(QByteArray,enabled);
+  closingfade::FadeInputs in;in.desktop="Hyprland";closingfade::readHyprland(in,animations,enabled);
+  QTEST(closingfade::fade(in).ms,"menu");QTEST(closingfade::windowFade(in).ms,"window");
  }
  void silverMainCaptureFollowsTheSavedChoice(){
   QTemporaryDir dir;

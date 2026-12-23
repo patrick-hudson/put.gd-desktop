@@ -37,7 +37,8 @@ sys.path.insert(0, str(HERE))
 ALL = ['email', 'phone', 'ip', 'card', 'key', 'name', 'list']
 CHECK = ['card', 'key', 'list']  # the upload check's default kinds (all on warn: one pass)
 TERMS = ['Falcon Ridge', 'ACME-4471']
-DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'ipc/UiControl.cpp']
+DRIVER_SOURCES = ['editor/QuickRedact.cpp', 'editor/TextLayer.cpp', 'core/TextJob.cpp', 'core/TextJobProtocol.cpp', 'core/PaddleModel.cpp', 'core/HelperFiles.cpp', 'core/Strings.cpp',
+                  'core/StringsList.cpp', 'core/Log.cpp', 'core/CrashRecord.cpp', 'ipc/UiControl.cpp']
 
 
 # ----------------------------------------------------------------------------------- build
@@ -50,8 +51,11 @@ def build(args):
     if not moc.exists():
         moc = Path(subprocess.check_output(['pkg-config', '--variable=bindir', 'Qt6Core'], text=True).strip()) / 'moc'
     subprocess.check_call([str(moc), str(src / 'ipc/UiControl.h'), '-o', str(out / 'moc_UiControl.cpp')])
-    units = [HERE / 'driver.cpp', out / 'moc_UiControl.cpp'] + [src / s for s in DRIVER_SOURCES]
-    flags = ['-std=c++20', '-O1', '-fPIC', '-I' + str(src)] + pc('--cflags')
+    # The interface strings, whose headers the sources include and which are built in as cmake/Strings.cmake does.
+    subprocess.check_call([sys.executable, str(src.parent / 'tools/strings/generate.py'), '--catalog', str(src / 'strings/en'),
+                           '--headers', str(out), '--catalog-cpp', str(out / 'catalog.cpp'), '--cat', str(out / 'share/putgd/strings/en.cat')])
+    units = [HERE / 'driver.cpp', out / 'moc_UiControl.cpp', out / 'catalog.cpp'] + [src / s for s in DRIVER_SOURCES]
+    flags = ['-std=c++20', '-O1', '-fPIC', '-I' + str(src), '-I' + str(out)] + pc('--cflags')
     objs = []
     procs = []
     for u in units:

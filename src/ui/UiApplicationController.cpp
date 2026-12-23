@@ -186,8 +186,10 @@ QWidget* UiApplicationController::view(const QString& name){
     if(!saved_.contains("history")){
      const auto mode=layout->value("view").toString();
      if(mode=="gallery"||mode=="filmstrip")history->chooseView(mode);
+     history->startWithDetails(layout->value("details",true).toBool());
     }
     connect(history,&HistoryWindow::viewChosen,layout,[layout](const QString& mode){layout->setValue("view",mode);});
+    connect(history,&HistoryWindow::detailsChosen,layout,[layout](bool wanted){layout->setValue("details",wanted);});
    }
    if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_history(),{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");

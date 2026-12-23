@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -227,6 +227,33 @@ class X11Geometry(unittest.TestCase):
             self.assertEqual([call.kwargs['timeout'] for call in search.call_args_list], [5] * 4)
 
 
+class HiddenPanel(unittest.TestCase):
+    PANEL="cinnamon panel at [0, 1040, 1920, 40]"
+    PAGE=('_NET_WM_STATE_FULLSCREEN',(0,0,1920,1080))
+    LARGE=('_NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ',(0,0,1920,1040))
+
+    def hidden(self,*windows,cover=PANEL):
+        """WINDOWS from the back to the front, as X11 lists them: state, place and, if it isn't a normal one, kind."""
+        told={hex(n):w for n,w in enumerate(windows,1)}
+        info=lambda wid:dict(zip(('x','y','width','height'),told[wid][1]),viewable=True)
+        with patch.object(probe,'run',return_value=' '.join(told)),patch.object(probe,'xprop',side_effect=lambda wid,name:told[wid][0] if name=='_NET_WM_STATE' else (*told[wid],'_NET_WM_WINDOW_TYPE_NORMAL')[2]),\
+             patch.object(probe,'xwininfo',side_effect=info):
+            return probe.hidden_panel(cover)
+
+    def test_a_normal_window_in_front_of_the_full_screen_one_brings_it_back(self):
+        self.assertTrue(self.hidden(self.PAGE))
+        self.assertTrue(self.hidden(self.LARGE,self.PAGE))
+        self.assertTrue(self.hidden(('',(300,200,800,600)),self.PAGE))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600))))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600),'')))      # it names no kind
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,60,20))))
+        self.assertTrue(self.hidden(self.PAGE,('_NET_WM_STATE_ABOVE',(300,200,800,600))))
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,800,600),'_NET_WM_WINDOW_TYPE_DIALOG')))
+        self.assertFalse(self.hidden(self.PAGE,self.LARGE))
+        self.assertTrue(self.hidden(self.PAGE,(self.LARGE[0],(1920,0,1920,1080))))     # on the other monitor
+        self.assertFalse(self.hidden(self.LARGE))
+
+
 class UnmanagedForeground(unittest.TestCase):
     bar={'x':500,'y':700,'width':300,'height':40,'pid':7,'window_id':'90','override_redirect':True}
 
@@ -312,11 +339,12 @@ class WithheldInput(unittest.TestCase):
         ctx.target.pointer=lambda *point,**options:moved.append(point)
         ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
         self.assertEqual((asked[0]['window'],asked[0]['point'],asked[0]['popup']),('history',(50,20),entry['popup']))
-        self.assertEqual(moved,[(50,20,1920,1080)])
+        # Qt takes no notice of the first move over a menu that just opened, so there are two.
+        self.assertEqual(moved,[(47,20,1920,1080),(50,20,1920,1080)])
         ctx.geometry=lambda window:{'pid':9,'x':0,'y':0,'width':900,'height':700}
         with self.assertRaisesRegex(RecipeBlocked,'no verified point'):
             ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
-        self.assertEqual(len(moved),1)
+        self.assertEqual(len(moved),2)
 
 
 def notify(sender,serial,app='put.gd',summary='Done'):
@@ -474,6 +502,25 @@ class ShellChrome(unittest.TestCase):
         with patch.object(probe,'shell_cover',return_value='cinnamon notification at [781, 10, 479, 138]'):
             result=probe.x11_foreground({'geometry':target,'point':[850,140],'shell_cover':'cinnamon*'})
         self.assertFalse(result['ok']);self.assertIn('notification',result['obscuring_window'])
+
+
+class SettingsAfterAQuestion(unittest.TestCase):
+    """On Mint a control of Settings is found by its spoken name and clicked at its place."""
+
+    def test_a_question_that_has_closed_is_no_longer_the_target_of_the_click(self):
+        from tools.lab.surface_driver.recipes import settings_input
+        geometry = {"x": 0, "y": 0, "width": 800, "height": 600, "pid": 7}
+        rows = [{"pid": 7, "name": "Reset", "role": "push button", "enabled": True, "rect": [300, 200, 90, 30]}]
+        steps = []
+        ctx = Mock()
+        ctx.profile = {"session": "x11", "settings": {"foreground_script": "x", "viewport_insets": [0, 0],
+                                                      "live_controls": {"reset": {"name": "Reset", "role": "push button"}}}}
+        ctx.focus.side_effect = lambda window, **_: steps.append(window)
+        ctx.click_at.side_effect = lambda x, y: steps.append((x, y))
+        with patch.object(settings_input, "live_geometry", return_value=geometry), patch.object(settings_input, "controls", return_value=rows), \
+                patch.object(settings_input, "observe", return_value={"pid": 7, "x": 330, "y": 215}):
+            settings_input.click(ctx, "reset")
+        self.assertEqual(steps, ["settings", (330, 215)])
 
 
 class LockedProbe(unittest.TestCase):

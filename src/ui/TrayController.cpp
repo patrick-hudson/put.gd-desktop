@@ -257,6 +257,8 @@ TrayController::TrayController(OperationService& operations,
    quit_(std::move(quit)) {
  // #1804, #1829: one notification leads back to a prompt another window may cover.
  connect(&operations_,&OperationService::sensitivePromptShown,this,[this](const QString& id){announceSensitivePrompt(id);});
+ connect(&operations_.recording(),&RecordingService::reviewBehind,this,&TrayController::announceRecordingReview);
+ connect(&operations_.recording(),&RecordingService::changed,this,[this]{if(!operations_.recording().reviewing())closeRecordingReviewNotice();});
  connect(&operations_.scroll(),&ScrollCaptureService::warning,this,[this](const QString&,const QString& message,const QString& reason){
   logError("capture",{"scroll_"+reason,message,{{"reason",reason}}},"scroll:"+reason,"scroll");
   if(const auto notice=scrollnotice::forWarning(reason,operations_.settingsSnapshot().notifications))notifyMessage(notice->code,notice->title,message,true);});
@@ -311,6 +313,7 @@ TrayController::TrayController(OperationService& operations,
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
    else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key==showRecordingKey)showWaitingRecording(value,token);
    else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
@@ -1235,7 +1238,8 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // The tray opens or raises a recording; its shortcut toggles it.
  auto effective = action == Settings::recordingActionName() && options.isEmpty() ? QJsonObject{{"mode", fromShortcut ? "toggle" : "open"}} : options;
  // A click's token raises the editor that is already open (#657).
- if (action == "edit" && !activationToken_.isEmpty()) effective["activationToken"] = activationToken_;
+ // And the recording's review window (#3156).
+ if ((action == "edit" || action == Settings::recordingActionName()) && !activationToken_.isEmpty()) effective["activationToken"] = activationToken_;
  // The tray's captures start after the chosen delay (#1363). A shortcut waits
  // only when preferences.captureDelayShortcuts says so, and an edit only when it
  // captures the screen (the clipboard and a file have nothing to wait for).
@@ -1598,6 +1602,29 @@ void TrayController::announceSensitivePrompt(const QString& id) {
 #else
  if(tray_)tray_->showMessage(title,message,QSystemTrayIcon::Information);
 #endif
+}
+void TrayController::closeRecordingReviewNotice() {
+#ifdef Q_OS_LINUX
+ if(std::exchange(recordingReviewNotice_,false)&&native_)native_->closeNotificationsWith(showRecordingKey);
+#endif
+}
+void TrayController::announceRecordingReview(const QString& id,bool behind) {
+ closeRecordingReviewNotice();
+ if(!behind||holdNotices_||!operations_.settingsSnapshot().notifications)return;
+#ifdef Q_OS_LINUX
+ // The Qt tray (X11, where the window comes forward, and desktops without an adapter) has no permission to hand on.
+ if(!native_)return;
+ recordingReviewNotice_=true;
+ const auto message=strings::tray::notice::recording_waiting();const auto title=strings::tray::notice::recording();
+ logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","recording_waiting"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
+ native_->notify(title,message,false,{},{{showRecordingKey,strings::tray::notice::show(),id}});
+#endif
+}
+void TrayController::showWaitingRecording(const QString& id,const QString& activationToken) {
+ // Never a new recording: the one this notice was about may be gone by now.
+ if(!operations_.recording().reviewing()||operations_.recording().activeId()!=id)return;
+ const auto previous=std::exchange(activationToken_,activationToken);const auto restore=qScopeGuard([this,previous]{activationToken_=previous;});
+ invokeAction(Settings::recordingActionName());
 }
 void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem",strings::tray::notice::file_manager_menu(),message,true);}
 bool TrayController::restartFileManager(const QString& name) {

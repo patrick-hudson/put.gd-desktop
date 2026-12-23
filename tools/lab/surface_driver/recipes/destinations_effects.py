@@ -5,7 +5,6 @@ The server runs on this computer. A red run puts each old value back behind the 
 from __future__ import annotations
 
 from copy import deepcopy
-import html
 import json
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -13,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from tools.lab.surface_driver.api import recipe
 from . import destinations as page, in_turn, settings
 from .destinations import _choose, _click, _edit, _frame, _saved
-from .settings_effects import begin_upload, _digests, _files, _finished, _script, _told
+from .settings_effects import begin_upload, _digests, _files, _finished, _script
 
 ASKED = '''import json, sys, urllib.request
 print(urllib.request.urlopen(sys.argv[1] + '/__events', timeout=5).read().decode())
@@ -257,11 +256,17 @@ def expiring_links(ctx):
     in_turn.end(ctx)
 
 
+SILENT = 20     # seconds: shorter than the usual limits of this check's destination, 30 for a request and 25 for a slow connection
+# For the file itself. libcurl's speed is the average of the last seconds, so a limit of 2 ends a try after 8. Three tries take 24,
+# and then put.gd asks whether the file came: the server, which stores it after its silence, must not have done that yet.
+SILENT_FOR_THE_FILE = 40
+
+
 @recipe('destinations.advanced-connection', timeout=900, red=in_turn.red)
 @in_turn.check
 @page._failure_frame
 def advanced_connection(ctx):
-    """Every advanced setting shows in the next upload, and Reset brings back what put.gd uses by itself."""
+    """Endpoint, addressing, storage class, request timeout and the time limit of a slow connection show in the next upload, and Reset brings back the usual storage class and limits."""
     profiles, found = _open(ctx), []
     identity, server, first = profiles[0]['id'], ctx.server, profiles[0]['settings']
     ctx.expect(_upload(ctx, identity)[1]['storageClass'] in (None, 'STANDARD'), 'the first upload has the usual storage class')
@@ -300,10 +305,6 @@ def advanced_connection(ctx):
         in_turn.keep(ctx, found)
         ctx.expect(event.get('storageClass') == 'STANDARD_IA', 'the upload has the new storage class')
     _field(ctx, 'storageClass', first.get('storageClass'), stored, 'the upload has the new storage class')
-    gave_up = "Upload failed: couldn't reach the destination."
-    told = sum(html.unescape(n['body']) == gave_up for n in ctx.notifications())      # so far, at the second address
-    server.control(stallSeconds=6)
-    page._patch(ctx, {'archive': {'keepUploads': False}})   # the notification would tell of the copy too
 
     def reset(field, key, back, what):
         """Reset brings the usual value back. In a red run the typed one is still there."""
@@ -321,21 +322,31 @@ def advanced_connection(ctx):
                 in_turn.keep(ctx, found)
         in_turn.look(ctx, lambda: settings.patch(ctx, {'profiles': typed}), back_again, lambda: settings.patch(ctx, {'profiles': after}),
                      shows='Reset brings the usual ' + what + ' back')
-    for times, (field, limit, what) in enumerate((('RequestTimeoutMs', 2000, 'request timeout'), ('LowSpeedTimeSeconds', 2, 'time limit of a slow connection')), 1):
+    # The request timeout counts for every request but the one that carries the file (docs/user/s3.md): put.gd asks first whether the
+    # name is taken. The file itself has the other limit. put.gd sends it up to three times and then asks whether it came after all,
+    # so the server stays silent for longer than that; it did get the file, and put.gd says that it doesn't know.
+    # LONG is the limit of a red run: with it the server's answer comes in time.
+    for field, limit, long, what, silent, seconds, when, ends in (
+            ('RequestTimeoutMs', 2000, 30000, 'request timeout', 'stallReads', SILENT, 'before the file is sent', 'failed'),
+            ('LowSpeedTimeSeconds', 2, 60, 'time limit of a slow connection', 'stallSeconds', SILENT_FOR_THE_FILE, 'after it got the file', 'unknown')):
         key = field[0].lower() + field[1:]
-        usual = settings.get(ctx)['document']['profiles'][0]['settings'].get(key)
         _now(ctx, 's3' + field + 'Control', key, '2', limit)
 
-        shows = 'with the ' + what + ' of 2 seconds the upload gives up on a server that takes 6'
+        shows = 'with the ' + what + ' of 2 seconds the upload gives up on a server that is silent for %d, %s' % (seconds, when)
+        server.control(**{silent: seconds})
 
         def gives_up():
+            began = time.monotonic()
             item, _, _ = _upload(ctx, identity, state=None)
-            found.append({'the server takes 6 seconds, the ' + what + ' is 2; the upload': item['uploadStatus']})
+            took = round(time.monotonic() - began)
+            found.append({'the server is silent for %d seconds, the %s is 2; the upload' % (seconds, what): item['uploadStatus'], 'seconds': took})
             in_turn.keep(ctx, found)
-            ctx.expect(item['uploadStatus'] == 'failed' and not item.get('link'), shows)
-            _told(ctx, gave_up, told + times)
-        _field(ctx, key, usual, gives_up, shows)
+            ctx.expect(item['uploadStatus'] == ends and not item.get('link') and took < seconds, shows)
+        _field(ctx, key, long, gives_up, shows)
         reset(field, key, lambda value: value is None or value > limit, what)
+    server.control()
+    time.sleep(1)       # the server ends what it still had of the uploads that put.gd gave up
+    server.control(stallSeconds=SILENT)
     _upload(ctx, identity)
     server.control()
     reset('StorageClass', 'storageClass', lambda value: value in (None, 'STANDARD'), 'storage class')

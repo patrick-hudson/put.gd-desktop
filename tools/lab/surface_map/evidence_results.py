@@ -13,11 +13,11 @@ A record is records/DATE-map-results-ID/, with a README.md and one or more NAME.
 are data: nothing of the evidence repository is run or checked out. A file that breaks the format,
 is too large or holds private text is left out with a warning, and so is a single result that names
 a check, control or desktop this version of the map doesn't have. A result that proven.py wouldn't let out
-today is shown apart, as one without a kept proof. The page says which commit of the evidence repository it shows.
+today isn't on the map until it has run again. The page says which commit of the evidence repository it shows.
 
 A pass was judged when it was published. It stays, with its build and date, until it is DAYS old, or a newer pass or a confirmed failure
-on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it out
-of the numbers, and it says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
+on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it
+off the map, and the build says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
 when the check turns out to be wrong (voided.json, see proven.py).
 """
 import argparse
@@ -182,10 +182,16 @@ def about_its_issue(row, agreements):
     return names and only(row, names.__contains__, proven.required()) or row
 
 
+def shows(row, required):
+    """The names that this pass stands for."""
+    names = set(proven.names_of(row, required))
+    return names & {p['name'] for p in row['proof']} if row.get('proof') else names
+
+
 def still_claimed(row, claims, required):
-    """This pass for what its check still says it shows and what the run showed, or None. So a check that the release list
+    """This pass for what its check still says it shows, or None; one with a proof only for what that shows. So a check that the release list
     gives another action today doesn't turn that one green either."""
-    shown = {p['name'] for p in row['proof']} & claims.get(row['recipe'], set())
+    shown = shows(row, required) & claims.get(row['recipe'], set())
     return only(row, shown.__contains__, required)
 
 
@@ -194,8 +200,8 @@ def not_in_this_code(rows):
     their check isn't in it, or doesn't claim that action."""
     claims, required, found = automated.claims(), proven.required(), []
     for row in rows:
-        if row['result'] == 'passed' and row.get('proof') and row.get('recipe'):
-            lost = {p['name'] for p in row['proof'] if p['name'] in proven.names_of(row, required)} - claims.get(row['recipe'], set())
+        if row['result'] == 'passed' and row.get('recipe'):
+            lost = shows(row, required) - claims.get(row['recipe'], set())
             if lost:
                 found.append('%s on %s (%s)' % (row['recipe'], row.get('desktop', 'no desktop'), ', '.join(sorted(lost))))
     return found
@@ -215,7 +221,7 @@ def set_apart(rows):
             if about:
                 parts.append({**about, 'fixed': confirmed['fixed']} if 'fixed' in confirmed else about)
             row = only({k: v for k, v in row.items() if k != 'issue'}, lambda n: n not in names, required)
-        elif row['result'] == 'passed' and row.get('proof') and row.get('recipe'):
+        elif row['result'] == 'passed' and row.get('recipe'):
             row = still_claimed(row, claims, required)
         if row:
             parts.append(row)
@@ -223,11 +229,11 @@ def set_apart(rows):
         warn('%d passes are not shown, or not in full, because their check or action is not in this version of the code: %s' % (len(unseen), '; '.join(unseen)))
     out, held = proven.sift(parts, proven.ELSEWHERE, agreements)
     if held:
-        warn('%d results have no kept proof, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
+        warn('%d results are not shown, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
     apart = []
     for row, _ in held:
         if not row.get('red'):
-            wrong = row['result'] == 'passed' and row.get('proof') and proven.void(row)
+            wrong = row['result'] == 'passed' and proven.void(row)
             apart.append({**row, 'result': 'no-proof', 'was': row['result'], **({'voided': wrong} if wrong else {})})
     return out + apart
 
@@ -238,8 +244,8 @@ def oldest(now=None):
 
 def current(rows, facts=(), now=None):
     """These rows, as set_apart returns them, as they count today. FACTS: the failures that nobody had explained when they were
-    published. A pass ends after DAYS. A failure on its build or a newer one outweighs it, whichever ran first: a fault of put.gd takes
-    its actions, and with one that nobody has explained the pass isn't counted and has `newerFailure`. A fault stays, however
+    published. A pass ends after DAYS. A fault of put.gd on its build or a newer one takes its actions, whichever ran first. A failure
+    that nobody has explained, on a newer build or later on the same one, takes it out of the numbers: it has `newerFailure`. A fault stays, however
     old it is, until a pass on a newer build that nothing outweighs proves the action. No run could do that for an action that its check no
     longer says it shows. There a pass of the check ends a fault that is marked as fixed, and a pass of another check in the same place
     ends any that it proves the action of. `olderCheck` only says that the file of the check has changed since."""
@@ -254,7 +260,11 @@ def current(rows, facts=(), now=None):
     def stands(row):
         """The names of this pass that no fault takes."""
         return set(proven.names_of(row, required)) - {n for f in against(row, faults) for n in proven.names_of(f, required)}
-    out, passes = [], [r for r in rows if r['result'] == 'passed' and not against(r, open_)]
+
+    def since(row):
+        """The failures after this result that nobody has explained."""
+        return [f for f in against(row, open_) if f['at'] >= row['at'] or automated.order(f['build']) > automated.order(row['build'])]
+    out, passes = [], [r for r in rows if r['result'] == 'passed' and not since(r)]
     for row in rows:
         proof = row['result'] == 'passed' or row.get('red')
         if proof and row['at'] < oldest(now):
@@ -273,7 +283,7 @@ def current(rows, facts=(), now=None):
         if row['result'] in ('passed', 'failed') and not row.get('red'):
             if automated.outdated(row):
                 row = {**row, 'olderCheck': True}
-            if later := [f for f in against(row, open_) if row['result'] == 'passed' or f['at'] > row['at']]:
+            if later := since(row):
                 row = {**row, 'newerFailure': {k: max(later, key=lambda f: f['at'])[k] for k in ('at', 'build')}}
                 if row['result'] == 'passed':
                     row.update(result='no-proof', was='passed')
@@ -281,14 +291,34 @@ def current(rows, facts=(), now=None):
     return out
 
 
+def open_failures(rows, facts=()):
+    """The failures that nobody has confirmed or said to be ours, each with those of its names that no run has proven since. ROWS: as
+    set_apart returns them. FACTS: the published ones that only this much is known of. This reads the record itself and never what
+    current() makes of it, where a failure can stand behind another result. One that is confirmed for some of its names isn't open: nobody
+    has said that the others failed. Only a later pass of the same check in the same place ends one, on its build or a newer one."""
+    agreements, required, claims, found = proven.agreed(), proven.required(), automated.claims(), {}
+    confirmed = [proven.fact(r) for r in rows if proven.failed(r)]
+    for one in (*(r for r in rows if (r['result'], r.get('was')) == ('no-proof', 'failed')), *facts):
+        fact = proven.fact(one)
+        if fact in confirmed or tuple(fact.items()) in found or not proven.unexplained(fact, agreements):
+            continue
+        names, claimed = set(proven.names_of(one, required)), claims.get(one.get('recipe'), set())
+        later = [p for p in rows if p['result'] == 'passed' and p['at'] > one['at'] and automated.order(p['build']) >= automated.order(one['build'])
+                 and all(p.get(k) == one.get(k) for k in proven.SUBJECT)]
+        left = (names & claimed if names else claimed) - {n for p in later for n in proven.names_of(p, required)}
+        if left or not later:
+            found[tuple(fact.items())] = {**fact, 'interactions': sorted(left or names), **({'issue': one['issue']} if 'issue' in one else {})}
+    return list(found.values())
+
+
 def load(folder, model):
-    """(rows, source) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
+    """(rows, source, open failures) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
     folder, rules = Path(folder), automated.read('release/checks.json')['checks']
     try:
         fetched = json.loads((folder / 'source.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         warn('the recorded results could not be fetched; the map shows only those in this repository')
-        return [], None
+        return [], None, []
     rows, facts, skipped, rerunning = [], [], [], 0
     for name in fetched['files']:
         try:
@@ -305,9 +335,9 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    rows = current(set_apart(rows), facts)
-    return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
-                  **({'rerunning': rerunning} if rerunning else {})}
+    rows = set_apart(rows)
+    source = {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped, **({'rerunning': rerunning} if rerunning else {})}
+    return current(rows, facts), source, open_failures(rows, facts)
 
 
 # ---------------------------------------------------------------- publishing

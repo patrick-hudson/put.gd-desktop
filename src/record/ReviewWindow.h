@@ -83,8 +83,8 @@ public:
     void setLinkedHover(const QString& coverId);
     bool skimming() const { return !skim_.isNull(); }
     qint64 skimTime() const { return skimUs_; }
-    // A failed refresh: a frame still shown is dimmed and marked as an earlier
-    // one; the window shows the message with Retry preview. Empty clears it.
+    // A failed refresh: a frame still shown is dimmed and its time named; the
+    // window shows the message with Retry preview. Empty clears it.
     void setPreviewError(const QString& message);
     QString previewError() const { return error_; }
     // The error with which frame is still shown, as the window's message says it.
@@ -302,7 +302,8 @@ public:
     // window then says that exact size and keeps Upload to that destination off.
     // code is the export error's code and namesStep whether its message already says what failed (the resident's
     // "raise"); a retryable export failure whose message doesn't is shown as "Couldn't export the recording: …".
-    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {}, const QString& code = {}, bool namesStep = false);
+    // activationToken: the desktop's permission to come forward, from the click that asked for the window.
+    void reopen(const QString& error, bool retry = true, const QJsonObject& exported = {}, const QString& code = {}, bool namesStep = false, const QString& activationToken = {});
     // The resident's animation limits, for a warning before an export is refused.
     void setLimits(qint64 animationMaxUs, int animationMaxEdge);
     // #283: the review session method (recording.review) drives the window as a

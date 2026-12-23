@@ -120,7 +120,13 @@ private:
  QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
- QSqlDatabase db_;
+ // Keeps the reason when one of these fails, as the queries in HistoryStore.cpp do.
+ struct Database:QSqlDatabase {
+  Database()=default;
+  Database(const QSqlDatabase& db):QSqlDatabase(db) {}
+  bool open();bool transaction();bool commit();
+ };
+ Database db_;
  Error error_;
 };
 }
