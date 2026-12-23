@@ -843,12 +843,19 @@ public:
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const auto* over=parentWidget()?parentWidget()->window():nullptr;
   const int room=openedHeight_>0&&over?qMax(openedHeight_,(openedHeight_+over->height())/2-Ui::scaled(32)):cap;
-  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(wanted);
+  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);
+  // On a shorter screen the old minimum can be past the new maximum, so it comes down first.
+  if(wanted<minimumHeight())setMinimumHeight(wanted);
+  setMaximumHeight(cap);setMinimumHeight(wanted);
   if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }
  // Once shown, the body knows its width and the dialog its screen: the height the desktop centers.
- void openToFit(){if(openedHeight_>0){fit();return;}fit();openedHeight_=height();QTimer::singleShot(0,this,[this]{fit();});}
+ // The minimum fits one screen, so on another the window is fitted again.
+ void openToFit(){
+  if(auto* handle=windowHandle();handle&&handle!=handle_){handle_=handle;connect(handle,&QWindow::screenChanged,this,[this]{if(isVisible())fit();});}
+  if(openedHeight_>0){fit();return;}fit();openedHeight_=height();QTimer::singleShot(0,this,[this]{fit();});
+ }
  QJsonObject state()const{
   QJsonObject state{{"open",isVisible()},{"includeNames",includeNames_->isChecked()},{"folder",folder_->text()},{"defaultFolder",custom_.isEmpty()},{"previewing",previewing_},{"saving",saving_},
    {"scope",scope_->text()},{"contents",contents_->text()},{"operations",operations_->text()},{"redaction",redaction_->text()},{"preview",preview_}};
@@ -906,7 +913,7 @@ private:
  UiSession& session_;
  QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_,*never_=nullptr;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
  bool markFocus_=false; // the next focus here comes from opening the window
- int openedHeight_=0;QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
+ int openedHeight_=0;QPointer<QWindow> handle_;QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
  QCheckBox* upload_;QLabel* uploadNote_;QJsonObject target_;bool checkingTarget_=false,uploadRequested_=false;quint64 targetSequence_=0;
  QString operation_,custom_;QJsonObject preview_,saved_;Error error_;bool previewing_=false,saving_=false;quint64 previewSequence_=0;QList<Reply> previewReplies_;
 };
