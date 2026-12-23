@@ -282,7 +282,10 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
     }
     const auto done = [&](SessionEnd end) {
         stats_.elapsedMs = clock_.nowMs() - start_;
-        if (end != SessionEnd::Discarded) finishTracker();
+        if (end != SessionEnd::Discarded) {
+            if (landing_) beginImage();
+            finishTracker();
+        }
         return end;
     };
     std::optional<RunFrame> first;
@@ -336,10 +339,11 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         }
         applyRequests();
         if (auto_ && pausedNow()) handBack(HandBack::Pointer);
-        if (auto_) {
+        if (landing_) landingTick();
+        if (auto_ && !landing_) {
             if (phase_ == Phase::ToTop) toTopTick();
             else autoTick();
-        } else if (pausedBy_ == HandBack::Pointer) {
+        } else if (!auto_ && pausedBy_ == HandBack::Pointer) {
             injector_.held();
         }
         if (failed_) return done(SessionEnd::InjectorFailed);
@@ -374,7 +378,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
 // missed those rows; a fresh frame (the stream linked again, or the next grab)
 // brings them.
 void ScrollSession::takeScreenAtDone() {
-    const bool toTop = phase_ == Phase::ToTop;
+    const bool toTop = phase_ == Phase::ToTop || landing_;
     if (phase_ == Phase::Prove) phase_ = Phase::Settle, afterProof_ = true;  // the image takes this frame
     if (opts_.freshAtDoneMs <= 0 || source_.lost() || (!toTop && tracker_->totals().placed == 0)) return;
     // Done can interrupt the return with the pointer still over the page.
@@ -435,7 +439,7 @@ void ScrollSession::feed(const RunFrame& frame) {
     // On the way up the clean screen lives in lastPixels_ until the
     // tracker starts, so there may be no placed rows yet.
     if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
-        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) {
+        (tracker_->totals().placed > 0 || ((phase_ == Phase::ToTop || landing_) && !lastPixels_.empty()))) {
         leftOutAt_ = frame.timestampMs;
         return;
     }
@@ -444,6 +448,10 @@ void ScrollSession::feed(const RunFrame& frame) {
     height_ = view.height;
     if (phase_ == Phase::ToTop) {
         observeToTop(view, frame.timestampMs);
+        return;
+    }
+    if (landing_) {
+        observeLanding(view, frame.timestampMs);
         return;
     }
     // While a way to the top may still begin, the latest screen is kept: it is
@@ -938,6 +946,7 @@ bool ScrollSession::visit(int notches) {
     // What the pointer lit up on its way in is no movement either.
     toTopChanged_ = toTopMaskScrolled_ = false;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
+    toTopTurned_ = phase_ == Phase::ToTop;
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -1484,6 +1493,7 @@ void ScrollSession::toTopTick() {
         toTopChanged_ = false;
         toTopChangedAt_ = -1;
         toTopMaskScrolled_ = false;
+        toTopTurned_ = false;
         if (!visit(-toTopNotchesNow_)) { toTopSent_ = -1; return; }
         ++stats_.toTopSteps;
         return;
@@ -1614,12 +1624,50 @@ void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
     // point that does, from the first.
     if (!toTopMoved_) wheelAt_ = 0;
     resetTracker();
-    // The image starts with the screen as it is now.
-    if (!lastPixels_.empty()) {
-        const FrameView view{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4};
-        feedTracker(view, clock_.nowMs());
-    }
+    // A step still under way, as where the mouse takes over: the page glides
+    // on, up to 40 notches in a few frames, faster than any two of them can be
+    // joined. The image then waits for the page to rest (#3099).
+    landing_ = !proved && !stopping() && toTopSent_ >= 0 && toTopTurned_;
+    landingChangedAt_ = toTopChanged_ ? toTopChangedAt_ : -1;
+    if (!landing_) beginImage();
     progress(true);
+}
+
+// The image starts with the screen as it is now.
+void ScrollSession::beginImage() {
+    landing_ = false;
+    if (lastPixels_.empty()) return;
+    feedTracker(FrameView{lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}, clock_.nowMs());
+}
+
+void ScrollSession::observeLanding(const FrameView& view, int64_t t) {
+    digestRows(view, scratchDigest_);
+    if (differingRows(scratchDigest_, digest_, &toTopAnim_) > samePictureRows) {
+        landingChangedAt_ = t;
+        // Down is the person's own scrolling already: from here the image follows it.
+        if (findVerticalShift(scratchDigest_, digest_) > 0) {
+            beginImage();
+            feedTracker(view, t);
+            return;
+        }
+    }
+    std::swap(digest_, scratchDigest_);
+    keepScreen(view);
+}
+
+void ScrollSession::landingTick() {
+    const auto resting = [&] {
+        const int64_t now = clock_.nowMs();
+        if (now - toTopSent_ >= opts_.stepTimeoutMs) return true;
+        return landingChangedAt_ >= 0 ? now - landingChangedAt_ >= opts_.settleMs : now - toTopSent_ >= responseWaitMs();
+    };
+    if (clock_.nowMs() <= blindUntil_ || !resting()) return;
+    // The screen itself must agree, not only a stream that sends little.
+    if (auto fresh = source_.freshFrame(500)) feed(*fresh);
+    if (landing_ && !sizeChanged_ && resting()) {
+        beginImage();
+        progress(true);
+    }
 }
 
 void ScrollSession::resetTracker() {
@@ -1657,7 +1705,7 @@ void ScrollSession::progress(bool force) {
     p.skipped = totals.skipped;
     p.steps = stats_.steps;
     p.pixelsPerNotch = stats_.pxPerNotch;
-    p.picture = totals.placed > 0;
+    p.picture = totals.placed > 0 || (landing_ && !lastPixels_.empty());
     p.serial = seenSerial_;
     const int64_t now = clock_.nowMs();
     const bool changed = p.state != shown_.state || p.driver != shown_.driver || p.pausedBy != shown_.pausedBy || p.picture != shown_.picture;

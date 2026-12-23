@@ -300,6 +300,9 @@ private:
     scroll::TrackerHint hintFor(int64_t t);
     void observeToTop(const scroll::FrameView&, int64_t t);
     void keepScreen(const scroll::FrameView& view);
+    void beginImage();
+    void observeLanding(const scroll::FrameView&, int64_t t);
+    void landingTick();
     scroll::FrameView keptScreen() const { return {lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}; }
     // Waits up to ms, feeding whatever frames come.
     bool pump(int ms);
@@ -406,6 +409,10 @@ private:
     int toTopPointsTried_ = 0;
     bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false, toTopMovedBefore_ = false, toTopLostStep_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
+    // The way to the top was interrupted with a step still under way: the
+    // image begins once the page rests, and when the page was last seen moving.
+    bool landing_ = false, toTopTurned_ = false;  // toTopTurned_: the step's wheel was really sent
+    int64_t landingChangedAt_ = -1;
     // Lost wheel steps (#3229). The picture watched for an answer while the
     // pointer stays on the page, and when it changed; and whether a still step
     // was ever followed by movement, so that standing still does not prove the
