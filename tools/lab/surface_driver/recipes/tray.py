@@ -180,7 +180,7 @@ def _press(ctx, name, role=None, button='left'):
     if node.get('by_pixels'):
         # Without what a reading can get wrong: the dots at the end, the value after the name.
         ctx._tray_drawn.press('Output:' if name.startswith('Output: ') else name.rstrip('…*'),
-                              opens=bool(node.get('submenu')) and 'cinnamon' in ctx.environment['desktop'])
+                              opens=bool(node.get('submenu')) and ('cinnamon' in ctx.environment['desktop'] or _plasma(ctx)))
         return node
     # Preserve shell/application ownership through the independent hit-test.
     query = {'name': node['name'] if node.get('drawn') else name, 'role': node['role']}
@@ -961,7 +961,7 @@ def _rows_by_pixels(ctx, name):
     rows = []
     for line in found:
         # Of a row that is cut short the screen shows the beginning. The whole of it is what put.gd told the desktop.
-        same = [row for row in told if tray_pixels.normal(row['label']) in plain(line) or (cut(line) and tray_pixels.normal(row['label']).startswith(cut(line)))]
+        same = [row for row in told if tray_pixels.normal(row['label']).replace(' ', '') in plain(line).replace(' ', '') or (cut(line) and tray_pixels.normal(row['label']).startswith(cut(line)))]
         if cut(line):
             if len(same) != 1:
                 continue
@@ -1078,15 +1078,16 @@ def _close_warning(ctx, titles):
 
 
 def no_banner(ctx):
-    """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it."""
+    """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it,
+    and the others wait behind it: a check can leave five, and up to ten are closed here."""
     policy = ctx.profile.get('notifications', {}).get('accessible', {})
     if not policy.get('application', '').startswith('gnome-shell'):
         return
-    for tries in range(4):
+    for tries in range(11):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 3 or not _press_x(ctx, shown[0]):
+        if tries == 10 or not _press_x(ctx, shown[0]):
             ctx.blocked('a notification stays on the screen')
         time.sleep(1)
 
@@ -2519,7 +2520,7 @@ def _earlier_banners_away(ctx):
     """Plasma keeps a notice of an error on the screen, just where the tray menu opens and a new banner comes up (2026-12-23: two of an
     earlier check on Debian, four on Aurora)."""
     ctx.clear_screen()
-    if _plasma(ctx):
+    if _plasma(ctx) and ctx.profile.get('compositor'):      # without it nothing lists the desktop's own windows
         ctx.wait(lambda: not any(w.get('notification') for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']),
                  'the banners of earlier checks are gone', timeout=15)
 
@@ -3380,7 +3381,8 @@ def qt_fallback(ctx):
         icon = _profile(ctx).get('icon')
         if icon:        # with Qt's own icon the desktop has the program's name for it, not put.gd's
             ctx._fixture_manager.scope.defer('the name of the icon', lambda name=icon['name']: icon.update(name=name), priority=600)
-            icon['name'] = ctx.tray()[0].get('title') or icon['name']
+            if icon['name'] != '*':     # NixOS's bar gives its icons no name
+                icon['name'] = ctx.tray()[0].get('title') or icon['name']
             ctx.note('the name of the icon: ' + icon['name'])
 
         def click():
