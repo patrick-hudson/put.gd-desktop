@@ -19,7 +19,8 @@ ScreenCast portal, whose picker is shown once per target kind thanks to
 restore tokens. Budgie (labwc, Magpie) has no screencast service and
 Hyprland's portal opens a share picker, so on those the helper takes no
 PipeWire stream: it copies frames itself with `ext-image-copy-capture`
-(`wlr-capture`) into `appsrc`, never through the portal; see "Wayland
+(`wlr-capture`) into `appsrc`, or with `wlr-screencopy` for an unscaled,
+unrotated sub-area on Hyprland, never through the portal; see "Wayland
 acquisition". A region without a rectangle is
 chosen first with the desktop's own screenshot selector (KDE's layer-shell
 selector, the GNOME Shell extension's), and the ready ring, the dimming and
