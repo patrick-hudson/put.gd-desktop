@@ -3,7 +3,7 @@ import { open } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { MemberRole, NodeType, NodeWithSameNameExistsValidationError, RateLimitedError, ServerError, ValidationError, type NodeEntity, type ProtonDriveClient } from '@protontech/drive-sdk';
-import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, initialize, keychain, openAccount, openClient, privateDataDirectory, sessionSaved } from './account';
+import { APP_VERSION, SDK_VERSION, SECRET_SERVICE, endProtonSession, initialize, keychain, openAccount, openClient, privateDataDirectory, sessionSaved } from './account';
 import { MAX_REQUEST_BYTES, ProtocolError, classifyNode, configured, days, failure, hash, makeReceipt,
     name, object, parseRequest, publicationClientUid, receipt, reference, revisionWithoutMetadata, shareOutcome, connectAction, text, requestTimeout, type JsonObject } from './protocol';
 import { AccountApiError } from 'proton-drive-sdk-account';
@@ -452,8 +452,36 @@ async function* requestLines(): AsyncGenerator<Buffer> {
         }
     }
 }
+// For a destination about to be removed (#3151): ends the session at Proton, then deletes the login
+// and the link password from the keychain. Proton not answering doesn't keep them: `revoked` says so.
+// With no login there the answer is `authentication_required`, and the application finds out whether
+// a locked keychain hides it.
+export async function forgetCredentials(request: JsonObject, told: boolean,
+    end = async (request: JsonObject) => endProtonSession((await openAccount(request)).account)): Promise<JsonObject> {
+    const login: string = request.destination.credentials.reference, password: string | undefined = request.options?.passwordReference;
+    const stored = async (name: string) => (await Bun.secrets.get({ service: SECRET_SERVICE, name })) !== null;
+    const erase = (name: string) => keychain(() => Bun.secrets.delete({ service: SECRET_SERVICE, name }));
+    try {
+        const found = await keychain(() => stored(login));
+        if (sessionUnread(found, told)) throw new ProtocolError('session_unread');
+        const revoked = found && await end(request).catch(() => false);
+        // A session refreshed meanwhile is saved first, so that save can't bring the entry back.
+        await sessionSaved();
+        if (password !== undefined) await erase(password);
+        if (!found) throw new ProtocolError('authentication_required');
+        await erase(login);
+        return { deleted: true, revoked };
+    } catch (error) {
+        if (error instanceof ProtocolError) throw error;
+        throw new ProtocolError(keychainFailure(told));
+    }
+}
 async function run(request: JsonObject): Promise<JsonObject> {
     if (request.method === 'remove') throw new ProtocolError('unsupported_safe_removal');
+    if (request.method === 'forgetCredentials') {
+        believesItsKeychain ||= request.sessionRetry === true;
+        return forgetCredentials(request, believesItsKeychain);
+    }
     if (request.method === 'storeSharePassword') {
         believesItsKeychain ||= request.sessionRetry === true;
         await privateDataDirectory();

@@ -13,7 +13,7 @@ if(BUILD_TESTING)
   # #3090: a removed destination takes its saved login with it, unless something else uses it.
   add_executable(test_forget_saved_login tests/unit/test_forget_saved_login.cpp)
   target_include_directories(test_forget_saved_login PRIVATE tests)
-  target_link_libraries(test_forget_saved_login PRIVATE putgd_app putgd_core Qt6::Test)
+  target_link_libraries(test_forget_saved_login PRIVATE putgd_app putgd_proton putgd_core Qt6::Test)
   add_test(NAME forget_saved_login COMMAND test_forget_saved_login)
   add_executable(test_sftp_live EXCLUDE_FROM_ALL tests/integration/test_sftp_live.cpp)
   target_link_libraries(test_sftp_live PRIVATE putgd_sftp putgd_core Qt6::Test)

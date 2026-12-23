@@ -2155,8 +2155,7 @@ def known_settings(ctx):
                  sensitiveTextApplyAll={'name': 'Apply to all kinds', 'role': '*'},
                  captureStyleEnabled={'name': 'Style screenshots', 'role': 'check box'},
                  captureStyleCorners={'name': 'Rounded corners', 'role': 'check box'}, captureStyleShadow={'name': 'Soft shadow', 'role': 'check box'},
-                 # The row's label gives the first of the two color buttons its own name.
-                 captureStyleColor={'name': 'Colors', 'role': '*button*'}, captureStyleColorEnd={'name': 'Gradient end color', 'role': '*button*'},
+                 captureStyleColor={'name': 'Backdrop color', 'role': '*button*'}, captureStyleColorEnd={'name': 'Gradient end color', 'role': '*button*'},
                  captureStyleLook=choice('Look'), captureStyleBackdrop=choice('Backdrop'), captureStylePadding=choice('Padding'))
 
 

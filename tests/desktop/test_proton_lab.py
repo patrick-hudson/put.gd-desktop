@@ -836,6 +836,10 @@ class LinkSweep(LendTest):
         locks = mock.patch.object(proton, 'ACCOUNT_LOCKS', Path(self.layout.root) / 'account-locks')
         locks.start()
         self.addCleanup(locks.stop)
+        # What really runs on this machine says nothing about the sweep: a session may be lent beside the tests.
+        lent = mock.patch.object(proton, 'lend_processes', lambda: [])
+        lent.start()
+        self.addCleanup(lent.stop)
         registry = proton.read_registry(self.layout)
         # Even a profile that selected `put.gd` never makes it a lab folder.
         registry.update(account='lab@example.invalid', lastCheck={'folderName': 'put.gd'})
@@ -847,6 +851,12 @@ class LinkSweep(LendTest):
 
     def link(self, index, folder, created=OLD, top=True, **extra):
         return dict(index=index, name=f'file{index}.png', folder=folder, topFolder=top, created=created, **extra)
+
+    def test_nothing_is_swept_while_a_session_is_lent(self):
+        fake = Sweep(self, [self.link(0, 'putgd-tier1-' + 'a' * 32)])
+        with mock.patch.object(proton, 'lend_processes', lambda: [4242]), self.assertRaisesRegex(proton.LabFailure, 'The session is lent'):
+            self.sweep(fake)
+        self.assertEqual(fake.requests, [])
 
     def test_only_old_links_in_lab_folders_are_revoked_and_none_is_kept_as_a_link(self):
         links = [self.link(0, 'put.gd'),                                             # Patrick's own folder
