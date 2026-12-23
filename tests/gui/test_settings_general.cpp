@@ -1,6 +1,7 @@
 #include <QLibraryInfo>
 #include <QVersionNumber>
 #include <QSpinBox>
+#include "Announcements.h"
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
 #include "app/DiagnosticsBundle.h"
@@ -9,6 +10,7 @@
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "ui/ShortcutEditor.h"
+#include "ui/Ui.h"
 #include "ui/ViewState.h"
 #include <limits>
 #include "putgd/strings/settings.h"
@@ -18,6 +20,7 @@
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QScrollArea>
 #include <QToolButton>
 namespace {
 // A value the configuration schema allows; an object gets every property it lists.
@@ -535,6 +538,14 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
   auto* kind=window.findChild<QComboBox*>("errorLogKind");QVERIFY(kind);QCOMPARE(QAccessible::queryAccessibleInterface(kind)->text(QAccessible::Description),QString("Kind of action"));
  }
+ // #3106: each backdrop color button is read by its own name, not by the name of the row they share.
+ void backdropColorButtonsAreReadByTheirOwnNames(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  const auto spoken=[&](const char* name){auto* button=window.findChild<QToolButton*>(name);return button?QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name):QString();};
+  QCOMPARE(spoken("captureStyleColor"),QString("Backdrop color"));QCOMPARE(spoken("captureStyleColorEnd"),QString("Gradient end color"));
+  QVERIFY(QAccessible::queryAccessibleInterface(window.findChild<QToolButton*>("captureStyleColor"))->relations(QAccessible::Label).isEmpty());
+ }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
@@ -543,6 +554,45 @@ private slots:
    auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
    auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
   }
+ }
+ // #2977: a screen reader hears a notice once, however often it is set again while it shows, and never from a page
+ // nobody sees.
+ void aNoticeIsSaidOnceWhileItShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  Announcements heard;QWidget window;window.resize(600,400);auto* notice=new Ui::Banner(Ui::Banner::Tone::Error,{},&window);notice->hide();
+  auto* line=Ui::floatingFeedback(&window,{notice});
+  const auto fail=[&]{notice->setText("Upload failed");notice->show();notice->announce("Upload failed");};
+  Ui::success(line,"Copied");PUTGD_VERIFY_STEADY(Announcements::said().isEmpty(),20);
+  Ui::feedback(line,{});window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  for(int i=0;i<3;++i){Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Copied"},20);}
+  Ui::feedback(line,{});Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Copied","Copied"}),20);
+  Announcements::said().clear();for(int i=0;i<2;++i){fail();PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Upload failed"},20);}
+  notice->hide();fail();PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Upload failed","Upload failed"}),20);
+ }
+ // #2977: "Recording cancelled" is said each time, but not when the page or window with it goes away.
+ void theShortcutEditorSaysWhatHappenedWhileItShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  ShortcutEditor editor;editor.setRecordingControl([](bool,auto reply){reply({});});
+  editor.setActions(Settings::defaults()["actions"].toObject());editor.setStatus({{"holder","x11"},{"available",true},{"bindings",QJsonObject{}}});
+  editor.show();putgd::test::settle(1);auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");QVERIFY(record);
+  Announcements heard;const auto cancelled=putgd::strings::settings::shortcut_editor::recording_cancelled();
+  for(int i=1;i<=2;++i){record->click();QTest::keyClick(record,Qt::Key_Escape);PUTGD_COMPARE_STEADY(Announcements::said(),QStringList(i,cancelled),20);}
+  record->click();editor.hide();PUTGD_COMPARE_STEADY(Announcements::said().size(),2,20);
+ }
+ // #2977: Settings and Destinations both hold the line at the bottom; only the one that shows is said.
+ void theStatusLineIsSaidOnThePageThatShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
+  Announcements heard;auto* folder=window.findChild<QLineEdit*>("archiveRoot");auto* status=window.findChild<QLabel*>("settingsStatus");
+  folder->setText("not/a/full/path");emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty());
+  QCOMPARE(window.findChild<QLabel*>("destinationStatus")->text(),status->text());PUTGD_COMPARE_STEADY(Announcements::said().count(status->text()),1,50);
+  // A change made elsewhere moves the words from the line to a banner, which says them then.
+  auto* banner=window.findChild<QWidget*>("settingsConflictBanner");QVERIFY(banner);
+  fixture.client.failOnce.insert("settings.save",{"config_conflict","Synthetic: changed elsewhere",{}});
+  folder->setText(dir.filePath("captures"));emit folder->editingFinished();PUTGD_TRY_VERIFY(banner->isVisible());
+  PUTGD_COMPARE_STEADY(Announcements::said().count(banner->accessibleName()),1,50);
  }
  // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
  void checkNowSaysWhatItFound(){
@@ -553,19 +603,13 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);fixture.server.setUpdateService(&updates);fixture.server.setUiDiagnostics([&]{return QJsonObject{{"update",updates.status()}};});fixture.session.refreshSnapshot();
   MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();window.activateWindow();
   auto* now=window.findChild<QPushButton*>("checkForUpdatesNow");auto* status=window.findChild<QLabel*>("updateStatus");QVERIFY(now&&status);PUTGD_TRY_VERIFY(now->isVisible()&&now->isEnabled());
-#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
-  static QStringList said;said.clear();const bool active=QAccessible::isActive();QAccessible::setActive(true);
-  const auto previous=QAccessible::installUpdateHandler([](QAccessibleEvent* event){if(event->type()==QAccessible::Announcement)said<<static_cast<QAccessibleAnnouncementEvent*>(event)->message();});
-  const auto restore=qScopeGuard([&]{QAccessible::installUpdateHandler(previous);QAccessible::setActive(active);});
-#endif
+  Announcements heard;
   fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="update.check";};
   now->setFocus();now->click();PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
   QCOMPARE(window.focusWidget(),now);
   fixture.client.hold={};fixture.client.release();PUTGD_TRY_VERIFY(status->text().contains("0.1.1"));
   QCOMPARE(window.focusWidget(),now);
-#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
-  PUTGD_TRY_COMPARE(said,QStringList{status->text()});
-#endif
+  if(Announcements::supported)PUTGD_TRY_COMPARE(Announcements::said(),QStringList{status->text()});
  }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.
@@ -606,6 +650,14 @@ private slots:
    QTest::keyClick(dialog->focusWidget()?dialog->focusWidget():dialog,Qt::Key_Return);PUTGD_TRY_VERIFY(package().contains("saved"));
    close->click();QVERIFY(open());
   }
+  command({{"action","closePackage"}});
+  // #3223: opened over put.gd's window, it never grows past that window's lower edge, whatever it shows; the text scrolls.
+  auto* over=dialog->parentWidget()->window();const int tall=qMax(over->minimumHeight(),height+100);over->resize(over->width(),tall);PUTGD_TRY_COMPARE(over->height(),tall);
+  QVERIFY(open());const int opened=dialog->height();const int lowest=(opened+over->height())/2;
+  auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* operationList=dialog->findChild<QLabel*>("packageOperations");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&operationList&&result&&scroll);
+  const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
+  contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(operationList)&&inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
+  save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
   command({{"action","closePackage"}});
   operations.shutdown();
  }

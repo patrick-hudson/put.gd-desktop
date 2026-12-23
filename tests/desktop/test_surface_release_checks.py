@@ -596,7 +596,7 @@ class Chrome:
         return json.loads(text)
 
     def run(self, script):
-        answer = self.send('Runtime.evaluate', expression='(async()=>{%s})()' % script, awaitPromise=True, returnByValue=True)
+        answer = self.send('Runtime.evaluate', expression='(async()=>{%s%s})()' % (UNTIL, script), awaitPromise=True, returnByValue=True)
         assert 'exceptionDetails' not in answer, answer
         return answer['result'].get('value')
 
@@ -625,6 +625,9 @@ def chrome(tmp_path):
     browser.close()
 
 
+# Waits until the page shows something, for at most five seconds (#3300).
+UNTIL = "const until = async shown => { for (const end = Date.now() + 5000; !shown() && Date.now() < end;) await new Promise(r => setTimeout(r, 20)); };"
+
 READ_TOWERS = """
 const count = (root, kinds) => root.querySelectorAll(kinds.map(k => '.tile.' + k).join()).length;
 return {total: document.querySelector('.proven h1').textContent, checks: document.querySelector('.sky h3 span')?.textContent,
@@ -650,14 +653,14 @@ def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome
         for link, number in links:
             assert chrome.run("""
               document.querySelector(`a[href="%s"]`).click();
-              await new Promise(r => setTimeout(r, 150));
-              const list = modal.open ? [...sheet.querySelectorAll('a.item')] : [...document.querySelectorAll('.place a.item')];
-              return [location.hash, list.length]""" % link) == [link, number]
+              const list = () => [...(modal.open ? sheet.querySelectorAll('a.item') : document.querySelectorAll('.place a.item'))];
+              await until(() => (modal.open || document.querySelector('.place')) && list().length === %d);
+              return [location.hash, list().length]""" % (link, number)) == [link, number]
             chrome.open(address, width)
     # The choice stays in the address, also under an action that was opened from the list.
     assert chrome.run("""
       history.pushState(null, '', '#actions/passed'); await route();
-      document.querySelector('.place a.item').click(); await new Promise(r => setTimeout(r, 150)); closeSheet(); const kept = location.hash;
+      document.querySelector('.place a.item').click(); await until(() => modal.open); closeSheet(); const kept = location.hash;
       history.pushState(null, '', '#actions'); await route();
       return [kept, choice, document.querySelectorAll('.place a.item').length]""") == ['#actions/passed', '', len(MODEL['interactions'])]
 
@@ -776,7 +779,7 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     chrome.open(address + '#automation')
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
-      history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
+      history.back(); await until(() => !modal.open); return [list, modal.open, checks === automatic]""") == [True, False, True]
     # The app actions name the newest automated run, too.
     assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is True
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.

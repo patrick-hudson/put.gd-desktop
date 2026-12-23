@@ -40,6 +40,11 @@ class SelectorMapping(unittest.TestCase):
         self.ctx._guard, self.ctx.target = (lambda **query: asked.append(1)), SimpleNamespace(physical=None, pointer=lambda *at, head=0: None)
         self.ctx._drag_motion((0, 0), (40, 0), 100, 100, 'left', 0, 4, False, False, None, None, [None], (), dict(x=0, y=0, width=25, height=10))
         self.assertEqual(len(asked), 2)
+        # On a second monitor at 200 % the window is at 110 of the desktop, and that is the pixel 20 there.
+        del asked[:]
+        self.ctx.profile = dict(self.ctx.profile, session='wayland', screens=[dict(head=1, x=100, y=0, scale=2)])
+        self.ctx._drag_motion((20, 0), (60, 0), 100, 100, 'left', 1, 4, False, False, None, None, [None], (), dict(x=110, y=0, width=12, height=10))
+        self.assertEqual(len(asked), 2)     # at 30 and at 40, which are 115 and 120
 
     def test_ambiguous_or_unowned_is_never_retried(self):
         for reason in ('geometry: RuntimeError: live window match is missing or ambiguous (2 matches)',

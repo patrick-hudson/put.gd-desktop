@@ -2198,9 +2198,9 @@ void Banner::styleContent() {
 }
 void Banner::announce(const QString& message) {
     if (!message.isEmpty()) setAccessibleName(message);
-    QAccessibleEvent event(this, QAccessible::Alert);
-    QAccessible::updateAccessibility(&event);
+    announceShown(this, accessibleName());
 }
+void Banner::hideEvent(QHideEvent* event) { QWidget::hideEvent(event); announceShown(this, {}); }
 void Banner::placeAction() {
     const auto margins = row_->contentsMargins();
     const int available = width() - margins.left() - margins.right() - (dismiss_->isHidden() ? 0 : dismiss_->sizeHint().width() + 8);
@@ -3369,6 +3369,7 @@ private:
 };
 void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
  if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
+ if(label->property("statusLine").toBool())announceShown(label,text);
 }
 }
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
@@ -3381,6 +3382,18 @@ void announce(QWidget* source,const QString& text){
  QAccessibleEvent event(source,QAccessible::Alert);Q_UNUSED(text);
 #endif
  QAccessible::updateAccessibility(&event);
+}
+void announceShown(QWidget* shown,const QString& text){
+ if(shown->property("announced").toString()==text)return;
+ shown->setProperty("announced",text);
+ if(text.isEmpty()||shown->property("announcing").toBool())return;
+ // A notice is often filled just before it shows, or on a page nobody sees.
+ shown->setProperty("announcing",true);
+ QTimer::singleShot(0,shown,[shown]{
+  shown->setProperty("announcing",false);const auto text=shown->property("announced").toString();
+  if(!shown->isVisible())shown->setProperty("announced",{});
+  else if(!text.isEmpty())announce(shown,text);
+ });
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}

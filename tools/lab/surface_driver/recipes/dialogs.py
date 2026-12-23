@@ -15,6 +15,7 @@ import base64
 import json
 import re
 import shlex
+from os.path import commonprefix
 from pathlib import PurePosixPath
 from urllib.parse import quote
 from uuid import uuid4
@@ -107,6 +108,9 @@ def _ready(ctx, inspect, backend, mode):
             # GTK can expose the title label before its window enters AT-SPI.
             # Readiness requires the unique input target, not any named child.
             top = [node for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame')]
+            if not top and ctx.profile['dialogs']['backends'][backend].get('chooser') == 'gnome':
+                # Fedora 45's GTK gives a window no role of its own; its title is a label beside it.
+                top = [node for node in nodes if node.get('role') == 'filler' and node.get('rect')]
             # KDE's folder chooser is listed twice: the window, and Qt's own empty one that is never on screen.
             top = [node for node in top if node.get('rect')] or top
             return top if len(top) == 1 else None
@@ -139,6 +143,43 @@ def _same_path(actual, expected, mode):
     # accepting a suffix in Save mode could conceal a duplicated extension.
     return isinstance(actual, str) and (actual == expected or
             mode == 'folder' and actual.rstrip('/') == expected.rstrip('/'))
+
+
+def _portal_buttons(ctx, name):
+    pid = ctx.profile['dialogs']['portal_identity']['pid']
+    return [n for n in ctx.accessible({'pid': pid, 'name': name, 'role': 'push button', 'visible': True, 'showing': True}) if n.get('rect')]
+
+
+def _click_portal(ctx, name):
+    """A click on a button of the desktop's own dialog, which is a window of its own and no part of the desktop's panels."""
+    def button():
+        nodes = _portal_buttons(ctx, name)
+        return nodes[0] if len(nodes) == 1 else None
+    _click_place(ctx, ctx.wait(button, "the desktop's dialog has one button " + name.strip('*'))['rect'], 'the button ' + name.strip('*'))
+
+
+def _in_corner(ctx, rect):
+    """Ubuntu's file window says of buttons in its title bar that they stand in its top left corner, wherever they are (2026-12-23)."""
+    box = ctx.geometry('portalFileDialog')
+    return abs(rect[0] - box['x']) <= 2 and abs(rect[1] - box['y']) <= 2
+
+
+def _click_x(ctx, rect):
+    """The X of a window that doesn't say where it is: at the right end of the title bar, as far from the corner as the picture shows it."""
+    box, (_, _, w, h) = ctx.geometry('portalFileDialog'), rect
+    _click_place(ctx, [box['x'] + box['width'] - w - 6, box['y'] + 6, w, h], 'the X at the right end of the title bar')
+
+
+def _click_place(ctx, rect, what):
+    x, y, w, h = rect
+    box = ctx.geometry('portalFileDialog')
+    x, y = x + w / 2, y + h / 2
+    if not (box['x'] <= x < box['x'] + box['width'] and box['y'] <= y < box['y'] + box['height']):
+        ctx.blocked(what + " has no place inside the desktop's dialog")
+    scale = 1 if ctx.profile['session'] == 'x11' else box.get('scale', 1)
+    ctx.focus('portalFileDialog', raise_window=False)
+    ctx.note('a click on %s at %d,%d, %d,%d inside the dialog' % (what, x, y, x - box['x'], y - box['y']))
+    ctx.click_at(round((x - box.get('screen_x', 0)) * scale), round((y - box.get('screen_y', 0)) * scale), head=box.get('head', 0))
 
 
 def _portal_content(ctx, path, mode):
@@ -174,6 +215,14 @@ def _save_name_focus(ctx, settings):
     ctx.blocked('Desktop Save chooser filename field could not be focused through keys', issue=671)
 
 
+def _click_folder_field(ctx):
+    """KDE's chooser for a folder opens with the keyboard in its tree, where no key leads to the field for the path. A user clicks into it."""
+    fields = [n for n in ctx.accessible({'pid': ctx.profile['dialogs']['portal_identity']['pid'], 'visible': True, 'showing': True, 'states': {'editable': True}})
+              if n.get('rect') and min(n['rect'][2:]) > 0 and any(str(n.get(key) or '').startswith('/') for key in ('text', 'value'))]
+    if len({tuple(n['rect']) for n in fields}) == 1 and not any((n.get('states') or {}).get('focused') for n in fields):
+        _click_place(ctx, fields[0]['rect'], "the folder's field")
+
+
 def _typed(ctx, backend, path, mode, *, paste=True):
     """Put the path into the open dialog, and accept nothing yet. Without PASTE the clipboard stays as it is."""
     write = enter_text if paste else (lambda ctx, text: ctx.type_text(text))
@@ -190,6 +239,8 @@ def _typed(ctx, backend, path, mode, *, paste=True):
         # bar only goes to the file's folder on Return.
         if mode not in settings.get('name_field_modes', ()):
             ctx.keys(*settings['location_keys'])
+        if mode == 'folder' and settings.get('chooser') == 'kde':
+            _click_folder_field(ctx)
         # SaveFile selects only the old basename; replace the extension too.
         ctx.keys('Ctrl+A')
         if mode == 'save' and settings.get('save_name_button'):
@@ -199,7 +250,13 @@ def _typed(ctx, backend, path, mode, *, paste=True):
             ctx.keys('Return')
             _save_name_focus(ctx, settings)
             ctx.keys('Ctrl+A')
-    write(ctx, typed_path)
+    if backend == 'fallback' and not paste and mode == 'save':
+        # Qt lists what fits each letter, and on Debian that list lies over the dialog (2026-12-23). Nothing begins with "!", so that
+        # goes in front of a file that isn't there yet, and away again at the end.
+        ctx.type_text('!' + typed_path)
+        ctx.keys('Home', 'Delete')
+    else:
+        write(ctx, typed_path)
     if backend == 'portal':
         # A title-only AT-SPI witness is insufficient: inspect the typed path
         # before Return can navigate, accept, or trigger an overwrite prompt.
@@ -243,8 +300,16 @@ def _type_review_filename(ctx, path, title):
     ctx.wait(lambda: _review_filename(ctx, title), 'the owned chooser filename field is focused')
     ctx.keys('Ctrl+A')
     ctx.type_text(path)
-    ctx.wait(lambda: (_review_filename(ctx, title) or {}).get('text') == path,
-             'the filename field contains the exact requested text')
+    try:
+        ctx.wait(lambda: (_review_filename(ctx, title) or {}).get('text') == path,
+                 'the filename field contains the exact requested text')
+    except RecipeFailed:
+        # Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why).
+        text = (_review_filename(ctx, title) or {}).get('text')
+        ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
+            len(text), len(path), len(commonprefix([text, path]))))
+        _frame(ctx, 'filename-differs', 'fallback')
+        raise
 
 
 def _enter_review_path(ctx, path, title):
@@ -444,21 +509,35 @@ def _output(ctx, backend, files, *, mcp=False, single=False):
 
 
 def _cancelled(ctx, backend, files):
-    """Another folder stands in the dialog, and Escape or its Cancel button leaves put.gd's own as it was."""
+    """Another folder stands in the dialog, and Escape or its Cancel button (where it has none, its X) leaves put.gd's own as it was."""
     ctx.view('ui.show', {'view': 'settings'})
     request = _ui_request('outputFolder', field='root')
     inspect = lambda: ctx.call(request[0], dict(request[1], action='inspect'))
     before = _settings(ctx)
 
     def button():
-        node = {'name': '*Cancel*', 'role': 'push button', 'visible': True, 'showing': True}
         if backend == 'fallback':
             for _ in range(2):      # the first may only close the list of folders that match
                 if inspect()['open']:
                     ctx.click('text:Cancel', window='putgdFileDialog')
                     ctx.shell('sleep .5')
+        elif ctx.profile['dialogs']['backends'][backend].get('chooser') == 'gnome':
+            for _ in range(4):      # as with Escape: a click may only close the list of folders that match (Ubuntu, 2026-12-23)
+                # Newer GNOME has a Cancel only beside the path that is typed, and it ends the typing. The dialog itself is left with its X.
+                leave = '*Cancel*' if any(not _in_corner(ctx, n['rect']) for n in _portal_buttons(ctx, '*Cancel*')) else 'Close'
+                if leave == 'Close' and (told := [n['rect'] for n in _portal_buttons(ctx, 'Close')]) and all(_in_corner(ctx, r) for r in told):
+                    _click_x(ctx, told[0])
+                else:
+                    _click_portal(ctx, leave)
+                try:
+                    ctx.wait(lambda: not inspect()['open'], 'the button closes the dialog', timeout=3)
+                    ctx.note('the dialog was left with its button ' + leave.strip('*'))
+                    break
+                except RecipeFailed:
+                    ctx.note('the dialog is still open after a click on ' + leave.strip('*'))
+                    _frame(ctx, 'still-open', backend)
         else:
-            ctx.click_accessible({**node, 'pid': ctx.profile['dialogs']['portal_identity']['pid']})
+            _click_portal(ctx, '*Cancel*')
 
     def escape():
         for _ in range(3):      # the first may only close the list of folders that match
@@ -506,7 +585,8 @@ def _whose(ctx, backend, files):
 
             def drawn():
                 nodes = ctx.accessible({'name': state['title'], 'visible': True, 'showing': True})
-                return [node['owned'] for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame')]
+                # Fedora 45's GTK calls its file window "filler". put.gd has a "filler" of that name too, which it never draws, and its own dialog is a "dialog".
+                return [node['owned'] for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame') or node.get('role') == 'filler' and not node['owned']]
             owned = ctx.wait(drawn, 'the dialog is on the screen', timeout=12)
             in_turn.found(ctx, the_dialog_belongs_to=sorted({'put.gd' if one else 'the desktop' for one in owned}))
             ctx.frame('dialog-of-' + ('put.gd' if owned[0] else 'the-desktop'))
@@ -659,11 +739,7 @@ def _output_used(ctx, backend, files):
 
 
 def _run(ctx, backend, scenario):
-    if scenario == 'review-save-copy' and backend != 'fallback':
-        ctx.blocked('Review Save a copy uses the owned Qt chooser. Portal input needs a request-bound window witness.', issue=671)
     _backend(ctx, backend)
-    if scenario in BACKENDS and scenario != backend:
-        ctx.blocked(scenario + ' backend state does not exist in a ' + backend + ' run', issue=671)
     files = None if scenario == 'review-save-copy' else _files(ctx)
     if scenario == 'output-folder':
         _output_used(ctx, backend, files)
@@ -867,7 +943,7 @@ def _register(scenario, backend):
     if scenario == 'output-folder':
         needs.append('loopback-s3')
     if scenario == 'review-save-copy':
-        needs = ['recording-copy'] if backend == 'fallback' else []
+        needs = ['recording-copy']
     interaction = scenario if scenario.startswith('mcp.') else 'dialog.' + scenario
 
     # Five independent folder fields require ten guarded chooser lifecycles.
@@ -886,6 +962,8 @@ def _register(scenario, backend):
 
 for _scenario in SCENARIOS:
     for _variant in BACKENDS:
-        if (_scenario, _variant) == ('failure-strip', 'fallback'):
-            continue    # put.gd's own dialog offers local files only, so no choice in it can fail
+        # put.gd's own dialog offers local files only, so no choice in it can fail. Save a copy in the review window always
+        # opens put.gd's own dialog, and which dialog it is can only be asked about the one that is used.
+        if (_scenario, _variant) in (('failure-strip', 'fallback'), ('review-save-copy', 'portal'), ('portal', 'fallback'), ('fallback', 'portal')):
+            continue
         globals()[_scenario.replace('.', '_').replace('-', '_') + '_' + _variant] = _register(_scenario, _variant)
