@@ -3054,7 +3054,7 @@ void HistoryWindow::notice(const QString& text){
  if(text.isEmpty()||!isVisible())return;
  ++noticeSerial_;
  errorNoticeTarget_={};errorNotice_->setTone(Ui::Banner::Tone::Warning);errorNotice_->setText(text);errorNotice_->setAction({});
- errorNotice_->show();errorNoticeTimer_->start();updateFooterLayout();
+ errorNotice_->show();errorNotice_->announce(text);errorNoticeTimer_->start();updateFooterLayout();
 }
 void HistoryWindow::dismissNotice(){errorNoticeTimer_->stop();errorNotice_->hide();errorNoticeTarget_={};updateFooterLayout();}
 // A failure this window found itself: kept in the error log like any other, and linked once recorded.

@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
+#include "Announcements.h"
 #include "ui/HistoryDrag.h"
 #include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
@@ -90,6 +91,7 @@ private slots:
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   selectRow(list,0);
   PUTGD_TRY_VERIFY(view.historyState()["pageShare"].toObject()["action"].toObject()["enabled"].toBool());
+  Announcements heard;
   QVERIFY(QFile::rename(path,d.filePath("moved.png")));
   QJsonObject result;
   view.command({{"action","sharePage"}},[&](Error error,QJsonObject state){
@@ -104,6 +106,7 @@ private slots:
   QVERIFY(!view.historyState()["errorNotice"].toObject().isEmpty());
   PUTGD_TRY_VERIFY(notice->isVisible());
   QCOMPARE(notice->text(),QString("Nothing to add. sample.png (local copy moved or changed)."));
+  if(Announcements::supported)PUTGD_TRY_COMPARE(Announcements::said().count(notice->text()),1);
  }
  void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
   const auto reason=QStringLiteral("Item (a. Select Edit page b, so c.png) changed! Try again.");

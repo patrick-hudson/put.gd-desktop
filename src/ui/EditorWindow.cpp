@@ -1078,7 +1078,7 @@ void EditorWindow::showPreparationFailed(const QString& reason){
 void EditorWindow::setNotice(const QString& reason){
  uploadNotice_=false;uploadInstead_->hide();
  noticeText_->setText(reason);noticeText_->setAccessibleName(reason.isEmpty()?QString():putgd::strings::editor::editor_window::upload_failed());noticeText_->setAccessibleDescription(reason);
- notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();
+ notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();Ui::announceShown(notice_,reason);
 }
 
 void EditorWindow::setEncrypt(const QJsonObject& encrypt) {
