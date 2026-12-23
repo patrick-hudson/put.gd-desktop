@@ -2249,7 +2249,7 @@ other tool active it does not. The user's side is in the
       `lyates`. It also counts when the slash was read as a letter or `|` (`/homeMwillem`), or when the name
       was read in two words at most half a line height apart (`/home/kwhit` `lock`). In these two cases the rest
       has to be right. A login shorter than 4 characters is left out. A folder that differs from yours in one
-      character (`/home/user1` beside `user`) is covered too, though it may be somebody else's.
+      character (`/home/alec` beside `alex`) is covered too, though it may be somebody else's.
     - **A list entry matches only whole.** `Patrick Hudson` in the list does not match `Patrick`
       alone; the user adds `Patrick` as its own line for that.
     - **`name` knows which part is which.** It matches the whole real name as an entry would,
@@ -3298,7 +3298,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   code with a black frame is. On the busy multi-code page the original read 3 of 4 codes and the framed
   page 4 of 4. Of 183 contract-safe code fixtures, 182 decoded.
 - Quick redact suggests only. `name` and `list` find only the spellings described above, so a
-  nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
+  nickname or, outside a home folder's path, a misread beyond the folds is missed. A hit covers the whole
+  word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
   number read with one digit too many is found only when it is printed in groups and the extra digit
