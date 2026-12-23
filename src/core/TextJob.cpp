@@ -118,8 +118,11 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
    if(!writeAt(input.fd,grey.constData(),grey.size(),textjob::inputHeaderBytes+qint64(y)*header.stride)
       ||!writeAt(input.fd,colour.constData(),colour.size(),textjob::colourOffset(header)+qint64(y)*header.colourStride))return false;
   }
+  // The planes hold the pixels now; the image never counts in this process again.
+  image=QImage();
   // In this copy only: the picture itself keeps its lines.
-  for(const auto& [at,pixels]:lines.clean()){
+  const auto patches=lines.clean(stopped);if(stopped())return false;
+  for(const auto& [at,pixels]:patches){
    const auto greyRows=pixels.convertToFormat(QImage::Format_Grayscale8),colourRows=pixels.convertToFormat(QImage::Format_RGB888);
    if(stopped()||greyRows.isNull()||colourRows.isNull())return false;
    for(int row=0;row<pixels.height();++row){
@@ -128,8 +131,6 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
        ||!writeAt(input.fd,reinterpret_cast<const char*>(colourRows.constScanLine(row)),3*qint64(pixels.width()),textjob::colourOffset(header)+y*header.colourStride+3*qint64(at.x())))return false;
    }
   }
-  // The memfd holds the pixels now; the image never counts in this process again.
-  image=QImage();
   return ::fcntl(input.fd,F_ADD_SEALS,textjob::requiredSeals|F_SEAL_SEAL)==0;
  };
  const auto nonce=QUuid::createUuid().toString(QUuid::WithoutBraces);

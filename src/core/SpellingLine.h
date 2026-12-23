@@ -2,6 +2,7 @@
 #include <QImage>
 #include <QList>
 #include <QPoint>
+#include <functional>
 #include <memory>
 
 // #3220: a red wavy spelling line runs through the feet of the letters above it, and text recognition misreads them. The
@@ -17,8 +18,8 @@ public:
  ~SpellingLines();
  // The picture's rows from top to bottom, in strips of any height: opaque RGB32, all of one width.
  void add(const QImage& strip);
- // After the last strip: the cleaned parts, none when the page has no spelling line.
- QList<Patch> clean();
+ // After the last strip: the cleaned parts, none when the page has no spelling line or when stopped() says so on the way.
+ QList<Patch> clean(const std::function<bool()>& stopped={});
 private:
  struct Private;
  std::unique_ptr<Private> d;

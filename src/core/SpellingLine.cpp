@@ -17,6 +17,8 @@ constexpr int narrowest=10;
 constexpr int longestPeriod=32;
 constexpr size_t mostRuns=60000; // of red pixels in a window: more is a red picture, not text
 constexpr size_t mostLines=4000;
+constexpr size_t mostPixels=3000000; // of all lines together: a page of real ones has far fewer
+using Stopped=std::function<bool()>;
 Colour colour(QRgb p){return {float(qRed(p)),float(qGreen(p)),float(qBlue(p))};}
 int redness(QRgb p){return qRed(p)-std::max(qGreen(p),qBlue(p));}
 // Red over grey, white or black paper: green and blue are nearly equal. The colored edges of smoothed letters mostly are not.
@@ -90,12 +92,13 @@ float unexplained(const Line& line,const Seen& seen,const Pattern& pattern,int p
 }
 // The pattern of a line of three periods or more. A straight line, a border, a dash or a letter is none: the line's middle
 // has to go up and down, and it may not pause.
-bool learn(const Line& line,Pattern& pattern) {
+bool learn(const Line& line,Pattern& pattern,const Stopped& stopped) {
  Colour ink;if(!inkOf(line,ink))return false;
  const auto seen=look(line,ink);const int a=2,b=line.width-2;float least=1;std::vector<float> values;
  for(int period=4;period<=std::min(longestPeriod,(b-a)/3);++period){
-  Pattern next{ink,period,line.height,std::vector<float>(size_t(period)*line.height)};bool known=true;
-  for(int y=0;known&&y<line.height;++y)for(int phase=0;known&&phase<period;++phase){
+  if(stopped())return false;
+  Pattern next{ink,period,line.height,std::vector<float>(size_t(period)*line.height)};
+  for(int y=0;y<line.height;++y)for(int phase=0;phase<period;++phase){
    values.clear();int all=0;for(int x=a+phase;x<b;x+=period){++all;if(const float p=seen.pure[size_t(y)*line.width+x];p>=0)values.push_back(p);}
    if(values.empty()||values.size()*8<size_t(all)){
     // Letters everywhere in this place: no more than they allow.
@@ -117,12 +120,15 @@ bool learn(const Line& line,Pattern& pattern) {
  }
  return bottom-top>=0.7f&&strongestPart>0.6f;
 }
-Fit match(const Line& line,const Seen& seen,const Pattern& pattern,int a,int b) {
+Fit match(const Line& line,const Seen& seen,const Pattern& pattern,int a,int b,const Stopped& stopped) {
  Fit best;
- for(const int shift:{0,-1,1})for(int phase=0;phase<pattern.period;++phase){
-  const float off=unexplained(line,seen,pattern,phase,shift,a,b);
-  if(off<best.error)best={off,phase,shift};
-  if(best.error<0.015f)return best;
+ for(const int shift:{0,-1,1}){
+  if(stopped())return {};
+  for(int phase=0;phase<pattern.period;++phase){
+   const float off=unexplained(line,seen,pattern,phase,shift,a,b);
+   if(off<best.error)best={off,phase,shift};
+   if(best.error<0.015f)return best;
+  }
  }
  return best;
 }
@@ -131,7 +137,7 @@ Fit match(const Line& line,const Seen& seen,const Pattern& pattern,int a,int b) 
 struct SpellingLines::Private {
  int height=0,width=0,top=0,rows=0;   // the window: its first row in the picture, and how many it has
  std::vector<QRgb> window;
- std::vector<Line> lines;
+ std::vector<Line> lines;size_t pixels=0;
  const QRgb* row(int y)const{return window.data()+size_t(y)*width;}
  // The paper in a row from column a to b: the commonest color that is not red, when a quarter of what is not red has it.
  bool paper(int y,int a,int b,Colour& out,std::vector<QRgb>& values)const {
@@ -193,9 +199,9 @@ void SpellingLines::Private::search(int from,int to) {
   }
   // Text stands on paper in nearly every row; a red spot in a photo does not.
   if(shown*3<line.height*2)continue;
+  pixels+=size_t(line.height+2)*line.width;if(lines.size()>=mostLines||pixels>mostPixels)return;
   line.pixels.reserve(size_t(line.height+2)*line.width);
   for(int y=y0-1;y<=y1+1;++y){const auto* p=row(std::clamp(y,0,rows-1));line.pixels.insert(line.pixels.end(),p+a,p+b);}
-  if(lines.size()>=mostLines)return;
   lines.push_back(std::move(line));
  }
 }
@@ -211,17 +217,20 @@ void SpellingLines::add(const QImage& strip) {
  d->search(std::max(0,kept-margin),d->top+d->rows>=d->height?d->rows:d->rows-margin);
 }
 
-QList<SpellingLines::Patch> SpellingLines::clean() {
- QList<Patch> out;auto& lines=d->lines;
+QList<SpellingLines::Patch> SpellingLines::clean(const std::function<bool()>& stopped) {
+ QList<Patch> out;auto& lines=d->lines;d->window={};
+ bool over=false;const Stopped stop=[&]{return over=over||(stopped&&stopped());};
  std::stable_sort(lines.begin(),lines.end(),[](const Line& a,const Line& b){return a.width>b.width;});
  // Lines of one page look alike: the long ones teach the pattern, the short ones have to fit it.
  std::vector<Pattern> known;int tried=0;
  const auto take=[&](const Line& line,bool learning){
   std::vector<float> strength(size_t(line.width)*line.height);Colour ink{};bool found=false;
+  std::vector<Seen> seen; // the line looked at in each pattern's color, once
   const auto fits=[&](int a,int b){
    Fit best;const Pattern* with=nullptr;
-   for(const auto& pattern:known){
-    const auto fit=match(line,look(line,pattern.ink),pattern,a,b);
+   for(size_t i=0;i<known.size();++i){
+    const auto& pattern=known[i];if(i==seen.size())seen.push_back(look(line,pattern.ink));
+    const auto fit=match(line,seen[i],pattern,a,b,stop);
     if(fit.error<best.error){best=fit;with=&pattern;}
     if(best.error<0.025f)break;
    }
@@ -232,12 +241,12 @@ QList<SpellingLines::Patch> SpellingLines::clean() {
   found=fits(0,line.width);
   if(!found&&learning&&line.width>=28&&known.size()<6&&tried<24){
    ++tried;Pattern pattern;
-   if(learn(line,pattern)){known.push_back(std::move(pattern));found=fits(0,line.width);}
+   if(learn(line,pattern,stop)){known.push_back(std::move(pattern));found=fits(0,line.width);}
   }
   if(!found&&!known.empty()){
    // Two words next to each other: each has a line of its own, which starts anew.
    const auto red=[&](int x){for(int y=0;y<line.height;++y)if(reddish(line.at(x,y)))return true;return false;};
-   for(int x=0;x<line.width;){
+   for(int x=0;x<line.width&&!over;){
     while(x<line.width&&!red(x))++x;
     int b=x,last=x;while(b<line.width&&b-last<2){if(red(b))last=b;++b;}
     if(last-x>=narrowest)found=fits(x,std::min(line.width,last+1))||found;
@@ -276,9 +285,9 @@ QList<SpellingLines::Patch> SpellingLines::clean() {
   return true;
  };
  std::vector<std::pair<const Line*,size_t>> left; // with how many patterns were known then
- for(const auto& line:lines)if(!take(line,true))left.push_back({&line,known.size()});
+ for(const auto& line:lines){if(stop())return {};if(!take(line,true))left.push_back({&line,known.size()});}
  // A long line of two words may teach nothing, and still fit what a shorter one taught later.
- for(const auto& [line,then]:left)if(then<known.size())take(*line,false);
- return out;
+ for(const auto& [line,then]:left)if(then<known.size()){if(stop())return {};take(*line,false);}
+ return over?QList<Patch>():out;
 }
 }

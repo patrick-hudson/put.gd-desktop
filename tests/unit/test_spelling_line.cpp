@@ -91,6 +91,24 @@ private slots:
   QVERIFY2(off(made,result)<14,qPrintable(QString::number(off(made,result))));
   QCOMPARE(clean(made.lined).size(),2);
  }
+ void cleaningStopsWhenAsked(){
+  const auto made=page(qRgb(255,255,255),qRgb(20,20,20),qRgb(255,0,0),{{20,60,210,4},{33,120,150,4}});
+  const auto asked=[&](int allowed){
+   SpellingLines lines(made.lined.height());lines.add(made.lined);int count=0;
+   const bool none=lines.clean([&]{return ++count>allowed;}).isEmpty();
+   return std::pair{none,count};
+  };
+  const auto [none,all]=asked(1000000);
+  QVERIFY(!none);QVERIFY(all>10);
+  // Wherever it is told to stop, it gives nothing back and doesn't ask again.
+  for(int allowed=0;allowed<all;++allowed)QCOMPARE(asked(allowed),(std::pair{true,allowed+1}));
+ }
+ void aPictureFullOfLinesHasALimit(){
+  QImage image(2000,4800,QImage::Format_RGB32);image.fill(Qt::white);
+  for(int y=4;y<4800;y+=12)underline(image,10,y,1980,qRgb(255,0,0));
+  qint64 pixels=0;const auto patches=clean(image);for(const auto& patch:patches)pixels+=qint64(patch.pixels.width())*patch.pixels.height();
+  QVERIFY(patches.size()>100&&patches.size()<400);QVERIFY(pixels<3000000);
+ }
  void otherRedStays_data(){
   QTest::addColumn<QImage>("image");
   QImage white(420,300,QImage::Format_RGB32);white.fill(Qt::white);const auto red=qRgb(255,0,0);
