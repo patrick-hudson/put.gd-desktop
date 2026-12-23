@@ -1065,7 +1065,10 @@ def browser_saves(g, seconds=600):
 # Settings names both links together in the map, so one test shows them: the page first, then the file.
 @guest_check('update.browser-links', packages=APPIMAGE, timeout=1800, red=(page_closed, download_lost), interactions=('settings.update-links',), checks=())
 def browser_links(g):
-    """Release notes and Download VERSION in Settings, with the real release of this build and the browser of the desktop."""
+    """Release notes and Download VERSION in Settings, with the real release of this build and the browser of the desktop.
+
+    The buttons are those of an older put.gd, which this build is offered to: only there is a newer real release to open. So this
+    says nothing about the buttons of the build under test."""
     old, _ = older(g, use=False)
     serving = as_newest(g)
     if serving:
@@ -1099,7 +1102,7 @@ def browser_links(g):
     g.keep('downloaded', dict(saved=saved, published={g.artifact().name: wanted}))
     with proves(g, 'settings.update-links', 'Download saves the published AppImage of the new version', 'downloaded.json'):
         g.expect(list(saved.values()) == [wanted], 'the browser saved %s' % ('another file' if saved else 'nothing'))
-    return 'From %s, Release notes opened the page of %s in the browser, and Download saved the published AppImage.%s' % (old[1:], g.version, told_by(g))
+    return 'In the older %s, not in the build under test, Release notes opened the page of %s in the browser, and Download saved the published AppImage.%s' % (old[1:], g.version, told_by(g))
 
 
 # --- the AppImage's own way to the other channel
