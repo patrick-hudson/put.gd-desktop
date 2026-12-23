@@ -372,6 +372,34 @@ class WindowRules(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))       # a window with two rules is refused
         self.assertIn(('putgd-ui', 'Custom color — put.gd'), names)
         self.assertEqual(merge_labwc_rules('<labwc_config/>', rules).count('<windowRule '), len(rules))
+        # put.gd's three viewers belong to another window too; two of them have the name of a file in their title.
+        self.assertLessEqual({('putgd-ui', name + ' — put.gd') for name in ('Deletion technical details', 'Preview: *', 'QR code: *')}, set(names))
+        for title in ('*', 'Preview* — put.gd', 'Preview: * — *', 'Save [it] — put.gd', 'Real?y — put.gd'):
+            with self.assertRaises(ValueError):
+                merge_labwc_rules('<labwc_config/>', [dict(app_id='putgd-ui', title=title, position=[1, 1])])
+
+    def test_every_question_in_put_gd_has_a_place(self):
+        import re
+        import tomllib
+        from tools.lab.surface_driver.profiles import load_profile
+        root, words = Path(__file__).parents[2], {}
+        def read(name, entry):
+            if texts := {entry[kind] for kind in ('text', 'one', 'other') if isinstance(entry.get(kind), str)}:
+                words.setdefault(name, set()).update(texts)
+            for inner, value in entry.items():
+                if isinstance(value, dict):
+                    read(inner, value)
+        for catalog in (root / 'src/strings/en').glob('*.toml'):
+            read('', tomllib.loads(catalog.read_text()))
+        asked = {}
+        for source in (root / 'src').rglob('*.cpp'):
+            # the call and the first catalog text in it, which is the title; the colour picker has only its title
+            for name in re.findall(r'(?:Ui::(?:confirm|askText|chooseColor)|!ask)\((?:(?!Ui::confirm)[^;{}]){0,200}?(?:strings(?:::\w+)*|labels|names)::(\w+)\(',
+                                   source.read_text()):
+                asked[name] = words[name]
+        self.assertGreater(len(asked), 20)
+        placed = {rule['title'] for rule in load_profile('fedora-budgie-wayland')['compositor']['window_rules'] + machine.LABWC_RULES}
+        self.assertEqual({}, {name: titles for name, titles in asked.items() if not {title + ' — put.gd' for title in titles} <= placed})
 
 
 if __name__ == '__main__':

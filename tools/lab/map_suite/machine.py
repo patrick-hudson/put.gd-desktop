@@ -30,13 +30,13 @@ for _ in 1 2 3 4 5; do
   kill $pids; sleep 1
 done'''
 # Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
-# Fedora has only one of the readers. FFmpeg and Pillow grade the recordings, pactl gives them sound.
+# Fedora has the second reader only as a Python module. FFmpeg and Pillow grade the recordings, pactl gives them sound.
 # python3-gi-cairo: SHADES and the driver's own windows draw with it, and Debian's Plasma comes without it.
 READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil python3-gi-cairo pulseaudio-utils',
-           'dnf': 'dnf --color=never install -y zbar tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow',
+           'dnf': 'dnf --color=never install -y zbar python3-zxing-cpp tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow',
            'pacman': 'pacman -S --noconfirm --needed tesseract-data-deu tesseract-data-fra'}
 # Aurora's system is read-only, and each layer on it is a second copy of the system: these come in one layer with the lab's own tools.
-LAYERED = 'zbar tesseract-langpack-deu tesseract-langpack-fra'
+LAYERED = 'zbar python3-zxing-cpp tesseract-langpack-deu tesseract-langpack-fra'
 AURORA_DESKTOP = 'kwin plasma-workspace qt6-qtbase qt6-qtwayland xdg-desktop-portal xdg-desktop-portal-kde'
 AURORA_GIB = 20                         # the first guest had used 12.3 GiB, with two layers, before its state was saved
 # Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
@@ -60,13 +60,14 @@ PERMISSION = {'hyprland.permission': (['deny'], ['allow']), 'hyprland.permission
 STEP_SECONDS = 500                      # for one of these steps: a download and a reboot
 # Budgie's compositor gives a dialog no place, so the checks need it at a known one (see the profile's own rules).
 # Without a rule here a check never finds the dialog it has opened. These are all of put.gd's dialogs that belong to another window.
+# A "*" stands for the name of a file.
 DIALOGS = {
     'putgd-ui': ('Add destination', 'Backdrop color', 'Cancel all uploads', "Can't delete from Proton Drive", 'Choose a ShareX custom uploader file',
                  'Choose a backdrop picture', 'Choose output folder', 'Choose the SSH key file', 'Choose the browser program', 'Clear error log',
-                 'Clear history records', 'Clear logs', 'Clear temporary files', 'Create diagnostics package', 'Custom color', 'Destination removed',
-                 'Discard edits', 'Edit an image file', 'Error', 'Forget key', 'Gradient end color', 'Help', 'Import Google OAuth Client JSON',
+                 'Clear history records', 'Clear logs', 'Clear temporary files', 'Create diagnostics package', 'Custom color', 'Deletion technical details', 'Destination removed',
+                 'Discard album', 'Discard edits', 'Download the original?', 'Edit an image file', 'Error', 'Forget key', 'Gradient end color', 'Help', 'History preview storage', 'Import Google OAuth Client JSON',
                  'Import Service Account JSON', 'Import a ShareX custom uploader', 'Make an album from images', 'New Dropbox folder',
-                 'New Google Drive folder', 'New Proton folder', 'Reload settings from file', 'Remove destination', 'Remove from History only',
+                 'New Google Drive folder', 'New Proton folder', 'Preview: *', 'QR code: *', 'Reload settings from file', 'Remove destination', 'Remove from History only', 'Remove item', 'Remove items',
                  'Reset limits to defaults', 'Save QR code', 'Save a copy', 'Save diagnostics packages to', 'Save original file as',
                  'Switch to an older version', "Upload didn't start", 'Upload encrypted files', 'Upload files',
                  'Use an untested destination'),
@@ -152,12 +153,15 @@ class Machine:
         """Start and prepare a guest that can stay for the recipes that are left, or as long as is allowed."""
         now = dt.datetime.now(dt.timezone.utc)
         needed = SETUP + sum(self.seconds(r) for r in self.owner.left())
-        limit = min(MOST, needed, (guard.free_until(self.plan['host'], now) - now).total_seconds() - 60)
+        limit = min(MOST, needed, (guard.free_until(self.plan['host'], now) - now).total_seconds() - 300)   # it may wait for memory first
         if limit < SETUP + wanted:
             raise CouldntRun('too little time is left before the nightly desktop check')
         row = guest.rows().get(self.plan['desktop'])
         if not row:
             raise CouldntRun('this machine has no image of that desktop')
+        # An image that takes a distribution's own package takes the AppImage by a profile of its own.
+        if self.plan.get('package') == 'appimage' and (ROOT / 'tools/lab/profiles' / (row['profile'] + '-appimage.yaml')).is_file():
+            row = dict(row, profile=row['profile'] + '-appimage')
         out = self.owner.folder / 'guests' / uuid.uuid4().hex[:4]
         out.mkdir(parents=True, mode=0o700)
         self.run_folder = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7])
@@ -188,11 +192,21 @@ class Machine:
             # One slow mirror held an install for over 15 minutes; Fedora has others.
             lab.ssh(run, 'sudo -n dnf config-manager setopt minrate=300k timeout=10 max_parallel_downloads=10')
             nightly_desktop_guest.install_rpm(run, self.package, out)
+        elif kind == 'arch':
+            nightly_desktop_guest.install_arch(run, self.package, out, 'nightly' if self.plan['tag'].endswith('-nightly') else 'stable')
         else:
             with (out / 'install.log').open('wb') as log:
                 if self.held.run([sys.executable, ROOT / 'tools/lab/lab.py', 'install', '--run', run, '--' + kind, self.package],
                                  stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
+        # The nightly's own preparation takes an AppImage's guest for Aurora; elsewhere the test tools come as they do beside the package.
+        if kind == 'appimage' and 'fedora-gnome' in self.plan['desktop']:
+            lab.ssh(run, "sudo -n dnf --color=never --exclude=%s install -y %s" % (
+                ','.join(nightly_desktop_guest.FEDORA_DESKTOP), nightly_desktop_guest.FEDORA_TOOLS), timeout=900)
+            row = dict(row, probePackageManager='rpm')     # the tray extension comes too
+        elif kind == 'appimage' and self.plan['desktop'].split('-')[0] in ('ubuntu', 'kubuntu', 'debian', 'mint'):
+            lab.ssh(run, 'sudo -n apt-get -q update', timeout=300)      # the image's own package lists are old
+            row = dict(row, probePackageManager='deb')
         if aurora := 'aurora' in self.plan['desktop']:
             tools = nightly_desktop_guest.ATOMIC_TOOLS.replace(' gnome-keyring;', ' gnome-keyring %s;' % LAYERED)
             # The nightly's own look at these comes after this layer, so it can't see what this one changes.
