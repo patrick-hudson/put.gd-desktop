@@ -67,6 +67,9 @@ private slots:
   const auto page=words("mail jane@example.com | call +1 415 555 0100 | host 10.0.0.12 | card 4111 1111 1111 1111 | token "+token);
   QHash<QString,QString> rules;for(const auto& match:quickRedact::find(page,all))rules[match.category]=match.rule;
   QCOMPARE(rules.value("email"),QString("email"));QCOMPARE(rules.value("phone"),QString("phone"));QCOMPARE(rules.value("ip"),QString("ip.v4"));
+  // #3667: a card's end and an address read as one word keep the address's own rule.
+  const auto joined=quickRedact::find(words("51051051051051002001:db8::1f x"),{"ip"});
+  QCOMPARE(joined.size(),1);QCOMPARE(joined.first().rule,QString("ip.v6"));
   QCOMPARE(rules.value("card"),QString("card"));QVERIFY2(rules.value("key").startsWith("key.prefix."),qPrintable(rules.value("key")));
   const auto listed=words("Project Aurora ticket JIRA-42");
   quickRedact::Sources sources;sources.terms={"Project Aurora"};sources.patterns={"\\bJIRA-\\d+\\b"};
@@ -231,6 +234,28 @@ private slots:
   QTest::newRow("a card after an editor line number")<<"17 4111 1111 1111 1111"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("a card after two short numbers")<<"12 34 4111 1111 1111 1111"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("a card after a phone number")<<"Ada 202-555-0143 5555 5555 5555 4444"<<all<<QStringList{"phone: 202-555-0143","card: 5555 5555 5555 4444"};
+  // #3667: whatever number stands one space beside a large issuer's card.
+  QTest::newRow("a card before its security code")<<"Ada 4111 1111 1111 1111 123 paid | Bob 3782 822463 10005 1234 paid"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111","card: 3782 822463 10005"};
+  QTest::newRow("a card before a price or a group of four")<<"5555 5555 5555 4444 49.90 | 4111 1111 1111 1111 2026 | 6011 0009 9013 9424 99"<<QStringList{"card"}<<QStringList{"card: 5555 5555 5555 4444","card: 4111 1111 1111 1111","card: 6011 0009 9013 9424"};
+  QTest::newRow("a card after a group of four")<<"0815 4111 1111 1111 1111 x"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
+  QTest::newRow("a card before an IP address")<<"4111 1111 1111 1111 203.0.113.250:8443"<<all<<QStringList{"card: 4111 1111 1111 1111","ip: 203.0.113.250:8443"};
+  QTest::newRow("a card read together with an IP address")<<"4111 1111 1111 1111203.0.113.250:8443 x | 5105105105105100198.51.100.42 x | 51051051051051002001:db8::1f x"<<all
+   <<QStringList{"card: 4111 1111 1111 1111203.0.113.250:8443","card: 5105105105105100198.51.100.42","card: 51051051051051002001:db8::1f"};
+  QTest::newRow("an IP address read together with a card, addresses only")<<"4111 1111 1111 1111203.0.113.250:8443 x"<<QStringList{"ip"}<<QStringList{"ip: 1111203.0.113.250:8443"};
+  // The first groups pass the card check with the number before them: the card's last group is covered too.
+  QTest::newRow("a number before a card passes the card check with it")<<"1111 4111 1111 1111 1111 x | 1111 4111 1111 1111 1111203.0.113.250 x"<<QStringList{"card"}
+   <<QStringList{"card: 1111 4111 1111 1111 1111","card: 1111 4111 1111 1111 1111203.0.113.250"};
+  QTest::newRow("a card read together with an IPv6 address that starts with letters")<<"51051051051051002a00:1450::1 x | 4111 1111 1111 1111fe80::1/64 x"<<QStringList{"card"}
+   <<QStringList{"card: 51051051051051002a00:1450::1","card: 4111 1111 1111 1111fe80::1/64"};
+  QTest::newRow("that IPv6 address, addresses only")<<"4111 1111 1111 1111fe80::1 x"<<QStringList{"ip"}<<QStringList{"ip: 1111fe80::1"};
+  QTest::newRow("a card read together with its own machine's address")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111127.0.0.1"};
+  QTest::newRow("its own machine's address, addresses only")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"ip"}<<QStringList{};
+  QTest::newRow("a card with dashes, and a comma after the address")<<"4111-1111-1111-1111203.0.113.250:8443, x"<<QStringList{"card"}<<QStringList{"card: 4111-1111-1111-1111203.0.113.250:8443,"};
+  // An address read as one word with the first group, or with the number before the card, takes that word only.
+  QTest::newRow("a card right after an address")<<"alice@example.com|4111 1111 1111 1111 x"<<all<<QStringList{"email: alice@example.com|4111","card: 1111 1111 1111"};
+  QTest::newRow("a number and a card right after an address")<<"alice@example.com|1111 4111 1111 1111 1111 x | alice@example.com|1111 4111 1111 1111 1111203.0.113.250 x"<<all
+   <<QStringList{"email: alice@example.com|1111","card: 4111 1111 1111 1111","email: alice@example.com|1111","card: 4111 1111 1111 1111203.0.113.250"};
+  QTest::newRow("a long number before an IP address is no card")<<"4111 1111 1111 1112203.0.113.250 x | 1234203.0.113.250 x"<<QStringList{"card","ip"}<<QStringList{};
   // #2076: a UPS tracking number whose "1Z" recognition read as "12" is no card; cards numbered from 1
   // (UATP's 15 digits, Indonesia's GPN 1946… with 16) still are, and a card label still takes the 18 digits.
   QTest::newRow("a UPS tracking number read as digits is no card")<<"Tracking 128505239413052898 | 124720166656432305"<<QStringList{"card"}<<QStringList{};
@@ -295,7 +320,7 @@ private slots:
   // #3028: the engine reads a digit twice.
   QTest::newRow("a card with a digit read twice")<<"on the card 6011 00009 9013 9424. The door"<<all<<QStringList{"card: 6011 00009 9013 9424."};
   QTest::newRow("a digit read twice in the first or the last group")<<"66011 0009 9013 9424 | 6011-0009-9013-94224"<<QStringList{"card"}<<QStringList{"card: 66011 0009 9013 9424","card: 6011-0009-9013-94224"};
-  QTest::newRow("a digit too many that is no double, or no card without it")<<"6011 00049 9013 9424 | 6011 00009 9013 9425 | 6011 0009 9013 9424 99"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("a digit too many that is no double, or no card without it")<<"6011 00049 9013 9424 | 6011 00009 9013 9425 | 5744 7621 6827 5217 66"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("rows of round numbers and years are no card with a digit read twice")<<"2023 20244 2025 2026 | 2000 2500 3000 35000 | 3000 3100 3200 33000 | 1000 2100 4200 45000"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a digit read twice in a card of 15 digits")<<"3782 8222463 10005"<<QStringList{"card"}<<QStringList{"card: 3782 8222463 10005"};
   QTest::newRow("a digit read twice in a labelled card")<<"Card: 6011 00009 9013 9424"<<QStringList{"card"}<<QStringList{"card: 6011 00009 9013 9424"};
