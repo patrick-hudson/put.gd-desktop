@@ -11,6 +11,7 @@
 // #2740). An unreadable version runs the test as before.
 #include "platform/budgie/BudgieSourceAdapter.h"
 #include "putgd/strings/platform.h"
+#include "platform/wayland/CursorOutputProbe.h"
 #include "platform/wayland/ImageCopyCapture.h"
 #include "platform/wayland/VirtualPointer.h"
 #include "platform/wayland/WaylandOutputs.h"
@@ -113,7 +114,14 @@ class BudgieLabwcTest:public QObject {
   auto environment=QProcessEnvironment::systemEnvironment();environment.insert("QT_QPA_PLATFORM","wayland");window.setProcessEnvironment(environment);
   window.start(QCoreApplication::applicationDirPath()+"/putgd-title-window-fixture",{"pointerless",firstMonitor()});
   QVERIFY2(waitFor([&]{return window.readAllStandardOutput().contains("shown");}),window.readAllStandardError().constData());
-  QVERIFY(pointer.moveTo(1,1,4,4));QVERIFY(pointer.moveTo(1,1,2,2));putgd::test::settle(300);     // it hides the pointer when labwc gives it that
+  // The window hides the pointer once labwc gives it that, and labwc says when: it reports none any more.
+  CursorOutputProbe probe;bool asking=false,hidden=false;
+  QVERIFY(waitFor([&]{
+   if(asking||hidden)return hidden;
+   if(!pointer.moveTo(1,1,4,4)||!pointer.moveTo(1,1,2,2))return false;
+   asking=true;probe.probe([&](QList<CursorOutputProbe::Position>,Error error){asking=false;hidden=error.details.value("reason")=="no output reported the cursor";});
+   return false;
+  }));
  }
  static PayloadResult captureMonitor(){
   BudgieSourceAdapter adapter;PayloadResult result;bool done=false;
