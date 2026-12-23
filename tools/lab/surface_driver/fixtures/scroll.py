@@ -455,9 +455,17 @@ t.write_text(TEXT);t.replace(p)
         s = self.spec
         return [s["left"] + self.origin[0], s["top"] + self.origin[1], s["width"], s["height"]]
 
+    @property
+    def region(self):
+        """The page's rows as put.gd takes them: X11's own px there, of which the page counts several as one on a scaled display.
+
+        In page px, put.gd captured a quarter of the page on Mint at 125%, and its bar lay where the hand was to go (2026-12-23)."""
+        scale = self.state()["dpr"] if self.ctx.profile["session"] == "x11" else 1
+        return [round(v * scale) for v in self.rect]
+
     def begin(self, driver="user", *, max_height=None, start=True):
         """Prepare a capture of the page's rows. The page is then watched, or scrolled by put.gd."""
-        options = {"rect": self.rect, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
+        options = {"rect": self.region, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
         able = self.ctx.call("scroll.capabilities")
         self.expect(able.get("available"), "scrolling capture is available", f"{able.get('reason')}: {able.get('message')}")
         self.asks()
@@ -776,7 +784,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         places = self.buttons()
         x, y, w, h = places[button]
         bx, by, bw, bh = places["bar"]
-        scale = self.state()["dpr"] if self.ctx.profile["session"] == "wayland" else 1
+        scale = self._on_picture()
 
         def drawn(image):
             bar = image.crop([round(v * scale) for v in (bx + 2, by + 2, bx + bw - 2, by + bh - 2)])
@@ -846,7 +854,12 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         self.ctx.wait(lambda: not self.open_ones(), "the capture nobody needs ends", timeout=10)
 
     def _on_picture(self):
-        return self.state()["dpr"] if self.ctx.profile["session"] == "wayland" else 1
+        """How many px of a picture of the screen one px of the page and of put.gd's bar is."""
+        now = self.state()
+        if self.ctx.profile["session"] == "wayland" or now["dpr"] == 1:
+            return now["dpr"]
+        # Cinnamon draws a display at 125% twice as large and shrinks it. The page fills the screen, so the two widths tell.
+        return self.ctx.target.capture_image().width / now["size"][0]
 
     def beside_buttons(self):
         """The point of the screen where the words of the capture's bar are, or were."""
