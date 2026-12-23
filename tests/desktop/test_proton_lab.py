@@ -1031,7 +1031,9 @@ def standin_process(path, **kwargs):
     shutil.copy(shutil.which('sh'), path)
     process = subprocess.Popen([str(path), '-c', 'read line'], stdin=subprocess.PIPE, **kwargs)
     deadline = time.monotonic() + 5
-    while Path(f'/proc/{process.pid}/exe').resolve() != Path(path).resolve() and time.monotonic() < deadline:
+    # Its environment can be read a moment later than its executable: until then the file is empty.
+    while ((Path(f'/proc/{process.pid}/exe').resolve() != Path(path).resolve() or not Path(f'/proc/{process.pid}/environ').read_bytes())
+           and time.monotonic() < deadline):
         time.sleep(.01)
     if process.poll() is not None or Path(f'/proc/{process.pid}/exe').resolve() != Path(path).resolve():
         process.kill()
