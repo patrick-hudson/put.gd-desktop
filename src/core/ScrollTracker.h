@@ -851,9 +851,18 @@ class ScrollTracker {
     std::vector<uint64_t> open;
     std::vector<uint64_t> plain;   // of those, the plain ones (a vote, not a write)
     std::vector<uint16_t> cells;   // the row's cell values (the signature's)
+    std::vector<uint64_t> passed;  // cells whose place on the screen showed something else in the next frame, the page moved
     std::vector<PendingEdge> edges;  // shared-cell pixels captured directly at compose time
   };
   std::vector<Pending> pending_, spare_;  // spare_: flushed, their buffers kept for reuse
+  // Cells c to e of page row `pos` that one frame showed at row `y` of the
+  // screen, outside the page's area: their pixels are in the image, and
+  // finish() takes them where it has nothing better (#3177).
+  struct SeenOnce {
+    long long pos = 0;
+    int y = 0, c = 0, e = 0;
+  };
+  std::vector<SeenOnce> seenOnce_;
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;
   long long allowLo_ = 0, allowHi_ = 0;
   std::vector<uint64_t> gave_;  // per row of the last placed frame, as words: the cells it wrote as proved
