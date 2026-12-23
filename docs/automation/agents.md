@@ -57,7 +57,8 @@ receipts. Archive/VM builds must carry the exact exported commit/tree/count as
 documented in docs/release/versioning.md; unknown provenance must remain labeled unknown.
 Provision the pinned official AWS SDK following build.md; preserve dynamic distro Qt
 linking and the Qt 6.4.2 API floor. Passwordless `sudo -n` setup is authorized
-on the six builders; ask the user when administrator authentication is required.
+on the six builders. Elsewhere, ask the user to install missing distro packages when administrator
+authentication is required, and never assemble a substitute toolchain.
 Run the MCP contract suite separately as documented in mcp.md. Never interpret a fixture,
 offscreen Qt test, or successful capability query as proof of a real desktop workflow.
 
@@ -116,7 +117,7 @@ show.
 ## Desktop and release gates
 
 Use the [Linux acceptance matrix](../testing/acceptance-matrix.md): Mint, Ubuntu, Kubuntu,
-Fedora and Debian; Cinnamon, GNOME and KDE; native X11 and Wayland coverage.
+Fedora, Debian and NixOS; Cinnamon, GNOME, KDE and Hyprland; native X11 and Wayland coverage.
 Choose physical hosts and VMs per gate, prefer builders, provision missing
 profiles, and keep physical-hardware release gates on physical machines.
 

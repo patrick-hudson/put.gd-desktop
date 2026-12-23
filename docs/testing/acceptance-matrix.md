@@ -955,8 +955,10 @@ payloads, settings and test destinations.
 
 ## Ordering, evidence and status
 
-Run a new candidate's rows in parallel, each with its functional and memory gates
-(see [AGENTS.md](../../AGENTS.md)). A scoped user
+Run a new release's Cinnamon, GNOME and KDE checks in parallel on the build machines,
+each with its own functional and memory gates. Every declared desktop still needs
+evidence on that exact build. A failure on any desktop blocks acceptance until it is
+fixed or shown to predate the build, and a fix is retested on every desktop. A scoped user
 waiver applies only to its named task/gate and does not certify the full matrix.
 
 Use the same exact accepted source/build candidate across the declared matrix.
