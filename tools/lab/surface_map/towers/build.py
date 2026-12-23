@@ -100,8 +100,8 @@ def automated_runs(data, places):
     # Some checks are done with a native package and with the AppImage, and are listed once for each.
     areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
     parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
-    # A plain result says only the title of its check or action, which the page shows anyway.
-    named = {title.replace(';', ',') for title in (*titles.values(), *(i['label'] for i in data['interactions']))}
+    # A plain result says only the title of its check or action, which the page shows anyway. plain.py cuts it as here.
+    named = {title.replace(';', ',')[:300].strip() for title in (*titles.values(), *(i['label'] for i in data['interactions']))}
     signed = {(a['recipe'], words) for a in proven.agreed() for tests in a.get('tests', {}).values() for words in tests}
     desktops = {d['id']: d['label'] for d in data['desktops']}
     actions = {i['id']: i for i in data['interactions']}

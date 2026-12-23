@@ -86,8 +86,9 @@ def main(argv=None):
     if not found:
         print('nothing to publish' + ('; left out as private: ' + ', '.join(private) if private else ''))
         return 1
-    args.output.write_text('{"schemaVersion": 2, "campaign": "map-suite", "checks": [\n %s\n]}\n' % ',\n '.join(json.dumps(r, ensure_ascii=False) for r in found), encoding='utf-8')
-    evidence_results.parse(args.output.read_bytes())
+    data = ('{"schemaVersion": 2, "campaign": "map-suite", "checks": [\n %s\n]}\n' % ',\n '.join(json.dumps(r, ensure_ascii=False) for r in found)).encode()
+    evidence_results.parse(data)
+    args.output.write_bytes(data)
     print(', '.join('%d %s' % (sum(r['result'] == name for r in found), name) for name in automated.RESULTS) + ('; left out as private: ' + ', '.join(private) if private else ''))
     return 0
 

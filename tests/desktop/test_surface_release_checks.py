@@ -494,6 +494,15 @@ def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake(m
         assert shown('passed', **row) == wanted
 
 
+def test_a_plain_result_does_not_repeat_its_title_also_when_that_is_a_long_one():
+    longest = max(MODEL['interactions'], key=lambda i: len(i['label']))
+    assert len(longest['label']) > 300
+    row = auto('passed', interactions=[longest['id']], recipe='x.y', sentence=longest['label'].replace(';', ',')[:300])
+    data = surface_map.build_page_data(MODEL, None, '.', rows=[row])
+    run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    assert run['saw'] == []
+
+
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
     value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
     signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value

@@ -640,7 +640,7 @@ class GateTests(unittest.TestCase):
         later = dict(row, at='2026-12-22T06:00:00Z')
         failed, stuck = dict(row, result='failed', at='2026-12-22T05:00:00Z'), dict(row, result='couldnt-run', at='2026-12-22T07:00:00Z', sentence='firefox is not installed on this desktop')
         title = plain.titles()[ACTION]
-        with lab():
+        with lab() as folder:
             fell = lambda one: ('failed', one['at'], title)
             for rows, wanted in (([row, failed, later, stuck], [fell(failed), ('passed', later['at'], title)]), ([row, failed], [('passed', row['at'], title), ('failed', failed['at'], title)]),
                                  ([stuck], [('couldnt-run', stuck['at'], plain.reason('chrome is not installed'))]),
@@ -657,6 +657,14 @@ class GateTests(unittest.TestCase):
             self.assertFalse({'run', 'shows', 'proof'} & set(found), 'what the run says and shows stays here')
             with self.assertRaisesRegex(automated.ResultError, 'a failure is never left out'):
                 plain.plain([dict(told, desktop='k72')])
+            output = folder / 'plain.json'
+            for rows, says in (([], 1), ([dict(row, at='2099-01-01T00:00:00Z')], 'ResultError')):      # nothing at all, and a file that would be refused
+                with mock.patch.object(results, 'rows', lambda *_: rows), contextlib.redirect_stdout(io.StringIO()):
+                    try:
+                        said = plain.main([str(folder), '--output', str(output)])
+                    except automated.ResultError as error:
+                        said = type(error).__name__
+                self.assertEqual((said, output.exists()), (says, False))
 
     def test_a_proven_pass_goes_out_with_its_failures(self):
         self.assertEqual(self.unsigned(run(), LOOK), [])
