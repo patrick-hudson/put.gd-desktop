@@ -1611,21 +1611,27 @@ const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Cand
   return nullptr;
 }
 
-// The exact row of a candidate: at it every cell of the page's tiles agrees,
-// a row off not one tile with an edge does. Which rows a video agrees best at
-// does not say, and at twice the size all edges are on every second row, so
-// every row is compared.
+// The exact row of a candidate, by a vote of the tiles that either of two rows
+// explains: the row at which fewer cells of a tile disagree. A row off, the
+// page's tiles with an edge disagree; a video's have few votes. At twice the
+// size all edges are on every second row, so every row is compared.
 void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const {
-  Tally bands, cells;
+  Tally bands, cells, best;
   const int H = height_, wide = H - sliverRows(opts_, H), from = c.d, dmax = std::max(wide, std::abs(from));
-  int best = 0, at = from;
-  for (int i = 0; i < 2 * kSamePlaceRows - 1; ++i) {
+  int at = from;
+  cellTally(cur, ref, from, best, 1);
+  for (int i = 1; i < 2 * kSamePlaceRows - 1; ++i) {
     const int d = from + (i % 2 ? (i + 1) / 2 : -i / 2);  // the nearest first
     if (d == 0 || std::abs(d) > dmax) continue;
     cellTally(cur, ref, d, cells, 1);
-    int whole = 0;
-    for (size_t t = 0; t < cells.inf.size(); ++t) whole += cells.inf[t] >= kTileCells && cells.agree[t] == cells.inf[t];
-    if (i == 0 || whole >= best + (at == from ? kBetterTiles : 1)) best = whole, at = d;
+    int votes = 0;
+    for (size_t t = 0; t < cells.inf.size(); ++t) {
+      if (cells.inf[t] < kTileCells || best.inf[t] < kTileCells) continue;
+      if (!explains(cells.agree[t], cells.inf[t]) && !explains(best.agree[t], best.inf[t])) continue;
+      const int here = cells.inf[t] - cells.agree[t], there = best.inf[t] - best.agree[t];
+      votes += (here < there) - (here > there);
+    }
+    if (votes >= kBetterTiles) at = d, std::swap(best, cells);
   }
   if (at == from) return;
   c = Candidate{};
