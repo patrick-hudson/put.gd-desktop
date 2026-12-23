@@ -233,6 +233,33 @@ private slots:
   PUTGD_TRY_VERIFY(strip->isVisible()&&stage->isVisible());
  }
 
+ // #3237: the wide list's choice to keep details closed is handed out to be kept, and a new window can start with it.
+ // The gallery's pane, opened and closed on request, is no such choice.
+ void aClosedDetailsPaneStaysClosedInTheNextWindow(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;source.payload=textPayload();
+  OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="one";op.action="region";op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="item";item.artifact.name="item.txt";item.artifact.mime="text/plain";item.artifact.category="text";
+   item.uploadStatus="local_only";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow first(fixture.session),next(fixture.session);
+  const auto open=[](HistoryWindow& window){
+   window.resize(1280,800);window.show();auto* list=window.findChild<QListView*>("historyList");
+   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);PUTGD_TRY_COMPARE(window.historyState()["selectedRows"].toInt(),1);
+  };
+  const auto drive=[](HistoryWindow& window,QJsonObject params){window.command(params,[](Error e,QJsonObject){QVERIFY(!e);});};
+  const auto shown=[](HistoryWindow& window){return window.historyState()["inspectorVisible"].toBool();};
+  QSignalSpy chosen(&first,&HistoryWindow::detailsChosen);
+  open(first);QVERIFY(shown(first));
+  drive(first,{{"action","closeDetails"}});QVERIFY(!shown(first));QCOMPARE(chosen.size(),1);QCOMPARE(chosen.at(0).at(0).toBool(),false);
+  next.startWithDetails(false);open(next);QVERIFY(!shown(next));
+  auto* toggle=next.findChild<QToolButton*>("historyDetailsToggle");QVERIFY(!toggle->isChecked());QCOMPARE(toggle->accessibleName(),strings::history::window::show_details());
+  toggle->click();QVERIFY(shown(next));
+  drive(first,{{"action","openDetails"}});QCOMPARE(chosen.size(),2);QCOMPARE(chosen.at(1).at(0).toBool(),true);
+  drive(first,{{"action","setView"},{"view","gallery"}});drive(first,{{"action","openDetails"}});QVERIFY(shown(first));drive(first,{{"action","closeDetails"}});QVERIFY(!shown(first));
+  QCOMPARE(chosen.size(),2);
+ }
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
  void failedJournalRecoveryShowsItsError(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;
