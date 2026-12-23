@@ -509,14 +509,14 @@ def _ready(ctx, entire=False):
 
 def _recorded(ctx, rid, pauses=(), sound=False, file=None, area=None, timed=True):
     """The stopped recording, decoded: the numbered pattern runs in real time and only PAUSES are missing. FILE: another one in its place.
-    AREA: what was chosen by hand, when put.gd's word for it is not enough. TIMED: False where it isn't about how smoothly the clip runs."""
+    AREA: what was chosen by hand, when put.gd's word for it is not enough. TIMED: False where our own pictures held the recording up; such a check is no proof that a clip runs smoothly, and says so."""
     info, scene = _inspect(ctx, rid), _env(ctx)["rect"]
     area = area or info["target"]["rect"]
     scale = info["canvas"][0] / area[2]
     crop = [round(v * scale) for v in (scene[0] - area[0], scene[1] - area[1], scene[2], scene[3])]
     problems, _ = grade_source(ctx, rid, file or keep_source(ctx, rid), area, its_own=not file, timed=timed, pauses=list(pauses), sound=sound,
                                    crop=None if crop == [0, 0, *info["canvas"]] else crop)
-    ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, in real time")
+    ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, " + ("in real time" if timed else "but how smoothly was not judged"))
     _new(ctx, rid)
 
 

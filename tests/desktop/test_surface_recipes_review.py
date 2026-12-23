@@ -375,6 +375,16 @@ class RecordingIsNew(unittest.TestCase):
         self.assertEqual(self.record(self.ctx(0), problems=['a ring is in it'], slow=False, timed=False)[0], ['a ring is in it'])
         self.assertEqual(self.record(self.ctx(0), problems=['it is late'])[0], ['it is late'])
 
+    def test_a_recording_whose_timing_was_not_judged_does_not_claim_that_it_ran_in_real_time(self):
+        for timed, says in ((True, 'the recording shows the chosen area, moving, in real time'),
+                            (False, 'the recording shows the chosen area, moving, but how smoothly was not judged')):
+            ctx = Mock()
+            inspected = {'target': {'rect': [0, 0, 640, 320]}, 'canvas': [640, 320]}
+            with patch.multiple(selectors, _inspect=lambda *_: inspected, _env=lambda _: {'rect': [0, 0, 640, 320]}, keep_source=Mock(), _new=Mock(),
+                                grade_source=Mock(return_value=([], {}))):
+                selectors._recorded(ctx, 'one', timed=timed)
+            ctx.expect.assert_called_once_with(True, says)
+
     def test_it_says_how_many_pictures_of_the_screen_were_taken_meanwhile(self):
         ctx = self.ctx(0)
         ctx.target = Mock(pictures_taken=3)
