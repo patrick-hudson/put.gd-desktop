@@ -6653,7 +6653,9 @@ void drawLetters(Buf& b, int x, int y, const std::string& what, uint32_t rgb, in
 // the whole window: the picture kept the numbers of the first screen, and
 // under them neither number nor the first letter of a line. Sizes, colours
 // and steps as in the recorded captures, by hand and with auto-scroll, at
-// 100% and at 125%; the letters are made up.
+// 100% and at 125%; the letters are made up. Every line here moves in one
+// piece. Kate itself, at 125% and by hand, moves the numbers 67 rows where the
+// text moves 68: that isn't drawn here, and isn't repaired.
 struct EditorWindow {
   const char* name;
   int pageTop, pageBottom;       // the rows the text scrolls in
