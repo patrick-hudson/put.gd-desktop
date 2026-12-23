@@ -301,6 +301,39 @@ private slots:
   fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};view.refresh();PUTGD_TRY_COMPARE(notice(),QString("Synthetic read failure"));
   PUTGD_TRY_VERIFY(unlock->isVisible()&&unlock->isEnabled());unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),2);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString("Synthetic read failure"));
  }
+ // #3174: the same for a deletion the credentials stopped; unlocking one destination leaves a notice about another.
+ void aDeletionsLockedNoticeGoesOnlyWithItsOwnCredentials(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  provider->removeOverride=[](const DeleteRequest&,DurableCheckpoint,std::function<void(DeleteResult)> cb){cb({"failed",{},{"credential_setup_required","Synthetic: locked",{}}});};
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});
+  auto document=configuration(d.path());auto profiles=document["profiles"].toArray();const auto sample=profiles.first().toObject();
+  for(const QString id:{"a","b","c"}){auto profile=sample;profile["id"]="synthetic-"+id;profile["label"]="Synthetic "+id;profile["settings"]=QJsonObject{{"workspace",id}};profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","synthetic-"+id}};profiles.append(profile);}
+  document["profiles"]=profiles;QVERIFY(settings.save(document,{}));
+  Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const QJsonObject locked{{"code","credential_setup_required"},{"message","Synthetic: locked"}};QHash<QString,QJsonObject> failed;
+  {HistoryStore ledger(operations.databasePath());
+   for(const QString id:{"a","b","c"}){
+    Operation op;op.id="capture-"+id;op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+    OperationItem item;item.artifact.id=id;item.artifact.name=id+".png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="present";
+    item.receipt.destination={"opaque","synthetic-"+id,"revision",{{"workspace",id}},{{"mode","keychain"},{"reference","synthetic-"+id}}};item.receipt.publicationId="publication-"+id;item.receipt.objectReference={{"fileId","file-"+id}};item.receipt.directUrl="https://example.invalid/"+id+".png";
+    op.destination=item.receipt.destination;op.items={item};QVERIFY(!ledger.saveOperation(op));provider->objects["file-"+id]=item.receipt;failed[id]={{"historyId",id},{"receipt",item.receipt.toJson()},{"status","failed"},{"error",locked}};
+   }
+   QVERIFY(!ledger.saveDeletion({{"id","two"},{"state","completed"},{"items",QJsonArray{failed["a"],failed["b"]}}}));
+   QVERIFY(!ledger.saveDeletion({{"id","one"},{"state","completed"},{"items",QJsonArray{failed["c"]}}}));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow view(fixture.session);view.resize(1400,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());auto* retry=view.findChild<QPushButton*>("retryHistoryDeletion");auto* unlock=view.findChild<QPushButton*>("unlockHistoryDeletionCredentials");QVERIFY(model&&retry&&unlock);
+  PUTGD_TRY_COMPARE(model->rowCount(),3);
+  const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
+  const auto pick=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==id)selectRow(list,row);return waitFor([&]{return view.historyState()["deletion"].toObject()["historyId"]==id&&unlock->isVisible()&&unlock->isEnabled()&&retry->isEnabled();});};
+  const auto unlocks=[&](int count){unlock->click();return waitFor([&]{return provider->unlocks.load()==count&&!unlock->isVisible();});};
+  QVERIFY(pick("c"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("a"));QVERIFY(unlocks(1));QVERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("c"));fixture.client.failOnce["history.unlockCredentials"]={"credential_setup_required","Synthetic: still locked",{}};unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
+  QVERIFY(unlocks(2));QCOMPARE(notice(),QString());
+  // Two destinations are locked: unlocking one doesn't settle the notice.
+  QVERIFY(pick("b"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
+  QVERIFY(pick("b"));QVERIFY(unlocks(3));QVERIFY(notice().contains("Synthetic: locked"));
+ }
  // Deleting a selection names exactly the selected files and deletes only those.
  void multiSelectionOffersBatchActionsWithExactIds(){
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
