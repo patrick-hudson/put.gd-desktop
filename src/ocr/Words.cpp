@@ -5,6 +5,7 @@
 #include <QSet>
 #include <algorithm>
 #include <array>
+#include <numeric>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -282,20 +283,23 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
  const QRect picture(0,0,source.width,source.height);
  for(const auto& words:std::as_const(lines)){
   QRect box;bool latin=false;
-  for(const auto* word:words){box=box.united(word->rect.intersected(picture));for(const auto c:word->text.toUcs4())latin|=c<0x250&&QChar::isLetterOrNumber(c);}
+  for(const auto* word:words){box=box.united(word->rect.intersected(picture));for(const auto c:word->text.toUcs4())latin|=c<0x250&&(QChar::isLetter(c)||QChar::isDigit(c));}
   if(!latin||box.height()>3*filter.minimumLineHeight)continue;
   // A tight box around such letters holds more of their grey edges than background, so the background is measured with
-  // some space above and below. It has to be inside the box too: a field or a button has its own.
+  // some space above and below. That shade counts only when it is far from the box's own: a field or a button has its
+  // own background, and a bar around it in nearly the same shade would take contrast from pale text.
   std::array<qint64,256> inside{},around{};
   const auto count=[&](const QRect& r,std::array<qint64,256>& shades){for(int y=r.top();y<=r.bottom();++y){const auto* row=source.row(y);for(int x=r.left();x<=r.right();++x)++shades[row[x]];}};
   for(const auto* word:words){
    const QRect r=word->rect.intersected(picture);
    count(r,inside);count(r.adjusted(0,-filter.minimumLineHeight,0,filter.minimumLineHeight).intersected(picture),around);
   }
-  const auto total=[](const std::array<qint64,256>& shades,int from,int to){qint64 sum=0;for(int i=std::max(0,from);i<=std::min(255,to);++i)sum+=shades[i];return sum;};
-  const qint64 all=total(around,0,255);qint64 seen=0;int background=0;
-  for(int i=0;i<256;++i){seen+=around[i];if(seen*2>=all){background=i;break;}}
-  if(total(inside,background-filter.contrast/2,background+filter.contrast/2)*5<total(inside,0,255))continue;
+  const auto median=[](const std::array<qint64,256>& shades){
+   const qint64 all=std::accumulate(shades.begin(),shades.end(),qint64(0));qint64 seen=0;
+   for(int i=0;i<256;++i){seen+=shades[i];if(seen*2>=all)return i;}
+   return 0;
+  };
+  int background=median(inside);if(const int outer=median(around);std::abs(outer-background)>=filter.contrast)background=outer;
   // The height is the longest run of rows with ink, because a box can also hold the edge of the next line.
   int height=0,run=0;
   for(int y=box.top();y<=box.bottom();++y){

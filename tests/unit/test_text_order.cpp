@@ -330,11 +330,18 @@ private slots:
    QCOMPARE(words.size(),1);QCOMPARE(words.first().text,word);
   }
  }
- // The pale text of a white field on a grey bar differs from the text by less than from the bar around it.
+ // The pale text of a white field differs from the bar around the field by less than from the field.
+ void paleTextInAFieldIsCopied_data() {
+  QTest::addColumn<int>("bar");QTest::addColumn<int>("ink");QTest::addColumn<int>("edge");
+  QTest::newRow("grey bar")<<225<<195<<195;
+  QTest::newRow("grey bar, letters with soft edges")<<225<<195<<225;
+  QTest::newRow("bar in nearly the field's shade")<<240<<212<<212;
+ }
  void paleTextInAFieldIsCopied() {
-  QImage page(200,60,QImage::Format_Grayscale8);page.fill(225);
+  QFETCH(int,bar);QFETCH(int,ink);QFETCH(int,edge);
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(bar);
   const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
-  fill({10,20,100,12},255);for(int x=20;x<60;x+=6)fill({x,22,3,8},195);
+  fill({10,20,100,12},255);for(int x=20;x<60;x+=6){fill({x,22,3,8},edge);fill({x+1,22,1,8},ink);}
   Recognition job;job.lines={{QRect(18,20,44,12)}};
   Word word;word.text=QStringLiteral("Search");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=12;job.words={word};
   applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
