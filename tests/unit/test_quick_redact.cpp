@@ -2026,6 +2026,19 @@ private slots:
   // Elsewhere on the page the same words are no column.
   QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
  }
+ // #3225: a table's border read as "_", "—" or "|" in front of an address, which is whole, or lost its last dot, or stands in a column.
+ void anAddressWithABorderReadInFront() {
+  const QStringList email{"email"};
+  for(const auto* word:{"_ada.vale@mail.example","__liv@mail.example","\u2014_mei@mail.example","\u2014__kai@mail.example","_ada@mail,example","_ada@mailexample","|ada@mail,example","|_ada@mail.example","(_ada@mail,example)"})
+   QCOMPARE(found(words(QStringLiteral("Cork %1 paid").arg(QString::fromUtf8(word))),email),QStringList{"email: "+QString::fromUtf8(word)});
+  const QStringList column{"_hugo74@windmerefr","leif@windmere,fr","\u2014_kaja@windmeref"};
+  QCOMPARE(found(words(column.join(" Cork | ")),email),(QStringList{"email: "+column.at(0),"email: "+column.at(1),"email: "+column.at(2)}));
+  // In a column: with more of them in front too, and the row above ends in a word of its own.
+  QCOMPARE(found(words("ada@mail.example Cork | liv@mail.example Porto | ___mei@mail.example Riga | __kai@mail,example Faro"),email),(QStringList{"email: ada@mail.example","email: liv@mail.example","email: ___mei@mail.example","email: __kai@mail,example"}));
+  // Names that really start with one are no addresses without a domain, and none starts at a "_" inside a word.
+  for(const auto* word:{"_ada@intranet","__init__","_invoice_paid.py","_vite@7.0.1","_react@latest","_icon@2x.png","_user@1000.service","=_ada@mail.example"})
+   QCOMPARE(found(words(QStringLiteral("Cork %1 paid").arg(word)),email),QStringList{});
+ }
  // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
  // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
  void anAddressWithoutItsAtSign_data() {
