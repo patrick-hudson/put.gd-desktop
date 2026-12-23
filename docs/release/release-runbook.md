@@ -151,8 +151,9 @@ Mutter and portal capture, OpenH264 and placeholder behavior, scrolling at
 required. Keep every other desktop’s placement and acceptance criteria.
 
 Execution rules, including parallel Cinnamon/GNOME/KDE rows, physical gates,
-socket-path checks, the visible display wall and saved visuals, come from
-`AGENTS.md`. For each row:
+socket-path checks, the visible display wall and saved visuals, are in
+[desktop and release gates](../automation/agents.md#desktop-and-release-gates) and the
+[acceptance matrix](../testing/acceptance-matrix.md#ordering-evidence-and-status). For each row:
 
 - Install the asset that [Releases](release.md#formats-and-build-environments)
   assigns to that distro. Use `tools/lab/lab.py install --run RUN --deb DEB` in a
