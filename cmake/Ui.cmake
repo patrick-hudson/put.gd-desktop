@@ -24,6 +24,11 @@ target_link_libraries(putgd_ui_state PUBLIC Qt6::Core putgd_build_options putgd_
 add_library(putgd_visual STATIC src/ui/Ui.cpp src/ui/ScreenFit.cpp src/ui/Dialog.cpp src/ui/RoundedBox.cpp src/ui/IconArt.cpp src/ui/Theme.cpp src/ui/WindowActivation.cpp src/ui/WindowButtons.cpp)
 target_include_directories(putgd_visual PUBLIC src)
 target_link_libraries(putgd_visual PUBLIC Qt6::Widgets putgd_build_options putgd_strings)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # The time of a hotkey's press, with the request to bring a window forward (#3536).
+  target_compile_definitions(putgd_visual PRIVATE PUTGD_X11_ACTIVATION=1)
+  target_link_libraries(putgd_visual PRIVATE PkgConfig::PUTGD_XCB)
+endif()
 # Links and folders opened on the host (#326): the desktop portal and the file
 # manager over D-Bus, else a launcher with the host's environment. The resident
 # and putgd-ui share it.

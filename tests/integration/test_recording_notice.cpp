@@ -69,6 +69,12 @@ private slots:
   PUTGD_TRY_VERIFY(backend->log.contains("raise"));
   QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString("synthetic-token"));
 
+  // X11 hands no permission with a press: put.gd makes one, and the desktop's own still goes first (#3536).
+  tray.setActivationTokens([]{return QString("made-token");});
+  for(const auto& [given,used]:{std::pair{"","made-token"},std::pair{"synthetic-token","synthetic-token"}}){
+   backend->log.clear();tray.invokeShortcut(Settings::recordingActionName(),given);
+   PUTGD_TRY_VERIFY(backend->log.contains("raise"));QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString(used));
+  }
   // Gone once the window comes forward, and once the recording is discarded.
   desktop.shown.clear();
   behind(true);PUTGD_TRY_COMPARE(desktop.shown.size(),1);behind(false);PUTGD_TRY_VERIFY(desktop.shown.isEmpty());
