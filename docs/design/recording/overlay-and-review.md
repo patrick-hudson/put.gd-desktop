@@ -187,7 +187,8 @@ design was agreed by a council in the
   with a two-row footer. A 1920×1080 screen at 225 % leaves apps about 829×432. The stage
   keeps 180 px, or about a third of the window when that is less, and the timeline gives up
   the room, whether or not a tool is armed, so nothing moves when one is:
-  - The timeline can shrink to 88 px: the ruler, a 30 px filmstrip and one lane, which is the
+  - The timeline can shrink to 88 px: the ruler, a 30 px filmstrip (20 px zoomed
+    in) and one lane, which is the
     selected cover's. The wheel and the scrollbar reach the others. The divider is
     hidden, and a timeline made higher before waits until the window is large again.
   - A placement prompt, frame error or short note too wide for the tool row takes the
@@ -249,20 +250,21 @@ preview never plays the audio.
 
 - A ruler in recording (source) time, captioned "recording time" at its right end
   (ruler labels under the caption are skipped; the skim flag has its own background,
-  so labels never blink under it); a filmstrip of about 72 px thumbnails; the trim
+  so labels never blink under it); a filmstrip of about 72 px thumbnails
+  (lower in a [small window](#size-and-layout)); the trim
   brackets in the accent colour with the part outside dimmed.
 - **Cuts** are hatched in place with a "Cut · n s" chip (a scissors glyph when the
   chip does not fit). **Covers** have their own expandable track under the filmstrip:
   covers pack greedily into as many lanes (`0..totalLanes-1`, each 20 px tall with
   subtle divider hairlines) as overlapping spans require, starting at two visible
-  lanes at the compact default height (one in a [small window](#size-and-layout))
+  lanes at the compact default height (down to one in a [small window](#size-and-layout))
   and growing dynamically as the user drags the top divider upward. Named bars fill their lane (the selected cover in the accent
   colour with grips, idle ones neutral, names elided), and `"No covers yet"` shows
   when empty. When more lanes exist than the current height fits, vertical scrolling
   (mouse wheel/trackpad over the lanes plus a right-margin scrollbar disjoint from
   cover edge grips) navigates every lane, and a non-evicting `"+n"` chip sits in
-  the bottom-right footer row alongside the zoom overview track, or at the right end of
-  the ruler when the timeline is too low for that row (opening the Edits
+  the bottom-right footer row alongside the zoom overview track, or in place of the ruler's "recording time" caption when the
+  timeline is too low for that row (opening the Edits
   list at the first off-screen cover), without ever evicting visible lane bars.
   The selected cover's span is also tinted 20 % accent with a 3 px base line.
 - A **time selection** is a dashed, accent-outlined range. A time selection and a
@@ -364,11 +366,12 @@ parts, and painting uses the same geometry. In priority order it finds (1) the n
 edge grip within its zone (a trim bracket, a cut edge, a cover-bar edge, a time
 selection's edge), (2) the playhead's cap on the ruler, (3) a cut or cover-bar body,
 (4) the overview track, (5) empty ruler, empty strip or an empty cover lane. The "+n"
-chip owns its reserved space before any of these. The zones:
+chip owns its reserved space before any of these,
+except that in a low timeline the playhead's cap wins where it lies over the chip. The zones:
 
 | Target | Zone |
 | --- | --- |
-| Trim bracket | its 13 px body plus 8 px each side, from 3 px above the strip to 4 px below it, and both 16 px arms; never the ruler |
+| Trim bracket | its 13 px body plus 8 px each side, from 3 px above the strip to the middle of the gap above the lanes, and both 16 px arms; never the ruler |
 | Playhead | the cap, 24 px wide over the whole ruler height. On the strip a press seeks or selects, even on the playhead's line |
 | Time selection edge | 6 px each side, from 3 px above the strip to the middle of the gap above the lanes |
 | Cut or cover edge (item 20 px or wider) | 8 px inside the edge and 8 px outside it when the item is selected, without selecting first; an unselected cut's or cover's edge reaches only 4 px outside; shrunk toward the outside so the body keeps 8 px; overlapping zones split at the midpoint |
@@ -694,8 +697,8 @@ button or row takes Space and Enter as its own activation.
 
 ### Tool-row messages
 
-The tool row's free middle (or, for a message too wide for it in a
-[small window](#size-and-layout), the inspector's row) shows one message at a time; a lower one waits instead of being
+The tool row's free middle shows one message at a time (one too wide for it in a
+[small window](#size-and-layout) takes the inspector's row while no edit is selected); a lower one waits instead of being
 squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In order:
 
 1. **Placing a cover:** "Draw the redaction · 0:08.2 – 0:12.6" (or "· whole recording"), or
