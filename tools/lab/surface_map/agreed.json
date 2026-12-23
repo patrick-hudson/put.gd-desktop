@@ -44,7 +44,10 @@
  {
   "recipe": "scroll.scrollbar_jump",
   "fault": 2872,
-  "by": "the author of the check and a second agent, 2026-12-22"
+  "by": "the author of the check and a second agent, 2026-12-22. No repair is known: the issue was closed because the same captures came out right with a later nightly",
+  "builds": [
+   "v26.1221.9027"
+  ]
  },
  {
   "recipe": "scroll.button_on_and_off",

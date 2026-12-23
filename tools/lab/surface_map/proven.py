@@ -31,6 +31,7 @@ Where another check's failure did that, by the same function, --refused-by names
 
 A failure goes out when agreed.json has it as put.gd's fault: {"recipe", "fault": ISSUE, "by"}. Once it is repaired, the entry
 also has `fixed`, the pull request, and `builds`, the builds it was confirmed on: a failure in any other build needs a new look.
+Where the fault went away and nobody knows the repair, `builds` stands alone and `by` says so.
 Where the issue is about only some of the actions of the check, `names` lists them. Failures made on
 purpose go out with the pass they prove, if they missed one of its tests. The page asks the same of everything it reads
 (evidence_results.set_apart), except for the kept files, which it doesn't have, and shows the others apart. Everything else goes
