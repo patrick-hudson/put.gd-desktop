@@ -833,6 +833,7 @@ public:
  // shrink: drop height the body no longer needs, before the desktop places the window again.
  // #3223: the desktop centers it over put.gd's window once, when it opens; after that it grows downward, and
  // Wayland never says where it is. So while open it stays above that window's lower edge.
+ // #3311: Hyprland keeps the size an open window has unless its minimum grows past it, so the minimum goes along.
  void fit(bool shrink=false){
   auto* body=scroll_->widget();body->layout()->activate();const int bodyWidth=scroll_->viewport()->width()>0?scroll_->viewport()->width():width();
   const int bodyHeight=body->layout()->hasHeightForWidth()?body->layout()->totalHeightForWidth(bodyWidth):body->layout()->totalSizeHint().height();
@@ -842,12 +843,19 @@ public:
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const auto* over=parentWidget()?parentWidget()->window():nullptr;
   const int room=openedHeight_>0&&over?qMax(openedHeight_,(openedHeight_+over->height())/2-Ui::scaled(32)):cap;
-  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(qMin(wanted,Ui::scaled(320)));
+  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);
+  // On a shorter screen the old minimum can be past the new maximum, so it comes down first.
+  if(wanted<minimumHeight())setMinimumHeight(wanted);
+  setMaximumHeight(cap);setMinimumHeight(wanted);
   if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }
  // Once shown, the body knows its width and the dialog its screen: the height the desktop centers.
- void openToFit(){if(openedHeight_>0){fit();return;}fit();openedHeight_=height();QTimer::singleShot(0,this,[this]{fit();});}
+ // The minimum fits one screen, so on another the window is fitted again.
+ void openToFit(){
+  if(auto* handle=windowHandle();handle&&handle!=handle_){handle_=handle;connect(handle,&QWindow::screenChanged,this,[this]{if(isVisible())fit();});}
+  if(openedHeight_>0){fit();return;}fit();openedHeight_=height();QTimer::singleShot(0,this,[this]{fit();});
+ }
  QJsonObject state()const{
   QJsonObject state{{"open",isVisible()},{"includeNames",includeNames_->isChecked()},{"folder",folder_->text()},{"defaultFolder",custom_.isEmpty()},{"previewing",previewing_},{"saving",saving_},
    {"scope",scope_->text()},{"contents",contents_->text()},{"operations",operations_->text()},{"redaction",redaction_->text()},{"preview",preview_}};
@@ -905,7 +913,7 @@ private:
  UiSession& session_;
  QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_,*never_=nullptr;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
  bool markFocus_=false; // the next focus here comes from opening the window
- int openedHeight_=0;QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
+ int openedHeight_=0;QPointer<QWindow> handle_;QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
  QCheckBox* upload_;QLabel* uploadNote_;QJsonObject target_;bool checkingTarget_=false,uploadRequested_=false;quint64 targetSequence_=0;
  QString operation_,custom_;QJsonObject preview_,saved_;Error error_;bool previewing_=false,saving_=false;quint64 previewSequence_=0;QList<Reply> previewReplies_;
 };
