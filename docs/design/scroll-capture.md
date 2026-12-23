@@ -833,8 +833,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   With a wheel hint, the distance must also fit the estimate or be a forward
   jump ahead of it by whole notches already sent and still unaccounted for.
 - Content that changes in place (a video, a carousel, a hover effect) is taken as first
-  seen and ends nothing. `snapshotDynamic()` takes such a part whole, from a frame in which
-  the page moved, so that it is one picture. After the last movement no such frame comes.
+  seen and ends nothing. When a further frame is placed, `snapshotDynamic()` takes such a
+  part whole from one placed frame, so that it is one picture: from the new frame, or from
+  the topmost or bottommost one so far. After the last movement no further frame is placed.
   When the capture ends, `fillDynamic()` therefore writes what the image has nothing of yet
   from the last placed frame
   ([#3068](https://github.com/putgd/put.gd-desktop/issues/3068)). It takes nothing from the
