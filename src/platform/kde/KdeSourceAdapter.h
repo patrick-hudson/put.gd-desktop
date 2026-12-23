@@ -33,6 +33,7 @@ public:
  using SourceAdapter::prepareAcquisition;
  void acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)>) override;
  void cancelAcquisition() override;
+ bool holdsPixels() const override {return true;}
  void copy(const CopyPayload&,std::function<void(Error)>) override;
  void invalidateCopyEligibility() override;
  void setShortcutStatePath(const QString& path){shortcuts_.setStatePath(path);}

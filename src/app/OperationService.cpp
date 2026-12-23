@@ -1752,6 +1752,11 @@ void OperationService::rememberEditorColors(const QStringList& colors) {
  if(colors==settings_.snapshot().editorRecentColors||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
  settings_.patchAsync({{"preferences",QJsonObject{{"editorRecentColors",QJsonArray::fromStringList(colors)}}}},settings_.revision(),[](Result){});
 }
+bool OperationService::holdMenuCapture(const QString& action) {
+ const bool region=action=="region-encrypted"||SourceAdapter::selectsRegion(action);
+ if(!region||settings_.snapshot().regionSelectionMode=="screenshot_first"||!source_.holdsPixels())return false;
+ source_.holdPixels();return true;
+}
 void OperationService::setCaptureDelayPreference(int seconds) {
  if(!Settings::captureDelayChoices().contains(seconds)||seconds==settings_.snapshot().captureDelaySeconds||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
  settings_.patchAsync({{"preferences",QJsonObject{{"captureDelaySeconds",seconds}}}},settings_.revision(),[](Result){});

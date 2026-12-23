@@ -33,6 +33,12 @@
     target_link_libraries(test_recording_notice PRIVATE putgd_tray Qt6::Test Qt6::DBus)
     add_test(NAME recording_notice_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_recording_notice>)
     set_tests_properties(recording_notice_integration PROPERTIES TIMEOUT 30)
+    # A live region chosen from Plasma's tray menu opens its selector before the menu has faded out (#3331).
+    add_executable(test_tray_capture tests/integration/test_tray_capture.cpp)
+    target_include_directories(test_tray_capture PRIVATE tests src)
+    target_link_libraries(test_tray_capture PRIVATE putgd_tray Qt6::Test Qt6::DBus)
+    add_test(NAME tray_capture_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_tray_capture>)
+    set_tests_properties(tray_capture_integration PROPERTIES TIMEOUT 30)
   endif()
   # #237: theme switch timing with History (gallery) and Settings open.
   add_executable(putgd-bench-theme-switch tests/performance/bench_theme_switch.cpp)

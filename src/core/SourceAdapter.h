@@ -118,11 +118,20 @@ public:
  virtual QJsonObject desktopSetup() const {return {{"state","not_applicable"}};}
  // Re-runs that setup. The reply carries the state after it finished.
  virtual void recheckDesktopSetup(std::function<void(QJsonObject)> reply) {reply(desktopSetup());}
+ // #3331: whether a live region selection can open while the tray menu it was chosen from still fades out.
+ // Its selector then reads no pixels, and the picture waits until the last hold is released.
+ virtual bool holdsPixels() const {return false;}
+ void holdPixels() {++pixelHolds_;}
+ void releasePixels() {if(pixelHolds_>0&&--pixelHolds_==0)for(const auto& read:std::exchange(heldReads_,{}))read();}
 protected:
+ bool pixelsHeld() const {return pixelHolds_>0;}
+ void afterHold(std::function<void()> read) {heldReads_.append(std::move(read));}
  // Non-secret presentation context; adapters copy it when freezing each request.
  QJsonObject captureAppearance_;
  QString captureOutcome_;
  bool regionScreenshotFirst_=false;
  int captureDelay_=0;
+private:
+ int pixelHolds_=0;QList<std::function<void()>> heldReads_;
 };
 }

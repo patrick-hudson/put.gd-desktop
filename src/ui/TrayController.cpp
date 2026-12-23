@@ -1146,8 +1146,12 @@ void TrayController::runMenuCommand(const QString& action,const QString& token) 
   const auto clear=qScopeGuard([guard]{if(guard)guard->activationToken_.clear();});
   guard->runCommand(action);
  };
- if(traysettle::readsScreen(action))menuSettle_.afterMenu(action,run);
- else run();
+ if(!traysettle::readsScreen(action))run();
+ // #3331: where the picture can wait for the menu on its own, the selector opens at once.
+ else if(operations_.holdMenuCapture(action)){
+  menuSettle_.afterMenu(action,[guard=QPointer<TrayController>(this)]{if(guard)guard->operations_.releaseMenuCapture();});run();
+ }
+ else menuSettle_.afterMenu(action,run);
 }
 void TrayController::runCommand(const QString& action) {
  if (Settings::invocableActionNames().contains(action)) invokeAction(action);

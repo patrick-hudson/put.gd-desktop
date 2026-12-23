@@ -258,6 +258,14 @@ void KdeSourceAdapter::capture(QString action,QList<CaptureFrame> frozen,quint64
 }
 void KdeSourceAdapter::captureScreens(QList<CaptureFrame> frozen,quint64 revision,QRectF selection,ResourceLimits limits,std::function<void(PayloadResult)> cb){
  QPointer<KdeSourceAdapter> guard(this);auto layout=frozen;
+ if(pixelsHeld()){
+  const auto generation=generation_;
+  afterHold([guard,frozen=std::move(frozen),revision,selection,limits,generation,cb=std::move(cb)]{
+   if(!guard||guard->generation_!=generation){cb({{},{"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}}});return;}
+   guard->captureScreens(frozen,revision,selection,limits,cb);
+  });
+  return;
+ }
  // Only the outputs the selection touches are read; a desktop capture's selection is all of them.
  QList<CaptureFrame> needed;for(const auto& frame:std::as_const(frozen))if(frame.logicalRect.intersects(selection))needed.append(frame);
  if(needed.isEmpty()){cb({{},{"capture_geometry",putgd::strings::platform::failure::outside_outputs(),{}}});return;}
