@@ -24,6 +24,11 @@
 #include <QProcessEnvironment>
 #include <QTest>
 #include "fixtures/Waits.h"
+#include <QHash>
+#include <QStringList>
+#include <cstring>
+#include <wayland-client.h>
+#include "ext-foreign-toplevel-list-v1-client-protocol.h"
 
 namespace putgd {
 struct BudgieCaptureTestAccess {
@@ -41,6 +46,38 @@ QVersionNumber labwcVersion(const QString& program){
  const auto match=QRegularExpression(QStringLiteral("labwc\\s+v?(\\d+\\.\\d+(?:\\.\\d+)?)")).match(QString::fromUtf8(process.readAll()));
  return match.hasMatch()?QVersionNumber::fromString(match.captured(1)):QVersionNumber{};
 }
+// A client of its own that reads the compositor's window list: it says when a title has gone out to every
+// client. It needs no window capture, which labwc on wlroots 0.19 (Ubuntu 26.04) doesn't offer.
+class TitleWitness {
+ Q_DISABLE_COPY_MOVE(TitleWitness)
+public:
+ TitleWitness():display_(wl_display_connect(nullptr)){
+  if(!display_)return;
+  static const wl_registry_listener globals={[](void* data,wl_registry* registry,uint32_t name,const char* interface,uint32_t){
+   auto* self=static_cast<TitleWitness*>(data);if(self->list_||std::strcmp(interface,ext_foreign_toplevel_list_v1_interface.name)!=0)return;
+   self->list_=static_cast<ext_foreign_toplevel_list_v1*>(wl_registry_bind(registry,name,&ext_foreign_toplevel_list_v1_interface,1));
+   static const ext_foreign_toplevel_list_v1_listener windows={[](void* data,ext_foreign_toplevel_list_v1*,ext_foreign_toplevel_handle_v1* handle){
+    static const ext_foreign_toplevel_handle_v1_listener window={
+     [](void* data,ext_foreign_toplevel_handle_v1* handle){static_cast<TitleWitness*>(data)->pending_.remove(handle);ext_foreign_toplevel_handle_v1_destroy(handle);},
+     [](void* data,ext_foreign_toplevel_handle_v1* handle){auto* self=static_cast<TitleWitness*>(data);self->announced_.append(self->pending_.value(handle));},
+     [](void* data,ext_foreign_toplevel_handle_v1* handle,const char* title){static_cast<TitleWitness*>(data)->pending_[handle]=QString::fromUtf8(title);},
+     [](void*,ext_foreign_toplevel_handle_v1*,const char*){},[](void*,ext_foreign_toplevel_handle_v1*,const char*){}};
+    ext_foreign_toplevel_handle_v1_add_listener(handle,&window,data);},
+    [](void*,ext_foreign_toplevel_list_v1*){}};
+   ext_foreign_toplevel_list_v1_add_listener(self->list_,&windows,self);},
+   [](void*,wl_registry*,uint32_t){}};
+  registry_=wl_display_get_registry(display_);wl_registry_add_listener(registry_,&globals,this);wl_display_roundtrip(display_);
+ }
+ ~TitleWitness(){
+  for(auto* handle:pending_.keys())ext_foreign_toplevel_handle_v1_destroy(handle);
+  if(list_)ext_foreign_toplevel_list_v1_destroy(list_);if(registry_)wl_registry_destroy(registry_);if(display_)wl_display_disconnect(display_);
+ }
+ bool ready()const{return list_;}
+ bool announced(const QString& title){return wl_display_roundtrip(display_)>=0&&announced_.contains(title);}
+private:
+ wl_display* display_=nullptr;wl_registry* registry_=nullptr;ext_foreign_toplevel_list_v1* list_=nullptr;
+ QHash<ext_foreign_toplevel_handle_v1*,QString> pending_;QStringList announced_;
+};
 }
 class BudgieLabwcTest:public QObject {
  Q_OBJECT
@@ -71,11 +108,12 @@ private slots:
   if(labwc_.state()!=QProcess::NotRunning){labwc_.terminate();if(!labwc_.waitForFinished(3000))labwc_.kill();}
  }
  // Every capabilitiesChanged() makes the UI load its data again. A window that opens
- // or closes changes what the diagnostics say; another title does not.
+ // or closes changes what the diagnostics say; another title does not. The window list tells of
+ // both, with or without window capture.
  void aWindowsTitleIsNoChangeOfCapabilities(){
   BudgieSourceAdapter adapter;const auto listed=[&]{return adapter.capabilities()["imageCopy"].toObject()["windows"].toObject()["listed"].toInt();};
-  QVERIFY(waitFor([&]{return adapter.capabilities()["capture"].toObject()["window"].toObject()["available"].toBool();}));
-  const int before=listed();ImageCopyCapture watcher;QSignalSpy changes(&adapter,&BudgieSourceAdapter::capabilitiesChanged);
+  QVERIFY(waitFor([&]{return adapter.capabilities()["capture"].toObject()["desktop"].toObject()["available"].toBool();}));
+  TitleWitness witness;QVERIFY(witness.ready());const int before=listed();QSignalSpy changes(&adapter,&BudgieSourceAdapter::capabilitiesChanged);
   QProcess window;auto environment=QProcessEnvironment::systemEnvironment();environment.insert("QT_QPA_PLATFORM","wayland");window.setProcessEnvironment(environment);
   auto cleanup=qScopeGuard([&]{if(window.state()!=QProcess::NotRunning){window.closeWriteChannel();if(!window.waitForFinished(3000)){window.kill();window.waitForFinished(1000);}}});
   window.start(QCoreApplication::applicationDirPath()+"/putgd-title-window-fixture",{});
@@ -85,8 +123,7 @@ private slots:
   putgd::test::settle(300);changes.clear();
   const auto titled=[&](const QString& title){
    window.write(title.toUtf8()+'\n');
-   return waitFor([&]{ImageCopyCapture::Toplevel active;Error error;bool done=false;watcher.freezeActive([&](ImageCopyCapture::Toplevel found,Error failure){active=std::move(found);error=std::move(failure);done=true;});
-    return waitFor([&]{return done;})&&!error&&active.title==title;});
+   return waitFor([&]{return witness.announced(title);});
   };
   QVERIFY(titled("second"));QVERIFY(titled("third"));PUTGD_COMPARE_STEADY(changes.size(),0,100);
   window.write("close\n");QVERIFY(waitFor([&]{return listed()==before;}));QVERIFY(!changes.isEmpty());
