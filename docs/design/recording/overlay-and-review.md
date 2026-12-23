@@ -679,8 +679,9 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
 2. **A frame error** with **Retry preview**. While a placement waits for its frame the error
    comes before the prompt, so the reason shows. A frame left on screen is dimmed and its time
    named ("Still showing the frame from 0:06.0."); it can come from before or after the chosen
-   time. Retry preview and every later seek read the file again, so the picture returns once the
-   file can be read.
+   time. After a read failed, Retry preview and every later seek try the file again, so the
+   picture returns once the file can be read. If the clip couldn't be opened in the first place,
+   only Retry preview opens it again.
 3. **A short note,** for its time only: what an undo or redo changed ("Undid: Cut 0:13.0–0:19.5",
    "Redid: …", 1.5 s), the new speed ("Speed 2×", 1 s; J at 1× says "Paused"), the Delete note above (2 s), and
    "Arrows move the box · Esc for frames".
