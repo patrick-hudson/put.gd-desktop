@@ -1612,7 +1612,7 @@ const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Cand
 }
 
 // The exact row of a candidate, by a vote of the tiles that either of two rows
-// explains: the row at which fewer cells of a tile disagree. A row off, the
+// explains: the row at which more of a tile's cells agree. A row off, the
 // page's tiles with an edge disagree; a video's have few votes. At twice the
 // size all edges are on every second row, so every row is compared.
 void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const {
@@ -1628,8 +1628,9 @@ void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candida
     for (size_t t = 0; t < cells.inf.size(); ++t) {
       if (cells.inf[t] < kTileCells || best.inf[t] < kTileCells) continue;
       if (!explains(cells.agree[t], cells.inf[t]) && !explains(best.agree[t], best.inf[t])) continue;
-      const int here = cells.inf[t] - cells.agree[t], there = best.inf[t] - best.agree[t];
-      votes += (here < there) - (here > there);
+      // As shares: the two rows don't compare the same number of its cells.
+      const int64_t here = int64_t(cells.agree[t]) * best.inf[t], there = int64_t(best.agree[t]) * cells.inf[t];
+      votes += (here > there) - (here < there);
     }
     if (votes >= kBetterTiles) at = d, std::swap(best, cells);
   }
