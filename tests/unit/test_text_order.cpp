@@ -167,6 +167,15 @@ private slots:
   applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
   QCOMPARE(copiedText(job),copied?text+"\nTIMBER":QStringLiteral("TIMBER"));
  }
+ // #2940: a tight box around such letters holds more of their grey edges than background, which made its margin look like ink.
+ void aTightBoxAroundTinyLettersIsNotCopied() {
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(255);
+  for(int y=21;y<24;++y)for(int x=20;x<44;++x)page.scanLine(y)[x]=x%3?187:100;
+  Recognition job;job.lines={{QRect(20,20,24,5)}};
+  Word word;word.text=QStringLiteral("PILNTTs");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=5;job.words={word};
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),QString());
+ }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
   const auto boxes=[](std::initializer_list<QRect> rects){QList<PaddleBox> list;for(const auto& r:rects)list.append({r,0.9f});paddle::sortReadingOrder(list);paddle::joinLinePieces(list);QList<QRect> out;for(const auto& b:list)out.append(b.rect);return out;};
