@@ -1303,11 +1303,12 @@ other tool active it does not. The user's side is in the
     such as "Please email", is not taken in. Recognition can split an address in its local part
     (`jane.` or `jane`, then `doe@example.com`; also `jane+`, or more than two pieces). Words of
     address characters join the next word on their visual line when their boxes overlap
-    horizontally, as a run that goes on to the "@" and whose first word starts with a letter or
+    horizontally, as a run that goes on to the "@", or to a word whose "@" was cut off into the next word on
+    the line (`jane.ro` `e29` `@mail.example.net`, #3240), and whose first word starts with a letter or
     digit (a middle piece may be punctuation alone, such as `+`), so the whole address is one
     match. Boxes that only touch, or have any gap between them, are not joined, so "us." after
     a sentence stays out, and so does a split the recognizer left a gap in, except at an underscore
-    (#2988, below). A word that a key, card,
+    (#2988, below) or at the "@" itself. A word that a key, card,
     IP or phone match also wants stays with that match. Names and list entries are matched after
     addresses and don't take a word the address has joined (#1840).
   - Recognition returns a long token as several words on one line, with gaps no wider than a word
@@ -1967,6 +1968,9 @@ other tool active it does not. The user's side is in the
     one (`2026-11-24-21-54-26-123`), nor 14 digits that are a whole date and time, or 17 with its
     milliseconds (`20261124215421`, `20261124215421009`: no card issuer's numbers start 19 or 20)
     (#2076). A card label before it still lets the earlier card check take it (below).
+  - Small type can also be cut anywhere (`999` `9998905176763`, #3240). When every gap in a card number is at
+    most a tenth as wide as the shorter of its two words is tall, which is less than a space, its pieces are judged
+    as one number without spaces, too.
   - Small type can be read with a digit too many (`6011 00009 9013 9424`, #3028). A number of up to 17 digits
     is a card when it has two equal digits side by side, and without one of them it is grouped as a card is
     printed, passes the card check and starts as a payment card does (3 to 6, or 22 to 27). All of it is
@@ -2311,7 +2315,7 @@ other tool active it does not. The user's side is in the
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
       than one short group, a one-digit group, or a
       two-digit first group (its last group aside) isn't recognised unless a card label precedes
-      it. Card numbers aren't printed that way; calendars and tables are.
+      it or its gaps are too narrow for a space (#3240, above). Card numbers aren't printed that way; calendars and tables are.
     - A card whose grouping recognition shifted and that also has a gap wider than four characters
       inside it (`4111 111 11111 1111` with a wide gap) can be missed, even after a card label,
       since looser groupings across columns are what tables of numbers look like.
@@ -2448,7 +2452,10 @@ other tool active it does not. The user's side is in the
       `node17.corp. invalid`, most often in a monospaced font: 44 of 1,452 made-up hostnames in 11
       fonts from 11 to 24 px. Each line with such a gap is also a subject with its gaps closed. A gap
       counts when it is at most 0.32 line heights wide (the widest false one measured was 0.29) and a
-      small letter or a digit follows the dot, so "Done. Next" is never joined. A real space in a
+      small letter or a digit follows the dot, so "Done. Next" is never joined. Tesseract leaves wider gaps.
+      Between two words of three characters or more with equally wide letters (within 7 %), as in a monospaced
+      font, a gap also counts when it is at most 0.7 of a letter and half a line height wide; a real space there
+      takes a whole letter or more. A real space in a
       proportional font can be as narrow, so width alone doesn't decide. A hit in a closed line counts
       only if it crosses a closed gap. At each gap it crosses, one of these has to hold:
       - the text before the gap is a longer name already (`node17.corp.`), and not only a version
