@@ -34,7 +34,7 @@ DESCRIPTION = 'What we test in put.gd, a Linux app for screenshots, screen recor
 # Words that a control's name may hold. An address, a home folder or a lab machine never is one.
 HARMLESS = ('credential', '~/')
 # With the name of its check, recipe or app action, what tells one line of the list from another.
-SAME_RUN = 'desktop', 'package', 'scale', 'placement', 'at', 'result', 'issue'
+SAME_RUN = 'desktop', 'package', 'scale', 'placement', 'at', 'result', 'issue', 'shownOn'
 
 
 class PageError(ValueError):
@@ -107,10 +107,11 @@ def automated_runs(data, places):
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), row.get('placement'), 'key' in row,
-                *([row['result'], row.get('issue')] if row['result'] in ('failed', 'no-proof') and 'key' not in row else []))    # each for other actions
+                *([row['result'], row.get('issue')] if row['result'] == 'failed' and 'key' not in row else []),    # each for other actions
+                *([automated.state(row)] if 'shownOn' in row and 'key' not in row else []))
 
-    def fault(row):
-        return row['result'], row.get('issue')
+    def says_of_it(row):
+        return automated.state(row), row.get('issue')
 
     def says(row, line):
         """Whether this line of a result tells a reader something, and may be told."""
@@ -127,15 +128,16 @@ def automated_runs(data, places):
         for cell in action['desktops'].values():
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
-                if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
-                    # What the check says today is about something else, and this action is still red: it gets a line of its own,
-                    # unless the part of the check that failed has one already.
-                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:5] == name[1:5] for r in cell['automated']):
+                if name in found and 'key' in row and says_of_it(row) != says_of_it(found[name][0]):
+                    # What the check says today is about something else, and this action is still red, or its pass was shown in another
+                    # place: it gets a line of its own, unless that part of the check has one already.
+                    if any('key' not in r and parts.get(r.get('recipe')) == row['key'] and says_of_it(r) == says_of_it(row)
+                           and subject(r)[1:5] == name[1:5] for r in cell['automated']):
                         continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])
                 whole = found.get((parts.get(row.get('recipe')), *name[1:5], True))
-                if 'key' not in row and whole and (row['result'] != 'failed' or fault(row) == fault(whole[0])):
+                if 'key' not in row and whole and says_of_it(row) == says_of_it(whole[0]):
                     continue
                 if name not in found or 'key' not in row and automated.rank(row) > automated.rank(found[name][0]):
                     found[name] = (row, [])
@@ -147,7 +149,7 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'unrecorded', 'voided', 'build', 'at', 'placement', 'issue', 'shows') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at', 'placement', 'issue', 'shows', 'shownOn') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
@@ -176,32 +178,28 @@ def compile_page(data, output):
     checks = [{**{k: c[k] for k in fields if k in c}, 'key': c.get('key') or c['check']} for c in release['checks']]
     titles = {c.get('key') or c['check']: c['check'] for c in release['checks']}
     issues = {str(c.get('issue')) for c in checks}
-    how = data['automation']['checks'].values()
     report = {
         'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
         'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
         'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
-        'planned': len(how), 'automated': sum(c['state'] == 'automated' for c in how),
-        'actionCount': len(data['interactions']), 'actionsNoProof': data['counts']['no-proof'],
-        'actionsAuto': sum(i['how']['state'] == 'automated' for i in data['interactions'])}
-    builds = []
+        'actionCount': len(data['interactions']), 'untested': data['counts']['untested'],
+        **{k: sum(i['passed'] == k for i in data['interactions']) for k in ('passed', 'elsewhere')},
+        'both': sum((i['passed'], i['functional']) == ('passed', 'failed') for i in data['interactions'])}
 
     def cell(action, desktop):
         found = action['desktops'].get(desktop)
         if found is None:
             return None
-        built = found.get('builds', [])  # none when a check is listed here but was never run
-        if built not in builds:
-            builds.append(built)
-        ran = [[r['at'], r['build'], r['result'], r.get('package'), next(filter(None, (
-            run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('newerFailure', {}).get('build')]
-            for r in found.get('automated', ())]
-        return [found['functional'], int(found['old']), builds.index(built), found.get('checks', []), found['packages'], ran, found['issues'],
-                found.get('passedBefore')]
-    items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'old': i['old'],
+        ran = [[r['at'], r['build'], automated.state(r), r.get('package'), next(filter(None, (
+            run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('shownOn')]
+            for r in found['automated']]
+        return [found['functional'], ran, sorted({r['issue'] for r in found['automated'] if 'issue' in r})]
+    label = {d['id']: d['label'] for d in data['desktops']}
+    items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'passed': i['passed'],
+              **({'open': [[label[d], n] for d, n in i['unexplained'].items()]} if 'unexplained' in i else {}),
               'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
-    return report, {'items': items, 'builds': builds, 'photos': photos}
+    return report, {'items': items, 'photos': photos}
 
 
 def verify(data, output, text, catalog):
@@ -217,7 +215,12 @@ def verify(data, output, text, catalog):
         same('checks on ' + desktop['label'], Counter(c['result'] for c in checks if c.get('desktop') == desktop['id'] and not c.get('dropped')),
              Counter(c['result'] for c in data['release']['checks'] if c.get('desktop') == desktop['id']))
     same('app actions', Counter(i['result'] for i in catalog['items']),
-         {k: v for k, v in data['counts'].items() if k != 'total' and not k.startswith('visual-')})
+         {k: v for k, v in data['counts'].items() if k != 'total'})
+    # The numbers at the top, and the lists that open behind them.
+    said = [{next(s for s in ('failed', 'passed', 'elsewhere', 'couldnt-run') if s in {run[2] for run in c[1]}) for c in i['cells'] if c} for i in catalog['items']]
+    same('actions that passed', {'passed': sum('passed' in s for s in said), 'elsewhere': sum('elsewhere' in s and 'passed' not in s for s in said),
+                                  'both': sum({'passed', 'failed'} <= s for s in said)},
+         {k: report[k] for k in ('passed', 'elsewhere', 'both')})
     same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
          Counter(r['result'] for r in data['automation']['results']))
     where = 'desktop', 'package', 'scale', 'issue'

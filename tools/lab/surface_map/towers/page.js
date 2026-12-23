@@ -6,20 +6,17 @@ const main = $('main'), modal = $('dialog'), sheet = $('#sheet');
 const {desktops, places, tag, titles, fixed} = report;
 const REPOSITORY = 'https://github.com/putgd/put.gd-desktop/';
 
-// The release record holds no proof of a pass.
-const released = report.checks.map(c => ({...c, result: c.result === 'passed' ? 'no-proof' : c.result, early: !!c.build, title: titles[c.key], link: `#check/${tag}/${c.id}`}));
-const automatic = report.runs.map(c => ({...c, auto: true, link: '#run/' + c.id}));
+const released = report.checks.map(c => ({...c, title: titles[c.key], link: `#check/${tag}/${c.id}`}));
+// A pass whose test was shown to catch the fault on another desktop only is a result of its own, and in no number with the others.
+const automatic = report.runs.map(c => ({...c, auto: true, result: c.shownOn && c.result === 'passed' ? 'elsewhere' : c.result, link: '#run/' + c.id}));
 let checks = released, autoView = false;
 
 // ------------------------------------------------------------- words and marks
 
-const RESULTS = ['passed', 'no-proof', 'failed', 'couldnt-run', 'not-run'];
-const LABELS = {
-  passed: 'Passed', failed: 'Failed', 'not-run': 'Not run or not finished', 'couldnt-run': 'Couldn’t run', earlier: 'Passed on an earlier build',
-  partial: 'Partly tested', blocked: 'Blocked', untested: 'Nothing recorded', 'no-proof': 'No proof kept'
-};
+const RESULTS = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'not-run'];
+const LABELS = {passed: 'Passed', elsewhere: 'Passed, test shown elsewhere', failed: 'Failed', 'not-run': 'Not run', 'couldnt-run': 'Couldn’t run', untested: 'Not tested yet', both: 'Passed and failed'};
 const PACKAGES = {appimage: 'AppImage', deb: 'DEB', rpm: 'RPM', arch: 'Arch', nix: 'Nix'};
-const SHAPES = {'no-proof': 'M8 8h.01', passed: 'M3.5 8l3 3 6-6', failed: 'M4.5 4.5l7 7m0-7-7 7'};
+const SHAPES = {passed: 'M3.5 8l3 3 6-6', elsewhere: 'M3.5 8l3 3 6-6', failed: 'M4.5 4.5l7 7m0-7-7 7'};
 
 const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
 const day = at => new Date(at).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'});
@@ -31,27 +28,13 @@ const issueLink = (n, text = 'Issue #' + n + ' ↗', style = '') => `<a class="l
 
 const count = (rows, result) => rows.filter(c => c.result === result).length;
 const mark = state => `<span class="tile ${state}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="${SHAPES[state] || 'M5 8h6'}"/></svg></span>`;
-const status = (state, text = LABELS[state] || state) => `<span class="status ${state}">${mark(state)}${esc(text)}</span>`;
-const PASSED_BARE = 'Passed, no proof kept';
-// A proven pass that isn't counted: a newer run failed and nobody has explained it yet, or the check was wrong.
-const waiting = c => c.result === 'no-proof' && c.was === 'passed' && !!c.newerFailure && !c.voided;
-const labelOf = c => c.result === 'no-proof' && !c.auto ? PASSED_BARE : waiting(c) ? 'Not explained yet' : c.voided ? 'Check was wrong' : LABELS[c.result];
-const nameOf = result => result === 'no-proof' && !autoView ? PASSED_BARE : LABELS[result];   // in the view that is open
-const newerRun = c => c.newerFailure.at > c.at ? 'A newer run' : 'Another run';
-const month = at => new Date(at).toLocaleDateString('en-GB', {month: 'long', timeZone: 'UTC'});
-// Automated results without a kept proof stand beside the others and are in none of their numbers.
-const aside = c => !!c.auto && c.result === 'no-proof';
-const counted = rows => rows.filter(c => !aside(c)), apart = rows => rows.filter(aside);
-const passes = rows => count(rows, 'passed') + rows.filter(c => c.result === 'no-proof' && !c.auto).length;
-const early = c => c.early && c.result === 'no-proof';
+const status = (state, text = LABELS[state]) => `<span class="status ${state}">${mark(state)}${esc(text)}</span>`;
 const byRank = ranks => (a, b) => ranks.indexOf(a.result) - ranks.indexOf(b.result);
 const isFixed = c => c.result === 'failed' && (c.auto ? c.fixed : fixed[c.issue]);   // the pull request
 
-function summary(rows) {
-  const old = rows.filter(c => c.early).length;
-  return RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + nameOf(r).toLowerCase()).join(', ') +
-    (old ? `, including ${old} from an earlier build` : '');
-}
+const shownElsewhere = ids => `This test was shown to catch the fault on ${ids.split(' ').map(id => column(id)?.label.split('/')[0] || id).join(' and ')}.`;
+const passes = rows => count(rows, 'passed') + (count(rows, 'elsewhere') ? '+' + count(rows, 'elsewhere') : '');
+const summary = rows => RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()).join(', ');
 
 // ------------------------------------------------------------------- desktops
 
@@ -95,23 +78,16 @@ const keepTerm = term => history.replaceState({...history.state, term}, '');
 function intro() {
   const latest = automatic[0]?.at;
   return `<div class="intro"><p>put.gd is a Linux app for screenshots, screen recording, editing and sharing.</p><small>${
-    autoView && latest ? 'Latest automated run · ' + time(latest) : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
+    (autoView || current === 'actions') && latest ? 'Latest automated run · ' + time(latest) : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
 }
 
 function footer() {
-  const old = released.filter(c => c.early), none = released.filter(c => columnOf(c) === 'other'), gone = released.filter(c => c.dropped);
-  const builds = unique(old.map(c => c.build)).map(b => `<code>${esc(b)}</code>`).join(', ');
   const lines = [
-    '“No proof kept” means that a run or a record said it went well, but the file that shows it wasn’t kept, or nobody saw the same test fail when we made it go wrong on purpose. These are never counted as passed.',
-    old.length && `${old.length} of the ${released.length} release checks ran on ${builds} instead of <code>${esc(tag)}</code>.`,
-    none.length && `${none.length} release checks belong to no single desktop, such as one on the update servers or one that covers several packages.`,
-    gone.length && `${gone.length} release checks belong to desktops we no longer test. They stay in the release total.`,
-    report.waiting && `${report.waiting} more checks could only start once the release was public. They aren’t counted.`,
-    '“Not run or not finished” is not a pass. A dot in the table means that no such check is recorded.',
-    `${report.automated} of ${report.planned} release checks${report.planned < released.length ? ` (the ${released.length} without the desktops we no longer test, and with a desktop tested on two machines counted once)` : ''} and ${report.actionsAuto} of ${report.actionCount} app actions count as automated. One counts once it has run by itself and has also been seen to fail when we made it go wrong on purpose.`,
-    `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked. They don’t show a test run.`
+    current === 'release' && 'A dot in the table means that no such check is recorded. “Not run” includes checks that weren’t finished.',
+    current === 'release' && report.waiting && `${report.waiting} more release checks could only start once the release was public. They aren’t counted.`,
+    `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked, not a test run.`
   ];
-  return `<footer><h2>What the numbers leave out</h2><ul>${lines.filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul><a class="link" href="${esc(report.detailed)}">Open the detailed map ↗</a></footer>`;
+  return `<footer><h2>About this page</h2><ul>${lines.filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul><a class="link" href="${esc(report.detailed)}">Open the detailed map ↗</a></footer>`;
 }
 
 const bar = rows => `<span class="track" aria-hidden="true">${RESULTS.map(k => {
@@ -134,61 +110,62 @@ function examples() {
 }
 
 function tower(d) {
-  const all = checks.filter(c => columnOf(c) === d.id).sort(byRank(['passed', 'no-proof', 'failed', 'couldnt-run', 'not-run']));
-  const rows = counted(all), bare = apart(all), failed = count(rows, 'failed'), old = rows.filter(c => c.early).length;
-  const stack = (set, style = '') => `<span class="stack ${style}" style="--wide:${Math.min(5, set.length || 1)}">${set.map(c => mark(c.result)).join('')}</span>`;
+  const rows = checks.filter(c => columnOf(c) === d.id).sort(byRank(RESULTS)), failed = count(rows, 'failed');
   const tip = [`<b>${esc(d.label)}</b>`, d.required === false && 'Optional for a release',
-    ...RESULTS.filter(r => count(all, r)).map(r => count(all, r) + ' ' + nameOf(r).toLowerCase()), old && old + ' from an earlier build'];
-  return `<a class="tower ${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label + ': ' + (summary(all) || 'nothing yet'))}">
-    <strong>${rows.length}${bare.length ? `<em>+${bare.length}</em>` : ''}</strong>${bare.length ? stack(bare, 'bare') : ''}${stack(rows)}
+    ...RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase())];
+  return `<a class="tower ${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label + ': ' + (summary(rows) || 'nothing yet'))}">
+    <strong>${rows.length}</strong><span class="stack" style="--wide:${Math.min(5, rows.length || 1)}">${rows.map(c => mark(c.result)).join('')}</span>
     <span class="phoneName">${esc(d.first + ' ' + d.rest)}</span>
-    <span class="phoneCount">${rows.length ? `${passes(rows)} of ${rows.length} passed${count(rows, 'no-proof') ? ', no proof kept' : ''}` : bare.length ? '' : 'No results yet'}${failed ? ` · <span class="bad">${failed} failed</span>` : ''}${bare.length ? `${rows.length ? ' · ' : ''}${bare.length} no proof kept` : ''}</span>
-    ${bar(rows)}${bare.length ? bar(bare) : ''}<span class="tip">${tip.filter(Boolean).map(t => `<span>${t}</span>`).join('')}</span></a>`;
+    <span class="phoneCount">${rows.length ? `${passes(rows)} of ${rows.length} passed` : 'No results yet'}${failed ? ` · <span class="bad">${failed} failed</span>` : ''}</span>
+    ${bar(rows)}<span class="tip">${tip.filter(Boolean).map(t => `<span>${t}</span>`).join('')}</span></a>`;
 }
 
-const stat = (rows, r, list, more = '') => `<a class="stat" href="#${list}///${r}">${mark(r)}<b>${count(rows, r)}</b> ${(list === 'checks' && r === 'no-proof' ? PASSED_BARE : LABELS[r]).toLowerCase()}${more && `<small>${more}</small>`}</a>`;
+const stat = (state, n, link, words, more = '') => n ? `<a class="stat" href="${link}">${mark(state)}<b>${n}</b> ${words}${more && `<small>${more}</small>`}</a>` : '';
+const repaired = rows => rows.some(isFixed) ? rows.filter(isFixed).length + ' fixed since' : '';
 
-// The number of the page: proven passes only, whatever else is shown. The rest has its own numbers under it.
+// The number of the page: the actions that a proven result says worked. What is left stands beside it.
 function proven() {
-  const passed = automatic.filter(c => c.result === 'passed'), n = passed.length, covered = unique(passed.flatMap(c => c.interactions)).length;
-  const bare = apart(automatic).length, actions = report.actionsNoProof, repaired = automatic.filter(isFixed).length;
-  const again = report.rerunning ? ` ${report.rerunning} earlier ${report.rerunning === 1 ? 'result is' : 'results are'} being run again after a change to ${report.rerunning === 1 ? 'its check' : 'their checks'}.` : '';
-  return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">${n ? `<b>${n === 1 ? 'It covers' : 'They cover'} ${covered} of ${report.actionCount} app actions.</b>` : ''}Each comes from a test that ran by itself. We kept the file that shows it, the same test failed when we made it go wrong on purpose, and a second agent checked it.${again}</p>${
-    ['failed', 'couldnt-run'].filter(r => count(automatic, r)).map(r => stat(automatic, r, 'runs', r === 'failed' && repaired ? repaired + ' fixed since' : '')).join('')}${
-    bare || actions ? `<div class="apart"><b>Not counted</b>${bare ? `<a href="#runs///no-proof">${mark('no-proof')}${plural(bare, 'automated result')}</a>` : ''}${
-      actions ? `<a href="#actions">${mark('no-proof')}${plural(actions, 'app action')}, most of them checked in October or for the release</a>` : ''}</div>` : ''}</div>`;
+  const passed = count(automatic, 'passed'), again = report.rerunning;
+  const more = [report.both && `<a href="#actions/both"><b>${report.both}</b> of them</a> failed on another desktop.`,
+    report.elsewhere && `<a href="#actions/elsewhere"><b>${report.elsewhere}</b> more</a> passed with a test that was shown to catch the fault on another desktop.`].filter(Boolean).join(' ');
+  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself, we kept the file that shows the result, the same test failed when we made it go wrong on purpose, and a second agent checked it.${
+    again ? ` ${plural(again, 'earlier result is', 'earlier results are')} being run again after a change to ${again === 1 ? 'its check' : 'their checks'}.` : ''}</p></div><div class="stats">${
+    stat('passed', passed, '#runs///passed', passed === 1 ? 'result passed' : 'results passed')}${
+    stat('elsewhere', count(automatic, 'elsewhere'), '#runs///elsewhere', 'passed, test shown on another desktop')}${
+    stat('failed', count(automatic, 'failed'), '#runs///failed', count(automatic, 'failed') === 1 ? 'result failed' : 'results failed', repaired(automatic))}${
+    stat('couldnt-run', count(automatic, 'couldnt-run'), '#runs///couldnt-run', 'couldn’t run')}${
+    stat('untested', report.untested, '#actions/untested', report.untested === 1 ? 'action not tested yet' : 'actions not tested yet')}</div></div>`;
 }
 
 function lead() {
   if (autoView) return proven();
-  const kinds = unique(checks.map(c => c.key)).length, old = checks.filter(early).length, repaired = checks.filter(isFixed).length;
-  return `<div class="lead"><h3><span>${checks.length}</span> release checks</h3><p class="why">${kinds} different checks. Most are repeated on several desktops and packages. Each square is one result or one still to do.</p>${
-    ['no-proof', 'failed', 'not-run'].filter(r => count(checks, r)).map(r => stat(checks, r, 'checks', r === 'failed' && repaired ? repaired + ' fixed since' : '')).join('')}${
-    old ? `<a class="earlierLink" href="${listLink('', '', 'earlier')}">${mark('no-proof')}${old} passes are from an earlier build</a>` : ''}</div>`;
+  const kinds = unique(checks.map(c => c.key)).length;
+  return `<div class="lead"><h3><span>${checks.length}</span> release checks</h3><p class="why">${kinds} different checks. Most are repeated on several desktops and packages. Each square is one of them.</p>${
+    ['passed', 'failed', 'not-run'].map(r => stat(r, count(checks, r), listLink('', '', r), LABELS[r].toLowerCase(), r === 'failed' ? repaired(checks) : '')).join('')}</div>`;
 }
 
 function feature(area, example, shown) {
-  const rows = areaRows(area), failed = count(rows, 'failed'), old = rows.filter(c => c.early).length;
+  const rows = areaRows(area), failed = count(rows, 'failed');
   const cells = shown.map(d => {
     const set = rows.filter(c => columnOf(c) === d.id), style = 'cell' + (d.live ? '' : ' extra');
     if (!set.length) return `<span class="${style} empty">·</span>`;
     const text = esc(`${area}, ${d.label}: ${summary(set)}`);
-    return `<a class="${style}" href="${listLink(area, d.id)}" title="${text}" aria-label="${text}">${counted(set).length ? `<span><b>${passes(set)}</b>/${counted(set).length}</span>${bar(counted(set))}` : ''}${apart(set).length ? `<em>+${apart(set).length}</em>` : ''}</a>`;
+    return `<a class="${style}" href="${listLink(area, d.id)}" title="${text}" aria-label="${text}"><span><b>${passes(set)}</b>/${set.length}</span>${bar(set)}</a>`;
   });
   return `<div class="feature"><a class="area" href="${listLink(area)}">${thumb(area)}<span><strong>${esc(area)}</strong>${
-    example ? `<span class="example">${esc(example)}</span>` : ''}<small>${[counted(rows).length && plural(counted(rows).length, autoView ? 'result' : 'check'), apart(rows).length && apart(rows).length + ' no proof kept'].filter(Boolean).join(' · ')}${
-    failed ? ` · <span class="bad">${failed} failed</span>` : ''}${old ? ` · ${old} earlier` : ''}</small><small class="phoneOnly">${
-    RESULTS.filter(r => r !== 'failed' && count(counted(rows), r)).map(r => count(rows, r) + ' ' + nameOf(r).toLowerCase()).join(' · ')}</small></span></a>${cells.join('')}</div>`;
+    example ? `<span class="example">${esc(example)}</span>` : ''}<small>${plural(rows.length, autoView ? 'result' : 'check')}${
+    failed ? ` · <span class="bad">${failed} failed</span>` : ''}</small><small class="phoneOnly">${
+    RESULTS.filter(r => r !== 'failed' && count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()).join(' · ')}</small></span></a>${cells.join('')}</div>`;
 }
 
 function skyline() {
   const shown = columns.filter(d => d.live || checks.some(c => columnOf(c) === d.id)), example = examples();
   const optional = desktops.filter(d => !d.required).map(d => d.label.split('/')[0]);
   main.style.setProperty('--columns', shown.length);
-  main.style.setProperty('--most', Math.max(40, ...shown.map(d => counted(checks).filter(c => columnOf(c) === d.id).length)));
-  main.innerHTML = `${intro()}${autoView ? '' : `<section class="headline">${proven()}</section><div class="recordhead"><h2>Acceptance checks for the stable release ${esc(tag.replace(/^v/, ''))}</h2><p>These come from the release’s own record: what was checked, where, and how it went. The record holds no proof of a pass, so none of them is in the number above.</p></div>`}<div class="sky">${lead()}${shown.map(tower).join('')}</div>
+  main.style.setProperty('--most', Math.max(40, ...shown.map(d => checks.filter(c => columnOf(c) === d.id).length)));
+  main.innerHTML = `${intro()}${autoView ? '' : `<section class="headline">${proven()}</section><div class="recordhead"><h2>Checks of the stable release ${esc(tag.replace(/^v/, ''))}</h2><p>These come from the release’s own record. They aren’t in the number above.</p></div>`}<div class="sky">${lead()}${shown.map(tower).join('')}</div>
     <div class="axis">${finder('Find a check…')}${shown.map(d => `<a class="${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label)}">${esc(d.first)}<small>${esc(d.rest)}</small></a>`).join('')}</div>
-    <div class="matrixkey"><span>Passed / total by feature${apart(checks).length ? '. +1 is a result with no proof kept' : ''}</span>${optional.length ? `<span>${esc(optional.join(', ').replace(/, ([^,]*)$/, ' and $1'))} ${optional.length === 1 ? 'is' : 'are'} optional for a release.</span>` : ''}
+    <div class="matrixkey"><span>Passed / total by feature${count(checks, 'elsewhere') ? '. After a +: the test was shown to catch the fault on another desktop' : ''}</span>${optional.length ? `<span>${esc(optional.join(', ').replace(/, ([^,]*)$/, ' and $1'))} ${optional.length === 1 ? 'is' : 'are'} optional for a release.</span>` : ''}
     <a href="${listLink()}">${autoView ? 'All results' : `All ${checks.length} checks`} →</a></div><div id="rows"></div>${footer()}`;
   const input = $('.finder input');
   function draw() {
@@ -213,13 +190,12 @@ function automation() {
 
 function matches(c, term) {
   return [c.title, c.area, c.on_desktop, column(columnOf(c)).label, c.build || tag, packageName(c.package), c.issue && '#' + c.issue,
-    labelOf(c), LABELS[c.result], isFixed(c) && 'fixed since'].join(' ').toLowerCase().includes(term);
+    LABELS[c.result], isFixed(c) && 'fixed since'].join(' ').toLowerCase().includes(term);
 }
 
 function checkRow(c) {
-  const facts = [c.shows, c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since',
-    c.newerFailure && `${newerRun(c)} failed, not explained yet: ${c.newerFailure.build}, ${day(c.newerFailure.at)}`];
-  return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result, labelOf(c))}<span aria-hidden="true">›</span></a>`;
+  const facts = [c.shows, c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since'];
+  return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result)}<span aria-hidden="true">›</span></a>`;
 }
 
 // One line for each different check, with a mark for every place it was done. Failures first.
@@ -227,11 +203,9 @@ function grouped(rows, openSingle) {
   if (!rows.length) return '<p class="amount" role="status">Nothing matches.</p>';
   const sets = new Map(), issues = unique(rows.filter(c => c.issue).map(c => c.issue));
   for (const c of rows) sets.set(c.key, [...(sets.get(c.key) || []), c]);
-  const order = [...sets.values()].map(set => set.sort(byRank(['failed', 'passed', 'couldnt-run', 'not-run', 'no-proof'])))
+  const order = [...sets.values()].map(set => set.sort(byRank(['failed', 'passed', 'elsewhere', 'couldnt-run', 'not-run'])))
     .sort((a, b) => count(b, 'failed') - count(a, 'failed'));
-  const n = counted(rows).length, bare = rows.length - n;
-  const amount = [(n || !bare) && plural(n, autoView ? 'result' : 'check'), bare && plural(bare, 'result') + ' with no proof kept', order.length + ' different'].filter(Boolean).join(', ');
-  return `<p class="amount" role="status">${amount}${issues.length ? ', ' + plural(issues.length, 'GitHub issue') : ''}</p>` + order.map(set => {
+  return `<p class="amount" role="status">${plural(rows.length, autoView ? 'result' : 'check')}, ${order.length} different${issues.length ? ', ' + plural(issues.length, 'GitHub issue') : ''}</p>` + order.map(set => {
     if (set.length === 1) return checkRow(set[0]);
     const names = unique(set.filter(c => c.issue).map(c => `#${c.issue}${isFixed(c) ? ', fixed since' : ''}`));
     return `<details class="sentence" ${openSingle && order.length === 1 ? 'open' : ''}><summary><span><strong>${esc(set[0].title)}</strong><small>${esc([summary(set), ...names].join(' · '))}</small></span><span class="marks" aria-hidden="true">${set.map(c => mark(c.result)).join('')}</span></summary>${set.map(checkRow).join('')}</details>`;
@@ -242,9 +216,9 @@ const options = (pairs, selected) => pairs.map(([value, name]) => `<option value
 
 function checkList(area, desktop, result) {
   area = areas().includes(area) ? area : '';
-  const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, nameOf(r)]), ...(checks.some(early) ? [['earlier', LABELS.earlier]] : [])];
+  const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, LABELS[r]])];
   if (!results.some(([value]) => value === result)) result = '';  // an old link to failures, when none are left
-  const title = (desktop, result) => area || column(desktop)?.label || (LABELS[result] && nameOf(result)) || (autoView ? 'All automated results' : 'All release checks');
+  const title = (desktop, result) => area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks');
   show(title(desktop, result),
     `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.map(d => [d.id, d.label])], desktop)}</select>
      <select id="withResult" aria-label="Result">${options(results, result)}</select></div><div id="matches"></div>`,
@@ -253,7 +227,7 @@ function checkList(area, desktop, result) {
   function draw() {
     const term = input.value.trim().toLowerCase();
     $('#matches').innerHTML = grouped(checks.filter(c => (!area || c.area === area) && (!where.value || columnOf(c) === where.value) &&
-      (!what.value || (what.value === 'earlier' ? early(c) : c.result === what.value)) && matches(c, term)), true);
+      (!what.value || c.result === what.value) && matches(c, term)), true);
   }
   input.value = history.state?.term || '';
   input.oninput = () => { keepTerm(input.value); draw(); };
@@ -305,23 +279,20 @@ function check(c) {
   const elsewhere = (c.auto ? automatic : released).filter(o => o.key === c.key && o.id !== c.id);
   const session = desktops.find(d => d.id === c.desktop)?.label.split('/')[1];
   const where = esc(c.on_desktop) + (c.auto ? '' : c.dropped ? ' · Desktop no longer tested' : c.desktop ? session ? ' · ' + esc(session) : '' : ' · No single desktop');
-  const facts = [['Where', where], ['Package', esc(packageName(c.package))], ['Build', `<code>${esc(c.build || tag)}</code>${c.early ? ' · Earlier build' : ''}`],
+  const facts = [['Where', where], ['Package', esc(packageName(c.package))], ['Build', `<code>${esc(c.build || tag)}</code>`],
     c.auto ? ['Ran', time(c.at)] : ['For release', `<code>${esc(tag)}</code> · ${day(report.at)}`],
     c.auto && ['Machine', c.placement === 'physical' ? 'A physical computer' : 'A virtual machine'],
     c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`],
-    c.newerFailure && [newerRun(c), `Failed on ${time(c.newerFailure.at)}, not explained yet, <code>${esc(c.newerFailure.build)}</code>`]];
+    c.newerFailure && ['A newer run', `Failed on ${time(c.newerFailure.at)}, not explained yet, <code>${esc(c.newerFailure.build)}</code>`]];
   const more = [
     c.shows && `<p>${esc(c.shows)}</p>`,
     isFixed(c) && `<p class="fixed"><b>Fixed since, ${c.auto ? 'in a later build' : 'in the next release'}.</b> <a class="link" href="${REPOSITORY}pull/${Number(isFixed(c))}" target="_blank" rel="noopener">See the fix, #${Number(isFixed(c))} ↗</a></p>`,
     c.olderCheck && `<p class="quiet">${c.result === 'failed' ? 'Found with an older version of this check. No newer run has proven that it works.' : 'This check was changed after this run. The result is for the build named above.'}</p>`,
     c.unrecorded && '<p class="quiet">The version of the check that found this wasn’t recorded. No newer run has proven that it works.</p>',
-    waiting(c) && '<p class="quiet">This pass was proven. It isn’t counted while a failure of the same check is not explained.</p>',
-    c.voided && `<p class="quiet">This pass isn’t counted, because the check was wrong at that time: ${esc(c.voided)}</p>`,
-    aside(c) && !waiting(c) && !c.voided && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
-    c.broke && `<p class="quiet">The same test failed when we made it go wrong on purpose. ${esc(c.broke.join(' '))}</p>`,
-    !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : c.result === 'no-proof' ? 'The release record says it passed. It holds no proof of it, and gives no separate time.' : 'The release record gives no separate time for this check.'}</p>`];
-  show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result, labelOf(c))}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
+    c.broke && `<p class="quiet">${c.shownOn ? 'Passed. ' + esc(shownElsewhere(c.shownOn)) : 'The same test failed when we made it go wrong on purpose.'} ${esc(c.broke.join(' '))}</p>`,
+    c.result === 'not-run' && '<p class="quiet">This check wasn’t run for the release, or wasn’t finished.</p>'];
+  show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result)}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
     pictured ? figure(pictured) : ''}</div>${
     used.length ? `<h3>Actions in put.gd</h3>${used.map(i => `<a class="item sublink" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}</span><span aria-hidden="true">›</span></a>`).join('')}` : ''}${
     elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(checkRow).join('')}` : ''}`,
@@ -331,35 +302,48 @@ function check(c) {
 
 // ---------------------------------------------------------------- app actions
 
-const STATES = ['passed', 'failed', 'partial', 'blocked', 'untested', 'not-run', 'couldnt-run', 'no-proof'];
-const amounts = (items, states = STATES) => states.filter(s => count(items, s)).map(s => `<span class="${s}">${count(items, s)} ${LABELS[s].toLowerCase()}</span>`).join('');
+// A choice in the list: an action can have passed on one desktop and failed on another. It is in both lists then, and in “Passed and failed”.
+const CHOICES = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'untested'], FILTERS = ['passed', 'elsewhere', 'failed', 'both', 'couldnt-run', 'untested'];
+const ran = (cell, result) => cell[1].filter(r => r[2] === result);
+// The desktops with this result. A desktop where something of it failed is no desktop where it passed.
+const where = (i, result) => i.cells.flatMap((c, k) => !c || !(c[0] === result || result === 'couldnt-run' && ran(c, result).length) ? [] :
+  [desktops[k].label.split('/')[0].trim() + (c[0] === result ? '' : ` (${unique(ran(c, result).map(r => packageName(r[3]))).join(', ')})`)]);
+const chosen = (i, choice) => !choice || (choice === 'both' ? i.passed === 'passed' && i.result === 'failed' : choice === 'couldnt-run' ? where(i, choice).length > 0 : i.passed === choice || i.result === choice && !['passed', 'elsewhere'].includes(choice));
+const chosenOf = (items, choice) => items.filter(i => chosen(i, choice));
+const outcome = i => CHOICES.filter(c => chosen(i, c)).map(c => status(c)).join('');
+const unexplained = i => (i.open || []).map(([label, issue]) => `A run failed on ${label.split('/')[0]} and ${issue ? `isn’t confirmed yet, issue #${issue}` : 'nobody has explained it yet'}.`);
+let choice = '';
+
+// The numbers of a part of the app. Each action counts once, so that they add up, and a number says what else is true of its actions.
+function breakdown(items, choice) {
+  const words = {passed: 'passed elsewhere', elsewhere: 'passed with a test shown elsewhere', failed: 'failed elsewhere', 'couldnt-run': 'couldn’t run elsewhere'};
+  return CHOICES.map(c => {
+    const mine = items.filter(i => (CHOICES.includes(choice) ? choice : CHOICES.find(k => chosen(i, k))) === c);
+    const too = Object.keys(words).filter(k => k !== c).map(k => [k, mine.filter(i => chosen(i, k)).length]).filter(([, n]) => n);
+    return mine.length ? `<span class="${c}">${mine.length} ${LABELS[c].toLowerCase()}${too.length ? ` (${too.map(([k, n]) => `${n < mine.length ? n + ' of them ' : ''}${words[k]}`).join(', ')})` : ''}</span>` : '';
+  }).join('');
+}
 
 function actions() {
-  const items = catalog.items, recorded = STATES.filter(s => s !== 'untested');
-  // A choice is a group ("now", "earlier", "bare" or "none") and perhaps one result in it.
-  const bare = i => i.result === 'no-proof', groupOf = i => i.result === 'untested' ? 'none' : bare(i) ? 'bare' : i.old ? 'earlier' : 'now';
-  const cohort = (group, name) => {
-    const set = items.filter(i => groupOf(i) === group);
-    return `<div class="cohort"><button aria-pressed="false" data-group="${group}" data-result="">${name} <b>${set.length}</b></button><div>${group === 'none' || group === 'bare' ? '' : recorded.filter(s => count(set, s)).map(s =>
-      `<button aria-pressed="false" class="${s}" data-group="${group}" data-result="${s}">${count(set, s)} ${LABELS[s].toLowerCase()}</button>`).join('')}</div></div>`;
-  };
-  const without = items.filter(bare).length, squares = items.filter(i => !bare(i)).sort((a, b) => a.old - b.old || STATES.indexOf(a.result) - STATES.indexOf(b.result));
-  main.innerHTML = `${intro()}<section class="actionhead"><div><h1>${items.length} app actions</h1><p>Buttons, gestures, shortcuts and commands in ${Object.keys(places).length} parts of put.gd. One check can use several of these, or none, so this is a separate count. A pass needs all ${desktops.filter(d => d.required).length} required desktops.</p><p class="quiet">A blocked test couldn’t reach the action. Partial results cover only some checks or desktops.</p></div>
-    <div class="fabric" aria-hidden="true">${squares.map(i => `<i class="${i.result} ${i.old ? 'older' : ''}"></i>`).join('')}<small>One square per action. An outline means the result is from an earlier build.</small>${without ? `<span class="gap"></span>${'<i class="no-proof"></i>'.repeat(without)}<small>${without} more have no proof kept, most of them checked in October or for the stable release. They don’t count as passed.</small>` : ''}</div></section>
-    <div class="choices">${cohort('now', 'This release or later')}${cohort('earlier', 'Earlier builds only')}${without ? cohort('bare', 'No proof kept') : ''}${cohort('none', 'Nothing recorded')}</div>
-    <div class="tools filters">${finder('Find an action…')}<button data-group="" data-result="" aria-pressed="true">All actions</button></div><div id="rows"></div>${footer()}`;
-  let group = '', result = '';
+  const items = catalog.items, twice = items.filter(i => CHOICES.filter(c => chosen(i, c)).length > 1).length;
+  main.innerHTML = `${intro()}<section class="actionhead"><div><h1>${items.length} app actions</h1><p>Buttons, gestures, shortcuts and commands in ${Object.keys(places).length} parts of put.gd. One test can cover several of them.</p></div>
+    <div class="fabric" aria-hidden="true">${items.slice().sort(byRank(CHOICES)).map(i => `<i class="${i.result}"></i>`).join('')}<small>One square per action. Red failed somewhere, even if it passed elsewhere.</small></div></section>
+    <div class="choices">${['', ...FILTERS].filter(c => chosenOf(items, c).length).map(c => `<button data-choice="${c}" class="${c}">${LABELS[c] || 'All'} <b>${chosenOf(items, c).length}</b></button>`).join('')}</div>${
+    twice ? `<p class="overlap">${plural(twice, 'action')} had different results in different places, and ${twice === 1 ? 'is' : 'are'} in more than one of these lists.</p>` : ''}
+    <div class="tools filters">${finder('Find an action…')}</div><div id="rows"></div>${footer()}`;
   const order = Object.keys(places).sort((a, b) => !!places[b][1].length - !!places[a][1].length || items.filter(i => i.place === b).length - items.filter(i => i.place === a).length);
   function draw() {
     const term = $('input', main).value.trim().toLowerCase();
-    const shown = items.filter(i => (!group || groupOf(i) === group) && (!result || i.result === result) && (i.name + ' ' + places[i.place][0]).toLowerCase().includes(term));
+    const shown = chosenOf(items, choice).filter(i => (i.name + ' ' + places[i.place][0]).toLowerCase().includes(term));
+    main.querySelectorAll('[data-choice]').forEach(b => b.setAttribute('aria-pressed', b.dataset.choice === choice));
     $('#rows').innerHTML = order.map(id => {
-      const mine = shown.filter(i => i.place === id), old = mine.filter(i => i.old && !bare(i));
+      const mine = shown.filter(i => i.place === id);
       if (!mine.length) return '';
-      const trouble = ['failed', 'blocked'].filter(s => count(old, s)).map(s => `, ${count(old, s)} ${s}`).join('');
-      return `<details class="place" data-place="${esc(id)}" ${term || group ? 'open' : ''}><summary><span class="area">${thumb(places[id][0])}<span><strong>${esc(places[id][0])}</strong><small>${plural(mine.length, 'action')}${
-        old.length && !group ? ` · ${old.length} from earlier builds only${trouble}` : ''}</small></span></span><span class="breakdown">${amounts(group === 'earlier' ? mine : mine.filter(i => !old.includes(i)))}</span></summary><div class="placepic"></div>${
-        mine.map(i => `<a class="item" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}</span><span class="right">${status(i.result)}${i.old && !bare(i) ? '<small>Earlier build only</small>' : ''}</span><span aria-hidden="true">›</span></a>`).join('')}</details>`;
+      return `<details class="place" data-place="${esc(id)}" ${term || choice ? 'open' : ''}><summary><span class="area">${thumb(places[id][0])}<span><strong>${esc(places[id][0])}</strong><small>${plural(mine.length, 'action')}</small></span></span><span class="breakdown">${breakdown(mine, choice)}</span></summary><div class="placepic"></div>${
+        mine.map(i => {
+          const lines = [...CHOICES.filter(c => where(i, c).length).map(c => LABELS[c] + ' on ' + where(i, c).join(', ') + '.'), ...unexplained(i)];
+          return `<a class="item" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}${lines.length ? `<small>${esc(lines.join(' '))}</small>` : ''}</span><span class="right">${outcome(i)}</span><span aria-hidden="true">›</span></a>`;
+        }).join('')}</details>`;
     }).join('') || '<p class="amount" role="status">Nothing matches.</p>';
   }
   // The picture of a part of the app, with its actions to choose from. Drawn once it is opened.
@@ -375,36 +359,32 @@ function actions() {
     });
   }, true);
   $('input', main).oninput = draw;
-  main.querySelectorAll('[data-group]').forEach(button => button.onclick = () => {
-    ({group, result} = button.dataset);
-    main.querySelectorAll('[data-group]').forEach(b => b.setAttribute('aria-pressed', b === button));
+  main.querySelectorAll('[data-choice]').forEach(button => button.onclick = () => {
+    choice = button.dataset.choice;
+    history.replaceState(history.state, '', address());
     draw();
   });
   draw();
 }
 
 function desktopRow(label, cell) {
-  const name = esc(label);
-  if (!cell) return `<div class="item"><span><strong>${name}</strong></span><small>Nothing recorded</small></div>`;
-  const [recorded, wasOld, built, ids, packages, runs, issues, before] = cell, builds = catalog.builds[built];
-  // Without a build behind it there is no earlier result, only something that has not finished.
-  const state = recorded || (runs.length ? runs[runs.length - 1][2] : ids.length ? 'not-run' : '');
-  const october = before && `Checked in ${month(before.at)}, no proof kept`;
-  const facts = [wasOld && builds.length && 'Earlier build', ...builds.map(b => b.join(', ')), packages.map(packageName).join(', '), ...issues.map(n => 'Issue #' + n)];
-  const line = `<span><strong>${name}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${state ? status(state, state === 'no-proof' && wasOld ? october : undefined) : '<small>No result</small>'}`;
-  const rows = runs.map(([at, build, result, format, id, newer]) => {
-    const text = `<span>${esc(build)} · ${esc(packageName(format))}<small>Automated run · ${time(at)}</small>${newer ? `<small>A run failed, not explained yet: ${esc(newer)}</small>` : ''}</span>${status(result)}`;
-    return automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
-  }).concat(ids.map(id => released.find(c => c.id === id)).filter(Boolean).map(checkRow));
-  if (before) rows.push(`<div class="item"><span>${esc(packageName(before.package))}<small>${day(before.at)}</small></span>${status('no-proof', october)}</div>`);
-  return rows.length ? `<details class="desktop"><summary>${line}</summary><div class="results">${rows.join('')}</div></details>` : `<div class="item">${line}</div>`;
+  const name = `<strong>${esc(label)}</strong>`;
+  if (!cell) return `<div class="item"><span>${name}</span><small>${LABELS.untested}</small></div>`;
+  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n)];
+  const states = ['failed', 'couldnt-run'].filter(s => ran(cell, s).length);
+  const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span><span class="right">${unique([...states, ...(state === 'failed' ? [] : [state])]).map(s => status(s)).join('')}</span>`;
+  const link = (id, text) => automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
+  if (runs.length === 1) return link(runs[0][4], line);
+  return `<details class="desktop"><summary>${line}</summary><div class="results">${runs.map(([at, build, result, format, id, on]) =>
+    link(id, `<span>${esc(build)} · ${esc(packageName(format))}<small>${time(at)}${on ? ' · ' + esc(shownElsewhere(on)) : ''}</small></span>${status(result)}`)).join('')}</div></details>`;
 }
 
 function actionDetail(i) {
-  const issues = unique(i.cells.flatMap(c => c?.[6] || []));
-  show(i.name, `<div class="outcome">${status(i.result)}${i.old && i.result !== 'no-proof' ? 'Earlier build only' : ''}</div>${
-    issues.length ? `<p class="quiet">GitHub issues: ${issues.map(n => issueLink(n, '#' + n) + (fixed[n] || automatic.some(c => c.issue === n && c.fixed) ? ' (fixed since)' : '')).join(', ')}</p>` : ''}${figure(i)}<h3>Results by desktop</h3>${
-    i.cells.map((cell, k) => desktopRow(desktops[k].label, cell)).join('')}`, places[i.place][0]);
+  const issues = unique(i.cells.flatMap(c => c?.[2] || [])), required = i.cells.filter((c, k) => desktops[k].required), other = required.filter(c => c?.[0] === 'elsewhere').length;
+  show(i.name, `<div class="outcome">${outcome(i)}${required.every(c => ['passed', 'elsewhere'].includes(c?.[0])) ? `<span>Passed on every required desktop${other ? `. For ${other} of them the test was shown to catch the fault on another desktop` : ''}</span>` : ''}</div>${
+    unexplained(i).map(line => `<p class="quiet">${esc(line)}</p>`).join('')}${
+    issues.length ? `<p class="quiet">GitHub issues: ${issues.map(n => issueLink(n, '#' + n) + (automatic.some(c => c.issue === n && c.fixed) ? ' (fixed since)' : '')).join(', ')}</p>` : ''}${figure(i)}${
+    i.result === 'untested' ? '' : `<h3>Results by desktop</h3>${i.cells.map((cell, k) => desktopRow(desktops[k].label, cell)).join('')}`}`, places[i.place][0]);
   drawFigure(i);
 }
 
@@ -429,8 +409,11 @@ function show(title, html, label) {
   $('#close').focus({preventScroll: true});
 }
 
+// The page behind the sheet, with what is chosen on it.
+const address = () => '#' + current + (current === 'actions' && choice ? '/' + choice : '');
+
 function closeSheet() {
-  history.replaceState(null, '', '#' + current);
+  history.replaceState(null, '', address());
   modal.close();
   turn++;
   pageChecks();
@@ -470,8 +453,10 @@ async function route() {
     if (mine !== turn) return;
   }
   if (PAGES[name]) modal.close();
-  if (base !== current) {
+  const wanted = name === 'actions' ? FILTERS.find(c => c === rest[0]) || '' : base === current ? choice : '';
+  if (base !== current || wanted !== choice) {
     current = base;
+    choice = wanted;
     pageChecks();
     PAGES[base]();
     document.querySelectorAll('nav a').forEach(a => a.hash === '#' + base ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

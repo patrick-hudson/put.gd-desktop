@@ -13,11 +13,11 @@ A record is records/DATE-map-results-ID/, with a README.md and one or more NAME.
 are data: nothing of the evidence repository is run or checked out. A file that breaks the format,
 is too large or holds private text is left out with a warning, and so is a single result that names
 a check, control or desktop this version of the map doesn't have. A result that proven.py wouldn't let out
-today is shown apart, as one without a kept proof. The page says which commit of the evidence repository it shows.
+today isn't on the map until it has run again. The page says which commit of the evidence repository it shows.
 
 A pass was judged when it was published. It stays, with its build and date, until it is DAYS old, or a newer pass or a confirmed failure
-on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it out
-of the numbers, and it says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
+on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it
+off the map, and the build says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
 when the check turns out to be wrong (voided.json, see proven.py).
 """
 import argparse
@@ -281,14 +281,34 @@ def current(rows, facts=(), now=None):
     return out
 
 
+def open_failures(rows, facts=()):
+    """The failures that nobody has confirmed or said to be ours, each with those of its names that no run has proven since. ROWS: as
+    set_apart returns them. FACTS: the published ones that only this much is known of. This reads the record itself and never what
+    current() makes of it, where a failure can stand behind another result. One that is confirmed for some of its names isn't open: nobody
+    has said that the others failed. Only a pass of the same check in the same place ends one, later and on a newer build."""
+    agreements, required, claims, found = proven.agreed(), proven.required(), automated.claims(), {}
+    confirmed = [proven.fact(r) for r in rows if proven.failed(r)]
+    for one in (*(r for r in rows if (r['result'], r.get('was')) == ('no-proof', 'failed')), *facts):
+        fact = proven.fact(one)
+        if fact in confirmed or tuple(fact.items()) in found or not proven.unexplained(fact, agreements):
+            continue
+        names, claimed = set(proven.names_of(one, required)), claims.get(one.get('recipe'), set())
+        later = [p for p in rows if p['result'] == 'passed' and p['at'] > one['at'] and automated.order(p['build']) > automated.order(one['build'])
+                 and all(p.get(k) == one.get(k) for k in proven.SUBJECT)]
+        left = (names & claimed if names else claimed) - {n for p in later for n in proven.names_of(p, required)}
+        if left or not later:
+            found[tuple(fact.items())] = {**fact, 'interactions': sorted(left or names), **({'issue': one['issue']} if 'issue' in one else {})}
+    return list(found.values())
+
+
 def load(folder, model):
-    """(rows, source) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
+    """(rows, source, open failures) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
     folder, rules = Path(folder), automated.read('release/checks.json')['checks']
     try:
         fetched = json.loads((folder / 'source.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         warn('the recorded results could not be fetched; the map shows only those in this repository')
-        return [], None
+        return [], None, []
     rows, facts, skipped, rerunning = [], [], [], 0
     for name in fetched['files']:
         try:
@@ -305,9 +325,9 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    rows = current(set_apart(rows), facts)
-    return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
-                  **({'rerunning': rerunning} if rerunning else {})}
+    rows = set_apart(rows)
+    source = {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped, **({'rerunning': rerunning} if rerunning else {})}
+    return current(rows, facts), source, open_failures(rows, facts)
 
 
 # ---------------------------------------------------------------- publishing
