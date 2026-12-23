@@ -101,7 +101,17 @@ remembered microphone toggle and the click-highlight preference
 ([Microphone and click highlights](microphone-and-clicks.md)). With one
 active, mode `open` (the tray and the rail) raises the bar or review window,
 and mode `toggle` (the hotkey) starts a `ready` session, stops a `recording`
-or `paused` one, and otherwise raises. The reply carries the step taken
+or `paused` one, and otherwise raises. A Wayland desktop may keep the review
+window behind the one in use. If none of the helper's windows has the focus one
+second after such a raise, the helper sends `reviewBehind` and the tray posts
+one notification, "Your recording is waiting for review.", with **Show**
+([#3156](https://github.com/putgd/put.gd-desktop/issues/3156)).
+**Show** raises the window again with the notification's activation token.
+The Qt tray posts none: put.gd uses it on X11 outside Cinnamon, where the window comes
+forward, and on Wayland desktops without an adapter. None is posted while
+notifications are off either.
+Another press replaces the notification. It closes when the window gets the focus
+or the recording leaves review. The reply carries the step taken
 (`prepare`, `start`, `stop`, `raise`) beside the command's own result. The MCP
 `perform_action` tool accepts `record` and the CLI passes `mode` through. An
 open image edit refuses the action with `editor_active`, as a recording refuses
@@ -1015,6 +1025,7 @@ round of [removed tests](../../testing/removed-tests.md#second-round).
 | `started`, `paused`, `resumed` | the bar's Record / Pause / Resume |
 | `stopped {durationUs, canvas, reason: user\|budget}` | the clip is finalized and under review; after `budget` the resident sends the helper `notice {text}`, which the review window shows as its banner |
 | `cancelled` | Cancel on the bar, Discard in the review, the window closed |
+| `reviewBehind {behind}` | the review window was asked for with the record action (tray, dashboard, shortcut, CLI or MCP) and has no focus after a second (`true`), or has it since (`false`) |
 | `configChanged {config, microphoneRequested?, seq?}` | format/codec/audio changed on the bar (ready) or in review (where `seq` numbers the change; the resident echoes the last one it applied and the window ignores older config); `microphoneRequested` is the Microphone toggle as the user left it, which the resident remembers |
 | `edit {revision, commands, proposal}` | a review-window proposal at the revision it displayed, numbered by `proposal` |
 | `uploadRequested {revision, config}`, `saveCopyRequested {path, revision}`, `retryExportRequested` | the review's Upload (with the output it shows) / Save copy / Try again |
