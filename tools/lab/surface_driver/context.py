@@ -1335,7 +1335,7 @@ asyncio.run(main())
         """
         if self._input_poisoned or self._press_open:
             raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
-        # Only notification_action passes a resolved node, and its target is a banner.
+        # Only notification_action and tray._open_banner pass a resolved node, and theirs is a banner.
         keep_banners = node is not None
         if node is None:
             if not any(k in query for k in ('pid','application','owned')):

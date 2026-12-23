@@ -2105,6 +2105,22 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
+def _message_opened(ctx, known):
+    """Open put.gd's message about a failure, which is none of the notifications KNOWN, as a person does who wants to read all of it.
+
+    Returns it if there was something to open. Without a message it opens nothing: what the screen shows then is for _says to judge.
+    """
+    _wall(ctx).move(0, 600, 560)    # the menu's row was just below the banner, and GNOME opens none that comes up under the pointer
+    try:
+        message = tray._notice(ctx, 'Finished with errors', exclude=known)
+    except RecipeFailed as error:
+        if not getattr(error, 'expected', False):
+            raise
+        ctx.note('put.gd sent no message about a failure')
+        return None
+    return message if tray._open_banner(ctx, message) else None
+
+
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
         desktop_drawn=True, timeout=360)
 def gnome_outdated(ctx):
@@ -2118,16 +2134,23 @@ def gnome_outdated(ctx):
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
     m, empty = wall.monitors[1], ctx.target.capture_image(0)
+    known = {n['id'] for n in ctx.notifications()}
+
+    def refused(operation):
+        _leaves_nothing(ctx, before, operation, 'helper_outdated')
+        if message:     # an ordinary banner goes by itself, and the next menu is read off what changes on the screen
+            tray._next_banner_can_come(ctx, message)
     with _window_menu(ctx) as menu:
         operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
+    message = _message_opened(ctx, known)
     _says(ctx, NEEDS_NEWER, REFUSED, proof='put.gd says that one monitor, a repeat and a delay need the newer extension', before=empty)
     ctx.expect(True, 'the message names all three: ' + ', '.join(REFUSED))
-    _leaves_nothing(ctx, before, operation, 'helper_outdated')
-    # From the tray: the notification covers the window's button.
+    refused(operation)
+    # From the tray: an urgent notification, as before #3384, covers the window's button.
     with _tray(ctx) as menu:
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Repeat last region'))
-    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    refused(operation)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('3 seconds')
@@ -2135,7 +2158,7 @@ def gnome_outdated(ctx):
     with _tray(ctx) as menu:
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Capture desktop'))
-    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    refused(operation)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('None')

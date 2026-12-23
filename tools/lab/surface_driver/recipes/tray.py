@@ -2277,6 +2277,39 @@ def _pointer_on_banner(ctx, notice):
         ctx.note('the pointer could not rest on the banner: ' + str(error))
 
 
+def _open_banner(ctx, notice):
+    """GNOME cuts an ordinary notification to one line, and shows the whole of it once the pointer rests on it: as a person opens it, and as
+    ctx.notification_action does before a click. True once the banner of NOTICE is taller than it was.
+
+    False where there is nothing to open: GNOME draws an urgent one open from the start (put.gd's warnings before #3384)."""
+    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
+    if not str(policy.get('application', '')).startswith('gnome-shell') or notice.get('hints', {}).get('urgency') == 2:
+        return False
+    name = ctx.profile['notifications'].get('title_name_glob', '{summary}').replace('{summary}', glob.escape(notice['summary']))
+
+    def banner():
+        """Its title, and how tall it is."""
+        titles = [n for n in ctx.accessible({**policy, 'name': name, 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
+        titles = [n for n in titles if n['name'] == notice['summary']] or titles
+        if len(titles) != 1:
+            return None
+        whole = next((a['rect'] for a in (titles[0], *reversed(titles[0].get('ancestors', []))) if a.get('role') == 'notification' and a.get('rect')), None)
+        return (titles[0], whole[3]) if whole else None
+
+    def seen_to(ready, words, otherwise, timeout):
+        try:
+            return ctx.wait(ready, words, timeout=timeout)
+        except RecipeFailed as error:
+            if not getattr(error, 'expected', False):
+                raise
+            _banner_open(ctx, notice)       # if put.gd took it away itself, that is the answer
+            ctx.blocked(otherwise)
+    title, height = seen_to(banner, 'the banner "%s" is on the screen' % notice['summary'], 'GNOME did not show the banner that the pointer should open', 8)
+    ctx._accessible_pointer(None, None, node=title)
+    seen_to(lambda: (now := banner()) and now[1] > height + 10, 'the banner opens under the pointer', 'the banner did not open under the pointer', 5)
+    return True
+
+
 def _click_unreported(ctx, notice, place, clicked):
     """What there is to see when the desktop reports no click: when it was made, at time.time() CLICKED, where it went, and the screen."""
     with beside_the_failure(ctx, 'how long the banner was there'):
