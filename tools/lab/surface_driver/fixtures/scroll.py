@@ -400,6 +400,8 @@ t.write_text(TEXT);t.replace(p)
             now = self.poll()
             done = now["hand-done"]
             if done and done["id"] == self.plans:
+                if done.get("away"):
+                    self.ctx.note("the page was without the keyboard for %s seconds and had it back by itself" % ", ".join(map(str, done["away"])))
                 if done.get("stuck") and not getattr(self.ctx, "broken", False):
                     if "lost the keyboard focus" in done["stuck"]:
                         self._who_has_it()

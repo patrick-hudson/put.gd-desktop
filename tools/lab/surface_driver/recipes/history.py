@@ -1421,7 +1421,16 @@ def header_context_menu(ctx):
 
 def _dragged_back(ctx):
     """Red run: the window is dragged back to where it was."""
-    ctx.drag(ctx.dragged[1], ctx.dragged[0])
+    ctx.drag(_beside(ctx.dragged[1]), _beside(ctx.dragged[0]))
+
+
+def _beside(point):
+    """Where a second drag of the header begins or ends: 3 pixels to the left of POINT, which is still blank header.
+
+    After a window was dragged, Hyprland gives the pointer back to it with the next movement only. A second drag that began right where the
+    first had ended came without one: its button press reached no window (Omarchy, 2026-12-23, #3628). A person's hand is never that still.
+    """
+    return point[0] - 3, point[1]
 
 
 def _large_again(ctx):
@@ -1478,7 +1487,7 @@ def header_drag(ctx):
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
     # As far back as it was dragged before. Mint's window only follows after the first few points, so it had gone a little less far than the pointer.
-    begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
+    begin = _beside((start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']))
     box = _dragged_home(ctx, box, moved, lambda: ctx.drag(begin, (begin[0] - 64, begin[1] - 48)))
     if _ignores_maximize(ctx):
         return

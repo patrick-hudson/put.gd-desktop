@@ -272,7 +272,7 @@ class TheHandWaitsForThePage(unittest.TestCase):
 
         hand = scroll_host.Hand.__new__(scroll_host.Hand)
         hand.devices = SimpleNamespace(wheel=wheel)
-        hand.halt = lambda: False
+        hand.halt, hand.away = lambda: False, []
         hand.state = lambda: {"y": page["y"], "max": self.END, "wheels": page["wheels"], "focus": True, **({"still": page["same"] > 2} if says else {})}
         with patch.object(scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=sleep)):
             hand.scroll("end", scroll_fixture.BURSTS)
@@ -312,6 +312,40 @@ if(frames.length)out+=' it goes on drawing';console.log(out)""".replace("SPY", s
             done = subprocess.run(["node", str(file)], capture_output=True, text=True, timeout=20)
         # At rest; the wheel turned; moved, moved, moved again, and three drawings at the last place.
         self.assertEqual((done.stdout.strip(), done.stderr), ("100000011", ""))
+
+
+class TheKeyboardGoesAwayForAMoment(unittest.TestCase):
+    """NixOS, 2026-12-23 (#3433): the page had the keyboard again within a second, three runs of three."""
+
+    def hand(self, gone, halted=False):
+        """A hand whose page is without the keyboard for GONE seconds. Returns it, what it did and its clock."""
+        now, did = [0.0], []
+        hand = scroll_host.Hand.__new__(scroll_host.Hand)
+        hand.away, hand.halt = [], lambda: halted
+        hand.devices = SimpleNamespace(wheel=lambda step: did.append((step, now[0])), key=lambda name, down: did.append((name, now[0])))
+        hand.state = lambda: {"focus": now[0] >= gone, "y": 0}
+        clock = SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        return hand, did, patch.object(scroll_host, "time", clock)
+
+    def test_the_hand_waits_for_it_and_says_how_long(self):
+        for act in (lambda hand: hand.notch(-1), lambda hand: hand.key("down")):
+            for gone, away in ((0, 0), (.8, 1), (1.9, 1)):
+                hand, did, clock = self.hand(gone)
+                with self.subTest(gone=gone), clock:
+                    act(hand)
+                    self.assertGreaterEqual(did[0][1], gone)        # nothing is sent while another window would get it
+                    self.assertEqual(len(hand.away), away)
+                    self.assertTrue(all(abs(seconds - gone) < .1 for seconds in hand.away))
+
+    def test_a_page_that_stays_without_it_is_still_reported(self):
+        for halted in (False, True):
+            for act in (lambda hand: hand.notch(-1), lambda hand: hand.key("down")):
+                hand, did, clock = self.hand(2.5, halted)
+                if halted:
+                    act = lambda hand: hand.notch(-1)
+                with self.subTest(halted=halted), clock, self.assertRaisesRegex(scroll_host.Stuck, "lost the keyboard focus"):
+                    act(hand)
+                self.assertEqual(did, [])
 
 
 class TheHandWaitsForThePointer(unittest.TestCase):

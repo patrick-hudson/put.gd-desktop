@@ -413,6 +413,7 @@ class Hand:
         self.folder = folder
         self.devices = Devices("putgd-scroll")
         self.pad = Touchpad("putgd-scroll")
+        self.away = []      # seconds that the page was without the keyboard, each time
 
     SILENT = 10     # seconds without a word from the page
     ARRIVED = 60    # seconds for the way to a point
@@ -478,10 +479,25 @@ class Hand:
                 if self.halt() or self.state()["point"] != before:
                     return
 
-    def notch(self, step):
-        before = self.state()
-        if not before["focus"]:
+    AWAY = 2        # seconds: a page that has the keyboard back by then goes on
+
+    def attended(self):
+        """The page's state once it has the keyboard. NixOS's Hyprland took it from Firefox for less than a second and gave it back, three
+        runs of three (#3433): no person who scrolls notices that. How long it was away goes into the result."""
+        now = self.state()
+        if now["focus"]:
+            return now
+        since = time.time()
+        while not now["focus"] and time.time() - since < self.AWAY and not self.halt():
+            time.sleep(.05)
+            now = self.state()
+        if not now["focus"]:
             raise Stuck("the page lost the keyboard focus")
+        self.away.append(round(time.time() - since, 2))
+        return now
+
+    def notch(self, step):
+        before = self.attended()
         self.devices.wheel(step)
         return before
 
@@ -543,8 +559,7 @@ class Hand:
         for _ in range(times):
             if self.halt():
                 return
-            if not self.state()["focus"]:
-                raise Stuck("the page lost the keyboard focus")
+            self.attended()
             self.devices.key(name, True)
             time.sleep(.04)
             self.devices.key(name, False)
@@ -639,7 +654,7 @@ class Hand:
             if not plan or plan["id"] == done:
                 time.sleep(.03)
                 continue
-            result = {"id": plan["id"], "steps": 0}
+            result, self.away = {"id": plan["id"], "steps": 0}, []
             try:
                 for name, *values in plan["steps"]:
                     if self.halt():
@@ -648,7 +663,7 @@ class Hand:
                     result["steps"] += 1
             except Stuck as error:
                 result["stuck"] = str(error)
-            done = plan["id"]
+            done, result["away"] = plan["id"], self.away
             put(self.folder / "hand-done.json", result)
 
 

@@ -678,6 +678,27 @@ class MaximizeOnHyprland(unittest.TestCase):
         with patch.object(history.time, 'sleep'):
             return history._dragged_home(ctx, dict(now, x=240, y=82), dict(now), lambda: now.update(zip(('x', 'y'), next(places))))
 
+    def test_the_second_drag_does_not_begin_where_the_pointer_is(self):
+        """Hyprland gives the pointer back to a window that was dragged with its next movement only (#3628)."""
+        ways, box = [], {'pid': 1, 'x': 100, 'y': 50, 'width': 1440, 'height': 880}
+
+        def drag(begin, end):
+            stood = not ways or ways[-1][1] != begin        # without a movement the press reaches no window
+            ways.append((begin, end))
+            if stood:
+                box.update(x=box['x'] + end[0] - begin[0], y=box['y'] + end[1] - begin[1])
+        ctx = self.ctx(self.OMARCHY)
+        ctx.drag, ctx.geometry = drag, lambda _: dict(box)
+        with patch.multiple(history, _row=lambda _: None, _off_its_tile=lambda _: None, _frame=lambda *_: None, _header_point=lambda _, box: (box['x'] + 9, box['y'] + 9)):
+            history.header_drag(ctx)
+            self.assertEqual((len(ways), box['x'], box['y']), (2, 100, 50))
+            # The red run takes it back too, and must not miss for that reason.
+            ways.clear()
+            ctx.break_here = lambda: history._dragged_back(ctx)
+            with self.assertRaisesRegex(RecipeFailed, 'real header drag moves window'):
+                history.header_drag(ctx)
+            self.assertEqual((len(ways), box['x'], box['y']), (2, 100, 50))
+
     def test_only_budgie_may_lose_the_pixels_that_its_compositor_cuts_off(self):
         self.assertEqual(self.dragged_home([(240, 82)])['x'], 240)
         found = self.dragged_home([(239, 81)], 'toplevel-pixels')
