@@ -2135,18 +2135,24 @@ def _words_on_card(ctx, image, words):
 
 
 def _same_words_away(ctx, notice, words):
-    """Close the other banners of put.gd's that say WORDS too. Budgie shows an older one above the new one, and the click went there
-    (links.notification_open, 2026-12-23: the file goes up twice, and both banners say "Upload complete")."""
-    says = lambda n: words in [' '.join(text.split()) for text in (n['summary'], *n.get('actions', [])[1::2])]
-    others = lambda: [n['id'] for n in ctx.notifications() if n['id'] not in (None, notice['id']) and not n.get('closed') and says(n)]
-    older = others()
-    for identity in older:
+    """Close put.gd's older banners that say WORDS too. Budgie shows an older one above the new one, and the click went there
+    (links.notification_open, 2026-12-23: the file goes up twice, and both banners say "Upload complete"). A newer one lies below and
+    stays: it may be a notice that put.gd sent twice."""
+    def says(n):
+        """As _words_on_card reads a card: any line of it, in any case. Where the body breaks into lines isn't known, so WORDS may be anywhere in it."""
+        return any(words.casefold() in ' '.join(text.split()).casefold() for text in (n['summary'], n.get('body') or '', *n.get('actions', [])[1::2]))
+    older = lambda: [n for n in ctx.notifications() if n['id'] not in (None, notice['id']) and n['at'] < notice['at'] and says(n)]
+    there = [n['id'] for n in older() if not n.get('closed')]
+    for identity in there:
         _shell(ctx, 'gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
                     '--method org.freedesktop.Notifications.CloseNotification %d' % identity)
-    if older:
-        ctx.wait(lambda: not others(), 'the older banners with the same words are closed', timeout=3)
-        time.sleep(.4)      # Budgie fades a banner out for a quarter of a second
-        ctx.note('closed %d older banner(s) that say "%s" too' % (len(older), words))
+    if there:
+        ctx.wait(lambda: all(n.get('closed') for n in older()), 'the older banners with the same words are closed', timeout=3)
+        ctx.note('closed %d older banner(s) that say "%s" too' % (len(there), words))
+    gone = [n['closed']['at'] for n in older() if n.get('closed')]
+    # Budgie fades a banner out for a quarter of a second, also one whose time was up. The notices' times are the guest's own.
+    if gone and float(_shell(ctx, 'date +%s.%N')) - max(gone) < 1:
+        time.sleep(.4)
 
 
 def _budgie_clicked(ctx, notice, action):
