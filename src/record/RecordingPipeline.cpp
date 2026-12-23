@@ -22,7 +22,7 @@
 
 namespace putgd::record {
 namespace {
-struct ProbeContext { const PauseTimeline* timeline; void* rebase; bool audio; void* repeats = nullptr; RecordingPipeline* pipeline = nullptr; };
+struct ProbeContext { PauseTimeline* timeline; void* rebase; bool audio; void* repeats = nullptr; RecordingPipeline* pipeline = nullptr; };
 QString shellQuote(const QString& value) { QString s = value; s.replace('\\', "\\\\").replace('"', "\\\""); return '"' + s + '"'; }
 int bitrateKbps(const QSize& size, int fps) {
     // About 0.1 bit per pixel per frame, bounded for tiny and huge canvases.
@@ -174,7 +174,7 @@ GstPadProbeReturn RecordingPipeline::probe(GstPad* pad, GstPadProbeInfo* info, g
     // audio buffer reaching into a pause is dropped whole, and the export fills
     // the hole that leaves with silence.
     const gint64 duration = context->audio && GST_BUFFER_DURATION_IS_VALID(buffer) ? gint64(GST_BUFFER_DURATION(buffer)) : 0;
-    const auto mapped = context->timeline->map(pts, duration);
+    const auto mapped = context->audio ? context->timeline->map(pts, duration) : context->timeline->mapFrame(pts);
     if (!mapped) return GST_PAD_PROBE_DROP;
     if (now >= 0) rebase->lateness.add(now - pts);
     const gint64 offset = gint64(GST_BUFFER_PTS(buffer)) - *mapped;

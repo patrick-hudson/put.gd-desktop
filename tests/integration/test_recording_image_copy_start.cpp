@@ -56,6 +56,21 @@ class RecordingImageCopyStart : public QObject {
         options.encoders = encoders;
         return options;
     }
+    static qint64 framesIn(const QString& path) {
+        GstElement* reader = gst_parse_launch(("filesrc location=\"" + path + "\" ! matroskademux ! fakesink name=sink sync=false").toUtf8().constData(), nullptr);
+        GstElement* sink = gst_bin_get_by_name(GST_BIN(reader), "sink");
+        std::atomic<qint64> frames{0};
+        GstPad* pad = gst_element_get_static_pad(sink, "sink");
+        gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, [](GstPad*, GstPadProbeInfo*, gpointer count) { ++*static_cast<std::atomic<qint64>*>(count); return GST_PAD_PROBE_OK; }, &frames, nullptr);
+        gst_element_set_state(reader, GST_STATE_PLAYING);
+        GstBus* bus = gst_element_get_bus(reader);
+        GstMessage* end = gst_bus_timed_pop_filtered(bus, 10 * GST_SECOND, GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+        const bool whole = end && GST_MESSAGE_TYPE(end) == GST_MESSAGE_EOS;
+        if (end) gst_message_unref(end);
+        gst_element_set_state(reader, GST_STATE_NULL);
+        for (gpointer object : {gpointer(bus), gpointer(pad), gpointer(sink), gpointer(reader)}) gst_object_unref(object);
+        return whole ? frames.load() : -1;
+    }
 private slots:
     void initTestCase() {
         gst_init(nullptr, nullptr);
@@ -100,6 +115,26 @@ private slots:
         QVERIFY(pipeline.start(options(source, {failing_})));
         QCOMPARE(source.d_->attached, 1); QVERIFY(!source.d_->thread.joinable());
         QVERIFY(!QFileInfo::exists(clip())); QVERIFY(!pipeline.frameClock_.lastKept);
+    }
+    // #3333: a frame may be stamped up to one period ahead, so the encoder can have one from after the
+    // pause already. The first frame after the resume then had the same time, and the muxer threw it
+    // away after it was encoded: a decoder that needs it shows nothing until the next key frame.
+    void aPauseBehindTheLastFrameLosesNoEncodedFrame() {
+        ImageCopySource source;
+        RecordingPipeline pipeline;
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        PUTGD_TRY_VERIFY(pipeline.video_.passed > 10);
+        const auto last = pipeline.video_.lastPassed.load();
+        // Exactly 30 frames long, so the first frame after it gets the last one's time to the nanosecond.
+        pipeline.timeline_.pause(last);
+        pipeline.timeline_.resume(last + GST_SECOND);
+        const auto before = pipeline.video_.passed.load();
+        PUTGD_TRY_VERIFY(pipeline.video_.passed > before + 10);
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QCOMPARE(framesIn(clip()), pipeline.video_.passed.load());
     }
 };
 }

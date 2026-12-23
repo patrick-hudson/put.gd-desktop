@@ -20,7 +20,7 @@ void PauseTimeline::resume(std::int64_t running) {
 void PauseTimeline::reset() {
     std::lock_guard lock(mutex_);
     closed_.clear();
-    open_ = -1;
+    open_ = lastFrame_ = -1;
 }
 bool PauseTimeline::paused() const {
     std::lock_guard lock(mutex_);
@@ -28,6 +28,15 @@ bool PauseTimeline::paused() const {
 }
 std::optional<std::int64_t> PauseTimeline::map(std::int64_t pts, std::int64_t duration) const {
     std::lock_guard lock(mutex_);
+    return mapLocked(pts, duration);
+}
+std::optional<std::int64_t> PauseTimeline::mapFrame(std::int64_t pts) {
+    std::lock_guard lock(mutex_);
+    const auto mapped = mapLocked(pts, 0);
+    if (!mapped || (lastFrame_ >= 0 && fps_ > 0 && *mapped < lastFrame_ + 500'000'000 / fps_)) return std::nullopt;
+    return lastFrame_ = *mapped;
+}
+std::optional<std::int64_t> PauseTimeline::mapLocked(std::int64_t pts, std::int64_t duration) const {
     const std::int64_t end = pts + std::max<std::int64_t>(0, duration);
     if (open_ >= 0 && std::max(end, pts + 1) > open_) return std::nullopt;
     std::int64_t shift = 0;
