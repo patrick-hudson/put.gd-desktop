@@ -18,6 +18,7 @@
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QScrollArea>
 #include <QToolButton>
 namespace {
 // A value the configuration schema allows; an object gets every property it lists.
@@ -606,6 +607,14 @@ private slots:
    QTest::keyClick(dialog->focusWidget()?dialog->focusWidget():dialog,Qt::Key_Return);PUTGD_TRY_VERIFY(package().contains("saved"));
    close->click();QVERIFY(open());
   }
+  command({{"action","closePackage"}});
+  // #3223: opened over put.gd's window, it never grows past that window's lower edge, whatever it shows; the text scrolls.
+  auto* over=dialog->parentWidget()->window();over->resize(over->width(),qMax(over->minimumHeight(),height+100));putgd::test::settle(50);
+  QVERIFY(open());const int opened=dialog->height();const int lowest=(opened+over->height())/2;
+  auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&result&&scroll);
+  const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
+  contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
+  save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
   command({{"action","closePackage"}});
   operations.shutdown();
  }
