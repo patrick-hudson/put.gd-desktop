@@ -675,6 +675,30 @@ class MaximizeOnHyprland(unittest.TestCase):
         self.assertEqual(self.drag('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag', 'double click', 'double click'])
         self.assertEqual(self.drag(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag'])
 
+    def dragged_home(self, places, kind='hyprctl'):
+        """The window stood at 240,82 and the first drag took it to 303,129. PLACES: where each further drag leaves it."""
+        now, places = {'x': 303, 'y': 129, 'width': 1440, 'height': 880}, iter(places)
+        ctx = self.ctx('', kind=kind)
+        ctx.geometry, ctx.review = lambda _: dict(now), self.notes.append
+        with patch.object(history.time, 'sleep'):
+            return history._dragged_home(ctx, dict(now, x=240, y=82), dict(now), lambda: now.update(zip(('x', 'y'), next(places))))
+
+    def test_only_budgie_may_lose_the_pixels_that_its_compositor_cuts_off(self):
+        self.assertEqual(self.dragged_home([(240, 82)])['x'], 240)
+        found = self.dragged_home([(239, 81)], 'toplevel-pixels')
+        self.assertEqual((found['x'], found['y']), (239, 81))       # what the double clicks after it are compared with
+        self.dragged_home([(238, 80)], 'toplevel-pixels')
+        for kind, place in (('hyprctl', (239, 82)), ('toplevel-pixels', (237, 82)), ('toplevel-pixels', (241, 82)), ('toplevel-pixels', (240, 83))):
+            with self.subTest(kind=kind, place=place), self.assertRaisesRegex(RecipeFailed, 'restores original rectangle'):
+                self.dragged_home([place], kind)
+
+    def test_a_window_that_a_second_drag_does_not_move_fails_and_says_what_a_third_one_does(self):
+        # Omarchy, 2026-12-23
+        with self.assertRaisesRegex(RecipeFailed, 'restores original rectangle'):
+            self.dragged_home([(303, 129), (240, 82)])
+        self.assertEqual(self.notes, ['the window was at 240,82 1440x880, the first drag took it to 303,129 1440x880, the second to 303,129 1440x880',
+                                      'a third drag took it to 240,82 1440x880'])
+
     def test_only_a_rule_that_is_in_force_counts(self):
         example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'
         for config, kind, ignored in ((self.OMARCHY, 'hyprctl', True), (example % 'maximize', 'hyprctl', True), (example % 'fullscreen maximize', 'hyprctl', True),
