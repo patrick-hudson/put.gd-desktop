@@ -32,8 +32,9 @@ public:
  QVariant data(const QModelIndex&,int role=Qt::DisplayRole)const override;
  // #2182: a row with a saved local copy or a live link can be dragged out.
  Qt::ItemFlags flags(const QModelIndex&)const override;
- void setQuery(const UiHistoryQuery&);void refresh();QJsonObject record(int)const;bool linkAvailable(int)const;
- bool busy()const{return queryBusy_;}
+ void setQuery(const UiHistoryQuery&);void refresh();void retryLoad(bool filtered=false);QJsonObject record(int)const;bool linkAvailable(int)const;
+ bool busy()const{return queryBusy_||initialLoading_;}
+ bool initialLoading()const{return initialLoading_;}
  qint64 total()const{return total_;}
  // Rows with no stored file that have ended (refused, failed or cancelled before storing one): shown under All items
  // beside the stored files, so the All items and day counts include them; paging stays by stored files.
@@ -185,7 +186,7 @@ private:
  UiSession& history_;UiHistoryQuery query_;QList<QJsonObject> rows_;QList<QDateTime> createdAt_;QList<RowFacts> facts_;mutable QStringList dayLabels_;mutable QDate dayLabelsFor_;bool multipleDestinations_=false;QJsonArray records_,operations_;qint64 total_=0;quint64 request_=0;
  qint64 noFileRows_=0;QHash<QDate,qint64> noFileByDate_;bool noFileCounted_=false;
  QJsonObject categoryTotals_;QHash<QDate,qint64> dayCounts_;QDate continued_;QString countsKey_;QElapsedTimer countsAge_;quint64 countsRequest_=0;
- bool queryBusy_=false,loadInFlight_=false,loadPending_=false,showCancelled_=false;
+ bool queryBusy_=false,initialLoading_=false,hasLoadedOnce_=false,loadInFlight_=false,loadPending_=false,showCancelled_=false;
  mutable QCache<QString,QImage> thumbnails_{8192};mutable QStringList thumbnailQueue_;mutable QSet<QString> thumbnailRequested_;mutable int thumbnailsLoading_=0;mutable quint64 thumbnailTicket_=0;mutable QHash<QString,quint64> thumbnailTickets_;mutable quint64 thumbnailGeneration_=0;qint64 timesMinute_=0;
 };
 }

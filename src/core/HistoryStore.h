@@ -1,4 +1,6 @@
 #pragma once
+#include <memory>
+#include <mutex>
 #include <optional>
 #include "Operation.h"
 #include <QSqlDatabase>
@@ -23,6 +25,8 @@ public:
  explicit HistoryStore(QString path);
  ~HistoryStore();
  HistoryStore(const HistoryStore&)=delete;
+ // Test hook for deterministic busy-timeout and write-retry coverage; negative restores defaults.
+ static void setBusyHandlingForTesting(int busyTimeoutMs,int writeRetryWindowMs);
  Error error() const {return error_;}
  Error saveOperation(const Operation&,const ProviderRegistry* = nullptr); // operation and item ledger in one transaction
  // Persist the full operation snapshot atomically with only changed ledger items.
@@ -107,6 +111,7 @@ public:
  // {total, unresolved, subjects}: the open subjects, so a later success can resolve them.
  QJsonObject errorSummary(Error* = nullptr) const;
 private:
+ template<class Fn> Error runWrite(Fn&&);
  Error ensureErrorLog();
  Error initialize();
  bool releasable(const QString& historyId,const QSet<QString>& running,QStringList* release=nullptr) const;
@@ -120,6 +125,7 @@ private:
  QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
+ std::shared_ptr<std::timed_mutex> writeMutex_;
  // Keeps the reason when one of these fails, as the queries in HistoryStore.cpp do.
  struct Database:QSqlDatabase {
   Database()=default;
