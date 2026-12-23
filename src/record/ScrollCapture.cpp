@@ -425,6 +425,7 @@ void ScrollCapture::release() {
     if (bar_) bar_->hide();
     delete pad_;
     pad_ = nullptr;
+    padRect_ = {};
     delete watch_;
     watch_ = nullptr;
     restWindow_.clear();
@@ -664,7 +665,7 @@ Error ScrollCapture::setRect(const QRect& rect) {
     // No room beside the rectangle (#1519): in its corner, its rows kept out of the image.
     if (!barOutside_ && surfaceMode() != SurfaceMode::Compositor && bar_->placeInside(rect_)) {
         barInside_ = true;
-        const QRect g = bar_->geometry();
+        const QRect g = bar_->placedRect();
         insideBar_ = surfaceMode() == SurfaceMode::X11 ? QRect(barRootPoint(QPointF(g.topLeft())), barRootPoint(QPointF(g.bottomRight() + QPoint(1, 1))) - QPoint(1, 1)) : g;
         debugLog(QStringLiteral("scroll: no room beside the rectangle, the bar sits inside at %1,%2 %3x%4").arg(insideBar_.x()).arg(insideBar_.y()).arg(insideBar_.width()).arg(insideBar_.height()));
     }
@@ -689,13 +690,14 @@ void ScrollCapture::showBar() {
         // Where the bar and its buttons are (desktop logical pixels on Wayland,
         // root pixels on X11), for lab runs that press them as a person would.
         if (!was && debugLogEnabled()) {
+            const QRect barRect = bar_->placedRect();
             QStringList at;
             for (const char* name : {"autoScroll", "done", "cancel"})
                 if (auto* button = bar_->findChild<QWidget*>(QLatin1String(name))) {
-                    const QPoint p = bar_->pos() + button->mapTo(bar_, QPoint());
+                    const QPoint p = barRect.topLeft() + button->mapTo(bar_, QPoint());
                     at << QStringLiteral("%1 %2,%3 %4x%5").arg(QLatin1String(name)).arg(p.x()).arg(p.y()).arg(button->width()).arg(button->height());
                 }
-            debugLog(QStringLiteral("scroll: bar at %1,%2 %3x%4 %5; %6").arg(bar_->x()).arg(bar_->y()).arg(bar_->width()).arg(bar_->height()).arg(barInside_ ? QStringLiteral("inside") : QStringLiteral("outside")).arg(at.join(QStringLiteral(", "))));
+            debugLog(QStringLiteral("scroll: bar at %1,%2 %3x%4 %5; %6").arg(barRect.x()).arg(barRect.y()).arg(barRect.width()).arg(barRect.height()).arg(barInside_ ? QStringLiteral("inside") : QStringLiteral("outside")).arg(at.join(QStringLiteral(", "))));
         }
     } else bar_->hide();
 }
@@ -807,7 +809,7 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     job_->pngPath = staging_ + "/scroll.png";
     job_->rect = rect_;
     job_->screen = screen_;
-    job_->bar = bar_ && bar_->isVisible() && surfaceMode() == SurfaceMode::X11 ? bar_->geometry() : QRect();
+    job_->bar = bar_ && bar_->isVisible() && surfaceMode() == SurfaceMode::X11 ? bar_->placedRect() : QRect();
     job_->maxHeight = maxHeight_;
     job_->maxPixels = maxPixels_;
     job_->fromTop = fromTop_;
@@ -1057,11 +1059,11 @@ void ScrollCapture::raiseAutoSurfaces() {
                 cutouts.push_back({tl.x(), tl.y(), 8, 8});
             }
             if (bar_ && bar_->isVisible()) {
-                const QRect bg = bar_->geometry();
+                const QRect bg = bar_->placedRect();
                 cutouts.push_back({bg.x(), bg.y(), bg.width(), bg.height()});
             }
             if (pad_) {
-                const QRect pg = pad_->geometry();
+                const QRect pg = padRect_.isEmpty() ? pad_->geometry() : padRect_;
                 cutouts.push_back({pg.x(), pg.y(), pg.width(), pg.height()});
             }
             const WatchRect screenRect{screen_.x(), screen_.y(), screen_.width(), screen_.height()};
@@ -1089,6 +1091,7 @@ void ScrollCapture::dropAutoSurfaces() {
     }
     delete pad_;
     pad_ = nullptr;
+    padRect_ = {};
     delete watch_;
     watch_ = nullptr;
     restWindow_.clear();
@@ -1168,7 +1171,7 @@ void ScrollCapture::placeRest() {
     QRect place;
     std::optional<QPoint> rest;
     const bool barShown = bar_ && bar_->isVisible() && !barHidden_;
-    const QRect bar = mode == SurfaceMode::Compositor ? shellBar_ : barShown && (barOutside_ || barInside_) ? bar_->geometry() : QRect();
+    const QRect bar = mode == SurfaceMode::Compositor ? shellBar_ : barShown && (barOutside_ || barInside_) ? bar_->placedRect() : QRect();
     // The bar inside the rectangle (#1519) covers page rows the image leaves out: the pointer may rest on it.
     const QRect onBar = barInside_ ? bar.adjusted(4, 4, -4, -4) : QRect();
     const auto clear = [&](const QPoint& p) {
@@ -1216,6 +1219,7 @@ void ScrollCapture::placeRest() {
             else w->setGeometry(pad);
             w->show();
             pad_ = w;
+            padRect_ = pad;
             surface = w;
             place = pad;
             rest = candidate;
@@ -1389,8 +1393,8 @@ void ScrollCapture::showWatch(const QList<QPointF>& holes) {
     QRegion input(QRect(QPoint(), screen_.size()));
     // A wheel step goes to the page only through these holes, 8 px across.
     for (const QPointF& hole : holes) input -= QRect((hole - QPointF(4, 4)).toPoint() - screen_.topLeft(), QSize(8, 8));
-    if (bar_ && bar_->isVisible()) input -= bar_->geometry().translated(-screen_.topLeft());
-    if (pad_) input -= pad_->geometry().translated(-screen_.topLeft());
+    if (bar_ && bar_->isVisible()) input -= bar_->placedRect().translated(-screen_.topLeft());
+    if (pad_) input -= (padRect_.isEmpty() ? pad_->geometry() : padRect_).translated(-screen_.topLeft());
     w->setMask(input);
     barToLayer(w, on, screen_, false);
     watch_ = w;

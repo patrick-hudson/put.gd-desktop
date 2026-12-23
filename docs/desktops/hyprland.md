@@ -54,18 +54,22 @@ Nothing is chosen by the word Omarchy. `capabilities` reports
 
 | Protocol | Use |
 | --- | --- |
-| `ext-image-copy-capture-v1` with the output and foreign-toplevel image capture sources | Desktop, region and window pixels (the shared Wayland layer). Screenshots exclude the cursor; recordings paint it |
+| `ext-image-copy-capture-v1` with the output and foreign-toplevel image capture sources | Desktop, region and window pixels (the shared Wayland layer), and full-monitor, window, scaled, rotated and fallback recordings. Screenshots exclude the cursor; recordings paint it |
+| `wlr-screencopy-unstable-v1` (v3+) | Sub-area screen recordings on unscaled, unrotated outputs (`capture_output_region`), avoiding full-monitor readback (#3505); falls back silently to `ext-image-copy-capture-v1` at start if unavailable or its probe copy fails |
 | `ext-foreign-toplevel-list-v1` | Window identities; the identifier equals Hyprland's `stableId` |
 | `hyprland-toplevel-mapping-v1` | Confirms that the identifier a window capture reads is the window IPC reported |
 | `hyprland-global-shortcuts-v1` | put.gd's `putgd:<action>` hotkeys |
 | `wlr-layer-shell` (layer-shell-qt, and directly for the press catcher) | The region selector (`putgd-region-selector`), the press catcher (`putgd-region-catcher`) and recording overlays (`putgd-record`) on the overlay layer, above Omarchy's bar, dock and notifications |
 | `ext-data-control-v1` | Clipboard import and result copy |
 
-put.gd does not use `wlr-screencopy`, `hyprland-toplevel-export`, grim, slurp,
-the Screenshot portal, the GlobalShortcuts portal or the ScreenCast portal (its
-share picker). Both Hyprland protocol files are vendored unmodified from
-hyprwm/hyprland-protocols (commit `cd1aba6`, BSD-3-Clause) and installed with
-the package's notices.
+Screenshots, scrolling capture, and full-monitor, window, scaled and rotated
+recordings do not use `wlr-screencopy`. put.gd does not use
+`hyprland-toplevel-export`, grim, slurp, the Screenshot portal, the
+GlobalShortcuts portal or the ScreenCast portal (its share picker). Both
+Hyprland protocol files are vendored unmodified from hyprwm/hyprland-protocols
+(commit `cd1aba6`, BSD-3-Clause), and `wlr-screencopy-unstable-v1.xml` is
+vendored unmodified from wlr-protocols (last changed in commit `a741f0a`,
+MIT-style); all are installed with the package's notices.
 
 Hyprland's IPC is spoken directly on its sockets, never through `hyprctl`, so an
 AppImage's library path never reaches a child process: `j/activewindow`,
@@ -221,17 +225,27 @@ reports it under `source.shortcuts` (`backend: hyprland-ipc`, per-action
 ## Recording
 
 Recording uses the `wlr-capture` acquisition (`ext-image-copy-capture` frames
-into `appsrc`), never the ScreenCast portal, whose `SelectSources` opens
-`hyprland-preview-share-picker`. Recordings paint the cursor. A window
+into `appsrc`, or `zwlr_screencopy_manager_v1.capture_output_region` v3+ for a
+strict sub-area of an unscaled, unrotated monitor, #3505), never the ScreenCast
+portal, whose `SelectSources` opens `hyprland-preview-share-picker`. Recordings
+paint the cursor (Hyprland paints it, even with click highlights on, since
+clicks arrive in desktop coordinates through `hyprland-mouse-binds`). A window
 recording without an identity records the active window by `stableId`;
 `recording.windows` lists external windows from Hyprland's IPC. `desktop` is a
 target only with one output; with several, record a monitor. A region
-recording crops one output; a region spanning outputs is
-`recording_unsupported`. On Omarchy, install `gst-plugin-va` for hardware
-encoding (the Arch package suggests it); without it recording uses x264 or
-OpenH264. In the software-rendered lab VM the desktop itself draws about 8
-frames per second at 1920x1080, and recordings keep that pace; system audio and
-A/V sync (median -19 ms) were measured there too.
+recording on an unscaled, unrotated output copies just that area and falls back
+silently at start to `ext-image-copy-capture` if area copying is unavailable or
+its probe copy fails; scaled and rotated outputs crop the full output via
+`ext-image-copy-capture`; a region spanning outputs is `recording_unsupported`.
+On Omarchy, install `gst-plugin-va` for hardware encoding (the Arch package
+suggests it); without it recording uses x264 or OpenH264. On real hardware
+(Intel UHD 770, Hyprland 0.57.2) at 1920x1080, area copying cuts combined
+compositor and recorder CPU by about 39% while holding 60 Hz / 30 fps; in the
+software-rendered lab VM at 1920x1080, copying only a 640x320 area avoids the
+full-monitor readback that dragged desktop drawing down to 12–21 pictures/s and
+choppy clips, holding 48–59 desktop pictures/s and 29.4–29.8 distinct clip
+pictures/s (full-monitor recordings still copy the whole output). System audio
+and A/V sync (median -19 ms) were measured in the lab VM.
 
 ### Click highlights
 

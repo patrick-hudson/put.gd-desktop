@@ -238,7 +238,9 @@ Error GnomeAdapter::featureError(const QString& feature)const{
  const auto setup=currentSetup();
  const auto message=outdated()&&!setup.message.isEmpty()
   ?strings::platform::gnome_adapter::feature_recovery(feature,setup.message):feature;
- return {outdated()?"helper_outdated":"helper_incompatible",message,{{"loaded",loaded},{"packaged",gnome::extensionVersion}}};
+ QJsonObject details{{"loaded",loaded},{"packaged",gnome::extensionVersion}};
+ if(outdated()&&setup.state=="login_required")details["loginRequired"]=true;
+ return {outdated()?"helper_outdated":"helper_incompatible",message,std::move(details)};
 }
 Error GnomeAdapter::acquisitionError(const QString& action)const{
  if(!ready_)return helperAvailabilityError(true);

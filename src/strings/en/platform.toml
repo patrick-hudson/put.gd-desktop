@@ -443,9 +443,9 @@ text = "Checking put.gd's GNOME extension."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.feature_recovery]
-text = "%{feature} %{recovery}"
+text = "%{recovery} %{feature}"
 params = {feature = "string", recovery = "string"}
-context = "Unavailable GNOME feature followed by the current setup guidance."
+context = "Current setup guidance followed by the unavailable GNOME feature, so a one-line notification shows what to do first."
 
 [platform.gnome_adapter.region_unsupported]
 text = "The loaded GNOME extension can’t select a region for this version of put.gd."
@@ -585,23 +585,23 @@ text = "The put.gd GNOME Shell extension returned an invalid capture request rep
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_the_put_gd_gnome]
-text = "Update the put.gd GNOME Shell extension to use window capture while put.gd is open."
+text = "The loaded GNOME extension can't capture a window while put.gd is open."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_monitor_capture]
-text = "Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture."
+text = "The loaded GNOME extension can't capture one monitor, repeat a region or delay a capture."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_recording_frames]
-text = "Update the put.gd GNOME Shell extension to show recording frames."
+text = "The loaded GNOME extension can't show recording frames."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_window_recording]
-text = "Update the put.gd GNOME extension to record windows."
+text = "The loaded GNOME extension can't record windows."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_adapter.update_for_clicks]
-text = "Update the put.gd GNOME extension to highlight clicks."
+text = "The loaded GNOME extension can't highlight clicks."
 context = "User feedback and command results for communication with the GNOME Shell extension."
 
 [platform.gnome_extension_setup.a_copy_of_the_put]
@@ -710,7 +710,7 @@ text = "The put.gd extension is turned off. Turn it back on in the Extensions ap
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.the_put_gd_gnome_shell]
-text = "The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version."
+text = "Log out and back in once to load the updated GNOME extension."
 context = "User feedback and command results for installing and enabling the GNOME Shell extension."
 
 [platform.gnome_extension_setup.unexpected_reply]

@@ -96,7 +96,11 @@ public:
     qint64 retainedUs() const;
     qint64 fileBytes() const;
     QString encoder() const { return encoder_; }
+    QString converter() const { return converter_; }
     QString audioEncoder() const { return audioEncoder_; }
+    // GPU colour-space converter paired with a hardware video encoder, or empty
+    // when the encoder uses CPU videoconvert (#3519).
+    static QString gpuConverterFor(const QString& encoder);
     // What the clip's audio track holds: the sources that were opened.
     bool recordsSystemAudio() const { return !audioEncoder_.isEmpty() && options_.audio; }
     bool recordsMicrophone() const { return !audioEncoder_.isEmpty() && options_.microphone; }
@@ -195,6 +199,10 @@ private:
     // reopenableSource: the source's own EOS (sent after its error) must not
     // finalize the clip; stop() sends EOS past the source instead.
     static GstPadProbeReturn dropSourceEos(GstPad*, GstPadProbeInfo*, gpointer);
+    // GPU colour conversion (#3519): when an RGB source omits colorimetry, tag it
+    // as sRGB on the postprocessor's sink pad so VA-API does not apply a bogus
+    // transfer-curve or primaries shift while converting RGB -> NV12.
+    static GstPadProbeReturn tagRgbColorimetry(GstPad*, GstPadProbeInfo*, gpointer);
     // followCrop: sets the window crop from the frame's crop meta, on videocrop's sink pad.
     static GstPadProbeReturn applyCropMeta(GstPad*, GstPadProbeInfo*, gpointer);
     struct CropFollow { GstElement* crop = nullptr; QRect applied; gint64 changes = 0; };
@@ -215,9 +223,11 @@ private:
     // One adaptive-rate window a second while recording (not paused or stopping).
     void observeRate();
     // unthrottled: a PipeWire source asks the compositor for max_framerate 0/1 (see pipewireUnthrottledCaps).
+    // gpuConverter: GPU conversion element (vapostproc/vaapipostproc), or empty for CPU videoconvert.
     // failedElement names the element whose error ended a failed launch, when one did.
-    bool launch(const Options&, const QString& encoder, const QString& audioEncoder, bool unthrottled, QString& failure, QString* failedElement = nullptr);
-    // Tries every encoder (and PipeWire request) for these options.
+    bool launch(const Options&, const QString& encoder, const QString& audioEncoder, bool unthrottled, const QString& gpuConverter, QString& failure, QString* failedElement = nullptr);
+    QString resolveGpuConverter(const QString& encoder) const;
+    // Tries every encoder (and converter / PipeWire request) for these options.
     bool launchAny(const Options&, const QString& audioEncoder, QStringList& failures, bool* microphoneFailed);
     void poll();
     void tearDown();
@@ -242,14 +252,19 @@ private:
     std::atomic<gint64> dropped_{0};
     QString clockName_;
     gint64 frameDurationNs_ = 0;
-    QString encoder_, audioEncoder_, output_;
-    // The options of the running capture and whether its PipeWire stream was
-    // negotiated unthrottled: a compositor that refuses that request after the
-    // pipeline reached PLAYING fails the stream later, and the capture is then
-    // relaunched with the plain request as long as no frame has been encoded.
+    QString encoder_, converter_, audioEncoder_, output_;
+    // The options of the running capture and whether it started unthrottled or
+    // with GPU colour conversion: a compositor that refuses max_framerate 0/1
+    // or a GPU converter that refuses the negotiated format after PLAYING fails
+    // before any frame is encoded, and the capture relaunches with the fallback.
     Options options_;
     bool unthrottled_ = false;
-    bool relaunchThrottled();
+    bool gpuConvert_ = false;
+    bool allowGpuConvert_ = true;
+    bool droppedUnthrottledOnGpu_ = false;
+    // Test-only seam to inject a failing converter element without VA-API hardware.
+    QString gpuConverterOverride_;
+    bool relaunchFallback(bool dropGpu, bool dropUnthrottled);
     qint64 budget_ = 0;
     QElapsedTimer storageClock_;
     QJsonObject diskStop_;

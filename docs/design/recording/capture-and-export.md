@@ -10,9 +10,9 @@ region as root coordinates inside the root, a window by decimal or `0x` XID
 (captured through `ximagesrc xid=`, so it keeps its identity when moved).
 Dimensions shrink to even values rather than growing into unselected pixels.
 
-The live pipeline is `ximagesrc → queue (leaky) → videoconvert → videorate →
-queue → H.264 encoder → h264parse → matroskamux` with `pulsesrc
-device=@DEFAULT_MONITOR@ → AAC` when system audio is requested (#6, PR #981),
+The live pipeline is `ximagesrc → queue (leaky) → colour converter (vapostproc
+or videoconvert) → videorate → queue → H.264 encoder → h264parse → matroskamux`
+with `pulsesrc device=@DEFAULT_MONITOR@ → AAC` when system audio is requested (#6, PR #981),
 a second `pulsesrc` on the input device when the microphone is, and
 `audiomixer` in front of the AAC encoder when both are
 ([Microphone](microphone-and-clicks.md#capture-and-mix), #1364). Click
@@ -29,11 +29,34 @@ regardless: without it a 10 s recording on a three-monitor desktop played in
 pixel rate (veryfast up to about 1080p30, superfast to 1440p30 or 1080p60,
 ultrafast above); zerolatency's two sliced threads stalled the capture at
 1080p. The CPU stages take about two thirds of the cores, bounded, so the
-desktop being recorded keeps its own. With [Unhinged mode](../text-recognition.md#unhinged-mode) on, `videoconvert`, `x264enc` and `openh264enc` use every logical CPU, at least two threads. Encoders are tried in order `vah264lpenc, vah264enc,
+desktop being recorded keeps its own. With [Unhinged mode](../text-recognition.md#unhinged-mode) on, `videoconvert`, `videoscale` (on GPU-converted PipeWire window streams), `x264enc` and `openh264enc` use every logical CPU, at least two threads. Encoders are tried in order `vah264lpenc, vah264enc,
 vaapih264enc, x264enc, openh264enc` (AAC: `avenc_aac, fdkaacenc, voaacenc`)
 by actually starting the pipeline, GPU first, and the chosen names are
-reported in `recording.inspect` progress. The VA encoders take NV12, the CPU
-encoders I420. Bitrate for the bitrate-driven encoders is about 0.1 bit per
+reported in `recording.inspect` progress (`encoder` and `converter`). The VA encoders take NV12, the CPU
+encoders I420. When `vah264lpenc` or `vah264enc` is tried and GStreamer's `va`
+plugin provides `vapostproc`, the pipeline converts RGB (`BGRA`/`BGRx`) to `NV12`
+on the GPU through `video/x-raw → vapostproc` directly into the VA encoder's
+surface pool ([#3519](https://github.com/putgd/put.gd-desktop/issues/3519));
+pinning system-memory `video/x-raw` ahead of `vapostproc` keeps throttled
+PipeWire streams from negotiating `DMA_DRM` past frame stamping and colour
+tagging, and an untagged RGB caps event arriving at `vapostproc`'s sink pad is
+tagged `sRGB` (`tagRgbColorimetry`) and `vapostproc`'s output caps pin
+limited-range BT.709 matrix with sRGB transfer and BT.709 primaries (`2:3:7:1`,
+`gpuOutputColorimetry`) so Intel's `iHD` driver does not apply a BT.709 matrix
+to `smpte170m`-tagged clips below 720p while Mesa avoids an sRGB-to-BT.709
+gamma lift or primaries shift. On PipeWire window streams
+with GPU conversion, `videoscale` (`add-borders=true`, `n-threads` matching the
+CPU share) runs ahead of `vapostproc` so unresized frames pass through, resized
+frames keep black borders, and `vapostproc` stays directly coupled to the VA
+encoder's surface pool. When `vapostproc` is missing, refuses negotiation at
+start, or fails before the first encoded frame (leaving microphone disconnects
+and non-negotiation closed-window source errors on throttled streams to their
+own recovery paths), the pipeline falls back to CPU `videoconvert` on the same
+hardware encoder; if an ambiguous pre-first-frame error on an unthrottled
+PipeWire stream tried throttled GPU conversion first and that also failed at
+launch or before its first frame, the CPU fallback tries unthrottled again
+before settling for throttled. `vaapih264enc`, `x264enc` and
+`openh264enc` use CPU `videoconvert`. Bitrate for the bitrate-driven encoders is about 0.1 bit per
 pixel per frame, bounded to 1.5–20 Mbit/s; the legacy `vaapih264enc` runs
 at constant QP 24 because Intel's iHD driver refuses CBR and VBR for it
 (that refusal, surfacing as "Internal data stream error", was why it used
@@ -367,7 +390,10 @@ clip, the two ends first, and prints one JSON line: `tiles`, `tile` (the tile si
 [Thumbnails and skimming](overlay-and-review.md#thumbnails-and-skimming) are rechecked on a
 build.
 `PUTGD_RECORD_EXPORT_ENCODERS=<comma list>` replaces the encoder preference
-order for such timing runs; `putgd-record --preview CLIP US OUT_PNG` renders a single
+order for such timing runs; `PUTGD_RECORD_GPU_CONVERT=off` disables GPU
+`vapostproc` colour conversion and forces CPU `videoconvert` on the same encoder
+for A/B comparisons ([#3519](https://github.com/putgd/put.gd-desktop/issues/3519));
+`putgd-record --preview CLIP US OUT_PNG` renders a single
 preview frame at `US` microseconds (max edge 1280 px) to `OUT_PNG`; `putgd-record --motion CLIP [SAMPLES]` prints the
 mean frame difference between frames sampled across a clip (about 0.01 for a
 still picture), so a recording test can require that it captured movement.

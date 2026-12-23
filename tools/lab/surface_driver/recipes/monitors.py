@@ -299,6 +299,7 @@ def _leaves_nothing(ctx, before, operation, *codes, proof=False):
         ctx.expect(done['state'] != 'completed' and not done.get('items'), 'no picture was taken')
         ctx.expect(seen in codes, 'the capture ended as ' + ways + ('' if seen in codes else ', not ' + str(seen)))
         ctx.expect(after == before, 'no file and no History row was left')
+    return done
 
 
 def _swap(ctx):
@@ -2227,11 +2228,11 @@ def _of_monitor_2(wall, picture):
 
 
 REFUSED = ('capture one monitor', 'repeat a region', 'delay a capture')
-NEEDS_NEWER = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
-               'Log out and back in once to load the new version.')
-NO_HOTKEY = ('register the hotkey for Copy image from region. '
-             'The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version.')
-NO_HOTKEY_PARTS = ('register the hotkey for Copy image from region', 'Log out and back in')
+NEEDS_NEWER = 'GNOME extension updated Log out and back in once to load the updated GNOME extension'
+NEEDS_NEWER_PARTS = ('Log out and back in once',)
+NO_HOTKEY = ('Log out and back in once to load the updated GNOME extension. '
+             'register the hotkey for Copy image from region.')
+NO_HOTKEY_PARTS = ('Log out and back in once', 'register the hotkey for Copy image from region')
 
 
 def _says(ctx, text, parts=(), under=None, proof=None, before=None):
@@ -2282,9 +2283,11 @@ def gnome_outdated(ctx):
     m, empty = wall.monitors[1], ctx.target.capture_image(0)
     with _window_menu(ctx) as menu:
         operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
-    _says(ctx, NEEDS_NEWER, REFUSED, proof='put.gd says that one monitor, a repeat and a delay need the newer extension', before=empty)
-    ctx.expect(True, 'the message names all three: ' + ', '.join(REFUSED))
-    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension', before=empty)
+    done = _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    if isinstance(done, dict):
+        message = (done.get('error') or {}).get('message', '')
+        ctx.expect(all(part in message for part in REFUSED), 'the message names all three: ' + ', '.join(REFUSED) + ('' if all(part in message for part in REFUSED) else ': ' + message))
     # From the tray: the notification covers the window's button.
     with _tray(ctx) as menu:
         menu.press('Other captures')
