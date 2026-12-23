@@ -39,6 +39,14 @@ with `recording.overlay {visible: false}` (CLI `recording.overlay`, MCP
 `recording.raise`, and stop with the recording hotkey, the tray,
 `putgd-cli` or MCP.
 
+No window manager gives the bar the keyboard, so it watches for **Esc** itself
+(`X11EscapeWatch`, as scrolling capture does), whatever window has the keyboard. It does so
+only while it is visible and either ready to start or asking whether to discard the
+recording. At Ready, Esc cancels. At the discard question it keeps the recording, like
+**Keep recording** or **Keep paused**. The window with the keyboard gets the key too. Esc
+that closes the open format list only closes it. At any other time, and while the bar is
+hidden, Esc does nothing to the bar (#3238).
+
 The bar can be dragged by its background (not its buttons). A bar placed
 outside the rectangle cannot be dragged into it; a handle can go anywhere on
 its monitor. After a drag the bar keeps its spot, anchored by its right edge,
