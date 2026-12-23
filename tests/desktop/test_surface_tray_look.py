@@ -634,6 +634,55 @@ class TheBannerThatIsClicked(unittest.TestCase):
                          [True, True, False, False])
 
 
+class TheWordsOfPlasmasBanner(unittest.TestCase):
+    """Kubuntu, 2026-12-23: the banner with "Show" lay over the review window, and "Show" was not among the rows that were read."""
+    ROWS = [('QF', [170, 108, 40, 15]), ('Recording', [137, 378, 73, 14]), ('local - Local only v Your-récording is waiting for review.', [15, 390, 338, 21])]
+    WORDS = [('put.gd', [157, 350, 38, 12]), ('Recording', [137, 378, 73, 14]), ('Your recording is waiting for review.', [136, 398, 217, 13]), ('Show', [421, 426, 32, 10])]
+
+    # Debian's banner on its wallpaper: nothing as rows, scraps as scattered words, all of it with light and dark told place by place.
+    SCRAPS = [('yut.gi', [163, 358, 26, 7]), ('lipt', [298, 404, 16, 10])]
+    PLACE_BY_PLACE = [('Upload complete', [136, 384, 124, 15]), ('Uploaded. Link copied to clipboard. Click', [137, 404, 246, 14]), ('to open in browser.', [136, 422, 116, 14])]
+
+    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=()):
+        read = {(4, False): rows, (11, False): scattered, (11, True): by_place}
+        clicked, layouts = [], []
+
+        def ocr(_ctx, _image, layout=4, gap=None, uneven=False):
+            layouts.append(layout)
+            return [{'text': text, 'rect': rect} for text, rect in read[layout, uneven]]
+
+        def click_drawn(x, y, _head, still_drawn, button='left'):
+            self.assertTrue(still_drawn(image))
+            clicked.append((x, y, button))
+
+        def wait(ready, what, timeout):
+            return ready() or self.fail(what)
+        image = Image.new('RGB', (1920, 1080))
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, wait=wait, click_drawn=click_drawn, target=SimpleNamespace(capture_image=lambda _head: image))
+        with patch.object(tray, '_ocr', ocr):
+            tray._click_title(ctx, words, button=button)
+        return clicked, layouts
+
+    def test_it_is_read_among_scattered_words(self):
+        self.assertEqual(self.click('Show')[0], [(1857, 971, 'left')])      # the middle of the button in that picture
+
+    def test_on_debians_wallpaper_light_and_dark_are_told_place_by_place(self):
+        self.assertEqual(self.click('Upload complete', button=None, rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)[0], [(1618, 931.5, None)])
+        asked = []
+        with patch.object(tray.shlex, 'quote', lambda text: text):
+            tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
+        self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
+
+    def test_what_the_rows_have_is_read_once(self):
+        self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
+
+    def test_a_banner_without_it_and_other_desktops_are_as_before(self):
+        with self.assertRaises(AssertionError):
+            self.click('Show', scattered=self.WORDS[:-1])
+        with self.assertRaises(AssertionError):
+            self.click('Show', server='cinnamon')
+
+
 class BannersOfEarlierChecks(unittest.TestCase):
     """Mint, 2026-12-22: the "Finished with errors" of one check was still on the screen when the next one began."""
     def test_they_are_closed_once_and_only_on_x11_and_never_in_tier_1(self):

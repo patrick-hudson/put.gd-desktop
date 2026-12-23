@@ -723,11 +723,11 @@ def _same_but_row(first, second, box, row, pad=10):
     return difference.getbbox() is None
 
 
-def _ocr(ctx, image, layout=4, gap=None):
+def _ocr(ctx, image, layout=4, gap=None, uneven=False):
     """Text lines in IMAGE, read by tesseract in the guest, as for Omarchy's banners (_ocr_notice).
 
     LAYOUT is tesseract's page mode: 4 reads the rows of a menu, 11 words scattered over a window.
-    GAP splits a line where two words are further apart than that.
+    GAP splits a line where two words are further apart than that. UNEVEN: tells light from dark place by place, not once for the whole picture.
     """
     import base64
     import io
@@ -735,7 +735,7 @@ def _ocr(ctx, image, layout=4, gap=None):
     stream = io.BytesIO()
     image.convert('RGB').resize((image.width * 2, image.height * 2)).save(stream, format='PNG')
     read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | OMP_THREAD_LIMIT=1 tesseract stdin - --psm ' + str(int(layout)) + ' tsv 2>/dev/null')
+                     + ' | base64 -d | OMP_THREAD_LIMIT=1 tesseract stdin - --psm ' + str(int(layout)) + (' -c thresholding_method=1' if uneven else '') + ' tsv 2>/dev/null')
     if read.get('returncode'):
         ctx.blocked('tesseract could not read the tray menu', 670)
     lines = tray_pixels.ocr_lines(read['stdout'], gap and 2 * gap)
@@ -2197,10 +2197,15 @@ def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
             return _words_on_card(ctx, image, summary)
         left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
-        lines = _ocr(ctx, image.crop((left, top, image.width, bottom)))
-        # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
-        found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
-        return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
+        # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
+        # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
+        for how in ({}, {'layout': 11}, {'layout': 11, 'uneven': True}) if _plasma(ctx) else ({},):
+            lines = [(' '.join(l['text'].split()).casefold(), l['rect']) for l in _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)]
+            # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
+            found = [rect for text, rect in lines if summary.casefold() in text]
+            if found:
+                return [found[0][0] + left, found[0][1] + top, *found[0][2:]]
+        return None
     x, y, w, h = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
     x, y = x + w / 2, y + h + 3 if beside else y + h / 2
 
