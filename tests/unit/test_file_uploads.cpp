@@ -784,6 +784,21 @@ private slots:
   ask(dir_.filePath("rt/none/session.sock"),"capabilities",{},error);
   QCOMPARE(error.code,QString("client_unavailable"));QVERIFY(!error.details.contains("outcomeUnknown"));
  }
+ // #3384: a refusal only the client knows of is kept in the error log, so a missed notice can be looked up.
+ void aRefusalOnlyTheClientKnowsOfIsKept() {
+  // Services of its own: an earlier test's HistoryService shut the shared one down.
+  OperationService operations(dir_.filePath("notice-data"),*settings_,*registry_,*source_);PUTGD_TRY_VERIFY(operations.ready());
+  HistoryService history(operations);LocalServer server(*settings_,operations,history);
+  const auto runtime=dir_.filePath("rn");QVERIFY(QDir().mkpath(runtime));QVERIFY(!server.listen(runtime).error);
+  ErrorLog log(operations);server.setErrorLog(&log);
+  std::atomic<bool> kept{false},done{false};
+  std::thread client([&]{kept=UploadClient::recordNotice(server.socketPath(),"upload_not_started","No files were selected.");done=true;});
+  if(!putgd::test::waitFor([&]{return done.load();},20000))qWarning("request timed out");
+  client.join();QVERIFY(kept);
+  Error error;const auto entry=wait([&](JsonReply reply){log.list({},std::move(reply));},&error)["entries"].toArray().first().toObject();
+  QVERIFY2(!error,qPrintable(error.code));
+  QCOMPARE(entry["code"].toString(),QString("upload_not_started"));QCOMPARE(entry["kind"].toString(),QString("upload"));QCOMPARE(entry["message"].toString(),QString("No files were selected."));
+ }
  void clientRefusesWithoutLocalPaths() {
   const auto putgd=qEnvironmentVariable("PUTGD_BINARY");
   if(putgd.isEmpty())QSKIP("PUTGD_BINARY is not set");

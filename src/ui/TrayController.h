@@ -43,7 +43,8 @@ public:
  void activate();
  void showSettings();
  void showHistory();
- void notifyFailure(const Error&);
+ // Kept in the error log too, unless the caller has `logged` it already.
+ void notifyFailure(const Error&, bool logged = false);
  // A destination rule's refusal (isRuleRefusal): "Upload didn't start", normal urgency, no diagnostics
  // and no failure badge; "Choose what happens" when Other uploads can fix it (image-only council 2026-12-08).
  void notifyRefusal(const Error&);
@@ -145,9 +146,9 @@ private:
  void openNotificationLink(const QUrl&,const QString& activationToken);
  // The graphical resident's toast, sent without waiting for the server (#597).
  void showTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions);
- void askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient);
- void sendTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient);
- struct HeldTrayMessage { QString title,message; bool warning; QList<NotificationAction> actions; bool transient; };
+ void askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions);
+ void sendTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions);
+ struct HeldTrayMessage { QString title,message; bool warning; QList<NotificationAction> actions; };
  QList<HeldTrayMessage> heldTrayMessages_;
  void closeTrayNotification(uint id,int attempt=0);
  int trayMessagesInFlight_ = 0, trayClosesInFlight_ = 0;
