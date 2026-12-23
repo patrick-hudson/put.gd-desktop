@@ -2580,19 +2580,6 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
   const int H = cur.h, B = cur.bands, C = cur.cells;
   const unsigned tol = unsigned(opts_.cellTolerance);
   int y0 = std::max(0, -d), y1 = std::min(H, H - d);
-  if (d == 0) {
-    // At rest a heading not known yet fits as well as the rows under it. Only
-    // the rows between the first and the last that changed are asked.
-    const auto changed = [&](int y) {
-      for (int c = cellLo_; c < cellHi_; ++c)
-        if (absDiff(cur.cellRow(y)[c], ref.cellRow(y)[c]) > tol) return true;
-      return false;
-    };
-    while (y0 < y1 && !changed(y0)) ++y0;
-    while (y0 < y1 && !changed(y1 - 1)) --y1;
-  }
-  const int L = y1 - y0;
-  if (L < opts_.minOverlapRows) return false;
   const unsigned btol = unsigned(bandTol_);
   const int minTexRows = std::max(1, opts_.minEvidenceRows / 2);
   const unsigned minInf = unsigned(2 * opts_.minEvidenceRows);
@@ -2628,6 +2615,25 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     refCellMask = refClosedBuf.data();
     refBandMask = refBandBuf.data();
   }
+
+  if (d == 0) {
+    // At rest a heading not known yet fits as well as the rows under it. Only
+    // the rows between the first and the last that changed are asked.
+    const auto changed = [&](int y) {
+      const size_t at = size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C);
+      const uint8_t* dyn = hasDyn_ && store_->has(lastPos_ + y) ? store_->dynRow(lastPos_ + y) : nullptr;
+      for (int k = 0; k < B; ++k)
+        for (int c = std::max(cellLo_, bandLo_[size_t(k)]); c < std::min(cellHi_, bandLo_[size_t(k) + 1]); ++c)
+          if (!(dyn && dyn[k]) && !curCellMask[at + size_t(c)] && !refCellMask[at + size_t(c)] &&
+              absDiff(cur.cellRow(y)[c], ref.cellRow(y)[c]) > tol)
+            return true;
+      return false;
+    };
+    while (y0 < y1 && !changed(y0)) ++y0;
+    while (y0 < y1 && !changed(y1 - 1)) --y1;
+  }
+  const int L = y1 - y0;
+  if (L < opts_.minOverlapRows) return false;
 
   // Exact cell + plain-colour comparison on every second row (matching cellTally
   // and selfRepeat). When minRepAbort > 0, visits stride-16 rows first and aborts
@@ -7137,6 +7143,32 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     r.state = state_ = skipRunLost() ? TrackState::Lost : state_;
     return r;
   };
+  // Whether the frame disagrees with the last one in most rows of tiles where it
+  // is, on every textured cell outside pinned blocks. The pair's own tally leaves
+  // out the cells that stayed where they were, so it would find every changed row
+  // disagreeing.
+  const auto changedInMostRows = [&] {
+    const int H = cur.h, C = cur.cells, lo = cellLo_, n = cellHi_ - cellLo_;
+    std::vector<uint8_t> rows(size_t((H + kTileRows - 1) / kTileRows), 0);
+    for (int y = 0; y < H; ++y) {
+      const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+      unsigned differ = 0, inf = 0, agree = 0;
+      stillCounts(cur.cellRow(y) + lo, ref.cellRow(y) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y) + lo,
+                  &closed16_[size_t(brow) * C + lo], n, unsigned(opts_.cellTolerance), differ, inf, agree);
+      uint8_t& v = rows[size_t(y / kTileRows)];
+      if (inf) v = std::max<uint8_t>(v, agree < inf ? 2 : 1);
+    }
+    return disagreesInMostRows(rows);
+  };
+  // Standing still is a step of 0, and on a page that repeats it needs the same
+  // proof as another: a folder of numbered files moved by two of its rows, which
+  // come in two shades, looks at rest in 0.91 of its cells and more, but for each
+  // row's number (#3474). A caret or a clock changes one place, not most rows. A
+  // page drawn anew at rest changes most rows, too, but in more of their cells.
+  const auto restsOnRepeats = [&] {
+    return !hinted && share < 1.0 && (!redrawn || share >= opts_.acceptCellsStrong) && changedInMostRows() &&
+           overlapRepeats(cur, ref, 0);
+  };
   const auto noMovement = [&](bool still) {
     // An unproved change in place must not reset a lost run (#1847).
     if (lostManual && (!still || share < opts_.stillShare || recoveryConflict(cur, lastPos_))) {
@@ -7144,6 +7176,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       prevHasPos_ = false;
       return skip(SkipReason::Ambiguous);
     }
+    if (restsOnRepeats()) return skip(SkipReason::Ambiguous);
     // A frame that stood still, or in which only a box moved (an inner
     // scroll area under the pointer): the page is where it was and this
     // frame is its latest picture, so that what changes in place (a video,
@@ -7226,32 +7259,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     mark = markShift(cur, ref);
     if (hinted && !fitsStep(mark)) mark = 0;
   }
-  // Whether the frame disagrees with the last one in most rows of tiles where it
-  // is, on every textured cell outside pinned blocks. The pair's own tally leaves
-  // out the cells that stayed where they were, so it would find every changed row
-  // disagreeing.
-  const auto changedInMostRows = [&] {
-    const int H = cur.h, C = cur.cells, lo = cellLo_, n = cellHi_ - cellLo_;
-    std::vector<uint8_t> rows(size_t((H + kTileRows - 1) / kTileRows), 0);
-    for (int y = 0; y < H; ++y) {
-      const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
-      unsigned differ = 0, inf = 0, agree = 0;
-      stillCounts(cur.cellRow(y) + lo, ref.cellRow(y) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y) + lo,
-                  &closed16_[size_t(brow) * C + lo], n, unsigned(opts_.cellTolerance), differ, inf, agree);
-      uint8_t& v = rows[size_t(y / kTileRows)];
-      if (inf) v = std::max<uint8_t>(v, agree < inf ? 2 : 1);
-    }
-    return disagreesInMostRows(rows);
-  };
-  // Standing still is a step of 0, and on a page that repeats it needs the same
-  // proof as another: a folder of numbered files moved by two of its rows, which
-  // come in two shades, looks at rest in 0.97 of its cells and more, but for each
-  // row's number (#3474). A caret or a clock changes one place, not most rows.
-  const auto restsOnRepeats = [&] {
-    return !hinted && share < 1.0 && changedInMostRows() && overlapRepeats(cur, ref, 0);
-  };
-  const bool restUnsure = still && restsOnRepeats();
-  if (restUnsure) still = stillish = redrawn = false;
+  // The page may still be found at another step.
+  if (still && restsOnRepeats()) still = stillish = redrawn = false;
   if (stillish && share >= kStillSure && !mark) return noMovement(true);
   std::vector<Candidate> cands = searchPair(cur, ref, expected);
   // Only drawn anew, not still at the cell tolerance: a movement that agrees
@@ -8338,8 +8347,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       refusedKnown = true;
     }
   }
-  if (!lostManual && pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still))
-    return restUnsure || restsOnRepeats() ? skip(SkipReason::Ambiguous) : noMovement(false);
+  if (!lostManual && pick < 0 && why != SkipReason::Ambiguous && (share >= opts_.stillFallback || still)) return noMovement(false);
   if (pick < 0 && why != SkipReason::NoEvidence) {
     // Not where the last frame says: look in the image (the user scrolled
     // back), within three screens of where it was expected; then, from the
