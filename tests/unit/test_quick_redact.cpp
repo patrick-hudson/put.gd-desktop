@@ -2271,6 +2271,35 @@ private slots:
   QCOMPARE(found({at(ended,0,300),at("x7Kq2Rt9",500,80)},{"key"}),QStringList{"key: "+ended});
   QCOMPARE(found({at(head,0,144),at("Expires",240,56),at("tomorrow",304,64)},{"key"}),QStringList{});
  }
+ // #2825: what Tesseract makes of small type, known by the word's own confidence or width.
+ void smallTypeMisreadWords() {
+  const auto read=[](const QString& text,int confidence,const QStringList& kinds,int width=160){return found({{text,QRect(0,20,width,12),confidence,0}},kinds);};
+  // An address whose "@" was read as a letter or sign that looks like it.
+  for(const auto* address:{"corpusGexample.invalid","j.doeQmail.example.co.uk","leilaWgmail.com","anna\u00aeproton.me","annaGproton.me","<lucas-costaWoutlook.com>","tomas_ito\u00aeharbor.example,"})
+   QCOMPARE(read(QString::fromUtf8(address),45,{"email"}),QStringList{"email: "+QString::fromUtf8(address)});
+  // Read clearly, or before another domain, as a name in mixed case has it, it stays as read.
+  for(const auto* name:{"myQuery.net","noteGate.com","docs.openGraph.org","www.movieWorks.com","my-noteGate.com"})QCOMPARE(read(name,45,{"email"}),QStringList{});
+  QCOMPARE(read("corpusGexample.invalid",95,{"email"}),QStringList{});
+  // A card number with the border between two long runs of a digit moved by one.
+  QCOMPARE(read("9999999000000006",55,{"card"}),QStringList{"card: 9999999000000006"});
+  QCOMPARE(read("9999999000000006",92,{"card"}),QStringList{});
+  QCOMPARE(read("4417123456789114",55,{"card"}),QStringList{});
+  // A key ID read with too few characters is as wide as a whole one.
+  const auto brief=QString("AK")+"IAAADAA",moved=QString("AK")+"ITAAAAAAAAAAAAABAAA";
+  QCOMPARE(read(brief,0,{"key"},144),QStringList{"key: "+brief});
+  QCOMPARE(read(brief,0,{"key"},90),QStringList{});
+  for(const auto* body:{"XXXXX","00000","O0O0","XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
+  QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
+  for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
+ }
+ // #2825: a web token goes on past a hole as wide as five lines are tall, to a piece that is no word.
+ void webTokenRunsOnOverAHole() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,20),40,0};};
+  const auto head=QString("ey")+"JhbGciOiJub251In0.eyJzdWliOiJzeW";
+  QCOMPARE(found({at(head,0,240),at("WxpZCJ9.bm90LWEtc2InbmF0dXJI",330,220)},{"key"}),QStringList{"key: "+head+" WxpZCJ9.bm90LWEtc2InbmF0dXJI"});
+  QCOMPARE(found({at(head,0,240),at("WxpZCJ9.bm90LWEtc2InbmF0dXJI",345,220)},{"key"}).first(),"key: "+head);
+  QCOMPARE(found({at(head,0,240),at("documentation",330,110)},{"key"}),QStringList{"key: "+head});
+ }
  // Sol on #1846: a side split off from its row keeps the whole margin, since a box can stop short
  // of its last glyph (ink at x 103-105 past a box ending at 99, a neighbour box from 103 whose ink
  // starts at 109), and every run keeps the padded height of the whole visual row.
