@@ -27,14 +27,21 @@ public:
     bool paused() const;
     // A buffer covering [pts, pts + duration): nullopt when any of it falls in a
     // paused interval (or after an open one), else pts minus the paused time
-    // before it. Video frames pass duration 0.
+    // before it.
     std::optional<std::int64_t> map(std::int64_t pts, std::int64_t duration) const;
+    // The same for a video frame, an instant. Also nullopt when an earlier frame
+    // already took its place on the grid: the capture may stamp a frame up to one
+    // period ahead, so one stamped after the pause can be through before it, and
+    // the first frame after the resume lands on the same time. Encoded, that one
+    // is lost at the muxer, and strict decoders refuse what refers to it (#3333).
+    std::optional<std::int64_t> mapFrame(std::int64_t pts);
     // Total closed paused time.
     std::int64_t pausedTotal() const;
 private:
+    std::optional<std::int64_t> mapLocked(std::int64_t pts, std::int64_t duration) const;
     mutable std::mutex mutex_;
     std::vector<std::pair<std::int64_t, std::int64_t>> closed_;
-    std::int64_t open_ = -1;
+    std::int64_t open_ = -1, lastFrame_ = -1;
     int fps_ = 0;
 };
 
