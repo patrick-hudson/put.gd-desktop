@@ -40474,6 +40474,11 @@
   "recipe": "scroll.done_halfway",
   "fault": 3099,
   "by": "the author of the check and a second agent (Look A), 2026-12-23",
+  "fixed": 3315,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ],
   "names": [
    "scroll.done"
   ]
@@ -40586,6 +40591,10 @@
   "recipe": "scroll.cancel",
   "fault": 3099,
   "by": "the agent that traces the failures, from the words of Aurora, 2026-12-23",
+  "fixed": 3315,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ],
   "names": [
    "scroll.cancel"
   ]
@@ -40593,7 +40602,11 @@
  {
   "recipe": "text.accuracy",
   "fault": 3098,
-  "by": "the agent that traces the failures, from the lines that Debian names, 2026-12-23"
+  "by": "the agent that traces the failures, from the lines that Debian names, 2026-12-23",
+  "fixed": 3306,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "recording.mcp_recording",
@@ -42530,5 +42543,641 @@
   "desktop": "omarchy-hyprland-wayland",
   "notHere": "Hyprland has no setting for the side of the window buttons, and put.gd doesn't promise to follow GTK's own setting there.",
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.finish_keys",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23",
+  "names": [
+   "scroll.finish-key"
+  ]
+ },
+ {
+  "recipe": "text.hidden",
+  "fault": 2940,
+  "by": "the agent that traces the failures, from the words of Budgie and Fedora GNOME, 2026-12-23",
+  "fixed": 3305,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "monitors.menus",
+  "fault": 3076,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23",
+  "fixed": 3141,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "two.menus"
+  ]
+ },
+ {
+  "recipe": "monitors.tray_monitor",
+  "fault": 3076,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23",
+  "fixed": 3141,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "dialogs.review_save_copy_fallback",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "recording.controls_shown_again",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.annotate",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.cancel_placement",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.cover_times",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.discard",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.edit_steps",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.frame_steps",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.picture_zoom",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.playback",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.select_tool",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.selection_keys",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.skim_toggle",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.speeds",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly"
+  ]
+ },
+ {
+  "recipe": "review.status_actions",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly"
+  ]
+ },
+ {
+  "recipe": "review.timeline_zoom",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.trim",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.trim_reset",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.upload",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.upload_instead",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.viewer_covers",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly"
+  ]
+ },
+ {
+  "recipe": "review.wheel_lanes",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "review.window_close",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie and NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_format",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_stop",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.done_halfway",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log and the pictures of Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "scroll.done"
+  ]
+ },
+ {
+  "recipe": "scroll.handoff",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log and the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.memory",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log and the pictures of NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_contents",
+  "fault": 3223,
+  "by": "the agent that traces the failures, from the pictures of Debian, 2026-12-23",
+  "fixed": 3281,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "dialogs.diagnostics_folder_fallback",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "dialogs.diagnostics_folder_portal",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_close",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_contents",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_create",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_names",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_save",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_effects.package_upload",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS and Omarchy, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings_pages.package_folder",
+  "fault": 3311,
+  "by": "the agent that traces the failures, from the pictures of NixOS, 2026-12-23",
+  "fixed": 3357,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_record",
+  "fault": 3333,
+  "by": "the agent that traces the failures, from the frames in the clip of Budgie, 2026-12-23",
+  "fixed": 3356,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.rearranging_page",
+  "fault": 3338,
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.rearranging-page",
+   "scrollbar.auto-scroll"
+  ]
+ },
+ {
+  "recipe": "tray.recorder_releases_grabs",
+  "fault": 3389,
+  "by": "the agent that traces the failures, from the pictures of Budgie, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.window_monitor",
+  "fault": 3396,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23"
+ },
+ {
+  "recipe": "shell_menus.capture_monitor",
+  "fault": 3396,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23"
+ },
+ {
+  "recipe": "events.panel_theme_changed",
+  "fault": 3415,
+  "by": "the agent that traces the failures, from the colours on NixOS, 2026-12-23"
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "fault": 3423,
+  "by": "the agent that traces the failures, from the pictures of Budgie, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.cancel",
+  "fault": 3426,
+  "by": "the agent that traces the failures, from put.gd's log on Debian, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
+ },
+ {
+  "recipe": "scroll.done_halfway",
+  "fault": 3426,
+  "by": "the agent that traces the failures, from put.gd's log on Debian, 2026-12-23",
+  "names": [
+   "scroll.done"
+  ]
+ },
+ {
+  "recipe": "history.edge_resize",
+  "fault": 3250,
+  "by": "the agent that traces the failures, from what the issue shows of NixOS, 2026-12-23",
+  "fixed": 3327,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "history.header_context_menu",
+  "fault": 3250,
+  "by": "the agent that traces the failures, from what the issue shows of NixOS, 2026-12-23",
+  "fixed": 3327,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "history.minimum_size",
+  "fault": 3250,
+  "by": "the agent that traces the failures, from what the issue shows of NixOS, 2026-12-23",
+  "fixed": 3327,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "debian-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.before_login",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "debian-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "monitors.after_login",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "It tests put.gd's GNOME extension, and this desktop has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "debian-kde-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "text.x11_hotkey",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "It is about X11, and this desktop uses Wayland.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "hyprland.clipboard_history",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "It is about Omarchy's own setup.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "hyprland.hotkeys",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "It is about Omarchy's own setup.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
  }
 ]
