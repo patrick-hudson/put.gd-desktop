@@ -1657,6 +1657,7 @@ private slots:
    <<patterns({R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.(?:invalid|test)\b)",R"(\bprod\s+server\b)"})
    <<QStringList{"list: db1.corp.test","list: web2.office invalid","list: prod","list: server.office invalid","list: lab-4.office invalid"};
   QTest::newRow("pattern: a label that is longer in lower case")<<QString::fromUtf8("web12 stra\xC3\x9F" "e.test")<<list<<patterns({QString::fromUtf8("\\bweb[0-9]+\\.stra\xC3\x9F" "e\\.test\\b")})<<QStringList{QString::fromUtf8("list: web12 stra\xC3\x9F" "e.test")};
+  QTest::newRow("pattern: a dot after an optional label")<<"see web12 office.invalid"<<list<<patterns({R"(\b(?:[a-z0-9-]+\.)?office\.invalid\b)"})<<QStringList{"list: web12","list: office.invalid"};
   QTest::newRow("pattern: two dots lost")<<"see web34 intra test"<<list<<patterns({R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: web34 intra test"};
   QTest::newRow("pattern: its words where it has no dot between them")<<"for example corp.example | invalid office.invalid | test corp.invalid | dev test"<<list
    <<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)",R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.(?:invalid|test)\b)",R"(\b[a-z0-9-]+\.(?:dev|prod|test)\b)"})<<QStringList{};

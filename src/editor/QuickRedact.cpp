@@ -3779,7 +3779,7 @@ bool crossesGaps(const Subject& subject,const PatternHit& hit,const QSet<QString
 struct PatternDots {QSet<std::pair<QString,QString>> pairs;QSet<QString> after;};
 PatternDots patternDots(const QString& pattern) {
  static const QString dot=QStringLiteral("(?:\\\\\\.|\\[\\.\\])"),choice=QStringLiteral("(?:\\((?:\\?:)?(?:[\\p{L}\\p{N}_\\\\-]+\\|)*)?$");
- static const QRegularExpression between(QStringLiteral("^(?:(?:\\|[\\p{L}\\p{N}_\\\\|-]*)?\\))?")+dot+choice),behind(dot+QStringLiteral("(?:\\)[+*]?)?")+choice);
+ static const QRegularExpression between(QStringLiteral("^(?:(?:\\|[\\p{L}\\p{N}_\\\\|-]*)?\\))?")+dot+choice),behind(dot+QStringLiteral("(?:\\)[+*?]?)?")+choice);
  PatternDots out;QList<PatternWord> words;patternWords(pattern,&words);
  for(qsizetype w=0;w<words.size();++w){
   const auto& right=words.at(w);
@@ -4050,7 +4050,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    }
    const auto asRead=subjects.size();
    // One line per pattern, since a dot of one can hide a host from another. All of them together hold at most as much text as
-   // the page, or 100,000 characters, so that many patterns take no time or space from the lines as shown.
+   // the lines and line pairs as shown, or 100,000 characters, so that many patterns take no time or space from the lines as shown.
    auto repaired=digitSubjects(lines);QList<QSet<QString>> own;QList<PatternDots> dots;QSet<std::pair<qsizetype,QList<qsizetype>>> seen;qsizetype room=0;
    for(const auto& line:lines)room+=line.text.text.size();
    room=qMax<qsizetype>(room,100000);
