@@ -4,7 +4,7 @@
   python3 token_pages.py JOB.json     {"seed": 2825, "pages": [{"name", "image", "truth", "out"}, ...], "out": FILE}
 
 No provider issues a token like the published one, and Tesseract returns it as noise. Every page gets a token of its own, in the
-same place, font and size. The tokens are made here, on the machine under test, because no repository may hold them. The same seed
+same place, font and size. A machine without that font draws it in the one it uses instead, which FILE names. The tokens are made here, on the machine under test, because no repository may hold them. The same seed
 gives the same tokens. Runs alone: only Python and Pillow.
 """
 import json
@@ -27,11 +27,8 @@ def token(seed, name):
 
 
 def font_file(name):
-    file = subprocess.run(['fc-match', '-f', '%{file}', FAMILIES[name] + ':style=' + ('Book' if name.startswith('DejaVu') else 'Regular')],
+    return subprocess.run(['fc-match', '-f', '%{file}', FAMILIES[name] + ':style=' + ('Book' if name.startswith('DejaVu') else 'Regular')],
                           capture_output=True, text=True, check=True).stdout
-    if Path(file).name != name:
-        sys.exit('this machine has no ' + FAMILIES[name])
-    return file
 
 
 def replaced(image, truth, name, seed, font):
@@ -55,13 +52,16 @@ def replaced(image, truth, name, seed, font):
 def main():
     from PIL import Image, ImageFont
     job = json.loads(Path(sys.argv[1]).read_text())
-    made = {}
+    made, instead = {}, {}
     for page in job['pages']:
         truth = json.loads(Path(page['truth']).read_text())
-        font = ImageFont.truetype(font_file(truth['font']), truth['font_pixels'])
+        file = font_file(truth['font'])
+        if Path(file).name != truth['font']:
+            instead[truth['font']] = Path(file).name
+        font = ImageFont.truetype(file, truth['font_pixels'])
         image, made[page['name']] = replaced(Image.open(page['image']), truth, page['name'], job['seed'], font)
         image.save(page['out'])
-    Path(job['out']).write_text(json.dumps(made))
+    Path(job['out']).write_text(json.dumps(dict(words=made, instead=instead)))
 
 
 if __name__ == '__main__':

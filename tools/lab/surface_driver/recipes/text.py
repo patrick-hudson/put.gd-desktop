@@ -1061,9 +1061,11 @@ def private_pages(ctx, scope, wanted=lambda name: True):
     if ran['returncode']:
         ctx.blocked('the pages with random tokens could not be made on this machine: '
                     + (ran['stderr'].strip().splitlines() or ['no message'])[-1][:200])
-    words.update(document(ctx, out))
+    made = document(ctx, out)
+    words.update(made['words'])
     pictures.update((page['name'], page['out']) for page in pages)
-    ctx.note('%d pages have a random GitHub token instead of the published one of a single letter, seed %d' % (len(pages), TOKEN_SEED))
+    ctx.note('%d pages have a random GitHub token instead of the published one of a single letter, seed %d%s'
+             % (len(pages), TOKEN_SEED, ''.join('; %s stands in for %s' % (b, a) for a, b in sorted(made['instead'].items()))))
     known = {n: [w for w in words[n] if w['category'] not in ('clean', 'control')] for n in names}
     return names, known, pictures.__getitem__
 
