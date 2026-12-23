@@ -6291,13 +6291,17 @@ void testTopInterrupted() {
     MemoryCanvas canvas{320};
     int64_t time = 0, wheeled = -10000, sentAt = -1, began = -1;
     int from = 7000, to = 7000, glideMs = 400, steps = 0, sent = -1, lowest = 9000;
+    int firstMs = -1, secondMs = -1;  // a slow browser: the step drawn half at the one, whole at the other
     bool video = false;
     std::atomic<bool> stop{false};
     std::function<void()> tick;
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
     bool movePointer(int, int) override { return true; }
-    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / double(glideMs), 0.0, 1.0))); }
+    int offset() const {
+      if (steps >= 3 && firstMs >= 0) return time - wheeled < firstMs ? from : time - wheeled < secondMs ? (from + to) / 2 : to;
+      return from + int(std::lround((to - from) * std::clamp((time - wheeled) / double(glideMs), 0.0, 1.0)));
+    }
     void turn(int by) {
       from = offset();
       to = std::clamp(to + by, 0, page.h - 480);
@@ -6381,6 +6385,17 @@ void testTopInterrupted() {
       check("the person's own scrolling is followed from where the page turned", turns == 8 && shows(*on, on->lowest) && on->bottom() - on->top() > 480);
     }
   }
+  // #3426: as logged on a slow desktop, one step drawn in two parts 600 ms apart.
+  struct Parts {
+    int after, first, second;
+  };
+  for (const Parts& parts : {Parts{30, 367, 979}, Parts{409, 260, 860}, Parts{30, 60, 250}}) {
+    const auto moved = run(parts.after, false, [&](Page& p, int64_t) { p.firstMs = parts.first; p.secondMs = parts.second; });
+    check("a step drawn in two parts is waited for", shows(*moved, moved->to) && moved->bottom() - moved->top() == 480);
+  }
+  // Where the page answers at once, nobody waits long after it has come to rest at 200 ms.
+  const auto quick = run(180, false, [](Page& p, int64_t) { p.glideMs = 200; });
+  check("a quick page's image starts within 300 ms of its rest", quick->began - quick->sentAt <= 200 + 300);
   const auto video = run(96, false, [](Page& p, int64_t) { p.video = true; });
   check("a page that never rests gets its image too", video->bottom() - video->top() >= 480);
 }
