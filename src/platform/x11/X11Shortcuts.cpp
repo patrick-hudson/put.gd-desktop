@@ -1,6 +1,7 @@
 #include "X11Shortcuts.h"
 #include "X11Reply.h"
 #include "platform/SessionLock.h"
+#include "core/ActivationToken.h"
 #include "core/Log.h"
 #include "platform/NativeSession.h"
 #include <QKeySequence>
