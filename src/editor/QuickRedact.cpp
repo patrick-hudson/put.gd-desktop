@@ -1095,6 +1095,8 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     const auto word=QStringView(segment.text).mid(at,stop-at);
     const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
     if(std::abs(stop-at-prefix.length-int(candidate.capturedLength(1)-4))>(digit?1:0))continue;
+    // A long name in capitals can have that length too (AKITAKATAGAWARVERSIDE), but not with four different letters at most.
+    if(!digit&&candidate.captured(1)==QLatin1String("AKITA")&&QSet<QChar>(word.cbegin()+5,word.cend()).size()>4)continue;
    }
    match=candidate;break;
   }

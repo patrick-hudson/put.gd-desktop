@@ -2289,7 +2289,7 @@ private slots:
   QCOMPARE(read(brief,0,{"key"},144),QStringList{"key: "+brief});
   QCOMPARE(read(brief,0,{"key"},90),QStringList{});
   QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
-  QCOMPARE(read("AKITAKATAGAWARIVERSIDE",60,{"key"},180),QStringList{});
+  for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
  }
  // #2825: a web token goes on past a hole as wide as five lines are tall, to a piece that is no word.
  void webTokenRunsOnOverAHole() {
