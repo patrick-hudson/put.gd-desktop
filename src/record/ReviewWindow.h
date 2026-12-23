@@ -169,6 +169,8 @@ signals:
     // The cover under the pointer on the picture ("" when none) (Q22).
     void hoveredCoverChanged(const QString& id);
     void arrowsClaimedChanged(bool claimed);
+    // The button was let go, or the drag was cancelled.
+    void dragEnded();
     // Esc gave the arrows back: the window returns focus to the timeline.
     void arrowsReleased();
     void previewErrorChanged();
@@ -199,6 +201,7 @@ private:
     void beginLive(const QString& id);
     const QImage& livePicture();
     void applyDrag(const QPointF&);
+    void endDrag();
     bool pastDeadZone(const QPointF&) const;
     QRect placementAt(const QPointF& p) const;
     void claimArrows(bool);

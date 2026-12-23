@@ -428,7 +428,7 @@ void FrameView::setLinkedHover(const QString& id) {
 }
 void FrameView::armCreate(const QString& kind) { armed_ = kind; setCursor(Qt::CrossCursor); announce(); update(); }
 void FrameView::disarm() {
-    if (drag_ == Drag::Create) drag_ = Drag::None;
+    if (drag_ == Drag::Create) endDrag();
     armed_.clear();
     unsetCursor();
     announce();
@@ -461,7 +461,7 @@ void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selec
         const auto incoming = std::find_if(masks.cbegin(), masks.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
         const auto current = std::find_if(masks_.cbegin(), masks_.cend(), [&](const RecordingMask& m) { return m.id == dragId_; });
         if (incoming != masks.cend() && *incoming == originalMask_ && current != masks_.cend()) dragged = *current;
-        else { drag_ = Drag::None; moved_ = false; unsetCursor(); endLive(); }
+        else { endDrag(); moved_ = false; unsetCursor(); endLive(); }
     }
     if (selected != selected_) commitNudge();
     maskNames_->observe(masks);
@@ -502,7 +502,7 @@ void FrameView::setActualSize(bool actual) {
     if (actual_ == actual) return;
     actual_ = actual;
     pan_ = {};
-    if (drag_ == Drag::Pan) drag_ = Drag::None;
+    if (drag_ == Drag::Pan) endDrag();
     update();
     emit zoomChanged();
 }
@@ -921,6 +921,11 @@ QRect FrameView::defaultMaskRectAt(const QPointF& canvasPoint) const {
     const int y = std::clamp(int(std::lround(canvasPoint.y() - size.height() / 2.0)), 0, all.height() - size.height());
     return QRect(QPoint(x, y), size);
 }
+void FrameView::endDrag() {
+    if (drag_ == Drag::None) return;
+    drag_ = Drag::None;
+    emit dragEnded();
+}
 // Esc, a right press, Ctrl+Z or a lost window during a gesture (D7, W5, W20):
 // a move or resize goes back to where it started (the cover stays selected),
 // a pan to where it was, a box being drawn is dropped (placing stays armed).
@@ -928,7 +933,7 @@ bool FrameView::cancelGesture() {
     if (drag_ == Drag::None) return false;
     for (auto& mask : masks_) if ((drag_ == Drag::Move || drag_ == Drag::Resize) && mask.id == dragId_) mask = originalMask_;
     if (drag_ == Drag::Pan) { pan_ = panFrom_; clampPan(); }
-    drag_ = Drag::None;
+    endDrag();
     moved_ = false;
     unsetCursor();
     if (!armed_.isEmpty()) setCursor(placeWaiting_ ? Qt::BusyCursor : Qt::CrossCursor);
@@ -1157,7 +1162,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     moved_ = false;
     if (moved) applyDrag(p);
     if (drag_ == Drag::Pan) {
-        drag_ = Drag::None;
+        endDrag();
         unsetCursor();
         // A click (no pan) deselects and gives the arrows back to the frames.
         if (!moved) claimArrows(false);
@@ -1167,7 +1172,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     }
     if (drag_ == Drag::Create) {
         const auto kind = armed_;
-        drag_ = Drag::None;
+        endDrag();
         // Exactly what the preview showed (F5, #2536); a click or micro-drag
         // creates nothing and a plain click on open frame clears selection.
         Q_UNUSED(previewed);
@@ -1194,7 +1199,7 @@ void FrameView::mouseReleaseEvent(QMouseEvent* e) {
         // A click: nothing changed.
         for (auto& mask : masks_) if (mask.id == dragId_) mask = originalMask_;
     }
-    drag_ = Drag::None;
+    endDrag();
     const QString id = dragId_;
     QRect rect;
     bool changed = false;
@@ -2163,6 +2168,8 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     });
     // W8: the tool row says when the arrows move the box; Esc gives them back to the frames.
     connect(view_, &FrameView::arrowsClaimedChanged, this, &ReviewWindow::refreshNote);
+    // Queued: the release is dealt with before the picture may move.
+    connect(view_, &FrameView::dragEnded, this, &ReviewWindow::refreshNote, Qt::QueuedConnection);
     connect(view_, &FrameView::arrowsReleased, this, [this] { timeline_->setFocus(Qt::OtherFocusReason); refreshNote(); });
     connect(view_, &FrameView::zoomChanged, this, &ReviewWindow::refreshTools);
     // A nudge is a new edit: an upload waiting for an answer is called off.
@@ -4657,7 +4664,9 @@ void ReviewWindow::dockToolBanners(bool toViewer) {
     }
 }
 void ReviewWindow::refreshNote() {
-    if (!toolNote_) return;
+    // A message can take a row of its own above the picture. The picture mustn't move under a held button:
+    // a click would drag the cover it selects (#3117). dragEnded shows the message.
+    if (!toolNote_ || view_->dragging()) return;
     QString note = transientNote_;
     if (note.isEmpty() && view_->arrowsClaimed() && view_->hasFocus() && selectedMask()) note = putgd::strings::record::review_window::arrows_move_the_box_esc();
     const bool waiting = placing_ && view_->placeWaiting();
