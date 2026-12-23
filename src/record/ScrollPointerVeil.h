@@ -65,9 +65,11 @@ public:
         patches_.push_back(std::move(patch));
         // Over a side bar no row is ever drawn from under the pointer. The
         // image has that bar as its end frames show it: those between can go.
-        while (patches_.size() > 2 && (patches_.size() > maxPatches || bytes_ > maxBytes)) {
-            bytes_ -= patches_[1].px.size();
-            patches_.erase(patches_.begin() + 1);
+        while (patches_.size() > maxPatches || bytes_ > maxBytes) {
+            const auto between = std::find_if(patches_.begin(), patches_.end(), [this](const Patch& each) { return each.pos != first_->pos && each.pos != last_->pos; });
+            if (between == patches_.end()) break;
+            bytes_ -= between->px.size();
+            patches_.erase(between);
         }
     }
     // A frame that shows the page where it was. The tracker draws nothing from
@@ -101,7 +103,13 @@ public:
             for (int c = 0; c < columns; ++c)
                 if (mask[size_t(r) * columns + c])
                     std::fill(&stays[size_t(r) * columns + std::max(0, c - near)], &stays[size_t(r) * columns] + std::min(columns, c + near + 1), uint8_t(1));
-        const auto pinned = [&](long long y, int c) { return y / block_ < rows && c < columns && stays[size_t(y / block_) * columns + c]; };
+        std::vector<uint8_t> bar(size_t(rows), 0);  // rows of a header or a footer, its empty middle too
+        for (int r = 0; r < rows; ++r) bar[size_t(r)] = !rowMoves_[size_t(r)] && std::any_of(&mask[size_t(r) * columns], &mask[size_t(r) * columns] + columns, [](auto v) { return bool(v); });
+        // A header, a footer or a side bar: its rows or its columns stand still.
+        const auto pinned = [&](long long y, int c) {
+            const auto r = size_t(y / block_);
+            return y / block_ < rows && c < columns && stays[r * columns + c] && (!rowMoves_[r] || !moves_[size_t(c)]);
+        };
         const auto inside = [](const scroll::TrackerRect& box, long long y, int x) { return y >= box.y && y < box.y + box.h && x >= box.x && x < box.x + box.w; };
         const bool moved = first_->pos != last_->pos;
         std::vector<uint8_t> line(size_t(width_) * 4);
@@ -122,16 +130,21 @@ public:
                         const uint8_t* now = &line[size_t(x) * 4];
                         // One colour from side to side: filled in, not seen.
                         if (drawn(row, c) || (w > 1 && std::memcmp(now, now + 4, size_t(w - 1) * 4) != 0)) continue;
+                        const uint8_t* seen = patch->row(i) + (x - patch->box.x) * 4;
                         if (moved && pinned(y, c)) {
-                            // In the image once: a header from the first frame, or from any that shows it clear; a footer from the last.
-                            if (turn == 2 || (turn == 0 ? !inside(always_, y, x) : y < height / 2)) continue;
+                            // In the image once: a footer from the last frame, the others from the first.
+                            const bool footer = !rowMoves_[size_t(y / block_)] && y >= height / 2;
+                            if (turn != (footer ? 1 : 0)) continue;
+                            // It is the same in every frame, so any that shows it clear will do.
+                            if (start_.size() == line.size() * size_t(height) && (!inside(seen_.front().box, y, x) || clear_[startCell(y, x)]))
+                                seen = &start_[size_t(y) * line.size() + size_t(x) * 4];
                         } else if (!patch->clean[patch->cell(i, x, cell_)] && ((moved && (!moves_[size_t(c)] || !rowMoves_[size_t(y / block_)])) || std::any_of(others.begin(), others.end(), [&](const End* end) {
                                        const long long at = row - end->pos;
-                                       return at >= 0 && at < height && !inside(end->box, at, x) && !(moved && pinned(at, c));
+                                       return at >= 0 && at < height && !inside(end->box, at, x) && !(moved && (pinned(at, c) || (at / block_ < rows && bar[size_t(at / block_)])));
                                    }))) {
                             continue;
                         }
-                        image_.writeSpan(row, x, x + w, patch->row(i) + (x - patch->box.x) * 4);
+                        image_.writeSpan(row, x, x + w, seen);
                         mark(row, c);
                     }
                 }
@@ -153,30 +166,42 @@ private:
     static bool equal(const scroll::TrackerRect& a, const scroll::TrackerRect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
     // Remembers where the frame was and what the pointer hid of it, and which rows and columns the page moves in.
     void look(const scroll::FrameView& frame, long long pos, const scroll::TrackerRect& box) {
+        if (!seen_.empty() && seen_.back().pos == pos && equal(seen_.back().box, box)) return;
         const size_t stride = size_t(width_) * 4;
         if (seen_.empty()) {
-            always_ = box;
             moves_.assign(size_t(cells_), 0);
             rowMoves_.assign(size_t(frame.height / block_ + 1), 0);
             start_.resize(stride * size_t(frame.height));
             for (int y = 0; y < frame.height; ++y) std::memcpy(&start_[size_t(y) * stride], frame.row(y), stride);
+            seen_.push_back({pos, box});
+            clear_.assign(size_t(box.h) * size_t((box.w + cell_ - 1) / cell_), 0);
+            return;
         }
-        const int x0 = std::max(always_.x, box.x), y0 = std::max(always_.y, box.y);
-        const int x1 = std::min(always_.x + always_.w, box.x + box.w), y1 = std::min(always_.y + always_.h, box.y + box.h);
-        always_ = x1 > x0 && y1 > y0 ? scroll::TrackerRect{x0, y0, x1 - x0, y1 - y0} : scroll::TrackerRect{};
-        if (seen_.empty() || seen_.back().pos != pos || !equal(seen_.back().box, box)) seen_.push_back({pos, box});
+        seen_.push_back({pos, box});
         const auto& before = seen_.front();
-        if (pos == before.pos || start_.size() != stride * size_t(frame.height)) return;
+        if (start_.size() != stride * size_t(frame.height)) return;
         const auto hidden = [](const scroll::TrackerRect& r, int y, int x) { return y >= r.y && y < r.y + r.h && x >= r.x && x < r.x + r.w; };
-        const auto differs = [&](int y, int c) {
-            const int x = c * cell_;
-            return !hidden(box, y, x) && !hidden(before.box, y, x) &&
-                   std::memcmp(frame.row(y) + x * 4, &start_[size_t(y) * stride + size_t(x) * 4], size_t(std::min(cell_, width_ - x)) * 4) != 0;
-        };
-        for (int c = 0; c < cells_; ++c)
-            for (int y = 0; y < frame.height && !moves_[size_t(c)]; ++y) moves_[size_t(c)] = differs(y, c);
-        for (int y = 0; y < frame.height; ++y)
-            for (int c = 0; c < cells_ && !rowMoves_[size_t(y / block_)]; ++c) rowMoves_[size_t(y / block_)] = differs(y, c);
+        for (int y = 0; y < frame.height; ++y) {
+            uint8_t& rowMoves = rowMoves_[size_t(y / block_)];
+            uint8_t* start = &start_[size_t(y) * stride];
+            for (int c = 0; c < cells_; ++c) {
+                const int x = c * cell_;
+                const size_t bytes = size_t(std::min(cell_, width_ - x)) * 4;
+                if (hidden(before.box, y, x)) {
+                    uint8_t& clear = clear_[startCell(y, x)];
+                    if (clear || hidden(box, y, x)) continue;
+                    std::memcpy(start + x * 4, frame.row(y) + x * 4, bytes);
+                    clear = 1;
+                } else if (pos != before.pos && (!moves_[size_t(c)] || !rowMoves) && !hidden(box, y, x) && std::memcmp(frame.row(y) + x * 4, start + x * 4, bytes) != 0) {
+                    moves_[size_t(c)] = rowMoves = 1;
+                }
+            }
+        }
+    }
+    // A cell of the place the pointer had in the first frame.
+    size_t startCell(long long y, int x) const {
+        const auto& box = seen_.front().box;
+        return size_t(y - box.y) * size_t((box.w + cell_ - 1) / cell_) + size_t((x - box.x) / cell_);
     }
     static int roundUp(int v, int unit) { return (std::max(0, v) + unit - 1) / unit * unit; }
     bool drawn(long long row, int c) const {
@@ -204,8 +229,8 @@ private:
     std::optional<End> first_, last_;             // the topmost and the bottommost frame, as seen last
     std::vector<Patch> patches_;
     std::vector<End> seen_;        // every frame that showed the page, but for repeats
-    scroll::TrackerRect always_;   // what the pointer hid in all of them
-    std::vector<uint8_t> start_;   // the first of them, BGRx
+    std::vector<uint8_t> start_;   // the first of them, BGRx, with what later ones showed where its pointer was
+    std::vector<uint8_t> clear_;   // per cell of that place: shown since
     // Per column of cells, and per block of rows: it differs from the first frame somewhere.
     std::vector<uint8_t> moves_, rowMoves_;
 };

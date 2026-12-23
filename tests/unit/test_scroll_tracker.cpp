@@ -3730,7 +3730,7 @@ void testPointerInHandScrolling() {
     std::vector<Look> looks;
     size_t at = 0;
     int64_t time = 0;
-    int header = 0;
+    int header = 0, footer = 0;  // rows that stay; the footer is the page's last ones
     bool side = false, late = false;  // a side bar that stays; the pointer's place comes a frame late
     std::atomic<bool> stop{false};
     int64_t nowMs() override { return time; }
@@ -3742,6 +3742,7 @@ void testPointerInHandScrolling() {
       const Look& look = looks[at++];
       shot = cropFrame(page, look.offset, 800, header);
       for (int y = 0; side && y < 800; ++y) std::memcpy(&shot.px[size_t(y) * shot.w * 4], &bar.px[size_t(y) * bar.w * 4], bar.w * 4);
+      for (int y = 0; y < footer; ++y) std::memcpy(&shot.px[size_t(800 - footer + y) * shot.w * 4], &page.px[size_t(page.h - footer + y) * page.w * 4], size_t(page.w) * 4);
       paint(shot, look.pointer);
       return RunFrame{shot.view(), time += 40};
     }
@@ -3818,6 +3819,34 @@ void testPointerInHandScrolling() {
     Buf expected = header.page;
     if (!plain) Page::paint(expected, {600, 40});
     check(plain ? "a pointer over a header's empty middle is not in the picture" : "a pointer over a header is there once, and blanks nothing", same(image, expected, 1600));
+  }
+  // The pointer leaves the header in the end: its text is there, from the frames that show it.
+  for (const bool plain : {false, true}) {
+    Page left;
+    left.header = 96;
+    for (int y = 0; plain && y < 96; ++y)
+      for (int x = 200; x < 1080; ++x) std::memset(&left.page.px[(size_t(y) * left.page.w + x) * 4], 250, 3);
+    check("a pointer that leaves a header uncovers it",
+          same(run(left, scrolled(800, 40, [](int i) { return i < 20 ? RunPoint{600, 40} : RunPoint{1100, 500}; })), left.page, 1600));
+    // Just below the header: that part of the page goes under it with the next step.
+    Page below;
+    below.header = 96;
+    below.page = left.page;
+    const Buf image = run(below, scrolled(800, 80, [](int) { return RunPoint{600, 112}; }));
+    Buf expected = below.page;
+    Page::paint(expected, {600, 112});
+    check("a pointer below a header blanks nothing", same(image, expected, 1600));
+  }
+  // A footer that stays is in the picture once, at its end.
+  for (const int step : {20, 80}) {
+    Page footer;
+    footer.footer = 100;
+    const Buf image = run(footer, scrolled(step * 4, step, [](int) { return RunPoint{600, 740}; }));
+    const int height = 800 + step * 4;
+    Buf expected = footer.page;
+    for (int y = 0; y < 100; ++y) std::memcpy(&expected.px[size_t(height - 100 + y) * expected.w * 4], &footer.page.px[size_t(2300 + y) * expected.w * 4], size_t(expected.w) * 4);
+    Page::paint(expected, {600, height - 60});
+    check(("a pointer over a footer is there once, step " + std::to_string(step)).c_str(), same(image, expected, height));
   }
   // A page as they mostly are: text on plain white, which looks like a place nobody saw.
   Buf text = makePage(1280, 2400);
