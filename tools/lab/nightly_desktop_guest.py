@@ -5,15 +5,35 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 
-from tools.lab import gnome_tray_host, lab
+from tools.lab import fresh_guest, gnome_tray_host, lab
 from tools.lab.gnome_tray_host import TRAY_HOST_PACKAGE
 
 # These are probe/media/secret-service tools, never desktop or portal upgrades.
 DEB_TOOLS = ('python3-pyqt6 python3-pyatspi python3-dbus python3-pil tesseract-ocr '
              'xdotool x11-utils x11-xserver-utils xclip wl-clipboard gstreamer1.0-gtk3 gnome-keyring '
              'libqt6keychain1')  # The native stdin credential bridge also runs beside AppImages.
+# On the guest that is made like a new Ubuntu also this one, which its old image happened to have:
+# the GTK windows of the clipboard and monitor fixtures draw with it.
+UBUNTU_TOOLS = DEB_TOOLS+' python3-gi-cairo'
+DEB_DESKTOP = re.compile(r'\b(?:mutter|gnome-shell|kwin|plasma|xorg|mesa|pipewire|xdg-desktop-portal)')
+
+# One mirror that can't be read is an error here, not a warning. Waiting for the package lists' own lock isn't
+# something apt can do (DPkg::Lock::Timeout is for dpkg's), so only that refusal is tried again.
+REFRESH = r'''end=$(($(date +%s) + 120))
+while :; do
+ said=$(LC_ALL=C sudo -n /usr/bin/apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update < /dev/null 2>&1)
+ code=$?
+ case "$code $said" in
+  0\ *) break ;;
+  *'Could not get lock /var/lib/apt/lists/lock'*) [ "$(date +%s)" -lt "$end" ] || break; sleep 2 ;;
+  *) break ;;
+ esac
+done
+printf '%s\nexit %s\n' "$said" "$code"
+'''
 
 FEDORA_DESKTOP = ('gnome-shell*', 'mutter*', 'xdg-desktop-portal*', 'gdm*', 'pipewire*', 'kernel*')
 # Fedora 45 Budgie: the panel, labwc and its bridge, the display manager, the
@@ -138,6 +158,12 @@ def hold_package_updates(run, out):
     if report['notHeld']:
         raise RuntimeError('guest package updaters could not be held: '+', '.join(report['notHeld']))
     return report
+
+
+def before_install(run, out):
+    """Everything a fresh overlay needs before put.gd is installed. Tier 1 and the map's checks both come through here."""
+    hold_package_updates(run, out)
+    fresh_guest.clean(run, out)
 
 
 def rpm_inventory(run):
@@ -774,6 +800,46 @@ def switch_off_version_count(run, out):
     return how[0]
 
 
+def prepare_apt(run, out):
+    """The lab's own tools; a desktop package among what they bring stops the run."""
+    if lab.state(run)['profile'] in fresh_guest.LISTS:
+        return prepare_new_ubuntu(run, out)
+    plan = lab.ssh(run, 'sudo -n apt-get -s install --no-install-recommends '+DEB_TOOLS, timeout=120)
+    for line in plan.splitlines():
+        if line.startswith('Inst ') and DEB_DESKTOP.search(line):
+            raise RuntimeError('desktop-package transaction refused')
+    (out/'probe-install.txt').write_text(lab.ssh(run, 'sudo -n apt-get install -y --no-install-recommends '+DEB_TOOLS, timeout=300))
+
+
+def prepare_new_ubuntu(run, out):
+    """prepare_apt for the guest whose tools the clean-up has taken off: most of them are fetched again."""
+    def stop(why):
+        raise RuntimeError("the lab's own tools could not be installed: "+why)
+
+    def apt(script, log, seconds, why):
+        said = fresh_guest.told(run, out/log, script, seconds)
+        if not said.endswith('exit 0\n'):
+            stop(why+'; '+log+' has its words')
+        return said
+
+    install = 'install --no-install-recommends '+UBUNTU_TOOLS
+    try:
+        fresh_guest.before_tools(run, out)
+        # Only installing a deb reads the package lists again. Beside an AppImage they are as old as the image and
+        # may name files that the servers no longer have.
+        apt(REFRESH, 'probe-refresh.txt', 600, 'apt could not read the package lists')
+        plan = apt(fresh_guest.APT % ('-s '+install), 'probe-plan.txt', 240, 'apt has no plan for them')
+        found = fresh_guest.steps(plan)
+        if gone := sorted(found['Remv'] | found['Purg']):
+            stop('apt would remove '+', '.join(gone[:8]))
+        if any(DEB_DESKTOP.search(line) for line in plan.splitlines() if line.startswith('Inst ')):
+            raise RuntimeError('desktop-package transaction refused')
+        apt(fresh_guest.APT % ('-y '+install), 'probe-install.txt', 900, 'apt refused')
+        fresh_guest.added(run, out)
+    except (lab.LabError, subprocess.TimeoutExpired):
+        stop('the connection broke or a step took too long')
+
+
 def prepare(run, row, out):
     lab.verify_owned_guest(run)
     switch_off_version_count(run, out)
@@ -788,11 +854,7 @@ def prepare(run, row, out):
     elif package == 'pacman':
         prepare_pacman(run, out)
     elif package == 'deb':
-        plan = lab.ssh(run, 'sudo -n apt-get -s install --no-install-recommends '+DEB_TOOLS, timeout=120)
-        for line in plan.splitlines():
-            if line.startswith('Inst ') and re.search(r'\b(?:mutter|gnome-shell|kwin|plasma|xorg|mesa|pipewire|xdg-desktop-portal)', line):
-                raise RuntimeError('desktop-package transaction refused')
-        (out/'probe-install.txt').write_text(lab.ssh(run, 'sudo -n apt-get install -y --no-install-recommends '+DEB_TOOLS, timeout=300))
+        prepare_apt(run, out)
     elif package in ('rpm', 'installed'):
         # The package's own transaction already brought the distro probes.
         pass  # Individual probe diagnostics are recorded below.

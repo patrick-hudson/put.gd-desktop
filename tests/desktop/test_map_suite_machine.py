@@ -92,6 +92,14 @@ class Guests(unittest.TestCase):
         self.assertEqual((code, did), (0, ['new', 'a', 'new with two monitors', 'b', 'back', 'c', 'new', 'd']))
 
 
+class Image(unittest.TestCase):
+    def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
+        place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
+        with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
+                self.assertRaisesRegex(CouldntRun, r'libOpenGL\.so\.0 \(needed by usr/bin/putgd\)'):
+            place.prepare({}, Path('unused'))
+
+
 class TwoMonitors(unittest.TestCase):
     def test_the_plan_names_the_checks_that_need_two_monitors(self):
         asked = argparse.Namespace(tag='v1', desktop='ubuntu-gnome-wayland', package='deb', missing_since=None, red=False, parked=False, guest=True,
