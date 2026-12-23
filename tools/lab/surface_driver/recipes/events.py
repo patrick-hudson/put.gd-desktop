@@ -184,7 +184,9 @@ PYCONFIG'''
     move = lambda a, b: ctx.expect(ctx.shell('mv -- %s %s' % (a, b))['returncode'] == 0, 'the login entry is moved')
 
     def on_the_page():
-        switch = ctx.accessible({'owned': True, 'objectName': 'launchAtLogin'})
+        # Mint's Qt passes on none of put.gd's own names; its profile says what a screen reader calls this switch.
+        heard = {} if ctx.profile.get('at_spi', {}).get('object_names', True) else ctx.profile['settings']['live_controls']['launchAtLogin']
+        switch = ctx.accessible({'owned': True, **({'name': heard['name'], 'role': heard['role']} if heard else {'objectName': 'launchAtLogin'})})
         in_turn.found(ctx, the_open_page_shows_start_at_login=[bool(node['states'].get('checked')) for node in switch])
         return [bool(node['states'].get('checked')) for node in switch] == [True]
 
@@ -546,24 +548,52 @@ def update_available_link(ctx: Context):
     ctx.review('Saved frame must show Updates scrolled into view; ui.viewState has no scroll-position assertion.')
 
 
-@recipe('cli.update', needs=('events.update-feed',))
+def _asks_for_updates(ctx: Context, ask):
+    """ASK, a command from outside put.gd, makes put.gd ask the update server; the answer and the Settings window then name the newer version."""
+    from . import history
+    f = _feed(ctx)
+    _show_window(ctx, 'history')
+    ctx.expect(not f['ledger'](), 'put.gd has not asked the update server yet')
+    shows = 'after the command the page names the newer version'
+
+    def command():
+        answer = ask()
+        ctx.expect((answer.get('result') or {}).get('latest') == f['version'], 'the answer names the newer version')
+        ctx.expect([request['route'] for request in f['ledger']()] == ['feed'], 'the update server was asked once')
+
+    def named():
+        ctx.view('ui.show', {'view': 'updates'})
+
+        def says():
+            words = history._drawn_words(ctx, 'settings', 'updateStatus', 6).replace('- ', '-')     # a version may break at its hyphen
+            in_turn.found(ctx, the_page_says=words, times_the_server_was_asked=len(f['ledger']()))
+            return f['version'] + ' is available' in words
+        ctx.wait(says, shows)
+    # Red: the page is read before anybody has given the command.
+    in_turn.act(ctx, command, named, shows=shows)
+    ctx.frame('after', window='settings')
+
+
+@recipe('cli.update', needs=('events.update-feed',), timeout=240, red=in_turn.red)
+@in_turn.check
 def cli_update(ctx: Context):
-    f = _feed(ctx)
-    reply = ctx.cli('update.check')
-    ctx.expect(reply['returncode'] == 0, 'CLI update.check succeeds against local feed')
-    data = json.loads(reply['stdout'])
-    ctx.expect(data['ok'] and data['result']['result']['latest'] == f['version'], 'CLI reports exact fixture version')
-    _available(ctx, f)
-    ctx.blocked('CLI update status/check covered; signed local AppImage install/restart and direct helper variants still need fixtures')
+    """putgd-cli update.check. Not shown here: --install-update, --update-info, --check-update and --open-software-updates."""
+    from .agents import _cli
+    _asks_for_updates(ctx, lambda: _cli(ctx, 'update.check'))
+    in_turn.end(ctx)
 
 
-@recipe('mcp.updates', needs=('events.update-feed',))
+@recipe('mcp.updates', needs=('events.update-feed', 'mcp'), timeout=240, red=in_turn.red)
+@in_turn.check
 def mcp_updates(ctx: Context):
-    f = _feed(ctx)
-    ctx.mcp('check_for_updates', {})
-    _available(ctx, f)
-    ctx.mcp('get_update_status', {})
-    ctx.blocked('MCP status/check covered; install_update/restart_after_update/open_software_updates need signed local update and handler fixtures')
+    """check_for_updates and get_update_status. Not shown here: install_update, restart_after_update and open_software_updates."""
+    from .agents import _mcp
+
+    def ask():
+        _mcp(ctx, 'check_for_updates')
+        return _mcp(ctx, 'get_update_status')
+    _asks_for_updates(ctx, ask)
+    in_turn.end(ctx)
 
 
 @recipe('notification.update-available', needs=('events.update-notification',), desktop_drawn=True, timeout=1000)
@@ -638,6 +668,8 @@ def panel_theme_changed(ctx: Context):
     """The desktop's theme changes between light and dark: the tray icon gets the colour for the new panel."""
     _guest(ctx)
     spec = ctx.profile.get('events', {}).get('panelTheme')
+    if ctx.profile.get('compositor', {}).get('kind') == 'kwin-script':
+        spec = _plasma_colour_schemes(ctx)
     if not spec:
         ctx.blocked('Profile needs reversible native panelTheme commands and light/dark theme names')
     read, write = spec['read'], spec['write']
@@ -646,6 +678,36 @@ def panel_theme_changed(ctx: Context):
     _share_session_dconf(ctx, spec.get('sessionDconf'))
     _panel_theme_event(ctx, spec, read, write)
     in_turn.end(ctx)
+
+
+def _plasma_colour_schemes(ctx: Context):
+    """Plasma draws its panel in the colour scheme's colours, unless its style has some of its own."""
+    from .settings_effects import SCHEME
+    ctx.fixture('app-profile')
+    scope = ctx._fixture_manager.scope
+    scope.initialize()
+    code, spare = scope.root + '/colour-scheme.py', scope.root + '/kdeglobals'
+    scope.write(code, SCHEME.encode())
+    run = lambda *what: shlex.join(['python3', code, what[0], spare, *what[1:]])
+    # A link and not a copy, as in settings_effects.themes(): put.gd has to see each change of the desktop's own file.
+    link = '"$XDG_CONFIG_HOME/kdeglobals"'
+    _shell(ctx, 'touch "$HOME/.config/kdeglobals" && test ! -e ' + link + ' && ln -s "$HOME/.config/kdeglobals" ' + link, "put.gd reads the desktop's colours")
+    scope.defer("the desktop's colours no longer in the private profile", lambda: _put_back(
+        ctx, 'if test -L ' + link + '; then rm ' + link + '; fi', "put.gd no longer reads the desktop's colours"), priority=680, guest_only=True)
+    now, says = (_shell(ctx, run(what), 'read the colours of the desktop').strip() for what in ('now', 'says'))
+    _shell(ctx, run('keep'), "keep the desktop's own colours")
+    scope.defer("the desktop's own colours", lambda: _put_back(ctx, run('back', now, says), 'the desktop has its own colours back'), priority=690, guest_only=True)
+    # A new user's file names no colours yet, and Plasma writes them only with a change: there and back.
+    names = {'light': 'BreezeLight', 'dark': 'BreezeDark'}
+    for name in (names['light'] if 'dark' in now.casefold() else names['dark'], now):
+        _shell(ctx, run(name), 'change the colours of the desktop')
+    tint = lambda: _result(ctx, 'ui.snapshot')['diagnostics']['trayTint']
+    try:
+        ctx.wait(lambda: tint()['source'] == 'kdeglobals', "put.gd reads the panel's colours from the colour scheme", timeout=15)
+    except RecipeFailed:
+        ctx.blocked("put.gd takes the panel's colours from " + tint()['source'] + ', and this check changes only the colour scheme')
+    program = lambda *what: ['python3', code, *what]
+    return dict(names, read=program('now', spare), write=['sh', '-c', 'exec python3 "$1" "$3" "$2"', 'sh', code, spare])
 
 
 def _put_back(ctx: Context, script, what):

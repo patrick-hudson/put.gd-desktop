@@ -1,0 +1,129 @@
+"""Checks that looked at the wrong thing on one desktop: where they look now (the tray, 2026-12-23)."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.profiles import load_profile  # noqa: E402
+from tools.lab.surface_driver.recipes import monitors, text, tray  # noqa: E402
+
+
+class Submenu(unittest.TestCase):
+    def test_a_row_right_behind_the_end_of_the_menus_own_row_is_found(self):
+        # Debian's Plasma: "Capture r|Capture window" was read as one row.
+        far = [{'text': 'Capture r Capture window', 'rect': [1604, 730, 168, 16]}]
+        near = [{'text': 'Capture r', 'rect': [1604, 730, 55, 12]}, {'text': 'Capture window', 'rect': [1672, 734, 99, 14]}]
+        menu = SimpleNamespace(box=lambda: (1590, 668, 1920, 1036), _lines=lambda gap=24: (None, near if gap < 13 else far))
+        ctx = SimpleNamespace(profile={'tray': {}}, _tray_drawn=menu, note=mock.Mock())
+        with mock.patch.object(tray, '_menu_activity', return_value={'rows': [{'label': 'Other captures', 'children': [{'label': 'Capture window', 'enabled': True}]}]}):
+            self.assertEqual([(row['rect'], row['enabled']) for row in tray._rows_by_pixels(ctx, 'Capture window')], [([1672, 734, 99, 14], True)])
+            self.assertEqual(tray._rows_by_pixels(ctx, 'Capture monitor'), [])
+
+
+class MenuBesideAMovingPicture(unittest.TestCase):
+    def test_only_the_menu_has_to_stand_still_and_only_it_is_read(self):
+        # Kubuntu, while a picture that moves is recorded: the menu was on the screen, and the check waited for the picture to stop.
+        from PIL import Image, ImageDraw
+        turn, read = [0], []
+
+        def screen(_head):
+            image = Image.new('RGB', (400, 300), (145, 0, 145))
+            draw = ImageDraw.Draw(image)
+            turn[0] += 1
+            draw.rectangle((20 + turn[0] % 5 * 8, 40, 120, 140), fill=(0, 200, 0))
+            if turn[0] > 1:
+                draw.rectangle((280, 100, 380, 280), fill=(140, 140, 140))
+                draw.text((290, 120), 'Open put.gd', fill=(10, 10, 10))
+            return image
+
+        def wait(look, words, timeout=0):
+            for _ in range(3):
+                if value := look():
+                    return value
+            raise RecipeFailed(words)
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=screen), wait=wait)
+        with mock.patch.object(tray, '_ocr', lambda ctx, page, *_: read.append(page.size) or [{'text': 'Open put.gd', 'rect': [10, 20, 60, 10]}]), \
+                mock.patch.object(monitors.time, 'sleep'):
+            menu = tray._drawn_beside_the_tree(ctx)
+            lines = menu._lines()[1]
+            self.assertEqual((read[0][0] <= 108, lines[0]['rect'][0] >= 280), (True, True), (read, lines))
+            menu.alone = False
+            with self.assertRaisesRegex(RecipeFailed, 'the menu is drawn'):
+                menu._lines()
+
+
+class UrgentBanner(unittest.TestCase):
+    def test_an_urgent_notification_of_another_program_is_closed_before_the_screen_is_recorded(self):
+        from PIL import Image
+        for obeys in (True,False):
+            shown,clicks=[[702,4,516,102]],[]
+            def look(query):
+                return [{'rect':r} for r in shown] if query['role']=='notification' else [{'rect':[1180,16,24,24]}]
+            def click(x,y,*_):
+                clicks.append((x,y))
+                if obeys:shown.clear()
+            def blocked(reason):raise RecipeBlocked(reason)
+            ctx=SimpleNamespace(profile=load_profile('fedora-gnome-wayland'),accessible=look,click_drawn=click,blocked=blocked,
+                                target=SimpleNamespace(capture_image=lambda head:Image.new('RGB',(1920,1080))))
+            with mock.patch.object(tray,'time',SimpleNamespace(sleep=lambda s:None)):
+                if obeys:tray.no_banner(ctx)
+                else:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
+            self.assertEqual(clicks,[(1192,28)]*(1 if obeys else 3))
+
+
+class NamedOtherwiseOnMint(unittest.TestCase):
+    """Mint, 2026-12-23: the window that asks is an alert there, and the list in the package's window has no id."""
+
+    def test_the_window_that_asks_before_all_uploads_are_cancelled(self):
+        for names, window in ((False, 'historyCancelAllConfirmation'), (True, 'confirm'), (None, 'confirm')):
+            self.assertEqual(tray._cancel_window(SimpleNamespace(profile={'at_spi': {'object_names': names}})), window)
+
+
+class PushedIcon(unittest.TestCase):
+    def test_an_icon_one_place_on_is_still_seen_on_plasma(self):
+        from PIL import Image
+        for server, wanted in (('plasmashell', True), ('gnome', False)):
+            now, done = [1000.], []
+
+            def passes(seconds):
+                now[0] += seconds
+
+            def picture(_head):
+                passes(.02)
+                image = Image.new('RGB', (200, 100))
+                if done and .3 < now[0] - done[0] < .9:
+                    image.paste((60, 200, 120), (130, 0, 146, 20))    # 30 pixels to the left of where it was found
+                return image
+
+            def shell(_ctx, script):
+                if script.startswith('date'):
+                    return '%.6f' % now[0]
+                if script.startswith('cat'):
+                    at = lambda n: done[0] - .5 + n / 50
+                    return '\n'.join('%.3f %.3f %d' % (at(n), at(n) + .01, .3 < at(n) - done[0] < .9) for n in range(150))
+                return ''
+            ctx = SimpleNamespace(profile={'session': 'x11', 'notification_server': server}, target=SimpleNamespace(capture_image=picture),
+                                  shell=lambda _script: None, note=lambda _text: None)
+            with mock.patch.object(tray, '_shell', shell), mock.patch.object(tray, 'WATCH_SECONDS', 2), mock.patch.object(monitors, '_save'), \
+                    mock.patch.object(tray, 'time', SimpleNamespace(time=lambda: now[0], sleep=passes)):
+                looks = tray._watched_from_outside(ctx, (160, 0, 16, 20), {'owner': ':1.1', 'path': '/Item'}, '/nowhere', lambda: done.append(now[0]))
+            self.assertEqual(any(green for _, green, said in looks if said), wanted, server)
+            self.assertEqual(looks[-1][1:], (False, False))
+
+
+class RowThatDoesNotSay(unittest.TestCase):
+    def test_put_gd_told_the_desktop_whether_it_can_be_chosen(self):
+        rows = [{'label': 'Output', 'children': [{'label': 'Default: Local only', 'enabled': False}, {'label': 'Change output…', 'enabled': True}]}]
+        with mock.patch.object(tray, '_menu_activity', return_value={'rows': rows}):
+            self.assertEqual(tray._told_enabled(None, lambda text: text.startswith('Default')), {'enabled': False})
+            self.assertEqual(tray._told_enabled(None, lambda text: 'o' in text), {})
+            self.assertEqual(tray._told_enabled(None, lambda text: False), {})
+
+
+if __name__ == '__main__':
+    unittest.main()
