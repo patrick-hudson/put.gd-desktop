@@ -1936,13 +1936,17 @@ def extents(node, kind=None):
     return list(value) if value is not None else None
 
 
-def accessible(query, toplevel=False, detail=True):
+def accessible(query, toplevel=False, detail=True, title=None):
     """Bounded walk of the live accessibility tree.
 
     toplevel: stop at window level (application children); geometry and
     windows() only ever return those rows, so a hidden Settings page or an
     editor's controls are not read for them. detail=False skips text,
     description and key bindings, which control_geometry() never uses.
+    title: a pattern of the windows the caller keeps. The others get no place.
+    On labwc a place is looked for in the pixels, for MAP_SETTLE seconds when
+    there are none to find, as with the recording checks' own cover behind the
+    review window.
     """
     import pyatspi
     bound_calls()
@@ -2151,7 +2155,8 @@ def accessible(query, toplevel=False, detail=True):
                         if ancestor['rect'] is UNREAD:
                             ancestor['rect'] = extents(ancestor['_node'], kind)
                     row['ancestors'] = [dict(a) for a in ancestors]  # shifted copies; children keep originals
-                    row['coordinate_space'], reason = place(row)
+                    row['coordinate_space'], reason = (place(row) if title is None or title.search(name)
+                                                       else ('window-relative', 'no place was asked for'))
                     if reason:
                         row['coordinate_error'] = reason
                         row['rect'] = row['bounds'] = None
@@ -2480,9 +2485,10 @@ def geometry(query):
         # children can be windows: hidden pages and controls are never read
         # (Settings on GNOME: 1469 nodes, 38 s, versus a few window rows).
         wanted = {'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {}), **compositor}
-        rows = accessible(wanted, toplevel=True)
+        asked = re.compile(query.get('title', ''))
+        rows = accessible(wanted, toplevel=True, title=asked)
         if not rows and wanted.get('role') == 'dialog':
-            rows = accessible({**wanted, 'role': 'alert'}, toplevel=True)  # what newer Qt calls a message box
+            rows = accessible({**wanted, 'role': 'alert'}, toplevel=True, title=asked)  # what newer Qt calls a message box
         found, unplaced = [], []
         for row in rows:
             top = row['role'] in WINDOW_ROLES or (row.get('ancestors') and row['ancestors'][-1]['role']=='application')
@@ -3538,7 +3544,8 @@ def windows(query):
         query.pop('minimized', None)
         if not query.pop('include_hidden', False):
             query = {'visible': True, 'showing': True, **query}
-    return [row for row in accessible(query, toplevel=True) if (row['role'] in WINDOW_ROLES or
+    asked = None if title is None else re.compile(title, re.IGNORECASE)
+    return [row for row in accessible(query, toplevel=True, title=asked) if (row['role'] in WINDOW_ROLES or
             (row.get('ancestors') and row['ancestors'][-1]['role']=='application')) and
             (title is None or re.search(title, row['name'] or '', re.IGNORECASE))]
 

@@ -76,7 +76,7 @@ class TheFileDialogOfTheBackdrop(unittest.TestCase):
             for there, gone in (([settings, dialog], False), ([settings], True)):
                 ctx = SimpleNamespace(windows=lambda query: probe.windows({'owned': True, **query}), wait=lambda look, words, timeout: self.assertEqual(look(), gone))
                 with (mock.patch.dict(os.environ, XDG_SESSION_TYPE=session), mock.patch.object(probe, 'x11_windows', x11),
-                      mock.patch.object(probe, 'accessible', lambda query, toplevel: there)):
+                      mock.patch.object(probe, 'accessible', lambda query, toplevel, title: there)):
                     albums.gone(ctx, 'backdropFile', 'the file dialog to close')
 
 
