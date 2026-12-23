@@ -4,7 +4,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.lab.surface_driver import probe
@@ -36,6 +36,20 @@ class FocusAndRoles(unittest.TestCase):
         ctx.target.pointer.assert_called_once_with(20,30,1920,1080,True,'left',0)
         ctx.target.release_pointer.assert_called_once_with(20,30,1920,1080,'left',0)
         self.assertFalse(ctx._press_open)
+
+    def test_a_click_on_hyprland_moves_onto_its_point_before_the_press(self):
+        # NixOS, 2026-12-23: the pointer still stood on "Advanced" from the check before, and the press without a move did nothing.
+        for desktop, x, moves in (('nixos-hyprland-wayland', 129, [126, 129]), ('omarchy-hyprland-wayland', 1, [4, 1]),
+                                  ('kubuntu-kde-wayland', 129, [])):
+            with self.subTest(desktop):
+                ctx, directory = context()
+                self.addCleanup(directory.cleanup)
+                ctx.environment['desktop'], ctx._guard = desktop, Mock()
+                with patch('tools.lab.surface_driver.context.time.sleep'):
+                    ctx.click_at(x, 377)
+                self.assertEqual(ctx.target.pointer.call_args_list,
+                                 [call(at, 377, 1920, 1080, head=0) for at in moves] + [call(x, 377, 1920, 1080, True, 'left', 0)])
+                ctx.target.release_pointer.assert_called_once_with(x, 377, 1920, 1080, 'left', 0)
 
     def test_a_look_raises_no_window_whatever_the_profile_asks_for_before_input(self):
         # Fedora, 2026-12-23: the check brought the review window to the front itself, and then said that it was there.
