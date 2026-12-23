@@ -1,0 +1,110 @@
+"""Checks that looked at the wrong thing on one desktop: where they look now (the editor and text, 2026-12-23)."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.recipes import editor, text  # noqa: E402
+
+
+class MinimisedEditorOnGnome(unittest.TestCase):
+    def test_it_comes_back_through_the_desktop_where_put_gd_may_not_raise_it(self):
+        for kind, reason, goes_on in (('gnome-lab-witness', 'activation_refused', True), ('kwin-script', 'activation_refused', False), ('gnome-lab-witness', 'other', False)):
+            sizes, before = iter([{'width': 9}, {'width': 5}, {'states': {'minimized': True}}]), {'width': 5, 'window_id': 7}
+
+            def expect(right, words):
+                if not right:
+                    raise RecipeFailed(words)
+            ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, click=mock.Mock(), geometry=lambda role: next(sizes), expect=expect, note=mock.Mock(), _guard=mock.Mock(),
+                                  wait=lambda look, words: expect(look(), words), call=lambda *_: {'raised': False, 'reason': reason})
+            with mock.patch.multiple(editor, _each=lambda ctx, act, look: (act(), look()), _inspect=lambda ctx, op: {'phase': 'editing'}, _mapped_window=mock.DEFAULT) as found:
+                if goes_on:
+                    editor._resized_and_back(ctx, 'op', before)
+                    ctx._guard.assert_called_once_with(window='editor', geometry=before, raise_window=True)
+                else:
+                    self.assertRaises((RecipeBlocked, RecipeFailed), editor._resized_and_back, ctx, 'op', before)
+                self.assertEqual(found['_mapped_window'].called, goes_on)
+
+
+class EdgeOfTheEditor(unittest.TestCase):
+    def test_plasma_is_given_the_side_where_only_the_width_changes(self):
+        # Aurora: the corner lay below Plasma's bar.
+        for desktop, height, start in (('aurora-kde-wayland', 900, (1298, 550)), ('aurora-kde-wayland', 700, (1295, 995)), ('fedora-gnome-wayland', 900, (1295, 995))):
+            box, dragged = {'x': 100, 'y': 100, 'width': 1200, 'height': 900}, []
+
+            def drag(begin, end):
+                dragged.append((begin, end))
+                box.update(width=800, height=height)
+            ctx = SimpleNamespace(desktop=desktop, profile={}, geometry=lambda _role: dict(box), drag=drag, wait=lambda look, *_, **__: self.assertTrue(look()), expect=mock.Mock(), note=mock.Mock())
+            editor._resize(ctx, 800, height)
+            self.assertEqual(dragged[0][0], start)
+            self.assertEqual(dragged[0][1][0] - start[0], -400)
+
+    def test_a_first_pull_that_fell_short_is_corrected_by_the_same_side(self):
+        box, dragged = {'x': 100, 'y': 100, 'width': 1200, 'height': 900}, []
+
+        def drag(begin, end):
+            dragged.append((begin, end))
+            box['width'] = 900 if len(dragged) == 1 else 800
+
+        def wait(look, *_, **__):
+            if not look():
+                raise RecipeFailed('not that size')
+        ctx = SimpleNamespace(desktop='aurora-kde-wayland', profile={}, geometry=lambda _role: dict(box), drag=drag, wait=wait, note=mock.Mock())
+        editor._resize(ctx, 800, 900)
+        self.assertEqual(dragged, [((1298, 550), (898, 550)), ((998, 550), (898, 550))])
+
+
+class PageAndPanel(unittest.TestCase):
+    def test_gnomes_panel_shows_beside_a_page_that_is_no_longer_full_screen(self):
+        page, paste = mock.Mock(), mock.Mock()
+        page.beside_panel.return_value = [700, 220, 160, 60]
+        ctx = SimpleNamespace(profile={'compositor': {'kind': 'gnome-lab-witness'}, 'session': 'wayland'}, text=SimpleNamespace(page=page))
+        self.assertEqual(text.tray_reachable(ctx, [690, 200, 160, 60], paste), [700, 220, 160, 60])
+        paste.up.assert_not_called()
+
+    def test_the_click_on_the_page_waits_once_for_the_paste_window_to_get_its_place(self):
+        for words, tries in (("input target 'proof-page' is obscured by 'putgd paste target' (window 7)", 2), ("input target 'proof-page' is obscured by 'Firefox'", 1)):
+            clicks = mock.Mock(side_effect=DriverFailed(words))
+            ctx = SimpleNamespace(profile={'session': 'wayland'}, focus=mock.Mock(), click_at=clicks)
+            with mock.patch.object(text.time, 'sleep'):
+                self.assertRaises(DriverFailed, text.click_page, ctx, SimpleNamespace(role='proof-page'), [100, 200, 50, 20])
+            self.assertEqual(clicks.call_count, tries)
+
+
+class Labels(unittest.TestCase):
+    def run_label(self, physical, results):
+        """RESULTS: the word that arrives each time, and whether its label is still open."""
+        typed, state = iter(results), {'text': '', 'open': True}
+        def keys(chord):
+            if chord == 'Return':
+                state['text'], state['open'] = next(typed)
+            elif chord == 'Ctrl+Z':
+                state['text'] = ''
+        def wait(look, what, timeout=None):
+            if not look():
+                raise RecipeFailed('Expected: ' + what)
+        ctx = SimpleNamespace(target=SimpleNamespace(physical=physical), type_text=mock.Mock(), keys=mock.Mock(side_effect=keys), wait=wait, note=mock.Mock(),
+                              click=mock.Mock(side_effect=lambda *_, **__: state.update(open=True)))
+        seen = lambda *_: {'shapes': [{'text': state['text']}] if state['text'] and not state['open'] else [], 'view': {'editingText': state['open']}}
+        with mock.patch.object(editor, '_inspect', side_effect=seen):
+            editor._type_label(ctx, {})
+        return ctx
+
+    def test_a_key_that_the_connection_repeats_is_typed_again(self):
+        self.assertEqual(self.run_label(True, [('placedd', True), ('placedd', False), ('placed', False)]).type_text.call_count, 3)
+
+    def test_a_guest_gets_one_try_and_a_wrong_word_stays_wrong(self):
+        with self.assertRaises(RecipeFailed):
+            self.run_label(False, [('placedd', False)])
+        with self.assertRaises(RecipeFailed):
+            self.run_label(True, [('placedd', False)] * 3)
+
+
+if __name__ == '__main__':
+    unittest.main()

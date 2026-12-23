@@ -43,7 +43,6 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     Ui::role(label_, "strong");
     height_ = new QLabel(this);
     height_->setObjectName("height");
-    height_->setAccessibleName(putgd::strings::record::scroll_bar::height_so_far());
     Ui::setMono(height_, Ui::Type::body);
     // What to do next, in words, for as long as the capture runs.
     hint_ = new QLabel(this);
@@ -197,7 +196,10 @@ void ScrollBar::refresh() {
     }
     label_->setText(w[0]);
     hint_->setText(w[1]);
-    height_->setText(ready || state_ == "scrollingToTop" ? QString() : heightText(rows_));
+    const QString height = ready || state_ == "scrollingToTop" ? QString() : heightText(rows_);
+    height_->setText(height);
+    // The name replaces the text for a screen reader, so it has the number too (#2998).
+    height_->setAccessibleName(height.isEmpty() ? QString() : putgd::strings::record::scroll_bar::height_so_far(height));
     const QColor dot = driving ? tokens.live : state_ == "lost" ? tokens.warning : ready || finishing ? tokens.textSecondary : tokens.accent;
     dot_->setColor(dot);
     // On, it shows the pause glyph: a checked secondary button differs too little in the dark theme.

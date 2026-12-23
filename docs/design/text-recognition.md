@@ -1795,6 +1795,21 @@ other tool active it does not. The user's side is in the
     - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`), and the
       `I` of `AKIA` read as `T` or as `TI` (`AKTA…`, `AKTIA…`, #2825). Words start with `AKTA` too, so the
       word has to be as long as a key ID; one character more or less is allowed only in a word with a digit.
+      `AKIA` read as `AKITA` counts the same way, and without a digit only when four different letters at most
+      follow it, since long names in capitals begin with `AKITA`.
+    - A key ID read with too few characters (`AKIAAADAA`): a word of `AKIA` and 4 to 15 capitals or digits,
+      with nothing after them, that is at least twelve times as wide as it is tall. That takes more
+      characters than were read. A placeholder stays readable: only `X`, `0` and `O` after `AKIA`, at any
+      length, or one of the placeholders and masks that apply to a whole key ID.
+    - The `@` of an address read as `G`, `Q`, `W`, `®` or `©` (`corpusGexample.invalid`), in a word with a
+      confidence below 90. A lowercase letter or a digit has to stand before it, and a lowercase domain with
+      one of the known endings (`signAsAt` lists them) after it. `G`, `Q` and `W` count only before `example.` or
+      one of ten mail providers (`gmail.`, `proton.` and so on, also after `mail.`): names in mixed case
+      (`myQuery.net`, `docs.openGraph.org`) have the same shape.
+    - A 16-digit number in one word with the border between two long runs of a digit moved by one
+      (`9999999000000006` for `9999990000000006`). It counts when the word is nothing but the digits, both runs
+      have three or more as read, the corrected number is a card's and the confidence is below 80. The numbers
+      read right on the measured pages of small type were at 89 or more.
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
       `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
       last two: `gift-` and `girt-` are words.
@@ -1820,6 +1835,8 @@ other tool active it does not. The user's side is in the
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
+    - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
+      at most five line heights wide, to a piece of ten characters or more that doesn't look like a word;
     - a known beginning that stands as a word of its own right before a covered hex, base64 or
       repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
@@ -2087,7 +2104,7 @@ other tool active it does not. The user's side is in the
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs.
   - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
-    address (#3001). Two rules cover part of these addresses:
+    address (#3001). Three rules cover part of these addresses:
     - It hides the domain's dot, which is then read as a comma (`noor@mail,example`). A comma right
       before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of an address is read
       as the dot, on any page. Earlier commas in that domain become dots too (`kai@north,post,com`),
@@ -2109,14 +2126,38 @@ other tool active it does not. The user's side is in the
       This rule runs after the key rules and the other email rules, and takes only words that none of
       them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
       read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
+    - It takes the last dot on every row alike, so no address of the column is whole (`hugo74@windmerefr`,
+      #3220). Rows at one left edge then count as addresses when at least three different names stand at
+      nearly the same domain, where one letter in four may differ, and that domain shows its ending:
+      - on one row, after a dot or comma (`leif@windmere,fr`), as `test` or one of the endings the second
+        rule knows. Three names must have that row's domain with at most one letter wrong. Of the rows at
+        this domain with a comma, or with a dot before a known ending, more than half must show the same
+        one, so `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as
+        read; or
+      - on at least half the rows, as `com`, `net`, `org`, `edu`, `gov`, `example`, `invalid`, `test` or
+        `info` right after at least four other characters, with no dot or comma before it
+        (`liv@mossmailnet`) or in a whole address.
 
-    On 40 made-up Calc sheets with 1,221 addresses, the mostly readable ones went from 202 to 97 with
-    PaddleOCR and from 166 to 113 with Tesseract. Limits: a number of the next column read as part of
-    the address (#3181), and an ending
-    too garbled to compare or a column with no address read whole (#3220). A host with a comma and one
-    of those seven endings in the same word (`mei@laptop,net`) is covered by mistake, and so is a host
-    in a column of `.example` addresses that ends almost like that (`mei@greentemple`).
-  - The `@` itself may be read with spaces beside it or as a letter (#3180). The column rule above also
+      Rows at that left edge with one of these nine endings also count on their own, even at different
+      domains, when at least three names there share that ending, with or without a dot or comma before it.
+      The message identifiers of a mail header are left out. A domain with fewer than eight letters never
+      counts, nor do words that only end like that (`intranet`, `ethernet`, `telecom`, `latest`) or an ending
+      right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
+      `ada@greentemple`) stays readable.
+
+    With the first two rules, the mostly readable addresses on 40 made-up Calc sheets with 1,221 of them went
+    from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. What stays readable:
+    - an address with a number of the next column read as part of it (#3181);
+    - an address whose ending is too garbled to compare;
+    - a column with no whole address where no ending shows (garbled on every row, or a country ending without
+      its dot on all of them, `ada@windmerefr`), or where fewer than three names share the domain or one of
+      the nine endings (#3220).
+
+    Covered by mistake: a host with a comma and one of the first rule's seven endings in the same word
+    (`mei@laptop,net`), a host in a column of `.example` addresses that ends almost like that
+    (`mei@greentemple`), and logins of three or more people in one column at a host that ends like a domain
+    (`mei@localnet`).
+  - The `@` itself may be read with spaces beside it or as a letter (#3180). The second rule above also
     takes these readings, under all its conditions:
     - An address in two or three words around its `@` (`ashgrove @ wexley,example`) counts as one when
       the gaps are too narrow for two real spaces: together at most 1.25 times the page's usual space,
@@ -2266,8 +2307,14 @@ other tool active it does not. The user's side is in the
       `Patrick,`, but not `patricks` or `pattern`.
     - **Misreads.** A term with 6 letters or more also reads `I`, `l`, `1` and `|` as one
       character, `O` and `0` as one, and `rn` as `m`, on both sides. A shorter term must match
-      exactly, since folding it hits ordinary words. There is no edit-distance matching, so a
-      misread beyond these folds is missed.
+      exactly, since folding it hits ordinary words. There is no edit-distance matching outside a home
+      folder's path (next item), so a misread beyond these folds is missed.
+    - **Home folders (#3283).** What follows `/home/` or `/Users/` is a login, so there the user's own
+      counts with one character changed, lost or added, and `rn` read as `m`: `/home/lvates/notes` for
+      `lyates`. It also counts when the slash was read as a letter or `|` (`/homeMwillem`), or when the name
+      was read in two words at most half a line height apart (`/home/kwhit` `lock`). In these two cases the rest
+      has to be right. A login shorter than 4 characters is left out. A folder that differs from yours in one
+      character (`/home/alec` beside `alex`) is covered too, though it may be somebody else's.
     - **A list entry matches only whole.** `Patrick Hudson` in the list does not match `Patrick`
       alone; the user adds `Patrick` as its own line for that.
     - **`name` knows which part is which.** It matches the whole real name as an entry would,
@@ -2280,8 +2327,8 @@ other tool active it does not. The user's side is in the
       forms may end in up to 4 digits, so `phudson2` matches. The longest form is tried first, so
       a whole name is one match and not one per part.
     - **Never matched.** A part shorter than 3 characters on its own (`Li`, `Al`), though it
-      still counts inside a whole-name match; a single initial; and anything that needs
-      edit-distance fuzziness. With the name `Patrick Hudson`, `Patricks`, `pattern`, `pat` and
+      still counts inside a whole-name match; a single initial; and, outside a home folder's path,
+      anything that needs edit-distance fuzziness. With the name `Patrick Hudson`, `Patricks`, `pattern`, `pat` and
       `hudsonia` get no mark. `Hudson` in `Hudson Bay` does, since it is the user's surname.
     - **Patterns.** A pattern is ordinary PCRE2 search (`QRegularExpression`) with Unicode
       properties on. Case is as written, and `(?i)` turns it off, which is the usual regex
@@ -2296,7 +2343,7 @@ other tool active it does not. The user's side is in the
       the break that is not part of the match, such as `foo(?=\nbar)`, matches the pair but adds no
       mark. So `quick\sredact` matches across a
       wrapped line, a literal space does not, and nothing spans three lines. A line in which
-      recognition split a dotted name is one more subject, described in the next item. Each subject is
+      recognition split a dotted name is one more subject, and so is one with a likely misreading: the next two items describe them. Each subject is
       searched once, from its start, as global matching does. Examples: `\bJIRA-\d+\b` and
       `(?i)\b[a-z0-9-]+\.corp\.example\b`. A hit marks every word box it touches. An empty hit
       marks nothing. A pattern that matches everything (`.+`) is allowed, and the result says
@@ -2325,6 +2372,22 @@ other tool active it does not. The user's side is in the
       allow a space and a dot between their parts. A shell prompt with a split host or login
       (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
       text still copies the space.
+    - **A host or number read wrong (#3230).** A pattern is typed for the text as it is, so one misread
+      character hides its match: `nodeI7.corp.invalid` for `node17.corp.invalid`. Two more kinds of
+      subject are made of a visual line, each from the line as shown:
+      - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
+        `urllib3@21.1.1` would become a host.
+      - for each pattern, with a space at most 0.6 line heights wide as a dot, only between two words that have a
+        literal dot (`\.` or `[.]`) between them in the pattern (`lab-3.office invalid` for
+        `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and two such words
+        (`web34 intra.test`). So "welcome to corp.example" keeps its "to", and `\.(?:dev|test)` makes no
+        host of "dev test". The words may be choices, as in `corp\.(?:invalid|test)`. These lines together
+        hold at most as much text as the lines and line pairs as shown, or 100,000 characters if that is
+        more; the later patterns do without them after that.
+
+      A hit counts only if it holds a character that was put back; every other match comes from the line as
+      shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
+      `nodeI7.corp invalid` is missed. Other misread letters still hide a match.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
@@ -2343,8 +2406,8 @@ other tool active it does not. The user's side is in the
       and the editor kills it at the deadline (2 s by default, counted from the start of the
       matching worker, which includes the account lookup's wait). The editor is already
       `putgd-ui`, so no new binary or package change is needed. The child gets the subject
-      texts, the offsets of the line breaks in the pair subjects and of the closed gaps in the
-      closed lines, and the patterns as JSON on stdin and
+      texts, the offsets of the line breaks in the pair subjects, of the closed gaps in the closed lines
+      and of the characters put back in the repaired lines, and the patterns as JSON on stdin and
       writes one line per pattern as each ends: the pattern's index, whether it finished, and
       (subject, start, length) ranges. Word ownership and the one-match-per-word rule stay in
       the editor. Patterns that finished, the saved words and every other category still land. A
@@ -3317,7 +3380,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   code with a black frame is. On the busy multi-code page the original read 3 of 4 codes and the framed
   page 4 of 4. Of 183 contract-safe code fixtures, 182 decoded.
 - Quick redact suggests only. `name` and `list` find only the spellings described above, so a
-  nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
+  nickname or, outside a home folder's path, a misread beyond the folds is missed. A hit covers the whole
+  word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
   number read with one digit too many is found only when it is printed in groups and the extra digit

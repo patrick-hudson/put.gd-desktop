@@ -102,8 +102,7 @@ def _delete_from_row_menu(ctx, detail):
     """
     history._search(ctx, history._distinct_text(ctx, detail))
     ctx.wait(lambda: history._state(ctx)['rows'] == 1, 'the live row is the one row shown')
-    node = history._searched_row_node(ctx)
-    history._click_history_node(ctx, {'role': 'list item', 'name': node['name']})
+    history._searched_row(ctx)
     ctx.wait(lambda: history._state(ctx)['selectedIds'] == [detail['id']], 'the live row is selected with real input')
     history._focus_items(ctx)
     ctx.keys('Shift+F10')

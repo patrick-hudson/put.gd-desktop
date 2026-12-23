@@ -503,6 +503,42 @@ def test_a_plain_result_does_not_repeat_its_title_also_when_that_is_a_long_one()
     assert run['saw'] == []
 
 
+DRAG = dict(recipe='selectors.bar_drag', interactions=['bar.drag'], desktop=FEDORA, package='rpm')
+NOWHERE = {'recipe': 'selectors.bar_drag', 'desktop': FEDORA, 'notHere': 'Only X11 has it.', 'by': 'x'}
+
+
+def drag(*rows, failures=(), **entry):
+    with mock.patch.object(proven, 'agreed', lambda: [{**NOWHERE, **entry}]):
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows), failures=failures)
+    return data, next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+
+
+def test_where_a_check_does_not_apply_the_map_says_so_with_the_reason():
+    tried, mint = auto('couldnt-run', **DRAG), auto('passed', **{**DRAG, 'desktop': MINT, 'package': 'deb'})
+    for rows in ([tried, mint], [mint]):       # also where nobody has tried it
+        data, item = drag(*rows)
+        assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.'}]} and list(item['desktops']) == [MINT] and item['functional'] == 'passed'
+    data, item = drag(tried)
+    assert item['functional'] == 'untested' and data['counts']['untested'] == data['counts']['total'], 'it is in no number of results'
+    # A real result says more than the entry, and an entry about one package says nothing of another.
+    for result in ('passed', 'failed'):
+        _, item = drag(auto(result, **DRAG))
+        assert 'notHere' not in item and item['desktops'][FEDORA]['functional'] == result
+    _, item = drag(failures=[auto('failed', **DRAG)])       # one that nobody has confirmed yet
+    assert 'notHere' not in item and list(item['unexplained']) == [FEDORA]
+    _, item = drag(tried, package='appimage')
+    assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.', 'package': 'appimage'}]} and item['desktops'][FEDORA]['functional'] == 'couldnt-run'
+
+
+def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reason():
+    entries, recipes = [a for a in proven.agreed() if 'notHere' in a], {name for names in automated.recipes()[0].values() for name in names}
+    assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
+    for entry in entries:
+        assert set(entry) - {'package'} == {'recipe', 'desktop', 'notHere', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
+        assert entry['recipe'] in recipes and entry['desktop'] in {d['id'] for d in MODEL['desktops']}
+        assert 20 < len(entry['notHere']) <= 300 and entry['notHere'].isprintable() and not release_checks.PRIVATE.search(entry['notHere'])
+
+
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
     value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
     signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value
@@ -596,7 +632,7 @@ class Chrome:
         return json.loads(text)
 
     def run(self, script):
-        answer = self.send('Runtime.evaluate', expression='(async()=>{%s})()' % script, awaitPromise=True, returnByValue=True)
+        answer = self.send('Runtime.evaluate', expression='(async()=>{%s%s})()' % (UNTIL, script), awaitPromise=True, returnByValue=True)
         assert 'exceptionDetails' not in answer, answer
         return answer['result'].get('value')
 
@@ -625,6 +661,9 @@ def chrome(tmp_path):
     browser.close()
 
 
+# Waits until the page shows something, for at most five seconds (#3300).
+UNTIL = "const until = async shown => { for (const end = Date.now() + 5000; !shown() && Date.now() < end;) await new Promise(r => setTimeout(r, 20)); };"
+
 READ_TOWERS = """
 const count = (root, kinds) => root.querySelectorAll(kinds.map(k => '.tile.' + k).join()).length;
 return {total: document.querySelector('.proven h1').textContent, checks: document.querySelector('.sky h3 span')?.textContent,
@@ -650,14 +689,14 @@ def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome
         for link, number in links:
             assert chrome.run("""
               document.querySelector(`a[href="%s"]`).click();
-              await new Promise(r => setTimeout(r, 150));
-              const list = modal.open ? [...sheet.querySelectorAll('a.item')] : [...document.querySelectorAll('.place a.item')];
-              return [location.hash, list.length]""" % link) == [link, number]
+              const list = () => [...(modal.open ? sheet.querySelectorAll('a.item') : document.querySelectorAll('.place a.item'))];
+              await until(() => (modal.open || document.querySelector('.place')) && list().length === %d);
+              return [location.hash, list().length]""" % (link, number)) == [link, number]
             chrome.open(address, width)
     # The choice stays in the address, also under an action that was opened from the list.
     assert chrome.run("""
       history.pushState(null, '', '#actions/passed'); await route();
-      document.querySelector('.place a.item').click(); await new Promise(r => setTimeout(r, 150)); closeSheet(); const kept = location.hash;
+      document.querySelector('.place a.item').click(); await until(() => modal.open); closeSheet(); const kept = location.hash;
       history.pushState(null, '', '#actions'); await route();
       return [kept, choice, document.querySelectorAll('.place a.item').length]""") == ['#actions/passed', '', len(MODEL['interactions'])]
 
@@ -690,6 +729,37 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
+
+
+def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):
+    names = {d['id']: d['label'] for d in site[2]['desktops']}
+    entry = next(a for a in proven.agreed() if 'notHere' in a and a['recipe'] == 'selectors.bar_drag')
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    said = chrome.run("""
+      const i = catalog.items.find(i => i.id === 'bar.drag'); actionDetail(i);
+      return [notHere(i)[0], [...sheet.querySelectorAll('.item')].map(r => r.textContent), document.querySelector('a.item[href="#action/bar.drag"]').textContent]""")
+    row = names[entry['desktop']] + entry['notHere'] + 'Doesn’t apply'
+    text = "Object.assign(document.createElement('p'), {innerHTML: %s}).textContent"
+    assert chrome.run('return ' + text % "desktopRow('Here', null, [['Here', 'appimage', 'Only one package.']])") == 'HereAppImage: Only one package.Doesn’t apply'
+    assert row in said[1] and said[0].startswith('Doesn’t apply on ') and names[entry['desktop']].split('/')[0] in said[0] and said[0] in said[2]
+    def clicked(page):
+        chrome.send('Page.navigate', url=page.as_uri())
+        chrome.run("while (document.readyState !== 'complete' || !document.querySelector('#desktops .chip')) await new Promise(r => setTimeout(r, 20))")
+        return chrome.run("""
+          [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === '%s').click();
+          const dot = [...document.querySelectorAll('.row')].find(r => r.querySelector('.lbl')?.title === 'bar.drag').querySelector('.d'); dot.click();
+          return [dot.title, document.querySelector('.pop').textContent, document.getElementById('counts').textContent]""" % names[entry['desktop']])
+    said = clicked(site[0] / 'details.html')
+    assert said[0].endswith(" — doesn't apply") and "doesn't apply: " + entry['notHere'] in said[1] and "don't apply here" in said[2]
+    # A failure with another package that nobody has confirmed yet is still said, and the action is still open there.
+    before, data, after = re.split('(?<=id="data">)(.*?)(?=</script>)', (site[0] / 'details.html').read_text(encoding='utf-8'), maxsplit=1, flags=re.S)
+    data = json.loads(data)
+    item = next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+    item.update(desktops={}, notHere={entry['desktop']: [{'why': 'Only one package.', 'package': 'appimage'}]}, unexplained={entry['desktop']: 7})
+    (tmp_path / 'other.html').write_text(before + json.dumps(data).replace('<', '\\u003c') + after, encoding='utf-8')
+    said = clicked(tmp_path / 'other.html')
+    assert said[0].endswith(' — not tested yet') and "doesn't apply (AppImage): Only one package." in said[1]
+    assert "A run failed on %s and isn't confirmed yet, issue #7" % names[entry['desktop']] in said[1]
 
 
 def test_no_page_says_anything_of_older_results(site):
@@ -776,7 +846,7 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     chrome.open(address + '#automation')
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
-      history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
+      history.back(); await until(() => !modal.open); return [list, modal.open, checks === automatic]""") == [True, False, True]
     # The app actions name the newest automated run, too.
     assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is True
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.

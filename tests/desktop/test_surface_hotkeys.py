@@ -8,12 +8,14 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver.api import RecipeBlocked
-from tools.lab.surface_driver.fixtures import hotkeys
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.fixtures import hotkeys, tray
+from tools.lab.surface_driver.probe import matches
 
 CHORDS = {'region': 'Ctrl+Shift+1', 'window': 'Ctrl+Shift+2'}
 
@@ -67,6 +69,41 @@ class Held(unittest.TestCase):
                                   capture_output=True, text=True, timeout=10)
         self.assertEqual((said.stdout, said.returncode), ('region\n', 0), said.stderr)
         self.assertEqual(asked('labwc-bridge', said.stdout), {'region'})
+
+
+class Row(unittest.TestCase):
+    def test_the_button_is_found_by_either_name_of_its_role(self):
+        for role in ('push button', 'button'):
+            rows = [{'name': 'Capture region hotkey: Not set', 'role': role}, {'name': 'Capture region hotkey: Not set', 'role': 'label'},
+                    {'name': 'Recording Capture region hotkey', 'role': role}]
+            clicked = []
+
+            def wait(check, words, timeout=0):
+                value = check()
+                if not value:
+                    raise RecipeFailed(words)
+                return value
+
+            def accessible(query):
+                return [row for row in rows if matches(row, {k: v for k, v in query.items() if k in ('name', 'role')})]
+
+            ctx = SimpleNamespace(fixture=lambda name: None, view=lambda *a: None, use_catalog=lambda *a: None, wait=wait, accessible=accessible,
+                                  profile={}, click=lambda target, window: clicked.append(target), call=lambda *a: {'settings': {'section': 'Shortcuts'}})
+            recorder = tray.shortcut_recorder(SimpleNamespace(ctx=ctx, defer=lambda *a, **k: None))
+            self.assertEqual(len(recorder.start('region')), 1, role)
+            self.assertEqual(clicked[-1], 'text-glob:Capture region hotkey: *')
+
+    def test_where_the_profile_names_the_button_the_settings_way_of_clicking_presses_it(self):
+        from tools.lab.surface_driver.recipes import settings_input
+        rows = [{'name': 'Capture region hotkey: Not set', 'role': 'push button'}]
+        ctx = SimpleNamespace(fixture=lambda name: None, view=lambda *a: None, use_catalog=lambda *a: None, wait=lambda seen, *a, **k: seen(),
+                              accessible=lambda query: rows, click=mock.Mock(), call=lambda *a: {'settings': {'section': 'Shortcuts'}},
+                              profile={'settings': {'live_controls': {'recordRegionShortcut': {'name': 'x', 'role': 'push button'}}}})
+        recorder = tray.shortcut_recorder(SimpleNamespace(ctx=ctx, defer=lambda *a, **k: None))
+        with mock.patch.object(settings_input, 'click') as click:
+            recorder.start('region')
+        click.assert_called_once_with(ctx, 'recordRegionShortcut')
+        ctx.click.assert_called_once_with('settingsSection2', window='settings')
 
 
 if __name__ == '__main__':

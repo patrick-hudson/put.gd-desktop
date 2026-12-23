@@ -49,6 +49,7 @@ def forget(out):
 def _note(ctx, kind, names, shown_by, picture):
     out = _out(ctx)
     found = read(out)
+    picture = picture() if callable(picture) else picture
     frame = next((f.path for f in reversed(getattr(ctx, 'frames', ())) if f.label == picture), picture)
     more = {'file': str(frame)} if frame and (out / frame).is_file() else {}
     for name in names:
@@ -76,7 +77,7 @@ def _on_purpose(ctx, names):
 @contextmanager
 def proves(ctx, names, shown_by, picture=None):
     """The test in this block shows NAMES: an action, a check, or one of each. PICTURE: the frame or file in which a
-    person can see it."""
+    person can see it, or a function that names it once the test has ended."""
     names = [names] if isinstance(names, str) else list(names)
     actions, checks = (set(getattr(ctx.recipe, kind, ())) for kind in ('interactions', 'checks'))
     if unknown := set(names) - actions - checks - {MARKER}:

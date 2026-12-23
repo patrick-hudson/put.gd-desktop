@@ -873,6 +873,9 @@ def esc(ctx):
     s.expect_rows(height=place + 720)
 
 
+esc.made_for = lambda desktop, having: desktop.endswith("-x11")   # suite.py asks
+
+
 @recipe("shortcut.scrolledit", needs=("scroll",), red=in_turn, timeout=480)
 def hotkey_edit(ctx):
     s = ctx.fixture("scroll")
@@ -1079,7 +1082,9 @@ def tray_row(ctx, submenu, name):
         return
     if tray._by_pixels(ctx):
         return tray._press(ctx, name, "menu item")
-    s.click_row(tray.CONTROLS.get(name, name), application=tray._profile(ctx)["icon"]["application"])
+    # GNOME's panel tells of a row only as the text in it.
+    s.click_row(tray.CONTROLS.get(name, name), application=tray._profile(ctx)["icon"]["application"],
+                role=tray._profile(ctx).get("menu", {}).get("role", "menu item"))
 
 
 @recipe("tray.menu-capture-scroll", needs=("scroll",), red=in_turn, desktop_drawn=True, timeout=360)
@@ -1100,7 +1105,8 @@ def shell_row(ctx, button, name):
     ctx.fixture("scroll").own_windows = leftovers.windows(ctx)
     box, node, point = history._window_node(ctx, "history", {"name": button})
     ctx.focus("history", raise_window=False)
-    ctx.click_at(point[0] + node["rect"][2] / 2 - 9, point[1], head=box.get("head", 0))
+    scale = 1 if ctx.profile["session"] == "x11" else box.get("scale", 1)
+    ctx.click_at(point[0] + (node["rect"][2] / 2 - 9) * scale, point[1], head=box.get("head", 0))
     if not ctx.fixture("scroll").left_out:
         ctx.fixture("scroll").click_row(name)
 

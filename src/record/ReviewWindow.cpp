@@ -381,7 +381,8 @@ private:
 // ---- FrameView ----
 
 FrameView::FrameView(QWidget* parent, std::shared_ptr<MaskNames> names) : QWidget(parent), maskNames_(names ? std::move(names) : std::make_shared<MaskNames>()), nudge_(this) {
-    setMinimumSize(320, 180);
+    // No least height: on a small screen the view ends where the playback bar starts, and Fit shows the whole picture (#3045).
+    setMinimumSize(320, 0);
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     // Keyboard cover editing (#283 accessibility): the frame takes focus by Tab or click.
@@ -510,6 +511,7 @@ void FrameView::setActualSize(bool actual) {
 int FrameView::fitZoomPercent() const {
     const QSize src = source();
     if (src.isEmpty()) return 100;
+    if (area().isEmpty()) return 1;
     const QSize scaled = src.scaled(area().size(), Qt::KeepAspectRatio);
     return std::max(1, int(std::lround(scaled.width() * devicePixelRatioF() * 100.0 / src.width())));
 }
@@ -533,7 +535,7 @@ void FrameView::clampPan() {
 QRect FrameView::imageRect() const {
     const QSize src = source();
     const QRect a = area();
-    if (src.isEmpty()) return a;
+    if (src.isEmpty() || a.isEmpty()) return a.isEmpty() ? QRect() : a;
     if (actual_) {
         // One source pixel per device pixel; pan_ is the source offset at the area's centre.
         const qreal dpr = devicePixelRatioF();
@@ -3170,7 +3172,7 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
             return;
         }
         refreshAll();
-        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
+        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     }
     if (!error.isEmpty()) showError(error, retry, code, namesStep);
 }
@@ -3203,7 +3205,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     // Mid-gesture there is a change not yet made: nothing to upload.
     if (exporting_ || closing_ || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
     // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
-    if (uploadBlocked()) { uploadWarning_->announce(); return; }
+    if (uploadBlocked()) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
         uploadNotice_ = {putgd::strings::record::review_window::upload_already_waiting_your_last(), QStringLiteral("info"), {}};
         refreshStatus();

@@ -2198,9 +2198,9 @@ void Banner::styleContent() {
 }
 void Banner::announce(const QString& message) {
     if (!message.isEmpty()) setAccessibleName(message);
-    QAccessibleEvent event(this, QAccessible::Alert);
-    QAccessible::updateAccessibility(&event);
+    announceShown(this, accessibleName());
 }
+void Banner::hideEvent(QHideEvent* event) { QWidget::hideEvent(event); announceShown(this, {}); }
 void Banner::placeAction() {
     const auto margins = row_->contentsMargins();
     const int available = width() - margins.left() - margins.right() - (dismiss_->isHidden() ? 0 : dismiss_->sizeHint().width() + 8);
@@ -2811,6 +2811,19 @@ void SegmentTrack::paintEvent(QPaintEvent*) {}
 
 // ---------------------------------------------------------------- Window chrome
 namespace {
+bool& toldMaximizedInTest() { static bool told = false; return told; }
+// Hyprland tells every Wayland window that it is maximized, so that apps draw no frame of their own,
+// and answers a request to maximize or to restore by switching between the two (#3250).
+bool alwaysToldMaximized() {
+    return toldMaximizedInTest() || (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"));
+}
+bool knownMaximized(const QWidget* window) { return window->isMaximized() && !alwaysToldMaximized(); }
+void switchMaximized(QWidget* window) {
+    // Qt sends only a request that differs from what it was told, which is always "maximized" there.
+    if (alwaysToldMaximized()) { if (auto* handle = window->windowHandle()) handle->setWindowStates(window->isMaximized() ? Qt::WindowNoState : Qt::WindowMaximized); }
+    else if (window->isMaximized()) window->showNormal();
+    else window->showMaximized();
+}
 class WindowEdge final : public QWidget {
 public:
     WindowEdge(QWidget* owner, Qt::Edges edges) : QWidget(owner), owner_(owner), edges_(edges) {
@@ -2847,7 +2860,7 @@ private:
         const int w = owner_->width(), h = owner_->height(), e = 4, k = 10;
         const QList<QRect> boxes{{0, k, e, h - 2 * k}, {w - e, k, e, h - 2 * k}, {k, 0, w - 2 * k, e}, {k, h - e, w - 2 * k, e},
                                  {0, 0, k, k}, {w - k, 0, k, k}, {0, h - k, k, k}, {w - k, h - k, k, k}};
-        const bool free = !(owner_->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)) && owner_->minimumSize() != owner_->maximumSize();
+        const bool free = !knownMaximized(owner_) && !owner_->isFullScreen() && owner_->minimumSize() != owner_->maximumSize();
         for (int i = 0; i < edges_.size(); ++i) {
             edges_[i]->setGeometry(boxes[i]);
             edges_[i]->setVisible(free);
@@ -2880,6 +2893,7 @@ void WindowHeader::chromeAfter(QWidget* last) {
     if (menu_) QWidget::setTabOrder(last, menu_);
 }
 void WindowHeader::setCustomFrameOverride(int forced) { customFrameOverride() = forced; }
+void WindowHeader::setAlwaysToldMaximized(bool told) { toldMaximizedInTest() = told; }
 bool WindowHeader::customFrame() {
     if (customFrameOverride()) return customFrameOverride() > 0;
     if (qEnvironmentVariable("PUTGD_SYSTEM_DECORATIONS") == QLatin1String("1")) return false;
@@ -2970,9 +2984,7 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
         connect(&buttons, &WindowButtons::changed, this, [this, &buttons] { setButtonLayout(buttons.layout()); });
         connect(minimize_, &QToolButton::clicked, this, [this] { if (window_) window_->showMinimized(); });
         connect(maximize_, &QToolButton::clicked, this, [this] {
-            if (!window_) return;
-            if (window_->isMaximized()) window_->showNormal();
-            else window_->showMaximized();
+            if (window_) switchMaximized(window_);
         });
         connect(close_, &QToolButton::clicked, this, [this] { if (window_) window_->close(); });
     }
@@ -3078,7 +3090,7 @@ void WindowHeader::addTrailing(QWidget* widget) {
 }
 void WindowHeader::syncWindowState() {
     if (maximize_ && window_) {
-        const bool maximized = window_->isMaximized();
+        const bool maximized = knownMaximized(window_);
         maximize_->setIcon(chromeIcon(maximized ? QStringLiteral("restore") : QStringLiteral("maximize")));
         maximize_->setAccessibleName(maximized ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize());
         maximize_->setToolTip(maximize_->accessibleName());
@@ -3144,8 +3156,7 @@ void WindowHeader::mousePressEvent(QMouseEvent* event) {
 }
 void WindowHeader::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && customFrame() && window_ && !closeOnly_) {
-        if (window_->isMaximized()) window_->showNormal();
-        else window_->showMaximized();
+        switchMaximized(window_);
         event->accept();
         return;
     }
@@ -3157,10 +3168,7 @@ void WindowHeader::contextMenuEvent(QContextMenuEvent* event) {
     menu->setObjectName("windowContextMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(putgd::strings::ui::ui::minimize(), window_, &QWidget::showMinimized);
-    menu->addAction(window_->isMaximized() ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] {
-        if (window_->isMaximized()) window_->showNormal();
-        else window_->showMaximized();
-    });
+    menu->addAction(knownMaximized(window_) ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] { switchMaximized(window_); });
     menu->addSeparator();
     menu->addAction(putgd::strings::ui::ui::close(), window_, &QWidget::close);
     menu->popup(event->globalPos());
@@ -3369,6 +3377,7 @@ private:
 };
 void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
  if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
+ if(label->property("statusLine").toBool())announceShown(label,text);
 }
 }
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
@@ -3381,6 +3390,18 @@ void announce(QWidget* source,const QString& text){
  QAccessibleEvent event(source,QAccessible::Alert);Q_UNUSED(text);
 #endif
  QAccessible::updateAccessibility(&event);
+}
+void announceShown(QWidget* shown,const QString& text){
+ if(shown->property("announced").toString()==text)return;
+ shown->setProperty("announced",text);
+ if(text.isEmpty()||shown->property("announcing").toBool())return;
+ // A notice is often filled just before it shows, or on a page nobody sees.
+ shown->setProperty("announcing",true);
+ QTimer::singleShot(0,shown,[shown]{
+  shown->setProperty("announcing",false);const auto text=shown->property("announced").toString();
+  if(!shown->isVisible())shown->setProperty("announced",{});
+  else if(!text.isEmpty())announce(shown,text);
+ });
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}

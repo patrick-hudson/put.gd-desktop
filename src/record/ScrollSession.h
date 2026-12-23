@@ -135,6 +135,8 @@ struct SessionStats {
     // Frames that do not show what the image holds at their place or may be
     // joined to the wrong one, and cells no frame gave (TrackTotals).
     int mismatched = 0;
+    // Frames that may belong on the other side of the one before (TrackTotals).
+    int orderUnsure = 0;
     long long filledCells = 0;
     // Placed frames that moved, by who drove at the time.
     int movedByUser = 0, movedByPutgd = 0;
@@ -288,7 +290,7 @@ public:
     std::vector<RunPoint> wheelPoints(int width, int height) const;
 
 private:
-    enum class Phase { Off, ToTop, Step, Settle, Recover };
+    enum class Phase { Off, ToTop, Step, Settle, Recover, Prove };
     void feed(const RunFrame&);
     void expireSkips(int64_t now);
     void accountWaited();
@@ -301,6 +303,7 @@ private:
     void beginImage();
     void observeLanding(const scroll::FrameView&, int64_t t);
     void landingTick();
+    scroll::FrameView keptScreen() const { return {lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}; }
     // Waits up to ms, feeding whatever frames come.
     bool pump(int ms);
     void applyRequests();
@@ -323,8 +326,14 @@ private:
     void startRecover();
     int frameRowsFull() const { return frameH_; }
     void stillStep(int64_t t);
+    void lookAtEnd();
+    void observe(const scroll::FrameView&);
+    void stayUntilAnswered();
+    void startProof(const scroll::FrameView& end);
+    void proofTick();
     SessionState state() const;
     void progress(bool force = false);
+    bool interrupted() const { return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_); }
     bool pausedNow() const { return opts_.paused && opts_.paused(); }
     bool stopping() const { return (stop_ && stop_->load()) || (discard_ && discard_->load()); }
     void finishTracker();
@@ -392,18 +401,31 @@ private:
     int toTopRows_ = 0;
     std::vector<uint8_t> lastPixels_;
     int lastPixelsW_ = 0, lastPixelsH_ = 0;
-    int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopChangedAt_ = -1;
+    int64_t toTopStart_ = 0, toTopRested_ = 0, toTopSent_ = -1, toTopFirstAt_ = -1, toTopChangedAt_ = -1;
     int64_t toTopAnimObserveFrom_ = -1, toTopAnimUntil_ = -1, toTopAnimMaxUntil_ = -1;
     int toTopNotchesNow_ = 0, toTopStill_ = 0, toTopAnimFrames_ = 0;
     // Wheel points the way has turned the wheel at, and whether a step of the
     // way really moved the page (at the point it is at).
     int toTopPointsTried_ = 0;
-    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
+    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false, toTopMovedBefore_ = false, toTopLostStep_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
     // The way to the top was interrupted with a step still under way: the
     // image begins once the page rests, and when the page was last seen moving.
     bool landing_ = false, toTopTurned_ = false;  // toTopTurned_: the step's wheel was really sent
     int64_t landingChangedAt_ = -1;
+    // Lost wheel steps (#3229). The picture watched for an answer while the
+    // pointer stays on the page, and when it changed; and whether a still step
+    // was ever followed by movement, so that standing still does not prove the
+    // page's end.
+    std::vector<uint64_t> watched_;
+    int64_t changedAt_ = -1, visitedAt_ = -1;
+    bool staying_ = false, stillSince_ = false, missedStep_ = false;
+    // The proof of the end then: rounds since the image last grew, whether the
+    // page answered a step up in one, and the round under way.
+    int proofs_ = 0, proofNotches_ = 0;
+    bool answered_ = false, proofBack_ = false, afterProof_ = false;
+    int64_t proofSentAt_ = -1;
+    std::vector<uint64_t> endDigest_;
     // Progress.
     SessionProgress shown_;
     int64_t shownAt_ = -1;

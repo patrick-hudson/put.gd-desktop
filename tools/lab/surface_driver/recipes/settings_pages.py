@@ -155,6 +155,12 @@ def history_kept_30_days(ctx):
 
     def not_marked():
         nodes = {node.get('objectName'): node for node in _nodes(ctx)}
+        if not ctx.profile.get('at_spi', {}).get('object_names', True):
+            # Mint's Qt passes on none of put.gd's own names: the field and the text in it stand in the row of their label.
+            label = next((n['rect'] for n in _nodes(ctx) if n.get('name') == 'Keep history for' and n.get('rect')), None)
+            row = [n for n in _nodes(ctx) if label and n.get('rect') and n['role'] in ('combo box', 'text')
+                   and n['rect'][1] <= label[1] + label[3] / 2 <= n['rect'][1] + n['rect'][3]]
+            nodes = {name: n for name, role in (('historyRetentionDays', 'text'), ('historyRetentionChoice', 'combo box')) for n in row if n['role'] == role}
         ctx.expect('historyRetentionChoice' in nodes, 'the field shows on the page')
         # put.gd marks the list (a choice it refuses, #2855) or the text field in it (a number typed there): the error is then a second
         # line in its description. A typed one also shows as a red sentence below the field.

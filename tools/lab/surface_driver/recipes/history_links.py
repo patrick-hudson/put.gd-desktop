@@ -35,7 +35,7 @@ def _select(ctx, name):
     history._open(ctx)
     history._search(ctx, name)
     ctx.wait(lambda: history._state(ctx)['rows'] == 1, 'the file is the only row')
-    history._click_history_node(ctx, {'role': 'list item', 'name': history._searched_row_node(ctx)['name']})
+    history._searched_row(ctx)
     ctx.wait(lambda: len(history._state(ctx)['selectedIds']) == 1, 'the row is selected')
 
 
@@ -79,7 +79,7 @@ def unlock_for_a_link(ctx):
     ctx.expect(settings.clipboard_text(ctx) == 'text from before', 'nothing was copied without the keys')
     ctx.frame('locked', window='history')
 
-    loads = 'Unlock saved credentials loads the keys, and History says what is next'
+    loads = 'the button that unlocks loads the saved login, and History says what is next'
 
     def loaded():
         there = lambda: (unlocked(), _shown(ctx, says) == [says], not _shown(ctx, button))

@@ -298,7 +298,8 @@ def stand_in(job):
     (root / 'data/corrupt/eng.traineddata').write_bytes(b'not a Tesseract language file')
     mode.write_text('none')
     helper = root / 'usr/bin/putgd-ocr'
-    helper.write_text(STAND_IN.replace('REAL', repr(str(bin_dir / 'putgd-ocr')), 1).replace('DATA', repr(str(root / 'data')), 1)
+    # NixOS has no /usr/bin/python3 (#3189): the Python that runs this.
+    helper.write_text(STAND_IN.replace('/usr/bin/python3', sys.executable, 1).replace('REAL', repr(str(bin_dir / 'putgd-ocr')), 1).replace('DATA', repr(str(root / 'data')), 1)
                       .replace('MODE', repr(str(mode)), 1)
                       .replace('=ANSWER[1]', '=' + repr(INVISIBLE_CODE), 1).replace('=ANSWER[0]', '=' + repr(INVISIBLE), 1))
     helper.chmod(0o700)

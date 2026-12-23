@@ -12,6 +12,13 @@ namespace {
 struct FakeKeychain final : CredentialStore {
     QStringList deleted;
     Error refusal;
+    QStringList asked; // the entries an unlock read
+    bool locked = false;
+    bool keychainLocked() const override { return locked; }
+    void unlock(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
+        asked.append(reference["reference"].toString());
+        reply(locked ? Error{"credential_store_unavailable", "synthetic", {}} : Error{});
+    }
     void save(const QString&, const QJsonObject&, Credentials, std::function<void(Error)> reply) override { reply({}); }
     void eraseEntry(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
         if (!refusal) deleted.append(reference["reference"].toString());
@@ -27,7 +34,7 @@ struct Rig {
     DestinationStatus status{dir.filePath("destination-status.json"), settings};
     SetupService setup{settings, store, {}};
     Rig() { setup.setDestinationStatus(&status); }
-    void use(const QStringList& ids, const QJsonObject& encrypt = {}) {
+    void use(const QStringList& ids, const QJsonObject& encrypt = {}, bool shared = true) {
         auto document = test::configuration(dir.path(), true);
         const auto model = test::configuration(dir.path())["profiles"].toArray().first().toObject();
         QJsonArray profiles;
@@ -35,7 +42,7 @@ struct Rig {
             auto profile = model;
             profile["id"] = id;
             profile["label"] = "Synthetic " + id;
-            profile["credentials"] = keychain(login);
+            profile["credentials"] = keychain(shared ? login : "putgd/" + id);
             if (!encrypt.isEmpty()) profile["encrypt"] = encrypt;
             profiles.append(profile);
         }
@@ -73,6 +80,30 @@ private slots:
         rig.use({other});
         QVERIFY(rig.run("forgetCredentials", other)["result"].toObject()["deleted"].toBool());
         QCOMPARE(rig.store.deleted, QStringList{login});
+    }
+    // #3136: GNOME asks for the keychain's password at each read. After Cancel put.gd asks no more by itself;
+    // Unlock saved credentials still does. An open keychain is read for every destination.
+    void cancelAtStartCountsForEveryDestination_data() {
+        QTest::addColumn<bool>("locked");
+        QTest::newRow("cancelled") << true;
+        QTest::newRow("open") << false;
+    }
+    void cancelAtStartCountsForEveryDestination() {
+        QFETCH(bool, locked);
+        Rig rig;
+        rig.store.locked = locked;
+        rig.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig.use({"first", "second", "third"}, {}, false);
+        rig.setup.unlockSavedCredentials();
+        QVERIFY(!rig.setup.savedCredentialsSettled());
+        QCOMPARE(rig.store.asked.size(), 1);
+        PUTGD_TRY_VERIFY(rig.setup.savedCredentialsSettled());
+        rig.store.asked.sort();
+        if (locked) QCOMPARE(rig.store.asked.size(), 1);
+        else QCOMPARE(rig.store.asked, QStringList({"putgd/first", "putgd/second", "putgd/third"}));
+        rig.store.asked.clear();
+        rig.run("unlockCredentials", "third");
+        QCOMPARE(rig.store.asked, QStringList{"putgd/third"});
     }
     // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {

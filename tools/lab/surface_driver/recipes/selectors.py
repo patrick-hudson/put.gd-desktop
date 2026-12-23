@@ -228,14 +228,18 @@ def _stand_in(ctx, title, words=""):
         ctx.shell("kill %d; true" % pid, cleanup=True)
 
 
+TRIED = "before anything lies on it the window underneath takes a click"
+
+
 def _counting(ctx, count):
-    """TAKES(point): one click there reaches the window underneath, which says by COUNT how many presses it had."""
-    def takes(point):
+    """TAKES(point): one click there reaches the window underneath, which says by COUNT how many presses it had. The click that only
+    tries this out has words of its own, so that it proves nothing about what is closed later."""
+    def takes(point, words="the window underneath takes a click again"):
         had = count()
         # Hyprland gives a window that has just come the pointer only once that moves.
         ctx.click_drawn(point[0] + 6, point[1] + 6, 0, lambda _picture: True, button=None)
         ctx.click_drawn(*point, 0, lambda _picture: True)
-        ctx.wait(lambda: count() == had + 1, "the window underneath takes a click again", timeout=3)
+        ctx.wait(lambda: count() == had + 1, words, timeout=3)
     takes.count = count
     return takes
 
@@ -245,7 +249,7 @@ def _pattern_takes(ctx):
     log = ctx._fixture_manager.scope.root + "/pattern.log"
     takes = _counting(ctx, lambda: int(ctx.shell("grep -c '\"state\": \"pressed\"' " + shlex.quote(log))["stdout"].strip() or 0))
     try:
-        takes(_middle(ctx))
+        takes(_middle(ctx), TRIED)
     except RecipeFailed:
         ctx.blocked("the pattern takes no click before anything lies on it")
     return takes
@@ -263,10 +267,10 @@ def _under(ctx):
         ctx.shell("sleep 2")
         _frame(ctx, "clicks-counted")
         try:
-            takes(_middle(ctx))
+            takes(_middle(ctx), TRIED)
             had = takes.count()
             ctx.target.key(["esc"])
-            ctx.wait(lambda: takes.count() == had + 1, "and the key Esc", timeout=3)
+            ctx.wait(lambda: takes.count() == had + 1, "before anything lies on it the window underneath takes the key Esc", timeout=3)
         except RecipeFailed:
             ctx.blocked("the window that counts clicks and keys takes none before anything lies on it")
         yield takes
@@ -481,6 +485,7 @@ def _choose(ctx, rid, rect=None):
 
 @entry
 def _cancel_record(ctx, rid):
+    _stands(ctx)        # also after a check that failed while the clip ran
     with critical(review=ctx.review, label='recording cancellation'):
         # Keep both bounded resident requests together if a deadline or stop
         # arrives during inspection. Never cancel a different active recording.
@@ -502,16 +507,16 @@ def _ready(ctx, entire=False):
     return rid
 
 
-def _recorded(ctx, rid, pauses=(), sound=False, file=None, area=None):
+def _recorded(ctx, rid, pauses=(), sound=False, file=None, area=None, timed=True):
     """The stopped recording, decoded: the numbered pattern runs in real time and only PAUSES are missing. FILE: another one in its place.
-    AREA: what was chosen by hand, when put.gd's word for it is not enough."""
+    AREA: what was chosen by hand, when put.gd's word for it is not enough. TIMED: False where our own pictures held the recording up; such a check is no proof that a clip runs smoothly, and says so."""
     info, scene = _inspect(ctx, rid), _env(ctx)["rect"]
     area = area or info["target"]["rect"]
     scale = info["canvas"][0] / area[2]
     crop = [round(v * scale) for v in (scene[0] - area[0], scene[1] - area[1], scene[2], scene[3])]
-    problems, _ = grade_source(ctx, rid, file or keep_source(ctx, rid), area, its_own=not file, pauses=list(pauses), sound=sound,
+    problems, _ = grade_source(ctx, rid, file or keep_source(ctx, rid), area, its_own=not file, timed=timed, pauses=list(pauses), sound=sound,
                                    crop=None if crop == [0, 0, *info["canvas"]] else crop)
-    ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, in real time")
+    ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, " + ("in real time" if timed else "but how smoothly was not judged"))
     _new(ctx, rid)
 
 
@@ -583,9 +588,9 @@ def _goes_on(ctx, rid):
     _state(ctx, rid, "paused")
 
 
-def _stop(ctx, rid, pauses=(), broken=False):
+def _stop(ctx, rid, pauses=(), broken=False, timed=True):
     _stopped(ctx, rid, broken)
-    _recorded(ctx, rid, pauses)
+    _recorded(ctx, rid, pauses, timed=timed)
 
 
 def _stopped(ctx, rid, broken=False):
@@ -594,6 +599,7 @@ def _stopped(ctx, rid, broken=False):
     with while_shown(ctx, rid, "last"):
         _press(ctx, lambda: _bar_click(ctx, "stop", window=window), broken)
         reviewed = _state(ctx, rid, "reviewing")
+    _stands(ctx)
     ctx.expect(reviewed["durationUs"] > 0, "stopped clip has retained duration")
 
 
@@ -699,17 +705,39 @@ def _tell(ctx):
 
 
 def _proof(ctx, name, words, test):
-    """TEST shows NAME, whatever it says; the screen as it was then is kept with it. WORDS are the same when it says no."""
-    with proves(ctx, name, words, words):
+    """TEST shows NAME, whatever it says; the screen as it was then is kept with it, or while a clip runs what put.gd said (_runs).
+    WORDS are the same when it says no."""
+    from tools.lab.surface_driver.recipes import in_turn
+    runs = lambda: getattr(ctx, "_clip_runs", False)
+    with proves(ctx, name, words, lambda: in_turn.FOUND if runs() else words):
         try:
             said = test()
         except RecipeFailed as error:
-            ctx.frame(words)
+            if not (getattr(ctx, "_breaking", False) and runs()):
+                ctx.frame(words)        # one taken later would show something else
             if getattr(ctx, "_missed", None) is not None and not getattr(ctx, "_breaking", False):
                 raise RecipeBlocked("nothing was broken at this moment, and still the check says no: " + str(error)) from error
+            said = str(error).removeprefix("timeout: ")
+            if getattr(error, "expected", False) and said != words:
+                error.args = (words + "; " + said,)     # what TEST measured stays beside it
             raise
-        ctx.frame(words)
+        ctx.expect(True, words)     # WORDS hold exactly if TEST does: the receipt has them among what was proved, or was missed
+        if runs():
+            in_turn.found(ctx, shown=words, put_gd_says={key: said[key] for key in ("state", "durationUs") if key in said} if isinstance(said, dict) else None)
+        else:
+            ctx.frame(words)
         return said
+
+
+# Our pictures of a virtual machine's screen make it stall (#3084), so none is taken while a clip runs that is judged for smoothness.
+def _runs(ctx):
+    """From here on the clip runs. A picture taken after it would show something else, so a proof keeps put.gd's own words instead."""
+    ctx._clip_runs = True
+
+
+def _stands(ctx):
+    """The clip is paused or has ended: pictures are taken again."""
+    ctx._clip_runs = False
 
 
 def _new(ctx, rid):
@@ -1034,15 +1062,24 @@ def region_outcome(ctx):
 def region_hint(ctx):
     """The hint is there at first and gone two seconds later; a selection shows its size beside it."""
     from PIL import ImageChops
+    from tools.lab.surface_driver import tray_pixels
     from tools.lab.surface_driver.recipes.tray import _ocr
     with _local(ctx):
         _hold_still(ctx)
-        without = seen.screen(ctx)
-        # Nothing moves under the bar, so what is new there is the hint.
-        new = lambda image: ImageChops.difference(without, image).crop((0, 32, image.width, image.height)).getbbox()
+        if ctx.profile.get("notification_server") == "quickshell":
+            ctx.clear_screen()      # Omarchy keeps put.gd's older banners in the corner
+        without, place = seen.screen(ctx), []
+
+        def new(image):
+            """The hint: a wide, low box in the middle that wasn't there before. A banner in the corner is none, nor is the pointer,
+            which a desktop can hide meanwhile, nor Plasma's taskbar, as wide as the screen, which comes back with the selector (#3197)."""
+            boxes = [b for b in tray_pixels.changed(without, image, (0, 0, image.width, 32))
+                     if 100 < b[2] - b[0] < image.width * .9 and b[3] - b[1] < 100 and abs(b[0] + b[2] - image.width) < 80]
+            return boxes[0] if len(boxes) == 1 else None
 
         def faded(look):
-            ctx.expect(new(look) is None, "the hint has faded")
+            x0, y0, x1, y1 = place[-1]
+            ctx.expect(ImageChops.difference(without, look).crop((x0 - 8, max(32, y0 - 8), x1 + 8, y1 + 8)).getbbox() is None, "the hint has faded")
 
         def cut_short(oid):
             """Red: the selector goes away with its hint as soon as it is there, as it did without animations (#2861)."""
@@ -1055,14 +1092,14 @@ def region_hint(ctx):
             looks, began = [], time.monotonic()
             while time.monotonic() - began < 3:
                 looks.append((time.monotonic() - began, seen.screen(ctx)))
-            hint = [look for look in looks if (box := new(look[1])) and box[2] - box[0] > 100 and box[3] - box[1] < 100]
+            hint = [look for look in looks if new(look[1])]
             path = ctx.out / "frames" / ctx.recipe.name / ("%02d-hint-at-once.png" % len(ctx.frames))
             path.parent.mkdir(parents=True, exist_ok=True)
-            ctx.evidence.frame((hint or looks)[0][1], path)
+            ctx.evidence.frame((hint or looks[len(looks) // 4:])[0][1], path)       # without a hint, the screen when it should be there
             ctx.frames.append(Frame("hint-at-once", str(path.relative_to(ctx.out))))
             ctx.note("%d looks in 3 s; %s" % (len(looks), "the hint is there from %.2f to %.2f s" % (hint[0][0], hint[-1][0]) if hint else "no hint"))
             ctx.expect(len(hint) > 1 and hint[-1][0] > 1, "the hint is drawn for more than a second")
-            box = new(hint[0][1])
+            place.append(box := new(hint[0][1]))
             words = " ".join(line["text"] for line in _ocr(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40))))
             ctx.note("the hint says: " + words)
             ctx.expect("Drag to select" in words and "Esc to cancel" in words, "the hint says what to do")
@@ -1145,8 +1182,9 @@ def _region_mode(interaction, mode):
             x, y, w, h = map(int, _env(ctx)["rect"])
             pattern = lambda image: image.crop((x + 20, y + 40, x + w - 20, y + h - 20))
             screen = _screen(ctx)
-            # A strip of the desktop beside the moving window, under the bar.
-            still = [int(screen[0]) + 8, int(screen[1] + screen[3]) - 140, x - 16, 120] if x > 80 else None
+            # A strip of the desktop beside the moving window, above a bar at the bottom: the full-screen window hides
+            # Plasma's, and it is back as soon as the selector has the keyboard (Aurora, 2026-12-23: from row 1034 of 1080).
+            still = [int(screen[0]) + 8, int(screen[1] + screen[3]) - 260, x - 16, 120] if x > 80 else None
             def moving():
                 first = pattern(seen.screen(ctx))
                 ctx.shell("sleep .7")
@@ -1213,6 +1251,11 @@ def region_upload(ctx):
                                      "patch": {"actions": {"region": {"destination": "upload", "profileId": service["profile_id"]}}}})
         tray._banners_on(ctx)
         _hold_still(ctx)
+        if tray._plasma(ctx):
+            # Plasma holds banners back while a full-screen window has the focus, and the pattern gets it back right after the drag.
+            # Maximized it still fills the compared part: a small window's shadow changes there when the selector takes the focus (2026-12-23).
+            _env(ctx)["command"]("maximized")
+            ctx.shell("sleep 1")
         shown = seen.screen(ctx)
         oid = _open_region(ctx, accessible=False)
         try:
@@ -1226,7 +1269,9 @@ def region_upload(ctx):
             ctx.expect(result["state"] == "completed" and bool(result["items"]), "capture upload completes")
             ctx.expect(all(item["uploadStatus"] == "uploaded" for item in result["items"]), "every captured item was uploaded")
             _env(ctx)["command"]("quit")   # Hyprland draws no banner over a full-screen window
-            tray._drawn_notice(ctx, tray._notice(ctx, "Upload complete"))
+            notice = tray._notice(ctx, "Upload complete")
+            ctx.frame("banner")     # a banner stays for a few seconds only: what the screen shows now tells why the next line failed
+            tray._drawn_notice(ctx, notice)
             _frame(ctx, "after-upload")
             row = next(r for r in _call(ctx, "history.list", {"limit": 5})["records"] if r.get("operationId") == oid)
             ctx._agents = {"link": _call(ctx, "history.detail", {"id": row["id"]})["link"]}
@@ -1370,10 +1415,12 @@ def recording_picker(ctx):
 
     def belongs():
         try:
-            pid = int(ctx.geometry("recsel")["pid"])
+            box = ctx.geometry("recsel")
         except (RecipeBlocked, RecipeFailed):       # no picker: a check that says no, and not one that can't look
-            pid = 0
-        owner = ctx.shell("tr '\\0' '\\n' < /proc/%d/cmdline | head -n 1" % pid)["stdout"].strip().rsplit("/", 1)[-1] if pid else "nobody"
+            box = {"pid": 0}
+        pid = int(box["pid"])
+        # The Shell itself tells of a picker that it draws, with the program that asked for it as the pid.
+        owner = "gnome-shell" if box.get("gnome_selector") else ctx.shell("tr '\\0' '\\n' < /proc/%d/cmdline | head -n 1" % pid)["stdout"].strip().rsplit("/", 1)[-1] if pid else "nobody"
         ctx.note("the picker belongs to " + owner)
         ctx.expect(owner == program, words + ("" if owner == program else "; it is of " + owner))
     with _local(ctx):
@@ -1470,6 +1517,13 @@ def recording_keyboard(ctx):
                     rect[axis] += by
                     _expect_rect(ctx, rect, True)
                 there()
+                if prefix == "Ctrl+":
+                    # GNOME's picker ends after two minutes, less than all these keys take on a busy guest (Ubuntu, 2026-12-23).
+                    _cancel_record(ctx, rid)
+                    rid = _open_record(ctx)
+                    rect = _half(_screen(ctx))
+                    ctx.keys("Right")       # as above, the first key draws the area
+                    _expect_rect(ctx, rect, True)
             _frame(ctx, "after", reference=RECSEL)
 
             def taken():
@@ -1495,10 +1549,17 @@ FORMAT_LABELS = {
 }
 
 
-def format_box(ctx, pid):
-    """The format box, as a click finds it. Mint's Qt 6.4 gives it no id and names it by its choice, which changes."""
+def click_format_box(ctx, pid, click):
+    """CLICK is given the format box. Mint's Qt 6.4 gives it no id and names it by its choice, a name its list has too."""
     boxes = ctx.accessible({"owned": True, "pid": pid, "role": "combo box", "visible": True, "showing": True})
-    return "text:" + boxes[0]["name"] if len(boxes) == 1 and not boxes[0]["accessibleId"] else "format"
+    if len(boxes) != 1 or boxes[0]["accessibleId"]:
+        return click("format")
+    known = ctx.profile.get("live_controls", {})
+    ctx.profile["live_controls"] = {**known, "format": {"name": boxes[0]["name"], "role": "combo box"}}
+    try:
+        return click("format")
+    finally:
+        ctx.profile["live_controls"] = known
 
 
 def pick_from_list(ctx, pid, wanted, on_bar=False):
@@ -1512,23 +1573,42 @@ def pick_from_list(ctx, pid, wanted, on_bar=False):
         items = [n for n in ctx.accessible(query) if "ComboBox" in (n["accessibleId"] or "ComboBox")]
         items.sort(key=lambda n: (n["rect"] or n["unclipped_rect"])[1])     # as drawn, top to bottom
         return items if any(n["name"].startswith(wanted) for n in items) else None
-    items = ctx.wait(listed, "the open list offers " + wanted)
-    at = next(i for i, n in enumerate(items) if n["name"].startswith(wanted))
-    now = next((i for i, n in enumerate(items) if n["states"]["selected"]), None)
-    ctx.expect(now is not None, "the open list marks the current choice")
-    keys = [*["Down" if at > now else "Up"] * abs(at - now), "Return"]
-    if on_bar and ctx.profile.get("session") == "x11":
-        # The bar's list takes the keyboard for itself there; the focus stays with the window behind, which ctx.keys would refuse.
-        for key in keys:
+    def marked():
+        """(row of the marked item, row of the wanted one)"""
+        items = ctx.wait(listed, "the open list offers " + wanted)
+        now = next((i for i, n in enumerate(items) if n["states"]["selected"]), None)
+        ctx.expect(now is not None, "the open list marks the current choice")
+        return now, next(i for i, n in enumerate(items) if n["name"].startswith(wanted))
+
+    def press(key):
+        if on_bar and ctx.profile.get("session") == "x11":
+            # The bar's list takes the keyboard for itself there; the focus stays with the window behind, which ctx.keys would refuse.
             with input_release(ctx.review, label="a key chord"):
                 ctx.target.key(qcodes(key))
-    else:
-        ctx.keys(*keys)
+        else:
+            ctx.keys(key)
+    # One key at a time, and a look after each: right after it opened, Mint's list once told of the choice before, and the count was one too many.
+    presses, first = 0, None
+    while True:
+        now, at = marked()
+        first = abs(at - now) if first is None else first
+        if now == at:
+            time.sleep(.5)
+            now, at = marked()
+            if now == at:
+                break
+        ctx.expect(presses < 12, "the arrow keys reach " + wanted + " in the open list")
+        press("Down" if at > now else "Up")
+        presses += 1
+        time.sleep(.3)
+    if presses != first:
+        ctx.note("the open list first said %d presses to %s, and it took %d" % (first, wanted, presses))
+    press("Return")
 
 
 def _format(ctx, fmt, codec):
     pid = ctx.geometry("bar")["pid"]
-    _bar_click(ctx, format_box(ctx, pid), window="bar-ready")
+    click_format_box(ctx, pid, lambda box: _bar_click(ctx, box, window="bar-ready"))
     pick_from_list(ctx, pid, FORMAT_LABELS[(fmt, codec)], on_bar=True)
 
 
@@ -1783,29 +1863,42 @@ def recording_bounds(ctx):
         try:
             _start(ctx, rid)
             near, far = around("recording")
+            ctx.break_here()
             for words, holds, now, before in (("a bright ring is on all four sides", bright, near, bare),
                                               ("the rest of the screen is dimmed", dimmed, far, plain)):
                 shows = lambda colours: _proof(ctx, "recsel.bounds", words, lambda: holds(colours))
                 if _turning(ctx):       # put.gd can't be told to leave these out, so each is looked for in the picture from before
                     _broken(ctx, lambda _ctx: ctx.note("looked for in the picture taken before the recording"), lambda: shows(before))
                 shows(now)
-            _stop(ctx, rid)
+            _stop(ctx, rid, timed=False)        # the pictures of the ring were taken while it ran, and they hold it up
         finally:
             _cancel_record(ctx, rid)
         ctx.wait(lambda: around("afterwards")[1] == plain, "the screen is bright again", interval=1)
     _tell(ctx)
 
 
-def _older(ctx):
-    """A good recording of the same pattern, made before the one a check is about."""
+def _older(ctx, judged=lambda rid: None):
+    """A good recording of the same pattern, made before the one a check is about. JUDGED looks at it while put.gd still has it."""
     rid = _ready(ctx)
     try:
         _start(ctx, rid)
         ctx.shell("sleep 3")
         _stop(ctx, rid)
+        judged(rid)
         return keep_source(ctx, rid)
     finally:
         _cancel_record(ctx, rid)
+
+
+def _settled(ctx, rid):
+    """The length of the paused recording RID. The last frames before the pause are still in the encoder when it begins, and put.gd
+    tells the length once a second."""
+    from tools.lab.surface_driver.recipes import in_turn
+    at_first = _inspect(ctx, rid)["durationUs"]
+    ctx.shell("sleep 1.5")
+    length = _inspect(ctx, rid)["durationUs"]
+    in_turn.found(ctx, **{"length when the pause began, in us": at_first, "length once it stands, in us": length})
+    return length
 
 
 def _whole_recording(ctx, about):
@@ -1818,18 +1911,27 @@ def _whole_recording(ctx, about):
 
     def step(act, state, words):
         def seen():
-            _state(ctx, rid, state)
+            said = _state(ctx, rid, state)
             at[state] = time.monotonic()        # before the picture of it, which takes a while
+            if state == "paused":
+                _stands(ctx)
+            return said
         if about == "pause":
             return _each(ctx, act, lambda: shows(words, seen))
         act()
         seen()
 
     def clip(file=None):
-        shows("the recording lacks the paused time and nothing else", lambda: _recorded(ctx, rid, away, file=file))
+        shows(lacks, lambda: _recorded(ctx, rid, away, file=file))
+
+    def not_paused(older):
+        """The click on Pause never came: the clip is right but for that."""
+        _without(ctx, lambda: shows(lacks, lambda: _recorded(ctx, older, [[0, 5000, 500, 3000]])), "a pause")
+    lacks = "the recording lacks the paused time and nothing else"
     with _local(ctx):
         ctx.break_here()
-        older = _older(ctx) if getattr(ctx, "_missed", None) is not None else None     # and the marker's own failure
+        # Also for the marker's own failure. In bar.pause the clip itself is spoiled during the pause.
+        older = _older(ctx, *[not_paused] * (about != "pause")) if getattr(ctx, "_missed", None) is not None else None
         takes = _pattern_takes(ctx) if about == "stop" else None
         had_files = _kept(ctx)
         rid = _ready(ctx)
@@ -1844,32 +1946,34 @@ def _whole_recording(ctx, about):
                 _without(ctx, started, "the click on Start")
             asked = _start(ctx, rid)
             began = time.monotonic()
+            if not (about == "pause" and _turning(ctx)):       # there the clip is spoiled on purpose, and its smoothness says nothing
+                _runs(ctx)
             started()
-            _frame(ctx, "recording", window="bar", reference="34-record-recording-bar")
             pause = time.monotonic()
             step(lambda: _bar_click(ctx, "text:Pause", window="bar-recording"), "paused", "a click on Pause pauses the recording")
             paused = at["paused"]
             _frame(ctx, "paused", window="bar", reference="35-record-paused-bar")
-            had = _inspect(ctx, rid)["durationUs"]
+            had = _settled(ctx, rid)
 
             def still():
                 ctx.shell("sleep 2")
-                ctx.expect(_inspect(ctx, rid)["durationUs"] == had, "nothing is recorded while paused")
+                now = _inspect(ctx, rid)["durationUs"]
+                ctx.expect(now == had, "nothing is recorded while paused: %d us, then %d us" % (had, now))
             _broken(ctx, lambda ctx: _goes_on(ctx, rid), lambda: shows("nothing is recorded while it is paused", still)) if about == "pause" else still()
+            no_bar = lambda beside=None: shows("the bar is gone", lambda: _no_bar(ctx, beside), ("stop",))
+            stopped = lambda: shows("a click on Stop ends the recording", lambda: _state(ctx, rid, "reviewing"), ("stop",))
+            _bar_stands(ctx, no_bar)        # in the pause, where a picture can be taken
+            if about == "stop":
+                _without(ctx, stopped, "the click on Stop")
             resume = time.monotonic()
-            step(lambda: _bar_click(ctx, "text:Resume", window="bar-paused"), "recording", "a click on Resume goes on with the recording")
+            step(lambda: (_runs(ctx), _bar_click(ctx, "text:Resume", window="bar-paused")), "recording", "a click on Resume goes on with the recording")
             resumed = at["recording"]
             # put.gd paused and resumed somewhere inside the clicks that asked for it.
             away = [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]]
-            no_bar = lambda beside=None: shows("the bar is gone", lambda: _no_bar(ctx, beside), ("stop",))
-            _bar_stands(ctx, no_bar)
             if about == "pause":
                 _stopped(ctx, rid)
                 _broken(ctx, lambda ctx: None, clip)    # a red run spoiled it during the pause
             else:
-                stopped = lambda: shows("a click on Stop ends the recording", lambda: _state(ctx, rid, "reviewing"), ("stop",))
-                if about == "stop":
-                    _without(ctx, stopped, "the click on Stop")
                 _stopped(ctx, rid)
                 stopped()
                 clip()
@@ -2019,7 +2123,7 @@ def bar_discard(ctx):
                 _bar_click(ctx, "cancel", window="bar-" + phase)
                 _frame(ctx, "question-" + phase, window="bar", reference="36-record-discard-confirm" if phase == "recording" else "42-record-paused-discard-confirm")
                 ctx.expect(_visible(ctx, "Discard this recording?") and _visible(ctx, keep), "the bar asks, and offers " + keep)
-                had, held = _inspect(ctx, rid)["durationUs"], _written(ctx, rid)
+                had, held = _settled(ctx, rid) if phase == "paused" else _inspect(ctx, rid)["durationUs"], _written(ctx, rid)
                 _each(ctx, lambda: _bar_click(ctx, "keepRecording", window="bar-question-" + phase),
                       lambda: shows(keep + " closes the question", lambda: ctx.wait(lambda: not _visible(ctx, "Discard this recording?"), keep + " closes the question")))
 
@@ -2059,6 +2163,11 @@ def _written(ctx, rid):
 @recipe("bar.key-esc", needs=RECORDS, timeout=300, red=_in_turn)
 def bar_escape(ctx):
     def escape():
+        if ctx.profile.get("session") == "x11":
+            # The controls stand outside the window manager there and may not have the keyboard. A person presses the key all the same.
+            with input_release(ctx.review, label="a key chord"):
+                ctx.target.key(qcodes("Esc"))
+            return
         with _bar_input(ctx):
             ctx.keys("Esc")
     shows = lambda words, test: _proof(ctx, "bar.key-esc", words, test)
@@ -2179,8 +2288,7 @@ def bar_handle(ctx):
             asked = _start(ctx, rid)
             began = time.monotonic()
             handle = ctx.geometry("bar")
-            ctx.expect(handle["width"] < full["width"], "recording collapses the ready bar")
-            _frame(ctx, "handle", window="bar")
+            ctx.expect(handle["width"] < full["width"], "recording collapses the ready bar")     # its picture is taken in the pause
             # The handle has no Pause: a shortcut or an agent pauses, and the handle offers Resume.
             pause = time.monotonic()
             _call(ctx, "recording.pause", {"id": rid})

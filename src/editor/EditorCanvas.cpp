@@ -124,7 +124,8 @@ Qt::CursorShape resizeCursor(int handle){return handle==0||handle==4?Qt::SizeFDi
 
 EditorCanvas::EditorCanvas(EditDocument& doc,QWidget* parent):QWidget(parent),doc_(doc){
  setFocusPolicy(Qt::StrongFocus);setMouseTracking(true);setAttribute(Qt::WA_OpaquePaintEvent);
- setMinimumSize(320,240);setAccessibleName(putgd::strings::editor::editor_canvas::image_being_edited());
+ // Low enough to leave the rows around it their full height on a small screen (#3044).
+ setMinimumSize(320,120);setAccessibleName(putgd::strings::editor::editor_canvas::image_being_edited());
  // A document can open with steps already on it (an agent's first edits).
  for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Step){nextStep_=doc_.nextStepNumber();break;}
  // Screen readers hear the selection, or the crop, and the keys that act on it.

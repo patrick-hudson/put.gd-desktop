@@ -217,6 +217,23 @@ function barPlacement(rect, size, areas, allowOutside = true, gap = 10) {
     }
     return {rect: inside, outside: !overlaps(inside, rect)};
 }
+// The same for a bar someone has dragged (`follow.spot`): it keeps that place by its right edge, whole on
+// that monitor, as on X11. Only a bar that belongs outside the recorded area doesn't stay on it.
+function followedPlacement(follow, rect, size, areas) {
+    const spot = follow?.spot;
+    const middle = spot && [spot[0] + Math.floor(spot[2] / 2), spot[1] + Math.floor(spot[3] / 2), 1, 1];
+    // Pushed over an edge, most of it can be outside.
+    const area = spot && (areas.find(a => contains(a, middle)) ?? areas.find(a => overlaps(a, spot)));
+    if (area) {
+        const kept = [Math.max(area[0], Math.min(spot[0] + spot[2] - size[0], area[0] + area[2] - size[0])),
+            Math.max(area[1], Math.min(spot[1], area[1] + area[3] - size[1])), ...size];
+        if (!follow.outside || !overlaps(kept, rect))
+            return {rect: kept, outside: !overlaps(kept, rect)};
+    }
+    if (follow)
+        follow.spot = null;
+    return barPlacement(rect, size, areas, follow ? follow.outside : true);
+}
 
 // The helper's bar window for as long as the Shell may touch it. A Meta.Window
 // object outlives its window: JS still holds it after Mutter has unmanaged the
@@ -316,9 +333,9 @@ class RecordingFrame {
         for (const r of [[x - 1, y - 1, w + 2, 1], [x - 1, y + h, w + 2, 1], [x - 1, y, 1, h], [x + w, y, 1, h]])
             add(r, 'rgba(0, 0, 0, 0.78)');
     }
-    // The bar moved: cut its new spot out of the dim strips.
+    // The bar moved, or is hidden (null): only the place it has now stays out of the dim strips.
     moveBar(bar) {
-        if (this._shown?.[2] && bar.some((v, i) => v !== this._bar?.[i]))
+        if (this._shown?.[2] && JSON.stringify(bar) !== JSON.stringify(this._bar))
             this.show(...this._shown, bar, this._beating);
         else
             this._bar = bar;
@@ -1780,7 +1797,7 @@ export default class PutgdExtension extends Extension {
             // The helper can resize its bar during the waits below, so its place follows from its size now (#2965).
             const place = () => {
                 const frame = window.get_frame_rect();
-                return barPlacement(rect, [frame.width, frame.height], areas, earlier ? earlier.outside : true);
+                return followedPlacement(earlier, rect, [frame.width, frame.height], areas);
             };
             let target = place(), actual = null;
             if (!window.is_above())
@@ -1812,16 +1829,20 @@ export default class PutgdExtension extends Extension {
             this._unfollowRecordingBar();
             const follow = this._barFollow = {bar};
             bar.connect('size-changed', () => this._replaceRecordingBar());
+            follow.grab = global.display.connect('grab-op-end', (_display, window) => this._recordingBarDropped(follow, window));
             bar.onGone = () => {
                 if (this._barFollow !== follow)
                     return;
                 this._unfollowFocus(follow);
+                this._recordingFrame?.moveBar(null);
                 // put.gd can hide its bar and show it again. That opens a new window, which Mutter
                 // puts in the middle of the screen, on the recorded area (#2896). `map` comes
                 // before the window is first painted, so it is only ever seen in its place.
                 follow.map = global.window_manager.connect('map', (_wm, actor) => this._recordingBarBack(follow, actor.meta_window));
             };
         }
+        if (!this._barFollow.rect?.every((v, i) => v === rect[i]))
+            this._barFollow.spot = null;
         Object.assign(this._barFollow, {rect, outside, scroll});
         if (scroll && !this._barFollow.focus) {
             const follow = this._barFollow;
@@ -1834,6 +1855,7 @@ export default class PutgdExtension extends Extension {
         if (this._barFollow !== follow || window.get_title() !== follow.bar.title || window.get_pid() !== follow.bar.pid)
             return;
         this._followRecordingBar(new BarWindow(window), follow.rect, follow.outside, follow.scroll);
+        this._barFollow.spot = follow.spot;
         if (!window.is_above())
             window.make_above();
         this._replaceRecordingBar();
@@ -1871,14 +1893,30 @@ export default class PutgdExtension extends Extension {
         follow.focus = follow.focusWait = 0;
     }
 
+    _followedTarget(follow, frame) {
+        const areas = Main.layoutManager.monitors.map((_monitor, index) => rectangle(Main.layoutManager.getWorkAreaForMonitor(index)));
+        return followedPlacement(follow, follow.rect, [frame.width, frame.height], areas);
+    }
+
+    // Someone moved the bar (Super and drag, or the keyboard): that is its place from now on.
+    _recordingBarDropped(follow, window) {
+        if (this._barFollow !== follow || !follow.bar.live || window !== follow.bar.window)
+            return;
+        const frame = window.get_frame_rect();
+        const [x, y] = this._followedTarget(follow, frame).rect;
+        if (frame.x === x && frame.y === y)
+            return;
+        follow.spot = rectangle(frame);
+        this._replaceRecordingBar();
+    }
+
     _replaceRecordingBar() {
         const follow = this._barFollow;
         if (!follow || !follow.bar.live || !this._enabled)
             return;
         const window = follow.bar.window;
         const frame = window.get_frame_rect();
-        const areas = Main.layoutManager.monitors.map((_monitor, index) => rectangle(Main.layoutManager.getWorkAreaForMonitor(index)));
-        const target = barPlacement(follow.rect, [frame.width, frame.height], areas, follow.outside);
+        const target = this._followedTarget(follow, frame);
         if (frame.x !== target.rect[0] || frame.y !== target.rect[1])
             window.move_frame(true, target.rect[0], target.rect[1]);
         this._recordingFrame?.moveBar(target.rect);
@@ -1889,6 +1927,8 @@ export default class PutgdExtension extends Extension {
             this._unfollowFocus(this._barFollow);
         if (this._barFollow?.map)
             global.window_manager.disconnect(this._barFollow.map);
+        if (this._barFollow?.grab)
+            global.display.disconnect(this._barFollow.grab);
         this._barFollow?.bar.release();
         this._barFollow = null;
     }

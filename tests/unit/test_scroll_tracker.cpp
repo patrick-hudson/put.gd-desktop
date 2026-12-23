@@ -1897,7 +1897,7 @@ void testFollowingRepeatingTable() {
         if (std::memcmp(&img[size_t((y - top) * w + x) * 4], &page.px[size_t(y * w + x) * 4], 3) != 0) return false;
     return true;
   };
-  auto runExact = [&](const char* label, const Buf& page, const std::vector<int>& ys, long long expectedH) {
+  auto runExact = [&](const char* label, const Buf& page, const std::vector<int>& ys, long long expectedH, int unsure = 0) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     bool ok = true;
@@ -1911,6 +1911,7 @@ void testFollowingRepeatingTable() {
     const auto totals = tracker.finish();
     check(label, ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == expectedH &&
                      exactImage(canvas, page, totals.top, totals.bottom));
+    check((std::string(label) + ": the warning about the order").c_str(), totals.orderUnsure == unsure);
   };
 
   const Buf tablePage = makeTable(280, true, false);
@@ -2054,7 +2055,9 @@ void testFollowingRepeatingTable() {
   runExact("repeating table +360 jump anchored by unique header placed", tablePage, {0, 360}, 1160);
   {
     const Buf anchoredNarrow = makeTable(50, true, false, /*extraHeaderRow=*/18);
-    runExact("repeating table +700 narrow jump anchored by unique header placed", anchoredNarrow, {0, 700}, 1500);
+    // The step is right, and yet the order is called unsure (#2804): +300 fits every
+    // row outside these 100, as the page's own step does where a strip appears again.
+    runExact("repeating table +700 narrow jump anchored by unique header placed", anchoredNarrow, {0, 700}, 1500, 1);
   }
 
   // 10. Positive control: near-periodic numbered rows (unique narrow row-number
@@ -6825,6 +6828,58 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
     std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
 }
 
+// The first screen's top shows again at the second screen's bottom, or the other
+// way round: an advertisement, a heading (#2804). The strip fits in every cell and
+// puts the second screen on the wrong side of the first. The place stays as it is,
+// but the image may be in the wrong order, and that is said. Not where the step is
+// right: there the page repeats, or nothing does.
+void testRepeatedStrip() {
+  constexpr int w = 400, h = 800;
+  const Buf page = makePage(w, 2200);
+  Buf rows{w, 2200, std::vector<uint8_t>(size_t(w) * 2200 * 4)};  // every 400 rows alike but for the first 120 of each
+  for (int y = 0; y < rows.h; ++y)
+    std::memcpy(&rows.px[size_t(y) * w * 4], &page.px[size_t(y % 400 < 120 ? y : y % 400) * w * 4], size_t(w) * 4);
+  struct Case {
+    const char* name;
+    const Buf* page;
+    double from, to;
+    int strip;  // rows that both screens' far ends show
+    TrackerHint hint;
+    int placed;
+    bool warned;
+  };
+  const TrackerHint none;
+  const std::vector<Case> cases = {
+      {"down, the strip reaches into the common rows", &page, 400, 486, 100, none, -700, true},
+      {"up, the strip reaches into the common rows", &page, 486, 400, 100, none, 700, true},
+      {"down by a part of a row", &page, 400, 507.5, 80, none, -720, true},
+      {"up by a part of a row", &page, 507.5, 400, 80, none, 720, true},
+      {"down with the driver's step", &page, 400, 486, 100, {true, 86, 34}, -700, true},
+      {"up for real, a narrow rest in common", &page, 1100, 400, 0, none, -700, false},
+      {"down for real, a narrow rest in common", &page, 400, 1100, 0, none, 700, false},
+      {"down for real on a page that repeats", &rows, 100, 600, 0, none, 500, false},
+      {"up for real on a page that repeats", &rows, 600, 100, 0, none, -500, false},
+  };
+  for (const Case& c : cases) {
+    const Buf first = cropFrameFractional(*c.page, c.from, h);
+    Buf second = cropFrameFractional(*c.page, c.to, h);
+    const size_t row = size_t(w) * 4;
+    const bool down = c.to > c.from;
+    if (c.strip)
+      std::memcpy(&second.px[down ? size_t(h - c.strip) * row : 0], &first.px[down ? 0 : size_t(h - c.strip) * row], size_t(c.strip) * row);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(first.view(), {}, 0);
+    const TrackResult r = tracker.addFrame(second.view(), c.hint, 100);
+    const TrackTotals totals = tracker.finish();
+    const auto named = [&](const char* what) { return std::string("a strip shown again, ") + c.name + ": " + what; };
+    check(named("placed as before").c_str(), r.status == TrackStatus::Placed && r.offset == c.placed);
+    check(named(c.warned ? "said" : "nothing is said").c_str(), (totals.orderUnsure > 0) == c.warned);
+    if (r.offset != c.placed || (totals.orderUnsure > 0) != c.warned)
+      std::fprintf(stderr, "  %s: %s at %lld, order %d\n", c.name, toString(r.status), r.position, totals.orderUnsure);
+  }
+}
+
 void testUnevenLines() {
   const auto steps = [](int lines, int count) {
     std::vector<int> v;
@@ -6897,7 +6952,280 @@ void testSnapping() {
 void testAliases() {
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
+  testRepeatedStrip();
   testImageMismatch();
+}
+
+// #3229: a Qt view that is busy while the pointer comes, turns the wheel and
+// leaves drops the wheel. Two such steps looked like the end of the page.
+void testLostWheelSteps() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(320, 1800), shot;
+    MemoryCanvas canvas{320};
+    int64_t time = 0, wheeled = -1000, grewAt = 0, firstUpAt = -1;
+    int height = 480, from = 0, to = 0, steps = 0, ups = 0, more = 0, film = 0;
+    int rail = 0, over = 0;            // the page's left part that takes no wheel, and where the pointer is
+    bool plays = false;                // a video that stays in place
+    bool glows = false;                // a part lights up under the pointer, and goes out 100 ms after it left
+    int64_t litUntil = -1;
+    bool onDamage = false;             // the stream sends a frame only when the picture changed
+    double glide = 120;                // how long a step takes, in ms
+    std::vector<uint8_t> sent;
+    int64_t answerAt = 0;              // when the desktop says whether the pointer is still there
+    std::shared_ptr<std::atomic<PointerCheck>> reply;
+    int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
+    bool here = true, header = false, up = false;
+    std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
+    std::function<void()> tick;
+    std::vector<std::pair<int64_t, int>> due;
+    std::atomic<bool> stop{false};
+    int end() const { return page.h - height; }
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int x, int y) override {
+      over = x;
+      if (here) litUntil = time + 100;
+      here = x >= 0 && y >= 0 && x < page.w && y < height;
+      read();
+      if (!here) due.clear();
+      return true;
+    }
+    bool rest() override {
+      to = std::min(to, end());
+      from = std::min(from, end());
+      return slack > 0;
+    }
+    bool scroll(int n) override {
+      ++steps;
+      if (n < 0 && ups++ == 0) firstUpAt = time;
+      if (const int ms = readAfter ? readAfter(steps) : 0; ms >= 0 && over >= rail) due.push_back({time + ms, n});
+      return true;
+    }
+    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / glide, 0.0, 1.0))); }
+    void read() {
+      while (!due.empty() && due.front().first <= time) {
+        up = due.front().second < 0;
+        turn(90 * due.front().second);
+        due.erase(due.begin());
+      }
+    }
+    void turn(int by) {
+      from = offset();
+      to = std::clamp(to + by, 0, end() + slack);
+      wheeled = time;
+    }
+    RunFrame frame() {
+      read();
+      if (tick) tick();
+      // More of the page loads once its end has been seen for a while.
+      if (more && offset() >= end() && time - wheeled > 900) {
+        page = makePage(320, page.h + more);
+        more = 0;
+      }
+      shot = cropFrame(page, std::min(offset(), end()), height);
+      if (header && up) fillRect(shot, 0, 0, shot.w, 40, 30, 60, 90);
+      if (film && offset() >= end() - 100 && offset() <= end()) fillFilm(shot, 80, film + end() - offset(), 240, film + 80 + end() - offset(), int(time / 40));
+      if (plays) fillFilm(shot, 80, 200, 240, 280, int(time / 40));
+      if (glows && (here || time < litUntil)) fillRect(shot, 40, 200, 280, 240, 200, 220, 255);
+      return {shot.view(), time};
+    }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += std::min(ms, 30);
+      if (reply && time >= answerAt) std::exchange(reply, nullptr)->store(PointerCheck::Clear);
+      const RunFrame now = frame();
+      if (onDamage && shot.px == sent) return {};
+      sent = shot.px;
+      return now;
+    }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(320); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  struct Outcome {
+    SessionEnd end = SessionEnd::Finished;
+    HandBack by = HandBack::None;
+    bool reached = false, whole = false, top = false;
+    int64_t topMs = 0;
+    int64_t endMs = 0;
+    int ups = 0, steps = 0;
+  };
+  const auto run = [](const char* name, const std::function<void(Page&, SessionOptions&)>& set) {
+    Page page;
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = true;
+    opts.away = RunPoint{16, -34};
+    set(page, opts);
+    Outcome out;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) out.by = p.pausedBy;
+      if (p.pausedBy != HandBack::None || page.time > 120000) page.stop = true;
+    };
+    opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { if (r.addedBottom > 0) page.grewAt = page.time; };
+    ScrollSession session(page, page, page, page, opts);
+    out.end = session.run(page.stop, discard);
+    out.reached = session.stats().reachedEnd;
+    out.top = session.stats().topReached;
+    out.topMs = session.stats().toTopMs;
+    out.whole = page.bottom() - page.top() == page.page.h && page.canvas.image(page.top(), page.bottom()) == page.page.px;
+    out.endMs = page.time - page.grewAt;
+    out.ups = page.ups;
+    out.steps = page.steps;
+    if (std::getenv("PUTGD_TEST_VERBOSE"))
+      std::printf("%-44s %s by '%s' reached %d whole %d, %lld ms after the last row, %d steps, %d up, %lld ms, top %d after %lld ms\n", name, toString(out.end), toString(out.by), out.reached, out.whole,
+                  static_cast<long long>(out.endMs), out.steps, out.ups, static_cast<long long>(page.time), out.top, static_cast<long long>(out.topMs));
+    return out;
+  };
+  const auto ended = [](const Outcome& o) { return o.end == SessionEnd::PageEnd && o.reached && o.by == HandBack::None; };
+  const auto handedBack = [](const Outcome& o) { return !o.reached && o.by == HandBack::NoMovement; };
+
+  // Where no step gets lost nothing is new: no step up, and no longer an end.
+  const Outcome plain = run("a page that takes every step", [](Page&, SessionOptions&) {});
+  check("a page's end is its end", ended(plain) && plain.whole);
+  check("without a step up, and in the same time", plain.ups == 0 && plain.endMs <= 4200);
+  const Outcome atEnd = run("already at its end", [](Page& p, SessionOptions&) { p.from = p.to = p.end(); });
+  check("a page at its end from the start is handed back as before", handedBack(atEnd) && atEnd.ups == 0 && atEnd.steps == 8);
+  const Outcome small = run("a page that fits", [](Page& p, SessionOptions&) { p.page = makePage(320, 480); });
+  check("so is one that fits the region", handedBack(small) && small.ups == 0 && small.steps == 8);
+
+  // The page reads a step only after it was busy, and has lost it if the pointer is gone by then.
+  for (int busy : {60, 250, 700}) {
+    const Outcome two = run("busy at two steps", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step == 6 || step == 7 ? busy : 0; }; });
+    check("two steps a busy page lost are not its end", ended(two) && two.whole);
+    const Outcome often = run("busy at two steps of three", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 && step % 3 ? busy : 0; }; });
+    check("nor where most steps get lost", ended(often) && often.whole);
+    const Outcome always = run("always busy", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 ? busy : 0; }; });
+    check("nor where all do", ended(always) && always.whole);
+  }
+  // Steps that never reach the page at all, and a page that stops for good.
+  const auto lose = [](Page& p, int from, int count) { p.readAfter = [=](int step) { return step == 4 || (step >= from && step < from + count) ? -1 : 0; }; };
+  for (int count = 2; count <= 9; ++count) {
+    const Outcome o = run("loses one step, then some", [&](Page& p, SessionOptions&) { lose(p, 9, count); });
+    check("a page that lost a step before must answer at its end", ended(o) && o.whole);
+  }
+  // The proof's step down is lost, and then two more: the answer before counts no longer.
+  const Outcome again = run("answers once, then loses three", [&](Page& p, SessionOptions&) {
+    p.readAfter = [](int step) { return step == 4 || (step >= 9 && step <= 12) || (step >= 14 && step <= 16) ? -1 : 0; };
+  });
+  check("an earlier answer does not prove a later end", ended(again) && again.whole);
+  const Outcome dead = run("loses one step, then all", [&](Page& p, SessionOptions&) { lose(p, 9, 100000); });
+  check("one that stops answering is handed back, not called done", handedBack(dead) && !dead.whole);
+  check("within twelve seconds", dead.endMs <= 12000);
+  const Outcome playing = run("loses one step, then all, beside a video", [&](Page& p, SessionOptions&) { p.plays = true; lose(p, 9, 100000); });
+  check("a video that plays on is no answer", !playing.reached && !playing.whole);
+  const Outcome lit = run("loses one step, then all, and lights up", [&](Page& p, SessionOptions&) { p.glows = true; lose(p, 9, 100000); });
+  check("nor is what lights up under the pointer", !lit.reached && !lit.whole);
+  // A side bar that sticks once the page has moved takes the wheel at the first wheel point.
+  const Outcome bar = run("a side bar sticks", [](Page& p, SessionOptions&) { p.tick = [&p] { p.rail = p.offset() > 300 ? 80 : 0; }; });
+  check("a wheel point that stops scrolling lost no step", ended(bar) && bar.whole && bar.ups == 0);
+
+  // What a page may do on the way up and back down.
+  for (int height : {200, 480}) {
+    const Outcome o = run("pulled past its end", [&](Page& p, SessionOptions&) { p.slack = 100; p.height = height; lose(p, 0, 0); });
+    check("a page pulled past its end answers", ended(o) && o.whole && o.ups > 0);
+  }
+  const Outcome header = run("a header comes back", [&](Page& p, SessionOptions&) { p.header = true; lose(p, 0, 0); });
+  check("a header that comes back on the way up is not in the image", ended(header) && header.whole && header.ups > 0);
+  const Outcome stays = run("a header comes back and stays", [&](Page& p, SessionOptions&) {
+    p.header = true;
+    lose(p, 0, 0);
+    p.tick = [&p] { p.up = p.ups > 0; };
+  });
+  check("nor one that stays, and it is tried once", (ended(stays) || handedBack(stays)) && stays.whole && stays.ups == 1);
+  const Outcome more = run("more of the page loads", [&](Page& p, SessionOptions&) { p.more = 700; lose(p, 0, 0); });
+  check("what loads at the end is captured", ended(more) && more.whole && more.ups > 0);
+  const Outcome film = run("a video at the end", [&](Page& p, SessionOptions&) { p.film = 250; lose(p, 0, 0); });
+  check("a video at the end does not hold it up", (ended(film) || handedBack(film)) && film.ups >= 1 && film.ups <= 3 && film.endMs <= 12000);
+
+  // The person wins at any time.
+  for (int after : {10, 150, 400}) {
+    bool paused = false;
+    const Outcome o = run("the mouse moves meanwhile", [&](Page& p, SessionOptions& opts) {
+      lose(p, 0, 0);
+      p.tick = [&p, &paused, after] { paused = p.firstUpAt >= 0 && p.time - p.firstUpAt >= after; };
+      opts.paused = [&paused] { return paused; };
+    });
+    check("the mouse stops the check", o.by == HandBack::Pointer && !o.reached);
+    bool pressed = false;
+    const Outcome key = run("Home is pressed meanwhile", [&](Page& p, SessionOptions&) {
+      lose(p, 0, 0);
+      p.tick = [&p, &pressed, after] {
+        if (!pressed && p.firstUpAt >= 0 && p.time - p.firstUpAt >= after) { pressed = true; p.turn(-900); }
+      };
+    });
+    check("so does a key that scrolls the page away", key.by == HandBack::Scrolled && !key.reached);
+  }
+
+  // #2725: the way to the top, from the middle of a chat with a rail beside it that takes no wheel. The first two
+  // steps go to the rail, and then each other wheel point gets one, which a busy page may lose.
+  const auto toTop = [](Page& p, SessionOptions& opts) {
+    opts.fromTop = true;
+    p.rail = 80;
+    p.from = p.to = 600;
+  };
+  const Outcome calm = run("to the top", toTop);
+  check("the way to the top finds the pane that scrolls", calm.top && ended(calm) && calm.whole);
+  check("with no step more than it needs", calm.ups == 6);
+  for (int busy : {60, 250}) {
+    const Outcome lost = run("to the top, busy", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.readAfter = [busy](int step) { return step <= 5 ? busy : 0; };
+    });
+    check("a step a busy page lost is not its top", lost.top && ended(lost) && lost.whole);
+    const Outcome way = run("to the top, busy on the way", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.rail = 0;
+      p.readAfter = [busy](int step) { return step % 3 ? busy : 0; };
+    });
+    check("nor are two on the way", way.top && ended(way) && way.whole);
+  }
+  // The first lost step is a plain one, or the larger one that follows a step that moved the page.
+  for (int first : {1, 2}) {
+    const Outcome three = run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.rail = 0;
+      p.readAfter = [first](int step) { return step == first || (step >= first + 2 && step <= first + 5) ? -1 : 0; };
+    });
+    check("nor are three in a row, once one was lost", three.top && ended(three) && three.whole);
+  }
+  // What lights up under the pointer goes out only when it has left. That is no movement.
+  for (int from : {0, 600}) {
+    const Outcome lit = run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; opts.toTopRestlessMs = 2500; });
+    check("a part that lights up is no movement on the way", lit.top && ended(lit) && lit.whole);
+    check("and holds up nothing", lit.ups <= (from ? 7 : 6) && lit.topMs <= 5500);
+  }
+  // Hyprland and Budgie: frames with the pointer in them are left out, and a page that jumps sends no other.
+  for (int answer : {0, 100, 250}) for (double glide : {1.0, 120.0}) {
+    int checks = 0;
+    const Outcome blind = run("to the top, frames left out", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.onDamage = opts.blindVisits = true;
+      p.glide = glide;
+      if (answer) opts.checkPointer = [&p, &checks, answer](std::shared_ptr<std::atomic<PointerCheck>> reply) {
+        p.answerAt = p.time + (++checks % 3 ? 0 : answer);  // the third is the one after the wheel
+        p.reply = std::move(reply);
+      };
+    });
+    check("a step seen only in a frame left out counts on the way", blind.top && ended(blind) && blind.whole);
+    check("in as many steps", blind.ups == 8);
+  }
+  const Outcome atTop = run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
+  check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && ended(atTop) && atTop.whole);
+  const Outcome gone = run("to the top, then never again", [&](Page& p, SessionOptions& opts) {
+    toTop(p, opts);
+    p.readAfter = [](int step) { return step > 3 ? -1 : 0; };
+  });
+  check("a page that stops answering on the way is not called done", handedBack(gone));
 }
 
 struct Group {
@@ -6916,6 +7244,7 @@ constexpr Group groups[] = {
     {"controls", testWideStripedControls},
     {"aliases", testAliases},
     {"uneven", testUnevenLines},
+    {"lost", testLostWheelSteps},
 };
 }  // namespace
 

@@ -143,7 +143,7 @@ Records at the default level:
 - **Notifications:** `Notification shown` (`putgd.ui`) for each toast, with a
   `notificationId` counted from 1 in each resident, a `summary` code (the error code
   for a failure, `operation_completed`, `operation_failed`, `recording_budget_stopped`,
-  `scroll_height_cap`, `scroll_top_not_reached`, `scroll_blank_stretch`, `scroll_found_again`, `scroll_mismatch`,
+  `scroll_height_cap`, `scroll_top_not_reached`, `scroll_blank_stretch`, `scroll_found_again`, `scroll_mismatch`, `scroll_wrong_order`,
   `diagnostics_saved` and so on), the `title` and the text as `notificationText`,
   which a package hashes unless `includeNames` is set. `Tray tooltip changed` is a
   debug record with the tooltip's `title` and `activity` lines.
@@ -533,7 +533,7 @@ own pixels.
 | `files[]` | `name`, `bytes` and `sha256` of each picture |
 
 `rule` names what matched: `email`, `card`, `ip.v4`, `ip.v6`, `phone`, `name.account`,
-`name.prompt`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
+`name.prompt`, `name.home`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
 pattern, never the word or pattern itself), and for keys `key.<source>`, several
 joined with commas: `key.pem`, `key.jwt`, `key.prefix.<n>` (the index of the known token
 prefix), `key.run` (an unbroken hex or base64 run), `key.structural`, `key.labelled`,

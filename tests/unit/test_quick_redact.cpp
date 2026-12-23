@@ -1621,6 +1621,18 @@ private slots:
   QTest::newRow("list entry: matched only whole")<<"Patrick alone, and Hudson, Patrick"<<list<<entry<<QStringList{};
   QTest::newRow("name: a login")<<"cd /home/user/project | user@host:~$ | user, users username1 user1234 user12345"<<name<<account("user",{})
    <<QStringList{"name: /home/user/project","name: user@host:~$","name: user,","name: user1234"};
+  // #3283: a home folder names the login, so one character of it may be read wrong there and nowhere else.
+  QTest::newRow("name: a misread login in a home folder")<<"cat /home/lvates/.config/app.conf /Users/lyatcs: /home/lyats/x"<<name<<account("lyates",{})<<QStringList{"name: /home/lvates/.config/app.conf","name: /Users/lyatcs:","name: /home/lyats/x"};
+  QTest::newRow("name: rn read as m in a home folder, or one of them wrong")<<"ls /home/htem/notes | ls /home/htetn/x | ls /home/hterin/x | ls /home/em/x"<<name<<account("htern",{})
+   <<QStringList{"name: /home/htem/notes","name: /home/htetn/x","name: /home/hterin/x"};
+  QTest::newRow("name: a short login with rn in a home folder")<<"ls /home/kem/x | ls /home/key/x | ls /home/em/x"<<name<<account("kern",{})<<QStringList{"name: /home/kem/x"};
+  QTest::newRow("name: a home folder's slash read as a letter, or the login in two")<<"ls /homeMlyates/x | ls /home/ly ates/x"<<name<<account("lyates",{})<<QStringList{"name: /homeMlyates/x","name: /home/ly ates/x"};
+  QTest::newRow("name: a login in two that ends the line, or loses one letter")<<"See /home/ly ates. | ls /home/lyate s/x"<<name<<account("lyates",{})<<QStringList{"name: /home/ly ates.","name: /home/lyate s/x"};
+  QTest::newRow("name: the first piece of a home folder is covered already")<<"ls /home/alex ander/x | scp alexander@host:/home/alexan der/x"<<name<<account("alexander","Alex Smith")
+   <<QStringList{"name: /home/alex","name: ander/x","name: alexander@host:/home/alexan","name: der/x"};
+  QTest::newRow("name: the second piece of a home folder is covered already")<<"ls /home/alexa nder/smith | PATH=/home/alexamder:/home/ale xander/x"<<name<<account("alexander","Alex Smith")
+   <<QStringList{"name: /home/alexa","name: nder/smith","name: PATH=/home/alexamder:/home/ale","name: xander/x"};
+  QTest::newRow("name: near the login, but no home folder of it")<<"lvates wrote | /home/shared/lvates | /home/yeats/x | /srv/lvates | /homeMlvates | /home/ly atcs/x"<<name<<account("lyates",{})<<QStringList{};
   QTest::newRow("name: a login and a real name the same")<<"patrick wrote"<<name<<account("patrick","patrick")<<QStringList{"name: patrick"};
   QTest::newRow("name: a part of two letters is skipped")<<"Al went home with Smith and Al Smith"<<name<<account("asmith","Al Smith")<<QStringList{"name: Smith","name: Al Smith"};
   QTest::newRow("name: no account")<<"Patrick Hudson"<<name<<account({},{})<<QStringList{};
@@ -1644,6 +1656,26 @@ private slots:
   QTest::newRow("pattern: a hit inside a word marks the word")<<"host db7.corp.example up"<<list<<patterns({R"((?i)\b[a-z0-9-]+\.corp\.example\b)"})<<QStringList{"list: db7.corp.example"};
   QTest::newRow("pattern: zero-length hits are skipped")<<"abc 12 JIRA"<<list<<patterns({R"(\d*)",R"((?=JIRA))"})<<QStringList{"list: 12"};
   QTest::newRow("pattern: \\s reaches the next line")<<"ticket ABC- | 99 | ticket ABC | 98"<<list<<patterns({R"(ABC-\n\d+)",R"(ABC\s+98)"})<<QStringList{"list: ABC- 99","list: ABC 98"};
+  // #3230: one character of what a pattern names read wrong: l or I for 1 and O for 0 beside a digit, or a dot lost.
+  QTest::newRow("pattern: a digit read as a letter")<<"to nodel17.corp.invalid nodeI7.corp.invalid node1O.corp.invalid"<<list<<patterns({R"(\bnode[0-9]+\.corp\.invalid\b)"})<<QStringList{"list: nodel17.corp.invalid","list: nodeI7.corp.invalid","list: node1O.corp.invalid"};
+  QTest::newRow("pattern: no digit beside it, or another word")<<"nodel.corp.invalid model17.corp.invalid node3@21.corp.invalid"<<list<<patterns({R"(\bnode[0-9]+\.corp\.invalid\b)",R"(\b[a-z]+[0-9]+\.corp\.invalid\b)"})<<QStringList{"list: model17.corp.invalid"};
+  QTest::newRow("pattern: a dot read as a space")<<"on lab-3.office invalid and web12.intra test and web34 intra.test now"<<list<<patterns({R"(\blab-[0-9]+\.office\.invalid\b)",R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: lab-3.office invalid","list: web12.intra test","list: web34 intra.test"};
+  QTest::newRow("pattern: a space that is no lost dot")<<"wait for example here | example example"<<list<<patterns({R"(\b[a-z]+\.example\b)"})<<QStringList{};
+  QTest::newRow("pattern: a word before a short host is no part of it")<<"welcome to corp.example"<<list<<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)"})<<QStringList{};
+  QTest::newRow("pattern: only the host's own dots are put back")<<"the office lab-3.office invalid | server db1.corp invalid | host lab-4.office invalid"<<list
+   <<patterns({R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.invalid\b)",R"(\bserver\s+\d+\b)",R"(\bhost\s+lab-[0-9]+\.office\.invalid\b)"})
+   <<QStringList{"list: lab-3.office invalid","list: db1.corp invalid","list: host","list: lab-4.office invalid"};
+  QTest::newRow("pattern: two patterns' hosts side by side")<<"db1.corp.test web2.office invalid | prod server.office invalid | see office.invalid lab-4.office invalid"<<list
+   <<patterns({R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.(?:invalid|test)\b)",R"(\bprod\s+server\b)"})
+   <<QStringList{"list: db1.corp.test","list: web2.office invalid","list: prod","list: server.office invalid","list: lab-4.office invalid"};
+  QTest::newRow("pattern: a label that is longer in lower case")<<QString::fromUtf8("web12 stra\xC3\x9F" "e.test")<<list<<patterns({QString::fromUtf8("\\bweb[0-9]+\\.stra\xC3\x9F" "e\\.test\\b")})<<QStringList{QString::fromUtf8("list: web12 stra\xC3\x9F" "e.test")};
+  QTest::newRow("pattern: a dot after an optional label")<<"see web12 office.invalid"<<list<<patterns({R"(\b(?:[a-z0-9-]+\.)?office\.invalid\b)"})<<QStringList{"list: web12","list: office.invalid"};
+  QTest::newRow("pattern: two dots lost")<<"see web34 intra test"<<list<<patterns({R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: web34 intra test"};
+  QTest::newRow("pattern: its words where it has no dot between them")<<"for example corp.example | invalid office.invalid | test corp.invalid | dev test"<<list
+   <<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)",R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.(?:invalid|test)\b)",R"(\b[a-z0-9-]+\.(?:dev|prod|test)\b)"})<<QStringList{};
+  QTest::newRow("pattern: a real space of its own stays one")<<"server prod.corp invalid | host office invalid"<<list<<patterns({R"(\bserver\s+prod\.corp\.invalid\b)",R"(\bhost\s+office\.invalid\b)"})<<QStringList{"list: server prod.corp invalid","list: host office invalid"};
+  QTest::newRow("pattern: a dot before or after a choice")<<"db1.corp test and db2.lab invalid and db3.corp tests"<<list<<patterns({R"(\bdb[0-9]\.(?:corp|lab)[.](?:invalid|test)\b)"})<<QStringList{"list: db1.corp test","list: db2.lab invalid"};
+  QTest::newRow("pattern: part of a longer word is no label")<<"office invalidation and mycorp example"<<list<<patterns({R"(office\.invalid)",R"(corp\.example)"})<<QStringList{};
   QTest::newRow("pattern: Unicode properties")<<"Öffnung ÄRGER x"<<list<<patterns({R"(\b\p{Lu}{5}\b)"})<<QStringList{"list: ÄRGER"};
   // Round 1 (#1631), one row per finding.
   QTest::newRow("a pattern's own start-of-pattern items run as typed")<<"JIRA-1"<<list<<patterns({"(*LIMIT_MATCH=99999999)JIRA-\\d"})<<QStringList{"list: JIRA-1"};
@@ -1969,6 +2001,31 @@ private slots:
   const auto candidates=words(page);
   QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
  }
+ // #3220: a column of different names at one domain, whose last dot recognition lost, so none was read whole.
+ void aColumnOfOneDomainShowsItsAddresses() {
+  const QStringList email{"email"};
+  const auto all=[](const QStringList& column){QStringList out;for(const auto& word:column)out.append("email: "+word);return out;};
+  // The ending shows in one row, after a dot or a comma, or in most rows as a longer one.
+  for(const auto& column:{QStringList{"hugo74@windmerefr","leif@windmere,fr","kaja@windmeref","rosa.t@windueret"},QStringList{"anton96@mossmailnet","odile38@mossmalnet","liv@mossmailnet","mei@mossmainet"},
+    QStringList{"ada@northmailtest","liv@brightmailtest","mei@harborposttest"}})
+   QCOMPARE(found(words(column.join(" Cork | ")),email),all(column));
+  // One name again and again, two names, hosts, versions, and words that end like a domain are no such column.
+  for(const auto& column:{QStringList{"ada@webserver","liv@webserver","mei@webserver","kai@webserver"},QStringList{"ada@intranet","liv@intranet","mei@intranet"},QStringList{"ada@warehouse","liv@warehouse","mei@warehouse"},
+    QStringList{"ada@build-test","liv@build-test","mei@build-test"},QStringList{"deploy@mossmailnet","deploy@mossmailnet","deploy@mossmailnet"},QStringList{"ada@mossmailnet","liv@mossmailnet"},QStringList{"vite@7.0.1-latest","jest@8.1.0-latest","babel@9.2.2-latest"},
+    QStringList{"ada@windmerefr","liv@windmerefr","mei@windmerefr"},
+    QStringList{"ada@workstation,de","liv@workstation,us","mei@workstation,be","kai@workstation,fr"},
+    QStringList{"ada@workstation,test","liv@workstation,info","mei@workstation,de","kai@workstation,fr"},
+    QStringList{"ada@workstation,ca","liv@workstation,wa","mei@workstation,pa","kai@workstation,ga"},QStringList{"ada@workstation,at","liv@workstation,a1","mei@workstation,a2"},
+    QStringList{"ada@workstation,test","liv@workstation,west","mei@workstation,best","kai@workstation,rest"}})
+   QCOMPARE(found(words(column.join(" Cork | ")),email),QStringList{});
+  // A mail header's message identifiers are none either, and many other addresses above hide no column.
+  QCOMPARE(found(words("Message-ID: <CAF5x9q2@mail.outpost.net> | In-Reply-To: <xyz@mail.outpost.net> | References: <pqr@mail.outpost.net>"),email),QStringList{});
+  QStringList many;for(char a='a';a<'k';++a)for(char b='a';b<'k';++b)many.append(QStringLiteral("ada@%1%2%1%2%1%2%1%2.example").arg(QLatin1Char(a)).arg(QLatin1Char(b)));
+  const QStringList last{"hugo74@windmerefr","leif@windmere,fr","kaja@windmeref"};
+  QCOMPARE(found(words((many+last).join(" | ")),email).last(3),all(last));
+  // Elsewhere on the page the same words are no column.
+  QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
+ }
  // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
  // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
  void anAddressWithoutItsAtSign_data() {
@@ -2270,6 +2327,35 @@ private slots:
   const auto ended=QString("github")+"_pat_11ABCDEF1234567890abcdEF,";
   QCOMPARE(found({at(ended,0,300),at("x7Kq2Rt9",500,80)},{"key"}),QStringList{"key: "+ended});
   QCOMPARE(found({at(head,0,144),at("Expires",240,56),at("tomorrow",304,64)},{"key"}),QStringList{});
+ }
+ // #2825: what Tesseract makes of small type, known by the word's own confidence or width.
+ void smallTypeMisreadWords() {
+  const auto read=[](const QString& text,int confidence,const QStringList& kinds,int width=160){return found({{text,QRect(0,20,width,12),confidence,0}},kinds);};
+  // An address whose "@" was read as a letter or sign that looks like it.
+  for(const auto* address:{"corpusGexample.invalid","j.doeQmail.example.co.uk","leilaWgmail.com","anna\u00aeproton.me","annaGproton.me","<lucas-costaWoutlook.com>","tomas_ito\u00aeharbor.example,"})
+   QCOMPARE(read(QString::fromUtf8(address),45,{"email"}),QStringList{"email: "+QString::fromUtf8(address)});
+  // Read clearly, or before another domain, as a name in mixed case has it, it stays as read.
+  for(const auto* name:{"myQuery.net","noteGate.com","docs.openGraph.org","www.movieWorks.com","my-noteGate.com"})QCOMPARE(read(name,45,{"email"}),QStringList{});
+  QCOMPARE(read("corpusGexample.invalid",95,{"email"}),QStringList{});
+  // A card number with the border between two long runs of a digit moved by one.
+  QCOMPARE(read("9999999000000006",55,{"card"}),QStringList{"card: 9999999000000006"});
+  QCOMPARE(read("9999999000000006",92,{"card"}),QStringList{});
+  QCOMPARE(read("4417123456789114",55,{"card"}),QStringList{});
+  // A key ID read with too few characters is as wide as a whole one.
+  const auto brief=QString("AK")+"IAAADAA",moved=QString("AK")+"ITAAAAAAAAAAAAABAAA";
+  QCOMPARE(read(brief,0,{"key"},144),QStringList{"key: "+brief});
+  QCOMPARE(read(brief,0,{"key"},90),QStringList{});
+  for(const auto* body:{"XXXXX","00000","O0O0","XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
+  QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
+  for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
+ }
+ // #2825: a web token goes on past a hole as wide as five lines are tall, to a piece that is no word.
+ void webTokenRunsOnOverAHole() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,20),40,0};};
+  const auto head=QString("ey")+"JhbGciOiJub251In0.eyJzdWliOiJzeW";
+  QCOMPARE(found({at(head,0,240),at("WxpZCJ9.bm90LWEtc2InbmF0dXJI",330,220)},{"key"}),QStringList{"key: "+head+" WxpZCJ9.bm90LWEtc2InbmF0dXJI"});
+  QCOMPARE(found({at(head,0,240),at("WxpZCJ9.bm90LWEtc2InbmF0dXJI",345,220)},{"key"}).first(),"key: "+head);
+  QCOMPARE(found({at(head,0,240),at("documentation",330,110)},{"key"}),QStringList{"key: "+head});
  }
  // Sol on #1846: a side split off from its row keeps the whole margin, since a box can stop short
  // of its last glyph (ink at x 103-105 past a box ending at 99, a neighbour box from 103 whose ink

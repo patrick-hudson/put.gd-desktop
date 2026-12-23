@@ -17,7 +17,7 @@ from tools.lab.surface_driver.catalog import image_modules
 from . import in_turn
 from .settings import choose, frame, opened, patch, persisted, saved, value_is, visible
 from .settings_effects import _files, _invoke, _script
-from .settings_input import click as live_click
+from .settings_input import click as live_click, controls, enter_text
 
 NEEDS = ('diagnostics-upload',)
 OFF = {'preferences': {'captureStyle': {'enabled': False}}}
@@ -118,15 +118,29 @@ def _custom(ctx, index, kind):
 
 
 def _pick(ctx, control, colour, button='Use color'):
-    """Type a colour into the picker that this button opens."""
+    """Type a colour into the picker that this button opens. The one for a gradient's second colour has a title of its own."""
+    title = 'Gradient end color' if control == 'captureStyleColorEnd' else 'Backdrop color'
+    windows = ctx.profile.setdefault('windows', {})
+    before = windows.get('colorPicker')
+    windows['colorPicker'] = {**(before or {}), 'title': '^' + title}
+    try:
+        _type_colour(ctx, control, title, colour, button)
+    finally:
+        if before is None:
+            windows.pop('colorPicker', None)
+        else:
+            windows['colorPicker'] = before
+
+
+def _type_colour(ctx, control, title, colour, button):
     live_click(ctx, control)
-    ctx.wait(lambda: visible(ctx, '^Backdrop color — put.gd$'), 'the color picker opens')
+    ctx.wait(lambda: visible(ctx, '^' + title + ' — put.gd$'), 'the color picker opens')
     ctx.click('class:QLineEdit', window='colorPicker')
     ctx.keys('Ctrl+A')
     ctx.type_text(colour)
     ctx.frame('picker-' + button)
     ctx.click('text:' + button, window='colorPicker')
-    ctx.wait(lambda: not visible(ctx, '^Backdrop color — put.gd$'), button + ' closes the picker')
+    ctx.wait(lambda: not visible(ctx, '^' + title + ' — put.gd$'), button + ' closes the picker')
 
 
 @recipe('capture.capture-style', needs=NEEDS, timeout=420, red=in_turn.red)
@@ -173,6 +187,14 @@ def look(ctx):
         paper = _shows(ctx, picked, lambda: _around(ctx, plain, colours, name), name + COLOURS)
         ctx.frame('look-' + name.lower(), window='settings')
     ctx.expect(not _near(paper['under'], PAPER[0], 2), 'a soft shadow darkens the border under the screenshot')
+    # Now, while the look is still Paper: whoever changes the corners or the shadow of a look has Custom already.
+    # What is chosen there is seen in the pictures of the check of the custom backdrop.
+    query = {'owned': True, 'visible': True, 'showing': True, 'objectName': 'captureStyleBackdrop'}
+    beside = ctx.profile.get('settings', {}).get('live_controls', {}).get('captureStyleBackdrop')   # Mint: by the words beside it
+    offered = lambda: ctx.wait(lambda: controls(ctx, beside, ctx.geometry('settings')['pid']) if beside else ctx.accessible(query),
+                               'Custom lets a person choose the backdrop')
+    in_turn.act(ctx, lambda: choose(ctx, 'captureStyleLook', 4), offered, shows='Custom lets a person choose the backdrop', kept=in_turn.SCREEN)
+    choose(ctx, 'captureStyleLook', 2)
     widths = {'medium': paper['size'][0]}
 
     def padding(index, size, compared):
@@ -202,14 +224,18 @@ def look(ctx):
     def flat():
         return _around(ctx, plain, PAPER, 'no shadow', lambda seen: ctx.expect(
             _near(seen['under'], PAPER[0], 2), no_shadow))
-    # The shadow first: put.gd 26.1222.9554 draws none under square corners, so afterwards its switch would show nothing.
-    _shows(ctx, lambda: off('captureStyleShadow', 'shadow'), flat, no_shadow)
+
+    def shaded():
+        # Far from the corners it is the same shadow; put.gd up to 26.1222.9658 drew almost none here (#3030).
+        return _around(ctx, plain, PAPER, 'square corners', lambda seen: ctx.expect(
+            all(abs(a - b) <= 4 for a, b in zip(seen['under'], paper['under'])), stays))
+    stays = 'the shadow is as dark under square corners as under round ones'
+    shadow = lambda on: patch(ctx, {'preferences': {'captureStyle': {'shadow': on}}})
     _shows(ctx, lambda: off('captureStyleCorners', 'corners'), square, there)
-    # What is chosen there is seen in the pictures of the check of the custom backdrop.
-    offered = lambda: ctx.wait(lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'objectName': 'captureStyleBackdrop'}), 'Custom lets a person choose the backdrop')
-    in_turn.act(ctx, lambda: choose(ctx, 'captureStyleLook', 4), offered, shows='Custom lets a person choose the backdrop', kept=in_turn.SCREEN)
+    in_turn.look(ctx, lambda: shadow(False), shaded, lambda: shadow(True), shows=stays, kept=SAVED)
+    _shows(ctx, lambda: off('captureStyleShadow', 'shadow'), flat, no_shadow)
     ctx.frame('after', window='settings')
-    _old_picture(ctx, square)
+    _old_picture(ctx, flat)
     in_turn.end(ctx)
 
 
@@ -278,7 +304,8 @@ def custom(ctx):
         ctx.wait(lambda: visible(ctx, '^Choose a backdrop picture — put.gd$'), 'the picture can be chosen')
         ctx.click('class:QLineEdit', window='putgdFileDialog')
         ctx.keys('Ctrl+A')
-        ctx.type_text(picture)
+        # Pasted: while a path is typed, Qt's list of what fits lies over the dialog (Debian, 2026-12-23).
+        enter_text(ctx, picture)
         ctx.keys('Return')
         saved(ctx, 'preferences.captureStyle.backdrop.kind', 'picture', 1)
 

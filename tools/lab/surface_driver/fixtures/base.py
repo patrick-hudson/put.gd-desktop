@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path, PurePosixPath
+import re
 import shlex
 import sys
 import time
@@ -42,6 +43,14 @@ def require_owned_session(ctx, what, issue=None):
     raise RecipeBlocked(what + ' requires a disposable guest, or a lab desktop whose lock this run holds', issue=issue)
 
 
+def kind_of_error(stderr):
+    """Which line of the script failed and with what kind of error. Never the message: it can hold anything."""
+    lines, kinds = re.findall(r'^  File "<stdin>", line (\d+)', stderr, re.M), re.findall(r'^([\w.]+(?:Error|Exit|Exception|Expired))\b', stderr, re.M)
+    bus = re.findall(r'GDBus\.Error:([\w.]+)', stderr)
+    said = (['line ' + lines[-1]] if lines else []) + kinds[-1:] + bus[-1:]
+    return ' (' + ', '.join(said) + ')' if said else ''
+
+
 class Scope:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -73,7 +82,7 @@ class Scope:
                 caller = caller.f_back
             location = Path(caller.f_code.co_filename).name + ':' + str(caller.f_lineno) if caller else 'fixture'
             del caller
-            raise RecipeBlocked('fixture target command failed at ' + location)
+            raise RecipeBlocked('fixture target command failed at ' + location + kind_of_error(result.get('stderr') or ''))
         return result['stdout']
 
     def json(self, code, **kwargs):
@@ -245,12 +254,24 @@ except (ProcessLookupError,FileNotFoundError):pass
                         function()
                     except Exception as error:
                         self.errors.append(label+': '+type(error).__name__)
+                        self._say(label, error, active)
                         failures.append(getattr(function, 'guest_only', False) and only_unreachable(error, active))
             finally:
                 self.ctx._deadline = previous
             errors, self.errors = self.errors, []
             self.guest_local_errors = self._guest_local(errors, failures)
         return errors
+
+    def _say(self, label, error, active):
+        """The errors tell only the kind, and what a recipe makes of them hides what went wrong before. The checks' own words are safe to note."""
+        note = getattr(self.ctx, 'note', None)
+        if not note:
+            return
+        if isinstance(active, (RecipeBlocked, RecipeFailed)) and not getattr(self, 'said', None):
+            self.said = True
+            note('went wrong before the cleanup: ' + str(active)[:400])
+        if isinstance(error, (RecipeBlocked, RecipeFailed)):
+            note('cleanup, ' + label + ': ' + str(error)[:400])
 
     def _guest_local(self, errors, failures):
         """``errors`` when every one of them is a guest-only finalizer that could not reach the guest, else none.

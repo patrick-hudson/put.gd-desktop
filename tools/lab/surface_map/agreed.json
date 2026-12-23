@@ -14768,7 +14768,12 @@
  {
   "recipe": "review.preview_error",
   "fault": 3114,
-  "by": "the author of the check, 2026-12-22"
+  "by": "the author of the check, 2026-12-22",
+  "fixed": 3268,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "settings_updates.menu_available",
@@ -40474,6 +40479,235 @@
   ]
  },
  {
+  "recipe": "scroll.auto_midway",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
+  ]
+ },
+ {
+  "recipe": "scroll.by_itself",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.from_an_agent",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.from_the_command_line",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.height_limit",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.long_page",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.auto_midway",
+  "fault": 3338,
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
+  ]
+ },
+ {
+  "recipe": "scroll.cancel",
+  "fault": 3338,
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
+ },
+ {
+  "recipe": "error_log.unlock",
+  "fault": 3125,
+  "by": "the agent that traces the failures, from the pictures and words of Mint, Ubuntu and five more desktops, 2026-12-23",
+  "fixed": 3191,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "recording.tray_menu_status",
+  "fault": 3156,
+  "by": "the agent that traces the failures, from the pictures of Debian and Ubuntu, 2026-12-23",
+  "fixed": 3193,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings.about_close",
+  "fault": 3183,
+  "by": "the agent that traces the failures, from the pictures of Mint, Fedora and Ubuntu, 2026-12-23",
+  "fixed": 3253,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.cancel",
+  "fault": 3099,
+  "by": "the agent that traces the failures, from the words of Aurora, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
+ },
+ {
+  "recipe": "text.accuracy",
+  "fault": 3098,
+  "by": "the agent that traces the failures, from the lines that Debian names, 2026-12-23"
+ },
+ {
+  "recipe": "recording.mcp_recording",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly"
+  ]
+ },
+ {
+  "recipe": "review.destination_menu",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_pause",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_sound",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_bounds",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.back_and_forth",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.from_the_tray",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.from_the_window",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.hotkey_and_drag",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23",
+  "names": [
+   "scroll.hotkey-drag"
+  ]
+ },
+ {
+  "recipe": "scroll.hotkey_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.lost_and_found",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.no_notices",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.tray_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.window_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
   "recipe": "tray.resident_close",
   "desktop": "nixos-hyprland-wayland",
   "package": "appimage",
@@ -42145,21 +42379,6 @@
   }
  },
  {
-  "desktop": "fedora-gnome-wayland",
-  "package": "rpm",
-  "placement": "guest",
-  "recipe": "update.open-updater",
-  "tests": {
-   "settings.open-software-updates": [
-    "a click on the button opens the system's updater"
-   ]
-  },
-  "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-23T00:29:57Z",
-  "tried": "nothing found: a button that opens nothing. An older put.gd was installed and offered the newer one from its repository. GNOME Software had no window before the click on Open software updates, and had one after it; the kept picture shows it over put.gd's Settings. In the failure GNOME Software was ended right after the click, and that was missed. The picture also shows its Updates page, and put.gd was in the list there, but no failure broke that. Nothing was installed from there. The updaters of other desktops are not part of this.",
-  "pictures": false
- },
- {
   "recipe": "settings_updates.update_privacy",
   "desktop": "mint-cinnamon-x11",
   "package": "deb",
@@ -42195,5 +42414,121 @@
     "2026-12-22T23:39:30Z"
    ]
   }
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "debian-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "selectors.bar_drag",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "put.gd lets you drag the recording controls on X11 only. Whether it should on Wayland too is asked in issue #3322.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "settings_updates.update_commands",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "notHere": "The system's package manager doesn't update an AppImage, so put.gd has no commands to show or copy.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "settings_updates.update_commands",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "notHere": "The system's package manager doesn't update an AppImage, so put.gd has no commands to show or copy.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "events.panel_theme_changed",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #131313 with both), so there is no change to follow.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "events.panel_theme_changed",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #000000 with both), so there is no change to follow.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "Hyprland has no setting for the side of the window buttons, and put.gd doesn't promise to follow GTK's own setting there.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Hyprland has no setting for the side of the window buttons, and put.gd doesn't promise to follow GTK's own setting there.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]

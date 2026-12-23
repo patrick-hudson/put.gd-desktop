@@ -9,7 +9,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab, multi_output_checks
-from tools.lab.map_suite import feeds, guest, login, proof, results
+from tools.lab.map_suite import feeds, guest, login, proof, results, suite
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
 from tools.lab.map_suite.checks import updates
 
@@ -165,6 +165,13 @@ def test_a_result_names_the_version_of_its_check_and_the_actions_it_shows(tmp_pa
     assert (done['code'], done['interactions'], done['checks']) == ('x@1', ['cli.version'], ['some.check'])
 
 
+def test_the_debian_guest_gets_the_package_that_the_installer_picks_there(tmp_path):
+    release = tmp_path / 'os-release'
+    release.write_text('ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n')
+    picked = {kind: suite.asset_name(kind, release, tmp_path / 'ostree') for kind in guest.ASSETS['debian-kde-wayland']}
+    assert guest.ASSETS['debian-kde-wayland'] == picked and set(picked) == {'deb', 'appimage'}
+
+
 def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path):
     typed = []
 
@@ -261,3 +268,40 @@ def test_a_two_monitor_guest_keeps_the_failure_before_a_pass(tmp_path, monkeypat
     rows = {(r['result'], r['at'], tuple(r.get('failedAt', ()))) for r in json.loads(args.output.read_text())['checks']}
     first = '2026-12-22T00:00:00Z'
     assert rows == {('failed', first, ()), ('passed', '2026-12-22T02:00:00Z', (first,))}
+
+
+def test_root_in_a_guest_that_allows_only_dnf(monkeypatch, tmp_path):
+    """Fedora's image lets its account run only dnf as root, so its checks had no mouse of their own."""
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    calls, installed = tmp_path / 'calls', tmp_path / 'installed'
+    programs = {
+        'sudo': f'echo "$*" >> {calls}; [ "$1 $2" = "-n dnf" ] || {{ echo "sudo: a password is required" >&2; exit 1; }}; shift 2; AS_ROOT=yes exec dnf "$@"',
+        'rpm': f'case "$*" in *--qf*) printf 5.4.1.0-1.fc44 ;; *) [ -e {installed} ] ;; esac',
+        # As dnf 5.4.1: with the plugin, the actions beside the plugin's own settings run, and nothing of the rest of our script is read.
+        'dnf': f"""cat > /dev/null
+case "$*" in
+"install -y libdnf5-plugin-actions-5.4.1.0-1.fc44") touch {installed} ;;
+--setopt=pluginconfpath=*" --version") [ -e {installed} ] || exit 0
+ d=${{1#*=*=}}; grep -q "name = actions" "$d/actions.conf" && sed -n "s/^post_base_setup:::://p" "$d"/actions.d/*.actions | sh ;;
+*) exit 2 ;;
+esac"""}
+    for name, text in programs.items():
+        (tools / name).write_text('#!/bin/sh\n' + text + '\n')
+        (tools / name).chmod(0o755)
+    monkeypatch.setenv('PATH', f'{tools}:/usr/bin:/bin')
+    monkeypatch.setenv('TMPDIR', str(tmp_path))
+    monkeypatch.setattr(guest.lab, 'state', lambda _: {'profile': 'fedora-gnome-wayland'})
+    monkeypatch.setattr(guest.lab, 'ssh_args', lambda _: [])
+    g = FakeGuest(tmp_path)
+    g.job, g.password = argparse.Namespace(check=lambda: None), False
+
+    assert g.root("printf '%s ' \"$AS_ROOT\" 100%; echo it\\'s") == "yes 100% it's\n"
+    assert g.root('echo no such module; exit 3', check=False) == (3, 'no such module\n')
+    with pytest.raises(CouldntRun, match='no such module'):
+        g.root('echo no such module; exit 3')
+    assert calls.read_text().count('install') == 1
+    assert not list(tmp_path.glob('tmp.*'))
+    (tools / 'sudo').write_text('#!/bin/sh\necho "sudo: a password is required" >&2; exit 1\n')
+    with pytest.raises(CouldntRun, match='a password is required'):
+        g.root('true')

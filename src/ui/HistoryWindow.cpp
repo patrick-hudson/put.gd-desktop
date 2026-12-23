@@ -3062,7 +3062,7 @@ void HistoryWindow::notice(const QString& text){
  if(text.isEmpty()||!isVisible())return;
  ++noticeSerial_;lockedEntry_.clear();
  errorNoticeTarget_={};errorNotice_->setTone(Ui::Banner::Tone::Warning);errorNotice_->setText(text);errorNotice_->setAction({});
- errorNotice_->show();errorNoticeTimer_->start();updateFooterLayout();
+ errorNotice_->show();errorNotice_->announce(text);errorNoticeTimer_->start();updateFooterLayout();
 }
 // #3174: once the credentials are unlocked, a notice that they are locked is no longer true. Any other notice stays.
 void HistoryWindow::notifyLocked(const Error& error,const QString& entry){const auto before=noticeSerial_;notify(error);if(!error.message.isEmpty()&&noticeSerial_!=before)lockedEntry_=entry;}

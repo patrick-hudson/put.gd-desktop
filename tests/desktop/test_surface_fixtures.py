@@ -126,6 +126,22 @@ class Fixtures(FixtureCase):
         self.assertIn('rm -- /etc/sudoers.d/putgd-surface-',hooks[1])
         self.assertEqual(order,['nft','unmount'])
 
+    def test_fedora_stages_its_rule_through_dnf_and_asks_sudo_about_it(self):
+        scope=self.ctx.manager.scope;hooks=[];rules=[]
+        def shell(command,**kwargs):
+            if 'pluginconfpath' in command:
+                hooks.append(command)
+                rules[:]=['rule'] if 'NOPASSWD: '+privileges.COMMANDS in command.split('chmod 440')[0] and 'printf %s' in command else []
+            refused='/usr/bin/apt-get' in command or command.startswith('test -f /etc/sudoers.d/')   # no apt; root's folder
+            return {'returncode':int(refused),'stdout':str(len(rules)),'stderr':''}
+        with patch.object(self.ctx,'shell',shell):
+            privileges.ensure(scope)
+            self.assertEqual(rules,['rule'])
+            self.assertEqual(scope.close(),[])
+        self.assertEqual((rules,len(hooks)),([],2))
+        for hook in hooks:
+            subprocess.run(['sh','-n'],input=hook,text=True,check=True,timeout=10)
+
     def test_privilege_removal_retries_and_is_proven_by_sudo_listing(self):
         # #762: a held apt lists lock skips the removal hook; retry, bounded,
         # and accept removal only once sudo -l no longer grants the commands.
@@ -157,6 +173,14 @@ class Fixtures(FixtureCase):
             script=privileges.leftovers('/etc/sudoers.d/putgd-surface-'+'c'*32).replace('/etc/sudoers.d',directory)
             subprocess.run(['sh','-c','set -eu; '+script],check=True,timeout=10)
             self.assertEqual(sorted(p.name[-3:] for p in Path(directory).iterdir()),['bbb','ccc','xyz'])
+
+    def test_a_failed_script_names_the_kind_of_its_error_and_none_of_its_words(self):
+        from tools.lab.surface_driver.fixtures.base import kind_of_error
+        ran=subprocess.run([sys.executable,'-'],input='def f():\n raise ValueError("a secret")\nf()\n',text=True,capture_output=True,timeout=10)
+        self.assertEqual(kind_of_error(ran.stderr),' (line 2, ValueError)')
+        self.assertEqual(kind_of_error('gi.repository.GLib.GError: g-io-error-quark: GDBus.Error:org.kde.Failed: a secret (36)\n'),
+                         ' (gi.repository.GLib.GError, org.kde.Failed)')
+        self.assertEqual(kind_of_error('a secret'),'')
 
     def test_s3_live_blocks_before_starting_any_dependencies(self):
         self.ctx.destination='s3'
