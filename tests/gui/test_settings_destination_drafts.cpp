@@ -107,6 +107,26 @@ private slots:
   QCOMPARE(profileIds(service.document()).size(),1);
   retry->click();PUTGD_TRY_VERIFY(profileIds(service.document()).isEmpty()&&!retry->isVisible()&&!status->isVisible());
  }
+ // The same when an earlier change already wasn't saved: the reason stays beside Retry saving.
+ void removalAfterAnUnsavedChangeKeepsTheReason(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);fixture.client.failOnce.insert("settings.save",Error{"config_unwritable","Synthetic refusal.",{}});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* status=window.findChild<QLabel*>("destinationStatus");auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");QVERIFY(status&&retry);
+  auto* delay=window.settings()->findChild<QComboBox*>("captureDelaySeconds");QVERIFY(delay);delay->setCurrentIndex(delay->findData(5));emit delay->activated(delay->currentIndex());
+  PUTGD_TRY_VERIFY(retry->isVisible());
+  QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
+  PUTGD_TRY_VERIFY(window.findChild<QWidget*>("destinationStart")->isVisible());
+  QVERIFY(retry->isVisible()&&status->isVisible()&&status->text().contains("Synthetic refusal."));
+ }
+ // Before the first save there is no settings file, which is not an error to show on the empty page.
+ void emptyPageWithoutASettingsFileShowsNoError(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* status=window.findChild<QLabel*>("destinationStatus");QVERIFY(status);PUTGD_TRY_VERIFY(window.findChild<QWidget*>("destinationStart")->isVisible());
+  QCOMPARE(service.metadata()["validation"].toObject()["error"].toObject()["code"].toString(),QString("config_missing"));
+  emit fixture.session.statusChanged();PUTGD_VERIFY_STEADY(!status->isVisible(),300);
+ }
  // #3080: a sign-out that a locked keychain refused leaves the login there, and only the destination can try
  // again: it stays. Any other failure still removes it, and says where the login may be.
  void lockedKeychainKeepsTheDestination_data(){
