@@ -8164,13 +8164,19 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // moved with the pick: on real pages a header or side bar not yet learned
   // lowers how well the whole frame agrees, and plain parts repeat. The image
   // lookup may still find the frame's one place, however far back.
-  if (pick >= 0 && !hinted && cands[size_t(pick)].cells < opts_.recoverCells) {
+  // In a folder of numbered files the look-alikes agree in 0.95 to 0.98 of the
+  // cells, and one was joined thousands of rows short (#3473). There too
+  // something doesn't fit in most rows: each row's number. A second place that
+  // was ruled out since then for repeating counts as well: so does the first.
+  const bool numbersDiffer = pick >= 0 && disagreesInMostRows(cands[size_t(pick)].rowVerdicts);
+  if (pick >= 0 && !hinted && (cands[size_t(pick)].cells < opts_.recoverCells || numbersDiffer)) {
     const Candidate& p = cands[size_t(pick)];
     const int y0 = std::max(0, -p.d), y1 = std::min(height_, height_ - p.d);
-    const bool second =
-        std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    const auto second = [&](const std::vector<Candidate>& places) {
+      return std::any_of(places.begin(), places.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    };
     const double repeats = p.bandsKept - kLookAlikeMargin;
-    if (second && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
+    if ((second(cands) || (numbersDiffer && second(peerPool))) && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
         selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
       pick = -1;
       why = SkipReason::Ambiguous;
