@@ -706,6 +706,35 @@ private slots:
         if (auto* menu = window.findChild<QToolButton*>("uploadDestinationMenu")->menu()) menu->close();
         QToolTip::hideText();
     }
+    // #3086: the status row says one thing at a time. The copy just saved is said; once GIF is chosen for a clip over
+    // its length limit, the row warns and offers to shorten it, and the earlier copy waits until that is settled.
+    void theLengthLimitComesBeforeAnEarlierCopy() {
+        ReviewWindow window(options(), config());
+        window.setLimits(4000000, 1280);
+        window.show();
+        const auto row = [&] {
+            const auto lines = window.inspect()["statusRow"].toArray();
+            return lines.size() == 1 ? lines[0].toObject() : QJsonObject{};
+        };
+        const auto firstAction = [&] { return row()["actions"].toArray()[0].toObject()["drive"].toObject()["action"].toString(); };
+        window.setSavedCopy("/tmp/holiday.mp4", 1, config());
+        QCOMPARE(row()["tone"].toString(), QString("success"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+
+        QVERIFY(window.drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+        QCOMPARE(row()["tone"].toString(), QString("warning"));
+        QCOMPARE(firstAction(), QString("trimToLimit"));
+        QCOMPARE(window.inspect()["statusFacts"].toArray().size(), 2);
+
+        RecordingEdit shorter;
+        shorter.revision = 2;
+        shorter.trimEnd = 4000000;
+        window.setEdit(shorter);
+        QCOMPARE(row()["tone"].toString(), QString("info"));
+        QVERIFY(row()["text"].toString().contains("holiday.mp4"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+    }
+
     void theTimeIsReadAloud() {
         ReviewWindow window(options(), config());
         auto* time = window.findChild<QLabel*>("time");
