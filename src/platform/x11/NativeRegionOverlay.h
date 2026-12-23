@@ -1,6 +1,7 @@
 #pragma once
 #include "ui/RegionSelector.h"
 #include "ui/RegionSelection.h"
+#include <QAccessible>
 #include <QElapsedTimer>
 #include <algorithm>
 #include <QRegion>
@@ -16,7 +17,7 @@ class QWindow;
 namespace putgd {
 // Capture-helper selector: native transparent drawables have no full-monitor
 // Qt backing stores. The resident's themed cursor is optional; Qt remains the fallback.
-class NativeRegionOverlay final:public RegionSelector {
+class NativeRegionOverlay final:public RegionSelector,private QAccessible::ActivationObserver {
  Q_OBJECT
 public:
  // frozen (#629): every frame carries the pixels captured before selection.
@@ -68,6 +69,8 @@ private:
  void describe();
  // Raises the focus events held back until the first outline frame.
  void startAccessibility();
+ void announce();
+ void accessibilityActiveChanged(bool active) override;
  void initializeSurfaces();
  void grabInput();
  xcb_window_t activeWindow(xcb_get_property_cookie_t)const;

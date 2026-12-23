@@ -74,7 +74,7 @@ NativeRegionOverlay::NativeRegionOverlay(QList<CaptureFrame> frames,QObject* par
  presentTimer_.setSingleShot(true);presentTimer_.setTimerType(Qt::PreciseTimer);
  connect(&presentTimer_,&QTimer::timeout,this,[this]{if(pending_)present();});
 }
-NativeRegionOverlay::~NativeRegionOverlay(){finish();}
+NativeRegionOverlay::~NativeRegionOverlay(){QAccessible::removeActivationObserver(this);finish();}
 bool NativeRegionOverlay::supportsLayout(const QList<CaptureFrame>& frames){
  if(frames.isEmpty())return false;
  for(const auto& frame:frames){
@@ -368,6 +368,16 @@ bool NativeRegionOverlay::eventFilter(QObject* object,QEvent* event){
 void NativeRegionOverlay::startAccessibility(){
  if(accessible_||phase_==Phase::Finished)return;
  accessible_=true;
+ // The first question starts the bridge. It connects to the accessibility bus in a later turn and drops every
+ // event until then, so the selector announces itself once the bridge is there (#3234).
+ if(QAccessible::isActive())announce();else QAccessible::installActivationObserver(this);
+}
+void NativeRegionOverlay::accessibilityActiveChanged(bool active){
+ // Qt tells its observers just before the bridge can send.
+ if(active)QTimer::singleShot(0,this,[this]{announce();});
+}
+void NativeRegionOverlay::announce(){
+ if(phase_==Phase::Finished)return;
  // The activation QWindow raises on FocusIn, which AT-SPI reports as window:activate.
  if(cursorWindow_&&QGuiApplication::focusWindow()==cursorWindow_){QAccessible::State active;active.active=true;QAccessibleStateChangeEvent activated(cursorWindow_,active);QAccessible::updateAccessibility(&activated);}
  QAccessibleEvent focused(this,QAccessible::Focus);QAccessible::updateAccessibility(&focused);
