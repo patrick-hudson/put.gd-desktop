@@ -2204,10 +2204,10 @@ def _place_of(lines, words, *, alone):
     return None
 
 
-def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
+def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
-    right a long label or the banner's × leaves no room. STILL raises when the banner is gone: it is asked at each look and just before the input.
+    right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's. STILL raises when the banner is gone: it is asked at each look and just before the input.
     """
     def banner(image):
         if _budgie(ctx):
@@ -2225,7 +2225,7 @@ def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
                 return [found[0] + left, found[1] + top, *found[2:]]
         return None
     x, y, w, h = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-    x, y = x + w / 2, y + h + 3 if beside else y + h / 2
+    x, y = x + w / 2, y + h + 3 if beside else y - 1.7 * h if above else y + h / 2
 
     def there(image):
         ctx._clicked_on = image         # for a click that nobody reports
@@ -2264,9 +2264,10 @@ def _next_banner_can_come(ctx, notice):
 def _pointer_on_banner(ctx, notice):
     """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only.
 
-    It rests below the title. On the title it hid a letter, and the click a moment later found only "Upload camplete" (Aurora, 2026-12-23)."""
+    It rests above the title, in the line with put.gd's name. On the title it hid a letter, and the click a moment later found only
+    "Upload camplete" (Aurora, 2026-12-23). Just below it, it became the bar for marking text and hid some of both lines (Debian, the same day)."""
     try:
-        _click_title(ctx, ' '.join(notice['summary'].split()), button=None, beside=True)
+        _click_title(ctx, ' '.join(notice['summary'].split()), button=None, above=True)
     except Stopped:
         raise
     except (RecipeFailed, RecipeBlocked) as error:

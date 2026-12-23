@@ -674,13 +674,14 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
 
     def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
-        """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made."""
+        """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made. On the real Debian
+        the pointer is a bar as high as a line where text can be marked: just below the title, it covered letters of it and of the line below."""
         x, y, w, h = title = [138, 382, 123, 16]
         moved, notes = [], []
 
         def ocr(_ctx, _image, **_how):
-            # The arrow is 14 wide and 21 high in that picture, to the right of its tip and below it.
-            hidden = moved and x - 14 < moved[-1][0] - 1420 < x + w and y - 21 < moved[-1][1] - 540 < y + h
+            # The arrow is 14 wide and 21 high in that picture, to the right of its tip and below it. The bar goes 12 up and down.
+            hidden = moved and x - 14 < moved[-1][0] - 1420 < x + w and y - 21 < moved[-1][1] - 540 < y + h + 12
             return [{'text': 'Upload camplete' if hidden else 'Upload complete', 'rect': title}]
 
         def wait(ready, what, timeout):
@@ -699,7 +700,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
             tray._pointer_on_banner(ctx, {'summary': 'Upload complete'})     # once to look at the banner, once before the click
             tray._click_title(ctx, 'Upload complete')
         self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
-        self.assertTrue(y + 540 + h < moved[0][1] < 540 + 441 - 1)      # still on the banner, which ends at 441
+        self.assertTrue(540 + y - 36 + 4 < moved[0][1] <= 540 + y - 21, moved)     # above the title, still on the banner, which begins 36 higher
 
     def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
         """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""
@@ -820,11 +821,11 @@ class AClickOnABanner(unittest.TestCase):
                               notifications=lambda: [{**row, 'action_events': [{'action': action} for _ in clicked]} for row in rows],
                               expect=lambda ok, words: self.assertTrue(ok, words))
 
-        def click_title(ctx, summary, button='left', beside=False, still=lambda: True):
+        def click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
             self.assertTrue(still())
             if button:
                 return clicked.append(summary)
-            self.rested.append((summary, 'beside it') if beside else summary)
+            self.rested.append((summary, 'beside it') if beside else (summary, 'above it') if above else summary)
             rows[0].update(becomes or {})
 
         def shell(ctx, script):
@@ -947,7 +948,7 @@ class AClickOnABanner(unittest.TestCase):
     def test_a_banner_plasma_does_not_name_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # k72, 2026-12-22: it lay there in full
         self.assertEqual(self.click(missing, kind=RecipeBlocked, server='plasmashell'), ['Upload complete'])
-        self.assertEqual(self.rested, [('Upload complete', 'beside it')])      # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
+        self.assertEqual(self.rested, [('Upload complete', 'above it')])       # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
         with self.assertRaises(RecipeBlocked):
             self.click(missing, kind=RecipeBlocked)
 
