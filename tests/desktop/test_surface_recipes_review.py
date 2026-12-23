@@ -277,6 +277,90 @@ class DropDownList(unittest.TestCase):
             self.assertEqual(ctx.profile, {'live_controls': {}})
 
 
+class StepsOfOneFrame(unittest.TestCase):
+    """put.gd's viewer shows the first frame at or after the playhead (#3502). Clips of 23 December 2026: some began 142 ms off
+    their own clock, and some held the same picture in two frames in a row."""
+    FPS = 30
+
+    def ctx(self, numbers=None, counts='nearest', pixel=0, red=False):
+        numbers = numbers or [1000 + 4 * i for i in range(210)]
+        time_of = lambda i: round(i * 1e6 / self.FPS)
+        shown = lambda: next(i for i in range(len(numbers)) if round(i * 1000 / self.FPS) >= round(ctx.playhead / 1000))
+
+        def blocked(why, issue=None):
+            raise RecipeBlocked(why)
+
+        def expect(holds, words, issue=None):
+            if not holds:
+                error = RecipeFailed(words)
+                error.expected, error.issue = True, issue
+                raise error
+
+        def wait(ready, words, timeout=10, interval=0, known=None):
+            expect(value := ready(), words)
+            return value
+
+        def press(ctx, name):
+            step = {'nextFrame': 1, 'previousFrame': -1}[name]
+            ctx.playhead = time_of((shown() if counts == 'shown' else round(ctx.playhead * self.FPS / 1e6)) + step)
+
+        def click_at(x, y):
+            ctx.playhead = round(x + pixel)
+        ctx = SimpleNamespace(playhead=0, notes=[], blocked=blocked, expect=expect, wait=wait, click_at=click_at, break_here=lambda: None, red=red,
+                              _each_frame={'one': [[round(i * 1000 / self.FPS), n] for i, n in enumerate(numbers)]})
+        ctx.note = ctx.notes.append
+        if red:
+            ctx._missed = []
+        for name, stand_in in {'_state': lambda ctx, rid: {'playheadUs': ctx.playhead, 'preview': {'shownUs': 1, 'stale': False}},
+                               '_strip': lambda ctx, rid: (None, lambda moment: (moment, 0)), '_press_button': press,
+                               '_counter': lambda ctx, rid, label: numbers[shown()], 'time': Mock()}.items():
+            patcher = patch.object(review, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return ctx
+
+    def step(self, ctx, step=1):
+        review._step_between(ctx, 'one', self.FPS, step, 'nextFrame' if step > 0 else 'previousFrame')
+
+    def test_a_step_that_counts_from_the_nearest_frame_is_the_known_fault(self):
+        for step, words in (1, 'the next frame button'), (-1, 'the previous frame button'):
+            with self.subTest(step), self.assertRaisesRegex(RecipeFailed, words) as raised:
+                self.step(self.ctx(), step)
+            self.assertEqual(raised.exception.issue, review.STEP_BETWEEN)
+
+    def test_one_that_counts_from_the_frame_on_screen_passes(self):
+        for step in 1, -1:
+            ctx = self.ctx(counts='shown')
+            self.step(ctx, step)
+            self.assertIn('from frame 147.25: the picture goes from 1592 to %d' % (1592 + 4 * step), ctx.notes[0])
+
+    def test_a_press_that_is_left_out_is_missed(self):
+        ctx = self.ctx(counts='shown', red=True)
+        self.step(ctx)
+        self.assertEqual(ctx._missed, ['the time moves on'])
+
+    def test_a_click_that_lands_on_a_frame_says_nothing(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'no click on the filmstrip left the playhead'):
+            self.step(self.ctx(pixel=10_000))
+
+    def test_the_place_has_four_different_pictures_in_a_row(self):
+        numbers = [1000 + 4 * i for i in range(200)]
+        numbers[141] = numbers[140]
+        index, around = review._moving(self.ctx(numbers), 'one', self.FPS)[0]
+        self.assertIn(index, (138, 142))
+        self.assertEqual(around, numbers[index - 1:index + 3])
+        with self.assertRaisesRegex(RecipeBlocked, 'no four different pictures'):
+            review._moving(self.ctx([1000 + 4 * (i // 2) for i in range(200)]), 'one', self.FPS)
+
+    def test_the_picture_of_a_moment_is_the_one_that_the_recording_holds_there(self):
+        ctx = self.ctx([1017] * 5 + [1000 + 4 * i for i in range(5, 200)])
+        ctx.playhead = 5_000_000
+        self.assertEqual(review._shows(ctx, 'one', 'there', 1017, 5_000_000), 1600)     # 17 more than its first picture lets expect
+        for off in -200_000, 200_000:
+            with self.assertRaisesRegex(RecipeFailed, 'the picture of that moment'):
+                review._shows(ctx, 'one', 'there', 1017, 5_000_000 + off)
+
+
 class ChangedCover(unittest.TestCase):
     def test_the_id_goes_beside_the_cover_because_putgd_refuses_it_inside(self):
         cover = {'id': 'a', 'kind': 'solid', 'rect': [10, 20, 30, 40], 'start': 0, 'end': 9}
@@ -408,6 +492,12 @@ class RecordingIsNew(unittest.TestCase):
         ctx.pressed = first / recordings.RATE
         with patch.object(recordings, 'grade', return_value=(list(problems), ends)), patch.object(recordings, 'real_size', return_value=[1, 1]):
             return recordings.grade_source(ctx, 'one', 'clip', [0, 0, 1, 1], **plan)
+
+    def test_the_numbers_of_all_frames_are_kept_for_the_review_checks_and_not_noted(self):
+        ctx, each = self.ctx(0), [[0, 7], [33, 11]]
+        with patch.object(recordings, 'grade', return_value=([], {'each': each})), patch.object(recordings, 'real_size', return_value=[1, 1]):
+            facts = recordings.grade_source(ctx, 'one', 'clip', [0, 0, 1, 1])[1]
+        self.assertEqual((ctx._each_frame, 'each' in facts, 'each' in ctx.notes[-1]), ({'one': each}, False, False))
 
     def test_where_our_own_pictures_held_it_up_only_its_smoothness_is_left_out(self):
         problems, facts = self.record(self.ctx(0), problems=['it is late'], timed=False)

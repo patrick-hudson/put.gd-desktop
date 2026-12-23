@@ -43227,5 +43227,10 @@
   "desktop": "aurora-kde-wayland",
   "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "review.frame_steps",
+  "fault": 3502,
+  "by": "the agent that traces the failures, from the clips and the code, 2026-12-23"
  }
 ]

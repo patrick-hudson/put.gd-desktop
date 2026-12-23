@@ -327,7 +327,8 @@ def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
     recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
     where our own pictures of the screen had to be taken meanwhile (#3084)."""
-    problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),**plan,**shown(ctx,identity)}))
+    problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),'each':its_own,**plan,**shown(ctx,identity)}))
+    if each:=facts.pop('each',None):ctx._each_frame={**getattr(ctx,'_each_frame',{}),identity:each}      # for the review checks, too long for a note
     rates=drawing(ctx,identity) if its_own else {}
     facts.update(rates)
     few=facts.get('few',[])

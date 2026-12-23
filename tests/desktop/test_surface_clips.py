@@ -279,6 +279,12 @@ class Recording(unittest.TestCase):
                 self.assertTrue(problems)
                 self.assertEqual(set(problems) <= set(facts.get('slow', [])), all_slow, (problems, facts))
 
+    def test_the_numbers_of_all_frames_come_only_when_asked_for(self):
+        with patch.object(clips, 'frames', lambda path, crop: source()), patch.object(clips, 'container', lambda path: ('mkv', 'h264', 640, 320, 0)):
+            asked, plain = (clips.check_source({'path': 'working.mkv', **plan})[1] for plan in ({'each': True}, {}))
+        self.assertEqual(asked['each'], [[row[0], row[2]] for row in source()])
+        self.assertNotIn('each', plain)
+
     def test_a_still_pattern_is_not_a_recording(self):
         self.assertIn('does not move', '; '.join(self.grade(source(moving=False), [])))
 
