@@ -6461,21 +6461,25 @@ void testPointerAndRedraw() {
       return box && box->left <= one.left && box->top <= one.top && box->right >= one.right && box->bottom >= one.bottom;
     };
     const auto wide = [](const auto& box) { return box ? box->right - box->left : -1; };
+    constexpr double rest = 48 + 2 * ScrollPointerTrail::room;
     ScrollPointerTrail trail;
     check("no answer yet", !trail.around(1000));
     for (int i = 0; i < 40; ++i) trail.told(1000 + i * 8, 1001 + i * 8, 300, 200);
-    check("a pointer at rest takes no more room", holds(trail.around(1312), 300, 200) && wide(trail.around(1312)) == 48);
-    check("a frame a little newer than the last answer", wide(trail.around(1390)) == 48);
-    check("a frame long after the last answer", !trail.around(1500));
+    check("a pointer at rest takes the same room in every frame", holds(trail.around(1312), 300, 200) && wide(trail.around(1312)) == rest && wide(trail.around(1340)) == rest);
+    check("a pointer that just began to move", holds(trail.around(1330), 322, 184));
+    check("a frame long after the last answer", !trail.around(1350));
+    trail.told(9050, 9062, 800, 600);  // after auto-scroll
+    check("nothing of an answer from long before", wide(trail.around(9050)) == rest && holds(trail.around(9050), 800, 600));
     ScrollPointerTrail moving;  // 2 px a millisecond, asked every 10 ms
     for (int i = 0; i <= 20; ++i) moving.told(2000 + i * 10, 2000 + i * 10, 100 + i * 20, 500);
     check("where it was when the frame was drawn, and since", holds(moving.around(2100), 300, 500) && holds(moving.around(2100), 220, 500));
-    check("not where it went long after the frame", wide(moving.around(2100)) < 48 + 140);
-    check("on from the last answer", holds(moving.around(2215), 530, 500));
-    ScrollPointerTrail late;  // Hyprland was busy: the last answer took 30 ms
-    late.told(3000, 3001, 100, 100);
-    late.told(3010, 3040, 160, 100);
-    check("an answer that took long", holds(late.around(3020), 100, 100) && holds(late.around(3020), 160, 100));
+    check("not where it went long after the frame", wide(moving.around(2100)) < rest + 140);
+    check("on from the last answer", holds(moving.around(2225), 550, 500));
+    ScrollPointerTrail slow;  // Hyprland was busy: the first answer took 42 ms, the next one 1
+    slow.told(1000, 1042, 200, 200);
+    slow.told(1050, 1051, 272, 272);
+    check("an answer that took long", holds(slow.around(1030), 200, 200) && holds(slow.around(1030), 272, 272));
+    check("no leap after an answer that took long", holds(slow.around(1080), 310, 310) && wide(slow.around(1080)) < rest + 140);
   }
   {
     // #2635: two delayed Shell reports on Fedora 44, received after rest.

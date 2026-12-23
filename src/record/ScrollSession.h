@@ -234,7 +234,8 @@ struct SessionOptions {
     bool blindVisits = false;
     // Where the pointer is painted while a person scrolls (Hyprland), in frame
     // pixels: the box the picture of a pointer at its hot spot may fill in the
-    // frame of this time. Every frame waits for the answer. Nothing: not known now.
+    // frame of this time. Called for every frame, so it
+    // must not wait long. Nothing: not known now.
     std::function<std::optional<scroll::TrackerRect>(int64_t)> pointerBox;
     int entryInset = 48, pointerSettleMs = 60, leaveDelayMs = 30;
     // The user took the pointer, or auto-scroll is off on the helper's side:

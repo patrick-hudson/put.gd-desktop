@@ -58,8 +58,12 @@ class ScrollPointerTrail {
 public:
     // A frame may show the desktop as it was this much earlier.
     static constexpr std::int64_t drawnEarlierMs = 40;
-    // An answer older than this says nothing of a frame.
-    static constexpr std::int64_t staleMs = 100;
+    // Without an answer this close before a frame, the pointer may be anywhere.
+    static constexpr std::int64_t staleMs = 32;
+    // Answers further apart than this do not belong to one movement.
+    static constexpr std::int64_t apartMs = 100;
+    // How far a pointer may get before an answer tells that it began to move, or turned.
+    static constexpr double room = 24;
 
     void told(std::int64_t asked, std::int64_t told, double x, double y) {
         if (!std::isfinite(x) || !std::isfinite(y)) return;
@@ -80,6 +84,7 @@ public:
         };
         for (std::size_t i = 0; i < count_; ++i) {
             const Place& place = back(i);
+            if (i && back(i - 1).asked - place.told > apartMs) break;
             // Later than the frame, but for the first answer after it.
             if (i + 1 < count_ && back(i + 1).asked >= ms) continue;
             add(place.x, place.y);
@@ -87,11 +92,14 @@ public:
         }
         // The frame is newer than the last answer: the pointer may have gone on
         // as it went between the last two.
-        if (const Place& last = back(0); last.asked < ms && count_ > 1) {
+        if (const Place& last = back(0); last.asked < ms && count_ > 1 && last.asked - back(1).told <= apartMs) {
             const Place& before = back(1);
-            const double on = double(ms - last.asked) / double(std::max<std::int64_t>(1, last.told - before.told));
+            // One of the two may have taken long: the longer time is the safe one.
+            const auto took = std::max<std::int64_t>({1, last.asked - before.asked, last.told - before.told});
+            const double on = std::min(4.0, double(ms - last.asked) / double(took));
             add(last.x + (last.x - before.x) * on, last.y + (last.y - before.y) * on);
         }
+        *box = {box->left - room, box->top - room, box->right + room, box->bottom + room};
         return box;
     }
 };

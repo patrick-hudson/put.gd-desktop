@@ -32,6 +32,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <limits>
 #include <mutex>
 #include <thread>
 #include <QScreen>
@@ -131,8 +132,8 @@ public:
         changed_.notify_all();
         thread_.join();
     }
-    // Waits only where nothing is known, as for the first frame, and not again
-    // at once when Hyprland did not answer.
+    // Waits only where nothing is known from around then, as for the first frame,
+    // and not again at once when Hyprland did not answer.
     std::optional<PaintedPointerBox> around(int64_t t) {
         std::unique_lock lock(mutex_);
         wantedAt_ = FrameTap::nowMs();
@@ -144,12 +145,13 @@ public:
     }
 
 private:
-    static constexpr int answerMs = 50, everyMs = 8, quietMs = 500, unwantedMs = 500;
+    static constexpr int answerMs = 50, everyMs = 8, quietMs = 500, unwantedMs = 100;
     void run() {
         std::unique_lock lock(mutex_);
         while (!stop_) {
-            // Auto-scroll keeps the pointer out itself.
+            // No frame wants it: nothing moves on the page, or auto-scroll keeps the pointer out itself.
             if (FrameTap::nowMs() - wantedAt_ > unwantedMs) {
+                quiet_ = false;
                 changed_.wait(lock);
                 continue;
             }
@@ -168,7 +170,7 @@ private:
     ScrollPointerTrail trail_;
     std::mutex mutex_;
     std::condition_variable changed_;
-    int64_t wantedAt_ = FrameTap::nowMs();
+    int64_t wantedAt_ = std::numeric_limits<int64_t>::min() / 2;  // not yet
     bool stop_ = false, quiet_ = false;
     std::thread thread_;  // last: it uses the others
 };
