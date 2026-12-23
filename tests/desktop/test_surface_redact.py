@@ -4,6 +4,7 @@ import dataclasses
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -169,18 +170,35 @@ class Secrets(unittest.TestCase):
     def test_no_check_names_a_frame_like_a_file_it_uploads(self):
         """An uploaded file's name is part of its link, so such a frame fails the check after all its steps are done."""
         import ast
+
+        def text(node):
+            """The words NODE stands for, with 10 for a number or word that is only known when the check runs. None: not a text."""
+            if isinstance(node, ast.Constant):
+                return node.value if isinstance(node.value, str) else None
+            if isinstance(node, ast.JoinedStr):
+                return ''.join(text(part) or '10' for part in node.values)
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and (words := text(node.left)):
+                return re.sub(r'%[0-9.]*[a-z]', '10', words)
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and (sides := (text(node.left), text(node.right))) != (None, None):
+                return ''.join(side or '10' for side in sides)
+
         def alike(source):
-            found = []
-            for function in (n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef)):
-                calls = [n for n in ast.walk(function) if isinstance(n, ast.Call)]
-                files = {k.arg.replace('__', '.') for c in calls for k in c.keywords if '__' in (k.arg or '')}
-                frames = {c.args[0].value for c in calls if getattr(c.func, 'attr', '') == 'frame'
-                          and c.args and isinstance(c.args[0], ast.Constant)}
-                found += [(function.name, file, frame) for file in sorted(files) for frame in sorted(frames)
-                          if redact.distinctive(file) and file in frame + '.png']
-            return found
-        self.assertEqual(alike("def check(ctx):\n _files(ctx, locked__png=1, one__png=2)\n ctx.frame('unlocked')\n ctx.frame('one')"),
-                         [('check', 'locked.png', 'unlocked')])
+            calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)]
+            keys = [name for c in calls for k in c.keywords
+                    for name in ([k.arg] if k.arg else map(text, k.value.keys) if isinstance(k.value, ast.Dict) else ())]
+            files = {name.replace('__', '.') for name in keys if name and '__' in name}
+            frames = {name for c in calls if getattr(c.func, 'attr', getattr(c.func, 'id', '')).endswith(('frame', 'picture', '_save'))
+                      for name in map(text, c.args) if name}
+            # The search knows a link's file name with and without its ending.
+            return sorted({(file, frame) for file in files for frame in frames for name in (file, Path(file).stem)
+                           if redact.distinctive(name) and name in frame + '.png'})
+        for source, found in (
+                ("_files(ctx, locked__png=1, one__png=2)\nctx.frame('unlocked')\nctx.frame('one')\nctx.frame(3)", ('locked.png', 'unlocked')),
+                ("_files(ctx, uploaded__png=1)\nctx.frame('uploaded-twice')", ('uploaded.png', 'uploaded-twice')),
+                ("_files(ctx, 'in', **{'holiday%d__png' % n: n})\nctx.frame('holiday%d' % n)", ('holiday10.png', 'holiday10')),
+                ("def files(ctx):\n _files(ctx, uploaded__png=1)\ndef check(ctx):\n _frame(ctx, 'uploaded')", ('uploaded.png', 'uploaded')),
+                ("_files(ctx, uploaded__png=1)\nsettings.frame(ctx, 'uploaded', 5)", ('uploaded.png', 'uploaded'))):
+            self.assertEqual(alike(source), [found], source)
         recipes = sorted((ROOT/'tools/lab/surface_driver/recipes').glob('*.py'))
         self.assertTrue(recipes)
         self.assertEqual({p.name: v for p in recipes if (v := alike(p.read_text()))}, {})
