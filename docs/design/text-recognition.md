@@ -1842,7 +1842,8 @@ other tool active it does not. The user's side is in the
         with a digit and at least four different letters or digits after the beginning;
       - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice, or whose second `x` is read as
         `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`): a number of nine digits or more and another hyphen have to follow;
-      - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body;
+      - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body, unless it
+        ends a word and an ordinary word follows (`sk_live_test. Otherwise`);
       - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
         letter there;
       - `glpat` at the start of a word with its hyphen lost, when the 20 characters after it look random as above;
