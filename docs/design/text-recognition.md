@@ -2335,8 +2335,8 @@ other tool active it does not. The user's side is in the
         `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and two such words
         (`web34 intra.test`). So "welcome to corp.example" keeps its "to", and `\.(?:dev|test)` makes no
         host of "dev test". The words may be choices, as in `corp\.(?:invalid|test)`. These lines together
-        hold at most as much text as the page, or 100,000 characters if that is more; the later patterns
-        do without them after that.
+        hold at most as much text as the lines and line pairs as shown, or 100,000 characters if that is
+        more; the later patterns do without them after that.
 
       A hit counts only if it holds a character that was put back; every other match comes from the line as
       shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
