@@ -41,12 +41,15 @@ app.exec()
     # On X11 the list of windows knows no pid, so any window of put.gd's was taken for this one (Mint, 2026-12-23).
     ctx.wait(lambda:ctx.windows({'pid':process['pid'],'title':title}),'external focus window',timeout=15)
     def program():
-        """Whether the window's program still runs, and the end of what it wrote."""
-        return scope.json('''import json
+        """Whether the window's program still runs, how many lines it wrote and the kind of its last error. Never its own words:
+        a warning or a traceback can name a folder or an account, and this goes into a file that is kept."""
+        return scope.json('''import json,re
 from pathlib import Path
 try:fields=Path('/proc/PID/stat').read_text().split(') ',1)[1].split()
 except OSError:fields=[]
-print(json.dumps({'running':bool(fields) and fields[19]==START and fields[0]!='Z','wrote':Path(LOG).read_text(errors='replace')[-600:]}))
+lines=Path(LOG).read_text(errors='replace').splitlines()
+kinds=[m[1] for m in (re.match('([A-Z][A-Za-z]{0,40}(?:Error|Exception|Interrupt))(?::|$)',line) for line in lines) if m]
+print(json.dumps({'running':bool(fields) and fields[19]==START and fields[0]!='Z','lines written':len(lines),'last error':kinds[-1] if kinds else None}))
 '''.replace('PID',str(process['pid'])).replace('START',repr(process['start'])).replace('LOG',repr(scope.root+'/external-focus.log')))
     def hide():
         if ctx.profile.get('session')!='x11':

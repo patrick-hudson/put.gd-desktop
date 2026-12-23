@@ -1,7 +1,9 @@
 """Checks that looked at the wrong thing on one desktop: where they look now (the shared driver, 2026-12-23)."""
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import browser, probe  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.fixtures import desktop  # noqa: E402
 from tools.lab.surface_driver.fixtures.base import Scope  # noqa: E402
 from tools.lab.surface_driver.recipes import recording, settings_input  # noqa: E402
 
@@ -36,7 +39,7 @@ class TitleWithTheApplicationsName(unittest.TestCase):
 class WhichWindowIsInFront(unittest.TestCase):
     """recording.tray_menu_status on Fedora, 2026-12-23: the review window was in front of the check's own, and nothing said how it got there."""
 
-    def asked(self, orders, in_front, kind='gnome-lab-witness', probe=None):
+    def asked(self, orders, in_front, kind='gnome-lab-witness', probe=None, program=lambda: {'running': True}):
         titles = {'review': 'Review recording \u2014 put.gd', 'other': 'putgd external focus 01234567', 'mail': 'Private mail'}
         left, found, notes = list(orders), [], []
 
@@ -49,7 +52,7 @@ class WhichWindowIsInFront(unittest.TestCase):
             if not right:
                 raise RecipeFailed('Expected: ' + words)
         ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, _probe=probe or windows, note=notes.append, expect=expect)
-        other = SimpleNamespace(title=titles['other'], program=lambda: {'running': True})
+        other = SimpleNamespace(title=titles['other'], program=program)
         with mock.patch.object(recording.time, 'sleep'), mock.patch.object(recording.in_turn, 'found', lambda _ctx, **what: found.append(what)):
             try:
                 recording._behind_another(ctx, other, lambda: in_front)
@@ -78,6 +81,38 @@ class WhichWindowIsInFront(unittest.TestCase):
         said, found, notes = self.asked([['review']], True, probe=broken)
         self.assertEqual(said, 'Expected: another window is in front of the review window')
         self.assertTrue(notes)
+
+    def test_the_order_is_kept_when_the_program_cannot_be_asked(self):
+        def broken():
+            raise RecipeBlocked('no answer')
+        said, found, notes = self.asked([['other', 'review']], True, program=broken)
+        self.assertEqual(said, 'Expected: another window is in front of the review window')
+        self.assertEqual(len(found[0]['windows_from_the_front']), 9)
+        self.assertEqual(found[0]['the_window_of_the_check'], 'not known')
+        self.assertTrue(notes)
+
+    def test_the_program_is_described_without_its_own_words(self):
+        with tempfile.TemporaryDirectory() as root:
+            child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+            try:
+                start = Path('/proc/%d/stat' % child.pid).read_text().split(') ', 1)[1].split()[19]
+                ctx = SimpleNamespace(profile={}, fixture=lambda name: None, wait=lambda *_, **__: None)
+                scope = SimpleNamespace(ctx=ctx, token='0123456789', root=root, launch=lambda *_, **__: {'pid': child.pid, 'start': start}, defer=lambda *_: None,
+                                        json=lambda code: json.loads(subprocess.check_output([sys.executable, '-c', code])))
+                log = Path(root, 'external-focus.log')
+                log.write_text('qt.qpa: /home/someone/.config is not writable\n')
+                with mock.patch.object(desktop, 'require_owned_session'):
+                    other = desktop.focus_loss(scope)
+                self.assertEqual(other.program(), {'running': True, 'lines written': 1, 'last error': None})
+                child.kill()
+                child.wait()
+                log.write_text('Traceback (most recent call last):\n  File "/home/someone/x.py", line 1\nModuleNotFoundError: No module named someone\n')
+                said = other.program()
+                self.assertEqual(said, {'running': False, 'lines written': 3, 'last error': 'ModuleNotFoundError'})
+                self.assertNotIn('someone', str(said))
+            finally:
+                child.kill()
+                child.wait()
 
     def test_other_desktops_are_only_asked_the_question(self):
         said, _, notes = self.asked([['review']], False, kind='kwin-script', probe=lambda *_: self.fail('asked'))

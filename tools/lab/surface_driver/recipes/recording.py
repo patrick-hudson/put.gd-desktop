@@ -680,8 +680,11 @@ def _behind_another(ctx, other, in_front):
     behind = not in_front()
     look(asked=True)
     if not behind:
+        program = 'not known'
         with beside_the_failure(ctx, 'whether the window of the check still runs'):
-            in_turn.found(ctx, windows_from_the_front=seen, the_window_of_the_check=other.program())
+            program = other.program()
+        with beside_the_failure(ctx, 'what was in front'):
+            in_turn.found(ctx, windows_from_the_front=seen, the_window_of_the_check=program)
     ctx.expect(behind, 'another window is in front of the review window')
 
 
