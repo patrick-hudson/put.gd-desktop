@@ -2,6 +2,7 @@
 """History recipe contract tests. This fake is not desktop acceptance evidence."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 from pathlib import Path
@@ -568,6 +569,56 @@ class RetryPreview(unittest.TestCase):
         self.assertEqual(self.steps(states=[{'canRetryPreview': False}]), ['found', 'focus', 'aims', 'mv', itself])
         came = [{'canRetryPreview': True}, {'previewExpanded': True}]
         self.assertEqual(self.steps(states=came), ['found', 'focus', 'aims', 'mv', (7, 9, 0), itself])
+
+
+class MaximizeOnHyprland(unittest.TestCase):
+    """A lone tile can't get larger, and Omarchy ignores Maximize from every app (2026-12-23)."""
+    OMARCHY = '-- See the wiki\n\no.window(".*", { suppress_event = "maximize" })\n'
+
+    def ctx(self, config, desktop='omarchy-hyprland-wayland', kind='hyprctl'):
+        self.size, self.did, self.notes = [1900, 1030], [], []
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+
+        def wait(ready, words, timeout=10):
+            if not (value := ready()):
+                raise RecipeFailed(words)
+            return value
+
+        def shell(command):
+            if 'suppress' in command or '/hypr/' in command:
+                return {'stdout': config}
+            self.did.append('floats' if 'float' in command else 'resized')
+            self.size[:] = [1440, 880]
+            return {'returncode': 0, 'stdout': 'ok'}
+        return SimpleNamespace(profile={'desktop': desktop, 'compositor': {'kind': kind}}, shell=shell, blocked=blocked, wait=wait, note=self.notes.append,
+                               break_here=lambda: None, call=lambda *_: None, expect=lambda ok, words: self.assertTrue(ok, words),
+                               geometry=lambda _: {'window_id': '0x1', 'width': self.size[0], 'height': self.size[1]})
+
+    def maximize(self, ctx):
+        def click(_ctx, query):
+            self.did.append(query['name'])
+            self.size[:] = [1440, 880] if self.size[0] > 1440 else [1900, 1030]
+        with patch.multiple(history, _row=lambda _: None, _all_window_buttons=lambda _: contextlib.nullcontext(), _window_buttons_ready=lambda _: None,
+                            _frame=lambda *_: None, _click_history_node=click):
+            history.maximize(ctx)
+
+    def test_the_window_floats_before_it_is_maximized(self):
+        self.maximize(self.ctx('', desktop='nixos-hyprland-wayland'))
+        self.assertEqual(self.did, ['floats', 'resized', 'Maximize', 'Maximize'])
+
+    def test_a_desktop_that_ignores_maximize_is_no_fault_of_put_gd(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'for any app'):
+            self.maximize(self.ctx(self.OMARCHY))
+        self.assertNotIn('Maximize', self.did)
+        self.assertEqual(self.notes, ['Hyprland is told here to ignore Maximize from every app'])
+
+    def test_only_a_rule_that_is_in_force_counts(self):
+        example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'
+        for config, kind, ignored in ((self.OMARCHY, 'hyprctl', True), (example % 'maximize', 'hyprctl', True), (example % 'fullscreen maximize', 'hyprctl', True),
+                                      (example % 'fullscreen', 'hyprctl', False), ('  -- ' + self.OMARCHY.splitlines()[2], 'hyprctl', False), (self.OMARCHY, 'kwin', False)):
+            self.assertEqual(history._ignores_maximize(self.ctx(config, kind=kind)), ignored, (config, kind))
 
 
 class CloseAfterMoving(unittest.TestCase):

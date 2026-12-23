@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import html
+import re
 import shlex
 import time
 from contextlib import contextmanager, nullcontext
@@ -1353,13 +1354,35 @@ def _restore_name(ctx):
     return 'Maximize' if '-hyprland-' in ctx.profile['desktop'] else 'Restore'
 
 
+def _off_its_tile(ctx):
+    """A lone tile already fills the space that Maximize would give it, and a drag puts it back in its row: on Hyprland the window floats first."""
+    from .shell_menus import _as_wide_as, _tiled
+    if _tiled(ctx):
+        _as_wide_as(ctx, 1440, 880)
+
+
+def _ignores_maximize(ctx):
+    """Whether this Hyprland is told to ignore Maximize from every app: Omarchy's own configuration says so, and Hyprland's example does."""
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        return False
+    found = ctx.shell('omarchy=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
+                      'cat "${omarchy:-/usr/share/omarchy}"/default/hypr/*.lua ~/.config/hypr/*.lua 2>/dev/null')['stdout']
+    if re.search(r'^(?!\s*--).*suppress_event\s*=\s*"[^"]*\bmaximize\b', found, re.M) is None:
+        return False
+    ctx.note('Hyprland is told here to ignore Maximize from every app')
+    return True
+
+
 @recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=lambda ctx: _header_menu(ctx, _restore_name(ctx)))
 def header_context_menu(ctx):
     """Maximize, Restore, Minimize and Close in the menu of the header do that to the window."""
     _row(ctx)
+    _off_its_tile(ctx)
     _window_buttons_ready(ctx)
     before = ctx.geometry('history')
     _frame(ctx, 'before')
+    if _ignores_maximize(ctx):
+        ctx.blocked('Maximize and Restore do nothing here for any app, and there is no Minimize')
     _header_menu(ctx, 'Maximize')
     ctx.break_here()
     time.sleep(1)
@@ -1397,6 +1420,7 @@ def _large_again(ctx):
 @recipe('shell.header-drag', needs=('history-row',), timeout=180, red=_dragged_back)
 def header_drag(ctx):
     _row(ctx)
+    _off_its_tile(ctx)
     box = ctx.geometry('history')
     _frame(ctx, 'before')
     start = _header_point(ctx, box)
@@ -1413,11 +1437,15 @@ def header_drag(ctx):
     begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
     ctx.drag(begin, (begin[0] - 64, begin[1] - 48))
     ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
+    if _ignores_maximize(ctx):
+        return
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
     ctx.wait(lambda: ctx.geometry('history')['width'] > box['width'], 'a double click on the header maximizes the window')
     _frame(ctx, 'maximized')
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
-    ctx.wait(lambda: ctx.geometry('history') == box, 'another double click restores it')
+    # Hyprland ends maximized for the first of the two presses, which starts a move there, and puts the window around the pointer (#3327).
+    keys = ('width', 'height') if '-hyprland-' in ctx.profile['desktop'] else tuple(box)
+    ctx.wait(lambda: (now := ctx.geometry('history')) and all(now.get(key) == box[key] for key in keys), 'another double click restores it')
 
 
 def _resize_point(ctx, box):
@@ -1531,6 +1559,9 @@ def _all_window_buttons(ctx):
 @recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': _restore_name(ctx), 'role': 'push button'}))
 def maximize(ctx):
     _row(ctx)
+    _off_its_tile(ctx)
+    if _ignores_maximize(ctx):
+        ctx.blocked('Maximize does nothing here for any app')
     with _all_window_buttons(ctx):
         _window_buttons_ready(ctx)
         original = ctx.geometry('history')
