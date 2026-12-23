@@ -677,7 +677,10 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
    "Draw the blur (text can be recovered) · …", with a **Cancel** button (Esc); "Loading the frame
    to draw on…" while the frame waits more than 100 ms.
 2. **A frame error** with **Retry preview**. While a placement waits for its frame the error
-   comes before the prompt, so the reason shows.
+   comes before the prompt, so the reason shows. A frame left on screen is dimmed and its time
+   named ("Still showing the frame from 0:06.0."); it can come from before or after the chosen
+   time. Retry preview and every later seek read the file again, so the picture returns once the
+   file can be read.
 3. **A short note,** for its time only: what an undo or redo changed ("Undid: Cut 0:13.0–0:19.5",
    "Redid: …", 1.5 s), the new speed ("Speed 2×", 1 s; J at 1× says "Paused"), the Delete note above (2 s), and
    "Arrows move the box · Esc for frames".
@@ -997,8 +1000,10 @@ exceed `limits.recordingAnimationEdge`, the resident sets `maxEdge` to the limit
 prepare and whenever the format changes, and pushes the result to the review. The
 duration limit counts **kept** time (the trim minus the cuts), so a cut can bring a
 long clip under it; when the kept time is still over, the status line says so ("GIF is
-limited to 60 s: trim the clip") using the limits the resident sends with every
-`setEdit`.
+limited to 60 s and the clip is 1:12.0. …") with **Keep the first 60 s**. The resident sends
+the limits with the review's options at `prepare`, so an unedited clip is warned about too,
+and with every `setEdit`. The warning comes before the line of an earlier saved copy, which
+returns once the warning is settled; the line of a copy that is still current comes first.
 
 ### Tray feedback
 
