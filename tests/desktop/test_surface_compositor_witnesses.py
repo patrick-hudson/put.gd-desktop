@@ -417,6 +417,18 @@ class PixelWitness(unittest.TestCase):
     def test_window_is_found_exactly_where_its_pixels_are(self):
         self.assertEqual(probe.locate_pixels(self.window, self.screen), {'rect': [113, 47, 80, 50], 'visible': 1.0})
 
+    def test_a_dialog_that_only_its_shadow_makes_larger_than_the_screen_is_found(self):
+        """dialogs.edit_image_portal on Budgie, 2026-12-23: 1315x1090 with the shadow, on 1920x1080."""
+        dialog = (80, 190, noise(80, 190, 4))
+        screen = paste((320, 200, noise(320, 200, 5)), dialog, 113, 6)
+        with_shadow = paste((100, 210, bytes(100 * 210 * 3)), dialog, 12, 9)
+        found = probe.locate_pixels(with_shadow, screen)
+        self.assertEqual(found, {'rect': [101, -3, 100, 210], 'visible': 1.0})
+        self.assertTrue(probe.pixels_at(with_shadow, screen, found['rect'], (150, 100)))
+        self.assertFalse(probe.pixels_at(with_shadow, screen, found['rect'], (105, 100)))     # the shadow is no place to click
+        with self.assertRaisesRegex(RuntimeError, 'does not fit'):      # its content itself is larger
+            probe.locate_pixels((100, 210, noise(100, 210, 6)), screen)
+
     def test_a_refused_click_says_which_window_is_active_and_where_it_was_found(self):
         listed = lambda active: {'windows': [{'id': 'a', 'title': 'Details', 'wm_class': 'putgd-ui', 'focus': active == 'a'},
                                              {'id': 'b', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': active == 'b'},

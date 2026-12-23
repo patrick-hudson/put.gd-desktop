@@ -109,6 +109,14 @@ class MessageOfTheCrash(unittest.TestCase):
                 events._message_closed(ctx)
             self.assertEqual(asked, [True])
 
+    def test_the_full_screen_pattern_goes_where_it_lies_over_the_panel(self):
+        """Mint, 2026-12-23: the menu was asked for while the pattern covered the panel with the icon."""
+        for desktop, covered in (('mint-cinnamon-x11', 1), ('debian-kde-wayland', 1), ('omarchy-hyprland-wayland', 1), ('kubuntu-kde-wayland', 0)):
+            uncover = mock.Mock()
+            with self.subTest(desktop=desktop), mock.patch.object(tray.time, 'sleep'):
+                tray._panel_in_sight(SimpleNamespace(profile=load_profile(desktop)), uncover)
+                self.assertEqual(uncover.call_count, covered)
+
     def test_a_plasma_whose_windows_nothing_lists_is_only_cleared(self):
         for desktop in ('kubuntu-kde-x11', 'neon-kde-wayland'):
             ctx = SimpleNamespace(profile=load_profile(desktop), clear_screen=mock.Mock())
@@ -195,6 +203,34 @@ class RowThatDoesNotSay(unittest.TestCase):
             self.assertEqual(tray._told_enabled(None, lambda text: text.startswith('Default')), {'enabled': False})
             self.assertEqual(tray._told_enabled(None, lambda text: 'o' in text), {})
             self.assertEqual(tray._told_enabled(None, lambda text: False), {})
+
+
+class TheDesktopAnswersForTheHotkey(unittest.TestCase):
+    def answer(self, *bindings):
+        """What the check goes by when put.gd says these BINDINGS one after the other, and how often it asked."""
+        asked = []
+
+        def call(method):
+            asked.append(method)
+            return {'diagnostics': {'shortcuts': {'bindings': {'record': bindings[min(len(asked), len(bindings)) - 1]}}}}
+
+        def wait(ready, what, timeout):
+            for _ in range(5):
+                if value := ready():
+                    return value
+            raise RecipeFailed(what)
+        found = tray._bound(SimpleNamespace(call=call, wait=wait), 'record')
+        return found['shortcuts']['bindings']['record'], len(asked)
+
+    def test_it_waits_for_a_busy_gnome_and_takes_a_refusal_at_once(self):
+        """tray.shortcut_record on Ubuntu, 2026-12-23: put.gd had asked for the hotkey, and GNOME hadn't answered yet."""
+        asked = {'bound': False, 'requested': 'Ctrl+Shift+5'}
+        bound = {**asked, 'bound': True, 'actual': 'Ctrl+Shift+5'}
+        self.assertEqual(self.answer(asked, asked, bound), (bound, 3))
+        self.assertEqual(self.answer({**asked, 'state': 'pending'}, bound), (bound, 2))
+        for refused in {**asked, 'error': 'shortcut_conflict'}, {**asked, 'state': 'unbound'}, {'bound': False, 'requested': '', 'error': 'disabled'}, {}:
+            self.assertEqual(self.answer(refused, bound), (refused, 1))
+        self.assertEqual(self.answer(asked)[0], asked, 'an answer that never comes is no hotkey')
 
 
 class TheNextBannerComes(unittest.TestCase):

@@ -60,9 +60,9 @@ python3 tools/lab/map_suite/suite.py run TAG --desktop ubuntu-gnome-wayland --gu
 
 - The builder lists its images in `~/work/map-suite/guests.json`: `desktop`, `profile`, `golden` (the image)
   and `knownHosts` (its public host key). Each run makes its own login key and removes it at the end.
-- Budgie's image is on f44, d69, k72, aurora-amd and nixos66. Omarchy's checks run on nixos66 and f44.
+- Budgie's image is on f44, d69, k72, aurora-amd and nixos66. Omarchy's checks run on nixos66, f44 and m74.
 - The desktop's own package is installed: deb on Ubuntu, rpm on Fedora, the pacman package on Omarchy.
-  `--package appimage` takes the AppImage instead, but not on Kubuntu, Debian or Budgie.
+  `--package appimage` takes the AppImage instead, but not on Kubuntu or Debian.
 - One virtual machine serves all checks of a run and takes about five minutes to prepare. It needs 4 GB of
   memory and 2 CPUs.
 - At most five run at once on nixos66 and three on each of the other builders. `tools/lab/map_suite/guard.py`

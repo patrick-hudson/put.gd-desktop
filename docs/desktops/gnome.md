@@ -368,9 +368,11 @@ wait for a still mouse, the helper asks the resident for the watch
 no handler on the stage's events) and sends every new position with `CLOCK_MONOTONIC`
 milliseconds. The resident passes each to the helper (`pointer {at, t}`). The helper keeps the last
 16 pointer targets and their send times. It compares each report with the most recent target
-at the time the Shell saw the pointer (#2635). A wheel visit can reach the helper after the
-pointer has returned to rest. That delay alone does not pause auto-scroll. Moving the mouse
-back to the wheel point after the return does pause it.
+at the time the Shell saw the pointer (#2635), and with the targets before it until the pointer
+has been seen at a newer one: a target is noted before Mutter has moved the pointer there
+([#3338](https://github.com/putgd/put.gd-desktop/issues/3338)). A wheel visit can reach the helper
+after the pointer has returned to rest. That delay alone does not pause auto-scroll. Moving the mouse
+back to the wheel point after the return has been seen does pause it.
 
 The helper also recognizes its rest on the bar. Any other position pauses auto-scroll on
 the first motion. The helper can undo a move that overtook the hand once. The watch ends

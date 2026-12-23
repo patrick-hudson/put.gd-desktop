@@ -212,6 +212,29 @@ def private_output(scope):
     return Fixture(sink=sink,tone=tone,server='unix:'+server)
 
 
+def whole_again(ctx):
+    """The numbered pattern covers the first screen again before another recording of it.
+
+    Hyprland takes it out of the full screen when put.gd's review opens beside it, and it stays that way after the review has gone:
+    the numbers then stand lower by half the panel, outside the area that is recorded (NixOS, 2026-12-23).
+    """
+    scope=ctx._fixture_manager.scope
+    if (ctx.profile.get('compositor') or {}).get('kind')!='hyprctl' or 'counter-desktop' not in scope.values:return
+    serial=ctx._whole=getattr(ctx,'_whole',0)+1
+    ctx.fixture('counter-desktop').command('whole %d'%serial)
+    def covers():
+        rows=[]
+        for line in ctx.shell('grep \'"whole"\' '+shlex.quote(scope.root+'/pattern.log'))['stdout'].splitlines():
+            try:rows.append(json.loads(line))
+            except ValueError:pass       # not written to its end yet
+        return next((row for row in rows if row.get('serial')==str(serial)),None)
+    try:row=ctx.wait(covers,'the pattern covers the screen again',timeout=12)
+    except RecipeFailed:raise RecipeBlocked('the test pattern does not cover the screen again after another window opened') from None
+    if row['asked']:
+        ctx.note('the pattern had left the full screen and covers it again')
+        time.sleep(1)       # Hyprland lets it grow to its full size
+
+
 def grade(ctx, mode, *arguments):
     """Run clips.py on the target. (problems, facts), or None for the tone and a picture taken out."""
     root=ctx._fixture_manager.scope.root
@@ -451,6 +474,7 @@ def on_disk(ctx, identity):
 def started(scope, scene, watched=None):
     """The ID of a recording of SCENE that has just begun. It is cancelled when the check ends."""
     ctx=scope.ctx
+    whole_again(ctx)
     scene.command('raise')
     # Observe the portal before prepare: consent is driven only for this request.
     watch=consent.start(scope, target=scene.prepare.get('target'))
@@ -492,7 +516,7 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
     return identity,path
 
 
-def recording(scope, *, automatic=False):
+def recording(scope, *, automatic=False, seconds=6):
     """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
     ctx.fixture('destination') # route/settings snapshot must precede prepare
@@ -503,7 +527,7 @@ def recording(scope, *, automatic=False):
         scope.patch({'limits':{'maxFileBytes':getattr(ctx,'_file_limit',65*1024**2)}})
     else:
         scene=ctx.fixture('counter-desktop')
-    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
+    identity,_=capture(scope,scene,seconds=seconds,automatic=automatic)
     source=None
     if not automatic:       # the review recipes need a good clip to edit
         source=keep_source(ctx,identity)

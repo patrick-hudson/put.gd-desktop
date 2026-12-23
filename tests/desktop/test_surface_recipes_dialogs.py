@@ -179,6 +179,14 @@ def test_nixos_has_gtks_file_window_and_none_of_omarchys_buttons():
     assert load_profile('omarchy-hyprland-wayland')['dialogs']['backends']['portal']['chooser'] == 'folio'
 
 
+def test_gnomes_file_window_is_accepted_with_its_select_button_on_both_gnomes():
+    # Return only marked the typed picture in GNOME's file window, and "Select" waited to be pressed (Fedora, 2026-12-23).
+    from tools.lab.surface_driver.profiles import load_profile
+    for name in ('ubuntu-gnome-wayland', 'fedora-gnome-wayland'):
+        portal = load_profile(name)['dialogs']['backends']['portal']
+        assert (portal['chooser'], portal['folder_accept_keys'], portal['open_accept_keys']) == ('gnome', ['Alt+S'], ['Alt+S'])
+
+
 class Gtk(Folio):
     """GTK 3's file window for a folder (gtkfilechooserwidget.c 3.24): Select is off in "Recent" until a real folder is shown, and Return is Select."""
     def __init__(self, settings, *, recent):

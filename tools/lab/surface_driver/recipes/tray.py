@@ -1682,11 +1682,13 @@ def _drag_and_compare(ctx, identity, action, shown):
 
 
 def _bound(ctx, action):
-    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment."""
+    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment, and so does a busy GNOME."""
     def answered():
         found = ctx.call('ui.snapshot')['diagnostics']
-        state = found.get('shortcuts', {}).get('bindings', {}).get(action, {}).get('state')
-        return found if state != 'pending' else None
+        binding = found.get('shortcuts', {}).get('bindings', {}).get(action, {})
+        # GNOME's has no state: while put.gd waits for GNOME, it is not bound and says no reason. A refusal has its error (GnomeAdapter.cpp).
+        waiting = binding.get('state') == 'pending' or binding.get('requested') and not any(binding.get(key) for key in ('bound', 'error', 'state'))
+        return None if waiting else found
     try:
         return ctx.wait(answered, 'the desktop answers for the shortcut', timeout=15)
     except RecipeFailed:
@@ -3094,8 +3096,8 @@ def upload_complete(ctx):
 
         def fresh():
             """Omarchy and NixOS show a banner for ten seconds, and reading it took most of them: the click gets a banner of its own, with a link of its own.
-            On NixOS it was gone when the click came (#3403)."""
-            if _ten_seconds(ctx):
+            On NixOS it was gone when the click came (#3403), and on Mint too (2026-12-23)."""
+            if _soon_gone(ctx):
                 ctx.clear_screen()
                 another()
                 links[:] = ctx.clipboard_text().split()
@@ -3103,7 +3105,7 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _ten_seconds(ctx) and ctx.red:     # the red run waited before this click
+            if _soon_gone(ctx) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
@@ -3229,9 +3231,10 @@ def _quiet_under_a_full_screen(ctx):
     return _plasma(ctx) or _cut_short(ctx)
 
 
-def _ten_seconds(ctx):
-    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it."""
-    return ctx.profile.get('notification_server') in ('mako', 'quickshell')
+def _soon_gone(ctx):
+    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it.
+    Cinnamon puts it away in its panel after a few seconds, and doesn't call it closed."""
+    return ctx.profile.get('notification_server') in ('mako', 'quickshell', 'cinnamon')
 
 
 def _words_drawn(ctx, *sentences):
@@ -3390,6 +3393,15 @@ def _drawn_notice(ctx, notice, *, by_body=False):
 WAITS_FOR_REVIEW = 'Your recording is waiting for review.'
 
 
+def kept_back(ctx):
+    """The issue when the review window stays where it is although a click asked for it."""
+    # As it comes, Hyprland gives no window the keyboard because a program asks for it. Omarchy turns that on.
+    if ctx.desktop == 'nixos-hyprland-wayland':
+        return 3550
+    # 26.1222.9898 and older don't hand the click's permission on to the review window.
+    return None if ctx.profile.get('session') == 'x11' else 3156
+
+
 def _kept_behind(ctx, press):
     """The hotkey is PRESSed. put.gd's message that the desktop keeps the review window behind the one in use, or None.
 
@@ -3467,7 +3479,8 @@ def _record_toggle(ctx):
             return False
         return True
 
-    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8)
+    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8,
+             known=lambda: kept_back(ctx) if notice else None)
     ctx.expect(active.inspect()['state'] == 'reviewing', 'toggle raises existing review')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'raise admits no new operation')
     _frame(ctx, 'raised-review')

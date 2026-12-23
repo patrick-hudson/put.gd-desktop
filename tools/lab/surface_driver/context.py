@@ -28,6 +28,19 @@ RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.canc
 
 from .fixtures import Fixture, FixtureManager
 
+# SQLite's own code behind a history_io, read before cleanup removes the private log: put.gd's answer only says that
+# the database failed (albums.one_private_item, Linux Mint, 2026-12-23). Codes and times leave the target, no text.
+DATABASE_CODES = r'''import glob,json,os,re
+rows=[]
+for path in glob.glob(os.environ['XDG_STATE_HOME']+'/putgd/logs/*.jsonl'):
+ for line in open(path,errors='replace'):
+  try:
+   r=json.loads(line);code=str(r['fields']['sqliteCode'])
+   if r['message']=='The History database reported an error' and re.fullmatch('[0-9]{1,5}',code):rows.append([str(r['time'])[:24],int(code)])
+  except (ValueError,KeyError,TypeError):continue
+print(json.dumps(sorted(rows)[-4:]))
+'''
+
 
 class DriverContext(Context):
     def __init__(self, target, environment, profile, catalog, out):
@@ -170,7 +183,23 @@ class DriverContext(Context):
                 continue
             if code in ('editor_starting','initializing') and not cleanup:
                 self._stop_if_over(method)
+            if code=='history_io' and not cleanup:
+                self.note('SQLite reported (time, code): '+self._database_codes())
             raise DriverFailed('resident '+method+': '+code)
+
+    def _database_codes(self):
+        """For a note only: the failure being reported stays the failure, whatever happens here."""
+        try:
+            result=self.shell("python3 - <<'SD_CODES'\n"+DATABASE_CODES+'SD_CODES\n',timeout=10)
+            rows=json.loads(result['stdout']) if not result['returncode'] else None
+        except Stopped:
+            self.note('put.gd answered history_io; the check was over before SQLite\'s code was read')
+            raise
+        except Exception as error:
+            return 'not read, '+type(error).__name__
+        if rows is None:
+            return 'not read, exit '+str(result['returncode'])
+        return ', '.join('%s %d' % (at,code) for at,code in rows) or 'nothing in the log'
 
     def view(self, method, params=None):
         params = dict(params or {})
@@ -1247,8 +1276,9 @@ asyncio.run(main())
         mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
         px, py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*mapped.get('scale',1)) for i in (0,1))
         self._guard(window=owner, point=point, geometry=geometry, popup=node.get('popup'))
-        # A menu of Qt's takes no notice of the first move after it opened. A hand makes many, so this makes two.
-        for beside in (3, 0):
+        # A menu of Qt's takes no notice of the first move after the pointer came in. On Plasma coming in is not a move itself, so the second
+        # one was lost too, and the entry wasn't lit (Aurora, Debian and Kubuntu, 2026-12-23). A hand makes many moves; this makes three.
+        for beside in (6, 3, 0):
             self.target.pointer(px - beside, py, *self._dimensions(mapped['head']), head=mapped['head'])
             time.sleep(.1)
         return node

@@ -47,16 +47,20 @@ def reach(desktop):
     return (17, 26) if 'omarchy' in desktop else (23, 30)
 
 
-def pointer_box(desktop, rect, at):
+def pointer_box(desktop, rect, at, on_screen=False):
     """Where in a picture of RECT this guest's own compositor may have drawn the pointer, which is at the point AT of the desktop, or None.
 
     Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
     gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
+
+    ON_SCREEN: the picture is the guest's screen itself, not one of put.gd's. A recording makes Budgie's compositor draw the pointer
+    into the screen, and it goes on until the pointer changes its shape (wlroots' types/output/cursor.c; seen 2026-12-23).
     """
-    if 'hyprland' not in desktop:
+    budgie = on_screen and 'budgie' in desktop
+    if 'hyprland' not in desktop and not budgie:
         return None
     x, y = at[0] - rect[0], at[1] - rect[1]
-    right, below = reach(desktop)
+    right, below = (15, 24) if budgie else reach(desktop)
     return (x - 3, y - 3, x + right, y + below)
 
 
@@ -201,10 +205,10 @@ def two_monitors(scope, covered=(0, 1)):
         hx, hy, hw, hh = pattern.HOVER
         wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
 
-    def drawn_pointer(rect, at=None):
+    def drawn_pointer(rect, at=None, on_screen=False):
         """pointer_box() for a picture of RECT. AT: the pointer's point on the desktop, else where move() left it."""
         at = at or wall.get('pointer')
-        return pointer_box(ctx.environment['desktop'], rect, at) if at else None
+        return pointer_box(ctx.environment['desktop'], rect, at, on_screen) if at else None
 
     def point_at_square(head):
         """Point at the square that lights up while it is pointed at, and see it light up."""

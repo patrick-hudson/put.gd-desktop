@@ -45,6 +45,7 @@ every global the compositor offers. Nothing is chosen by compositor name.
 | Window pixels | `ext-foreign-toplevel-image-capture-source-manager-v1` | labwc 0.20+, Mir 2.29+. Missing: window capture reports `window_unavailable` with the protocol named. |
 | Window list | `ext-foreign-toplevel-list-v1` | The only list whose handles capture accepts. |
 | Active window | `zwlr-foreign-toplevel-management-unstable-v1` | The only list with an activated state. |
+| Minimized window | `zwlr-foreign-toplevel-management-unstable-v1` | Brings put.gd's own minimized window back when put.gd is asked to show it. |
 | Outputs | `wl_output` v4 names, `zxdg_output_manager_v1` | Logical rectangles, density, rotation. |
 | Region selector | `zwlr_layer_shell_v1` through LayerShellQt | The `putgd-region` helper, as on Plasma. |
 | Clipboard | `ext-data-control-v1` (or `wlr-data-control` v2) | Shared with Plasma. |
@@ -62,6 +63,17 @@ Every capture maps one `wl_shm` buffer and releases the compositor buffer and
 pool when the frame is ready. A rotated or flipped output's buffer is turned
 upright; its native size must equal the frozen layout or the capture fails
 with `display_changed`, as does any output change during selection.
+
+## Showing a minimized window
+
+labwc refuses put.gd's request to come forward (`xdg-activation`) when no click is
+behind it, and Budgie's tray passes no permission on. So when put.gd is asked to
+show a window, it also looks in the wlr toplevel list for its own minimized window
+with the same app ID and title, and activates it there
+(`src/platform/wayland/MinimizedWindow.cpp`,
+[#3570](https://github.com/putgd/put.gd-desktop/issues/3570)). A window that is
+only covered by another one stays where it is. Two minimized windows with the same
+title can't be told apart, so neither comes back.
 
 ## Window capture
 
