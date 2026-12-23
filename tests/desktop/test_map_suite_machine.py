@@ -339,5 +339,16 @@ class Key(unittest.TestCase):
         self.assertLessEqual(set(typed), known | {'ctrl', 'alt', 't', 'f2', 'shift'})
 
 
+class WindowRules(unittest.TestCase):
+    def test_budgies_guest_has_one_place_for_each_window(self):
+        from tools.lab.nightly_desktop_guest import merge_labwc_rules
+        from tools.lab.surface_driver.profiles import load_profile
+        rules = load_profile('fedora-budgie-wayland')['compositor']['window_rules'] + machine.LABWC_RULES
+        names = [(rule['app_id'], rule['title']) for rule in rules]
+        self.assertEqual(len(names), len(set(names)))       # a window with two rules is refused
+        self.assertIn(('putgd-ui', 'Custom color — put.gd'), names)
+        self.assertEqual(merge_labwc_rules('<labwc_config/>', rules).count('<windowRule '), len(rules))
+
+
 if __name__ == '__main__':
     unittest.main()
