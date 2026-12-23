@@ -15,19 +15,29 @@ reports it as `acquisition`:
   (version 3 or later) on a Plasma session. `kdeScreencast {available,
   version, outputs:[{name, logical}]}` carries the facts. A monitor or
   `desktop` target streams the named output (the first output when the
-  identity is empty). A `region` with a rectangle streams at the output's
-  native physical pixels ([#3455](https://github.com/putgd/put.gd-desktop/issues/3455)):
-  for a region inside one output it requests a non-resampling aligned
-  `stream_region` (or falls back to `stream_output` when pinned to a
-  non-whole output edge or non-whole output origin, [#3453](https://github.com/putgd/put.gd-desktop/pull/3453))
-  and crops (`videocrop`) strictly back to the selected physical rectangle
-  with any odd physical axis rounded down to even; otherwise (spanning outputs,
-  or on protocol v5+ an output below 100% or overlapped by a higher-scale
+  identity is empty). A `region` with a rectangle streams in physical pixels
+  ([#3455](https://github.com/putgd/put.gd-desktop/issues/3455)): for a region
+  inside one output it requests a non-resampling aligned `stream_region` (or
+  falls back to `stream_output` only when no such rectangle fits inside the
+  output, which can happen when a selection is pinned to output edges that fall
+  between physical pixels, such as a whole output at a non-whole origin,
+  [#3453](https://github.com/putgd/put.gd-desktop/pull/3453)) and crops
+  (`videocrop`) strictly back to the selected physical rectangle with any odd
+  physical axis rounded down to even; otherwise (spanning outputs, or on
+  version 5 or later an output below 100% or overlapped by a higher-scale
   output) it falls back to an unaligned `stream_region` at the highest
-  intersecting output's scale (at least 1.0, cropped to even when needed).
-  Ready bounds, dimming and
-  the control bar stay in the selected logical coordinates while the canvas
-  reports the even physical pixels. KWin only
+  intersecting output's scale (at least 1.0, cropped to even when needed). The
+  ready ring, dimming and the control bar stay in the selected logical
+  coordinates while the ready layout carries `stream` (the predicted physical
+  stream size) and `canvas` reports the even physical pixels. If the even
+  physical canvas would be under 2 px, preparation fails with
+  `recording_target` ("The selected region is too small to record"). If
+  PipeWire delivers a first frame whose size differs from the predicted
+  physical stream size, the pipeline stops at once without trying other
+  encoders and fails with `recording_failed` and
+  `details.reason: stream_size_mismatch` ("The screen stream changed size and
+  no longer matches the selected region") so the fixed crop cannot include
+  pixels outside the selection. KWin only
   advertises the protocol to executables whose application desktop entry
   lists it in `X-KDE-Wayland-Interfaces`; packaging installs
   `putgd-record.desktop` with `Exec=<bindir>/putgd-record` for that, the
