@@ -257,6 +257,8 @@ TrayController::TrayController(OperationService& operations,
    quit_(std::move(quit)) {
  // #1804, #1829: one notification leads back to a prompt another window may cover.
  connect(&operations_,&OperationService::sensitivePromptShown,this,[this](const QString& id){announceSensitivePrompt(id);});
+ connect(&operations_.recording(),&RecordingService::reviewBehind,this,&TrayController::announceRecordingReview);
+ connect(&operations_.recording(),&RecordingService::changed,this,[this]{if(!operations_.recording().reviewing())closeRecordingReviewNotice();});
  connect(&operations_.scroll(),&ScrollCaptureService::warning,this,[this](const QString&,const QString& message,const QString& reason){
   logError("capture",{"scroll_"+reason,message,{{"reason",reason}}},"scroll:"+reason,"scroll");
   if(const auto notice=scrollnotice::forWarning(reason,operations_.settingsSnapshot().notifications))notifyMessage(notice->code,notice->title,message,true);});
@@ -311,6 +313,7 @@ TrayController::TrayController(OperationService& operations,
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
    else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key==showRecordingKey)showWaitingRecording(value,token);
    else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
@@ -467,14 +470,17 @@ namespace {
 // What went wrong, in plain words, from an operation or item error code (#152): a clause to follow
 // "Upload failed: " or sit in brackets, and the same reason as a sentence of its own. First match wins.
 struct Reason { QString (*clause)(); QString (*sentence)(); };
-std::optional<Reason> knownReason(const QString& code) {
- 
+std::optional<Reason> knownReason(const QJsonObject& error) {
+ const auto code=error["code"].toString();const auto details=error["details"].toObject();
  auto has=[&](std::initializer_list<const char*> parts){for(const auto* part:parts)if(code.contains(QLatin1String(part)))return true;return false;};
  if(code=="diagnostics_no_destination")return Reason{[](){return strings::tray::reason::no_destination();},[](){return strings::tray::reason_sentence::no_destination();}};
  if(code=="diagnostics_destination_failing")return Reason{[](){return strings::tray::reason::destination_failing();},[](){return strings::tray::reason_sentence::destination_failing();}};
  if(code=="diagnostics_destination_unavailable")return Reason{[](){return strings::tray::reason::connection_test_failed();},[](){return strings::tray::reason_sentence::connection_test_failed();}};
  if(has({"permission_denied","access_denied","multipart_permission"}))return Reason{[](){return strings::tray::reason::access_denied();},[](){return strings::tray::reason_sentence::access_denied();}};
  if(has({"authentication_failed","credentials_invalid","credential_invalid"}))return Reason{[](){return strings::tray::reason::credentials_rejected();},[](){return strings::tray::reason_sentence::credentials_rejected();}};
+ // Locked is neither lost nor broken (#3057, #3058): name it and what unlocks it.
+ if(code=="keychain_unavailable"&&details["locked"].toBool())return Reason{[](){return strings::tray::reason::keyring_locked();},[](){return strings::tray::reason_sentence::keyring_locked();}};
+ if(code=="credential_setup_required"&&details["reason"]=="unlock_required")return Reason{[](){return strings::tray::reason::credentials_locked();},[](){return strings::tray::reason_sentence::credentials_locked();}};
  if(has({"setup_required","account_changed"}))return Reason{[](){return strings::tray::reason::setup_again();},[](){return strings::tray::reason_sentence::setup_again();}};
  if(has({"credential_store_unavailable","keychain_unavailable"}))return Reason{[](){return strings::tray::reason::keyring_unreadable();},[](){return strings::tray::reason_sentence::keyring_unreadable();}};
  if(has({"mfa_required"}))return Reason{[](){return strings::tray::reason::mfa_required();},[](){return strings::tray::reason_sentence::mfa_required();}};
@@ -488,7 +494,7 @@ std::optional<Reason> knownReason(const QString& code) {
 }
 // The reason as a sentence of its own: a known code's sentence, else the error's own message, already one.
 QString failureSentence(const QJsonObject& error) {
- if(const auto known=knownReason(error["code"].toString()))return known->sentence();
+ if(const auto known=knownReason(error))return known->sentence();
  return error["message"].toString();
 }
 // Only mapped codes have a clause. Keep an unrecognised producer's message
@@ -502,7 +508,7 @@ struct FailureText {
  }
 };
 FailureText failureReason(const QJsonObject& error) {
- if(const auto known=knownReason(error["code"].toString()))return {known->clause(),{}};
+ if(const auto known=knownReason(error))return {known->clause(),{}};
  return {{},error["message"].toString()};
 }
 }
@@ -1232,7 +1238,8 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // The tray opens or raises a recording; its shortcut toggles it.
  auto effective = action == Settings::recordingActionName() && options.isEmpty() ? QJsonObject{{"mode", fromShortcut ? "toggle" : "open"}} : options;
  // A click's token raises the editor that is already open (#657).
- if (action == "edit" && !activationToken_.isEmpty()) effective["activationToken"] = activationToken_;
+ // And the recording's review window (#3156).
+ if ((action == "edit" || action == Settings::recordingActionName()) && !activationToken_.isEmpty()) effective["activationToken"] = activationToken_;
  // The tray's captures start after the chosen delay (#1363). A shortcut waits
  // only when preferences.captureDelayShortcuts says so, and an edit only when it
  // captures the screen (the clipboard and a file have nothing to wait for).
@@ -1282,13 +1289,13 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
   }
  }, effective);
 }
-void TrayController::openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done) {
- host::openLink(link,[target,done=std::move(done)](const QJsonObject& result){logOpened(target,result);if(done)done(result);});
+void TrayController::openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done,const QString& activationToken) {
+ host::openLink(link,[target,done=std::move(done)](const QJsonObject& result){logOpened(target,result);if(done)done(result);},activationToken);
 }
 #ifdef Q_OS_LINUX
-void TrayController::openNotificationLink(const QUrl& link) {
+void TrayController::openNotificationLink(const QUrl& link,const QString& activationToken) {
  if(!link.isValid()||(link.scheme()!="https"&&link.scheme()!="http"))return;
- openLink(link,"notification-link");
+ openLink(link,"notification-link",{},activationToken);
 }
 #endif
 int TrayController::closeOwnNotifications(std::function<void()> gone) {
@@ -1595,6 +1602,29 @@ void TrayController::announceSensitivePrompt(const QString& id) {
 #else
  if(tray_)tray_->showMessage(title,message,QSystemTrayIcon::Information);
 #endif
+}
+void TrayController::closeRecordingReviewNotice() {
+#ifdef Q_OS_LINUX
+ if(std::exchange(recordingReviewNotice_,false)&&native_)native_->closeNotificationsWith(showRecordingKey);
+#endif
+}
+void TrayController::announceRecordingReview(const QString& id,bool behind) {
+ closeRecordingReviewNotice();
+ if(!behind||holdNotices_||!operations_.settingsSnapshot().notifications)return;
+#ifdef Q_OS_LINUX
+ // The Qt tray (X11, where the window comes forward, and desktops without an adapter) has no permission to hand on.
+ if(!native_)return;
+ recordingReviewNotice_=true;
+ const auto message=strings::tray::notice::recording_waiting();const auto title=strings::tray::notice::recording();
+ logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","recording_waiting"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
+ native_->notify(title,message,false,{},{{showRecordingKey,strings::tray::notice::show(),id}});
+#endif
+}
+void TrayController::showWaitingRecording(const QString& id,const QString& activationToken) {
+ // Never a new recording: the one this notice was about may be gone by now.
+ if(!operations_.recording().reviewing()||operations_.recording().activeId()!=id)return;
+ const auto previous=std::exchange(activationToken_,activationToken);const auto restore=qScopeGuard([this,previous]{activationToken_=previous;});
+ invokeAction(Settings::recordingActionName());
 }
 void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem",strings::tray::notice::file_manager_menu(),message,true);}
 bool TrayController::restartFileManager(const QString& name) {

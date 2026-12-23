@@ -117,7 +117,7 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
     if (needsCredentials && (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty())) {
         error = {"credential_setup_required", id_ == dav::nextcloudId
             ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination()
-            : putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing(), {}};
+            : putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing(), credentials_.notLoaded(destination.profileId, destination.credentialReference)};
         return {};
     }
     // Credentials go only to the place they were given for (#1872): the binding stored beside them

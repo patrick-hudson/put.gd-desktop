@@ -50,7 +50,13 @@ HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 
 
 class RecipeFailed(AssertionError):
-    """An expectation did not hold: functional=failed."""
+    """An expectation did not hold: functional=failed. ``issue`` is the open issue of a known app bug."""
+    issue: Optional[int] = None
+    expected = False   # True when the message says what should have happened, not what went wrong
+
+
+class DriverFailed(RecipeFailed):
+    """The driver gave up (a deadline, covered input): functional=failed as before, but no wrong outcome was seen."""
 
 
 class RecipeBlocked(RuntimeError):
@@ -78,6 +84,8 @@ class Recipe:
     destinations: tuple[str, ...] = ('local',)
     desktop_drawn: bool = False            # notifications, portals, tray menus, browser pages: no catalog reference
     timeout: float = 120.0
+    checks: tuple[str, ...] = ()           # stable check names this recipe proves in full where it ran
+    red: Optional[Callable[['Context'], None]] = None   # breaks the real thing for a --red run, never the assertion
 
     @property
     def name(self) -> str:
@@ -88,11 +96,12 @@ REGISTRY: list[Recipe] = []
 
 
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
-           desktop_drawn: bool = False, timeout: float = 120.0):
-    """Register a recipe for one or more interaction ids it proves."""
+           desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (),
+           red: Optional[Callable[['Context'], None]] = None):
+    """Register a recipe for the interaction ids it proves. With none, `checks` names what it proves instead."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
-                               desktop_drawn, timeout))
+                               desktop_drawn, timeout, tuple(checks), red))
         return function
     return wrap
 
@@ -151,8 +160,10 @@ class Context:
     def click_at(self, x: int, y: int, button: str = 'left', head: Optional[int] = None) -> None:
         raise NotImplementedError
 
-    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False) -> None:
-        """require_resize binds a new Mutter resize-begin signal to the target or blocks."""
+    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None,
+             through: tuple = (), leaves: bool = False) -> None:
+        """THROUGH are points that the pointer passes on its way, STEPS moves to each. LEAVES: the drag carries something out of this window onto another one. require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
+        'right' for the right button, pressed at END while the button is still down."""
         raise NotImplementedError
 
     def keys(self, *sequence: str) -> None:
@@ -210,8 +221,8 @@ class Context:
     def windows(self, query: Optional[dict] = None) -> list[dict]:
         """Read-only visible window inventory, private family by default; [] means absent.
 
-        X11 title is a regex; include_hidden includes minimized windows.
-        Wayland uses accessible() filters. Window states
+        title is a regex on both; include_hidden includes minimized windows.
+        Without a title, Wayland uses accessible() filters. Window states
         include minimized/maximized on X11 and the AT-SPI state map on Wayland.
         """
         raise NotImplementedError
@@ -426,7 +437,7 @@ class Context:
           keyboard_grab_verified=False explicitly withholds any native grab
           claim; callers must obtain that witness from their input backend.
         * shortcut-settings-recorder: start(action), cancel(), status(),
-          recording_status(), no_operation_baseline() through real controls and
+          recording(), no_operation_baseline() through real controls and
           the actual native shortcut channel. shortcut-keyboard-layout(layout)
           changes/restores an owned X11 map exactly; Wayland blocks without its
           native input-source controller. No lock/unlock or ended-session
@@ -454,9 +465,18 @@ class Context:
         """
         raise NotImplementedError
 
-    def expect(self, condition: Any, what: str) -> None:
+    def expect(self, condition: Any, what: str, issue: Optional[int] = None) -> None:
+        """``issue`` names the open issue when this is a known app bug. The check still fails."""
         if not condition:
-            raise RecipeFailed(what)
+            error = RecipeFailed(what)
+            error.issue, error.expected = issue, True
+            raise error
+
+    def break_here(self) -> None:
+        """Where a --red run calls the recipe's ``red`` function: after setup, before the outcome is observed.
+
+        An ordinary run does nothing here.
+        """
 
     def note(self, text: str) -> None:
         raise NotImplementedError
@@ -471,8 +491,8 @@ class Context:
 
 @dataclass
 class ReceiptRow:
-    """One coverage entry. surface_map.py import accepts these under {"interactions": [...]}."""
-    interaction: str
+    """One coverage entry. A receipt has these under {"interactions": [...]}."""
+    interaction: Optional[str]            # None for a recipe that proves only its named check
     desktop: str
     package: str
     functional: str                       # FUNCTIONAL
@@ -490,6 +510,9 @@ class ReceiptRow:
     recipe: Optional[str] = None
     build: Optional[str] = None           # commit or version of the exact artifact
     at: Optional[str] = None
+    cause: Optional[str] = None           # why it did not pass: outcome (seen wrong), driver, blocked, cleanup or shell
+    reason: Optional[str] = None          # that failure alone, without the run's other notes
+    proved: Optional[str] = None          # what a passing recipe expected and saw, in order
 
     def to_json(self) -> dict:
         data = dataclasses.asdict(self)

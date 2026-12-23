@@ -3,6 +3,7 @@
 #include "core/Error.h"
 #include "core/RecordingModel.h"
 #include "SmoothClock.h"
+#include "X11EscapeWatch.h"
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QList>
@@ -181,6 +182,7 @@ signals:
     void cancelRequested();
     void configChanged(const RecordingConfig&);
 protected:
+    bool eventFilter(QObject*, QEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void showEvent(QShowEvent*) override;
@@ -196,6 +198,11 @@ private:
     // five times a second while paused or stopping (to take frames still in flight).
     void updateTicker();
     void tick();
+    // X11: no window manager gives the bar the keyboard, so while Esc means something to it
+    // (ready, or asking whether to discard) it watches for the key itself (#3238).
+    void updateEscapeWatch();
+    // Answers one press of Esc, however many ways its event arrives.
+    void escapePressed(quint64 time);
     void arrange(bool twoRows);
     void askDiscard();
     void keepRecording();
@@ -230,6 +237,10 @@ private:
     SmoothClock clock_;
     QElapsedTimer wall_;
     QTimer* ticker_ = nullptr;
+    X11EscapeWatch escape_;
+    bool watchingEscape_ = false;
+    // The X server time of the last Esc that was answered here or by an open menu.
+    quint64 escapeTime_ = 0;
 };
 // #198: the helper's windows in the interface's scheme. A stylesheet template
 // with %token% placeholders (and %INDICATORS% for the painted tick) becomes the

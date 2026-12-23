@@ -1,9 +1,7 @@
 #include "TrayMenuSettle.h"
-#include "PanelTone.h"
 #include <QPointer>
 #include <QStringList>
 #include <QTimer>
-#include <cmath>
 #include <utility>
 #ifdef Q_OS_LINUX
 #include <QDBusConnection>
@@ -14,67 +12,22 @@
 #endif
 
 namespace putgd::traysettle {
-namespace {
-QStringList desktops(const QString& desktop) { return desktop.toLower().split(':', Qt::SkipEmptyParts); }
-std::optional<bool> kdeBool(const QString& value) {
- const auto v = value.trimmed().toLower();
- if (v == "true" || v == "1" || v == "yes" || v == "on") return true;
- if (v == "false" || v == "0" || v == "no" || v == "off") return false;
- return {};
-}
-}
 bool readsScreen(const QString& command) {
  // "edit" is Capture region & edit; the Edit image submenu's clipboard and file rows read no screen.
  return QStringList{"region", "region-encrypted", "repeat", "window", "monitor", "desktop", "scroll", "edit", "scrolledit", "record", "text", "copyimage"}.contains(command);
 }
-Fade fade(const FadeInputs& in) {
- const auto names = desktops(in.desktop);
- if (names.contains("kde")) {
-  // KWin's fadingpopups effect (on by default) fades a closed popup out over
-  // animationTime(150) * 4 ms with an OutQuart curve, so (1 - t)^4 of it is
-  // left at t. It is invisible once under 2/255: at t = 1 - (2/255)^(1/4).
-  // AnimationDurationFactor scales every KWin animation; 0 is "Instant".
-  if (kdeBool(in.kwinFadingPopups) == false) return {frameMarginMs, "kwin-fadingpopups-off"};
-  bool ok = false; double factor = in.kdeAnimationFactor.trimmed().toDouble(&ok);
-  if (!ok || !std::isfinite(factor) || factor < 0) factor = 1.0;
-  factor = qMin(factor, 8.0);
-  if (factor == 0) return {frameMarginMs, "kwin-animations-instant"};
-  const double visible = 1.0 - std::pow(2.0 / 255.0, 0.25);
-  return {int(std::ceil(600.0 * factor * visible)) + frameMarginMs, "kwin-fadingpopups"};
- }
- if (names.contains("gnome") || names.contains("ubuntu")) {
-  // GNOME Shell's popup menus close with a 150 ms BoxPointer animation, none when animations are off.
-  if (in.gnomeAnimations == false) return {frameMarginMs, "gnome-animations-off"};
-  return {150 + frameMarginMs, "gnome-popup-animation"};
- }
- if (names.contains("x-cinnamon") || names.contains("cinnamon")) {
-  // Cinnamon takes the tray menu off the screen 15-26 ms after the click, with no
-  // visible fade even with "effects on menus" on (Mint 22.3, #2081): one frame.
-  return {frameMarginMs, "cinnamon-menu"};
- }
- return {unknownFadeMs, "unmeasured-desktop"};
-}
-int remainingMs(const Fade& fade, qint64 sinceCloseMs) { return int(qBound<qint64>(0, qint64(fade.ms) - qMax<qint64>(0, sinceCloseMs), qint64(fade.ms))); }
 }
 
 namespace putgd {
 using namespace traysettle;
 TrayMenuSettle::TrayMenuSettle(QObject* parent) : QObject(parent) { refreshFade(); }
-FadeInputs TrayMenuSettle::readInputs() {
- FadeInputs in; in.desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
- if (desktops(in.desktop).contains("kde")) {
-  in.kwinFadingPopups = PanelTone::kdeSetting("kwinrc", "Plugins", "fadingpopupsEnabled");
-  in.kdeAnimationFactor = PanelTone::kdeSetting("kdeglobals", "KDE", "AnimationDurationFactor");
- }
- return in;
-}
 void TrayMenuSettle::refreshFade() {
  if (fixedFade_) return;
  const auto known = inputs_;
- inputs_ = readInputs();
+ inputs_ = closingfade::readInputs();
  inputs_.gnomeAnimations = known.gnomeAnimations;
  fade_ = fade(inputs_);
- const auto names = desktops(inputs_.desktop);
+ const auto names = inputs_.desktop.toLower().split(':', Qt::SkipEmptyParts);
 #ifdef Q_OS_LINUX
  if (names.contains("gnome") || names.contains("ubuntu")) {
   // The desktop portal serves GNOME's interface settings; the reply lands long before a row is chosen.

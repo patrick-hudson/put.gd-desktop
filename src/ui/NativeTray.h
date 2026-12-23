@@ -55,6 +55,8 @@ public:
  // there was nothing to close.
  int closeNotifications(std::function<void()> gone = {});
  static constexpr int closeConfirmMs = 1000;
+ // Closes the notifications that carry a button with this key, one still on its way to the server included.
+ void closeNotificationsWith(const QString& actionKey);
  // expire_timeout for a notification on this server (GetServerInformation name):
  // 10 s, or 0 (until used or dismissed) for buttons the server would otherwise lose.
  static int notificationTimeoutMs(const QString& server, bool actions);
@@ -66,8 +68,8 @@ signals:
  // `opened` is true for the host's "opened" event: a host that sends it reports events.
  void menuShown(bool opened);
  void menuClosed();
- void notificationActivated(const QUrl& link);
  // `token`: the notification server's xdg-activation token for the click, when it sent one.
+ void notificationActivated(const QUrl& link, const QString& token);
  void notificationAction(const QString& key, const QString& value, const QString& token);
  // activationToken: the host's xdg-activation token for this click, or empty (#657).
  void actionActivated(const QString& action, const QString& activationToken);

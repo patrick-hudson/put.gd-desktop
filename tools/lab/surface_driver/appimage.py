@@ -33,6 +33,12 @@ def sync_entries(root, socket_path, cleanup=False):
     cache_env['XDG_RUNTIME_DIR'] = os.environ['PIPEWIRE_RUNTIME_DIR']
 
     def refresh():
+        # Plasma names its menu file with this. Where only plasma-applications.menu exists (Kubuntu 26.04), a
+        # rebuild without it leaves every application out of the cache, and KWin then refuses the capture.
+        session = subprocess.run(['systemctl', '--user', 'show-environment'], env=cache_env, capture_output=True, text=True, timeout=20)
+        for line in session.stdout.splitlines():
+            if line.startswith('XDG_MENU_PREFIX='):
+                cache_env['XDG_MENU_PREFIX'] = line.partition('=')[2]
         subprocess.run(['kbuildsycoca6', '--noincremental'], env=cache_env,
                        check=True, capture_output=True, timeout=20)
 

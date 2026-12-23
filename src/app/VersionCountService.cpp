@@ -1,5 +1,6 @@
 #include "VersionCountService.h"
 #include "core/BuildInfo.h"
+#include "core/SaveFile.h"
 #include "core/Log.h"
 #include <QFile>
 #include <QJsonDocument>
@@ -72,7 +73,7 @@ void VersionCountService::finished(const QByteArray& output,const version_count:
 void VersionCountService::save() {
  const auto bytes=QJsonDocument(state_.toJson()).toJson(QJsonDocument::Compact);
  QSaveFile state(statePath_);state.setDirectWriteFallback(false);
- if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!state.commit())
+ if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!putgd::commitSaved(state))
   logging::warning(logApp(),"Cannot save the version count record; the next look sends again");
 }
 }

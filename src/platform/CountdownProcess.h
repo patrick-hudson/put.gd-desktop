@@ -22,17 +22,25 @@ public:
  static constexpr const char* argument="--countdown";
  explicit CountdownProcess(QString helper,QObject* parent=nullptr);
  ~CountdownProcess() override;
- bool busy()const{return process_!=nullptr;}
+ bool busy()const{return process_||reply_;}
+ // Finds the monitor the pill belongs on, the pointer's (#2934): a Wayland client can't know it, and the
+ // compositor's own choice follows the active window. It answers with the output's name, or an empty one to
+ // leave the choice to the compositor, as does no answer within locateMs.
+ using Locate=std::function<void(std::function<void(const QString& output)>)>;
+ static constexpr int locateMs=500;
  // Answers once: {} at expiry, cancelled, or why the countdown could not run.
- void start(int seconds,const QJsonObject& appearance,std::function<void(Error)> reply);
+ void start(int seconds,const QJsonObject& appearance,std::function<void(Error)> reply,const Locate& locate={});
  // Ends a running countdown with cancelled.
  void cancel();
 private:
+ void launch(int seconds,const QString& scheme,const QString& output);
  void finish(Error);
  QString helper_;
  QProcess* process_=nullptr;
  QTimer deadline_;
  std::function<void(Error)> reply_;
  bool cancelling_=false;
+ // Counts locate requests, so that only the current one's first answer starts the helper.
+ quint64 locating_=0;
 };
 }

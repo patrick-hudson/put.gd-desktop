@@ -1,0 +1,44 @@
+{
+ "builds": [
+  {"build": "v26.1221.9018-nightly", "area": "updates"},
+  {"build": "v26.1221.9018-nightly", "checks": [78, 95, 112, 129, 146]}
+ ],
+ "failures": {
+  "2816": ["settings.theme"],
+  "2819": ["scrollbar.user-scrolls", "scrollbar.auto-scroll"],
+  "2820": ["scrollbar.auto-scroll"],
+  "2822": ["scrollbar.user-scrolls"],
+  "2823": [],
+  "2824": ["scrollbar.auto-scroll"],
+  "2825": [],
+  "2827": ["scrollbar.user-scrolls"],
+  "2828": ["scrollbar.user-scrolls"],
+  "2829": ["scrollbar.user-scrolls", "scrollbar.states"],
+  "2830": ["tray.menu-quit"],
+  "2831": ["scrollbar.user-scrolls"]
+ },
+ "fixedSince": {"2816": 2817},
+ "exercised": [
+  {"checks": [2, 68], "on": [], "why": "Started, but nobody clicked the tray icon"},
+  {"checks": [85], "on": ["tray.icon-idle"], "why": "The tray icon was there; its menu was opened in another check"},
+  {"checks": [4, 70], "on": [], "why": "The captures finished; the editor and the save dialog were not part of it"},
+  {"checks": [15], "on": ["cli.action-invoke", "cli.editor", "dialog.editor-save-copy", "dialog.portal"], "why": "The editor was driven through the command line"},
+  {"checks": [26, 37, 59, 87, 104, 121], "on": ["cli.action-invoke", "cli.editor", "dialog.editor-save-copy", "dialog.portal", "region.to-upload"], "why": "The editor was driven through the command line"},
+  {"checks": [138], "on": ["cli.action-invoke", "region.to-upload", "editor.tool-redact", "editor.tool-blur", "dialog.editor-save-copy", "dialog.portal"], "why": "The marks were drawn with the pointer"},
+  {"checks": [71], "on": ["cli.recording"], "why": "No save dialog was opened"},
+  {"checks": [72], "on": [], "why": "The picture opened in the browser, but the notification was not clicked"},
+  {"checks": [18, 62, 90, 141], "on": ["cli.history"], "why": "Copied and deleted through the command line"},
+  {"checks": [29, 40, 107, 124], "on": ["cli.history", "history.delete-remote", "confirm.history-delete"], "why": "Copied through the command line, deleted in the window"},
+  {"checks": [73], "on": [], "why": "Not recorded how the image was copied or deleted"},
+  {"checks": [74], "on": [], "why": "Dark and Light were switched without the window; going back to Match the desktop was left out (#2816)"},
+  {"checks": [77], "on": ["cli.ui"], "why": "Quit through the command line, not the tray"},
+  {"checks": [78, 146], "on": ["shell.first-launch", "region.drag", "region.to-upload"], "why": "The region was dragged with the pointer"},
+  {"checks": [152, 155], "on": ["about.version", "cli.version", "settings.update-status", "tray.context-menu", "shortcut.region", "shortcut.window", "shortcut.desktop", "scrollbar.auto-scroll", "event.autostart-login"], "why": "Every part of the NixOS list ran"},
+  {"checks": [153, 156, 157], "on": ["shortcut.region", "shortcut.window", "shortcut.desktop", "scrollbar.auto-scroll", "event.autostart-login"], "why": "Hotkeys, auto-scroll and login ran"},
+  {"checks": [154], "on": ["shortcut.region", "shortcut.window", "shortcut.desktop", "scrollbar.auto-scroll", "event.autostart-login", "tray.context-menu"], "why": "Hotkeys, auto-scroll, login and the tray menu ran"},
+  {"checks": [252, 266], "on": ["tray.menu-capture-monitor", "tray.menu-repeat", "tray.menu-capture-delay", "shell.region-menu", "shell.capture-delay", "shortcut.region"], "why": "A hotkey capture also ran with a delay chosen"},
+  {"checks": [321, 322, 323, 324], "on": ["scrollbar.auto-scroll"], "why": "Ran with auto-scroll"},
+  {"checks": [438], "on": ["shortcut.scroll", "scrollbar.esc"], "why": "Mint runs X11, where Esc finishes too"},
+  {"checks": [609], "on": ["tray.icon-idle", "notification.saved-locally"], "why": "The icon and the notification were seen; the menu action was sent over D-Bus"}
+ ]
+}

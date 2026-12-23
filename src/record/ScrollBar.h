@@ -5,6 +5,7 @@
 
 class QLabel;
 class QPushButton;
+class QTimer;
 namespace putgd::Ui { class Dot; }
 
 namespace putgd::record {
@@ -33,6 +34,10 @@ public:
     // user scrolled), "pointer_unavailable" (position unknown),
     // "no_movement" (nothing scrolled under the wheel), "lost"
     // (auto-scroll gave up lost, and the user has found the page again).
+    // Paused by the mouse, the button keeps its pause sign for a second, and
+    // for as long as the pointer that has come to it by then stays on it:
+    // on its way to the sign the mouse has paused auto-scroll already, and the
+    // click must not start it again (#2937).
     void setPaused(const QString& by);
     QString state() const { return state_; }
     void setHeight(int rows);
@@ -57,12 +62,18 @@ signals:
     void cancelRequested();
 protected:
     void paintEvent(QPaintEvent*) override;
+    bool eventFilter(QObject*, QEvent*) override;
 private:
+    void dropPauseSign();
     void refresh();
     void fitSize();
     QString state_ = QStringLiteral("ready"), pausedBy_, finishKey_;
     int rows_ = 0;
     bool outside_ = false, auto_ = false, picture_ = false;
+    // The pause sign kept after a pause by the mouse, the second it is kept
+    // for, and the pointer that has come to the button by then.
+    bool pauseSign_ = false, onPauseSign_ = false;
+    QTimer* pauseSignTime_ = nullptr;
     Ui::Dot* dot_ = nullptr;
     QLabel *label_ = nullptr, *height_ = nullptr, *hint_ = nullptr;
     QPushButton *autoScroll_ = nullptr, *done_ = nullptr, *cancel_ = nullptr;

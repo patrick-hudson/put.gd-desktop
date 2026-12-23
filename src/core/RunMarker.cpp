@@ -1,4 +1,5 @@
 #include "RunMarker.h"
+#include "SaveFile.h"
 #include "Log.h"
 #include "CrashRecord.h"
 #include <QCoreApplication>
@@ -40,7 +41,7 @@ void noteSignal(int number) {
 QByteArray readBounded(const QString& path,qint64 limit) {QFile file(path);if(!file.open(QIODevice::ReadOnly)||file.size()>limit)return {};return file.readAll();}
 bool savePrivate(const QString& path,const QByteArray& bytes) {
  QSaveFile file(path);file.setDirectWriteFallback(false);
- return file.open(QIODevice::WriteOnly)&&file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)&&file.write(bytes)==bytes.size()&&file.commit();
+ return file.open(QIODevice::WriteOnly)&&file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)&&file.write(bytes)==bytes.size()&&putgd::commitSaved(file);
 }
 QString bootId() {const auto bytes=readBounded("/proc/sys/kernel/random/boot_id",128);return QString::fromLatin1(bytes).trimmed();}
 bool residentAlive(qint64 pid) {

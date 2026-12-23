@@ -405,10 +405,6 @@ context = "Short label in WebDAV and Nextcloud in Destinations."
 text = "Missing folder"
 context = "Short label in WebDAV and Nextcloud in Destinations."
 
-[settings.dav_destination_panel.nextcloud_account]
-text = "Nextcloud account"
-context = "Accessible name for a control in WebDAV and Nextcloud in Destinations."
-
 [settings.dav_destination_panel.open_browser_again]
 text = "Open browser again"
 context = "Short label in WebDAV and Nextcloud in Destinations."
@@ -1509,10 +1505,6 @@ context = "Text shown to users in Imgur in Destinations."
 text = "Imgur may remove anonymous images. Sign in to keep them."
 context = "Text shown to users in Imgur in Destinations."
 
-[settings.imgur_panel.imgur_sign_in]
-text = "Imgur sign-in"
-context = "Accessible name for a control in Imgur in Destinations."
-
 [settings.imgur_panel.signed_in]
 text = "Signed in"
 context = "Short label in Imgur in Destinations."
@@ -2231,10 +2223,6 @@ context = "Short label in capture style settings."
 text = "Colors"
 context = "Short label in capture style settings."
 
-[settings.settings_window.commands_that_move_to_the]
-text = "Commands that move to the other channel"
-context = "Accessible name for a control in Updates in Settings."
-
 [settings.settings_window.commands_to_your_systems_apt]
 text = "Commands to switch your system's apt or dnf repository to the other channel and install its package. Run them in a terminal yourself."
 context = "Text shown to users in Settings."
@@ -2242,10 +2230,6 @@ context = "Text shown to users in Settings."
 [settings.settings_window.configuration_file]
 text = "Configuration file"
 context = "Short label in Advanced settings."
-
-[settings.settings_window.configuration_file_status]
-text = "Configuration file status"
-context = "Accessible name for a control in Destinations."
 
 [settings.settings_window.connect_account]
 text = "Connect account…"
@@ -2463,10 +2447,6 @@ context = "Short label in Destinations."
 text = "Destination name"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.destination_status]
-text = "Destination status"
-context = "Accessible name for a control in Destinations."
-
 [settings.settings_window.destination_uploads_no_destination_to]
 text = "Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off."
 context = "Text shown to users in Settings."
@@ -2519,6 +2499,10 @@ context = "Accessible name for a control in Text & redaction settings."
 text = "Download the Apache-2.0 %{pack_name} model pack and verify its SHA-256 digests."
 params = {pack_name = "string"}
 context = "Tooltip in Text & redaction settings. pack_name is the model pack name."
+
+[settings.settings_window.not_removed_keychain_locked]
+text = "The destination wasn't removed, because the system keychain is locked and still holds its login. Unlock the keychain, then remove the destination again."
+context = "Remove destination, when its saved login can't be deleted."
 
 [settings.settings_window.not_downloaded]
 text = "Not downloaded"
@@ -2635,10 +2619,6 @@ context = "Text shown to users in Destinations."
 [settings.settings_window.endpoint_field]
 text = "Endpoint"
 context = "Short label in Destinations."
-
-[settings.settings_window.endpoint_in_use]
-text = "Endpoint in use"
-context = "Accessible name for a control in Destinations."
 
 [settings.settings_window.enter_a_dropbox_app_key]
 text = "Enter a Dropbox App key first."
@@ -3112,6 +3092,18 @@ context = "Text shown to users in Settings and Destinations."
 text = "Log status isn't available yet."
 context = "Text shown to users in logging in Advanced settings."
 
+[settings.settings_window.couldnt_confirm_proton_signed_out]
+text = "Couldn't confirm that Proton signed put.gd out. If put.gd still appears in your Proton account under Security → Session management, end that session there."
+context = "Shown after a Proton Drive destination was removed and its login deleted, when Proton didn't confirm the sign-out."
+
+[settings.settings_window.signing_out_of_proton]
+text = "Signing out of Proton Drive…"
+context = "Shown while a Proton Drive destination is being removed."
+
+[settings.settings_window.login_may_be_in_keychain]
+text = "The saved login may still be in the system keychain."
+context = "Shown after a destination was removed although deleting its login failed. Can follow a sentence about the service."
+
 [settings.settings_window.login_name]
 text = "Login name"
 context = "Credential or sign-in control in Destinations."
@@ -3455,10 +3447,6 @@ context = "Remove only the separate user-installed model."
 text = "PaddleOCR only"
 context = "Choice in Text & redaction settings."
 
-[settings.settings_window.paddleocr_language_note]
-text = "PaddleOCR language note"
-context = "Accessible name for a control in Text & redaction settings."
-
 [settings.settings_window.paddleocr_model]
 text = "Delete PaddleOCR model"
 context = "Accessible name for a control in Text & redaction settings."
@@ -3467,18 +3455,10 @@ context = "Accessible name for a control in Text & redaction settings."
 text = "PaddleOCR model download progress"
 context = "Accessible name for a control in Text & redaction settings."
 
-[settings.settings_window.paddleocr_model_status]
-text = "PaddleOCR model status"
-context = "Accessible name for a control in Text & redaction settings."
-
 [settings.settings_window.paddle_languages]
 text = "PaddleOCR (%{pack_name}) covers English, Simplified Chinese, and Latin-script languages. Your system language (%{uncovered_label}) isn't covered. Switch to Tesseract for other scripts."
 params = {pack_name = "string", uncovered_label = "string"}
 context = "Text shown to users in Text & redaction settings. pack_name is the model pack name."
-
-[settings.settings_window.paddleocr_status_warning]
-text = "PaddleOCR status warning"
-context = "Accessible name for a control in Text & redaction settings."
 
 [settings.settings_window.password]
 text = "Password"
@@ -3906,10 +3886,6 @@ context = "Instructions in Destinations."
 text = "While selecting"
 context = "Short label in Capture settings."
 
-[settings.settings_window.sensitive_text_check_status]
-text = "Sensitive-text check status"
-context = "Accessible name for a control in Text & redaction settings."
-
 [settings.settings_window.service_account]
 text = "Service account"
 context = "Credential or sign-in control in Destinations."
@@ -3969,10 +3945,6 @@ context = "Error returned to an agent changing a hotkey after closing Settings."
 [settings.settings_window.settings_reloaded_from_file]
 text = "Settings reloaded from file."
 context = "Status after reloading Settings or Destinations from disk."
-
-[settings.settings_window.settings_status]
-text = "Settings status"
-context = "Accessible name for the status line in Settings."
 
 [settings.settings_window.settings_without_credentials]
 text = "settings without credentials"
@@ -4102,10 +4074,6 @@ context = "Short label in Destinations."
 text = "Store link password"
 context = "Button label in Destinations."
 
-[settings.settings_window.stored_credential_identification]
-text = "Stored credential identification"
-context = "Accessible name for a control in Destinations."
-
 [settings.settings_window.stored_login]
 text = "Stored login"
 context = "Credential or sign-in control in Destinations."
@@ -4142,8 +4110,8 @@ context = "Text shown to users in the diagnostics package dialog."
 text = "System keychain"
 context = "Credential or sign-in control in Destinations."
 
-[settings.settings_window.takes_about_1_second_per]
-text = "Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit."
+[settings.settings_window.takes_a_second_or_two]
+text = "Takes a second or two on most captures, longer on 4K (default: off), and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit."
 context = "Setting description and default in Text & redaction settings."
 
 [settings.settings_window.tesseract_built_in]
@@ -4189,10 +4157,6 @@ context = "Text shown to users in Text & redaction settings."
 [settings.settings_window.text_recognition_languages_your_redaction]
 text = "Text recognition languages, your redaction list and the sensitive-text check."
 context = "Text shown to users in Settings."
-
-[settings.settings_window.text_recognition_status]
-text = "Text recognition status"
-context = "Accessible name for a control in Text & redaction settings."
 
 [settings.settings_window.that_doesnt_look_like_a]
 text = "That doesn't look like a Catbox userhash. Copy it again from your Catbox account page."
@@ -4289,14 +4253,6 @@ context = "Accessible name for a control in Updates in Settings."
 
 [settings.settings_window.update_install_progress]
 text = "Update install progress"
-context = "Accessible name for a control in Updates in Settings."
-
-[settings.settings_window.update_install_status]
-text = "Update install status"
-context = "Accessible name for a control in Updates in Settings."
-
-[settings.settings_window.update_status]
-text = "Update status"
 context = "Accessible name for a control in Updates in Settings."
 
 [settings.settings_window.update_status_isnt_available_yet]
@@ -4594,10 +4550,6 @@ context = "Text shown to users in SFTP in Destinations."
 [settings.sftp_panel.put_gd_doesnt_take_a]
 text = "put.gd doesn't take a password in the address, so it was left out. Enter it in Password instead."
 context = "Text shown to users in SFTP in Destinations."
-
-[settings.sftp_panel.resolved_connection]
-text = "Resolved connection"
-context = "Accessible name for a control in SFTP in Destinations."
 
 [settings.sftp_panel.server]
 text = "Server"
@@ -5941,10 +5893,6 @@ context = "Settings: tooltip of a Reset button. value is the default, such as Fo
 text = "Default: %{value} %{unit}"
 params = {value = "string", unit = "string"}
 context = "Settings: tooltip of a Reset button. value is the default number, unit its unit such as MB or seconds."
-
-[settings.settings_window.log_summary_name]
-text = "Log folder size, file count and oldest record"
-context = "Settings › Advanced › Diagnostics: accessible name of the log summary line."
 
 [settings.settings_window.add_destination]
 text = "Add destination"

@@ -157,7 +157,6 @@ void ImgurPanel::build(const RowBuilder& row) {
     buttons->setSpacing(space(Space::s));
     signInState_ = line(QStringLiteral("imgurSignInState"), "secondary", signInField);
     signInState_->setProperty("uiStatus", true);
-    signInState_->setAccessibleName(putgd::strings::settings::imgur_panel::imgur_sign_in());
     signInColumn->addWidget(signInState_);
     signInButton_ = new QPushButton(putgd::strings::settings::imgur_panel::sign_in(), signInField);
     signInButton_->setObjectName(QStringLiteral("imgurSignInButton"));

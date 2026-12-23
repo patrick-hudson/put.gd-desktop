@@ -1,6 +1,7 @@
 #include "platform/gnome/GnomeExtensionSetup.h"
 #include "platform/gnome/GnomeProtocol.h"
 #include "core/HostEnvironment.h"
+#include "core/SaveFile.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDBusConnection>
@@ -112,7 +113,7 @@ bool hasSystemCopy(const QStringList& dataDirs,int* version,QString* where=nullp
 bool writeFile(const QString& path,const QByteArray& bytes){
  QSaveFile file(path);if(!file.open(QIODevice::WriteOnly))return false;
  if(file.write(bytes)!=bytes.size())return false;
- return file.commit();
+ return putgd::commitSaved(file);
 }
 bool removeCopyFiles(const QString& userDir,const QStringList& files){
  const QDir dir(userDir);
@@ -443,10 +444,12 @@ SetupStatus runExtensionSetup(const SetupInputs& in){
  if(userExtensionsOff)
   return status("user_extensions_disabled","gnome_user_extensions_off",putgd::strings::platform::gnome_extension_setup::gnome_extensions_are_turned_off(),details);
  shell=in.shell();
- for(int waited=0;enabledChanged&&waited<30;++waited){
+ for(int waited=0;waited<100&&!QThread::currentThread()->isInterruptionRequested();++waited){
   const auto current=shell.extension.value("state").toInt();
-  if(current==extensionActive||current==extensionError||current==extensionOutOfDate)break;
-  if(shell.extension.isEmpty())break;
+  // The Shell calls an extension an error while it still loads it, for seconds at a login (#2879).
+  // A real failure comes with a text.
+  const bool loading=current==extensionError&&shell.extension.value("error").toString().isEmpty();
+  if(!loading&&(!enabledChanged||waited>=30||shell.extension.isEmpty()||current==extensionActive||current==extensionError||current==extensionOutOfDate))break;
   QThread::msleep(100);
   shell=in.shell();
  }

@@ -2,13 +2,13 @@
 
 Uses unique collections without changing a default alias. KDE guests use a
 fixture-owned Secret Service with private storage and an exact process identity;
-the desktop's KWallet is never opened or modified.
+the desktop's KWallet is never opened or modified. So does every physical desktop.
 """
 import json
 from pathlib import Path
 
 from ..api import RecipeBlocked
-from .base import Fixture
+from .base import Fixture, on_physical_desktop, require_owned_session
 from .keyring import isolated_service
 
 # Query/return metadata only. Fake material is generated/read solely on target.
@@ -23,15 +23,24 @@ def call(path,iface,method,params,reply):
  return bus.call_sync(SERVICE_BUS,path,iface,method,params,GLib.VariantType(reply),Gio.DBusCallFlags.NONE,20000,None).unpack()
 service='/org/freedesktop/secrets'
 '''
+# One item as QtKeychain writes it, in a collection of the fixture's own.
+ITEM = '''
+def put(collection,session,label,reference,value):
+ attrs={'xdg:schema':'org.qt.keychain','user':reference,'server':'putgd','type':'base64'}
+ secret=base64.b64encode(json.dumps(value,separators=(',',':')).encode())
+ item,prompt=call(collection,'org.freedesktop.Secret.Collection','CreateItem',
+  GLib.Variant('(a{sv}(oayays)b)',({'org.freedesktop.Secret.Item.Label':GLib.Variant('s',label),
+  'org.freedesktop.Secret.Item.Attributes':GLib.Variant('a{ss}',attrs)},(session,b'',secret,'text/plain'),False)),'(oo)')
+ assert prompt=='/'
+'''
 
 
 def fake_keyring(scope):
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
-        raise RecipeBlocked('fake credential collection is restricted to a disposable nested guest',issue=666)
+    require_owned_session(ctx,'fake credential collection',issue=666)
     scope.initialize()
     bus_name='org.freedesktop.secrets'
-    if ctx.profile.get('compositor',{}).get('kind')=='kwin-script':
+    if on_physical_desktop(ctx) or ctx.profile.get('compositor',{}).get('kind')=='kwin-script':
         bus_name=isolated_service(scope).get('bus_name',bus_name)
     program=KEYRING.replace("SERVICE_BUS='org.freedesktop.secrets'",'SERVICE_BUS='+repr(bus_name))
     label='putgd fixture '+scope.token
@@ -40,19 +49,14 @@ def fake_keyring(scope):
     scope.defer('fake credential input',lambda:scope.python('from pathlib import Path\nPath('+repr(path)+').unlink(missing_ok=True)'),priority=1000,guest_only=True)
     # No default-alias mutation: QtKeychain's libsecret lookup searches the
     # unique reference in unlocked collections. Each item is explicitly owned.
-    created=scope.json(program+'''
+    created=scope.json(program+ITEM+'''
 session=call(service,'org.freedesktop.Secret.Service','OpenSession',GLib.Variant('(sv)',('plain',GLib.Variant('s',''))),'(vo)')[1]
 collection=call(service,'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface','CreateWithMasterPassword',
  GLib.Variant('(a{sv}(oayays))',({'org.freedesktop.Secret.Collection.Label':GLib.Variant('s',LABEL)},(session,b'',b'','text/plain'))),'(o)')[0]
 try:
  value={'accessKey':'SYNTHETIC'+secrets.token_hex(12),'secretKey':'synthetic-'+secrets.token_hex(24),'sessionToken':''}
  with open(os.open(PATH,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as f:json.dump(value,f)
- attrs={'xdg:schema':'org.qt.keychain','user':REFERENCE,'server':'putgd','type':'base64'}
- secret=base64.b64encode(json.dumps(value,separators=(',',':')).encode())
- item,prompt=call(collection,'org.freedesktop.Secret.Collection','CreateItem',
-  GLib.Variant('(a{sv}(oayays)b)',({'org.freedesktop.Secret.Item.Label':GLib.Variant('s',LABEL),
-  'org.freedesktop.Secret.Item.Attributes':GLib.Variant('a{ss}',attrs)},(session,b'',secret,'text/plain'),False)),'(oo)')
- assert prompt=='/'
+ put(collection,session,LABEL,REFERENCE,value)
 except BaseException:
  call(collection,'org.freedesktop.Secret.Collection','Delete',None,'(o)')
  raise
@@ -66,7 +70,13 @@ assert call(service,'org.freedesktop.Secret.Service','ReadAlias',GLib.Variant('(
 prompt=call(p,'org.freedesktop.Secret.Collection','Delete',None,'(o)')[0]
 assert prompt=='/'
 '''.replace('COLLECTION',repr(created['collection'])).replace('LABEL',repr(label))),guest_only=True)
-    return Fixture(reference=reference,collection=created['collection'],credentials_file=path,blank_password=True,private=True)
+    def keep_as(other):
+        """The same made-up keys under another reference, as if put.gd had saved them there."""
+        scope.python(program+ITEM+'''
+session=call(service,'org.freedesktop.Secret.Service','OpenSession',GLib.Variant('(sv)',('plain',GLib.Variant('s',''))),'(vo)')[1]
+put(COLLECTION,session,LABEL,OTHER,json.loads(Path(PATH).read_text()))
+'''.replace('COLLECTION',repr(created['collection'])).replace('LABEL',repr(label)).replace('OTHER',repr(other)).replace('PATH',repr(path)))
+    return Fixture(reference=reference,collection=created['collection'],credentials_file=path,blank_password=True,private=True,bus_name=bus_name,keep_as=keep_as)
 
 
 def loopback(scope):
@@ -101,7 +111,8 @@ def loopback(scope):
                             +': '+str(error.get('message') or 'no message'),issue=2305)
     return Fixture(private=True,isolated=True,loopback=True,address='127.0.0.1',port=port,endpoint=endpoint,
                    profile=profile,profile_id=profile_id,profileId=profile_id,config_path=scope.ctx.target.root+'/config/putgd/config.json',
-                   credentials_file=keyring.credentials_file,keyring=keyring,process=process)
+                   credentials_file=keyring.credentials_file,keyring=keyring,process=process,
+                   control=lambda **values:control(scope,**values))
 
 
 def control(scope, **values):

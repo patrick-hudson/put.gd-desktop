@@ -430,6 +430,18 @@ def _scan_processes(proc, run, device, inode, lock_pid):
                         raise CleanupError('A process still has the overlay open')
                 except FileNotFoundError:
                     continue
+                except PermissionError as refused:
+                    # Not even root may look into another user's FUSE mount (a running AppImage).
+                    # The kernel still names the mount: on another device, it isn't the overlay.
+                    try:
+                        mount = re.search(r'^mnt_id:\s*(\d+)$', (directory / 'fdinfo' / descriptor.name).read_text(), re.MULTILINE)[1]
+                        line = next(fields for fields in map(str.split, (directory / 'mountinfo').read_text().splitlines())
+                                    if fields[0] == mount)
+                    except (OSError, TypeError, StopIteration):
+                        raise refused from None
+                    if (not line[line.index('-') + 1].startswith('fuse')
+                            or os.makedev(*map(int, line[2].split(':'))) == device):
+                        raise
             for mapping in (directory / 'maps').read_text().splitlines():
                 fields = mapping.split(maxsplit=5)
                 if len(fields) < 5 or not fields[4].isdecimal():
@@ -499,6 +511,61 @@ def _check_processes(run, disk, *, lock_process=None):
         _privileged_process_inventory(run, identity.st_dev, identity.st_ino, lock_pid)
     if lock_process is not None:
         _lock_alive(lock_process, disk)
+
+
+def _names_backing(disk):
+    """What one overlay's own header names as its backing file, without opening that file."""
+    done = subprocess.run(['qemu-img', 'info', '--force-share', '--output=json', str(disk)],
+                          capture_output=True, text=True, timeout=CHAIN_INSPECTION_TIMEOUT)
+    image = json.loads(done.stdout) if done.returncode == 0 else {}
+    return image.get('format') == 'qcow2' and image.get('full-backing-filename', image.get('backing-filename'))
+
+
+def follow_moved_golden(run, golden):
+    """Point a stopped Linux run's own overlay to its golden's new place; cleanup then checks the run as always.
+
+    Only where the overlay still names the recorded golden, that one is gone, and GOLDEN, in a work/lab-images
+    folder, is that very image. Nothing is deleted.
+    """
+    with lifecycle_lock():
+        run, golden = _no_symlinks(run), _no_symlinks(golden)
+        if run.parent != ROOT / 'work/lab-runs' or not run.is_dir() or run.stat().st_uid != os.getuid():
+            raise CleanupError('Only a direct owned Linux run of this checkout can follow its golden')
+        if any(os.path.lexists(run / name) for name in ('manifest.json', 'overlay-cleanup.json')):
+            raise CleanupError('A sealed run, or one whose cleanup has begun, cannot follow its golden')
+        disk, info = run / 'disk.qcow2', _read_json(run / 'state.json')
+        if (info.get('schemaVersion') != 1 or info.get('overlay') != str(disk)
+                or not isinstance(info.get('golden'), str) or not Path(info['golden']).is_absolute()):
+            raise CleanupError('Linux state overlay identity does not match the run')
+        try:
+            os.lstat(info['golden'])
+            raise CleanupError('The recorded golden is still there')
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        if len(golden.parents) < 2:
+            raise CleanupError('The golden must be work/lab-images/NAME/FILE')
+        _images_root(golden.parents[1])
+        seen = _identity(disk), _identity(golden)
+        try:
+            if _names_backing(disk) != info['golden']:
+                raise CleanupError('The overlay does not name the recorded golden')
+            if _chain(golden) != [golden]:
+                raise CleanupError('The golden must be one image, not an overlay')
+            if _sha256(golden) != info.get('golden_sha256'):
+                raise CleanupError('The moved image differs from the recorded golden')
+            _check_processes(run, disk)   # no lock of our own: it needs the old image. rebase takes the disk's write lock itself
+            if (_identity(disk), _identity(golden)) != seen:
+                raise CleanupError('The overlay or the golden changed during the check')
+            done = subprocess.run(['qemu-img', 'rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', str(golden), str(disk)],
+                                  capture_output=True, text=True, timeout=CHAIN_INSPECTION_TIMEOUT)
+        except subprocess.TimeoutExpired as error:
+            raise CleanupError('qemu-img took too long; check which golden the overlay names') from error
+        if done.returncode:
+            raise CleanupError('qemu-img did not change the overlay; it still names the old golden')
+        if _chain(disk)[1:] != [golden]:
+            raise CleanupError('The overlay does not name the moved golden; the run still records the old one')
+        _save(run / 'state.json', dict(info, golden=str(golden), goldenMovedFrom=info['golden']))
+        return {'run': str(run), 'golden': str(golden), 'movedFrom': info['golden']}
 
 
 def cleanup(run, *, evidence_manifest=None, dry_run=False, images_root=None):

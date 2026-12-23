@@ -1,6 +1,7 @@
 #include "DestinationStatus.h"
 #include "OperationService.h"
 #include "core/DestinationCheck.h"
+#include "core/SaveFile.h"
 #include "core/Log.h"
 #include <QFile>
 #include <QFileInfo>
@@ -116,7 +117,7 @@ void DestinationStatus::save() {
  QDir().mkpath(QFileInfo(path_).absolutePath());
  QSaveFile file(path_);file.setDirectWriteFallback(false);
  // The record stays in memory when the write fails; the next change writes it again.
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!file.commit())
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))
   logging::warning(logSettings(),"Cannot save destination check records",{});
 }
 bool DestinationStatus::current(const QString& profileId,const QString& fingerprint,quint64 revision) const {
@@ -144,7 +145,10 @@ void DestinationStatus::credentialsChanged(const QString& profileId) {
 }
 void DestinationStatus::keychainWritten(const QString& reference) {
  if(reference.isEmpty()||reference.size()>256||keychainEntries_.contains(reference))return;
- keychainEntries_.insert(reference);save();
+ keychainEntries_.insert(reference);save();emit changed();
+}
+void DestinationStatus::keychainErased(const QString& reference) {
+ if(keychainEntries_.remove(reference)){save();emit changed();}
 }
 void DestinationStatus::testFinished(const QString& profileId,const QString& fingerprint,quint64 revision,const Error& error) {
  // A test held back before it reached the provider, such as during journal recovery, proves nothing.
@@ -190,9 +194,10 @@ QJsonObject DestinationStatus::publicJson() const {
  QJsonObject out;
  const auto profiles=settings_.snapshot().profiles;
  for(auto it=profiles.cbegin();it!=profiles.cend();++it) {
+  const auto login=(*it)["credentials"].toObject();const bool savedLogin=login["mode"]=="keychain"&&keychainSaved(login["reference"].toString());
   const auto record=records_.constFind(it.key());
-  if(record==records_.cend()||record->credentialRevision!=credentialRevision(it.key())||record->fingerprint!=destinationcheck::fingerprint(*it)){out.insert(it.key(),QJsonObject{{"state","untested"},{"encrypt",encryptCheck(it.key())}});continue;}
-  QJsonObject value{{"state",record->state},{"source",record->source},{"fingerprint",record->fingerprint},{"encrypt",encryptCheck(it.key())}};
+  if(record==records_.cend()||record->credentialRevision!=credentialRevision(it.key())||record->fingerprint!=destinationcheck::fingerprint(*it)){out.insert(it.key(),QJsonObject{{"state","untested"},{"savedLogin",savedLogin},{"encrypt",encryptCheck(it.key())}});continue;}
+  QJsonObject value{{"state",record->state},{"source",record->source},{"fingerprint",record->fingerprint},{"savedLogin",savedLogin},{"encrypt",encryptCheck(it.key())}};
   if(!record->errorCode.isEmpty())value["errorCode"]=record->errorCode;
   out.insert(it.key(),value);
  }

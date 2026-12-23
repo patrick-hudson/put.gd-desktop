@@ -407,6 +407,7 @@
   "tray.menu-change-output": "tray",
   "tray.menu-edit-clipboard": "tray",
   "tray.menu-edit-file": "tray",
+  "tray.menu-failed-uploads": "tray",
   "tray.menu-history": "tray",
   "tray.menu-output-submenu": "tray",
   "tray.menu-quit": "tray",

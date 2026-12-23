@@ -29,7 +29,8 @@ QUERY_KEYS = {'name', 'text', 'description', 'role', 'pid', 'application', 'wind
 # longer wait for recently registered applications). A walk that cannot
 # finish within WALK_SECONDS of the fresh child's start stops with the
 # slowest application named instead of a bare timeout (#805); budget plus
-# one slow call stays under the 11 s stall dump and the 12 s kill.
+# one slow call stays under the 11 s stall dump and the 12 s kill. A run may
+# ask for a longer walk (target.probe_limits), which moves all of them.
 CALL_TIMEOUT_MS = 3000
 WALK_SECONDS = 7.5
 PROCESS_STARTED = None  # set at a fresh child's start (main() or the server's child): the walk budget counts from there
@@ -452,8 +453,11 @@ def desktop_root():
     return RawNode(a11y_bus(), REGISTRY, ROOT_PATH)
 
 
-def popup_roots(query):
-    """Extra walk roots for the watcher's showing popups, with the same app scoping."""
+def popup_roots(query, strict=False):
+    """Extra walk roots for the watcher's showing popups, with the same app scoping.
+
+    A popup that is gone is left out. So is one that doesn't answer in time, unless STRICT: then that is an error.
+    """
     path = popup_file()
     try:
         with open(path) as stream:
@@ -479,7 +483,9 @@ def popup_roots(query):
                 continue
             name = RawNode(connection, entry['bus'], ROOT_PATH, pid).name
             window = node.window() if entry.get('focus') else ''
-        except NotImplementedError:
+        except NotImplementedError as error:
+            if strict and unanswered(error):
+                raise
             continue
         if query.get('application') and not fnmatch.fnmatchcase(name, query['application']):
             continue
@@ -488,6 +494,25 @@ def popup_roots(query):
         roots.append(((pid, entry['path']), (node, 3 if entry.get('focus') else 2, window, name, None,
                       [app, {'name': window, 'role': 'frame', 'rect': None, 'pid': pid}] if entry.get('focus') else [app])))
     return roots
+
+
+def open_menus(pid):
+    """The rectangle of every open menu of this process; None for one that says none.
+
+    Qt 6 reports an open QMenu as a window of its own: its parent is the application, and its name
+    the program's or empty. So which window a menu belongs to can't be read here.
+    """
+    found = []
+    for _, (node, depth, *_) in popup_roots({'pid': pid}, strict=True):
+        if depth != 2:
+            continue  # the focused widget; a focused menu is listed as a popup as well
+        try:
+            if normalize_role(node.getRoleName()) in ('menu', 'popup menu'):
+                found.append(extents(node))
+        except NotImplementedError as error:
+            if unanswered(error):
+                raise
+    return found
 
 
 UNREAD = object()
@@ -509,10 +534,15 @@ def gnome_witness(method, *args):
         raise RuntimeError('compositor witness (gnome-shell) %s failed: %s' % (method, error.get_dbus_name())) from None
 
 
+# The names put.gd gives its screenshot and its recording selector.
+SELECTORS = ('Capture region', 'Recording region')
+
+
 def gnome_selector(point=None):
     selector = json.loads(str(gnome_witness('Selector', json.dumps({'point': point}))))
-    if (selector.get('name') != 'Capture region' or not selector.get('request_id') or
-            not owned(selector.get('client_pid')) or not selector.get('rect') or min(selector['rect'][2:]) <= 0):
+    if (selector.get('name') not in SELECTORS or not selector.get('request_id') or
+            not owned(selector.get('client_pid')) or not selector.get('rect') or
+            None in selector['rect'] or min(selector['rect'][2:]) <= 0):      # a moment after it opens it has no place yet (Fedora, 2026-12-23)
         return None
     return selector
 
@@ -568,6 +598,8 @@ def compositor_activate(compositor, window_id):
         return hyprland_activate(window_id)
     if kind == 'toplevel-pixels':
         return toplevel_pixels_activate(compositor, window_id)
+    if kind == 'kwin-script':
+        return any(window['id'] == window_id for window in kwin_windows(activate=window_id)['windows'])
     raise RuntimeError('this compositor witness cannot raise windows')
 
 
@@ -612,8 +644,10 @@ const list = workspace.stackingOrder;
 const windows = [];
 for (let i = 0; i < list.length; i++) {
     const w = list[i];
+    if (w.internalId.toString() === ACTIVATE) workspace.activeWindow = w;
     windows.push({id: w.internalId.toString(), title: w.caption, pid: w.pid, wm_class: w.resourceClass,
                   frame: rect(w.frameGeometry), content: rect(w.clientGeometry), focus: w.active,
+                  output: w.output ? rect(w.output.geometry) : null,
                   minimized: w.minimized, hidden: !!w.hidden, popup: !!w.popupWindow, dock: !!w.dock,
                   desktop: !!w.desktopWindow, normal: !!w.normalWindow, notification: !!(w.notification || w.criticalNotification),
                   surface_class: w.toString().split("(")[0],
@@ -623,8 +657,8 @@ callDBus(RECEIVER, RECEIVER_PATH, "org.putgd.LabWitness", "Report", JSON.stringi
 """
 
 
-def kwin_windows():
-    """KWin's own stacking order through a one-shot read-only KWin script.
+def kwin_windows(activate=None):
+    """KWin's own stacking order through a one-shot KWin script, which only reads unless ACTIVATE names a window.
 
     The script reports back over D-Bus to a private receiver name owned by
     this probe process; it is unloaded afterwards. clientGeometry is KWin's
@@ -654,7 +688,7 @@ def kwin_windows():
     handler = Receiver(bus, object_path)
     plugin = 'putgd-lab-witness-%d' % os.getpid()
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as stream:
-        stream.write('const RECEIVER = ' + json.dumps(receiver) + ';\nconst RECEIVER_PATH = ' + json.dumps(object_path) + ';\n' + KWIN_SCRIPT)
+        stream.write('const RECEIVER = ' + json.dumps(receiver) + ';\nconst RECEIVER_PATH = ' + json.dumps(object_path) + ';\nconst ACTIVATE = ' + json.dumps(activate) + ';\n' + KWIN_SCRIPT)
         path = stream.name
     scripting = dbus.Interface(bus.get_object('org.kde.KWin', '/Scripting'), 'org.kde.kwin.Scripting')
     try:
@@ -682,11 +716,20 @@ def kwin_windows():
     return document
 
 
+def dim_strip(window):
+    """One of put.gd's see-through strips that dim the screen above or below what is recorded; the pointer goes
+    through it. The selector covers the whole output instead, and the recording bar never reaches its edges."""
+    if window.get('wm_class') != 'putgd-record' or window.get('focus') or not window.get('output'):
+        return False
+    (x, y, w, h), (left, top, width, height) = window['frame'], window['output']
+    return x <= left and x + w >= left + width and (y <= top) != (y + h >= top + height)
+
+
 def kwin_pick(point):
     """Topmost visible KWin window containing the point (panels and notifications included)."""
     x, y = point
     for window in reversed(kwin_windows()['windows']):
-        if window['minimized'] or window['desktop']:
+        if window['minimized'] or window['desktop'] or dim_strip(window):
             continue
         fx, fy, fw, fh = window['frame']
         if fx <= x < fx + fw and fy <= y < fy + fh:
@@ -869,6 +912,15 @@ def hyprland_foreground(target, point, attempts=3):
         return dict(result, ok=True, obscuring_window=None)
     mine = next((w for w in document['windows'] if w['id'] == wid), None)
     shell = window and window.get('layer') in ('top', 'overlay') and not owned(window.get('pid'))
+    if shell and mine and mine.get('layer') and window['wm_class'] == 'omarchy-notifications':
+        # Two layers have no pixels to tell them apart by. This one stays over the whole output when its last card is
+        # gone, and then nothing of it shows or takes input; one card, or no answer, and it is in the way.
+        below = hyprland_pick(point, {'windows': [w for w in document['windows'] if w['id'] != window['id']]})['window']
+        cards = quickshell_cards()
+        if below and below['id'] == wid and cards == 0:
+            return dict(result, ok=True, obscuring_window=None, backend='hyprctl-pick-no-cards')
+        return dict(result, ok=False, obscuring_window='%s (%s notification cards; under it: %s)' % (
+            window['wm_class'], 'unknown number of' if cards is None else cards, (below['wm_class'] or below['title']) if below else 'nothing'))
     if not (shell and mine and not mine.get('layer') and mine.get('stable_id')):
         name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
         return dict(result, ok=False, obscuring_window=name)
@@ -892,6 +944,32 @@ def hyprland_foreground(target, point, attempts=3):
     cards = quickshell_cards()
     return dict(result, ok=False, obscuring_window=window['wm_class'] + ' (shell layer, drawn over the window%s)' % (
         '; %d notification cards' % cards if cards else ''))
+
+
+def hyprland_shell_hit(node, point):
+    """Pointer input to a GTK bar's own item or menu row (Waybar) on Hyprland.
+
+    The bar is a layer surface Hyprland lists; its menus are xdg popups it does not list, drawn above
+    every window. The row's own rectangle, read just before, must hold the point, and no overlay layer
+    of another program may lie over it. put.gd dims the screen around a recording with strips that take
+    no input (Overlays.cpp PassiveSurface); the ones as wide as the bar are not in the way.
+    """
+    pid = node.get('pid')
+    windows = hyprland_windows()['windows']
+    bars = [w['frame'] for w in windows if w.get('layer') and w['pid'] == pid]
+    def dim(w):
+        return (w.get('layer') == 'overlay' and w['wm_class'] == 'putgd-record' and owned(w['pid'])
+                and any(w['frame'][0] <= x and w['frame'][0] + w['frame'][2] >= x + width for x, _, width, _ in bars))
+    window = hyprland_pick(point, {'windows': [w for w in windows if not dim(w)]})['window']
+    name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
+    result = {'backend': 'hyprctl-shell-pick', 'obscuring_window_id': window['id'] if window else None}
+    if node.get('popup'):
+        rect = node.get('rect') or [0, 0, 0, 0]
+        ok = (rect[0] <= point[0] < rect[0] + rect[2] and rect[1] <= point[1] < rect[1] + rect[3]
+              and not (window and window.get('layer') == 'overlay' and window['pid'] != pid))
+    else:
+        ok = bool(window) and bool(window.get('layer')) and window['pid'] == pid
+    return dict(result, ok=ok, obscuring_window=None if ok else name)
 
 
 def window_share(window, screen, rect):
@@ -1127,6 +1205,40 @@ def crop(image, x, y, width, height):
     return width, height, b''.join(data[((y + r) * iw + x) * 3:((y + r) * iw + x + width) * 3] for r in range(height))
 
 
+def own_pixels(compositor, image, width, height):
+    """A toplevel's capture without what its compositor adds around the accessible width x height."""
+    if image[:2] == (width, height) or image[0] < width or image[1] < height:
+        return image
+    # A client-side shadow (Firefox) is captured with the window: transparent black around
+    # the window geometry. Keep the content box when it is exactly the accessible size.
+    box = content_box(image, width, height)
+    if box is None and compositor.get('popups_in_captures'):
+        # labwc also captures an open menu, to the right of the window or below it. A profile can ask for the
+        # window's own corner; Tier 1's don't. Its pixels must still show in one place on the outputs.
+        box = crop(image, 0, 0, width, height)
+    return box or image
+
+
+def without_menu(image, window, menu):
+    """The window's own corner of a labwc capture that is exactly as large as WINDOW and its open MENU together.
+
+    labwc captures a window together with its open menu. put.gd's window ends 12 px before the edge
+    of a small screen, so a menu at its right edge can reach past it. A capture of any other size
+    comes back as it is.
+    """
+    x, y, width, height = window
+    if not menu or min(menu[2:]) <= 0:
+        return image
+    left, top = menu[0] - x, menu[1] - y
+    # A menu left of or above the window would move the window's own corner; one at that corner
+    # could be captured alone.
+    if left < 0 or top < 0 or left == top == 0:
+        return image
+    if image[:2] != (max(width, left + menu[2]), max(height, top + menu[3])):
+        return image
+    return crop(image, 0, 0, width, height)
+
+
 # A window shown where the desktop is known to put it must match there almost everywhere.
 KNOWN_SHARE = .9
 
@@ -1284,8 +1396,8 @@ def toplevel_pixels_activate(compositor, window_id):
     return module.activate(module.socket_path(), window_id)
 
 
-def wlr_outputs(*, strict=False):
-    """Each enabled output's logical rectangle from wlr-output-management (wlr-randr --json)."""
+def wlr_randr():
+    """The outputs as wlr-output-management describes them (wlr-randr --json)."""
     try:
         reply = subprocess.run(['wlr-randr', '--json'], capture_output=True, text=True, timeout=5)
         outputs = json.loads(reply.stdout) if reply.returncode == 0 else None
@@ -1293,6 +1405,12 @@ def wlr_outputs(*, strict=False):
         outputs = None
     if not isinstance(outputs, list):
         raise RuntimeError('wlr-randr could not list the outputs')
+    return outputs
+
+
+def wlr_outputs(*, strict=False):
+    """Each enabled output's logical rectangle."""
+    outputs = wlr_randr()
     if strict and (any(not isinstance(o, dict) or not isinstance(o.get('enabled'), bool) for o in outputs)
                    or sum(o['enabled'] for o in outputs) != 1):
         raise RuntimeError('History placement requires one known enabled output')
@@ -1369,12 +1487,12 @@ def toplevel_pixels_foreground(compositor, target, point, attempts=3, display=No
             reason = 'the compositor no longer lists the window'
             continue
         try:
-            if window[:2] == (1, 1):
+            if window[:2] == (1, 1) or (compositor.get('popups_in_captures') and window[:2] != size
+                                        and rule_rect(compositor, target.get('name', ''), me['wm_class'], size)):
                 # A dialog labwc captures as 1x1: its own pixels come from its parent's capture.
                 _, window, where = dialog_place(compositor, target.get('pid'), target.get('name', ''), me, size, screen)
             else:
-                if window[:2] != size and window[0] >= size[0] and window[1] >= size[1]:
-                    window = content_box(window, *size) or window
+                window = own_pixels(compositor, window, *size)
                 where = place_pixels(compositor, target.get('name', ''), me['wm_class'], window, screen,
                                      fullscreen=bool(me.get('focus') and me.get('fullscreen')))['rect']
         except RuntimeError as error:
@@ -1476,6 +1594,16 @@ class WaylandPlacement:
                      0 <= w['frame'][2] - width <= 2 * self.MAX_SIDE and 0 <= w['frame'][3] - height <= self.MAX_TOP + self.MAX_SIDE]
             if not found:
                 found = self.recording_bar(pid, title, rect)
+            if not found and title and owned(pid):
+                # Create diagnostics package has an accessible name without the
+                # " — put.gd" that ends its window title.
+                found = [w for w in self.windows() if w['pid'] == pid and w['title'] == title + ' — put.gd'
+                         and w.get('type') not in POPUP_WINDOW_TYPES and w['frame'][2:] == [width, height]]
+            elif not found and title:
+                # Qt ends the title that the compositor gets with the application's name, but not the accessible one
+                # (Dolphin on Debian, "folder — Dolphin"). The size of the window's inside has to be the same as well.
+                found = [w for w in self.windows() if w['pid'] == pid and w['title'].startswith(title + ' — ') and w.get('content')
+                         and w.get('type') not in POPUP_WINDOW_TYPES and [round(v) for v in w['content'][2:]] == [width, height]]
             # Qt reports a new (modal) window as showing before Mutter maps it:
             # the compositor lists it with an empty frame. Re-observe, bounded.
             unmapped = not found and any(w['pid'] == pid and w['title'] == title and not (w['frame'][2] and w['frame'][3])
@@ -1534,7 +1662,21 @@ class WaylandPlacement:
                                % (title, pid, len(found), shown))
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
-        image = grim(found[0]['id'])
+        popups = self.compositor.get('popups_in_captures')
+        # A dialog that a window rule places can be captured as its open popup alone: never cut the window out of that.
+        ruled = popups and rule_rect(self.compositor, title, found[0]['wm_class'], (width, height))
+
+        def capture():
+            image = grim(found[0]['id'])
+            if popups:
+                return image if ruled else own_pixels(self.compositor, image, width, height)
+            larger = image[0] >= width and image[1] >= height and image[:2] != (width, height)
+            # A shadow around the window explains a larger capture too, and own_pixels() below takes it off.
+            if larger and content_box(image, width, height) is None:
+                return self.without_open_menu(image, pid, rect)
+            return image
+
+        image = capture()
         display = self.compositor.get('history_display')
         if display and title == 'put.gd' and owned(pid):
             # Never pair a later repaint with this snapshot or search just one
@@ -1553,15 +1695,12 @@ class WaylandPlacement:
             return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
             time.sleep(.2)
-            image = grim(found[0]['id'])
+            image = capture()
             self._screen = None
-        if image[:2] == (1, 1):
-            # labwc 0.20 captures a transient (modal) dialog as a 1x1 placeholder.
+        if image[:2] == (1, 1) or (ruled and image[:2] != (width, height)):
+            # labwc 0.20 captures a transient (modal) dialog as a 1x1 placeholder, or as its open popup alone.
             return self._dialog(pid, title, rect, found[0])
-        if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-            # A client-side shadow (Firefox) is captured with the window: transparent black around
-            # the window geometry. Keep the content box when it is exactly the accessible size.
-            image = content_box(image, width, height) or image
+        image = own_pixels(self.compositor, image, width, height)
         if image[:2] != (width, height):
             raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                % (title, image[0], image[1], width, height))
@@ -1579,23 +1718,33 @@ class WaylandPlacement:
                 self._screen = None
                 # It may have repainted as its cover closed: compare its current pixels, and
                 # only those (a capture of another size places nothing; look again).
-                image = grim(found[0]['id'])
-                if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-                    image = content_box(image, width, height) or image
+                image = own_pixels(self.compositor, capture(), width, height)
                 while image[:2] != (width, height):
                     if time.monotonic() >= deadline:
                         raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                            % (title, image[0], image[1], width, height))
                     time.sleep(.2)
-                    image = grim(found[0]['id'])
-                    if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-                        image = content_box(image, width, height) or image
+                    image = own_pixels(self.compositor, capture(), width, height)
                 # Then its state as of those pixels: it may have become active meanwhile (the kiosk
                 # once a closing window is gone), or lost focus. One no longer listed has no state.
                 self._windows = None
                 found = ([w for w in self.windows() if w['id'] == found[0]['id']]
                          or [dict(found[0], focus=False, fullscreen=False)])
         return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
+
+    def without_open_menu(self, image, pid, rect):
+        """IMAGE without the process's one open menu, if it is sure whose menu it is and how far it sticks out."""
+        menus = open_menus(pid)
+        if len(menus) != 1:
+            return image
+        # Nothing says which window a menu belongs to (see open_menus), so the process may have only this one.
+        if sum(app_id_names(w['wm_class'], pid) for w in compositor_windows(self.compositor)['windows']) != 1:
+            return image
+        # The menu's rectangle is in logical pixels, the capture in the output's own.
+        scales = [output.get('scale') for output in wlr_randr() if output.get('enabled')]
+        if not scales or any(scale != 1 for scale in scales):
+            return image
+        return without_menu(image, rect, menus[0])
 
     def _dialog(self, pid, title, rect, window):
         """A dialog labwc captures as 1x1, at its window-rule position (see dialog_place)."""
@@ -1660,6 +1809,15 @@ class WaylandPlacement:
                 rect[0] + rect[2] <= frame[0] + frame[2] + 1 and rect[1] + rect[3] <= frame[1] + frame[3] + 1)
 
 
+def submenu_rect(row):
+    """A bar's menu row on the desktop. GTK gives a submenu's rows where they are in the menu they open from."""
+    windows = [a['rect'] for a in row['ancestors'] if a['role'] == 'window' and a.get('rect')]
+    if not windows or sum(a['role'] == 'menu' for a in row['ancestors']) < 2:
+        return row['rect']
+    x, y, width, height = row['rect']
+    return [x + windows[-1][0], y + windows[-1][1], width, height]
+
+
 def shift(rect, placement):
     return [rect[0] + placement['dx'], rect[1] + placement['dy'], rect[2], rect[3]] if rect else rect
 
@@ -1712,6 +1870,8 @@ def accessible(query, toplevel=False, detail=True):
         if placement is None:
             return 'window-relative', 'no compositor window witness for this Wayland profile'
         if placement.absolute(row['application']):
+            if placement.relative_popups:
+                row['rect'] = submenu_rect(row)
             return 'desktop', None
         try:
             if row['popup'] and placement.relative_popups:
@@ -1772,11 +1932,12 @@ def accessible(query, toplevel=False, detail=True):
         visited += 1
         started, pid = time.monotonic(), None
         try:
-            if id(node) in extra_keys:
-                if extra_keys[id(node)] in seen:
+            if extra_keys:
+                # An open submenu is a root of its own and hangs below its menu, which can be another root.
+                key = extra_keys.get(id(node)) or (node.get_process_id(), node.path)
+                if key in seen:
                     continue
-            elif extra_keys:
-                seen.add((node.get_process_id(), node.path))
+                seen.add(key)
             if depth == 1 and (query.get('pid') is not None or query.get('owned')):
                 # Applications are scoped by the bus's pid before any call into
                 # them: a busy or hung foreign application is never contacted.
@@ -1932,7 +2093,8 @@ def walk_budget_error(spent, visited):
 
 
 def label(value):
-    return (value or '').split('\t')[0].replace('&&', '\0').replace('&', '').replace('\0', '&')
+    # A shortcut mark stands before a letter; "Save & share" in a list keeps its sign.
+    return re.sub(r'&(?=\S)', '', (value or '').split('\t')[0].replace('&&', '\0')).replace('\0', '&')
 
 
 # Qt 6.4 QAccessibleToolButton::role returns CheckBox for a checkable
@@ -1986,6 +2148,8 @@ def control_geometry(query):
                **({'role':query['role']} if query.get('role') else {}),
                **({'compositor':query['compositor']} if query.get('compositor') else {})}
     rows = accessible(filters, detail=False)
+    if any(row.get('objectName') for row in rows):  # this Qt passes on put.gd's own names: no other control may stand in for one that is not there
+        query = dict(query, candidates=[c for c in query.get('candidates', []) if not c.get('elsewhere')])
     unplaced = [row for row in rows if row.get('coordinate_error') and
                 (selector_matches(row, query.get('selector',''), query.get('candidates', [])) is not None)]
     selected = []
@@ -2033,7 +2197,8 @@ def control_geometry(query):
             continue
         left, top, w, h = rect
         if not (left <= x and top <= y and x + width <= left + w and y + height <= top + h):
-            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect))
+            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect) +
+                               ', itself at ' + str([x, y, width, height]))
     return row
 
 
@@ -2077,8 +2242,16 @@ def x11_focus_owner():
 
 def x11_windows(query):
     options = ['--onlyvisible'] if not query.get('include_hidden') else []
-    search = subprocess.run(['xdotool', 'search', *options, '--name', query.get('title', '.*')],
-                            text=True, capture_output=True)
+    for _ in range(4):
+        search = subprocess.run(['xdotool', 'search', *options, '--name', query.get('title', '.*')],
+                                text=True, capture_output=True, timeout=5)
+        # A window that closes during the search (a menu, just after its click) ends xdotool with an X error and
+        # an empty or short list. That is no answer about the others.
+        if 'X Error' not in search.stderr:
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError('xdotool ended with an X error four times, so its list of windows is not complete')
     ids = search.stdout.split()
     if query.get('selector_screens'):
         # Native XCB covers have a PID but no WM_NAME, so xdotool's name
@@ -2125,11 +2298,21 @@ def x11_windows(query):
     return found
 
 
+def own_windows():
+    """What the app does show, so that a missing window says why."""
+    try:
+        rows = accessible({'owned': True, 'visible': True, 'showing': True}, toplevel=True)
+        shown = ["%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]]
+    except Exception:  # only words for an error that is raised anyway
+        return ''
+    return '; the app shows: ' + (', '.join(shown) or 'no window')
+
+
 def geometry(query):
-    if (query.get('selector') and query.get('accessible', {}).get('name') == 'Capture region' and
+    if (query.get('selector') and query.get('accessible', {}).get('name') in SELECTORS and
             (query.get('compositor') or {}).get('kind') == 'gnome-lab-witness'):
         selector = gnome_selector()
-        if selector:
+        if selector and selector['name'] == query['accessible']['name']:
             return dict(zip(('x','y','width','height'), selector['rect'])) | {
                 'pid': selector['client_pid'], 'window_id': selector['request_id'], 'gnome_selector': True,
                 'name': selector['name'], 'scale': 1, 'coordinate_space': 'logical'}
@@ -2145,6 +2328,10 @@ def geometry(query):
         found = x11_windows(query)
         if query.get('accessible'):
             nodes = accessible({'owned':True, 'visible':True, **query['accessible']})
+            if query.get('no_buttons'):
+                # Nor is the choice of a list on a page of Settings, "Default action: Capture region" (Mint, 2026-12-23).
+                nodes = [n for n in nodes if n.get('role') not in ('push button', 'button', 'combo box', 'list item', 'menu item',
+                                                                   'check menu item', 'radio menu item', 'label', 'text')]
             def bound(w, n):
                 if n['pid'] != w['pid']:
                     return False
@@ -2182,8 +2369,10 @@ def geometry(query):
         # Only visible, showing windows are kept below, and only application
         # children can be windows: hidden pages and controls are never read
         # (Settings on GNOME: 1469 nodes, 38 s, versus a few window rows).
-        rows = accessible({'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {}), **compositor},
-                          toplevel=True)
+        wanted = {'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {}), **compositor}
+        rows = accessible(wanted, toplevel=True)
+        if not rows and wanted.get('role') == 'dialog':
+            rows = accessible({**wanted, 'role': 'alert'}, toplevel=True)  # what newer Qt calls a message box
         found, unplaced = [], []
         for row in rows:
             top = row['role'] in WINDOW_ROLES or (row.get('ancestors') and row['ancestors'][-1]['role']=='application')
@@ -2200,7 +2389,8 @@ def geometry(query):
         if not found and unplaced:
             raise RuntimeError('Wayland window cannot be placed on the desktop: ' + '; '.join(unplaced))
     if len(found) != 1:
-        raise RuntimeError('live window match is missing or ambiguous (' + str(len(found)) + ' matches)')
+        raise RuntimeError('live window match is missing or ambiguous (' + str(len(found)) + ' matches)'
+                           + ('' if found or query.get('selector') else own_windows()))
     return found[0]
 
 
@@ -2344,8 +2534,10 @@ def x11_settle(target, bound=2.5):
             # activation; a changed foreground is evaluated on the next pass.
             if x11_active() != active:
                 continue
-            subprocess.run(['xdotool', 'windowactivate', '--sync', wid], timeout=2,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # --sync waits for an answer that a busy desktop may give late: the next pass looks for itself (Mint, 2026-12-23).
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(['xdotool', 'windowactivate', '--sync', wid], timeout=2,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             activated = True
         time.sleep(.1)
 
@@ -2363,7 +2555,7 @@ def x11_foreground(query):
     if point and query.get('shell_cover'):
         # Shell-drawn chrome over the point refuses input before any stacking read.
         cover = shell_cover(point, query['shell_cover'])
-        if cover:
+        if cover and not hidden_panel(cover):
             return {'ok': False, 'backend': 'shell-at-spi-cover', 'target': wid, 'obscuring_window': cover,
                     'obscuring_window_id': None}
     if query.get('settle'):
@@ -2453,6 +2645,23 @@ def x11_ancestors(wid):
     return chain
 
 
+def x11_keyboard_taken():
+    """Whether some program has the whole keyboard: the server then refuses it to another one."""
+    import ctypes, ctypes.util
+    x = ctypes.CDLL(ctypes.util.find_library('X11'))
+    x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+    x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = ctypes.c_ulong, [ctypes.c_void_p]
+    x.XGrabKeyboard.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    display = x.XOpenDisplay(None)
+    if not display:
+        return False
+    try:
+        return x.XGrabKeyboard(display, x.XDefaultRootWindow(display), 0, 1, 1, 0) == 1     # AlreadyGrabbed
+    finally:
+        x.XCloseDisplay(display)        # which gives back what it got
+
+
 def x11_unmanaged_foreground(query):
     """Owned override-redirect windows (recording bar, selector covers).
 
@@ -2478,7 +2687,7 @@ def x11_unmanaged_foreground(query):
             point = (px, py)
     if point is not None:
         cover = shell_cover(point,query['shell_cover']) if query.get('shell_cover') else None
-        if cover:
+        if cover and not hidden_panel(cover):
             return {'ok':False,'backend':'shell-at-spi-cover','target':wid,'obscuring_window':cover}
         hit = x11_hit(point)
         ok = wid in hit['path']
@@ -2500,6 +2709,13 @@ def x11_unmanaged_foreground(query):
         hit = x11_hit(centre)
         if len(rows) == 1 and wid in hit['path'] and not cover:
             return {'ok':True,'backend':'native-selector-keyboard-grab','target':wid,'obscuring_window':None}
+    if not ok and query.get('recorder_grab') and selector_process(target['pid']):
+        # Both selectors take the whole keyboard and leave the input focus where it was. The one for pictures also tells
+        # a screen reader so, which Mint doesn't always pass on.
+        centre = (target['x']+target['width']/2,target['y']+target['height']/2)
+        cover = shell_cover(centre,query['shell_cover']) if query.get('shell_cover') else None
+        if wid in x11_hit(centre)['path'] and not cover and x11_keyboard_taken():
+            return {'ok':True,'backend':'recording-selector-keyboard-grab','target':wid,'obscuring_window':None}
     name = ''
     if not ok and focus not in ('0', '1'):
         try:
@@ -2535,7 +2751,7 @@ def native_capture_process(pid):
 
 def selector_process(pid):
     """Bind anonymous selector covers to the controller-verified helper inventory."""
-    return verified_helper_process(pid, ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-ui'))
+    return verified_helper_process(pid, ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-record', 'putgd-ui'))
 
 
 SHELL_PICKS = ('shell-at-spi', 'gnome-shell-at-spi', 'kwin-shell-at-spi')
@@ -2562,6 +2778,45 @@ def shell_applications(application):
             raise
         if any(fnmatch.fnmatchcase(name, application) for name in executable(pid)):
             yield app
+
+
+def hidden_panel(cover):
+    """COVER, as shell_cover names it, is part of the desktop's own panel, and a full-screen window lies over that place.
+
+    Cinnamon doesn't draw its panel then, but its accessibility tree still has it (Mint, 2026-12-22). What the
+    X server finds at the point decides afterwards, as for any other window. A normal window in front of the
+    full-screen one brings the panel back: Muffin 6.6 (check_fullscreen_func) counts every one over 100 by 100
+    pixels with its frame that isn't kept above the others. What is in doubt here counts as such a window.
+    """
+    found = re.fullmatch(r"\S+ panel(?: '.*')? at \[(-?\d+), (-?\d+), (\d+), (\d+)\]", cover)
+    if not found:
+        return False
+    x, y, width, height = (int(v) for v in found.groups())
+    if height > 64:
+        return False
+    in_front = []
+    for wid in reversed(re.findall(r'0x[0-9a-fA-F]+', run('xprop', '-root', '_NET_CLIENT_LIST_STACKING'))):
+        try:
+            state, box = xprop(wid, '_NET_WM_STATE'), xwininfo(wid)
+        except (subprocess.CalledProcessError, ValueError, OSError):
+            continue        # it closed
+        if '_NET_WM_STATE_HIDDEN' in state or not box['viewable']:
+            continue
+        if ('_NET_WM_STATE_FULLSCREEN' in state and box['x'] <= x and box['y'] <= y and x + width <= box['x'] + box['width'] and y + height <= box['y'] + box['height']
+                and (y <= box['y'] + 1 or y + height >= box['y'] + box['height'] - 1)):
+            return not any(other['x'] < box['x'] + box['width'] and box['x'] < other['x'] + other['width'] and
+                           other['y'] < box['y'] + box['height'] and box['y'] < other['y'] + other['height'] for other in in_front)
+        if '_NET_WM_STATE_FULLSCREEN' in state or '_NET_WM_STATE_ABOVE' in state:
+            continue
+        # The frame isn't in this size: a title bar, and an edge on each side.
+        if box['width'] > 80 and box['height'] > 50:
+            try:
+                kind = xprop(wid, '_NET_WM_WINDOW_TYPE')
+            except (subprocess.CalledProcessError, OSError):
+                continue    # it closed
+            if not kind or '_NET_WM_WINDOW_TYPE_NORMAL' in kind:
+                in_front.append(box)
+    return False
 
 
 def shell_cover(point, application):
@@ -2939,6 +3194,17 @@ def witness_foreground(query):
     if compositor.get('kind') == 'toplevel-pixels' and str(wid).startswith('layer:'):
         return toplevel_pixels_foreground(compositor, target, None)
     windows = compositor_windows(compositor)['windows']
+    if compositor.get('kind') == 'hyprctl':
+        # Hyprland names a window as active, never a layer surface. put.gd's selector is an overlay
+        # layer that asks for the whole keyboard, and only another program's overlay could take it.
+        selector = next((w for w in windows if w['id'] == wid and w.get('layer') == 'overlay'
+                         and w['wm_class'].startswith('putgd-') and owned(w['pid'])), None)
+        if selector:
+            # Omarchy's notification layer stays when its last card is gone (hyprland_foreground).
+            other = next((w for w in windows if w.get('layer') == 'overlay' and not owned(w['pid'])
+                          and not (w['wm_class'] == 'omarchy-notifications' and quickshell_cards() == 0)), None)
+            return {'ok': not other, 'backend': 'hyprctl-layer', 'target': wid,
+                    'obscuring_window': other and other['wm_class'], 'obscuring_window_id': other and other['id']}
     focused = [w for w in windows if w.get('focus')]
     ok = bool(focused) and (focused[0]['id'] == wid or (focused[0]['pid'] == target.get('pid') and focused[0].get('transient_for') == wid))
     return {'ok': ok, 'backend': compositor['kind'] + '-focus', 'target': wid,
@@ -2956,6 +3222,8 @@ def foreground(query):
         return shell_hit(query)
     if os.environ.get('XDG_SESSION_TYPE') == 'x11':
         return x11_foreground(query)
+    if query.get('desktop_node') and (query.get('compositor') or {}).get('kind') == 'hyprctl':
+        return hyprland_shell_hit(query['desktop_node'], query['point'])
     if query.get('compositor') and query.get('geometry'):
         return witness_foreground(query)
     script = query.get('compositor_script')
@@ -3113,7 +3381,13 @@ def clear_screen(query):
         # A session can have no notification server, and windows can still be cleared.
         with contextlib.suppress(OSError, subprocess.SubprocessError, TypeError):
             closed = close_notifications(deadline)
-    rows = layout({'compositor': query.get('compositor')})['windows']
+    try:
+        rows = layout({'compositor': query.get('compositor')})['windows']
+    except RuntimeError:
+        # labwc says where no window is. A profile can settle for the closed banners there; Tier 1's don't.
+        if closed is None or not (query.get('compositor') or {}).get('clear_banners_only'):
+            raise
+        rows = []
     above = next((row for row in rows if str(row['id']) == str(query.get('above'))), None)
     targets, unknown = [], 0
     for row in rows:
@@ -3134,9 +3408,20 @@ def clear_screen(query):
 
 def windows(query):
     if os.environ.get('XDG_SESSION_TYPE') == 'x11':
-        return x11_windows(query)
-    return [row for row in accessible(query, toplevel=True) if row['role'] in WINDOW_ROLES or
-            (row.get('ancestors') and row['ancestors'][-1]['role']=='application')]
+        name, rows = query.get('name'), x11_windows(query)
+        # Asked by name, the server's list gave every window of put.gd's (#3185). The name a screen reader hears lacks the end of some titles.
+        return rows if name is None else [w for w in rows if any(fnmatch.fnmatchcase(title, name) for title in (w['name'], w['name'].removesuffix(' — put.gd')))]
+    query, title = dict(query), query.get('title')
+    if title is not None:
+        # The accessibility tree knows no titles, only names. As on X11 a title is a pattern without regard to case, a window counts
+        # while it is on the screen, and 'minimized' says nothing.
+        del query['title']
+        query.pop('minimized', None)
+        if not query.pop('include_hidden', False):
+            query = {'visible': True, 'showing': True, **query}
+    return [row for row in accessible(query, toplevel=True) if (row['role'] in WINDOW_ROLES or
+            (row.get('ancestors') and row['ancestors'][-1]['role']=='application')) and
+            (title is None or re.search(title, row['name'] or '', re.IGNORECASE))]
 
 
 def notifier_item(item):
@@ -3206,6 +3491,7 @@ def tray(query):
 
 
 NOTIFY_INTERFACE = 'org.freedesktop.Notifications'
+NOTIFY_NAMES = 'put.gd', 'putgd'     # the second when put.gd shows Qt's own tray icon; context.parse_notifications has them too
 
 
 class NotificationFilter:
@@ -3228,7 +3514,7 @@ class NotificationFilter:
         if header.startswith('method call') and 'member=Notify' in header:
             serial = re.search(r'\bserial=(\d+)', header)
             app = re.search(r'^\s*string "((?:[^"\\]|\\.)*)"', block, re.M)
-            if serial and sender and app and app[1] == 'put.gd' and self.sender_owned(sender):
+            if serial and sender and app and app[1] in NOTIFY_NAMES and self.sender_owned(sender):
                 if len(self.pending) >= 256:
                     self.pending.pop(next(iter(self.pending)))
                 self.pending[(sender, serial[1])] = True
@@ -3284,6 +3570,18 @@ def follow_channel(query):
     threading.Thread(target=watch, daemon=True).start()
 
 
+def ending_with_this_process():
+    """A Popen preexec_fn: the child ends when this process does, even if that happens before the child has started."""
+    parent, prctl = os.getpid(), ctypes.CDLL(None).prctl
+    def prepare():
+        # The child still has this process's handler, which would swallow a signal that arrives before exec.
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: only for a parent that ends from here on.
+        if os.getppid() != parent:
+            os._exit(1)
+    return prepare
+
+
 def sender_pid(sender):
     reply = run('gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path',
                 '/org/freedesktop/DBus', '--method', 'org.freedesktop.DBus.GetConnectionUnixProcessID', sender)
@@ -3304,12 +3602,10 @@ def notification_monitor(query):
     import signal
     import socket
     import threading
-    def die_with_parent():
-        ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
     watcher = subprocess.Popen([sys.executable, sys.argv[0], json.dumps({'probe': 'popup_watch',
                                 'query': {'compositor':query.get('compositor')}})],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               preexec_fn=die_with_parent)
+                               preexec_fn=ending_with_this_process())
     kept, lock, children = collections.deque(maxlen=4096), threading.Lock(), [watcher]
     path = query['socket']
     server = socket.socket(socket.AF_UNIX)
@@ -3350,17 +3646,22 @@ def notification_monitor(query):
     owners = {}
     def sender_owned(sender):
         if sender not in owners:
-            try:
-                owners[sender] = owned(sender_pid(sender))
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
-                owners[sender] = False
-        return owners[sender]
+            for _ in range(3):      # a slow guest answers late once; that must not hide every later notice of this sender
+                try:
+                    owners[sender] = owned(sender_pid(sender))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+                except (subprocess.CalledProcessError, OSError):
+                    owners[sender] = False
+                    break
+        return owners.get(sender, False)
     keeper = NotificationFilter(query['server'], sender_owned)
-    rules = ["type='method_call',interface='" + NOTIFY_INTERFACE + "',member='Notify',arg0='put.gd'",
+    rules = [*("type='method_call',interface='" + NOTIFY_INTERFACE + "',member='Notify',arg0='" + name + "'" for name in NOTIFY_NAMES),
              "type='method_return',sender='" + query['server'] + "'",
              "type='signal',interface='" + NOTIFY_INTERFACE + "',sender='" + query['server'] + "'"]
     child = subprocess.Popen(['dbus-monitor', '--session', *rules], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=die_with_parent)
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=ending_with_this_process())
     children.append(child)
     buffer, block = b'', []
     def flush():
@@ -3415,7 +3716,7 @@ def notification_read(query):
                 if size > 8 * 1024 * 1024:
                     raise RuntimeError('notification memory exceeded 8 MiB')
                 chunks.append(data)
-    return {'alive': alive, 'text': b''.join(chunks).decode('utf-8', 'replace')}
+    return {'alive': alive, 'text': b''.join(chunks).decode('utf-8', 'replace'), 'now': time.time()}
 
 
 PORTAL_REQUEST_PREFIX = '/org/freedesktop/portal/desktop/request/'
@@ -3499,8 +3800,6 @@ def portal_monitor(query):
     """Long-running ScreenCast consent observer for one fixture, until terminated."""
     import select
     import signal
-    def die_with_parent():
-        ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
     owners, backends = {}, {}
     def sender_owned(sender):
         if sender not in owners:
@@ -3519,7 +3818,7 @@ def portal_monitor(query):
         return backends[name]
     keeper = PortalFilter(sender_owned, backend)
     child = subprocess.Popen(['dbus-monitor', '--session', *PORTAL_RULES], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=die_with_parent)
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=ending_with_this_process())
     signal.signal(signal.SIGTERM, lambda *_: (child.terminate(), sys.exit(0)))
     follow_channel(query)
     descriptor = os.open(query['log'], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -3554,6 +3853,69 @@ LONG_RUNNING = ('notification_monitor', 'popup_watch', 'portal_monitor')
 
 
 
+def live_controls(query):
+    """The Settings controls that a profile names by what a screen reader hears, in the one window of process PID.
+
+    The bus says which program a process is, so no other program is contacted. Hidden pages are left out: they hold
+    thousands of controls and can't take input. What is scrolled out of view stays, so that the page can be scrolled to it.
+    """
+    import pyatspi
+    pid, wanted = query['pid'], query['query']
+    if not owned(pid):
+        raise RuntimeError('this process does not belong to the private session')
+    stack = [(node, 0, None) for node in desktop_root() if node is not None and _runs_in(node, pid)]
+    rows, anchors, headings, visited = [], [], [], 0
+    while stack:
+        node, depth, viewport = stack.pop()
+        visited += 1
+        if visited > 6000:
+            raise RuntimeError('private accessibility tree exceeded the bounded scan')
+        try:
+            states = node.getState()
+            if depth and not states.contains(pyatspi.STATE_VISIBLE):
+                continue
+            name, role = node.name, node.getRoleName()
+            if role == 'scroll pane':
+                bounds = list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS))
+                if viewport:
+                    x, y = max(viewport[0], bounds[0]), max(viewport[1], bounds[1])
+                    right = min(viewport[0] + viewport[2], bounds[0] + bounds[2])
+                    bottom = min(viewport[1] + viewport[3], bounds[1] + bounds[3])
+                    bounds = [x, y, max(0, right - x), max(0, bottom - y)]
+                viewport = bounds
+            if wanted.get('label') == name and role == 'label':
+                anchors.append(list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)))
+            if wanted.get('under') and wanted['under'] == name and role == 'label':
+                headings.append(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)[1])
+            if fnmatch.fnmatchcase(name, wanted['name']) and fnmatch.fnmatchcase(normalize_role(role), normalize_role(wanted['role'])):
+                rows.append({'pid': pid, 'name': name, 'role': role, 'rect': list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)),
+                             'viewport': viewport, 'enabled': states.contains(pyatspi.STATE_ENABLED),
+                             'expanded': states.contains(pyatspi.STATE_EXPANDED), 'focused': states.contains(pyatspi.STATE_FOCUSED)})
+            if depth < 30:
+                stack.extend((child, depth + 1, viewport) for child in node if child is not None)
+        except NotImplementedError as error:
+            if unanswered(error):
+                raise
+    if wanted.get('label'):
+        if wanted.get('under'):     # the same row label stands in several sections: the first one below this heading
+            if len(headings) > 1:
+                raise RuntimeError('ambiguous Settings section heading')
+            anchors = sorted((a for a in anchors if headings and a[1] >= headings[0]), key=lambda a: a[1])[:1]
+        if len(anchors) > 1:
+            raise RuntimeError('ambiguous Settings row label')
+        rows = [row for row in rows if any(row['rect'][0] >= x + width and row['rect'][1] <= y + height / 2 < row['rect'][1] + row['rect'][3]
+                                           for x, y, width, height in anchors)]
+    return rows
+
+
+def _runs_in(node, pid):
+    """The program behind NODE is process PID, as the bus knows it. A program that has just ended is not."""
+    try:
+        return node.get_process_id() == pid
+    except NotImplementedError:
+        return False
+
+
 def main():
     global PROCESS_STARTED
     request = json.loads(sys.argv[1])
@@ -3569,7 +3931,7 @@ def main():
                     'notification_monitor': notification_monitor, 'notification_read': notification_read,
                     'popup_watch': popup_watch, 'portal_monitor': portal_monitor, 'server_pid': server_pid,
                     'shell_state': shell_state, 'compositor_windows': compositor_windows_probe,
-                    'clear_screen': clear_screen}[request['probe']]
+                    'clear_screen': clear_screen, 'live_controls': live_controls}[request['probe']]
         print(json.dumps({'ok': True, 'result': function(request['query'])}))
     except Exception as error:
         print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error)}))

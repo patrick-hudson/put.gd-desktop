@@ -1,6 +1,7 @@
 #include "UpdateService.h"
 #include "AppImageInstall.h"
 #include "core/HostEnvironment.h"
+#include "core/SaveFile.h"
 #include "core/BuildInfo.h"
 #include "core/Log.h"
 #include "core/SystemUpdates.h"
@@ -366,7 +367,7 @@ void UpdateService::save() {
  const auto bytes=QJsonDocument(QJsonObject{{"schemaVersion",1},{"attemptedAt",isoTime(attemptedAt_)},{"attemptedChannel",attemptedChannel_},{"checkedAt",isoTime(checkedAt_)},{"result",result_},
   {"error",error_.isEmpty()?QJsonValue():QJsonValue(error_)},{"notifiedVersion",notified_.value(channel())},{"notifiedVersions",notified}}).toJson(QJsonDocument::Compact);
  QSaveFile state(statePath_);state.setDirectWriteFallback(false);
- if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!state.commit())
+ if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!putgd::commitSaved(state))
   logging::warning(logApp(),"Cannot save the update check state; the next start checks again");
 }
 }

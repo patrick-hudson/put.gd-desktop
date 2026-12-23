@@ -22,6 +22,8 @@
 #include <QScreen>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -2196,9 +2198,9 @@ void Banner::styleContent() {
 }
 void Banner::announce(const QString& message) {
     if (!message.isEmpty()) setAccessibleName(message);
-    QAccessibleEvent event(this, QAccessible::Alert);
-    QAccessible::updateAccessibility(&event);
+    announceShown(this, accessibleName());
 }
+void Banner::hideEvent(QHideEvent* event) { QWidget::hideEvent(event); announceShown(this, {}); }
 void Banner::placeAction() {
     const auto margins = row_->contentsMargins();
     const int available = width() - margins.left() - margins.right() - (dismiss_->isHidden() ? 0 : dismiss_->sizeHint().width() + 8);
@@ -2666,8 +2668,70 @@ void transparentView(QAbstractScrollArea* view) {
     view->setFrameShape(QFrame::NoFrame);
 }
 
-void disclosure(QToolButton* button) {
+namespace {
+// Qt reports every checkable button as a check box. One that opens and closes something is a button
+// that is expanded or collapsed (#2951).
+class AccessibleExpander final : public QAccessibleWidget {
+public:
+    explicit AccessibleExpander(QToolButton* button) : QAccessibleWidget(button, QAccessible::Button) {}
+    QString text(QAccessible::Text type) const override {
+        const auto text = QAccessibleWidget::text(type);
+        return type == QAccessible::Name && text.isEmpty() ? button()->text() : text;
+    }
+    QAccessible::State state() const override {
+        auto state = QAccessibleWidget::state();
+        state.expandable = true;
+        // Never "collapsed" too: Qt tells a screen reader about one change only, so Orca still had "collapsed" from
+        // before and said it when the button opened. It says so by itself when an expandable button isn't expanded.
+        state.expanded = button()->isChecked();
+        return state;
+    }
+    QStringList actionNames() const override {
+        auto actions = QAccessibleWidget::actionNames();
+        if (button()->isEnabled()) actions.prepend(QAccessibleActionInterface::pressAction());
+        return actions;
+    }
+    void doAction(const QString& action) override {
+        if (action == QAccessibleActionInterface::pressAction()) button()->animateClick();
+        else QAccessibleWidget::doAction(action);
+    }
+private:
+    QToolButton* button() const { return static_cast<QToolButton*>(widget()); }
+};
+void makeExpander(QToolButton* button) {
+    static const bool factory = [] {
+        QAccessible::installFactory([](const QString&, QObject* object) -> QAccessibleInterface* {
+            auto* button = qobject_cast<QToolButton*>(object);
+            return button && button->property("uiExpander").toBool() ? new AccessibleExpander(button) : nullptr;
+        });
+        return true;
+    }();
+    Q_UNUSED(factory);
     button->setCheckable(true);
+    button->setProperty("uiExpander", true);
+    // A name set earlier can have made Qt keep its own interface for this button; Qt 6.4 does so even while no
+    // screen reader is running.
+    if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
+        QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
+    QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
+        QAccessible::State changed;
+        changed.expanded = true;
+        QAccessibleStateChangeEvent event(button, changed);
+        QAccessible::updateAccessibility(&event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        // Before 6.12 Qt doesn't pass that change on, and Orca would say nothing after a press. So say the word.
+        if (QLibraryInfo::version() < QVersionNumber(6, 12) && button->hasFocus()) {
+            QAccessibleAnnouncementEvent said(button, open ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
+            QAccessible::updateAccessibility(&said);
+        }
+#else
+        Q_UNUSED(open);
+#endif
+    });
+}
+}
+void disclosure(QToolButton* button) {
+    makeExpander(button);
     button->setProperty("uiDisclosure", true);
     button->setProperty("uiFlush", true);
     button->setProperty("visualRole", "quiet");
@@ -2676,10 +2740,19 @@ void disclosure(QToolButton* button) {
     button->setFocusPolicy(Qt::StrongFocus);
     const auto sync = [button] {
         button->setIcon(chromeIcon(button->isChecked() ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
-        button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+    // Built with Qt before 6.8, put.gd can't announce it either. Qt does pass on a new description. A button that has
+    // one of its own keeps it.
+    if (QLibraryInfo::version() < QVersionNumber(6, 12))
+        QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
+            const auto expanded = putgd::strings::ui::ui::expanded(), collapsed = putgd::strings::ui::ui::collapsed();
+            if (const auto said = button->accessibleDescription(); said.isEmpty() || said == expanded || said == collapsed)
+                button->setAccessibleDescription(open ? expanded : collapsed);
+        });
+#endif
 }
 
 Segmented::Segmented(QWidget* parent) : QTabBar(parent) {
@@ -2738,6 +2811,19 @@ void SegmentTrack::paintEvent(QPaintEvent*) {}
 
 // ---------------------------------------------------------------- Window chrome
 namespace {
+bool& toldMaximizedInTest() { static bool told = false; return told; }
+// Hyprland tells every Wayland window that it is maximized, so that apps draw no frame of their own,
+// and answers a request to maximize or to restore by switching between the two (#3250).
+bool alwaysToldMaximized() {
+    return toldMaximizedInTest() || (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"));
+}
+bool knownMaximized(const QWidget* window) { return window->isMaximized() && !alwaysToldMaximized(); }
+void switchMaximized(QWidget* window) {
+    // Qt sends only a request that differs from what it was told, which is always "maximized" there.
+    if (alwaysToldMaximized()) { if (auto* handle = window->windowHandle()) handle->setWindowStates(window->isMaximized() ? Qt::WindowNoState : Qt::WindowMaximized); }
+    else if (window->isMaximized()) window->showNormal();
+    else window->showMaximized();
+}
 class WindowEdge final : public QWidget {
 public:
     WindowEdge(QWidget* owner, Qt::Edges edges) : QWidget(owner), owner_(owner), edges_(edges) {
@@ -2774,7 +2860,7 @@ private:
         const int w = owner_->width(), h = owner_->height(), e = 4, k = 10;
         const QList<QRect> boxes{{0, k, e, h - 2 * k}, {w - e, k, e, h - 2 * k}, {k, 0, w - 2 * k, e}, {k, h - e, w - 2 * k, e},
                                  {0, 0, k, k}, {w - k, 0, k, k}, {0, h - k, k, k}, {w - k, h - k, k, k}};
-        const bool free = !(owner_->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)) && owner_->minimumSize() != owner_->maximumSize();
+        const bool free = !knownMaximized(owner_) && !owner_->isFullScreen() && owner_->minimumSize() != owner_->maximumSize();
         for (int i = 0; i < edges_.size(); ++i) {
             edges_[i]->setGeometry(boxes[i]);
             edges_[i]->setVisible(free);
@@ -2807,6 +2893,7 @@ void WindowHeader::chromeAfter(QWidget* last) {
     if (menu_) QWidget::setTabOrder(last, menu_);
 }
 void WindowHeader::setCustomFrameOverride(int forced) { customFrameOverride() = forced; }
+void WindowHeader::setAlwaysToldMaximized(bool told) { toldMaximizedInTest() = told; }
 bool WindowHeader::customFrame() {
     if (customFrameOverride()) return customFrameOverride() > 0;
     if (qEnvironmentVariable("PUTGD_SYSTEM_DECORATIONS") == QLatin1String("1")) return false;
@@ -2897,9 +2984,7 @@ WindowHeader::WindowHeader(QWidget* window, QMenu* menu, Density density) : QWid
         connect(&buttons, &WindowButtons::changed, this, [this, &buttons] { setButtonLayout(buttons.layout()); });
         connect(minimize_, &QToolButton::clicked, this, [this] { if (window_) window_->showMinimized(); });
         connect(maximize_, &QToolButton::clicked, this, [this] {
-            if (!window_) return;
-            if (window_->isMaximized()) window_->showNormal();
-            else window_->showMaximized();
+            if (window_) switchMaximized(window_);
         });
         connect(close_, &QToolButton::clicked, this, [this] { if (window_) window_->close(); });
     }
@@ -3005,7 +3090,7 @@ void WindowHeader::addTrailing(QWidget* widget) {
 }
 void WindowHeader::syncWindowState() {
     if (maximize_ && window_) {
-        const bool maximized = window_->isMaximized();
+        const bool maximized = knownMaximized(window_);
         maximize_->setIcon(chromeIcon(maximized ? QStringLiteral("restore") : QStringLiteral("maximize")));
         maximize_->setAccessibleName(maximized ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize());
         maximize_->setToolTip(maximize_->accessibleName());
@@ -3071,8 +3156,7 @@ void WindowHeader::mousePressEvent(QMouseEvent* event) {
 }
 void WindowHeader::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && customFrame() && window_ && !closeOnly_) {
-        if (window_->isMaximized()) window_->showNormal();
-        else window_->showMaximized();
+        switchMaximized(window_);
         event->accept();
         return;
     }
@@ -3084,10 +3168,7 @@ void WindowHeader::contextMenuEvent(QContextMenuEvent* event) {
     menu->setObjectName("windowContextMenu");
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->addAction(putgd::strings::ui::ui::minimize(), window_, &QWidget::showMinimized);
-    menu->addAction(window_->isMaximized() ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] {
-        if (window_->isMaximized()) window_->showNormal();
-        else window_->showMaximized();
-    });
+    menu->addAction(knownMaximized(window_) ? putgd::strings::ui::ui::restore() : putgd::strings::ui::ui::maximize(), this, [this] { switchMaximized(window_); });
     menu->addSeparator();
     menu->addAction(putgd::strings::ui::ui::close(), window_, &QWidget::close);
     menu->popup(event->globalPos());
@@ -3296,10 +3377,31 @@ private:
 };
 void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
  if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
+ if(label->property("statusLine").toBool())announceShown(label,text);
 }
 }
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
  return (new FeedbackLayer(area,companions))->message;
+}
+void announce(QWidget* source,const QString& text){
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+ QAccessibleAnnouncementEvent event(source,text);
+#else
+ QAccessibleEvent event(source,QAccessible::Alert);Q_UNUSED(text);
+#endif
+ QAccessible::updateAccessibility(&event);
+}
+void announceShown(QWidget* shown,const QString& text){
+ if(shown->property("announced").toString()==text)return;
+ shown->setProperty("announced",text);
+ if(text.isEmpty()||shown->property("announcing").toBool())return;
+ // A notice is often filled just before it shows, or on a page nobody sees.
+ shown->setProperty("announcing",true);
+ QTimer::singleShot(0,shown,[shown]{
+  shown->setProperty("announcing",false);const auto text=shown->property("announced").toString();
+  if(!shown->isVisible())shown->setProperty("announced",{});
+  else if(!text.isEmpty())announce(shown,text);
+ });
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}
@@ -3320,6 +3422,7 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
  button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
+ makeExpander(button);
  QObject::connect(button,&QToolButton::toggled,button,[button,control,description](bool open){
   auto* note=button->property("inlineHelp").value<QLabel*>();
   if(!note){note=new FollowsWidth<QLabel>(description);note->setObjectName(control->objectName()+"HelpText");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);note->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);role(note,"muted");bool placed=false;for(auto* row=control->parentWidget();row&&!placed;row=row->parentWidget())if(row->property("inlineHelpRow").toBool()){qobject_cast<QVBoxLayout*>(row->layout())->addWidget(note);placed=true;}
@@ -3346,8 +3449,9 @@ public:
 };
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));
- control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
+ // A text label keeps no name of its own: a name would be read out in place of its text (#2862).
+ if(!qobject_cast<QLabel*>(control)){control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);}
+ auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
  auto* label=new FitLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);label->setProperty("uiFitCaption",true);layout->addWidget(label);
  if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));
  layout->addStretch();return row;

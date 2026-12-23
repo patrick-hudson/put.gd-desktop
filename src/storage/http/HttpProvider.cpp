@@ -117,7 +117,8 @@ Error HttpUploaderProvider::readiness(const Destination& destination) const {
     if (keys.isEmpty()) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached)
-        return {"credential_setup_required", putgd::strings::storage::http_provider::credentials_destination_are_locked_missing(), {}};
+        return {"credential_setup_required", putgd::strings::storage::http_provider::credentials_destination_are_locked_missing(),
+                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
     QStringList missing;
     for (const auto& key : keys) if (!cached->values.contains(key)) missing.append(http::secretLabel(key));
     if (!missing.isEmpty())

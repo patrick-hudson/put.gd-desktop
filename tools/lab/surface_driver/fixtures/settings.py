@@ -78,20 +78,19 @@ def observations(scope):
         ctx=scope.ctx
         candidates=ctx.catalog.candidates(name,window,ctx._captures.get(window))
         from ..catalog import control_labels
-        labels={label for candidate in candidates for label in control_labels(candidate)}
         title=ctx.geometry(window)
         rows=ctx.accessible({'owned':True,'pid':title['pid'],'visible':True,'showing':True})
+        exported=any(row.get('objectName') for row in rows)
+        labels={label for candidate in candidates if not (exported and candidate.get('elsewhere')) for label in control_labels(candidate)}
         matches=[row for row in rows if row.get('objectName')==name or
                  (row.get('name') in labels and row.get('role') in ('toggle button','push button','button','check box'))]
         if len(matches)!=1:
             raise RecipeBlocked('disclosure must have one owned accessible control',issue=681)
         row=matches[0]
         states=row.get('states',{})
-        # Ui::disclosure is a checkable QToolButton. AT-SPI exports both keys,
-        # with expanded=False even while checked=True on Qt 6.4.
-        expanded=states.get('checked',states.get('expanded'))
+        expanded=states.get('expanded')
         if expanded is None:
-            raise RecipeBlocked('disclosure exports neither expanded nor checked state',issue=681)
+            raise RecipeBlocked('disclosure exports no expanded state',issue=681)
         return Fixture(control=row,expanded=expanded,text=[r.get('text') or r.get('name','') for r in rows
                       if not r.get('protected') and r.get('role') in ('label','text','paragraph','static')])
     def recording_status():

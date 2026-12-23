@@ -6,11 +6,13 @@
 #include "core/TextJob.h"
 #include "ocr/Confinement.h"
 #include "ocr/OrtLoader.h"
+#include "ocr/PaddleEngine.h"
 #include "../fixtures/ocr/PaddleTestModels.h"
 #include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
 #include <QProcess>
@@ -304,6 +306,52 @@ private slots:
    (void)job.recognize(img,opts,error);
    QCOMPARE(error.code,QStringLiteral("engine_unavailable"));
   }
+ }
+ // #2851: a large picture was shrunk before text was looked for, so small text vanished and Quick redact left it
+ // readable. It is read in tiles, and a line across a tile's edge has to come back whole: here a made-up address
+ // in a short sentence slides across each upright edge in small steps, and lies on each level edge.
+ void smallTextOnALargePictureIsReadWholeAcrossTileEdges(){
+  const auto unconfined=putgd::ocr::OrtRuntime::load();
+  if(!unconfined.available()){
+   if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL(qPrintable(QStringLiteral("PUTGD_REQUIRE_ORT=1 but ONNX Runtime failed to load unconfined: ")+unconfined.error()));
+   QSKIP("no compatible ONNX Runtime installed on this host");
+  }
+  const QString before=QStringLiteral("write to "),item=QStringLiteral("jordan.reader@example.com"),after=QStringLiteral(" by noon on Friday");
+  QImage page(3840,2160,QImage::Format_RGB32);page.fill(Qt::white);
+  QFont font(QStringLiteral("DejaVu Sans Mono"));font.setPixelSize(13);
+  const QFontMetrics metrics(font);
+  const int lead=metrics.horizontalAdvance(before),width=metrics.horizontalAdvance(item),height=metrics.height();
+  QList<int> lefts,rights,tops,bottoms;
+  for(const auto& tile:putgd::ocr::paddle::planTiles(page.width(),page.height(),{})){
+   if(tile.rect.left()>0&&!lefts.contains(tile.rect.left()))lefts.append(tile.rect.left());
+   if(tile.rect.right()<page.width()-1&&!rights.contains(tile.rect.right()))rights.append(tile.rect.right());
+   if(tile.rect.top()>0&&!tops.contains(tile.rect.top()))tops.append(tile.rect.top());
+   if(tile.rect.bottom()<page.height()-1&&!bottoms.contains(tile.rect.bottom()))bottoms.append(tile.rect.bottom());
+  }
+  QVERIFY(!lefts.isEmpty()&&lefts.size()==rights.size());QVERIFY(!tops.isEmpty()&&tops.size()==bottoms.size());
+  QList<QRect> placed;
+  for(int edge=0;edge<lefts.size();++edge){
+   int y=10;
+   for(int x=lefts[edge]-width;x<rights[edge]+lead;x+=16,y+=22)placed.append(QRect(x,y,width,height));
+   QVERIFY(y<tops.first()-height);
+  }
+  for(const int y:tops+bottoms)
+   for(int i=0;i<5;++i)placed.append(QRect(120+i*(2*width+80),y-height/2+(i-2)*4,width,height));
+  {QPainter painter(&page);painter.setFont(font);painter.setPen(Qt::black);
+   for(const auto& at:std::as_const(placed))painter.drawText(at.left()-lead,at.top()+metrics.ascent(),before+item+after);}
+  putgd::TextJob job(qEnvironmentVariable("PUTGD_OCR_HELPER"));
+  putgd::TextJob::Options options;options.languages={QStringLiteral("eng")};options.words=true;
+  putgd::Error error;const auto result=job.recognize(page,options,error);
+  QVERIFY2(!error,qPrintable(error.code));QVERIFY(result.engineVersion.startsWith(QLatin1String("PaddleOCR/ORT")));QVERIFY(!result.truncated);
+  QStringList lost;
+  for(const auto& at:std::as_const(placed)){
+   // Whole means that the boxes reach over all its letters, short of what a mark adds around them; a letter may be misread.
+   QString text;QRect found;
+   for(const auto& word:result.words)if(at.contains(word.rect.center())){text+=word.text;found|=word.rect;}
+   const QRect ink=metrics.tightBoundingRect(item).translated(at.left(),at.top()+metrics.ascent());
+   if(qAbs(text.size()-item.size())>2||!found.adjusted(-4,-4,4,4).contains(ink))lost.append(QStringLiteral("%1,%2: \"%3\" in %4x%5+%6+%7").arg(at.left()).arg(at.top()).arg(text).arg(found.width()).arg(found.height()).arg(found.left()).arg(found.top()));
+  }
+  QVERIFY2(lost.isEmpty(),qPrintable(QStringLiteral("%1 of %2 not read whole: ").arg(lost.size()).arg(placed.size())+lost.join(QStringLiteral("; "))));
  }
 };
 QTEST_MAIN(OcrConfinement)

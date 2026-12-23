@@ -15,8 +15,7 @@
 #include <QTest>
 #include "fixtures/Waits.h"
 #ifdef Q_OS_UNIX
-#include <csignal>
-#include <sys/resource.h>
+#include "fixtures/FileSizeLimit.h"
 #endif
 
 class SettingsContract final : public QObject {
@@ -33,25 +32,6 @@ class SettingsContract final : public QObject {
         if (!file.open(QIODevice::ReadOnly)) return {};
         return file.readAll();
     }
-#ifdef Q_OS_UNIX
-    // While it lives, no file this process writes can grow past the limit.
-    struct FileSizeLimit {
-        explicit FileSizeLimit(rlim_t bytes) : handler(std::signal(SIGXFSZ, SIG_IGN)) {
-            rlimit small{};
-            if (getrlimit(RLIMIT_FSIZE, &before)) return;
-            small = before;
-            small.rlim_cur = bytes;
-            set = !setrlimit(RLIMIT_FSIZE, &small);
-        }
-        ~FileSizeLimit() {
-            if (set) setrlimit(RLIMIT_FSIZE, &before);
-            std::signal(SIGXFSZ, handler);
-        }
-        rlimit before{};
-        void (*handler)(int);
-        bool set = false;
-    };
-#endif
     static QStringList unreadableCopies(const QString& folder) {
         return QDir(folder).entryList({"config.unreadable-*"}, QDir::Files | QDir::Hidden, QDir::Name);
     }

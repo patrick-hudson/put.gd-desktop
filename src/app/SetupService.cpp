@@ -64,7 +64,7 @@ QString activeKey(const QString& profileId,const QString& kind) {
  if(kind.endsWith("Shortener")||kind=="storeShortenerKey")return "shortener:"+profileId;
  // #2079: storing and unlocking one Encrypted links passphrase run one at a time, as for a keychain entry.
  if(kind=="storeEncryptPassphrase"||kind=="unlockEncryptPassphrase")return profileId+"/encryptPassphrase";
- return profileId+"/"+(QStringList{"connectAccount","signOut","storeCredentials","inspectAccount","testDestination"}.contains(kind)?QStringLiteral("account"):kind);
+ return profileId+"/"+(QStringList{"connectAccount","signOut","forgetCredentials","storeCredentials","inspectAccount","testDestination"}.contains(kind)?QStringLiteral("account"):kind);
 }
 }
 // Destinations whose credentials live in put.gd's credential store: S3, Backblaze B2
@@ -104,7 +104,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  if(kind=="testShortener"&&shorteners::retiredHost(input["definition"].toObject())){
   reply({"invalid_request",strings::core::shorteners::retired_host(),{}},{});return;
  }
- if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase","storeShortenerKey","unlockShortener","testShortener"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
+ if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","forgetCredentials","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase","storeShortenerKey","unlockShortener","testShortener"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
  const auto metadata=settings_.metadata();
  if(expectedRevision!=settings_.revision()||expectedRevision!=metadata["observedRevision"].toString()) {
   reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_save_reload(),{}},{});return;
@@ -138,7 +138,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  // Sign-out and connectAccount also hold the shared keychain-entry slot through completion so two
  // destinations sharing one keychain reference serialize sign-out and detachment (#2346).
  const auto entry=encryptKind?(encryptReference["mode"]=="keychain"&&!encryptReference["reference"].toString().isEmpty()?"keychain:"+encryptReference["reference"].toString():QString())
-  :(kind=="storeCredentials"||kind=="unlockCredentials"||kind=="signOut"||kind=="connectAccount")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
+  :(kind=="storeCredentials"||kind=="unlockCredentials"||kind=="signOut"||kind=="connectAccount"||kind=="forgetCredentials")&&reference["mode"]=="keychain"&&!reference["reference"].toString().isEmpty()?"keychain:"+reference["reference"].toString():QString();
  if(active_.contains(key)||(!entry.isEmpty()&&active_.contains(entry))||(!startupUnlocking_&&active_.size()-entrySlots_.size()>=32)) {reply({"setup_busy",putgd::strings::resident::setup_service::another_setup_step_is_already(),{}},{});return;}
  // Whether put.gd ever saved to this keychain entry: only such a save marks it (#1890).
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
@@ -302,6 +302,29 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
   // A provider that binds a key pair to where it was given keeps that binding beside it.
   if(!named&&credentialBinding_)if(const auto bound=credentialBinding_(profile);!bound.isEmpty())value.sessionToken=bound;
   credentials_.save(profileId,reference,std::move(value),complete);
+ }else if(kind=="forgetCredentials") {
+  // #3090: for a destination about to be removed. The entry stays when something else uses it, or when put.gd didn't write it.
+  const auto name=reference["reference"].toString();
+  const auto kept=entry.isEmpty()?QStringLiteral("session"):entryUsedElsewhere(profileId,name)?QStringLiteral("shared")
+   :!status_||!status_->keychainSaved(name)?QStringLiteral("not_saved_by_putgd"):QString();
+  const auto done=[context=completion_,id,name,kept](Error error,QJsonObject result) {
+   std::lock_guard lock(context->mutex);
+   if(auto* owner=context->owner)QMetaObject::invokeMethod(owner,[owner,id,name,kept,error,result] {
+    if(!error&&kept.isEmpty()&&owner->status_)owner->status_->keychainErased(name);
+    owner->finish(id,error,error?QJsonObject{}:kept.isEmpty()?result:QJsonObject{{"deleted",false},{"kept",kept}});
+   },Qt::QueuedConnection);
+  };
+  if(!kept.isEmpty())done({},{});
+  else if(profile["provider"]=="proton-drive") {
+   if(!providerSetup_){done({"setup_unsupported",putgd::strings::resident::setup_service::account_setup_is_unavailable(),{}},{});return;}
+   // #3151: Proton's helper keeps this login, and the password for share links beside it. An edited configuration
+   // can give that password the name of a login, which then stays.
+   const auto password=profile["settings"].toObject()["sharePasswordReference"].toString();
+   const auto profiles=settings_.snapshot().profiles;bool shared=false;
+   for(auto it=profiles.cbegin();it!=profiles.cend();++it)shared|=it.key()!=profileId&&(*it)["settings"].toObject()["sharePasswordReference"]==password;
+   providerSetup_(kind,{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference},
+    password.isEmpty()||shared||password==name||entryUsedElsewhere(profileId,password)?QJsonObject{}:QJsonObject{{"passwordReference",password}},done,[](QJsonObject){});
+  }else credentials_.eraseEntry(profileId,reference,[done](Error error){done(error,{{"deleted",true}});});
  }else if(kind=="unlockCredentials")credentials_.unlock(profileId,reference,complete);
  else if(tester_)tester_(profileId,profile,complete);
  else complete({"test_unsupported",putgd::strings::resident::setup_service::resident_has_no_destination_test(),{}});
@@ -317,32 +340,58 @@ QJsonObject SetupService::shortenerStatus() const {
  }
  return states;
 }
-QStringList SetupService::unlockSavedCredentials() {
- QStringList started;
- if(std::exchange(startupUnlockDone_,true))return started;
+bool SetupService::entryUsedElsewhere(const QString& profileId,const QString& name) const {
+ const auto names=[&name](const QJsonValue& value){const auto reference=value.toObject();return reference["mode"]=="keychain"&&reference["reference"]==name;};
+ const auto profiles=settings_.snapshot().profiles;
+ for(auto it=profiles.cbegin();it!=profiles.cend();++it)
+  if(it.key()!=profileId&&names((*it)["credentials"]))return true;     // a passphrase never shares an entry with a login
+ return false;
+}
+void SetupService::unlockSavedCredentials() {
+ if(std::exchange(startupUnlockDone_,true))return;
+ startStartupReads();
+}
+// GNOME asks for a locked keychain's password once for each read, also after Cancel (#3136). So the first
+// read runs alone, and finish() comes back here for the rest, as the settings are by then.
+void SetupService::startStartupReads() {
  const auto snapshot=settings_.snapshot();
- if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return started;
- startupUnlocking_=true;
+ if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
+ QList<QPair<QString,QString>> reads; // job kind and profile or shortener ID
  for(const auto& value:snapshot.document["shorteners"].toArray()){
   const auto def=value.toObject();
   if(shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty())
-   start("unlockShortener",def["id"].toString(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+   reads.append({"unlockShortener",def["id"].toString()});
  }
  for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it){
   // #2079: a Encrypted links passphrase saved to the keychain is read once at startup too.
   const auto encrypt=it.value()["encrypt"].toObject();const auto encryptReference=encrypt["passphraseCredentials"].toObject();
   if(encrypt["mode"]=="passphrase"&&encryptReference["mode"]=="keychain"&&!credentials_.cached(encryptPassphraseId(it.key()),encryptReference))
-   start("unlockEncryptPassphrase",it.key(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+   reads.append({"unlockEncryptPassphrase",it.key()});
   const auto reference=it.value()["credentials"].toObject();
   if(!usesCredentialStore(it.value())||reference["mode"]!="keychain"||credentials_.cached(it.key(),reference))continue;
-  start("unlockCredentials",it.key(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+  reads.append({"unlockCredentials",it.key()});
+ }
+ const bool first=firstStartupUnlock_.isEmpty();
+ if(!first){
+  const auto done=jobs_.value(firstStartupUnlock_);reads.removeAll({done["kind"].toString(),done["profileId"].toString()});
+  // Still locked after its question: someone cancelled it, and put.gd asks no more by itself.
+  if(reads.isEmpty()||credentials_.keychainLocked())return;
+ }
+ const QPointer<SetupService> guarded(this);
+ startupUnlocking_=true;
+ for(const auto& [kind,profileId]:std::as_const(reads)){
+  start(kind,profileId,settings_.revision(),{},[&](Error error,QJsonObject result){
+   if(error)return;
+   const auto id=result["setupId"].toString();startupUnlocks_.insert(id);
+   if(first)firstStartupUnlock_=id;
+  });
+  if(!guarded)return;
+  if(first&&!firstStartupUnlock_.isEmpty())break;
  }
  startupUnlocking_=false;
- for(const auto& id:std::as_const(started))if(jobs_.value(id)["state"]=="running")startupUnlocks_.insert(id);
  // An unlock someone already started for a profile holds the gate as well.
  for(auto job=jobs_.cbegin();job!=jobs_.cend();++job)
   if((*job)["kind"]=="unlockCredentials"&&(*job)["state"]=="running"&&snapshot.profiles.contains((*job)["profileId"].toString()))startupUnlocks_.insert(job.key());
- return started;
 }
 void SetupService::credentialHint(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
  if(expectedRevision!=settings_.revision()){reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;}
@@ -452,6 +501,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
   else if(!error&&(record["kind"]=="storeCredentials"||record["kind"]=="connectAccount"||record["kind"]=="signOut"))status_->credentialsChanged(profileId);
  }
  completed_.enqueue(id);while(completed_.size()>64)jobs_.remove(completed_.dequeue());
+ if(id==firstStartupUnlock_){const QPointer<SetupService> guarded(this);startStartupReads();if(!guarded)return;}
  emit changed(id);
 }
 }
