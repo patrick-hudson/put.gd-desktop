@@ -73,10 +73,13 @@ public:
 };
 
 // GNOME Shell timestamps observations before they travel through the resident
-// to the helper. Match only the target in effect then, even if the worker has
-// already returned to rest or started another visit (#2635).
+// to the helper. Match only a target in effect then, even if the worker has
+// already returned to rest or started another visit (#2635). A motion is
+// written down before the Shell has moved the pointer: a busy Shell still finds
+// it at the target before, and that is nobody's hand until the newer target has
+// been seen (#3338).
 class ScrollPointerHistory {
-    struct Motion { std::uint64_t ms; double x, y; };
+    struct Motion { std::uint64_t ms; double x, y; bool seen = false; };
     // Several visits (approach, wheel point, rest). Older reports fail closed.
     std::array<Motion, 16> motions_{};
     std::size_t next_ = 0, count_ = 0;
@@ -88,11 +91,12 @@ public:
         if (count_ < motions_.size()) ++count_;
     }
 
-    bool matches(std::uint64_t stamp, double x, double y, double tolerance) const {
+    bool matches(std::uint64_t stamp, double x, double y, double tolerance) {
         for (std::size_t i = 0; i < count_; ++i) {
-            const auto& motion = motions_[(next_ + motions_.size() - 1 - i) % motions_.size()];
-            if (motion.ms <= stamp)
-                return std::hypot(x - motion.x, y - motion.y) <= tolerance;
+            auto& motion = motions_[(next_ + motions_.size() - 1 - i) % motions_.size()];
+            if (motion.ms > stamp) continue;
+            if (std::hypot(x - motion.x, y - motion.y) <= tolerance) return motion.seen = true;
+            if (motion.seen) return false;
         }
         return false;
     }

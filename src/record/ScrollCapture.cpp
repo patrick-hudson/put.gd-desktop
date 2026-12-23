@@ -176,7 +176,7 @@ struct ScrollCapture::Gate final : RunInjector {
     int visits = 0;
     qint64 visitAt = 0;
     ScrollPointerHistory shellMotions;
-    bool matchesShellMotion(quint64 stamp, QPointF at) const {
+    bool matchesShellMotion(quint64 stamp, QPointF at) {
         std::lock_guard lock(sentMutex);
         return shellMotions.matches(stamp, at.x(), at.y(), restTolerance);
     }
