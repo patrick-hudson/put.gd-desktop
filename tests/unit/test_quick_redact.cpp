@@ -2066,6 +2066,45 @@ private slots:
   // A host with a number in front stays a host.
   QCOMPARE(found(column({"noor@papermoon.example","emil@papermoon.example","346liv@workstation","12mei@papermoon"}),email),(QStringList{"email: noor@papermoon.example","email: emil@papermoon.example"}));
  }
+ // #2921: a domain read in pieces, in a column of addresses. A space on this page is 8 wide.
+ void anAddressWithItsDomainInPieces_data() {
+  QTest::addColumn<QString>("row");QTest::addColumn<QStringList>("expected");
+  const auto row=[](const QString& text,const QStringList& matches){QTest::newRow(qPrintable(text))<<text<<matches;};
+  // The dot as a space, with a comma, and with letters misread too.
+  for(const auto* text:{"emil@papermoon example.org","emil@papermoon, example.org","emil@papermeon exauple.orq","emil@paper moon example org","emil@papermoon exampleorg,","emil@papermoon example",
+   // Where the first pieces look like an address by themselves, or nearly like the domain.
+   "emil@papermoon example org","emil@papermoon ex ample.org","emil@papermoon example.or g","emil@papermoon exam ple.org","emil@ papermoon example.org"})row(text,{QStringLiteral("email: ")+text});
+  // A sentence after a mention or a prompt, another domain, and the domain's words in the next column.
+  for(const auto* text:{"emil@papermoon next week","emil@papermoon tells","emil@workstation example.org","emil@workstation: ls","ask@noor example.org","emil@papermoon   example.org","emil@papermeon example.com"})row(text,{});
+  // A number after an address that only lost its dots.
+  row("emil@papermoonexampleorg 1",{"email: emil@papermoonexampleorg"});
+  row("emil@papermeonexampleorg 12",{"email: emil@papermeonexampleorg"});
+ }
+ void anAddressWithItsDomainInPieces() {
+  QFETCH(QString,row);QFETCH(QStringList,expected);
+  QList<RecognizedWord> page;int line=0;
+  for(const auto& text:{QStringLiteral("noor@papermoon.example.org"),row,QStringLiteral("liv@papermoon.example.org")}){
+   int x=40;for(const auto& word:text.split(' ')){if(!word.isEmpty())page.append({word,QRect(x,line*30,int(word.size())*8,20),90,line});x+=int(word.size()+1)*8;}
+   ++line;
+  }
+  auto actual=found(page,{"email"});actual.sort();
+  expected<<"email: noor@papermoon.example.org"<<"email: liv@papermoon.example.org";expected.sort();
+  QCOMPARE(actual,expected);
+ }
+ // A domain whose first piece ends like a country's ("rowanporch" as rowanpor.ch).
+ void anAddressInPiecesThatEndsLikeACountry() {
+  const auto rows=QStringList{"noor@rowanporch.example.org","emil@rowanporch example.org","liv@rowanporch.example.org"};
+  QCOMPARE(found(words(rows.join(" | ")),{"email"}),(QStringList{"email: "+rows.at(0),"email: "+rows.at(1),"email: "+rows.at(2)}));
+ }
+ // The domains of the column count, not those of a long list before it.
+ void anAddressInPiecesBelowOtherAddresses() {
+  QStringList rows;for(int i=0;i<70;++i)rows.append(QStringLiteral("%1@rowanporch%2.example").arg(QStringList{"ada","kai","mei","liv","noor"}.at(i%5),QString(QChar('a'+i%26))+QChar('a'+i/26)));
+  QList<RecognizedWord> page;int line=0;
+  const auto add=[&](const QString& text,int left){int x=left;for(const auto& word:text.split(' ')){page.append({word,QRect(x,line*30,int(word.size())*8,20),90,line});x+=int(word.size()+1)*8;}++line;};
+  for(const auto& text:std::as_const(rows))add(text,40);
+  for(const auto* text:{"noor@papermoon.example.org","emil@papermoon example.or g","liv@papermoon.example.org"})add(QString::fromLatin1(text),600);
+  QVERIFY(found(page,{"email"}).contains("email: emil@papermoon example.or g"));
+ }
  // #3225: a table's border read as "_", "—" or "|" in front of an address, which is whole, or lost its last dot, or stands in a column.
  void anAddressWithABorderReadInFront() {
   const QStringList email{"email"};
