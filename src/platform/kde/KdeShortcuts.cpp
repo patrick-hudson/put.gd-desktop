@@ -232,6 +232,15 @@ void KdeShortcuts::bind(const QHash<QString,QString>& desired,std::function<void
   }
   unavailableError_.clear();
   if(requested_.isEmpty()){if(complete)complete({});}
+  // Plasma refuses a key that another action still holds, so actions trading keys let go of theirs first (#3160).
+  // D-Bus keeps the order of these calls and the ones that set the new keys.
+  const auto wanted=requested_.values();const auto held=lastApplied_;bool released=false;
+  for(auto it=held.cbegin();it!=held.cend();++it){
+   if(it.value().isEmpty()||it.value()==requested_.value(it.key())||!wanted.contains(it.value()))continue;
+   call("setShortcutKeys",{actionId(it.key()),QVariant::fromValue(QList<KdeKeySequence>{}),uint(4)});     // 4: NoAutoloading
+   lastApplied_.remove(it.key());lastAppliedWire_.remove(it.key());released=true;
+  }
+  if(released)saveState();
   auto remaining=std::make_shared<int>(requested_.size());auto error=std::make_shared<Error>();
   for(auto it=requested_.cbegin();it!=requested_.cend();++it){
    const auto actionGen=++actionGeneration_[it.key()];
