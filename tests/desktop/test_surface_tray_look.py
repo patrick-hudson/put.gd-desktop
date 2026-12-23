@@ -650,6 +650,32 @@ class TheAlbumsNotice(unittest.TestCase):
 
 
 class TheBannerThatIsClicked(unittest.TestCase):
+    def test_the_checks_own_browser_takes_links_before_the_first_banner_comes(self):
+        """The real Debian, 2026-12-23: no browser was chosen there, and the link opened in another program that takes http."""
+        for compositor, wanted in ((None, ['browser', 'banner', 'as it was']), ({'kind': 'hyprctl'}, ['banner'])):       # there its window is looked for and closed
+            did = []
+
+            def fixture(name):
+                if name == 'upload':
+                    did.append('banner')
+                    raise RecipeFailed('far enough')
+                return SimpleNamespace(endpoint='', profile_id='', path='')
+
+            @contextlib.contextmanager
+            def default_browser(_ctx, name, on_click=False):
+                self.assertEqual((name, on_click), ('firefox', True))
+                did.append('browser')
+                try:
+                    yield
+                finally:
+                    did.append('as it was')
+            ctx = SimpleNamespace(red=False, profile={'compositor': compositor}, fixture=fixture, target=SimpleNamespace(root='/r'), expect=lambda ok, words: self.assertTrue(ok, words))
+            with self.subTest(compositor=compositor), patch.multiple(tray, _ready=Mock(), _banners_on=Mock(), _browser_closed_after=Mock()), \
+                    patch('tools.lab.surface_driver.recipes.albums.tested'), patch.object(tray, 'default_browser', default_browser, create=True), \
+                    self.assertRaisesRegex(RecipeFailed, 'far enough'):
+                tray.upload_complete(ctx)
+            self.assertEqual(did, wanted)
+
     def test_it_is_a_new_one_where_a_banner_is_soon_gone(self):
         """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came. Mint, the same day: its words were read, and then it lay in the panel."""
         self.assertEqual([tray._soon_gone(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],

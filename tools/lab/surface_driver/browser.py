@@ -67,6 +67,11 @@ def _timeouts(options):
     return values
 
 
+class HelperError(RuntimeError):
+    """The helper on the target failed. Its words are written in this file, never what a program or a page said, so a receipt may show them."""
+    words_are_ours = True
+
+
 def _remote(ctx, action, values, timeout=_TIMEOUTS['helper'], cleanup=False):
     # Source and arguments contain no share links. No raw browser responses leave
     # the target, even on a protocol error. Do not interpolate observed URLs here.
@@ -76,13 +81,13 @@ def _remote(ctx, action, values, timeout=_TIMEOUTS['helper'], cleanup=False):
     # cleanup: Context.shell's deadline-exempt restoration path.
     result = ctx.shell(script, timeout=timeout, cleanup=True) if cleanup else ctx.shell(script, timeout=timeout)
     if result.get('returncode', 1):
-        raise RuntimeError('Target browser helper failed; raw output withheld')
+        raise HelperError('Target browser helper failed; raw output withheld')
     try:
         value = json.loads(result['stdout'])
     except (KeyError, TypeError, ValueError):
-        raise RuntimeError('Target browser helper returned an invalid receipt') from None
+        raise HelperError('Target browser helper returned an invalid receipt') from None
     if value.get('error'):
-        raise RuntimeError('Target browser helper: ' + value['error'])
+        raise HelperError('Target browser helper: ' + value['error'])
     return value
 
 
@@ -112,11 +117,12 @@ class default_browser:
     (``restore_abandoned``).
     """
 
-    def __init__(self, ctx, browser='firefox', comes_forward=False):
-        """COMES_FORWARD: the check hides Firefox, and what it opens must bring the window back (see _prepare's preferences)."""
+    def __init__(self, ctx, browser='firefox', comes_forward=False, on_click=False):
+        """COMES_FORWARD: the check hides Firefox, and what it opens must bring the window back (see _prepare's preferences).
+        ON_CLICK: it isn't started here. The first link starts it, in an ordinary window, and nothing reads its page."""
         if browser != 'firefox':
             raise ValueError('Only Firefox content verification is implemented')
-        self.ctx, self.comes_forward = ctx, comes_forward
+        self.ctx, self.comes_forward, self.on_click = ctx, comes_forward, on_click
 
     def __enter__(self):
         ctx = self.ctx
@@ -126,6 +132,8 @@ class default_browser:
         options.pop('live_downloads', None)
         if self.comes_forward:
             options['comes_forward'] = True
+        if self.on_click:
+            options['on_click'] = True
         if (getattr(ctx, '_live_admitted', False) and ctx.placement == 'guest'
                 and ctx.destination == 'proton'):
             options['live_downloads'] = True
@@ -261,6 +269,8 @@ def open_and_verify(ctx, trigger, expect):
     """
     if id(ctx) not in _ACTIVE:
         raise RuntimeError('open_and_verify requires default_browser')
+    if _ACTIVE[id(ctx)]['manager'].on_click:
+        raise RuntimeError('open_and_verify cannot read the page of a Firefox with on_click')
     if (expect.get('kind') not in ('s3', 'proton', 'local') or
             not isinstance(expect.get('name'), str) or not expect['name'] or
             type(expect.get('preview')) is not bool):
@@ -860,6 +870,8 @@ def _prepare(options):
     command = options.get('command', ['firefox'])
     if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
         raise ValueError('browser.command must be argv')
+    if options.get('on_click') and not shutil.which(command[0]):
+        raise _TargetError('Firefox is not installed')     # or a click that opens nothing would look like put.gd's fault
     if options.get('live_downloads') and any(arg.startswith(('-private', '--private')) for arg in command):
         raise _TargetError('Streaming recipient Firefox must not use a private-browsing command flag')
     recovered = _recover(root, timeouts['cleanup'] - 30)
@@ -953,12 +965,12 @@ def _prepare(options):
         # The handler forwards to the running instance through profile-keyed
         # remoting. If that instance has gone, the handler starts one on the
         # same profile and Marionette port, so observation still attaches.
-        argv = command + ['--profile', str(directory), '--kiosk']
+        argv = command + ['--profile', str(directory)] + ([] if options.get('on_click') else ['--kiosk'])
         if options.get('live_downloads'):
             argv += ['--remote-allow-system-access']  # Older release Firefox.
         desktop_argv = (['MOZ_APP_REMOTINGNAME=' + token, 'XDG_CONFIG_HOME=' + str(config),
                          'XDG_DATA_HOME=' + str(data)] + [k + '=' + v for k, v in scoped.items()]
-                        + argv + ['--marionette', '%u'])
+                        + argv + ([] if options.get('on_click') else ['--marionette']) + ['%u'])
         def desktop_quote(value):
             return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$') + '"'
         # Keep the executable token unquoted. GLib ignores handlers whose
@@ -970,21 +982,22 @@ def _prepare(options):
                            '\nTerminal=false\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n')
         for alternate in desktops[1:]:
             alternate.write_bytes(desktop.read_bytes())
-        process = subprocess.Popen(argv + ['--marionette', 'about:blank'], env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        state['pid'] = process.pid
-        state['pid_start'] = _start_ticks(process.pid)
-        _write_transaction(state)
-        deadline = time.monotonic() + timeouts['ready']
-        while True:
-            try:
-                client = _Marionette(state['port'], timeouts['protocol'])
-                client.close()
-                break
-            except (OSError, RuntimeError):
-                if process.poll() is not None or time.monotonic() >= deadline:
-                    raise _TargetError('Private Firefox did not become ready within %g s' % timeouts['ready']) from None
-                time.sleep(.25)
+        if not options.get('on_click'):
+            process = subprocess.Popen(argv + ['--marionette', 'about:blank'], env=env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            state['pid'] = process.pid
+            state['pid_start'] = _start_ticks(process.pid)
+            _write_transaction(state)
+            deadline = time.monotonic() + timeouts['ready']
+            while True:
+                try:
+                    client = _Marionette(state['port'], timeouts['protocol'])
+                    client.close()
+                    break
+                except (OSError, RuntimeError):
+                    if process.poll() is not None or time.monotonic() >= deadline:
+                        raise _TargetError('Private Firefox did not become ready within %g s' % timeouts['ready']) from None
+                    time.sleep(.25)
         for profile_config, profile_data in profiles:
             mime_env = _environment(profile_config, profile_data)
             for scheme in ('http', 'https'):
@@ -995,7 +1008,7 @@ def _prepare(options):
                                        env=mime_env, capture_output=True, text=True, check=True, timeout=10)
                 if check.stdout.strip() != desktop.name:
                     raise _TargetError('Real or isolated MIME handler verification failed')
-        return {'directory': str(directory), 'port': state['port'], 'pid': process.pid, **recovered}
+        return {'directory': str(directory), 'port': state['port'], 'pid': state['pid'], **recovered}
     except BaseException:
         _restore(state)
         raise
@@ -1507,7 +1520,12 @@ if __name__ == '__main__':
     try:
         answer = _target(sys.argv[1], json.loads(base64.b64decode(sys.argv[2])))
     except BaseException as error:
-        answer = {'error': str(error) if isinstance(error, _TargetError) else type(error).__name__}
+        place, trace = '', error.__traceback__
+        while trace:        # the last of our own lines; this file is what runs, so its numbers are right
+            if trace.tb_frame.f_code.co_filename == _target.__code__.co_filename:
+                place = ' at browser.py:%d' % trace.tb_lineno
+            trace = trace.tb_next
+        answer = {'error': str(error) if isinstance(error, _TargetError) else type(error).__name__ + place}
         # Only our static allowlisted errors, never protocol/OS text or traces.
     try:
         print(json.dumps(answer), flush=True)

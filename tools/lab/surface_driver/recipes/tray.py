@@ -7,7 +7,7 @@ The local scenarios mirror tray_progress.py's regular-file archive obstruction.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import io
 import json
@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 from tools.lab import lab
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
+from tools.lab.surface_driver.browser import default_browser
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
@@ -3070,8 +3071,6 @@ def upload_complete(ctx):
     _browser_closed_after(ctx)
     from tools.lab.surface_driver.recipes import albums
     albums.tested(ctx, ctx.fixture('loopback-s3'))      # put.gd shares an album only where its test has passed
-    first = ctx.fixture('upload')       # last: its banner is there for a few seconds only
-    ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
     server, folder, seen_before = ctx.fixture('loopback-s3'), ctx.target.root + '/files/', set()
     shown, image = 'the words of the banner are on the screen', ctx.fixture('image').path
 
@@ -3155,14 +3154,20 @@ def upload_complete(ctx):
             in_turn.act(ctx, click, fetched, shows=opens)
             _host_opened(ctx, 'notification-link', notice[0].get('at', 0))
         _pointer_away(ctx)      # GNOME kept the banner that came up under the pointer, and the album's never came (Ubuntu and Fedora)
-    banner('Uploaded.', 'one')
-    names = [folder + 'n%d.png' % i for i in range(3)]
-    _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
-        shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
-    ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
-    banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
-    album()
-    banner('Album uploaded.', 'album', title='Album link copied', send=album)
+    # Where nobody chose a browser, the link opens in the first program that says it takes http, and on two of the real desktops that is no
+    # browser (2026-12-23). On Hyprland the window of the desktop's own browser is looked for and closed (_other_windows).
+    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    with nullcontext() if hyprland else default_browser(ctx, 'firefox', on_click=True):
+        first = ctx.fixture('upload')       # last: its banner is there for a few seconds only
+        ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
+        banner('Uploaded.', 'one')
+        names = [folder + 'n%d.png' % i for i in range(3)]
+        _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
+            shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
+        ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
+        banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
+        album()
+        banner('Album uploaded.', 'album', title='Album link copied', send=album)
     in_turn.end(ctx)
 
 
