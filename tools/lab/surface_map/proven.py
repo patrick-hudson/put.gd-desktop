@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which results may be published. A pass that isn't proven stays here, and nothing gets around that.
+"""Which results may be published, and the second looks of agreed.json.
 
   proven.py check FILE...          what each result in these results files still lacks
   proven.py agree FILE... --recipe NAME [--desktop DESKTOP] --by WHO --tried "nothing found: WHAT WAS TRIED"
@@ -8,7 +8,8 @@
   proven.py agree RUNFOLDER... --recipe NAME --test ACTION "WORDS" PICTURE [--test ...] [--shows "LINE"] [--new "WHY" "WORDS"] --by ... --tried ...
                                    the same for a check without proves() blocks: sign each action by hand
 
-A pass goes out when, for every action and check it names:
+A pass goes out when it names its check, ran from a clean copy of a commit of ours that its `source` names, and its check wasn't wrong
+then (voided.json). It needs no signature. Until 2026-12-23 it did, and `agree` still signs only when, for every action and check:
 - a test of its own showed it (map_suite/proof.py), with a file that is kept in the folder KEPT under its SHA-256;
 - that same test missed in a failure made on purpose: same recipe, commit of ours, build, desktop, package, scale and placement;
 - one of those failures left another file for that test, or the kept file couldn't tell the two apart;
@@ -35,12 +36,12 @@ purpose go out with the pass they prove, if they missed one of its tests. The pa
 (evidence_results.set_apart), except for the kept files, which it doesn't have, and shows the others apart. Everything else goes
 on a list, held.json beside the kept files, and the publishing step says how many.
 
-Nobody repeats until green. On one build a failure outweighs every pass of that check in the same place, also a later one, and
-held.json remembers it for the next batches. While nobody has explained it, it is held back too, and only the fact goes out: which
-check, where, on which build, when. That takes the passes on its build and on older ones out of the page's numbers. If the failure
-was ours and not put.gd's, this entry in agreed.json brings them back: {"recipe", "desktop", "build", "at", "ours": WHY, "by"}. It
+The newest result counts. A failure outweighs every earlier pass of that check in the same place on its build, and held.json remembers
+it for the next batches. While nobody has explained it, it is held back too, and only the fact goes out: which check, where, on which
+build, when. That takes the earlier passes on its build and those on older ones out of the page's numbers, until the check passes there
+again. If the failure was ours and not put.gd's, this entry in agreed.json brings them back: {"recipe", "desktop", "build", "at", "ours": WHY, "by"}. It
 explains the one failure of that time, and no other. A pass also says when its check failed in the same run folder (`failedAt`), and a
-batch that leaves such a failure out is refused.
+batch that leaves a later failure out is refused.
 
 voided.json has the checks that turned out to be wrong: {"check", "before", "commit", "reason"}, with the commit that repaired it.
 No pass from before that time counts any more, and no second look either.
@@ -176,7 +177,7 @@ def lacks(row, rows, kept, agreements, required):
     if row.get('red'):
         missed = {(p['name'], p['shown_by']) for p in row.get('proof', ())}
         return undated(row) if any(_made_by(row) == _made_by(other) and other['result'] == 'passed' and not lacks(other, rows, kept, agreements, required)
-                           and missed & {(p['name'], p['shown_by']) for p in other['proof'] if p['name'] in [*names_of(other, required), MARKER]}
+                           and missed & {(p['name'], p['shown_by']) for p in other.get('proof', ()) if p['name'] in [*names_of(other, required), MARKER]}
                            for other in rows if not other.get('red')) else 'it missed no test of a proven pass'
     if row['result'] == 'failed':
         confirmed = fault(row, agreements)
@@ -184,15 +185,24 @@ def lacks(row, rows, kept, agreements, required):
             return 'nobody has confirmed that this failure is a fault of put.gd'
         others = set(names_of(row, required)) - set(confirmed.get('names', names_of(row, required)))
         return 'its issue is not about ' + ', '.join(sorted(others)) if others else None
-    if not row.get('recipe') or not row.get('proof'):
-        return 'it has no proof'
+    if not row.get('recipe'):
+        return 'it does not name its check'
+    if not names_of(row, required):
+        return 'it names no check and no action'
     if why := undated(row):
         return why
-    names = names_of(row, required)
-    if not names:
-        return 'it names no check and no action'
     if wrong := void(row):
         return 'its check was wrong then: ' + wrong
+    return None
+
+
+def unsigned(row, rows, kept, agreements, required):
+    """Why this pass can't be signed, or None."""
+    if not row.get('proof'):
+        return 'it has no proof'
+    if why := lacks(row, rows, kept, agreements, required):
+        return why
+    names = names_of(row, required)
     looks = looks_at(row, agreements, required)
     reds = [other for other in rows if other.get('red') and other['result'] == 'failed' and not undated(other)]
     failures = [(_made_by(other), p['name'], p['shown_by']) for other in reds for p in other.get('proof', ())]
@@ -248,14 +258,17 @@ def sift(rows, kept=None, agreements=None, beside=()):
     kept, agreements = kept or kept_folder(), agreed() if agreements is None else agreements
     always, place = required(), lambda row: tuple(row.get(f) for f in SAME)
     failures = () if kept is ELSEWHERE else (*rows, *beside, *(row for row in failures_before(kept) if row.get('why') != PUBLISHED))
-    outweighed = {place(row) for row in failures if failed(row) and unexplained(row, agreements)}
-    out, held, together = [], [], {}
+    later, out, held, together = {}, [], [], {}
+    for row in failures:
+        if failed(row) and unexplained(row, agreements):
+            later[place(row)] = max(later.get(place(row), ''), row['at'])
+    outweighed = lambda row: row['result'] == 'passed' and row['at'] <= later.get(place(row), '')
     for row in rows:
-        if row['result'] != 'passed' or place(row) not in outweighed:
+        if not outweighed(row):
             together.setdefault(place(row), []).append(row)
     for row in rows:
-        if row['result'] == 'passed' and place(row) in outweighed:
-            why = 'its check failed on this build too, and nobody has said that this was ours'
+        if outweighed(row):
+            why = 'its check failed on this build afterwards, and nobody has said that this was ours'
         else:
             why = lacks(row, together[place(row)], kept, agreements, always)
         out.append(row) if why is None else held.append((row, why))
@@ -263,15 +276,15 @@ def sift(rows, kept=None, agreements=None, beside=()):
 
 
 def left_out(rows, kept=None, agreements=None):
-    """The first pass whose check also failed in its run folder, without that failure among ROWS or on the list; in words, or None."""
+    """The first pass whose check failed afterwards in its run folder, without that failure among ROWS or on the list; in words, or None."""
     agreements = agreed() if agreements is None else agreements
     known = [fact(row) for row in (*rows, *failures_before(kept or kept_folder())) if failed(row)]
     for row in rows:
-        if row['result'] == 'passed' and row.get('proof'):
+        if row['result'] == 'passed' and row.get('recipe'):
             if 'failedAt' not in row:
                 return '%s: this file does not say whether the check also failed in that run. Write it again with results.py' % row.get('recipe')
             for at in row['failedAt']:
-                if unexplained(dict(row, at=at), agreements) and fact(dict(row, at=at)) not in known:
+                if at > row['at'] and unexplained(dict(row, at=at), agreements) and fact(dict(row, at=at)) not in known:
                     return '%s failed in the same run at %s, and the batch does not have that failure' % (row.get('recipe'), at)
 
 
@@ -362,7 +375,7 @@ def sign(args, refuse):
         made = rows()
         mine = [r for r in made if r['result'] == 'passed' and (r['run'], r['at']) == (entry['run'], passes[0]['at'])]
         beside = [r for r in made if _same(r, mine[0], SAME)]
-        if why := next((w for r in mine if (w := lacks(r, beside, kept_folder(), agreed(), required()))), None):
+        if why := next((w for r in mine if (w := unsigned(r, beside, kept_folder(), agreed(), required()))), None):
             raise ValueError(why)
         if lost := set(tests) - {MARKER} - {n for r in mine for n in names_of(r, required())}:
             raise ValueError('the result of this check does not name ' + ', '.join(sorted(lost)))

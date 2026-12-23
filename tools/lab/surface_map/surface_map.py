@@ -283,16 +283,12 @@ def automation(model, releases, rows):
     """How each interaction, and each line of the newest stable's list of checks, is run."""
     rules = automated.read('release/checks.json')['checks']
     plan, (by_interaction, by_check) = automated.plan(model, rules), automated.recipes()
-    real = [r for r in rows if r['result'] in ('passed', 'failed') and not r.get('red')]
-    red = automated.seen_to_fail(rows)
     ran = {i for r in rows if r['result'] != 'couldnt-run' and not r.get('red') for i in r.get('interactions', [])}
-    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale', 'placement'))).values()
-    shown = {i for r in latest for i in r.get('interactions', []) if automated.can_fail(r, i, red)}
 
     def answer(state, why):
         return {'state': state, **({'why': why} if why else {})}
     interactions = {i['id']: answer(*automated.how(
-        plan['interactions'].get(i['id'], {}), by_interaction.get(i['id']), i['id'] in ran, i['id'] in shown))
+        plan['interactions'].get(i['id'], {}), by_interaction.get(i['id']), i['id'] in ran))
         for i in model['interactions']}
     checks, seen = {}, set()
     for check in releases[-1]['checks'] if releases else ():
@@ -307,8 +303,7 @@ def automation(model, releases, rows):
         entry, mine = plan['checks'][key], [r for r in rows if r.get('key') == key and r['result'] != 'couldnt-run' and not r.get('red')]
         here = [r for r in mine if all(r.get(k) == check[k] for k in ('desktop', 'package') if k in check)
                 and r.get('scale', 100) == check_scale(check)]
-        counted = [r for r in here if r in real]
-        state, why = automated.how(entry, by_check.get(key), bool(here), bool(counted) and automated.can_fail(counted[-1], key, red))
+        state, why = automated.how(entry, by_check.get(key), bool(here))
         if mine and not here:
             state, why = 'script', 'It runs by itself on another desktop, package or display scale, not yet here.'
         checks[check['id']] = {**answer(state, why), 'group': entry['group']}

@@ -211,7 +211,7 @@ def test_a_stable_release_ends_no_automated_result():
     assert after[2] == {SCROLL: ('failed', ['failed']), THEME: ('passed', ['passed']), OTHER: ('passed', ['passed'])}
 
 
-def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen_to_fail():
+def test_a_check_counts_as_automated_only_where_it_ran():
     release_ = stable((STICKY, 'passed'))
     release_['checks'].append({**release_['checks'][0], 'id': 1, 'desktop': FEDORA, 'package': 'rpm', 'on_desktop': 'Fedora at 125%'})
     ran, red = auto('passed', key=STICKY, interactions=[SCROLL]), auto('failed', key=STICKY, interactions=[SCROLL], red=True)
@@ -220,29 +220,15 @@ def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen
     def states(*rows):
         runs = surface_map.automation(MODEL, [release_], rows)
         return runs['checks'][0]['state'], runs['checks'][1]['state'], runs['interactions'][SCROLL]['state']
-    assert states(ran) == ('script', 'script', 'script')
+    assert states(ran) == ('automated', 'script', 'automated')
     assert states(red)[0] != 'automated' and states(red)[2] != 'automated'
-    assert states(ran, red) == ('automated', 'script', 'automated')
     # A result at 100% says nothing about the same check at 125%.
-    assert states(ran, red, fedora)[1] == 'script'
-    assert states(ran, red, {**fedora, 'scale': 125})[1] == 'automated'
+    assert states(ran, fedora)[1] == 'script'
+    assert states(ran, {**fedora, 'scale': 125})[1] == 'automated'
 
 
-def test_a_failure_counts_only_for_passes_of_the_same_version_of_the_check():
+def test_a_check_of_several_parts_names_the_version_of_each():
     old, new = ('tools/lab/surface_driver/recipes/scroll.py@' + c * 40 for c in 'ab')
-    later = {'build': 'v26.1223.1-nightly', 'at': '2026-12-23T00:00:00Z'}
-
-    def proven(ran, red):
-        rows = [auto('passed', key=STICKY, interactions=[SCROLL], recipe='x.y', **ran),
-                auto('failed', key=STICKY, interactions=[SCROLL], recipe='x.y', red=True, **red)]
-        assert not [automated.malformed(row) for row in rows if automated.malformed(row)]
-        states = surface_map.automation(MODEL, [stable((STICKY, 'passed'))], rows)
-        state, = {states['checks'][0]['state'], states['interactions'][SCROLL]['state']}
-        return state == 'automated'
-    assert proven({'code': old}, {'code': old, **later}) and not proven({'code': old}, {'code': new})
-    # A result from before the field: the same build has the same checks.
-    assert proven({'code': old}, {}) and not proven({'code': old}, later) and not proven(later, {'code': old})
-    assert proven({}, later)
     assert automated.malformed(auto('passed', key=STICKY, code='/home/me/scroll.py@' + 'a' * 40))
     parts = [auto('passed', key=STICKY, recipe=r, code=c) for r, c in (('a.one', new), ('a.two', old))]
     whole, = automated.join(parts, {STICKY: ['a.one', 'a.two']})
@@ -506,21 +492,6 @@ def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake(m
     for signed, row, wanted in (('x.y', {}, [line, *kept]), ('x.z', {}, kept), (recipe, {'key': key}, [line, *kept])):
         monkeypatch.setattr(proven, 'agreed', lambda: [{'recipe': signed, 'tests': {SCROLL: [line]}}, {'recipe': signed, 'ours': 'the lab'}])
         assert shown('passed', **row) == wanted
-
-
-def test_an_opened_pass_says_how_its_check_was_made_to_fail(monkeypatch):
-    parts, key = next((e['recipes'], k) for k, e in automated.read('automation.json')['checks'].items() if len(e.get('recipes', ())) > 1)
-    read = automated.read
-    monkeypatch.setattr(automated, 'read', lambda name: {'The page was changed.': ['x.y', parts[0]], 'A press was left out.': [parts[1]]} if name == 'broken.json' else read(name))
-
-    def broke(result, **more):
-        data = surface_map.build_page_data(MODEL, None, '.', rows=[auto(result, interactions=[SCROLL], **more)])
-        run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
-        return run.get('broke')
-    assert broke('passed', recipe='x.y') == ['The page was changed.']
-    assert broke('passed', recipe='x.z') == [], 'the page then says only that it failed'
-    assert broke('passed', key=key) == ['The page was changed.', 'A press was left out.'], 'each of its parts'
-    assert broke('failed', recipe='x.y') is None
 
 
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
