@@ -496,6 +496,9 @@ STATES = {"waiting": "Scroll the page", "following": "Following", "autoScrolling
           "paused": "Paused (mouse moved)", "lost": "Lost the page",
           "resuming": "Auto-scroll in a moment…", "scrollingToTop": "Scrolling to the top"}
 ENDED = ("done", "failed", "cancelled")
+# Rows of the page in the checks that go through STATES. put.gd was up 700 of them in the seconds between seeing it on its way and the mouse
+# (a guest of Aurora's, 2026-12-23), and the last state could not be tried.
+WAY_UP = 1500
 
 
 def reach(s, state):
@@ -548,7 +551,7 @@ def let_go(s, state):
 @recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=in_turn, timeout=900)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
-    s.open(rows=700)
+    s.open(rows=WAY_UP)
     ctx.break_here()
     ends = lambda state, seconds=30: s.until(lambda v: v["state"] in ENDED, seconds, "Done ends the capture when " + state)
     outcomes = {}
@@ -610,7 +613,7 @@ print(json.dumps(sorted({str(p) for p in seen})))
 @recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=in_turn, timeout=900)
 def cancel(ctx):
     s = ctx.fixture("scroll")
-    s.open(rows=700)
+    s.open(rows=WAY_UP)
     before = pictures(ctx)
     ctx.break_here()
     ends = lambda state, seconds=15: s.until(lambda v: v["state"] in ENDED, seconds, "Cancel ends the capture when " + state)
