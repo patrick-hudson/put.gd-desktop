@@ -1536,7 +1536,7 @@ def toplevel_pixels_foreground(compositor, target, point, attempts=3, display=No
             reason = str(error)
             continue
         if where[:2] != [target.get('x'), target.get('y')]:
-            reason = 'the window moved since it was placed'
+            reason = 'the window moved since it was placed: from %s to %s' % ([target.get('x'), target.get('y')], where[:2])
             continue
         if not (where[0] <= point[0] < where[0] + where[2] and where[1] <= point[1] < where[1] + where[3]):
             return {'ok': False, 'backend': 'toplevel-pixels-pick', 'target': wid,
@@ -3254,8 +3254,13 @@ def witness_foreground(query):
             time.sleep(.1)
         if point is not None and query.get('display'):
             # The driver read the display before this activation: it says nothing about now.
+            windows = compositor_windows(compositor)['windows']
+            why = 'activated after the display was read; read it again'
+            if not any(w['id'] == wid and w.get('focus') for w in windows):
+                why = 'activated, but not the active window 2.5 s later: that is %s' % (
+                    ', '.join(repr(w['title']) for w in windows if w.get('focus')) or 'none the compositor names')
             return {'ok': False, 'unverified': True, 'backend': 'toplevel-pixels-pick', 'target': wid,
-                    'obscuring_window': 'activated after the display was read; read it again', 'obscuring_window_id': None}
+                    'obscuring_window': why, 'obscuring_window_id': None}
     if point is not None and query.get('popup') and compositor.get('kind') in ('toplevel-pixels', 'hyprctl'):
         # A popup is drawn above its own parent; neither compositor lists or captures it alone.
         popup = query['popup']

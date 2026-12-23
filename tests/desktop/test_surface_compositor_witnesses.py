@@ -366,6 +366,26 @@ class PixelWitness(unittest.TestCase):
     def test_window_is_found_exactly_where_its_pixels_are(self):
         self.assertEqual(probe.locate_pixels(self.window, self.screen), {'rect': [113, 47, 80, 50], 'visible': 1.0})
 
+    def test_a_refused_click_says_which_window_is_active_and_where_it_was_found(self):
+        listed = lambda active: {'windows': [{'id': 'a', 'title': 'Details', 'wm_class': 'putgd-ui', 'focus': active == 'a'},
+                                             {'id': 'b', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': active == 'b'}]}
+        query = {'compositor': {'kind': 'toplevel-pixels'}, 'geometry': {'window_id': 'a'}, 'point': (1, 1), 'raise': True,
+                 'display': {'size': [320, 200]}}
+        for after, says in (('a', 'read it again'), ('b', "that is 'Question'"), (None, 'none the compositor names')):
+            states = iter([listed('b')] + [listed(after)] * 99)
+            clock = iter(range(0, 99, 2))
+            with patch.object(probe, 'compositor_windows', side_effect=lambda *_: next(states)), \
+                    patch.object(probe, 'compositor_activate', return_value=True), \
+                    patch.object(probe.time, 'sleep'), patch.object(probe.time, 'monotonic', side_effect=lambda: next(clock)):
+                answer = probe.witness_foreground(query)
+            self.assertEqual((answer['ok'], answer['unverified']), (False, True))
+            self.assertIn(says, answer['obscuring_window'])
+        target = {'window_id': 'a', 'x': 113, 'y': 60, 'width': 80, 'height': 50}
+        with patch.object(probe, 'grim', side_effect=lambda one=None: self.window if one else self.screen), \
+                patch.object(probe, 'toplevel_pixel_windows', return_value=listed('a')):
+            answer = probe.toplevel_pixels_foreground({'kind': 'toplevel-pixels'}, target, (120, 70), attempts=1)
+        self.assertIn('from [113, 60] to [113, 47]', answer['obscuring_window'])
+
     def test_partly_covered_window_still_found_and_hit_test_follows_the_cover(self):
         sw, sh, sb = paste(self.screen, (40, 50, b'\xff' * (40 * 50 * 3)), 113, 47)
         located = probe.locate_pixels(self.window, (sw, sh, sb))
