@@ -196,10 +196,10 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
   bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
-  letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}]"));
+  letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}]")),comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
  using Names=QSet<QString>;
- struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;Names names;int ended=0,dots=0;};
- // recent: the last different domains, so a long column of them stays quick. ended: the names per longer ending.
+ struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;QStringList recent;Names names;int ended=0,dots=0;};
+ // recent: the last different domains (of a group, those with an ending), so a long column of them stays quick. ended: the names per longer ending.
  struct Edge {int left;QList<Group> groups;QHash<QString,int> group;QStringList recent;QHash<QString,Names> ended;};
  QList<Edge> edges;QHash<int,QString> endings;QList<QList<int>> found;
  for(int i=0;i<plain.size();++i){
@@ -219,11 +219,14 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
    edge->group.insert(domain,group);edge->recent.append(domain);if(edge->recent.size()>64)edge->recent.removeFirst();
   }
   auto& into=edge->groups[group];into.rows.append(i);into.names.insert(name);into.domains[domain].insert(name);
-  if(!mark.isEmpty()){++into.dots;++into.marks[mark];into.marked.insert(domain,mark);}
+  if(!mark.isEmpty()){
+   ++into.dots;++into.marks[mark];if(!into.marked.contains(domain))into.recent.append(domain);into.marked.insert(domain,mark);
+   if(into.recent.size()>64)into.marked.remove(into.recent.takeFirst());
+  }else if(read.contains(comma))++into.dots;
   // After a comma an ending is the domain's own only where the rows agree on it (shown).
   if(!ending.isEmpty()){into.ended+=mark.isEmpty()||wholeAddress(plain.at(i));edge->ended[ending].insert(name);endings.insert(i,ending);}
  }
- // Most dots and commas stand before the same ending, and three names have nearly the whole domain of such a row.
+ // Most rows with such a dot or any comma have the same ending after it, and three names have nearly the whole domain of such a row.
  const auto shown=[](const Group& group){
   for(auto at=group.marked.cbegin();at!=group.marked.cend();++at){
    if(group.marks.value(at.value())*2<=group.dots)continue;

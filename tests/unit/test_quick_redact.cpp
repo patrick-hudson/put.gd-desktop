@@ -1982,7 +1982,9 @@ private slots:
     QStringList{"ada@build-test","liv@build-test","mei@build-test"},QStringList{"deploy@mossmailnet","deploy@mossmailnet","deploy@mossmailnet"},QStringList{"ada@mossmailnet","liv@mossmailnet"},QStringList{"vite@7.0.1-latest","jest@8.1.0-latest","babel@9.2.2-latest"},
     QStringList{"ada@windmerefr","liv@windmerefr","mei@windmerefr"},
     QStringList{"ada@workstation,de","liv@workstation,us","mei@workstation,be","kai@workstation,fr"},
-    QStringList{"ada@workstation,test","liv@workstation,info","mei@workstation,de","kai@workstation,fr"}})
+    QStringList{"ada@workstation,test","liv@workstation,info","mei@workstation,de","kai@workstation,fr"},
+    QStringList{"ada@workstation,ca","liv@workstation,wa","mei@workstation,pa","kai@workstation,ga"},QStringList{"ada@workstation,at","liv@workstation,a1","mei@workstation,a2"},
+    QStringList{"ada@workstation,test","liv@workstation,west","mei@workstation,best","kai@workstation,rest"}})
    QCOMPARE(found(words(column.join(" Cork | ")),email),QStringList{});
   // A mail header's message identifiers are none either, and many other addresses above hide no column.
   QCOMPARE(found(words("Message-ID: <CAF5x9q2@mail.outpost.net> | In-Reply-To: <xyz@mail.outpost.net> | References: <pqr@mail.outpost.net>"),email),QStringList{});
