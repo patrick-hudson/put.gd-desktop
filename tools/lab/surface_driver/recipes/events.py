@@ -301,7 +301,16 @@ def ui_helper_crash(ctx: Context):
     restarted = _result(ctx, 'ui.snapshot')['diagnostics']['ui']['pid']
     ctx.expect(restarted > 1 and restarted != crashed[0], 'next view creates a new UI helper')
     ctx.frame('recovered', window='history')
+    _message_closed(ctx)
     in_turn.end(ctx)
+
+
+def _message_closed(ctx):
+    """Plasma keeps the message about the crash on the screen, and the next check would find it in its way (#3212)."""
+    try:
+        tray._earlier_banners_away(ctx)
+    except RecipeFailed as error:
+        raise RecipeBlocked('the message that this check caused stays on the screen: ' + str(error)) from error
 
 
 def _kill_window(ctx):

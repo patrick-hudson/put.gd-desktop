@@ -1,4 +1,5 @@
 """Checks that looked at the wrong thing on one desktop: where they look now (the tray, 2026-12-23)."""
+import contextlib
 import sys
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.profiles import load_profile  # noqa: E402
-from tools.lab.surface_driver.recipes import monitors, text, tray  # noqa: E402
+from tools.lab.surface_driver.recipes import events, monitors, text, tray  # noqa: E402
 
 
 class Submenu(unittest.TestCase):
@@ -55,6 +56,23 @@ class MenuBesideAMovingPicture(unittest.TestCase):
             menu.alone = False
             with self.assertRaisesRegex(RecipeFailed, 'the menu is drawn'):
                 menu._lines()
+
+
+class MessageOfTheCrash(unittest.TestCase):
+    """Aurora, 2026-12-23: put.gd's message about its crashed window was still there two checks later."""
+
+    def test_the_check_closes_it_and_says_so_if_it_stays(self):
+        for stays in (False, True):
+            asked = []
+
+            def wait(ready, words, timeout=10):
+                if not ready():
+                    raise RecipeFailed(words)
+            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'compositor': {}}, wait=wait, clear_screen=lambda: asked.append(True),
+                                  _probe=lambda name, query, stays=stays: {'windows': [{'notification': stays}]})
+            with self.assertRaisesRegex(RecipeBlocked, 'stays on the screen') if stays else contextlib.nullcontext():
+                events._message_closed(ctx)
+            self.assertEqual(asked, [True])
 
 
 class UrgentBanner(unittest.TestCase):
