@@ -1621,6 +1621,11 @@ private slots:
   QTest::newRow("list entry: matched only whole")<<"Patrick alone, and Hudson, Patrick"<<list<<entry<<QStringList{};
   QTest::newRow("name: a login")<<"cd /home/user/project | user@host:~$ | user, users username1 user1234 user12345"<<name<<account("user",{})
    <<QStringList{"name: /home/user/project","name: user@host:~$","name: user,","name: user1234"};
+  // #3283: a home folder names the login, so one character of it may be read wrong there and nowhere else.
+  QTest::newRow("name: a misread login in a home folder")<<"cat /home/lvates/.config/app.conf /Users/lyatcs: /home/lyats/x"<<name<<account("lyates",{})<<QStringList{"name: /home/lvates/.config/app.conf","name: /Users/lyatcs:","name: /home/lyats/x"};
+  QTest::newRow("name: rn read as m in a home folder")<<"ls /home/htem/notes"<<name<<account("htern",{})<<QStringList{"name: /home/htem/notes"};
+  QTest::newRow("name: a home folder's slash read as a letter, or the login in two")<<"ls /homeMlyates/x | ls /home/ly ates/x"<<name<<account("lyates",{})<<QStringList{"name: /homeMlyates/x","name: /home/ly ates/x"};
+  QTest::newRow("name: near the login, but no home folder of it")<<"lvates wrote | /home/shared/lvates | /home/yeats/x | /srv/lvates | /homeMlvates | /home/ly atcs/x"<<name<<account("lyates",{})<<QStringList{};
   QTest::newRow("name: a login and a real name the same")<<"patrick wrote"<<name<<account("patrick","patrick")<<QStringList{"name: patrick"};
   QTest::newRow("name: a part of two letters is skipped")<<"Al went home with Smith and Al Smith"<<name<<account("asmith","Al Smith")<<QStringList{"name: Smith","name: Al Smith"};
   QTest::newRow("name: no account")<<"Patrick Hudson"<<name<<account({},{})<<QStringList{};

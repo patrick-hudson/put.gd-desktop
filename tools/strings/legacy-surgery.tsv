@@ -5,6 +5,7 @@ src/ui/SettingsWindow.cpp	8e0c733ce73229e8c6b015d42343788e9f243bac	not prose: a 
 src/editor/QuickRedact.cpp	8834607741a4b4a18c98d46b74979e9ad4a05556	not prose: trailing punctuation cut off a word OCR read from the picture, to match it
 src/editor/QuickRedact.cpp	115f3deba9dbf3a56457e66096cd54d21c9722c8	not prose: trailing colons cut off a label OCR read from the picture, to match it
 src/editor/QuickRedact.cpp	03fbcaa5168da7976ef06a80045f0b3c684f8cb1	not prose: trailing colons cut off a field name OCR read from the picture, to match it
+src/editor/QuickRedact.cpp	492d0823461048e09d1cdb5177a32a79ebe2c11d	not prose: the dot after a home folder's name that OCR read from the picture, to match it
 src/ui/CustomUploaderPanel.cpp	e173fa2c405bd52ac73d8434814bf05c81b2c411	not prose: titled() raises a list key's first letter for an object name ("uploaderImages")
 src/ui/SettingsWindow.cpp	5612db6c18cee733214bcaf02dc9181012463eb2	not prose: title() raises an action id's first letter for an object name ("captureRowRegion")
 src/ui/ShortcutEditor.cpp	7e726d5c062e878cc453f0d400734dcc1af5d81b	not prose: title() raises an action id's first letter for an object name ("shortcutRowRegion")
