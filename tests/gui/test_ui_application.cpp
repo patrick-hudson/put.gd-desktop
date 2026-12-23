@@ -2,6 +2,7 @@
 // never photographs a credential the user is typing.
 #include "ui/UiApplicationController.h"
 #include "ui/ClosingFade.h"
+#include "ui/PopupBlank.h"
 #include "ui/MainWindow.h"
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
@@ -101,13 +102,16 @@ private slots:
  }
  // Plasma fades a closed window, and a closed menu for longer, at the speed set in its settings (#3076).
  void plasmaCapturesWaitForTheClosedWindowAndMenu_data(){
-  QTest::addColumn<QString>("speed");QTest::addColumn<bool>("menu");QTest::addColumn<int>("least");
-  QTest::newRow("window")<<"1"<<false<<225;
-  QTest::newRow("window, slower animations")<<"2"<<false<<400;
-  QTest::newRow("menu, until nothing of it is left")<<"1"<<true<<500;
+  QTest::addColumn<QString>("speed");QTest::addColumn<QString>("menu");QTest::addColumn<int>("least");QTest::addColumn<int>("most");
+  QTest::newRow("window")<<"1"<<QString()<<225<<5000;
+  QTest::newRow("window, slower animations")<<"2"<<QString()<<400<<5000;
+  QTest::newRow("menu, until nothing of it is left")<<"1"<<QString("fades")<<500<<5000;
+  // Drawn empty before it closes, it leaves nothing to wait for: only the window's 434 ms (#3293).
+  QTest::newRow("menu drawn empty first, slower animations")<<"2"<<QString("empty")<<400<<900;
  }
  void plasmaCapturesWaitForTheClosedWindowAndMenu(){
-  QFETCH(QString,speed);QFETCH(bool,menu);QFETCH(int,least);
+  QFETCH(QString,speed);QFETCH(QString,menu);QFETCH(int,least);QFETCH(int,most);
+  PopupBlank::setOverride(menu=="empty"?1:-1);const auto ask=qScopeGuard([]{PopupBlank::setOverride(0);});
   QTemporaryDir dir;QFile kde(dir.filePath("kdeglobals"));QVERIFY(kde.open(QIODevice::WriteOnly));kde.write("[KDE]\nAnimationDurationFactor="+speed.toUtf8()+"\n");kde.close();
   // Only these settings, not the ones of the machine it runs on.
   const QList<QPair<const char*,QByteArray>> environment{{"XDG_CURRENT_DESKTOP","KDE"},{"XDG_CONFIG_HOME",dir.path().toUtf8()},{"XDG_CONFIG_DIRS",dir.path().toUtf8()}};
@@ -120,9 +124,12 @@ private slots:
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;waited=closed.elapsed();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   // A menu made on demand, as History's row menu is.
   QMenu rows(window);rows.addAction("Synthetic row");
-  if(menu){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
-  closed.start();rows.hide();emit window->actionRequested("monitor");
-  PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least,qPrintable(QString("captured %1 ms after closing").arg(waited)));
+  if(!menu.isEmpty()){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
+  if(menu=="empty")QCOMPARE(rows.grab().toImage().pixelColor(rows.width()/2,2).alpha(),255);
+  closed.start();rows.close();
+  if(menu=="empty"){rows.repaint();QCOMPARE(rows.grab().toImage().pixelColor(rows.width()/2,2).alpha(),0);}
+  emit window->actionRequested("monitor");
+  PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least&&waited<=most,qPrintable(QString("captured %1 ms after closing").arg(waited)));
  }
  // Hyprland says how long it fades a closed menu and window; what has no time of its own takes its parent's (#3076).
  void hyprlandCapturesWaitForItsOwnFades_data(){
