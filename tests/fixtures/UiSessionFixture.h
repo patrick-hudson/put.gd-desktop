@@ -15,6 +15,8 @@ public:
  QHash<QString,Error> failOnce;
  QHash<QString,int> replyDelayMs;
  std::function<void(const QString&,const QJsonObject&)> beforeDispatch;
+ // Called once a view has handled a request's reply.
+ std::function<void(const QString&)> answered;
  // A test that releases requests by hand: one this holds reaches the resident, and is answered,
  // only when release() lets it go.
  std::function<bool(const QString&,const QJsonObject&)> hold;
@@ -27,7 +29,7 @@ public:
  }
  void abandon(RequestId id)override{abandoned_.insert(id);}
 private:
- void dispatch(RequestId id,const QString& method,const QJsonObject& params,const QPointer<QObject>& guard,const Reply& reply){if(beforeDispatch)beforeDispatch(method,params);if(auto error=failOnce.take(method)){reply(error,{});return;}server_.dispatch({{"schemaVersion",1},{"requestId",QString::number(id)},{"session",server_.socketPath()},{"method",method},{"params",params}},[this,id,method,guard,reply](Error e,QJsonObject data){auto deliver=[this,id,guard,reply,e,data]{if(guard&&!abandoned_.remove(id))reply(e,data);};const auto delay=replyDelayMs.value(method);if(delay>0)QTimer::singleShot(delay,this,deliver);else deliver();});}
+ void dispatch(RequestId id,const QString& method,const QJsonObject& params,const QPointer<QObject>& guard,const Reply& reply){if(beforeDispatch)beforeDispatch(method,params);if(auto error=failOnce.take(method)){reply(error,{});if(answered)answered(method);return;}server_.dispatch({{"schemaVersion",1},{"requestId",QString::number(id)},{"session",server_.socketPath()},{"method",method},{"params",params}},[this,id,method,guard,reply](Error e,QJsonObject data){auto deliver=[this,id,method,guard,reply,e,data]{if(guard&&!abandoned_.remove(id)){reply(e,data);if(answered)answered(method);}};const auto delay=replyDelayMs.value(method);if(delay>0)QTimer::singleShot(delay,this,deliver);else deliver();});}
  LocalServer& server_;RequestId next_=0;QSet<RequestId> abandoned_;
 };
 class UiSessionFixture {

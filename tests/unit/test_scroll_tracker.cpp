@@ -6560,11 +6560,17 @@ void testPointerAndRedraw() {
     history.sent(159182, 144, 856);
     check("delayed wheel report", history.matches(159144, 176, 783, 4));
     check("hand during visit", !history.matches(159144, 181, 783, 4));
-    check("hand at old target after rest", !history.matches(159183, 176, 783, 4));
+    // #3338: a busy Shell sees the pointer at the wheel point when the motion back is already written down.
+    check("the motion back is still under way", history.matches(159183, 176, 783, 4));
+    check("hand while it is under way", !history.matches(159190, 181, 783, 4));
+    check("the pointer is back at rest", history.matches(159200, 144, 856, 4));
+    check("hand at old target after rest", !history.matches(159201, 176, 783, 4));
     history.sent(248011, 176, 783);
     history.sent(248078, 144, 856);
     check("same millisecond as send", history.matches(248011, 176, 783, 4));
-    check("rest supersedes visit", !history.matches(248078, 176, 783, 4));
+    check("the motion back begins", history.matches(248078, 176, 783, 4));
+    check("back at rest", history.matches(248079, 144, 856, 4));
+    check("rest supersedes visit", !history.matches(248080, 176, 783, 4));
     check("before first motion", !history.matches(159142, 176, 783, 4));
     for (int i = 0; i < 20; ++i) history.sent(250000 + i, 100.4 + i, 500.2);
     check("expired report", !history.matches(159144, 176, 783, 4));

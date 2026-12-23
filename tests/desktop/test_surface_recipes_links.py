@@ -9,7 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 import unittest.mock
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.lab.surface_driver import browser
@@ -265,6 +265,21 @@ class RecipeContracts(unittest.TestCase):
             with self.assertRaises(RecipeBlocked):
                 links.history_open_link(ctx)
         self.assertFalse(ctx.events)
+
+    def test_on_nixos_the_row_is_clicked_only_when_history_is_in_front_of_the_browser(self):
+        """The page of the first way lay over History, and the click on the row was refused (2026-12-23)."""
+        for desktop, raised in (('nixos-hyprland-wayland', True), ('omarchy-hyprland-wayland', False), ('fedora-gnome-wayland', False)):
+            ctx = FakeContext()
+            ctx.environment = {'desktop': desktop}
+            ctx.focus = lambda window, raise_window=False: ctx.events.append(('focus', window, raise_window))
+            ctx.note = lambda text: None
+            with self.subTest(desktop=desktop), patch.multiple(
+                    links, default_browser=MagicMock(), open_and_verify=lambda ctx, opens, expect: opens()), \
+                    patch.object(links.in_turn, 'look', side_effect=lambda ctx, breaks, seen, *rest, **more: seen()), patch.object(links.in_turn, 'end'), \
+                    patch.multiple(links.history, _wait_menu=Mock(), _click_history_node=lambda ctx, node: ctx.events.append(('row', node['name']))):
+                links.history_open_link.__wrapped__(ctx)
+                before = ctx.events[:[event[0] for event in ctx.events].index('row')]
+                self.assertEqual(before[-1] == ('focus', 'history', True), raised)
 
 
 if __name__ == '__main__':

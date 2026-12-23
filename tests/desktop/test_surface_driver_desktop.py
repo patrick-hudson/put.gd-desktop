@@ -339,12 +339,12 @@ class WithheldInput(unittest.TestCase):
         ctx.target.pointer=lambda *point,**options:moved.append(point)
         ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
         self.assertEqual((asked[0]['window'],asked[0]['point'],asked[0]['popup']),('history',(50,20),entry['popup']))
-        # Qt takes no notice of the first move over a menu that just opened, so there are two.
-        self.assertEqual(moved,[(47,20,1920,1080),(50,20,1920,1080)])
+        # The first only brings the pointer into the menu, and Qt takes no notice of the next one: on Plasma two were not enough.
+        self.assertEqual(moved,[(44,20,1920,1080),(47,20,1920,1080),(50,20,1920,1080)])
         ctx.geometry=lambda window:{'pid':9,'x':0,'y':0,'width':900,'height':700}
         with self.assertRaisesRegex(RecipeBlocked,'no verified point'):
             ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
-        self.assertEqual(len(moved),2)
+        self.assertEqual(len(moved),3)
 
 
 def notify(sender,serial,app='put.gd',summary='Done'):
@@ -360,6 +360,15 @@ def reply(destination,serial,identity):
 def signal(member,identity,sender=':1.10'):
     return (f'signal time=1.2 sender={sender} -> destination=(null destination) serial=91 path=/org/freedesktop/Notifications; '
             f'interface=org.freedesktop.Notifications; member={member}\n   uint32 {identity}\n   string "default"\n')
+
+
+def close(identity,sender):
+    return (f'method call time=1.15 sender={sender} -> destination=org.freedesktop.Notifications serial=8 path=/org/freedesktop/Notifications; '
+            f'interface=org.freedesktop.Notifications; member=CloseNotification\n   uint32 {identity}\n')
+
+
+def closed(identity,reason):
+    return signal('NotificationClosed',identity).replace('string "default"',f'uint32 {reason}')
 
 
 class NotificationPrivacy(unittest.TestCase):
@@ -380,14 +389,26 @@ class NotificationPrivacy(unittest.TestCase):
             self.assertFalse(self.filter.keep(block),block)
 
     def test_who_asked_to_close_a_notification(self):
-        def call(sender,identity):
-            return (f'method call time=1.3 sender={sender} -> destination=org.freedesktop.Notifications serial=9 path=/org/freedesktop/Notifications; '
-                    f'interface=org.freedesktop.Notifications; member=CloseNotification\n   uint32 {identity}\n')
-        blocks=[notify(':1.42',7),reply(':1.42',7,5),call(':1.42',5),signal('NotificationClosed',5),call(':1.77',5),call(':1.42',6),call(':1.77',9)]
+        blocks=[notify(':1.42',7),reply(':1.42',7,5),close(5,':1.42'),closed(5,3),close(5,':1.77'),close(6,':1.42'),close(9,':1.77')]
         kept=[b for b in blocks if self.filter.keep(b)]
         self.assertEqual(kept,blocks[:5])      # also one that comes after the answer; none about another program's
         row,=parse_notifications(''.join(kept))
-        self.assertEqual(row['close_calls'],[{'sender':':1.42','at':1.3},{'sender':':1.77','at':1.3}])
+        self.assertEqual(row['close_calls'],[{'sender':':1.42','at':1.15},{'sender':':1.77','at':1.15}])
+
+    def test_only_a_banner_that_put_gd_closed_or_replaced_itself_says_so(self):
+        # The reason is 3 for each program that asks, also for the lab's own tools, which run in the same private family.
+        self.filter=probe.NotificationFilter(':1.10',lambda sender:sender in (':1.42',':1.50'))
+        def end(*blocks):
+            text=''.join(b for b in (notify(':1.42',7),reply(':1.42',7,5),*blocks) if self.filter.keep(b))
+            return parse_notifications(text)[0]['closed']
+        self.assertEqual(end(close(5,':1.42'),closed(5,3)),{'reason':3,'at':1.2,'by':'put.gd'})
+        self.assertEqual(end(close(5,':1.50'),closed(5,3)),{'reason':3,'at':1.2})
+        self.assertEqual(end(close(6,':1.42'),closed(5,3)),{'reason':3,'at':1.2})
+        self.assertEqual(end(close(5,':1.42'),closed(5,1)),{'reason':1,'at':1.2})      # its time was up just then
+        again=notify(':1.42',8),reply(':1.42',8,5)
+        self.assertEqual(end(*again),{'reason':'replaced','at':1.1})
+        self.assertEqual(end(again[0].replace('uint32 0','uint32 5'),again[1]),{'reason':'replaced','at':1.1,'by':'put.gd'})
+        self.assertFalse(self.filter.keep(close(9,':1.42')))
 
     def test_monitor_keeps_bodies_in_memory_never_a_file(self):
         import inspect
@@ -397,6 +418,7 @@ class NotificationPrivacy(unittest.TestCase):
         self.assertIn('deque(',source)
         self.assertIn('popup_watch',source)
         self.assertIn('NotificationFilter',source)
+        self.assertIn("member='CloseNotification'",source)      # or nobody knows that put.gd closed a banner
 
     def test_monitor_exits_with_the_probe_channel_and_takes_its_children(self):
         # #817's lifetime binding on the socket monitor: once the run's probe

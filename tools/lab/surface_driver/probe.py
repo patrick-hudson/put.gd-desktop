@@ -1106,6 +1106,13 @@ def locate_pixels(window, screen):
     """
     ww, wh, wb = window
     sw, sh, sb = screen
+    if ww > sw or wh > sh:
+        # GTK's file dialog counts its shadow as part of the window. A tall one lies whole on the screen and is larger than it with
+        # the shadow: 1315x1090 on Budgie's 1920x1080 (2026-12-23).
+        left, top, inner = without_shadow(window) or (0, 0, window)
+        if inner[0] <= sw and inner[1] <= sh:
+            found = locate_pixels(inner, screen)
+            return dict(found, rect=[found['rect'][0] - left, found['rect'][1] - top, ww, wh])
     if not (0 < ww <= sw and 0 < wh <= sh):
         raise RuntimeError('window capture %dx%d does not fit the %dx%d outputs' % (ww, wh, sw, sh))
     wstride, sstride, chunk = ww * 3, sw * 3, min(PIXEL_CHUNK, max(8, ww // 8), ww)
@@ -1204,8 +1211,8 @@ def pixels_at(window, screen, rect, point, radius=6, cursor=False):
     return same(px, px + 1, py, py + 1) and all(same(*box) for box in boxes)
 
 
-def content_box(image, width, height):
-    """The width x height box of a capture outside of which every pixel is black, or None."""
+def without_shadow(image):
+    """(left, top, picture) of the part of a capture outside of which every pixel is black, or None: a shadow is captured as black."""
     w, h, data = image
     stride = w * 3
     rows = [r for r in range(h) if data[r * stride:(r + 1) * stride].strip(b'\0')]
@@ -1216,10 +1223,14 @@ def content_box(image, width, height):
     right = max(w - (len(data[r * stride:(r + 1) * stride]) - len(data[r * stride:(r + 1) * stride].rstrip(b'\0'))) // 3
                 for r in rows)
     top, bottom = rows[0], rows[-1] + 1
-    if (right - left, bottom - top) != (width, height):
-        return None  # a black content edge or a coloured shadow: no exact box, no guess
-    box = b''.join(data[(top + r) * stride + left * 3:(top + r) * stride + (left + width) * 3] for r in range(height))
-    return width, height, box
+    return left, top, crop(image, left, top, right - left, bottom - top)
+
+
+def content_box(image, width, height):
+    """The width x height box of a capture outside of which every pixel is black, or None."""
+    found = without_shadow(image)
+    # Another size: a black content edge or a coloured shadow: no exact box, no guess
+    return found[2] if found and found[2][:2] == (width, height) else None
 
 
 def crop(image, x, y, width, height):
@@ -3636,7 +3647,8 @@ class NotificationFilter:
     kept only when it is a put.gd Notify from a private-family sender, the
     server's reply to that exact call, a server signal for an ID that reply
     returned, or anybody's CloseNotification for such an ID, which holds the
-    ID alone. Everything else is dropped before it reaches the log.
+    ID alone: it tells put.gd's own closing from the lab's, and from one that
+    came too late. Everything else is dropped before it reaches the log.
     """
     def __init__(self, server, sender_owned):
         self.server, self.sender_owned = server, sender_owned

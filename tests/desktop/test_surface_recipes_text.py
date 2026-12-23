@@ -144,6 +144,29 @@ class MadeUpWord(unittest.TestCase):
             self.assertEqual((len(word), len(set(word))), (14, 14), word)
 
 
+class OnlyTheReadableLines(unittest.TestCase):
+    """text.hidden on Budgie, 2026-12-23: the readable WILLOW VIOLET 1938 came without its space, and the check called it text that nobody could see."""
+    LINES = ['ORCHARD MESA 4721', 'WILLOW VIOLET 1938']
+
+    def wrong(self, copied):
+        spaced = []
+        return text.only_two_lines('paddle', copied.encode(), self.LINES, spaced), spaced
+
+    def test_a_wrong_space_fails_with_its_own_words(self):
+        self.assertEqual(self.wrong('ORCHARD MESA 4721\n\nWILLOW VIOLET 1938'), ([], []))
+        for copied in 'ORCHARD MESA 4721\n\nWILLOWVIOLET 1938', 'ORCHARD MESA 4721\nWILLO W VIOLET 1938':
+            wrong, spaced = self.wrong(copied)
+            self.assertEqual((len(wrong), wrong), (1, spaced))
+            self.assertIn('the spaces are wrong', wrong[0])
+
+    def test_anything_more_is_still_text_that_nobody_could_see(self):
+        for copied in ('ORCHARD MESA 4721\nmuT\nWILLOWVIOLET 1938', 'ORCHARD MESA 4721\nALMOST WHITE 5512\nWILLOW VIOLET 1938',
+                       'ORCHARD MESA 4721', 'ORCHARD MESA 4721 WILLOW VIOLET 1938', 'WILLOW VIOLET 1938\nORCHARD MESA 4721', ''):
+            wrong, spaced = self.wrong(copied)
+            self.assertEqual((len(wrong), spaced), (1, []), copied)
+            self.assertIn('not only its two readable lines', wrong[0])
+
+
 class NothingOnDisk(unittest.TestCase):
     """The failure run leaves a word in each place that is searched. The search has to find it there, and only there."""
     def run_in(self, root, code):
@@ -217,6 +240,104 @@ class Accuracy(unittest.TestCase):
         self.assertTrue(any('urls are exact' in w for w in self.case(self.PAGE.replace('invalid/a', 'invalid/o'))))
         capture = dict(id='a', font_pixels=16, urls=[], emails=[], **{'class': 'browser'})
         self.assertIn('was not read', truth.accuracy([capture], {'a': self.PAGE}, {})[1][0])
+
+
+class PageOfNumbers(unittest.TestCase):
+    """The whole check of the accuracy, with made-up readings of its page of 90 numbers."""
+    NUMBERS = [str(n) for n in range(110, 200)]
+
+    def run_with(self, **row):
+        """(the lines of error-rates.txt, what the check says is wrong)"""
+        ctx, said, kept = mock.Mock(), [], []
+        ctx.text = types.SimpleNamespace()
+        documents = {'captures': [{'id': 'g', 'class': 'german', 'image': 'g.png', 'transcript_codepoints': 'g.json'}]}
+
+        @contextlib.contextmanager
+        def lane(_ctx):
+            yield mock.Mock(root='/r')
+        with mock.patch.multiple(text, lane=lane, lend_german=mock.DEFAULT, public_files=lambda *a: lambda name: name, documents=lambda *a: {},
+                                 document=lambda _ctx, path: self.NUMBERS if path.endswith('truth.json') else [] if path.endswith('g.json') else json.loads(json.dumps(documents)),
+                                 use_engine=lambda *a: {'languages': [{'id': 'deu'}]}, evidence_frame=mock.DEFAULT,
+                                 on_target=lambda _ctx, _scope, _do, items, timeout: {i['id']: row for i in items},
+                                 keep=lambda _ctx, name, data: kept.append(data.decode()),
+                                 one_proof=lambda _ctx, wrong, *a, **k: said.extend(wrong)), \
+                mock.patch.multiple(truth, corpus_captures=lambda _: [], accuracy=lambda *a: ({}, [])):
+            text.accuracy(ctx)
+        noted = [call.args[0] for call in ctx.note.call_args_list]
+        self.assertEqual(kept, ['\n'.join(noted)])
+        return noted, said
+
+    def test_a_page_that_ran_out_of_time_says_how_much_was_read_and_how_long_it_took(self):
+        noted, said = self.run_with(state='completed', truncated=True, timings={'totalMs': 16400}, text=' '.join(self.NUMBERS[:80]))
+        for engine in text.ENGINES:
+            end = '80 of 90%s; completed, truncated True, 16.4 s in all (put.gd stops reading after 16 s)'
+            self.assertIn(engine + ': the page of numbers: ' + end % ' read as three digits', noted)
+            self.assertIn(engine + ': the page of numbers was not read: ' + end % '', said)
+        self.assertEqual(len(said), 2)
+
+    def test_a_reading_that_failed_says_so(self):
+        for row, end in ((dict(state='failed', error='helper_timeout', timings=None), 'failed (helper_timeout), truncated None, no time given'),
+                         (dict(state='never ended', error='never ended'), 'never ended (never ended), truncated None, no time given')):
+            with self.subTest(row=row):
+                self.assertTrue(all('was not read: 0 of 90; ' + end in s for s in self.run_with(**row)[1]))
+
+    def test_as_many_numbers_are_wanted_as_ever(self):
+        good = dict(state='completed', truncated=False, timings={'totalMs': 900})
+        self.assertEqual(self.run_with(text=' '.join(self.NUMBERS[:81]), **good)[1], [])
+        noted, said = self.run_with(text=' '.join(['1O0', *self.NUMBERS[1:]]), **good)
+        self.assertEqual([s.split(': ', 1)[1] for s in said], ['1 of 90 numbers have the letter O for a zero: 1O0'] * 2)
+        self.assertIn('paddle: the page of numbers: 89 of 90 read as three digits; completed, truncated False, 0.9 s in all (put.gd stops reading after 16 s)', noted)
+
+    def test_the_limit_is_put_gds_own(self):
+        source = (Path(__file__).resolve().parents[2] / 'src/ocr/main.cpp').read_text()
+        self.assertIn('budgetMs=%d;' % (text.READING_LIMIT * 1000), source)
+
+
+class GermanOnNixOS(unittest.TestCase):
+    """#3436: put.gd doesn't look inside NixOS's Tesseract, so the check copies the German data to the person's own folder."""
+
+    def lend(self, home, store):
+        """What the check leaves in HOME while it runs, and after it."""
+        def python(code, **_):
+            code = code.replace("'/nix/store/'", repr(str(store) + '/'))
+            return subprocess.run([sys.executable, '-c', code], env={'HOME': str(home), 'PATH': str(store / 'tesseract/bin')},
+                                  capture_output=True, text=True, check=True).stdout
+        scope, deferred = mock.Mock(), []
+        scope.python.side_effect, scope.json.side_effect = python, lambda code: json.loads(python(code))
+        scope.defer.side_effect = lambda _label, function: deferred.append(function)
+        text.lend_german(mock.Mock(), scope)
+        files = lambda: sorted(str(p.relative_to(home)) for p in home.rglob('*'))
+        during = files()
+        for function in deferred:
+            function()
+        return during, files()
+
+    def test_it_is_there_during_the_check_and_what_was_there_stays(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store, home = Path(folder).resolve() / 'store', Path(folder) / 'home'
+            home.mkdir()
+            for name in ('bin/tesseract', 'share/tessdata/deu.traineddata'):
+                (store / 'tesseract' / name).parent.mkdir(parents=True)
+                (store / 'tesseract' / name).write_text(name)
+            (store / 'tesseract/bin/tesseract').chmod(0o755)
+            own = '.local/share/putgd/tessdata'
+            during, after = self.lend(home, store)
+            self.assertIn(own + '/deu.traineddata', during)
+            self.assertEqual(after, [])
+            (home / own).mkdir(parents=True)
+            (home / own / 'fra.traineddata').write_text('own')
+            before = sorted(str(p.relative_to(home)) for p in home.rglob('*'))
+            during, after = self.lend(home, store)
+            self.assertEqual((len(during), after), (len(before) + 1, before))
+            (home / own / 'deu.traineddata').write_text('own')
+            during, after = self.lend(home, store)
+            self.assertEqual(during, after)
+            self.assertEqual((home / own / 'deu.traineddata').read_text(), 'own')
+
+    def test_any_other_tesseract_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (home := Path(folder)).joinpath('usr').mkdir()
+            self.assertEqual(self.lend(home, home / 'nothing'), (['usr'], ['usr']))
 
 
 class Codes(unittest.TestCase):

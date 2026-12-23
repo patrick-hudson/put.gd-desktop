@@ -244,6 +244,18 @@ class WhereAFailureIsCaught(unittest.TestCase):
             history.launcher_history(ctx)
         again.assert_not_called()
 
+    def test_on_hyprland_the_pointer_moves_before_the_window_that_opened_under_it_is_closed(self):
+        """Omarchy, 2026-12-23: the second click on Close was lost, and one after a move of the pointer closed the window (#3443)."""
+        for kind, moves in (('hyprctl', [(740, 140), (900, 20)]), ('kwin-script', [])):
+            ctx, did = Mock(profile={'compositor': {'kind': kind}}), []
+            ctx.hover.side_effect = lambda x, y, head: did.append((x, y))
+            with self.subTest(kind=kind), patch.multiple(
+                    history, _row=Mock(), _result=MagicMock(), _launcher_identity=Mock(), _launcher=Mock(return_value={'returncode': 0}), _frame=Mock(), _wait_window=Mock(),
+                    _window_buttons_ready=Mock(), _window_node=Mock(return_value=({}, None, (900, 20))), _click_history_node=lambda ctx, node: did.append('click')), \
+                    patch.object(history.time, 'sleep'):
+                history.launcher_history(ctx)
+                self.assertEqual(did, ['click', *moves, 'click'])
+
     def test_an_open_menu_is_closed_all_the_same(self):
         asked, ctx = Mock(return_value=3), Mock()
         ctx.tray.return_value = [{'icon_pixmaps': [{'sha256': 'a'}]}]

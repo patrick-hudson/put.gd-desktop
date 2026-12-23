@@ -14,7 +14,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver.api import Context, Frame, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import REGISTRY, Context, Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import history
 
 
@@ -527,6 +527,11 @@ class HistoryRecipeTests(unittest.TestCase):
             history.cancel_all(ctx)
         self.assertNotIn('historyConfirmCancelAll', [e[1] for e in ctx.events if e[0] == 'click'])
         self.assertTrue(all(op['state'] == 'running' for op in ctx.operations.values()))
+
+    def test_the_deletion_check_has_time_for_its_two_questions(self):
+        """Budgie, 2026-12-23: the first question alone took the 120 seconds. NixOS needed 107 for both."""
+        found = [r for r in REGISTRY if r.function is history.delete_remote]
+        self.assertEqual([r.timeout >= 300 for r in found], [True])
 
     def test_wrong_deletion_identity_never_confirms(self):
         ctx = FakeContext(('history_delete',), fault='wrong-delete-id')

@@ -19,7 +19,7 @@ from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
+from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow, Stopped
 from tools.lab.surface_driver.catalog import Catalog, compare
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.profiles import load_profile
@@ -352,6 +352,26 @@ class StillStarting(unittest.TestCase):
         for recipe,code in (('albums.blocking','editor_starting'),('albums.blocking','busy'),('outcomes.upload','initializing')):
             result,notes=self.ask(recipe,code,None)
             self.assertEqual((result,len(self.asked),notes),('resident upload.files: '+code,1,[]),(recipe,code))
+
+    def test_a_history_io_is_noted_with_sqlites_own_code(self):
+        """put.gd's answer doesn't say why its database failed, and the private log is gone after the run."""
+        from tools.lab.surface_driver.context import DATABASE_CODES
+        said=lambda code:json.dumps({'time':'2026-12-23T07:00:0%d.000Z'%(code%10),'message':'The History database reported an error',
+                                     'fields':{'sqliteCode':str(code),'sqliteError':'words that stay on the target'}})
+        with tempfile.TemporaryDirectory() as state:
+            logs=Path(state)/'putgd/logs';logs.mkdir(parents=True)
+            (logs/'putgd-1.jsonl').write_text('\n'.join((said(5),'not json','[]','{"message":"another"}',said(261)))+'\n')
+            read=subprocess.run([sys.executable,'-c',DATABASE_CODES],env={**os.environ,'XDG_STATE_HOME':state},capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(read.stdout),[['2026-12-23T07:00:01.000Z',261],['2026-12-23T07:00:05.000Z',5]])
+        for answer,words in (({'returncode':0,'stdout':read.stdout},'2026-12-23T07:00:01.000Z 261, 2026-12-23T07:00:05.000Z 5'),
+                             ({'returncode':0,'stdout':'[]'},'nothing in the log'),({'returncode':1,'stdout':''},'not read, exit 1'),
+                             (RecipeBlocked('gone'),'not read, RecipeBlocked')):
+            with patch.object(DriverContext,'shell',side_effect=[answer]):
+                result,notes=self.ask('albums.one_private_item','history_io',method='operation.inspect')
+            self.assertEqual((result,notes),('resident operation.inspect: history_io',['SQLite reported (time, code): '+words]))
+        with patch.object(DriverContext,'shell',side_effect=[Stopped('its time is over')]):
+            self.assertEqual(self.ask('albums.one_private_item','history_io',method='operation.inspect'),
+                             ('its time is over',["put.gd answered history_io; the check was over before SQLite's code was read"]))
 
 
 class CleanupShellBounds(unittest.TestCase):

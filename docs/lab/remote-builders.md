@@ -2,8 +2,8 @@
 
 Patrick's six physical Linux servers are the preferred project build and VM hosts.
 Use all six for graphical acceptance. Choose a host by desktop, tools and available
-capacity; use workstation-local VMs when the servers are unavailable or cannot
-run the required profile. Record the reason for each fallback. Work under
+capacity. If none is available or can run the required profile, wait or record the
+gate as blocked; never use a VM on the workstation instead. Work under
 `~/work/<project>` and preserve existing checkouts, builds, desktops and user work.
 
 | Host | SSH address | Existing physical desktop | Workstation VNC port | Workstation user service |
@@ -26,7 +26,7 @@ AWS SDK; see [build instructions](../release/build.md).
 The [Linux acceptance matrix](../testing/acceptance-matrix.md) covers Mint, Ubuntu, Kubuntu,
 Fedora, Debian and NixOS, GNOME/KDE/Hyprland, and native X11/Wayland. Combine host desktops and
 builder-hosted VMs as needed; physical-hardware release gates require the
-appropriate physical machine. Provision missing profiles and record local fallbacks.
+appropriate physical machine. Provision missing profiles on the builders.
 
 For Fedora 44 GNOME 50 Wayland, use a fresh overlay of the verified
 [`fedora-gnome-wayland` golden](remote-golden-images.md) on f44. Check the
@@ -292,6 +292,9 @@ copy no longer matches the host.
   `app-org.tigervnc.w0vncserver.service` starts with the session. It is pre-authorised
   for KDE's RemoteDesktop portal, as on aurora-amd, and its hidden `.desktop` entry gives
   the portal the app id. Each unit skips itself in the other session.
+  While a recording check runs under Hyprland, it freezes `wall-vnc.service`, because the
+  viewer copies the whole screen all the time and slows Hyprland. The wall's picture stands
+  still then, and comes back by itself within two minutes even if the check is killed.
 - **Re-login.** Run `sudo systemctl restart display-manager`. Stopping the display
   manager also stops the user's `graphical-session.target` units and
   `xdg-desktop-portal.service`. Plasma 6 runs as systemd user units, and SSH logins keep
@@ -661,9 +664,11 @@ waiting for the lock, over a probe process left behind by a finished test.
   plasma, xorg, mesa, GPU drivers, pipewire or xdg-desktop-portal*. Read every
   dnf or apt transaction before you confirm it, so a tool install doesn't pull
   them in. Use a nested or containerised setup instead.
-- **The workstation is Patrick's.** No builds, full ctest, packaging,
-  VMs or encoding runs there. Git, editing, reading and a single
-  short test are fine.
+- **The workstation is Patrick's.** Only editing, git and reading happen there. No test
+  runs there, not even a single one: every test, and anything else that executes
+  put.gd code, runs on a lab machine, like builds, packaging, VMs and encoding.
+  A test can reach the desktop in use there: on 2026-12-23 a lab unit test asked
+  it to close old notifications.
 
 At 12:30 UTC, d69's timer runs the nightly desktop check on f44, d69, k72,
 m74 and aurora-amd. The operator adds nixos66 as the sixth builder only
@@ -1726,7 +1731,7 @@ running VMs, backing chains and reserved SSH/VNC ports. Retain per-host
 [storage preflight](lab-storage.md) receipts. Provision missing distro packages
 with the authorized noninteractive sudo. Do not count TCG as KVM acceptance or
 start a hidden guest because display setup is incomplete. If the host cannot
-meet the profile, record the blocked gate and use a suitable local VM fallback.
+meet the profile, record the blocked gate; never fall back to a VM on the workstation.
 
 Golden-image copying is authorized. The workstation originals were retired on
 2026-10-17, after Patrick approved moving them to verified Fedora, Debian and S3

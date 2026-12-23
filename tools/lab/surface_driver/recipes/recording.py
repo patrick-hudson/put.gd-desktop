@@ -14,7 +14,7 @@ import time
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.clips import RATE, Picture
-from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown
+from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown, whole_again
 from tools.lab.surface_driver.fixtures.uploads import track
 from tools.lab.surface_driver.recipes import in_turn, tray
 from tools.lab.surface_driver.recipes.selectors import (
@@ -124,6 +124,7 @@ def _cli(ctx):
 
 
 def _prepared(ctx, ask, target, sound=None, **options):
+    whole_again(ctx)
     ctx.before_recording()      # Plasma knows the controls only as a window that wasn't there before
     rid = ask('recording.prepare', {'target': target, 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'adaptiveFps': False,
                                     'audio': {'system': bool(sound)}, **options})['recordingId']
@@ -704,9 +705,8 @@ def tray_menu_status(ctx):
         def show():
             tray._menu(ctx)
             tray._press(ctx, 'Show recording (review)', 'menu item')
-        # 26.1222.9898 and older don't hand the click's permission on to the review window, and GNOME and Plasma keep it where it is.
         _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front',
-                                          known=lambda: 3156 if ctx.profile.get('session') != 'x11' else None))
+                                          known=lambda: tray.kept_back(ctx)))
         ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the recording is still there to review')
         ctx.frame('after')
     _tell(ctx)

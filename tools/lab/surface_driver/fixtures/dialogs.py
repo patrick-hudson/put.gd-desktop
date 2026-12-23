@@ -89,6 +89,12 @@ def failure(scope):
     scope.initialize()
     chosen,portals=scope.root+'/chosen',scope.root+'/portals'
     manager='XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" systemctl --user '   # the run's own folder has no way to the user's services
+    needs=ctx.shell(manager+'show -p Requisite --value xdg-desktop-portal.service')['stdout'].split()
+    target=ctx.shell(manager+'show -p ActiveState --value graphical-session.target')['stdout'].strip()
+    if 'graphical-session.target' in needs and target=='inactive':
+        # Nothing in Fedora 45's packages of Budgie starts the target, and systemd refuses to start it by hand. The check doesn't
+        # start the portal itself: it would show put.gd with a portal that this desktop doesn't have.
+        raise RecipeBlocked("the desktop portal's service can't start here: it needs graphical-session.target, which is inactive in this login",issue=3424)
     def answers(place):
         if ctx.shell('printf %s '+shlex.quote(place)+' > '+shlex.quote(chosen))['returncode']:
             raise RecipeBlocked('the stand-in file dialog did not get its answer')

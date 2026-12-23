@@ -22,8 +22,10 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof
 from tools.lab.surface_driver import api
+from tools.lab.surface_driver.target import Target
 from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.context import DriverContext
+from tools.lab.surface_driver import fixtures
 from tools.lab.surface_driver.fixtures import recordings
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.recipes import dialogs, events, recording, review, selectors
@@ -40,6 +42,25 @@ def run_target_python(script, *, timeout):
         except SystemExit as error:
             code = error.code
     return {'returncode': code, 'stdout': stdout.getvalue(), 'stderr': stderr.getvalue()}
+
+
+class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
+    def test_the_check_of_the_zoom_takes_the_longer_recording(self):
+        scope, asked = Mock(), []
+
+        def capture(scope, scene, *, seconds, automatic=False):
+            asked.append(seconds)
+            raise RecipeBlocked('far enough')
+        with patch.object(recordings, 'capture', capture):
+            for name in ('recording', 'recording-long'):
+                with self.assertRaises(RecipeBlocked):
+                    fixtures.FACTORIES[name](scope)
+        # put.gd offers a third level from 8 px * pictures / width > 2 on; the strip of the smallest window is 876 px wide.
+        self.assertEqual(asked[0], 6)
+        self.assertGreater(8 * asked[1] * 30 / 876, 2)
+        self.assertLess(8 * asked[0] * 30 / 876, 2)
+        zoom, = (r for r in api.REGISTRY if r.name == 'review.timeline_zoom')
+        self.assertEqual(zoom.needs, ('recording-long',))
 
 
 class MintGivesNoObjectNames(unittest.TestCase):
@@ -360,6 +381,15 @@ class StepsOfOneFrame(unittest.TestCase):
             with self.assertRaisesRegex(RecipeFailed, 'the picture of that moment'):
                 review._shows(ctx, 'one', 'there', 1017, 5_000_000 + off)
 
+    def test_after_retry_preview_it_is_the_picture_that_the_recording_holds_a_second_in(self):
+        """review.preview_error on Fedora and Budgie, 2026-12-23: put.gd showed the right picture, 111 and 112 numbers after the first one."""
+        for first, there, before in (1395, 1506, 2175), (756, 868, 1521):
+            ctx = self.ctx([first] * 6 + [there - 4 * (30 - i) for i in range(6, 200)])
+            review._a_second_in(ctx, 'one', there, first, before)
+            for shown, earlier in (there - 8, before), (there + 9, before), (before, before), (there, there):    # the last: it was there already
+                with self.assertRaisesRegex(RecipeFailed, 'the one recorded a second in: %d after %d, where the recording has %d' % (shown, first, there)):
+                    review._a_second_in(ctx, 'one', shown, first, earlier)
+
 
 class ChangedCover(unittest.TestCase):
     def test_the_id_goes_beside_the_cover_because_putgd_refuses_it_inside(self):
@@ -542,6 +572,39 @@ class RecordingIsNew(unittest.TestCase):
                 selectors._recorded(ctx, 'one', timed=timed)
             ctx.expect.assert_called_once_with(True, says)
 
+    def to_edit(self, *graded):
+        """The recording the review checks edit, with these gradings of one recording after the other; and what put.gd was told."""
+        ids, graded, calls, ctx = iter(('one', 'two', 'three')), list(graded), [], self.ctx(0)
+        ctx.fixture, ctx._ids, ctx.catalog = lambda name: Mock(rect=[0, 0, 1, 1]), {}, Mock()
+        ctx.call = lambda method, params=None: calls.append((method, (params or {}).get('id'))) or {'active': None}
+        ctx.wait = lambda ready, what, timeout: self.assertTrue(ready(), what)
+
+        def grade(ctx, identity, *_, **__):
+            answer = graded.pop(0)
+            if isinstance(answer, str):
+                raise recordings.Late(answer, identity)
+            return answer
+        with patch.multiple(recordings, capture=lambda *_, **__: (next(ids), None), keep_source=lambda ctx, identity: 'copy of ' + identity,
+                            grade_source=grade, review_catalog=Mock()):
+            made = recordings.recording(SimpleNamespace(ctx=ctx, root='/run'))
+        return made, [call for call in calls if call[0] == 'recording.cancel'], ctx.notes
+
+    LATE = ['it is late'], {'slow': ['it is late']}
+
+    def test_a_late_recording_to_edit_is_made_once_more_and_no_oftener(self):
+        """review.window_close on Fedora, 2026-12-23: a recording like those of #3381 kept a check from running that only closes the window."""
+        for first in (self.LATE, 'the host was busy with something else'):
+            made, cancelled, notes = self.to_edit(first, ([], {}))
+            self.assertEqual((made.id, made.source, cancelled), ('two', 'copy of two', [('recording.cancel', 'one')]))
+            self.assertRegex(notes[-1], 'because of the first one: (.* it is late|the host was busy)')
+            with self.assertRaises(RecipeBlocked):
+                self.to_edit(first, self.LATE, ([], {}))
+        self.assertEqual(self.to_edit(([], {}))[1:], ([], []))
+
+    def test_a_recording_that_is_wrong_in_any_other_way_is_not_made_again(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the picture is another one'):
+            self.to_edit((['it is late', 'the picture is another one'], {'slow': ['it is late']}), ([], {}))
+
     def test_it_says_how_many_pictures_of_the_screen_were_taken_meanwhile(self):
         ctx = self.ctx(0)
         ctx.target = Mock(pictures_taken=3)
@@ -625,6 +688,128 @@ class RecordingIsNew(unittest.TestCase):
         before = [0, 0, 0., 0, {}]
         after = [0, 0, 10., 0, {'%d 1' % n: ['p%d' % n, float(n)] for n in range(12)}]
         self.assertEqual(recordings._busiest(before, after), {'p%d' % n: 10 * n for n in range(11, 3, -1)})
+
+    def viewer(self, hold=0, back=0, held='held'):
+        """A physical desktop whose wall viewer answers so; what was asked of it stands in ctx.viewer."""
+        ctx = self.ctx(0)
+        ctx.placement, ctx.viewer, ctx.ends, plain = 'native', [], [], ctx.shell
+        ctx.target = SimpleNamespace(physical=True, pictures_taken=0, before_picture=None)
+        ctx._fixture_manager.scope.defer = lambda label, function, **_: ctx.ends.append(function)
+
+        def shell(command, **how):
+            if recordings.VIEWER not in command:
+                return plain(command, **how)
+            holding = 'systemd-run' in command
+            ctx.viewer.append('hold' if holding else 'back')
+            return {'returncode': hold if holding else back, 'stdout': '' if holding else held}
+        ctx.shell = shell
+        return ctx
+
+    def test_the_wall_s_viewer_is_held_still_only_while_it_records_and_the_result_says_so(self):
+        ctx = self.viewer()
+        with recordings.while_shown(ctx, 'one', 'first'):
+            self.assertEqual(ctx.viewer, ['hold'])
+        with recordings.while_shown(ctx, 'one', 'last'):
+            self.assertEqual(ctx.viewer, ['hold'])
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+        self.assertIn('"wallViewer": "held still, except for our own pictures"', self.record(ctx) and ctx.notes[-1])
+        self.assertEqual((ctx.viewer, len(ctx.ends)), (['hold', 'back'] * 2, 1))
+
+    def test_it_goes_on_when_the_check_ends_before_the_recording_does(self):
+        ctx = self.viewer()
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        ctx.ends[0]()
+        ctx.ends[0]()
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+
+    def test_it_goes_on_for_a_picture_and_is_held_again_after_it(self):
+        ctx, seen = self.viewer(), []
+        ctx.target._read_display = lambda *_: seen.append(list(ctx.viewer))
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual((seen, ctx.viewer), ([['hold', 'back']], ['hold', 'back', 'hold']))
+        with recordings.while_shown(ctx, 'one', 'last'):
+            pass
+        self.assertEqual((ctx.viewer[3:], ctx._load['one']['wallViewer']), (['back'], 'held still, except for our own pictures'))
+        Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual(ctx.viewer[4:], [], 'nothing is recorded any more')
+
+    def test_it_is_held_again_after_a_picture_that_failed(self):
+        ctx = self.viewer()
+        ctx.target._read_display = Mock(side_effect=TimeoutError)
+        with recordings.while_shown(ctx, 'one', 'first'):
+            pass
+        with self.assertRaises(TimeoutError):
+            Target.capture_image.__wrapped__(ctx.target)
+        self.assertEqual(ctx.viewer, ['hold', 'back', 'hold'])
+
+    def test_the_result_says_when_it_was_not_still_all_the_time(self):
+        for let_go, held in ((True, 'held'), (False, '')):      # for good, or by its own time limit
+            with self.subTest(let_go=let_go):
+                ctx = self.viewer(held=held)
+                with recordings.while_shown(ctx, 'one', 'first'):
+                    pass
+                if let_go:
+                    ctx.target.before_picture()
+                with recordings.while_shown(ctx, 'one', 'last'):
+                    pass
+                self.assertEqual((ctx.viewer, ctx._load['one']['wallViewer']), (['hold', 'back'], 'held still for only a part of it'))
+
+    def test_a_desktop_without_that_viewer_is_left_alone(self):
+        ctx = self.viewer(hold=4)
+        self.assertNotIn('wallViewer', self.record(ctx)[1])
+        self.assertEqual(ctx.viewer, ['hold'])
+        ctx = self.viewer()
+        ctx.placement = 'guest'
+        self.assertNotIn('wallViewer', self.record(ctx)[1])
+        self.assertEqual(ctx.viewer, [])
+
+    def test_a_viewer_that_cannot_be_held_or_does_not_go_on_blocks_the_check(self):
+        ctx = self.viewer(hold=1)
+        with self.assertRaisesRegex(RecipeBlocked, 'could not be held still'):
+            self.record(ctx)
+        self.assertEqual(ctx.viewer, ['hold', 'back'])
+        with self.assertRaisesRegex(RecipeBlocked, 'did not go on after the recording'):
+            self.record(self.viewer(back=1))
+
+    def test_each_check_of_a_run_lets_it_go_at_its_own_end(self):
+        ctx = self.viewer()
+        for number in (1, 2):
+            with recordings.while_shown(ctx, 'one', 'first'):       # and it breaks off, or cancels the recording
+                pass
+            self.assertEqual(len(ctx.ends), number)
+            ctx.ends[-1]()
+            self.assertEqual(ctx.viewer, ['hold', 'back'] * number)
+            ctx._fixture_manager.scope = Mock(values=['counter-desktop'], root='/run', defer=ctx._fixture_manager.scope.defer)      # as after a check
+
+    def test_a_let_go_that_was_cut_off_is_made_up_for(self):
+        for cut in (TimeoutError, KeyboardInterrupt):
+            for again in ('the end of the check', 'the picture after it'):
+                with self.subTest(cut=cut.__name__, again=again):
+                    ctx = self.viewer()
+                    ctx.target._read_display = lambda *_: None
+                    with recordings.while_shown(ctx, 'one', 'first'):
+                        pass
+                    answers, ctx.shell = ctx.shell, Mock(side_effect=cut)
+                    with self.assertRaises(cut):
+                        recordings.viewer_back(ctx)
+                    ctx.shell = answers
+                    if again == 'the end of the check':
+                        ctx.ends[0]()
+                    else:
+                        Target.capture_image.__wrapped__(ctx.target)
+                    self.assertEqual(ctx.viewer[:2], ['hold', 'back'])
+
+    def test_it_goes_on_even_when_the_unit_that_held_it_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state, stand_in = Path(folder) / 'state', Path(folder) / 'systemctl'
+            state.write_text('frozen')
+            stand_in.write_text('#!/bin/sh\ncase "$*" in\n*is-active*|*stop*) exit 3;;\n*thaw*) echo running > %s;;\n*show*) cat %s;;\nesac\n' % (state, state))
+            stand_in.chmod(0o755)
+            ran = subprocess.run(['sh', '-c', recordings.LET_GO], env={**os.environ, 'PATH': folder + ':' + os.environ['PATH']}, capture_output=True, text=True)
+            self.assertEqual((ran.returncode, ran.stdout, state.read_text()), (0, '', 'running\n'))
 
     def test_an_older_one_is_refused(self):
         ctx = self.ctx(0)

@@ -36,10 +36,8 @@ final notice auditing require the [release runbook](../../release/release-runboo
 How `install` stages the package and recovers from a failure is in [install staging](install-staging.md) and [install tracking](install-tracking.md).
 
 After inventory and clean golden image shutdown, choose a new run path and
-verify that it does not exist. On a builder, replace the `--golden` path with
-that host's inventory path. On the workstation,
-[restore `cinnamon-x11`](../remote-golden-images.md#restore-to-the-workstation)
-first. The example consumes the existing verified base; it never boots that
+verify that it does not exist. Replace the `--golden` path with the builder's
+[inventory path](../remote-golden-images.md#current-inventory). The example consumes the existing verified base; it never boots that
 base directly. Verify the profile's reserved SSH/VNC ports
 are free on the actual host before launching:
 
