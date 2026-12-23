@@ -554,12 +554,12 @@ def _nothing_over(ctx):
             plain = image.getpixel((m['width'] // 2, m['height'] // 2 + 40))
             over = lambda shown: ImageChops.difference(shown, Image.new('RGB', shown.size, plain)).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
             box, wall = over(image), _wall(ctx)
-            if box and _inside(box, wall.drawn_pointer([0, 0], at=points[-1])):
-                # Hyprland drew the pointer into the screen. With the pointer elsewhere nothing may be left in its first place.
+            if box and _inside(box, wall.drawn_pointer([0, 0], at=points[-1], on_screen=True)):
+                # Hyprland drew the pointer into the screen, or Budgie after a recording. With the pointer elsewhere nothing may be left in its first place.
                 wall.move(head, 600, 560)
                 time.sleep(.4)
                 box = over(ctx.target.capture_image(head).convert('RGB'))
-                if box and _inside(box, wall.drawn_pointer(_rect(m))):
+                if box and _inside(box, wall.drawn_pointer(_rect(m), on_screen=True)):
                     ctx.note('on monitor %d there is only the mouse pointer, which the guest draws into its own screen' % (head + 1))
                     box = None
             ctx.expect(box is None and abs(plain[0]) <= 8 and abs(plain[1] - 128) <= 8,
