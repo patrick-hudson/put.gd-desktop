@@ -531,7 +531,8 @@ def test_where_a_check_does_not_apply_the_map_says_so_with_the_reason():
 
 
 def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reason():
-    entries, recipes = [a for a in proven.agreed() if 'notHere' in a], {name for names in automated.recipes()[0].values() for name in names}
+    entries = [a for a in proven.agreed() if 'notHere' in a]
+    recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}     # also of the checks that show no action
     assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
     for entry in entries:
         assert set(entry) - {'package'} == {'recipe', 'desktop', 'notHere', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
