@@ -1,11 +1,27 @@
+# Helper 0e89e88c: a removed destination's login (#3151), gates open
+
+`forgetCredentials` ends put.gd's session at Proton and deletes the login and the
+link password from the keychain. It made the helper
+`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, which
+reopened the native relink and P6 gates; both are listed in
+`notices/SOURCES.json` and have not run for this helper.
+
+The compiled helper ran against a private gnome-keyring with made-up entries and
+no network: the login and its link password went, another login stayed, and a
+missing login and a locked keyring were both reported as no session, which the
+application then tells apart. The sign-out itself (`DELETE /auth/v4?Child=1`) is
+tested against made-up answers only. Whether Proton accepts it for this kind of
+session is still to be checked with a login made for that, never the shared lab
+login, which the call would end.
+
 # Helper 51b50c9c: native relink and P6 (#2459)
 
 #2459's helper changes (reads joining the first connection choice, the read
 beside the link and the wait for a token refresh before exit, at the end of this
 file) made the helper
-`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, which
+`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, which
 reopened the native relink and P6 gates. Both ran again on 2026-12-08, and
-`notices/SOURCES.json` has no open gate.
+`notices/SOURCES.json` then had no open gate.
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, at head `367a73c49`,
 from 21:46 to 22:08 UTC (15:46 to 16:08 US Central). The transport
@@ -1655,7 +1671,7 @@ the exit always waits one timer turn. 104 helper tests pass (101 before) on m74,
 directly three times and in both provisionings; `tsc --noEmit` is clean.
 
 The rebuilt helper is
-`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, provisioned on
+`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, provisioned on
 m74 before and after `SOURCES.json` was edited, with the same hash both times.
 `SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
 `runtime.test.ts`, `account.ts`). Its native relink proof and desktop/resource

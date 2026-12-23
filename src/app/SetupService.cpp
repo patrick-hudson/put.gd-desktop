@@ -307,14 +307,22 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
   const auto name=reference["reference"].toString();
   const auto kept=entry.isEmpty()?QStringLiteral("session"):entryUsedElsewhere(profileId,name)?QStringLiteral("shared")
    :!status_||!status_->keychainSaved(name)?QStringLiteral("not_saved_by_putgd"):QString();
-  const auto done=[context=completion_,id,name,kept](Error error) {
+  const auto done=[context=completion_,id,name,kept](Error error,QJsonObject result) {
    std::lock_guard lock(context->mutex);
-   if(auto* owner=context->owner)QMetaObject::invokeMethod(owner,[owner,id,name,kept,error] {
+   if(auto* owner=context->owner)QMetaObject::invokeMethod(owner,[owner,id,name,kept,error,result] {
     if(!error&&kept.isEmpty()&&owner->status_)owner->status_->keychainErased(name);
-    owner->finish(id,error,error?QJsonObject{}:kept.isEmpty()?QJsonObject{{"deleted",true}}:QJsonObject{{"deleted",false},{"kept",kept}});
+    owner->finish(id,error,error?QJsonObject{}:kept.isEmpty()?result:QJsonObject{{"deleted",false},{"kept",kept}});
    },Qt::QueuedConnection);
   };
-  if(kept.isEmpty())credentials_.eraseEntry(profileId,reference,done);else done({});
+  if(!kept.isEmpty())done({},{});
+  else if(profile["provider"]=="proton-drive"&&providerSetup_) {
+   // #3151: Proton's helper keeps this login, and the password for share links beside it.
+   const auto password=profile["settings"].toObject()["sharePasswordReference"].toString();
+   const auto profiles=settings_.snapshot().profiles;bool shared=false;
+   for(auto it=profiles.cbegin();it!=profiles.cend();++it)shared|=it.key()!=profileId&&(*it)["settings"].toObject()["sharePasswordReference"]==password;
+   providerSetup_(kind,{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference},
+    password.isEmpty()||shared?QJsonObject{}:QJsonObject{{"passwordReference",password}},done,[](QJsonObject){});
+  }else credentials_.eraseEntry(profileId,reference,[done](Error error){done(error,{{"deleted",true}});});
  }else if(kind=="unlockCredentials")credentials_.unlock(profileId,reference,complete);
  else if(tester_)tester_(profileId,profile,complete);
  else complete({"test_unsupported",putgd::strings::resident::setup_service::resident_has_no_destination_test(),{}});

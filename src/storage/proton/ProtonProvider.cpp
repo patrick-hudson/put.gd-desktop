@@ -747,6 +747,14 @@ void ProtonProvider::share(const ShareRequest& req,DurableCheckpoint checkpoint,
  reply(result);
 }
 QJsonObject ProtonProvider::setup(const QString& method,const Destination& d,const QJsonObject& input,Error& e,SetupEvent event){
+ if(method=="forgetCredentials"){
+  // #3151: for a destination about to be removed. A locked keychain says so in the credential store's words.
+  auto out=call(method,d,{{"options",input},{"requestTimeoutMs",120000}},e);
+  if(e.code=="keychain_unavailable"&&(e.details["locked"].toBool()||defaultKeyringLocked()))
+   e={"credential_access_denied",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  else if(e.code=="authentication_required"){e={};return {{"deleted",false}};}     // nothing was saved
+  return out;
+ }
  if(method!="testDestination")return call(method,d,{{"options",input}},e,{},std::move(event));
  const auto root=d.settings["accountRootUid"].toString(),folder=d.settings["folderUid"].toString();
  if(root.isEmpty()||folder.isEmpty()){

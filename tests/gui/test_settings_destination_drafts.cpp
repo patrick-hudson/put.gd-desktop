@@ -1,5 +1,6 @@
 #include "SettingsGuiFixture.h"
 #include "core/Shorteners.h"
+#include "storage/proton/ProtonProvider.h"
 #include "storage/dav/DavCommon.h"
 #include "storage/dropbox/DropboxCommon.h"
 #include "storage/gdrive/GDriveCommon.h"
@@ -169,6 +170,7 @@ private slots:
   QTest::newRow("deleted")<<QString("s3")<<QString()<<false;
   QTest::newRow("locked")<<QString("s3")<<QString("credential_access_denied")<<false;
   QTest::newRow("no keychain")<<QString("s3")<<QString("credential_store_unavailable")<<false;
+  QTest::newRow("Proton")<<QString("proton-drive")<<QString()<<false;
   QTest::newRow("shared Nextcloud login")<<QString("nextcloud")<<QString()<<true;
  }
  void removalDeletesTheSavedLogin(){
@@ -181,12 +183,16 @@ private slots:
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
   for(int i=0;i<profiles.size();++i){auto profile=profiles[i].toObject();if(i&&provider=="nextcloud"){profile["provider"]=provider;profile["settings"]=dav::defaults(provider);}
+   if(i&&provider=="proton-drive"){profile["provider"]=provider;profile["settings"]=ProtonProvider::defaults();}
    profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference",i&&shared?QString("putgd/shared"):"putgd/"+profile["id"].toString()}};profiles[i]=profile;}
   doc["profiles"]=profiles;const auto saved=service.save(doc,{});QVERIFY2(saved,qPrintable(saved.error.message));
   DestinationStatus written(dir.filePath("status.json"),service);written.keychainWritten("putgd/synthetic-alternate");written.keychainWritten("putgd/shared");
   UiSessionFixture fixture(service,secrets);fixture.setup.setDestinationStatus(&written);fixture.server.setDestinationStatus(&written);int signOuts=0;
   bool told=false;fixture.session.refreshSnapshot([&](Error error){told=!error;});PUTGD_TRY_VERIFY(told);
-  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){signOuts+=kind=="signOut";reply({},{});});
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination& d,const QJsonObject&,auto reply,auto){
+   signOuts+=kind=="signOut";QJsonObject result;
+   if(kind=="forgetCredentials"){secrets.deleted.append(d.credentialReference["reference"].toString());result={{"deleted",true},{"revoked",false}};}
+   reply({},result);});
   MainWindow window(fixture.session);window.navigate("destinations");window.show();window.findChild<QListWidget*>("destinationList")->setCurrentRow(1);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
   auto* status=window.findChild<QLabel*>("destinationStatus");
@@ -198,6 +204,8 @@ private slots:
   PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));
   QCOMPARE(secrets.deleted,refusal.isEmpty()&&!shared?QStringList{"putgd/synthetic-alternate"}:QStringList());QCOMPARE(signOuts,0);
   if(!refusal.isEmpty())PUTGD_TRY_VERIFY(status->isVisible()&&status->text().contains("may still be in the system keychain"));
+  // #3151: Proton didn't confirm the sign-out, but the login is gone.
+  if(provider=="proton-drive")PUTGD_TRY_VERIFY(status->isVisible()&&status->text().contains("Couldn't confirm that Proton signed put.gd out"));
  }
  // #3090: a login two destinations share is deleted with the second one, also when the first removal isn't saved
  // yet. A destination that can't be saved yet doesn't hold it up, and closing the window waits for the keychain.
