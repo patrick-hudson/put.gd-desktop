@@ -135,6 +135,8 @@ struct SessionStats {
     // Frames that do not show what the image holds at their place or may be
     // joined to the wrong one, and cells no frame gave (TrackTotals).
     int mismatched = 0;
+    // Frames that may belong on the other side of the one before (TrackTotals).
+    int orderUnsure = 0;
     long long filledCells = 0;
     // Placed frames that moved, by who drove at the time.
     int movedByUser = 0, movedByPutgd = 0;

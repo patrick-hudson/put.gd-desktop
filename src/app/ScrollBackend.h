@@ -47,7 +47,7 @@ public:
     //   finished  {path, bytes, sha256, width, height,
     //              endReason: "end_of_content"|"top_not_reached"|"height_cap"|"done"|"lost_track",
     //              truncated, appliedMaxHeight, topReached?: false, note?,
-    //              scrolledBy: "user"|"putgd"|"both"|"none", framesPlaced, framesSkipped, endedLost, reachedEnd, foundAgain, mismatched?,
+    //              scrolledBy: "user"|"putgd"|"both"|"none", framesPlaced, framesSkipped, endedLost, reachedEnd, foundAgain, mismatched?, orderUnsure?,
     //              stats: {steps, pixelsPerNotch, lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond,
     //                      sourceRate?: {asked, atEnd, delivered, fallback?, atAsked?, fallbackWindows?}}}
     //             sourceRate: a source that grabs at a fixed rate (X11) only:
@@ -73,6 +73,9 @@ public:
     //             at their place, a whole number, 0 when missing. Above 0
     //             parts of the image may be missing or repeated (#2828,
     //             #2819); said the same way, and the end reason stays.
+    //             orderUnsure: frames that may belong on the other side of the
+    //             one before, a whole number, 0 when missing. Above 0 parts of
+    //             the image may be in the wrong order (#2804); said the same way.
     //   cancelled {}                                      Cancel on the bar, Esc in the selector, or a
     //                                                     stop before the first frame was stitched
     //   failed    {error: {code, message, details}}
