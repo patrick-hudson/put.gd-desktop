@@ -6,6 +6,7 @@ animations and monitors; grim, another program, is asked what a rotated monitor 
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import io
 import json
@@ -135,6 +136,33 @@ def _no_banners(ctx):
     yield
 
 
+@contextmanager
+def _in_front(ctx, wall):
+    """The first monitor's picture as an ordinary floating window, as large as before, so the same pixels are due."""
+    from . import editor
+    mine = lambda: next((w for w in _ask(ctx, 'clients') if w['title'] == 'put.gd geometry head 0'), None)
+    x, y, width, height = m._rect(wall.monitors[0])
+    window = 'address:' + ctx.wait(mine, 'Hyprland lists the test window')['address']
+    try:
+        try:
+            editor._hyprland(ctx, 'fullscreen({action="unset",mode="fullscreen",window="%s"})' % window, 'fullscreenstate 0 0')
+            editor._hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
+            editor._hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (width, height, window), 'resizewindowpixel exact %d %d,%s' % (width, height, window))
+            editor._hyprland(ctx, 'move({x=%d,y=%d,window="%s"})' % (x, y, window), 'movewindowpixel exact %d %d,%s' % (x, y, window))
+            ctx.wait(lambda: (now := mine()) and (now['fullscreen'], now['floating'], now['at'], now['size']) == (0, True, [x, y], [width, height]),
+                     'the test window floats, as large as the monitor')
+        except DriverFailed:
+            raise
+        except RecipeFailed as error:       # put.gd has no part in it yet
+            ctx.blocked('the desktop did not show the test window without full screen: %s' % error)
+        time.sleep(1)       # until it is drawn there
+        yield
+    finally:
+        # Whether it worked shows in the settle() that comes next: an error here would hide why the check stopped.
+        for call in ('float({action="disable",window="%s"})', 'fullscreen({action="set",mode="fullscreen",window="%s"})'):
+            ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.' + call % window), cleanup=True)
+
+
 def _seen_in_the_picture(check):
     """The drag of a red run is one pixel off. Only a picture that is not the screen shows that; any other stop is no answer."""
     @functools.wraps(check)
@@ -170,27 +198,30 @@ def pixel_exact(ctx):
             # NixOS has no notify-send (#3196); busctl asks the same service.
             service = 'busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications '
             plain = 'omarchy' in ctx.environment['desktop']     # its own command takes the card down again
-            sent = ctx.shell('notify-send -u critical "Another app" "This is not part of the window"' if plain else service
-                             + 'Notify "susssasa{sv}i" "Another app" 0 "" "Another app" "This is not part of the window" 0 1 urgency y 2 0')
-            if sent['returncode']:
-                ctx.blocked('this machine can send no notification of another app')
-            try:
-                covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
+            # Mako draws nothing over a window that fills the screen, so on NixOS it is an ordinary one. The panel lies over that.
+            with contextlib.nullcontext() if plain else _in_front(ctx, wall):
+                before = 0 if plain else wall.difference(ctx.target.capture_image(0), 0)[1]
+                sent = ctx.shell('notify-send -u critical "Another app" "This is not part of the window"' if plain else service
+                                 + 'Notify "susssasa{sv}i" "Another app" 0 "" "Another app" "This is not part of the window" 0 1 urgency y 2 0')
+                if sent['returncode']:
+                    ctx.blocked('this machine can send no notification of another app')
                 try:
-                    ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
-                except DriverFailed:
-                    raise
-                except RecipeFailed:    # mako on NixOS, 2026-12-23. put.gd has no part in it yet.
-                    ctx.blocked("this desktop shows another app's notification not over a window that fills the screen")
-                m._show(ctx, 'covered-window')
-                operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
-                rect = m._rect(wall.monitors[0])
-                m._marked(ctx, wall, mark, m._picture(ctx, operation, 'saved-window'), rect, 'the window under a notification')
-            finally:
-                gone = (_omarchy(ctx, 'omarchy-notification-dismiss "Another app"') if plain
-                        else ctx.shell(service + 'CloseNotification u ' + shlex.quote(sent['stdout'].split()[-1]), cleanup=True))
-            if gone['returncode']:
-                ctx.blocked('the other app\'s notification could not be dismissed')
+                    covered = lambda image: before + .002 < wall.difference(image, 0)[1] < .3
+                    try:
+                        ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                    except DriverFailed:
+                        raise
+                    except RecipeFailed:    # mako on NixOS, 2026-12-23. put.gd has no part in it yet.
+                        ctx.blocked("this desktop shows another app's notification not over the window")
+                    m._show(ctx, 'covered-window')
+                    operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
+                    rect = m._rect(wall.monitors[0])
+                    m._marked(ctx, wall, mark, m._picture(ctx, operation, 'saved-window'), rect, 'the window under a notification')
+                finally:
+                    gone = (_omarchy(ctx, 'omarchy-notification-dismiss "Another app"') if plain
+                            else ctx.shell(service + 'CloseNotification u ' + shlex.quote(sent['stdout'].split()[-1]), cleanup=True))
+                if gone['returncode']:
+                    ctx.blocked('the other app\'s notification could not be dismissed')
             wall.settle()
 
 
