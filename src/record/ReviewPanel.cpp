@@ -483,8 +483,7 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         const int w = inspectorHost_->width();
         const int prevW = inspectorWidth_;
         inspectorWidth_ = w;
-        const bool nextFoldBlur = w > 0 && w < Ui::scaled(1080);
-        if (workbenchTier(prevW) != workbenchTier(w) || nextFoldBlur != foldBlurWorkbench_) {
+        if (workbenchTier(prevW) != workbenchTier(w)) {
             struct Draft { QString name, text, shown; };
             QList<Draft> drafts;
             if (top_) {
@@ -494,7 +493,6 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
                         drafts.append({field->objectName(), field->text(), shown});
                 }
             }
-            foldBlurWorkbench_ = nextFoldBlur;
             rebuild(true, false);
             if (top_) {
                 for (const auto& d : drafts) {
@@ -1148,7 +1146,7 @@ void ReviewPanel::commitEdge(QLineEdit* field, const QString& id, bool start, qi
 }
 
 // How far the selected edit's row folds in `width`, so that no label is cut (#3332). 0: everything; 1: shorter
-// playhead buttons; 2: those as glyphs; 3: Remove as a glyph too, and less space between the controls. The widths
+// playhead buttons, and a blur's strength as one button; 2: those as glyphs; 3: Remove as a glyph too, and less space between the controls. The widths
 // are what each step needs, measured, and a little more for a longer name.
 int ReviewPanel::workbenchTier(int width) const {
     if (width <= 0) return 0;
@@ -1156,10 +1154,12 @@ int ReviewPanel::workbenchTier(int width) const {
     const std::array<int, 3> needs = mode_ == "trim" ? std::array{750, 710, 0}
                                    : !cover ? std::array{900, 860, 0}
                                    : cover->annotation() ? std::array{1080, 995, 860}
-                                   : cover->kind == "blur" ? std::array{1080, 1070, 935}
+                                   : cover->kind == "blur" ? std::array{1195, 1070, 935}
                                                            : std::array{1005, 965, 825};
+    // "Excluded from output" stands in the row as well.
+    const int excluded = cover && !state_.coverFirstKept && !state_.coverLastKept ? 150 : 0;
     int tier = 0;
-    while (tier < 3 && width < Ui::scaled(needs[tier])) ++tier;
+    while (tier < 3 && width < Ui::scaled(needs[tier] + excluded)) ++tier;
     return tier;
 }
 
@@ -1427,7 +1427,7 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     if (blur) {
         addSep();
         const int cur = std::clamp(mask.strength, 2, 64);
-        if (foldBlurWorkbench_) {
+        if (tier > 0) {
             auto* compactBtn = Ui::toolButton(putgd::strings::record::review_panel::radius_compact(cur), {}, "secondary", top_);
             compactBtn->setObjectName("reviewPanelStrengthCompact");
             compactBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);

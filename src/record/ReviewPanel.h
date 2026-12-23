@@ -166,7 +166,6 @@ private:
     QWidget* defaultControl_ = nullptr;
     bool building_ = false;
     int inspectorWidth_ = 0;
-    bool foldBlurWorkbench_ = false;
     QString builtTop_, builtList_;  // what the controls on screen are made of
     std::optional<QString> focusAfter_;  // the row to focus after a Restore or Remove ("" : the timeline)
     QElapsedTimer activated_;
