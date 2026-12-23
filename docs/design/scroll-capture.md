@@ -1298,6 +1298,28 @@ frame cannot reuse an earlier frame's proof of stillness. On 2026-11-14 KWin twi
 stopped sending new pictures while Chrome kept scrolling. The first frame after
 restarting the stream arrived 33 to 56 seconds later and showed a different position.
 
+**Lost wheel steps.** On Plasma the pointer leaves the page 30 ms after a wheel step. A Qt
+application that is busy just then reads the pointer's arrival, the wheel and the
+departure together, and drops the wheel. Two such steps looked like the end of the page
+([#3229](https://github.com/putgd/put.gd-desktop/issues/3229)). So the second still step
+keeps the pointer on the page until the page answers, or until 300 ms before the step
+counts as still (250 ms in all where the pointer is painted into the frames). Frames from
+that time go to the tracker only once the picture changes, which keeps a tooltip under
+the resting pointer out of the image.
+
+Where a still step was followed by movement earlier in the capture, standing still proves
+nothing any more, and the end has to be proved by an answer: an ordinary step up, then one
+notch more down, or a single notch down where the page did not answer the step up. A page at
+its end comes back to exactly the same picture, and only that is `reachedEnd`. A page that
+is not at its end goes on by that notch, and the capture continues. A page that answers none
+of three such rounds, each with a longer step, is handed back with `pausedBy: no_movement`.
+A video that plays on is not an answer; the page has to scroll. None of these frames go into
+the image, so a header that slides in on the way up stays out of it. Moving the mouse or
+scrolling stops the check as it stops any step. A capture that lost no step never steps up.
+
+One case remains: an application that hangs for longer than both still steps take, about
+1.8 s, and has lost no step before, still looks like a page at its end.
+
 The tracker can also return `NoMovement` while keeping the previous reference and
 wheel hints (`hintsKept`). It could not establish where the new picture belongs.
 On a nonblank final frame that result hands the wheel back with `pausedBy: no_movement`
@@ -1335,8 +1357,23 @@ sidebars (even with a blinking badge), late chrome overlays nor fixed top/bottom
 can vouch for a blinded scrolling column. Active upward steps and the final fresh frame also check
 `looksLikeVerticalScroll` even while a mask is active, and normal upward wheel steps
 and the final fresh frame still prove the top (#2510). The image then starts again with the
-screen at the top; `topReached` says whether the top was proved. Moving the mouse or Done
-on the way up keeps the screen as it is then.
+screen at the top; `topReached` says whether the top was proved.
+
+A lost step looks like the top as well. In a chat whose first wheel point is a rail that takes
+no wheel, each other point gets one step, and one lost there made put.gd start halfway down
+([#2725](https://github.com/putgd/put.gd-desktop/issues/2725)). So every step that could confirm
+the top keeps the pointer on the page until the page answers, as at the end. Where a step was
+lost on the way, four still steps prove the top instead of two. A part that lights up under the
+resting pointer is no movement; only a picture that went up counts. On Hyprland and Budgie,
+where frames that show the pointer are left out, put.gd takes a fresh picture before it calls
+such a step still, if it left any out. And where the way up moved the page but no step down
+does, the page has stopped answering: it is handed back with `pausedBy: no_movement`, not called
+finished.
+
+Done on the way up keeps the screen as it is then. When the mouse moves on the way up, a step
+of up to 40 notches may still be gliding, faster than two frames of it can be joined. The
+image then starts once the page rests, when you scroll down yourself, or three seconds after
+that step at the latest ([#3099](https://github.com/putgd/put.gd-desktop/issues/3099)).
 
 **Switching** between the two drivers keeps the image: the tracker follows the page
 through both.
