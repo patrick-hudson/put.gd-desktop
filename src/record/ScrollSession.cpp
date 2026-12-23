@@ -224,6 +224,7 @@ bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vect
     return true;
 }
 constexpr int samePictureRows = 2;
+constexpr int proofRounds = 3;  // of a page that does not answer, before auto-scroll hands it back
 }
 
 ScrollSession::ScrollSession(RunInjector& injector, RunFrames& source, RunClock& clock, SessionCanvas& canvas, SessionOptions opts)
@@ -374,6 +375,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
 // brings them.
 void ScrollSession::takeScreenAtDone() {
     const bool toTop = phase_ == Phase::ToTop;
+    if (phase_ == Phase::Prove) phase_ = Phase::Settle, afterProof_ = true;  // the image takes this frame
     if (opts_.freshAtDoneMs <= 0 || source_.lost() || (!toTop && tracker_->totals().placed == 0)) return;
     // Done can interrupt the return with the pointer still over the page.
     // Keep queued visit frames out. Only the new grab can bypass the blind
@@ -449,6 +451,12 @@ void ScrollSession::feed(const RunFrame& frame) {
     // stream that sends nothing while the page stands still), the screen the
     // image starts again with (CodeRabbit on #1528).
     if (opts_.fromTop && !toTopDone_ && !movedYet_) keepScreen(view);
+    if (staying_ || phase_ == Phase::Prove) {
+        const bool first = watched_.empty();
+        observe(view);
+        // The page as it was, perhaps with a tooltip under the resting pointer.
+        if (phase_ == Phase::Prove || (!first && changedAt_ < 0)) return;
+    }
     feedTracker(view, frame.timestampMs);
 }
 
@@ -470,6 +478,7 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     if (opts_.onFrame) opts_.onFrame(r, hint, t);
     // The image grew where auto-scroll turns the page: its way back has helped.
     if (r.addedBottom > 0 || r.addedTop > 0) recoversWithoutGrowth_ = 0;
+    if (r.addedBottom > 0) proofs_ = 0;
     account(r, t);
 }
 
@@ -500,7 +509,8 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
     // On snap-scrolling feeds where one wheel notch jumps nearly a full
     // viewport with an eased animation, a tight linear hint fights the curve
     // and can trigger strict off-hint rejection on playing video (#2510).
-    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 || snaps) {
+    // After a proof that did not end the capture the page may be a step up or a notch down.
+    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 || snaps || afterProof_) {
         chainHinted_ = false;
         lastHintAt_ = t;
         return {};
@@ -587,13 +597,19 @@ void ScrollSession::account(const TrackResult& r, int64_t t) {
                     lastStepMove_ = std::abs(d);
                     lastMoveAt_ = t;
                     if (stepFirstMoveAt_ < 0 && stepSentAt_ >= 0) stepFirstMoveAt_ = t;
-                    if (d > 0) movedDown_ = true;
+                    if (d > 0) {
+                        missedStep_ = missedStep_ || stillSince_;
+                        stillSince_ = false;
+                        movedDown_ = true;
+                    }
                     // The page went up while auto-scroll turns it down: the user scrolled.
                     // A person's wheel takes the page up over several frames and by a
                     // few notches; one jump back of a page that lays itself out anew
                     // (a header that shrinks, a banner) is not that. A frame found again
                     // after skipped ones went wherever the user had taken it.
-                    if (d < 0 && phase_ != Phase::Recover && !r.recovered) upSinceStep_ -= d;
+                    // Nor is the proof's own step up (#3229), where the page did not come back down.
+                    const bool ownStepUp = afterProof_ && (stats_.pxPerNotch <= 0 || -stepMoved_ <= (proofNotches_ + 1) * stats_.pxPerNotch);
+                    if (d < 0 && phase_ != Phase::Recover && !r.recovered && !ownStepUp) upSinceStep_ -= d;
                     if (d < 0 && upSinceStep_ >= std::max(height_ / 4.0, 2 * stats_.pxPerNotch) && phase_ != Phase::Recover) upPending_ = true;
                 }
                 lastStill_ = false;
@@ -730,6 +746,8 @@ void ScrollSession::startAuto() {
     patience_ = 1;
     recoverTries_ = 0;
     triesHere_ = 0;
+    proofs_ = 0;
+    answered_ = afterProof_ = stillSince_ = false;
     stepSentAt_ = -1;
     pending_ = 0;
     const int64_t now = clock_.nowMs();
@@ -820,9 +838,6 @@ bool ScrollSession::injected(bool sent) {
 // completed placement before the next action. A sample says nothing about
 // motion after it was taken.
 bool ScrollSession::pointerStillHere(WheelStage stage) {
-    const auto interrupted = [&] {
-        return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_);
-    };
     if (interrupted()) return false;
     const auto reply = std::make_shared<std::atomic<PointerCheck>>(PointerCheck::Pending);
     // An idle desktop answers within about 100 ms, a busy one took over 600
@@ -856,6 +871,7 @@ bool ScrollSession::pointerStillHere(WheelStage stage) {
             answerLateMs_ = stage == WheelStage::AfterSend ? waited : 0;
             if (stepSentAt_ >= 0) stepSentAt_ += waited;
             if (toTopSent_ >= 0) toTopSent_ += waited;
+            if (proofSentAt_ >= 0) proofSentAt_ += waited;
             return !interrupted();
         }
         if (!pump(int(std::min<int64_t>(left, 5)))) return false;
@@ -917,6 +933,7 @@ bool ScrollSession::visit(int notches) {
         if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
     leftOutAt_ = -1;
+    changedAt_ = -1;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
@@ -929,12 +946,36 @@ bool ScrollSession::visit(int notches) {
     if (opts_.onStep) opts_.onStep(notches, at);
     if (opts_.pointer && returnTo) {
         pump(opts_.leaveDelayMs);
+        if (phase_ == Phase::Prove || (phase_ == Phase::Settle && stillSteps_ > 0)) stayUntilAnswered();
         // The page already owns this step. If the user moved during delivery,
         // leave the pointer with them and keep the step in the accounting.
         if (opts_.checkPointer && !pointerStillHere(WheelStage::AfterSend)) return finishVisit(true);
         leave();
     }
     return finishVisit(true);
+}
+
+void ScrollSession::observe(const FrameView& view) {
+    digestRows(view, scratchDigest_);
+    if (!watched_.empty() && differingRows(scratchDigest_, watched_) > samePictureRows) changedAt_ = clock_.nowMs();
+    std::swap(watched_, scratchDigest_);
+}
+
+// A Qt application that is busy while the pointer comes, turns the wheel and
+// leaves reads all of it at once, and drops the wheel (#3229: on Plasma two
+// such steps looked like the end of a text view, two thirds down). So after a
+// step that moved nothing the pointer stays until the page answers, or until
+// shortly before the step counts as still: what a resting pointer brings up
+// is gone again by then. The first step does not wait, for that same reason.
+void ScrollSession::stayUntilAnswered() {
+    const bool proving = phase_ == Phase::Prove;
+    const int wait = proving ? std::min(opts_.responseMaxMs, responseWaitMs() * patience_) : responseWaitMs() * patience_;
+    const int64_t until = clock_.nowMs() + (opts_.blindVisits ? 250 : std::max(0, wait - 300));
+    if (!proving) watched_.clear();
+    staying_ = true;
+    while (changedAt_ < 0 && (proving || stepFirstMoveAt_ < 0) && clock_.nowMs() < until && !interrupted() && !pausedNow())
+        if (!pump(int(std::min<int64_t>(15, until - clock_.nowMs())))) break;
+    staying_ = false;
 }
 
 void ScrollSession::autoTick() {
@@ -957,11 +998,13 @@ void ScrollSession::autoTick() {
         upPending_ = false;
         lastStill_ = false;
         stillRun_ = 0;
+        afterProof_ = false;
         if (stats_.pxPerNotch > 0) pending_ += notches * stats_.pxPerNotch;
         phase_ = Phase::Settle;
         if (!visit(notches)) { stepSentAt_ = -1; pending_ = 0; if (auto_) phase_ = Phase::Step; return; }
         return;
     }
+    if (phase_ == Phase::Prove) { proofTick(); return; }
     if (phase_ != Phase::Settle && phase_ != Phase::Recover) return;
     if (stepFirstMoveAt_ >= 0) {
         const bool quiet = opts_.restQuietMs > 0 && lastMoveAt_ >= 0 && now - lastMoveAt_ >= opts_.restQuietMs && now - lastFrameAt_ >= opts_.restQuietMs;
@@ -1140,10 +1183,12 @@ void ScrollSession::stillStep(int64_t now) {
                 return;
             }
         }
+        stillSince_ = triesHere_ > 0;  // another wheel point says nothing of this one
         phase_ = Phase::Step;
         nextStepAt_ = now;
         return;
     }
+    stillSince_ = true;
     if (++stillSteps_ >= 2 && wheelAt_ != centreIndex()) {
         // Still twice, but not at the centre: the wheel may be over a part
         // that scrolls by itself once the page has moved (Python's
@@ -1151,63 +1196,155 @@ void ScrollSession::stillStep(int64_t now) {
         // at the left edge; a false end at 1,071 of 110,440 px, 2026-11-14).
         // The end is proved at the centre, which keeps the wheel from here on.
         wheelAt_ = centreIndex();
+        stillSince_ = false;  // no lost step: the wheel may have been over another part
         stillSteps_ = 0;
         patience_ = 1;
         phase_ = Phase::Step;
         nextStepAt_ = now + opts_.stepGapMs;
         return;
     }
-    if (stillSteps_ >= 2) {
-        // The end of the page: twice the page did not move after a step. The
-        // screen itself must agree, not only the stream: a stream that sent
-        // nothing then (damage-driven, the screen still) has no frame from
-        // after the steps, and one that went stale sends its last picture
-        // again with new times (KWin resent it every second while Chrome went
-        // on scrolling). Every end is taken from a fresh frame of the screen
-        // (CodeRabbit on #1528).
-        auto fresh = source_.freshFrame(2000);
-        if (!fresh) {
-            stats_.lastError = putgd::strings::record::scroll_session::the_frame_source_gave_no().toStdString();
-            handBack(HandBack::NoMovement);
-            return;
-        }
-        lastShowedStill_ = false;  // an ignored frame cannot confirm the previous one
-        feed(*fresh);
-        if (stepFirstMoveAt_ >= 0) { stillSteps_ = 0; return; }  // it had moved after all: settle as usual
-        // Only a frame that shows the page where it was proves the end. A
-        // stream that went quiet while the page moved (the restarted stream's
-        // first frame came 56 s later showing the page elsewhere: a GitHub
-        // pull request in Chrome ended at 37,096 of 44,491 px, 2026-11-14)
-        // proves nothing.
-        if (!lastShowedStill_) {
-            stillSteps_ = 0;
-            patience_ = 1;
-            if (tracker_->state() == TrackState::Lost) startRecover();
-            else { phase_ = Phase::Step; nextStepAt_ = now; }
-            return;
-        }
-        // A fallback NoMovement keeps the reference because the new
-        // picture could not be placed. Further wheel steps risk losing
-        // more of the page. Leave Done and Cancel to the user (#2626).
-        if (!lastProvedStill_ && !lastFrameBlank_) {
-            handBack(HandBack::NoMovement);
-            return;
-        }
-        // Frames that show nothing move nothing either: a blank stretch taller
-        // than the region looks like the end, and the wheel may still be moving
-        // the page under it. Not called the end of the page then (the capture
-        // stops, as it cannot follow), and the result says so.
-        if (lastFrameBlank_) stats_.endBlank = true;
-        else stats_.reachedEnd = true;
-        pageEnd_ = true;
-        screen_ = fresh->view;
-        phase_ = Phase::Off;
-        return;
-    }
+    if (stillSteps_ >= 2) { lookAtEnd(); return; }
     // Once more, one notch with twice the patience: a busy page may answer late.
     patience_ = 2;
     phase_ = Phase::Step;
     nextStepAt_ = now + opts_.stepGapMs;
+}
+
+void ScrollSession::lookAtEnd() {
+    const bool answered = std::exchange(answered_, false);  // in the proof just made, no earlier one
+    // The end of the page: twice the page did not move after a step. The
+    // screen itself must agree, not only the stream: a stream that sent
+    // nothing then (damage-driven, the screen still) has no frame from
+    // after the steps, and one that went stale sends its last picture
+    // again with new times (KWin resent it every second while Chrome went
+    // on scrolling). Every end is taken from a fresh frame of the screen
+    // (CodeRabbit on #1528).
+    auto fresh = source_.freshFrame(2000);
+    if (!fresh) {
+        stats_.lastError = putgd::strings::record::scroll_session::the_frame_source_gave_no().toStdString();
+        handBack(HandBack::NoMovement);
+        return;
+    }
+    lastShowedStill_ = false;  // an ignored frame cannot confirm the previous one
+    feed(*fresh);
+    if (stepFirstMoveAt_ >= 0) { stillSteps_ = 0; return; }  // it had moved after all: settle as usual
+    // Only a frame that shows the page where it was proves the end. A
+    // stream that went quiet while the page moved (the restarted stream's
+    // first frame came 56 s later showing the page elsewhere: a GitHub
+    // pull request in Chrome ended at 37,096 of 44,491 px, 2026-11-14)
+    // proves nothing.
+    if (!lastShowedStill_) {
+        stillSteps_ = 0;
+        patience_ = 1;
+        if (tracker_->state() == TrackState::Lost) startRecover();
+        else { phase_ = Phase::Step; nextStepAt_ = clock_.nowMs(); }
+        return;
+    }
+    // A fallback NoMovement keeps the reference because the new
+    // picture could not be placed. Further wheel steps risk losing
+    // more of the page. Leave Done and Cancel to the user (#2626).
+    if (!lastProvedStill_ && !lastFrameBlank_) {
+        handBack(HandBack::NoMovement);
+        return;
+    }
+    // Where a still step was followed by movement before, standing still does
+    // not prove the end: the page has to answer the wheel as well (#3229).
+    if (missedStep_ && !answered && !lastFrameBlank_) {
+        if (proofs_ >= proofRounds) handBack(HandBack::NoMovement);
+        else startProof(fresh->view);
+        return;
+    }
+    // Frames that show nothing move nothing either: a blank stretch taller
+    // than the region looks like the end, and the wheel may still be moving
+    // the page under it. Not called the end of the page then (the capture
+    // stops, as it cannot follow), and the result says so.
+    if (lastFrameBlank_) stats_.endBlank = true;
+    else stats_.reachedEnd = true;
+    pageEnd_ = true;
+    // Not a frame from after a proof, which may show more than the page.
+    screen_ = proofs_ > 0 ? keptScreen() : fresh->view;
+    phase_ = Phase::Off;
+}
+
+// The page must answer a step up and, one notch more down, come back to the
+// picture it stood at. Not at its end it goes on by that notch. It takes its
+// steps in order, so a late answer to the one before shows here too. None of
+// these frames go to the tracker: what a page shows only on the way up (a
+// header that comes back) stays out of the image.
+void ScrollSession::startProof(const FrameView& end) {
+    keepScreen(end);
+    digestRows(end, endDigest_);
+    watched_ = endDigest_;
+    ++proofs_;
+    // An ordinary step, and more each time it goes unanswered. With the notch
+    // more it stays below the region's height, where Qt cuts a turn off.
+    proofNotches_ = proofs_;
+    if (stats_.pxPerNotch > 0) {
+        const int step = std::clamp(int(height_ * opts_.stepFraction / stats_.pxPerNotch), 1, opts_.maxNotches);
+        proofNotches_ = std::max(1, std::min(step * proofs_, int(0.9 * height_ / stats_.pxPerNotch) - 1));
+        // Not a step after which a page that repeats looks the same.
+        while (proofNotches_ > 1 && tracker_->repeatsAt(int(std::lround(proofNotches_ * stats_.pxPerNotch)))) --proofNotches_;
+    }
+    proofBack_ = false;
+    proofSentAt_ = -1;
+    phase_ = Phase::Prove;
+}
+
+void ScrollSession::proofTick() {
+    const int64_t now = clock_.nowMs();
+    if (proofSentAt_ < 0) {
+        // GTK 4 on Plasma gives the first 100 px up to the edge it was
+        // scrolled past, more than a small region's step, unless told that the wheel rests.
+        if (proofs_ > 1 && !proofBack_ && injector_.rest() && !pump(opts_.settleMs * 2)) return;
+        if (interrupted() || pausedNow()) return;
+        proofSentAt_ = clock_.nowMs();
+        patience_ = proofBack_ ? 1 : proofs_;
+        // Unanswered, the step up may have been lost: one notch cannot take the page out of sight.
+        if (!visit(!proofBack_ ? -proofNotches_ : answered_ ? proofNotches_ + 1 : 1)) proofSentAt_ = -1;
+        unplacedNotches_ = 0;
+        return;
+    }
+    // As for any step: a page that redraws once has shown it only in a frame left out (#2820).
+    if (now <= blindUntil_) return;
+    const auto look = [&] {
+        leftOutAt_ = -1;
+        if (auto fresh = source_.freshFrame(2000)) feed(*fresh);
+    };
+    if (leftOutAt_ >= 0) { look(); return; }
+    const auto away = [&] { return differingRows(watched_, endDigest_) > samePictureRows; };
+    const bool rested = changedAt_ < 0 || now - changedAt_ >= std::clamp(2 * stats_.maxResponseMs, opts_.settleMs, opts_.responseMs);
+    const bool late = now - proofSentAt_ >= std::min(opts_.responseMaxMs, responseWaitMs() * patience_);
+    if (!proofBack_) {
+        // What the pointer lit up on its way in, before the wheel, is no answer.
+        const auto answered = [&] { return changedAt_ >= 0 && away(); };
+        if (!late && !(answered() && rested)) return;
+        if (!answered()) look();  // the stream may have gone quiet: the screen itself
+        // Nor is a video that plays on.
+        answered_ = answered() && (rested || looksLikeVerticalScroll(watched_, endDigest_));
+        proofBack_ = true;
+        proofSentAt_ = -1;
+        return;
+    }
+    if (answered_ && rested && !away()) {
+        stats_.reachedEnd = true;
+        pageEnd_ = true;
+        screen_ = keptScreen();
+        phase_ = Phase::Off;
+        return;
+    }
+    if (!late) return;
+    // Not answered, or not back where it was: the tracker says where the page is now.
+    phase_ = Phase::Settle;
+    afterProof_ = true;
+    stepSentAt_ = now;
+    stepNotches_ = 1;
+    stepFromRest_ = false;
+    stepMoved_ = lastStepMove_ = 0;
+    stepFirstMoveAt_ = lastMoveAt_ = -1;
+    upSinceStep_ = 0;
+    upPending_ = false;
+    patience_ = 1;
+    lookAtEnd();
 }
 
 // The way to the top (fromTop): the frames are not the image's, so only

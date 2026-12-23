@@ -290,7 +290,7 @@ public:
     std::vector<RunPoint> wheelPoints(int width, int height) const;
 
 private:
-    enum class Phase { Off, ToTop, Step, Settle, Recover };
+    enum class Phase { Off, ToTop, Step, Settle, Recover, Prove };
     void feed(const RunFrame&);
     void expireSkips(int64_t now);
     void accountWaited();
@@ -300,6 +300,7 @@ private:
     scroll::TrackerHint hintFor(int64_t t);
     void observeToTop(const scroll::FrameView&, int64_t t);
     void keepScreen(const scroll::FrameView& view);
+    scroll::FrameView keptScreen() const { return {lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}; }
     // Waits up to ms, feeding whatever frames come.
     bool pump(int ms);
     void applyRequests();
@@ -322,8 +323,14 @@ private:
     void startRecover();
     int frameRowsFull() const { return frameH_; }
     void stillStep(int64_t t);
+    void lookAtEnd();
+    void observe(const scroll::FrameView&);
+    void stayUntilAnswered();
+    void startProof(const scroll::FrameView& end);
+    void proofTick();
     SessionState state() const;
     void progress(bool force = false);
+    bool interrupted() const { return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_); }
     bool pausedNow() const { return opts_.paused && opts_.paused(); }
     bool stopping() const { return (stop_ && stop_->load()) || (discard_ && discard_->load()); }
     void finishTracker();
@@ -399,6 +406,19 @@ private:
     int toTopPointsTried_ = 0;
     bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
+    // Lost wheel steps (#3229). The picture watched for an answer while the
+    // pointer stays on the page, and when it changed; and whether a still step
+    // was ever followed by movement, so that standing still does not prove the
+    // page's end.
+    std::vector<uint64_t> watched_;
+    int64_t changedAt_ = -1;
+    bool staying_ = false, stillSince_ = false, missedStep_ = false;
+    // The proof of the end then: rounds since the image last grew, whether the
+    // page answered a step up in one, and the round under way.
+    int proofs_ = 0, proofNotches_ = 0;
+    bool answered_ = false, proofBack_ = false, afterProof_ = false;
+    int64_t proofSentAt_ = -1;
+    std::vector<uint64_t> endDigest_;
     // Progress.
     SessionProgress shown_;
     int64_t shownAt_ = -1;
