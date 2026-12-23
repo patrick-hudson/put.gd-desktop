@@ -31,6 +31,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QToolTip>
@@ -177,6 +178,35 @@ private slots:
         review.setEdit(edit);
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
+    }
+    // #3444: the display scaling goes up while the review is open, so the same screen has less room.
+    void theOpenWindowFitsItsScreenAfterAChangeOfScaling() {
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        const auto scaled = [](ReviewWindow& window, QSize room) {
+            Ui::setScreenRoomOverride(room);
+            emit window.screen()->geometryChanged(QRect(QPoint(), room + QSize(24, 48)));
+        };
+        const QSize whole(1896, 1032), small(829, 432);
+        Ui::setScreenRoomOverride(whole);
+        ReviewWindow review(options(), config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        QCOMPARE(review.size(), QSize(1440, 900));
+        const QSize smallest = review.minimumSize();
+        QVERIFY(smallest.width() > small.width());
+        scaled(review, small);
+        QCOMPARE(review.size(), small);
+        // Set back, the window has its size again.
+        scaled(review, whole);
+        QCOMPARE(review.size(), QSize(1440, 900));
+        QCOMPARE(review.minimumSize(), smallest);
+        // A size the person chose stays when it fits, and so does any size when only the screen's place changes.
+        review.resize(1000, 700);
+        scaled(review, {1256, 720});
+        QCOMPARE(review.size(), QSize(1000, 700));
+        review.resize(1270, 740);
+        emit review.screen()->geometryChanged(QRect(QPoint(1920, 0), QSize(1280, 768)));
+        QCOMPARE(review.size(), QSize(1270, 740));
     }
     // #3332: the row for the selected edit shows its labels whole on a small screen.
     void theSelectedEditsLabelsAreWholeInASmallWindow_data() {
