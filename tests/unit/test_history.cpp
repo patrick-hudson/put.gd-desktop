@@ -1,5 +1,7 @@
 #include "core/HistoryStore.h"
 #include "core/Log.h"
+#include <csignal>
+#include <sys/resource.h>
 #include "fixtures/U2Fixtures.h"
 #include <QTemporaryDir>
 #include <QDir>
@@ -283,6 +285,17 @@ private slots:
   QCOMPARE(error.code,QString("history_io"));QCOMPARE(error.message,QString("Couldn't read or save History. Try again."));
   QByteArray log;const QDir logs(d.filePath("logs"));for(const auto& name:logs.entryList(QDir::Files)){QFile file(logs.filePath(name));QVERIFY(file.open(QIODevice::ReadOnly));log+=file.readAll();}
   QVERIFY2(log.contains("no such table: operations"),log.constData());
+ }
+ // The reason survives the rollback after a commit that failed, which fails too.
+ void aFailedCommitKeepsItsReason() {
+  QTemporaryDir d;const auto path=d.filePath("history.sqlite");HistoryStore store(path);Operation op;op.id="op";op.created="2000-01-01T00:00:00.000Z";op.settings=Settings::fromValidated(Settings::defaults());QVERIFY(!store.saveOperation(op));
+  OperationItem item;item.artifact.id="item";item.artifact.path=QString(200000,'x');op.items={item};
+  logging::open(d.filePath("logs"));
+  rlimit before{};QCOMPARE(getrlimit(RLIMIT_FSIZE,&before),0);auto full=before;full.rlim_cur=rlim_t(QFileInfo(path).size());auto* handler=std::signal(SIGXFSZ,SIG_IGN);
+  QCOMPARE(setrlimit(RLIMIT_FSIZE,&full),0);const auto error=store.saveOperation(op);setrlimit(RLIMIT_FSIZE,&before);std::signal(SIGXFSZ,handler);logging::close();
+  QCOMPARE(error.code,QString("history_io"));
+  QByteArray log;const QDir logs(d.filePath("logs"));for(const auto& name:logs.entryList(QDir::Files)){QFile file(logs.filePath(name));QVERIFY(file.open(QIODevice::ReadOnly));log+=file.readAll();}
+  QVERIFY2(log.contains("disk I/O error")&&!log.contains("\"sqliteCode\":\"\""),log.constData());
  }
  // Read-then-write transactions must take BEGIN IMMEDIATE
  // so they wait on SQLite's busy timeout instead of failing immediately with SQLITE_BUSY when another

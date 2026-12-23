@@ -14,26 +14,25 @@
 #include "putgd/strings/core.h"
 namespace putgd {
 namespace {
-// What the latest statement on this thread reported; a statement that worked clears it.
-thread_local QSqlError statementError;
+// Why the latest database call on this thread failed; one that worked clears it. A rollback is left out:
+// when a failed commit already ended the transaction, it fails too and would replace the reason.
+thread_local QSqlError reason;
+template<class Source> bool noted(bool ok,const Source& source) {reason=ok?QSqlError{}:source.lastError();return ok;}
 class Query final:public QSqlQuery {
 public:
- using QSqlQuery::QSqlQuery;
- bool prepare(const QString& sql) {return prepared_=noted(QSqlQuery::prepare(sql));}
+ explicit Query(const QSqlDatabase& db):QSqlQuery(db) {}
+ bool prepare(const QString& sql) {return prepared_=noted(QSqlQuery::prepare(sql),*this);}
  // Running a statement SQLite refused to prepare would replace its reason.
- bool exec() {return prepared_&&noted(QSqlQuery::exec());}
- bool exec(const QString& sql) {return noted(QSqlQuery::exec(sql));}
- bool next() {return noted(QSqlQuery::next());}
+ bool exec() {return prepared_&&noted(QSqlQuery::exec(),*this);}
+ bool exec(const QString& sql) {return prepared_=noted(QSqlQuery::exec(sql),*this);}
+ bool next() {return noted(QSqlQuery::next(),*this);}
 private:
- bool noted(bool ok) {statementError=ok?QSqlError{}:lastError();return ok;}
  bool prepared_=true;
 };
-// A failed begin or commit is only on the connection.
-Error databaseError(const QSqlDatabase& db) {
- const auto e=statementError.isValid()?statementError:db.lastError();
- logging::warning(logHistory(),"The History database reported an error",{{"sqliteCode",e.nativeErrorCode()},{"sqliteError",e.databaseText()}});
+Error sqlError() {
+ logging::warning(logHistory(),"The History database reported an error",{{"sqliteCode",reason.nativeErrorCode()},{"sqliteError",reason.databaseText()}});
  constexpr int sqliteFull=13; // SQLITE_FULL
- return {"history_io",(e.nativeErrorCode().toInt()&0xff)==sqliteFull?putgd::strings::core::history_store::couldnt_read_save_history_free():putgd::strings::core::history_store::couldnt_read_save_history(),{}};
+ return {"history_io",(reason.nativeErrorCode().toInt()&0xff)==sqliteFull?putgd::strings::core::history_store::couldnt_read_save_history_free():putgd::strings::core::history_store::couldnt_read_save_history(),{}};
 }
 QByteArray encode(const QJsonObject& o) {return QJsonDocument(o).toJson(QJsonDocument::Compact);}
 QJsonObject decode(const QVariant& v) {return QJsonDocument::fromJson(v.toByteArray()).object();}
@@ -109,7 +108,7 @@ Error readRemoteStates(QSqlDatabase db,const QStringList& ids,QHash<QString,QJso
  for(qsizetype offset=0;offset<ids.size();offset+=200) {
   const auto batch=ids.mid(offset,200);QStringList marks;for(qsizetype i=0;i<batch.size();++i)marks.append("?");
   auto q=forwardQuery(db);q.prepare("SELECT id,remote_status,json_extract(data,'$.shareStatus'),json_extract(data,'$.shareReceipt'),json_extract(data,'$.shareIntent'),json_extract(data,'$.shareIntentOptions') FROM item_state WHERE operation_id IN ("+marks.join(',')+")");for(const auto& id:batch)q.addBindValue(id);
-  if(!q.exec())return databaseError(db);
+  if(!q.exec())return sqlError();
   while(q.next()){QJsonObject state{{"remoteStatus",q.value(1).toString()}};if(!q.value(2).isNull())state["shareStatus"]=q.value(2).toString();if(!q.value(3).isNull())state["shareReceipt"]=decode(q.value(3));if(!q.value(4).isNull())state["shareIntent"]=q.value(4).toString();if(!q.value(5).isNull())state["shareIntentOptions"]=decode(q.value(5));statuses.insert(q.value(0).toString(),state);}
  }
  return {};
@@ -128,6 +127,10 @@ bool persistRemote(QSqlDatabase db,const QString& id,const QJsonObject& remote) 
 QString createHistory(const QString& table) {return "CREATE TABLE "+table+"(id TEXT PRIMARY KEY, operation_id TEXT NOT NULL,item_id TEXT NOT NULL,created TEXT NOT NULL,name TEXT NOT NULL,mime TEXT NOT NULL,category TEXT NOT NULL,profile_id TEXT NOT NULL,upload_status TEXT NOT NULL,local_status TEXT NOT NULL,remote_status TEXT NOT NULL,data BLOB NOT NULL,UNIQUE(operation_id,item_id))";}
 }
 QJsonObject HistoryPage::toJson() const {return {{"records",records},{"total",double(total)}};}
+bool HistoryStore::Database::open() {return noted(QSqlDatabase::open(),*this);}
+// As queries: QSqlDatabase's own calls run the same statements but leave out SQLite's error code.
+bool HistoryStore::Database::transaction() {return Query(*this).exec("BEGIN");}
+bool HistoryStore::Database::commit() {return Query(*this).exec("COMMIT");}
 HistoryStore::HistoryStore(QString path):root_(QFileInfo(path).absolutePath()) {
  QDir().mkpath(QFileInfo(path).absolutePath()); QFile::setPermissions(QFileInfo(path).absolutePath(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
  connection_=QUuid::createUuid().toString();db_=QSqlDatabase::addDatabase("QSQLITE",connection_);db_.setDatabaseName(path);db_.setConnectOptions("QSQLITE_BUSY_TIMEOUT=10000");
@@ -160,7 +163,6 @@ Error HistoryStore::forgetUnsafeKeys() {
  return {};
 }
 HistoryStore::~HistoryStore() {db_.close();db_=QSqlDatabase{};QSqlDatabase::removeDatabase(connection_);}
-Error HistoryStore::sqlError() const {return databaseError(db_);}
 Error HistoryStore::initialize() {
  // #2436: a forgotten encrypted-link key (Forget key, or a link that wasn't safe to give out) leaves no copy in the
  // file's freed pages: SQLite zeroes deleted and overwritten content.
