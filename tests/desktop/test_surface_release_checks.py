@@ -507,9 +507,9 @@ DRAG = dict(recipe='selectors.bar_drag', interactions=['bar.drag'], desktop=FEDO
 NOWHERE = {'recipe': 'selectors.bar_drag', 'desktop': FEDORA, 'notHere': 'Only X11 has it.', 'by': 'x'}
 
 
-def drag(*rows, **entry):
+def drag(*rows, failures=(), **entry):
     with mock.patch.object(proven, 'agreed', lambda: [{**NOWHERE, **entry}]):
-        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows))
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows), failures=failures)
     return data, next(i for i in data['interactions'] if i['id'] == 'bar.drag')
 
 
@@ -524,6 +524,8 @@ def test_where_a_check_does_not_apply_the_map_says_so_with_the_reason():
     for result in ('passed', 'failed'):
         _, item = drag(auto(result, **DRAG))
         assert 'notHere' not in item and item['desktops'][FEDORA]['functional'] == result
+    _, item = drag(failures=[auto('failed', **DRAG)])       # one that nobody has confirmed yet
+    assert 'notHere' not in item and list(item['unexplained']) == [FEDORA]
     _, item = drag(tried, package='appimage')
     assert item['notHere'] == {FEDORA: [{'why': 'Only X11 has it.', 'package': 'appimage'}]} and item['desktops'][FEDORA]['functional'] == 'couldnt-run'
 

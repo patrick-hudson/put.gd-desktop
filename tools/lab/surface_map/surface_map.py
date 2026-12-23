@@ -350,7 +350,7 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     if named := sorted({'%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in open_}):
         evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
-    not_here, rows = proven.not_here(rows)
+    not_here, rows = proven.not_here(rows, open_)
     summary, runs = summarise(model, rows), automation(model, releases, rows)
     recipes = automated.recipes()[0] if not_here else {}
     for entry in not_here:

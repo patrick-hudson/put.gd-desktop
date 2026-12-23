@@ -83,12 +83,13 @@ def agreed():
     return json.loads(AGREED.read_text(encoding='utf-8'))
 
 
-def not_here(rows):
-    """(the entries that say where a check doesn't apply, the rows without its tries there). An entry that a real result contradicts is left out."""
+def not_here(rows, failures=()):
+    """(the entries that say where a check doesn't apply, the rows without its tries there). An entry that a real result contradicts is left
+    out, also one of the FAILURES that nobody has confirmed yet."""
     entries = []
     for entry in (a for a in agreed() if 'notHere' in a):
-        there = [r for r in rows if _same(r, entry, ('recipe', 'desktop')) and entry.get('package') in (None, r.get('package'))]
-        if all(r['result'] == 'couldnt-run' for r in there):
+        there, failed = ([r for r in some if _same(r, entry, ('recipe', 'desktop')) and entry.get('package') in (None, r.get('package'))] for some in (rows, failures))
+        if not failed and all(r['result'] == 'couldnt-run' for r in there):
             entries.append(entry)
             rows = [r for r in rows if r not in there]
     return entries, rows
