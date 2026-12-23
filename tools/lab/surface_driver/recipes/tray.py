@@ -1669,8 +1669,9 @@ def _drag_and_compare(ctx, identity, action, shown):
         ctx.expect(settled['state'] == 'completed' and settled['items'][0]['uploadStatus'] == 'local_only', 'the picture was saved here only')
         path = _saved_paths(ctx, settled)[0]
     else:
+        from tools.lab.surface_driver.recipes import editor
         _editor_opens(ctx, identity)
-        ctx.focus('editor', raise_window=False)
+        editor.in_front_by_itself(ctx, 'the editor comes to the front')
         path = ctx.target.root + '/files/from-the-editor.png'
         ctx.call('editor.saveCopy', {'id': identity, 'path': path, 'overwrite': True})
     _frame(ctx, 'captured')
@@ -2206,11 +2207,12 @@ def _place_of(lines, words, *, alone):
     return None
 
 
-def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
+def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True, rest=0):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
     right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's.
     STILL raises when the banner is gone: it is asked at each look and just before the input.
+    REST: so many seconds the pointer lies on the words before the button goes down. Then only STILL is asked: the pointer hides a letter.
     """
     def banner(image):
         if _budgie(ctx):
@@ -2234,7 +2236,10 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
         ctx._clicked_on = image         # for a click that nobody reports
         read = not button or banner(image) is not None
         return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
-    ctx.click_drawn(x, y, 0, there, button=button)
+    if rest:
+        ctx.click_drawn(x, y, 0, there, button=None)
+        time.sleep(rest)
+    ctx.click_drawn(x, y, 0, (lambda image: still()) if rest else there, button=button)
     return round(x), round(y)
 
 
@@ -2371,7 +2376,10 @@ def _action(ctx, notice, action):
                 _same_words_away(ctx, notice, words)
                 _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
-            place, clicked = _click_title(ctx, words, still=still), time.time()
+                # From there to the words the press still came with the pointer, and Cinnamon heard only the release (Mint, the same day).
+                place, clicked = _click_title(ctx, words, still=still, rest=.25), time.time()
+            else:
+                place, clicked = _click_title(ctx, words, still=still), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
@@ -3523,7 +3531,7 @@ def _record_toggle(ctx):
         time.sleep(1)
     other.focus()
     press = lambda: ctx.keys(CHORDS['record'])
-    # Before the first look at the window: a look that finds it covered closes the banners.
+    # Before the first look at the window: put.gd's message stays only for a few seconds.
     notice = _kept_behind(ctx, press)
     if notice:
         _shown_by_the_message(ctx, notice, press)
@@ -3531,7 +3539,7 @@ def _record_toggle(ctx):
     # Validate activation without raising the review window ourselves; the desktop may take a moment to bring it forward.
     def in_front():
         try:
-            ctx.focus('review', raise_window=False)
+            ctx.focus('review', looks_only=True)
         except (DriverFailed, RecipeBlocked) as error:
             # On X11 put.gd takes the window off the screen for a moment to bring it to the front (Mint, 2026-12-23).
             if not (str(error).startswith("input target 'review' is obscured by ") or

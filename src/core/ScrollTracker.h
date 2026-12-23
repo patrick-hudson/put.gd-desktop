@@ -521,6 +521,12 @@ class ScrollTracker {
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved = nullptr,
                     int shift = 0) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
+  int rowStep(const Signature& sig, const uint16_t* closed) const;
+  bool sameCell(const Signature& a, int y, const Signature& b, int z, int c) const;
+  void closeRowInFront(const Signature& sig, std::vector<uint16_t>& closed, int step) const;
+  void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
+  bool movedByRows(const Signature& cur, const Signature& ref, const std::vector<uint16_t>& curClosed,
+                   const std::vector<uint16_t>& refClosed, int step) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,
@@ -710,6 +716,8 @@ class ScrollTracker {
   bool viewMoved_ = false;          // the frame being placed: the whole view moved (followPinned)
   int viewRun_ = 0, viewRunFrames_ = 0;  // the way the whole view last moved (-1, 1; 0 none), and frames since
   std::vector<uint32_t> proofAt_;  // per block: the latest placed frame (serial) in which a pair proved the page there
+  std::vector<uint32_t> textAt_;   // per block: the latest placed frame (serial) in which text there moved with the page
+  std::vector<uint16_t> textOn_;   // per block: the plain colour that text stood on
   std::vector<uint8_t> released_;  // per block: where a part that came loose was pinned (drawn once by finish)
   std::vector<uint64_t> followArea_;  // followPinned: the page's area as the last placed frame left it (words per block row)
   std::vector<uint8_t> ghostPrev_;     // followPinned: where loose parts lay in the last placed frame

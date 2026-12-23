@@ -692,7 +692,7 @@ def tray_menu_status(ctx):
 
         def in_front():
             try:
-                ctx.focus('review', raise_window=False)      # not raised by the driver
+                ctx.focus('review', looks_only=True)      # not raised by the driver
             except DriverFailed as error:
                 if not str(error).startswith("input target 'review' is obscured by "):
                     raise
