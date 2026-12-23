@@ -1284,13 +1284,57 @@ class SelectorOnTheScreen(unittest.TestCase):
         self.assertFalse(self.shown({"role": "push button", "rect": rect}, session="x11"))
 
 
+class ShowRecording(unittest.TestCase):
+    """The tray menu's "Show recording" brings the review window to the front, on a desktop whose profile raises a window before input."""
+
+    def checked(self, answers=True):
+        front, phases = ['review'], iter(('recording', 'paused', 'reviewing', 'reviewing'))
+        rows = iter([['Show recording (%s)' % said] for said in ('live', 'paused', 'review')])
+
+        def focus(role, raise_window=False, looks_only=False):
+            if not looks_only:
+                front[0] = role
+            if front[0] != role:
+                raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, front[0]))
+
+        def wait(ready, words, timeout=10, known=None):
+            return ready() or self.fail_as_the_driver(words)
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+
+        def press(*_):
+            if answers:
+                front[0] = 'review'
+        other = SimpleNamespace(focus=lambda: front.__setitem__(0, 'other'))
+        active = SimpleNamespace(id='r', pause=lambda: None, stop=lambda: None, uncover=None)
+        ctx = SimpleNamespace(profile={}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None, frame=lambda *_, **__: None, break_here=lambda: None,
+                              fixture=lambda name: other if name == 'settings-focus-loss' else active)
+        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=Mock(), _menu_frame=Mock(), _dismiss_menu=Mock(), _panel_in_sight=Mock(),
+                            _row_names=lambda *_: next(rows), _press=press), \
+                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
+            recording.tray_menu_status(ctx)
+
+    @staticmethod
+    def fail_as_the_driver(words):
+        raise RecipeFailed('timeout: ' + words)
+
+    def test_only_the_click_brings_the_review_window_to_the_front(self):
+        self.checked()
+        with self.assertRaisesRegex(RecipeFailed, 'the click brings the review window to the front'):
+            self.checked(answers=False)
+
+
 class RecordToggle(unittest.TestCase):
     """The hotkey that starts a recording also stops it and brings its review window to the front."""
 
     def context(self, refusals):
         ctx, said = Mock(), {role: list(words) for role, words in refusals.items()}
 
-        def focus(role, raise_window=False):
+        def focus(role, raise_window=False, looks_only=False):
+            if role == "review":
+                self.assertTrue(looks_only, "the check may not bring the review window to the front itself")
             if said.get(role):
                 raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, said[role].pop(0)))
 

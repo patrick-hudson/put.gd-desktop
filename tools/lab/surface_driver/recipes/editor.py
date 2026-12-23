@@ -24,7 +24,7 @@ from tools.lab import lab
 from tools.lab.editor_pixels import redactions_black
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import hidden_data
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import history
 from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _proof, _tell, _turning, _without, recipe
 
@@ -1730,7 +1730,7 @@ def zoom_pan(ctx):
         # Verify the editor has regained native focus after menu dismissal.
         # Keep the Zoom button's child focus so Ctrl+1 still proves the
         # documented window shortcut, rather than requiring canvas focus.
-        ctx.focus('editor', raise_window=False)
+        in_front_by_itself(ctx, 'the editor has the keyboard again after the Zoom menu')
         ctx.keys('Ctrl+1')
         ctx.wait(lambda: _inspect(ctx, op)['view']['zoomPercent'] == 100, 'actual size shortcut')
         ctx.keys('Ctrl+=')
@@ -1962,6 +1962,27 @@ def _has_keyboard(ctx, window):
             raise
         return False    # Budgie: another window lies over all of it
     return bool(ctx._probe('foreground', {'geometry': geometry}).get('ok'))
+
+
+def in_front_by_itself(ctx, words):
+    """The desktop has the editor in front with the keyboard in it, a moment after it came. Nothing here helps with that."""
+    said = []
+
+    def look():
+        try:
+            return ctx.focus('editor', looks_only=True)
+        except DriverFailed as error:
+            said[:] = [str(error)]
+        except RecipeBlocked as error:
+            if not ctx.covered(error):
+                raise
+            said[:] = [str(error)]
+    try:
+        ctx.wait(look, words, timeout=3)
+    except RecipeFailed:
+        if said:
+            ctx.note(said[0][:200])
+        raise
 
 
 def _raise_answers(ctx, ask):
