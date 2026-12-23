@@ -1792,8 +1792,12 @@ the warning rarer there as a rule.
   the image while you scroll with the pointer over the page. Under auto-scroll the pointer
   waits outside and visits for the wheel step only.
 - **Hyprland and Budgie may paint the pointer into the frames.** Under auto-scroll the
-  frames of a visit and of the 60 ms after it do not go to the tracker; your own pointer
-  over the page can be in the image.
+  frames of a visit and of the 60 ms after it do not go to the tracker. While you scroll
+  on Hyprland, the area of your own pointer is kept out of each frame and filled from
+  another one (`src/record/ScrollPointerVeil.h`, #2831). The pointer can still be in the
+  image where no frame showed the page without it, for example when nothing was scrolled,
+  or where put.gd's bar lies inside the captured area, because only one area can be kept
+  out. On Budgie your own pointer over the page can be in the image.
 - **A build with no region selector has no scroll capture, for any caller.** The Ubuntu
   24.04 DEB on KDE Wayland is built without LayerShellQt for Qt 6 (`cmake/Platform.cmake`),
   so it has no layer-shell selector and no layer-shell surfaces for the ring, the bar and

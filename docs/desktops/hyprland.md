@@ -269,8 +269,10 @@ is in [Microphone and click highlights](../design/recording/microphone-and-click
 
 Since #1515 a capture waits for you to scroll and injects nothing; the virtual pointer below is
 what **Auto-scroll** uses. Under auto-scroll the frames of a wheel step's visit, and the one after
-it, do not reach the tracker, because the painted arrow is over the page then; your own pointer
-over the page while you scroll can be in the image. There is no Esc: the `scroll` hotkey pressed
+it, do not reach the tracker, because the painted arrow is over the page then. While you scroll
+yourself, put.gd asks Hyprland where the pointer is for each frame, keeps that small area out of the
+image and fills it from a frame where the pointer was somewhere else on the page
+([#2831](https://github.com/putgd/put.gd-desktop/issues/2831)). There is no Esc: the `scroll` hotkey pressed
 again finishes a capture.
 
 Scrolling capture ([design](../design/scroll-capture.md)) uses the `wlr-capture` frames of a
