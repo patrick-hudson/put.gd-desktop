@@ -19,8 +19,8 @@ struct FadeInputs {
  QString kwinFade;                      // kwinrc [Plugins] fadeEnabled: the other choice
  QString kwinFadeOutMs;                 // kwinrc [Effect-fade] FadeOutTime
  std::optional<bool> gnomeAnimations;   // org.gnome.desktop.interface enable-animations
- std::optional<int> hyprlandMenuMs;     // Hyprland's own fades for a closed menu and a closed window
- std::optional<int> hyprlandWindowMs;
+ std::optional<int> hyprlandMenuMs;     // Hyprland's own fade of a closed menu
+ std::optional<int> hyprlandWindowMs;   // until a closed window is gone and its neighbours stand in its place
 };
 // One frame at 30 Hz: the compositor's next frame after the popup's last one.
 constexpr int frameMarginMs = 34;
