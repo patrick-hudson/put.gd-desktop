@@ -39,13 +39,15 @@ a new request: it faces the usual checks (`queue_full`, `artifact_missing`,
 (`operation_busy`).
 
 The CLI waits 3 s to connect, 3 s to send and then a bounded time for the whole
-reply, at most 16 MiB: 15 s for most methods. Screen-recording commands that the
-resident answers only after the recording helper wait 15 s past the helper's own
-deadline, so its `recording_helper_timeout` still arrives: 45 s for
-`recording.stop` and `action.invoke` (a record toggle can stop), and 30 s for
-`recording.capabilities`, `microphones`, `prepare`, `select`,
-`start`, `pause`, `resume`, `raise`, `overlay` and `preview`. The `scroll.*` methods wait 40 s, and
-`scroll.stop` 45 s, for the same reason. The PaddleOCR model and status methods (`text.status`,
+reply, at most 16 MiB: 15 s for most methods. Screen-recording and scrolling
+commands that the resident answers only after the helper wait 15 s past the
+helper's own deadline, so its timeout still arrives: 70 s for `action.invoke`
+and `scroll.prepare` (either can run the first 30 s capability probe before
+preparing), 55 s for `recording.capabilities`, `recording.microphones` and
+`recording.prepare`, 45 s for `recording.stop`, `scroll.stop` and
+`scroll.capabilities`, 40 s for the other `scroll.*` methods, and 30 s for
+`recording.select`, `start`, `pause`, `resume`, `raise`, `overlay`, `audio`,
+`preview` and `review`. The PaddleOCR model and status methods (`text.status`,
 `text.downloadModel`, `text.cancelModelDownload` and `text.deleteModel`) wait 45 s so SHA-256
 verification and lock/cancel handoffs can complete. Work that can take longer
 replies when it starts: `recording.prepare` with `state: preparing`, and
