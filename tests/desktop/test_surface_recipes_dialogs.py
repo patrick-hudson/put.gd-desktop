@@ -40,3 +40,43 @@ def test_only_a_new_copy_counts(tmp_path, monkeypatch, there):
         lands()
     saves.append(True)
     lands()
+
+
+@pytest.mark.parametrize('session, clicked', [('wayland', (300, 450)), ('x11', (200, 300))])
+def test_a_button_of_the_desktops_dialog_is_clicked_in_that_window(session, clicked):
+    """As a part of the desktop's panels it was refused: the window over it was the dialog itself (Aurora and Mint, 2026-12-22)."""
+    did, places = [], [[150, 280, 100, 40]]
+
+    def blocked(words):
+        raise RecipeFailed(words)
+    ctx = SimpleNamespace(
+        profile={'session': session, 'dialogs': {'portal_identity': {'pid': 7}}}, blocked=blocked, wait=lambda look, words: look(),
+        accessible=lambda query: [{'rect': rect} for rect in places + [None]] if query['pid'] == 7 else [],
+        geometry=lambda window: {'x': 100, 'y': 100, 'width': 400, 'height': 300, 'scale': 1.5, 'head': 1},
+        focus=lambda window, raise_window: did.append(window), note=lambda _words: None, click_at=lambda x, y, head: did.append((x, y, head)))
+    dialogs._click_portal(ctx, '*Cancel*')
+    assert did == ['portalFileDialog', (*clicked, 1)]
+    places[:] = [[0, 0, 50, 20]]
+    with pytest.raises(RecipeFailed, match='the button Cancel has no place'):
+        dialogs._click_portal(ctx, '*Cancel*')
+
+
+@pytest.mark.parametrize('chooser, roles, found', [('gnome', ('label', 'filler'), True), ('gnome', ('label', 'frame', 'filler'), True), ('gtk', ('label', 'filler'), False)])
+def test_fedoras_file_window_has_no_role_of_its_own(chooser, roles, found):
+    """Fedora 45, 2026-12-23: the window was drawn, and the check waited for one that calls itself a window."""
+    state = {'open': True, 'backend': 'portal', 'mode': 'save', 'title': 'Save a copy — put.gd'}
+    nodes = [{'role': role, 'rect': [n, 0, 9, 9], 'pid': 7} for n, role in enumerate(roles)]
+
+    def wait(look, words, **_):
+        value = look()
+        if not value:
+            raise RecipeFailed(words)
+        return value
+    ctx = SimpleNamespace(profile={'dialogs': {'backends': {'portal': {'chooser': chooser}}}}, accessible=lambda query: nodes, wait=wait, expect=lambda right, what: None,
+                          geometry=lambda role: {'pid': 7}, focus=lambda *_, **__: None, note=lambda text: None, frame=lambda *_, **__: None)
+    if found:
+        dialogs._ready(ctx, lambda: state, 'portal', 'save')
+        assert ctx.profile['dialogs']['portal_identity']['pid'] == 7
+    else:
+        with pytest.raises(RecipeFailed, match='accessible and drawn'):
+            dialogs._ready(ctx, lambda: state, 'portal', 'save')
