@@ -349,39 +349,49 @@ bool SetupService::entryUsedElsewhere(const QString& profileId,const QString& na
 }
 void SetupService::unlockSavedCredentials() {
  if(std::exchange(startupUnlockDone_,true))return;
+ startStartupReads();
+}
+// GNOME asks for a locked keychain's password once for each read, also after Cancel (#3136). So the first
+// read runs alone, and finish() comes back here for the rest, as the settings are by then.
+void SetupService::startStartupReads() {
  const auto snapshot=settings_.snapshot();
  if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
+ QList<QPair<QString,QString>> reads; // job kind and profile or shortener ID
  for(const auto& value:snapshot.document["shorteners"].toArray()){
   const auto def=value.toObject();
   if(shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty())
-   startupReads_.append({"unlockShortener",def["id"].toString()});
+   reads.append({"unlockShortener",def["id"].toString()});
  }
  for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it){
   // #2079: a Encrypted links passphrase saved to the keychain is read once at startup too.
   const auto encrypt=it.value()["encrypt"].toObject();const auto encryptReference=encrypt["passphraseCredentials"].toObject();
   if(encrypt["mode"]=="passphrase"&&encryptReference["mode"]=="keychain"&&!credentials_.cached(encryptPassphraseId(it.key()),encryptReference))
-   startupReads_.append({"unlockEncryptPassphrase",it.key()});
+   reads.append({"unlockEncryptPassphrase",it.key()});
   const auto reference=it.value()["credentials"].toObject();
   if(!usesCredentialStore(it.value())||reference["mode"]!="keychain"||credentials_.cached(it.key(),reference))continue;
-  startupReads_.append({"unlockCredentials",it.key()});
+  reads.append({"unlockCredentials",it.key()});
  }
- // GNOME asks for a locked keychain's password once for each read, also after Cancel (#3136).
- startStartupReads(true);
- // An unlock someone already started for a profile holds the gate as well.
- for(auto job=jobs_.cbegin();job!=jobs_.cend();++job)
-  if((*job)["kind"]=="unlockCredentials"&&(*job)["state"]=="running"&&snapshot.profiles.contains((*job)["profileId"].toString()))startupUnlocks_.insert(job.key());
-}
-void SetupService::startStartupReads(bool onlyFirst) {
+ const bool first=firstStartupUnlock_.isEmpty();
+ if(!first){
+  const auto done=jobs_.value(firstStartupUnlock_);reads.removeAll({done["kind"].toString(),done["profileId"].toString()});
+  // Still locked after its question: someone cancelled it, and put.gd asks no more by itself.
+  if(reads.isEmpty()||credentials_.keychainLocked())return;
+ }
+ const QPointer<SetupService> guarded(this);
  startupUnlocking_=true;
- while(!startupReads_.isEmpty()&&!(onlyFirst&&!firstStartupUnlock_.isEmpty())){
-  const auto [kind,profileId]=startupReads_.takeFirst();
+ for(const auto& [kind,profileId]:std::as_const(reads)){
   start(kind,profileId,settings_.revision(),{},[&](Error error,QJsonObject result){
    if(error)return;
    const auto id=result["setupId"].toString();startupUnlocks_.insert(id);
-   if(onlyFirst)firstStartupUnlock_=id;
+   if(first)firstStartupUnlock_=id;
   });
+  if(!guarded)return;
+  if(first&&!firstStartupUnlock_.isEmpty())break;
  }
  startupUnlocking_=false;
+ // An unlock someone already started for a profile holds the gate as well.
+ for(auto job=jobs_.cbegin();job!=jobs_.cend();++job)
+  if((*job)["kind"]=="unlockCredentials"&&(*job)["state"]=="running"&&snapshot.profiles.contains((*job)["profileId"].toString()))startupUnlocks_.insert(job.key());
 }
 void SetupService::credentialHint(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
  if(expectedRevision!=settings_.revision()){reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;}
@@ -491,11 +501,7 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
   else if(!error&&(record["kind"]=="storeCredentials"||record["kind"]=="connectAccount"||record["kind"]=="signOut"))status_->credentialsChanged(profileId);
  }
  completed_.enqueue(id);while(completed_.size()>64)jobs_.remove(completed_.dequeue());
- if(id==firstStartupUnlock_) {
-  // Still locked after its question: someone cancelled it, and put.gd asks no more by itself.
-  if(credentials_.keychainLocked())startupReads_.clear();
-  startStartupReads(false);
- }
+ if(id==firstStartupUnlock_){const QPointer<SetupService> guarded(this);startStartupReads();if(!guarded)return;}
  emit changed(id);
 }
 }

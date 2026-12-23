@@ -58,7 +58,7 @@ public:
  // Whether that startup read has run and every job it started has ended. A
  // file-manager upload waits for it (#1105): a resident started for one would
  // otherwise reach the destination before its saved credentials are read.
- bool savedCredentialsSettled() const {return startupUnlockDone_&&startupReads_.isEmpty()&&startupUnlocks_.isEmpty();}
+ bool savedCredentialsSettled() const {return startupUnlockDone_&&startupUnlocks_.isEmpty();}
  // Counts finished storeCredentials and unlockCredentials jobs, whoever started
  // them. ui.snapshot carries it so an open Destinations page asks for its key
  // hint again when the startup unlock ends after the page opened (#600).
@@ -71,10 +71,9 @@ private:
  bool startupUnlocking_=false;
  quint64 credentialGeneration_=0;
  QSet<QString> startupUnlocks_;
- // The startup reads that wait for the first one: job kind and profile or shortener ID.
- QList<QPair<QString,QString>> startupReads_;
+ // The startup read that runs before the others.
  QString firstStartupUnlock_;
- void startStartupReads(bool onlyFirst);
+ void startStartupReads();
  struct CompletionContext {std::mutex mutex;SetupService* owner=nullptr;};
  void finish(const QString& id,Error,QJsonObject result={});
  // Whether another destination names this keychain entry too.
