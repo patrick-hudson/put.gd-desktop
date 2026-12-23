@@ -29,6 +29,12 @@ def locked():
                GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
 '''
 
+# GNOME's keyring, opened with the guest login's password.
+PASSWORD = '''_, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
+inside, password = 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', (session, b'', b'putgd-lab', 'text/plain')
+def unlock(path):
+    ask(root, inside, 'UnlockWithMasterPassword', GLib.Variant('(o(oayays))', (path, password)), '()')
+'''
 
 # Starts the wallet service as a login does: it gets the password's hash through a pipe, waits for one connection that
 # says nothing, and opens the default wallet with it (kwallet-pam and ksecretd's --pam-login).
@@ -79,8 +85,10 @@ def by_login():
     \"\"\"KWallet 6.33 (Plasma 6.8) opens a wallet without asking for its password only while its service starts, as at a login.\"\"\"
     return service()[1] == 'ksecretd' and '"org.kde.KWallet"' not in ask('/ksecretd', 'org.freedesktop.DBus.Introspectable', 'Introspect', None, '(s)')[0]
 def shut():
+    # Asked while no service runs, D-Bus would start one that knows nothing of the login.
     try:
-        return ask(root + '/collection/' + name, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
+        return bus.call_sync('org.freedesktop.secrets', root + '/collection/' + name, 'org.freedesktop.DBus.Properties', 'Get',
+                             GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), GLib.VariantType('(v)'), Gio.DBusCallFlags.NO_AUTO_START, 5000, None).unpack()[0]
     except GLib.Error:
         return True     # no such wallet, or the service is only starting
 def as_user(*command):
@@ -173,11 +181,18 @@ def restore(ctx, scope, was):
     """Leave the keyring as it WAS: locked or not, and on Plasma the desktop's own wallet. A user who had none
     keeps the check's, open, so that it is not in the way of the checks after this one."""
     if ctx.__dict__.get('refused'):    # it was never opened, so it is as it was
-        scope.python(SECRETS + "ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', %r)), '()')\n" % ctx.refused)
+        scope.python(SECRETS + PASSWORD + '''theirs, ours = %r
+ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', theirs)), '()')
+label = ask(ours, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Label')), '(v)')[0]
+assert ours != theirs and label == 'put.gd check', 'the keyring to delete is not the one of the check'
+unlock(ours)       # a locked one asks for its password before it is deleted
+assert ask(ours, 'org.freedesktop.Secret.Collection', 'Delete', None, '(o)')[0] == '/', "the check's keyring was not deleted"
+''' % (tuple(ctx.refused),))
         ctx.refused = None
         return
     if not ctx.__dict__.get('wallet'):
-        (lock if was and not ctx.__dict__.get('made_keyring') else unlock)(ctx, scope)
+        made, ctx.made_keyring = ctx.__dict__.get('made_keyring'), False      # only this check's: the next one finds a keyring
+        (lock if was and not made else unlock)(ctx, scope)
         return
     if ctx.wallet == '/':
         scope.python(WALLET + 'opened()\n')
@@ -242,17 +257,13 @@ def unlock(ctx, scope):
     # A guest whose user never saved a password has no keyring yet: it gets one, as the first program that saves one makes it.
     # GNOME's guests have one with another password than the login's. Nobody guesses it: the check makes a keyring of its own the
     # default until restore(), as on Plasma.
-    said = scope.json(SECRETS + '''import json
-_, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
-name = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
-inside, password, said = 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', (session, b'', b'putgd-lab', 'text/plain'), 'unlocked'
+    said = scope.json(SECRETS + PASSWORD + '''import json
+name, said = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0], 'unlocked'
 def make(label):
     path = ask(root, inside, 'CreateWithMasterPassword',
                GLib.Variant('(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', label)}, password)), '(o)')[0]
     ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', path)), '()')
     return path
-def unlock(path):
-    ask(root, inside, 'UnlockWithMasterPassword', GLib.Variant('(o(oayays))', (path, password)), '()')
 if name == '/':
     name, said = make('Login'), 'made'
 try:
@@ -260,11 +271,11 @@ try:
 except GLib.Error as error:
     if 'Denied' not in (Gio.DBusError.get_remote_error(error) or ''):
         raise
-    unlock(make('put.gd check'))
-    said = name
+    said = [name, make('put.gd check')]
+    unlock(said[1])
 print(json.dumps(said))
 ''')
-    if said.startswith('/'):
+    if isinstance(said, list):      # the desktop's own, and the check's
         ctx.refused = said
         ctx.note("the desktop's keyring has another password than the login's, so the check uses one of its own")
     if said == 'made':

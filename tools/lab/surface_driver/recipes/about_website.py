@@ -24,6 +24,7 @@ for program in Path('/usr/bin').iterdir():
         (folder / program.name).symlink_to(program)
 ours = Path(sys.argv[2])
 if ours.parent != Path('/usr/bin'):
+    (folder / ours.name).unlink(missing_ok=True)
     (folder / ours.name).symlink_to(ours)
 '''
 PORTAL = '''import gi

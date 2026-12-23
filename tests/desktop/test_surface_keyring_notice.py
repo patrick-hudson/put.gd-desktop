@@ -1,4 +1,5 @@
 """Which notices tell a person that the keyring is locked and has to be unlocked."""
+import contextlib
 import hashlib
 import os
 import subprocess
@@ -93,7 +94,8 @@ class PutBack(unittest.TestCase):
     def test_a_keyring_with_another_password_is_left_as_it_was(self):
         """GNOME's guests have one. The check takes its own, and the desktop's is the default again afterwards."""
         theirs = '/org/freedesktop/secrets/collection/login'
-        replies, scope, notes = iter([theirs, False, True]), mock.Mock(), []
+        ours = '/org/freedesktop/secrets/collection/put_2egd_20check'
+        replies, scope, notes = iter([[theirs, ours], False, True]), mock.Mock(), []
         scope.json.side_effect = lambda code: next(replies)
         ctx = SimpleNamespace(placement='guest', environment={'desktop': 'fedora-gnome-wayland'}, note=notes.append,
                               wait=lambda ready, what: self.assertTrue(ready(), what))
@@ -101,8 +103,26 @@ class PutBack(unittest.TestCase):
         self.assertTrue(notes)
         with mock.patch.object(keyring, 'lock') as lock, mock.patch.object(keyring, 'unlock') as unlock:
             keyring.restore(ctx, scope, True)
-        self.assertIn("SetAlias', GLib.Variant('(so)', ('default', '%s'))" % theirs, scope.python.call_args.args[0])
         self.assertEqual((lock.called, unlock.called, ctx.refused), (False, False, None))
+        # And the check's own is deleted, but never another.
+        for label in ('put.gd check', 'Login'):
+            did = []
+            def ask(path, interface, method, args, reply):
+                did.append((method, path if method == 'Delete' else args))
+                return {'Get': (label,), 'Delete': ('/',), 'OpenSession': (None, '/s')}.get(method)
+            names = {'ask': ask, 'root': '/', 'GLib': SimpleNamespace(Variant=lambda kind, value: value)}
+            with self.subTest(label), contextlib.nullcontext() if label == 'put.gd check' else self.assertRaisesRegex(AssertionError, 'not the one of the check'):
+                exec(scope.python.call_args.args[0].removeprefix(keyring.SECRETS), names)
+            self.assertIn(('SetAlias', ('default', theirs)), did)
+            self.assertEqual([path for method, path in did if method == 'Delete'], [ours] if label == 'put.gd check' else [])
+
+    def test_a_keyring_made_for_one_check_is_the_next_ones_own(self):
+        ctx, scope = SimpleNamespace(made_keyring=True), mock.Mock()
+        with mock.patch.object(keyring, 'lock') as lock, mock.patch.object(keyring, 'unlock') as unlock:
+            keyring.restore(ctx, scope, True)
+            self.assertEqual((lock.called, unlock.called), (False, True))
+            keyring.restore(ctx, scope, True)
+            self.assertTrue(lock.called)
 
     def test_a_wallet_that_cannot_be_prepared_says_why(self):
         """Aurora, 2026-12-23: the receipt had only the number of a line."""
@@ -132,8 +152,12 @@ class PutBack(unittest.TestCase):
 
     def wallets(self, has_kwallet, shut):
         """The functions sent to the desktop: KWallet's old interface there or not, and what is asked of it."""
-        asked, bus = [], mock.Mock()
-        bus.call_sync.return_value.unpack.return_value = (77,)
+        asked, bus, Gio = [], mock.Mock(), mock.Mock()
+        def call_sync(name, path, interface, method, args, reply, flags, *_):
+            if method == 'Get':     # asked while the service is starting: D-Bus must not start another
+                self.assertIs(flags, Gio.DBusCallFlags.NO_AUTO_START)
+            return mock.Mock(unpack=lambda: (shut.pop(0),) if method == 'Get' else (77,))
+        bus.call_sync = call_sync
         class GLib:
             Variant = staticmethod(lambda kind, value: value)
             VariantType = staticmethod(lambda kind: kind)
@@ -143,10 +167,8 @@ class PutBack(unittest.TestCase):
             asked.append(method)
             if method == 'Introspect':
                 return ('<interface name="org.kde.KWallet">' if has_kwallet else '<interface name="org.kde.kwalletcompat">',)
-            if method == 'Get':
-                return (shut.pop(0),)
             return (['putgdlocked'],) if method == 'wallets' else (True,)
-        names = {'bus': bus, 'GLib': GLib, 'root': '/', 'ask': ask}
+        names = {'bus': bus, 'GLib': GLib, 'Gio': Gio, 'root': '/', 'ask': ask}
         exec(keyring.WALLET.removeprefix(keyring.SECRETS), names)
         return names, asked
 

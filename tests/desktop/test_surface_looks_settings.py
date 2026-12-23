@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver.api import RecipeBlocked  # noqa: E402
 from tools.lab.surface_driver.fixtures.s3_server import Server  # noqa: E402
-from tools.lab.surface_driver.recipes import about_website, destinations, keyring, settings, settings_effects, settings_pages, settings_updates, text  # noqa: E402
+from tools.lab.surface_driver.recipes import about_website, destinations, keyring, settings, settings_effects, settings_pages, settings_updates  # noqa: E402
 
 
 class Wallets(unittest.TestCase):
@@ -77,7 +77,7 @@ class NothingOpensLinks(unittest.TestCase):
 
     def test_the_folder_has_put_gd_but_nothing_that_opens_links(self):
         with tempfile.TemporaryDirectory() as root:
-            for number, ours in enumerate(('/elsewhere/putgd-launcher', '/usr/bin/sh')):
+            for number, ours in enumerate(('/elsewhere/putgd-launcher', '/usr/bin/sh', '/bin/sh')):
                 folder = Path(root, str(number))
                 subprocess.run([sys.executable, '-c', about_website.NO_OPENER, str(folder), ours], check=True)
                 self.assertEqual((os.readlink(folder / Path(ours).name), (folder / 'gio').is_symlink(), (folder / 'xdg-open').is_symlink()), (ours, False, False))
