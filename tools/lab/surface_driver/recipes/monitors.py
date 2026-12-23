@@ -2039,10 +2039,14 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         try:
             ctx.wait(said, 'the screen shows "%s"' % text, timeout=15, interval=1)
             right = True
-        except RecipeFailed:
+        except RecipeFailed as error:
+            if not getattr(error, 'expected', False):       # the time is up or the guest is gone: put.gd is not to blame
+                raise
             right = False
-        _save(ctx, 'message', read[1])
-        ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + read[0][:400]))
+        # Nothing was read where nothing new came on the screen, as with an extension that is up to date (#3207).
+        said_instead, image = read or ('nothing new', ctx.target.capture_image(0))
+        _save(ctx, 'message', image)
+        ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,

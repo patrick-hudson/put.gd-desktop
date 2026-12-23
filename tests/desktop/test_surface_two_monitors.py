@@ -291,6 +291,47 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         self.assertEqual(order, ['window closed', 'message closed', 'looked'])
 
 
+class WhatPutGdSaysOnTheScreen(unittest.TestCase):
+    def says(self, lines, expected=True):
+        """LINES: what the reader finds, or None where nothing new comes on the screen."""
+        now, saved = object(), []
+
+        def read():
+            if lines is None:
+                error = RecipeFailed('timeout: the menu is drawn')
+                error.expected = expected
+                raise error
+            return 'as read', [{'text': text, 'rect': [0, 0, 9, 9]} for text in lines]
+
+        def wait(ready, words, **_):
+            if not ready():
+                error = RecipeFailed('timeout: ' + words)
+                error.expected = True
+                raise error
+
+        def expect(holds, words):
+            if not holds:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(wait=wait, expect=expect, target=SimpleNamespace(capture_image=lambda head: now))
+        with mock.patch.multiple(monitors, Menu=lambda *a, **how: SimpleNamespace(_lines=read), _save=lambda ctx, label, image: saved.append(image)):
+            try:
+                monitors._says(ctx, 'Update the extension.')
+                return 'said', saved
+            except RecipeFailed as error:
+                return str(error), ['now' if image is now else image for image in saved]
+
+    def test_a_message_and_another_one(self):
+        self.assertEqual(self.says(['Update the', 'extension.']), ('said', ['as read']))
+        self.assertEqual(self.says(['Saved']), ('put.gd says "Update the extension."; the screen reads: Saved', ['as read']))
+
+    def test_no_message_at_all_is_the_answer_no_and_no_fault_of_the_driver(self):
+        """The failure on purpose on Fedora, 2026-12-23: an extension that is up to date takes the picture and says nothing (#3207)."""
+        self.assertEqual(self.says(None), ('put.gd says "Update the extension."; the screen reads: nothing new', ['now']))
+
+    def test_the_end_of_the_time_stays_what_it_is(self):
+        self.assertEqual(self.says(None, expected=False), ('timeout: the menu is drawn', []))
+
+
 class ThePictureIsFullScreenAgain(unittest.TestCase):
     """Omarchy, 2026-12-22: after the lab's page closed, the numbered picture was an ordinary window under the bar."""
     def run_on(self, desktop, answer='ok'):
