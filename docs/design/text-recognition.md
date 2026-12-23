@@ -2118,13 +2118,15 @@ other tool active it does not. The user's side is in the
         one, so `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as
         read; or
       - on at least half the rows, as `com`, `net`, `org`, `edu`, `gov`, `example`, `invalid`, `test` or
-        `info` right after at least four other characters (`liv@mossmailnet`), or in a whole address.
+        `info` right after at least four other characters, with no dot or comma before it
+        (`liv@mossmailnet`) or in a whole address.
 
-      Rows at different domains count when at least three names share one of these nine endings, with or
-      without a dot or comma before it. The message identifiers of a mail header are left out. A domain with
-      fewer than eight letters never counts, nor do words that only end like that (`intranet`, `ethernet`,
-      `telecom`, `latest`) or an ending right after a hyphen (`build-test`). So a list of logins at one host
-      (`mei@greentemple`, `ada@greentemple`) stays readable.
+      Rows at that left edge with one of these nine endings also count on their own, even at different
+      domains, when at least three names there share that ending, with or without a dot or comma before it.
+      The message identifiers of a mail header are left out. A domain with fewer than eight letters never
+      counts, nor do words that only end like that (`intranet`, `ethernet`, `telecom`, `latest`) or an ending
+      right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
+      `ada@greentemple`) stays readable.
 
     With the first two rules, the mostly readable addresses on 40 made-up Calc sheets with 1,221 of them went
     from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. What stays readable:
