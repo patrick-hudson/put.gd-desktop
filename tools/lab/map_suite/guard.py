@@ -486,6 +486,9 @@ def refusal(seen, disk, ram, timeout, guest):
 
 # --- a job
 
+_unfinished = []  # jobs whose cleanup failed; kept, so that their locks and the pipe to the undertaker stay open
+
+
 class Job:
     def __init__(self, name, need_disk_gib, need_ram_gib, timeout, output, max_output_gib, guest=False):
         if not re.fullmatch(r'[\w.-]{1,60}', name) or min(need_disk_gib, need_ram_gib) < 0 or min(timeout, max_output_gib) <= 0:
@@ -495,6 +498,7 @@ class Job:
         self.output, self.max_output = Path(output).expanduser().absolute(), max_output_gib
         self.id, self.reason, self._outer, self._spare = secrets.token_hex(8), None, None, (None, None)
         self._over, self._watcher, self._undertaker, self._handlers = threading.Event(), None, None, {}
+        self._holds = contextlib.ExitStack()
 
     def __enter__(self):
         if VARIABLE in os.environ and any(job['id'] == os.environ[VARIABLE] and job['owner'][0] == os.getpid() for job in records()):
@@ -541,18 +545,30 @@ class Job:
         if self._watcher:
             self._watcher.join()
         self.reason = self.reason or next(iter(lines(self.id, 'stop')), None)
-        problems = finish(self.record)
-        if self._outer is None:
-            os.environ.pop(VARIABLE, None)
-        else:
-            os.environ[VARIABLE] = self._outer
-        if self._undertaker:
-            with contextlib.suppress(OSError):
-                self._undertaker.communicate(b'done')
-        for number, handler in self._handlers.items():
-            signal.signal(number, handler)
-        for problem in problems:
-            print(f'guard: {self.name}: {problem}', file=sys.stderr)
+        problems = []
+        try:
+            problems = finish(self.record)
+        finally:
+            if (STATE / f'{self.id}.json').exists():
+                # Something may still run. Its slot and what the job holds stay taken until this process ends,
+                # and the undertaker then clears up: it isn't told that all is done.
+                _unfinished.append(self)
+            else:
+                try:
+                    self._holds.close()     # not before the guest is gone
+                except Exception as wrong:
+                    problems.append(f'what the job held could not be let go ({type(wrong).__name__})')
+                if self._undertaker:
+                    with contextlib.suppress(OSError):
+                        self._undertaker.communicate(b'done')
+            if self._outer is None:
+                os.environ.pop(VARIABLE, None)
+            else:
+                os.environ[VARIABLE] = self._outer
+            for number, handler in self._handlers.items():
+                signal.signal(number, handler)
+            for problem in problems:
+                print(f'guard: {self.name}: {problem}', file=sys.stderr)
         if self.reason and not isinstance(error, (SystemExit, KeyboardInterrupt)):
             raise CouldntRun(self.reason) from error
 
@@ -582,6 +598,10 @@ class Job:
 
     def register(self, pid, start=None):
         register(pid, start, self.id)
+
+    def hold(self, context):
+        """Leave this context (locks, say) once the job's processes are gone and what at_end() was told has run."""
+        self._holds.push(context)
 
     def at_end(self, argv):
         """Run argv once the job's processes are gone: at the end, after a stop, or by reap after a crash.

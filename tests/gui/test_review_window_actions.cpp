@@ -31,6 +31,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QToolTip>
@@ -177,6 +178,42 @@ private slots:
         review.setEdit(edit);
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
+    }
+    // #3444: the display scaling goes up while the review is open, so the same screen has less room.
+    void theOpenWindowFitsItsScreenAfterAChangeOfScaling() {
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        const QSize whole(1896, 1032), small(829, 432), full = ReviewWindow::defaultSize();
+        Ui::setScreenRoomOverride(whole);
+        ReviewWindow review(options(), config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        const auto screenIsNow = [&](QSize room) { emit review.screen()->geometryChanged(QRect(QPoint(), room + QSize(24, 48))); };
+        const auto scaled = [&](QSize room) { Ui::setScreenRoomOverride(room); screenIsNow(room); };
+        screenIsNow(whole);
+        PUTGD_COMPARE_STEADY(review.size(), full, 700);
+        const QSize smallest = review.minimumSize();
+        QVERIFY(smallest.width() > small.width());
+        scaled(small);
+        QCOMPARE(review.size(), small);
+        QCOMPARE(review.minimumSize(), small);
+        // KWin answers the new scaling with a size of its own, from the smallest size it knew. The person didn't choose that.
+        review.resize(smallest);
+        PUTGD_TRY_COMPARE(review.size(), small);
+        PUTGD_COMPARE_STEADY(review.size(), small, 700);
+        // Set back, the window has its size again. On X11 the room without the panels follows a moment later.
+        screenIsNow(whole);
+        QCOMPARE(review.size(), small);
+        Ui::setScreenRoomOverride(whole);
+        PUTGD_TRY_COMPARE(review.size(), full);
+        QCOMPARE(review.minimumSize(), smallest);
+        PUTGD_COMPARE_STEADY(review.size(), full, 700);
+        // A size the person chose stays when it fits, and so does any size when only the screen's place changes.
+        review.resize(1000, 700);
+        scaled({1256, 720});
+        PUTGD_COMPARE_STEADY(review.size(), QSize(1000, 700), 700);
+        review.resize(1270, 740);
+        emit review.screen()->geometryChanged(QRect(QPoint(1920, 0), QSize(1280, 768)));
+        PUTGD_COMPARE_STEADY(review.size(), QSize(1270, 740), 700);
     }
     // #3332: the row for the selected edit shows its labels whole on a small screen.
     void theSelectedEditsLabelsAreWholeInASmallWindow_data() {
@@ -1140,6 +1177,26 @@ private slots:
         discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
         bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
     }
+
+    // #3340: a folder chooser with no folder to start in opens in the home folder, never where the desktop likes.
+    void aFolderChooserAlwaysStartsInAFolder() {
+        const auto before = qgetenv("PUTGD_FILE_DIALOG");
+        const auto restore = qScopeGuard([&before] { before.isEmpty() ? qunsetenv("PUTGD_FILE_DIALOG") : qputenv("PUTGD_FILE_DIALOG", before); });
+        qputenv("PUTGD_FILE_DIALOG", "fallback");
+        QTemporaryDir set;
+        // Not home, where Qt's own window would start by itself.
+        const auto back = qScopeGuard([was = QDir::currentPath()] { QDir::setCurrent(was); });
+        QVERIFY(QDir::setCurrent(set.path()));
+        QWidget owner;
+        owner.show();
+        for (const auto& [folder, opens] : {std::pair<QString, QString>{{}, QDir::homePath()}, {".", QDir::homePath()}, {set.filePath("gone"), QDir::homePath()}, {set.path(), set.path()}}) {
+            FileDialog chooser(&owner);
+            QVERIFY(chooser.open({FileDialog::Mode::Folder, "Choose the output folder", folder, {}, {}}, [](const FileDialog::Result&) {}));
+            PUTGD_TRY_VERIFY(chooser.fallbackDialog());
+            QCOMPARE(chooser.fallbackDialog()->directory().canonicalPath(), QDir(opens).canonicalPath());
+            chooser.cancel();
+        }
+    }
     // #2405: encrypted, what goes out is a page: a refused export is said by the page's size (a 10 MB clip fits a
     // 12 MB limit, its page doesn't), and the switcher offers only destinations that take the encrypted page; choosing
     // one turns Upload back on, so the kept export goes there without exporting again.
@@ -1481,6 +1538,44 @@ private slots:
         window.resize(1280, 640);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
+    }
+    // #3369: a message that gets a row of its own above the picture takes the room from the open timeline, not from the picture.
+    void aLateMessageLeavesThePictureItsRoom() {
+        // The first message comes only after the timeline is open: its row has never been on screen before.
+        const auto noDelay = qScopeGuard([] { qunsetenv("PUTGD_RECORD_REVIEW_DELAY_MS"); });
+        qputenv("PUTGD_RECORD_REVIEW_DELAY_MS", "500");
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.resize(window.minimumWidth(), window.minimumHeight() + 240);
+        QCoreApplication::processEvents();
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* band = window.findChild<QWidget*>("viewerToolBand");
+        QVERIFY(view && band);
+        RecordingEdit edit;
+        edit.revision = 2;
+        for (int i = 0; i < 64; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i + 1), "solid", 0, duration));
+        window.setEdit(edit);
+        // On a slow machine the message can be there already. A picture takes it away.
+        QImage picture(1280, 720, QImage::Format_RGB32);
+        picture.fill(Qt::gray);
+        view->setFrame(picture, 0);
+        QVERIFY(!band->isVisible());
+        QVERIFY(window.drive({{"action", "timelineHeight"}, {"lanes", 64}}).code.isEmpty());
+        const int alone = timeline(window)->height();
+        QCOMPARE(view->height(), 180);
+        for (int time = 0; time < 2; ++time) {
+            // The clip isn't there, so asking for its picture ends in the message.
+            QVERIFY(window.drive({{"action", "retryPreview"}}).code.isEmpty());
+            PUTGD_TRY_VERIFY(band->isVisible());
+            QCOMPARE(view->height(), 180);
+            QCOMPARE(timeline(window)->height(), alone - band->height());
+            // The timeline has its height back once the message is gone.
+            view->setFrame(picture, 0);
+            QVERIFY(!band->isVisible());
+            QCOMPARE(timeline(window)->height(), alone);
+            QCOMPARE(view->height(), 180);
+        }
     }
     // #2708: lost with auto-scroll off, the scrolling capture's bar says to
     // scroll back and its Auto-scroll button is off (the session refuses it

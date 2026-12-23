@@ -27,7 +27,7 @@ import uuid
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY))
-from tools.lab import lab, nightly_desktop_guest  # noqa: E402
+from tools.lab import fresh_guest, lab, nightly_desktop_guest  # noqa: E402
 from tools.lab.map_suite import api, guard, proof, results, source  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
@@ -108,9 +108,11 @@ def prepare(run, args, out):
     row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
     if args.sudo_password:
         row['probePackageManager'] = 'installed'   # with put.gd, by password; a Fedora image like that has its tray extension
-    elif args.package == 'deb':
-        row['probePackageManager'] = 'deb'
-    nightly_desktop_guest.hold_package_updates(run, out)
+    elif args.package == 'deb' or args.package == 'appimage' and args.profile.split('-')[0] in ('gnome', 'cinnamon', 'kde', 'neon', 'ubuntu'):
+        row['probePackageManager'] = 'deb'     # the lab's tools come from apt there, also beside an AppImage
+    nightly_desktop_guest.before_install(run, out)
+    if args.package == 'appimage' and (missing := fresh_guest.lacking(fresh_guest.look(run, args.artifact, out))):
+        raise RuntimeError(missing)
     install(run, args, out)
     nightly_desktop_guest.prepare(run, row, out)
     if 'budgie' in args.desktop:
