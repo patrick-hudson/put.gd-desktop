@@ -546,7 +546,7 @@ def done_halfway(ctx):
         reason = "lost_track" if state == "lost" else "done"
         problems = [] if STATES[state] in words or state == "scrollingToTop" else [f"the bar said {words!r}"]
         problems += [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
-        if state == "scrollingToTop" and s.view.get("topReached") is not False:
+        if state == "scrollingToTop" and s.view["state"] == "done" and s.view.get("topReached") is not False:
             ctx.expect(not any(outcomes.values()), "each state before the way to the top ended as it should: " + str(outcomes))
             ctx.blocked("put.gd was at the top, perhaps on its way down again, before the mouse moved")
         s.called, now = "saved-when-" + state, s.state()["y"]

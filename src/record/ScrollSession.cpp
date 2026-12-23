@@ -281,8 +281,10 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
     }
     const auto done = [&](SessionEnd end) {
         stats_.elapsedMs = clock_.nowMs() - start_;
-        if (landing_) beginImage();
-        if (end != SessionEnd::Discarded) finishTracker();
+        if (end != SessionEnd::Discarded) {
+            if (landing_) beginImage();
+            finishTracker();
+        }
         return end;
     };
     std::optional<RunFrame> first;
@@ -923,6 +925,7 @@ bool ScrollSession::visit(int notches) {
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
     leftOutAt_ = -1;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
+    toTopTurned_ = phase_ == Phase::ToTop;
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -1345,6 +1348,7 @@ void ScrollSession::toTopTick() {
         toTopChanged_ = false;
         toTopChangedAt_ = -1;
         toTopMaskScrolled_ = false;
+        toTopTurned_ = false;
         if (!visit(-toTopNotchesNow_)) { toTopSent_ = -1; return; }
         ++stats_.toTopSteps;
         return;
@@ -1450,7 +1454,7 @@ void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
     // A step still under way, as where the mouse takes over: the page glides
     // on, up to 40 notches in a few frames, faster than any two of them can be
     // joined. The image then waits for the page to rest (#3099).
-    landing_ = !proved && !stopping() && toTopSent_ >= 0;
+    landing_ = !proved && !stopping() && toTopSent_ >= 0 && toTopTurned_;
     landingChangedAt_ = toTopChanged_ ? toTopChangedAt_ : -1;
     if (!landing_) beginImage();
     progress(true);
@@ -1484,10 +1488,10 @@ void ScrollSession::landingTick() {
         if (now - toTopSent_ >= opts_.stepTimeoutMs) return true;
         return landingChangedAt_ >= 0 ? now - landingChangedAt_ >= opts_.settleMs : now - toTopSent_ >= responseWaitMs();
     };
-    if (!resting()) return;
+    if (clock_.nowMs() <= blindUntil_ || !resting()) return;
     // The screen itself must agree, not only a stream that sends little.
     if (auto fresh = source_.freshFrame(500)) feed(*fresh);
-    if (landing_ && resting()) {
+    if (landing_ && !sizeChanged_ && resting()) {
         beginImage();
         progress(true);
     }

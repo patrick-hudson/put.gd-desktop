@@ -6249,7 +6249,7 @@ void testTopInterrupted() {
     Buf page = makePage(320, 9000), shot;
     MemoryCanvas canvas{320};
     int64_t time = 0, wheeled = -10000, sentAt = -1, began = -1;
-    int from = 7000, to = 7000, glideMs = 400, steps = 0, sent = -1;
+    int from = 7000, to = 7000, glideMs = 400, steps = 0, sent = -1, lowest = 9000;
     bool video = false;
     std::atomic<bool> stop{false};
     std::function<void()> tick;
@@ -6269,6 +6269,7 @@ void testTopInterrupted() {
     }
     RunFrame frame() {
       sent = offset();
+      lowest = std::min(lowest, sent);
       shot = cropFrame(page, sent, 480);
       if (video) fillRect(shot, 40, 200, 280, 300, uint8_t(time / 3), uint8_t(time / 5), uint8_t(time / 7));
       return {shot.view(), time};
@@ -6334,11 +6335,9 @@ void testTopInterrupted() {
       int turns = 0;
       const auto on = run(after, false, [&](Page& p, int64_t since) {
         slow(p, since);
-        if (since >= after + 150 && turns < 8 && since >= after + 150 + 90 * turns) { p.turn(100); ++turns; }
+        if (since >= after + 150 && turns < 8 && since >= after + 150 + 90 * turns) { p.from = p.to = p.offset(); p.turn(100); ++turns; }
       });
-      const int start = on->offset() + 480 - int(on->bottom() - on->top());
-      check("the person's own scrolling is followed", turns == 8 && shows(*on, start));
-      if (after + 150 > glide) check("from where the page had come to rest", start == 0);
+      check("the person's own scrolling is followed from where the page turned", turns == 8 && shows(*on, on->lowest) && on->bottom() - on->top() > 480);
     }
   }
   const auto video = run(96, false, [](Page& p, int64_t) { p.video = true; });

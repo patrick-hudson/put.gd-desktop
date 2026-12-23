@@ -402,7 +402,7 @@ private:
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
     // The way to the top was interrupted with a step still under way: the
     // image begins once the page rests, and when the page was last seen moving.
-    bool landing_ = false;
+    bool landing_ = false, toTopTurned_ = false;  // toTopTurned_: the step's wheel was really sent
     int64_t landingChangedAt_ = -1;
     // Progress.
     SessionProgress shown_;
