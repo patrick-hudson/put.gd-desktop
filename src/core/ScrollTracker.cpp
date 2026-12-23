@@ -547,6 +547,7 @@ struct ScrollTracker::Store {
   int cells = 0, bands = 0, words = 0;
   long long origin = 0, count = 0;  // rows [origin, origin + count)
   std::vector<uint64_t> prov, ver;  // count * words
+  std::vector<uint64_t> once;       // count * words: in seenOnce_, its pixels in the image
   // count * cells: plain cells, by vote (see flushPending): the colour most
   // placed frames showed (R+2G+B over 4, in its 256 steps) and its lead
   // (up to 127, and the top bit where it was seen in the page's area).
@@ -578,7 +579,7 @@ struct ScrollTracker::Store {
     if (count == 0 || nhi > origin + count) nhi += slack;
     const long long n = nhi - nlo;
     std::vector<uint64_t> p(size_t(n) * words, 0), v(size_t(n) * words, 0), h(size_t(n) * words, 0),
-        o(size_t(n) * words, 0);
+        o(size_t(n) * words, 0), on(size_t(n) * words, 0);
     std::vector<uint8_t> pv(size_t(n) * cells, 0), pc(size_t(n) * cells, 0);
     std::vector<uint32_t> pr(size_t(n) * cells, 0);
     std::vector<uint16_t> bd(size_t(n) * bands, 0), vd(size_t(n) * bands, 0), td(size_t(n) * bands, 0);
@@ -589,6 +590,7 @@ struct ScrollTracker::Store {
       const size_t at = size_t(origin - nlo);
       std::memcpy(&p[at * words], prov.data(), prov.size() * 8);
       std::memcpy(&v[at * words], ver.data(), ver.size() * 8);
+      std::memcpy(&on[at * words], once.data(), once.size() * 8);
       std::memcpy(&pv[at * cells], plainVal.data(), plainVal.size());
       std::memcpy(&pc[at * cells], plainVotes.data(), plainVotes.size());
       std::memcpy(&pr[at * cells], plainRgb.data(), plainRgb.size() * 4);
@@ -603,6 +605,7 @@ struct ScrollTracker::Store {
     }
     prov.swap(p);
     ver.swap(v);
+    once.swap(on);
     plainVal.swap(pv);
     plainVotes.swap(pc);
     plainRgb.swap(pr);
@@ -617,6 +620,7 @@ struct ScrollTracker::Store {
     origin = nlo;
     count = n;
   }
+  bool seenOnce(long long r, int c) const { return has(r) && ((once[size_t(r - origin) * words + size_t(c >> 6)] >> (c & 63)) & 1); }
   // A plain cell's colour by vote, where no frame wrote more (see flushPending).
   bool plain(long long r, int c) const { return has(r) && plainVotes[size_t(r - origin) * cells + size_t(c)] != 0; }
   // The lead of the colour voted at a plain cell (0 where none).
@@ -5871,10 +5875,13 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
       // proves the page. Where the next frame showed something else at that
       // place of the screen, it did not stay there (as the plain strip beside
       // a side bar does): its pixels wait in the image for finish() (#3177).
+      // Never along the right edge, where a browser's scroll bar handle moves.
       const uint64_t* passed = &pend.passed[slot * size_t(words)];
       const auto left = [&](int c) {
+        if ((c + 3) * P >= width_) return false;
         const size_t w = size_t(c >> 6);
-        return ((open[w] & passed[w] & ~(blk[w] | store_->prov[at + w] | store_->ver[at + w] | (rowHasDyn ? dynWords[w] : 0ull))) >> (c & 63) & 1) && !votes[c];
+        const uint64_t known = blk[w] | store_->prov[at + w] | store_->ver[at + w] | store_->once[at + w] | (rowHasDyn ? dynWords[w] : 0ull);
+        return ((open[w] & passed[w] & ~known) >> (c & 63) & 1) && !votes[c];
       };
       for (int c = 0; c < C;) {
         if (!left(c)) {
@@ -5885,6 +5892,7 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         while (e < C && left(e)) ++e;
         canvas_.writeSpan(p, c * P, std::min(width_, e * P), px + size_t(c * P) * 4);
         seenOnce_.push_back({p, y, c, e});
+        for (int k = c; k < e; ++k) store_->once[at + size_t(k >> 6)] |= 1ull << (k & 63);
         c = e;
       }
     }
@@ -6050,13 +6058,15 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
     // What stays on the screen looks the same there, all but exactly: the faint
     // edge of a round picture on a blank page is close to blank, but has texture.
     const uint16_t* nowTex = cur.cellTexRow(y);
-    for (int w = 0; w < words; ++w)
+    for (int w = 0; w < words; ++w) {
+      const uint64_t plain = pend.plain[slot * size_t(words) + size_t(w)];
+      uint64_t passed = 0;
       for (uint64_t bits = open[w]; bits; bits &= bits - 1) {
-        const int c = w * 64 + std::countr_zero(bits);
-        const uint64_t bit = bits & -bits;
-        const bool wasPlain = (pend.plain[slot * size_t(words) + size_t(w)] & bit) != 0;
-        if (absDiff(was[c], now[c]) > tol / 4 || wasPlain != !nowTex[c]) pend.passed[slot * size_t(words) + size_t(w)] |= bit;
+        const int k = std::countr_zero(bits), c = w * 64 + k;
+        passed |= uint64_t(absDiff(was[c], now[c]) > tol / 4 || (plain >> k & 1) != uint64_t(!nowTex[c])) << k;
       }
+      pend.passed[slot * size_t(words) + size_t(w)] |= passed;
+    }
     if (y >= R && y < (blockRowCount_ - 1) * R) continue;
     // And the next frame must show something else where the page row moved
     // to: page content that repeats at the step (a rule every step rows)
@@ -9647,25 +9657,32 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     }
   }
   if (waits) fillDynamic(spare_.back(), blocked, area);
+  // Cells one frame showed where nothing proved the page (flushPending), but
+  // not where something is known to stay on the screen.
+  for (const SeenOnce& s : seenOnce_) {
+    const uint8_t* closed = &closed_[size_t(std::min(s.y / BR, R - 1)) * size_t(C)];
+    uint64_t* once = &store_->once[size_t(s.pos - store_->origin) * size_t(store_->words)];
+    const bool inside = s.pos >= top_ && s.pos < bottom_;
+    for (int c = s.c; c < s.e; ++c) {
+      if (inside && store_->level(s.pos, c) == 0 && !store_->plain(s.pos, c) && !closed[c] &&
+          !(hasDyn_ && store_->isDyn(s.pos, bandOfCell[size_t(c)])))
+        store_->set(s.pos, c, 1);
+      else
+        once[c >> 6] &= ~(1ull << (c & 63));
+    }
+  }
   // Plain cells nothing better was written for: the colour most frames
   // showed there (flushPending), its pixels already in the image.
   for (long long p = top_; p < bottom_; ++p)
     for (int c = 0; c < C; ++c)
       if (store_->level(p, c) == 0 && store_->plain(p, c)) store_->set(p, c, 1);
-  // Cells one frame showed where nothing proved the page (flushPending), but
-  // not where something is known to stay on the screen.
-  for (const SeenOnce& s : seenOnce_) {
-    if (s.pos < top_ || s.pos >= bottom_) continue;
-    const size_t row = size_t(std::min(s.y / BR, R - 1)) * size_t(store_->words);
-    for (int c = s.c; c < s.e; ++c)
-      if (store_->level(s.pos, c) == 0 && !((blocked[row + size_t(c >> 6)] >> (c & 63)) & 1)) store_->set(s.pos, c, 1);
-  }
   // What no frame showed clear: a plain colour, in each column the most
   // common colour of the cell over up to 16 written rows above it (below,
   // where there are none). Under a pinned group a third of the screen tall
   // in that column (a side bar), the group's own background instead: the
   // most common colour of the cell over all the rows the first or the last
-  // screen drew it in, never a box's colour or its last item's.
+  // screen drew it in, never a box's colour or its last item's. Nothing is
+  // filled in from cells seen once: a line's highlight would run on below it.
   const uint32_t page = pageColour_;
   store_->ensure(top_, bottom_);
   for (long long p = top_; p < bottom_; ++p) {
@@ -9733,7 +9750,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     // Else the written rows above it (below, in the second pass).
     const bool fromGroup = !v.empty();
     for (long long p = from, seen = 0; !fromGroup && seen < 16 && p >= top_ && p < bottom_; p -= step) {
-      if (store_->level(p, c) == 0) continue;
+      if (store_->level(p, c) == 0 || store_->seenOnce(p, c)) continue;
       const std::vector<uint8_t>* r = rowAt(p);
       if (!r) break;
       for (int x = c * P; x < std::min(width_, (c + 1) * P); ++x) v.push_back(px(&(*r)[size_t(x) * 4]));
@@ -9768,6 +9785,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     for (long long p = from; p != to; p += step) {
       bool any = false;
       for (int c = 0; c < C; ++c) {
+        if (store_->seenOnce(p, c)) continue;
         if (store_->level(p, c) > 0) {
           written[size_t(c)] = p;
           known[size_t(c)] = 0;

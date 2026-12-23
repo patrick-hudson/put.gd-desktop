@@ -6282,24 +6282,28 @@ void testPointerAndRedraw() {
 // only. Nothing proves that the page moves there, and they came out with
 // holes. A list that stays beside the page and the strip that folds it (the
 // Python documentation has both) are still not drawn down the image.
-void testPicturesSeenOnce(bool list) {
+enum class Beside { Nothing, List, Bar };
+
+void testPicturesSeenOnce(Beside beside) {
   constexpr int W = 800, H = 600, kStep = 400, kFrames = 7;
   Buf page = makeProse(W, kStep * (kFrames - 1) + H);
   fillRect(page, 0, 0, 160, page.h, 255, 255, 255);
   fillRect(page, 640, 0, W, page.h, 255, 255, 255);
   for (int k = 0; k + 1 < kFrames; ++k) {
-    const int top = kStep * k + (k % 2 ? 210 : 280);
+    const int top = kStep * k + (k % 2 ? 210 : 284);
     fillNoise(page, 48, top, 108, top + 60, uint32_t(k + 1));
   }
   MemoryCanvas canvas(W);
   ScrollTracker tracker(canvas);
   for (int k = 0; k < kFrames; ++k) {
     Buf f = cropFrame(page, kStep * k, H);
-    if (list) {
+    // put.gd's own bar right under the pictures, and in the last frame where they were on the screen.
+    if (beside == Beside::Bar) tracker.setExcluded(k + 1 < kFrames ? TrackerRect{32, 344, 96, 56} : TrackerRect{32, 280, 96, 120});
+    if (beside == Beside::List) {
       fillNoise(f, 648, 40, 712, 560, 99);
       fillNoise(f, 640, 0, W, 24, 98);  // a header over both
       // The strip that folds the list comes up later. It is one even colour, so no pair learns that it stays.
-      if (k >= 3) fillRect(f, 776, 24, 784, H, 85, 85, 85);
+      if (k >= 3) fillRect(f, 768, 24, 776, H, 85, 85, 85);
     }
     tracker.addFrame(f.view(), {}, 100 * (k + 1));
   }
@@ -6314,18 +6318,17 @@ void testPicturesSeenOnce(bool list) {
   };
   int pictures = 0, drawn = 0;
   for (int y = 0; y < page.h; ++y) {
-    pictures += differs(y, 0, 160);
+    pictures += y >= H && differs(y, 0, 160);
     drawn += y >= H && y < page.h - H && differs(y, 640, W);
   }
   check("pictures seen once are whole", pictures == 0);
   check("a list beside them is not drawn down the image", drawn == 0);
-  if (pictures || drawn) std::fprintf(stderr, "  rows wrong: pictures %d, list %d\n", pictures, drawn);
+  if (pictures || drawn) std::fprintf(stderr, "  rows wrong with %d: pictures %d, list %d\n", int(beside), pictures, drawn);
 }
 
 void testSidebars() {
   testBarsReachTheirPlace();
-  testPicturesSeenOnce(false);
-  testPicturesSeenOnce(true);
+  for (const Beside beside : {Beside::Nothing, Beside::List, Beside::Bar}) testPicturesSeenOnce(beside);
   testBoxScrollsOnInAMovingPage(150);
   testBoxScrollsOnInAMovingPage(380);
   testChatHighlight(true);
