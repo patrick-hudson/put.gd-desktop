@@ -292,6 +292,9 @@ copy no longer matches the host.
   `app-org.tigervnc.w0vncserver.service` starts with the session. It is pre-authorised
   for KDE's RemoteDesktop portal, as on aurora-amd, and its hidden `.desktop` entry gives
   the portal the app id. Each unit skips itself in the other session.
+  While a recording check runs under Hyprland, it freezes `wall-vnc.service`, because the
+  viewer copies the whole screen all the time and slows Hyprland. The wall's picture stands
+  still then, and comes back by itself within two minutes even if the check is killed.
 - **Re-login.** Run `sudo systemctl restart display-manager`. Stopping the display
   manager also stops the user's `graphical-session.target` units and
   `xdg-desktop-portal.service`. Plasma 6 runs as systemd user units, and SSH logins keep
