@@ -406,15 +406,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
-  ([#3177](https://github.com/putgd/put.gd-desktop/issues/3177)). Its pixels are kept in the
-  image without counting as written, if the next placed frame, with the page moved, shows
-  something else at that place on the screen. What stays on the screen, such as a list's
-  background, looks the same there and is not kept. The first frame that showed a cell
-  counts. When the capture ends, a kept cell is used where no frame wrote more, no vote for
-  a plain colour stands, nothing is pinned and the page doesn't change in place. The last 17
-  to 24 pixels along the right edge are never kept: a browser's scroll bar handle moves
-  there. Cells no frame showed clear are filled from the written cells above them, never
-  from a kept one, or a line's highlight would run on below it.
+  ([#3177](https://github.com/putgd/put.gd-desktop/issues/3177)). The tracker keeps such a
+  cell's pixels in the image without counting it as written, if the next placed frame moved
+  the page (not the whole view) and shows something else at that place on the screen: a
+  brightness that differs by more than a quarter of `cellTolerance`, or texture on one side
+  only. What stays on the screen, such as a list's background, looks the same there and is
+  not kept. Nor is a cell that is held back, written, voted plain or in a part of the page
+  that changes in place. The last three cells along the right edge (17 to 24 pixels) are
+  never kept: a browser's scroll bar handle moves there. A cell is kept once. Later frames
+  don't replace the kept pixels, but one that writes the cell or votes it plain does. When
+  the capture ends, a kept cell is used where nothing else gave the image that cell (a
+  frame, the copy of the first or last screen, or a vote), unless the place on the screen
+  where the frame showed it turned out to be pinned, or that part of the page to change in
+  place. Cells no frame showed clear are filled from the written cells above them, or below
+  where there are none above. They are never filled from a kept cell, or a line's highlight
+  would run on below it. A kept cell that isn't used loses its mark (`once`), so whatever
+  took its place can be filled from.
 - The rows that come with the last movement are in one placed frame only, and that frame
   may not show them as they are: GTK draws a glow over a page's last lines when the page
   reaches its end, and lets it fade once the page stands
