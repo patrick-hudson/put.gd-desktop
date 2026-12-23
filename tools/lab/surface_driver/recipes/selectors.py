@@ -1245,7 +1245,7 @@ def region_upload(ctx):
                 _call(ctx, "operation.cancel", {"id": oid})
 
 
-@recipe("recsel.key-enter", "recsel.to-bar", needs=NEEDS, timeout=240, red=_left_out)
+@recipe("recsel.key-enter", needs=NEEDS, timeout=240, red=_left_out)
 def recording_selection(ctx):
     with _local(ctx):
         for gesture in ("Return", "entire"):
