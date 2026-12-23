@@ -2784,7 +2784,8 @@ def hidden_panel(cover):
     """COVER, as shell_cover names it, is part of the desktop's own panel, and a full-screen window lies over that place.
 
     Cinnamon doesn't draw its panel then, but its accessibility tree still has it (Mint, 2026-12-22). What the
-    X server finds at the point decides afterwards, as for any other window.
+    X server finds at the point decides afterwards, as for any other window. A maximized window in front of the
+    full-screen one brings the panel back; one of any other size doesn't (Muffin, as Mutter, counts it that way).
     """
     found = re.fullmatch(r"\S+ panel(?: '.*')? at \[(-?\d+), (-?\d+), (\d+), (\d+)\]", cover)
     if not found:
@@ -2792,15 +2793,19 @@ def hidden_panel(cover):
     x, y, width, height = (int(v) for v in found.groups())
     if height > 64:
         return False
-    for wid in re.findall(r'0x[0-9a-fA-F]+', run('xprop', '-root', '_NET_CLIENT_LIST_STACKING')):
+    maximized = []      # the middle of each, from the front to the back
+    for wid in reversed(re.findall(r'0x[0-9a-fA-F]+', run('xprop', '-root', '_NET_CLIENT_LIST_STACKING'))):
         try:
             state, box = xprop(wid, '_NET_WM_STATE'), xwininfo(wid)
         except (subprocess.CalledProcessError, ValueError, OSError):
             continue        # it closed
-        if ('_NET_WM_STATE_FULLSCREEN' in state and '_NET_WM_STATE_HIDDEN' not in state and box['viewable']
-                and box['x'] <= x and box['y'] <= y and x + width <= box['x'] + box['width'] and y + height <= box['y'] + box['height']
+        if '_NET_WM_STATE_HIDDEN' in state or not box['viewable']:
+            continue
+        if '_NET_WM_STATE_MAXIMIZED_VERT' in state and '_NET_WM_STATE_MAXIMIZED_HORZ' in state and '_NET_WM_STATE_FULLSCREEN' not in state:
+            maximized.append((box['x'] + box['width'] / 2, box['y'] + box['height'] / 2))
+        if ('_NET_WM_STATE_FULLSCREEN' in state and box['x'] <= x and box['y'] <= y and x + width <= box['x'] + box['width'] and y + height <= box['y'] + box['height']
                 and (y <= box['y'] + 1 or y + height >= box['y'] + box['height'] - 1)):
-            return True
+            return not any(box['x'] <= mx < box['x'] + box['width'] and box['y'] <= my < box['y'] + box['height'] for mx, my in maximized)
     return False
 
 
