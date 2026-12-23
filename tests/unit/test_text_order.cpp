@@ -14,7 +14,6 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <cmath>
-#include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
 #include <vector>
@@ -167,7 +166,9 @@ private slots:
    for(const QChar c:read)for(const float strength:{0.5f,1.0f,0.0f}){
     std::vector<float> row(size_t(classes),0.0f);const int at=int(vocab.indexOf(QString(c)));
     if(strength==0)row[0]=0.99f;
-    else if(c=='O'){row[size_t(at)]=letter*strength;row[1]=zero*strength;}
+    // The weaker step says the opposite: the stronger one decides.
+    else if(c=='O'&&strength<1){row[size_t(at)]=0.3f;row[1]=letter<=2*zero?0.02f:0.25f;}
+    else if(c=='O'){row[size_t(at)]=letter;row[1]=zero;}
     else row[size_t(at)]=0.98f*strength;
     for(const float v:row)steps.push_back(logits?std::log(std::max(v,1e-6f)):v);
    }
