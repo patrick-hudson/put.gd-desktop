@@ -369,10 +369,19 @@ qsizetype codeLine(const TextResult& result,const TextCode& code,const QStringLi
   if(result.lineTops[i]<=middle){if(above<0||result.lineTops[i]>=result.lineTops[above])above=i;}
   else if(below<0||result.lineTops[i]<result.lineTops[below])below=i;
  }
- if(above<0&&below<0)return line;
- // Under the last line of a column that isn't the last one, a wide line across the foot of the page is no neighbour.
- const auto width=[&](qsizetype i){return result.lineSides[i].right-result.lineSides[i].left;};
- return below<0||(above>=0&&below>above+2&&width(above)<width(below))?above+1:below;
+ if(above<0)return below<0?line:below;
+ const auto meet=[&](qsizetype a,qsizetype b){return result.lineSides[a].left<=result.lineSides[b].right&&result.lineSides[b].left<=result.lineSides[a].right;};
+ // Lines of the same column that end before the code's left edge, such as the last one of a paragraph, stay above it.
+ qsizetype at=above+1,next=at;
+ for(;next<lines;++next){
+  if(text[next].isEmpty())continue;
+  if(result.lineTops[next]<result.lineTops[above]||result.lineTops[next]>middle||!meet(next,above))break;
+  at=next+1;
+ }
+ if(next>=lines||below<0||next==below)return next==below?below:at;
+ // The column ends here, and the line below is one across the foot of the page. Or the line above is a heading across
+ // the page, and the column of the line below comes later.
+ return result.lineTops[next]<result.lineTops[above]||meet(next,below)?at:below;
 }
 }
 QString copyText(const TextResult& result){

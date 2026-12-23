@@ -183,6 +183,25 @@ private slots:
   // Above the first line of the right column, after the space that parts the columns.
   QCOMPARE(copied("a\nb\nc\n\nd\ne",{300,330,360,330,330,360},{left,left,left,right,right,right},{200,20,300,300}),QString("a\nb\nc\n\ncode\nd\ne"));
   QCOMPARE(copied("a\nb\nc\nd",{100,92,130,122},{left,right,left,right},{200,100,20,20}),QString("a\nb\ncode\nc\nd"));
+  // Between two paragraphs of the right column, the first of which ends with a short line; and under the left column,
+  // which ends with one, with a line across the foot of the page.
+  const TextResult::Sides end{200,220},wide{10,290};
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,left,right,right,end,wide,wide},{240,160,40,40}),QString("a\nb\n\nc\nd\n\ncode\ne"));
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,{10,20},right,right,right,wide,wide},{40,160,40,40}),QString("a\nb\ncode\n\nc\nd\n\ne"));
+  // Under a heading in the middle of the page and above the right column.
+  QCOMPARE(copied("h\n\na\nb\nc\n\nd\ne",{10,100,100,130,160,130,130,160},{{80,220},left,left,left,left,right,right,right},{200,60,60,60}),QString("h\n\na\nb\nc\n\ncode\nd\ne"));
+ }
+ // The sides come from the words, a word one pixel wide at the edge of the picture included, and only with a code.
+ void theSidesOfALineAreThoseOfItsWords() {
+  JobResult job;job.recognition.lines={{QRect(0,10,100,20),0},{QRect(0,60,1,20),1},{QRect(30,90,60,20),1}};
+  const auto word=[&](const QString& text,const QRect& rect,int line){Word w;w.text=text;w.rect=rect;w.line=line;w.kept=true;job.recognition.words.append(w);};
+  word("one",{10,10,30,20},0);word("two",{50,10,50,20},0);word("l",{0,60,1,20},1);word("three",{30,90,60,20},2);
+  job.text=copiedText(job.recognition,&job.lineTops,&job.lineSides);
+  QCOMPARE(job.text,QString("one two\n\nl\nthree"));QCOMPARE(job.lineTops,(QList<int>{10,60,60,90}));
+  const QList<TextResult::Sides> sides{{10,99},{0,0},{0,0},{30,89}};QCOMPARE(job.lineSides,sides);
+  QVERIFY(toTextResult(job,{}).lineSides.isEmpty());
+  Code code;code.text=true;code.content="code";code.length=4;code.quad={QPoint(10,120),QPoint(40,120),QPoint(40,150),QPoint(10,150)};job.recognition.codes={code};
+  QCOMPARE(toTextResult(job,{}).lineSides,sides);
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
