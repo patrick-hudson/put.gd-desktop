@@ -6367,6 +6367,10 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
                                TrackResult& r) {
   ++frameSerial_;
   compose(f, cur, ref, d, pos, r);
+  if (!taken_.empty()) {
+    for (int y = 0; y < height_; ++y) std::memcpy(&taken_[size_t(y) * width_ * 4], f.row(y), size_t(width_) * 4);
+    takenPos_ = pos;
+  }
   const bool first = !hasFrame_;
   hasFrame_ = true;
   if (first) {
@@ -6621,7 +6625,57 @@ void ScrollTracker::placeWaiting(long long atMs) {
   waited_ = place({frame.data(), width_, height_, std::ptrdiff_t(width_) * 4}, {}, atMs, false);
 }
 
-TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long long atMs, bool mayWait) {
+FrameView ScrollTracker::onSameRows(const FrameView& given) {
+  const Signature& cur = *work_;
+  if (hasFrame_) {
+    // The same screen again, or most of it: what was found for it holds.
+    int shown = 0, same = 0;
+    for (int y = 0; y < height_; ++y) {
+      const uint16_t *a = cur.cellRow(y), *t = cur.cellTexRow(y);
+      if (std::none_of(t + cellLo_, t + cellHi_, [](uint16_t v) { return v != 0; })) continue;
+      ++shown;
+      same += std::equal(a + cellLo_, a + cellHi_, &given_[size_t(y) * cells_ + cellLo_]);
+    }
+    if (2 * same < shown || !shown) {
+      std::vector<uint8_t> skip = closed_;
+      for (size_t i = 0; i < skip.size(); ++i) skip[i] |= excl_[i];
+      shift_ = unevenLines({cur.cell.data(), cur.cellTex.data(), height_, cells_},
+                           {last_->cell.data(), last_->cellTex.data(), height_, cells_}, given_.data(), cellLo_, cellHi_,
+                           skip, opts_.blockRows);
+    }
+  }
+  given_ = cur.cell;
+  if (!shift_) return given;
+  const size_t bytes = size_t(width_) * 4;
+  straight_.resize(bytes * size_t(height_));
+  for (int y = 0; y < height_; ++y) {
+    uint8_t* out = &straight_[size_t(y) * bytes];
+    const int from = std::clamp(y + shift_->from[size_t(y)], 0, height_ - 1);
+    std::memcpy(out, given.row(from), bytes);
+    if (from == y) continue;
+    // What stays on the screen didn't move with the lines.
+    const uint8_t* pinned = &closed_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * cells_];
+    const uint8_t *here = &shift_->stays[size_t(y) * cells_], *there = &shift_->stays[size_t(from) * cells_];
+    for (int c = 0; c < cells_; ++c) {
+      if (!pinned[c] && !here[c] && !there[c]) continue;
+      const size_t at = size_t(c) * opts_.cellPx * 4;
+      std::memcpy(out + at, given.row(y) + at, std::min(size_t(opts_.cellPx) * 4, bytes - at));
+    }
+  }
+  if (shift_->gone >= 0) {
+    const long long row = lastPos_ + shift_->offset + shift_->gone;
+    uint8_t* out = &straight_[size_t(shift_->gone) * bytes];
+    if (takenPos_ && row >= *takenPos_ && row < *takenPos_ + height_)
+      std::memcpy(out, &taken_[size_t(row - *takenPos_) * bytes], bytes);
+  }
+  taken_.resize(bytes * size_t(height_));
+  const FrameView frame{straight_.data(), width_, height_, std::ptrdiff_t(bytes)};
+  computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, *work_);
+  return frame;
+}
+
+TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long long atMs, bool mayWait) {
+  FrameView frame = given;
   TrackResult r;
   const bool hadRecovery = pendingRecovery_;
   pendingRecovery_ = false;
@@ -6706,6 +6760,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     r.state = state_;
     return r;
   }
+  frame = onSameRows(given);
   Signature& cur = *work_;
   noteSteady(cur);
   r.texturedRows = texturedRowCount(cur);
@@ -9353,6 +9408,8 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   totals_.top = top_;
   totals_.bottom = bottom_;
   if (!hasFrame_) return totals_;
+  const FrameView straight{straight_.data(), width_, height_, std::ptrdiff_t(width_) * 4};
+  if (screen && shift_) screen = &straight;
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows;
   closeMask();
   std::vector<uint64_t> blocked, area;

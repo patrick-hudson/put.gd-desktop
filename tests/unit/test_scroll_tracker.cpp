@@ -3,6 +3,7 @@
 // invalid inputs, height caps, and finish() composition without synthetic matrices.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -6638,6 +6639,95 @@ void testHalfDrawnFrames() {
         capture({{0, at(1000)}, {500, at(800, 200)}, {530, at(580)}}, 1000, 580, 1000, 1000).exact);
 }
 
+// Text at a fractional display scale (#2832): a line is 22.5 rows high, and the
+// editor draws every line on whole rows. After an odd number of lines half of
+// the lines on the screen moved a row further than the others.
+struct UnevenText {
+  double pitch = 22.5;
+  int w = 900, h = 600;
+  int header = 0, side = 0;  // rows and columns that stand still
+  int lines = 400;
+  // The text from its first line on, with line `first` at the top of `rows` rows.
+  Buf at(int first, int rows) const {
+    Buf f{w, rows, std::vector<uint8_t>(size_t(w) * size_t(rows) * 4, 255)};
+    for (int i = first; i < lines; ++i) {
+      const int y = int(std::lround((i - first) * pitch));
+      if (y >= rows) break;
+      if (i % 7 == 5) continue;  // an empty line
+      const uint32_t seed = uint32_t(i + 1) * 2654435761u;
+      for (int k = 0; k < 14 && y + 4 + k < rows; ++k)
+        drawSparseText(&f.px[size_t(y + 4 + k) * size_t(w) * 4], w, k / 2, 0, side + 12, side + 200 + int(seed >> 23), seed, 40, 30, 20);
+    }
+    return f;
+  }
+  Buf screen(int first) const {
+    Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
+    const Buf text = at(first, h - header);
+    std::memcpy(&f.px[size_t(header) * size_t(w) * 4], text.px.data(), text.px.size());
+    if (header) std::memset(f.px.data(), 225, size_t(header) * size_t(w) * 4);
+    drawLines(f, 12, 500, 8, header - 8, 26, 0, 0, 77u);
+    for (int y = header; y < h && side; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 240, size_t(side) * 4);
+    drawLines(f, 12, side - 12, header + 6, header + 300, 31, 0, 0, 91u);
+    return f;
+  }
+};
+
+// Every line once and whole, on the rows its number gives it: compared pixel by
+// pixel with the text drawn in one piece. `specks` pixels may differ: a row of a
+// cell with the same mean as before is not painted again.
+void checkUnevenText(const char* name, const UnevenText& text, const std::vector<int>& firstLines, long long specks = 0) {
+  MemoryCanvas canvas(text.w);
+  ScrollTracker tracker(canvas);
+  int most = 0, placed = 0;
+  long long at = 0, last = 0;
+  Buf screen;
+  for (int first : firstLines) {
+    screen = text.screen(first);
+    placed += tracker.addFrame(screen.view(), {}, at += 100).status != TrackStatus::Skipped;
+    last = tracker.addFrame(screen.view(), {}, at += 100).position;  // the screen at rest
+    most = std::max(most, first);
+  }
+  const FrameView shown = screen.view();
+  const TrackTotals totals = tracker.finish(&shown);
+  const long long rows = std::lround(most * text.pitch) + text.h;
+  check((std::string(name) + ": every step is followed").c_str(), placed == int(firstLines.size()));
+  // A row off is the rounding; it must not add up.
+  check((std::string(name) + ": the place doesn't drift").c_str(), std::llabs(last - std::lround(firstLines.back() * text.pitch)) <= 1);
+  check((std::string(name) + ": nothing is reported as doubtful").c_str(), totals.mismatched == 0);
+  const std::vector<uint8_t> got = canvas.image(0, rows);
+  const Buf want = text.at(0, int(rows) - text.header);
+  long long wrong = 0;
+  for (int y = text.header; y < rows; ++y)
+    for (int x = text.side; x < text.w; ++x)
+      wrong += std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
+                           &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
+  check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= specks && totals.bottom == rows);
+  if (wrong > specks || totals.bottom != rows)
+    std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
+}
+
+void testUnevenLines() {
+  const auto steps = [](int lines, int count) {
+    std::vector<int> v;
+    for (int i = 0; i <= count; ++i) v.push_back(i * lines);
+    return v;
+  };
+  const std::vector<int> back = {0, 3, 6, 9, 14, 19, 16, 13, 8, 3, 0, 5, 12, 19, 26};
+  UnevenText plain, chrome;
+  chrome.header = 44;
+  chrome.side = 160;
+  UnevenText even = plain, quarter = plain;
+  even.pitch = 22;
+  quarter.pitch = 18.75;
+  checkUnevenText("lines of 22.5 rows, a notch at a time", plain, steps(3, 100));
+  checkUnevenText("lines of 22.5 rows, 13 lines at a time", plain, steps(13, 20));
+  checkUnevenText("lines of 22.5 rows, one line at a time", plain, steps(1, 60));
+  checkUnevenText("lines of 22.5 rows, down and up", plain, back);
+  checkUnevenText("lines of 22.5 rows beside a side bar, under a header", chrome, steps(3, 60), 2);
+  checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));
+  checkUnevenText("lines of 22 rows", even, steps(3, 60));
+}
+
 void testLoss() {
   testInvalidInputsAndHeightCap();
   testSmallMark();
@@ -6697,6 +6787,7 @@ constexpr Group groups[] = {
     {"stripes", testWideStripedPages},
     {"controls", testWideStripedControls},
     {"aliases", testAliases},
+    {"uneven", testUnevenLines},
 };
 }  // namespace
 
