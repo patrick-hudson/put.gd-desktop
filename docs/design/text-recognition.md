@@ -2137,9 +2137,9 @@ other tool active it does not. The user's side is in the
         joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
         Joined, their domain must be nearly that of a whole address at that left edge as above, but with only one
         letter in six wrong. A known ending after its last dot or comma must be that domain's own. The added
-        words must also bring it nearer to a domain at that edge than the word is alone, so `12` stays readable in
-        `emil@papermoonexampleorg 12`. Of several ways to join them the nearest counts, and the shortest of equals
-        (`emil@papermoon example.or g`). An address in pieces takes the place of a shorter one that the email
+        words must also bring it nearer to a domain at that edge than the word is alone, so `1` stays readable in
+        `emil@papermoonexampleorg 1`. Of several ways to join them the nearest counts
+        (`emil@papermoon example.or g`), and the shortest of equals. An address in pieces takes the place of a shorter one that the email
         rule found in the same words (`emil@papermoon example` of `emil@papermoon example org`).
 
       This rule runs after the key rules and the other email rules. It takes no word that a key rule holds, and
