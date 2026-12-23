@@ -23,7 +23,7 @@
     "main": "^put\\.gd$",
     "editor": "^Edit (image|& upload)",
     "review": "Review",
-    "diagnostics": "Diagnostics",
+    "diagnostics": "^Create diagnostics package( \u2014 put\\.gd)?$",
     "about": "About",
     "destinations": "^put\\.gd$",
     "updates": "^put\\.gd$",

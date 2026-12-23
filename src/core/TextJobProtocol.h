@@ -38,8 +38,8 @@ struct TextResult {
  // The top edge of each line of `text` in source pixels, one per line. A code's
  // line goes before the first text line whose top edge is below its centre.
  QList<int> lineTops;
- QList<TextWord> words; // the filtered words of `text`; only when asked for
- QList<TextWord> candidates; // every recognized word, unfiltered; the editor only
+ QList<TextWord> words; // the filtered words of `text`, in its order; only when asked for
+ QList<TextWord> candidates; // every recognized word, unfiltered, in the engine's order; the editor only
  QList<TextCode> codes; // top to bottom, then left to right, by centre
  bool truncated=false,banded=false;
  QStringList languagesUsed,languagesSkipped;

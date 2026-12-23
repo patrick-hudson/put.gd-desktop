@@ -1,6 +1,6 @@
 """Real synthetic tray states; no SNI/notification activation is used as input."""
-from ..api import RecipeBlocked,RecipeFailed
-from .base import Fixture
+from ..api import DriverFailed,RecipeBlocked,RecipeFailed
+from .base import Fixture, require_owned_session
 from .uploads import submit,track
 from .desktop import shortcut_status
 
@@ -28,6 +28,7 @@ def recording(scope):
     ctx.wait(lambda:ctx.call('recording.inspect',{'id':identity})['state']=='ready','active tray recording ready',timeout=40)
     ctx.call('recording.start',{'id':identity})
     return Fixture(id=identity,recording_id=identity,synthetic=True,
+                   uncover=lambda:capture.scene.command('quit'),   # the full-screen pattern hides the bar with the tray
                    inspect=lambda:ctx.call('recording.inspect',{'id':identity}),
                    pause=lambda:ctx.call('recording.pause',{'id':identity}),
                    resume=lambda:ctx.call('recording.resume',{'id':identity}),
@@ -50,9 +51,9 @@ def update(scope):
 
 
 def other_menu(scope):
-    from .desktop import guest
-    guest(scope)
     ctx=scope.ctx
+    require_owned_session(ctx,'other-client popup',issue=670)
+    ctx.fixture('app-profile')
     role='fixture-popup-'+scope.token[:8]
     name='putgd other-client popup '+scope.token[:8]
     process=scope.launch(['python3','-c','''from PyQt6.QtCore import QTimer
@@ -74,10 +75,35 @@ app.exec()
                    keyboard_grab_verified=False)
 
 
+def grabbed_menu(scope):
+    """Another program's window whose context menu opens on a real right click, and so takes the keyboard on Wayland too."""
+    ctx=scope.ctx
+    require_owned_session(ctx,'other-client menu',issue=670)
+    ctx.fixture('app-profile')
+    title='putgd other program '+scope.token[:8]
+    role='fixture-menu-'+scope.token[:8]
+    process=scope.launch(['python3','-c','''import gi
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk
+window=Gtk.Window(title=TITLE);window.set_default_size(480,320)
+box=Gtk.EventBox();box.add(Gtk.Label(label='Right click here'));window.add(box)
+menu=Gtk.Menu()
+for name in ('First row','Second row'):menu.append(Gtk.MenuItem(label=name))
+menu.show_all()
+box.connect('button-press-event',lambda _,event:event.button==3 and menu.popup_at_pointer(event))
+window.connect('destroy',Gtk.main_quit);window.show_all();Gtk.main()
+'''.replace('TITLE',repr(title))],name='grabbed-menu',environment={'GTK_USE_PORTAL':'0'})
+    previous=ctx.profile.get('windows',{})
+    ctx.profile['windows']={**previous,role:{'title':'^'+title+'$'}}
+    scope.defer('other-client window role',lambda:ctx.profile.__setitem__('windows',previous))
+    ctx.wait(lambda:ctx.windows({'pid':process['pid']}),'the other program\'s window',timeout=15)
+    def rows():return {n['name']:n for n in ctx.accessible({'pid':process['pid'],'role':'menu item','visible':True,'showing':True})}
+    return Fixture(process=process,role=role,rows=rows)
+
+
 def shortcut_recorder(scope):
     ctx=scope.ctx
     ctx.fixture('app-profile')
-    observation=ctx.fixture('settings-observations')
     def status():return shortcut_status(ctx)
     def start(action='region'):
         if action not in ('region','window','desktop','clipboard','edit','record'):
@@ -86,16 +112,48 @@ def shortcut_recorder(scope):
         ctx.use_catalog('settings','07-settings-general')
         ctx.click('settingsSection2',window='settings')
         ctx.wait(lambda:ctx.call('ui.viewState')['settings']['section']=='Shortcuts','Shortcuts page')
-        ctx.use_catalog('settings','06-settings-shortcuts')
-        ctx.click('record'+action.title()+'Shortcut',window='settings')
-        return ctx.wait(lambda:(r if (r:=observation.recording_status()) and 'Press hotkey' in (r.get('text') or '') else None),
-                        'native shortcut recording ready',timeout=20)
+        # The button's name has the hotkey it holds: "Capture region hotkey: Not set".
+        label={'region':'Capture region','window':'Capture window','desktop':'Capture desktop','clipboard':'Upload clipboard',
+               'edit':'Capture region & edit','record':'Record screen'}[action]
+        # put.gd says the page is there before a slow desktop's accessibility tree has its rows (Mint, 2026-12-22).
+        # Asked by role: the query knows that a newer AT-SPI says "button", the rows it returns keep the desktop's word.
+        buttons=lambda name:[n.get('name') for n in ctx.accessible({'owned':True,'name':name,'role':'push button','visible':True,'showing':True})]
+        try:
+            ctx.wait(lambda:len(buttons(label+' hotkey: *'))==1,'the button of the row '+label,timeout=15)
+        except DriverFailed:raise     # covered input or the time limit is an answer of its own
+        except RecipeFailed:
+            raise RecipeBlocked('no single button of the row '+label+' in the accessibility tree; its buttons: '+', '.join(sorted(filter(None,buttons('*')))))
+        button={'region':'recordRegionShortcut','window':'recordWindowShortcut','desktop':'recordDesktopShortcut','clipboard':'recordClipboardShortcut',
+                'edit':'recordEditShortcut','record':'recordRecordShortcut'}[action]
+        if button in ctx.profile.get('settings',{}).get('live_controls',{}):
+            # Mint's tree had the row and a click by its text never found it (2026-12-23). The Settings checks press the
+            # same button there by the name and role in the profile, so this does too.
+            from ..recipes.settings_input import click
+            click(ctx,button)
+            return ctx.wait(recording,'native shortcut recording ready',timeout=20)
+        def pressed():
+            # Mint's tree had the row, and not the moment after (2026-12-22). A click that finds nothing presses nothing.
+            try:
+                ctx.click('text-glob:'+label+' hotkey: *',window='settings')
+            except RecipeBlocked as error:
+                if '(0 matches)' not in str(error):raise
+                return False
+            return True
+        try:
+            ctx.wait(pressed,'the click finds the row '+label,timeout=15)
+        except DriverFailed:raise     # covered input or the time limit is an answer of its own
+        except RecipeFailed:
+            raise RecipeBlocked('a click found no button of the row '+label+' for 15 s')
+        return ctx.wait(recording,'native shortcut recording ready',timeout=20)
+    def recording():
+        # The button of the row that is recording: "Recording Capture region hotkey".
+        return ctx.accessible({'owned':True,'name':'Recording * hotkey','visible':True,'showing':True})
     def cancel():
         # Do not send Esc if the person already finished/cancelled recording.
         if any(v.get('state')=='recording' for v in status().get('bindings',{}).values()):
             ctx.focus('settings',raise_window=True);ctx.keys('Esc')
     scope.defer('cancel owned shortcut recording',cancel,priority=700)
-    return Fixture(start=start,cancel=cancel,status=status,recording_status=observation.recording_status,
+    return Fixture(start=start,cancel=cancel,status=status,recording=recording,
                    no_operation_baseline=lambda:Fixture(active=ctx.call('diagnostics')['activeOperations'],
                                                          history_total=ctx.call('history.list',{'limit':1}).get('total',0)))
 

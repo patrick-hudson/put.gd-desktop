@@ -1315,7 +1315,9 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  // Codes first, from the full image; their areas are filled in every band copy.
  QElapsedTimer stage;
  stage.start();
- result.recognition.codes = readCodes(image);
+ // The search gets half the time at most, so that there is some left for the text.
+ bool codesCut = false;
+ result.recognition.codes = readCodes(image, options.budgetMs > 0 ? start + std::chrono::milliseconds(options.budgetMs / 2) : std::chrono::steady_clock::time_point::max(), codesCut);
  QList<Quad> areas;
  for (const auto& code : std::as_const(result.recognition.codes)) areas.append(code.quad);
  result.timings.codesMs = stage.elapsed();
@@ -1388,7 +1390,7 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  const auto codes = std::move(result.recognition.codes);
  result.recognition = std::move(backendOut.recognition);
  result.recognition.codes = std::move(codes);
- result.truncated = backendOut.truncated;
+ result.truncated = backendOut.truncated || codesCut;
  result.used = std::move(backendOut.used);
  result.skipped = std::move(backendOut.skipped);
  result.dataFiles = std::move(backendOut.dataFiles);
@@ -1416,7 +1418,23 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
    if (!w.emoji && w.confidence < backendOut.minCopyConfidence) w.kept = false;
   }
  }
- result.text = copiedText(result.recognition, &result.lineTops);
+ // #2852: PaddleOCR reads a screen in rows across its columns. Only the copied text and its words are put in
+ // panel order, from a copy: the candidates, and with them Quick redact and the check before uploading, keep the engine's order.
+ QList<QRect> columns;
+ if (options.panels && activeBackend->name() == QLatin1String("paddle") && result.recognition.panels == 1 &&
+     !result.recognition.lines.isEmpty() && qint64(image.width) * image.height >= options.limits.largeInputPixels) {
+  QList<int> heights;
+  for (const auto& line : std::as_const(result.recognition.lines)) heights.append(line.rect.height());
+  std::nth_element(heights.begin(), heights.begin() + heights.size() / 2, heights.end());
+  columns = panels(image, areas, heights[heights.size() / 2]);
+ }
+ if (columns.size() > 1) {
+  auto ordered = inPanelOrder(result.recognition, columns);
+  result.text = copiedText(ordered, &result.lineTops);
+  result.ordered = std::move(ordered.words);
+ } else {
+  result.text = copiedText(result.recognition, &result.lineTops);
+ }
 
  // Quick-redact-only rereads join after copiedText() so they never enter the
  // copied text (kept=false, reread=true).
@@ -1472,9 +1490,13 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
  // follow the first read's words, and truncated means the first pass (#1929).
  QList<TextWord> rereads;
  for (const auto& w : job.recognition.words) {
-  if (options.words && w.kept) out.words.append(word(w));
   if (options.candidates && !w.reread) out.candidates.append(word(w));
   if (options.candidates && w.reread && w.text.toUtf8().size() <= textjob::maximumWordBytes) rereads.append(word(w));
+ }
+ if (options.words) {
+  for (const auto& w : job.ordered.isEmpty() ? job.recognition.words : job.ordered) {
+   if (w.kept) out.words.append(word(w));
+  }
  }
  for (const auto& c : job.recognition.codes) {
   TextCode code;
@@ -1492,7 +1514,10 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
   encoding.candidates = options.candidates;
   // Only into a result the bounds left whole: one they cut is truncated already,
   // and rereads added to it could cost first-read candidates when it is cut again.
-  const auto encoded = textjob::encodeResult(out, encoding);
+  // A search for codes that ran out of time (#2876) cut nothing here.
+  TextResult whole = out;
+  whole.truncated = false;
+  const auto encoded = textjob::encodeResult(whole, encoding);
   qint64 room = QJsonDocument::fromJson(encoded).object().value(QStringLiteral("truncated")).toBool(true) ? 0 : textjob::maximumOutputBytes - encoded.size();
   for (const auto& w : std::as_const(rereads)) {
    const qint64 bytes = QJsonDocument(textjob::wordsJson({w})).toJson(QJsonDocument::Compact).size() - 1;

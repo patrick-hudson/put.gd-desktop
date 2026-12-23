@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QUuid>
 #include <QTest>
+#include "fixtures/FileSizeLimit.h"
 using namespace putgd;
 class PayloadTest: public QObject {
  Q_OBJECT
@@ -181,6 +182,16 @@ private slots:
   ArtifactStore store(d.filePath("spool")); ClipboardPayload p; p.kind="files"; p.files={f.fileName(),d.filePath("missing.txt")};
   auto result=store.acquire("operation",p,ResourceLimits{}); QCOMPARE(result.error.code,QString("source_missing")); QVERIFY(result.artifacts.isEmpty());
   QVERIFY(!QDir(d.filePath("spool/operation")).exists()); QCOMPARE(result.error.details["itemIndex"].toInt(),1);
+ }
+ // #2809: a full disk cuts the queued copy short only when its buffer is written, and Qt 6.4 says that
+ // save worked. The upload is refused; it never goes out cut short.
+ void aCopyCutShortByAFullDiskIsNeverQueued() {
+  QTemporaryDir d;ArtifactStore store(d.filePath("spool"));ClipboardPayload p;p.kind="text";p.bytes=QByteArray(8*1024,'x');
+  Acquisition result;
+  {FileSizeLimit limit(4*1024);QVERIFY(limit.set);result=store.acquire("operation",p,ResourceLimits{});}
+  if(!result.error&&!result.artifacts.isEmpty())QCOMPARE(QFileInfo(result.artifacts[0].path).size(),qint64(p.bytes.size()));
+  QCOMPARE(result.error.code,QString("artifact_io"));QVERIFY(result.artifacts.isEmpty());
+  QVERIFY(!QDir(d.filePath("spool/operation")).exists());
  }
 };
 QTEST_GUILESS_MAIN(PayloadTest)

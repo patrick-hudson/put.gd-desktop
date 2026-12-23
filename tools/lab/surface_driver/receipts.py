@@ -107,5 +107,5 @@ def write_receipts(out, environment, rows, campaign, coverage, *, evidence=None,
         fields = ('interaction','desktop','package','host','placement','guest','destination','recipe','build')
         identity = lambda row: tuple(row.get(k) for k in fields)
         combined = {identity(row): row for row in previous}
-        combined.update((identity(row), row) for row in entries)
+        combined.update((identity(row), row) for row in entries if row.get('interaction'))
         write_json(coverage, {'schemaVersion': SCHEMA_VERSION, 'campaign': campaign, 'entries': list(combined.values())}, redactor=redactor)

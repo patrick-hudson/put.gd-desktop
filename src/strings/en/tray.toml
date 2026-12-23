@@ -170,6 +170,10 @@ context = "Lowercase reason inserted into a tray notification sentence about a f
 text = "the destination's connection test failed"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
+[tray.reason.credentials_locked]
+text = "the saved credentials are locked in the keyring and must be unlocked in Destinations"
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
+
 [tray.reason.credentials_rejected]
 text = "the destination rejected the saved credentials"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
@@ -180,6 +184,10 @@ context = "Lowercase reason inserted into a tray notification sentence about a f
 
 [tray.reason.folder_unavailable]
 text = "the destination folder isn't available"
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
+
+[tray.reason.keyring_locked]
+text = "the keyring is locked and must be unlocked first"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.keyring_unreadable]
@@ -305,6 +313,10 @@ context = "Text shown to users in the tray menu and desktop notifications."
 [tray.tray_controller.scrolling_capture_incomplete]
 text = "Scrolling capture incomplete"
 context = "Text shown to users in the tray menu and desktop notifications."
+
+[tray.tray_controller.scrolling_capture_may_be_out_of_order]
+text = "Scrolling capture may be out of order"
+context = "Title of the notification for a scrolling capture whose screens may be joined in the wrong order."
 
 [tray.tray_controller.scrolling_capture_may_have_gaps]
 text = "Scrolling capture may have gaps"
@@ -1128,6 +1140,14 @@ context = "tray.reason.credentials_rejected as a sentence of its own."
 text = "The destination needs to be set up again in Destinations."
 context = "tray.reason.setup_again as a sentence of its own."
 
+[tray.reason_sentence.credentials_locked]
+text = "The saved credentials are locked in the keyring. Unlock them in Destinations."
+context = "tray.reason.credentials_locked as a sentence of its own."
+
+[tray.reason_sentence.keyring_locked]
+text = "The keyring is locked. Unlock it and try again."
+context = "tray.reason.keyring_locked as a sentence of its own."
+
 [tray.reason_sentence.keyring_unreadable]
 text = "Couldn't read the saved credentials from the keyring."
 context = "tray.reason.keyring_unreadable as a sentence of its own."
@@ -1185,7 +1205,15 @@ context = "Notification body when the sensitive text check found something; its 
 
 [tray.notice.show]
 text = "Show"
-context = "Notification button that raises the sensitive text prompt."
+context = "Notification button that brings the waiting window forward: the sensitive text prompt, or a recording's review."
+
+[tray.notice.recording]
+text = "Recording"
+context = "Notification title, above tray.notice.recording_waiting."
+
+[tray.notice.recording_waiting]
+text = "Your recording is waiting for review."
+context = "Notification body when the recording shortcut was pressed and the desktop kept the review window behind another window. Its button is tray.notice.show."
 
 [tray.notice.file_manager_menu]
 text = "File manager menu"

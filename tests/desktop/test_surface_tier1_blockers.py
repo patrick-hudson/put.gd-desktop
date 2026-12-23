@@ -66,6 +66,13 @@ class SelectorMapping(unittest.TestCase):
             self.assertFalse(probe.native_capture_process(7))
             self.assertFalse(probe.selector_process(7))
 
+    def test_the_recording_helper_draws_a_picker_but_takes_no_capture(self):
+        data=b'synthetic recording helper';digests={'putgd-record':hashlib.sha256(data).hexdigest()}
+        with patch.object(probe,'VERIFIED_HELPER_SHA256',digests),patch.object(probe,'owned',return_value=True):
+            for check,expected in ((probe.selector_process,True),(probe.native_capture_process,False)):
+                with patch('builtins.open',return_value=io.BytesIO(data)):
+                    self.assertEqual(check(7),expected)
+
     def test_appimage_helper_needs_the_verified_extracted_binary_bytes(self):
         """The controller-provided inventory distinguishes installed bytes from a lookalike."""
         trusted=b'synthetic trusted binary';digests={'putgd-region':hashlib.sha256(trusted).hexdigest()}
@@ -98,6 +105,18 @@ class SelectorMapping(unittest.TestCase):
             self.assertFalse(probe.witness_foreground(guarded)['ok'])
             with patch.object(probe,'owned',return_value=False):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
+            selector['rect']=[None]*4       # it has only just opened, and GNOME hasn't given it a place yet
+            with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
+
+    def test_the_recording_selector_is_found_only_when_asked_for(self):
+        selector=dict(request_id='request-1',client_pid=7,name='Recording region',rect=[0,0,1280,800],pointer=True,keyboard=True)
+        query=lambda name:dict(selector=True,accessible={'name':name},compositor={'kind':'gnome-lab-witness'})
+        with patch.object(probe,'gnome_witness',side_effect=lambda *args:json.dumps(selector)),patch.object(probe,'owned',return_value=True):
+            self.assertEqual(probe.geometry(query('Recording region'))['name'],'Recording region')
+            with patch.object(probe,'accessible',return_value=[]):
+                for asked,shown in (('Capture region','Recording region'),('Recording region','Capture region'),('Recording region','Something else')):
+                    selector['name']=shown
+                    with self.assertRaises(RuntimeError):probe.geometry(query(asked))
 
     def test_native_cover_survives_selection_and_output_union(self):
         cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True)
@@ -113,6 +132,20 @@ class SelectorMapping(unittest.TestCase):
                  patch.object(probe,'native_capture_process',return_value=False):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
 
+    def test_native_cover_is_found_beside_a_page_with_the_same_words(self):
+        # Mint: Settings shows "Capture region" as the choice of a list, and the selector itself is not in the tree.
+        cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True, name='')
+        query = dict(title='.*', selector=True, no_buttons=True, accessible={'name':'Capture region','application':'putgd*'})
+        with patch.dict('os.environ', XDG_SESSION_TYPE='x11'), patch.object(probe,'run',return_value=' 0: +*V 1280/300x800/200+0+0  V\n'), \
+             patch.object(probe,'x11_windows',return_value=[cover]), patch.object(probe,'owned',return_value=True), \
+             patch.object(probe,'accessible',return_value=[dict(pid=8,name='Capture region',role='combo box',rect=[30,40,200,30])]):
+            for helper in (True, False):
+                with patch.object(probe,'native_capture_process',return_value=helper):
+                    if helper:
+                        self.assertEqual(probe.geometry(query), cover)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
+
     def test_anonymous_wayland_cover_needs_exact_owned_helper_and_unique_size(self):
         window=dict(id=1,pid=7,title='',frame=[0,0,1280,800],type=0)
         placement=probe.WaylandPlacement({});placement._windows=[window]
@@ -124,6 +157,50 @@ class SelectorMapping(unittest.TestCase):
             placement._cache.clear();placement._windows=[window]
             with patch.object(probe,'owned',return_value=owned),patch.object(probe,'selector_process',return_value=helper):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):placement.toplevel(7,'Capture region',[0,0,1280,800])
+
+    def test_wayland_dialog_is_found_by_its_accessible_name_when_only_its_title_ends_in_the_app_name(self):
+        size,name=[0,0,560,483],'Create diagnostics package'
+        dialog=dict(id=1,pid=7,title=name+' — put.gd',frame=[680,286,560,483],type=0)
+        placement=probe.WaylandPlacement({});placement._windows=[dialog]
+        with patch.object(probe,'owned',return_value=True):
+            self.assertEqual(placement.toplevel(7,name,size)['window_id'],1)
+            # A window with exactly this title still wins, and a second match is still refused.
+            placement._cache.clear();placement._windows=[dialog,dict(dialog,id=2,title=name)]
+            self.assertEqual(placement.toplevel(7,name,size)['window_id'],2)
+            placement._cache.clear();placement._windows=[dialog,dict(dialog,id=2)]
+            with self.assertRaisesRegex(RuntimeError,'2 matches'):placement.toplevel(7,name,size)
+            for changed in (dict(dialog,pid=8),dict(dialog,frame=[680,286,561,483]),dict(dialog,title=name+' — another app')):
+                placement._cache.clear();placement._windows=[changed]
+                with self.assertRaisesRegex(RuntimeError,'0 matches'):placement.toplevel(7,name,size)
+        placement._cache.clear();placement._windows=[dialog]
+        with patch.object(probe,'owned',return_value=False),self.assertRaisesRegex(RuntimeError,'0 matches'):
+            placement.toplevel(7,name,size)
+
+    def test_the_button_called_capture_region_does_not_hide_the_selector(self):
+        # Mint, 2026-12-22: the selector was on the screen, and only the main window's button had its name.
+        cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True, name='')
+        query = dict(title='.*', selector=True, accessible={'name':'Capture region', 'application':'putgd*'})
+        monitor = 'Monitors: 1\n 0: +*Virtual-1 1280/320x800/200+0+0 Virtual-1\n'
+        node = dict(pid=8, name='Capture region', role='push button', rect=[700,10,100,40])
+        with patch.dict('os.environ', XDG_SESSION_TYPE='x11'), patch.object(probe, 'run', return_value=monitor), \
+             patch.object(probe, 'x11_windows', return_value=[cover]), patch.object(probe, 'owned', return_value=True), \
+             patch.object(probe, 'native_capture_process', return_value=True), \
+             patch.object(probe, 'accessible', return_value=[node]):
+            self.assertEqual(probe.geometry(dict(query, no_buttons=True)), cover)
+            with self.assertRaisesRegex(RuntimeError, '0 matches'):probe.geometry(query)     # Tier 1 asks as before
+            node['role'] = 'panel'
+            with self.assertRaisesRegex(RuntimeError, '0 matches'):probe.geometry(dict(query, no_buttons=True))
+
+    def test_a_selector_takes_keys_while_it_has_the_keyboard(self):
+        target = dict(x=0, y=0, width=1280, height=800, pid=7, window_id='5', override_redirect=True)
+        for asked, helper, taken, hit, allowed in ((True,True,True,['5'],True),(False,True,True,['5'],False),(True,False,True,['5'],False),
+                                                   (True,True,False,['5'],False),(True,True,True,['9'],False)):
+            with self.subTest(asked=asked,helper=helper,taken=taken,hit=hit), patch.object(probe,'owned',return_value=True), \
+                 patch.object(probe,'x11_pointer',return_value=(1,1,0)),patch.object(probe,'x11_focus_owner',return_value='9'), \
+                 patch.object(probe,'x11_ancestors',return_value=['9']),patch.object(probe,'x11_hit',return_value={'path':hit,'name':'other'}), \
+                 patch.object(probe,'selector_process',return_value=helper),patch.object(probe,'x11_keyboard_taken',return_value=taken), \
+                 patch.object(probe,'run',return_value='other'):
+                self.assertEqual(probe.x11_unmanaged_foreground(dict(geometry=target,recorder_grab=asked))['ok'],allowed)
 
     def test_native_pointer_cover_can_precede_accessibility_but_never_relaxes_keyboard(self):
         cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True, name='')
@@ -195,13 +272,15 @@ class PlasmaProperties(unittest.TestCase):
         return scope
 
     def test_existing_ksecretd_keeps_its_name_and_collections_while_private_client_is_pinned(self):
-        scope=self.keyring_scope(dict(owner=':1.7',pid=99,provider='ksecretd'))
-        self.assertEqual(keyring.isolated_service(scope)['bus_name'],':1.100')
-        scope.restart.assert_called_once_with({'QTKEYCHAIN_BACKEND':'libsecret','KDE_SESSION_VERSION':'',
-                                              'SECRET_SERVICE_BUS_NAME':':1.100'})
-        self.assertNotIn('--replace',scope.launch.call_args.args[0])
-        self.assertTrue(scope.launch.call_args.kwargs['environment']['XDG_DATA_HOME'].startswith(scope.root+'/'))
-        scope.stop.assert_not_called()
+        for provider in ('ksecretd', 'kwalletd6'):
+            with self.subTest(provider):
+                scope=self.keyring_scope(dict(owner=':1.7',pid=99,provider=provider))
+                self.assertEqual(keyring.isolated_service(scope)['bus_name'],':1.100')
+                scope.restart.assert_called_once_with({'QTKEYCHAIN_BACKEND':'libsecret','KDE_SESSION_VERSION':'',
+                                                      'SECRET_SERVICE_BUS_NAME':':1.100'})
+                self.assertNotIn('--replace',scope.launch.call_args.args[0])
+                self.assertTrue(scope.launch.call_args.kwargs['environment']['XDG_DATA_HOME'].startswith(scope.root+'/'))
+                scope.stop.assert_not_called()
 
     def test_owner_change_or_ambiguous_connection_refuses_private_client_restart(self):
         prior=dict(owner=':1.7',pid=99,provider='ksecretd')
@@ -209,6 +288,34 @@ class PlasmaProperties(unittest.TestCase):
                       self.keyring_scope(prior,names=[':1.100',':1.101'])):
             with self.assertRaises(RecipeBlocked):keyring.isolated_service(scope)
             scope.restart.assert_not_called()
+
+    def physical_keyring(self, before, after):
+        """A lab machine's own GNOME keyring; its collection list is BEFORE, then AFTER at cleanup."""
+        scope=self.keyring_scope(None)
+        scope.ctx.placement='native';scope.ctx.destination='local';scope.ctx.profile={'guest':None}
+        owner=dict(owner=':1.7',pid=99,provider='gnome-keyring-d') if before is not None else dict(owner=None,pid=None,provider=None)
+        lists=iter([before,before,after])
+        def reply(code):
+            if code==keyring.OWNER:return dict(owner)
+            return next(lists) if "'/org/freedesktop/secrets'" in code and ':1.7' in code else [':1.100']
+        scope.json.side_effect=reply
+        return scope
+
+    def test_a_gnome_keyring_is_never_used_and_must_come_out_unchanged(self):
+        """On a lab machine, and in the Debian guest, whose Plasma has it too."""
+        for guest,after,changed in ((False,['login'],False),(False,['login','putgd fixture'],True),(True,['login'],False),(True,['login','putgd fixture'],True)):
+            scope=self.physical_keyring(['login'],after)
+            if guest:
+                scope.ctx.placement='boat';scope.ctx.profile={'guest':'owned'}
+            self.assertEqual(keyring.isolated_service(scope)['bus_name'],':1.100')
+            self.assertEqual(scope.restart.call_args.args[0]['SECRET_SERVICE_BUS_NAME'],':1.100')
+            check=next(c.args[1] for c in scope.defer.call_args_list if c.args[0]=='preserved desktop Secret Service')
+            if changed:
+                with self.assertRaises(RecipeBlocked):check()
+            else:check()
+        scope=self.physical_keyring(None,None)
+        with self.assertRaises(RecipeBlocked):keyring.isolated_service(scope)
+        scope.launch.assert_not_called()
 
     def test_unowned_service_keeps_existing_non_aurora_fixture_behaviour(self):
         scope=self.keyring_scope(dict(owner=None,pid=None,provider=None),

@@ -1,6 +1,7 @@
 #include "SftpSsh.h"
 #include "SftpCommon.h"
 #include "core/HostEnvironment.h"
+#include "core/SaveFile.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -638,7 +639,7 @@ Error trustLine(const QString& path, const QString& line, const QString& previou
     if (!out.open(QIODevice::WriteOnly)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_written());
     out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     out.write((kept.join('\n') + '\n').toUtf8());
-    if (!out.commit()) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_written());
+    if (!putgd::commitSaved(out)) return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_cant_be_written());
     if (::lstat(encoded.constData(), &info) != 0 || !S_ISREG(info.st_mode) || (info.st_mode & 0777) != 0600 || info.st_uid != ::getuid())
         return knownHostsError(path, putgd::strings::storage::sftp_ssh::it_didnt_end_up_as());
     return {};

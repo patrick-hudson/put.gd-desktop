@@ -35,7 +35,7 @@ from passing tests.
 | Session JSON transport | `src/app/LocalServer.*`, `src/cli/main.cpp` | `tests/integration/test_cli.cpp`, [CLI](cli.md) |
 | Optional stdio MCP | `tools/mcp/` | `tests/integration/test_mcp.py`, [MCP](mcp.md) |
 | Screen recording, helper supervisor and private review | `src/core/RecordingModel.*`, `src/app/RecordingService.*`, `src/app/RecordingBackend.h`, `src/app/RecordingHelperBackend.*`, `src/record/` | `tests/unit/test_recording_model.cpp`, `tests/integration/test_recording_service.cpp`, `tests/integration/test_recording_helper.cpp`, `tests/integration/test_recording_pipeline.cpp`, [recording](../design/recording.md) |
-| Scrolling capture, its helper session, tracker and recovery note | `src/core/ScrollTracker.*`, `src/record/Scroll*`, `src/record/FrameTap.*`, `src/record/X11ScrollInjector.*`, `src/record/KdeFakeInput.*`, `src/platform/wayland/VirtualPointer.*`, `src/app/ScrollBackend.h`, `src/app/ScrollCaptureService.*`, `src/app/ScrollHelperBackend.*` | `tests/unit/test_scroll_tracker.cpp`, `tests/unit/test_scroll_session.cpp`, `tests/integration/test_scroll_service.cpp`, `tests/integration/test_scroll_capture_x11.cpp`, [scrolling capture](../design/scroll-capture.md), [its suites](../testing/testing.md#scrolling-capture-suites) |
+| Scrolling capture, its helper session, tracker and recovery note | `src/core/ScrollTracker.*`, `src/core/UnevenLines.*`, `src/record/Scroll*`, `src/record/FrameTap.*`, `src/record/X11ScrollInjector.*`, `src/record/KdeFakeInput.*`, `src/platform/wayland/VirtualPointer.*`, `src/app/ScrollBackend.h`, `src/app/ScrollCaptureService.*`, `src/app/ScrollHelperBackend.*` | `tests/unit/test_scroll_tracker.cpp`, `tests/unit/test_scroll_session.cpp`, `tests/integration/test_scroll_service.cpp`, `tests/integration/test_scroll_capture_x11.cpp`, [scrolling capture](../design/scroll-capture.md), [its suites](../testing/testing.md#scrolling-capture-suites) |
 | Interface strings: the English catalog, its generator, `en.cat` lookup, list helper and migration tools | `src/strings/en/`, `src/core/Strings.*`, `src/core/StringsList.*`, `cmake/Strings.cmake`, `tools/strings/`, `packaging/install.sh.in` | `tests/ci/test_message_composition.py`, `tests/integration/test_pages.cpp`, [interface strings](../design/strings.md) |
 | Edit & upload editor and agent editing | `src/editor/`, `src/ui/EditorWindow.*`, `src/ui/ImageEditor.*`, `src/core/EditorJob.*`, `src/core/SanitizedPng.*` | `tests/unit/test_editor.cpp`, `tests/gui/test_editor_window.cpp`, `tests/integration/test_editor_job.cpp`, [image editor](../design/image-editor.md) |
 | File-manager “Upload with put.gd” | `src/app/FileManagerIntegration.*`, `src/app/file-manager-script.sh`, `src/app/file-manager-launcher.sh`, `src/filemanager/` | `tests/unit/test_file_manager_integration.cpp`, `tests/unit/test_file_manager_launcher.py`, [file-manager upload](../design/file-manager-upload.md) |
@@ -57,7 +57,8 @@ receipts. Archive/VM builds must carry the exact exported commit/tree/count as
 documented in docs/release/versioning.md; unknown provenance must remain labeled unknown.
 Provision the pinned official AWS SDK following build.md; preserve dynamic distro Qt
 linking and the Qt 6.4.2 API floor. Passwordless `sudo -n` setup is authorized
-on the six builders; ask the user when administrator authentication is required.
+on the six builders. Elsewhere, ask the user to install missing distro packages when administrator
+authentication is required, and never assemble a substitute toolchain.
 Run the MCP contract suite separately as documented in mcp.md. Never interpret a fixture,
 offscreen Qt test, or successful capability query as proof of a real desktop workflow.
 
@@ -105,7 +106,7 @@ finished (by `scroll.stop` too), whole as far as it was scrolled; `lost_track`, 
 `top_not_reached` are partial (`truncated`). While it runs, `activity`, `driver` and `pausedBy` say what
 the bar says; a user who moves the mouse pauses auto-scroll (`pausedBy: pointer`) and
 `scroll.autoScroll {on: true}` goes on.
-Read `foundAgain` and `note` too: a place found again while the user scrolled may leave missing rows. History carries the note; `scroll_found_again` asks to check the image when there is no other warning.
+Read `foundAgain` and `note` too: a place found again while the user scrolled may leave missing rows. History carries the note; `scroll_found_again` asks to check the image when there is no other warning. Read `mismatched` as well: above 0, the image did not show what the page showed at the same place, or a frame may be joined at the wrong one, so compare it with the page before you rely on it. Above 0, `orderUnsure` means that parts of the image may be in the wrong order: compare it the same way.
 The tool and method forms are in [CLI](cli.md#scrolling-capture) and [MCP](mcp.md#tools-and-effects).
 It sends real wheel events to a live desktop, so run it only at a window you opened for the test, with
 the pointer and keyboard left alone, and never on a physical desktop without its lease.
@@ -116,7 +117,7 @@ show.
 ## Desktop and release gates
 
 Use the [Linux acceptance matrix](../testing/acceptance-matrix.md): Mint, Ubuntu, Kubuntu,
-Fedora and Debian; Cinnamon, GNOME and KDE; native X11 and Wayland coverage.
+Fedora, Debian and NixOS; Cinnamon, GNOME, KDE and Hyprland; native X11 and Wayland coverage.
 Choose physical hosts and VMs per gate, prefer builders, provision missing
 profiles, and keep physical-hardware release gates on physical machines.
 

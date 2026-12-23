@@ -171,11 +171,38 @@ host_has_entry() {
 # windowed helpers' app IDs while this mount runs, unless the host has them
 # (a DEB/RPM install, or another running launch). `ln` publishes the complete
 # entry and fails rather than replace one that appeared meanwhile.
+#
+# GNOME Shell can keep the icon path of an earlier start, and the mount has a
+# new name at every start (#2909). So the entry names a copy that stays in place.
+# Whatever goes wrong with the copy, the mounted file still serves this start.
+window_icon() {
+    mounted=$appdir/usr/share/icons/hicolor/scalable/apps/putgd.svg
+    [ -f "$mounted" ] || return 0
+    case ${XDG_CACHE_HOME:-} in
+        /*) kept=$XDG_CACHE_HOME/putgd/putgd.svg ;;
+        *) kept=${HOME:+$HOME/.cache/putgd/putgd.svg} ;;
+    esac
+    if (
+        case $kept in /*) ;; *) exit 1 ;; esac
+        [ -f "$kept" ] && cmp -s -- "$mounted" "$kept" && exit 0
+        [ -d "$kept" ] && exit 1
+        mkdir -p -- "${kept%/*}" || exit 1
+        # Renamed into place, so another launch never reads half a file.
+        copy=$(mktemp "${kept%/*}/.putgd-icon-XXXXXXXX") || exit 1
+        cat -- "$mounted" >"$copy" && mv -f -- "$copy" "$kept" && exit 0
+        rm -f -- "$copy"
+        exit 1
+    ) 2>/dev/null; then
+        printf '%s' "$kept"
+    else
+        printf '%s' "$mounted"
+    fi
+}
 icon_entry() {
     [ -x "$appdir/usr/bin/$1" ] || return 0
     host_has_entry "$1.desktop" && return 0
-    icon=$appdir/usr/share/icons/hicolor/scalable/apps/putgd.svg
-    [ -f "$icon" ] || return 0
+    icon=$(window_icon)
+    [ -n "$icon" ] || return 0
     target=${APPIMAGE:-"$appdir/AppRun"}
     case $icon$target in
         *'

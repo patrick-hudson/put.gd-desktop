@@ -275,7 +275,7 @@ def qemu_command(profile, run, overlay, ssh_port, vnc_display, acceleration, fir
     if firmware is not None:
         # Read-only shared code image plus this run's private, writable NVRAM copy.
         args += ['-drive', f"if=pflash,format={firmware['format']},readonly=on,file={firmware['code']}",
-                 '-drive', f"if=pflash,format={firmware['format']},file={firmware['vars']}"]
+                 '-drive', f"if=pflash,format={firmware.get('vars_format', firmware['format'])},file={firmware['vars']}"]
     if profile.get('name') == 'nixos-hyprland':
         # The immutable image contains no private host key. Only this
         # QEMU instance can deliver its generated public key on ttyS1.
@@ -537,7 +537,10 @@ def state(run):
 
 def ssh_args(run, bootstrap=False):
     info = state(run)
-    return ['ssh', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+    # Opt-in: a login takes a third of a second, and the map's checks make hundreds; let them share one.
+    share = (['-o', 'ControlMaster=auto', '-o', 'ControlPersist=60', '-o', 'ControlPath=' + str(Path(run) / 'ssh.sock')]
+             if os.environ.get('PUTGD_LAB_SSH_SHARE') and not bootstrap else [])
+    return ['ssh', *share, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
             '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=5',
             '-o', 'UserKnownHostsFile=' + info['known_hosts'],
             '-i', info['bootstrap_key'] if bootstrap else str(Path(run) / 'identity'),
@@ -807,6 +810,11 @@ def _launch_machine(args, profile, golden, run, golden_sha256, golden_identity, 
         firmware = {**firmware, 'vars': str(vars_copy),
                     'code_sha256': hash_file(firmware['code']),
                     'vars_template_sha256': hash_file(firmware['vars_template'])}
+        if getattr(args, 'snapshots', False) and firmware['format'] != 'qcow2':
+            command(['qemu-img', 'convert', '-f', firmware['format'], '-O', 'qcow2', vars_copy, run / 'vars.qcow2'])
+            vars_copy.unlink()
+            os.chmod(run / 'vars.qcow2', 0o600)
+            firmware.update(vars=str(run / 'vars.qcow2'), vars_format='qcow2')
     command(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', run / 'identity'])
     known_hosts = run / 'known_hosts'
     known_hosts.write_bytes(Path(args.known_hosts).read_bytes() if args.known_hosts else b'')
@@ -866,6 +874,8 @@ def launch(args):
     elif args.profile != 'nixos-hyprland' or not overlay_cleanup.nix_image(golden):
         raise LabError('A pinned --known-hosts file is required outside the NixOS store image')
     firmware = uefi_firmware(profile)
+    if getattr(args, 'memory_mib', None):
+        profile = dict(profile, memory_mib=args.memory_mib)
     heads, layout = head_plan(profile, getattr(args, 'heads', None), getattr(args, 'layout', None))
     before = golden.stat()
     golden_identity = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
@@ -1179,6 +1189,10 @@ def guest_outputs(run, backend):
 
 def parse_wlr_randr(document):
     outputs = []
+    # The compositor lists its outputs in any order; QEMU's head N is the connector Virtual-N+1.
+    numbers = [re.fullmatch(r'Virtual-(\d+)', item['name']) for item in document]
+    if all(numbers):
+        document = [item for _, item in sorted(zip(numbers, document), key=lambda pair: int(pair[0][1]))]
     for index, item in enumerate(document):
         modes = item.get('modes', [])
         current = next((mode for mode in modes if mode.get('current')), None)
@@ -2390,6 +2404,8 @@ def main():
     launch_parser.add_argument('--vnc-display', type=int, default=20)
     launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')
     launch_parser.add_argument('--timeout', type=int, default=180)
+    launch_parser.add_argument('--memory-mib', type=int, help="The guest's memory; overrides the profile")
+    launch_parser.add_argument('--snapshots', action='store_true', help='Keep UEFI variables in a file that QEMU can snapshot (savevm)')
     launch_parser.add_argument('--heads', type=int, help=f'Virtual monitors (1-{MAX_HEADS}); overrides the profile')
     launch_parser.add_argument('--layout', help='Per-head WxH+X+Y list in head order, e.g. 2560x1440+0+0,1920x1080-1920+0')
     for name in ('recover-staging', 'reset', 'cleanup', 'collect', 'screenshot', 'key', 'input', 'install', 'start', 'run', 'cli', 'layout', 'preflight'):

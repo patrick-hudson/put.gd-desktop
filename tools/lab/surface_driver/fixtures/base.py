@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path, PurePosixPath
+import re
 import shlex
 import sys
 import time
@@ -21,6 +22,35 @@ class Fixture(dict):
             raise AttributeError(name) from error
 
 
+def on_physical_desktop(ctx):
+    return getattr(ctx, 'placement', None) == 'native' and bool(getattr(getattr(ctx, 'target', None), 'physical', None))
+
+
+def require_owned_session(ctx, what, issue=None):
+    """Synthetic state needs a session this run owns: a disposable guest, or a lab machine's own
+    desktop while this run holds its lock.
+
+    On the machine itself put.gd still runs in the run's private folders, only the local
+    destination is allowed, and a fixture must put back everything it touched, because no guest is
+    thrown away afterwards. Mounts, firewall rules, display changes, shell restarts, extra packages
+    and permission grants keep their own guest-only checks.
+    """
+    if ctx.placement in ('guest', 'boat') and ctx.profile.get('guest'):
+        return
+    if on_physical_desktop(ctx) and ctx.destination == 'local' and ctx.target._lock:
+        ctx.target.heartbeat(force=True)  # Asks the lock itself now; blocks when it is not ours.
+        return
+    raise RecipeBlocked(what + ' requires a disposable guest, or a lab desktop whose lock this run holds', issue=issue)
+
+
+def kind_of_error(stderr):
+    """Which line of the script failed and with what kind of error. Never the message: it can hold anything."""
+    lines, kinds = re.findall(r'^  File "<stdin>", line (\d+)', stderr, re.M), re.findall(r'^([\w.]+(?:Error|Exit|Exception|Expired))\b', stderr, re.M)
+    bus = re.findall(r'GDBus\.Error:([\w.]+)', stderr)
+    said = (['line ' + lines[-1]] if lines else []) + kinds[-1:] + bus[-1:]
+    return ' (' + ', '.join(said) + ')' if said else ''
+
+
 class Scope:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -37,7 +67,9 @@ class Scope:
     def defer(self, label, function, *, priority=0, guest_only=False):
         """``guest_only``: the finalizer cleans only state inside the guest, so retiring the guest
         does what it would have done. Anything that copies out of the guest or cleans host or
-        remote state must not say so."""
+        remote state must not say so. On a physical desktop nothing is retired, so every
+        finalizer has to do its work there."""
+        guest_only = guest_only and not on_physical_desktop(self.ctx)
         self.finalizers.append((priority, label, _GuestOnly(function) if guest_only else function))
 
     def python(self, code, *, timeout=60):
@@ -50,7 +82,7 @@ class Scope:
                 caller = caller.f_back
             location = Path(caller.f_code.co_filename).name + ':' + str(caller.f_lineno) if caller else 'fixture'
             del caller
-            raise RecipeBlocked('fixture target command failed at ' + location)
+            raise RecipeBlocked('fixture target command failed at ' + location + kind_of_error(result.get('stderr') or ''))
         return result['stdout']
 
     def json(self, code, **kwargs):
@@ -222,12 +254,24 @@ except (ProcessLookupError,FileNotFoundError):pass
                         function()
                     except Exception as error:
                         self.errors.append(label+': '+type(error).__name__)
+                        self._say(label, error, active)
                         failures.append(getattr(function, 'guest_only', False) and only_unreachable(error, active))
             finally:
                 self.ctx._deadline = previous
             errors, self.errors = self.errors, []
             self.guest_local_errors = self._guest_local(errors, failures)
         return errors
+
+    def _say(self, label, error, active):
+        """The errors tell only the kind, and what a recipe makes of them hides what went wrong before. The checks' own words are safe to note."""
+        note = getattr(self.ctx, 'note', None)
+        if not note:
+            return
+        if isinstance(active, (RecipeBlocked, RecipeFailed)) and not getattr(self, 'said', None):
+            self.said = True
+            note('went wrong before the cleanup: ' + str(active)[:400])
+        if isinstance(error, (RecipeBlocked, RecipeFailed)):
+            note('cleanup, ' + label + ': ' + str(error)[:400])
 
     def _guest_local(self, errors, failures):
         """``errors`` when every one of them is a guest-only finalizer that could not reach the guest, else none.

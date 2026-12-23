@@ -175,10 +175,58 @@ remove_cosmic_line() {
     rm -f -- "$staged"
 }
 
+# The putgd and putgd-cli commands in ~/.local/bin (CommandLineTools), only while they
+# are exactly what put.gd wrote for this image. An edited or foreign file stays.
+remove_commands() {
+    commands=${own_directory%/*}/cli-path/appimage.owned
+    ours "$commands" && grep -Fxq -- '# X-putgd-Managed=true' "$commands" || return 0
+    image=$(sed -n 's/^image //p' -- "$commands")
+    # That record has links resolved, such as /var/home for /home.
+    [ "$image" = "$configured" ] ||
+        [ "$image" = "$(cd -P -- "${configured%/*}" && pwd -P)/${configured##*/}" ] || return 0
+    target="target='$(printf '%s' "$image" | sed "s/'/'\\\\''/g")'"
+    while IFS= read -r line; do
+        case $line in
+            'shim '*' '*' '*)
+                line=${line#shim * }
+                if ours "${line#* }" && grep -Fxq -- "$target" "${line#* }"; then
+                    remove_exact "${line%% *}" "${line#* }"
+                fi
+                ;;
+        esac
+    done <"$commands"
+    rm -f -- "$commands"
+    rmdir -- "${commands%/*}" 2>/dev/null || :
+}
+
+# What else put.gd made for this image (#2939): its commands, AppRun's copy of the
+# icon and put.gd's own notes. If the image's folder is gone too, it may be on a drive
+# that isn't mounted now, so all of these stay.
+remove_leftovers() {
+    [ -d "${configured%/*}" ] || return 0
+    remove_commands
+    case ${XDG_CACHE_HOME:-} in
+        /*) icon=$XDG_CACHE_HOME/putgd/putgd.svg ;;
+        *) icon=${HOME:+$HOME/.cache/putgd/putgd.svg} ;;
+    esac
+    case $icon in
+        /*) ! ours "$icon" || ! cmp -s -- "$own_directory/putgd.svg" "$icon" || rm -f -- "$icon" ;;
+    esac
+    remove_owned "$own_directory/appimage.stamp"
+    # put.gd writes these two again at its next start. An installed package's menu
+    # entries read them too, so they stay once one has run here.
+    [ -e "$own_directory/system.stamp" ] || {
+        remove_owned "$own_directory/encrypted-entry-hidden"
+        remove_owned "$own_directory/upload-images-only"
+    }
+}
+
 # Remove only what this integration's record says it owns, keeping settings.
 cleanup_missing() {
     ours "$record" && grep -Fxq -- '# X-putgd-Managed=true' "$record" &&
         grep -Fxq -- "# X-putgd-IntegrationId=$integration_id" "$record" || return 0
+    # Before the icon goes that the copy is compared with.
+    remove_leftovers
     cosmic=
     cosmic_backed_up=false
     # The record lists the COSMIC file before its lines, one per entry (#2119).
@@ -194,6 +242,7 @@ cleanup_missing() {
         esac
     done <"$record"
     rm -f -- "$record"
+    rmdir -- "$own_directory" 2>/dev/null || :
     stop_watch path
 }
 

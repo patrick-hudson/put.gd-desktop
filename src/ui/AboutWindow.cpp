@@ -2,7 +2,7 @@
 #include "Theme.h"
 #include "Ui.h"
 #include "Fonts.h"
-#include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include <QApplication>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -131,14 +131,15 @@ AboutWindow::AboutWindow(const QJsonObject& residentBuild,QWidget* parent):QDial
  auto* scroll=new BuildFacts(details,body);bodyColumn->addWidget(scroll);scroll->hide();
  auto* browser=new Ui::BrowserFeedback(body);browser->setObjectName("aboutWebsiteFeedback");bodyColumn->addWidget(browser);browser->installEventFilter(this);
  auto* buttons=new QWidget(body);buttons->setObjectName("aboutActions");auto* actions=new QHBoxLayout(buttons);actions->setContentsMargins(0,0,0,0);actions->setSpacing(Ui::space(Ui::Space::s));bodyColumn->addWidget(buttons);
- auto* website=new QPushButton(Ui::icon("open-external"),putgd::strings::ui::about_window::put_gd_website(),buttons);website->setObjectName("putgdWebsite");website->setAutoDefault(false);Ui::role(website,"link");website->setProperty("uiFlush",true);actions->addWidget(website);connect(website,&QPushButton::clicked,this,[browser]{const QUrl url("https://put.gd");host::openLink(url,browser->opening(url));});actions->addStretch();
+ auto* website=new QPushButton(Ui::icon("open-external"),putgd::strings::ui::about_window::put_gd_website(),buttons);website->setObjectName("putgdWebsite");website->setAutoDefault(false);Ui::role(website,"link");website->setProperty("uiFlush",true);actions->addWidget(website);connect(website,&QPushButton::clicked,this,[browser]{const QUrl url("https://put.gd");Ui::openLink(url,browser->opening(url));});actions->addStretch();
  auto* close=new QPushButton(putgd::strings::ui::about_window::close(),buttons);close->setObjectName("closeAbout");Ui::role(close,"lead");close->setDefault(true);actions->addWidget(close);connect(close,&QPushButton::clicked,this,&QDialog::accept);
  header->chromeAfter(close);
  connect(toggle,&QToolButton::toggled,this,[this,scroll,copy](bool expanded){scroll->setVisible(expanded);copy->setVisible(expanded);fitHeight();});
 }
 // Grow to the content, up to a readable maximum inside the screen; the facts scroll only beyond it.
 int AboutWindow::maximumFitHeight()const{const auto* display=screen()?screen():QGuiApplication::primaryScreen();const int screenRoom=display?display->availableGeometry().height()-2*Ui::space(Ui::Space::xl):Ui::scaled(600);return qMin(Ui::scaled(600),screenRoom);}
-void AboutWindow::showEvent(QShowEvent* event){fitHeight();QDialog::showEvent(event);}
+// Build details is first in the tab order, and on some desktops Return presses the focused button instead of Close (#3183).
+void AboutWindow::showEvent(QShowEvent* event){fitHeight();if(!event->spontaneous())findChild<QPushButton*>("closeAbout")->setFocus();QDialog::showEvent(event);}
 // A failed browser open reports back later; the fixed-height window makes room for it.
 bool AboutWindow::eventFilter(QObject* watched,QEvent* event){if(event->type()==QEvent::Show||event->type()==QEvent::Hide)QTimer::singleShot(0,this,[this]{if(isVisible())fitHeight();});return QDialog::eventFilter(watched,event);}
 void AboutWindow::fitHeight(){layout()->setSizeConstraint(QLayout::SetNoConstraint);setMinimumHeight(0);setMaximumHeight(maximumFitHeight());auto* facts=findChild<QScrollArea*>("aboutBuildScroll");

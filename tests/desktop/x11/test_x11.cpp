@@ -1,10 +1,13 @@
 #include "platform/x11/X11Shortcuts.h"
+#include "platform/x11/X11SourceAdapter.h"
 #include "platform/x11/X11Capture.h"
 #include "platform/x11/NativeRegionOverlay.h"
 #include "platform/x11/X11Reply.h"
 #include "fixtures/Waits.h"
+#include "fixtures/CinnamonFixture.h"
 #include "fixtures/X11DesktopFixture.h"
 #include <QDBusConnection>
+#include <QTimer>
 #include <QWidget>
 #include <X11/keysym.h>
 using namespace putgd;
@@ -30,6 +33,28 @@ private slots:
   auto* sync=xcb_get_input_focus_reply(c,xcb_get_input_focus(c),nullptr);free(sync);
   X11Capture capture;Error error;capture.freeze("window",error);QCOMPARE(error.code,QString("capture_target"));
   xcb_delete_property(c,root,atom->atom);free(atom);xcb_disconnect(c);
+ }
+
+ void desktopCaptureWaitsForCinnamonToDrawWithoutAClosedWindow() {
+  X11DesktopFixture closed;CinnamonFixture cinnamon(closed);QVERIFY(cinnamon.registered);
+  X11Capture screen;QVERIFY(screen.cinnamonCompositor());
+  Error error;const auto target=screen.freeze("desktop",error);QVERIFY(!error);
+  const QColor green(0,255,0);
+  QCOMPARE(screen.frames(target,error).first().pixels.pixelColor(40,40),green);
+  std::optional<PayloadResult> captured;X11SourceAdapter source;
+  source.acquireFrozen(target,{},[&](PayloadResult result){captured=std::move(result);});
+  PUTGD_TRY_VERIFY(captured);
+  QVERIFY2(!captured->error,qPrintable(captured->error.message));
+  QVERIFY(captured->payload.image.pixelColor(40,40)!=green);
+ }
+ void desktopCaptureGoesAheadWhenCinnamonDoesNotDraw() {
+  X11DesktopFixture window;CinnamonFixture cinnamon(window);QVERIFY(cinnamon.registered);cinnamon.draws=false;
+  X11Capture screen;Error error;const auto target=screen.freeze("desktop",error);QVERIFY(!error);
+  std::optional<PayloadResult> captured;X11SourceAdapter source;
+  source.acquireFrozen(target,{},[&](PayloadResult result){captured=std::move(result);});
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(captured,5000);
+  QVERIFY2(!captured->error,qPrintable(captured->error.message));
+  QCOMPARE(captured->payload.image.pixelColor(40,40),QColor(0,255,0));
  }
 
  void activationDuringRegionSelection() {

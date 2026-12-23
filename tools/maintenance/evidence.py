@@ -440,6 +440,44 @@ def check_record(clone, directory, name):
                             'Nothing was committed. Fix the source directory and run again.')
 
 
+def checkout_first():
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+
+def check_links(source, wanted):
+    """Refuse a file with a link that gives access by itself, whatever kind it is. gitleaks doesn't know most of them."""
+    checkout_first()
+    try:
+        from tools.lab.surface_map import link_keys
+    except ImportError as error:
+        raise EvidenceError(f'A record can only be published from a put.gd-desktop checkout ({error}).')
+    found = []
+    for relative in wanted:
+        data = (source / relative).read_bytes()
+        if b'\0' in data:   # UTF-16 without its NUL bytes reads like any other text as far as such a link goes; of a video only what is readable
+            data = b'\n'.join(re.findall(rb'[\t\n\r -~]{8,}', data.replace(b'\0', b'')))
+        found += [f'{relative}: {kind}' for kind in link_keys.find(data.decode('utf-8', errors='replace'))]
+    if found:
+        raise EvidenceError('These files hold links that give access by themselves:\n' + listed(sorted(found))
+                            + '\nNothing was committed. Take them out, make the links useless, and run again.')
+
+
+def check_map_results(directory, name):
+    """Records of map results are shown on map.put.gd: check their format and that no text looks private."""
+    if '-map-results-' not in name:
+        return
+    checkout_first()
+    try:
+        from tools.lab.surface_map import automated, evidence_results
+        evidence_results.check_record(directory, name)
+    except ImportError as error:
+        raise EvidenceError(f'A record of map results can only be published from a put.gd-desktop checkout ({error}).')
+    except automated.ResultError as error:
+        raise EvidenceError(f'The map cannot use this record. {error}\nNothing was committed. Fix it and run again.')
+
+
 def scan_secrets(clone, directory):
     named = os.environ.get('GITLEAKS_BIN')
     binary = shutil.which(named or 'gitleaks')
@@ -589,6 +627,8 @@ def publish(args):
             target = clone.path / record
             place_files(source, target, [(path[len(record) + 1:], wanted[path][0]) for path in added + changed])
             check_record(clone, target, name)
+            check_links(target, [path[len(record) + 1:] for path in added + changed])
+            check_map_results(target, name)
             scan_secrets(clone, target)
             clone.git('add', '-A', '-f', '--', record)
             staged = {}

@@ -479,7 +479,7 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
   const auto mode=options["mode"].toString("open");
   if((!options.isEmpty()&&!(options.size()==1&&options.contains("mode")))||(mode!="open"&&mode!="toggle")){reply({"invalid_request",putgd::strings::resident::operation_service::the_record_action_takes_mode(),{}},{});return;}
   if(editor_){reply({"editor_active",putgd::strings::resident::operation_service::an_image_edit_is_already(),{{"operationId",editingId_}}},{});return;}
-  recording_->invoke(mode,reply);return;
+  recording_->invoke(mode,reply,activationToken);return;
  }
  if(action==Settings::shortenActionName()){
   if(!options.isEmpty()){reply({"invalid_request",strings::resident::shorteners::no_options(),{}},{});return;}

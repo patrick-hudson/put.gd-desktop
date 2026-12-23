@@ -1,4 +1,5 @@
 #include "AppImageInstall.h"
+#include "core/SaveFile.h"
 #include "putgd/strings/resident.h"
 #include "LoginStartup.h"
 #include <QCryptographicHash>
@@ -165,7 +166,7 @@ bool writeState(const QString& stateRoot,const QJsonObject& state) {
  const auto bytes=QJsonDocument(document).toJson(QJsonDocument::Compact);
  QDir().mkpath(stateRoot);
  QSaveFile file(statePath(stateRoot));file.setDirectWriteFallback(false);
- return file.open(QIODevice::WriteOnly)&&file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)&&file.write(bytes)==bytes.size()&&file.commit();
+ return file.open(QIODevice::WriteOnly)&&file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)&&file.write(bytes)==bytes.size()&&putgd::commitSaved(file);
 }
 bool removeStaging(const QString& path) {
  const QFileInfo info(path);

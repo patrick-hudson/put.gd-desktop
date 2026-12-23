@@ -1,5 +1,5 @@
 """Regression cases adopted from the independent PR 726 validator. Synthetic only."""
-import base64, copy, io, json, pickle, sys, tempfile, unittest
+import base64, copy, io, json, os, pickle, subprocess, sys, tempfile, unittest
 from unittest.mock import patch
 from pathlib import Path
 from contextlib import redirect_stdout, redirect_stderr
@@ -54,6 +54,52 @@ class Adv(unittest.TestCase):
         self.assertFalse(self.files_contain(TOKEN))
         self.assertNotIn(TOKEN, console)
         self.assertFalse(self.files_contain(TOKEN))
+
+    # The log of the whole program is scanned by nobody: no error's message gets there, nor that of an error inside it
+    def program(self, last):
+        """What a program of its own writes, to both streams, when a recipe raises errors that hold a signed link."""
+        secret = 'c0ffee' * 10
+        done = subprocess.run([sys.executable, '-c', """import os, sys
+sys.path[:0] = ['.', 'tests/desktop']
+import test_review_adversarial as here
+from tools.lab.surface_driver import run
+signed = 'https://bucket.example.invalid/a.png?X-Amz-Signature=' + os.environ['MADE_UP']
+def plain(ctx):
+    raise ValueError(signed)
+def inside(ctx):
+    try:
+        plain(ctx)
+    except ValueError as error:
+        raise KeyError(signed) from error
+def handling(ctx):
+    try:
+        plain(ctx)
+    except ValueError:
+        raise RuntimeError(signed)
+""" + last], cwd=ROOT, env={**os.environ, 'MADE_UP': secret}, capture_output=True, text=True, timeout=60)
+        for part in (secret, 'c0ffee', 'bucket.example.invalid'):
+            self.assertNotIn(part, done.stdout + done.stderr)
+        return done
+
+    def test_a_signed_link_in_a_recipes_error_reaches_no_log(self):
+        if Image is None: self.skipTest('requires python3-pil')
+        done = self.program("""for recipe in (plain, inside, handling):
+    case = here.Adv(); case.setUp()
+    rows = run.run_recipes(case.ctx, [here.Recipe(('editor.undo',), recipe)], case.env, case.out, 'c', case.out/'coverage.json')
+    print(rows[0].functional, rows[0].reason, case.files_contain(os.environ['MADE_UP']))
+    case.tearDown()
+""")
+        self.assertEqual((done.stdout.splitlines(), done.stderr), (['failed driver error: %s []' % kind for kind in ('ValueError', 'KeyError', 'RuntimeError')], ''))
+
+    def test_an_error_that_ends_the_program_says_only_where_it_came_from(self):
+        self.assertTrue((ROOT/'tools/lab/surface_driver/run.py').read_text().endswith(
+            "if __name__=='__main__':\n    sys.excepthook=ended_by\n    raise SystemExit(main())\n"))
+        for name, kinds in (('plain', ['ValueError']), ('inside', ['ValueError', 'KeyError']), ('handling', ['ValueError', 'RuntimeError'])):
+            with self.subTest(name):
+                done = self.program('sys.excepthook = run.ended_by\n' + name + '(None)\n')
+                self.assertEqual(done.returncode, 1)
+                self.assertIn('in ' + name, done.stderr)
+                self.assertEqual([line for line in done.stderr.splitlines() if line.endswith('Error')], kinds)
 
     # 2: scheme-less link (e.g. displayed text "put.gd/<token>") in a note
     def test_prevents_schemeless_link_in_note(self):

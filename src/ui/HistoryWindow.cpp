@@ -5,6 +5,7 @@
 #include <QBuffer>
 #include <QShortcut>
 #include "core/StringsList.h"
+#include "core/SaveFile.h"
 #include "HistoryDrag.h"
 #include "FileDialog.h"
 #include "QrCodeWindow.h"
@@ -26,6 +27,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QDateTime>
@@ -1372,14 +1374,14 @@ bar->addWidget(selectionNote_,1);
  // destination when they were for one session only.
  deletionUnlock_=new QPushButton(strings::history::window::unlock_saved_credentials(),inspector);deletionUnlock_->setObjectName("unlockHistoryDeletionCredentials");deletionDestination_=new QPushButton(strings::history::window::open_destination_settings(),inspector);deletionDestination_->setObjectName("openHistoryDeletionDestination");
  Ui::role(deletionRetry_,"primary");auto* deletionButtons=new QHBoxLayout;deletionButtons->setSpacing(space(Space::s));for(auto* b:{deletionUnlock_,deletionDestination_,deletionRetry_,deletionCancel_,deletionForget_}){deletionButtons->addWidget(b);b->hide();}inspect->addLayout(deletionButtons);
- connect(deletionUnlock_,&QPushButton::clicked,this,[this]{const auto file=currentDetail_.value("id").toString();if(file.isEmpty())return;deletionUnlock_->setEnabled(false);Ui::feedback(deletionStatus_,strings::history::window::unlocking_saved_credentials());
-  session_.request("history.unlockCredentials",{{"id",file}},this,[g=QPointer<HistoryWindow>(this),file](Error e,QJsonObject){if(!g)return;g->deletionUnlock_->setEnabled(true);if(g->currentDetail_.value("id")!=file)return;
-   if(e){Ui::feedback(g->deletionStatus_,e.message,true);g->notify(e);return;}
+ connect(deletionUnlock_,&QPushButton::clicked,this,[this]{const auto file=currentDetail_.value("id").toString();if(file.isEmpty())return;const auto entry=keychainEntry(currentDetail_);deletionUnlock_->setEnabled(false);Ui::feedback(deletionStatus_,strings::history::window::unlocking_saved_credentials());
+  session_.request("history.unlockCredentials",{{"id",file}},this,[g=QPointer<HistoryWindow>(this),file,entry](Error e,QJsonObject){if(!g)return;if(!e)g->credentialsUnlocked(entry);g->deletionUnlock_->setEnabled(true);if(g->currentDetail_.value("id")!=file)return;
+   if(e){Ui::feedback(g->deletionStatus_,e.message,true);g->notifyLocked(e,entry);return;}
    g->deletionUnlock_->hide();Ui::success(g->deletionStatus_,strings::history::window::credentials_loaded());});});
  connect(deletionDestination_,&QPushButton::clicked,this,[this]{emit destinationSettingsRequested(currentDetail_.value("receipt").toObject()["destination"].toObject()["profileId"].toString());});
  connect(deletionRetry_,&QPushButton::clicked,this,[this]{deletionAction("delete.retry");});connect(deletionCancel_,&QPushButton::clicked,this,[this]{deletionAction("delete.cancel");});connect(deletionForget_,&QPushButton::clicked,this,&HistoryWindow::forgetSelectedDeletion);
 
- items_=Ui::choiceBox(this);items_->setObjectName("historyItems");items_->setAccessibleName(strings::history::window::select_a_file_in_capture());items_->hide();inspect->addWidget(items_);connect(items_,&QComboBox::currentIndexChanged,this,[this]{if(restoringSelection_)return;selectedItemId_=items_->currentData().toString();loadSelectedItem();emit viewStateChanged();});
+ items_=Ui::choiceBox(this);items_->setObjectName("historyItems");items_->setAccessibleName(strings::history::window::select_a_file_in_capture());items_->setAccessibleDescription(strings::history::window::select_a_file_in_capture());items_->hide();inspect->addWidget(items_);connect(items_,&QComboBox::currentIndexChanged,this,[this]{if(restoringSelection_)return;selectedItemId_=items_->currentData().toString();loadSelectedItem();emit viewStateChanged();});
  auto* linkRule=Ui::rule(inspector);linkRule->setObjectName("historyLinkRule");inspect->addWidget(linkRule);
  auto* privacy=new QWidget(inspector);
  privacy->setObjectName("historyPrivacy");privacy->hide();
@@ -1468,7 +1470,7 @@ bar->addWidget(selectionNote_,1);
   status_=Ui::floatingFeedback(this,{errorNotice_,savedCopy_});
  }
  status_->setTextFormat(Qt::PlainText);
- status_->setAccessibleName(strings::history::window::history_status());
+ status_->setObjectName("historyStatus");
  status_->setWordWrap(true);
  Ui::role(status_,"body");
  status_->hide();
@@ -1483,9 +1485,11 @@ bar->addWidget(selectionNote_,1);
   if(e)g->notify(e);else if(!kept.isEmpty())g->notice(message);else Ui::feedback(g->status_,message);g->refresh();}});});
  connect(unlockLink,&QPushButton::clicked,this,[this,unlockLink]{
   const auto id=unlockLinkItemId_;if(id.isEmpty()||selectedRecord()["id"]!=id)return;
-  unlockLink->setEnabled(false);session_.request("history.unlockLinkCredentials",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id,unlockLink](Error e,QJsonObject){
-   if(!g||g->selectedRecord()["id"]!=id||g->unlockLinkItemId_!=id)return;
-   unlockLink->setEnabled(true);if(!e)g->unlockLinkItemId_.clear();unlockLink->setVisible(bool(e));g->notify(e,g->unlockLinkFormat_=="markdown"?strings::history::window::credentials_unlocked_select_copy_as():strings::history::window::credentials_unlocked_select_refresh_copy());
+  const auto entry=keychainEntry(selectedRecord());
+  unlockLink->setEnabled(false);session_.request("history.unlockLinkCredentials",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id,entry,unlockLink](Error e,QJsonObject){
+   if(!g)return;if(!e)g->credentialsUnlocked(entry);
+   if(g->selectedRecord()["id"]!=id||g->unlockLinkItemId_!=id)return;
+   unlockLink->setEnabled(true);if(!e)g->unlockLinkItemId_.clear();unlockLink->setVisible(bool(e));if(e)g->notifyLocked(e,entry);else g->notify({},g->unlockLinkFormat_=="markdown"?strings::history::window::credentials_unlocked_select_copy_as():strings::history::window::credentials_unlocked_select_refresh_copy());
   });
  });
  connect(copy_,&QPushButton::clicked,this,[this]{const auto record=selectedRecord();if(record.isEmpty())return;if(record["uploadStatus"]=="local_only"){operationAction("operation.copy");return;}copyHistoryLink(record);});connect(open_,&QPushButton::clicked,this,[this]{if(currentDetail_.value("linkAvailable").toBool())openBrowser(link_->text());});connect(retry_,&QPushButton::clicked,this,[this]{const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto row=model_->record(rows.first().row());if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::EditAlbum)editPage(row.value("id").toString());else if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::RetryUpload||HistoryModel::retryUpload(row))operationAction("operation.retry");else if(HistoryModel::finishShareLink(row))finishShareLink();else operationAction("operation.retryLocalSave");});connect(cancel_,&QPushButton::clicked,this,[this]{operationAction("operation.cancel");});connect(copyImage_,&QPushButton::clicked,this,[this]{exportLocal(true);});connect(saveAs_,&QPushButton::clicked,this,[this]{exportLocal(false);});
@@ -1733,11 +1737,12 @@ void HistoryWindow::goToPage(int page){
  const bool focus=table_->hasFocus()||(QApplication::focusWidget()&&QApplication::focusWidget()->objectName().startsWith("historyPrevious"))||(QApplication::focusWidget()&&QApplication::focusWidget()->objectName()=="historyNext");
  q.offset=(page-1)*limit;listScroll_=galleryScroll_=0;model_->setQuery(q);table_->scrollToTop();if(focus)(filmMode_?static_cast<QListView*>(strip_):table_)->setFocus(Qt::OtherFocusReason);emit viewStateChanged();
 }
+void HistoryWindow::startWithDetails(bool wanted){detailsWanted_=wanted;updateInspectorLayout();}
 void HistoryWindow::setDetailsWanted(bool wanted){
  const bool changed=detailsWanted_!=wanted;detailsWanted_=wanted;updateInspectorLayout();
  // Closing keeps the selection and returns to the list where it was.
  if(!wanted&&changed){(filmMode_?static_cast<QListView*>(strip_):table_)->setFocus(Qt::OtherFocusReason);QTimer::singleShot(0,this,[this]{if(table_->currentIndex().isValid())(filmMode_?static_cast<QListView*>(strip_):table_)->scrollTo(table_->currentIndex());});}
- if(changed)emit viewStateChanged();
+ if(changed){emit detailsChosen(wanted);emit viewStateChanged();}
 }
 bool HistoryWindow::paneVisible()const{return inspectorScroll_&&!inspectorScroll_->isHidden();}
 void HistoryWindow::closeDetails(){if(!grid_->isChecked()&&!compact_)setDetailsWanted(false);else setDetailsOpen(false);}
@@ -2092,7 +2097,7 @@ void HistoryWindow::updateActions(){
  updateInspectorLayout();
 }
 void HistoryWindow::openBrowser(const QString& url){
- browserFeedback_->hide();const auto selection=selectionRequest_;host::openLink(QUrl(url),[g=QPointer<HistoryWindow>(this),selection](const QJsonObject& result){if(!g||g->selectionRequest_!=selection)return;if(!result["opened"].toBool()){g->browserFeedback_->setText(strings::history::window::couldnt_open_the_browser_copy());g->browserFeedback_->show();if(g->inspectorScroll_->isHidden())g->localError("share_link","browser_unavailable",g->browserFeedback_->text(),g->currentDetail_.value("id").toString());}});
+ browserFeedback_->hide();const auto selection=selectionRequest_;Ui::openLink(QUrl(url),[g=QPointer<HistoryWindow>(this),selection](const QJsonObject& result){if(!g||g->selectionRequest_!=selection)return;if(!result["opened"].toBool()){g->browserFeedback_->setText(strings::history::window::couldnt_open_the_browser_copy());g->browserFeedback_->show();if(g->inspectorScroll_->isHidden())g->localError("share_link","browser_unavailable",g->browserFeedback_->text(),g->currentDetail_.value("id").toString());}});
 }
 void HistoryWindow::operationAction(const QString& method,const QJsonObject& extra){if(model_->busy())return;const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto selected=model_->record(rows.first().row());const auto id=selected["operationId"].toString();if(id.isEmpty())return;auto params=extra;params["id"]=id;
  // #2287: Cancel on one file of a running batch stops only that file; the others go on.
@@ -2103,18 +2108,24 @@ void HistoryWindow::operationAction(const QString& method,const QJsonObject& ext
 // #1496: the link-only retry. The resident refuses it if any file still needs its upload.
 bool HistoryWindow::finishShareLink(){if(sharingAccepting_||sharingTimer_->isActive()){notice(strings::history::window::wait_the_current_share_link());return false;}operationAction("operation.retry",{{"scope","sharing"}});return true;}
 QStringList HistoryWindow::finishableIds()const{QStringList ids;for(int row=0;row<model_->rowCount();++row){const auto r=model_->record(row);if(!HistoryModel::finishShareLink(r))continue;auto files=r["records"].toArray();if(files.isEmpty())files.append(r);for(const auto& v:std::as_const(files))if(v.toObject()["linkFinishable"].toBool())ids.append(v.toObject()["id"].toString());}return ids;}
+// The keychain entry an item's receipt names; empty when its credentials were for one session only.
+QString HistoryWindow::keychainEntry(const QJsonObject& item){const auto credentials=item["receipt"].toObject()["destination"].toObject()["credentials"].toObject();return credentials["mode"]=="keychain"?credentials["reference"].toString():QString{};}
 void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& format){
  // A row owns its copy request even while its inspector detail is still loading.
  const auto id=record["id"].toString();if(id.isEmpty())return;
- const bool keychain=record["receipt"].toObject()["destination"].toObject()["credentials"].toObject()["mode"]=="keychain";
- session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,keychain,markdown=format=="markdown"](Error e,QJsonObject result){
-  if(!g||g->selectedRecord()["id"]!=id)return;
+ const auto entry=keychainEntry(record);const bool keychain=!entry.isEmpty();
+ // Only renewing an expired link reads the credentials: a link that still works says nothing about them.
+ const bool renews=record["linkRefreshable"].toBool();
+ session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,entry,keychain,renews,markdown=format=="markdown"](Error e,QJsonObject result){
+  if(!g)return;if(!e&&renews)g->credentialsUnlocked(entry);
+  if(g->selectedRecord()["id"]!=id)return;
   const bool needsUnlock=e.code=="credential_setup_required"&&keychain;
   g->unlockLinkItemId_=needsUnlock?id:QString{};g->unlockLinkFormat_=markdown?QStringLiteral("markdown"):QString{};
   if(auto* unlock=g->findChild<QPushButton*>("historyUnlockLinkCredentials")){unlock->setEnabled(true);unlock->setVisible(needsUnlock);}
   const bool copied=result["copied"].toBool();
   const auto message=!copied?strings::history::window::the_link_was_not_copied():markdown?strings::history::window::link_copied_as_markdown():strings::history::window::stored_link_copied();
   if(copied&&!e)Ui::success(g->status_,message);
+  else if(needsUnlock)g->notifyLocked(e,entry);
   else g->notify(e,message);
   if(needsUnlock)g->openSelectedDetails();else if(!e)g->loadSelectedItem();
  });
@@ -2168,7 +2179,7 @@ void HistoryWindow::pollText(){
   if(state=="cancelled"){Ui::feedback(g->status_,strings::history::window::text_recognition_was_cancelled());return;}
   if(state!="completed"){g->showError(record["error"].toObject()["message"].toString(strings::history::window::text_recognition_failed()),QJsonObject{{"operationId",record["id"].toString(record["operationId"].toString())},{"kind","text_recognition"}});return;}
   const auto characters=record["characterCount"].toInt(),codes=record["codeCount"].toInt();const auto copied=record["copyStatus"].toString();
-  if(characters==0&&codes==0){Ui::feedback(g->status_,strings::history::window::no_text_found());return;}
+  if(characters==0&&codes==0){Ui::feedback(g->status_,record["truncated"].toBool()?strings::core::text_job_protocol::out_of_time():strings::history::window::no_text_found());return;}
   if(copied=="suppressed"){g->notice(strings::history::window::text_not_copied_clipboard_changed());return;}
   if(copied!="copied"){g->localError("text_recognition","text_copy_failed",strings::history::window::couldnt_copy_the_text(),g->currentDetail_.value("id").toString());return;}
   const auto what=characters&&codes?strings::list({strings::history::window::characters(characters),strings::history::window::codes(codes)},strings::Conjunction::And):characters?strings::history::window::characters(characters):strings::history::window::codes(codes);
@@ -2578,7 +2589,7 @@ void HistoryWindow::exportLocal(bool image){
   if(result.failed()){localError("history","file_dialog_failed",result.error);return;}
   if(!result.chosen())return;const auto destination=result.path;if(QFileInfo(destination).absoluteFilePath()==QFileInfo(path).absoluteFilePath()){Ui::feedback(status_,strings::history::window::is_already_the_saved_local());return;}
   const auto filename=QFileInfo(destination).fileName();const auto job=QUuid::createUuid().toString(QUuid::WithoutBraces);copyJob_={{"id",job},{"historyId",historyId},{"filename",filename},{"path",QFileInfo(destination).absoluteFilePath()},{"status","saving"}};saveAs_->setEnabled(false);Ui::feedback(status_,strings::history::window::saving_named(filename));emit viewStateChanged();
-  session_.background([path,destination](Error& e){QFile source(path);QSaveFile target(destination);if(!source.open(QIODevice::ReadOnly)||!target.open(QIODevice::WriteOnly)){e={"file_copy",strings::history::window::couldnt_open_the_original_selected(),{}};return QJsonObject{};}while(!source.atEnd()){const auto bytes=source.read(1024*1024);if(bytes.isEmpty()&&source.error()!=QFileDevice::NoError){e={"file_copy",strings::history::window::couldnt_read_the_saved_original(),{}};return QJsonObject{};}if(target.write(bytes)!=bytes.size()){e={"file_copy",strings::history::window::couldnt_write_the_selected_destination(),{}};return QJsonObject{};}}if(!target.commit())e={"file_copy",strings::history::window::couldnt_finish_saving_the_original(),{}};return QJsonObject{};},this,[g=QPointer<HistoryWindow>(this),destination,filename,job](Error e,QJsonObject){if(!g||g->copyJob_["id"]!=job)return;g->copyJob_["status"]=e?"failed":"saved";g->copyJob_["error"]=e?QJsonObject{{"code",e.code},{"message",e.message}}:QJsonObject{};g->saveAs_->setEnabled(g->currentDetail_.value("local").toObject()["status"]=="saved"&&QFileInfo(g->currentDetail_.value("local").toObject()["path"].toString()).isFile());if(e)g->localError("history",e.code,strings::history::window::couldnt_save_copy(filename,e.message),g->copyJob_["historyId"].toString());else Ui::feedback(g->status_,{});if(!e){g->savedPath_=QFileInfo(destination).absoluteFilePath();g->savedCopyDismissed_=false;g->savedFolderResult_={};g->updateSavedCopy();}emit g->viewStateChanged();});
+  session_.background([path,destination](Error& e){QFile source(path);QSaveFile target(destination);if(!source.open(QIODevice::ReadOnly)||!target.open(QIODevice::WriteOnly)){e={"file_copy",strings::history::window::couldnt_open_the_original_selected(),{}};return QJsonObject{};}while(!source.atEnd()){const auto bytes=source.read(1024*1024);if(bytes.isEmpty()&&source.error()!=QFileDevice::NoError){e={"file_copy",strings::history::window::couldnt_read_the_saved_original(),{}};return QJsonObject{};}if(target.write(bytes)!=bytes.size()){e={"file_copy",strings::history::window::couldnt_write_the_selected_destination(),{}};return QJsonObject{};}}if(!putgd::commitSaved(target))e={"file_copy",strings::history::window::couldnt_finish_saving_the_original(),{}};return QJsonObject{};},this,[g=QPointer<HistoryWindow>(this),destination,filename,job](Error e,QJsonObject){if(!g||g->copyJob_["id"]!=job)return;g->copyJob_["status"]=e?"failed":"saved";g->copyJob_["error"]=e?QJsonObject{{"code",e.code},{"message",e.message}}:QJsonObject{};g->saveAs_->setEnabled(g->currentDetail_.value("local").toObject()["status"]=="saved"&&QFileInfo(g->currentDetail_.value("local").toObject()["path"].toString()).isFile());if(e)g->localError("history",e.code,strings::history::window::couldnt_save_copy(filename,e.message),g->copyJob_["historyId"].toString());else Ui::feedback(g->status_,{});if(!e){g->savedPath_=QFileInfo(destination).absoluteFilePath();g->savedCopyDismissed_=false;g->savedFolderResult_={};g->updateSavedCopy();}emit g->viewStateChanged();});
  });
 }
 void HistoryWindow::saveAsDialogCommand(const QString& action,const QString& id,std::function<void(Error,QJsonObject)> reply){
@@ -2855,7 +2866,7 @@ void HistoryWindow::pollDeletion(){
   const bool running=data["state"]=="running"||data["state"]=="accepted";
   // Each item names its file from the journal (#1753), and its destination from its receipt.
   const auto profiles=g->session_.document()["profiles"].toArray();
-  QStringList progress,problems,handed;QJsonObject target;QString removedName,removedWhere;int removed=0;
+  QStringList progress,problems,handed;QJsonObject target;QString removedName,removedWhere;int removed=0,locked=0;QSet<QString> lockedEntries;
   for(const auto& v:data["items"].toArray()){
    const auto item=v.toObject();const auto state=item["status"].toString(),historyId=item["historyId"].toString();
    auto name=item["name"].toString();if(name.isEmpty())name=g->deletionNames_.value(historyId);name=name.isEmpty()?strings::history::window::a_file():strings::history::deletion::quoted(name);
@@ -2866,7 +2877,7 @@ void HistoryWindow::pollDeletion(){
    if(state=="taken_over"||item.contains("takenOverBy"))handed<<strings::history::window::handed_over(name);
    else if(state=="removed"||state=="already_missing"){++removed;removedName=name;removedWhere=where;}
    else if(state=="pending"||state=="deleting")progress<<strings::history::window::deleting_named(name,where);
-   else{problems<<(reason.isEmpty()?strings::history::window::couldnt_delete_state(name,where,state):strings::history::window::couldnt_delete(name,where,reason));if(target.isEmpty())target={{"historyId",historyId},{"kind","deletion"}};}
+   else{problems<<(reason.isEmpty()?strings::history::window::couldnt_delete_state(name,where,state):strings::history::window::couldnt_delete(name,where,reason));if(target.isEmpty())target={{"historyId",historyId},{"kind","deletion"}};if(item["error"].toObject()["code"]=="credential_setup_required"){++locked;lockedEntries.insert(keychainEntry(item));}}
   }
   g->status_->setProperty("deletionDetails",data);
   if(running){
@@ -2885,7 +2896,7 @@ void HistoryWindow::pollDeletion(){
     if(removed==1)done=strings::history::window::deleted_one(removedName,removedWhere);
     else if(removed>1)done=strings::history::window::deleted_many(removed);
     if(!handed.isEmpty())done+=(done.isEmpty()?QString():QStringLiteral("\n"))+handed.join("\n");
-    if(!problems.isEmpty())g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);
+    if(!problems.isEmpty()){g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);if(locked==problems.size()&&lockedEntries.size()==1&&handed.isEmpty()&&g->isVisible())g->lockedEntry_=*lockedEntries.cbegin();}
     else if(!done.isEmpty())Ui::feedback(g->status_,done);
    }
    g->refresh();
@@ -3041,7 +3052,7 @@ void HistoryWindow::notify(const Error& error,const QString& success,StatusNote 
 void HistoryWindow::showError(const QString& text,const QJsonObject& target){
  // A hidden History shows nothing later for it: the error log keeps what failed meanwhile (#1753).
  if(text.isEmpty()||!isVisible())return;
- ++noticeSerial_;
+ ++noticeSerial_;lockedEntry_.clear();
  errorNoticeTarget_=target;errorNotice_->setTone(Ui::Banner::Tone::Error);errorNotice_->setText(text);errorNotice_->setAction(target.isEmpty()?QString{}:strings::history::window::open_error_log());
  // Supersede a previous failure before announcing its replacement.
  Ui::feedback(status_,{});
@@ -3049,11 +3060,14 @@ void HistoryWindow::showError(const QString& text,const QJsonObject& target){
 }
 void HistoryWindow::notice(const QString& text){
  if(text.isEmpty()||!isVisible())return;
- ++noticeSerial_;
+ ++noticeSerial_;lockedEntry_.clear();
  errorNoticeTarget_={};errorNotice_->setTone(Ui::Banner::Tone::Warning);errorNotice_->setText(text);errorNotice_->setAction({});
- errorNotice_->show();errorNoticeTimer_->start();updateFooterLayout();
+ errorNotice_->show();errorNotice_->announce(text);errorNoticeTimer_->start();updateFooterLayout();
 }
-void HistoryWindow::dismissNotice(){errorNoticeTimer_->stop();errorNotice_->hide();errorNoticeTarget_={};updateFooterLayout();}
+// #3174: once the credentials are unlocked, a notice that they are locked is no longer true. Any other notice stays.
+void HistoryWindow::notifyLocked(const Error& error,const QString& entry){const auto before=noticeSerial_;notify(error);if(!error.message.isEmpty()&&noticeSerial_!=before)lockedEntry_=entry;}
+void HistoryWindow::credentialsUnlocked(const QString& entry){if(!entry.isEmpty()&&lockedEntry_==entry)dismissNotice();}
+void HistoryWindow::dismissNotice(){errorNoticeTimer_->stop();errorNotice_->hide();errorNoticeTarget_={};lockedEntry_.clear();updateFooterLayout();}
 // A failure this window found itself: kept in the error log like any other, and linked once recorded.
 void HistoryWindow::localError(const QString& kind,const QString& code,const QString& text,const QString& historyId,const QString& operationId){
  QJsonObject target{{"kind",kind}};if(!historyId.isEmpty())target["historyId"]=historyId;if(!operationId.isEmpty())target["operationId"]=operationId;

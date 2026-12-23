@@ -13,7 +13,7 @@ constexpr bool s3SafeDeleteTransport = PUTGD_SDK_CURL_TRANSPORT;
 QString objectKey(const Destination& destination, const QString& candidate) {
     return s3ObjectKey(destination.settings, candidate);
 }
-Error accessError() { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), {}}; }
+Error accessError(QJsonObject details) { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), std::move(details)}; }
 Error cancelled() { return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}}; }
 Error busy() { return {"provider_busy", putgd::strings::storage::s3_provider::too_many_s3_requests_are(), {}}; }
 bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && token->load(); }
@@ -265,12 +265,13 @@ Error settingsError(const QJsonObject& settings, bool current) {
     const auto address=classifyIpAddress(endpoint.host());
     if (!endpoint.isValid() || endpoint.host().isEmpty() || !endpoint.userInfo().isEmpty() || endpoint.hasQuery() || endpoint.hasFragment() ||
         (endpoint.scheme() != "https" && !(endpoint.scheme() == "http" && address.loopback))) return regionProblem.isEmpty() ? bad() : regionError;
+    const Error linkDomainError{"s3_settings_invalid", putgd::strings::storage::s3_provider::settings_link_domain(), {{"field", "publicUrlBase"}}};
     if (settings["publicUrlBase"].isString()) {
         const auto base = QUrl(settings["publicUrlBase"].toString());
         const auto host=classifyIpAddress(base.host());
         if (!base.isValid() || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasQuery() || base.hasFragment() ||
-            (base.scheme() != "https" && !(base.scheme() == "http" && host.loopback))) return bad();
-    } else if (!settings["publicUrlBase"].isNull()) return bad();
+            (base.scheme() != "https" && !(base.scheme() == "http" && host.loopback))) return linkDomainError;
+    } else if (!settings["publicUrlBase"].isNull()) return linkDomainError;
     if (!QStringList{"public-read", "omit"}.contains(settings["aclMode"].toString()) ||
         !QStringList{"path", "virtual", "auto"}.contains(settings["addressing"].toString()) ||
         !QStringList{"STANDARD", "REDUCED_REDUNDANCY", "STANDARD_IA", "ONEZONE_IA", "INTELLIGENT_TIERING", "GLACIER", "DEEP_ARCHIVE", "GLACIER_IR"}.contains(settings["storageClass"].toString())) return bad();
@@ -290,7 +291,7 @@ Error S3Provider::validateSettings(const QJsonObject& settings) const { return s
 Error S3Provider::validateStoredSettings(const QJsonObject& settings) const { return settingsError(settings, false); }
 Error S3Provider::readiness(const Destination& destination) const {
     if (auto error = validateStoredSettings(destination.settings)) return error;
-    if (!state_->credentials.cached(destination.profileId, destination.credentialReference)) return accessError();
+    if (!state_->credentials.cached(destination.profileId, destination.credentialReference)) return accessError(state_->credentials.notLoaded(destination.profileId, destination.credentialReference));
     return {};
 }
 void S3Provider::checkName(const Destination& destination, const QString& candidate, std::function<void(NameCheck)> reply, std::shared_ptr<std::atomic_bool> cancellation) {

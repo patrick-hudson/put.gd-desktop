@@ -230,7 +230,7 @@ private slots:
  void notificationActivated(uint id, const QString& action);
  // The notification server's xdg-activation token for a click, sent just before ActionInvoked (#1804).
  // Kept only for put.gd's own notifications with buttons; the server broadcasts every application's tokens.
- void notificationToken(uint id, const QString& token) {if(notificationActions_.contains(id))notificationTokens_.insert(id, token);}
+ void notificationToken(uint id, const QString& token) {if(notificationActions_.contains(id)||notificationLinks_.contains(id))notificationTokens_.insert(id, token);}
  void notificationClosed(uint id, uint reason);
 private:
  void setOwner(const QString& owner);
@@ -251,6 +251,7 @@ private:
  // closeNotifications(): Notify calls made so far and those it covers; ids it
  // asked the server to close, answers and dismissals it still waits for.
  quint64 notifySerial_=0,closeThrough_=0;
+ QHash<QString,quint64> keyClosedThrough_; // closeNotificationsWith(): the Notify calls it covers, by button
  QSet<uint> closing_;
  int arriving_=0,dismissing_=0;
  QList<std::function<void()>> gone_;
@@ -265,6 +266,7 @@ private:
  QElapsedTimer activationTokenAge_;
  void closeNotification(uint id);
 public:
+ void closeNotificationsWith(const QString& actionKey);
  int closeNotifications(std::function<void()> gone);
 private:
  std::unique_ptr<TrayExport> item_, menu_;
@@ -532,6 +534,8 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
   if(late&&arriving_>0)--arriving_;
   if(generation!=notificationGeneration_||result.isError()){if(late)closedCheck();return;}
   if(late){closing_.insert(result.value());sendClose(result.value());dismissOnScreen({summary});closedCheck();return;}
+  // closeNotificationsWith() ran before this id was known.
+  for(auto it=values.cbegin();it!=values.cend();++it)if(serial<=keyClosedThrough_.value(it.key())){sendClose(result.value());dismissOnScreen({summary});return;}
   if(!link.isEmpty())notificationLinks_.insert(result.value(),link);
   if(!values.isEmpty())notificationActions_.insert(result.value(),values);
   if(resident)residentNotifications_.insert(result.value());
@@ -543,12 +547,22 @@ void NativeTrayPrivate::sendClose(uint id) {
  auto call=QDBusMessage::createMethodCall(notificationService,notificationPath,notificationService,"CloseNotification");
  call<<id;bus_.asyncCall(call,callTimeoutMs);
 }
+void NativeTrayPrivate::closeNotificationsWith(const QString& actionKey) {
+ keyClosedThrough_.insert(actionKey,notifySerial_);
+ QList<uint> ids;for(auto it=notificationActions_.cbegin();it!=notificationActions_.cend();++it)if(it->contains(actionKey))ids.append(it.key());
+ for(const uint id:ids){
+  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
+  const auto summary=openNotifications_.take(id);
+  sendClose(id);if(!summary.isEmpty())dismissOnScreen({summary});
+ }
+}
 int NativeTrayPrivate::closeNotifications(std::function<void()> gone) {
  const auto open=std::exchange(openNotifications_,{});
  closeThrough_=notifySerial_;arriving_=notificationsInFlight_;
  QStringList summaries;
  for(auto it=open.cbegin();it!=open.cend();++it){
   const uint id=it.key();
+  notificationTokens_.remove(id);
   notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
   closing_.insert(id);sendClose(id);
   if(!summaries.contains(it.value()))summaries.append(it.value());
@@ -622,8 +636,8 @@ void NativeTrayPrivate::notificationActivated(uint id,const QString& action) {
  }
  if(action!="default"||!notificationLinks_.contains(id))return;
  const auto link=notificationLinks_.take(id);notificationActions_.remove(id);
- QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),link] {
-  if(guard)emit guard->notificationActivated(link);
+ QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),link,token] {
+  if(guard)emit guard->notificationActivated(link,token);
  });
 }
 void NativeTrayPrivate::notificationClosed(uint id,uint) {
@@ -850,6 +864,7 @@ void NativeTrayPrivate::setUpdateLabel(const QString& label) {
  auto state=menuState_;state.update=label;setMenu(state);
 }
 void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) { d_->notify(title, message, warning, link, actions, std::move(undelivered)); }
+void NativeTray::closeNotificationsWith(const QString& actionKey) { d_->closeNotificationsWith(actionKey); }
 int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
 }
 #include "NativeTray.moc"

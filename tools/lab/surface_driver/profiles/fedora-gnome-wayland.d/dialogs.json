@@ -4,6 +4,7 @@
       "portal": {
         "available": true,
         "chooser": "gnome",
+        "save_name_button": "Edit File Name",
         "environment": {
           "PUTGD_FILE_DIALOG": ""
         },

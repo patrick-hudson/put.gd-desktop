@@ -1,5 +1,6 @@
 #include "HistoryService.h"
 #include "core/LinkFormat.h"
+#include "core/SaveFile.h"
 #include "core/PreviewSize.h"
 #include "core/Log.h"
 #include "core/QrImage.h"
@@ -339,7 +340,7 @@ void HistoryService::qr(const QString& id,const QString& mode,const QString& pat
   bool saved=false;
   if(overwrite){
    QSaveFile file(path);file.setDirectWriteFallback(false);
-   saved=file.open(QIODevice::WriteOnly)&&file.write(png)==png.size()&&file.commit();
+   saved=file.open(QIODevice::WriteOnly)&&file.write(png)==png.size()&&putgd::commitSaved(file);
   }else{
    // link publishes a complete private file only if the destination is absent.
    QTemporaryFile file(target.absolutePath()+"/.putgd-qr-XXXXXX");

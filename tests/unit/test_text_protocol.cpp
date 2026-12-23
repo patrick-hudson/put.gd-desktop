@@ -178,6 +178,12 @@ private slots:
   QCOMPARE(redactPatternError(astral.repeated(maxRedactPatternLength)),QString());
   QCOMPARE(redactPatternError(astral.repeated(maxRedactPatternLength+1)),QString("A pattern is longer than 500 characters"));
  }
+ // #3116: a page full of text isn't called empty because the time ran out.
+ void outOfTimeIsNotNoText() {
+  TextResult result;QCOMPARE(textjob::notification(result,"copied",{}),QString("No text found"));
+  result.truncated=true;QCOMPARE(textjob::notification(result,"copied",{}),QString("Couldn't read any text in time. Try a smaller area."));
+  result.text="abc";QCOMPARE(textjob::notification(result,"copied",{}),QString("Copied 3 characters\nThe text was cut at a size or time limit."));
+ }
 };
 QTEST_APPLESS_MAIN(TextProtocolTest)
 #include "test_text_protocol.moc"

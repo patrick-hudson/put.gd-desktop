@@ -1,6 +1,7 @@
 #include "KdeShortcuts.h"
 #include "KdeShortcutNormalization.h"
 #include "core/Settings.h"
+#include "core/SaveFile.h"
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
@@ -100,7 +101,7 @@ void KdeShortcuts::saveState() const{
  if(!file.open(QIODevice::WriteOnly))return;
  file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);
  file.write(QJsonDocument(QJsonObject{{"version",1},{"actions",actions}}).toJson(QJsonDocument::Indented));
- file.commit();
+ putgd::commitSaved(file);
 }
 void KdeShortcuts::setKeyboardMap(xkb_keymap* map){
  if(map==keymap_)return;
@@ -231,10 +232,20 @@ void KdeShortcuts::bind(const QHash<QString,QString>& desired,std::function<void
   }
   unavailableError_.clear();
   if(requested_.isEmpty()){if(complete)complete({});}
-  auto remaining=std::make_shared<int>(requested_.size());auto error=std::make_shared<Error>();
+  auto remaining=std::make_shared<int>(requested_.size());auto error=std::make_shared<Error>();auto refused=std::make_shared<QStringList>();
   for(auto it=requested_.cbegin();it!=requested_.cend();++it){
    const auto actionGen=++actionGeneration_[it.key()];
-   bindOne(it.key(),it.value(),generation,actionGen,false,false,[remaining,error,complete](Error result){if(result)*error=result;if(--*remaining==0&&complete)complete(*error);});
+   bindOne(it.key(),it.value(),generation,actionGen,false,false,[this,action=it.key(),generation,refused,remaining,error,complete](Error result){
+    if(result.code=="shortcut_conflict")refused->append(action);
+    else if(result)*error=result;
+    if(--*remaining>0)return;
+    // Actions that trade hotkeys: Plasma refuses a key that another action still holds, and leaves the refused
+    // action without one. Now all have let go of their old keys, so ask once more (#3160).
+    if(refused->isEmpty()||generation!=generation_){if(complete)complete(*error);return;}
+    *remaining=refused->size();
+    for(const auto& again:std::as_const(*refused))
+     bindOne(again,requested_.value(again),generation,++actionGeneration_[again],true,false,[remaining,error,complete](Error result){if(result)*error=result;if(--*remaining==0&&complete)complete(*error);});
+   });
   }
   emit changed();
  });emit changed();
@@ -293,6 +304,8 @@ void KdeShortcuts::bindOne(QString action,QString requested,quint64 generation,q
     if(complete)complete({"shortcut_conflict",putgd::strings::platform::failure::shortcut_conflict(),{}});
    };
    const auto reportConflict=[this,action,requested,seq,generation,complete](const QList<KdeKeySequence>& actualKeys){
+    // Plasma emptied it, not a person: going back to the hotkey it had sets that one again.
+    if(!hasActiveKey(actualKeys)&&lastApplied_.remove(action)){lastAppliedWire_.remove(action);saveState();}
     status_[action]=QJsonObject{{"requested",requested},{"effective",seq.toString(QKeySequence::PortableText)},{"layout",int(layout_)},{"actual",actualArray(actualKeys)},{"bound",false},{"state","shortcut_conflict"}};
     emit changed();connectComponent(generation);
     if(complete)complete({"shortcut_conflict",putgd::strings::platform::failure::hotkey_restore_failed(),{}});

@@ -1,19 +1,44 @@
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QSpinBox>
+#include "Announcements.h"
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
 #include "app/DiagnosticsBundle.h"
+#include "app/UpdateService.h"
 #include "core/Log.h"
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "ui/ShortcutEditor.h"
+#include "ui/Ui.h"
 #include "ui/ViewState.h"
 #include <limits>
 #include "putgd/strings/settings.h"
+#include <QAccessible>
 #include <QDialog>
 #include <QKeyEvent>
 #include <QRadioButton>
+#include <QRegularExpression>
 #include <QScopeGuard>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QToolButton>
+namespace {
+// A value the configuration schema allows; an object gets every property it lists.
+QJsonValue schemaSample(const QJsonObject& root,QJsonObject schema){
+ if(schema.contains("$ref"))schema=root["$defs"].toObject()[schema["$ref"].toString().section('/',-1)].toObject();
+ if(schema.contains("default"))return schema["default"];
+ if(schema.contains("enum"))return schema["enum"].toArray().first();
+ if(!schema.contains("type"))return schemaSample(root,schema["anyOf"].toArray().first().toObject());
+ const auto type=schema["type"].isArray()?schema["type"].toArray().first().toString():schema["type"].toString();
+ if(type=="object"){QJsonObject all;const auto properties=schema["properties"].toObject();for(auto it=properties.begin();it!=properties.end();++it)all[it.key()]=schemaSample(root,it.value().toObject());return all;}
+ if(type=="array")return QJsonArray{schemaSample(root,schema["items"].toObject())};
+ if(type=="boolean")return true;
+ if(type=="integer")return schema["minimum"];
+ for(const auto* text:{"/sample","eng","#dc2626"})if(QRegularExpression(schema["pattern"].toString()).match(text).hasMatch())return text;
+ return {};
+}
+}
 class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
@@ -46,6 +71,46 @@ private slots:
   QVERIFY(light->isChecked()&&!dark->isChecked());
   checkThemeRow();
   PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
+ }
+ // #2816: a setting kept in an optional group goes back to its default after a change, whether the
+ // change was saved first or is still being saved. Without its key the file would be refused.
+ void aGroupedSettingGoesBackToItsDefault_data(){
+  QTest::addColumn<QString>("changed");QTest::addColumn<QString>("original");QTest::addColumn<QString>("group");QTest::addColumn<QJsonObject>("before");QTest::addColumn<QJsonObject>("after");QTest::addColumn<bool>("saved");
+  for(const bool saved:{true,false}){
+   const char* when=saved?"after saving":"while saving";
+   for(const char* theme:{"dark","light"})QTest::addRow("%s theme, %s",theme,when)<<QString("schemeCard_%1").arg(theme)<<"schemeCard_system"<<"appearance"<<QJsonObject{{"theme",theme}}<<QJsonObject{{"theme","system"}}<<saved;
+   QTest::addRow("debug logging, %s",when)<<"debugLogging"<<"debugLogging"<<"diagnostics"<<QJsonObject{{"debugLogging",true}}<<QJsonObject{{"debugLogging",false}}<<saved;
+  }
+ }
+ void aGroupedSettingGoesBackToItsDefault(){
+  QFETCH(QString,changed);QFETCH(QString,original);QFETCH(QString,group);QFETCH(QJsonObject,before);QFETCH(QJsonObject,after);QFETCH(bool,saved);
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  const auto stored=[&]{return service.document()["preferences"].toObject()[group].toObject();};
+  QVERIFY(!service.document()["preferences"].toObject().contains(group));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);QJsonObject checkpoint;
+  // The first window starts from a file without the group; the second opens from the first one's
+  // checkpoint, as Settings does when it was closed and opened again.
+  for(int opened=0;opened<2;++opened){
+   MainWindow window(fixture.session);auto* settings=window.settings();if(opened)QVERIFY(settings->restoreViewState(checkpoint));
+   window.navigate("settings");window.show();
+   auto* change=window.findChild<QAbstractButton*>(changed);auto* back=window.findChild<QAbstractButton*>(original);auto* status=window.findChild<QLabel*>("settingsStatus");QVERIFY(change&&back&&status);
+   const auto settled=[&]{
+    QVERIFY2(status->property("feedbackTone").toString()!="error",qPrintable(status->text()));
+    const auto unsaved=settings->actionSaveError();QVERIFY2(!unsaved,qPrintable(unsaved.message));
+    QCOMPARE(back->isChecked(),change!=back);
+   };
+   if(opened)settled();
+   if(QTest::currentTestFailed())return;
+   for(int round=0;round<2;++round){
+    change->click();
+    if(saved)PUTGD_TRY_COMPARE(stored(),before);
+    back->click();
+    PUTGD_TRY_VERIFY(settings->flushAutosave());
+    settled();if(QTest::currentTestFailed())return;
+    QCOMPARE(stored(),after);
+   }
+   checkpoint=settings->saveViewState();
+  }
  }
  // #2803: a change made while the file can't be loaded keeps that file, and Settings says where.
  void aChangeKeepsAnUnreadableFileAndSaysWhere(){
@@ -103,6 +168,15 @@ private slots:
   QVERIFY(!window.settings()->saveViewState()["dirty"].toBool());
   QVERIFY(service.patch({{"preferences",QJsonObject{{"notifications",true}}}},service.revision()));
   PUTGD_TRY_VERIFY(notifications->isChecked());QVERIFY(!window.settings()->saveViewState()["conflict"].toBool());
+ }
+ // #3140: clicking the share choice that is already selected keeps it selected.
+ void protonShareChoiceStaysSelectedWhenClickedAgain(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto proton=profiles[0].toObject();auto settings=ProtonProvider::defaults();settings["shareByDefault"]=false;proton["provider"]="proton-drive";proton["settings"]=settings;profiles[0]=proton;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* share=window.findChild<QRadioButton*>("protonCreateShareLink");auto* keep=window.findChild<QRadioButton*>("protonKeepPrivate");QVERIFY(share&&keep);
+  QVERIFY(keep->isChecked()&&!share->isChecked());
+  for(auto* choice:{keep,share}){for(int n=0;n<2;++n){choice->click();QVERIFY(choice->isChecked());QCOMPARE(share->isChecked(),choice==share);QCOMPARE(keep->isChecked(),choice==keep);}}
  }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
@@ -383,6 +457,52 @@ private slots:
   QVERIFY(!reopened.document()["preferences"].toObject().contains("silverUi"));
   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
  }
+ // #2844: Settings and the window-state check each list the settings they know. One missing from the
+ // second list kept the window from closing.
+ void theWindowStateTakesEverySettingTheConfigurationDoes(){
+  QFile file(QStringLiteral(PUTGD_SOURCE_DIR "/schemas/config.schema.json"));QVERIFY(file.open(QIODevice::ReadOnly));
+  const auto schema=QJsonDocument::fromJson(file.readAll()).object();
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"));CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);
+  auto state=window.settings()->saveViewState();QStringList refused;
+  for(const auto& section:{"limits","naming","preferences","retention"}){
+   const auto properties=schema["properties"].toObject()[section].toObject()["properties"].toObject();QVERIFY(!properties.isEmpty());
+   for(auto it=properties.begin();it!=properties.end();++it){
+    auto draft=Settings::defaults();auto values=draft[section].toObject();values[it.key()]=schemaSample(schema,it.value().toObject());draft[section]=values;
+    const auto error=Settings::validate(draft,{},{});QVERIFY2(!error,qPrintable(it.key()+": "+error.message));
+    state["draft"]=draft;
+    if(validateUiState({{"schemaVersion",1},{"settings",state}}))refused.append(QString(section)+"."+it.key());
+   }
+  }
+  QVERIFY2(refused.isEmpty(),qPrintable(refused.join(", ")));
+ }
+ // #2951: a screen reader calls a button that opens and closes something a button, not a check box that isn't checked.
+ void helpAndDisclosuresAreButtonsThatExpand(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  QAccessible::setActive(true);const auto restore=qScopeGuard([]{QAccessible::setActive(false);});
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto& [name,title]:{std::pair{"uploadClipboardBehaviorHelp","Help for After uploading"},{"desktopSupportDetailsToggle","Desktop support details"},{"advancedSettings","Advanced connection settings"}}){
+   auto* button=window.findChild<QToolButton*>(name);QVERIFY2(button,name);auto* spoken=QAccessible::queryAccessibleInterface(button);QVERIFY2(spoken,name);
+   QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString(title));
+   for(const bool open:{true,false}){
+    spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_COMPARE(button->isChecked(),open);
+    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);
+    // Orca says "collapsed" on opening when both states are used.
+    QVERIFY(!state.collapsed);
+   }
+  }
+  // A row with an explanation of its own keeps it when it opens. Qt before 6.12 keeps the change of state to itself, so the word is announced.
+  auto* pattern=window.findChild<QToolButton*>("customFileNamePatternToggle");QVERIFY(pattern);const auto explanation=pattern->accessibleDescription();QVERIFY(!explanation.isEmpty());
+  QVERIFY(window.settings()->showPage("Output"));window.activateWindow();pattern->setFocus();PUTGD_TRY_VERIFY(pattern->hasFocus());
+  static QStringList announced;announced.clear();const auto before=QAccessible::installUpdateHandler([](QAccessibleEvent* event){
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+   if(event->type()==QAccessible::Announcement)announced.append(static_cast<QAccessibleAnnouncementEvent*>(event)->message());
+#else
+   Q_UNUSED(event);
+#endif
+  });
+  pattern->toggle();pattern->toggle();QAccessible::installUpdateHandler(before);QCOMPARE(pattern->accessibleDescription(),explanation);
+  const bool spoken=QT_VERSION>=QT_VERSION_CHECK(6,8,0)&&QLibraryInfo::version()<QVersionNumber(6,12);QCOMPARE(announced,spoken?QStringList({"Expanded","Collapsed"}):QStringList());
+ }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
   QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
@@ -396,6 +516,101 @@ private slots:
   edit->setText("90");QVERIFY(!edit->property("forever").toBool());
   // An emptied field is Forever again, as the choice shows it.
   edit->setText({});QVERIFY(edit->property("forever").toBool());QCOMPARE(combo->currentIndex(),0);
+ }
+ // #2855: picking a choice from an editable number list saves it at once. Qt puts the choice's words in the
+ // field first; saving those was refused, logged and left the field marked. "No limit" goes the same way.
+ void pickingAListedNumberIsNeverRefused(){
+  QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){return providers.validate(id,value);});QVERIFY(service.save(test::configuration(dir.path()),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  const auto pick=[&](const char* list,const char* field,int index,const QJsonValue& stored){
+   auto* combo=window.findChild<QComboBox*>(list);auto* edit=window.findChild<QLineEdit*>(field);QVERIFY(combo&&edit);
+   auto* error=window.findChild<QLabel*>(QString(list)+"Error");QVERIFY(error);
+   combo->setCurrentIndex(index);emit combo->activated(index);PUTGD_TRY_VERIFY(window.settings()->flushAutosave());
+   const auto document=service.document();const auto group=document["retention"].toObject().contains(field)?document["retention"].toObject():document["limits"].toObject();
+   QCOMPARE(group.value(field),stored);QVERIFY(!edit->property("invalid").toBool());QVERIFY2(error->text().isEmpty(),qPrintable(error->text()));
+  };
+  for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
+  pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
+ }
+ // #2962: the error log's filter has no label a screen reader could find, so its description says what it's for.
+ void errorLogFilterSaysWhatItIsFor(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* kind=window.findChild<QComboBox*>("errorLogKind");QVERIFY(kind);QCOMPARE(QAccessible::queryAccessibleInterface(kind)->text(QAccessible::Description),QString("Kind of action"));
+ }
+ // #3106: each backdrop color button is read by its own name, not by the name of the row they share.
+ void backdropColorButtonsAreReadByTheirOwnNames(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  const auto spoken=[&](const char* name){auto* button=window.findChild<QToolButton*>(name);return button?QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name):QString();};
+  QCOMPARE(spoken("captureStyleColor"),QString("Backdrop color"));QCOMPARE(spoken("captureStyleColorEnd"),QString("Gradient end color"));
+  QVERIFY(QAccessible::queryAccessibleInterface(window.findChild<QToolButton*>("captureStyleColor"))->relations(QAccessible::Label).isEmpty());
+ }
+ // #2862: a text label with a name of its own is read as that name, never as its text.
+ void statusLinesAreReadAloudAsTheirText(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary","settingsStatus","destinationStatus","autosaveStatus","historyStatus"}){
+   auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
+   auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
+  }
+ }
+ // #2977: a screen reader hears a notice once, however often it is set again while it shows, and never from a page
+ // nobody sees.
+ void aNoticeIsSaidOnceWhileItShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  Announcements heard;QWidget window;window.resize(600,400);auto* notice=new Ui::Banner(Ui::Banner::Tone::Error,{},&window);notice->hide();
+  auto* line=Ui::floatingFeedback(&window,{notice});
+  const auto fail=[&]{notice->setText("Upload failed");notice->show();notice->announce("Upload failed");};
+  Ui::success(line,"Copied");PUTGD_VERIFY_STEADY(Announcements::said().isEmpty(),20);
+  Ui::feedback(line,{});window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  for(int i=0;i<3;++i){Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Copied"},20);}
+  Ui::feedback(line,{});Ui::success(line,"Copied");PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Copied","Copied"}),20);
+  Announcements::said().clear();for(int i=0;i<2;++i){fail();PUTGD_COMPARE_STEADY(Announcements::said(),QStringList{"Upload failed"},20);}
+  notice->hide();fail();PUTGD_COMPARE_STEADY(Announcements::said(),(QStringList{"Upload failed","Upload failed"}),20);
+ }
+ // #2977: "Recording cancelled" is said each time, but not when the page or window with it goes away.
+ void theShortcutEditorSaysWhatHappenedWhileItShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  ShortcutEditor editor;editor.setRecordingControl([](bool,auto reply){reply({});});
+  editor.setActions(Settings::defaults()["actions"].toObject());editor.setStatus({{"holder","x11"},{"available",true},{"bindings",QJsonObject{}}});
+  editor.show();putgd::test::settle(1);auto* record=editor.findChild<QPushButton*>("recordRegionShortcut");QVERIFY(record);
+  Announcements heard;const auto cancelled=putgd::strings::settings::shortcut_editor::recording_cancelled();
+  for(int i=1;i<=2;++i){record->click();QTest::keyClick(record,Qt::Key_Escape);PUTGD_COMPARE_STEADY(Announcements::said(),QStringList(i,cancelled),20);}
+  record->click();editor.hide();PUTGD_COMPARE_STEADY(Announcements::said().size(),2,20);
+ }
+ // #2977: Settings and Destinations both hold the line at the bottom; only the one that shows is said.
+ void theStatusLineIsSaidOnThePageThatShows(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 has no announcement event");
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
+  Announcements heard;auto* folder=window.findChild<QLineEdit*>("archiveRoot");auto* status=window.findChild<QLabel*>("settingsStatus");
+  folder->setText("not/a/full/path");emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty());
+  QCOMPARE(window.findChild<QLabel*>("destinationStatus")->text(),status->text());PUTGD_COMPARE_STEADY(Announcements::said().count(status->text()),1,50);
+  // A change made elsewhere moves the words from the line to a banner, which says them then.
+  auto* banner=window.findChild<QWidget*>("settingsConflictBanner");QVERIFY(banner);
+  fixture.client.failOnce.insert("settings.save",{"config_conflict","Synthetic: changed elsewhere",{}});
+  folder->setText(dir.filePath("captures"));emit folder->editingFinished();PUTGD_TRY_VERIFY(banner->isVisible());
+  PUTGD_COMPARE_STEADY(Announcements::said().count(banner->accessibleName()),1,50);
+ }
+ // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
+ void checkNowSaysWhatItFound(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  UpdateService updates(service,dir.path(),"/bin/sh");
+  updates.setProgram("/bin/sh",{"-c",R"sh(echo '{"schemaVersion":1,"ok":true,"error":{},"result":{"channel":"stable","current":"0.1.0","latest":"0.1.1","updateAvailable":true,"checkedAt":"2026-10-20T12:00:00Z"}}')sh"});
+  updates.setBuild(update::build(QJsonObject{{"version","0.1.0"},{"gitCommit","528fe444b0cb0123456789abcdef0123456789ab"},{"dirty",false},{"sourceProvenance","git"}},"appimage",true));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);fixture.server.setUpdateService(&updates);fixture.server.setUiDiagnostics([&]{return QJsonObject{{"update",updates.status()}};});fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();window.activateWindow();
+  auto* now=window.findChild<QPushButton*>("checkForUpdatesNow");auto* status=window.findChild<QLabel*>("updateStatus");QVERIFY(now&&status);PUTGD_TRY_VERIFY(now->isVisible()&&now->isEnabled());
+  Announcements heard;
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="update.check";};
+  now->setFocus();now->click();PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QCOMPARE(window.focusWidget(),now);
+  fixture.client.hold={};fixture.client.release();PUTGD_TRY_VERIFY(status->text().contains("0.1.1"));
+  QCOMPARE(window.focusWidget(),now);
+  if(Announcements::supported)PUTGD_TRY_COMPARE(Announcements::said(),QStringList{status->text()});
  }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.
@@ -414,6 +629,7 @@ private slots:
   const int uploadsBefore=provider->uploads.load();
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   auto* dialog=settings->findChild<QDialog*>("diagnosticsPackageDialog");auto* upload=dialog->findChild<QCheckBox*>("uploadPackage");QVERIFY(upload);QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
+  putgd::test::settle(50);const int height=dialog->height();
   auto [local,localState]=command({{"action","savePackage"}});QVERIFY2(!local,qPrintable(local.message));QVERIFY(!localState["package"].toObject()["saved"].toObject().contains("link"));QCOMPARE(provider->uploads.load(),uploadsBefore);
   command({{"action","closePackage"}});
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());upload->click();QVERIFY(package()["upload"].toBool());
@@ -423,6 +639,34 @@ private slots:
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
   auto [plain,plainState]=command({{"action","savePackage"}});QVERIFY(!plain);QVERIFY(!plainState["package"].toObject()["saved"].toObject().contains("link"));PUTGD_COMPARE_STEADY(provider->uploads.load(),uploadsBefore+1,50);
+  command({{"action","closePackage"}});
+  // #2970: however the window was closed, opened again it is as tall as before and Return saves.
+  auto* close=dialog->findChild<QPushButton*>("closePackage");auto* save=dialog->findChild<QPushButton*>("savePackage");QVERIFY(close&&save);
+  const auto open=[&]{command({{"action","openPackage"}});return putgd::test::waitFor([&]{return save->isEnabled()&&package()["uploadTarget"].toObject()["available"].toBool();},15000);};
+  QVERIFY(open());
+  // #2986: it opens with a marked control, and Tab only stops at controls.
+  PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));PUTGD_TRY_COMPARE(dialog->focusWidget(),dialog->findChild<QWidget*>("includeFileNames"));
+  auto* first=dialog->focusWidget();int stops=0;
+  do{QTest::keyClick(dialog->focusWidget(),Qt::Key_Tab);QVERIFY(qobject_cast<QAbstractButton*>(dialog->focusWidget()));}while(dialog->focusWidget()!=first&&++stops<20);
+  QCOMPARE(dialog->focusWidget(),first);QVERIFY(stops>0);
+  for(const bool saved:{false,true}){
+   if(saved){save->click();PUTGD_TRY_VERIFY(package().contains("saved"));}
+   close->setFocus();close->click();QVERIFY(!dialog->isVisible());
+   QVERIFY(open());PUTGD_TRY_COMPARE(dialog->height(),height);
+   QTest::keyClick(dialog->focusWidget()?dialog->focusWidget():dialog,Qt::Key_Return);PUTGD_TRY_VERIFY(package().contains("saved"));
+   close->click();QVERIFY(open());
+  }
+  command({{"action","closePackage"}});
+  // #3223: opened over put.gd's window, it never grows past that window's lower edge, whatever it shows; the text scrolls.
+  auto* over=dialog->parentWidget()->window();const int tall=qMax(over->minimumHeight(),height+100);over->resize(over->width(),tall);PUTGD_TRY_COMPARE(over->height(),tall);
+  QVERIFY(open());const int opened=dialog->height();const int lowest=(opened+over->height())/2;
+  auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* operationList=dialog->findChild<QLabel*>("packageOperations");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&operationList&&result&&scroll);
+  const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
+  contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(operationList)&&inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
+  // #2986: the scroll area takes no focus, so Page Down on a control in it scrolls the text.
+  {auto* bar=scroll->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(0);contents->setFocus();bar->setValue(0);QTest::keyClick(contents,Qt::Key_PageDown);QVERIFY(bar->value()>0);}
+  save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
+  command({{"action","closePackage"}});QVERIFY(open());PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
   command({{"action","closePackage"}});
   operations.shutdown();
  }
