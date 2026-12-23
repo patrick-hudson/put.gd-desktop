@@ -13,6 +13,7 @@ from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import browser, probe  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.fixtures import desktop  # noqa: E402
 from tools.lab.surface_driver.fixtures.base import Scope  # noqa: E402
 from tools.lab.surface_driver.recipes import settings_input  # noqa: E402
 
@@ -31,6 +32,28 @@ class TitleWithTheApplicationsName(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(RuntimeError, '0 matches'):
                             placement.toplevel(7, 'pictures', [0, 0, 760, 550])
+
+
+class TheOtherWindowStaysInFront(unittest.TestCase):
+    """recording.tray_menu_status on Fedora, 2026-12-23: the desktop put the review window back in front of a window that had only just opened."""
+
+    def test_it_is_raised_again_when_it_has_had_time_to_appear(self):
+        clock, front, asked = [0.0], ['review'], []
+
+        def focus(role, raise_window):
+            asked.append(clock[0])
+            front[0] = role
+
+        def sleep(seconds):
+            clock[0] += seconds
+            if len(asked) == 1:     # it appears only now, behind the window before it
+                front[0] = 'review'
+        ctx = SimpleNamespace(profile={}, fixture=lambda name: None, focus=focus, wait=lambda ready, what, timeout: self.assertTrue(ready()), windows=lambda query: [query])
+        scope = SimpleNamespace(ctx=ctx, token='0123456789', launch=lambda argv, name: {'pid': 7}, defer=lambda *_: None)
+        with mock.patch.object(desktop, 'require_owned_session'), mock.patch.object(desktop.time, 'sleep', sleep):
+            other = desktop.focus_loss(scope)
+            other.focus()
+        self.assertEqual((front, asked), ([other.role], [0, 1]))
 
 
 class WindowsByName(unittest.TestCase):
