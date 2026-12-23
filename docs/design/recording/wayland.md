@@ -249,8 +249,11 @@ header (CLOCK_MONOTONIC: Mutter's paint time, KWin's previous output
 presentation). As a live `GstBaseSrc` it shifts every one of them by the first
 frame's arrival delay and waits on the clock for faster frames, so before
 #86 the whole video track was late by whatever the first frame waited (0 to
-90 ms on Plasma, different every recording). The helper now uses a private
-`pipewiresrc` subclass without those sync times, runs the pipeline on the
+90 ms on Plasma, different every recording). The helper now uses a shared
+private `pipewiresrc` subclass (`putgdpipewiresrc`, `src/record/PipeWireSource.*`,
+also used by scrolling capture's `FrameTap`,
+[#3655](https://github.com/putgd/put.gd-desktop/issues/3655)) without those sync
+times, runs the recording pipeline on the
 monotonic system clock (pulsesrc slaves to it) and stamps each frame when it
 reaches the pipeline, as `ximagesrc` stamps a frame when it reads it. Arrival
 rather than the header time is deliberate: KWin's header time runs about 40 ms
