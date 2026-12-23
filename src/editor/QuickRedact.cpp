@@ -918,7 +918,9 @@ const QList<Prefix>& prefixes() {
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
   // (gipat-, glipat-); the short kinds would then be words (gift-).
-  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat)([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
+  // #3339: its l lost or read into the g (gpat-, dpat-), with a dot read into the body or not: only before what randomBody()
+  // takes (see segmentMatches).
+  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat|[gd]pat)([-_.,]?)([A-Za-z0-9_-]{15,}|(?<=[gd]pat-)[A-Za-z0-9_-]{4,}[.][A-Za-z0-9_-]{8,}))"),26,true},
   // #2851: its first x read as X too, or twice (xXOxb-).
   {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
@@ -1095,6 +1097,25 @@ QString bodiesOf(const QString& text) {
  }
  return bodies;
 }
+// #3339: whether the 20 characters from `at` on (a GitLab token's body), or those up to `limit`, are random ones: a capital, a
+// small letter and a digit, six changes between these or more, and in the words they touch two in three or more outside
+// ordinary words ("3bfuAm" "BrvY2Mm" "RhdSAvf", not "home" "Visits" "Monday" "14"). With a word recognition wasn't sure of
+// among them, a digit may have been read as a letter ("5" as "S"): eight changes do then, and where no confidence is known.
+bool randomBody(const Segment& segment,int at,int limit,const QList<RecognizedWord>* candidates,bool hasConfidence) {
+ const int stop=qMin(limit,at+20);
+ int count=0,changes=0,previous=-1,odd=0,ordinary=0;std::array<bool,3> kinds{};bool unsure=!hasConfidence;
+ for(int piece=pieceAt(segment,at);piece<segment.starts.size()&&segment.starts.at(piece)<stop;++piece){
+  const int from=qMax(at,segment.starts.at(piece)),to=piece+1<segment.starts.size()?qMin(stop,segment.starts.at(piece+1)):stop;
+  const auto shape=wordShape(segment.text.mid(from,to-from));odd+=shape.odd;ordinary+=shape.ordinary;
+  if(candidates)unsure=unsure||candidates->at(segment.words.at(piece)).confidence<60;
+  for(int i=from;i<to;++i){
+   const auto c=segment.text.at(i);const int kind=c.isUpper()?0:c.isLower()?1:c.isDigit()?2:-1;
+   if(kind<0)continue;
+   ++count;kinds[size_t(kind)]=true;if(previous>=0&&kind!=previous)++changes;previous=kind;
+  }
+ }
+ return count>=15&&kinds[0]&&kinds[1]&&(kinds[2]?changes>=6:unsure&&changes>=8)&&odd>=2*ordinary;
+}
 void findHeads(const Segment& segment) {
  if(segment.headsFound)return;
  segment.headsFound=true;
@@ -1230,6 +1251,8 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     const auto judged=prefix.exact?own.left(qMax(8,prefix.length-int(candidate.capturedLength(1)+candidate.capturedLength(2)))):own;
     if(placeholder(judged)||masked(judged))continue;}
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
+   // #3339: "gpat" and "gp" "at-" are also written in ordinary text ("the gp at-home visits").
+   if((candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat"))&&(candidate.captured(2)!=QLatin1String("-")||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
    if(index==0&&(candidate.captured(1).startsWith(QLatin1String("AKT"))||candidate.captured(1)==QLatin1String("AKITA"))){

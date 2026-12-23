@@ -197,6 +197,14 @@ private slots:
    QTest::newRow("AWS key ID with its I read as T and I")<<"Key "+wide+" here"<<all<<QStringList{"key: "+wide};
    QTest::newRow("words that begin as a misread AWS key ID")<<"AKTA BRANDFARLIGT AKTARILAMAMAKTADIR AKTARILAMAMARKTADIR AKTIVITETSRAPPORT"<<all<<QStringList{};
    for(const auto* head:{"gipat-","glipat-"})QTest::newRow(qPrintable(QString("GitLab token read as ")+head))<<QString(head)+body<<all<<QStringList{"key: "+QString(head)+body};
+   // #3339: small serif type loses the l, or it joins the g, and the head can come as two words. The same letters start ordinary text.
+   const QStringList cut{"at-7hWqRt","2LmXc9V","bKd4sPz"};const auto whole=cut.join(QString()).sliced(3);
+   for(const auto& read:{"gpat-"+whole,"dpat-"+whole,"gpat-7hWqRt2L."+whole.sliced(8),"gp "+cut.join(' '),"dp "+cut.join(' ')})
+    QTest::newRow(qPrintable("GitLab token read without its l: "+read.first(13)+read.last(9)))<<"token "+read+" here"<<all<<QStringList{"key: "+read+" here"};
+   // Neon on #3466: "_" and "-" are body characters too, and the next word is no part of the body.
+   for(const auto* own:{"_7hWqRt2LmXc9VbKd4sP","-7hWqRt2LmXc9VbKd4sP","7hWqRt2Lm_Xc9VbKd4sP"})
+    QTest::newRow(qPrintable(QString("GitLab token without its l, before a long word: ")+own))<<QString("token gpat-")+own+" configuration"<<all<<QStringList{QString("key: gpat-")+own+" configuration"};
+   QTest::newRow("words that begin as a GitLab token without its l")<<"the gp at-risk register lists 214 Patients | see gp at-home Visits Monday 14 May | gpat-2026-question-paper-with-Answers | gpat-Installation-Guide-v2-2026 | gpat-7hWqRt2L -question-paper-with-Answers"<<all<<QStringList{};
    QTest::newRow("names that begin nearly as a GitLab token")<<"gift-wrapping-service-guide-2026 gipatch-Harbor-Lantern-2026"<<all<<QStringList{};
    QTest::newRow("Slack token of zeros, read in pieces")<<QString("xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')<<all<<QStringList{QString("key: xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')};}
   {const auto token=QString("gh")+"p_"+QString("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A");
@@ -1351,6 +1359,13 @@ private slots:
  void categoriesMatchTheirShapes() {
   QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(QStringList,expected);
   QCOMPARE(found(words(page),categories),expected);
+ }
+ // #3339: without a digit, the beginning "gpat-" counts only where recognition wasn't sure: it reads a 5 as an S.
+ void gitLabTokenWithoutADigit() {
+  const auto read=[](int confidence){return found({{"gp",QRect(0,20,16,13),90,0},{"at-QwmesU",QRect(18,20,57,13),confidence,0},{"vyKtj",QRect(77,20,27,13),confidence,0},{"MSPmfMbvWr",QRect(106,20,77,13),confidence,0}},{"key"});};
+  QCOMPARE(read(40),QStringList{"key: gp at-QwmesU vyKtj MSPmfMbvWr"});
+  QCOMPARE(read(0),QStringList{"key: gp at-QwmesU vyKtj MSPmfMbvWr"});
+  QCOMPARE(read(95),QStringList{});
  }
  // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
  void recoveryCodesAfterASentenceWithANumber() {
