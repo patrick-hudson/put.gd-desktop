@@ -5708,8 +5708,9 @@ Buf makeFileList(int w, int rows, bool numbered) {
 }
 
 // What the list shows scrolled to y: under a strip of headings that stays.
-Buf fileListAt(const Buf& page, int y, int h) {
+Buf fileListAt(const Buf& page, int y, int h, bool headings = true) {
   Buf f = cropFrame(page, y, h);
+  if (!headings) return f;
   fillRect(f, 0, 0, f.w, kListHead - 1, 41, 44, 48);
   fillRect(f, 0, kListHead - 1, f.w, kListHead, 80, 84, 90);
   for (int x : {17, 118, f.w - 300, f.w - 170})
@@ -5723,12 +5724,13 @@ Buf fileListAt(const Buf& page, int y, int h) {
 // that for the page to count as one that repeats. Each step was refused.
 void testNumberedFiles() {
   constexpr int w = 760, h = 860;
-  const auto walk = [&](const Buf& page, const std::vector<int>& places, const std::function<void(Buf&, int, int)>& also = {}) {
+  const auto walk = [&](const Buf& page, const std::vector<int>& places, const std::function<void(Buf&, int, int)>& also = {},
+                        bool headings = true) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     struct { int placed = 0, wrong = 0; } seen;
     for (size_t i = 0; i < places.size(); ++i) {
-      Buf f = fileListAt(page, places[i], h);
+      Buf f = fileListAt(page, places[i], h, headings);
       if (also) also(f, int(i), places[i]);
       const auto r = tracker.addFrame(f.view());
       if (r.status == TrackStatus::Skipped) continue;
@@ -5751,6 +5753,16 @@ void testNumberedFiles() {
   // A pixel short of two rows, all but the numbers looks unmoved, as it does
   // where only a box of such rows scrolls and the page around it stands still.
   for (int step : {103, 105}) check("a step of almost two rows is not taken for rest", !walk(files, {0, 8, 32, 32 + step, 32 + 2 * step}).wrong);
+  // A hundred files on, the rows seen last come back but for one digit, the
+  // same in all of them. They tell each other apart as the last ones did, and
+  // are not taken for them.
+  const Buf many = makeFileList(w, 200, true);
+  for (int jump : {100, 102, 104})
+    for (int more : {-23, 33})
+      for (bool headings : {true, false}) {
+        const int y = 84 + jump * kFileRow + more;
+        check("files a hundred further on are not taken for the last ones", !walk(many, {0, 8, 32, 84, y, y + 40}, {}, headings).wrong);
+      }
   const Buf still = makePage(w, h);
   const auto box = walk(files, {0, 0, 0, 0}, [&](Buf& f, int i, int) {
     const Buf inner = fileListAt(files, i * 103, h);
@@ -5784,10 +5796,12 @@ void testNumberedFiles() {
       {"also beside a video", 84, video},
       {"also with a video in the page", 84, pageVideo},
       {"also with a row lit under the pointer", 84, hover}};
-  for (const auto& b : beside) {
-    const auto seen = walk(same, {0, b.step, 2 * b.step}, b.paint);
-    check(b.name, seen.placed == 1 && !seen.wrong);
-  }
+  for (const auto& b : beside)
+    for (int step : {b.step, 72})
+      for (bool headings : {true, false}) {
+        const auto seen = walk(same, {0, step, 2 * step}, b.paint, headings);
+        check(b.name, seen.placed == 1 && !seen.wrong);
+      }
 }
 
 // A timeline: every box has the same bar across its top, then one to four
