@@ -10,6 +10,7 @@
 #include <QPair>
 #include <QRegularExpression>
 #include <QSet>
+#include <QVarLengthArray>
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -154,8 +155,8 @@ QString commaAsDot(const QString& word) {
  return wholeAddress(before)?before:QString();
 }
 // How many letters to change, add or drop to turn one text into the other.
-int editDistance(const QString& a,const QString& b) {
- QList<int> row(b.size()+1);std::iota(row.begin(),row.end(),0);
+int editDistance(QStringView a,QStringView b) {
+ QVarLengthArray<int,64> row(b.size()+1);std::iota(row.begin(),row.end(),0);
  for(qsizetype i=1;i<=a.size();++i){
   int corner=row.at(0);row[0]=int(i);
   for(qsizetype j=1;j<=b.size();++j){const int above=row.at(j);row[j]=std::min({above+1,row.at(j-1)+1,corner+(a.at(i-1)==b.at(j-1)?0:1)});corner=above;}
@@ -402,44 +403,61 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  // to be a host and an ending that whole addresses on the page have, each nearly as read, so mei@northmail and mei@northmail-nas
  // stay. An ending of seven letters or more counts after an unknown host too. An "@" read as Q, G or a round sign counts between a
  // small letter and a known host with its ending.
- QStringList hosts,names,endings;
+ // Each ending also with the name in front of its last label ("example" of "example.org"): when the domain is nearer to that, the last label is missing.
+ struct Ending {QString text,name;};
+ QStringList hosts,names;QList<Ending> endings;qsizetype hyphens=0;
  {
   QSet<QString> seen;
   for(qsizetype k=0;k<whole.size()&&seen.size()<64;++k){
    if(seen.contains(domains.at(k)))continue;
-   seen.insert(domains.at(k));auto rest=domains.at(k),ending=QString();
+   seen.insert(domains.at(k));hyphens=qMax(hyphens,domains.at(k).count('-'));auto rest=domains.at(k),ending=QString(),name=QString();
    for(int labels=0;labels<2&&rest.contains('.');++labels){
-    const auto cut=rest.lastIndexOf('.');ending=rest.mid(cut+1)+ending;rest=rest.left(cut);
+    const auto cut=rest.lastIndexOf('.');name=labels?rest.mid(cut+1).remove(other):QString();ending=(rest.mid(cut+1)+ending).remove(other);rest=rest.left(cut);
     auto host=rest;host.remove(other);if(host.size()>=3&&!hosts.contains(host))hosts.append(host);
     if(!rest.contains('.')&&!names.contains(host))names.append(host);
-    if(!endings.contains(ending))endings.append(ending);
+    if(endings.size()<24&&std::none_of(endings.cbegin(),endings.cend(),[&](const Ending& other){return other.text==ending;}))endings.append({ending,name});
    }
   }
  }
  // How many letters of a domain without its marks differ from the nearest host and ending, or INT_MAX. "Label" is the length of
  // what follows its last dot or comma: an ending of two or three letters read with its mark is the rule above's to judge
- // ("mei@server,co"). An ending that is a word of its own has one letter in six wrong at most, and follows an unknown host only in
- // a dense column of addresses (not "emil@workstation example.org" between two of them).
- const auto offMade=[&](const QString& domain,const QList<qsizetype>& starts,qsizetype label,bool sure,bool dense){
-  int least=INT_MAX;
-  const auto apart=[&](qsizetype front){return std::any_of(starts.cbegin(),starts.cend(),[&](qsizetype at){return std::abs(at-front)<=1;});};
-  for(const auto& ending:std::as_const(endings)){
-   if(ending.size()<4&&label>=0&&label<=ending.size()+2)continue;
-   const int most=int(ending.size()/(sure?3:5));int nearest=most+1;qsizetype front=0;
-   for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n){
-    const int last=editDistance(domain.right(n),ending);if(last>most)continue;
-    if(last<nearest){nearest=last;front=domain.size()-n;}
-    if(last*6>ending.size()&&apart(domain.size()-n))continue;
-    for(const auto& host:std::as_const(hosts)){
-     const int wrong=int(host.size()/(sure?4:6));if(last>=least)break;
-     if(host.size()+ending.size()>=8&&std::abs(domain.size()-n-host.size())<=wrong)if(const int first=editDistance(domain.chopped(n),host);first<=wrong)least=qMin(least,last+first);
-    }
+ // ("mei@server,co"). No ending follows a hyphen (mei@northmail-nat beside northmail.net). An ending that is a word of its own
+ // has one letter in six wrong at most, and follows an unknown host only in a dense column of addresses (not
+ // "emil@workstation example.org" between two of them).
+ struct Read {QString domain;QList<qsizetype> starts,hyphens;qsizetype label;bool sure,dense;};
+ const auto offMade=[&](const Read& read){
+  const auto& domain=read.domain;const bool sure=read.sure;int least=INT_MAX,unknown=INT_MAX;
+  const auto beside=[](const QList<qsizetype>& places,qsizetype front){return std::any_of(places.cbegin(),places.cend(),[&](qsizetype at){return std::abs(at-front)<=1;});};
+  // The nearest host for each length of the domain's front, of at least "from" letters.
+  QHash<qsizetype,int> nearest;
+  const auto offHost=[&](qsizetype front,qsizetype from){
+   const auto key=front*8+from;if(const auto at=nearest.constFind(key);at!=nearest.cend())return *at;
+   int off=INT_MAX;const auto start=QStringView(domain).left(front);
+   for(const auto& host:std::as_const(hosts)){
+    const int wrong=qMin(int(host.size()/(sure?4:6)),off-1);
+    if(host.size()>=from&&std::abs(front-host.size())<=wrong)if(const int here=editDistance(start,host);here<=wrong)off=here;
    }
-   if(sure&&ending.size()>=7&&nearest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!apart(front)||(dense&&nearest*6<=ending.size())))least=qMin(least,nearest+100);
+   return *nearest.insert(key,off);
+  };
+  for(const auto& [ending,name]:std::as_const(endings)){
+   if(ending.size()<4&&read.label>=0&&read.label<=ending.size()+2)continue;
+   const int most=int(ending.size()/(sure?3:5));int closest=most+1,bare=INT_MAX;qsizetype front=0;QList<std::pair<qsizetype,int>> tails;
+   for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n){
+    const auto tail=QStringView(domain).right(n);const int last=editDistance(tail,ending);
+    if(last>most||beside(read.hyphens,domain.size()-n))continue;
+    if(last<closest){closest=last;front=domain.size()-n;}
+    if(last*6<=ending.size()||!beside(read.starts,domain.size()-n))tails.append({domain.size()-n,last});
+   }
+   if(closest>most)continue;
+   if(!name.isEmpty())for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n)bare=qMin(bare,editDistance(QStringView(domain).right(n),name));
+   if(closest>bare)continue;
+   for(const auto& [at,last]:std::as_const(tails))if(last<least)if(const int first=offHost(at,qMax<qsizetype>(3,8-ending.size()));first<INT_MAX)least=qMin(least,last+first);
+   if(sure&&ending.size()>=7&&closest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!beside(read.starts,front)||(read.dense&&closest*6<=ending.size())))unknown=qMin(unknown,closest);
   }
-  // A login at the company's own host is nearer to that host than to an address there (mei@northmail, mei@northmail-nas).
-  if(least<INT_MAX&&std::any_of(names.cbegin(),names.cend(),[&](const QString& host){return std::abs(host.size()-domain.size())<=least%100&&editDistance(domain,host)<=least%100;}))return INT_MAX;
-  return least;
+  // A login at the company's own host is nearer to that host than to an address there.
+  const int off=qMin(least,unknown);
+  if(off<INT_MAX&&std::any_of(names.cbegin(),names.cend(),[&](const QString& host){return std::abs(host.size()-domain.size())<=off&&editDistance(domain,host)<=off;}))return INT_MAX;
+  return least<INT_MAX?least:unknown<INT_MAX?unknown+100:INT_MAX;
  };
  QList<bool> marked;
  for(int i=0;i<plain.size()&&!hosts.isEmpty();++i){
@@ -459,7 +477,7 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    if(!text.contains(mark))continue;
    if(k==i||least==INT_MAX){
     // Two more cells with an "@" at that edge, within seven rows.
-    if(column==0)for(int w=0;w<plain.size()&&column<4;++w)if(const auto& there=candidates.at(w).rect;w!=i&&std::abs(there.left()-here.left())<=height/2&&std::abs(there.top()-here.top())<=7*height)column+=cell.match(plain.at(w)).hasMatch();
+    if(column==0)for(int w=0;w<plain.size()&&column<4;++w)if(const auto& there=candidates.at(w).rect;std::abs(there.top()-here.top())>height/2&&std::abs(there.left()-here.left())<=height/2&&std::abs(there.top()-here.top())<=7*height)column+=cell.match(plain.at(w)).hasMatch();
     if(column<2)break;
    }
    const bool sure=text.contains('@');
@@ -469,13 +487,18 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
     domain.remove(other);if(domain.size()<8||domain.size()>64)continue;
     // A word that follows a comma ("mei@desktop, es") is a word.
     if(open&&k>i&&plain.at(k).size()<4)continue;
-    QList<qsizetype> starts;for(const auto joint:std::as_const(joints))if(joint>at+1)starts.append(text.mid(at+1,joint-at-1).toLower().remove(other).size());
-    const auto raw=text.mid(at+1);const auto dotAt=raw.lastIndexOf(dot);
-    if(const int off=offMade(domain,starts,dotAt<0?-1:raw.mid(dotAt+1).remove(other).size(),sure,column>3);off<least){least=off;best=words;}
+    auto raw=text.mid(at+1);while(!raw.isEmpty()&&!raw.back().isLetterOrNumber())raw.chop(1);
+    if(raw.count('-')>hyphens)continue;
+    const auto folded=[&](qsizetype size){return raw.left(size).remove(other).size();};
+    Read read{domain,{},{},-1,sure,column>3};
+    for(const auto joint:std::as_const(joints))if(joint>at+1)read.starts.append(folded(joint-at-1));
+    for(auto place=raw.indexOf('-');place>=0;place=raw.indexOf('-',place+1))read.hyphens.append(folded(place));
+    if(const auto place=raw.lastIndexOf(dot);place>=0)read.label=raw.mid(place+1).remove(other).size();
+    if(const int off=offMade(read);off<least){least=off;best=words;}
    }
   }
   if(best.isEmpty()||promptAfter(plain,candidates,best.last()))continue;
-  found.removeIf([&](const QList<int>& prior){return std::all_of(prior.cbegin(),prior.cend(),[&](int w){return best.contains(w);});});
+  // A shorter one stays before it: the caller takes the longer one only when all its words are free.
   found.append(best);i=best.last();
  }
  return found;

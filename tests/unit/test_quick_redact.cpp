@@ -2260,7 +2260,9 @@ private slots:
   covered("callowayQraven~markexampleorg Riga","callowayQraven markexampleorg");
   // Logins, versions, websites and sentences stay.
   for(const auto* text:{"mei@northmail Riga","mei@northmail-nas Riga","mei@northmail nas","mei@workstation example.org","mei@workstation first","mei@northmail:~$ example.net","git@northmail:example","vite@7.0.1-example Riga",
-   "lunch @ northmail.example.net","openQnorthmail Riga"})kept(text);
+   "lunch @ northmail.example.net","openQnorthmail Riga",
+   // A host or version whose part after the hyphen is nearly an ending, and websites.
+   "mei@northmail-nat Riga","mei@northmail-org Riga","mei@coraldale-example Riga","vite@v7.0.1-example Riga","www.northmail.example.net Riga","openGnorthmail Riga"})kept(text);
  }
  void anAddressAmongGarbledOnes() {
   QFETCH(QString,row);QFETCH(QStringList,expected);
@@ -2277,6 +2279,22 @@ private slots:
   auto actual=found(page,{"email"});actual.sort();
   expected<<"email: noor@northmail.example.net"<<"email: liv@ravenmark.example.org"<<"email: ada@papermoon.example";expected.sort();
   QCOMPARE(actual,expected);
+ }
+ // The word before the address belongs to another address: each keeps a mark of its own.
+ void anAddressRightAfterAnotherInItsColumn() {
+  const auto page=words("invoice1 liv@mail.example | invoice2 noor@mail.example | ada@mail example kestrel@mailexauple");
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: liv@mail.example","email: noor@mail.example","email: ada@mail example","email: kestrel@mailexauple"}));
+ }
+ // The name of a company in front of its own ending, with no ending after it, is a host.
+ void aHostInTheCompanysNetwork() {
+  const auto page=words("ada@mail.saltmarsh.com | liv@ops.saltmarsh.com | kai@fileserver | mei@devsaltmarsh | sue@vpnhost");
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.saltmarsh.com","email: liv@ops.saltmarsh.com"}));
+ }
+ // One neighbour is no column, also when the cell's own second word stands close to its edge.
+ void anAddressBesideOneNeighbour() {
+  auto page=words("noor@northmail.example.net | liv@ravenmark.example.org | sybil@Malexq | a yarow@northmailexamplenet");
+  for(auto& word:page){if(word.line>1){const int x=word.text.startsWith("yarow")?409:400;word.rect=QRect(x,400+word.line*30,word.text=="a"?6:int(word.text.size())*8,20);}}
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: noor@northmail.example.net","email: liv@ravenmark.example.org"}));
  }
  // A pattern that backtracks for minutes stops within the budget, is named as
  // skipped, and the other patterns' marks are kept.
