@@ -1449,19 +1449,21 @@ this has to hold:
 
 - The tracker is lost, and the image is at most one and a half screens tall.
 - Before the page first moved, `MovingScreen` found a second of change that a video would
-  give. It looks at every fourth pixel in 12 by 8 tiles. In five looks in a row, 200 ms apart,
-  at least 20% of the tiles changed and the box around them covers at least half of the
-  screen.
+  give. It looks at every fourth pixel in 12 by 8 tiles, every 200 ms. In five looks in a row
+  at least 20% of the tiles changed, and the box around them was large enough: 40% of the
+  screen when the tracker was lost within the capture's first second, and 75% when it still
+  followed the page after that. A smaller video beside other content isn't what loses
+  such a page later.
 - In at least half of the frames of that second that changed, the changed tiles still agree
   with the frame before (a correlation of 0.6 or more). A page that is scrolled too fast to
   follow changes everywhere too, but shows another picture with each frame.
 
 Once the tracker is lost the page may be anywhere, so after the capture's first second nothing
 more is counted. Every other loss keeps **Lost the page** and **Scroll back a little**. So does
-a video that stands still for a moment at the start, moves in less than half of the region or
-has many fast cuts in that second. Six real videos, started at every fifth frame, were
-recognized in 491 of 588 starts; none of the 213 recorded captures of ordinary pages was called
-a video, those that lose the page included.
+a video that stands still for a moment at the start, moves in less than 40% of the region or
+has many fast cuts in that second. On the openings of six real pages the tracker was lost at
+rest in 180 of 192 starts, and 160 of those were recognized; none of the 213 recorded
+captures of ordinary pages was called a video, those that lose the page included.
 
 The finish hint names the keys the bar knows about (`finishKey`, one per line). With none it
 says "Select Done to finish", with one key "Select Done, or press %1", with two "Select Done,

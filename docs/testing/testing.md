@@ -501,8 +501,8 @@ design is in [scrolling capture](../design/scroll-capture.md).
   text whose lines are 22.5 px high and drawn on whole pixels, as Kate and Konsole do at 125%, whole
   and in order over 300 lines ([#2832](https://github.com/putgd/put.gd-desktop/issues/2832)).
   Its `video` group runs whole sessions over a page that opens with a drawn film: the video is named by hand
-  and with auto-scroll, a capture from below it is whole, and a page scrolled too fast, with or without a small
-  film, is never called a video ([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)).
+  and with auto-scroll, also where only its lower half moves, a capture from below it is whole, and a page
+  scrolled too fast, with or without a film in up to 45% of the screen, is never called a video ([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)).
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A
   person's scrolling as a script (slow, fast, still, back up, to the end) gives the exact page and not
