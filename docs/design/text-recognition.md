@@ -2208,9 +2208,12 @@ other tool active it does not. The user's side is in the
           (`silveron@vallexaupleorq`), with three letters in ten wrong at most.
 
         An ending that stands as a word of its own may have one letter in six wrong. After a host that no address
-        on the page has, it counts only when four other cells near it have an `@`, so `emil@workstation example.org`
-        between two addresses stays as read. No ending counts right after a hyphen (`mei@northmail-nat` beside
-        `northmail.net`) or inside a word (`mei@workstation trample` beside `papermoon.example`). When the company's name
+        on the page has, it counts there only when it has no letter wrong and four other cells near it have an `@`, so
+        `emil@workstation example.org` between two addresses stays as read. After such a host an ending with a letter
+        wrong counts only when no separate word and no hyphen comes before it (`mei@workstation framework` beside
+        `ravenmark.network` stays). No ending counts right after a hyphen (`mei@northmail-nat` beside `northmail.net`),
+        and one that runs across a hyphen counts only without a wrong letter and when the hyphen isn't right before its
+        last label (`mei@devsaltmarsh-net` beside `mail-eu.saltmarsh.net` stays). When the company's name
         is there as written, half of the last label has to follow it, or `com`, `net`, `org`, `edu` or `gov`
         (`mei@devsaltmarsh` and `mei@devsaltmarshvpn` stay beside `mail.saltmarsh.com`). A domain with more hyphens than
         any whole address, or one that is no nearer to an address than to a host's name alone (`mei@northmail`,
@@ -2253,6 +2256,8 @@ other tool active it does not. The user's side is in the
     from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. The last step was tried on 24 more sheets with 1,392
     addresses that played no part in making it: 10 mostly readable ones became 4 with PaddleOCR and 5 became 1 with
     Tesseract, while the ordinary cells it touched went from 52 to 56 and from 62 to 59. What stays readable:
+    - an address with a misread ending whose host also has the company's name or a short label such as `co` in it
+      (`ada@coraldale.c0uk` beside `coraldale.co.uk` further up the page);
     - an address whose ending is too garbled to compare, or a short one (`com`, `de`) that lost its dot after a host
       that no whole address on the page has;
     - a column with no whole address where no ending shows (garbled on every row, or a country ending without
