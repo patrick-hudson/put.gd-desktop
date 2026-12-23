@@ -7119,8 +7119,9 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // refuses a place too, the frame says nothing about what changes in place
   // there, and is not remembered as standing there.
   bool lookAlikeRefused = false;
-  // The frame is the page drawn anew where it rests (stillFrame's redrawn).
-  bool redrawn = false;
+  // The frame is the page drawn anew where it rests (stillFrame's redrawn), and
+  // whether it looked so at first: a movement that fits better clears `redrawn`.
+  bool redrawn = false, drawnAnew = false;
   const auto observeOnce = [&](const Signature& a, const Signature& b, long long aPos, long long bPos,
                                const std::vector<Candidate>* cs, int pk, bool verify) {
     if (observedMarked) return false;
@@ -7166,7 +7167,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // row's number (#3474). A caret or a clock changes one place, not most rows. A
   // page drawn anew at rest changes most rows, too, but in more of their cells.
   const auto restsOnRepeats = [&] {
-    return !hinted && share < 1.0 && (!redrawn || share >= opts_.acceptCellsStrong) && changedInMostRows() &&
+    return !hinted && share < 1.0 && (!drawnAnew || share >= opts_.acceptCellsStrong) && changedInMostRows() &&
            overlapRepeats(cur, ref, 0);
   };
   const auto noMovement = [&](bool still) {
@@ -7240,6 +7241,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // lost the page at its last step (#1537's A-first row on Aurora and Mint).
   // Its changes are no playing video: only a verified look may mark them.
   bool still = stillFrame(cur, ref, lastPos_, &share, &redrawn);
+  drawnAnew = redrawn;
   still = still || redrawn;
   // Still, unless the frame was not quite the same picture and a movement
   // explains it better: content that nearly repeats at the step's distance
