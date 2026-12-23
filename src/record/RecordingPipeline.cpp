@@ -1038,7 +1038,7 @@ void RecordingPipeline::poll() {
         // recovery handlers below.
         const QString srcName = GST_MESSAGE_SRC(message) ? QString::fromUtf8(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) : QString();
         const bool notNegotiated = e && e->domain == GST_STREAM_ERROR && (e->code == GST_STREAM_ERROR_FORMAT || (debug && std::strstr(debug, "not-negotiated")));
-        const bool skipFallback = srcName == "msrc" || (srcName == "src" && options_.reopenableSource && !notNegotiated);
+        const bool skipFallback = srcName == "msrc" || (srcName == "src" && options_.reopenableSource && !notNegotiated && !unthrottled_);
         if (!skipFallback && (unthrottled_ || gpuConvert_) && !stopping_ && framesEncoded() == 0) {
             const bool dropGpu = gpuConvert_ && (!unthrottled_ || srcName == "vconv");
             const bool dropUnthrottled = unthrottled_ && !dropGpu;
@@ -1232,15 +1232,17 @@ bool RecordingPipeline::relaunchFallback(bool dropGpu, bool dropUnthrottled) {
     tearDown();
     const auto options = options_;
     const QString audioEncoder = (options.audio || options.microphone) && !options.audioEncoders.isEmpty() ? options.audioEncoders.first() : QString();
-    const QList<bool> requests = options.pipewireNode && keepUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
+    const QList<bool> gpuRequests = options.pipewireNode && keepUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
+    const QList<bool> cpuRequests = options.pipewireNode && (keepUnthrottled || droppedUnthrottledOnGpu_) ? QList<bool>{true, false} : QList<bool>{false};
     relaunchFailures_.clear();
     for (const auto& encoder : options.encoders) {
         const QString gpuConv = allowGpuConvert_ ? resolveGpuConverter(encoder) : QString();
         const QList<bool> converters = !gpuConv.isEmpty() ? QList<bool>{true, false} : QList<bool>{false};
         for (const bool useGpu : converters) {
-            for (const bool unthrottled : requests) {
+            for (const bool unthrottled : (useGpu ? gpuRequests : cpuRequests)) {
                 QString failure, element;
                 if (launch(options, encoder, audioEncoder, unthrottled, useGpu ? gpuConv : QString(), failure, &element)) {
+                    if (!useGpu) droppedUnthrottledOnGpu_ = false;
                     encoder_ = encoder;
                     audioEncoder_ = audioEncoder;
                     bus_.start();

@@ -195,12 +195,12 @@ private slots:
         PUTGD_TRY_VERIFY(stopped);
         QVERIFY(framesIn(clip()) > 0);
     }
-    // #3519: when the GPU converter itself posts an error during launch(), launchAny() breaks out
-    // of the GPU loop and retries immediately with CPU videoconvert on the same encoder.
+    // #3519: when the GPU converter fails during launch(), launchAny() falls back immediately
+    // to CPU videoconvert on the same encoder before start() returns.
     void launchTimeVconvErrorFallsBackToCpuVideoconvert() {
         ImageCopySource source;
         RecordingPipeline pipeline;
-        pipeline.gpuConverterOverride_ = QStringLiteral("identity name=vconv error-after=1 ! videoconvert");
+        pipeline.gpuConverterOverride_ = QStringLiteral("nonexistent_gpu_converter_3519");
         const auto error = pipeline.start(options(source, {encoder_}));
         QVERIFY2(!error, qPrintable(error.message));
         QCOMPARE(pipeline.encoder(), encoder_);
