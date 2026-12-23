@@ -155,7 +155,7 @@ def _refuse(ctx, times=99):
     ctx.server.ask('/__rules', {'rules': [{'call': 'shorten', 'status': 403, 'remaining': times}] if times else []})
 
 
-@recipe(needs=('loopback-s3',), destinations=('local',), checks=('release.link-shortener',), red=_in_turn, desktop_drawn=True, timeout=400)
+@recipe(needs=('open-wallet', 'loopback-s3'), destinations=('local',), checks=('release.link-shortener',), red=_in_turn, desktop_drawn=True, timeout=400)
 @_every_break
 def shlink(ctx):
     """Shlink: a clipboard link by hotkey and by an agent, a public upload, a refusal, and a signed link that stays private.

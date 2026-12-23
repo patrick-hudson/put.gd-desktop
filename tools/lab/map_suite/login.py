@@ -10,7 +10,7 @@ SHIFTED = {'_': 'minus', '+': 'equal', '>': 'dot', '"': 'apostrophe', '~': 'grav
 PLAIN = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', '\n': 'ret'}
 # How a desktop opens a place to type a command in: its keys, and the seconds that takes. {} is the command.
 TERMINAL, DIALOG = (('ctrl', 'alt', 't'), 5, '{}; exit\n'), (('alt', 'f2'), 3, 'sh -c "{}"\n')
-OPENED = {'fedora-gnome-wayland': DIALOG, 'kubuntu-kde-wayland': DIALOG, 'omarchy-hyprland-wayland': (('meta_l', 'ret'), 4, '{}; exit\n')}
+OPENED = {'fedora-gnome-wayland': DIALOG, 'kubuntu-kde-wayland': DIALOG, 'aurora-kde-wayland': DIALOG, 'omarchy-hyprland-wayland': (('meta_l', 'ret'), 4, '{}; exit\n')}
 
 
 def new_key(out):

@@ -1,4 +1,5 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
+#include "Announcements.h"
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
 #include "core/PaddleModel.h"
@@ -269,6 +270,13 @@ private slots:
   window.viewCommand({{"action","tool"},{"tool","crop"}},code,message);window.viewCommand({{"action","geometry"},{"rect",QJsonArray{20,30,50,40}}},code,message);
   QString reason;const auto png=writeCopy(window,dir.filePath("second.png"),reason);QVERIFY2(!png.isEmpty(),qPrintable(reason));
   QCOMPARE(QImage::fromData(png,"PNG").size(),QSize(50,40));
+ }
+ // #2977: a failure is said when it shows, and said again when the same thing fails again.
+ void aRepeatedFailureIsSaidAgain(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 can't make announcements");
+  Announcements heard;EditDocument doc(canvasImage());EditorWindow window(doc);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),1);
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),2);
  }
  // #1898: the sensitive text prompt offers Redact and upload (the default, one step), Open in editor, Upload anyway
  // and Cancel, each choosing its own decision once; a variant drops only what it can't do.
