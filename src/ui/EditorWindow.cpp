@@ -1020,7 +1020,7 @@ void EditorWindow::showSaveFailed(const QString& path,const QString& reason){
  saveError_->setToolTip(path.isEmpty()?QString():QString("%1").arg(where));saveError_->setAccessibleName(putgd::strings::editor::editor_window::save_a_copy_failed());
  saveError_->setAccessibleDescription(putgd::strings::editor::editor_window::couldnt_save_where_why(where,reason));
  saveError_->show();savedLabel_->hide();showFolder_->hide();copyPath_->hide();chooseAnother_->show();
- header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();saveFeedback_->announce(saveError_->accessibleDescription());
+ header_->setDocument(putgd::strings::editor::editor_window::edit_image(),putgd::strings::editor::editor_window::not_uploaded());saveFeedbackVisible_=true;placeDestination();announceFeedback(saveError_->accessibleDescription());
 }
 bool EditorWindow::copySavedPath(){
  if(lastSave_.value("status")!="saved")return false;
@@ -1040,7 +1040,7 @@ bool EditorWindow::showSavedCopy(){
   if(!self||self->folderRequest_!=request)return;
   self->lastShowInFolder_=result;self->saveError_->setText(putgd::strings::editor::editor_window::couldnt_open_folder());self->saveError_->setRevealText(putgd::strings::editor::editor_window::path_couldnt_open_the_folder(self->lastSave_["path"].toString()));
   if(!result["opened"].toBool()){self->saveFeedbackTimer_->stop();self->saveFeedbackVisible_=true;}else if(self->saveFeedbackVisible_)self->saveFeedbackTimer_->start(6000);
-  self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->saveFeedback_->announce(self->folderError_->text());
+  self->syncSaved();self->placeDestination();if(!result["opened"].toBool())self->announceFeedback(self->folderError_->text());
  });
  return true;
 }
@@ -1066,7 +1066,9 @@ void EditorWindow::setBusy(const QString& message){
  for(auto* widget:actionable())widget->setEnabled(false);
  setNotice({});message_->setText(message);Ui::role(message_,"secondary");message_->show();placeDestination();setCursor(Qt::BusyCursor);
 }
-void EditorWindow::setFailure(const QString& message){saveFeedbackTimer_->stop();message_->setText(message);Ui::role(message_,"error");message_->show();placeDestination();saveFeedback_->announce(message);}
+// Each of these answers something the person just did: the same answer twice is said twice.
+void EditorWindow::announceFeedback(const QString& text){Ui::announceShown(saveFeedback_,{});saveFeedback_->announce(text);}
+void EditorWindow::setFailure(const QString& message){saveFeedbackTimer_->stop();message_->setText(message);Ui::role(message_,"error");message_->show();placeDestination();announceFeedback(message);}
 void EditorWindow::showPreparationFailed(const QString& reason){
  // Nothing was handed off: the draft and its controls come back as they were.
  busy_=false;for(auto* widget:actionable())widget->setEnabled(true);unsetCursor();
@@ -1102,7 +1104,7 @@ void EditorWindow::describeEncrypt() {
 }
 void EditorWindow::showEncryptReason() {
  if(encryptReason_.isEmpty()||busy_||savingCopy_)return;
- saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();saveFeedback_->announce(encryptReason_);
+ saveFeedbackTimer_->stop();message_->setText(encryptReason_);message_->setWordWrap(true);Ui::role(message_,"secondary");message_->show();placeDestination();announceFeedback(encryptReason_);
 }
 bool EditorWindow::setEncryptOn(bool on,QString* refusal) {
  if(encryptUnsupported_){if(!on)return true;*refusal=encryptReason_;return false;}
