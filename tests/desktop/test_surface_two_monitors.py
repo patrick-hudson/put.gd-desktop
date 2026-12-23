@@ -627,6 +627,28 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
             monitors._nothing_over(ctx)
         return moves
 
+    def test_a_frozen_picture_has_the_pointer_where_it_was_at_the_key_press(self):
+        """monitors.frozen_selector on NixOS, 2026-12-23: the drag had moved the pointer on, and only its new place was looked at."""
+        rect, page = [200, 180, 700, 500], Image.new('RGBA', (700, 500), (0, 128, 64, 255))
+        picture = page.copy()
+        picture.paste((20, 200, 230, 255), (397, 378, 422, 409))
+        wall = SimpleNamespace(drawn_pointer=lambda rect, at=None: fixture.pointer_box('nixos-hyprland-wayland', rect, at or (900, 680)))
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(expect=expect, note=lambda words: None, frames=())
+
+        def same(**where):
+            with mock.patch.multiple(monitors, _wall=lambda ctx: wall, _save=lambda *a: None, _proves=lambda *a: contextlib.nullcontext()):
+                monitors._same(ctx, picture, page, 'the region', rect, **where)
+        same(at=(600, 560))
+        with self.assertRaisesRegex(RecipeFailed, 'it differs inside'):
+            same()
+        picture.paste((255, 0, 0, 255), (10, 10, 12, 12))
+        with self.assertRaisesRegex(RecipeFailed, 'it differs inside'):
+            same(at=(600, 560))
+
     def test_a_page_with_nothing_but_the_pointer_is_free(self):
         self.assertEqual(self.look('nixos-hyprland-wayland'), [(600, 560)])
         self.assertEqual(self.look('omarchy-hyprland-wayland', drawn=False), [])
