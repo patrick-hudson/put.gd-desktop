@@ -1981,6 +1981,31 @@ private slots:
   const auto candidates=words(page);
   QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
  }
+ // #3220: a column of different names at one domain, whose last dot recognition lost, so none was read whole.
+ void aColumnOfOneDomainShowsItsAddresses() {
+  const QStringList email{"email"};
+  const auto all=[](const QStringList& column){QStringList out;for(const auto& word:column)out.append("email: "+word);return out;};
+  // The ending shows in one row, after a dot or a comma, or in most rows as a longer one.
+  for(const auto& column:{QStringList{"hugo74@windmerefr","leif@windmere,fr","kaja@windmeref","rosa.t@windueret"},QStringList{"anton96@mossmailnet","odile38@mossmalnet","liv@mossmailnet","mei@mossmainet"},
+    QStringList{"ada@northmailtest","liv@brightmailtest","mei@harborposttest"}})
+   QCOMPARE(found(words(column.join(" Cork | ")),email),all(column));
+  // One name again and again, two names, hosts, versions, and words that end like a domain are no such column.
+  for(const auto& column:{QStringList{"ada@webserver","liv@webserver","mei@webserver","kai@webserver"},QStringList{"ada@intranet","liv@intranet","mei@intranet"},QStringList{"ada@warehouse","liv@warehouse","mei@warehouse"},
+    QStringList{"ada@build-test","liv@build-test","mei@build-test"},QStringList{"deploy@mossmailnet","deploy@mossmailnet","deploy@mossmailnet"},QStringList{"ada@mossmailnet","liv@mossmailnet"},QStringList{"vite@7.0.1-latest","jest@8.1.0-latest","babel@9.2.2-latest"},
+    QStringList{"ada@windmerefr","liv@windmerefr","mei@windmerefr"},
+    QStringList{"ada@workstation,de","liv@workstation,us","mei@workstation,be","kai@workstation,fr"},
+    QStringList{"ada@workstation,test","liv@workstation,info","mei@workstation,de","kai@workstation,fr"},
+    QStringList{"ada@workstation,ca","liv@workstation,wa","mei@workstation,pa","kai@workstation,ga"},QStringList{"ada@workstation,at","liv@workstation,a1","mei@workstation,a2"},
+    QStringList{"ada@workstation,test","liv@workstation,west","mei@workstation,best","kai@workstation,rest"}})
+   QCOMPARE(found(words(column.join(" Cork | ")),email),QStringList{});
+  // A mail header's message identifiers are none either, and many other addresses above hide no column.
+  QCOMPARE(found(words("Message-ID: <CAF5x9q2@mail.outpost.net> | In-Reply-To: <xyz@mail.outpost.net> | References: <pqr@mail.outpost.net>"),email),QStringList{});
+  QStringList many;for(char a='a';a<'k';++a)for(char b='a';b<'k';++b)many.append(QStringLiteral("ada@%1%2%1%2%1%2%1%2.example").arg(QLatin1Char(a)).arg(QLatin1Char(b)));
+  const QStringList last{"hugo74@windmerefr","leif@windmere,fr","kaja@windmeref"};
+  QCOMPARE(found(words((many+last).join(" | ")),email).last(3),all(last));
+  // Elsewhere on the page the same words are no column.
+  QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
+ }
  // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
  // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
  void anAddressWithoutItsAtSign_data() {
