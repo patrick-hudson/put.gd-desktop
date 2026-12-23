@@ -2114,8 +2114,10 @@ void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& for
  // A row owns its copy request even while its inspector detail is still loading.
  const auto id=record["id"].toString();if(id.isEmpty())return;
  const auto entry=keychainEntry(record);const bool keychain=!entry.isEmpty();
- session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,entry,keychain,markdown=format=="markdown"](Error e,QJsonObject result){
-  if(!g)return;if(!e)g->credentialsUnlocked(entry);
+ // Only renewing an expired link reads the credentials: a link that still works says nothing about them.
+ const bool renews=record["linkRefreshable"].toBool();
+ session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,entry,keychain,renews,markdown=format=="markdown"](Error e,QJsonObject result){
+  if(!g)return;if(!e&&renews)g->credentialsUnlocked(entry);
   if(g->selectedRecord()["id"]!=id)return;
   const bool needsUnlock=e.code=="credential_setup_required"&&keychain;
   g->unlockLinkItemId_=needsUnlock?id:QString{};g->unlockLinkFormat_=markdown?QStringLiteral("markdown"):QString{};
@@ -2894,7 +2896,7 @@ void HistoryWindow::pollDeletion(){
     if(removed==1)done=strings::history::window::deleted_one(removedName,removedWhere);
     else if(removed>1)done=strings::history::window::deleted_many(removed);
     if(!handed.isEmpty())done+=(done.isEmpty()?QString():QStringLiteral("\n"))+handed.join("\n");
-    if(!problems.isEmpty()){g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);if(locked==problems.size()&&lockedEntries.size()==1&&handed.isEmpty())g->lockedEntry_=*lockedEntries.cbegin();}
+    if(!problems.isEmpty()){g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);if(locked==problems.size()&&lockedEntries.size()==1&&handed.isEmpty()&&g->isVisible())g->lockedEntry_=*lockedEntries.cbegin();}
     else if(!done.isEmpty())Ui::feedback(g->status_,done);
    }
    g->refresh();
@@ -3063,7 +3065,7 @@ void HistoryWindow::notice(const QString& text){
  errorNotice_->show();errorNoticeTimer_->start();updateFooterLayout();
 }
 // #3174: once the credentials are unlocked, a notice that they are locked is no longer true. Any other notice stays.
-void HistoryWindow::notifyLocked(const Error& error,const QString& entry){notify(error);if(!error.message.isEmpty())lockedEntry_=entry;}
+void HistoryWindow::notifyLocked(const Error& error,const QString& entry){const auto before=noticeSerial_;notify(error);if(!error.message.isEmpty()&&noticeSerial_!=before)lockedEntry_=entry;}
 void HistoryWindow::credentialsUnlocked(const QString& entry){if(!entry.isEmpty()&&lockedEntry_==entry)dismissNotice();}
 void HistoryWindow::dismissNotice(){errorNoticeTimer_->stop();errorNotice_->hide();errorNoticeTarget_={};lockedEntry_.clear();updateFooterLayout();}
 // A failure this window found itself: kept in the error log like any other, and linked once recorded.

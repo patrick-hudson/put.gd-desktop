@@ -293,13 +293,15 @@ private slots:
   const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
   const auto refuse=[&](const char* method,const QString& text){fixture.client.failOnce[method]={"credential_setup_required",text,{}};};
   refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
-  // An unlock that fails says so, and that notice goes as well once the next one succeeds.
-  refuse("history.unlockLinkCredentials","Synthetic: still locked");unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
   unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),1);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString());
+  // An unlock that fails says so, and that notice goes as well once the next one succeeds.
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  refuse("history.unlockLinkCredentials","Synthetic: still locked");unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
+  unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),2);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString());
   PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());
   refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
   fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};view.refresh();PUTGD_TRY_COMPARE(notice(),QString("Synthetic read failure"));
-  PUTGD_TRY_VERIFY(unlock->isVisible()&&unlock->isEnabled());unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),2);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString("Synthetic read failure"));
+  PUTGD_TRY_VERIFY(unlock->isVisible()&&unlock->isEnabled());unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),3);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString("Synthetic read failure"));
  }
  // #3174: the same for a deletion the credentials stopped; unlocking one destination leaves a notice about another.
  void aDeletionsLockedNoticeGoesOnlyWithItsOwnCredentials(){
@@ -327,9 +329,11 @@ private slots:
   const auto pick=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==id)selectRow(list,row);return waitFor([&]{return view.historyState()["deletion"].toObject()["historyId"]==id&&unlock->isVisible()&&unlock->isEnabled()&&retry->isEnabled();});};
   const auto unlocks=[&](int count){unlock->click();return waitFor([&]{return provider->unlocks.load()==count&&!unlock->isVisible();});};
   QVERIFY(pick("c"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
+  // Copying a link that hasn't expired needs no credentials, so it doesn't prove that they are unlocked.
+  auto* copy=view.findChild<QPushButton*>("copyHistoryLink");auto* status=view.findChild<QLabel*>("historyStatus");QVERIFY(copy&&status);
+  QVERIFY(pick("c"));PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());copy->click();PUTGD_TRY_VERIFY(status->text().contains("copied"));QVERIFY(notice().contains("Synthetic: locked"));
   QVERIFY(pick("a"));QVERIFY(unlocks(1));QVERIFY(notice().contains("Synthetic: locked"));
-  QVERIFY(pick("c"));fixture.client.failOnce["history.unlockCredentials"]={"credential_setup_required","Synthetic: still locked",{}};unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
-  QVERIFY(unlocks(2));QCOMPARE(notice(),QString());
+  QVERIFY(pick("c"));QVERIFY(unlocks(2));QCOMPARE(notice(),QString());
   // Two destinations are locked: unlocking one doesn't settle the notice.
   QVERIFY(pick("b"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
   QVERIFY(pick("b"));QVERIFY(unlocks(3));QVERIFY(notice().contains("Synthetic: locked"));
