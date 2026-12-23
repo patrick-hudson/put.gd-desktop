@@ -246,6 +246,54 @@ private slots:
         QVERIFY(!strip->coverBarRect(edit.masks.first().id).isEmpty());
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
     }
+    // Whatever the height, arming a tool never resizes the timeline under the pointer, and the divider shows only where it can move something.
+    void armingNeverMovesTheTimeline() {
+        for (const bool sound : {false, true}) {
+            auto o = options();
+            o.audioRecorded = sound;
+            ReviewWindow review(o, config());
+            review.setMinimumSize(640, 400);
+            review.show();
+            QVERIFY(putgd::test::waitForWindowExposed(&review));
+            auto* view = review.findChild<FrameView*>("frame");
+            auto* divider = review.findChild<QWidget*>("timelineDivider");
+            for (int height = 440; height <= 760; height += 8) {
+                review.resize(829, height);
+                QCoreApplication::processEvents();
+                const QRect line = timeline(review)->geometry(), stage = view->geometry();
+                const auto where = QStringLiteral("height %1, sound %2").arg(review.height()).arg(sound);
+                QVERIFY2(divider->isVisible() ? line.height() == timeline(review)->defaultHeight() : line.height() <= timeline(review)->defaultHeight(), qPrintable(where));
+                QVERIFY(review.drive({{"action", "armRedact"}}).code.isEmpty());
+                QCoreApplication::processEvents();
+                QCOMPARE(timeline(review)->geometry(), line);
+                if (!divider->isVisible()) QCOMPARE(view->geometry(), stage);
+                QVERIFY(review.drive({{"action", "cancelPlacement"}}).code.isEmpty());
+                QCoreApplication::processEvents();
+            }
+        }
+    }
+    // At the clip's end the playhead's cap lies over the short timeline's "+n" chip: it is what a press there takes.
+    void theShortTimelineKeepsThePlayheadInReach() {
+        FilmstripTimeline strip(std::make_shared<MaskNames>());
+        strip.setDuration(duration, 30);
+        RecordingEdit edit;
+        edit.revision = 1;
+        for (int i = 0; i < 3; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i), "solid", 0, duration));
+        strip.setEdit(edit);
+        strip.setTimelineHeight(strip.smallestHeight());
+        strip.resize(829, strip.smallestHeight());
+        strip.setPlayhead(duration);
+        strip.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&strip));
+        QSignalSpy more(&strip, &FilmstripTimeline::moreCoversRequested);
+        const auto parts = strip.parts();
+        const auto chip = std::find_if(parts.cbegin(), parts.cend(), [](const auto& part) { return part.kind == "more"; });
+        QVERIFY(chip != parts.cend());
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, chip->rect.center() + QPoint(chip->rect.width() / 2 - 2, 0));
+        QCOMPARE(more.size(), 0);
+        QTest::mouseClick(&strip, Qt::LeftButton, {}, chip->rect.topLeft() + QPoint(3, 3));
+        QCOMPARE(more.size(), 1);
+    }
     // The short timeline keeps every part inside itself, zoomed or not, and the parts don't cover each other.
     void theShortTimelineKeepsItsParts() {
         FilmstripTimeline strip(std::make_shared<MaskNames>());
@@ -1813,7 +1861,7 @@ private slots:
                 const auto row = [&](const char* name, QSize size, bool hintRow) {
                     QTest::addRow("%s, %s, %s", name, qPrintable(zoom), qPrintable(kind)) << size << zoom << kind << hintRow;
                 };
-                row("smallest", QSize(), true);
+                row("smallest", QSize(), kind == "blur");  // the hint about the arrows leaves the picture its room there (#3336)
                 row("small", {1000, 700}, true);
                 row("default", ReviewWindow::defaultSize(), false);
                 row("large", {1800, 1000}, false);

@@ -396,8 +396,10 @@ private:
     void refreshBanners();
     void refreshFold();
     void placeOverlayInset();
-    // Too low for the picture's 180 px beside everything else.
+    int toolsHeight() const;
+    // Too low for the picture's 180 px, a message and the whole timeline.
     bool smallWindow() const;
+    int footerRoom_ = 0;  // the footer's height when the window is not small
     int minTimelineHeight() const;
     int maxTimelineHeight() const;
     void setTimelineHeight(int px);

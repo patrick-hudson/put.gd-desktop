@@ -2333,30 +2333,40 @@ QSize ReviewWindow::availableReviewSize() const {
     if (!options_.availableSize.isEmpty()) return options_.availableSize;
     return Ui::screenRoom(this);
 }
+// The picture comes first (#3336): it keeps 180 px, or a third of a window too low for that.
+constexpr int kStageHeight = 180;
 QSize ReviewWindow::minimumSizeHint() const {
     if (!footer_ || !layout()) return QWidget::minimumSizeHint();
     // Folded, the panel is the overlay: the viewer column and the footer set the width.
     const int width = std::max({640, footer_->minimumSizeHint().width(), toolRow_->minimumSizeHint().width(), transport_->minimumSizeHint().width()});
-    int height = toolRow_->height() + transport_->height() + (timelineDivider_ ? timelineDivider_->height() : 0) + timeline_->minimumSizeHint().height() + footer_->height() + 180;
+    int height = toolRow_->height() + transport_->height() + (timelineDivider_ ? timelineDivider_->height() : 0) + timeline_->minimumSizeHint().height() + footerRoom_ + kStageHeight;
     if (header_->isVisibleTo(this)) height += header_->sizeHint().height();
     return {width, std::max(480, height)};
 }
 int ReviewWindow::minTimelineHeight() const {
     return timeline_ ? timeline_->defaultHeight() : 168;
 }
-// The picture comes first (#3336): it keeps 180 px, or a third of a window too low for that.
-constexpr int kStageHeight = 180;
-bool ReviewWindow::smallWindow() const { return height() < 3 * kStageHeight; }
+int ReviewWindow::toolsHeight() const {
+    int tools = 0;
+    if (header_ && header_->isVisibleTo(this)) tools += header_->height();
+    if (toolRow_ && toolRow_->isVisibleTo(this) && (!header_ || !header_->isAncestorOf(toolRow_))) tools += toolRow_->height();
+    if (workbench_ && workbench_->isVisibleTo(this)) tools += workbench_->height();
+    if (uploadWarningStrip_ && uploadWarningStrip_->isVisibleTo(this)) tools += uploadWarningStrip_->height();
+    return tools;
+}
+// Counts the message's row and the footer at its full height, so neither a message nor the small layout itself changes the answer.
+bool ReviewWindow::smallWindow() const {
+    if (!timeline_ || !timelineDivider_ || !viewerToolBand_ || !placeBanner_) return false;
+    const auto inset = viewerToolBand_->layout()->contentsMargins();
+    const int message = placeBanner_->sizeHint().height() + inset.top() + inset.bottom();
+    return height() < toolsHeight() + message + kStageHeight + timelineDivider_->height() + minTimelineHeight() + footerRoom_;
+}
 int ReviewWindow::maxTimelineHeight() const {
     const int minH = minTimelineHeight();
     if (!timeline_ || !view_) return minH;
-    int chrome = 0;
-    if (header_ && header_->isVisibleTo(this)) chrome += header_->height();
-    if (toolRow_ && toolRow_->isVisibleTo(this) && (!header_ || !header_->isAncestorOf(toolRow_))) chrome += toolRow_->height();
+    int chrome = toolsHeight();
     if (viewerToolBand_ && viewerToolBand_->isVisibleTo(this)) chrome += viewerToolBand_->height();
-    if (workbench_ && workbench_->isVisibleTo(this)) chrome += workbench_->height();
     if (timelineDivider_ && timelineDivider_->isVisibleTo(this)) chrome += timelineDivider_->height();
-    if (uploadWarningStrip_ && uploadWarningStrip_->isVisibleTo(this)) chrome += uploadWarningStrip_->height();
     if (footer_ && footer_->isVisibleTo(this)) chrome += footer_->height();
     const auto inset = view_->contentsMargins();
     const int minStage = std::max(smallWindow() ? std::min(kStageHeight, height() / 3 + inset.top() + inset.bottom()) : kStageHeight, view_->minimumSizeHint().height());
@@ -2375,7 +2385,9 @@ void ReviewWindow::setTimelineHeight(int px) {
 void ReviewWindow::clampTimelineHeight() {
     if (!timeline_) return;
     // Resizing it can't give the picture less than its share there, so there is nothing to drag.
-    if (timelineDivider_) timelineDivider_->setVisible(!smallWindow());
+    const bool small = smallWindow();
+    if (timelineDivider_ && small) timelineDivider_->cancelDrag();
+    if (timelineDivider_) timelineDivider_->setVisible(!small);
     const int clamped = std::min(std::max(wantedTimelineHeight_, minTimelineHeight()), maxTimelineHeight());
     if (timeline_->height() != clamped) {
         timeline_->setTimelineHeight(clamped);
@@ -3502,7 +3514,6 @@ void ReviewWindow::layoutFooter() {
             row->addWidget(w, 0, Qt::AlignVCenter);
         }
         footerGrid_->addLayout(row, 0, 0);
-        footer_->setFixedHeight(footerHeight(this));
     } else {
         // 2-row responsive footer (150% text or narrow widths):
         // Two flush-aligned QHBoxLayouts keep every widget a direct child of reviewActions with symmetric inset.
@@ -3529,12 +3540,14 @@ void ReviewWindow::layoutFooter() {
         footerGrid_->addLayout(row0, 0, 0);
         footerGrid_->addLayout(row1, 1, 0);
     }
+    const int rows = 2 * (textControlHeight(upload_) + 4), between = reviewSpace(Ui::Space::s);
+    footerRoom_ = twoRows ? rows + between + 2 * (between + 2) : footerHeight(this);
     // The second row takes less room on a small window, for the picture.
     const bool tight = twoRows && smallWindow();
-    const int edge = tight ? reviewSpace(Ui::Space::xs) : reviewSpace(Ui::Space::s) + 2;
-    footerGrid_->setVerticalSpacing(reviewSpace(tight ? Ui::Space::xs : Ui::Space::s));
+    const int edge = tight ? reviewSpace(Ui::Space::xs) : between + 2;
+    footerGrid_->setVerticalSpacing(tight ? edge : between);
     footer_->layout()->setContentsMargins(reviewSpace(Ui::Space::l), edge, reviewSpace(Ui::Space::l), edge);
-    if (twoRows) footer_->setFixedHeight(2 * (textControlHeight(upload_) + 4) + footerGrid_->verticalSpacing() + 2 * edge);
+    footer_->setFixedHeight(tight ? rows + 3 * edge : footerRoom_);
     clampTimelineHeight();
     placeBanners();
 }
@@ -3637,7 +3650,6 @@ void ReviewWindow::refreshUploadCheck() {
         uploadWarning_->setAction(eligible.isEmpty() ? QString() : putgd::strings::record::review_window::upload_to_label_instead(eligible.first()->label));
     }
     uploadWarningStrip_->setVisible(bool(problem) && !exporting_);
-    if (smallWindow()) clampTimelineHeight();
     // The switcher: the destination Upload goes to, and the others that would take this clip.
     const bool offer = active && ((problem && !eligible.isEmpty()) || !chosenProfile_.isEmpty());
     if (offer) {
@@ -4716,18 +4728,18 @@ void ReviewWindow::refreshNote() {
     toolNote_->setText(note);
     const int avail = toolMessages_ ? toolMessages_->width() - 2 * reviewSpace(Ui::Space::s) : 0;
     const auto tooWide = [&](const ViewerBanner* banner) { return banner->sizeHint().width() > avail; };
-    // On a small window such a message takes the selected edit's row, so the picture keeps its size (#3336).
-    // With an edit selected its controls stay: the armed tool shows in the tool row, and Esc still leaves it.
-    const bool shareRow = smallWindow() && !exporting_ && messageRow_;
-    if (shareRow && !selectedKind_.isEmpty()) {
-        if (showPlace && placeHint_.isEmpty() && !(waiting && loadingFrame_) && tooWide(placeBanner_)) showPlace = false;
-        if (showNote && tooWide(toolNote_)) showNote = false;
+    // On a small window such a message takes the row under the playback controls, so the picture keeps its size (#3336).
+    // A selected edit keeps its controls there: the armed tool shows in the tool row and in the pointer, and Esc still leaves it.
+    // Only what just happened gets a row of its own then.
+    const bool small = smallWindow() && !exporting_;
+    if (small && !selectedKind_.isEmpty()) {
+        if (showPlace && placeHint_.isEmpty() && tooWide(placeBanner_)) showPlace = false;
+        if (showNote && transientNote_.isEmpty() && tooWide(toolNote_)) showNote = false;
     }
     const bool showBlur = blurApplies() && !placing_ && !showError && !showNote;
     ViewerBanner* active = showError ? frameError_ : showPlace ? placeBanner_ : showNote ? toolNote_ : showBlur ? blurBanner_ : nullptr;
     const bool outside = active && tooWide(active);
-    // The blur warning belongs to the selected blur, so it can't take the place of that blur's controls.
-    const bool toRow = outside && shareRow && active != blurBanner_;
+    const bool toRow = outside && small && selectedKind_.isEmpty();
     const bool toViewer = outside && !toRow;
     dockToolBanners(toRow ? messageRow_ : toViewer ? viewerToolBand_ : toolMessages_);
     if (!exporting_ && inspectorStack_) inspectorStack_->setCurrentWidget(toRow ? messageRow_ : panel_->inspectorWidget());

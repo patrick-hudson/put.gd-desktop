@@ -682,9 +682,9 @@ void FilmstripTimeline::setTimelineHeight(int px) {
     const int beforeScroll = laneScrollPx_;
     laneScrollPx_ = std::clamp(laneScrollPx_, 0, maxLaneScroll());
     refreshCoverVisibility();
-    // The lane being worked on is the one that stays.
-    if (selectedKind_ == "cover") if (const int lane = coverLane(selectedId_); lane >= 0 && !laneVisible(lane)) ensureLaneVisible(lane);
     if (laneScrollPx_ != beforeScroll) emit laneScrollChanged();
+    // The lane being worked on is the one that stays.
+    if (selectedKind_ == "cover" && bands().isShort) if (const int lane = coverLane(selectedId_); lane >= 0 && !laneVisible(lane)) ensureLaneVisible(lane);
     if (drag_ == Drag::None && lastMove_) updateHover(*lastMove_);
     update();
 }
@@ -1060,8 +1060,8 @@ QList<FilmstripTimeline::Zone> FilmstripTimeline::zones() const {
         if (endShown) list.append({endT, id, box(std::max(b - kEdgeZone, c + kBodyKeep / 2.0), b + outside, top, bottom), b, b});
     };
     // Trim brackets (T1): the 13 px body plus kTrimPad both sides, from 3 px
-    // above the strip to 4 px below it, and both painted arms. Not the ruler.
-    const int trimTop = strip.top() - 3, trimBottom = strip.bottom() + 1 + 4;
+    // above the strip to the gap's middle, and both painted arms. Not the ruler.
+    const int trimTop = strip.top() - 3, trimBottom = gapMid;
     const auto trim = shownTrim();
     if (shown(trim.start)) {
         const double x = xFor(trim.start);
@@ -1129,7 +1129,8 @@ FilmstripTimeline::Hit FilmstripTimeline::hitAt(QPointF pos) const {
     const auto list = zones();
     const auto inside = [&](const Zone& z) { return QRectF(z.rect).contains(pos); };
     const auto hit = [](const Zone& z) { return Hit{z.target, z.id, z.rect}; };
-    // The "+n" chip owns its reserved space.
+    // The playhead's cap is drawn over a short timeline's "+n" chip, which else owns its reserved space.
+    for (const auto& z : list) if (z.target == Target::Playhead && bands().isShort && moreRect().intersects(z.rect) && inside(z)) return hit(z);
     for (const auto& z : list) if (z.target == Target::More && inside(z)) return hit(z);
     // (1) The nearest edge within its zone; overlapping zones split at the
     // midpoint. A selected cut's grip wins over a bracket body under it (R11).
