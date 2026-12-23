@@ -761,11 +761,18 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         x, y, _, h = self.buttons()["bar"]
         return round((x + 30) * self._on_picture()), round((y + h / 2) * self._on_picture())
 
+    def _no_banners(self):
+        """No notification is on the screen. GNOME lets nobody but the sender take one back, so there its x is clicked."""
+        from ..recipes import tray
+        if self.ctx.profile.get("notifications", {}).get("accessible", {}).get("application", "").startswith("gnome-shell"):
+            tray.no_banner(self.ctx)
+        else:
+            self.ctx.clear_screen()
+
     def bar_gone(self, seconds):
         """With the page blank, the captured region, a border round it and the place of the bar show the backdrop alone."""
         from PIL import Image, ImageChops
-        from ..recipes import tray
-        scale, deadline, looked = self._on_picture(), time.monotonic() + seconds, False
+        scale, deadline, cleared = self._on_picture(), time.monotonic() + seconds, 0
         px, py = self.beside_buttons()
         while True:
             screen = self.ctx.target.capture_image().convert("RGB")
@@ -780,9 +787,13 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                 far = ImageChops.difference(part, Image.new("RGB", part.size, BACKDROP)).convert("L").point(lambda v: 255 * (v > 16)).getbbox()
                 if far:
                     seen = f"something is at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}; the pointer was sent to {px},{py}"
-            if seen and not looked:
-                looked = True       # put.gd's own notice about how the capture ended can lie over the region
-                tray.no_banner(self.ctx)
+            if seen and (not cleared or cleared == 1 and time.monotonic() > deadline):
+                # put.gd's own notice about how the capture ended can lie over the region, and on a slow desktop it comes late
+                # (Debian, 2026-12-23).
+                cleared += 1
+                self._no_banners()
+                self.ctx.click_drawn(px, py, 0, lambda _image: True, None)      # closing one may have moved the pointer
+                deadline = time.monotonic() + seconds
                 continue
             if not seen or time.monotonic() > deadline:
                 return self.expect(not seen, "the capture's bar and frame are off the screen", seen)
@@ -849,6 +860,8 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             return False
         try:
             self.ctx.wait(row, "History has the picture saved during this capture", timeout=20)
+        except DriverFailed:
+            raise
         except RecipeFailed:
             in_turn.found(self.ctx, capture=result["sha256"][:12], rows_of_history_with_it=seen, newest_rows_of_history=newest)
             self.expect(False, "History has the picture saved during this capture", *older)

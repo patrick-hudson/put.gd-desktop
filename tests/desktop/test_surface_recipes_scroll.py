@@ -155,9 +155,69 @@ class SavedDuringThisCapture(unittest.TestCase):
         self.assertEqual(self.saved(["old"], ["new", "old"]), "new")
         self.assertEqual(self.found.call_args.kwargs["rows_of_history_with_it"], {"old": "written -23.0 s after this capture was asked for", "new": "written 1.0 s after this capture was asked for"})
 
+    def test_a_driver_that_gives_up_says_so_itself(self):
+        from tools.lab.surface_driver.api import DriverFailed
+        from tools.lab.surface_driver.fixtures.scroll import Scroll
+
+        def wait(*_, **_more):
+            raise DriverFailed("recipe deadline exceeded")
+        s = SimpleNamespace(view={"result": {"sha256": "same"}}, expect=lambda right, *_: self.assertTrue(right), describe=str, ctx=SimpleNamespace(wait=wait))
+        with self.assertRaisesRegex(DriverFailed, "deadline"):
+            Scroll.saved(s)
+
     def test_no_picture_of_this_capture_fails(self):
         with self.assertRaisesRegex(Exception, "saved during this capture .the one it has is 23 s older"):
             self.saved(["old"], ["old"])
+
+
+class NothingOverTheRegion(unittest.TestCase):
+    """d69, 2026-12-23: put.gd's notice "Scrolling capture incomplete" lay over the region, and only GNOME's were closed."""
+
+    def look(self, rests, application="plasmashell"):
+        """bar_gone() on a screen where a box lies over the region in the first looks. RESTS says for each clearing whether it goes."""
+        from tools.lab.surface_driver.fixtures.scroll import BACKDROP, Scroll
+        clock, rests, self.done, shown = [0.0], list(rests), [], [True]
+
+        def image():
+            screen = Image.new("RGB", (400, 300), BACKDROP)
+            if shown[0]:
+                screen.paste((200, 200, 200), (200, 100, 260, 140))
+            return screen
+
+        def clear(how):
+            self.done.append(how)
+            shown[0] = rests.pop(0)
+
+        def expect(right, what, seen=""):
+            if not right:
+                raise RecipeFailed(f"{what} ({seen})")
+        ctx = SimpleNamespace(profile={"session": "x11", "notifications": {"accessible": {"application": application}}},
+                              target=SimpleNamespace(capture_image=image), clear_screen=lambda: clear("closed"),
+                              click_drawn=lambda x, y, *_: self.done.append((x, y)))
+        kind = type("OnThisScreen", (Scroll,), {"rect": [10, 10, 380, 200]})
+        s = kind.__new__(kind)
+        s.__dict__.update(ctx=ctx, origin=(0, 0), expect=expect, buttons=lambda: {"bar": (20, 240, 200, 40)},
+                          state=lambda: {"size": (400, 300), "dpr": 1})
+        with patch("tools.lab.surface_driver.fixtures.scroll.time") as time, \
+                patch("tools.lab.surface_driver.recipes.tray.no_banner", lambda _ctx: clear("x")):
+            time.monotonic.side_effect = lambda: clock[0]
+            time.sleep.side_effect = lambda s: clock.__setitem__(0, clock[0] + s)
+            s.bar_gone(5)
+
+    def test_a_notice_is_closed_and_the_pointer_comes_back(self):
+        self.look([False])
+        self.assertEqual(self.done, ["closed", (50, 260)])
+        self.look([False], "gnome-shell")
+        self.assertEqual(self.done, ["x", (50, 260)])
+
+    def test_one_that_comes_late_is_closed_too(self):
+        self.look([True, False])
+        self.assertEqual(self.done, ["closed", (50, 260)] * 2)
+
+    def test_what_is_no_notice_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, "off the screen .something is at 200,100"):
+            self.look([True, True, True])
+        self.assertEqual(self.done, ["closed", (50, 260)] * 2)
 
 
 class LastScreen(unittest.TestCase):

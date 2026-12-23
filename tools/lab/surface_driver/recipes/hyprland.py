@@ -14,7 +14,7 @@ import time
 from contextlib import contextmanager
 
 from tools.lab.surface_driver import marker
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import clipboard
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -121,7 +121,7 @@ def pixel_exact(ctx):
             # Omarchy holds ordinary notifications back while a window is fullscreen.
             # NixOS has no notify-send (#3196); busctl asks the same service.
             service = 'busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications '
-            plain = ctx.shell('command -v notify-send')['returncode'] == 0
+            plain = 'omarchy' in ctx.environment['desktop']     # its own command takes the card down again
             sent = ctx.shell('notify-send -u critical "Another app" "This is not part of the window"' if plain else service
                              + 'Notify "susssasa{sv}i" "Another app" 0 "" "Another app" "This is not part of the window" 0 1 urgency y 2 0')
             if sent['returncode']:
@@ -130,6 +130,8 @@ def pixel_exact(ctx):
                 covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
                 try:
                     ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                except DriverFailed:
+                    raise
                 except RecipeFailed:    # mako on NixOS, 2026-12-23. put.gd has no part in it yet.
                     ctx.blocked("this desktop shows another app's notification not over a window that fills the screen")
                 m._show(ctx, 'covered-window')
