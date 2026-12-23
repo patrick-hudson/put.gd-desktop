@@ -18,7 +18,7 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # review widgets shared with the offscreen review and UI catalog.
     add_library(putgd_record_review STATIC
       src/record/ReviewWindow.cpp src/record/ReviewPanel.cpp src/record/FilmstripTimeline.cpp
-      src/record/Filmstrip.cpp src/record/BarPlacement.cpp src/record/ScrollBar.cpp)
+      src/record/Filmstrip.cpp src/record/FrameTimes.cpp src/record/BarPlacement.cpp src/record/ScrollBar.cpp)
     target_link_libraries(putgd_record_review PUBLIC putgd_record_export putgd_host_open putgd_fonts putgd_file_dialog)
 
     set(PUTGD_GSTREAMER_PLUGIN_PATH "" CACHE STRING "GStreamer system plugin search path for the recording helper")
