@@ -833,6 +833,7 @@ public:
  // shrink: drop height the body no longer needs, before the desktop places the window again.
  // #3223: the desktop centers it over put.gd's window once, when it opens; after that it grows downward, and
  // Wayland never says where it is. So while open it stays above that window's lower edge.
+ // #3311: Hyprland keeps the size an open window has unless its minimum grows past it, so the minimum goes along.
  void fit(bool shrink=false){
   auto* body=scroll_->widget();body->layout()->activate();const int bodyWidth=scroll_->viewport()->width()>0?scroll_->viewport()->width():width();
   const int bodyHeight=body->layout()->hasHeightForWidth()?body->layout()->totalHeightForWidth(bodyWidth):body->layout()->totalSizeHint().height();
@@ -842,7 +843,7 @@ public:
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const auto* over=parentWidget()?parentWidget()->window():nullptr;
   const int room=openedHeight_>0&&over?qMax(openedHeight_,(openedHeight_+over->height())/2-Ui::scaled(32)):cap;
-  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(qMin(wanted,Ui::scaled(320)));
+  const int wanted=qMin(qMin(cap,room),bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(wanted);
   if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }

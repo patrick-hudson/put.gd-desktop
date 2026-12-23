@@ -663,6 +663,8 @@ private slots:
   auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* operationList=dialog->findChild<QLabel*>("packageOperations");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&operationList&&result&&scroll);
   const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
   contents->click();QVERIFY(contents->isChecked());PUTGD_TRY_VERIFY(inView(operationList)&&inView(contents));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2, opened %3").arg(dialog->height()).arg(lowest).arg(opened)));
+  // #3311: Hyprland makes an open window taller only for its minimum; at the size it had, the buttons were cut off.
+  QVERIFY(dialog->height()>opened);QCOMPARE(dialog->minimumHeight(),dialog->height());
   // #2986: the scroll area takes no focus, so Page Down on a control in it scrolls the text.
   {auto* bar=scroll->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(0);contents->setFocus();bar->setValue(0);QTest::keyClick(contents,Qt::Key_PageDown);QVERIFY(bar->value()>0);}
   save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
