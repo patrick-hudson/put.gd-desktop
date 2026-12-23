@@ -5317,8 +5317,8 @@ static QJsonObject profileOf(const QJsonObject& document,const QString& id){
 }
 bool SettingsWindow::loginToForget(const QString& profileId)const{
  const auto profile=profileOf(acceptedDocument(),profileId);
- // The first three sign out instead; Proton Drive's helper and Imgur keep theirs another way.
- if(QStringList{dav::nextcloudId,gdrive::providerId,dropbox::providerId,"proton-drive",imgur::providerId}.contains(profile["provider"].toString()))return false;
+ // The first three sign out instead; Imgur keeps its login another way.
+ if(QStringList{dav::nextcloudId,gdrive::providerId,dropbox::providerId,imgur::providerId}.contains(profile["provider"].toString()))return false;
  return settings_.destinationStatus()[profileId].toObject()["savedLogin"].toBool()&&!loginShared(profileId);
 }
 bool SettingsWindow::loginShared(const QString& profileId)const{
@@ -5337,10 +5337,13 @@ void SettingsWindow::forgetLoginBeforeRemoving(const QString& profileId){
   if(guard->profileId_->text()!=profileId||guard->removalWaitsForKeychain(job))return;
   guard->loginRemoving_=profileId;guard->removeShown_();guard->loginRemoving_.clear();
   if(job["state"]!="completed")guard->sayOnceRemoved(profileId,putgd::strings::settings::settings_window::login_may_be_in_keychain());
+  else if(job["result"].toObject()["revoked"]==QJsonValue(false))guard->sayOnceRemoved(profileId,putgd::strings::settings::settings_window::couldnt_confirm_proton_signed_out());
  };
  const auto ask=[this,profileId,proceed]{
   // The removal can't be saved now, so the login stays with it.
   if(conflict_||autosaveBlocked_){proceed({});return;}
+  // Proton's helper signs out there first, which takes a moment (#3151).
+  if(profileOf(acceptedDocument(),profileId)["provider"]=="proton-drive")setupFeedback(putgd::strings::settings::settings_window::signing_out_of_proton());
   settings_.request("setup.forgetCredentials",{{"profileId",profileId},{"expectedRevision",settings_.revision()}},this,[this,proceed](Error e,QJsonObject data){
    if(e){proceed({});return;}
    const auto id=data["setupId"].toString();
