@@ -13,9 +13,8 @@ from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import browser, probe  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
-from tools.lab.surface_driver.fixtures import desktop  # noqa: E402
 from tools.lab.surface_driver.fixtures.base import Scope  # noqa: E402
-from tools.lab.surface_driver.recipes import settings_input  # noqa: E402
+from tools.lab.surface_driver.recipes import recording, settings_input  # noqa: E402
 
 
 class TitleWithTheApplicationsName(unittest.TestCase):
@@ -34,26 +33,55 @@ class TitleWithTheApplicationsName(unittest.TestCase):
                             placement.toplevel(7, 'pictures', [0, 0, 760, 550])
 
 
-class TheOtherWindowStaysInFront(unittest.TestCase):
-    """recording.tray_menu_status on Fedora, 2026-12-23: the desktop put the review window back in front of a window that had only just opened."""
+class WhichWindowIsInFront(unittest.TestCase):
+    """recording.tray_menu_status on Fedora, 2026-12-23: the review window was in front of the check's own, and nothing said how it got there."""
 
-    def test_it_is_raised_again_when_it_has_had_time_to_appear(self):
-        clock, front, asked = [0.0], ['review'], []
+    def asked(self, orders, in_front, kind='gnome-lab-witness', probe=None):
+        titles = {'review': 'Review recording \u2014 put.gd', 'other': 'putgd external focus 01234567', 'mail': 'Private mail'}
+        left, found, notes = list(orders), [], []
 
-        def focus(role, raise_window):
-            asked.append(clock[0])
-            front[0] = role
+        def windows(name, query):
+            self.assertEqual(name, 'compositor_windows')
+            order = left.pop(0) if len(left) > 1 else left[0]
+            return {'windows': [{'title': titles[w], 'stack': i, 'focus': w == order[-1]} for i, w in enumerate(order)]}
 
-        def sleep(seconds):
-            clock[0] += seconds
-            if len(asked) == 1:     # it appears only now, behind the window before it
-                front[0] = 'review'
-        ctx = SimpleNamespace(profile={}, fixture=lambda name: None, focus=focus, wait=lambda ready, what, timeout: self.assertTrue(ready()), windows=lambda query: [query])
-        scope = SimpleNamespace(ctx=ctx, token='0123456789', launch=lambda argv, name: {'pid': 7}, defer=lambda *_: None)
-        with mock.patch.object(desktop, 'require_owned_session'), mock.patch.object(desktop.time, 'sleep', sleep):
-            other = desktop.focus_loss(scope)
-            other.focus()
-        self.assertEqual((front, asked), ([other.role], [0, 1]))
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed('Expected: ' + words)
+        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, _probe=probe or windows, note=notes.append, expect=expect)
+        other = SimpleNamespace(title=titles['other'], program=lambda: {'running': True})
+        with mock.patch.object(recording.time, 'sleep'), mock.patch.object(recording.in_turn, 'found', lambda _ctx, **what: found.append(what)):
+            try:
+                recording._behind_another(ctx, other, lambda: in_front)
+            except RecipeFailed as error:
+                return str(error), found, notes
+        return None, found, notes
+
+    def test_a_failure_says_when_the_review_window_came_in_front(self):
+        said, found, _ = self.asked([['mail', 'review', 'other']] * 3 + [['mail', 'other', 'review']], True)
+        self.assertEqual(said, 'Expected: another window is in front of the review window')
+        rows = found[0]['windows_from_the_front']
+        ours, review, foreign = "the check's window", 'the review window', 'another window'
+        self.assertEqual([row['windows'] for row in rows[2:4]], [[ours, review, foreign], [review, ours, foreign]])
+        self.assertEqual([row['has the keyboard'] for row in rows[2:4]], [[ours], [review]])
+        self.assertTrue(rows[-1]['asked'])
+        self.assertEqual(found[0]['the_window_of_the_check'], {'running': True})
+        self.assertNotIn('Private mail', str(found))
+
+    def test_a_window_that_is_covered_passes_and_leaves_nothing(self):
+        self.assertEqual(self.asked([['review', 'other']], False), (None, [], []))
+
+    def test_what_cannot_be_read_never_changes_the_verdict(self):
+        def broken(*_):
+            raise RecipeBlocked('no answer')
+        self.assertIsNone(self.asked([['review']], False, probe=broken)[0])
+        said, found, notes = self.asked([['review']], True, probe=broken)
+        self.assertEqual(said, 'Expected: another window is in front of the review window')
+        self.assertTrue(notes)
+
+    def test_other_desktops_are_only_asked_the_question(self):
+        said, _, notes = self.asked([['review']], False, kind='kwin-script', probe=lambda *_: self.fail('asked'))
+        self.assertEqual((said, notes), (None, []))
 
 
 class WindowsByName(unittest.TestCase):

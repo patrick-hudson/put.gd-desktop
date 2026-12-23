@@ -40,12 +40,14 @@ app.exec()
     scope.defer('external window role',lambda:ctx.profile.__setitem__('windows',previous))
     # On X11 the list of windows knows no pid, so any window of put.gd's was taken for this one (Mint, 2026-12-23).
     ctx.wait(lambda:ctx.windows({'pid':process['pid'],'title':title}),'external focus window',timeout=15)
-    def focus():
-        ctx.focus(role,raise_window=True)
-        # Fedora's GNOME gave a window that had only just opened the keyboard, and a moment later the one before it was in front
-        # again (recording.tray_menu_status, 2026-12-23). So it is raised once more when it has had time to appear.
-        time.sleep(1)
-        return ctx.focus(role,raise_window=True)
+    def program():
+        """Whether the window's program still runs, and the end of what it wrote."""
+        return scope.json('''import json
+from pathlib import Path
+try:fields=Path('/proc/PID/stat').read_text().split(') ',1)[1].split()
+except OSError:fields=[]
+print(json.dumps({'running':bool(fields) and fields[19]==START and fields[0]!='Z','wrote':Path(LOG).read_text(errors='replace')[-600:]}))
+'''.replace('PID',str(process['pid'])).replace('START',repr(process['start'])).replace('LOG',repr(scope.root+'/external-focus.log')))
     def hide():
         if ctx.profile.get('session')!='x11':
             raise RecipeBlocked('native hide needs a compositor minimize operation; focus/deactivate remains available',issue=681)
@@ -56,7 +58,7 @@ app.exec()
         result=ctx.shell('xdotool windowminimize -- '+shlex.quote(str(identity)))
         if result['returncode']:
             raise RecipeBlocked('owned Settings window did not minimize',issue=681)
-    return Fixture(process=process,role=role,focus=focus,
+    return Fixture(process=process,role=role,title=title,program=program,focus=lambda:ctx.focus(role,raise_window=True),
                    deactivate=lambda:ctx.focus(role,raise_window=True),hide=hide,
                    restore=lambda:ctx.focus('settings',raise_window=True),observe=lambda:shortcut_status(ctx))
 

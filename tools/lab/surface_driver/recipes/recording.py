@@ -12,7 +12,7 @@ import json
 import shlex
 import time
 
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure
 from tools.lab.surface_driver.clips import RATE, Picture
 from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown
 from tools.lab.surface_driver.fixtures.uploads import track
@@ -658,6 +658,33 @@ def region_output(ctx):
 RECORDING_ROWS = ('Record screen', 'Show recording', *('Show recording (%s)' % phase for phase in ('setup', 'ready', 'live', 'paused', 'ending', 'review', 'saving', 'encode')))
 
 
+def _behind_another(ctx, other, in_front):
+    """OTHER, the check's own window, is in front of the review window. If not, the run keeps what GNOME said about the windows
+    before and after the question: on Fedora the review window was in front, and nothing showed whether the check's window had
+    ended, had been put behind, or was passed by the review window (2026-12-23). Titles of other programs are not kept."""
+    compositor, seen, began = ctx.profile.get('compositor') or {}, [], time.monotonic()
+
+    def look(asked=False):
+        if compositor.get('kind') != 'gnome-lab-witness':
+            return
+        with beside_the_failure(ctx, 'the order of the windows'):
+            rows = sorted(ctx._probe('compositor_windows', {'compositor': compositor})['windows'], key=lambda w: -w['stack'])
+            name = lambda w: ("the check's window" if w['title'] == other.title else
+                              'the review window' if w['title'].startswith('Review') else 'another window')
+            seen.append({'after ms': round((time.monotonic() - began) * 1000), 'asked': asked, 'windows': [name(w) for w in rows],
+                         'has the keyboard': [name(w) for w in rows if w.get('focus')]})
+    if compositor.get('kind') == 'gnome-lab-witness':
+        for _ in range(8):      # two seconds without a question to put.gd's windows: does the order change by itself?
+            look()
+            time.sleep(.25)
+    behind = not in_front()
+    look(asked=True)
+    if not behind:
+        with beside_the_failure(ctx, 'whether the window of the check still runs'):
+            in_turn.found(ctx, windows_from_the_front=seen, the_window_of_the_check=other.program())
+    ctx.expect(behind, 'another window is in front of the review window')
+
+
 @recipe('tray.menu-recording-status', desktop_drawn=True, timeout=420, red=_in_turn)
 def tray_menu_status(ctx):
     """While a recording is there, the tray menu offers to show it where Record screen was: the review window comes to the front."""
@@ -687,7 +714,8 @@ def tray_menu_status(ctx):
             right(had)
 
         # The review window opens by itself. Another window goes in front, so that only the click can bring it back.
-        ctx.fixture('settings-focus-loss').focus()
+        other = ctx.fixture('settings-focus-loss')
+        other.focus()
 
         def in_front():
             try:
@@ -698,7 +726,7 @@ def tray_menu_status(ctx):
                 ctx.note('not yet: ' + str(error))
                 return False
             return True
-        ctx.expect(not in_front(), 'another window is in front of the review window')
+        _behind_another(ctx, other, in_front)
         ctx.frame('covered')
 
         def show():
