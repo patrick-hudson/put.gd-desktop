@@ -94,7 +94,7 @@ private slots:
     // Settings (#2708): with them off it showed anyway, and on Plasma it stood
     // still inside the next captures' region.
     void warningsFollowTheNotificationsSetting() {
-        for (const auto* reason : {"height_cap", "top_not_reached", "lost_track", "done", "found_again", "mismatch"}) {
+        for (const auto* reason : {"height_cap", "top_not_reached", "lost_track", "done", "found_again", "mismatch", "wrong_order"}) {
             QVERIFY2(!scrollnotice::forWarning(QString::fromLatin1(reason), false), reason);
             QVERIFY2(scrollnotice::forWarning(QString::fromLatin1(reason), true), reason);
         }
@@ -103,6 +103,8 @@ private slots:
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("height_cap"), true)->code, QStringLiteral("scroll_height_cap"));
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("mismatch"), true)->code, QStringLiteral("scroll_mismatch"));
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("mismatch"), true)->title, QStringLiteral("Scrolling capture may have gaps"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("wrong_order"), true)->code, QStringLiteral("scroll_wrong_order"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("wrong_order"), true)->title, QStringLiteral("Scrolling capture may be out of order"));
     }
     // An image that did not show what the page showed at the same place
     // (#2828, #2819) is kept as it is, and the person is asked to check it.
@@ -123,8 +125,16 @@ private slots:
                                          << lost + ' ' + check << QStringLiteral("lost_track");
         QTest::newRow("height cap") << QJsonObject{{"mismatched", 1}, {"endReason", "height_cap"}, {"truncated", true}} << cap + ' ' + check << QStringLiteral("height_cap");
         QTest::newRow("found again") << QJsonObject{{"mismatched", 1}, {"foundAgain", 1}} << again << QStringLiteral("found_again");
-        for (const QJsonValue bad : {QJsonValue(-1), QJsonValue(1.5), QJsonValue("1"), QJsonValue(true), QJsonValue(1e12)})
-            QTest::newRow(qPrintable("refused " + bad.toVariant().toString())) << QJsonObject{{"mismatched", bad}} << QStringLiteral("refused") << QString();
+        // Screens that may be in the wrong order (#2804): the note says that, and not that rows are missing.
+        const QString order = QStringLiteral("Parts of this image may be in the wrong order, so check it against the page.");
+        QTest::newRow("no order") << QJsonObject{{"orderUnsure", 0}} << QString() << QString();
+        QTest::newRow("order") << QJsonObject{{"orderUnsure", 1}} << order << QStringLiteral("wrong_order");
+        QTest::newRow("order and mismatch") << QJsonObject{{"orderUnsure", 1}, {"mismatched", 1}} << order << QStringLiteral("wrong_order");
+        QTest::newRow("order, found again") << QJsonObject{{"orderUnsure", 2}, {"foundAgain", 1}} << again + ' ' + order << QStringLiteral("found_again");
+        QTest::newRow("order, height cap") << QJsonObject{{"orderUnsure", 1}, {"endReason", "height_cap"}, {"truncated", true}} << cap + ' ' + order << QStringLiteral("height_cap");
+        for (const char* key : {"mismatched", "orderUnsure"})
+            for (const QJsonValue bad : {QJsonValue(-1), QJsonValue(1.5), QJsonValue("1"), QJsonValue(true), QJsonValue(1e12)})
+                QTest::newRow(qPrintable(QStringLiteral("refused %1 %2").arg(QLatin1String(key), bad.toVariant().toString()))) << QJsonObject{{key, bad}} << QStringLiteral("refused") << QString();
     }
     void anImageThatDoesNotFitThePageSaysSo() {
         QFETCH(QJsonObject, extra);
@@ -181,6 +191,7 @@ private slots:
         QCOMPARE(admitted->note, note);
         QCOMPARE(after["note"].toString(), note);
         QCOMPARE(after["mismatched"].toInt(-1), extra["mismatched"].toInt());
+        QCOMPARE(after["orderUnsure"].toInt(-1), extra["orderUnsure"].toInt());
         QCOMPARE(after["endReason"], result["endReason"]);
         QCOMPARE(after["truncated"], result["truncated"]);
         QCOMPARE(warnings, note.isEmpty() ? QStringList{} : (QStringList{note, reason}));

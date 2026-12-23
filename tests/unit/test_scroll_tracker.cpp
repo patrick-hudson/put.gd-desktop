@@ -1897,7 +1897,7 @@ void testFollowingRepeatingTable() {
         if (std::memcmp(&img[size_t((y - top) * w + x) * 4], &page.px[size_t(y * w + x) * 4], 3) != 0) return false;
     return true;
   };
-  auto runExact = [&](const char* label, const Buf& page, const std::vector<int>& ys, long long expectedH) {
+  auto runExact = [&](const char* label, const Buf& page, const std::vector<int>& ys, long long expectedH, int unsure = 0) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     bool ok = true;
@@ -1911,6 +1911,7 @@ void testFollowingRepeatingTable() {
     const auto totals = tracker.finish();
     check(label, ok && totals.skipped == 0 && totals.top == 0 && totals.bottom == expectedH &&
                      exactImage(canvas, page, totals.top, totals.bottom));
+    check((std::string(label) + ": the warning about the order").c_str(), totals.orderUnsure == unsure);
   };
 
   const Buf tablePage = makeTable(280, true, false);
@@ -2054,7 +2055,9 @@ void testFollowingRepeatingTable() {
   runExact("repeating table +360 jump anchored by unique header placed", tablePage, {0, 360}, 1160);
   {
     const Buf anchoredNarrow = makeTable(50, true, false, /*extraHeaderRow=*/18);
-    runExact("repeating table +700 narrow jump anchored by unique header placed", anchoredNarrow, {0, 700}, 1500);
+    // The step is right, and yet the order is called unsure (#2804): +300 fits every
+    // row outside these 100, as the page's own step does where a strip appears again.
+    runExact("repeating table +700 narrow jump anchored by unique header placed", anchoredNarrow, {0, 700}, 1500, 1);
   }
 
   // 10. Positive control: near-periodic numbered rows (unique narrow row-number
@@ -6722,6 +6725,57 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
     std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
 }
 
+// The first screen's top shows again at the second screen's bottom, or the other
+// way round: an advertisement, a heading (#2804). The strip fits in every cell and
+// puts the second screen on the wrong side of the first. The place stays as it is,
+// but the image may be in the wrong order, and that is said. Not where the step is
+// right: there the page repeats, or nothing does.
+void testRepeatedStrip() {
+  constexpr int w = 400, h = 800;
+  const Buf page = makePage(w, 2200);
+  Buf rows{w, 2200, std::vector<uint8_t>(size_t(w) * 2200 * 4)};  // every 400 rows alike but for one line in each
+  for (int y = 0; y < rows.h; ++y)
+    std::memcpy(&rows.px[size_t(y) * w * 4], &page.px[size_t(y % 400 < 40 ? y : y % 400) * w * 4], size_t(w) * 4);
+  struct Case {
+    const char* name;
+    const Buf* page;
+    double from, to;
+    int strip;  // rows that both screens' far ends show
+    TrackerHint hint;
+    int placed;
+    bool warned;
+  };
+  const TrackerHint none;
+  const std::vector<Case> cases = {
+      {"down, the strip reaches into the common rows", &page, 400, 486, 100, none, -700, true},
+      {"up, the strip reaches into the common rows", &page, 486, 400, 100, none, 700, true},
+      {"down by a part of a row", &page, 400, 507.5, 80, none, -720, true},
+      {"up by a part of a row", &page, 507.5, 400, 80, none, 720, true},
+      {"down with the driver's step", &page, 400, 486, 100, {true, 86, 34}, 86, false},
+      {"up for real, a narrow rest in common", &page, 1100, 400, 0, none, -700, false},
+      {"down for real, a narrow rest in common", &page, 400, 1100, 0, none, 700, false},
+      {"down for real on a page that repeats", &rows, 100, 600, 0, none, 500, false},
+  };
+  for (const Case& c : cases) {
+    const Buf first = cropFrameFractional(*c.page, c.from, h);
+    Buf second = cropFrameFractional(*c.page, c.to, h);
+    const size_t row = size_t(w) * 4;
+    const bool down = c.to > c.from;
+    if (c.strip)
+      std::memcpy(&second.px[down ? size_t(h - c.strip) * row : 0], &first.px[down ? 0 : size_t(h - c.strip) * row], size_t(c.strip) * row);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(first.view(), {}, 0);
+    const TrackResult r = tracker.addFrame(second.view(), c.hint, 100);
+    const TrackTotals totals = tracker.finish();
+    const auto named = [&](const char* what) { return std::string("a strip shown again, ") + c.name + ": " + what; };
+    check(named("placed as before").c_str(), r.status == TrackStatus::Placed && r.offset == c.placed);
+    check(named(c.warned ? "said" : "nothing is said").c_str(), (totals.orderUnsure > 0) == c.warned);
+    if (r.offset != c.placed || (totals.orderUnsure > 0) != c.warned)
+      std::fprintf(stderr, "  %s: %s at %lld, order %d\n", c.name, toString(r.status), r.position, totals.orderUnsure);
+  }
+}
+
 void testUnevenLines() {
   const auto steps = [](int lines, int count) {
     std::vector<int> v;
@@ -6794,6 +6848,7 @@ void testSnapping() {
 void testAliases() {
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
+  testRepeatedStrip();
   testImageMismatch();
 }
 
