@@ -42289,5 +42289,17 @@
   "desktop": "fedora-gnome-wayland",
   "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #000000 with both), so there is no change to follow.",
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "Hyprland has no setting for the side of the window buttons, and put.gd doesn't promise to follow GTK's own setting there.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
+  "recipe": "shell_window.button_layout",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Hyprland has no setting for the side of the window buttons, and put.gd doesn't promise to follow GTK's own setting there.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]
