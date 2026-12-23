@@ -5676,11 +5676,9 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
 }
 
 // A file manager's list (#2822): rows of 52 px on two shades in turn, all with
-// one icon, one size and one type, told apart by the number in the name only:
-// none, the row's own, or a month and a day apart from it.
-constexpr int kFileRow = 52, kListHead = 30;
-enum class Names { Alike, Numbered, Dated };
-Buf makeFileList(int w, int rows, Names names) {
+// one icon, one size and one type, told apart by the number in the name only.
+constexpr int kFileRow = 52;
+Buf makeFileList(int w, int rows) {
   Buf page{w, rows * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(rows * kFileRow) * 4, 255)};
   const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
     for (int i = 0; i < letters; ++i)
@@ -5700,10 +5698,9 @@ Buf makeFileList(int w, int rows, Names names) {
     fillRect(page, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
     fillRect(page, 72, y + 4, 106, y + 48, 236, 236, 236);
     for (int line = 0; line < 6; ++line) fillRect(page, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
-    const bool dated = names == Names::Dated;
-    int n = dated ? (r / 31 + 1) * 100 + r % 31 + 1 : names == Names::Numbered ? r + 1 : 0;
-    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9 + (dated && place < 2 ? 30 : 0), y + 20, n % 10);
-    word(dated ? 190 : 160, y + 20, 13, 5);
+    int n = r + 1;
+    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9, y + 20, n % 10);
+    word(160, y + 20, 13, 5);
     word(w - 300, y + 20, 6, 77);
     word(w - 170, y + 20, 14, 901);
   }
@@ -5715,7 +5712,7 @@ Buf makeFileList(int w, int rows, Names names) {
 // each row's number. The frame is refused at all of them, and so are the next.
 void testJumpInNumberedFiles() {
   constexpr int w = 760, h = 860;
-  const Buf files = makeFileList(w, 140, Names::Numbered);
+  const Buf files = makeFileList(w, 140);
   for (const auto& [rows, more] : {std::pair{25, 9}, {30, 44}, {30, 60}, {80, 60}, {101, 9}}) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
