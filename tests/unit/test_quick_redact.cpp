@@ -1960,7 +1960,7 @@ private slots:
   QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
   const auto rows=[](const QString& page,const QStringList& matches){QTest::newRow(qPrintable(page))<<page<<matches;};
   const QString list=QStringLiteral("ada@mail.example some more plain words | liv@post.example.org some more plain words | ");const QStringList both{"email: ada@mail.example","email: liv@post.example.org"};
-  for(const auto* word:{"noor~@~mail.example","noor~@~mail,example","noor@~mail,example","noor~@mail,example","noor~@~mailexample","|noor~@~post,example.org","__noor.h~@mail,example","noor~@~web.com","noor=@mail,example","noor~@web~example","noor~@~web.~org"})
+  for(const auto* word:{"noor~@~mail.example","noor~@~mail,example","noor@~mail,example","noor~@mail,example","noor~@~mailexample","|noor~@~post,example.org","__noor.h~@mail,example","(noor~@~mail.example),","noor~@~web.com","noor=@mail,example","noor~@web~example","noor~@~web.~org"})
    rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+QString(word).replace('~',' ').replace('=',' ')});
   // A name no sentence has may stand a little further off.
   rows(list+"noor.h=@~mail,example Riga",both+QStringList{"email: noor.h @ mail,example"});
@@ -1970,10 +1970,10 @@ private slots:
   for(const auto* word:{"noorQmail.example","noor.hcpost.example.org","noor-hollisapost.example.org","noor0mail.example","noorGmailexample","noorepost.exanple.orq"})
    rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+word});
   // Notes, prices, versions and prompts, with real spaces or with narrow ones.
-  for(const auto* word:{"lunch @ mail.example","lunch @ noon","lunch~@~noon","lunch~@~reception","3~@~4.50","3 @ 4.50","v2.1~@~18.2.0","mei~@~laptop:","2026-12-22~@~10.30","lunch=@~mail.example","lunch=@~noon~example","ask=@noor~info"})
+  for(const auto* word:{"lunch @ mail.example","lunch @ noon","lunch~@~noon","lunch~@~reception","3~@~4.50","3 @ 4.50","v2.1~@~18.2.0","mei~@~laptop:","2026-12-22~@~10.30","lunch=@~mail.example","lunch=@~noon~example","ask=@noor~info","ask=@noor~org","ask~@noor example","mei~@~laptop: example","mei~@~laptop:~$ org","lunch~@~noon example","v2.1~@~18.2.0 example"})
    rows(list+word,both);
   // Websites, hosts and files, also at an address's own domain.
-  for(const auto* word:{"mail.example","www.mail.example","docs.mail.example","mymail.example","gomail.example","208gomail.example","shop-mail.example","https://mail.example","openGarage.example","notes.example.json","invoice.pdf","budget.org","web01.post.example.org","corinQstone.example"})
+  for(const auto* word:{"mail.example","www.mail.example","docs.mail.example","mymail.example","gomail.example","208gomail.example","www.email.example","docs.email.example","shop-email.example","www.freemail.example","web01.epost.example.org","shop-mail.example","https://mail.example","openGarage.example","notes.example.json","invoice.pdf","budget.org","web01.post.example.org","corinQstone.example"})
    rows(list+word,both);
   // No column of addresses, or another column.
   rows("ada@mail.example some more plain words | noor~@~mail,example | noorQmail.example",{"email: ada@mail.example"});
