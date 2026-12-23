@@ -1336,8 +1336,9 @@ private slots:
         QTest::keyClick(divider, Qt::Key_Down);
         QVERIFY2(tl->height() < maxExpandedH, qPrintable(QStringLiteral("expected Down after End to shrink from %1, got %2").arg(maxExpandedH).arg(tl->height())));
 
-        // Shrinking the window clamps timeline height so the video stage stays >= 180 px.
-        window.resize(1280, 560);
+        // Shrinking the window clamps timeline height so the video stage stays >= 180 px,
+        // for as long as the lanes are above their own smallest height; below that the stage gives way (#3045).
+        window.resize(1280, 640);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
     }
