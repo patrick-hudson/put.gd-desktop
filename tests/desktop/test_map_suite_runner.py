@@ -621,6 +621,67 @@ class Sweep(unittest.TestCase):
             self.assertEqual({n for n, p in running.items() if p.poll() is None}, {'catatonit', 'conmon', 'podman'})
 
 
+class LeftNotifications(unittest.TestCase):
+    """What an earlier run left on a real desktop's screen, before the first check of the next one."""
+
+    def clear(self, shown, stays=(), hyprland=True):
+        """(what is left, what the run says) after the clean-up of a desktop that shows SHOWN: {number: program}."""
+        def run(command, **_):
+            if command[0] == 'makoctl' and command[1] == 'list':
+                return types.SimpleNamespace(stdout=json.dumps([{'id': n, 'app_name': who, 'summary': 'private words'} for n, who in shown.items()]))
+            if command[0] == 'makoctl':
+                self.assertEqual(command[1:3], ['dismiss', '-n'])
+                if int(command[3]) not in stays:
+                    del shown[int(command[3])]
+            return types.SimpleNamespace(stdout='plain')
+        clock, said = [0.0], io.StringIO()
+        with (mock.patch.object(suite, 'desktop_environment', lambda: ({'HYPRLAND_INSTANCE_SIGNATURE': 'x'} if hyprland else {}, None)),
+              mock.patch.object(suite.shutil, 'which', lambda name: '/bin/' + name), mock.patch.object(suite.subprocess, 'run', run),
+              mock.patch.object(suite.time, 'monotonic', lambda: clock[0]), mock.patch.object(suite.time, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s)),
+              contextlib.redirect_stdout(said)):
+            try:
+                suite.tidy_desktop()
+            except CouldntRun as error:
+                return shown, said.getvalue(), str(error)
+        return shown, said.getvalue(), None
+
+    def test_put_gds_own_are_closed_and_counted_however_high_their_number(self):
+        # NixOS, 2026-12-23: numbers 3937 to 3947 lay over the review window, and only 1 to 1999 were ever closed.
+        left, said, problem = self.clear({3937: 'put.gd', 3939: 'put.gd', 3947: 'put.gd'})
+        self.assertEqual((left, problem), ({}, None))
+        self.assertIn("closed 3 of put.gd's notifications", said)
+
+    def test_another_programs_is_never_closed_and_the_run_says_whose_is_in_the_way(self):
+        left, said, problem = self.clear({7: 'put.gd', 8: 'Backup'})
+        self.assertEqual((left, problem), ({8: 'Backup'}, 'a notification stays on the screen, from Backup'))
+        self.assertIn('closed 1 of', said)
+
+    def test_one_of_put_gds_that_stays_stops_the_run(self):
+        left, said, problem = self.clear({7: 'put.gd'}, stays=(7,))
+        self.assertEqual((left, problem), ({7: 'put.gd'}, 'a notification stays on the screen, from put.gd'))
+        self.assertIn('closed 0 of', said)
+
+    def test_a_desktop_without_mako_is_not_asked(self):
+        self.assertEqual(self.clear({7: 'put.gd'}, hyprland=False), ({7: 'put.gd'}, '', None))
+
+    def test_the_other_desktops_close_back_from_the_newest_number(self):
+        # Nothing there says whose a notification is, so each is closed by its number, also after the desktop has counted past 2000.
+        for newest, closed in ((3947, (3947, 1948)), (12, (12, 1)), (None, (2000, 1))):
+            asked = []
+            class Bus:
+                def call_sync(self, *arguments):
+                    if newest is None:
+                        raise OSError
+                    return types.SimpleNamespace(unpack=lambda: (newest,))
+
+                def call(self, *arguments):
+                    asked.append(arguments[4][0])
+            begin, end = suite.TIDY.index('def ask('), suite.TIDY.index('bus.flush_sync()')
+            exec(suite.TIDY[begin:end], {'bus': Bus(), 'GLib': types.SimpleNamespace(Variant=lambda kind, value: value, Error=OSError),
+                                         'Gio': mock.Mock()})
+            self.assertEqual((asked[0], asked[-1]), closed)
+
+
 class DesktopEntries(unittest.TestCase):
     def test_a_machines_own_entry_is_neither_replaced_nor_removed(self):
         with tempfile.TemporaryDirectory() as home:

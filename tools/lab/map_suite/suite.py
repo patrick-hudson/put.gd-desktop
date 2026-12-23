@@ -622,7 +622,15 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
-for number in range(1, 2000):   # what earlier sessions left on the screen
+def ask(method, arguments):
+    return bus.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
+                         method, arguments, None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+newest = 2000
+try:    # a desktop that has run for weeks counts further than that, so a notification of our own tells how far it is
+    newest = ask('Notify', GLib.Variant('(susssasa{sv}i)', ('put.gd lab', 0, '', 'put.gd lab', 'clearing the screen', [], {}, 1000))).unpack()[0]
+except GLib.Error:
+    pass
+for number in range(newest, max(0, newest - 2000), -1):   # what earlier sessions left on the screen
     bus.call('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
              'CloseNotification', GLib.Variant('(u)', (number,)), None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None, None)
 bus.flush_sync()
@@ -652,9 +660,33 @@ for down in (1, 0):
 '''
 
 
+def mako_left(environment, patience=10):
+    """Close what put.gd left on the screen of a desktop with mako, which keeps an error until somebody closes it (NixOS,
+    2026-12-23: five of an earlier run lay over what a check read). Mako says whose each one is, so another program's stays.
+    It may still go by itself; one that doesn't would lie over the checks."""
+    def listed():
+        try:
+            asked = subprocess.run(['makoctl', 'list', '-j'], env=environment, capture_output=True, text=True, timeout=10)
+            return [(n['id'], n['app_name']) for n in json.loads(asked.stdout)]
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+            raise CouldntRun('the desktop did not say which notifications are on the screen') from error
+    ours = [number for number, program in listed() if program == 'put.gd']
+    for number in ours:
+        subprocess.run(['makoctl', 'dismiss', '-n', str(number)], env=environment, capture_output=True, timeout=10)
+    deadline = time.monotonic() + patience
+    while (left := listed()) and time.monotonic() < deadline:
+        time.sleep(.5)
+    gone = len(set(ours) - {number for number, _ in left})
+    print("closed %d of put.gd's notifications that an earlier run left on the screen" % gone, flush=True)
+    if left:
+        raise CouldntRun('a notification stays on the screen, from ' + ', '.join(sorted({program or 'a program without a name' for _, program in left})))
+
+
 def tidy_desktop():
     """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
     environment, _ = desktop_environment()
+    if 'HYPRLAND_INSTANCE_SIGNATURE' in environment and shutil.which('makoctl'):
+        mako_left(environment)
     def look():
         return subprocess.run([PYTHON, '-c', TIDY], env=environment, capture_output=True, text=True,
                               timeout=20).stdout.strip()
