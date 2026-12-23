@@ -90,8 +90,8 @@ The contract in `ScrollBackend.h`:
   session. Once a `cancel` is on its way it decides the end: see
   [Done and Cancel](#output-and-limits).
 - Events, each with the session id: `selected {rect}`; `progress {state, driver, paused,
-  pausedBy?, autoScrollAvailable, height, placed, skipped, steps, pixelsPerNotch}`; `finished` with the
-  [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
+  pausedBy?, lostBy?, autoScrollAvailable, height, placed, skipped, steps, pixelsPerNotch}`;
+  `finished` with the [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
   `cancelled` or `failed` the helper injects nothing more for that id.
 - Deadlines: 10 s for the helper to start, 15 s per command, 30 s for `stop`. A capture
   has no time limit of its own; [the idle bound](#output-and-limits) ends one nobody
@@ -1438,33 +1438,6 @@ off, because the session does not start auto-scroll while lost; its tooltip then
 available while the page is lost". `ScrollBar::autoScrollAvailable` decides it for the bar and
 for the `autoScrollAvailable` field of `scroll.inspect`. The bar keeps one size across all of these.
 
-### A video over the first screen
-
-The tracker finds a page by what stayed the same. On a page that opens with a playing video
-over the whole window nothing does, so the capture is lost within its first moments, and
-scrolling back can't help: the video doesn't show that picture again
-([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)). A capture that starts below
-the video works, so the bar says that, and the finished capture's note says it too. All of
-this has to hold:
-
-- The tracker is lost, and the image is at most one and a half screens tall.
-- Before the page first moved, `MovingScreen` found a second of change that a video would
-  give. It looks at every fourth pixel in 12 by 8 tiles, every 200 ms. In five looks in a row
-  at least 20% of the tiles changed, and the box around them was large enough: 40% of the
-  screen when the tracker was lost within the capture's first second, and 75% when it still
-  followed the page after that. A smaller video beside other content isn't what loses
-  such a page later.
-- In at least half of the frames of that second that changed, the changed tiles still agree
-  with the frame before (a correlation of 0.6 or more). A page that is scrolled too fast to
-  follow changes everywhere too, but shows another picture with each frame.
-
-Once the tracker is lost the page may be anywhere, so after the capture's first second nothing
-more is counted. Every other loss keeps **Lost the page** and **Scroll back a little**. So does
-a video that stands still for a moment at the start, moves in less than 40% of the region or
-has many fast cuts in that second. On the openings of six real pages the tracker was lost at
-rest in 180 of 192 starts, and 160 of those were recognized; none of the 213 recorded
-captures of ordinary pages was called a video, those that lose the page included.
-
 The finish hint names the keys the bar knows about (`finishKey`, one per line). With none it
 says "Select Done to finish", with one key "Select Done, or press %1", with two "Select Done,
 or press %1 or %2", and with more keys the earlier ones separated by commas and "or" before the
@@ -1489,6 +1462,34 @@ get their column's plain colour, and the result counts them in `hiddenCells` and
 hidden and the `scroll` hotkey, the tray and Esc on X11 finish the capture.
 
 The finish hint names the keys that work: **Done, Esc or** the bound hotkey on X11 when both are available. When there is no room beside the region, the bar stays inside the available screen area.
+
+### A video over the first screen
+
+The tracker finds a page by what stayed the same. On a page that opens with a playing video
+over the whole window nothing does, so the capture is lost within its first moments, and
+scrolling back can't help: the video doesn't show that picture again
+([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)). A capture that starts below
+the video works, so the bar says that, and the finished capture's note says it too. All of
+this has to hold:
+
+- The tracker is lost, and the image is at most one and a half screens tall.
+- Before the page first moved, `MovingScreen` found a second of change that a video would
+  give. It looks at every fourth pixel in 12 by 8 tiles, every 200 ms. In five looks in a row
+  at least 20% of the tiles changed, and the box around them was large enough: 40% of the
+  screen when the tracker was lost within the capture's first second, and 75% when it still
+  followed the page after that. A smaller video beside other content isn't what loses
+  such a page later.
+- In at least half of the frames of that second that changed, the changed tiles still agree
+  with the frame before (a correlation of 0.6 or more). A page that is scrolled too fast to
+  follow changes everywhere too, but shows another picture with each frame.
+
+Once the tracker is lost the page may be anywhere, so after the capture's first second nothing
+more is counted. Every other loss keeps **Lost the page** (or **Auto-scroll lost the page**)
+and **Scroll back a little**. So does a video that stands still for a moment at the start,
+moves in less than 40% of the region or has many fast cuts in that second. On the openings
+of six real pages the tracker was lost at rest in 180 of 192 starts, and 160 of those were
+recognized; none of the 213 recorded captures of ordinary pages was called a video, those
+that lose the page included.
 
 ## Output and limits
 
