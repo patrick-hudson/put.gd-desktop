@@ -2170,10 +2170,14 @@ def _click_title(ctx, summary, button='left'):
             return _words_on_card(ctx, image, summary)
         left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
-        lines = _ocr(ctx, image.crop((left, top, image.width, bottom)))
-        # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
-        found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
-        return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
+        # Read as rows, the button of a banner that lay over the review window was left out; as scattered words it is read (Kubuntu, 2026-12-23).
+        for layout in (4, 11) if _plasma(ctx) else (4,):
+            lines = [(' '.join(l['text'].split()).casefold(), l['rect']) for l in _ocr(ctx, image.crop((left, top, image.width, bottom)), layout)]
+            # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
+            found = [rect for text, rect in lines if summary.casefold() in text]
+            if found:
+                return [found[0][0] + left, found[0][1] + top, *found[0][2:]]
+        return None
     x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
     ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
     return round(x + w / 2), round(y + h / 2)

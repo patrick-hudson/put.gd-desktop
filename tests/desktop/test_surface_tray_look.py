@@ -631,6 +631,44 @@ class TheBannerThatIsClicked(unittest.TestCase):
                          [True, True, False, False])
 
 
+class TheButtonOfPlasmasBanner(unittest.TestCase):
+    """Kubuntu, 2026-12-23: the banner with "Show" lay over the review window, and "Show" was not among the rows that were read."""
+    ROWS = [('QF', [170, 108, 40, 15]), ('Recording', [137, 378, 73, 14]), ('local - Local only v Your-récording is waiting for review.', [15, 390, 338, 21])]
+    WORDS = [('put.gd', [157, 350, 38, 12]), ('Recording', [137, 378, 73, 14]), ('Your recording is waiting for review.', [136, 398, 217, 13]), ('Show', [421, 426, 32, 10])]
+
+    def click(self, words, server='plasmashell', button='left', scattered=WORDS):
+        read = {4: self.ROWS, 11: scattered}
+        clicked, layouts = [], []
+
+        def ocr(_ctx, _image, layout=4, gap=None):
+            layouts.append(layout)
+            return [{'text': text, 'rect': rect} for text, rect in read[layout]]
+
+        def click_drawn(x, y, _head, still_drawn, button='left'):
+            self.assertTrue(still_drawn(image))
+            clicked.append((x, y, button))
+
+        def wait(ready, what, timeout):
+            return ready() or self.fail(what)
+        image = Image.new('RGB', (1920, 1080))
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, wait=wait, click_drawn=click_drawn, target=SimpleNamespace(capture_image=lambda _head: image))
+        with patch.object(tray, '_ocr', ocr):
+            tray._click_title(ctx, words, button=button)
+        return clicked, layouts
+
+    def test_it_is_read_among_scattered_words(self):
+        self.assertEqual(self.click('Show')[0], [(1857, 971, 'left')])      # the middle of the button in that picture
+
+    def test_what_the_rows_have_is_read_once(self):
+        self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
+
+    def test_a_banner_without_it_and_other_desktops_are_as_before(self):
+        with self.assertRaises(AssertionError):
+            self.click('Show', scattered=self.WORDS[:-1])
+        with self.assertRaises(AssertionError):
+            self.click('Show', server='cinnamon')
+
+
 class BannersOfEarlierChecks(unittest.TestCase):
     """Mint, 2026-12-22: the "Finished with errors" of one check was still on the screen when the next one began."""
     def test_they_are_closed_once_and_only_on_x11_and_never_in_tier_1(self):
@@ -821,7 +859,7 @@ class AClickOnABanner(unittest.TestCase):
             ctx = SimpleNamespace(profile=profile, wait=lambda ready, words, timeout: ready(),
                                   target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))),
                                   click_drawn=lambda *at, button: clicks.append(at[:2]))
-            with patch.object(tray, '_ocr', lambda ctx, image: read.append(image.size) or [{'rect': [10, 20, 100, 16], 'text': 'Save  diagnostics For this upload'}]):     # what is read in Mint's font, 2026-12-23
+            with patch.object(tray, '_ocr', lambda ctx, image, _layout: read.append(image.size) or [{'rect': [10, 20, 100, 16], 'text': 'Save  diagnostics For this upload'}]):     # what is read in Mint's font, 2026-12-23
                 self.assertEqual(tray._click_title(ctx, 'Save diagnostics for this upload'), (x + 60, y + 28))
             self.assertEqual((read, clicks), ([corner], [(x + 60, y + 28)]))
 
