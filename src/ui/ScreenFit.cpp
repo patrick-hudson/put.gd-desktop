@@ -15,7 +15,7 @@ namespace {
 QSize& roomOverride() { static QSize room; return room; }
 // Space beside and under the window: a desktop's title bar, or a panel Qt can't see on Wayland.
 constexpr QSize spare{24, 48};
-const QScreen* screenOf(const QWidget* window) { return window->screen() ? window->screen() : QGuiApplication::primaryScreen(); }
+QScreen* screenOf(const QWidget* window) { return window->screen() ? window->screen() : QGuiApplication::primaryScreen(); }
 // The free area of the window's screen; null without a screen.
 QRect freeArea(const QWidget* window)
 {
@@ -47,6 +47,7 @@ private:
     static void remember(QSize now, QSize cut, QSize& wanted) { if (now != cut) wanted = now; }
     void fit(bool resize) {
         if (roomOverride().isEmpty() && !onX11() && !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return;
+        watch(screenOf(window_));
         const auto area = freeArea(window_);
         if (area.isEmpty()) return; // between screens: the next change has one
         const auto room = screenRoom(window_), now = window_->size();
@@ -68,7 +69,22 @@ private:
         window_->move(std::clamp(window_->x(), area.left(), std::max(area.left(), area.right() + 1 - window_->width())),
                       std::clamp(window_->y(), area.top(), std::max(area.top(), area.bottom() + 1 - titleBar - window_->height())));
     }
+    // The screen itself can get smaller or larger under an open window: another scaling or resolution (#3444).
+    // A panel that comes or goes, or a screen that only changes its place, doesn't resize the window.
+    void watch(QScreen* screen) {
+        if (screen == screen_) return;
+        disconnect(resized_);
+        screen_ = screen;
+        if (!screen) return;
+        resized_ = connect(screen, &QScreen::geometryChanged, this, [this, size = screen->size()](const QRect& now) mutable {
+            if (now.size() == size) return;
+            size = now.size();
+            if (window_->isVisible()) fit(true);
+        });
+    }
     QWidget* window_;
+    QPointer<QScreen> screen_;
+    QMetaObject::Connection resized_;
     QElapsedTimer opened_;
     QPointer<QWindow> handle_;
     QRect fitted_; // the free area of the last fit
