@@ -1099,8 +1099,10 @@ def no_banner(ctx):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 10 or not _press_x(ctx, shown[0]):
+        if tries == 10:
             ctx.blocked('a notification stays on the screen')
+        # Without an x it has just gone by itself: put.gd's "Saved locally" on Ubuntu and Fedora, 2026-12-23. The next look tells.
+        _press_x(ctx, shown[0])
         time.sleep(1)
 
 
