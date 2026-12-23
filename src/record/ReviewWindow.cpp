@@ -2323,6 +2323,7 @@ ReviewWindow::~ReviewWindow() {
     // Children torn down after this body (focus leaving the viewer, a row) must
     // not reach the window's handlers once its members are gone.
     for (auto* child : findChildren<QObject*>()) child->disconnect(this);
+    qApp->disconnect(this);
     if (playStop_) playStop_->store(true);
     if (playThread_) playThread_->wait();
 }
@@ -3803,6 +3804,12 @@ void ReviewWindow::refreshStatus() {
     };
     if (entries == shownStatus_) { guardRetry(); return; }
     shownStatus_ = entries;
+    // The line takes its buttons away with it, and Qt would move the keyboard on from the one that was just used: round the
+    // end of the window to Minimize (#3499). While a copy is saved, setExporting() says where it goes afterwards.
+    if (auto* had = focusWidget(); had && statusRow_->isAncestorOf(had)) {
+        if (exporting_) had->clearFocus();
+        else timeline_->setFocus(Qt::OtherFocusReason);
+    }
     errorDetails_->hide();
     errorDetails_->setParent(this);
     // Later: a status action's own click may be what changed the row.
