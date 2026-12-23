@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+import subprocess
 import sys
+import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
@@ -14,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from PIL import Image  # noqa: E402
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.fixtures import scroll as scroll_fixture, scroll_host
 from tools.lab.surface_driver.fixtures.scroll import Scroll
 from tools.lab.surface_driver.recipes import scroll
 from tools.lab.surface_driver.recipes.scroll import end_unlike  # noqa: E402
@@ -247,6 +252,233 @@ class NothingOverTheRegion(unittest.TestCase):
         self.assertEqual(self.done, ["closed", (50, 260)] * 2)
 
 
+class TheHandWaitsForThePage(unittest.TestCase):
+    """The page is drawn every FRAME seconds, and what the wheel did since then shows at once."""
+    NOTCH, REGION, END = 408, 780, 5220
+
+    def scrolled(self, frame, says=True, sticks=False):
+        """(the longest way between two pictures, the seconds it took) of a hand that scrolls to the end."""
+        now, page = [0.0], dict(y=0, goal=0, wheels=0, next=frame, same=3, longest=0)
+
+        def sleep(seconds):
+            now[0] += seconds
+            while page["next"] <= now[0]:
+                page["next"] += frame
+                moved = page["goal"] - page["y"]
+                page.update(y=page["goal"], longest=max(page["longest"], moved), same=0 if moved else page["same"] + 1)
+
+        def wheel(step):
+            page.update(wheels=page["wheels"] + 1, same=0, goal=page["goal"] if sticks else min(self.END, page["goal"] + self.NOTCH))
+
+        hand = scroll_host.Hand.__new__(scroll_host.Hand)
+        hand.devices = SimpleNamespace(wheel=wheel)
+        hand.halt = lambda: False
+        hand.state = lambda: {"y": page["y"], "max": self.END, "wheels": page["wheels"], "focus": True, **({"still": page["same"] > 2} if says else {})}
+        with patch.object(scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=sleep)):
+            hand.scroll("end", scroll_fixture.BURSTS)
+        self.assertEqual(page["y"], self.END)
+        return page["longest"], now[0]
+
+    def test_a_page_that_is_drawn_late_moves_one_notch_between_two_pictures(self):
+        for frame in (.25, .39, .6):
+            with self.subTest(frame):
+                self.assertEqual(self.scrolled(frame)[0], self.NOTCH)
+        # What went wrong on Debian: a hand that knows only that the wheel turned.
+        self.assertGreater(self.scrolled(.6, says=False)[0], self.REGION)
+
+    def test_a_desktop_that_draws_in_time_is_scrolled_as_fast_as_before(self):
+        for frame in (1 / 60, 1 / 25):
+            with self.subTest(frame):
+                self.assertAlmostEqual(self.scrolled(frame)[1], self.scrolled(frame, says=False)[1], delta=.1)
+
+    def test_a_page_that_does_not_move_is_still_reported(self):
+        with self.assertRaisesRegex(scroll_host.Stuck, "did not move with the wheel"):
+            self.scrolled(1 / 60, sticks=True)
+
+    @unittest.skipUnless(shutil.which("node"), "no node here to run the page's own script")
+    def test_the_page_says_when_it_stands_again(self):
+        script = """const on={},frames=[];let out='';
+globalThis.scrollY=0;globalThis.innerWidth=globalThis.innerHeight=9;globalThis.devicePixelRatio=1;globalThis.location={origin:''};
+globalThis.document={documentElement:{style:{},scrollHeight:99},hasFocus:()=>true,readyState:'complete'};
+globalThis.addEventListener=(n,f)=>on[n]=f;globalThis.setInterval=()=>0;globalThis.EventSource=class{};
+globalThis.requestAnimationFrame=f=>frames.push(f);globalThis.fetch=(u,o)=>{out+=+JSON.parse(o.body).still;return Promise.resolve()};
+SPY
+const draw=()=>{const f=frames.splice(0);f.forEach(f=>f());last='';tell()};
+last='';tell();on.wheel();draw();scrollY=5;on.scroll();draw();draw();scrollY=9;on.scroll();draw();draw();draw();draw();draw();
+if(frames.length)out+=' it goes on drawing';console.log(out)""".replace("SPY", scroll_host.SPY)
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder, "page.js")
+            file.write_text(script)
+            done = subprocess.run(["node", str(file)], capture_output=True, text=True, timeout=20)
+        # At rest; the wheel turned; moved, moved, moved again, and three drawings at the last place.
+        self.assertEqual((done.stdout.strip(), done.stderr), ("100000011", ""))
+
+
+class TheHandWaitsForThePointer(unittest.TestCase):
+    """Debian's guest, 2026-12-23: the hand was sent to 140,370 and gave up at 196,450. The page told of each push late."""
+
+    def to(self, late, start=(900, 200)):
+        """The pushes it took a hand whose page tells LATE seconds later where the pointer is."""
+        now, was, pushes = [0.0], [(0.0, *start)], []
+
+        def push(x, y):
+            pushes.append((x, y))
+            was.append((now[0], was[-1][1] + x, was[-1][2] + y))
+        hand = scroll_host.Hand.__new__(scroll_host.Hand)
+        hand.devices, hand.halt = SimpleNamespace(rel=push), lambda: False
+        hand.state = lambda: {"point": list(next(row for row in reversed(was) if row[0] <= max(0, now[0] - late))[1:])}
+        with patch.object(scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
+            hand.to(140, 370)
+        self.assertLessEqual(max(abs(was[-1][1] - 140), abs(was[-1][2] - 370)), 12)
+        return pushes
+
+    def test_it_arrives_however_late_the_page_tells(self):
+        in_time = self.to(.02)
+        for late in (.3, .7, 1.5):
+            with self.subTest(late):
+                self.assertLessEqual(len(self.to(late)), len(in_time) + 2)
+
+    def test_a_pointer_that_left_a_silent_page_comes_in_again(self):
+        """#3413: NixOS's page said nothing for some seconds. The hand pushed on, and the pointer went into the desktop's bar."""
+        page, screen = (21, 51, 1899, 1059), (1919, 1079)
+        for start, to in (((779, 398), (140, 370)), ((1793, 500), (1915, 500)), ((75, 931), (30, 430))):
+            for silent in (0, 7, 15):
+                now, at, told = [0.0], list(start), [list(start)]
+
+                def push(x, y):
+                    for axis, way in enumerate((x, y)):       # with the acceleration of a real pointer
+                        at[axis] = max(0, min(screen[axis], at[axis] + way * (1.7 if abs(way) > 8 else 1)))
+                    if now[0] >= silent and page[0] <= at[0] and page[1] <= at[1] <= page[3]:
+                        told[0] = list(at)
+                hand = scroll_host.Hand.__new__(scroll_host.Hand)
+                hand.devices, hand.halt = SimpleNamespace(rel=push), lambda: False
+                hand.state = lambda: {"point": told[0]}
+                with self.subTest(to=to, silent=silent), patch.object(
+                        scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
+                    hand.to(*to, near=3)
+                    self.assertLessEqual(max(abs(at[0] - to[0]), abs(at[1] - to[1])), 3)
+
+    def test_a_hand_that_is_told_to_stop_is_still_at_once(self):
+        """put.gd ended the capture, or time is up: the driver waits 5 seconds for the hand and takes it away 3 seconds later."""
+        for name, point in ("under another window", lambda now: None), ("beside the point", lambda now: [900, 200]), ("on its way", lambda now: [900 + now, 200]):
+            for at in (.03, 2, 7.77):
+                now, did = [0.0], []
+                hand = scroll_host.Hand.__new__(scroll_host.Hand)
+                hand.devices = SimpleNamespace(rel=lambda *_: did.append(now[0]), button=lambda *_: did.append("pressed"))
+                hand.halt, hand.state = lambda: now[0] >= at, lambda: {"point": point(now[0])}
+                with self.subTest(name, at=at), patch.object(
+                        scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
+                    hand.drag([1915, 300], 2500)
+                    self.assertNotIn("pressed", did)
+                    self.assertLessEqual(max(did), at + .1)
+                    self.assertLess(now[0], at + .2)
+
+    def test_the_scrollbar_is_pulled_no_further_than_the_page_went(self):
+        """#3413: on NixOS a page that is drawn late was pulled to and fro until the hand gave up."""
+        for late in (.02, .15, .4):
+            now, way, turns = [0.0], [(0.0, 700.0)], []
+
+            def push(_x, y):
+                turns.append(y)
+                way.append((now[0], max(0, min(3280, way[-1][1] + y * 4000 / 1080))))
+            hand = scroll_host.Hand.__new__(scroll_host.Hand)
+            hand.devices = SimpleNamespace(rel=push, button=lambda *_: None)
+            hand.to, hand.halt = lambda *_, **_more: None, lambda: False
+            hand.state = lambda: {"y": next(y for at, y in reversed(way) if at <= max(0, now[0] - late)), "max": 2920, "size": [1920, 1080]}
+            with self.subTest(late), patch.object(
+                    scroll_host, "time", SimpleNamespace(time=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))):
+                hand.drag([1915, 300], 2500)
+                self.assertLess(abs(way[-1][1] - 2500), 60)
+                self.assertTrue(all(y > 0 for y in turns), turns)
+                self.assertGreater(way[1][1] - way[0][1], 720, "the first pull is still the jump that the check is about")
+
+    def test_a_silent_page_is_given_up_and_says_how_long(self):
+        hand = scroll_host.Hand.__new__(scroll_host.Hand)
+        for silent in (4, 14):
+            with tempfile.TemporaryDirectory() as folder:
+                hand.folder = Path(folder)
+                scroll_host.put(hand.folder / "state.json", {"point": None, "at": time.time() - silent})
+                if silent == 4:
+                    self.assertIsNone(hand.state()["point"])
+                else:
+                    with self.assertRaisesRegex(scroll_host.Stuck, "stopped answering: its last word is 14 s old"):
+                        hand.state()
+
+
+class ThePageIsSeen(unittest.TestCase):
+    """The place of a page in a window, taken from pictures of the screen: Firefox's logo may lie over it at first, and a window slides in."""
+
+    def found(self, *screens, colour=scroll_fixture.BACKDROP):
+        clock, screens = [0.0], list(screens)
+
+        def picture():
+            at = screens.pop(0) if len(screens) > 1 else screens[0]
+            image = Image.new("RGB", (400, 300), "white")
+            if at:
+                image.paste(colour, (*at, 390, 290))
+            return image
+        page = SimpleNamespace(SEEN=Scroll.SEEN, ctx=SimpleNamespace(target=SimpleNamespace(capture_image=picture)), state=lambda: {"dpr": 2})
+        with patch.object(scroll_fixture.time, "monotonic", lambda: clock[0]), \
+                patch.object(scroll_fixture.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            return Scroll._found(page)
+
+    def test_the_logo_goes_and_the_window_comes_to_rest(self):
+        self.assertEqual(self.found(*[None] * 30, (60, 80), (60, 40), (60, 32), (60, 32)), (30, 16))
+
+    def test_a_monitor_that_shows_the_colour_a_little_differently(self):
+        self.assertEqual(self.found((60, 32), (60, 32), colour=(193, 31, 159)), (30, 16))       # Debian's real desktop, 2026-12-23
+        with self.assertRaisesRegex(RecipeBlocked, "not on the screen"):
+            self.found((60, 32), colour=(255, 25, 80))        # one of the page's own rows
+
+    def test_a_page_that_never_shows_or_never_rests_is_said(self):
+        with self.assertRaisesRegex(RecipeBlocked, "not on the screen"):
+            self.found(None)
+        with self.assertRaisesRegex(RecipeBlocked, "does not come to rest"):
+            self.found(*[(60 + n % 2, 32) for n in range(200)])
+
+
+class ABrowserThatEnds(unittest.TestCase):
+    """#3414: on NixOS nothing came for 40 seconds, and the run didn't say why."""
+
+    def soon(self, *ended, shows=None):
+        clock, ended = [0.0], list(ended)
+        s = SimpleNamespace(poll=lambda: {"state": {"ready": True} if shows is not None and clock[0] >= shows else None})
+        with patch.object(scroll_fixture.time, "monotonic", lambda: clock[0]), \
+                patch.object(scroll_fixture.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            try:
+                return Scroll._soon(s, "state.json", 40, "the page never showed", ended=lambda: ended.pop(0) if len(ended) > 1 else ended[0]), clock[0]
+            except RecipeBlocked as error:
+                return str(error), clock[0]
+
+    def test_its_last_words_are_told_at_once(self):
+        said, after = self.soon(None, None, "chrome ended, it said: no libnspr4.so")
+        self.assertEqual(said, "the page never showed: chrome ended, it said: no libnspr4.so")
+        self.assertLess(after, 7)
+
+    def test_a_browser_that_another_process_goes_on_with_may_show_its_page(self):
+        self.assertEqual(self.soon("chrome ended without a word", shows=3)[0], {"ready": True})
+
+    def test_one_that_runs_on_gets_its_time(self):
+        said, after = self.soon(None)
+        self.assertEqual(said, "the page never showed")
+        self.assertGreater(after, 39)
+
+    def test_what_is_read_on_the_machine(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "browser2.log").write_text("first\nerror while loading shared libraries: libnspr4.so\n\n")
+            running = subprocess.Popen(["sleep", "20"])
+            try:
+                start = Path(f"/proc/{running.pid}/stat").read_text().split(") ", 1)[1].split()[19]
+                s = SimpleNamespace(windows=[{"pid": running.pid, "start": start}], shown=2, app="chrome", scope=SimpleNamespace(
+                    root=folder, json=lambda code: json.loads(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout)))
+                self.assertIsNone(Scroll._browser_ended(s))
+            finally:
+                running.kill()
+                running.wait()
+            self.assertEqual(Scroll._browser_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
+
+
 class LastScreen(unittest.TestCase):
     """The last lines of two captures put.gd really damaged (#3047), beside the same lines of the page."""
 
@@ -265,6 +497,46 @@ class LastScreen(unittest.TestCase):
     def test_a_picture_of_another_size_is_refused(self):
         self.assertIn("999 by 720", end_unlike(Image.new("RGB", (999, 720)), Image.new("RGB", (1000, 720))))
         self.assertIn("1000 by 700", end_unlike(Image.new("RGB", (1000, 700)), Image.new("RGB", (1000, 720))))
+
+
+
+class StoppedItself(unittest.TestCase):
+    """2026-12-23: auto-scroll waited for the person although no mouse had moved, and the check names the issue."""
+    STEP = "2026-12-22T23:51:09.649 scroll step: 1 notches at 48,671"
+    BACK = "2026-12-22T23:51:09.695 scroll inject: t=21198 pointer 16,744 sent"
+    PAUSED = "2026-12-22T23:51:09.695 scroll: auto-scroll paused by pointer at t=21198"
+
+    def issue(self, *log, activity="paused"):
+        return scroll_fixture.stopped_itself(list(log), {"activity": activity}, [200, 120, 1000, 720])
+
+    def test_gnome_reports_put_gds_own_way_back(self):
+        for why in ("on the watch", "moved with nothing sent"):
+            seen = "2026-12-22T23:51:09.695 scroll: pointer at 248,791 on the watch (%s)" % why
+            self.assertEqual(self.issue(self.STEP, self.BACK, seen, self.PAUSED), 3338)
+            self.assertIsNone(self.issue(self.STEP, self.BACK, seen, self.PAUSED, activity="lost"))
+
+    def test_a_hand_is_a_hand(self):
+        self.assertIsNone(self.issue(self.STEP, self.BACK, "2026-12-22T23:51:09.695 scroll: pointer at 338,831 on the watch (on the watch)", self.PAUSED))
+        self.assertIsNone(self.issue(self.STEP, self.BACK, self.PAUSED))
+        self.assertIsNone(self.issue())
+        self.assertIsNone(scroll_fixture.stopped_itself([self.PAUSED], None, [0, 0, 1, 1]))
+
+    def test_a_page_without_the_keyboard_says_who_has_it(self):
+        for session, active, words in (("wayland", "putgd-ui", "the active window now: putgd-ui; the page has the keyboard again"),
+                                       ("x11", None, "the active window now: none that the desktop names; the page still doesn't have it")):
+            notes, windows = [], [{"title": "page", "name": "page", "focus": False, "states": {}}]
+            if active:
+                windows.append({"title": active, "name": active, "focus": True, "states": {"active": True}})
+            ctx = SimpleNamespace(profile={"session": session, "compositor": {}}, note=notes.append, windows=lambda query: windows,
+                                  _probe=lambda method, query: {"windows": windows})
+            page = SimpleNamespace(ctx=ctx, state=lambda: {"focus": bool(active)})
+            with patch.object(scroll_fixture.time, "sleep"):
+                Scroll._who_has_it(page)
+            self.assertEqual(notes, [words])
+
+    def test_hyprlands_late_answer(self):
+        self.assertEqual(self.issue(self.STEP, "2026-12-23T01:40:31.149 scroll: auto-scroll handed the wheel back (pointer_unavailable)"), 3110)
+        self.assertIsNone(self.issue("2026-12-23T01:40:31.149 scroll: auto-scroll handed the wheel back (pointer_unavailable)", self.STEP, self.PAUSED))
 
 
 if __name__ == "__main__":

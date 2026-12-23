@@ -295,11 +295,45 @@ def _pictures(ctx):
     return getattr(getattr(ctx,'target',None),'pictures_taken',0)
 
 
+# A clip has room for 30 pictures a second, and clips.py wants seven of ten to be different ones. A desktop that drew fewer than that
+# before anything was recorded can't fill a clip.
+ENOUGH = 21
+
+
+def drawn(ctx, since, until):
+    """How many different pictures a second the pattern itself drew, from SINCE to UNTIL seconds after its number 0."""
+    since,until=max(0,round(since,3)),round(until,3)
+    ctx.fixture('counter-desktop').command('drawn %s %s'%(since,until))
+    def answer():
+        log=ctx.shell('grep '+shlex.quote('"state": "drawn"')+' '+shlex.quote(ctx._fixture_manager.scope.root+'/pattern.log'))
+        return next((one for one in map(json.loads,log['stdout'].splitlines()) if (one['since'],one['until'])==(since,until)),None)
+    return round(ctx.wait(answer,'the pattern says how often it was drawn',timeout=10)['pictures']/(until-since),1)
+
+
+def drawing(ctx, identity):
+    """The same before this recording and during it, or nothing where nobody watched both ends.
+
+    Before is the second in which quiet() waited, or the pattern's first ones where that was more: a selector may have lain over it then.
+    Only that number may excuse a clip. What put.gd's own recording slows down is what a person would see too."""
+    ends=shown(ctx,identity)
+    if not {'first','last'}<=set(ends):return {}
+    pressed,until=ends['first'][0]/1000,ends['last'][0]/1000
+    since=ends['first'][1]/1000
+    if until-since<1:return {}
+    return {'drawnBefore':max(drawn(ctx,.5,2),drawn(ctx,pressed-1.2,pressed)),'drawnDuring':drawn(ctx,since,until)}
+
+
 def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
     recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
     where our own pictures of the screen had to be taken meanwhile (#3084)."""
     problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),**plan,**shown(ctx,identity)}))
+    rates=drawing(ctx,identity) if its_own else {}
+    facts.update(rates)
+    few=facts.get('few',[])
+    if few and rates:
+        said=few[0]+' (the desktop drew the pattern %s times a second before the recording and %s times during it)'%tuple(rates.values())
+        problems,few=[said if p==few[0] else p for p in problems],[said]
     if share:=its_own and getattr(ctx,'_load',{}).get(identity):facts.update(share)
     if not timed:
         facts['notJudged']=[p for p in problems if p in facts.get('slow',[])]
@@ -308,6 +342,8 @@ def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
     if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
         raise RecipeBlocked('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)))
+    if few and rates and rates['drawnBefore']<ENOUGH and set(problems)<={*few,*facts.get('slow',[])}:
+        raise RecipeBlocked('this desktop is too slow to judge a recording on, also with nothing recording: '+'; '.join(problems))
     if not problems:
         ctx._numbers={**getattr(ctx,'_numbers',{}),identity:[facts[end][1] for end in ('first','last') if end in facts]}
     return problems,facts

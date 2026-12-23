@@ -374,10 +374,18 @@ class RecordingIsNew(unittest.TestCase):
         ctx, looks = PressesInTurn.Context(False), iter(stolen)
         ctx.recipe.interactions, ctx.recipe.checks, ctx.proved, ctx.notes = ['bar.stop'], [], [], []
         ctx.note, ctx.clock, ctx.counters = ctx.notes.append, 100., [0, 0, 0., 0]
-        ctx._fixture_manager = Mock(scope=Mock(values=['counter-desktop']))
-        ctx.fixture = lambda _: Mock(began=100.)
+        ctx._fixture_manager = Mock(scope=Mock(values=['counter-desktop'], root='/run'))
+        ctx.asked, ctx.before, ctx.during = [], 60, 60       # pictures a second that the pattern draws
+        ctx.fixture = lambda _: SimpleNamespace(began=100., command=ctx.asked.append)
+        ctx.wait = lambda look, *_, **__: look()
 
         def shell(command, **_):
+            if command.startswith('grep') and 'drawn' in command:
+                since, until = map(float, ctx.asked[-1].split()[1:])
+                rate = ctx.before if until <= ctx.pressed else ctx.during
+                rows = [{'state': 'drawn', 'since': 0, 'until': 1, 'pictures': 7},
+                        {'state': 'drawn', 'since': since, 'until': until, 'pictures': round((until - since) * rate)}]
+                return {'returncode': 0, 'stdout': '\n'.join(map(json.dumps, rows))}
             if 'proc/stat' not in command:
                 return {'returncode': 0, 'stdout': str(ctx.clock)}
             lines = []
@@ -390,13 +398,14 @@ class RecordingIsNew(unittest.TestCase):
         ctx.shell = shell
         return ctx
 
-    def record(self, ctx, problems=(), old=0, slow=True, **plan):
+    def record(self, ctx, problems=(), old=0, slow=True, few=(), **plan):
         with recordings.while_shown(ctx, 'one', 'first'):
             first = (ctx.clock - 100) * recordings.RATE
         ctx.clock += 5
         with recordings.while_shown(ctx, 'one', 'last'):
             last = (ctx.clock - 100) * recordings.RATE
-        ends = {'first': [0, first - old, 0], 'last': [0, last - old, 0], 'slow': list(problems) if slow else []}
+        ends = {'first': [0, first - old, 0], 'last': [0, last - old, 0], 'slow': [p for p in problems if p not in few] if slow else [], **({'few': list(few)} if few else {})}
+        ctx.pressed = first / recordings.RATE
         with patch.object(recordings, 'grade', return_value=(list(problems), ends)), patch.object(recordings, 'real_size', return_value=[1, 1]):
             return recordings.grade_source(ctx, 'one', 'clip', [0, 0, 1, 1], **plan)
 
@@ -405,6 +414,32 @@ class RecordingIsNew(unittest.TestCase):
         self.assertEqual((problems, facts['notJudged']), ([], ['it is late']))
         self.assertEqual(self.record(self.ctx(0), problems=['a ring is in it'], slow=False, timed=False)[0], ['a ring is in it'])
         self.assertEqual(self.record(self.ctx(0), problems=['it is late'])[0], ['it is late'])
+
+    def test_too_few_pictures_are_the_machine_s_only_when_it_was_slow_before(self):
+        """NixOS and Omarchy in virtual machines, 2026-12-23: 4 to 13 different pictures a second, and nobody knew who was slow."""
+        few, both = 'the recorded pattern does not move: 40 different pictures in 150 frames', 'pattern %s times a second before the recording and %s times during it'
+        for before, during, others, blocked in (
+                (12, 9, (), True), (12, 9, ['it is late'], True),   # slow already, with nothing recording
+                (12, 9, ['a ring is in it'], False),                # that is never the machine's fault
+                (60, 9, (), False), (30, 9, (), False),             # slow only while put.gd recorded
+                (60, 60, (), False)):                               # never slow: put.gd took too few
+            with self.subTest(before=before, during=during, others=others):
+                ctx = self.ctx(0)
+                ctx.before, ctx.during = before, during
+                grade = lambda: self.record(ctx, problems=[few, *others], few=[few], slow='it is late' in others)
+                if blocked:
+                    with self.assertRaisesRegex(RecipeBlocked, 'too slow to judge a recording on, also with nothing recording: .*' + both % (float(before), float(during))):
+                        grade()
+                else:
+                    problems, facts = grade()
+                    self.assertIn(both % (float(before), float(during)), problems[0])
+                    self.assertEqual((facts['drawnBefore'], facts['drawnDuring']), (before, during))
+
+    def test_a_slow_desktop_excuses_nothing_in_a_clip_that_has_its_pictures(self):
+        ctx = self.ctx(0)
+        ctx.before = ctx.during = 12
+        self.assertEqual(self.record(ctx, problems=['it is late'])[0], ['it is late'])
+        self.assertEqual(self.record(self.ctx(0))[0], [])
 
     def test_a_recording_whose_timing_was_not_judged_does_not_claim_that_it_ran_in_real_time(self):
         for timed, says in ((True, 'the recording shows the chosen area, moving, in real time'),
