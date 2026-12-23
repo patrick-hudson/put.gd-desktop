@@ -140,12 +140,72 @@ qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candi
  }
  return found.capturedStart(2)+end.capturedStart(1);
 }
+// #3001: a line drawn under the text, such as a spelling line, turns a domain's dot into a comma ("ada@mail,example"). One
+// before a known ending at the end of the word is read as the dot. Returns the word with its dots, or nothing.
+QString commaAsDot(const QString& word) {
+ static const QRegularExpression shape(QStringLiteral("^([^@]+@[A-Za-z0-9-]+(?:[.,\\x{ff0c}\\x{3001}][A-Za-z0-9-]+)*)[,\\x{ff0c}\\x{3001}]((?:com|net|org|edu|gov|example|invalid)[.;)>\"'\\x{201d}]*)$"),QRegularExpression::CaseInsensitiveOption),
+  comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
+ const auto found=shape.match(word);if(!found.hasMatch())return {};
+ auto before=found.captured(1);const auto at=before.indexOf('@');
+ auto domain=before.mid(at);domain.replace(comma,QStringLiteral("."));
+ before=before.left(at)+domain+'.'+found.captured(2);
+ return wholeAddress(before)?before:QString();
+}
+// How many letters to change, add or drop to turn one text into the other.
+int editDistance(const QString& a,const QString& b) {
+ QList<int> row(b.size()+1);std::iota(row.begin(),row.end(),0);
+ for(qsizetype i=1;i<=a.size();++i){
+  int corner=row.at(0);row[0]=int(i);
+  for(qsizetype j=1;j<=b.size();++j){const int above=row.at(j);row[j]=std::min({above+1,row.at(j-1)+1,corner+(a.at(i-1)==b.at(j-1)?0:1)});corner=above;}
+ }
+ return row.last();
+}
+// #3001: the same line makes the end of a domain unreadable ("ada@mailexauple"). A word name@word is taken for an address
+// when it stands in a column with two whole addresses or more, at most three rows of a loose list away, and ends nearly as
+// an address of that column ends (one letter in three may differ) or in a known ending after a dot or a comma. So a host
+// (mei@laptop), a mention or a version in such a column stays as read. The domain has eight letters or more, or a comma
+// before that ending ("ada@web,de"). An underscore read as a space may cut the name, so the column may also start at the
+// word before it. email: the page as the email rule reads it.
+QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[;)>\"'\\x{201d}]*$")),
+  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[.,\\x{ff0c}\\x{3001}](?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
+ // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
+ // together with the mention beside it (252@dalia.marlowe) is no address.
+ QList<int> whole,found;
+ for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter))whole.append(i);
+ if(whole.size()<2)return found;
+ for(int i=0;i<email.size();++i){
+  if(!email.at(i).contains('@')||wholeAddress(email.at(i)))continue;
+  const auto parts=word.match(email.at(i));
+  if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
+  auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
+  const auto label=read.mid(read.lastIndexOf(other)+1);auto domain=read;domain.remove(other);
+  if(promptAfter(plain,candidates,i))continue;
+  const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
+  if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
+  int column=0;bool alike=known.match(read).hasMatch();
+  for(const int k:std::as_const(whole)){
+   const auto& there=candidates.at(k).rect;
+   if(std::abs(there.left()-here.left())>height/2&&std::abs(there.left()-left)>height/2)continue;
+   column+=std::abs(there.top()-here.top())<=7*height;
+   const auto end=last.match(email.at(k)).captured(1).toLower();const int most=int(end.size()/3);
+   if(label==end&&label!=read)alike=true;
+   if(domain.size()<8||alike)continue;
+   // The word after the last dot or comma is the ending, or holds it after a dot that was lost.
+   alike=label!=read&&editDistance(label,end)<=most;
+   for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=label.size();++n)alike=editDistance(label.right(n),end)<=most;
+  }
+  if(alike&&column>=2)found.append(i);
+ }
+ return found;
+}
 // guess: also put back what recognition lost inside a word.
 QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool guess=true) {
  static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,24}$"));
  QList<QString> out=plain;
  // #1942: an "l" just before the "@" read as "|" (tanaka.|@mail.aperture.com).
  for(auto& word:out){const auto at=word.indexOf('@');if(at>1&&word.at(at-1)=='|'&&(word.at(at-2).isLetterOrNumber()||word.at(at-2).isMark()||word.at(at-2).isLowSurrogate()||QStringLiteral("._%+-").contains(word.at(at-2))))word[at-1]='l';}
+ if(guess)for(auto& word:out)if(word.contains('@'))if(const auto dotted=commaAsDot(word);!dotted.isEmpty())word=dotted;
  for(qsizetype i=0;i+1<plain.size();++i){
   const auto at=out.at(i).indexOf('@');
   const auto& word=candidates.at(i).rect;const auto& next=candidates.at(i+1).rect;
@@ -4399,6 +4459,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     std::sort(words.begin(),words.end());pending.append(words);
    }
   }
+  // Last, so a word that an address holds already stays its own.
+  if(rule.category=="email")for(const int i:columnAddresses(plain,email,candidates))pending.append(QList<int>{i});
   for(auto words:pending){
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
