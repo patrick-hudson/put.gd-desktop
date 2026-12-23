@@ -691,8 +691,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     splitting so Quick redact, `TextLayer` selection and emoji placement operate at word and
     character granularity. All recognized words stay in unfiltered Quick redact candidates;
     copied text applies a 15% mean CTC confidence floor (`recMinConfidence = 0.15`,
-    `minCopyConfidence = 15.0`). A capital O and a zero have nearly the same shape. In a word whose
-    other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
+    `minCopyConfidence = 15.0`). A capital O and a zero have nearly the same shape. In a word with a
+    digit whose other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
     read as a 0 (#3098). An O it was sure of stays, as in `O365`.
   - **Fail-closed model checks and metadata.** Production `putgd-ocr` verifies every file's
     exact byte size and SHA-256 against `src/core/PaddleModelManifest.h`, validates tensor
@@ -884,8 +884,7 @@ One job can give two outputs:
   - a word of one or two characters needs a confidence of 40 or more
   - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`) with a confidence of 85 or more
   - a word of symbols alone may hold only code symbols, never a dash, quote or sign that an icon produced
-  - a line under 5 pixels tall is dropped, and so is one whose letters are: the height is that of the ink
-    in the picture, because PaddleOCR's box around letters 3 pixels high is 11 pixels high (#2940)
+  - a line under 5 pixels tall is dropped
   - a word whose glyphs are within 32 grey levels of its own background is dropped, so near-white text on white is not copied while the dimmest real interface text stays
 
   Tesseract splits URLs after the scheme and at dots ("https: //example. test"). The filter
