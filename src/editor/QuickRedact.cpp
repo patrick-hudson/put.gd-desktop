@@ -4406,16 +4406,13 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      if(!whole&&date.hasMatch()&&timestamp(date.captured().trimmed())){offset=found.capturedStart()+date.capturedLength();continue;}
      if(whole){offset=found.capturedEnd();continue;}
     }
-    // #2989: a full phone number after the status and size of a web server's log line ("GET /call HTTP/1.1" 200 39653 415 555
-    // 0143): matching starts again after the size. Fewer digits there may be the rest of a number whose start was read
-    // together with the size (200 350020 7946 0137). "202 555 0143" right after a request is a phone number of its own.
+    // #2989: a phone number after the status and size of a web server's log line ("GET /call HTTP/1.1" 200 39653 415 555 0143):
+    // matching starts again after the size when ten to twelve digits follow it, with single spaces at most. Fewer may be the rest
+    // of a number whose start was read together with the size. "202 555 0143" right after a request is a phone number itself.
     if(rule.category=="phone"){
-     static const QRegularExpression request(QStringLiteral("HTTP/[^\\s\"]{1,4}[\"'\\x{201c}\\x{201d}]+ ?$")),counts(QStringLiteral("^[1-5]\\d\\d \\d+ "));
-     const auto skipped=counts.match(joined.text.mid(start,32)).capturedLength();
-     if(skipped>0&&request.match(joined.text.mid(qMax<qsizetype>(0,start-12),qMin<qsizetype>(12,start))).hasMatch()){
-      const auto after=rule.pattern.match(joined.text,start+skipped,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption);
-      if(const auto count=after.hasMatch()?digits(after.captured()):0;count>=10&&count<=12){offset=start+skipped;continue;}
-     }
+     static const QRegularExpression request(QStringLiteral("HTTP/[^\\s\"]{1,4}[\"'\\x{201c}\\x{201d}]+ ?$")),counts(QStringLiteral("^[1-5]\\d\\d (?!\\d{3} \\d{4}(?!\\d))\\d+ (?=(\\d+(?: \\d{2,}){0,3})(?!\\d))"));
+     const auto after=counts.match(joined.text.mid(start,48));const auto count=digits(after.captured(1));
+     if(count>=10&&count<=12&&request.match(joined.text.mid(qMax<qsizetype>(0,start-12),qMin<qsizetype>(12,start))).hasMatch()){offset=start+after.capturedLength();continue;}
     }
     // #2076: a process's ID in a log line (kwin_wayland_wrapper[1445660]:: unbroken digits in brackets
     // right after a word that names no phone, a colon after them) and a count after a setting that
