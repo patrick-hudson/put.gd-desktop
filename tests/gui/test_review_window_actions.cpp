@@ -478,6 +478,142 @@ private slots:
     }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    // #3499: the keyboard stayed on the header's Minimize, and the next Enter hid the window.
+    void aSavedCopyGivesTheKeyboardBack() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(putgd::test::waitForWindowActive(&window));
+        auto* timeline = window.findChild<QWidget*>("timeline");
+        auto* format = window.findChild<QWidget*>("format");
+        auto* close = window.findChild<QWidget*>("windowClose");
+        QVERIFY(timeline && format && close);
+        const auto enterKeepsTheWindow = [&] {
+            QTest::keyClick(&window, Qt::Key_Return);
+            return !window.isMinimized() && window.isVisible();
+        };
+        for (auto* had : {timeline, format}) {
+            had->setFocus();
+            QCOMPARE(window.focusWidget(), had);
+            window.setExporting(true, "MP4");
+            QVERIFY(!had->isEnabled());
+            QVERIFY(enterKeepsTheWindow());
+            window.setExporting(true, "MP4");
+            window.setExporting(false, {});
+            QCOMPARE(window.focusWidget(), had);
+            QVERIFY(enterKeepsTheWindow());
+        }
+        // Try again goes away with its message.
+        window.showError("It failed", true);
+        QPushButton* again = nullptr;
+        for (auto* button : window.findChildren<QPushButton*>("statusAction")) if (button->property("driveAction").toJsonObject()["action"] == "retryExport") again = button;
+        QVERIFY(again);
+        again->setFocus();
+        QCOMPARE(window.focusWidget(), again);
+        window.setExporting(true, "MP4");
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), timeline);
+        // A person who moved the keyboard while the copy was saved keeps it there.
+        window.setExporting(true, "MP4");
+        QVERIFY(window.focusWidget() != close);
+        close->setFocus(Qt::TabFocusReason);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), close);
+        // Cancel export goes away with the bar it is in.
+        auto* cancel = window.findChild<QWidget*>("reviewExportCancel");
+        QVERIFY(cancel);
+        format->setFocus();
+        window.setExporting(true, "MP4");
+        cancel->setFocus(Qt::MouseFocusReason);
+        QCOMPARE(window.focusWidget(), cancel);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), format);
+        QVERIFY(enterKeepsTheWindow());
+        // Another window is active when the saving begins, and this one again before it ends or only after it.
+        QWidget other;
+        other.setFocusPolicy(Qt::StrongFocus);
+        other.show();
+        for (const bool before : {true, false}) {
+            timeline->setFocus();
+            other.activateWindow();
+            QVERIFY(putgd::test::waitForWindowActive(&other));
+            window.setExporting(true, "MP4");
+            if (before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            window.setExporting(false, {});
+            if (!before) QVERIFY(other.isActiveWindow());
+            if (!before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            QCOMPARE(window.focusWidget(), timeline);
+            QVERIFY(enterKeepsTheWindow());
+        }
+    }
+    // #3499: a button of the status line that was just used goes away with the line, and the keyboard went on to Minimize.
+    void aStatusLineThatGoesAwayLeavesTheKeyboardInTheWindow() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(putgd::test::waitForWindowActive(&window));
+        auto* timeline = window.findChild<QWidget*>("timeline");
+        QVERIFY(timeline);
+        const auto button = [&](const char* action) -> QAbstractButton* {
+            for (auto* candidate : window.findChildren<QAbstractButton*>())
+                if (candidate->isVisible() && candidate->property("driveAction").toJsonObject()["action"] == QLatin1String(action)) return candidate;
+            return nullptr;
+        };
+        // As a click with the mouse does on every desktop.
+        const auto press = [&](const char* action) {
+            auto* pressed = button(action);
+            if (!pressed) return false;
+            pressed->setFocus(Qt::MouseFocusReason);
+            QTest::mouseClick(pressed, Qt::LeftButton);
+            return true;
+        };
+        const auto enterKeepsTheWindow = [&] {
+            QTest::keyClick(&window, Qt::Key_Return);
+            return !window.isMinimized() && window.isVisible();
+        };
+        // The line of a saved copy: dismissed, and said in other words once another format was picked.
+        for (const bool dismissed : {true, false}) {
+            window.setConfig(config());
+            window.setSavedCopy(dismissed ? "/tmp/first.mp4" : "/tmp/second.mp4", 1, config());
+            QVERIFY(press("copyPath"));
+            QCOMPARE(window.focusWidget(), button("copyPath"));
+            if (dismissed) {
+                QVERIFY(press("dismissSavedCopy"));
+                QVERIFY(!button("copyPath"));
+            } else QVERIFY(window.drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+            QCOMPARE(window.focusWidget(), timeline);
+            QVERIFY(enterKeepsTheWindow());
+        }
+        // An error, dismissed; and its Details, left behind by the next message.
+        window.showError("It failed", true);
+        QVERIFY(press("dismissStatus"));
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        window.showError("It failed", true);
+        QVERIFY(button("showAdvice"));
+        button("showAdvice")->setFocus();
+        QCOMPARE(window.focusWidget(), button("showAdvice"));
+        window.showError({});
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        // Try again: its line is gone while the copy is saved, and Enter leaves the window alone then too.
+        window.showError("It failed", true);
+        QVERIFY(press("retryExport"));
+        window.setExporting(true, "MP4");
+        QVERIFY(enterKeepsTheWindow());
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        // A line that comes while the keyboard is elsewhere leaves it there.
+        auto* format = window.findChild<QWidget*>("format");
+        QVERIFY(format);
+        format->setFocus();
+        window.showError("It failed", true);
+        window.showError({});
+        QCOMPARE(window.focusWidget(), format);
+    }
     void videoStylesSeedDrawingAndAllowExplicitOverrides() {
         auto start = options();
         start.annotationDefaults = {{"step", QJsonObject{{"size", 48}, {"color", "#009933"}}},
