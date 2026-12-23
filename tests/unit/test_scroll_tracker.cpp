@@ -5896,6 +5896,91 @@ void testNumberedFilesBehindWhatStays() {
   }
 }
 
+// #3650: the row under a resting pointer is lit, so where it lies the list is not the
+// same in two pictures, nor where the pointer's row was before. The step the list moved
+// by then fitted worse than one that leaves both of them out, and was refused.
+void testListUnderRestingPointer() {
+  constexpr int w = 760, h = 860, rows = 140;
+  const Buf numbered = makeFileList(w, rows), alike = makeFileList(w, rows, false);
+  // Names that differ in more than a digit, and a list in which four rows of five are
+  // the same.
+  Buf named = numbered, few = alike;
+  for (int r = 0; r < rows; ++r) {
+    fillNoise(named, 118, r * kFileRow + 20, 154, r * kFileRow + 33, uint32_t(r + 1));
+    const size_t row = size_t(w) * size_t(kFileRow) * 4;
+    if (r % 5 == 0) std::memcpy(&few.px[size_t(r) * row], &numbered.px[size_t(r) * row], row);
+  }
+  // Every second row darker or lighter: on one shade, and on two that are far apart.
+  const auto shaded = [&](const Buf& list, int by) {
+    Buf out = list;
+    for (size_t p = 0; p < list.px.size(); p += 4)
+      if (list.px[p + 2] == 30 && list.px[p + 1] == 31)
+        for (int c = 0; c < 3; ++c) out.px[p + c] = uint8_t(list.px[p + c] + by);
+    return out;
+  };
+  const auto light = [](Buf& f, int top) {
+    for (int y = std::max(0, top); y < std::min(f.h, top + kFileRow); ++y)
+      for (int x = 0; x < f.w; ++x) {
+        uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+        for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::min(255, px[c] + (c == 2 ? 20 : 48)));
+      }
+  };
+  struct Walk {
+    int placed = 0, rested = 0, wrong = 0;
+  };
+  // The page at each place, with the row under a pointer at `at` lit, if any.
+  const auto walk = [&](const Buf& page, const std::vector<int>& places, int at) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    Walk seen;
+    int before = places.front();
+    long long was = 0;
+    for (int y : places) {
+      Buf f = cropFrame(page, y, h);
+      if (at >= 0) light(f, (y + at) / kFileRow * kFileRow - y);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status == TrackStatus::Skipped) continue;
+      ++(r.position - was == y - before ? seen.placed : r.status == TrackStatus::NoMovement ? seen.rested : seen.wrong);
+      before = y;
+      was = r.position;
+    }
+    return seen;
+  };
+  const auto all = [](const Walk& seen, const std::vector<int>& places) {
+    return seen.placed == int(places.size()) && !seen.rested && !seen.wrong;
+  };
+  // A notch is three rows in a Qt list, and Dolphin takes some pictures for each.
+  std::vector<int> notches, back, smooth{0}, pairs;
+  for (int i = 0; i < 12; ++i) {
+    notches.push_back(i * 3 * kFileRow);
+    back.push_back((11 - i) * 3 * kFileRow);
+    pairs.push_back(i * 2 * kFileRow);
+    for (int part : {8, 32, 72, 116, 144, 156}) smooth.push_back(i * 156 + part);
+  }
+  for (int at : {20, 60, 430, 800, 840})
+    for (const auto* places : {&notches, &back, &smooth})
+      for (int by : {0, -8, 40})
+      {
+        const Walk seen = walk(shaded(named, by), *places, at);
+        check("a list is joined nowhere else with the pointer resting on a row", !seen.wrong && !seen.rested);
+        // Between two rows such a short name may look too much like the next one.
+        if (places != &smooth || at < 430) check("and it is followed", all(seen, *places));
+      }
+  // A digit that changes says less: put.gd may lose such a list, but joins it nowhere
+  // else. Nor does a selected row, which is lit, too, and moves with the list.
+  Buf selected = named;
+  light(selected, 14 * kFileRow);
+  light(selected, 30 * kFileRow);
+  check("a selected row that moves with the list changes nothing", all(walk(selected, notches, -1), notches));
+  for (int at : {20, 430, 840}) {
+    for (const auto* places : {&notches, &back, &smooth, &pairs}) {
+      const Walk digits = walk(numbered, *places, at);
+      check("nor is a list of numbers joined anywhere else", !digits.wrong && !digits.rested);
+    }
+    check("nor is one with rows that are nearly all the same", !walk(few, notches, at).wrong);
+  }
+}
+
 // A timeline: every box has the same bar across its top, then one to four
 // lines of its own.
 Buf makeTimeline(int w, int h) {
@@ -7493,6 +7578,7 @@ void testAliases() {
   testJumpInNumberedFiles();
   testNumberedFilesAtRest();
   testNumberedFilesBehindWhatStays();
+  testListUnderRestingPointer();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
