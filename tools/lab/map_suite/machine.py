@@ -15,7 +15,7 @@ import types
 import uuid
 
 from tools.lab import fresh_guest, guest_reboot, hyprland_permission, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
-from tools.lab.map_suite import guard, guest, suite
+from tools.lab.map_suite import guard, guest, nixos, suite
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.surface_driver.profiles import load_profile
 
@@ -34,8 +34,9 @@ done'''
 LOW_DISK_OFF = 'gsettings set org.gnome.settings-daemon.plugins.housekeeping free-size-gb-no-notify 0\n'
 # Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
 # Fedora has the second reader only as a Python module. FFmpeg and Pillow grade the recordings, pactl gives them sound.
-# python3-gi-cairo: SHADES and the driver's own windows draw with it, and Debian's Plasma comes without it.
-READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil python3-gi-cairo pulseaudio-utils',
+# python3-gi-cairo: SHADES and the driver's own windows draw with it, and Debian's Plasma comes without it, as without GTK 4
+# for Python, which shows the long text of scroll.text_views.
+READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil python3-gi-cairo gir1.2-gtk-4.0 pulseaudio-utils',
            'dnf': 'dnf --color=never install -y zbar python3-zxing-cpp tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow',
            'pacman': 'pacman -S --noconfirm --needed tesseract-data-deu tesseract-data-fra'}
 # Aurora's system is read-only, and each layer on it is a second copy of the system: these come in one layer with the lab's own tools.
@@ -239,7 +240,9 @@ class Machine:
         # Fedora's own FFmpeg decodes no H.264 or H.265, which the check of a recording's exports reads (clips.py).
         lab.ssh(run, 'mkdir -p "$HOME/.local/bin"')
         lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')
-        if any(recipe['name'].startswith('scroll.') for recipe in self.owner.left()):
+        if self.guest.package_manager == 'nix':
+            self.lend_nixos_tools()
+        elif any(recipe['name'].startswith('scroll.') for recipe in self.owner.left()):
             self.lend_chrome()
         # Some checks have a mouse and a keyboard of their own.
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)
@@ -272,6 +275,14 @@ class Machine:
                                stdin=archive, check=True, timeout=300)
         except (CouldntRun, OSError, subprocess.SubprocessError) as error:
             print('no Chrome in this virtual machine: %s' % error, file=sys.stderr, flush=True)
+
+    def lend_nixos_tools(self):
+        """NixOS starts no program that was made for another system, Google's Chrome included, so its guest gets Nix packages.
+        Without them the checks that want one say so themselves."""
+        try:
+            print("the lab's programs brought %d Nix packages" % nixos.lend_tools(self.run_folder), flush=True)
+        except (CouldntRun, *TROUBLE) as error:
+            print("the lab's programs are not in this virtual machine: %s" % error, file=sys.stderr, flush=True)
 
     def screens(self):
         return lab.layout(self.run_folder, TWO_SCREENS if self.monitors == 2 else SCREEN)['ok']

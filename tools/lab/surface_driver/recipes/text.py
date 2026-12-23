@@ -673,10 +673,41 @@ def _hide_characters(ctx):
     ctx.text.numbers['path'] = paths[0]     # And the page of numbers for one without them.
 
 
+def lend_german(ctx, scope):
+    """On NixOS Tesseract's own languages lie inside its package, where put.gd doesn't look. As a person there would do it, the
+    German ones are copied to the folder for a person's own languages, for this check only."""
+    found = scope.json("""import json,os,shutil
+from pathlib import Path
+program=os.path.realpath(shutil.which('tesseract') or '/')
+source=Path(program).parent.parent/'share/tessdata/deu.traineddata'
+folder=Path.home()/'.local/share/putgd/tessdata'
+good=program.startswith('/nix/store/') and source.is_file() and not os.path.lexists(folder/source.name)
+print(json.dumps(dict(source=str(source),copy=str(folder/source.name),made=[str(p) for p in (folder,*folder.parents) if not p.exists()]) if good else None))
+""")
+    if not found:
+        return
+    # Said before anything is written, so a copy that breaks off is taken away too.
+    scope.defer('the German data', lambda: scope.python("""import os
+from pathlib import Path
+found=FOUND
+Path(found['copy']).unlink(missing_ok=True)
+for folder in found['made']:
+ if os.path.isdir(folder) and not os.listdir(folder):os.rmdir(folder)
+""".replace('FOUND', repr(found))))
+    scope.python("""import shutil
+from pathlib import Path
+found=FOUND
+Path(found['copy']).parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(found['source'],found['copy'])
+""".replace('FOUND', repr(found)))
+    ctx.note("Tesseract's German data copied to the person's own folder for this check")
+
+
 @recipe(checks=('text.accuracy',), timeout=1500, red=_hide_characters)
 def accuracy(ctx):
     """The published captures of real desktops, read by each engine this package brings, and a page of numbers with zeros."""
     with lane(ctx) as scope:
+        lend_german(ctx, scope)
         path = public_files(ctx, scope, [truth.CORPUS + 'manifest.json'])
         captures = truth.corpus_captures(document(ctx, path(truth.CORPUS + 'manifest.json')))
         synthetic = public_files(ctx, scope, [truth.SYNTHETIC + 'manifest.json'])
