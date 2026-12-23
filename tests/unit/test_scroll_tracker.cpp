@@ -6913,6 +6913,11 @@ void testLostWheelSteps() {
     bool plays = false;                // a video that stays in place
     bool glows = false;                // a part lights up under the pointer, and goes out 100 ms after it left
     int64_t litUntil = -1;
+    bool onDamage = false;             // the stream sends a frame only when the picture changed
+    double glide = 120;                // how long a step takes, in ms
+    std::vector<uint8_t> sent;
+    int64_t answerAt = 0;              // when the desktop says whether the pointer is still there
+    std::shared_ptr<std::atomic<PointerCheck>> reply;
     int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
     bool here = true, header = false, up = false;
     std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
@@ -6941,7 +6946,7 @@ void testLostWheelSteps() {
       if (const int ms = readAfter ? readAfter(steps) : 0; ms >= 0 && over >= rail) due.push_back({time + ms, n});
       return true;
     }
-    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / 120.0, 0.0, 1.0))); }
+    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / glide, 0.0, 1.0))); }
     void read() {
       while (!due.empty() && due.front().first <= time) {
         up = due.front().second < 0;
@@ -6971,7 +6976,11 @@ void testLostWheelSteps() {
     }
     std::optional<RunFrame> nextFrame(int ms) override {
       time += std::min(ms, 30);
-      return frame();
+      if (reply && time >= answerAt) std::exchange(reply, nullptr)->store(PointerCheck::Clear);
+      const RunFrame now = frame();
+      if (onDamage && shot.px == sent) return {};
+      sent = shot.px;
+      return now;
     }
     std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
     void clear() override { canvas = MemoryCanvas(320); }
@@ -7119,6 +7128,40 @@ void testLostWheelSteps() {
       p.readAfter = [busy](int step) { return step % 3 ? busy : 0; };
     });
     check("nor are two on the way", way.top && ended(way) && way.whole);
+  }
+  // The first lost step is a plain one, or the larger one that follows a step that moved the page.
+  for (int first : {1, 2}) {
+    const Outcome three = run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.rail = 0;
+      p.readAfter = [first](int step) { return step == first || (step >= first + 2 && step <= first + 5) ? -1 : 0; };
+    });
+    check("nor are three in a row, once one was lost", three.top && ended(three) && three.whole);
+  }
+  // What lights up under the pointer goes out only when it has left. That is no movement.
+  for (int from : {0, 600}) {
+    const Outcome lit = run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; opts.toTopRestlessMs = 2500; });
+    check("a part that lights up is no movement on the way", lit.top && ended(lit) && lit.whole);
+    check("and holds up nothing", lit.ups <= (from ? 7 : 6) && lit.topMs <= 5500);
+  }
+  // Hyprland and Budgie: frames with the pointer in them are left out, and a page that jumps sends no other.
+  for (int answer : {0, 100, 250}) for (double glide : {1.0, 120.0}) {
+    int checks = 0;
+    const Outcome blind = run("to the top, frames left out", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.onDamage = opts.blindVisits = true;
+      p.glide = glide;
+      if (answer) opts.checkPointer = [&p, &checks, answer](std::shared_ptr<std::atomic<PointerCheck>> reply) {
+        p.answerAt = p.time + (++checks % 3 ? 0 : answer);  // the third is the one after the wheel
+        p.reply = std::move(reply);
+      };
+    });
+    check("a step seen only in a frame left out counts on the way", blind.top && ended(blind) && blind.whole);
+    check("in as many steps", blind.ups == 8);
   }
   const Outcome atTop = run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
   check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && ended(atTop) && atTop.whole);
