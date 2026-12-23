@@ -2210,13 +2210,27 @@ def _pointer_on_banner(ctx, notice):
         ctx.note('the pointer could not rest on the banner: ' + str(error))
 
 
+def _click_unreported(ctx, notice, place, clicked):
+    """What there is to see when the desktop reports no click: when it was made, at time.time() CLICKED, where it went, and the screen."""
+    with beside_the_failure(ctx, 'how long the banner was there'):
+        ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+    with beside_the_failure(ctx, 'where the click went'):
+        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
+    with beside_the_failure(ctx, 'what the screen showed then'):
+        _frame(ctx, 'click-not-reported')
+
+
 def _card_clicked(ctx, notice):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
-    _click_title(ctx, ' '.join(notice['summary'].split()))
+    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split())), time.time()
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
     except RecipeFailed:
+        _click_unreported(ctx, notice, place, clicked)
         ctx.blocked('Omarchy did not report a click on this card')
 
 
@@ -2251,13 +2265,7 @@ def _action(ctx, notice, action):
             except Stopped:
                 raise
             except RecipeFailed:
-                with beside_the_failure(ctx, 'how long the banner was there'):
-                    ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
-                with beside_the_failure(ctx, 'where the click went'):
-                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-                        ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
-                with beside_the_failure(ctx, 'what the screen showed then'):
-                    _frame(ctx, 'click-not-reported')
+                _click_unreported(ctx, notice, place, clicked)
                 raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),

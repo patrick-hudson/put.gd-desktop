@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof
-from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked, RecipeFailed, Stopped
 from tools.lab.surface_driver.fixtures import album_truth
 from tools.lab.surface_driver.recipes import albums, text
 from tools.lab.surface_driver.redact import detected, Redactor
@@ -306,6 +306,57 @@ class Albums(unittest.TestCase):
         for html in (b'<html></html>', album('Trip', self.ITEMS).replace(b'data-form="plain"', b'data-form="inline"')):
             with self.assertRaises(album_truth.NotAnAlbum):
                 album_truth.read(html)
+
+
+class RowsPicked(unittest.TestCase):
+    """On Omarchy one row was selected instead of two, and the run didn't say which key had done nothing (2026-12-23)."""
+
+    def pick(self, deaf, end=RecipeFailed('the rows are selected in History'), gone=99):
+        """A list of five rows. DEAF says whether the key with this number does nothing. From the key GONE on the guest answers nothing."""
+        at, sent, notes = {'row': 0, 'from': 0}, [], []
+
+        def keys(*names):
+            for name in names:
+                sent.append(name)
+                if len(sent) >= gone:
+                    raise RecipeBlocked('key desktop transport unavailable')
+                if deaf(len(sent)):
+                    continue
+                key = name.split('+')[-1]
+                at['row'] = {'End': 5, 'Home': 1, 'Down': min(5, at['row'] + 1)}[key]
+                if name == key:
+                    at['from'] = at['row']
+
+        def wait(ready, words):
+            if not ready():
+                raise end
+        state = lambda ctx: (lambda rows: {'selectedRows': len(rows), 'selectedIds': ['id%d' % n for n in reversed(rows)]})(range(at['from'], at['row'] + 1))
+        ctx = SimpleNamespace(keys=keys, wait=wait, note=notes.append, call=lambda method, _: {'records': [{'id': 'id%d' % n} for n in range(1, 6)]})
+        with mock.patch.object(albums.history, '_state', state), mock.patch.object(albums.time, 'sleep'):
+            try:
+                albums.select_rows(ctx, (4, 5))
+            except type(end) as error:
+                self.assertIs(error, end)
+                return sent, notes
+        return sent, None
+
+    def test_rows_that_are_selected_need_no_more_keys(self):
+        self.assertEqual(self.pick(lambda n: False), (['End', 'Home', 'Down', 'Down', 'Down', 'Shift+Down'], None))
+
+    def test_a_failure_says_what_each_key_selects(self):
+        once = self.pick(lambda n: n == 6)[1]       # lost once: the same keys work now
+        self.assertEqual((once[0], once[-2], once[-1]), ('rows selected instead of 4 5: 4', 'the same keys again, one by one: after Down: 4',
+                                                         'the same keys again, one by one: after Shift+Down: 4 5'))
+        always = self.pick(lambda n: n % 6 == 0)[1]
+        self.assertEqual((len(always), always[-1]), (7, 'the same keys again, one by one: after Shift+Down: 4'))
+
+    def test_a_guest_that_answers_no_more_keeps_the_failure(self):
+        sent, notes = self.pick(lambda n: n == 6, gone=9)      # pick() asserts that the failure itself comes out
+        self.assertEqual((len(sent), len(notes), notes[-1]), (9, 4, 'what each key selects is not known: RecipeBlocked'))
+
+    def test_the_end_of_the_run_sends_no_more_keys(self):
+        sent, notes = self.pick(lambda n: n == 6, Stopped('the time is over'))
+        self.assertEqual((len(sent), notes), (6, []))
 
 
 class Rows(unittest.TestCase):

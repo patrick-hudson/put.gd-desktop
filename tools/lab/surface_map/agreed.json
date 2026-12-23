@@ -40749,6 +40749,11 @@
   "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
  },
  {
+  "recipe": "scroll.scrollbar_jump",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS, 2026-12-23"
+ },
+ {
   "recipe": "scroll.tray_edit",
   "fault": 2831,
   "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
