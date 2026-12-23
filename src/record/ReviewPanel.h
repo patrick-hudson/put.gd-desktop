@@ -144,6 +144,7 @@ private:
     void fitRows();
     void rebuild(bool rebuildTop = true, bool rebuildList = true);
     void buildTop(QVBoxLayout*);
+    int workbenchTier(int width) const;
     void buildWorkbenchInspector(QHBoxLayout*);
     void buildList(QVBoxLayout*);
     void addEdge(QVBoxLayout*, const RecordingMask&, bool start);
