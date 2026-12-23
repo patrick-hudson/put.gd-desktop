@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from tools.lab.surface_driver.api import RecipeBlocked, recipe
 from . import in_turn
-from .breaks import settings_not_saved
+from .breaks import python, settings_not_saved
 from .settings_input import enter_text
 
 REFERENCE = '04-destinations-s3'
@@ -180,6 +180,8 @@ def _click(ctx, control, *, window='destinations'):
             (options.get('foreground_script') and control in options.get('live_controls', {}))):
         from .settings_input import click
         return click(ctx, control)
+    if window != 'destinations' and not ctx.profile.get('windows', {}).get(window, {}).get('popup'):
+        _question(ctx, window)      # it was asked for a moment ago; a menu has no window that could be waited for
     for attempt in range(12 if window == 'destinations' else 1):
         try:
             return ctx.click(control, window=window)
@@ -221,6 +223,9 @@ def _accessible(ctx, control):
         alias = ctx.profile.get('live_controls', {}).get(control)
         if alias:
             rows = ctx.accessible({'owned': True, 'visible': True, **alias})
+            if not rows and alias.get('role') == 'password text':
+                # After Show the same field is an ordinary one to a screen reader (Mint, 2026-12-23).
+                rows = ctx.accessible({'owned': True, 'visible': True, **alias, 'role': 'text'})
     if len(rows) != 1 or not isinstance(rows[0], dict):
         ctx.blocked('Need one current non-secret accessible control: ' + control, issue=856)
     return rows[0]
@@ -242,15 +247,19 @@ def _confirmation_capture(ctx, window):
         ctx.blocked('Need an actual destination confirmation capture with a controls inventory (#722).', issue=722)
 
 
-def _confirmation_frame(ctx, window):
+def _question(ctx, window):
     # QMenu delivery and modal creation are asynchronous. Observe the actual
-    # owned dialog before asking the evidence layer to crop it.
+    # owned dialog before asking the evidence layer to crop it, or clicking in it.
     def ready():
         try:
             return ctx.geometry(window)
         except RecipeBlocked:
             return None
     ctx.wait(ready, 'owned destination confirmation is visible: ' + window)
+
+
+def _confirmation_frame(ctx, window):
+    _question(ctx, window)
     reference = ctx.profile['catalog_windows'][window][0]
     ctx.frame('confirmation', window=window, reference=reference)
 
@@ -424,21 +433,54 @@ def service(ctx):
     in_turn.end(ctx)
 
 
-@recipe('destinations.autosave', needs=NEEDS, destinations=('local',), red=settings_not_saved)
+BUCKET_IN_THE_FILE = """import pathlib
+path, name = pathlib.Path(sys.argv[1]), sys.argv[2]
+document = json.loads(path.read_text())
+if name:
+    document['profiles'][0]['settings']['bucket'] = name
+    path.write_text(json.dumps(document))
+print(json.dumps(document['profiles'][0]['settings']['bucket']))
+"""
+
+
+# Red: the file is looked at before the valid name is typed; the invalid one is written into it.
+@recipe('destinations.autosave', needs=NEEDS, destinations=('local',), timeout=240, red=in_turn.red)
+@in_turn.check
 @_failure_frame
 def autosave_validation(ctx):
-    """An invalid bucket name isn't saved, and the page says why. A valid one is saved."""
+    """A valid bucket name is saved by itself. An invalid one stays on the page, which says why, and never gets into the file."""
     _open(ctx)
-    _edit(ctx, 's3Bucket', 'invalid bucket with spaces')
-    # The message on the page makes this an eventual assertion, not a race
-    # against the 400 ms autosave timer.
+    valid, invalid = 'surface-valid-bucket', 'invalid bucket with spaces'
+    file = _get(ctx)['metadata']['path']
+
+    def in_the_file(name=''):
+        """The bucket that the settings file itself has, or writes another NAME into it."""
+        reply = python(ctx, BUCKET_IN_THE_FILE, file, name)
+        ctx.expect(reply['returncode'] == 0, "put.gd's settings file can be read")
+        return json.loads(reply['stdout'])
+    saves, stays = 'a valid bucket name is in the file by itself', 'an invalid bucket name is not in the file'
+
+    def saved():
+        try:
+            ctx.wait(lambda: in_the_file() == valid, saves)
+        finally:
+            in_turn.found(ctx, typed=valid, the_file_has=in_the_file())
+    in_turn.act(ctx, lambda: _edit(ctx, 's3Bucket', valid), saved, shows=saves)
+    _saved(ctx, lambda doc: doc['profiles'][0]['settings']['bucket'] == valid, 'put.gd has the same')
+    _frame(ctx, 'saved')
+
+    _edit(ctx, 's3Bucket', invalid)
     ctx.wait(lambda: _state(ctx, 's3BucketError', 'text'), 'the page says what is wrong with the bucket name')
-    _saved(ctx, lambda doc: doc['profiles'][0]['settings']['bucket'] != 'invalid bucket with spaces', 'invalid edit stayed local')
     _frame(ctx, 'invalid')
-    ctx.break_here()
-    _edit(ctx, 's3Bucket', 'surface-valid-bucket')
-    _saved(ctx, lambda doc: doc['profiles'][0]['settings']['bucket'] == 'surface-valid-bucket', 'corrected field autosaved')
-    _frame(ctx, 'after')
+
+    def kept_out():
+        time.sleep(2)       # put.gd saves 0.4 seconds after the last key, so the message may come before that
+        has = in_the_file()
+        in_turn.found(ctx, typed=invalid, the_page_shows=_state(ctx, 's3Bucket', 'text'), the_file_has=has)
+        ctx.expect(has == valid, stays)
+    # Last, and nothing is put back: the profile belongs to this check alone.
+    in_turn.look(ctx, lambda: in_the_file(invalid), kept_out, shows=stays)
+    in_turn.end(ctx)
 
 
 def _order_back(ctx):
@@ -467,12 +509,12 @@ def select_and_key_reorder(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.list', 'destinations.drag-reorder', needs=NEEDS, destinations=('local',), red=_order_back)
+@recipe('destinations.list', 'destinations.drag-reorder', needs=NEEDS, destinations=('local',), timeout=240, red=in_turn.red)
+@in_turn.check
 @_failure_frame
 def drag_reorder(ctx):
     """A click selects a destination and opens it. Dragging the first one to the end moves it there."""
     _, profiles = _open(ctx, 3)
-    ctx.old_order = profiles
     names = [profile['label'] for profile in profiles]
     rows = _rows(ctx)
     if len(rows) != 3 or any('bounds' not in row for row in rows):
@@ -485,15 +527,28 @@ def drag_reorder(ctx):
         at = row['bounds']
         y = at['height'] / 2 if above_its_end is None else at['height'] - above_its_end
         return round((at['x'] + at['width'] / 2 - box.get('screen_x', 0)) * scale), round((at['y'] + y - box.get('screen_y', 0)) * scale)
-    for index in (2, 0):
-        ctx.click_at(*point(rows[index]), head=head)
-        ctx.wait(lambda: _state(ctx, 'destinationLabel', 'text') == names[index], 'the clicked destination opens')
-    ctx.drag(point(rows[0]), point(rows[2], above_its_end=2), head=head)
-    ctx.break_here()
-    _saved(ctx, lambda doc: [p['id'] for p in doc['profiles']] ==
-           [profiles[i]['id'] for i in (1, 2, 0)], 'drag persists stable profile identities')
-    _listed(ctx, [names[1], names[2], names[0]], 'the list shows the dragged destination last')
+    for index, which in ((2, 'last'), (0, 'first')):
+        opens = 'a click on the ' + which + ' destination of the list opens it'
+
+        def opened():
+            shown = lambda: _state(ctx, 'destinationLabel', 'text')
+            try:
+                ctx.wait(lambda: shown() == names[index], opens)
+            finally:
+                in_turn.found(ctx, clicked=names[index], the_page_shows=shown())
+        in_turn.act(ctx, lambda: ctx.click_at(*point(rows[index]), head=head), opened, shows=opens, names=['destinations.list'])
+    lasts = 'the first destination, dragged to the end, is the last one in the file and in the list'
+
+    def moved():
+        try:
+            _saved(ctx, lambda doc: [p['id'] for p in doc['profiles']] == [profiles[i]['id'] for i in (1, 2, 0)], lasts)
+            _listed(ctx, [names[1], names[2], names[0]], lasts)
+        finally:
+            in_turn.found(ctx, names_in_the_file=[p['label'] for p in _get(ctx)['document']['profiles']],
+                          names_in_the_list=[row['name'].split('\n')[0] for row in _rows(ctx)])
+    in_turn.act(ctx, lambda: ctx.drag(point(rows[0]), point(rows[2], above_its_end=2), head=head), moved, shows=lasts, names=['destinations.drag-reorder'])
     _frame(ctx, 'after')
+    in_turn.end(ctx)
 
 
 @recipe('destinations.add', 'confirm.add-destination-name', needs=NEEDS, destinations=('local',), timeout=300, red=in_turn.red)

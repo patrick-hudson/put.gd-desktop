@@ -29128,5 +29128,294 @@
   "at": "2026-12-22T20:59:02Z",
   "tried": "nothing found: the server is asked for each file, a deletion that isn't tried again and a cancel that isn't pressed are both noticed, and the first of the two files does go",
   "pictures": false
+ },
+ {
+  "recipe": "destinations.conflict",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:38:33Z",
+  "ours": "the check looked for put.gd's message only beside the field. The picture of this run shows it at the foot of the page, in full, and the invalid text is still in the field. The check reads both places since 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations.autosave_validation",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:12:09Z",
+  "ours": "the check looked for put.gd's message only beside the field. The picture of this run shows it at the foot of the page, in full, and the invalid text is still in the field. The check reads both places since 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations.autosave_validation",
+  "desktop": "fedora-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:39:13Z",
+  "ours": "the check looked for put.gd's message only beside the field. The picture of this run shows it at the foot of the page, in full, and the invalid text is still in the field. The check reads both places since 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations.autosave_validation",
+  "desktop": "nixos-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:55:10Z",
+  "ours": "the check looked for put.gd's message only beside the field. The picture of this run shows it at the foot of the page, in full, and the invalid text is still in the field. The check reads both places since 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history.header_context_menu",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T16:44:12Z",
+  "ours": "the check asked the accessibility tree whether the window is minimized, and on Wayland only the desktop's own list of windows knows that. The picture of this run shows the window minimized. Repaired in 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history.header_context_menu",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:38:01Z",
+  "ours": "the check minimized the window and asked put.gd to bring it back, which GNOME doesn't let a program do. The picture of this run shows it minimized, as asked. Since c9d9784dc Minimize comes last and nothing is asked of put.gd after it",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history.header_context_menu",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:39:51Z",
+  "ours": "the check asked the accessibility tree whether the window is minimized, and on Wayland only the desktop's own list of windows knows that. The picture of this run shows the window minimized. Repaired in 688a01787",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "update.login",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "tests": {
+   "event.autostart-login": [
+    "at the login after the update put.gd starts by itself"
+   ],
+   "update.login": [
+    "at the login after the update put.gd starts by itself",
+    "what starts at that login is the new version"
+   ]
+  },
+  "by": "a second agent, 2026-12-22",
+  "at": "2026-12-22T14:54:23Z",
+  "tried": "nothing found: a start-up entry that starts nothing, another program that starts put.gd, such as Plasma bringing back the last session, the old version coming back, and a put.gd that never ended, because the computer really restarts in between. No picture decides: both tests ask the put.gd that runs after the restart.",
+  "pictures": false
+ },
+ {
+  "recipe": "update.desktop-updater",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "tests": {
+   "update.desktop-updater": [
+    "after the update the package manager has the new put.gd",
+    "the update changes no other package",
+    "the updater of the desktop lists put.gd"
+   ]
+  },
+  "by": "a second agent, 2026-12-22",
+  "at": "2026-12-22T14:58:55Z",
+  "tried": "nothing found: a repository that put.gd's package leaves switched off, an update that is offered and not installed, and a new package that takes another one away or brings one along. The older put.gd and the missing package were put there after the updater had done its work, so this shows that the check sees such an end, not how the updater would come to it. No picture decides: the rows come from the open window itself, the versions from the package manager.",
+  "pictures": false
+ },
+ {
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "recipe": "update.refusals",
+  "tests": {
+   "update.refusals": [
+    "Settings says why it does not install the update although an upload was running",
+    "Settings says why it does not install the update although its folder can not be written to",
+    "Settings says why it does not install the update although the downloaded file was changed",
+    "Settings says why it does not install the update although the file belongs to another user",
+    "Settings says why it does not install the update although the list of checksums had no signature",
+    "Settings says why it does not install the update although the list of checksums was rewritten",
+    "Settings says why it does not install the update although there was no room for a second copy",
+    "the button does not install the update although an upload was running",
+    "the button does not install the update although its folder can not be written to",
+    "the button does not install the update although the downloaded file was changed",
+    "the button does not install the update although the file belongs to another user",
+    "the button does not install the update although the list of checksums had no signature",
+    "the button does not install the update although the list of checksums was rewritten",
+    "the button does not install the update although there was no room for a second copy",
+    "while an installed update waits, Settings offers the restart and not the update"
+   ]
+  },
+  "by": "a second agent, 2026-12-22",
+  "at": "2026-12-22T15:24:41Z",
+  "tried": "nothing found: a button that installs in spite of each of the seven reasons, words left over from the refusal before (each reason has its own words, and every picture is taken in this fresh guest), a refusal that only the direct question gets and not the button, and Settings that offers the update again while the installed one waits",
+  "pictures": false
+ },
+ {
+  "recipe": "links.history_link_field",
+  "desktop": "fedora-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:42:50Z",
+  "ours": "the keys that paste the link into Firefox stayed in put.gd's History, which lay over Firefox: the picture of this run shows History with the link still selected, over a Firefox that was never asked for a page. The clipboard had the link. Since e9e588dd3 the check brings Firefox forward first",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "links.history_link_field",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:09:08Z",
+  "ours": "the keys that paste the link into Firefox stayed in put.gd's History, which lay over Firefox: the picture of this run shows History with the link still selected, over a Firefox that was never asked for a page. The clipboard had the link. Since e9e588dd3 the check brings Firefox forward first",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_pages.retry_saving",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T17:55:54Z",
+  "ours": "the check looked for the button by its internal name, which Mint's desktop doesn't tell. The picture of this run shows Retry saving at the foot of Settings, beside the message. The same goes for the run at 17:43:41Z on this desktop. Since d2c677512 the button is found by its words",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:16:06Z",
+  "ours": "the check counted two technical headers as something the list hides: Cache-Control: no-cache and Pragma: no-cache. Qt adds both, always the same, to every request that must not be answered from a cache, and they say nothing about the user. The same build, asked for an update with every header written down, sent these two and otherwise only what the list and any web request has. Our update server accepts them now, with that value only",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "aurora-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:58:10Z",
+  "ours": "the check counted two technical headers as something the list hides: Cache-Control: no-cache and Pragma: no-cache. Qt adds both, always the same, to every request that must not be answered from a cache, and they say nothing about the user. The same build, asked for an update with every header written down, sent these two and otherwise only what the list and any web request has. Our update server accepts them now, with that value only",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:10:37Z",
+  "ours": "the check typed the name localhost as the endpoint, with plain http. put.gd takes plain http only with the computer's own address as a number, as the user guide says, so it was right to refuse this one. Since e9e588dd3 the check types an address that put.gd takes",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:20:46Z",
+  "ours": "the check typed the name localhost as the endpoint, with plain http. put.gd takes plain http only with the computer's own address as a number, as the user guide says, so it was right to refuse this one. Since e9e588dd3 the check types an address that put.gd takes",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:41:25Z",
+  "ours": "the check expected the request timeout to end the request that carries the file. It doesn't count there, only for the questions put.gd asks before and after, as the user guide for S3 says. Since f46e8991b the check tries the timeout on the question before the file is sent, where it counts",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:24:56Z",
+  "ours": "the check expected the request timeout to end the request that carries the file. It doesn't count there, only for the questions put.gd asks before and after, as the user guide for S3 says. Since f46e8991b the check tries the timeout on the question before the file is sent, where it counts",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:38:30Z",
+  "ours": "the check expected the request timeout to end the request that carries the file. It doesn't count there, only for the questions put.gd asks before and after, as the user guide for S3 says. Since f46e8991b the check tries the timeout on the question before the file is sent, where it counts",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T21:04:10Z",
+  "ours": "put.gd did give up, but the check's server stored the file too early. libcurl measures the speed over the last seconds, so a limit of 2 seconds ends a try after 8. put.gd tries three times and then asks whether the file is there. The server had stored it after 20 seconds, so put.gd was right to say that it is uploaded. Since 515df52ce the server keeps the file back for 40 seconds",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "destinations_effects.advanced_connection",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T21:06:49Z",
+  "ours": "put.gd did give up, but the check's server stored the file too early. libcurl measures the speed over the last seconds, so a limit of 2 seconds ends a try after 8. put.gd tries three times and then asks whether the file is there. The server had stored it after 20 seconds, so put.gd was right to say that it is uploaded. Since 515df52ce the server keeps the file back for 40 seconds",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.config_file",
+  "desktop": "nixos-hyprland-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:43:13Z",
+  "ours": "put.gd opened the right folder. The check couldn't close the file manager afterwards, because NixOS runs Dolphin under the name .dolphin-wrapped and the check knew only dolphin. Since a3bd63cbc it knows both",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:04:05Z",
+  "ours": "put.gd opened the right folder, and the file manager's window with its name was there. The check asked Mint's file manager which folder it has open, and it never names one. Since d1a8cadd6 the check looks for the name of the saved file in that window",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:40:58Z",
+  "ours": "put.gd opened the right folder, and the file manager's window with its name was there. The check asked Mint's file manager which folder it has open, and it never names one. Since d1a8cadd6 the check looks for the name of the saved file in that window",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T19:59:40Z",
+  "ours": "put.gd opened the right folder, and the file manager's window with its name was there. The check asked Mint's file manager which folder it has open, and it never names one. Since d1a8cadd6 the check looks for the name of the saved file in that window",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T20:10:19Z",
+  "ours": "put.gd opened the right folder, and the file manager's window with its name was there. The check asked Mint's file manager which folder it has open, and it never names one. Since d1a8cadd6 the check looks for the name of the saved file in that window",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "settings_folders.saved_package",
+  "desktop": "mint-cinnamon-x11",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T20:45:52Z",
+  "ours": "put.gd opened the right folder, and the file manager's window with its name was there. The check asked Mint's file manager which folder it has open, and it never names one. Since d1a8cadd6 the check looks for the name of the saved file in that window",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history_copy_delete.day_sections",
+  "desktop": "debian-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T20:35:20Z",
+  "ours": "the check gave one upload yesterday's date in only one of the two places where put.gd's database keeps it. put.gd counted two items for today by the one and showed the third row as new by the other, exactly as it was told. Since bcbfab501 the check changes both",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history_copy_delete.day_sections",
+  "desktop": "debian-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T20:52:02Z",
+  "ours": "the check gave one upload yesterday's date in only one of the two places where put.gd's database keeps it. put.gd counted two items for today by the one and showed the third row as new by the other, exactly as it was told. Since bcbfab501 the check changes both",
+  "by": "History, 2026-12-22"
+ },
+ {
+  "recipe": "history_copy_delete.day_sections",
+  "desktop": "ubuntu-gnome-wayland",
+  "build": "v26.1222.9898-nightly",
+  "at": "2026-12-22T23:20:57Z",
+  "ours": "put.gd showed the right headings: the picture says Today with 2 items and Yesterday with 1 item. The check's text reader read the last one as litem, without the space after the number, and the check wanted one. Since 43bae0ec1 it doesn't",
+  "by": "History, 2026-12-22"
  }
 ]

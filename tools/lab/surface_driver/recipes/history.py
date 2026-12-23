@@ -204,13 +204,27 @@ def _hover_history_node(ctx, query):
 
 def _searched_row_node(ctx):
     box = ctx.geometry('history')
-    lists = ctx.accessible({'owned': True, 'pid': box['pid'], 'visible': True, 'showing': True,
-                            'name': 'History items and upload activity'})
-    if len(lists) != 1 or not lists[0].get('rect'):
-        ctx.blocked('Double-click requires one live History list before resolving its unique row.', issue=820)
-    rows = ctx.accessible({'owned': True, 'pid': box['pid'], 'visible': True, 'showing': True,
-                           'role': 'list item', 'within': lists[0]['rect']})
-    if len(rows) != 1 or not rows[0].get('name'):
+    lists = rows = ()
+
+    def one():
+        nonlocal lists, rows
+        lists = ctx.accessible({'owned': True, 'pid': box['pid'], 'visible': True, 'showing': True,
+                                'name': 'History items and upload activity'})
+        rows = () if len(lists) != 1 or not lists[0].get('rect') else ctx.accessible(
+            {'owned': True, 'pid': box['pid'], 'visible': True, 'showing': True, 'role': 'list item', 'within': lists[0]['rect']})
+        if len(rows) > 1 and len({row.get('name') for row in rows}) == 1:
+            # Mint's Qt also lists the same item of the hidden gallery, and that one sticks out of the list.
+            x, y, w, h = lists[0]['rect']
+            inside = [row for row in rows if (at := row.get('rect')) and at[0] >= x and at[1] >= y and at[0] + at[2] <= x + w and at[1] + at[3] <= y + h]
+            rows = inside if len(inside) == 1 else rows
+        return len(rows) == 1 and rows[0].get('name')
+    try:
+        # The details open beside the row that was just selected, and for a moment the list and the row have different sizes.
+        ctx.wait(one, 'the searched row is listed once', timeout=10)
+    except RecipeFailed:
+        if len(lists) != 1 or not lists[0].get('rect'):
+            ctx.blocked('Double-click requires one live History list before resolving its unique row.', issue=820)
+        ctx.note('the list and its rows: ' + json.dumps([[node.get('name'), node.get('rect')] for node in (*lists, *rows)])[:1500])
         ctx.blocked('Double-click requires a uniquely searched native row with its exact accessible name.', issue=820)
     return rows[0]
 
@@ -313,6 +327,13 @@ def _cli(ctx, *args):
     return _result(json.loads(reply['stdout']))
 
 
+def _page_says(ctx, said):
+    """The words beside Previous and Next are SAID. Mint's Qt 6.4 passes no ids on: there it is the one label that says so (#3184)."""
+    if ctx.profile.get('at_spi', {}).get('object_names') is False:
+        return len(_nodes(ctx, name=said)) == 1
+    return any(said in (node.get('name') or node.get('text') or '') for node in _nodes(ctx, objectName='historyPagePosition'))
+
+
 @recipe('history.search', needs=('diagnostics-upload',), timeout=420, red=in_turn.red)
 @in_turn.check
 def search(ctx):
@@ -333,7 +354,7 @@ def search(ctx):
     def page(first, last, total, what):
         said = 'Items %d–%d of %d' % (first, last, total)
         def right():
-            return (any(said in (node.get('name') or node.get('text') or '') for node in _nodes(ctx, objectName='historyPagePosition'))
+            return (_page_says(ctx, said)
                     and all('reed_' in row for row in _listed_names(ctx)) and _state(ctx)['rows'] == last - first + 1)
         in_turn.stays(ctx, right, what)
     _open(ctx)
@@ -382,7 +403,17 @@ def takes_new_keys(ctx):
     if keyring.bus_name == 'org.freedesktop.secrets' and ctx.placement != 'guest':
         ctx.blocked('the key would go to the keyring of this desktop')
     if keyring.bus_name == 'org.freedesktop.secrets':
-        yield
+        # A guest whose user never saved a password has no keyring for them, and the desktop asks for a new password (Mint, 2026-12-23).
+        from . import keyring as desktops
+        scope = ctx._fixture_manager.scope
+        was = desktops.locked(ctx, scope)
+        if was:
+            desktops.unlock(ctx, scope)
+        try:
+            yield
+        finally:
+            if was:
+                desktops.restore(ctx, scope, was)
         return
     _script(ctx, DEFAULT_KEYRING, keyring.bus_name, keyring.collection)
     try:
@@ -745,7 +776,7 @@ def paging(ctx):
 
     def shows(first, last, how):
         said = 'Items %d–%d of %d' % (first, last, total)
-        ctx.wait(lambda: not _state(ctx)['busy'] and any(said in (node.get('name') or node.get('text') or '') for node in _nodes(ctx, objectName='historyPagePosition')),
+        ctx.wait(lambda: not _state(ctx)['busy'] and _page_says(ctx, said),
                  how + ' shows ' + said)
         ctx.expect(_state(ctx)['rows'] == last - first + 1, 'the list holds exactly these items')
     shows(1, 50, 'History')
@@ -842,8 +873,6 @@ def saved_copy_strip(ctx):
     data = _row(ctx, 'history_saved_copy')
     state = _state(ctx)
     ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
-    if ctx.profile.get('compositor', {}).get('kind') != 'kwin-script':
-        ctx.blocked('this check finds the file manager window through KWin')
     _frame(ctx, 'before', '69-history-saved-copy')
     write_clipboard(ctx, 'text from before')
 
@@ -863,7 +892,8 @@ def saved_copy_strip(ctx):
     finally:
         folder.close()   # only the window that this click opened
     ctx.focus('history', raise_window=False)
-    strip = lambda: _nodes(ctx, objectName='copyHistorySavedPath') + _nodes(ctx, objectName='showHistorySavedCopy')
+    words = ctx.profile.get('live_controls', {})        # Mint: Qt tells no object names there
+    strip = lambda: [node for button in ('copyHistorySavedPath', 'showHistorySavedCopy') for node in _nodes(ctx, **words.get(button, {'objectName': button}))]
     ctx.expect(len(strip()) == 2, 'the strip shows its buttons')
     in_turn.act(ctx, lambda: ctx.click('dismissHistorySavedCopy', window='history'),
                 lambda: in_turn.stays(ctx, lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'dismiss takes the strip away'),
@@ -1032,6 +1062,7 @@ def delete_remote(ctx):
     ctx.note('the question was answered with Cancel')
     ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['remoteStatus'] == original['remoteStatus'], 'Cancel preserves remote state')
     _wait_window(ctx, 'history')    # for a moment after its question closes, GNOME gives it no place
+    ctx.focus('history')            # the wheel goes to the window of the last click otherwise, and that question is closed
     _scroll_details_to_end(ctx, DELETE_BUTTON, (DELETE_BUTTON, RECEIPT_TOGGLE, PREVIEW))
     ctx.click('text:Delete from destination…', window='history')
     _wait_window(ctx, 'historyConfirmAction')
@@ -1343,7 +1374,9 @@ def header_drag(ctx):
     ctx.expect((moved['width'], moved['height']) == (box['width'], box['height']), 'drag preserves size')
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
-    ctx.drag((start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']), start)
+    # As far back as it was dragged before. Mint's window only follows after the first few points, so it had gone a little less far than the pointer.
+    begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
+    ctx.drag(begin, (begin[0] - 64, begin[1] - 48))
     ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
     ctx.wait(lambda: ctx.geometry('history')['width'] > box['width'], 'a double click on the header maximizes the window')
@@ -1367,13 +1400,26 @@ def _not_the_minimum(ctx):
     ctx.drag(edge, (edge[0] + 120, edge[1] + 90))
 
 
+def _in_default_size(ctx):
+    """The place of the window, which put.gd opens at 1440 by 880. On Hyprland it is given that size here."""
+    from .shell_menus import _as_wide_as, _tiled
+    tiled = _tiled(ctx)
+    if tiled:
+        # A tile has the size that the desktop gives it, and no edges to drag. Out of its row the window has both.
+        _as_wide_as(ctx, 1440, 880)
+        ctx.note('the desktop opens windows as tiles, so the size that put.gd asks for was not looked at')
+    box = ctx.geometry('history')
+    ctx.expect((box['width'], box['height']) == tuple(round(size * box.get('scale', 1)) for size in (1440, 880)),
+               'the window is 1440 by 880' if tiled else 'the window opens in its default size, 1440 by 880')
+    return box
+
+
 @recipe('shell.minimum-size', needs=('history-row',), timeout=180, red=_not_the_minimum)
 def minimum_size(ctx):
     """The window opens at 1440 by 880, and dragged far inwards it stops at 1060 by 680."""
     _row(ctx)
-    box = ctx.geometry('history')
+    box = _in_default_size(ctx)
     scale = box.get('scale', 1)
-    ctx.expect((box['width'], box['height']) == (round(1440 * scale), round(880 * scale)), 'the window opens in its default size, 1440 by 880')
     _frame(ctx, 'before')
     edge = _resize_point(ctx, box)
     ctx.drag(edge, (edge[0] - 600, edge[1] - 500))
@@ -1388,9 +1434,7 @@ def minimum_size(ctx):
 @recipe('shell.edge-resize', needs=('history-row',), timeout=180, red=_large_again)
 def edge_resize(ctx):
     _row(ctx)
-    box = ctx.geometry('history')
-    ctx.expect((box['width'], box['height']) == tuple(round(size * box.get('scale', 1)) for size in (1440, 880)),
-               'the window opens in its default size, 1440 by 880')
+    box = _in_default_size(ctx)
     _frame(ctx, 'before')
     edge = _resize_point(ctx, box)
     ctx.old_box = box
@@ -1428,21 +1472,43 @@ def _window_buttons_ready(ctx):
 
 
 
+@contextmanager
+def _all_window_buttons(ctx):
+    """GNOME by itself shows no button but Close, and put.gd's window does as the desktop does. In a guest the desktop gets the others
+    for the check, as with GNOME's own Tweaks."""
+    from . import shell_window
+    if '-gnome-' not in ctx.profile['desktop'] or ctx.placement != 'guest' or {'Minimize', 'Maximize'} <= set(sum(shell_window._buttons(ctx), [])):
+        yield
+        return
+    key = ' org.gnome.desktop.wm.preferences button-layout '
+    with shell_window._guest(ctx) as scope:
+        old = ctx.shell(shell_window.NATIVE + 'get' + key)
+        ctx.expect(old['returncode'] == 0 and ':' in old['stdout'], 'the desktop says where its window buttons are')
+        scope.defer("the desktop's window buttons", lambda: shell_window._done(
+            ctx, shell_window.NATIVE + 'set' + key + shlex.quote(old['stdout'].strip()), 'the buttons of the desktop are back', cleanup=True), priority=10, guest_only=True)
+        with shell_window._session_settings(ctx, scope):
+            shell_window._done(ctx, shell_window.NATIVE + 'set' + key + "':minimize,maximize,close'", 'the desktop has all three window buttons')
+            shell_window._new_window(ctx)
+            ctx.wait(lambda: shell_window._buttons(ctx) == [[], ['Minimize', 'Maximize', 'Close window']], "put.gd's window has all three buttons")
+            yield
+
+
 @recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'}))
 def maximize(ctx):
     _row(ctx)
-    _window_buttons_ready(ctx)
-    original = ctx.geometry('history')
-    _frame(ctx, 'before')
-    _click_history_node(ctx, {'name': 'Maximize', 'role': 'push button'})
-    ctx.break_here()
-    enlarged = ctx.wait(lambda: (g if (g := ctx.geometry('history'))['width'] > original['width'] else None), 'Maximize enlarges shell')
-    ctx.expect(enlarged['height'] >= original['height'], 'maximized height grows')
-    ctx.call('ui.viewState')
-    _frame(ctx, 'maximized')
-    _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'})
-    ctx.wait(lambda: ctx.geometry('history') == original, 'Restore returns exact original geometry')
-    _frame(ctx, 'after')
+    with _all_window_buttons(ctx):
+        _window_buttons_ready(ctx)
+        original = ctx.geometry('history')
+        _frame(ctx, 'before')
+        _click_history_node(ctx, {'name': 'Maximize', 'role': 'push button'})
+        ctx.break_here()
+        enlarged = ctx.wait(lambda: (g if (g := ctx.geometry('history'))['width'] > original['width'] else None), 'Maximize enlarges shell')
+        ctx.expect(enlarged['height'] >= original['height'], 'maximized height grows')
+        ctx.call('ui.viewState')
+        _frame(ctx, 'maximized')
+        _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'})
+        ctx.wait(lambda: ctx.geometry('history') == original, 'Restore returns exact original geometry')
+        _frame(ctx, 'after')
 
 
 def _main_windows(ctx, include_hidden=False):
@@ -1489,19 +1555,20 @@ def minimize(ctx):
     if '-hyprland-' in ctx.profile['desktop']:
         ctx.blocked('Hyprland has no minimized windows')
     row = _row(ctx)
-    _window_buttons_ready(ctx)
-    _frame(ctx, 'before')
-    says = 'window manager confirms minimized shell'
-    try:
-        in_turn.act(ctx, lambda: _click_history_node(ctx, {'name': 'Minimize', 'role': 'push button'}),
-                    lambda: in_turn.stays(ctx, lambda: _minimized(ctx), says), shows=says, kept=in_turn.SCREEN)
-    finally:
-        ctx.view('ui.show', {'view': 'history'})
-    ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'],
-               'resident and history survive minimize')
-    if '-gnome-' not in ctx.profile['desktop']:     # GNOME doesn't let a program bring back a minimized window of its own
-        ctx.wait(lambda: _main_windows(ctx) and not _minimized(ctx), 'resident restores the minimized window')
-        _frame(ctx, 'after')
+    with _all_window_buttons(ctx):
+        _window_buttons_ready(ctx)
+        _frame(ctx, 'before')
+        says = 'window manager confirms minimized shell'
+        try:
+            in_turn.act(ctx, lambda: _click_history_node(ctx, {'name': 'Minimize', 'role': 'push button'}),
+                        lambda: in_turn.stays(ctx, lambda: _minimized(ctx), says), shows=says, kept=in_turn.SCREEN)
+        finally:
+            ctx.view('ui.show', {'view': 'history'})
+        ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'],
+                   'resident and history survive minimize')
+        if '-gnome-' not in ctx.profile['desktop']:     # GNOME doesn't let a program bring back a minimized window of its own
+            ctx.wait(lambda: _main_windows(ctx) and not _minimized(ctx), 'resident restores the minimized window')
+            _frame(ctx, 'after')
     in_turn.end(ctx)
 
 
@@ -1566,6 +1633,7 @@ def cli_version(ctx):
     ctx.expect(reply['returncode'] == 0, 'launcher version JSON succeeds')
     version = json.loads(reply['stdout'])
     authoritative = _result(ctx.call('ui.snapshot'))['build']
+    in_turn.found(ctx, the_launcher_says=version.get('version'), put_gd_itself_says=authoritative.get('version'), the_whole_answer_is_the_same=version == authoritative)
     ctx.expect(version == authoritative, 'version JSON matches exact resident build')
     _frame(ctx, 'after')
 
@@ -1628,6 +1696,8 @@ def mcp_inspect(ctx):
             moving = {('effectiveLimits', 'disk', key) for key in ('availableBytes', 'freeBytes')}
         else:
             moving = {k for k in before[name].keys() | after[name].keys() if before[name].get(k) != after[name].get(k)}
+            # put.gd gives memory back on its own, so these can change for a moment between the two looks and read the same in both.
+            moving |= {('memory', key) for key in _result(inspection[name]).get('memory', {}) if key != 'allocatorReclamationSupported'}
         wrong = sorted('.'.join(map(str, k)) for k in (said.keys() | after[name].keys()) - moving if k not in said or
                        k not in after[name] or said[k] != after[name][k])
         ctx.note('%s: %d values, %d of them moving%s' % (name, len(said), len(moving), ': ' + ', '.join(
@@ -1815,19 +1885,27 @@ files=list(root.glob('putgd-diagnostics-*.zip')) if root.exists() else []
 assert len(files)<=1
 if files:
  p=files[0];assert p.is_file() and not p.is_symlink()
- with zipfile.ZipFile(p) as z:
-  manifest=json.loads(z.read('manifest.json'))
-  assert manifest['scope']['operationId']==OPERATION and manifest['operations']==1
-  for entry in manifest['files']:
-   data=z.read(entry['path'])
-   assert len(data)==entry['bytes'] and hashlib.sha256(data).hexdigest()==entry['sha256']
- print(json.dumps({'valid':True,'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'files':len(manifest['files'])}))
+ names=[]
+ try:
+  with zipfile.ZipFile(p) as z:
+   names=z.namelist()
+   manifest=json.loads(z.read('manifest.json'))
+   assert manifest['scope']['operationId']==OPERATION and manifest['operations']==1
+   for entry in manifest['files']:
+    data=z.read(entry['path'])
+    assert len(data)==entry['bytes'] and hashlib.sha256(data).hexdigest()==entry['sha256']
+ except Exception:
+  print(json.dumps({'valid':False,'names':names}));raise SystemExit(1)
+ print(json.dumps({'valid':True,'names':names}))
 else:print('{}')
 """.replace('ROOT', repr(root)).replace('OPERATION', repr(row['operation_id']))
     def saved():
         reply = ctx.shell('python3 -c ' + shlex.quote(code))
+        said = json.loads(reply['stdout'] or '{}')
+        if 'names' in said:
+            in_turn.found(ctx, in_the_saved_package=said['names'], it_is_about_this_upload_and_every_file_is_whole=said['valid'])
         ctx.expect(reply['returncode'] == 0, 'diagnostics ZIP manifest, scope and every entry hash validate')
-        return json.loads(reply['stdout']).get('valid')
+        return said.get('valid')
     ctx.wait(saved, 'row diagnostics written to private archive', timeout=30)
     ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'],
                'saving diagnostics preserves the failed receipt')
@@ -1854,10 +1932,14 @@ def compact_details(ctx):
     ctx._fixture_manager.scope.restart({'PUTGD_TEXT_SCALE': '1.4'})
     ctx.wait(lambda: _result(ctx.call('ui.snapshot')).get('operationsReady'), 'put.gd has started')
     row = _row(ctx)
+    from .shell_menus import _as_wide_as, _tiled
     box = ctx.geometry('history')
     _frame(ctx, 'before')
-    edge = _resize_point(ctx, box)
-    ctx.drag(edge, (edge[0] - 600, edge[1] - 500))
+    if _tiled(ctx):
+        _as_wide_as(ctx, 1060)
+    else:
+        edge = _resize_point(ctx, box)
+        ctx.drag(edge, (edge[0] - 600, edge[1] - 500))
     ctx.wait(lambda: _state(ctx)['layout'] == 'compact', 'real resize enters compact History layout')
     try:
         for grid, back in ((False, 'Back to list'), (True, 'Back to gallery')):
@@ -1874,8 +1956,11 @@ def compact_details(ctx):
             ctx.wait(lambda: not _state(ctx)['detailsOpen'], back + ' restores browsing')
             ctx.expect(bool(_nodes(ctx, name='History items and upload activity')), 'Back restores the native list')
     finally:
-        now = ctx.geometry('history')
-        ctx.drag(_resize_point(ctx, now), edge)
+        if _tiled(ctx):
+            _as_wide_as(ctx, box['width'])
+        else:
+            now = ctx.geometry('history')
+            ctx.drag(_resize_point(ctx, now), edge)
     ctx.click('historyListMode', window='history')
     _frame(ctx, 'after')
 
@@ -2132,7 +2217,9 @@ def _as_shown(ctx, action):
         title = saved.height - box['height'] * scale
         ctx.expect(abs(box['width'] * scale - saved.width) <= 4 and -4 <= title <= 60 * scale, 'the picture has the size of the window')
         left, top = ((box[k] - box.get('screen_' + k, 0)) * scale for k in ('x', 'y'))
-        places = [(round(left), round(top)), (round(left), round(top - title))]
+        # Debian's Plasma draws a line round the window as well, one pixel wide (2026-12-23): the picture has it at the sides and the foot.
+        side = (saved.width - box['width'] * scale) / 2
+        places = [(round(left), round(top)), (round(left), round(top - title)), (round(left - side), round(top - title + side))]
 
     def share(x, y, screen):
         # The middle of the picture: panels, banners and the edge of a window change by themselves.
@@ -2217,11 +2304,14 @@ def _exercise_command(ctx, action, dispatch, *, external_focus=True, take=False)
             if action == 'edit':
                 ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'editing',
                          'the captured picture opens in the editor')
+                # put.gd says "editing" before its window is there, and would say it without one too.
+                window = lambda: bool(ctx.windows({'title': ctx.profile['window_titles']['editor']}))
+                ctx.wait(window, "the editor's window opens", timeout=30)
                 ctx.break_here()
                 time.sleep(1)
                 with proven('the editor stays open', 'editor'):
                     ctx.frame('editor')
-                    ctx.expect(_result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'editing', 'the editor stays open')
+                    ctx.expect(window() and _result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'editing', 'the editor stays open')
             else:
                 state = _settle(ctx, identity)
                 ctx.expect(state['state'] == 'completed' and len(state.get('items', [])) == 1, 'one picture is saved')

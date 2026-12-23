@@ -11,6 +11,7 @@ import uuid
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.base import Scope
+from tools.lab.surface_driver.fixtures.keyring import OWNER
 
 from . import monitors, tray
 
@@ -29,69 +30,154 @@ def locked():
 '''
 
 
+# Starts the wallet service as a login does: it gets the password's hash through a pipe, waits for one connection that
+# says nothing, and opens the default wallet with it (kwallet-pam and ksecretd's --pam-login).
+LOGIN = """import hashlib, os, socket, sys
+from pathlib import Path
+program, name = sys.argv[1:]
+salt = (Path.home() / '.local/share/kwalletd' / (name + '.salt')).read_bytes()
+out, into = os.pipe()
+os.write(into, hashlib.pbkdf2_hmac('sha512', b'putgd-lab', salt, 50000, dklen=56))
+os.close(into)
+hears, says = socket.socket(socket.AF_UNIX), socket.socket(socket.AF_UNIX)
+hears.bind('')
+hears.listen(1)
+says.connect(hears.getsockname())
+says.close()
+os.set_inheritable(out, True)
+hears.set_inheritable(True)
+os.environ.pop('XDG_SESSION_ID', None)
+os.environ['PAM_KWALLET5_LOGIN'] = '1'
+os.execv(program, [program, '--pam-login', str(out), str(hears.fileno())])
+"""
+
 # Plasma: a wallet with a password, opened from the password's hash as a login does, and closed by KWallet's own call.
-WALLET = SECRETS + """import hashlib, os, time
+WALLET = SECRETS + 'LOGIN = ' + repr(LOGIN) + """
+import hashlib, os, subprocess, time
 from pathlib import Path
 name, folder = 'putgdlocked', Path.home() / '.local/share/kwalletd'
+def service():
+    # Who keeps the wallets: ksecretd, or on Debian 13 (Plasma 6.3) kwalletd6 itself.
+    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                        GLib.Variant('(s)', ('org.freedesktop.secrets',)), GLib.VariantType('(u)'), 0, 5000, None).unpack()[0]
+    comm = Path('/proc/%d/comm' % pid).read_text().strip()
+    assert comm in ('ksecretd', 'kwalletd6'), 'the keyring belongs to ' + comm
+    return pid, comm
 def wallet(method, args, reply):
-    return ask('/ksecretd', 'org.kde.KWallet', method, args, reply)
+    return ask('/ksecretd' if service()[1] == 'ksecretd' else '/modules/kwalletd6', 'org.kde.KWallet', method, args, reply)
 def default():
     return ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
+def end():
+    pid, comm = service()
+    os.kill(pid, 15)
+    for _ in range(100):
+        if not Path('/proc/%d' % pid).exists():
+            return comm
+        time.sleep(.2)
+    raise SystemExit('the wallet service did not end')
+def by_login():
+    \"\"\"KWallet 6.33 (Plasma 6.8) opens a wallet without asking for its password only while its service starts, as at a login.\"\"\"
+    return service()[1] == 'ksecretd' and '"org.kde.KWallet"' not in ask('/ksecretd', 'org.freedesktop.DBus.Introspectable', 'Introspect', None, '(s)')[0]
+def shut():
+    try:
+        return ask(root + '/collection/' + name, 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
+    except GLib.Error:
+        return True     # no such wallet, or the service is only starting
+def as_user(*command):
+    \"\"\"The check's own folders have no way to the user's services, and the wallet service doesn't read its settings there (Aurora, 2026-12-23).\"\"\"
+    env = {key: value for key, value in os.environ.items() if key not in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME')}
+    env['XDG_RUNTIME_DIR'] = env.get('PIPEWIRE_RUNTIME_DIR') or env['XDG_RUNTIME_DIR']
+    ran = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
+    if ran.returncode:
+        raise SystemExit('%s ended with %d: %s' % (command[0], ran.returncode, ran.stderr.strip()[-120:]))
+def login():
+    \"\"\"It opens the default wallet, and makes it if there is none. The old service ends first: KWallet's other half keeps talking to it otherwise.\"\"\"
+    program = os.readlink('/proc/%d/exe' % service()[0])
+    as_user('kwriteconfig6', '--file', 'kwalletrc', '--group', 'Wallet', '--key', 'Default Wallet', name)
+    end()
+    as_user('systemd-run', '--user', '--collect', '--quiet', 'python3', '-c', LOGIN, program, name)
 def restart(label):
     \"\"\"The default collection's own object keeps the old wallet until the wallet service starts again.\"\"\"
     def shown():
         return ask(root + '/aliases/default', 'org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Label')), '(v)')[0]
     if shown() == label:
         return
-    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
-                        GLib.Variant('(s)', ('org.freedesktop.secrets',)), GLib.VariantType('(u)'), 0, 5000, None).unpack()[0]
-    assert Path('/proc/%d/comm' % pid).read_text().strip() == 'ksecretd'
-    os.kill(pid, 15)
-    for _ in range(100):
-        if not Path('/proc/%d' % pid).exists():
-            break
-        time.sleep(.2)
-    else:
-        raise SystemExit('the wallet service did not end')
-    bus.call_sync('org.kde.secretservicecompat', '/', 'org.freedesktop.DBus.Peer', 'Ping', None, None, 0, 20000, None)
-    assert shown() == label
+    comm = end()
+    bus.call_sync('org.kde.secretservicecompat' if comm == 'ksecretd' else 'org.kde.kwalletd6', '/', 'org.freedesktop.DBus.Peer', 'Ping', None, None, 0, 20000, None)
+    assert shown() == label, 'the default wallet is still another one'
 def opened():
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     salt = folder / (name + '.salt')
     if not salt.exists():
         salt.write_bytes(os.urandom(56))
+    if by_login():
+        if shut():
+            login()
+            for _ in range(100):
+                if not shut():
+                    break
+                time.sleep(.2)
+            else:
+                raise SystemExit('the wallet did not open at the login')
+        return
     wallet('pamOpen', GLib.Variant('(sayi)', (name, hashlib.pbkdf2_hmac('sha512', b'putgd-lab', salt.read_bytes(), 50000, dklen=56), 0)), '()')
     for _ in range(50):
         if name in wallet('wallets', None, '(as)')[0] and wallet('isOpen', GLib.Variant('(s)', (name,)), '(b)')[0]:
             return
         time.sleep(.2)
     raise SystemExit('the wallet did not open')
+def close():
+    if by_login():
+        ask(root, 'org.freedesktop.Secret.Service', 'Lock', GLib.Variant('(ao)', ([root + '/collection/' + name],)), '(aoo)')
+    else:
+        wallet('close', GLib.Variant('(sb)', (name, True)), '(i)')
 """
 
 
-def _plasma(ctx):
-    return ctx.environment['desktop'].endswith(('kde-wayland', 'kde-x11'))
+def _plasma(ctx, scope):
+    """Whether the desktop's keyring is KDE's wallet. Debian's Plasma also has GNOME's, and that one answers (2026-12-23)."""
+    if not ctx.environment['desktop'].endswith(('kde-wayland', 'kde-x11')):
+        return False
+    if 'kwallet' not in ctx.__dict__:
+        ctx.kwallet = not (scope.json(OWNER).get('provider') or '').startswith('gnome-keyring')
+    return ctx.kwallet
 
 
 def _wallet(ctx, scope):
     """Plasma's own wallet has no password after an automatic login, so nothing could lock it. One that has is the default until restore()."""
     ctx.wallet = ctx.__dict__.get('wallet') or scope.json(WALLET + "import json\nprint(json.dumps(default()))\n")
-    scope.python(WALLET + """opened()
-ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', root + '/collection/' + name)), '()')
-restart(name)
-opened()
-# KWallet calls it unlocked once an app has asked for it. It asks nobody for the password of an open wallet.
-prompt = ask(root, 'org.freedesktop.Secret.Service', 'Unlock', GLib.Variant('(ao)', ([root + '/collection/' + name],)), '(aoo)')[1]
-if prompt != '/':
-    ask(prompt, 'org.freedesktop.Secret.Prompt', 'Prompt', GLib.Variant('(s)', ('',)), '()')
+    said = scope.json(WALLET + """import json, traceback
+def prepare():
+    opened()
+    ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', root + '/collection/' + name)), '()')
+    restart(name)
+    opened()
+    # KWallet calls it unlocked once an app has asked for it. It asks nobody for the password of an open wallet.
+    prompt = ask(root, 'org.freedesktop.Secret.Service', 'Unlock', GLib.Variant('(ao)', ([root + '/collection/' + name],)), '(aoo)')[1]
+    if prompt != '/':
+        ask(prompt, 'org.freedesktop.Secret.Prompt', 'Prompt', GLib.Variant('(s)', ('',)), '()')
+said = None
+try:
+    prepare()
+except (Exception, SystemExit) as error:
+    steps = [step.name for step in traceback.extract_tb(error.__traceback__) if step.name != '<module>']
+    said = ' > '.join(steps) + ': ' + (type(error).__name__ if isinstance(error, OSError) else str(error)[:200] or type(error).__name__)
+print(json.dumps(said))
 """)
+    if said:
+        ctx.note('the wallet could not be prepared: ' + said)     # restore() may fail for the same reason, and its words hide these
+        ctx.blocked('the wallet could not be prepared: ' + said)
 
 
 def restore(ctx, scope, was):
-    """Leave the keyring as it WAS: locked or not, and on Plasma the desktop's own wallet. A Plasma user who had none
-    keeps the check's wallet, open, so that it is not in the way of the checks after this one."""
+    """Leave the keyring as it WAS: locked or not, and on Plasma the desktop's own wallet. A user who had none
+    keeps the check's, open, so that it is not in the way of the checks after this one."""
+    if ctx.__dict__.get('refused'):    # it was never opened, so it is as it was
+        scope.python(SECRETS + "ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', %r)), '()')\n" % ctx.refused)
+        ctx.refused = None
+        return
     if not ctx.__dict__.get('wallet'):
-        (lock if was else unlock)(ctx, scope)
+        (lock if was and not ctx.__dict__.get('made_keyring') else unlock)(ctx, scope)
         return
     if ctx.wallet == '/':
         scope.python(WALLET + 'opened()\n')
@@ -106,16 +192,38 @@ def locked(ctx, scope):
     return scope.json(SECRETS + 'import json\nprint(json.dumps(locked()))\n')
 
 
+def opened_by_the_login(scope):
+    """Plasma's own wallet open, as a login with a password leaves it, until the other fixtures are gone.
+
+    put.gd asks KWallet whether it is locked also when the check gives it a keyring of its own. The wallet's service may
+    start again here, so this comes before the fixtures that note who runs it."""
+    ctx = scope.ctx
+    if ctx.placement != 'guest' or not _plasma(ctx, scope) or not scope.json(SECRETS + """import json
+try:       # as put.gd asks. A user without a wallet has nothing locked.
+    said = bus.call_sync('org.kde.secretservicecompat', root + '/aliases/default', 'org.freedesktop.DBus.Properties', 'Get',
+                         GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), GLib.VariantType('(v)'), Gio.DBusCallFlags.NO_AUTO_START, 5000, None).unpack()[0]
+except GLib.Error:
+    said = False
+print(json.dumps(said))
+"""):
+        return {}
+    scope.defer("the desktop's wallet", lambda: restore(ctx, scope, True), priority=-200)
+    _wallet(ctx, scope)
+    return {'opened': True}
+
+
 def lock(ctx, scope):
     """Lock it, as the desktop's own password app does."""
     if ctx.placement != 'guest':
         ctx.blocked("only a disposable guest's own keyring is locked")
-    if _plasma(ctx):
+    if _plasma(ctx, scope):
         _wallet(ctx, scope)
-        scope.python(WALLET + """wallet('close', GLib.Variant('(sb)', (name, True)), '(i)')
-""")
+        scope.python(WALLET + 'close()\n')
         ctx.wait(lambda: locked(ctx, scope), "the desktop's keyring is locked")
         return
+    # locked() also calls a desktop locked that has no keyring at all. put.gd can't: it says that there is no login. So there has to be
+    # one, and one that this check can open again.
+    unlock(ctx, scope)
     scope.python(SECRETS + '''name = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
 if not locked():
     ask(root, 'org.freedesktop.Secret.Service', 'Lock', GLib.Variant('(ao)', ([name],)), '(aoo)')
@@ -127,27 +235,41 @@ def unlock(ctx, scope):
     """Unlock it with the guest login's password, as a login with a password does."""
     if ctx.placement != 'guest':
         ctx.blocked("only a disposable guest's own keyring is unlocked")
-    if _plasma(ctx):
+    if _plasma(ctx, scope):
         _wallet(ctx, scope)
         ctx.wait(lambda: not locked(ctx, scope), "the desktop's keyring is unlocked")
         return
     # A guest whose user never saved a password has no keyring yet: it gets one, as the first program that saves one makes it.
+    # GNOME's guests have one with another password than the login's. Nobody guesses it: the check makes a keyring of its own the
+    # default until restore(), as on Plasma.
     said = scope.json(SECRETS + '''import json
 _, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
 name = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
 inside, password, said = 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', (session, b'', b'putgd-lab', 'text/plain'), 'unlocked'
+def make(label):
+    path = ask(root, inside, 'CreateWithMasterPassword',
+               GLib.Variant('(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', label)}, password)), '(o)')[0]
+    ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', path)), '()')
+    return path
+def unlock(path):
+    ask(root, inside, 'UnlockWithMasterPassword', GLib.Variant('(o(oayays))', (path, password)), '()')
+if name == '/':
+    name, said = make('Login'), 'made'
 try:
-    if name == '/':
-        name = ask(root, inside, 'CreateWithMasterPassword',
-                   GLib.Variant('(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', 'Login')}, password)), '(o)')[0]
-        ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', name)), '()')
-    ask(root, inside, 'UnlockWithMasterPassword', GLib.Variant('(o(oayays))', (name, password)), '()')
+    unlock(name)
 except GLib.Error as error:
-    said = 'its keyring refuses the guest login password: ' + error.message[:200]
+    if 'Denied' not in (Gio.DBusError.get_remote_error(error) or ''):
+        raise
+    unlock(make('put.gd check'))
+    said = name
 print(json.dumps(said))
 ''')
-    if said != 'unlocked':
-        ctx.blocked(said)
+    if said.startswith('/'):
+        ctx.refused = said
+        ctx.note("the desktop's keyring has another password than the login's, so the check uses one of its own")
+    if said == 'made':
+        ctx.made_keyring = True
+        ctx.note('the desktop had no keyring yet, so the check made one')
     ctx.wait(lambda: not locked(ctx, scope), "the desktop's keyring is unlocked")
 
 

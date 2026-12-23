@@ -115,7 +115,33 @@ def shortcut_recorder(scope):
         # The button's name has the hotkey it holds: "Capture region hotkey: Not set".
         label={'region':'Capture region','window':'Capture window','desktop':'Capture desktop','clipboard':'Upload clipboard',
                'edit':'Capture region & edit','record':'Record screen'}[action]
-        ctx.click('text-glob:'+label+' hotkey: *',window='settings')
+        # put.gd says the page is there before a slow desktop's accessibility tree has its rows (Mint, 2026-12-22).
+        # Asked by role: the query knows that a newer AT-SPI says "button", the rows it returns keep the desktop's word.
+        buttons=lambda name:[n.get('name') for n in ctx.accessible({'owned':True,'name':name,'role':'push button','visible':True,'showing':True})]
+        try:
+            ctx.wait(lambda:len(buttons(label+' hotkey: *'))==1,'the button of the row '+label,timeout=15)
+        except RecipeFailed:
+            raise RecipeBlocked('no single button of the row '+label+' in the accessibility tree; its buttons: '+', '.join(sorted(filter(None,buttons('*')))))
+        button={'region':'recordRegionShortcut','window':'recordWindowShortcut','desktop':'recordDesktopShortcut','clipboard':'recordClipboardShortcut',
+                'edit':'recordEditShortcut','record':'recordRecordShortcut'}[action]
+        if button in ctx.profile.get('settings',{}).get('live_controls',{}):
+            # Mint's tree had the row and a click by its text never found it (2026-12-23). The Settings checks press the
+            # same button there by the name and role in the profile, so this does too.
+            from ..recipes.settings_input import click
+            click(ctx,button)
+            return ctx.wait(recording,'native shortcut recording ready',timeout=20)
+        def pressed():
+            # Mint's tree had the row, and not the moment after (2026-12-22). A click that finds nothing presses nothing.
+            try:
+                ctx.click('text-glob:'+label+' hotkey: *',window='settings')
+            except RecipeBlocked as error:
+                if '(0 matches)' not in str(error):raise
+                return False
+            return True
+        try:
+            ctx.wait(pressed,'the click finds the row '+label,timeout=15)
+        except RecipeFailed:
+            raise RecipeBlocked('a click found no button of the row '+label+' for 15 s')
         return ctx.wait(recording,'native shortcut recording ready',timeout=20)
     def recording():
         # The button of the row that is recording: "Recording Capture region hotkey".

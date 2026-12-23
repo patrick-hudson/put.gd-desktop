@@ -14,6 +14,11 @@ def blocked(reason, issue):
     return create
 
 
+def open_wallet(scope):
+    from ..recipes import keyring   # the recipes import the fixtures
+    return Fixture(keyring.opened_by_the_login(scope))
+
+
 FACTORIES={
     'app-profile':profile.app_profile,
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
@@ -23,6 +28,7 @@ FACTORIES={
     'every-monitor':monitors.every_monitor,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
+    'open-wallet':open_wallet,
     'loopback-s3':destinations.loopback,
     'upload':uploads.upload,
     'linked-upload':lambda scope:scope.ctx.fixture('upload'),

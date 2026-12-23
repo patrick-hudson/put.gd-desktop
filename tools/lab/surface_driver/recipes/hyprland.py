@@ -13,6 +13,7 @@ import shlex
 import time
 from contextlib import contextmanager
 
+from tools.lab.surface_driver import marker
 from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import clipboard
@@ -62,8 +63,9 @@ def _needs_omarchy(ctx):
 
 
 def _repaint(ctx):
-    """The screen shows something else than what is expected of the picture."""
-    m._wall(ctx).set(repaint=True)
+    """The screen changes after grim has seen it, so put.gd's picture is not grim's. settle() doesn't know a turned monitor."""
+    m._wall(ctx).set(settled=False, repaint=True)
+    time.sleep(2)
 
 
 def _region(ctx, wall, rect, action='region'):
@@ -71,6 +73,18 @@ def _region(ctx, wall, rect, action='region'):
     m._selecting(ctx, wall, operation)
     m._drag(ctx, wall, operation, rect, 0)
     return operation
+
+
+def _fresh(ctx, wall):
+    """A number that this run has not shown yet is on every monitor: a saved picture without it is an older one."""
+    return marker.fresh(ctx, marker.wall(ctx, wall, heads=tuple(range(len(wall.monitors)))))
+
+
+@contextmanager
+def _no_banners(ctx):
+    """Banners from before are off the screen: put.gd's own about the file manager menu stayed there, and it lies in a picture of the whole desktop."""
+    ctx.clear_screen()
+    yield
 
 
 def _seen_in_the_picture(check):
@@ -92,28 +106,36 @@ def _seen_in_the_picture(check):
 def pixel_exact(ctx):
     """A region live and screenshot first, the desktop, and a window with another app's notification on top of it."""
     for mode in ('live', 'screenshot_first'):
-        with m._keys(ctx, KEYS, regionSelectionMode=mode) as wall:
+        with m._keys(ctx, KEYS, regionSelectionMode=mode) as wall, _no_banners(ctx), _fresh(ctx, wall) as mark:
             ctx.break_here()
             wall.move(*m.AWAY)
-            m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-' + mode.replace('_', '-')), wall.expected(RECT),
-                    'the region, ' + mode.replace('_', ' '), RECT)
+            m._marked(ctx, wall, mark, m._picture(ctx, _region(ctx, wall, RECT), 'saved-' + mode.replace('_', '-')), RECT,
+                      'the region, ' + mode.replace('_', ' '))
             if mode != 'live':
                 continue
+            mark.change()
             wall.move(*m.AWAY)
-            whole = m._desktop(wall)
-            m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
+            m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), m._desktop(wall), 'the desktop')
+            mark.change()
             ctx.click_drawn(*m.AWAY[1:], 0, lambda image: wall.drawn(image, 0))   # the active window
             # Omarchy holds ordinary notifications back while a window is fullscreen.
-            ctx.shell('notify-send -u critical "Another app" "This is not part of the window"')
+            # NixOS has no notify-send (#3196); busctl asks the same service.
+            service = 'busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications '
+            plain = ctx.shell('command -v notify-send')['returncode'] == 0
+            sent = ctx.shell('notify-send -u critical "Another app" "This is not part of the window"' if plain else service
+                             + 'Notify "susssasa{sv}i" "Another app" 0 "" "Another app" "This is not part of the window" 0 1 urgency y 2 0')
+            if sent['returncode']:
+                ctx.blocked('this machine can send no notification of another app')
             try:
                 covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
                 ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
                 m._show(ctx, 'covered-window')
                 operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
                 rect = m._rect(wall.monitors[0])
-                m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
+                m._marked(ctx, wall, mark, m._picture(ctx, operation, 'saved-window'), rect, 'the window under a notification')
             finally:
-                gone = _omarchy(ctx, 'omarchy-notification-dismiss "Another app"')
+                gone = (_omarchy(ctx, 'omarchy-notification-dismiss "Another app"') if plain
+                        else ctx.shell(service + 'CloseNotification u ' + shlex.quote(sent['stdout'].split()[-1]), cleanup=True))
             if gone['returncode']:
                 ctx.blocked('the other app\'s notification could not be dismissed')
             wall.settle()
@@ -124,16 +146,18 @@ def pixel_exact(ctx):
 @_seen_in_the_picture
 def drag_after_hotkey(ctx):
     """A drag that starts right after the hotkey selects exactly what was dragged over, three times in a row."""
-    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall:
+    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall, _fresh(ctx, wall) as mark:
         ctx.break_here()
         for n, (x, y, w, h) in enumerate(([200, 180, 413, 307], [620, 90, 380, 512], [150, 420, 700, 260])):
+            if n:
+                mark.change()
             wall.settle()
             off = wall.get('off', 0)
             operation = m._started(ctx, lambda: ctx.drag_drawn(
                 (x + off, y), (x + w + off, y + h), 0, lambda image: wall.drawn(image, 0), after_key=KEYS['region']))
             wall['pointer'] = (wall.monitors[0]['x'] + x + w, wall.monitors[0]['y'] + y + h)
             rect = [wall.monitors[0]['x'] + x, wall.monitors[0]['y'] + y, w, h]
-            m._same(ctx, m._picture(ctx, operation, 'saved-%d' % (n + 1)), wall.expected(rect), 'drag %d' % (n + 1), rect)
+            m._marked(ctx, wall, mark, m._picture(ctx, operation, 'saved-%d' % (n + 1)), rect, 'drag %d' % (n + 1))
 
 
 def _others(ctx):
@@ -158,7 +182,7 @@ def hotkeys(ctx):
     _needs_omarchy(ctx)
     before = _others(ctx)
     ctx.expect(len(before) > 50, 'Omarchy has its hotkeys')
-    with _changed(ctx), m._keys(ctx, KEYS) as wall:
+    with _changed(ctx), m._keys(ctx, KEYS) as wall, _no_banners(ctx), _fresh(ctx, wall) as mark:
         ctx.break_here()
         whole = m._desktop(wall)
         ctx.expect(len(_mine(ctx)) == len(KEYS), 'Hyprland lists put.gd\'s %d keys' % len(KEYS))
@@ -172,7 +196,7 @@ def hotkeys(ctx):
         workspace(1)
         wall.settle()
         wall.move(*m.AWAY)
-        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved'), wall.expected(whole), 'the desktop by hotkey', whole)
+        m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved'), whole, 'the desktop by hotkey')
 
         scope = Scope(ctx)
         scope.patch({'actions': {'window': {'shortcut': 'Print'}}})
@@ -188,16 +212,18 @@ def hotkeys(ctx):
         ctx.expect(_omarchy(ctx, 'omarchy-theme-set ' + shlex.quote(theme.lower().replace(' ', '-')))['returncode'] == 0, 'Omarchy applied a theme')
         ctx.wait(lambda: len(_mine(ctx)) == len(KEYS), 'put.gd\'s keys are bound again after a theme change', timeout=15, interval=.5)
         ctx.expect(_others(ctx) == before, 'and so are Omarchy\'s')
+        mark.change()
         wall.settle()
-        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-after-theme'), wall.expected(whole),
-                'the desktop by hotkey after a theme change', whole)
+        m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-after-theme'), whole,
+                  'the desktop by hotkey after a theme change')
 
 
 @recipe('region.hint-pill', 'region.live-mode', needs=('every-monitor',), checks=('hypr.selector-not-in-picture',), red=m._plate,
         desktop_drawn=True, timeout=240)
 def selector_not_in_picture(ctx):
     """With layers that take three seconds to fade, neither the selector nor the countdown is in the picture."""
-    with _changed(ctx), m._keys(ctx, KEYS, regionSelectionMode='live', captureDelaySeconds=0, captureDelayShortcuts=True) as wall:
+    with _changed(ctx), m._keys(ctx, KEYS, regionSelectionMode='live', captureDelaySeconds=0, captureDelayShortcuts=True) as wall, \
+            _fresh(ctx, wall) as mark:
         _tell(ctx, 'hl.config({ animations = { enabled = true } })')
         for leaf in ('layers', 'layersIn', 'layersOut', 'fadeLayers', 'fadeLayersIn', 'fadeLayersOut'):
             _tell(ctx, 'hl.animation({ leaf = "%s", enabled = true, speed = 30, bezier = "default" })' % leaf)
@@ -206,14 +232,15 @@ def selector_not_in_picture(ctx):
                    and slow['fadeLayersOut']['speed'] == 30 and slow['layersOut']['speed'] == 30, 'Hyprland fades layers for three seconds')
         ctx.break_here()
         wall.move(*m.AWAY)
-        m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), wall.expected(RECT), 'the region', RECT)
+        m._marked(ctx, wall, mark, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), RECT, 'the region')
         time.sleep(4)
+        mark.change()
         Scope(ctx).patch({'preferences': {'captureDelaySeconds': 3}})
         wall.move(*m.AWAY)
         operation, whole = m._press(ctx, wall, 'desktop'), m._desktop(wall)
         ctx.wait(lambda: wall.pill(ctx.target.capture_image(0), 0), 'the countdown shows', interval=.2)
         m._show(ctx, 'countdown')
-        m._same(ctx, m._picture(ctx, operation, 'saved-desktop'), wall.expected(whole), 'the desktop after a countdown', whole)
+        m._marked(ctx, wall, mark, m._picture(ctx, operation, 'saved-desktop'), whole, 'the desktop after a countdown')
 
 
 @recipe('shortcut.desktop', needs=('every-monitor',), checks=('hypr.rotated-monitor',), red=_repaint, desktop_drawn=True, timeout=240)
@@ -221,8 +248,7 @@ def rotated_monitor(ctx):
     """A monitor turned to portrait is captured upright, as grim sees it; turned back, the picture is exact again."""
     if len(m._wall(ctx).monitors) != 1:
         ctx.blocked('needs a desktop with one monitor')
-    with _changed(ctx), m._keys(ctx, KEYS) as wall:
-        ctx.break_here()
+    with _changed(ctx), m._keys(ctx, KEYS) as wall, _no_banners(ctx):
         wall.move(*m.AWAY)
         resident = ctx.call('ui.snapshot').get('pid') or ctx.shell('pidof putgd')['stdout'].strip()
         one = _ask(ctx, 'monitors')[0]
@@ -245,6 +271,7 @@ def rotated_monitor(ctx):
             ctx.wait(lambda: seen.append(grim()) or seen[-1].tobytes() == seen[-2].tobytes(), 'the turned monitor shows a still picture', interval=.5)
             ctx.expect(seen[-1].size == (one['height'], one['width']), 'the monitor is portrait now')
             ctx.expect(len(seen[-1].convert('RGB').resize((64, 64)).getcolors(4096)) > 3, 'the turned monitor shows the picture, not a blank screen')
+            ctx.break_here()
             operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
             m._same(ctx, m._picture(ctx, operation, 'saved-portrait'), seen[-1], 'the turned monitor', [0, 0, *seen[-1].size])
         finally:
@@ -252,8 +279,8 @@ def rotated_monitor(ctx):
         ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 0, 'Hyprland turned the monitor back')
         wall.settle()
         wall.move(*m.AWAY)
-        whole = m._desktop(wall)
-        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-back'), wall.expected(whole), 'the monitor turned back', whole)
+        with _fresh(ctx, wall) as mark:
+            m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-back'), m._desktop(wall), 'the monitor turned back')
         ctx.expect((ctx.call('ui.snapshot').get('pid') or ctx.shell('pidof putgd')['stdout'].strip()) == resident, 'put.gd is the same process as before')
 
 
@@ -280,7 +307,7 @@ def clipboard_history(ctx):
         # By content: Omarchy lists a picture once, and gives it a new time and place when it is copied again.
         return [e.get('text') or e['path'] for e in json.loads(ctx.shell('cat ' + HISTORY)['stdout'] or '[]')]
     with m._keys(ctx, {**KEYS, 'copyimage': 'Ctrl+Shift+F9', 'clipboard': 'Ctrl+Shift+F10'}, regionSelectionMode='live',
-                 uploadClipboardBehavior='each_link') as wall:
+                 uploadClipboardBehavior='each_link') as wall, _fresh(ctx, wall) as mark:
         scope = Scope(ctx)
         scope.initialize()
         off = 'omarchy.clipboard' in json.dumps(json.loads(ctx.shell('cat ~/.config/omarchy/shell.json')['stdout']).get('disabledPlugins') or [])
@@ -294,7 +321,7 @@ def clipboard_history(ctx):
             first = clipboard.owner(scope, scope.root + '/words.txt', 'text/plain;charset=utf-8', name='other-app-text')
             ctx.wait(lambda: words in listed(), 'Omarchy listed the text', timeout=10, interval=.5)
             ctx.shell('printf %s "Selected in another app" | wl-copy --primary >/dev/null 2>&1')
-            picture = wall.expected([40, 60, 333, 222])
+            picture = wall.expected([40, 60, 333, 222], stamp=marker.stamp(mark.value))
             stream = io.BytesIO()
             picture.convert('RGB').save(stream, 'PNG')
             scope.write(scope.root + '/picture.png', stream.getvalue())
@@ -303,11 +330,14 @@ def clipboard_history(ctx):
             time.sleep(1.5)
             before = listed()
             ctx.expect(all(entry in before for entry in earlier) and before[1] == words, 'Omarchy listed the picture and the text')
-            m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'clipboard'), 'saved-from-clipboard'), picture, 'the picture another app copied')
+            taken = m._picture(ctx, m._press(ctx, wall, 'clipboard'), 'saved-from-clipboard')
+            mark.check(taken)
+            m._same(ctx, taken, picture, 'the picture another app copied')
             time.sleep(1.5)
             _only_grew(ctx, before, listed(), 'after taking the clipboard')
             before = listed()
 
+            mark.change()
             wall.move(*m.AWAY)
             seen = {o['id'] for o in tray._recent(ctx)}
             ctx.key_drawn('Ctrl+Shift+F9', 0, lambda image: wall.drawn(image, 0))
@@ -322,7 +352,7 @@ def clipboard_history(ctx):
             data = ctx.wait(pasted, 'another app can paste the region put.gd copied', timeout=10, interval=.4)
             image = Image.open(io.BytesIO(data)).convert('RGBA')
             m._save(ctx, 'pasted', image)
-            m._same(ctx, image, wall.expected(RECT), 'the region pasted by another app', RECT)
+            m._marked(ctx, wall, mark, image, RECT, 'the region pasted by another app')
             ctx.expect({o['id'] for o in tray._recent(ctx)} == seen, "copying a region starts no capture that History would list")
             time.sleep(1.5)
             _only_grew(ctx, before, listed(), 'after copying a region')
@@ -334,22 +364,30 @@ def clipboard_history(ctx):
 
 
 def _recorded(ctx, wall, rid, rect, what):
-    """Record while the picture changes; the clip's first and last pictures are the two scenes, and nothing else."""
-    selectors._start(ctx, rid)
-    ctx.break_here()
-    time.sleep(2)
-    m._show(ctx, 'recording-' + what)
-    red = wall['scene']['plate']
-    wall.set(settled=False, repaint=True, plate=red)
-    time.sleep(2)
-    frames = m._stopped(ctx, rid)
-    for name, image in frames.items():
-        m._save(ctx, 'clip-%s-%s' % (what, name), image)
-        ctx.expect(image.size == (rect[2], rect[3]), 'the clip of the %s is %dx%d, not %dx%d' % (what, rect[2], rect[3], *image.size))
-        stray = wall.solid(image, 0, 9, 60, wall.expected(rect, repaint=name == 'last'))
-        ctx.expect(stray is None, 'the %s frame of the %s is what the screen showed; it differs around %s' % (name, what, stray))
-    ctx.note('the clip of the %s: first and last picture compared' % what)
-    wall.set(settled=False, repaint=False, plate=False)
+    """Record while the picture changes; the clip's first and last pictures are the two scenes, and nothing else. Both carry the number
+    that the page got for this recording alone: an older clip has another one (suite.py runs the check once more with that)."""
+    with marker.fresh(ctx, marker.wall(ctx, wall, heads=(0,))) as mark:
+        stamp = marker.stamp(mark.value)
+        selectors._start(ctx, rid)
+        ctx.break_here()
+        time.sleep(2)
+        m._show(ctx, 'recording-' + what)
+        red = wall['scene']['plate']
+        wall.set(settled=False, repaint=True, plate=red)
+        time.sleep(2)
+        frames = m._stopped(ctx, rid)
+        selectors._cancel_record(ctx, rid)      # the review window lies on the page, whose number has to be seen again below
+        for name, image in frames.items():
+            m._save(ctx, 'clip-%s-%s' % (what, name), image)
+        for name, image in frames.items():
+            right = image.size == (rect[2], rect[3])
+            ctx.expect(right, 'the clip has the size of the %s' % what + ('' if right else ': %dx%d, not %dx%d' % (*image.size, rect[2], rect[3])))
+            stray = wall.solid(image, 0, 9, 60, wall.expected(rect, repaint=name == 'last', stamp=stamp))
+            ctx.expect(stray is None, 'the clip of the %s shows what the screen showed' % what + (
+                '' if stray is None else '; its %s picture differs around %s' % (name, stray)))
+        for name, image in frames.items():
+            mark.check(image, what='the %s picture of the clip' % name)
+    wall.set(settled=False, repaint=False, plate=False, stamp=None)
 
 
 def _picker(ctx):
@@ -476,7 +514,7 @@ def _no_server(ctx):
 def upload_capture(ctx):
     """A capture by hotkey arrives on the server byte for byte, and it is what the screen showed."""
     Image, _, _ = image_modules()
-    with outcomes._lane(ctx) as (scope, service), m._keys(ctx, KEYS) as wall:
+    with outcomes._lane(ctx) as (scope, service), m._keys(ctx, KEYS) as wall, _no_banners(ctx), _fresh(ctx, wall) as mark:
         scope.patch({'actions': {'desktop': {'destination': 'upload', 'profileId': service.profile_id}}})
         ctx.break_here()
         wall.move(*m.AWAY)
@@ -484,7 +522,7 @@ def upload_capture(ctx):
         _, data = outcomes._complete(scope, service, m._press(ctx, wall, 'desktop')['id'])
         image = Image.open(io.BytesIO(data)).convert('RGBA')
         m._save(ctx, 'uploaded', image)
-        m._same(ctx, image, wall.expected(whole), 'the uploaded desktop', whole)
+        m._marked(ctx, wall, mark, image, whole, 'the uploaded desktop')
 
 
 @recipe('event.file-manager-upload', checks=('hypr.upload',), red=_no_server, desktop_drawn=True, timeout=300)
@@ -546,8 +584,8 @@ def permission_allowed(ctx):
     if _permission(ctx) != ('deny' if ctx.red else 'allow'):
         ctx.blocked('prepare the guest first: tools/lab/hyprland_permission.py RUN ' + ('deny' if ctx.red else 'allow'))
     ctx.break_here()
-    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall:
-        whole = m._desktop(wall)
+    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall, _fresh(ctx, wall) as mark:
         wall.move(*m.AWAY)
-        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
-        m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), wall.expected(RECT), 'the region', RECT)
+        m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), m._desktop(wall), 'the desktop')
+        mark.change()
+        m._marked(ctx, wall, mark, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), RECT, 'the region')

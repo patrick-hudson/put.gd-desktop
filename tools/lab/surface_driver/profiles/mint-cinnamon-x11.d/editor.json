@@ -41,11 +41,14 @@
     "editorStylePaddingLarge": [
       "Padding: large"
     ],
+    "blurStyleBlur": [
+      "Blur style: blur"
+    ],
+    "blurStylePixelate": [
+      "Blur style: pixelate"
+    ],
     "lineWidth": [
       "Line width"
-    ],
-    "textFont": [
-      "Font"
     ],
     "colorSwatchRed": [
       "Color Red"

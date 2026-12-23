@@ -10,17 +10,20 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import fnmatch
 import io
 import json
 import shlex
 import time
 from pathlib import PurePosixPath
 
+from tools.lab.surface_driver.api import RecipeFailed
 from tools.lab.surface_driver.clips import RATE, Picture
 from tools.lab.surface_driver.fixtures.recordings import grade, on_disk, recording, take
+from tools.lab.surface_driver.recipes import in_turn
 from tools.lab.surface_driver.recipes.dialogs import choose_review_copy
 from tools.lab.surface_driver.recipes.recording import CUT, _cli, _copy, _record, _witness, edit_now, judge, received, still, uncut, undone
-from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _left_out, _new, _press, _proof, _tell, _without, format_box, pick_from_list, recipe
+from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _left_out, _new, _press, _proof, _tell, _without, click_format_box, pick_from_list, recipe
 from tools.lab.surface_driver.recipes.settings_folders import Folder
 
 REFERENCE = '30-review'
@@ -29,6 +32,8 @@ REFERENCE = '30-review'
 CAPTURE_BUDGET = 240
 EXPORT_BUDGET = 480
 MULTI_EXPORT_BUDGET = 720
+
+RETRY_PREVIEW = 3114      # Retry preview does not bring the picture back.
 
 
 def _state(ctx, rid):
@@ -159,7 +164,7 @@ def _counter(ctx, rid, label, dimmed=False):
         x, y, w, h = (v * scale for v in state['video']['rect'])
         picture = image.convert('L').crop((round(x), round(y), round(x + w), round(y + h)))
     if dimmed:
-        picture = ImageOps.autocontrast(picture)
+        picture = ImageOps.autocontrast(picture, cutoff=2)      # not by the few white pixels of the pointer in it
     number = Picture(picture.tobytes(), *picture.size).counter()
     ctx.expect(number is not None, 'the number in the picture can be read')
     return number
@@ -198,7 +203,7 @@ def _menu_choice(ctx, menu, selector):
 
 def _choose_format(ctx, rid, fmt, codec=''):
     pid = ctx.geometry('review')['pid']
-    ctx.click(format_box(ctx, pid), window='review')
+    click_format_box(ctx, pid, lambda box: ctx.click(box, window='review'))
     pick_from_list(ctx, pid, FORMAT_NAMES[fmt, codec])
     choice = {'format': fmt, 'codec': codec}
     ctx.wait(lambda: _state(ctx, rid)['format'] == choice, 'the window accepts the menu selection')
@@ -270,13 +275,21 @@ def look():
     before = time.monotonic()
     state = json.loads(run(command, input=REQUEST))['result']
     return [before, time.monotonic(), state['playheadUs'], state['playing']]
+def streams():
+    # What plays into the desktop's sound server: {number: whose it is}.
+    own = lambda s: s.get('properties', {})
+    return {s['index']: '%s, %s' % (own(s).get('application.name', '?'), own(s).get('application.process.binary', '?'))
+            for s in json.loads(run(['pactl', '-f', 'json', 'list', 'sink-inputs'], env=desktop) or '[]')}
+def heard(before, now):
+    # Aurora's speech service keeps a silent stream open for good. One that is put.gd's counts, whenever it was opened.
+    return [whose for number, whose in now.items() if number not in before or 'putgd' in whose or 'put.gd' in whose]
 def watch():
-    rows, sounds, limit = [], None, time.monotonic() + 15
+    rows, sounds, limit, already = [], None, time.monotonic() + 15, streams()
     while not (row := look())[3] and time.monotonic() < limit: pass
     until = time.monotonic() + SECONDS
     while row[3] and time.monotonic() < until:
         rows.append(row)
-        if sounds is None: sounds = run(['pactl', 'list', 'short', 'sink-inputs'], env=desktop).splitlines()
+        if sounds is None: sounds = heard(already, streams())
         row = look()
     return {'rows': rows, 'last': row, 'sounds': sounds}
 try: seen = watch()
@@ -284,6 +297,24 @@ except Exception: seen = {'wrong': traceback.format_exc()[-600:]}
 with open(ANSWER + '.part', 'w') as f: json.dump(seen, f)
 os.replace(ANSWER + '.part', ANSWER)
 """
+
+# Red: another program plays into the desktop's sound server while the clip runs. It is silence, so nobody hears it.
+STREAM = """
+import json, os, subprocess, time
+desktop = dict(os.environ, XDG_RUNTIME_DIR=os.environ.get('PIPEWIRE_RUNTIME_DIR') or os.environ['XDG_RUNTIME_DIR'])
+listed = lambda: len(json.loads(subprocess.run(['pactl', '-f', 'json', 'list', 'sink-inputs'], env=desktop, text=True, capture_output=True, timeout=5).stdout or '[]'))
+time.sleep(2)      # the watcher has counted by now what played before
+before = listed()
+with subprocess.Popen(['timeout', '20', 'pacat', '--playback', '--raw', '--format=s16le', '--rate=48000', '--channels=1', '/dev/zero'], env=desktop) as stream:
+    while listed() <= before and stream.poll() is None: time.sleep(.1)
+    if stream.poll() is None: open(READY, 'w').close()
+"""
+
+
+def _other_sound(ctx):
+    ready = ctx._fixture_manager.scope.root + '/another-program-plays'
+    ctx._fixture_manager.scope.launch(['python3', '-c', STREAM.replace('READY', repr(ready))], name='another-program')
+    ctx.wait(lambda: ctx.shell('test -e ' + shlex.quote(ready) + ' && echo yes')['stdout'].strip(), 'another program plays', timeout=10)
 
 
 def _watch(ctx, rid, seconds, play):
@@ -326,11 +357,24 @@ def _untimed(ctx):
     edit_now(ctx, whole)
 
 
+def _press_play(ctx, rid):
+    """A click on the button, which is called Pause while the clip plays: where the controls are found by name, that is the name."""
+    known = ctx.profile.get('live_controls', {})
+    if 'play' not in known:
+        return ctx.click('play', window='review', offset=(12, 16))
+    ctx.profile['live_controls'] = {**known, 'play': {**known['play'], 'name': 'Pause' if _state(ctx, rid)['playing'] else 'Play'}}
+    try:
+        ctx.click('play', window='review', offset=(12, 16))
+    finally:
+        ctx.profile['live_controls'] = known
+
+
 @recipe('review.play', needs=('recording',), timeout=EXPORT_BUDGET, red=_in_turn)
 def playback(ctx):
     """Play and Space play the kept part in real time: over the cut, silently, to the trim end; pressed again they pause."""
     rid = _open(ctx)
     cut = _cut(ctx, rid, .3, .5)
+    _shown(ctx, rid, _seek(ctx, rid, 0)['playheadUs'])      # the cut leaves the playhead elsewhere
     zero = _counter(ctx, rid, 'first-picture')
     _picture(ctx, rid)
     end = _seek(ctx, rid, .85)['playheadUs']
@@ -338,7 +382,8 @@ def playback(ctx):
     ctx.wait(lambda: _inspect(ctx, rid)['edit']['trimEnd'], 'the clip ends earlier')
     end = _inspect(ctx, rid)['edit']['trimEnd']
     frame = 1_000_000 // _inspect(ctx, rid)['config']['fps']
-    for how, press in (('Space', lambda: ctx.keys('Space')), ('Play', lambda: ctx.click('play', window='review', offset=(12, 16)))):
+    _drive(ctx, rid, 'speed', speed=.5)     # at 1x the clip was over before a click arrived on Debian
+    for how, press in (('Space', lambda: ctx.keys('Space')), ('Play', lambda: _press_play(ctx, rid))):
         def play():
             _seek(ctx, rid, .05)
             press()
@@ -346,27 +391,53 @@ def playback(ctx):
         def pause():
             if not _state(ctx, rid)['playing']:      # it ran to its end while the press was left out
                 play()
+            before = _state(ctx, rid)
             press()
+            after = _state(ctx, rid)
+            in_turn.found(ctx, pressed_to_pause=how, clip_ends_at_us=end, **{
+                when + name: state[key] for when, state in (('before_', before), ('after_', after)) for name, key in (('playing', 'playing'), ('playhead_us', 'playheadUs'))})
         _each(ctx, play, lambda: ctx.wait(lambda: _state(ctx, rid)['playing'], how + ' plays'))
         _each(ctx, pause,
               lambda: ctx.wait(lambda: not (s := _state(ctx, rid))['playing'] and s['playheadUs'] < end - 2 * frame, how + ' pauses before the end'))
+    _drive(ctx, rid, 'speed', speed=1)
+
+    watched = {}
+
+    def watch(first=lambda: None):
+        def play():
+            first()
+            ctx.keys('Space')
+        _seek(ctx, rid, 0)
+        watched.update(_watch(ctx, rid, 8, play), stopped_at=_state(ctx, rid)['playheadUs'])
+
+    def silent():
+        sounds = watched['sounds']
+        in_turn.found(ctx, playing_into_the_sound_server_during_playback=sounds)
+        says = 'playback makes no sound'
+        ctx.expect(sounds == [], says if sounds == [] else says + '; something plays a sound: ' + '; '.join(sounds or ['nobody looked']))
 
     def played():
-        _seek(ctx, rid, 0)
-        seen = _watch(ctx, rid, 8, lambda: ctx.keys('Space'))
-        rows = seen['rows']
+        rows = watched['rows']
         ctx.note('playhead: ' + json.dumps([[round(r[1] - rows[0][1], 2), r[2]] for r in rows]))
         ctx.expect(len(rows) > 10 and rows[0][2] < cut['start'] and rows[-1][2] > cut['end'], 'it was watched from before the cut to after it')
         kept, took = (rows[-1][2] - rows[0][2] - (cut['end'] - cut['start'])) / 1e6, rows[-1][1] - rows[0][1]
+        in_turn.found(ctx, cut_from_us=cut['start'], cut_to_us=cut['end'], playheads_inside_the_cut=len([r for r in rows if cut['start'] < r[2] < cut['end']]),
+                      trim_end_us=end, stopped_at_us=watched['stopped_at'], seconds_of_the_clip=round(kept, 2), seconds_it_took=round(took, 2))
         wrong = [what for holds, what in (
             (not [r for r in rows if cut['start'] + frame < r[2] < cut['end'] - frame], 'playback shows the cut part'),
-            (not seen['last'][3], 'playback does not stop by itself'),
-            (abs(_state(ctx, rid)['playheadUs'] - end) <= 2 * frame, 'it does not stop at the trim end'),
-            (abs(kept - took) < .35, 'the kept part does not run in real time: %.2f s in %.2f s' % (kept, took)),
-            (seen['sounds'] == [], 'something plays a sound')) if not holds]
-        ctx.expect(not wrong, '; '.join(wrong) or 'playback jumps over the cut part and stops at the trim end, in real time (%.2f s in %.2f s) and without a sound' % (kept, took))
-        _shows(ctx, rid, 'at-the-trim-end', zero, _state(ctx, rid)['playheadUs'])
-    _broken(ctx, lambda ctx: edit_now(ctx, {'op': 'resetTrim'}, lambda edit: {'op': 'removeCut', 'cutId': edit['cuts'][0]['id']}), played)
+            (not watched['last'][3], 'playback does not stop by itself'),
+            (abs(watched['stopped_at'] - end) <= 2 * frame, 'it does not stop at the trim end'),
+            (abs(kept - took) < .35, 'the kept part does not run in real time: %.2f s in %.2f s' % (kept, took))) if not holds]
+        ctx.expect(not wrong, '; '.join(['playback jumps over the cut part and stops at the trim end', *wrong]))
+        _shows(ctx, rid, 'at-the-trim-end', zero, watched['stopped_at'])
+
+    def whole(ctx):
+        edit_now(ctx, {'op': 'resetTrim'}, lambda edit: {'op': 'removeCut', 'cutId': edit['cuts'][0]['id']})
+        watch()
+    if not ctx.red:
+        watch()
+    _broken(ctx, lambda ctx: watch(lambda: _other_sound(ctx)), silent)
+    _broken(ctx, whole, played)
     _tell(ctx)
 
 
@@ -397,7 +468,7 @@ def speeds(ctx):
             _drive(ctx, rid, 'speed', speed=speed)
     for speed, label in ((.5, '0.5×'), (2, '2×'), (4, '4×'), (1, '1×')):
         def choose():
-            ctx.click('playSpeed', window='review')
+            _press_button(ctx, 'playSpeed')
             _menu_choice(ctx, 'reviewSpeedMenu', 'text:' + label)
         _each(ctx, choose, lambda: ctx.wait(lambda: _state(ctx, rid)['speed'] == speed, 'the menu sets ' + label))
         _picture(ctx, rid)
@@ -419,6 +490,23 @@ def speeds(ctx):
     _tell(ctx)
 
 
+def _press_named(ctx, name, words, window='review'):
+    """The button NAME; where the desktop's Qt gives no ids, as Mint's, the topmost button called WORDS. Time that is selected brings a row
+    with a second Cut, Redact and Blur below the picture. If none is found, the receipt says what the desktop does list."""
+    pid = ctx.geometry('review')['pid']
+    nodes = ctx.accessible({'pid': pid, 'visible': True, 'showing': True})
+    if any(n['objectName'] for n in nodes):
+        return ctx.click(name, window=window)
+    named = [n['rect'] for n in nodes if n['rect'] and ('button' in n['role'] or n['role'] == 'menu') and fnmatch.fnmatchcase(n['name'], words)]
+    if not named:
+        listed = [[n['role'], n['name'][:40], n['rect'], n['visible'], n['showing']] for n in ctx.accessible({'pid': pid}) if 'button' in n['role'] or fnmatch.fnmatchcase(n['name'], words)]
+        ctx.blocked('no button called %r is listed for screen readers here; these are: %s' % (words, json.dumps(listed, ensure_ascii=False)[:3000]))
+    x, y, w, h = min(named, key=lambda rect: rect[1])
+    if window != 'review':
+        ctx.focus(window, raise_window=False)       # the question lies over the review window, which was the target so far (Mint, 2026-12-23)
+    ctx.click_at(round(x + w / 2), round(y + h / 2))
+
+
 def _two_cuts(ctx, rid, shows=lambda words, test: test()):
     """Select a time by hand and cut it, once by the button and once by C. SHOWS: the proof of the check that is about this."""
     duration = _inspect(ctx, rid)['durationUs']
@@ -430,7 +518,7 @@ def _two_cuts(ctx, rid, shows=lambda words, test: test()):
         chosen = ctx.wait(lambda: _state(ctx, rid)['selection'], 'a drag on the filmstrip selects time')
         ctx.expect(all(abs(chosen[k] - duration * v) < 100_000 for k, v in (('start', start), ('end', end))), 'the time under the drag is selected')
         return chosen
-    for count, (span, press, what) in enumerate((((.25, .4), lambda: ctx.click('toolCut', window='review'), 'the Cut button'),
+    for count, (span, press, what) in enumerate((((.25, .4), lambda: _press_named(ctx, 'toolCut', 'Cut'), 'the Cut button'),
                                                  ((.6, .7), lambda: ctx.keys('C'), 'C')), 1):
         selection = select(*span)
         _frame(ctx, 'selected', None)
@@ -479,7 +567,7 @@ def undo_redo(ctx):
     rid = _open(ctx)
     cuts = _two_cuts(ctx, rid)
     both = cuts()
-    press = lambda name: ctx.click(name, window='review') if name.startswith('tool') else ctx.keys(name)
+    press = lambda name: _press_button(ctx, name) if name.startswith('tool') else ctx.keys(name)
     for back, again in (('Ctrl+Z', 'Ctrl+Shift+Z'), ('Ctrl+Z', 'Ctrl+Y'), ('toolUndo', 'toolRedo')):
         each(lambda: press(back), lambda: cuts() == both[:1], back + ' takes the last cut back')
         each(lambda: press(again), lambda: cuts() == both, again + ' brings it back')
@@ -608,7 +696,7 @@ def trim_reset(ctx):
     _shown(ctx, rid, _seek(ctx, rid, 0)['playheadUs'])
     ends, _ = _trimmed(ctx, rid)
     if not _state(ctx, rid)['panel']['overlayOpen']:
-        ctx.click('editsToggle', window='review')
+        _press_button(ctx, 'editsToggle')
     trim_row = lambda: next((r['name'] for r in _rows(ctx) if r['name'].startswith('Trim')), None)
     ctx.click('text:' + ctx.wait(trim_row, 'Edits lists the trim'), window='review')
     ctx.wait(lambda: (_state(ctx, rid)['selectedEdit'] or {}).get('kind') == 'trim', 'a click on its row selects the trim')
@@ -651,8 +739,8 @@ def _steps(ctx, buttons):
         _each(ctx, act, lambda: ctx.wait(lambda: abs((s := _state(ctx, rid))['playheadUs'] - target) < frame // 2
                                          and s['preview']['shownUs'] is not None and not s['preview']['stale'], what))
         now = _state(ctx, rid)['playheadUs']
-    for act, step, what in ((lambda: ctx.click('nextFrame', window='review'), 1, 'the next frame button goes one frame on'),
-                            (lambda: ctx.click('previousFrame', window='review'), -1, 'the previous frame button goes one frame back'),
+    for act, step, what in ((lambda: _press_button(ctx, 'nextFrame'), 1, 'the next frame button goes one frame on'),
+                            (lambda: _press_button(ctx, 'previousFrame'), -1, 'the previous frame button goes one frame back'),
                             (key('.'), 1, '. goes one frame on'), (key(','), -1, ', goes one frame back')) if buttons else (
                             (key('Right'), 1, 'Right goes one frame on'), (key('Left'), -1, 'Left goes one frame back')):
         before = _counter(ctx, rid, 'before-a-step')
@@ -800,7 +888,7 @@ def selection_keys(ctx):
     ctx.wait(lambda: _inspect(ctx, rid)['edit']['trimStart'], 'the clip has a trim')
     _drive(ctx, rid, 'selectEdit', kind='trim')
     _seek(ctx, rid, .5)
-    ctx.click('reviewPanelTrimStartsTime', window='review')
+    ctx.click(_by_words(ctx, 'reviewPanelTrimStartsTime', 'Trim starts*'), window='review')
     ctx.keys('[', ']')
     ctx.expect(_state(ctx, rid)['selection'] is None, 'in a time field the keys select nothing')
     _frame(ctx, 'after', None)
@@ -939,7 +1027,7 @@ def _put_away(ctx, act):
 @recipe('review.placement-cancel', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
 def cancel_placement(ctx):
     """Cancel in the placement banner puts the cover tool away."""
-    _put_away(ctx, lambda rid: ctx.click('cancelPlacement', window='review'))
+    _put_away(ctx, lambda rid: _press_named(ctx, 'cancelPlacement', 'Cancel*'))
     _frame(ctx, 'after')
     _tell(ctx)
 
@@ -978,7 +1066,8 @@ def disarm(ctx):
     _tell(ctx)
 
 
-@recipe('review.frame', needs=('recording',), timeout=MULTI_EXPORT_BUDGET, red=_in_turn)
+# About a dozen drags, each up to a minute on a slow guest (Debian, 2026-12-22, ran out of 720 s).
+@recipe('review.frame', needs=('recording',), timeout=1500, red=_in_turn)
 def viewer_covers(ctx):
     """Draw, move and resize covers in the picture with the tool still in hand, and pan at 100%."""
     each = _proving(ctx, 'review.frame')
@@ -1052,10 +1141,13 @@ def viewer_covers(ctx):
     each(lambda: ctx.drag((x, y), (x, y - 30)), lambda: abs(at()[1] - was[1] + 30) <= 3, 'a drag pans the picture')
     ctx.expect([m['rect'] for m in _covers(ctx, rid)] == boxes, 'and moves no cover')
     _frame(ctx, 'panned', None)
-    ctx.click('pictureZoomFit', window='review')
+    ctx.click(_fit_button(ctx), window='review')
     ctx.click_at(*_where(ctx, rid, of(first)))
     ctx.wait(lambda: (_state(ctx, rid)['selectedEdit'] or {}).get('id') == first['id'], 'the cover is selected')
-    each(lambda: ctx.click_at(*_video(ctx, rid, .05, .95)), lambda: not _state(ctx, rid)['selectedEdit'], 'a click beside the covers deselects')
+    now = [m['rect'] for m in _covers(ctx, rid)]
+    ctx.expect(now == boxes, 'the click leaves the cover where it is (issue 3117); it was at %s and is at %s' % (boxes[0], now[0]))
+    # Half-way down: in this small window the playback bar hides the bottom of the picture (issue 3045).
+    each(lambda: ctx.click_at(*_video(ctx, rid, .05, .5)), lambda: not _state(ctx, rid)['selectedEdit'], 'a click beside the covers deselects')
     _export_spoiled(ctx, rid, 'review-check', _moved_cover,
                     shows=lambda test: _proof(ctx, 'review.frame', 'the exported clip has this edit', test))
     _new(ctx, rid)
@@ -1074,9 +1166,29 @@ def _full_size(ctx, rid):
     return at
 
 
+def _by_words(ctx, name, words):
+    """The control NAME of the review window, or by its WORDS where the desktop's Qt gives no object names, as Mint's."""
+    return name if ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, 'objectName': name}) else 'text-glob:' + words
+
+
+# What screen readers are told where that differs from the words on the button, which is all the catalog has.
+SPOKEN = {'playSpeed': 'Playback speed', 'previousFrame': 'Previous frame', 'nextFrame': 'Next frame', 'timelineZoom': 'Zoom the timeline',
+          'editsToggle': 'Edits', 'toolUndo': 'Undo', 'toolRedo': 'Redo'}
+
+
+def _press_button(ctx, name):
+    ctx.click(_by_words(ctx, name, SPOKEN[name]), window='review')
+
+
+def _fit_button(ctx):
+    """Its words change with the size of the window."""
+    return _by_words(ctx, 'pictureZoomFit', 'Fit · *')
+
+
 def _view_middle(ctx, rid):
     """The middle of the part of the window that shows the picture."""
-    view = ctx.accessible({'pid': ctx.geometry('review')['pid'], 'objectName': 'frame', 'visible': True, 'showing': True})
+    here = {'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True}
+    view = ctx.accessible({**here, 'objectName': 'frame'}) or ctx.accessible({**here, 'name': 'Recording frame'})    # Mint's Qt gives no object names
     ctx.expect(len(view) == 1, 'the picture is on the screen')
     x, y, w, h = view[0]['rect']
     return round(x + w / 2), round(y + h / 2)
@@ -1100,10 +1212,11 @@ def cover_times(ctx):
     rid = _open(ctx)
     _one_cover(ctx, rid)
     frame = 1_000_000 // _inspect(ctx, rid)['config']['fps'] + 1
-    for key, side, fraction in (('Shift+I', 'start', .25), ('Shift+O', 'end', .75)):
+    # The cover begins with the picture that is shown for the playhead and ends after it. That picture can be the next one after the playhead.
+    for key, side, fraction, after in (('Shift+I', 'start', .25, 0), ('Shift+O', 'end', .75, frame)):
         playhead = _seek(ctx, rid, fraction)['playheadUs']
-        _shown(ctx, rid, playhead)
-        each(lambda: ctx.keys(key), lambda: abs(_covers(ctx, rid)[0][side] - playhead) <= frame, key + ' sets that end of the cover at the playhead')
+        wanted = _shown(ctx, rid, playhead)['preview']['shownUs'] + after
+        each(lambda: ctx.keys(key), lambda: abs(_covers(ctx, rid)[0][side] - wanted) <= frame / 2, key + ' sets that end of the cover at the playhead')
     _frame(ctx, 'timed', None)
     _export_spoiled(ctx, rid, 'review-check', _untimed,
                     shows=lambda test: _proof(ctx, 'review.mask-in-out', 'the exported clip has this edit', test))
@@ -1185,6 +1298,10 @@ def annotate(ctx):
     rid = _open(ctx)
     scale = _inspect(ctx, rid)['canvas'][0] / 640
     marks = lambda: _inspect(ctx, rid)['edit']['masks']
+    # Mint's Qt 6.4 passes no ids on: there it is the one field that has the keyboard and takes text.
+    field = ({'states': {'focused': True, 'editable': True}} if ctx.profile.get('at_spi', {}).get('object_names') is False
+             else {'objectName': 'annotationText'})
+    text_field = lambda: ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, **field})
     drawn = {}
     for kind, key, rect in MARKS:
         rect = [round(v * scale) for v in rect]
@@ -1201,10 +1318,10 @@ def annotate(ctx):
                 return ctx.drag(_where(ctx, rid, rect, 0, 0), _where(ctx, rid, rect, 1, 1))
             ctx.click_at(*_where(ctx, rid, rect, 0, 0))
             if kind == 'text':
-                ctx.wait(lambda: ctx.accessible({'pid': ctx.geometry('review')['pid'], 'objectName': 'annotationText', 'visible': True}), 'a text field opens in the picture')
+                ctx.wait(text_field, 'a text field opens in the picture')
                 ctx.type_text('Mark')
                 ctx.keys('Return')
-        each(take_tool, lambda: (s := _state(ctx, rid))['armed'] == kind and not s['viewer']['placeWaiting'], key + ' takes the tool ' + kind)
+        each(take_tool, lambda: (s := _state(ctx, rid))['armed'] == kind and not s['viewer']['placeWaiting'], ('the Annotate menu' if kind == 'ellipse' else key) + ' takes the tool ' + kind)
         each(draw, lambda: len(marks()) == len(drawn) + 1 and marks()[-1]['kind'] == kind, 'the ' + kind + ' is drawn')
         drawn[kind] = marks()[-1]['id']
     ctx.keys('Esc')
@@ -1216,14 +1333,14 @@ def annotate(ctx):
         ctx.click_at(*_where(ctx, rid, of(kind)['rect'], fx, fy))
         ctx.wait(lambda: (_state(ctx, rid)['selectedEdit'] or {}).get('id') == drawn[kind], 'a click selects the ' + kind)
         if not _state(ctx, rid)['panel']['overlayOpen']:
-            ctx.click('editsToggle', window='review')
+            _press_button(ctx, 'editsToggle')
             ctx.wait(lambda: _state(ctx, rid)['panel']['overlayOpen'], 'its settings are shown')
     # Text, colour, size, an endpoint and the time, each by hand.
     chosen('text', .5, .5)
 
     def retype():
         ctx.click('editAnnotationText', window='review')
-        ctx.wait(lambda: ctx.accessible({'pid': ctx.geometry('review')['pid'], 'objectName': 'annotationText', 'visible': True}), 'the text opens again')
+        ctx.wait(text_field, 'the text opens again')
         ctx.keys('Ctrl+A')
         ctx.type_text('Other')
         ctx.keys('Return')
@@ -1268,7 +1385,10 @@ def _covers_drawn(ctx, rid):
 
 def _rows(ctx):
     """The rows of the Edits list that are on screen."""
-    return ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True, 'objectName': 'reviewPanelRow'})
+    here = {'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True}
+    if ctx.profile.get('at_spi', {}).get('object_names') is False:      # Mint: a row is known by its name, "Trim, 1 second to 4 seconds"
+        return ctx.accessible({**here, 'role': 'filler', 'name': '*, *'})
+    return ctx.accessible({**here, 'objectName': 'reviewPanelRow'})
 
 
 @recipe('review.mask-options', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
@@ -1282,7 +1402,7 @@ def edits_panel(ctx):
         _drive(ctx, rid, 'resize', width=size[0], height=size[1])
         ctx.wait(lambda: _state(ctx, rid)['size'] == size, 'the window has its ' + name + ' size')
         ctx.expect(not _rows(ctx), 'the list is closed')
-        toggle = lambda: ctx.click('editsToggle', window='review')
+        toggle = lambda: _press_button(ctx, 'editsToggle')
         _each(ctx, toggle, lambda: ctx.wait(lambda: len(_rows(ctx)) == 1, 'Edits opens the list, and it holds the one cover'))
         _frame(ctx, name + '-open', None)
         _each(ctx, toggle, lambda: ctx.wait(lambda: not _rows(ctx), 'Edits closes the list'))
@@ -1299,11 +1419,18 @@ def picture_zoom(ctx):
     number = _counter(ctx, rid, 'fit')
     scale = ctx.geometry('review').get('scale', 1)
     real = _inspect(ctx, rid)['canvas'][0] / scale
+    in_turn.found(ctx, at='the start, which is Fit', width_drawn=fit, width_of_the_recording=real, number_in_the_picture=number)
     ctx.expect(abs(fit - real) > 50, 'Fit draws this picture at another size')
-    _each(ctx, lambda: ctx.click('pictureZoomActual', window='review'),
-          lambda: ctx.wait(lambda: abs(drawn() - real) <= 1, '100% draws every pixel as one'))
+
+    def measured(button, wanted, within, words):
+        """The width is written down whatever it is: in the red run the press is left out, and the old one stands there."""
+        try:
+            ctx.wait(lambda: abs(drawn() - wanted) <= within, words)
+        finally:
+            in_turn.found(ctx, at='after ' + button, width_drawn=drawn(), width_wanted=wanted)
+    _each(ctx, lambda: ctx.click('pictureZoomActual', window='review'), lambda: measured('100%', real, 1, '100% draws every pixel as one'))
     ctx.expect(_counter(ctx, rid, 'actual') == number, 'the same picture, at its own size')
-    _each(ctx, lambda: ctx.click('pictureZoomFit', window='review'), lambda: ctx.wait(lambda: drawn() == fit, 'Fit fills the window again'))
+    _each(ctx, lambda: ctx.click(_fit_button(ctx), window='review'), lambda: measured('Fit', fit, 0, 'Fit fills the window again'))
     ctx.expect(_counter(ctx, rid, 'fit-again') == number, 'with the same picture')
     _tell(ctx)
 
@@ -1318,9 +1445,21 @@ def wheel_lanes(ctx):
     ctx.keys('Esc')
     everyone = {m['id'] for m in _inspect(ctx, rid)['edit']['masks']}
     lane = lambda: _point(ctx, s := _state(ctx, rid), next(m for m in s['masks'] if m['timeline'][2] > 0)['timeline'])
-    ctx.scroll(*lane(), 10)     # put.gd may have brought the last cover it added in sight; the check starts at the top
-    time.sleep(1)
-    first = _covers_drawn(ctx, rid)
+    order = [m['id'] for m in _covers(ctx, rid)]
+
+    def lanes():
+        s = _state(ctx, rid)
+        return {'lanes_scrolled_px': s['timeline'].get('laneScroll'), 'covers_in_sight': [order.index(m['id']) + 1 for m in s['masks'] if m['timeline'][2] > 0]}
+    in_turn.found(ctx, before_the_wheel=lanes())
+    for _ in range(4):      # put.gd may have brought the last cover it added in sight; the check starts at the top
+        ctx.scroll(*lane(), 10)
+        time.sleep(1)
+        first = _covers_drawn(ctx, rid)
+        in_turn.found(ctx, after_ten_notches_up=lanes())
+        if _covers(ctx, rid)[0]['id'] in first:
+            break
+        ctx.note('the wheel has not brought the first cover in sight yet; it is turned once more')     # Kubuntu, 2026-12-22: it began at the third
+    ctx.expect(_covers(ctx, rid)[0]['id'] in first, 'the check starts at the first cover')
     ctx.expect(len(everyone) == 5 and len(first) == 2 and _state(ctx, rid)['timeline']['hiddenCovers'] == 3, 'two of the five covers have a lane, three are out of sight')
     _frame(ctx, 'two-lanes', None)
     pid = ctx.geometry('review')['pid']
@@ -1329,10 +1468,18 @@ def wheel_lanes(ctx):
           lambda: ctx.wait(lambda: len(_rows(ctx)) == 5, '+3 opens the Edits list with all five'))
     ctx.expect(_covers_drawn(ctx, rid) == first, 'the lanes still show the same two')
     _frame(ctx, 'plus-three', None)
-    ctx.click('editsToggle', window='review')
+    _press_button(ctx, 'editsToggle')
     ctx.wait(lambda: not _rows(ctx), 'the list is closed again')
-    _each(ctx, lambda: ctx.scroll(*lane(), -10),
-          lambda: ctx.wait(lambda: (d := _covers_drawn(ctx, rid)) and not d & first, 'the wheel over the lanes brings the last covers in sight'))
+
+    def down():
+        for turn in range(3):
+            if turn:
+                ctx.note('the wheel has not brought the last covers in sight yet; it is turned once more')     # Aurora, 2026-12-23: it moved by one cover
+            ctx.scroll(*lane(), -10)
+            time.sleep(1)
+            if not _covers_drawn(ctx, rid) & first:
+                break
+    _each(ctx, down, lambda: ctx.wait(lambda: (d := _covers_drawn(ctx, rid)) and not d & first, 'the wheel over the lanes brings the last covers in sight'))
     _frame(ctx, 'wheel-down', None)
     _each(ctx, lambda: ctx.scroll(*lane(), 10), lambda: ctx.wait(lambda: _covers_drawn(ctx, rid) == first, 'the wheel brings the first ones back'))
     bar = part('Cover lanes scroll*')
@@ -1395,7 +1542,7 @@ def timeline_zoom(ctx):
     ctx.expect(levels[0] == 1 and len(levels) > 2, 'this recording has more than one zoom')
     for level in [*levels[1:], 1]:
         def choose():
-            ctx.click('timelineZoom', window='review')
+            _press_button(ctx, 'timelineZoom')
             _menu_choice(ctx, 'timelineZoomMenu', 'text:Fit' if level == 1 else 'text:%d×' % level)
         _each(ctx, choose, lambda: zoomed(level, 'the menu sets ' + ('Fit' if level == 1 else '%d×' % level)))
         lands()
@@ -1579,11 +1726,14 @@ def destination_menu(ctx):
     scope.patch({'actions': {'record': {'destination': 'upload', 'profileId': service.profile_id}}})
     rid = recording(scope).id
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
-    _press(ctx, lambda: ctx.click('uploadDestinationMenu', window='review'))
+    named = service.profile['label'] + ' · *'       # how Mint's Qt, without ids, tells the button
+    _press(ctx, lambda: _press_named(ctx, 'uploadDestinationMenu', named))
     shown = lambda **query: ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True, **query})
     ctx.wait(lambda: any(n['role'] in ('menu', 'popup menu') for n in shown()), 'the destination menu opens')
     # AT-SPI does not list that label; the button describes itself with the same words, and the frame shows them.
-    said = [n['description'] for n in shown(objectName='uploadDestinationMenu')]
+    nodes = shown()
+    ids = any(n['objectName'] for n in nodes)
+    said = [n['description'] for n in nodes if (n['objectName'] == 'uploadDestinationMenu' if ids else fnmatch.fnmatchcase(n['name'], named) and n['description'])]
     ctx.note('the button says: ' + repr(said))
     ctx.expect(len(said) == 1 and all(part in said[0] for part in ('Destination: ' + service.profile['label'], 'Sharing: ')), 'it names the server and the sharing')
     ctx.frame('destination-menu')
@@ -1670,7 +1820,11 @@ def upload_instead(ctx):
     _cut(ctx, rid)
 
     def choose():
-        ctx.click('uploadDestinationChoice', window='review')
+        if _by_words(ctx, 'uploadDestinationChoice', '') == 'uploadDestinationChoice':
+            ctx.click('uploadDestinationChoice', window='review')
+        else:       # Mint's Qt calls the list by what is chosen in it; it is the only one in this window
+            from tools.lab.surface_driver.recipes import history
+            history._click_window_node(ctx, 'review', {'role': 'combo box'})
         pick_from_list(ctx, ctx.geometry('review')['pid'], service.profile['label'])
     each(choose,
          lambda: (u := upload())['uploadEnabled'] and not u['blocked'] and u['destination'] == service.profile['label'], 'Upload is on for the chosen server')
@@ -1678,7 +1832,7 @@ def upload_instead(ctx):
     _drive(ctx, rid, 'destination', profileId='')
     ctx.wait(lambda: upload()['blocked'] and upload()['destination'] == 'Images only', 'back at the first destination, Upload is off again')
     asked = _inspect(ctx, rid)
-    _each(ctx, lambda: ctx.click('uploadLimitSwitch', window='review'), lambda: _proof(
+    _each(ctx, lambda: ctx.click(_by_words(ctx, 'uploadLimitSwitch', 'Upload to * instead'), window='review'), lambda: _proof(
         ctx, 'review.upload-instead', 'the server that takes the clip has it', lambda: received(ctx, rid, lambda path: _verify(ctx, path, asked))))
     ctx.view('ui.history')
     _frame(ctx, 'after', '01-history-list', 'history')
@@ -1694,15 +1848,15 @@ def discard(ctx):
     before = _inspect(ctx, rid)['edit']
     _each(ctx, lambda: ctx.click('discard', window='review'),
           lambda: ctx.wait(lambda: _state(ctx, rid)['discardConfirmation']['open'], 'discard confirmation opens'))
-    _frame(ctx, 'confirmation', '41-review-discard-confirm', 'confirmAction')
-    _each(ctx, lambda: ctx.click('keepReviewing', window='confirmAction'),
+    _frame(ctx, 'confirmation', '41-review-discard-confirm', _question(ctx))
+    _each(ctx, lambda: _press_named(ctx, 'keepReviewing', 'Keep reviewing', _question(ctx)),
           lambda: ctx.wait(lambda: not _state(ctx, rid)['discardConfirmation']['open'], 'Keep reviewing returns to review'))
     ctx.expect(before['cuts'] and _inspect(ctx, rid)['edit'] == before, 'Keep reviewing keeps the cut')
     ctx.expect(_state(ctx, rid)['cuts'] and on_disk(ctx, rid), 'the window still shows it and the recording is on the disk')
     _frame(ctx, 'kept')
     ctx.click('discard', window='review')
     ctx.wait(lambda: _state(ctx, rid)['discardConfirmation']['open'], 'second discard confirmation opens')
-    _each(ctx, lambda: ctx.click('confirmDiscard', window='confirmAction'),
+    _each(ctx, lambda: _press_named(ctx, 'confirmDiscard', 'Discard recording', _question(ctx)),
           lambda: ctx.wait(lambda: not on_disk(ctx, rid), 'the recording is gone from the disk'))
     op = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': rid}))['state'] == 'cancelled' else None),
                   'discard ends operation as cancelled')
@@ -1710,6 +1864,11 @@ def discard(ctx):
     ctx.view('ui.history')
     _frame(ctx, 'after', '01-history-list', 'history')
     _tell(ctx)
+
+
+def _question(ctx):
+    """The window that asks "Discard recording?". Newer Qt tells it as an alert and not as a dialog; Mint's profile knows it by its title."""
+    return 'reviewDiscard' if 'reviewDiscard' in ctx.profile.get('windows', {}) else 'confirmAction'
 
 
 def _minimized(ctx):
@@ -1720,7 +1879,8 @@ def _minimized(ctx):
                 if (w.get('title') or '').startswith('Review recording') and 'minimized' in w]
         if rows:
             return all(w['minimized'] for w in rows)
-    return not ctx.windows({'title': 'Review recording*', 'minimized': False})
+    # Cinnamon keeps a minimized window mapped, so on X11 it is still in the list, with that state.
+    return all((w.get('states') or {}).get('minimized') for w in ctx.windows({'title': 'Review recording*'}))
 
 
 @recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
@@ -1734,21 +1894,35 @@ def window_close(ctx):
               lambda: ctx.wait(lambda: all(now > before for now, before in zip(_state(ctx, rid)['size'], was)), 'Maximize fills the screen'))
         _frame(ctx, 'maximized', None)
         _each(ctx, maximize, lambda: ctx.wait(lambda: _state(ctx, rid)['size'] == was, 'Maximize brings the old size back'))
-    if 'windowMinimize' in shown:
-        on_screen = lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'objectName': 'frame'}) and not _minimized(ctx)
-        ctx.expect(on_screen(), 'the window is on the screen')
-        _each(ctx, lambda: ctx.click('windowMinimize', window='review'), lambda: ctx.wait(lambda: not on_screen(), 'Minimize takes it away'))
-        ctx.frame('minimized')
-        ctx.call('recording.raise', {'id': rid})
-        ctx.wait(on_screen, 'it can be brought back')
     ctx.note('window buttons on this desktop: ' + ', '.join(sorted(shown)))
     _each(ctx, lambda: ctx.click('windowClose', window='review'),
           lambda: ctx.wait(lambda: _state(ctx, rid)['discardConfirmation']['open'], 'window close asks before discard'))
-    _frame(ctx, 'after', '41-review-discard-confirm', 'confirmAction')
-    ctx.focus('confirmAction')
+    _frame(ctx, 'after', '41-review-discard-confirm', _question(ctx))
+    ctx.focus(_question(ctx))
     ctx.keys('Esc')
     ctx.expect(ctx.call('operation.inspect', {'id': rid})['state'] != 'cancelled' and _inspect(ctx, rid)['state'] == 'reviewing',
                'Escape keeps the recording')
+    ctx.wait(lambda: not _state(ctx, rid)['discardConfirmation']['open'], 'the question goes')
+    if 'windowMinimize' in shown and 'hyprland' in ctx.desktop:
+        ctx.note('Hyprland has no minimized windows, so Minimize was not tried')
+    elif 'windowMinimize' in shown:
+        # Last: GNOME doesn't let a program bring back a minimized window of its own.
+        ctx.expect(not _minimized(ctx), 'the window is on the screen')
+        box = ctx.geometry('review')
+        _each(ctx, lambda: ctx.click('windowMinimize', window='review'), lambda: ctx.wait(lambda: _minimized(ctx), 'Minimize takes it away'))
+        ctx.frame('minimized')
+        if 'gnome' not in ctx.desktop:
+            said = ctx.call('recording.raise', {'id': rid})
+            back = lambda **options: ctx.wait(lambda: not _minimized(ctx), 'it can be brought back', **options)
+            try:
+                back(**({'timeout': 5} if ctx.desktop.startswith('debian-kde') else {}))
+            except RecipeFailed:
+                if not ctx.desktop.startswith('debian-kde'):
+                    raise
+                # Seen on Plasma 6.3 (2026-12-23), and not on Kubuntu's newer one. A person clicks on it in the bar.
+                ctx.note('the desktop kept the window minimized when put.gd asked for it; put.gd said ' + json.dumps(said)[:300])
+                ctx._guard(window='review', geometry=box, raise_window=True)
+                back()
     _tell(ctx)
 
 
@@ -1766,7 +1940,7 @@ def advice(ctx):
         """Press Details, and read the window that opens."""
         name = 'advice' + title.replace(' ', '')
         ctx.profile.setdefault('windows', {})[name] = {'title': '^' + title, 'accessible': {'name': title, 'role': 'dialog', 'application': 'putgd*'}}
-        details_open(lambda: ctx.click('reviewErrorDetails', window='review'), open_now, 'Details opens the window ' + title)
+        details_open(lambda: _press_named(ctx, 'reviewErrorDetails', 'Details*'), open_now, 'Details opens the window ' + title)
         ctx.focus(name)
         texts = [n['name'] or n.get('text') for n in ctx.accessible({'pid': ctx.geometry('review')['pid'], 'window': title + '*', 'visible': True, 'showing': True})]
         ctx.note('the window %s: %s' % (title, json.dumps(texts)))
@@ -1803,7 +1977,7 @@ def advice(ctx):
 
 
 def _roomy(ctx):
-    """Red: the size limit is far above what this recording reaches."""
+    """Red: the size limit is far above what this recording reaches, and it ends by a stop as any other."""
     ctx._file_limit = 4 * 1024**3
 
 
@@ -1815,11 +1989,21 @@ def stop_notice(ctx):
     info = _inspect(ctx, rid)
     notice = _state(ctx, rid)['notice'] or ''
     ctx.note('the notice says: ' + notice)
-    ctx.expect(info['stopReason'] == 'budget' and info.get('stopDetails'), 'the size limit ended the recording')
     ctx.expect('Largest file' in notice, 'the notice names the setting that holds the limit')
-    labels = [n for n in ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True}) if n['objectName'] == 'notice']
-    ctx.note('the notice for a screen reader: ' + json.dumps([[n['name'], n.get('text')] for n in labels]))
-    ctx.expect(len(labels) == 1 and labels[0]['rect'][2] > 100, 'the notice is on screen in the window')
+    ctx.expect(info['stopReason'] == 'budget' and info.get('stopDetails'), 'the size limit ended the recording')
+    pid, labels, others = ctx.geometry('review')['pid'], [], []
+
+    def shown():
+        nodes = ctx.accessible({'pid': pid, 'visible': True, 'showing': True})
+        # Mint's Qt gives no object names: there the notice is what is called so.
+        named = any(n['objectName'] for n in nodes)
+        labels[:] = [n for n in nodes if (n['objectName'] == 'notice' if named else n['name'] == 'Why the recording stopped')]
+        others[:] = sorted({n['objectName'] or n['name'] for n in nodes} - {''})
+        return len(labels) == 1 and labels[0]['rect'][2] > 100
+    try:
+        ctx.wait(shown, 'the notice is on screen in the window')
+    finally:
+        ctx.note('the notice for a screen reader: ' + json.dumps([[n['name'], n.get('text')] for n in labels]) + ('' if labels else '; it finds these: ' + ' '.join(others)))
     _frame(ctx, 'after')
 
 
@@ -1827,15 +2011,27 @@ def stop_notice(ctx):
 def preview_error(ctx):
     """A picture that can't be read is named with an earlier one on screen, and Retry preview brings the right one."""
     rid = _open(ctx, 'recording-preview-error')
-    banner = {'pid': ctx.geometry('review')['pid'], 'objectName': 'previewError', 'visible': True, 'showing': True}
-    said = lambda: ' '.join(n['name'] for n in ctx.accessible(banner))
-    named = lambda: ctx.wait(lambda: "Couldn't" in said(), 'the review window says that the picture could not be read')
+    here = {'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True}
+
+    def banner():
+        nodes = ctx.accessible(here)
+        # Mint's Qt gives no object names: there it is what says what couldn't be done.
+        ids = any(n['objectName'] for n in nodes)
+        return [n for n in nodes if (n['objectName'] == 'previewError' if ids else n['name'].startswith("Couldn't"))]
+    named = lambda: ctx.wait(lambda: any("Couldn't" in n['name'] for n in banner()), 'the review window says that the picture could not be read')
     named()
     number = _counter(ctx, rid, 'an-earlier-picture', dimmed=True)
     _frame(ctx, 'error', '40-review-preview-error')
-    _each(ctx, lambda: ctx.click('retryPreview', window='review'),
-          lambda: ctx.wait(lambda: not _state(ctx, rid)['preview']['error'], 'Retry preview reads the picture'))
-    ctx.wait(lambda: not ctx.accessible(banner), 'the message goes')
+
+    def read_again():
+        try:
+            ctx.wait(lambda: not _state(ctx, rid)['preview']['error'], 'Retry preview reads the picture')
+        except RecipeFailed as error:
+            if getattr(error, 'expected', False):     # the picture was asked for and didn't come: put.gd's own, known failure
+                error.issue = RETRY_PREVIEW
+            raise
+    _each(ctx, lambda: _press_named(ctx, 'retryPreview', 'Retry preview'), read_again)
+    ctx.wait(lambda: not banner(), 'the message goes')
     _without(ctx, named, 'an unreadable picture')
     _shown(ctx, rid, _state(ctx, rid)['playheadUs'])
     right = _counter(ctx, rid, 'the-right-picture')

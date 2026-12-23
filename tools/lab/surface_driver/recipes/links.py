@@ -82,21 +82,34 @@ def notification_open(ctx):
         in_turn.end(ctx)
         return
     _guest(ctx)
-    with default_browser(ctx, 'firefox'):
+    with default_browser(ctx, 'firefox', comes_forward=True):
         clicking, known = [True], set()
 
         def opens():
+            # An error banner of an earlier check stays, and the new one comes up in another place (Aurora, 2026-12-23).
+            tray._earlier_banners_away(ctx)
             known.update(n['id'] for n in ctx.notifications())
             upload = submit(scope, remote=True)
+            expected = dict(_expect(ctx, upload))
 
             def click():
                 if clicking:
                     # Firefox fills the screen, and GNOME holds an ordinary banner back until nothing does.
                     # The key goes to the desktop itself: no put.gd window is in front that ctx.keys could ask for.
                     with input_release(ctx.review, label='a key chord'):
-                        ctx.target.key(qcodes('Meta+D'))
-                    ctx.notification_action(tray._notice(ctx, 'Upload complete', exclude=known)['id'])
-            open_and_verify(ctx, click, _expect(ctx, upload))
+                        # Fedora's GNOME has no key for the desktop itself; this one puts the window in front away.
+                        ctx.target.key(qcodes('Meta+H' if ctx.desktop.startswith('fedora-gnome') else 'Meta+D'))
+                    if 'gnome' not in ctx.desktop:
+                        # The others show a banner for a few seconds only, and Firefox needed them for its new tab: the file goes up again.
+                        known.update(n['id'] for n in ctx.notifications())
+                        sent = ctx.call('upload.files', {'paths': [ctx.fixture('image').path], 'profileId': ctx.fixture('loopback-s3').profile_id})
+                        notice, identity = tray._notice(ctx, 'Upload complete', exclude=known), sent.get('operationId') or sent['id']
+                        rows = ctx.call('history.list', {'limit': 100})['records']
+                        expected['name'] = next(row['name'] for row in rows if row.get('operationId') == identity)
+                    else:
+                        notice = tray._notice(ctx, 'Upload complete', exclude=known)
+                    tray._action(ctx, notice, 'default')
+            open_and_verify(ctx, click, expected)
         # Red: nobody clicks the banner.
         in_turn.look(ctx, clicking.clear, opens, lambda: clicking.append(True), shows=PAGE,
                      names=names, kept='browser-content')
@@ -177,7 +190,7 @@ def history_open_link(ctx):
 
         def row_menu():
             _history(ctx, upload, details=False)
-            ctx.click('historyList', window='history')
+            history._click_history_node(ctx, {'name': 'History items and upload activity'})     # waits until the details are closed
             ctx.view('ui.history', {'action': 'select', 'ids': [_value(upload, 'history_id')]})
             if opening:
                 ctx.keys('Shift+F10')

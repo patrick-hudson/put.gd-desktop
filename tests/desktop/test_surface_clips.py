@@ -90,6 +90,13 @@ class Export(unittest.TestCase):
                 for i, at in enumerate(k * step for k in range(15, 105) if not 30 <= k < 60)]
         self.assertEqual(self.grade(rows, fps=15), [])
 
+    def test_a_cover_inside_another_does_not_spill_over(self):
+        # viewer_covers draws one on top of another: around the small one the picture is dark because of the large one.
+        large, small = [100, 130, 60, 40], [115, 140, 30, 20]
+        self.assertEqual(drawn(7, large).cover(small, others=[large])[1], 255)
+        self.assertLess(drawn(7, large).cover(small)[1], 200)
+        self.assertLess(drawn(7, large).cover([100, 130, 60, 30], others=[small])[1], 200)
+
     def test_a_cut_on_a_frame_edge_takes_the_frame_after_it(self):
         # put.gd keeps whole microseconds, so the cut starts a hair after the frame it begins with.
         cut = [2066.667, 3266.667]

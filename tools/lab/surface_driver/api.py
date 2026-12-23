@@ -161,8 +161,8 @@ class Context:
         raise NotImplementedError
 
     def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None,
-             through: tuple = ()) -> None:
-        """THROUGH are points that the pointer passes on its way, STEPS moves to each. require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
+             through: tuple = (), leaves: bool = False) -> None:
+        """THROUGH are points that the pointer passes on its way, STEPS moves to each. LEAVES: the drag carries something out of this window onto another one. require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
         'right' for the right button, pressed at END while the button is still down."""
         raise NotImplementedError
 

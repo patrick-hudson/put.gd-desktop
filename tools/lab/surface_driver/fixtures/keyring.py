@@ -40,13 +40,13 @@ def isolated_service(scope):
     physical = on_physical_desktop(ctx)
     def desktop_service():
         value = scope.json(OWNER)
-        if physical and value['owner']:
+        if value['owner'] and (physical or value.get('provider') == 'gnome-keyring-d'):
             value['collections'] = scope.json(COLLECTIONS.replace('OWNER', repr(value['owner'])))
         return value
     prior = desktop_service()
     if physical and not prior['owner']:
         raise RecipeBlocked('this desktop has no running Secret Service; the private one would take its name',issue=919)
-    if prior['owner'] and not physical and prior.get('provider') != 'ksecretd':
+    if prior['owner'] and not physical and prior.get('provider') not in ('ksecretd', 'kwalletd6', 'gnome-keyring-d'):      # the last one is Debian 13's
         raise RecipeBlocked('isolated Secret Service refuses an already owned bus name; existing wallets are preserved',issue=919)
     if ctx.shell('command -v gnome-keyring-daemon >/dev/null')['returncode']:
         raise RecipeBlocked('KDE fixture needs profiles/provision-probes.sh --keyring-overlay in the disposable overlay',issue=919)

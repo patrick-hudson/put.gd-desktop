@@ -11,12 +11,16 @@ from . import history, in_turn, settings
 from .breaks import other_clipboard, python, write_clipboard
 
 SAME_PICTURE = '''import io, subprocess, sys
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 reader = {'wayland': ['wl-paste', '--type', 'image/png'], 'x11': ['xclip', '-selection', 'clipboard', '-o', '-t', 'image/png']}[sys.argv[2]]
 reply = subprocess.run(reader, capture_output=True, timeout=10)
 if reply.returncode or not reply.stdout:
     raise SystemExit(print('no picture'))
-copied, saved = (Image.open(source).convert('RGBA') for source in (io.BytesIO(reply.stdout), sys.argv[1]))
+try:
+    copied = Image.open(io.BytesIO(reply.stdout)).convert('RGBA')
+except UnidentifiedImageError:
+    raise SystemExit(print('no picture'))   # xclip on Mint hands out the text it holds, whatever it is asked for
+saved = Image.open(sys.argv[1]).convert('RGBA')
 print('same' if copied.size == saved.size and copied.tobytes() == saved.tobytes() else 'different')
 '''
 
@@ -121,7 +125,8 @@ def _technical_details(ctx):
     ctx.frame('technical-details', window=title)
     copied = ctx.wait(lambda: (t if (t := settings.clipboard_text(ctx)).lstrip().startswith('{') else None), 'the technical details are copied')
     ctx.click('text:Close window', window=title)
-    ctx.wait(lambda: not ctx.windows({'name': title, 'showing': True}), 'the technical details close')
+    # Asked of the window manager on X11: Mint's Qt goes on telling screen readers that the closed window is showing.
+    ctx.wait(lambda: not settings.visible(ctx, '^' + title + '$'), 'the technical details close')
     return copied
 
 
@@ -276,11 +281,21 @@ def retry_deletion(ctx):
     in_turn.end(ctx)
 
 
+# AGED moves an upload's day, but the list shows the date inside the item's own record.
+SHOWN_DAY = '''
+for item, created, data in db.execute('SELECT id, created, data FROM history').fetchall():
+    data = json.loads(data)
+    data['created'] = created
+    db.execute('UPDATE history SET data=? WHERE id=?', (json.dumps(data, separators=(',', ':')).encode(), item))
+db.commit()
+'''
+
+
 @recipe('history.day-sections', needs=('diagnostics-upload',), timeout=360, red=in_turn.red)
 @in_turn.check
 def day_sections(ctx):
     """Two uploads of today and one of yesterday: the list has a heading for each day with its number of items, as drawn on the screen."""
-    from .settings_effects import _files, _start_again, _upload
+    from .settings_effects import AGED, _data, _files, _script, _upload
     from .tray import _ocr
     ctx.fixture('diagnostics-upload')
     ctx._fixture_manager.scope.initialize()
@@ -288,7 +303,7 @@ def day_sections(ctx):
     words = 'the headings say Today with 2 items and Yesterday with 1 item'
 
     def yesterday(days):
-        _start_again(ctx, {old: days})
+        ctx._fixture_manager.scope.restart({}, before=lambda: _script(ctx, AGED + SHOWN_DAY, json.dumps({old: days}), _data(ctx)))
         ctx.view('ui.show', {'view': 'history'})
 
     def seen():
@@ -299,7 +314,7 @@ def day_sections(ctx):
             left, top = (round((box[k] - box.get('screen_' + k, 0)) * box.get('scale', 1)) for k in ('x', 'y'))
             image = ctx.target.capture_image(box.get('head', 0)).crop((left, top, left + 700, top + round(box['height'] * box.get('scale', 1))))
             lines[:] = [line['text'] for line in _ocr(ctx, image) if re.search(r'\b(Today|Yesterday)\b', line['text'])]
-            return any(re.search(r'\bToday\b.*\b2 items\b', line) for line in lines) and any(re.search(r'\bYesterday\b.*[1Il|] item\b', line) for line in lines)
+            return any(re.search(r'\bToday\b.*\b2\s*items\b', line) for line in lines) and any(re.search(r'\bYesterday\b.*[1Il|]\s*item\b', line) for line in lines)
         try:
             ctx.wait(drawn, words, timeout=20)
         finally:

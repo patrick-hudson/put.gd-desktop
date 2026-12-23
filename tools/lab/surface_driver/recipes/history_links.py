@@ -79,7 +79,7 @@ def unlock_for_a_link(ctx):
     ctx.expect(settings.clipboard_text(ctx) == 'text from before', 'nothing was copied without the keys')
     ctx.frame('locked', window='history')
 
-    loads = 'Unlock saved credentials loads the keys, and History says what is next'
+    loads = 'the button that unlocks loads the saved login, and History says what is next'
 
     def loaded():
         there = lambda: (unlocked(), _shown(ctx, says) == [says], not _shown(ctx, button))

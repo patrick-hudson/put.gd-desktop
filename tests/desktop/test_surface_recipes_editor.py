@@ -1,7 +1,11 @@
 """The editor checks break several things in turn: what a failure run may count as missed, and when it is no failure at all."""
+import base64
+import fnmatch
 import inspect
+import io
 import os
 import tempfile
+import tomllib
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,7 +17,7 @@ from PIL import Image, ImageDraw
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import proof
 from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked, RecipeFailed
-from tools.lab.surface_driver import probe
+from tools.lab.surface_driver import hidden_data, probe
 from tools.lab.surface_driver.profiles import load_profile
 from tools.lab.surface_driver.recipes import agents, albums, editor, links, settings_folders, text
 from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn
@@ -62,6 +66,32 @@ class Turns(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'nothing was broken at this moment'):
             _each(self.ctx, lambda: None, self.seen)
 
+    def test_the_words_of_the_proof_are_in_the_answer_too(self):
+        """A pass counts only when the words somebody signs were tested, and are not just the name of a picture."""
+        said = []
+        self.ctx.expect = lambda condition, what, issue=None: (self.expect(condition, what), said.append(what))
+        with editor._says(self.ctx, WORDS):
+            self.ctx.expect(True, 'every pixel is black')
+        self.assertIn(WORDS, said)
+        with self.assertRaisesRegex(RecipeFailed, '^' + WORDS + ': every pixel is black$') as caught, editor._says(self.ctx, WORDS):
+            self.ctx.expect(False, 'every pixel is black')
+        self.assertTrue(caught.exception.expected)
+
+    def test_a_file_with_hidden_words_is_missed_by_the_words_of_the_proof(self):
+        clean = io.BytesIO()
+        picture = Image.new('RGB', (8, 8))
+        picture.save(clean, 'PNG')
+        files = {'good': clean.getvalue(), 'original': hidden_data.hide(picture)}
+        said, seen = [], {}
+        self.ctx.expect = lambda condition, what, issue=None: (self.expect(condition, what), said.append(what))
+        self.ctx.shell = lambda command: dict(returncode=0, stdout=base64.b64encode(files[command.split()[-1]]).decode())
+        editor._nothing_hidden(self.ctx, 'good', WORDS, seen)
+        self.assertIn(WORDS, said)
+        self.assertEqual(seen['besides the picture it has'], [])
+        with self.assertRaisesRegex(RecipeFailed, '^' + WORDS + ': it has the words of the comment'):
+            editor._nothing_hidden(self.ctx, 'original', WORDS, seen)
+        self.assertTrue(seen['besides the picture it has'])
+
     def test_a_save_that_fails_is_not_the_break(self):
         def saved():
             with editor._claim(self.ctx, NAME, WORDS, None), editor._whole(self.ctx):
@@ -77,6 +107,33 @@ class Turns(unittest.TestCase):
         for check in found:
             self.assertTrue(hasattr(check, '__wrapped__'), check.__name__)
             self.assertRegex(inspect.getsource(check), r'_tell\(ctx\)|_asked_edit\(', check.__name__)
+
+    def test_each_test_keeps_what_it_saw_and_the_failure_what_was_broken(self):
+        """The good state comes after the broken one, so without a name of its own the failure would keep a good picture too."""
+        frames = self.ctx.out / 'frames'
+        frames.mkdir(parents=True)
+        def frame(label, window=None):
+            path = frames / ('%02d-%s.png' % (len(self.ctx.frames), label))
+            path.write_text('cut' if self.cut else 'whole')
+            self.ctx.frames.append(SimpleNamespace(label=label, path='frames/' + path.name))
+        self.ctx.frame, self.ctx.target = frame, SimpleNamespace(root='/private/run-1')
+        self.ctx.evidence = SimpleNamespace(redactor=SimpleNamespace(text=lambda words: words))
+        def pictured():
+            with editor._pictured(self.ctx, NAME, WORDS, 'applied'):
+                self.ctx.expect(self.cut, WORDS)
+        def written():
+            with editor._read(self.ctx, NAME, 'the path is copied', 'copied.json') as read:
+                read['the clipboard'] = '/private/run-1/copy.png' if self.cut else 'other'
+                self.ctx.expect(self.cut, 'the path is copied')
+        for red in (True, False):
+            with self.subTest(red=red):
+                self.ctx.red, self.ctx.broken, self.cut, self.ctx._missed = red, False, False, None
+                _each(self.ctx, self.press, pictured)
+                self.cut = False
+                _each(self.ctx, self.press, written)
+                kept = {kind: {part['shown_by']: (self.ctx.out / part['file']).read_text() for part in parts} for kind, parts in proof.read(self.ctx.out).items()}
+                self.assertEqual(kept['shown'], {WORDS: 'cut', 'the path is copied': '{\n "the clipboard": "RUN/copy.png"\n}\n'})
+                self.assertEqual(kept['missed'], {WORDS: 'whole', 'the path is copied': '{\n "the clipboard": "other"\n}\n'})
 
     def test_a_normal_run_only_fails(self):
         self.ctx.red = False
@@ -169,6 +226,40 @@ class Pictures(unittest.TestCase):
             else:
                 editor._followed(ctx, image, way)
 
+    def canvas(self, width, height, shown, told):
+        """What _view_on_screen says about a canvas of this size that shows the picture at SHOWN percent, while the editor TOLD another."""
+        ctx, image, _ = self.fixture()
+
+        def at(percent):
+            scale = percent / 100
+            wide, high = min(640, width / scale), min(320, height / scale)
+            return scale, (320 - wide / 2, 160 - high / 2, wide, high)
+        scale, _ = at(shown)
+        screen = Image.new('RGB', (width, height), (9, 9, 9))
+        screen.paste(image.resize((round(640 * scale), round(320 * scale)), Image.NEAREST), (round(width / 2 - 320 * scale), round(height / 2 - 160 * scale)))
+        ctx.geometry = lambda control: {'x': 0, 'y': 0, 'width': width, 'height': height}
+        ctx.target = SimpleNamespace(capture_image=lambda head: screen)
+        ctx.break_here = lambda: None
+
+        def blocked(why, issue=None):
+            raise RecipeBlocked(why)
+        ctx.blocked = blocked
+        view = {'zoomPercent': told, 'visibleRect': at(told)[1]}
+        return ctx, mock.patch.object(editor, '_inspect', lambda ctx, op: {'view': view})
+
+    def test_a_zoom_is_told_by_the_corners_and_not_by_the_middle(self):
+        for size, shown, told, away in (((1560, 860), 200, 200, 'corner'), ((1560, 860), 250, 250, 'edge'), ((1560, 860), 50, 50, 'corner'), ((560, 420), 100, 200, None)):
+            ctx, view = self.canvas(*size, shown, told)
+            with view:
+                editor._view_on_screen(ctx, 1, 'the picture', away=away)     # the last one is #3167: the middle alone says yes to a wrong zoom
+        for size, shown, told, away in (((1560, 860), 100, 200, 'corner'), ((1560, 860), 200, 250, 'edge')):
+            ctx, view = self.canvas(*size, shown, told)
+            with view, self.assertRaisesRegex(RecipeFailed, 'the picture'):
+                editor._view_on_screen(ctx, 1, 'the picture', away=away)
+        ctx, view = self.canvas(560, 420, 200, 200)
+        with view, self.assertRaisesRegex(RecipeBlocked, 'too small'):
+            editor._view_on_screen(ctx, 1, 'the picture', away='corner')
+
     def test_an_arrow_has_its_head_where_the_drag_ended(self):
         ctx, image, draw = self.fixture()
         draw.line((340, 20, 590, 135), fill='white', width=4)
@@ -185,6 +276,12 @@ class Pictures(unittest.TestCase):
         self.assertIsNone(editor._on_screen(ctx, 'selectAffectedText'))
         rows[0]['objectName'] = 'editorUndo'
         self.assertIsNone(editor._on_screen(ctx, 'editorCancel'))
+
+
+    def test_mint_finds_the_banner_by_what_a_screen_reader_calls_it(self):
+        texts = tomllib.loads((Path(__file__).resolve().parents[2] / 'src/strings/en/editor.toml').read_text())['editor']['editor_window']
+        rows = [{'name': 'Edit image', 'objectName': ''}, {'name': texts['upload_failed']['text'], 'objectName': '', 'text': 'Edited image is 293.0 KB'}]
+        self.assertIs(editor._on_screen(SimpleNamespace(accessible=lambda query: rows), 'editorPreparationReason'), rows[1])
 
 
 class LookField(unittest.TestCase):
@@ -209,9 +306,12 @@ class Names(unittest.TestCase):
     def test_mint_finds_a_button_whatever_it_says_now(self):
         """Mint's Qt gives no object names, and one catalog picture knows one state of a control only."""
         names = load_profile('mint-cinnamon-x11')['control_names']
+        texts = tomllib.loads((Path(__file__).resolve().parents[2] / 'src/strings/en/editor.toml').read_text())['editor']['editor_window']
         for control, kind, role, says in (('editorCancel', 'QPushButton', 'push button', ('Cancel', 'Discard…')),
                                           ('editorStyleLook', 'QComboBox', 'combo box', ('Graphite', 'Paper', 'Amber', 'Clear')),
-                                          ('editorStylePaddingSmall', 'QToolButton', 'check box', ('Padding: small',))):
+                                          ('editorStylePaddingSmall', 'QToolButton', 'check box', ('Padding: small',)),
+                                          ('blurStyleBlur', 'QToolButton', 'check box', (texts['blur_style_blur']['text'],)),
+                                          ('blurStylePixelate', 'QToolButton', 'check box', (texts['blur_style_pixelate']['text'],))):
             candidate = {'name': control, 'class': kind, 'accessibleNames': names[control]}
             for words in says:
                 self.assertEqual(probe.selector_matches({'objectName': '', 'name': words, 'role': role}, control, [candidate]), 1, words)
@@ -263,6 +363,49 @@ class FileDialog(unittest.TestCase):
         self.assertNotIn('accessible', editor._dialog_window(SimpleNamespace(profile=load_profile('mint-cinnamon-x11')), dialog))
 
 
+class Raise(unittest.TestCase):
+    def test_settings_is_waited_for_when_its_window_comes_late(self):
+        looks = []
+
+        def geometry(role):
+            looks.append(role)
+            if len(looks) < 3:
+                raise RecipeBlocked('geometry: RuntimeError: live window match is missing or ambiguous (0 matches)')
+            return {}
+
+        def focus(role, raise_window):
+            if len(looks) < 3:
+                raise RecipeBlocked(role + ' has no window yet')
+        ctx = SimpleNamespace(view=mock.Mock(), geometry=geometry, focus=focus, expect=self.assertTrue,
+                              wait=lambda look, what: next(found for found in (look() for _ in range(5)) if found is not None))
+        with mock.patch.multiple(editor, _without=mock.Mock(), _words=mock.Mock(), _has_keyboard=lambda *_: True):
+            editor._raise_answers(ctx, lambda: {'raised': True})
+        self.assertEqual(looks, ['settings'] * 3)
+
+
+class OwnWindows(unittest.TestCase):
+    def test_every_desktop_of_the_lanes_knows_the_editors_own_windows(self):
+        """Omarchy did not: its colour dialog was open, and the check said that none had opened."""
+        for desktop in ('aurora-kde-wayland', 'debian-kde-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland', 'mint-cinnamon-x11',
+                        'nixos-hyprland-wayland', 'omarchy-hyprland-wayland', 'ubuntu-gnome-wayland'):
+            windows = load_profile(desktop)['windows']
+            self.assertLessEqual({'editorColour', 'editorDiscard', 'editorSavedMenu'}, set(windows), desktop)
+
+
+class ClipboardPicture(unittest.TestCase):
+    def test_a_word_given_out_as_a_picture_is_no_picture(self):
+        picture = b'\x89PNG\r\n\x1a\n and the rest'
+        for data, code, there in ((picture, 0, True), (b'other', 0, False), (b'', 0, False), (picture, 1, False)):
+            ctx = SimpleNamespace(profile={'session': 'x11'}, shell=lambda command: {'returncode': code, 'stdout': base64.b64encode(data).decode()},
+                                  expect=lambda yes, what: self.assertTrue(yes, what))
+            with self.subTest(data=data, code=code), mock.patch.object(editor, '_picture', side_effect=lambda ctx, data: data):
+                if there:
+                    self.assertEqual(editor._clipboard_picture(ctx), picture)
+                else:
+                    with self.assertRaisesRegex(AssertionError, 'the clipboard has a picture'):
+                        editor._clipboard_picture(ctx)
+
+
 class FileManagers(unittest.TestCase):
     def test_on_x11_the_process_says_which_windows_are_the_file_managers(self):
         rows = [{'pid': 5, 'name': 'Desktop'}, {'pid': 9, 'name': 'pg-edit.abc'}, {'pid': None, 'name': 'panel'}, {'pid': 11, 'name': 'pg-edit.abc'}]
@@ -275,6 +418,25 @@ class FileManagers(unittest.TestCase):
             ctx = SimpleNamespace(profile=load_profile(desktop), windows=lambda query: [{'pid': 9, 'name': 'out'}, {'pid': 4, 'name': 'put.gd'}],
                                   shell=lambda command: {'returncode': 0, 'stdout': '4 putgd-ui\n9 %s\n' % manager})
             self.assertEqual(settings_folders._windows(ctx), [{'pid': 9, 'title': 'out', 'wm_class': manager}], desktop)
+
+    def test_nemo_shows_the_file_and_the_folders_above_it(self):
+        # Nemo on Mint says no folder. A config.json lies in more than one folder called putgd.
+        folder, names = '/home/someone/s/d9b52386/config/putgd', ['"config.json" selected (1.2 kB)', 'd9b52386', 'config', 'putgd']
+        window = {'wm_class': 'nemo', 'pid': 9}
+        for shown, only_one, right in ((names, False, True), (names[:1] + names[2:], False, False), (names[1:], False, False), (names[:1], True, True)):
+            def wait(ready, words, timeout=10):
+                if not ready():
+                    raise settings_folders.RecipeFailed(words)
+                return True
+            ctx = SimpleNamespace(wait=wait, note=lambda words: None, accessible=lambda query: [
+                {'name': name} for name in shown if fnmatch.fnmatchcase(name, query.get('name', '*'))])
+            manager = settings_folders.Folder.__new__(settings_folders.Folder)
+            manager.ctx, manager.pid = ctx, '9'
+            if right:
+                self.assertTrue(manager.holds(window, folder, file='config.json', only_one=only_one))
+            else:
+                with self.assertRaises(settings_folders.RecipeFailed):
+                    manager.holds(window, folder, file='config.json', only_one=only_one)
 
     def test_only_the_file_manager_is_closed_also_under_its_name_on_nixos(self):
         started = Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[19]

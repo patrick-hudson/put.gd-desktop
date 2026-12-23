@@ -5,7 +5,7 @@ import shlex
 import time
 
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import RecipeBlocked, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.recipes import tray
 
 
@@ -14,6 +14,19 @@ def _open(ctx, *rows):
     tray._menu(ctx)
     for row in rows:
         tray._press(ctx, row, 'menu item')
+
+
+def _open_submenu(ctx, row, first):
+    """Open the submenu of ROW, whose entry FIRST must be there."""
+    _open(ctx, row)
+    try:
+        tray._node(ctx, first, 'menu item', timeout=5)
+    except RecipeFailed:
+        # Mint, 2026-12-22: the desktop had just read the menu anew, and the submenu that was opening stayed away.
+        ctx.note('the submenu did not open; the menu is closed and opened again')
+        tray._dismiss_menu(ctx, depth=2)
+        time.sleep(1)
+        _open(ctx, row)
 
 
 def _saved(ctx, operation):
@@ -33,7 +46,7 @@ def _selector(ctx):
 @recipe('tray.menu-edit-sources', desktop_drawn=True, timeout=300, red=tray._menu_gone)
 def edit_sources(ctx):
     with tray._local(ctx, desktop_menu=True):
-        _open(ctx, 'edit-sources')
+        _open_submenu(ctx, 'edit-sources', tray.CONTROLS['scrolledit'])
         try:
             ctx.break_here()
             for row in ('scrolledit', 'trayEditClipboard', 'trayEditFile'):
@@ -68,8 +81,8 @@ def repeat_region(ctx):
     """Repeat last region saves the same part of the screen again, without a selector."""
     with tray._local(ctx):
         box = ctx.geometry('settings')   # not a full-screen window: it would hide the tray
-        x, y = round(box['x'] + box['width'] / 4), round(box['y'] + box['height'] / 4)
-        width, height = round(box['width'] / 2), round(box['height'] / 2)
+        scale = 1 if ctx.profile.get('session') == 'x11' else box.get('scale', 1)
+        x, y, width, height = (round(v * scale) for v in (box['x'] + box['width'] / 4, box['y'] + box['height'] / 4, box['width'] / 2, box['height'] / 2))
         previous = {o['id'] for o in tray._recent(ctx)}
         ctx.keys(tray.CHORDS['region'])
         first = tray._new_operation(ctx, previous, 'region')
@@ -112,7 +125,7 @@ def capture_delay(ctx):
         tray._dismiss_menu(ctx, depth=2)
         ctx.break_here()
         previous = {o['id'] for o in tray._recent(ctx)}
-        _open(ctx, 'other-captures')
+        _open_submenu(ctx, 'other-captures', 'Capture monitor')
         tray._press(ctx, 'Capture monitor', 'menu item')
         operation = tray._new_operation(ctx, previous, 'monitor')
         time.sleep(1.2)
@@ -141,7 +154,7 @@ def recording_status(ctx):
     tray._node(ctx, 'Show recording (live)', 'menu item')
     ctx.expect(not tray._nodes(ctx, 'Record screen', 'menu item'), 'Record screen is not in the menu')
     tray._menu_frame(ctx, 'live')
-    tray._dismiss_menu(ctx)
+    tray._dismiss_menu(ctx, keys=False)      # put.gd may have no window here that keys could go to (Debian, 2026-12-23)
     active.pause()
     ctx.wait(lambda: active.inspect().get('state') == 'paused', 'the recording is paused')
     ctx.wait(lambda: _bar(ctx), 'the recording bar is there')

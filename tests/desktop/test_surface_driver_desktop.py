@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -182,6 +182,25 @@ class Banners(unittest.TestCase):
         moves=self.gone([True]*100,[560,12,24,24])
         self.assertEqual([move for move in moves if move[1]],[((572,24),'left')])
 
+    def test_an_urgent_notification_of_another_program_is_closed_before_the_screen_is_recorded(self):
+        from types import SimpleNamespace
+        from PIL import Image
+        from tools.lab.surface_driver.recipes import tray
+        for obeys in (True,False):
+            shown,clicks=[[702,4,516,102]],[]
+            def look(query):
+                return [{'rect':r} for r in shown] if query['role']=='notification' else [{'rect':[1180,16,24,24]}]
+            def click(x,y,*_):
+                clicks.append((x,y))
+                if obeys:shown.clear()
+            def blocked(reason):raise RecipeBlocked(reason)
+            ctx=SimpleNamespace(profile=load_profile('fedora-gnome-wayland'),accessible=look,click_drawn=click,blocked=blocked,
+                                target=SimpleNamespace(capture_image=lambda head:Image.new('RGB',(1920,1080))))
+            with patch.object(tray,'time',SimpleNamespace(sleep=lambda s:None)):
+                if obeys:tray.no_banner(ctx)
+                else:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
+            self.assertEqual(clicks,[(1192,28)]*(1 if obeys else 3))
+
     def test_a_red_run_whose_banner_stays_could_not_do_its_work(self):
         with self.assertRaisesRegex(RecipeBlocked,'still shows the banner'):
             self.gone([True]*100)
@@ -312,11 +331,12 @@ class WithheldInput(unittest.TestCase):
         ctx.target.pointer=lambda *point,**options:moved.append(point)
         ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
         self.assertEqual((asked[0]['window'],asked[0]['point'],asked[0]['popup']),('history',(50,20),entry['popup']))
-        self.assertEqual(moved,[(50,20,1920,1080)])
+        # Qt takes no notice of the first move over a menu that just opened, so there are two.
+        self.assertEqual(moved,[(47,20,1920,1080),(50,20,1920,1080)])
         ctx.geometry=lambda window:{'pid':9,'x':0,'y':0,'width':900,'height':700}
         with self.assertRaisesRegex(RecipeBlocked,'no verified point'):
             ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
-        self.assertEqual(len(moved),1)
+        self.assertEqual(len(moved),2)
 
 
 def notify(sender,serial,app='put.gd',summary='Done'):
@@ -474,6 +494,25 @@ class ShellChrome(unittest.TestCase):
         with patch.object(probe,'shell_cover',return_value='cinnamon notification at [781, 10, 479, 138]'):
             result=probe.x11_foreground({'geometry':target,'point':[850,140],'shell_cover':'cinnamon*'})
         self.assertFalse(result['ok']);self.assertIn('notification',result['obscuring_window'])
+
+
+class SettingsAfterAQuestion(unittest.TestCase):
+    """On Mint a control of Settings is found by its spoken name and clicked at its place."""
+
+    def test_a_question_that_has_closed_is_no_longer_the_target_of_the_click(self):
+        from tools.lab.surface_driver.recipes import settings_input
+        geometry = {"x": 0, "y": 0, "width": 800, "height": 600, "pid": 7}
+        rows = [{"pid": 7, "name": "Reset", "role": "push button", "enabled": True, "rect": [300, 200, 90, 30]}]
+        steps = []
+        ctx = Mock()
+        ctx.profile = {"session": "x11", "settings": {"foreground_script": "x", "viewport_insets": [0, 0],
+                                                      "live_controls": {"reset": {"name": "Reset", "role": "push button"}}}}
+        ctx.focus.side_effect = lambda window, **_: steps.append(window)
+        ctx.click_at.side_effect = lambda x, y: steps.append((x, y))
+        with patch.object(settings_input, "live_geometry", return_value=geometry), patch.object(settings_input, "controls", return_value=rows), \
+                patch.object(settings_input, "observe", return_value={"pid": 7, "x": 330, "y": 215}):
+            settings_input.click(ctx, "reset")
+        self.assertEqual(steps, ["settings", (330, 215)])
 
 
 class LockedProbe(unittest.TestCase):

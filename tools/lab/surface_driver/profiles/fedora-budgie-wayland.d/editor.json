@@ -1,0 +1,15 @@
+{
+  "windows": {
+    "editorColour": {
+      "title": "^Custom color — put\\.gd$"
+    },
+    "editorSavedMenu": {
+      "title": ".*",
+      "owner": "editor",
+      "popup": true
+    },
+    "editorDiscard": {
+      "title": "^Discard edits — put\\.gd$"
+    }
+  }
+}

@@ -84,7 +84,7 @@ def pattern(scope, text=None):
         source=source.replace(bars, 'framerate=30/1 ! timeoverlay font-desc="Sans Bold 40" '
                                    'shaded-background=true ! videoconvert ! gtksink name=video')
     source=source.replace('def on_stdin(channel, condition):', 'def on_stdin(channel, condition):\n        from gi.repository import Gst')
-    source=source.replace("if command == 'quit':", "if command == 'freeze' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PAUSED)\n        if command == 'resume' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PLAYING)\n        if command == 'raise':\n            window.present()\n        if command == 'small':\n            window.unfullscreen()\n            window.resize(900, 600)\n        if command == 'quit':")
+    source=source.replace("if command == 'quit':", "if command == 'freeze' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PAUSED)\n        if command == 'resume' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PLAYING)\n        if command == 'raise':\n            window.present()\n        if command == 'small':\n            window.unfullscreen()\n            window.resize(900, 600)\n        if command == 'maximized':\n            window.unfullscreen()\n            window.maximize()\n        if command == 'quit':")
     media_preflight(scope)
     return _play(scope, source)
 
@@ -196,10 +196,16 @@ def private_output(scope):
     if not server:raise RecipeBlocked('no PulseAudio socket on this desktop',issue=1364)
     sink=json.loads(made['stdout'])['systemSink']
     # Heard outside put.gd first, so a silent lab output can't look like a silent recording.
-    heard=ctx.shell(runtime+'python3 -c '+shlex.quote('import sys;sys.path.insert(0,sys.argv[1]);import virtual_mic;print(virtual_mic.heard_peak(*sys.argv[2:]))')
-                    +' '+' '.join(map(shlex.quote,(scope.root,sink,sink+'.monitor'))))
-    if heard['returncode'] or not heard['stdout'].strip().isdigit() or int(heard['stdout'])<500:
-        raise RecipeBlocked('the private sound output carries no sound here',issue=1364)
+    # The desktop's sound server may take some seconds before it carries anything to a new output (Fedora's real desktop, 2026-12-22).
+    # Only our own tone is repeated here, before put.gd records anything: a recording without the sound is judged once.
+    for tries in range(1,4):
+        heard=ctx.shell(runtime+'python3 -c '+shlex.quote('import sys;sys.path.insert(0,sys.argv[1]);import virtual_mic;print(virtual_mic.heard_peak(*sys.argv[2:]))')
+                        +' '+' '.join(map(shlex.quote,(scope.root,sink,sink+'.monitor'))))
+        if not heard['returncode'] and heard['stdout'].strip().isdigit() and int(heard['stdout'])>=500:
+            ctx.note('our own test sound was heard on the output, without put.gd, at try %d of 3'%tries)
+            break
+    else:
+        raise RecipeBlocked('the private sound output carries no sound here, in 3 tries: '+(heard['stdout'] or heard['stderr'] or '').strip()[-80:],issue=1364)
     scope.restart({'PULSE_SERVER':'unix:'+server})
     tone=scope.root+'/tone.s16'
     grade(scope.ctx,'tone',tone,str(sum(TAKE[k] for k in ('before','pause','after'))+4),*map(str,TAKE['marker']))
@@ -276,18 +282,28 @@ def quiet(ctx, identity):
             raise RecipeBlocked('the host is busy with something else: %s %% of the processor time is missing here'%share['stolen'])
         time.sleep(3)
     ctx._load={**getattr(ctx,'_load',{}),identity:after}
+    ctx._pictures_before=_pictures(ctx)
 
 
 def load(ctx, identity):
     """The recording has ended: how busy the machine was meanwhile."""
-    ctx._load[identity]=_share(ctx._load[identity],_processor(ctx)[0])
+    ctx._load[identity]={**_share(ctx._load[identity],_processor(ctx)[0]),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
 
 
-def grade_source(ctx, identity, path, area, its_own=True, **plan):
+def _pictures(ctx):
+    """How many pictures of the screen this run has taken so far: each can make a virtual machine's screen stall (#3084)."""
+    return getattr(getattr(ctx,'target',None),'pictures_taken',0)
+
+
+def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
-    recording, and not another one that a red run gives in its place."""
+    recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
+    where our own pictures of the screen had to be taken meanwhile (#3084)."""
     problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),**plan,**shown(ctx,identity)}))
     if share:=its_own and getattr(ctx,'_load',{}).get(identity):facts.update(share)
+    if not timed:
+        facts['notJudged']=[p for p in problems if p in facts.get('slow',[])]
+        problems=[p for p in problems if p not in facts['notJudged']]
     ctx.note('recording '+identity+': '+json.dumps(facts,sort_keys=True))
     # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
     if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
@@ -384,7 +400,11 @@ def started(scope, scene, watched=None):
 def capture(scope, scene, *, seconds=4.5, automatic=False):
     ctx=scope.ctx
     identity=started(scope,scene,None if automatic else lambda identity:while_shown(ctx,identity,'first'))
-    if automatic:
+    beyond=automatic and getattr(ctx,'_file_limit',None)     # a failure run put the limit out of reach: it ends by a stop
+    if beyond:
+        time.sleep(8)
+        ctx.call('recording.stop',{'id':identity})
+    elif automatic:
         ctx.wait(lambda:ctx.call('recording.inspect',{'id':identity})['state']=='reviewing',
                  'authentic recording byte-budget stop',timeout=75)
     else:
@@ -397,7 +417,7 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
         raise RecipeFailed('synthetic recording is shorter than four seconds')
     path=scope.root+'/working/'+identity+'.mkv'
     if automatic:
-        if state.get('stopReason')!='budget':
+        if state.get('stopReason')!='budget' and not beyond:
             raise RecipeFailed('recording stopped without the required byte-budget reason')
         source=actual_working(scope,identity)
         scope.python('import shutil\nshutil.copyfile('+repr(source)+','+repr(path)+')')

@@ -94,22 +94,34 @@ def filter_chips(ctx):
 def details_toggle(ctx):
     _row(ctx)
     ctx.wait(lambda: _state(ctx)['inspectorVisible'], 'details show beside the selected item')
-    ctx.click('historyDetailsToggle', window='history')
+    _toggle_details(ctx)
     ctx.break_here()
     ctx.wait(lambda: not _state(ctx)['inspectorVisible'], 'the switch closes the details')
     ctx.frame('closed', window='history')
     ctx.view('ui.show', {'view': 'settings'})
     ctx.view('ui.show', {'view': 'history'})
     ctx.expect(not _state(ctx)['inspectorVisible'], 'the details stay closed after looking elsewhere')
-    ctx.click('historyDetailsToggle', window='history')
+    _toggle_details(ctx)
     ctx.wait(lambda: _state(ctx)['inspectorVisible'], 'the switch opens the details again')
+
+
+TOGGLE = ('Hide details', 'Show details', 'Details open when you select an item', 'Details stay closed')
+
+
+def _toggle_details(ctx):
+    """A click on the button for the details. Mint's Qt keeps put.gd's own names to itself, so there it is found by what it says now."""
+    said = []
+    if ctx.environment['desktop'].startswith('mint-'):
+        nodes = ctx.accessible({'owned': True, 'pid': ctx.geometry('history')['pid'], 'visible': True, 'showing': True, 'name': '[HSD]*etails*'})
+        said = sorted({node['name'] for node in nodes} & set(TOGGLE))
+    ctx.click('text:' + said[0] if len(said) == 1 else 'historyDetailsToggle', window='history')
 
 
 @recipe('history.selection-header', needs=('history_pair',), timeout=180, red=_undone(action='clearSelection'))
 def selection_header(ctx):
     ctx.fixture('history_pair')
     _open(ctx)
-    ctx.click('historyDetailsToggle', window='history')
+    _toggle_details(ctx)
     ctx.wait(lambda: not _state(ctx)['detailsWanted'], 'details are closed')
     _focus_items(ctx)
     ctx.keys('Home', 'Shift+Down')
@@ -121,7 +133,7 @@ def selection_header(ctx):
     ctx.frame('header', window='history')
     _click_history_node(ctx, {'name': 'Clear selection', 'role': 'push button'})
     ctx.wait(lambda: _state(ctx)['selectedRows'] == 0, 'Clear selection empties it')
-    ctx.click('historyDetailsToggle', window='history')
+    _toggle_details(ctx)
     ctx.wait(lambda: _state(ctx)['detailsWanted'], 'details open again for the next item')
 
 
@@ -167,7 +179,7 @@ def row_primary(ctx):
     if _state(ctx)['inspectorVisible']:
         # Beside its details a selected row has no buttons of its own.
         beside = the_list()[0]['rect'][2]
-        ctx.click('historyDetailsToggle', window='history')
+        _toggle_details(ctx)
         ctx.wait(lambda: not _state(ctx)['inspectorVisible'], 'the details are closed')
         # The list takes their room a moment later, and the button is in that room.
         ctx.wait(lambda: any(node['rect'][2] > beside for node in the_list()), 'the list takes the whole width')
@@ -175,6 +187,9 @@ def row_primary(ctx):
     ctx.expect(len(lists) == 1, 'one list')
     ctx.frame('row', window='history')
     ctx.break_here()
+    # Qt doesn't list this button among the list's children. It can be found only while it has the keyboard, one Tab after the list.
+    _focus_items(ctx)
+    ctx.keys('Tab')
     _click_history_node(ctx, {'name': 'Retry upload', 'role': 'push button', 'within': lists[0]['rect']})
     detail = lambda: _result(ctx.call('history.detail', {'id': row['id']}))
     ctx.wait(lambda: detail()['uploadStatus'] == 'uploaded', 'the file is uploaded after Retry upload', timeout=30)

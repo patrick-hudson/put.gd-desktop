@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import hashlib
+import io
 import json
+import random
 import re
 import glob
 import shlex
@@ -17,8 +19,9 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
-from tools.lab.surface_driver import seen, tray_look, tray_pixels
+from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
 from . import in_turn
@@ -74,7 +77,7 @@ def _menu_parent_state(ctx, node):
 
 def _nodes(ctx, name, role=None):
     is_menu = role == 'menu item'
-    if is_menu and _by_pixels(ctx):
+    if is_menu and (_by_pixels(ctx) or getattr(ctx, '_tray_rows_drawn', False)):
         return _rows_by_pixels(ctx, name)
     menu_policy = _profile(ctx).get('menu', {}) if is_menu else {}
     role = menu_policy.get('role', role)
@@ -176,7 +179,8 @@ def _press(ctx, name, role=None, button='left'):
     ctx.expect(node.get('enabled', True), 'desktop control is enabled: ' + name)
     if node.get('by_pixels'):
         # Without what a reading can get wrong: the dots at the end, the value after the name.
-        ctx._tray_drawn.press('Output:' if name.startswith('Output: ') else name.rstrip('…*'))
+        ctx._tray_drawn.press('Output:' if name.startswith('Output: ') else name.rstrip('…*'),
+                              opens=bool(node.get('submenu')) and 'cinnamon' in ctx.environment['desktop'])
         return node
     # Preserve shell/application ownership through the independent hit-test.
     query = {'name': node['name'] if node.get('drawn') else name, 'role': node['role']}
@@ -189,9 +193,9 @@ def _press(ctx, name, role=None, button='left'):
     else:
         ctx.blocked('Desktop node lacks an ownership identity: ' + name, 670)
     if _profile(ctx).get('hover_before_click'):
-        ctx.hover_accessible(query)
+        _still_there(ctx, name, lambda: ctx.hover_accessible(query))
         _shell(ctx, "python3 -c 'import time; time.sleep(.25)'\n")
-    ctx.click_accessible(query, button=button)
+    _still_there(ctx, name, lambda: ctx.click_accessible(query, button=button))
     return node
 
 
@@ -200,7 +204,16 @@ def _ready(ctx):
                     'resident journal is ready', timeout=30)
 
 
+def _earlier_banners_closed(ctx):
+    """Cinnamon keeps the banner of a failure on the screen after the check that caused it: the next one would read the old words there."""
+    if ctx.profile.get('session') != 'x11' or ctx.recipe.name.startswith('outcomes') or getattr(ctx, '_banners_closed_for', None) is ctx.recipe:
+        return
+    ctx._banners_closed_for = ctx.recipe
+    ctx.clear_screen()
+
+
 def _begin(ctx, *, show_ui=True):
+    _earlier_banners_closed(ctx)
     _ready(ctx)
     ctx.fixture('app-profile')
     if show_ui:
@@ -219,24 +232,44 @@ def _page(ctx, name):
             return node['selected']
         if 'selected' not in states and 'checked' not in states:
             ctx.blocked('AT-SPI needs the selected state to prove page navigation', 670)
+        if ctx.profile.get('at_spi', {}).get('object_names') is False:
+            from .history import _selected_page     # Mint's Qt 6.4 doesn't always say which tab is chosen, so what the page has on it counts too
+            return _selected_page(ctx, name)
         return bool(states.get('selected') or states.get('checked'))
     ctx.wait(selected, 'selected main page: ' + name)
+
+
+def _drawn_nodes(nodes):
+    return [n for n in nodes if n.get('visible') and n.get('showing') and n.get('rect')
+            and (min(n['rect'][k] for k in ('width', 'height')) if isinstance(n['rect'], dict) else min(n['rect'][2:])) > 0]
 
 
 def _icon_rows(ctx, selector):
     """What the accessibility tree has for the icon. Plasma's versions call it a label or a button; the taskbar's button has an id."""
     found = ctx.accessible(selector)
-    if not found and selector.get('role') == 'label':
+    tier1 = ctx.recipe.name.startswith('outcomes')
+    # Debian's Plasma has an invisible label of that name besides the button that is drawn (2026-12-22).
+    there = (lambda nodes: nodes) if tier1 else _drawn_nodes
+    if not there(found) and selector.get('role') == 'label':
         button = {**selector, 'role': 'button', 'objectName': ''}
-        found = ctx.accessible(button)
-        if found:
+        if there(buttons := ctx.accessible(button)):
             selector.update(button)     # clicks and the wheel look for it by the same words
+            found = buttons
+    if not there(found) and not tier1:
+        # In some weeks put.gd's title is a greeting while it is idle ("put.gd - Happy Holidays!"), and a desktop may give that as the name.
+        for title in ({item.get('title') for item in ctx.tray()} | {'put.gd'}) - {selector.get('name'), None, ''}:
+            for role in ('label', 'button'):
+                named = {**selector, 'name': title, 'role': role, **({'objectName': ''} if role == 'button' else {})}
+                if there(others := ctx.accessible(named)):
+                    selector.update(named)
+                    ctx.note('the tray icon is called: ' + title)
+                    return others
     return found
 
 
 def _panel_in_sight(ctx, command):
     """COMMAND takes the full-screen test pattern off the panel, on a desktop where it lies over it."""
-    if _profile(ctx).get('full_screen_covers_panel'):
+    if _profile(ctx).get('full_screen_covers_panel') or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
         command()
         time.sleep(1)
 
@@ -252,10 +285,7 @@ def _icon(ctx):
     if not selector:
         ctx.blocked('Profile has no owned desktop tray icon selector', 670)
     def drawn():
-        nodes = _icon_rows(ctx, selector)
-        nodes = [n for n in nodes if n.get('visible') and n.get('showing')
-                 and n.get('rect') and (min(n['rect'][k] for k in ('width', 'height'))
-                      if isinstance(n['rect'], dict) else min(n['rect'][2:])) > 0]
+        nodes = _drawn_nodes(_icon_rows(ctx, selector))
         if len(nodes) > 1:
             ctx.blocked('Desktop tray icon selector is ambiguous; needs an owned panel rectangle', 670)
         return nodes[0] if nodes else None
@@ -277,9 +307,7 @@ def _icon_node(ctx, timeout=10):
             found = _icon_rows(ctx, selector)
         except RecipeBlocked:
             return None  # No AT-SPI on this desktop: the icon is found by its pixels.
-        nodes = [n for n in found if n.get('visible') and n.get('showing') and n.get('rect')
-                 and (min(n['rect'][k] for k in ('width', 'height')) if isinstance(n['rect'], dict)
-                      else min(n['rect'][2:])) > 0]
+        nodes = _drawn_nodes(found)
         if len(nodes) > 1:
             ctx.blocked('Desktop tray icon selector is ambiguous; needs an owned panel rectangle', 670)
         return nodes[0] if nodes else None
@@ -409,10 +437,18 @@ def _panel(ctx, image):
     return tray_pixels.band(image.size, policy['edge'], round(policy['thickness'] * scale))
 
 
+def _pointer_off_the_bar(ctx, misses):
+    """After the third MISS: a pointer that an earlier check left on the icon hides half of it."""
+    misses.append(True)
+    if len(misses) == 3:
+        width, height = ctx.target.capture_image(0).size
+        ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
+
+
 def _pixel_icon(ctx, glyphs):
     """put.gd's tray icon found on the panel by its published shape: (found, panel, capture)."""
     from tools.lab.surface_driver import tray_pixels
-    last = []
+    last, misses = [], []
     def attempt():
         image = ctx.target.capture_image(0)
         panel = _panel(ctx, image)
@@ -420,6 +456,7 @@ def _pixel_icon(ctx, glyphs):
             return tray_pixels.locate(image, panel, glyphs), panel, image
         except tray_pixels.NoMatch as error:
             last[:] = [str(error)]
+            _pointer_off_the_bar(ctx, misses)
             return None
     try:
         # A host may still be drawing a newly shown item.
@@ -441,9 +478,22 @@ def _same_icon(image, panel, glyphs, rect):
     return all(abs(a - b) <= 1 for a, b in zip(again['rect'], rect))
 
 
+def _plasma_colours(ctx):
+    """Where Plasma's style has no colours of its own, put.gd takes the bar's from the desktop's colour scheme. That is in the
+    user's kdeglobals, which the put.gd of a check doesn't read: give it a copy while the check runs. A link would let a KDE
+    program that the check starts write into the desktop's own file."""
+    if not (_profile(ctx).get('icon') or {}).get('application', '').startswith('plasmashell'):
+        return
+    if ctx.shell('[ -e "$HOME/.config/kdeglobals" ] && [ ! -e "$XDG_CONFIG_HOME/kdeglobals" ] && cp -- "$HOME/.config/kdeglobals" "$XDG_CONFIG_HOME/kdeglobals"')['returncode'] == 0:
+        ctx._fixture_manager.scope.defer("the desktop's colours", lambda: ctx.shell('rm -f -- "$XDG_CONFIG_HOME/kdeglobals"'))
+        time.sleep(2)       # put.gd sees the new file and draws its icon again
+
+
 def _on_bar(ctx, glyphs):
     """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot)."""
-    node, last = _icon_node(ctx), []
+    if ctx.recipe.name.startswith('tray.'):     # the check that changes the bar's theme sees to the colours itself
+        _plasma_colours(ctx)
+    node, last, misses = _icon_node(ctx), [], []
     if not node:
         with _tray_shown(ctx, _published_glyphs(ctx, busy=True)[1]):
             pass        # it stays on the bar until the check is over
@@ -460,6 +510,7 @@ def _on_bar(ctx, glyphs):
             found = tray_pixels.locate(image, box, glyphs)
         except tray_pixels.NoMatch as error:
             last[:] = [str(error)]
+            _pointer_off_the_bar(ctx, misses)
             return None
         if not node:   # room for a badge, which is wider than some of the shapes
             x, y, w, h = found['rect']
@@ -471,6 +522,21 @@ def _on_bar(ctx, glyphs):
     except RecipeFailed:
         ctx.note('no icon: ' + ' '.join(last))
         raise
+
+
+def _moved(ctx, box):
+    """Where the icon is now: another program's new icon moves it along the bar. BOX itself where no accessibility tree has it."""
+    node = _icon_node(ctx) if _profile(ctx).get('icon') and not _by_pixels(ctx) else None
+    if not node:
+        return box
+    rect = node['rect']
+    x, y, w, h = (rect[k] for k in ('x', 'y', 'width', 'height')) if isinstance(rect, dict) else rect
+    now = [round(x), round(y), round(x + w), round(y + h)]
+    if now[2] - now[0] != box[2] - box[0] or now[3] - now[1] != box[3] - box[1] or now[1] != box[1]:
+        return box      # only along the bar; a box of another size is not the one that was found first
+    if now != list(box):
+        ctx.note('the icon moved from %d to %d on the bar' % (box[0], now[0]))
+    return now
 
 
 def _look(ctx, box, label=None):
@@ -546,7 +612,7 @@ def _pixel_menu(ctx, labels, glyphs):
         ctx.click_drawn(*park, 0, lambda image: showing(image) is not None, button=None)
         box = _seen(ctx, lambda: showing(ctx.target.capture_image(0)), 'the menu still drawn with the pointer moved off the icon')
         image = _settled_menu(ctx, box, showing)
-        opened.update(box=box, image=image)
+        opened.update(box=box, image=image, park=park)
         first = _read_menu(ctx, image, box, labels=labels)
         clickable = tray_pixels.align(labels, first)
         read, rest = clickable, []
@@ -678,9 +744,25 @@ def _ocr(ctx, image, layout=4, gap=None):
     return lines
 
 
+def _scrolled_to(ctx, opened, label):
+    """The drawn row LABEL of a menu that was read further down (Omarchy's card shows only part of it), after the wheel has brought it there."""
+    if not opened.get('read', {}).get(label):
+        return None
+    box, showing, labels = opened['box'], opened['showing'], list(opened['lines'])
+    centre = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+    for _ in range(3):
+        ctx.click_drawn(*centre, 0, lambda current: showing(current) is not None, wheel=-10)
+        ctx.click_drawn(*opened['park'], 0, lambda current: showing(current) is not None, button=None)
+        image = _settled_menu(ctx, box, showing)
+        opened.update(image=image, lines=dict(zip(labels, tray_pixels.align(labels, _read_menu(ctx, image, box, labels=labels)))))
+        if opened['lines'][label]:
+            return opened['lines'][label]
+    return None
+
+
 def _press_drawn_row(ctx, opened, label):
     """A real click on the drawn row LABEL of a menu _pixel_menu() verified, while it is unchanged."""
-    line = opened['lines'].get(label)
+    line = opened['lines'].get(label) or _scrolled_to(ctx, opened, label)
     if not line:
         ctx.blocked('the tray menu row "' + label + '" could not be read on screen', 670)
     x, y, w, h = line['rect']
@@ -726,26 +808,80 @@ def _dismiss_drawn_menu(ctx, opened, *, pressed=None):
             return
 
 
-def _icon_input(ctx, button='left', wheel=0):
+def _still_there(ctx, name, does):
+    """DOES sends input to NAME, which was found a moment ago. Plasma's tree sometimes leaves it out of the very next look (2026-12-22,
+    23:32Z): the driver has sent nothing then, so it is asked once more."""
+    try:
+        return does()
+    except RecipeBlocked as error:
+        if str(error) != 'desktop input control is missing or ambiguous' or ctx.recipe.name.startswith('outcomes'):
+            raise
+    ctx.note('just found and then missing or there twice: ' + name + '; it is looked for again')
+    time.sleep(1)
+    try:
+        return does()
+    except RecipeBlocked as error:
+        raise RecipeBlocked(str(error) + ': ' + name) from error
+
+
+def _icon_input(ctx, button='left', wheel=0, tries=3):
     node = _icon(ctx)
     if node.get('by_pixels'):
         x, y, w, h = node['rect']
-        ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: _same_icon(image, *node['by_pixels'], node['rect']), button=button, wheel=wheel)
+        try:
+            ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: _same_icon(image, *node['by_pixels'], node['rect']), button=button, wheel=wheel)
+        except RecipeBlocked as error:
+            # Nothing was sent. The icon moves along when the bar gets or loses another one.
+            if 'moved or was covered before the input' not in str(error) or tries < 2 or ctx.recipe.name.startswith('outcomes'):
+                raise
+            ctx.note('the icon moved before the click; it is looked for again')
+            time.sleep(1)
+            _icon_input(ctx, button, wheel, tries - 1)
         return
     if wheel:
         ctx.scroll_accessible(_profile(ctx)['icon'], clicks=wheel)
         return
     if _profile(ctx).get('hover_before_click'):
-        ctx.hover_accessible(_profile(ctx)['icon'])
+        _still_there(ctx, 'the icon', lambda: ctx.hover_accessible(_profile(ctx)['icon']))
         _shell(ctx, "python3 -c 'import time; time.sleep(.25)'\n")
-    ctx.click_accessible(_profile(ctx)['icon'], button=button)
+    _still_there(ctx, 'the icon', lambda: ctx.click_accessible(_profile(ctx)['icon'], button=button))
 
 
 def _menu(ctx):
     if _by_pixels(ctx):
         return _menu_by_pixels(ctx)
+    ctx._tray_rows_drawn, plasma = False, (_profile(ctx).get('icon') or {}).get('application', '').startswith('plasmashell')
+    if ctx.recipe.name.startswith('outcomes'):
+        plasma = False      # Tier 1's own check stays as it was
+    menu = _drawn_beside_the_tree(ctx) if plasma else None
     _icon_input(ctx, 'right')
-    return _node(ctx, 'Open put.gd', 'menu item', timeout=30)     # one look through a slow Plasma takes most of ten seconds
+    try:
+        return _node(ctx, 'Open put.gd', 'menu item', timeout=30)     # one look through a slow Plasma takes most of ten seconds
+    except RecipeFailed:
+        if not menu or menu.box() is None:
+            raise
+    # Twice Plasma told screen readers nothing about the rows of a menu that was open on the screen.
+    ctx.note('Plasma lists no row of the menu that is open; its rows are read off the screen')
+    ctx._tray_drawn, ctx._tray_rows_drawn = menu, True
+    return _node(ctx, 'Open put.gd', 'menu item', timeout=15)
+
+
+def _drawn_beside_the_tree(ctx):
+    """The screen before the menu opens, for a desktop whose accessibility tree may leave its rows out."""
+    from .monitors import Menu
+    menu = Menu(ctx)
+    before = menu.before
+
+    def box():
+        # The panel is along the bottom. What changes there is the clock and the icon. The menu stands on it; what else changes on
+        # the screen, such as a picture that moves while it is recorded, doesn't.
+        now = ctx.target.capture_image(0)
+        panel = now.height // 20
+        popups = [b for b in tray_pixels.changed(before, now, tray_pixels.band(now.size, 'bottom', panel))
+                  if b[2] - b[0] >= 80 and b[3] - b[1] >= 120 and b[3] >= now.height - panel - 48]
+        return max(popups, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+    menu.box, menu.alone = box, True
+    return menu
 
 
 def _watch_for_menu(ctx):
@@ -793,8 +929,14 @@ def _rows_by_pixels(ctx, name):
     wanted, plain = tray_pixels.normal(name.rstrip('*…')), lambda line: tray_pixels.normal(line['text'])
     def says(line):
         # A mark drawn before the words (a tick, an icon) can be read as a letter or two, an arrow after them too.
-        found = re.search(r'(?:^|^\S{1,2} )' + re.escape(wanted) + ('' if name.endswith('*') else r'(?: \S)?$'), plain(line))
-        return found is not None
+        # The space between two words can get lost: "Copy fromregion" (Kubuntu, 2026-12-23).
+        words = r' ?'.join(map(re.escape, wanted.split()))
+        found = re.search(r'(?:^|^\S{1,2} )' + words + ('' if name.endswith('*') else r'(?: \S)?$'), plain(line))
+        return found is not None or cut(line) is not None
+    def cut(line):
+        """The beginning of a long row that Omarchy's card ends with …, or None. Without that mark it is another, shorter row."""
+        start = re.sub(r'[^a-z0-9]+$', '', plain(line))
+        return start if line['text'].rstrip().endswith(('…', '.')) and 12 <= len(start) < len(wanted) and wanted.startswith(start) else None
     def served(rows):
         for row in rows:
             yield row
@@ -805,10 +947,12 @@ def _rows_by_pixels(ctx, name):
             ctx.click_drawn((box[0] + box[2]) // 2, (box[1] + box[3]) // 2, 0, lambda image: True, wheel=wheel)
             ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
         try:
-            _, lines = menu._lines()
+            found = [line for line in menu._lines()[1] if says(line)]
+            # Plasma draws a submenu over the end of the menu's own rows: "Capture r|Capture window" stand 13 pixels apart (Debian,
+            # 2026-12-23), the words of one row about five.
+            found = found or [line for line in menu._lines(gap=10)[1] if says(line)]
         except RecipeFailed:
             return []           # it closed
-        found = [line for line in lines if says(line)]
         if found:
             break
     # What put.gd told the desktop about the row: a greyed row can't be read off its pixels for certain, nor every mark in its words.
@@ -816,10 +960,16 @@ def _rows_by_pixels(ctx, name):
         tray_pixels.normal(row.get('label', '')).startswith(wanted) if name.endswith('*') else tray_pixels.normal(row.get('label', '')) == wanted)]
     rows = []
     for line in found:
-        same = [row for row in told if tray_pixels.normal(row['label']) in plain(line)]
+        # Of a row that is cut short the screen shows the beginning. The whole of it is what put.gd told the desktop.
+        same = [row for row in told if tray_pixels.normal(row['label']) in plain(line) or (cut(line) and tray_pixels.normal(row['label']).startswith(cut(line)))]
+        if cut(line):
+            if len(same) != 1:
+                continue
+            ctx.note('the desktop cuts this row short: ' + line['text'])
         enabled = {row.get('enabled') for row in same}
         rows.append({'name': same[0]['label'] if name.endswith('*') and len(same) == 1 else line['text'] if name.endswith('*') else name,
-                     'role': 'menu item', 'rect': line['rect'], 'by_pixels': True, **({'enabled': enabled.pop()} if len(enabled) == 1 else {})})
+                     'role': 'menu item', 'rect': line['rect'], 'by_pixels': True,
+                     'submenu': any(row.get('children') for row in same), **({'enabled': enabled.pop()} if len(enabled) == 1 else {})})
     return rows
 
 
@@ -858,12 +1008,13 @@ def _click_beside(ctx):
     ctx.shell('sleep .5')
 
 
-def _dismiss_menu(ctx, *, depth=1):
+def _dismiss_menu(ctx, *, depth=1, keys=True):
+    """Close the open menu. KEYS=False: put.gd's window may be covered, so it can't be asked for the keyboard."""
     if _by_pixels(ctx):
         _dismiss_by_pixels(ctx)
     elif _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
-    elif (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+    elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
         _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none
     else:
         ctx.keys(*(['Esc'] * depth))
@@ -900,24 +1051,44 @@ def _somewhere_else(ctx):
     ctx.call('ui.show', {'view': 'history' if ctx._tray_target != 'history' else 'settings'})
 
 
+def _press_x(ctx, banner):
+    """Close GNOME's notification at BANNER with the x at its right. False if it has none."""
+    policy = ctx.profile['notifications']['accessible']
+    x, y, w, h = map(round, banner)
+    # The x has no name. Any other button of a banner is below its words.
+    buttons = [n['rect'] for n in ctx.accessible({**policy, 'role': 'push button', 'visible': True, 'showing': True, 'within': [x, y, w, 48]})
+               if n.get('rect') and min(n['rect'][2:]) > 0]
+    if not buttons:
+        return False
+    left, top, width, height = max(buttons)
+    before = ctx.target.capture_image(0)
+    ctx.click_drawn(left + width / 2, top + height / 2, 0, lambda image: _same(before, image, (x, y, x + w, y + h)))
+    return True
+
+
 def _close_warning(ctx, titles):
-    """GNOME keeps a warning on the screen, and later banners behind it, until the person closes it with the x at its right."""
+    """GNOME and Cinnamon keep a warning on the screen, and later banners behind it, until the person closes it with the x at its right."""
     policy = ctx.profile.get('notifications', {}).get('accessible', {})
-    if not policy.get('application', '').startswith('gnome-shell'):
+    if not policy.get('application', '').startswith(('gnome-shell', 'cinnamon')):
         return
     for title in [n for name in titles for n in ctx.accessible({**policy, 'name': name, 'visible': True, 'showing': True})]:
         banner = next((a['rect'] for a in reversed(title.get('ancestors', [])) if a.get('role') == 'notification' and a.get('rect')), None)
-        if not banner:
-            continue
-        x, y, w, h = map(round, banner)
-        # The x has no name. Any other button of a banner is below its words.
-        buttons = [n['rect'] for n in ctx.accessible({**policy, 'role': 'push button', 'visible': True, 'showing': True, 'within': [x, y, w, 48]})
-                   if n.get('rect') and min(n['rect'][2:]) > 0]
-        if buttons:
-            left, top, width, height = max(buttons)
-            before = ctx.target.capture_image(0)
-            ctx.click_drawn(left + width / 2, top + height / 2, 0, lambda image: _same(before, image, (x, y, x + w, y + h)))
+        if banner and _press_x(ctx, banner):
             return
+
+
+def no_banner(ctx):
+    """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it."""
+    policy = ctx.profile.get('notifications', {}).get('accessible', {})
+    if not policy.get('application', '').startswith('gnome-shell'):
+        return
+    for tries in range(4):
+        shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
+        if not shown:
+            return
+        if tries == 3 or not _press_x(ctx, shown[0]):
+            ctx.blocked('a notification stays on the screen')
+        time.sleep(1)
 
 
 def _banners_gone(ctx):
@@ -984,12 +1155,25 @@ def _recent_state(ctx, identity):
 
 def _shows_window(ctx, saved, action, role='settings'):
     """The saved picture is what the screen shows: of a window, all of it; of a whole screen, that same window's part."""
+    if action == 'window' and ctx.profile.get('notification_server') in ('mako', 'quickshell'):
+        ctx.clear_screen()      # Hyprland gives the window half the screen, and put.gd's own banner lay over its corner
+        time.sleep(1)
     box = ctx.geometry(role)
     rect = [box[k] for k in ('x', 'y', 'width', 'height')]
+    if action == 'window' and ctx.profile.get('compositor', {}).get('kind') == 'kwin-script':
+        # Plasma draws the title bar itself. It belongs to the window and to its picture, but not to what the program calls its window.
+        rect = next(w['frame'] for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows'] if w['id'] == box['window_id'])
     shown = seen.screen(ctx)
     if action == 'window':
-        ctx.expect(abs(saved.width - rect[2]) <= 2 and abs(saved.height - rect[3]) <= 2, 'the picture has the window\'s size')
-        seen.shows(ctx, saved, shown, rect[:2], 'the picture shows the window')
+        in_turn.picture(ctx, 'the-saved-picture', saved)
+        right = abs(saved.width - rect[2]) <= 2 and abs(saved.height - rect[3]) <= 2
+        ctx.expect(right, 'the picture has the window\'s size' + ('' if right else '; it is %d by %d, and the window %d by %d' % (*saved.size, *rect[2:])))
+        # The two pixels of size are the window's edge, so the picture can begin as much earlier or later.
+        x, y = min(((round(rect[0]) + dx, round(rect[1]) + dy) for dx in range(-2, 3) for dy in range(-2, 3)),
+                   key=lambda at: (-seen.alike(saved, shown.crop((*at, at[0] + saved.width, at[1] + saved.height))), abs(at[0] - rect[0]) + abs(at[1] - rect[1])))
+        if (x, y) != (round(rect[0]), round(rect[1])):
+            ctx.note('the picture begins %d, %d pixels from where the desktop says that the window does' % (x - round(rect[0]), y - round(rect[1])))
+        seen.shows(ctx, saved, shown, (x, y), 'the picture shows the window')
         return
     ctx.expect(saved.size == shown.size, 'the picture has the screen\'s size')
     # Banners come and go at the right edge and the bar has a clock: compare the window's left two thirds.
@@ -1045,6 +1229,7 @@ def _local(ctx, *, failure=False, notifications=True, notification_only=False, d
 
 def _banners_on(ctx):
     """The lab's GNOME guests start with ordinary banners turned off: on for this check, before put.gd sends one."""
+    _earlier_banners_closed(ctx)
     ctx.fixture('app-profile')
     from tools.lab.surface_driver.recipes import outcomes
     outcomes._show_banners(ctx, ctx._fixture_manager.scope)
@@ -1068,8 +1253,9 @@ def _local_input(ctx, *, notification_only=False):
         return previous
     # Emit the toast through real input without spending its short draw window
     # navigating or framing a tray menu. The native binding is checked first.
-    binding = ctx.call('ui.snapshot')['diagnostics'].get('shortcuts', {}).get('bindings', {}).get('clipboard', {})
-    ctx.expect(binding.get('bound'), 'clipboard shortcut is natively bound')
+    # Hyprland's keys come a moment after put.gd's start, and tray.qt_fallback has just started it (NixOS and Omarchy, 2026-12-22).
+    bound = lambda: ctx.call('ui.snapshot')['diagnostics'].get('shortcuts', {}).get('bindings', {}).get('clipboard', {}).get('bound')
+    ctx.wait(bound, 'clipboard shortcut is natively bound', timeout=10)
     ctx.keys(CHORDS['clipboard'])
     return previous
 
@@ -1078,12 +1264,12 @@ def _local_upload(ctx, *, notification_only=False):
     return _settled(ctx, _new_operation(ctx, _local_input(ctx, notification_only=notification_only), 'clipboard'))
 
 
-def _notice(ctx, summary, body=None, exclude=()):
+def _notice(ctx, summary, body=None, exclude=(), timeout=10):
     def find():
         matches = [n for n in ctx.notifications() if isinstance(n.get('id'), int) and n['id'] not in exclude
                    and n.get('summary') == summary and (body is None or body in n.get('body', ''))]
         return matches[-1] if matches else None
-    return ctx.wait(find, 'desktop notification: ' + summary)
+    return ctx.wait(find, 'desktop notification: ' + summary, timeout=timeout)
 
 
 def _no_window(ctx):
@@ -1146,10 +1332,13 @@ def _drawn_menu_is_right(ctx):
 @recipe('tray.context-menu', desktop_drawn=True, timeout=300, checks=('start.tray',), red=_menu_gone)
 def context_menu(ctx):
     background = _profile(ctx).get('menu_prepare_background', False)
-    _begin(ctx, show_ui=not background)
-    _frame(ctx, 'before')
-    if _by_pixels(ctx):
+    _begin(ctx, show_ui=False)
+    if _by_pixels(ctx):     # put.gd's window stays closed: its words behind the menu would be read as rows (Omarchy, 2026-12-22)
+        _frame(ctx, 'before')
         return _drawn_menu_is_right(ctx)
+    if not background:
+        ctx.view('ui.show', {'view': 'settings'})
+    _frame(ctx, 'before')
     opened = False
     try:
         _menu(ctx)
@@ -1214,12 +1403,42 @@ for _id, _label, _target in (
     globals()[_id.replace('.', '_').replace('-', '_')] = _navigation(_id, _label, _target)
 
 
+def _submenu_row(ctx, name, rects, plain):
+    """The line that says NAME in Waybar's open submenu, whose rows screen readers know at RECTS. After put.gd has changed the
+    submenu these still have its old rows, a few pixels too far to the right, so only the area is taken from them. Whether the
+    row can be chosen is what put.gd told the desktop."""
+    from PIL import ImageOps
+    left, top = min(r[0] for r in rects) + 4, min(r[1] for r in rects)
+    right, bottom = max(r[0] + r[2] for r in rects) - 24, max(r[1] + r[3] for r in rects)
+    # Pale grey becomes black.
+    area = ctx.target.capture_image(0).convert('L').crop((left, top, right, bottom)).point(lambda v: max(0, min(255, (v - 150) * 255 // 105)))
+    fits = lambda text: plain(text).startswith(plain(name)) if name.endswith('*') else plain(text) == plain(name)
+    line = next((read for read in _ocr(ctx, ImageOps.expand(area, 10, 255)) if fits(read['text'])), None)
+    if not line:
+        return None
+
+    x, y, w, h = line['rect']
+    return {'name': name, 'role': 'menu item', 'drawn': name, 'rect': [left + x - 10, top + y - 10, w, h], **_told_enabled(ctx, fits)}
+
+
+def _told_enabled(ctx, fits):
+    """{'enabled': ...} as put.gd told the desktop for the row whose words FIT, or {} if no row does or they differ."""
+    def served(rows):
+        for row in rows:
+            yield row
+            yield from served(row.get('children', []))
+    enabled = {row.get('enabled') for row in served(_menu_activity(ctx)['rows']) if row.get('visible', True) and fits(row.get('label', ''))}
+    return {'enabled': enabled.pop()} if len(enabled) == 1 else {}
+
+
 def _row_read(ctx, name, submenu=False):
     """The row that says NAME in the open menu, or in the SUBMENU beside it. Where the desktop keeps the
     old name of a renamed row, every row is read off the screen by itself, the pale grey ones too."""
     policy = _profile(ctx).get('menu', {})
     if not policy.get('names_can_be_old'):
-        return _node(ctx, name, 'menu item')
+        node = _node(ctx, name, 'menu item')
+        # Cinnamon's rows don't say whether they can be chosen (Mint, 2026-12-23).
+        return node if 'enabled' in node else {**node, **_told_enabled(ctx, lambda text: text.startswith(name[:-1]) if name.endswith('*') else text == name)}
     from PIL import ImageOps
     plain = lambda text: re.sub(r'[\W_]+', '', text).lower()
     column = lambda n: (n['rect'][0], n['rect'][2])
@@ -1228,13 +1447,17 @@ def _row_read(ctx, name, submenu=False):
                 if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
         menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
         rows = [n for n in rows if menu and (column(n) in menu) is not submenu]
+        if submenu:
+            return _submenu_row(ctx, name, [n['rect'] for n in rows], plain) if rows else None
         screen = ctx.target.capture_image(0).convert('L') if rows else None
         for node in rows:
             x, y, w, h = node['rect']
             line = ImageOps.autocontrast(screen.crop((x + 4, y + 2, x + w - 4, y + h - 2)))
             said = plain(''.join(read['text'] for read in _ocr(ctx, ImageOps.expand(line, 10, 255), 7)))
-            if said.startswith(plain(name)) if name.endswith('*') else said == plain(name):
-                return dict(node, drawn=name)
+            fits = lambda text: plain(text).startswith(plain(name)) if name.endswith('*') else plain(text) == plain(name)
+            if fits(said):
+                # Cinnamon's rows don't say whether they can be chosen (Mint, 2026-12-23).
+                return {**({} if 'enabled' in node else _told_enabled(ctx, fits)), **node, 'drawn': name}
     return ctx.wait(find, 'visible desktop node: ' + name, timeout=30)
 
 
@@ -1261,6 +1484,25 @@ def output_submenu(ctx):
             _dismiss_menu(ctx, depth=2)
 
 
+def _chooser_drawn(ctx):
+    """The chooser may be the desktop's own window: put.gd then shows screen readers no more than an empty place holder with its title."""
+    title = ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'})['title']
+
+    def drawn():
+        nodes = [n for n in ctx.accessible({'name': glob.escape(title), 'visible': True, 'showing': True}) if n.get('role') in ('dialog', 'file chooser', 'frame')]
+        nodes = [n for n in nodes if n.get('rect')] or nodes        # KDE lists a second, empty one that is never on the screen
+        return nodes[0] if len(nodes) == 1 else None
+    window = ctx.wait(drawn, 'the image chooser is on the screen', timeout=12)
+    ctx.note('the chooser: ' + json.dumps({k: window.get(k) for k in ('name', 'role', 'application', 'rect')}))
+
+
+def _others_windows(ctx):
+    """The windows of other programs that are on the screen, as the desktop itself lists them. GNOME also lists minimized ones and small helpers."""
+    windows = ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+    return {w['id']: w.get('title') or w.get('wm_class') or 'no name' for w in windows
+            if not w.get('layer') and not w.get('minimized') and min((w.get('frame') or [0, 0, 200, 200])[2:]) >= 200 and not leftovers.PUTGD.search(w.get('wm_class') or '')}
+
+
 def _chooser_closed(ctx):
     ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'cancel'})
 
@@ -1271,9 +1513,19 @@ def edit_file(ctx):
     _menu(ctx)
     _press(ctx, 'edit-sources', 'menu item')
     _menu_frame(ctx, 'before')
+    # The chooser is a window of the desktop's own there, and what put.gd tells screen readers about is only its place holder.
+    # GNOME, 2026-12-22: it was open on the screen, and not to be found among what screen readers are told.
+    listed = (ctx.profile.get('compositor') or {}).get('kind') in ('hyprctl', 'gnome-lab-witness')
+    before = _others_windows(ctx) if listed else {}
     _press(ctx, 'trayEditFile', 'menu item')
-    focused = False
-    chooser = lambda: ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'}).get('open')
+
+    def chooser():
+        try:
+            return ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'}).get('open')
+        except DriverFailed as error:
+            if not str(error).endswith(': ui_view_closed'):
+                raise
+            return False    # put.gd's window, which the click opens first, isn't there yet
 
     def closed():
         try:
@@ -1282,23 +1534,31 @@ def edit_file(ctx):
         except (RecipeBlocked, RecipeFailed):
             pass        # the window that it belonged to is gone
     ctx._fixture_manager.scope.defer('the image chooser', closed, priority=600)
-    try:
-        ctx.wait(chooser, 'real tray input opened the image chooser')
-        ctx.break_here()
-        ctx.expect(chooser(), 'the image chooser stays open')
-        # A desktop whose chooser window has a title to find it by names that window in its profile.
-        _focus(ctx, 'trayEditChooser' if 'trayEditChooser' in ctx.profile.get('windows', {}) else 'fileDialog')
-        focused = True
-        _frame(ctx, 'after')
-    finally:
-        if focused:
-            ctx.keys('Esc')
+    ctx.wait(chooser, 'real tray input opened the image chooser')
+    ctx.break_here()
+    ctx.expect(chooser(), 'the image chooser stays open')
+    if listed:
+        opened = ctx.wait(lambda: [title for window, title in _others_windows(ctx).items() if window not in before], "the desktop's chooser is on the screen", timeout=12)
+        ctx.note('new windows of other programs: ' + ', '.join(opened))
+    else:
+        _chooser_drawn(ctx)
+    time.sleep(1)       # it fades in
+    _frame(ctx, 'after')
+    closed()
 
 
 def _selector(ctx, name='Capture region'):
     from tools.lab.surface_driver.recipes import selectors
-    return any((n.get('rect') or [0] * 4)[2] > 0 for n in ctx.accessible({'owned': True, 'name': name, 'visible': True, 'showing': True})
-               ) or selectors._shell_shows(ctx, name)
+    # put.gd's own window has a button that is called Capture region, too.
+    if any((n.get('rect') or [0] * 4)[2] > 0 for n in ctx.accessible({'owned': True, 'name': name, 'visible': True, 'showing': True})
+           if n.get('role') not in ('push button', 'button')) or selectors._shell_shows(ctx, name):
+        return True
+    if ctx.profile.get('session') != 'x11':
+        return False
+    try:        # on X11 its cover may be there without a word to screen readers
+        return bool(ctx.geometry('region' if name == 'Capture region' else 'recsel'))
+    except (RecipeBlocked, RecipeFailed):
+        return False
 
 
 def _undone(ctx):
@@ -1311,14 +1571,29 @@ def _undone(ctx):
         _shell(ctx, 'printf changed > ' + shlex.quote(paths[0]))
     elif paths and getattr(ctx, '_tray_other_colours', False):
         _other_colours(ctx)     # the picture is an older one now: the window was drawn like that before
+    elif paths and getattr(ctx, '_tray_pattern', None):
+        _pattern_runs_on(ctx)   # the same for the window with the test pattern
     elif paths:
         seen.spoil(ctx, *paths)
     else:
         ctx.call('operation.cancel', {'id': operation})
 
 
+def _pattern_runs_on(ctx):
+    """The test pattern runs for a moment and stops again. An older picture of the same window is then not what the screen shows."""
+    before = seen.screen(ctx)
+    ctx._tray_pattern.command('resume')
+    time.sleep(2)
+    ctx._tray_pattern.command('freeze')
+    time.sleep(1)
+    if seen.alike(seen.screen(ctx), before) >= seen.SHARE:
+        ctx.blocked('the test pattern did not run on')
+
+
 def _other_colours(ctx):
     """put.gd's window turns from dark to light or back. An older picture of the same page is then not what the screen shows."""
+    if _profile(ctx).get('menu_prepare_background'):
+        ctx.view('ui.show', {'view': 'settings'})       # _local leaves it closed there for the menu's sake
     box = ctx.geometry('settings')
     drawn = lambda: seen.screen(ctx).crop((box['x'] + 20, box['y'] + 20, box['x'] + box['width'] * 2 // 3, box['y'] + box['height'] - 20))
     before = drawn()
@@ -1333,6 +1608,20 @@ def _saved_paths(ctx, settled):
     return [i['local']['path'] for i in settled['items']]
 
 
+def _editor_opens(ctx, identity):
+    """put.gd says that it edits a moment before the editor's window is on the screen."""
+    ctx.wait(lambda: _recent_state(ctx, identity) == 'editing', 'the picture opens in the editor')
+
+    def placed():
+        try:
+            return ctx.geometry('editor')
+        except RecipeBlocked as error:
+            if 'live window match is missing or ambiguous (0 matches)' not in str(error):
+                raise
+            return None
+    ctx.wait(placed, 'the editor\'s window is on the screen')
+
+
 def _drag_and_compare(ctx, identity, action, shown):
     """Drag over the middle of the screen: that part, as it was SHOWN before, is saved here or opens in the editor."""
     x, y, w, h = shown.width // 4, shown.height // 4, shown.width // 2, shown.height // 2
@@ -1342,7 +1631,7 @@ def _drag_and_compare(ctx, identity, action, shown):
         ctx.expect(settled['state'] == 'completed' and settled['items'][0]['uploadStatus'] == 'local_only', 'the picture was saved here only')
         path = _saved_paths(ctx, settled)[0]
     else:
-        ctx.wait(lambda: _recent_state(ctx, identity) == 'editing', 'the picture opens in the editor')
+        _editor_opens(ctx, identity)
         ctx.focus('editor', raise_window=False)
         path = ctx.target.root + '/files/from-the-editor.png'
         ctx.call('editor.saveCopy', {'id': identity, 'path': path, 'overwrite': True})
@@ -1367,12 +1656,19 @@ def _bound(ctx, action):
         return ctx.call('ui.snapshot')['diagnostics']
 
 
+def _registered(ctx, action, timeout=10):
+    """Whether the desktop has put.gd's hotkey for ACTION by then. Only written down: it decides nothing."""
+    try:
+        return bool(ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics'].get('shortcuts', {}).get('bindings', {}).get(action, {}).get('bound'),
+                             'the hotkey is registered', timeout=timeout))
+    except RecipeFailed:
+        return False
+
+
 def _action_recipe(interaction, action, shortcut=False):
     @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' or not shortcut else 120, red=_undone)
     def action_recipe(ctx):
-        # The moving test picture covers a bar that has the tray, so the menu captures put.gd's own window.
-        role = 'trayFixture' if action == 'window' and (
-            shortcut or _profile(ctx).get('pixels', {}).get('edge') != 'top') else 'settings'
+        role = 'trayFixture' if action == 'window' else 'settings'      # put.gd refuses to capture its own window
         with _local(ctx, desktop_menu=not shortcut):
             if shortcut:
                 diagnostics = _bound(ctx, action)
@@ -1393,17 +1689,25 @@ def _action_recipe(interaction, action, shortcut=False):
                 ctx.expect(binding.get('bound'), 'test shortcut bound: ' + action)
             if action == 'window':
                 if role == 'trayFixture':
-                    scene = ctx.fixture('selector-desktop')
+                    scene = ctx._tray_pattern = ctx.fixture('selector-desktop')
                     scene.command('freeze')
-                    if not shortcut:
-                        _panel_in_sight(ctx, lambda: scene.command('small'))
+                    # Over the whole screen it covers the panel, and a picture of the whole screen would do for one of the window (Look C).
+                    scene.command('small')
+                    time.sleep(1)
                 _focus(ctx, role)
+                box, whole = ctx.geometry(role), seen.screen(ctx).size
+                if box['width'] * box.get('scale', 1) >= whole[0] and box['height'] * box.get('scale', 1) >= whole[1]:
+                    ctx.blocked('the test window is as large as the screen')
             if action == 'clipboard':
                 _banners_on(ctx)
                 server = ctx.fixture('loopback-s3')
                 _patch(ctx, {'actions': {'clipboard': {'destination': 'upload', 'profileId': server.profile_id}}})
+                if shortcut:
+                    # A server that wasn't there before starts put.gd again, and the window that the hotkey is pressed in is gone (Debian, 2026-12-23).
+                    ctx.view('ui.show', {'view': role})
+                    ctx.wait(lambda: ctx.windows({'title': ctx.profile['window_titles'][role]}), 'Settings is open')
                 _clipboard(ctx)
-            if role == 'settings' and action in ('window', 'desktop'):
+            if action == 'desktop':
                 _other_colours(ctx)
             previous = {o['id'] for o in _recent(ctx)}
             shown = seen.screen(ctx)
@@ -1481,22 +1785,35 @@ for _action in LABELS:
     globals()[_id.replace('.', '_').replace('-', '_')] = _action_recipe(_id, _action, shortcut=True)
 
 
-def _marks_lost(ctx):
-    """Red run: the blur and the redaction leave the edit, as if put.gd had lost them before saving."""
+def _edited_again(ctx, source, shapes):
+    """Red run: the picture that put.gd's editor saves with SOURCE under the marks SHAPES."""
     from tools.lab.surface_driver.recipes import editor
-    editor._forget_marks(ctx)
+    window = lambda: bool(ctx.windows({'title': ctx.profile['window_titles']['editor']}))
+    ctx.wait(lambda: not window(), "the last editor's window closes")
+    path, op = editor._copy_path(ctx), editor._result(ctx.call('editor.open', {'source': 'file', 'path': source}))['operationId']
+    try:
+        _editor_opens(ctx, op)
+        editor._result(ctx.call('editor.apply', {'id': op, 'commands': [
+            {'op': 'add', 'shape': {key: shape[key] for key in ('kind', 'rect', 'strength') if key in shape}} for shape in shapes]}))
+        ctx.call('editor.saveCopy', {'id': op, 'path': path})
+    finally:
+        ctx.call('editor.cancel', {'id': op})
+    return path
 
 
-@recipe(needs=('image', 'file-dialog-fallback'), desktop_drawn=True, timeout=420, checks=('capture.all-then-edit',), red=_marks_lost)
+@recipe(needs=('image', 'file-dialog-fallback'), desktop_drawn=True, timeout=600, checks=('capture.all-then-edit',), red=in_turn.red)
+@in_turn.check
 def capture_then_edit(ctx):
     """Three hotkeys save a region, a window and the whole screen, each with its row in History. The fourth takes a region
-    into the editor: the blur and the redaction drawn there are in the saved copy and in the picture on the server."""
+    into the editor: the blur and the redaction drawn there are in the saved copy and in the picture on the server.
+    The test pattern runs on before each of them, so an earlier capture shows something else."""
     from tools.lab.surface_driver.recipes import dialogs, editor
     dialogs._backend(ctx, 'fallback')
     with _local(ctx):
         server = ctx.fixture('loopback-s3')
         _patch(ctx, {'actions': {'edit': {'destination': 'upload', 'profileId': server.profile_id}}})
-        ctx.fixture('selector-desktop').command('freeze')
+        ctx._tray_pattern = ctx.fixture('selector-desktop')
+        ctx._tray_pattern.command('freeze')
         def capture(action):
             previous, shown = {o['id'] for o in _recent(ctx)}, seen.screen(ctx)
             ctx.keys(CHORDS[action])
@@ -1506,10 +1823,13 @@ def capture_then_edit(ctx):
                 _focus(ctx, 'region')
             return operation['id'], shown
         for action in ('region', 'window', 'desktop'):
+            if action != 'region':
+                _pattern_runs_on(ctx)
             _focus(ctx, 'trayFixture')
             identity, shown = capture(action)
             if action == 'region':
                 _drag_and_compare(ctx, identity, action, shown)
+                earlier = _saved_paths(ctx, _settled(ctx, {'id': identity}))[0]
             else:
                 settled = _settled(ctx, {'id': identity})
                 ctx.expect(settled['state'] == 'completed', 'the ' + action + ' was captured')
@@ -1519,38 +1839,28 @@ def capture_then_edit(ctx):
                 _frame(ctx, action)
             ctx.expect(any(h.get('operationId') == identity for h in ctx.call('history.list', {'limit': 5})['records']),
                        'History has the ' + action)
+        _pattern_runs_on(ctx)
         op, shown = capture('edit')
-        ctx._editor = op
         x, y, w, h = shown.width // 4, shown.height // 4, shown.width // 2, shown.height // 2
         ctx.drag((x, y), (x + w, y + h))
-        ctx.wait(lambda: _recent_state(ctx, op) == 'editing', 'the picture opens in the editor')
+        _editor_opens(ctx, op)
         try:
             _focus(ctx, 'editor')
+            if ctx.red:
+                unmarked = editor._copy_path(ctx)
+                ctx.call('editor.saveCopy', {'id': op, 'path': unmarked})
             for kind, (left, top, wide, high) in (('blur', (w // 8, h // 8, w // 3, h // 3)), ('redact', (w * 5 // 8, h * 5 // 8, w // 4, h // 4))):
                 editor._tool(ctx, op, kind)
                 ctx.drag(editor._point(ctx, op, left, top), editor._point(ctx, op, left + wide, top + high))
             marks = ctx.wait(lambda: (s if len(s := editor._inspect(ctx, op)['shapes']) == 2 else None), 'a blur and a redaction are drawn')
             _frame(ctx, 'marked')
-            ctx.break_here()
-            def edited(path, where):
-                picture = seen.picture(ctx, path)
-                seen.keep(ctx, picture, where)
-                ctx.expect(picture.size == (w, h), 'the picture %s has the size of the drag' % where)
-                part, (blur, mask) = shown.crop((x, y, x + w, y + h)), ([r[0], r[1], r[0] + r[2], r[1] + r[3]] for r in (m['rect'] for m in marks))
-                ctx.expect(picture.crop(mask).getextrema() == ((0, 0),) * 3, 'the redaction is black in the picture ' + where)
-                ctx.expect(seen.alike(picture.crop(blur), part.crop(blur)) < .97, 'the blur is in the picture ' + where)
-                for box in (blur, mask):
-                    part.paste(picture.crop(box), box)
-                ctx.expect(seen.alike(picture, part) >= seen.SHARE, 'the rest of the picture %s is what the screen showed' % where)
-                return picture
             chooser = lambda: ctx.call('editor.fileDialog', {'id': op, 'action': 'inspect'})
             ctx.click('editorSaveCopy', window='editor')
             dialogs._ready(ctx, chooser, 'fallback', 'save')
-            path = editor._copy_path(ctx)
+            copy = editor._copy_path(ctx)
             # put.gd leaves a clipboard alone that changed during the edit, so nothing is pasted here.
-            dialogs._input(ctx, 'fallback', path, 'save', chooser, paste=False)
-            ctx.wait(lambda: (editor._inspect(ctx, op)['view']['lastSave'] or {}).get('path') == path, 'the copy is saved where the dialog said')
-            copy = edited(path, 'in the saved copy')
+            dialogs._input(ctx, 'fallback', copy, 'save', chooser, paste=False)
+            ctx.wait(lambda: (editor._inspect(ctx, op)['view']['lastSave'] or {}).get('path') == copy, 'the copy is saved where the dialog said')
             _focus(ctx, 'editor')
             ctx.click('editorUpload', window='editor')
             settled = _settled(ctx, {'id': op})
@@ -1559,44 +1869,128 @@ def capture_then_edit(ctx):
             if _recent_state(ctx, op) == 'editing':
                 ctx.call('editor.cancel', {'id': op})
         row = next(r for r in ctx.call('history.list', {'limit': 5})['records'] if r.get('operationId') == op)
-        link, path = ctx.call('history.detail', {'id': row['id']})['link'], editor._copy_path(ctx)
-        _shell(ctx, 'python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
-               + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
-        ctx.expect(seen.alike(edited(path, 'on the server'), copy) == 1, 'the server has the same picture as the saved copy')
+        link = ctx.call('history.detail', {'id': row['id']})['link']
         ctx.wait(lambda: (ctx.clipboard_text() or '').strip() == link, 'the link is on the clipboard')
         _frame(ctx, 'after')
+
+        part, before = shown.crop((x, y, x + w, y + h)), seen.picture(ctx, earlier)
+        blur, mask = ([r[0], r[1], r[0] + r[2], r[1] + r[3]] for r in (m['rect'] for m in marks))
+        now = {'copy': copy}
+        is_black, is_blurred = 'the redaction is black in the saved copy', 'the blur is in the saved copy'
+        is_shown = 'the rest of the picture in the saved copy is what the screen showed'
+        is_same = 'the server has the same picture as the saved copy'
+
+        def rest(picture, other):
+            """The share of the pixels outside the blur and the redaction that two pictures have in common."""
+            other = other.copy()
+            for box in (blur, mask):
+                other.paste(picture.crop(box), box)
+            return seen.alike(picture, other)
+
+        def saved():
+            picture = seen.picture(ctx, now['copy'])
+            in_turn.picture(ctx, 'the-saved-copy', picture)
+            ctx.expect(picture.size == (w, h), 'the saved copy has the size of the drag')
+            black, blurred, right = picture.crop(mask).getextrema() == ((0, 0),) * 3, seen.alike(picture.crop(blur), part.crop(blur)), rest(picture, part)
+            in_turn.found(ctx, the_redaction_is_black=black, under_the_blur_like_the_screen=round(blurred, 4),
+                          the_rest_like_the_screen=round(right, 4), the_rest_like_the_earlier_capture=round(rest(picture, before), 4))
+            ctx.expect(black, is_black)
+            ctx.expect(blurred < .97, is_blurred)
+            ctx.expect(right >= seen.SHARE, is_shown)
+
+        def sent():
+            path = editor._copy_path(ctx)
+            _shell(ctx, 'python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
+                   + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
+            picture, wanted = seen.picture(ctx, path), seen.picture(ctx, copy)
+            in_turn.picture(ctx, 'on-the-server', picture)
+            right = seen.alike(picture, wanted) if picture.size == wanted.size else 0
+            in_turn.found(ctx, on_the_server_like_the_saved_copy=round(right, 4))
+            ctx.expect(right == 1, is_same)
+
+        def send(path):
+            _shell(ctx, 'python3 -c ' + shlex.quote('import sys;from urllib.request import Request,urlopen;'
+                   'urlopen(Request(sys.argv[1],open(sys.argv[2],"rb").read(),method="PUT"),timeout=10)') + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
+        # As if put.gd had lost one of the marks, and then as if the earlier capture lay under both.
+        for shows, source, shapes in ((is_black, 'unmarked', marks[:1]), (is_blurred, 'unmarked', marks[1:]), (is_shown, 'earlier', marks)):
+            in_turn.look(ctx, lambda: now.update(copy=_edited_again(ctx, unmarked if source == 'unmarked' else earlier, shapes)), saved,
+                         lambda: now.update(copy=copy), shows=shows)
+        in_turn.look(ctx, lambda: send(earlier), sent, lambda: send(copy), shows=is_same)
+        in_turn.end(ctx)
 
 
 def _drawn_over(ctx):
     ctx.call('editor.apply', {'id': ctx._tray[0], 'commands': [{'op': 'add', 'shape': {'kind': 'redact', 'rect': [50, 50, 300, 200]}}]})
 
 
-@recipe('tray.menu-edit-clipboard', desktop_drawn=True, timeout=300, red=_drawn_over)
+def _four_colours(ctx, name, unlike=()):
+    """A picture of four fields in colours of this run alone, none of them near one of UNLIKE: its path and the colours."""
+    Image, _, _ = image_modules()
+    colours = []
+    while len(colours) < 4:
+        colour = tuple(random.randrange(256) for _ in range(3))
+        if all(max(abs(a - b) for a, b in zip(colour, other)) > 40 for other in (*colours, *unlike)):
+            colours.append(colour)
+    picture = Image.new('RGB', (640, 320))
+    for n, colour in enumerate(colours):
+        x, y = n % 2 * 320, n // 2 * 160
+        picture.paste(colour, (x, y, x + 320, y + 160))
+    written, path = io.BytesIO(), '%s/%s.png' % (ctx._fixture_manager.scope.root, name)
+    picture.save(written, format='PNG')
+    ctx._fixture_manager.scope.write(path, written.getvalue())
+    return path, colours
+
+
+@recipe('tray.menu-edit-clipboard', desktop_drawn=True, timeout=300, red=in_turn.red)
+@in_turn.check
 def edit_clipboard(ctx):
-    """Edit clipboard image opens the picture another program copied, pixel for pixel."""
+    """Edit clipboard image opens the picture another program copied, pixel for pixel. Its colours are new in every run."""
     from tools.lab.surface_driver.fixtures.clipboard import owner
+    shows = 'the editor has the picture that was on the clipboard'
     with _local(ctx) as root:
-        source = ctx.fixture('image').path
-        owner(ctx._fixture_manager.scope, source, 'image/png', name='picture-clipboard')
-        previous = {o['id'] for o in _recent(ctx)}
-        _menu(ctx)
-        _press(ctx, 'edit-sources', 'menu item')
-        _menu_frame(ctx, 'before')
-        _press(ctx, 'trayEditClipboard', 'menu item')
-        operation = _new_operation(ctx, previous, 'edit')
-        operation = ctx.wait(lambda: (o if (o := ctx.call('operation.inspect', {'id': operation['id']}))
-                                      ['state'] == 'editing' else None), 'clipboard image editor')
-        ctx._tray = operation['id'], [], False
-        try:
-            _frame(ctx, 'after')
-            ctx.break_here()
-            path = root + '/from-clipboard.png'
-            ctx.call('editor.saveCopy', {'id': operation['id'], 'path': path})
-            opened, copied = seen.picture(ctx, path), seen.picture(ctx, source)
-            ctx.expect(opened.size == copied.size and opened.tobytes() == copied.tobytes(),
-                       'the editor has the picture that was on the clipboard')
-        finally:
-            ctx.call('editor.cancel', {'id': operation['id']})
+        scope = ctx._fixture_manager.scope
+        scope.initialize()
+        copied, colours = _four_colours(ctx, 'copied')
+        # put.gd says "editing" before its window is there, and would say it without one too.
+        window = lambda: bool(ctx.windows({'title': ctx.profile['window_titles']['editor']}))
+
+        @contextmanager
+        def editing(source, name):
+            """The editor, opened from the tray while the picture SOURCE is on the clipboard."""
+            owner(scope, source, 'image/png', name=name)
+            previous = {o['id'] for o in _recent(ctx)}
+            _menu(ctx)
+            _press(ctx, 'edit-sources', 'menu item')
+            _menu_frame(ctx, 'before')
+            _press(ctx, 'trayEditClipboard', 'menu item')
+            operation = _new_operation(ctx, previous, 'edit')
+            try:
+                ctx.wait(lambda: ctx.call('operation.inspect', {'id': operation['id']})['state'] == 'editing', 'clipboard image editor')
+                ctx._tray = operation['id'], [], False
+                ctx.wait(window, "the editor's window opens", timeout=30)
+                _frame(ctx, 'after')
+                yield operation['id']
+            finally:
+                ctx.call('editor.cancel', {'id': operation['id']})
+            ctx.wait(lambda: not window(), "the editor's window closes")
+
+        def same(identity):
+            path = root + '/from-clipboard-%d.png' % len(ctx.frames)
+            ctx.call('editor.saveCopy', {'id': identity, 'path': path})
+            opened, wanted = seen.picture(ctx, path), seen.picture(ctx, copied)
+            in_turn.picture(ctx, 'opened-in-the-editor', opened)
+            middles = [opened.convert('RGB').getpixel((x, y)) for y in (opened.height // 4, opened.height * 3 // 4)
+                       for x in (opened.width // 4, opened.width * 3 // 4)]
+            in_turn.found(ctx, colours_of_the_four_fields_copied=colours, and_in_the_editor=middles)
+            right = window() and opened.size == wanted.size and opened.tobytes() == wanted.tobytes()
+            ctx.expect(right, shows + ('' if right else '; its four fields were %s, and the editor has %s' % (colours, middles)))
+        if ctx.red:
+            older, _ = _four_colours(ctx, 'of-another-run', colours)
+            with editing(older, 'older-clipboard') as identity:
+                in_turn.look(ctx, lambda: None, lambda: same(identity), shows=shows)
+        with editing(copied, 'picture-clipboard') as identity:
+            in_turn.look(ctx, lambda: _drawn_over(ctx), lambda: same(identity), shows=shows)
+        in_turn.end(ctx)
 
 
 @recipe('notification.saved-locally', desktop_drawn=True, red=_banners_gone)
@@ -1663,22 +2057,80 @@ def _mako_action(ctx, notice, action):
         ran = ctx.shell('makoctl invoke -n %d %s' % (notice['id'], shlex.quote(action)))
         ctx.expect(ran['returncode'] == 0, 'makoctl does the action ' + action)
     else:
-        def banner(image):
-            left = image.width - ctx.profile['notifications']['ocr_area']['width']
-            lines = _ocr(ctx, image.crop((left, 30, image.width, image.height // 2)))
-            found = [l['rect'] for l in lines if summary in ' '.join(l['text'].split())]
-            return [found[0][0] + left, found[0][1] + 30, *found[0][2:]] if found else None
-        x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-        ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: banner(image) is not None)
+        _click_title(ctx, summary)
     ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                          for e in n.get('action_events', [])), 'mako reports the action ' + action, timeout=5)
+
+
+def _plasma(ctx):
+    return ctx.profile.get('notification_server') == 'plasmashell'
+
+
+def _click_title(ctx, summary, button='left'):
+    """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there."""
+    def banner(image):
+        left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
+        top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
+        lines = _ocr(ctx, image.crop((left, top, image.width, bottom)))
+        # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
+        found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
+        return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
+    x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
+
+
+def _pointer_away(ctx):
+    """The middle of the screen: no desktop shows its banners there. While the pointer rests on a banner it stays, and the next one waits behind it."""
+    width, height = ctx.target.capture_image(0).size
+    ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
+
+
+def _pointer_on_banner(ctx, notice):
+    """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only."""
+    try:
+        _click_title(ctx, ' '.join(notice['summary'].split()), button=None)
+    except (RecipeFailed, RecipeBlocked) as error:
+        ctx.note('the pointer could not rest on the banner: ' + str(error))
+
+
+def _card_clicked(ctx, notice):
+    """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
+    _click_title(ctx, ' '.join(notice['summary'].split()))
+    try:
+        ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
+                             for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
+    except RecipeFailed:
+        ctx.blocked('Omarchy did not report a click on this card')
 
 
 def _action(ctx, notice, action):
     if ctx.profile.get('notification_server') == 'mako':
         _mako_action(ctx, notice, action)
+    elif _cut_short(ctx) and action == 'default':
+        _card_clicked(ctx, notice)
     else:
-        ctx.notification_action(notice['id'], action)
+        if _plasma(ctx) and not ctx.recipe.name.startswith('outcomes'):
+            _pointer_on_banner(ctx, notice)     # one look through Plasma's tree can take half of the banner's ten seconds
+        try:
+            ctx.notification_action(notice['id'], action)
+        except (DriverFailed, RecipeBlocked) as error:
+            # Cinnamon once named another part of its screen at the title of a banner that lay there uncovered,
+            # and Plasma's tree once didn't have a banner that lay there in full. Omarchy's cards tell screen readers nothing at all.
+            known = 'did not pick the expected notification control' in str(error) or \
+                (_plasma(ctx) or _cut_short(ctx)) and 'not uniquely drawn' in str(error)
+            offered = dict(zip(notice.get('actions', [])[::2], notice.get('actions', [])[1::2]))
+            words = notice['summary'] if action == 'default' else offered.get(action)
+            if ctx.recipe.name.startswith('outcomes') or not known or not words:
+                raise
+            ctx.note('the click goes where "' + words + '" is read on the screen: ' + str(error))
+            _click_title(ctx, ' '.join(words.split()))
+            clicked = time.time()
+            try:
+                ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
+                                     for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
+            except RecipeFailed:
+                ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+                raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
                'ActionInvoked belongs to the exact notification ID and action')
@@ -1813,7 +2265,7 @@ def _diagnostics(ctx, *, reveal=False, denied=False, read=False):
 
 
 def _opens_folder(ctx, press, folder):
-    """PRESS opens the desktop's file manager with exactly this folder. A red run looks before that."""
+    """PRESS opens the desktop's file manager with exactly this folder. In a red run nobody presses."""
     from tools.lab.surface_driver.recipes import settings_folders
     manager, shows = settings_folders.Folder(ctx), 'the file manager shows the folder of the package'
 
@@ -1821,12 +2273,17 @@ def _opens_folder(ctx, press, folder):
         windows, right = [], False
         try:
             windows = ctx.wait(lambda: settings_folders._windows(ctx), shows, timeout=3 if getattr(ctx, 'broken', False) else 30)
-            right = manager.holds(manager.shown(folder.rpartition('/')[2]), folder)
+            window = manager.shown(folder.rpartition('/')[2])
+            # Nemo says no folder: there it has to name the package, whose name has the second in it.
+            package = _shell(ctx, 'ls -- ' + shlex.quote(folder)).split('\n')[0]
+            right = manager.holds(window, folder, file=package or None)
         finally:
             in_turn.found(ctx, file_manager_windows=[window.get('title') for window in windows], it_has_the_whole_path_open=right)
         ctx.expect(right, shows)
     try:
-        in_turn.act(ctx, press, there, shows=shows)
+        if not ctx.red:
+            press()     # a red run would look first, and the banner is gone after that
+        in_turn.look(ctx, lambda: None, there, shows=shows)
         _frame(ctx, 'folder')
     finally:
         manager.close()
@@ -1914,6 +2371,8 @@ def diagnostics_not_saved(ctx):
 @recipe('notification.recording-stopped', desktop_drawn=True, timeout=240, red=_banners_gone)
 def recording_stopped(ctx):
     from tools.lab.surface_driver.fixtures import recordings
+    if _plasma(ctx):
+        _earlier_banners_away(ctx)
     _banners_on(ctx)
     ctx.fixture('destination')      # remembers the settings, and puts them back
     scene, scope = ctx.fixture('events.recording-source'), ctx._fixture_manager.scope
@@ -1936,6 +2395,9 @@ def incomplete_uploads(ctx):
     _banners_on(ctx)
     fixture = ctx.fixture('upload-incomplete')
     notice = _notice(ctx, 'Incomplete uploads left')
+    if ctx.profile.get('notification_server') == 'cinnamon':    # the banner of the failed upload stays, and this one waits behind it
+        _close_warning(ctx, {'*' + glob.escape(n['summary']) + '*' for n in ctx.notifications()
+                             if n['summary'] != notice['summary'] and n.get('timeout') == 0 and not n.get('closed')})
     _drawn_notice(ctx, notice)
     state = ctx.call('operation.inspect', {'id': fixture.operationId})
     ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
@@ -1994,6 +2456,7 @@ def idle(ctx):
     ctx.expect(all(o['state'] in TERMINAL for o in _recent(ctx)), 'resident has no active operation')
     glyphs, _ = _published_glyphs(ctx)
     _, panel, _ = _on_bar(ctx, glyphs)
+    ctx.note('what put.gd takes the bar for: ' + json.dumps(ctx.call('ui.snapshot').get('diagnostics', {}).get('trayTint')))
 
     def icon():
         def drawn():
@@ -2006,6 +2469,9 @@ def idle(ctx):
     def away():
         lifecycle.quit()
         ctx.wait(lifecycle.stopped, 'put.gd has quit')
+        # The bar takes the icon away a moment after the desktop has forgotten it.
+        ctx.wait(lambda: not ctx.tray(), 'the desktop has no icon of put.gd any more')
+        time.sleep(2)
 
     def again():
         lifecycle.launch()
@@ -2049,6 +2515,15 @@ def idle(ctx):
     in_turn.end(ctx)
 
 
+def _earlier_banners_away(ctx):
+    """Plasma keeps a notice of an error on the screen, just where the tray menu opens and a new banner comes up (2026-12-23: two of an
+    earlier check on Debian, four on Aurora)."""
+    ctx.clear_screen()
+    if _plasma(ctx):
+        ctx.wait(lambda: not any(w.get('notification') for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']),
+                 'the banners of earlier checks are gone', timeout=15)
+
+
 def _hotkeys_drawn(ctx, menu, actions):
     """{action: what stands to the right of its row in the open MENU}, read off the screen."""
     _, lines = menu._lines()
@@ -2067,19 +2542,32 @@ def _hotkeys_drawn(ctx, menu, actions):
     return read
 
 
+def _starts_with_chord(text, chord):
+    """TEXT was read off the screen: l, i and 1 look alike there, and behind a row of the submenu comes the menu's own row."""
+    alike = str.maketrans('i1|', 'lll')
+    return text.lower().translate(alike).startswith(chord.lower().translate(alike))
+
+
 @recipe('tray.menu-shortcut-suffix', desktop_drawn=True, timeout=300, red=in_turn.red)
 @in_turn.check
 def shortcut_suffix(ctx):
     """The tray menu shows the hotkey of each action beside its row, on a desktop that draws them."""
     from .monitors import _tray
     words = 'each row shows the hotkey of its action'
-    hotkeys = lambda chords: _patch(ctx, {'actions': {action: {'shortcut': chord} for action, chord in chords.items()}})
+
+    def hotkeys(chords):
+        _patch(ctx, {'actions': {action: {'shortcut': chord} for action, chord in chords.items()}})
+        bindings = lambda: ctx.call('ui.snapshot')['diagnostics'].get('shortcuts', {}).get('bindings', {})
+        ctx.wait(lambda: all(bindings().get(action, {}).get('bound') and bindings()[action].get('requested') == chord for action, chord in chords.items()),
+                 'the desktop has the new hotkeys', timeout=15, interval=.5)
     with _local(ctx, desktop_menu=True):
         def shown():
+            _earlier_banners_away(ctx)
             with _tray(ctx) as menu:
                 read = _hotkeys_drawn(ctx, menu, ('region', 'edit', 'record', 'clipboard'))
                 _menu_frame(ctx, 'menu')
-                menu.press('Other captures')
+                # Plasma opens the submenu under a resting pointer; the click after that closed the whole menu on Debian (2026-12-23).
+                menu.press('Other captures', opens=_plasma(ctx))
                 read.update(_hotkeys_drawn(ctx, menu, ('window', 'desktop')))
                 _menu_frame(ctx, 'submenu')
                 for _ in range(2):      # the submenu, then the menu
@@ -2088,10 +2576,12 @@ def shortcut_suffix(ctx):
             in_turn.found(ctx, beside_the_rows=read)
             if not any('ctrl' in text for text in read.values()):
                 ctx.blocked('this desktop draws no hotkeys in the tray menu', 670)
-            ctx.expect({action: read.get(action) for action in CHORDS} == {action: chord.lower() for action, chord in CHORDS.items()}, words)
-        # Red: each action has the hotkey of the next one.
-        names = list(CHORDS)
-        in_turn.look(ctx, lambda: hotkeys(dict(zip(names, [CHORDS[name] for name in names[1:] + names[:1]]))), shown, lambda: hotkeys(CHORDS), shows=words)
+            wrong = [action for action, chord in CHORDS.items() if not _starts_with_chord(read.get(action) or '', chord)]
+            ctx.expect(not wrong, words)
+        # Red: each action has another hotkey, and one that no action had before. With traded ones four rows had none
+        # afterwards (Kubuntu, 2026-12-22 23:35Z).
+        in_turn.look(ctx, lambda: hotkeys({action: 'Ctrl+Shift+F%d' % n for n, action in enumerate(CHORDS, 2)}), shown,
+                     lambda: hotkeys(CHORDS), shows=words)
     in_turn.end(ctx)
 
 
@@ -2120,17 +2610,19 @@ def uploading_icon(ctx):
         ctx.shell('sleep 1.5')
         if not levels:
             ctx.break_here()
+        box = _moved(ctx, box)
         got = has() / BIG
         look = _look(ctx, box, 'at-%d-percent' % (got * 100))
         level = look.filled()
         ctx.note('the server has %.0f%%, the icon is filled to %s; put.gd says %s' % (got * 100, level, json.dumps(
             [i.get('uploadProgress') for i in ctx.call('operation.inspect', {'id': ctx._tray_uploads[0]}).get('items', [])])))
-        ctx.expect(level is not None and look.share('green') + look.share('blue') > .85, 'the icon is green below and blue above')
+        ctx.expect(level is not None and look.tinted() > .85, 'the icon is green below and blue above')
         ctx.expect(abs(level - got) <= .15, 'the green has climbed as far as the upload has got')
         levels.append(level)
         _frame(ctx, 'uploading-%d' % (share * 100))
     ctx.expect(levels[1] > levels[0], 'the green climbs')
     ctx.call('operation.cancel', {'id': ctx._tray_uploads[0]})
+    box = _moved(ctx, box)
     ctx.wait(lambda: _look(ctx, box).share('plain') > .95, 'the icon is plain again after the upload', timeout=15)
     _look(ctx, box, 'after')
     _frame(ctx, 'after')
@@ -2172,11 +2664,92 @@ with open(folder+'/icon.log','w') as log:
 '''
 
 
+WATCH_SECONDS = 14
+WATCH_WORDS = '''import subprocess,sys,time
+folder,item=sys.argv[1],sys.argv[2:4]
+end=time.time()+float(sys.argv[4])
+with open(folder+'/words.log','w') as log:
+    while time.time()<end:
+        begun=time.time()
+        says=subprocess.run(['busctl','--user','get-property',*item,'org.kde.StatusNotifierItem','ToolTip'],stdout=subprocess.PIPE,universal_newlines=True).stdout
+        log.write('%.3f %.3f %d\\n'%(begun,time.time(),'"Upload complete"' in says));log.flush()
+        time.sleep(.02)
+'''
+
+
+def _green(picture):
+    return sum(count for count, (r, g, b) in picture.getcolors(1 << 24) if g > 110 and g > r + 35 and g > b + 20)
+
+
+def _looks(pictures, words, unsure):
+    """[(when, green, said)] for each of the PICTURES (begun, done, green), dated by the desktop's clock give or take UNSURE.
+
+    WORDS are the readings (begun, done, said) of what put.gd says. A picture counts only if all readings from before it was begun until
+    after it was done say the same.
+    """
+    looks = []
+    for begun, done, green in pictures:
+        begun, done = begun - unsure, done + unsure
+        near = [said for start, end, said in words if end >= begun and start <= done]
+        before = [said for start, end, said in words if end < begun][-1:]
+        after = [said for start, end, said in words if start > done][:1]
+        around = {*before, *near, *after}
+        if before and after and len(around) == 1:
+            looks.append(((begun + done) / 2, green, around.pop()))
+    return looks
+
+
+def _watched_from_outside(ctx, box, item, folder, finish):
+    """What put.gd says is read on the desktop, and the icon is looked at in pictures of the whole screen, where no program may take them itself."""
+    screen = (ctx.profile.get('screens') or [{}])[0]
+    x, y, w, h = box
+
+    def picture():
+        begun, image = time.time(), ctx.target.capture_image(0).convert('RGB')
+        by = 1 if ctx.profile.get('session') == 'x11' else image.width / screen.get('width', image.width)
+        left, top = (x - screen.get('x', 0)) * by, (y - screen.get('y', 0)) * by
+        # Plasma's clipboard icon comes up beside put.gd's when the link is copied, and pushes it one place on (Debian, 2026-12-23).
+        reach = (2 * w + 8) * by if _plasma(ctx) else 0
+        icon = image.crop(tuple(map(round, (left - reach, top, left + w * by + reach, top + h * by))))
+        # The bar around it as well, for a person who wants to know why no green was found.
+        around.append((begun, image.crop(tuple(map(round, (left - 60 * by, top, left + (w + 60) * by, top + h * by))))))
+        return begun, time.time(), _green(icon) > 12
+    around = []
+    clocks = []
+    for _ in range(5):
+        begun, there = time.time(), float(_shell(ctx, 'date +%s.%N'))
+        clocks.append((time.time() - begun, there - (begun + time.time()) / 2))
+    took, ahead = min(clocks)
+    _shell(ctx, 'nohup python3 -c %s %s %s %s %s >/dev/null 2>&1 &' % tuple(map(shlex.quote, (
+        WATCH_WORDS, folder, item['owner'], item['path'], str(WATCH_SECONDS + 4)))))
+    ctx.shell('sleep 1')
+    finish()
+    pictures, end = [], time.time() + WATCH_SECONDS
+    while time.time() < end:
+        pictures.append(picture())
+    time.sleep(3)
+    words = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/words.log')).splitlines()]
+    looks = _looks([(begun + ahead, done + ahead, green) for begun, done, green in pictures],
+                   [(float(begun), float(done), said == '1') for begun, done, said in words], took / 2)
+    ctx.note('%d pictures of the screen, %d with one answer of put.gd around them; the clocks agree to %.0f ms' % (len(pictures), len(looks), took * 500))
+    said = [at for at, _, done in looks if done]
+    if said and not any(green for _, green, done in looks if done):
+        from .monitors import _save
+        shown = [bar for at, bar in around if said[0] - 1 <= at + ahead <= said[-1] + 1]
+        sheet = image_modules()[0].new('RGB', (shown[0].width, sum(bar.height + 2 for bar in shown)))
+        for row, bar in enumerate(shown):
+            sheet.paste(bar, (0, row * (bar.height + 2)))
+        _save(ctx, 'the-icon-from-a-second-before-to-a-second-after', sheet)
+    return looks
+
+
 @recipe('tray.icon-complete', desktop_drawn=True, timeout=240, red=_uploads_over)
 def icon_complete(ctx):
     """While put.gd says "Upload complete" its icon is green; a moment later it is plain again."""
-    if ctx.profile.get('session') != 'wayland' or ctx.shell('command -v grim && command -v busctl')['returncode']:
-        ctx.blocked('Needs grim and busctl to look at the icon many times a second')
+    if ctx.shell('command -v busctl')['returncode']:
+        ctx.blocked('Needs busctl to read what put.gd says many times a second')
+    # GNOME and KDE let no program take a picture of the screen without asking, and on X11 there is no grim.
+    outside = ctx.profile.get('session') != 'wayland' or any(name in ctx.desktop for name in ('gnome', 'kde')) or ctx.shell('command -v grim')['returncode']
     upload = ctx.fixture('tray-offline')
     ctx.view('ui.show', {'view': 'settings'})
     rect = _icon(ctx)['rect']
@@ -2184,20 +2757,31 @@ def icon_complete(ctx):
     item, = ctx.tray()
     folder = ctx.target.root + '/files/icon'
     _shell(ctx, 'mkdir -p -m 700 -- ' + shlex.quote(folder))
-    _shell(ctx, 'nohup python3 -c %s %s %s %s %s >/dev/null 2>&1 &' % tuple(map(shlex.quote, (
-        WATCH_ICON, '%d,%d %dx%d' % (x, y, w, h), folder, item['owner'], item['path']))))
-    ctx.shell('sleep 1.5')
     ctx._tray_uploads = [upload.operation_id]
-    ctx.break_here()
-    ctx.fixture('loopback-s3').control()
-    done = _settled(ctx, {'id': upload.operation_id})
-    ctx.shell('sleep 14')
-    rows = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/icon.log')).splitlines()]
-    looks = [(float(at), int(green) > 12, said == '1') for at, green, said in rows]
+
+    def finish():
+        ctx.break_here()
+        ctx.fixture('loopback-s3').control()
+    if outside:
+        looks = _watched_from_outside(ctx, (x, y, w, h), item, folder, finish)
+        done = _settled(ctx, {'id': upload.operation_id})
+    else:
+        _shell(ctx, 'nohup python3 -c %s %s %s %s %s >/dev/null 2>&1 &' % tuple(map(shlex.quote, (
+            WATCH_ICON, '%d,%d %dx%d' % (x, y, w, h), folder, item['owner'], item['path']))))
+        ctx.shell('sleep 1.5')
+        finish()
+        done = _settled(ctx, {'id': upload.operation_id})
+        ctx.shell('sleep 14')
+        rows = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/icon.log')).splitlines()]
+        looks = [(float(at), int(green) > 12, said == '1') for at, green, said in rows]
+    if not looks:
+        ctx.blocked('no picture of the icon could be matched with what put.gd said')
     over = [(at, green) for at, green, said in looks if said]
     ctx.note('%d looks at the icon; "Upload complete" in %d, green in %d of them, for %.2f s; at the end %s'
              % (len(looks), len(over), sum(green for _, green in over), over[-1][0] - over[0][0] if over else 0, looks[-1][1:]))
-    ctx.expect(len(over) > 5 and sum(green for _, green in over) >= .8 * len(over),
+    if outside and 0 < len(over) < 3:
+        ctx.blocked('the screen could be looked at only %d times while put.gd said it' % len(over))
+    ctx.expect(len(over) > (2 if outside else 5) and sum(green for _, green in over) >= .8 * len(over),
                'the icon was green while put.gd said that the upload is complete')
     ctx.expect(over[-1][0] - over[0][0] < 4 and looks[-1][1:] == (False, False), 'a moment later it was plain again')
     ctx.expect(done['state'] == 'completed', 'the upload finished')
@@ -2245,10 +2829,12 @@ def upload_complete(ctx):
     """
     _ready(ctx)
     _banners_on(ctx)
-    first = ctx.fixture('upload')
+    _browser_closed_after(ctx)
+    from tools.lab.surface_driver.recipes import albums
+    albums.tested(ctx, ctx.fixture('loopback-s3'))      # put.gd shares an album only where its test has passed
+    first = ctx.fixture('upload')       # last: its banner is there for a few seconds only
     ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
     server, folder, seen_before = ctx.fixture('loopback-s3'), ctx.target.root + '/files/', set()
-    _browser_closed_after(ctx)
     shown, image = 'the words of the banner are on the screen', ctx.fixture('image').path
 
     def asked(links):
@@ -2257,26 +2843,40 @@ def upload_complete(ctx):
         events = json.loads(_shell(ctx, ASKED % shlex.quote(server.endpoint + '/__events')))
         return sum(event['method'] == 'GET' and event['object'] in wanted for event in events)
 
-    def banner(begins, frame, ends=('copied to clipboard.', CLICK)):
+    pair = []
+
+    def album():
+        pair[:] = pair or [{'historyId': row['id']} for row in ctx.call('history.list', {'limit': 10})['records'][:2]]
+        ctx.call('page.share', {'items': pair, 'title': 'Synthetic album', 'profileId': server.profile_id})
+
+    def banner(begins, frame, ends=('copied to clipboard.', CLICK), title='Upload complete', send=lambda: ctx.call('upload.files', {'paths': [image], 'profileId': server.profile_id})):
         notice = []
 
         def comes():
-            notice[:] = [_notice(ctx, 'Upload complete', body=begins, exclude=seen_before)]
+            try:    # as long as an upload may take: three files or an album are not up in ten seconds on every guest
+                notice[:] = [_notice(ctx, title, body=begins, exclude=seen_before, timeout=30)]
+            except RecipeFailed:
+                in_turn.found(ctx, banner_of=frame, no_banner_after='30 s', titles_since=[n.get('summary') for n in ctx.notifications() if n['id'] not in seen_before], the_newest_operations=[o.get('state') for o in _recent(ctx)][:3])
+                raise
             seen_before.update(n['id'] for n in ctx.notifications())
             ctx.expect(notice[0]['body'].startswith(begins) and all(words in notice[0]['body'] for words in ends), 'the banner begins with: ' + begins)
 
         def drawn():
             missing = None
+            if _plasma(ctx):    # reading its words and asking the server took all of its ten seconds (Debian and Aurora, 2026-12-23)
+                _pointer_on_banner(ctx, notice[0])
             try:
                 _drawn_notice(ctx, notice[0])
                 _words_drawn(ctx, begins, *ends)
             except RecipeFailed as error:
                 missing = str(error)
-            in_turn.found(ctx, banner_of=frame, on_the_screen=missing or ('as much as this desktop shows of a message' if _cut_short(ctx) else 'all of it'))
+            in_turn.found(ctx, banner_of=frame, the_card=_how_long(ctx, notice[0]), on_the_screen=missing or ('as much as this desktop shows of a message' if _cut_short(ctx) else 'all of it'))
             ctx.expect(not missing, shown + ('; ' + missing if missing else ''))
 
         def another():
-            ctx.call('upload.files', {'paths': [image], 'profileId': server.profile_id})
+            if not _cut_short(ctx):
+                _pointer_away(ctx)
+            send()
             comes()
         comes()
         if frame == 'one':
@@ -2288,10 +2888,22 @@ def upload_complete(ctx):
         links = (ctx.clipboard_text() or '').split()
         ctx.expect(links and all(link.startswith('http') for link in links), 'the links are on the clipboard')
         if ends[-1] != CLICK:
+            _pointer_away(ctx)
             return
-        before, clicked, opens = asked(links), [], 'after a click on the banner of ' + frame + ' a browser fetches what the copied link leads to'
+        clicked, opens = [], 'after a click on the banner of ' + frame + ' a browser fetches what the copied link leads to'
+
+        def fresh():
+            """Omarchy shows a card for ten seconds, and reading it took most of them: the click gets a card of its own, with a link of its own."""
+            if _cut_short(ctx):
+                ctx.clear_screen()
+                another()
+                links[:] = ctx.clipboard_text().split()
+        fresh()
+        before = asked(links)
 
         def click():
+            if _cut_short(ctx) and ctx.red:     # the red run waited before this click
+                fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
 
@@ -2303,15 +2915,15 @@ def upload_complete(ctx):
         with _other_windows(ctx):
             in_turn.act(ctx, click, fetched, shows=opens)
             _host_opened(ctx, 'notification-link', notice[0].get('at', 0))
+        _pointer_away(ctx)      # GNOME kept the banner that came up under the pointer, and the album's never came (Ubuntu and Fedora)
     banner('Uploaded.', 'one')
     names = [folder + 'n%d.png' % i for i in range(3)]
     _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
         shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
     ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
     banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
-    rows = ctx.call('history.list', {'limit': 10})['records']
-    ctx.call('page.share', {'items': [{'historyId': row['id']} for row in rows[:2]], 'title': 'Synthetic album', 'profileId': server.profile_id})
-    banner('Album uploaded.', 'album')
+    album()
+    banner('Album uploaded.', 'album', title='Album link copied', send=album)
     in_turn.end(ctx)
 
 
@@ -2395,6 +3007,15 @@ def banner_link_copied(ctx):
     in_turn.end(ctx)
 
 
+def _how_long(ctx, notice):
+    """How long put.gd asked the desktop to show this notice, and when and by whom it was closed."""
+    row = next((n for n in ctx.notifications() if n.get('id') == notice['id'] and n.get('at') == notice.get('at')), notice)
+    closed = row.get('closed')
+    by = {1: 'its time was up', 2: 'somebody closed it', 3: 'put.gd closed it'}
+    return 'put.gd asked for %s ms; %s' % (row.get('timeout'), 'not closed so far' if not closed else 'closed after %.1f s: %s' % (
+        closed['at'] - row['at'], by.get(closed['reason'], closed['reason'])))
+
+
 def _cut_short(ctx):
     """Omarchy's cards show two lines of a message and end it with "…": the last sentence of a long one is never on the screen."""
     return ctx.profile.get('notification_server') == 'quickshell'
@@ -2407,42 +3028,57 @@ def _words_drawn(ctx, *sentences):
         if _cut_short(ctx) and len(sentences) > 2:
             sentences = sentences[:-1]
         missing = list(sentences)
+        title, read = [ctx.__dict__.pop('_banner_read', None)], []
 
         def all_read():
-            # One picture for all of them: the card is gone after five seconds, and each reading takes one or two.
-            text = _ocr_area(ctx, area)
-            missing[:] = [words for words in missing if ' '.join(words.split()) not in text]
+            # One picture for all of them, first the one that showed the title: the card is there for some seconds only, and each reading takes one or two.
+            first = title.pop() if title and title[0] else (_ocr_area(ctx, area, missing), ctx._area_read)
+            if not read:
+                in_turn.picture(ctx, 'banner', first[1])
+            read.append(first[0])
+            missing[:] = [words for words in missing if ' '.join(words.split()) not in read[-1]]
             return not missing
         try:
             ctx.wait(all_read, 'read on the screen: ' + ' '.join(sentences), timeout=5)
         except RecipeFailed:
-            ctx.note('not read on the screen: ' + ' | '.join(missing))
+            ctx.note('not read on the screen: ' + ' | '.join(missing) + '; what was read there, one picture after the other: ' + json.dumps(read))
             raise
 
 
 def _ocr_notice(ctx, notice, area):
     """The banner's summary read from the screen's notification area (head 0), for a shell whose
     notification cards export nothing to AT-SPI (Omarchy's quickshell)."""
-    return ' '.join(notice['summary'].split()) in _ocr_area(ctx, area)
+    text = _ocr_area(ctx, area, [notice['summary']])
+    ctx._banner_read = text, ctx._area_read
+    return ' '.join(notice['summary'].split()) in text
 
 
-def _ocr_area(ctx, area):
+def _ocr_area(ctx, area, wanted=()):
     """What stands in the screen's notification area (head 0), as one line."""
     import base64
     import io
+
+    def words(image):
+        stream = io.BytesIO()
+        image.resize((image.width * 2, image.height * 2)).save(stream, format='PNG')
+        read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
+                         + ' | base64 -d | tesseract stdin - --psm 6 2>/dev/null')
+        if read['returncode']:
+            ctx.blocked('tesseract could not read the notification area')
+        return ' '.join(read['stdout'].split())
     image = ctx.target.capture_image(0).convert('RGB')
     width, height = image.size
     w = int(area['width']) if area['width'] > 1 else int(width * area['width'])
     h = int(area['height']) if area['height'] > 1 else int(height * area['height'])
     x = width - w if area.get('anchor', 'top-right').endswith('right') else 0
     y = height - h if area.get('anchor', 'top-right').startswith('bottom') else 0
-    stream = io.BytesIO()
-    image.crop((x, y, x + w, y + h)).resize((w * 2, h * 2)).save(stream, format='PNG')
-    read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | tesseract stdin - --psm 6 2>/dev/null')
-    if read['returncode']:
-        ctx.blocked('tesseract could not read the notification area')
-    return ' '.join(read['stdout'].split())
+    ctx._area_read = image.crop((x, y, x + w, y + h))
+    text = words(ctx._area_read)
+    if (ctx.profile.get('notification_server') == 'mako' and not ctx.recipe.name.startswith('outcomes')
+            and any(' '.join(said.split()) not in text for said in wanted)):
+        # The lines of NixOS's wallpaper below a banner cost the reader the whole banner (2026-12-22): the same picture again, without them and without the bar.
+        text += ' ' + words(ctx._area_read.crop((0, 31, w, 200)))
+    return text
 
 
 def _ocr_frame(ctx, notice, frame, by_body=False):
@@ -2474,8 +3110,9 @@ def _drawn_notice(ctx, notice, *, by_body=False):
         ctx.break_here()
     area = ctx.profile.get('notifications', {}).get('ocr_area')
     if area and not by_body:
-        if ctx.profile.get('notification_server') == 'mako' and not tier1:
-            # A pointer left on the tray icon opens its tooltip, which is drawn over the banner.
+        if ctx.profile.get('notification_server') in ('mako', 'quickshell') and not tier1:
+            # A pointer left on the tray icon opens its tooltip, which is drawn over the banner. One left where the last
+            # card was clicked lies over the title of the next.
             width, height = ctx.target.capture_image(0).size
             ctx.click_drawn(width // 2, height - 40, 0, lambda image: True, button=None)
         ctx.wait(lambda: _ocr_notice(ctx, notice, area), 'drawn shell popup (read on screen): ' + notice['summary'],
@@ -2501,26 +3138,60 @@ def _drawn_notice(ctx, notice, *, by_body=False):
                 # A layer-shell popup the compositor gives no position (labwc): showing is all there is to prove.
                 return node.get('coordinate_space') == 'window-relative'
             return rect and min(rect[:2]) >= 0 and min(rect[2:]) > 0
+        if not tier1 and str(policy.get('application', '')).startswith('plasmashell'):
+            # Plasma shows it for five seconds, and on a slow guest one look at the screen readers' tree takes as long. Debian's tells
+            # them nothing at all. So its words in the corner of the screen come first.
+            width, height = ctx.target.capture_image(0).size
+            if _ocr_frame(ctx, notice, (width - 480, height // 2, 480, height // 2), by_body):
+                return True
         for field in ('text', 'name') if by_body else ('name',):
             nodes = ctx.accessible({**policy, field: name, 'visible': True, 'showing': True})
             if any(on_screen(n) for n in nodes):
                 return True
         return False
-    ctx.wait(drawn, 'drawn shell popup: ' + notice['summary'],
-             timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3))
+    # On a slow guest one look at the screen readers' tree takes longer than three seconds.
+    try:
+        ctx.wait(drawn, 'drawn shell popup: ' + notice['summary'],
+                 timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3) + (0 if tier1 else 5))
+    except RecipeFailed:
+        if not tier1:       # a desktop may still show another one, or keep this one back
+            in_turn.found(ctx, not_on_the_screen=notice['summary'], sent_to_the_desktop=[
+                {key: n.get(key) for key in ('id', 'replaces_id', 'summary', 'at', 'timeout', 'closed')} for n in ctx.notifications()])
+        raise
 
 
 def _record_toggle(ctx):
     active = ctx.fixture('tray-active-recording')
-    ctx.focus('trayFixture', raise_window=True)      # on KDE the recording bar has the keyboard
+    try:
+        ctx.focus('trayFixture', raise_window=True)
+    except DriverFailed as error:
+        # On KDE the recording's own controls keep the keyboard; the hotkey is the desktop's, so it is pressed there.
+        if not str(error).startswith("input target 'trayFixture' is obscured by 'putgd-record'"):
+            raise
+        ctx.focus('bar', raise_window=False)
     ctx.keys(CHORDS['record'])
     ctx.wait(lambda: active.inspect().get('state') == 'reviewing', 'record shortcut stops the same recording', timeout=40)
+    # put.gd says reviewing a moment before its window is there. One that only opens now would come to the front without the hotkey.
+    ctx.wait(lambda: ctx.windows({'title': ctx.profile['window_titles']['review']}), 'the review window is open', timeout=20)
     previous = {o['id'] for o in _recent(ctx)}
     other = ctx.fixture('settings-focus-loss')
-    _focus(ctx, other.role)
+    other.focus()
     ctx.keys(CHORDS['record'])
-    # Validate activation without raising the review window ourselves.
-    ctx.focus('review', raise_window=False)
+
+    # Validate activation without raising the review window ourselves; the desktop may take a moment to bring it forward.
+    def in_front():
+        try:
+            ctx.focus('review', raise_window=False)
+        except (DriverFailed, RecipeBlocked) as error:
+            # On X11 put.gd takes the window off the screen for a moment to bring it to the front (Mint, 2026-12-23).
+            if not (str(error).startswith("input target 'review' is obscured by ") or
+                    ctx.profile.get('session') == 'x11' and 'live window match is missing or ambiguous (0 matches)' in str(error)):
+                raise
+            ctx.note('not yet: ' + str(error)[:200])
+            return False
+        return True
+
+    ctx.wait(in_front, 'the hotkey brings the review window to the front', timeout=8)
     ctx.expect(active.inspect()['state'] == 'reviewing', 'toggle raises existing review')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'raise admits no new operation')
     _frame(ctx, 'raised-review')
@@ -2534,6 +3205,7 @@ def recording_icon(ctx):
     active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
     active.uncover()
+    box = _moved(ctx, box)      # Plasma shows an icon of its own while the screen is recorded
     dot = ctx.wait(lambda: _look(ctx, box).dot(), 'a red dot is drawn on the icon', timeout=10)
     _look(ctx, box, 'recording')
     _frame(ctx, 'recording')
@@ -2548,9 +3220,21 @@ def recording_icon(ctx):
     active.resume()
     ctx.wait(lambda: _look(ctx, box).dot(), 'the red dot is back once the recording goes on', timeout=10)
     active.stop()
+    box = _moved(ctx, box)
     ctx.wait(lambda: _look(ctx, box).share('plain') > .95, 'the icon is plain again after the recording', timeout=10)
     _look(ctx, box, 'after')
     _frame(ctx, 'after')
+
+
+def _cancel_window(ctx):
+    """The window that asks. Mint's Qt tells it as an alert, not as a dialog, so there it goes by its title."""
+    return 'historyCancelAllConfirmation' if ctx.profile.get('at_spi', {}).get('object_names') is False else 'confirm'
+
+
+def _cancel_all(ctx):
+    """The button that cancels them all has their number on it, and Mint's Qt gives it no id."""
+    nodes = ctx.accessible({'pid': ctx.geometry(_cancel_window(ctx))['pid'], 'visible': True, 'showing': True})
+    return 'historyConfirmCancelAll' if any(n['objectName'] for n in nodes) else 'text-glob:Cancel * uploads'
 
 
 @recipe('tray.menu-cancel-upload', desktop_drawn=True, timeout=420, red=in_turn.red)
@@ -2593,8 +3277,8 @@ def cancel_uploads(ctx):
     _frame(ctx, 'confirmation')
 
     def confirm():
-        _focus(ctx, 'confirm')
-        ctx.click('historyConfirmCancelAll', window='confirm')
+        _focus(ctx, _cancel_window(ctx))
+        ctx.click(_cancel_all(ctx), window=_cancel_window(ctx))
     in_turn.act(ctx, confirm, over('both confirmed uploads cancelled', *expected), shows='both confirmed uploads cancelled')
     _frame(ctx, 'cancelled')
     in_turn.end(ctx)
@@ -2679,8 +3363,11 @@ def qt_fallback(ctx):
     there()
     with _local(ctx, failure=True, notification_only=True):
         def plain():
+            in_turn.found(ctx, clipboard_hotkey_registered_within_ten_seconds=_registered(ctx, 'clipboard'))
             known = {n.get('id') for n in ctx.notifications()}
-            previous = _local_input(ctx, notification_only=True)
+            _clipboard(ctx)
+            previous = {o['id'] for o in _recent(ctx)}
+            ctx.call('action.invoke', {'action': 'clipboard'})      # the check is about the notice; hotkeys have checks of their own
             notice = _notice(ctx, 'Local save failed', exclude=known)
             in_turn.found(ctx, buttons_of_the_notice=notice.get('actions', []))
             _drawn_notice(ctx, notice)
@@ -2690,6 +3377,12 @@ def qt_fallback(ctx):
         in_turn.look(ctx, lambda: started(graphical.executable), plain, lambda: started(qt), shows='the notice has no button for diagnostics')
         _frame(ctx, 'toast')
 
+        icon = _profile(ctx).get('icon')
+        if icon:        # with Qt's own icon the desktop has the program's name for it, not put.gd's
+            ctx._fixture_manager.scope.defer('the name of the icon', lambda name=icon['name']: icon.update(name=name), priority=600)
+            icon['name'] = ctx.tray()[0].get('title') or icon['name']
+            ctx.note('the name of the icon: ' + icon['name'])
+
         def click():
             if _profile(ctx).get('activation_clicks', 1) == 2:
                 _icon(ctx)
@@ -2698,8 +3391,8 @@ def qt_fallback(ctx):
                 _icon_input(ctx)
 
         def history():
-            chosen = lambda node: node.get('selected') or any((node.get('states') or {}).get(name) for name in ('selected', 'checked'))
-            ctx.wait(lambda: any(chosen(node) for node in _nodes(ctx, 'History', 'page tab')), 'a click on the tray icon opens History')
+            from tools.lab.surface_driver.recipes.history import _selected_page     # Mint's Qt 6.4 doesn't say which tab is chosen
+            ctx.wait(lambda: _nodes(ctx, 'History', 'page tab') and _selected_page(ctx, 'History'), 'a click on the tray icon opens History')
         # Red: looked at before the click.
         in_turn.act(ctx, click, history, shows='a click on the tray icon opens History', kept=in_turn.SCREEN)
     in_turn.end(ctx)
