@@ -1,7 +1,9 @@
 // #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
+#include "core/QrImage.h"
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
+#include "ocr/CodeReader.h"
 #include "ocr/OrtLoader.h"
 #include "ocr/PaddleEngine.h"
 #include "ocr/RecognitionBackend.h"
@@ -157,6 +159,20 @@ private slots:
   QList<PaddleBox> list;for(const auto& r:{QRect(400,190,100,20),QRect(10,100,300,20),QRect(10,186,300,20),QRect(10,150,300,20)})list.append({r,0.9f});
   QCOMPARE(paddle::sortReadingOrder(list,205),2);QCOMPARE(list[2].rect,QRect(10,186,300,20));QCOMPARE(list[3].rect,QRect(400,190,100,20));
   QCOMPARE(paddle::sortReadingOrder(list),4);
+ }
+ // #2876: a large page is searched for codes in tiles. A code on the edges of tiles or larger than one is found once, and
+ // two equal ones side by side are two. After its time nothing more is searched.
+ void codesOnALargePageAreFoundOnce() {
+  QImage page(3000,2000,QImage::Format_Grayscale8);page.fill(255);QList<QPoint> written;
+  const auto paint=[&](const QByteArray& text,int left,int top,int module){
+   qr::Matrix code;QVERIFY(!qr::encode(text,code));for(int y=0;y<code.size*module;++y)for(int x=0;x<code.size*module;++x)if(code.dark(x/module,y/module))page.setPixel(left+x,top+y,qRgb(0,0,0));
+   written.append({left+code.size*module/2,top+code.size*module/2});
+  };
+  paint("https://example.invalid/twice",300,60,4);paint("https://example.invalid/twice",460,60,4);paint("https://example.invalid/corner",900,900,8);paint("https://example.invalid/large",1500,500,48);
+  const GreyView view{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())};bool cut=true;
+  const auto codes=readCodes(view,std::chrono::steady_clock::time_point::max(),cut);QVERIFY(!cut);QCOMPARE(codes.size(),4);
+  for(const auto& point:written)QCOMPARE(std::count_if(codes.begin(),codes.end(),[&](const Code& c){return (c.centre()-point).manhattanLength()<20;}),1);
+  QVERIFY(readCodes(view,std::chrono::steady_clock::now(),cut).isEmpty());QVERIFY(cut);
  }
  // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
  void aCutLargePageKeepsItsTop() {

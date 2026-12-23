@@ -1315,7 +1315,9 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  // Codes first, from the full image; their areas are filled in every band copy.
  QElapsedTimer stage;
  stage.start();
- result.recognition.codes = readCodes(image);
+ // The search gets half the time at most, so that there is some left for the text.
+ bool codesCut = false;
+ result.recognition.codes = readCodes(image, options.budgetMs > 0 ? start + std::chrono::milliseconds(options.budgetMs / 2) : std::chrono::steady_clock::time_point::max(), codesCut);
  QList<Quad> areas;
  for (const auto& code : std::as_const(result.recognition.codes)) areas.append(code.quad);
  result.timings.codesMs = stage.elapsed();
@@ -1388,7 +1390,7 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  const auto codes = std::move(result.recognition.codes);
  result.recognition = std::move(backendOut.recognition);
  result.recognition.codes = std::move(codes);
- result.truncated = backendOut.truncated;
+ result.truncated = backendOut.truncated || codesCut;
  result.used = std::move(backendOut.used);
  result.skipped = std::move(backendOut.skipped);
  result.dataFiles = std::move(backendOut.dataFiles);
