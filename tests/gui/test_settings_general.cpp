@@ -541,6 +541,7 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
   const auto spoken=[&](const char* name){auto* button=window.findChild<QToolButton*>(name);return button?QAccessible::queryAccessibleInterface(button)->text(QAccessible::Name):QString();};
   QCOMPARE(spoken("captureStyleColor"),QString("Backdrop color"));QCOMPARE(spoken("captureStyleColorEnd"),QString("Gradient end color"));
+  QVERIFY(QAccessible::queryAccessibleInterface(window.findChild<QToolButton*>("captureStyleColor"))->relations(QAccessible::Label).isEmpty());
  }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){

@@ -1530,15 +1530,14 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    // One swatch for a colour, two for a gradient (135°, top left to bottom right).
    styleColorsRow_=new QWidget(this);styleColorsRow_->setObjectName("captureStyleColors");auto* line=new QHBoxLayout(styleColorsRow_);line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::s));
    for(const bool end:{false,true}){
-    auto* button=new QToolButton(styleColorsRow_);button->setObjectName(end?"captureStyleColorEnd":"captureStyleColor");
+    auto* button=new QToolButton(styleColorsRow_);button->setObjectName(end?"captureStyleColorEnd":"captureStyleColor");button->setAccessibleName(end?putgd::strings::settings::settings_window::gradient_end_color():putgd::strings::settings::settings_window::backdrop_color());
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);Ui::role(button,"quiet");button->setMinimumHeight(Ui::scaled(Ui::Metric::control));line->addWidget(button);
     (end?styleColorEnd_:styleColor_)=button;connect(button,&QToolButton::clicked,this,[this,end]{pickStyleColor(end);});
    }
    line->addStretch(1);
    auto* row=new QWidget(this);auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->addWidget(styleColorsRow_);
-   styleForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::colors(),{},styleColor_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
-   // #3106: the row's label names its first control, so each button gets its own name after that.
-   styleColor_->setAccessibleName(putgd::strings::settings::settings_window::backdrop_color());styleColorEnd_->setAccessibleName(putgd::strings::settings::settings_window::gradient_end_color());
+   // #3106: the label is for both buttons, so it names the group and each button keeps its own name.
+   styleForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::colors(),{},styleColorsRow_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
   }
   {
    stylePictureRow_=new QWidget(this);stylePictureRow_->setObjectName("captureStylePicture");auto* line=new QHBoxLayout(stylePictureRow_);line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::s));
