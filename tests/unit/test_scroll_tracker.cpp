@@ -417,6 +417,42 @@ void testGlowAtPageEnd() {
   }
 }
 
+// #3068: a video that the last step brings into view plays on while the page
+// stands and the capture ends. Every other cell of it is plain. A tooltip that
+// comes up at rest, over it and beside it, is not the page.
+void testVideoAtPageEnd() {
+  constexpr int w = 320, h = 480, step = 160, last = 4 * step, top = last + h - 100, left = 80, right = 240;
+  const Buf page = whitePage(w, last + h);
+  const auto film = [&](int picture) {
+    Buf p = page;
+    for (int y = top; y < top + 64; ++y)
+      for (int x = left; x < right; ++x) {
+        const uint32_t v = (uint32_t(y / 2) * 2654435761u) ^ (uint32_t(x / 2) * 2246822519u) ^ (uint32_t(picture) * 3266489917u);
+        const bool plain = ((x / 8 + y / 8 + picture) & 1) == 0;
+        for (int c = 0; c < 3; ++c) p.px[size_t(y * w + x) * 4 + c] = plain ? 255 : uint8_t(20 + picture % 3 * 70 + ((v * 2654435761u) >> (26 - c)) % 64);
+      }
+    return p;
+  };
+  for (const bool tip : {false, true}) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    Buf shown;
+    int picture = 0;
+    const auto show = [&](int at) {
+      shown = cropFrame(film(picture), at, h);
+      if (tip && picture > 8)
+        for (int y = h - 120; y < h - 60; ++y) std::memset(&shown.px[size_t(y) * w * 4], y % 12 < 6 ? 40 : 90, 140 * 4);
+      tracker.addFrame(shown.view(), {}, 17 * picture++);
+    };
+    for (int at = 0; at <= last; at += step) show(at);
+    for (int i = 0; i < 12; ++i) show(last);
+    const FrameView screen = shown.view();
+    const TrackTotals totals = tracker.finish(&screen);
+    check(tip ? "a tooltip over a video at the page's end stays out" : "a video at the page's end is whole",
+          canvas.image(totals.top, totals.bottom) == film(last / step).px);
+  }
+}
+
 // What else may be on the screen at the end. A page's last rows are taken from
 // it only if it shows the same page there and nothing new.
 void testScreenAtPageEnd() {
@@ -6184,6 +6220,7 @@ void testPointerAndRedraw() {
   testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
   testGlowAtPageEnd();
+  testVideoAtPageEnd();
   testScreenAtPageEnd();
   testExcludedBarAndStickyHeader();
 }

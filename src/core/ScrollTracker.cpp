@@ -5869,6 +5869,33 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
   pending_.clear();
 }
 
+// What changes in place (a video) is left to snapshotDynamic, which takes it
+// from a placed frame. None comes any more once the capture ends (#3068): where
+// the image has nothing of it yet, `last` fills it, the cells of the last placed
+// frame that flushPending left waiting. Not the screen at the end: a tooltip or
+// a link's address that came up at rest changes in place too.
+void ScrollTracker::fillDynamic(const Pending& last, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
+  const int B = int(bandLo_.size()) - 1;
+  const size_t W = size_t(store_->words);
+  std::vector<uint64_t> mask(W);
+  for (size_t slot = 0; slot < last.rows.size(); ++slot) {
+    const int y = last.rows[slot];
+    const long long p = last.pos + y;
+    if (!store_->has(p) || p < allowLo_ || p >= allowHi_) continue;
+    const size_t row = size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * W;
+    const bool fresh = p < extentLo0_ || p >= extentHi0_;
+    std::fill(mask.begin(), mask.end(), 0);
+    for (int k = 0; k < B; ++k) {
+      if (!store_->isDyn(p, k)) continue;
+      for (int c = k == 0 ? 0 : bandLo_[size_t(k)]; c < (k == B - 1 ? cells_ : bandLo_[size_t(k) + 1]); ++c)
+        if (store_->level(p, c) == 0 && !store_->plain(p, c)) mask[size_t(c >> 6)] |= 1ull << (c & 63);
+    }
+    for (size_t w = 0; w < W; ++w) mask[w] &= last.open[slot * W + w] & ~blocked[row + w] & (fresh ? ~0ull : area[row + w]);
+    const uint16_t* bands = &last.bands[slot * size_t(B) * 2];
+    writeCells(p, &last.pixels[slot * size_t(width_) * 4], bands, bands + B, mask.data(), 1, &blocked[row]);
+  }
+}
+
 // The screen's page area now (#1538), per block row as words. Down each
 // column of blocks, what is pinned, stood still, lies under a loose part or
 // is excluded splits the column into stretches; a stretch in which a pair
@@ -8972,13 +8999,13 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   if (!hasFrame_) return totals_;
   const int C = cells_, R = blockRowCount_, P = opts_.cellPx, BR = opts_.blockRows;
   closeMask();
+  std::vector<uint64_t> blocked, area;
+  const bool waits = hasDyn_ && !pending_.empty() && pending_.back().pos == lastPos_;
   {
     // The last frame's cells seen once: as seen, unless pinned.
-    std::vector<uint64_t> blocked;
     std::fill(stillNow_.begin(), stillNow_.end(), 0);
     blocked_ = closed_;
     blockedWords(blocked);
-    std::vector<uint64_t> area;
     std::vector<uint64_t> near;
     pageArea(area, &near);
     if (screen) clearVeil(*screen, blocked, area);
@@ -9522,6 +9549,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
       }
     }
   }
+  if (waits) fillDynamic(spare_.back(), blocked, area);
   // Plain cells nothing better was written for: the colour most frames
   // showed there (flushPending), its pixels already in the image.
   for (long long p = top_; p < bottom_; ++p)
