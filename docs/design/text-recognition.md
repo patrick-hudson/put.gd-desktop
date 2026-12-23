@@ -1981,10 +1981,23 @@ other tool active it does not. The user's side is in the
     fields: a group of four right before it or any group right after it, on the same line and
     spaced like the card's own groups (no closer than its narrowest gap less a quarter and 2 px, no
     wider than its widest gap plus a quarter and 2 px), makes one longer number of it (a tracking number such as
-    `9362 0664 7516 8861 60`), unless a slash follows (an expiry, `4242 4242 4242 4242 12 / 34`) or
+    `9362 0664 7516 8861 60`), unless the card is a large issuer's (#3667, below), a slash follows (an
+    expiry) or
     the group of four ends a phone whose group before it has one to three digits
     (`+39 380 719 1173`). A box that overlaps the card or sits closer than its own groups is another
     cell. When no span is a card, matching goes on after the failed span, as before.
+  - A card of a large issuer is covered whatever number stands beside it (#3667), even one spaced like its
+    own groups: its security code (`4111 1111 1111 1111 123`), a price, a group of four before it. It starts
+    as a card of Visa, Mastercard, Discover, JCB or UnionPay with 16 digits or of American Express with 15,
+    is written whole or grouped as a card is printed, and passes the card check. So a longer number
+    printed in groups of four is sometimes covered in part: in made-up ones of 20 to 24 digits, 2 to 4
+    in 100 more than before.
+    When the number before it and its first groups pass the card check together (`1111 4111 1111 1111 1111`),
+    all of them are covered.
+  - Narrow cells beside each other can be read as one word: a card number's end and the IP address after it
+    (`4111 1111 1111 1111203.0.113.250:8443`, #3667). When such a card stands there, written whole or grouped
+    with spaces or dashes, Card numbers covers all of it, whatever the address. IP addresses covers the word
+    that holds the address, if it covers that address by itself (not `127.0.0.1`).
   - A card read across several words is grouped as a card is printed, or close to it: groups of
     four or more with a shorter last group, plus at most one group of two or three digits where
     recognition moved a digit across a space (three when it is the first: `4111 11 111111 1111`,
@@ -2171,8 +2184,9 @@ other tool active it does not. The user's side is in the
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
     matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
-    but email) or, for a card or phone, belongs to a key match. Both apply together, so a phone
-    between a glued address and a key keeps its middle.
+    but email) or, for a card or phone, belongs to a key match. For a card it may also be the first word
+    when that holds an `@` (`alice@example.com|4111` then `1111 1111 1111`, #3667). These apply together, so a
+    phone between a glued address and a key keeps its middle.
   - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
     `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
     `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),
