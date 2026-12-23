@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 class QTimer;
 #include <functional>
@@ -227,7 +228,9 @@ private:
     QRect recorded_, spot_;
     int screen_ = -1, layerScreen_ = -1, fitWidth_ = 0;
     bool outside_ = false, handle_ = false, dragged_ = false, dragging_ = false, twoRows_ = false, confirming_ = false;
-    QPoint dragOffset_, lastStep_;
+    QPoint dragOffset_, lastStep_, lastLocal_;
+    bool lateFromNew_ = false;    // late_ is measured from the bar's new corner
+    QTimer rest_;                 // the pointer rests after a move
     std::optional<QPoint> late_;  // where the pointer was last heard while a move was under way
     int moveFrames_ = 0;  // frames until the place a drag asked for last is on the screen
     QLabel *formatAudio_ = nullptr, *lockedAudio_ = nullptr, *lockedFormat_ = nullptr, *lockedFacts_ = nullptr;
