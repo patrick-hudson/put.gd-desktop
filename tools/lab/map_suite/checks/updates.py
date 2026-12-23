@@ -1030,6 +1030,11 @@ def browser_links(g):
     offered(g)
     before = browser_saves(g, 0)
     g.expect_lab(not before, 'there is an AppImage in Downloads already')
+    if 'gnome' in g.desktop:
+        # Fedora's own notice of a new Fedora stayed over the browser's address for all of the 90 seconds.
+        quiet = 'org.gnome.desktop.notifications show-banners'
+        said = g.ssh('gsettings set %s false && gsettings get %s' % (quiet, quiet))
+        g.expect_lab(said.strip() == 'false', "the desktop's own notices could not be turned off")
     updates_page(g)
     g.frame('settings')
     click(g, 'Release notes')
