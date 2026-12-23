@@ -1630,6 +1630,8 @@ private slots:
   QTest::newRow("name: a login in two that ends the line, or loses one letter")<<"See /home/ly ates. | ls /home/lyate s/x"<<name<<account("lyates",{})<<QStringList{"name: /home/ly ates.","name: /home/lyate s/x"};
   QTest::newRow("name: the first piece of a home folder is covered already")<<"ls /home/alex ander/x | scp alexander@host:/home/alexan der/x"<<name<<account("alexander","Alex Smith")
    <<QStringList{"name: /home/alex","name: ander/x","name: alexander@host:/home/alexan","name: der/x"};
+  QTest::newRow("name: the second piece of a home folder is covered already")<<"ls /home/alexa nder/smith | PATH=/home/alexamder:/home/ale xander/x"<<name<<account("alexander","Alex Smith")
+   <<QStringList{"name: /home/alexa","name: nder/smith","name: PATH=/home/alexamder:/home/ale","name: xander/x"};
   QTest::newRow("name: near the login, but no home folder of it")<<"lvates wrote | /home/shared/lvates | /home/yeats/x | /srv/lvates | /homeMlvates | /home/ly atcs/x"<<name<<account("lyates",{})<<QStringList{};
   QTest::newRow("name: a login and a real name the same")<<"patrick wrote"<<name<<account("patrick","patrick")<<QStringList{"name: patrick"};
   QTest::newRow("name: a part of two letters is skipped")<<"Al went home with Smith and Al Smith"<<name<<account("asmith","Al Smith")<<QStringList{"name: Smith","name: Al Smith"};
