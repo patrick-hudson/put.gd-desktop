@@ -2136,13 +2136,14 @@ other tool active it does not. The user's side is in the
       - The domain may be read in pieces (`emil@papermeon exauple.orq`, #2921). The word with the `@` is then
         joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
         Joined, their domain must be nearly that of a whole address at that left edge as above, but with only one
-        letter in six wrong. A known ending after its last dot or comma must be that domain's own. Of several
-        ways to read such a word, the one nearest to a domain of the page's addresses counts, and the shortest
-        of equals (`emil@papermoon example.or g`). An address in pieces takes the place of a shorter one that
-        the email rule found in the same words (`emil@papermoon example` of `emil@papermoon example org`).
+        letter in six wrong. A known ending after its last dot or comma must be that domain's own. The added
+        words must also bring it nearer to a domain at that edge than the word is alone, so `to` stays readable in
+        `emil@papermoonexample to`. Of several ways to join them the nearest counts, and the shortest of equals
+        (`emil@papermoon example.or g`). An address in pieces takes the place of a shorter one that the email
+        rule found in the same words (`emil@papermoon example` of `emil@papermoon example org`).
 
-      This rule runs after the key rules and the other email rules, and takes only words that none of
-      them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
+      This rule runs after the key rules and the other email rules. Except for such an address in pieces, it
+      takes only words that none of them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
       read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
     - It takes the last dot on every row alike, so no address of the column is whole (`hugo74@windmerefr`,
       #3220). Rows at one left edge then count as addresses when at least three different names stand at
