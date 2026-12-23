@@ -750,6 +750,29 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
         self.assertTrue(540 + y - 36 + 4 < moved[0][1] <= 540 + y - 21, moved)     # above the title, still on the banner, which begins 36 higher
 
+    def test_a_banner_that_moved_is_clicked_where_it_is_now(self):
+        """Debian, 2026-12-23: the banner below closed, Plasma moved this one down by 116 pixels, and the click went to the bare desktop (#3670)."""
+        def click(*tops, button='left'):
+            reads, sent, notes = list(tops), [], []
+
+            def click_drawn(x, y, _head, still_drawn, button='left'):
+                if not still_drawn(ctx.target.capture_image(0)):
+                    raise RecipeBlocked('the drawn target moved or was covered before the input')
+                sent.append((x, y, button))
+            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'notifications': {}}, wait=lambda ready, what, timeout: ready(), click_drawn=click_drawn,
+                                  note=notes.append, target=SimpleNamespace(capture_image=lambda _head: Image.new('RGB', (1920, 1080))))
+            with patch.object(tray, '_ocr', lambda *_, **__: [{'text': 'Upload complete', 'rect': [138, reads.pop(0), 123, 16]}]):
+                try:
+                    return tray._click_title(ctx, 'Upload complete', button=button), sent, len(notes), reads
+                except RecipeBlocked as error:
+                    return str(error), sent, len(notes), reads
+        at = lambda top: (1420 + 138 + 61.5, 540 + top + 8, 'left')
+        self.assertEqual(click(266, 382, 382), ((1620, 930), [at(382)], 1, []))      # rounded to even, as Python does
+        self.assertEqual(click(266, 270), ((1620, 814), [at(266)], 0, []))           # read four pixels lower: the words are still under the pointer
+        self.assertEqual(click(266, 382, 266, 382)[0::2], ('the drawn target moved or was covered before the input', 2))
+        self.assertEqual(click(266, 382, 266, 382)[1], [])                          # it never lies still: no click at all
+        self.assertEqual(click(266, button=None)[2:], (0, []))                      # only resting there reads nothing again
+
     def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
         """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""
         longer = ('Click to show it.', [20, 200, 110, 14])
