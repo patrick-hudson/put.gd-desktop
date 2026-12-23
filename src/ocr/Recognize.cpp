@@ -1514,7 +1514,10 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
   encoding.candidates = options.candidates;
   // Only into a result the bounds left whole: one they cut is truncated already,
   // and rereads added to it could cost first-read candidates when it is cut again.
-  const auto encoded = textjob::encodeResult(out, encoding);
+  // A search for codes that ran out of time (#2876) cut nothing here.
+  TextResult whole = out;
+  whole.truncated = false;
+  const auto encoded = textjob::encodeResult(whole, encoding);
   qint64 room = QJsonDocument::fromJson(encoded).object().value(QStringLiteral("truncated")).toBool(true) ? 0 : textjob::maximumOutputBytes - encoded.size();
   for (const auto& w : std::as_const(rereads)) {
    const qint64 bytes = QJsonDocument(textjob::wordsJson({w})).toJson(QJsonDocument::Compact).size() - 1;
