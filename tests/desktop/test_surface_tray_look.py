@@ -21,7 +21,7 @@ from tools.lab import record_run  # noqa: E402
 from tools.lab.surface_driver import probe, tray_pixels  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
 from tools.lab.surface_driver.fixtures import tray as tray_fixtures  # noqa: E402
-from tools.lab.surface_driver.recipes import history, monitors, recording, selectors, tray, tray_rows  # noqa: E402
+from tools.lab.surface_driver.recipes import history, monitors, outcomes, recording, selectors, tray, tray_rows  # noqa: E402
 from tools.lab.surface_driver.recipes.tray import DriverFailed, RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.tray_look import Look, neighbours_colour  # noqa: E402
 
@@ -1053,16 +1053,70 @@ class RecordToggle(unittest.TestCase):
                     return
             raise RecipeFailed("timeout: " + what)
 
-        ctx.focus.side_effect, ctx.wait.side_effect = focus, wait
+        def expect(held, what):
+            if not held:
+                raise RecipeFailed(what)
+
+        ctx.focus.side_effect, ctx.wait.side_effect, ctx.expect.side_effect = focus, wait, expect
         ctx.fixture.return_value.inspect.return_value = {"state": "reviewing"}
         ctx.profile = {"window_titles": {"review": "Review"}}
+        ctx.notifications.return_value = []
         return ctx
+
+    def setUp(self):
+        for one in (patch.object(outcomes, "_show_banners"), patch.object(tray.time, "sleep"), patch.object(tray.time, "monotonic", side_effect=itertools.count().__next__)):
+            one.start()
+            self.addCleanup(one.stop)
 
     def toggle(self, **refusals):
         ctx = self.context(refusals)
         with patch.object(tray, "_recent", return_value=[]), patch.object(tray, "_frame"):
             tray._record_toggle(ctx)
         return [call.args[0] for call in ctx.focus.call_args_list]
+
+    def told(self, presses, application="plasmashell*", offers=("show-recording", "Show"), then=None, summary="Recording", **refusals):
+        """What the check does where the desktop keeps the window behind, and put.gd says so after these PRESSES (1 is the first).
+        Its message OFFERS that button, and THEN from the second one on."""
+        ctx, did, notices = self.context(refusals), [], [dict(id=3, at=1., body=tray.WAITS_FOR_REVIEW, summary=summary, actions=list(offers))]    # an old one
+        ctx.profile["notifications"] = {"accessible": {"application": application}}
+        ctx.accessible.return_value, ctx.notifications.side_effect = [], lambda: list(notices)
+
+        def keys(chord):
+            did.append("press")
+            if did.count("press") - 1 in presses:       # the press before the first one stops the recording
+                notices.append(dict(id=7, at=float(len(did)), body=tray.WAITS_FOR_REVIEW, summary=summary,
+                                    actions=list(offers if then is None or did.count("press") == 2 else then)))
+        ctx.keys.side_effect = keys
+        with patch.object(tray, "_recent", return_value=[]), patch.object(tray, "_frame"), \
+                patch.object(tray, "_pointer_away", lambda ctx: did.append("the pointer moves")), \
+                patch.object(tray, "_drawn_notice", lambda ctx, notice: did.append(("drawn", notice["id"], notice["at"]))), \
+                patch.object(tray, "_action", lambda ctx, notice, action: did.append((action, notice["id"]))):
+            try:
+                tray._record_toggle(ctx)
+            except RecipeFailed as error:
+                did.append(str(error))
+        return did
+
+    def test_a_window_that_the_desktop_keeps_behind_is_brought_by_the_message(self):
+        # Kubuntu and Debian: put.gd says since #3193 that the recording waits, and its Show brings the window.
+        self.assertEqual(self.told([1]), ["press", "press", ("drawn", 7, 2.), ("show-recording", 7)])
+
+    def test_gnome_shows_the_message_from_the_second_press_on(self):
+        # Its own banner goes only when somebody was active since it came up.
+        again = ["press", "press", "the pointer moves", "press"]
+        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 4.), ("show-recording", 7)])
+        self.assertEqual(self.told([1], "gnome-shell*"), again + ["the next press says again that the recording waits"])
+        self.assertEqual(self.told([1, 2], "gnome-shell*", then=()), again + ["the message about the waiting recording has the button Show"])
+
+    def test_the_message_alone_is_not_enough(self):
+        self.assertEqual(self.told([1], review=["the other window"] * 9)[-1], "timeout: Show brings the review window to the front")
+        self.assertEqual(self.told([1], offers=())[-1], "the message about the waiting recording has the button Show")
+
+    def test_a_message_without_a_title_says_nothing(self):
+        self.assertEqual(self.told([1], summary="", review=["the other window"] * 9)[-1], "timeout: the hotkey brings the review window to the front")
+
+    def test_a_message_from_before_the_press_says_nothing(self):
+        self.assertEqual(self.told([], review=["the other window"] * 9)[-1], "timeout: the hotkey brings the review window to the front")
 
     def test_the_controls_take_the_hotkey_when_they_keep_the_keyboard(self):
         self.assertEqual(self.toggle(trayFixture=["putgd-record"]), ["trayFixture", "bar", "review"])

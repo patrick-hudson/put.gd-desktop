@@ -1152,6 +1152,10 @@ context = "User feedback and command results for recording a screen or window."
 text = "Region selection cancelled before recording started."
 context = "User feedback and command results for recording a screen or window."
 
+[record.record_session.region_too_small_to_record]
+text = "The selected region is too small to record"
+context = "User feedback and command results for recording a screen or window."
+
 [record.record_session.region_width_height]
 text = "Region %{width}×%{height}"
 params = {width = "int", height = "int"}
@@ -1260,6 +1264,10 @@ context = "User feedback and command results for recording a screen or window."
 
 [record.recording_pipeline.stopping_the_recording_timed_out]
 text = "Stopping the recording timed out before the video finished saving."
+context = "User feedback and command results for recording a screen or window."
+
+[record.recording_pipeline.stream_frame_size_mismatch]
+text = "The screen stream changed size and no longer matches the selected region"
 context = "User feedback and command results for recording a screen or window."
 
 [record.recording_pipeline.the_disk_filled_up_before]

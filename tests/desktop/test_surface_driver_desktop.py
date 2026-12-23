@@ -107,7 +107,7 @@ class WindowsByTitle(unittest.TestCase):
 
     def test_wayland_compares_the_title_with_the_names(self):
         asked=[]
-        def accessible(query,toplevel=False):
+        def accessible(query,toplevel=False,title=None):
             self.assertFalse(set(query)-probe.QUERY_KEYS)
             asked.append(query)
             return self.ROWS

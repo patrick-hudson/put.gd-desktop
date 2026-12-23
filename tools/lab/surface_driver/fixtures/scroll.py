@@ -6,11 +6,13 @@ the image put.gd saved, read back row by row, its end reason and its History row
 """
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -24,6 +26,7 @@ from .scroll_ruler import Layout, score
 HERE = Path(__file__).resolve().parent
 PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE / "scroll_ruler.py",
             "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py"}
+DISPLAY_SCALE = HERE / "display_scale.py"
 BURSTS = (6, 2, 5, 4, 6, 5, 4, 3, 2)     # notches a person turns before the finger goes back
 VIEWS = ("gtk", "qt")
 BACKDROP = (0xc2, 0x19, 0xa0)            # round the page, a colour nothing else has
@@ -187,39 +190,43 @@ class Scroll:
 
     def scale(self, wanted):
         """Set the display's scale. The one it had comes back at the end, or by itself after 15 minutes if this run dies."""
-        output = self._display()
         if not self.scaled:
-            if output["scale"] != 1:
+            before = self._display("read")
+            if len(before["displays"]) != 1:
+                raise RecipeBlocked("this check needs exactly one display")
+            if before["displays"][0]["scale"] != 1:
                 raise RecipeBlocked("this desktop is not at 100% to begin with")
-            back = f"kscreen-doctor output.{output['name']}.scale.1"
             unit = "putgd-scroll-scale-" + self.scope.token[:8]
             manager = 'XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" '   # the run's own folder has no way to the user's services
-            timer = self.ctx.shell(f"{manager}systemd-run --user --quiet --collect --on-active=900 --unit={unit} {back}")
+            timer = self.ctx.shell(f'{manager}systemd-run --user --quiet --collect --on-active=900 --unit={unit} --setenv=PATH="$PATH" '
+                                   + self._scaler("back", json.dumps(before)))
             if timer["returncode"]:
                 raise RecipeBlocked("the timer that puts the display's scale back could not be set")
 
             def restore():
-                self.ctx.shell(back, cleanup=True)
-                deadline = time.monotonic() + 10
-                while self._display(cleanup=True)["scale"] != 1:
-                    if time.monotonic() > deadline:
-                        raise RuntimeError("the display's scale did not go back to 100%")
-                    time.sleep(.3)
+                self._display("back", json.dumps(before), cleanup=True)
                 self.ctx.shell(f"{manager}systemctl --user stop {unit}.timer", cleanup=True)
             self.scope.defer("display scale", restore, priority=-950)
             self.scaled = True
-        self.ctx.shell(f"kscreen-doctor output.{output['name']}.scale.{wanted}")
-        self.ctx.wait(lambda: self._display()["scale"] == wanted, f"the display is at {wanted * 100:g}%", timeout=10)
+        self._display("set", str(wanted))
         time.sleep(2)   # the panel and the windows settle
 
-    def _display(self, cleanup=False):
-        reply = self.ctx.shell("command -v kscreen-doctor >/dev/null && kscreen-doctor -j", cleanup=cleanup)
-        if reply["returncode"]:
-            raise RecipeBlocked("this check can set the display's scale on Plasma only")
-        shown = [o for o in json.loads(reply["stdout"])["outputs"] if o["connected"] and o["enabled"]]
-        if len(shown) != 1:
-            raise RecipeBlocked("this check needs exactly one display")
-        return shown[0]
+    @staticmethod
+    def _scaler(*words):
+        """The command that runs display_scale.py on the desktop. It needs no file there, so the timer can run it when all else is gone."""
+        code, *words = (base64.b64encode(text.encode()).decode() for text in (DISPLAY_SCALE.read_text(), *words))
+        start = "import base64,sys;code,*sys.argv[1:]=[base64.b64decode(v).decode() for v in sys.argv[1:]];exec(compile(code,sys.argv[0],'exec'))"
+        return shlex.join(["python3", "-c", start, code, *words])
+
+    def _display(self, *words, cleanup=False):
+        reply = self.ctx.shell(self._scaler(*words), cleanup=cleanup)
+        try:
+            said = json.loads(reply["stdout"])
+        except ValueError as error:
+            raise RecipeBlocked("the display's scale could not be " + ("read" if words[0] == "read" else "changed")) from error
+        if "cannot" in said:
+            raise RecipeBlocked(said["cannot"])
+        return said
 
     def screen(self):
         """The first screen in the desktop's own units."""

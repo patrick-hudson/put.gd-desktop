@@ -233,8 +233,36 @@ GstPadProbeReturn RecordingPipeline::restoreEncodedTime(GstPad*, GstPadProbeInfo
 GstPadProbeReturn RecordingPipeline::stampFrame(GstPad* pad, GstPadProbeInfo* info, gpointer user) {
     auto* clock = static_cast<FrameClock*>(user);
     GstBuffer* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
+    if (!buffer) return GST_PAD_PROBE_OK;
+    if (clock->sizeMismatch && clock->sizeMismatch->load()) return GST_PAD_PROBE_DROP;
+    if (!clock->sizeChecked && clock->expectedSize.isValid()) {
+        if (GstCaps* caps = gst_pad_get_current_caps(pad)) {
+            GstVideoInfo video;
+            if (gst_video_info_from_caps(&video, caps)) {
+                clock->sizeChecked = true;
+                const QSize actual(GST_VIDEO_INFO_WIDTH(&video), GST_VIDEO_INFO_HEIGHT(&video));
+                if (actual != clock->expectedSize) {
+                    if (clock->sizeMismatch) clock->sizeMismatch->store(true);
+                    debugLog(QStringLiteral("pipewire: frame size %1x%2 does not match expected %3x%4")
+                                 .arg(actual.width()).arg(actual.height())
+                                 .arg(clock->expectedSize.width()).arg(clock->expectedSize.height()));
+                    if (GstObject* parent = gst_pad_get_parent(pad)) {
+                        const QByteArray message = putgd::strings::record::recording_pipeline::stream_frame_size_mismatch().toUtf8();
+                        GST_ELEMENT_ERROR(GST_ELEMENT(parent), STREAM, FORMAT,
+                                          ("%s", message.constData()),
+                                          ("got %dx%d, expected %dx%d", actual.width(), actual.height(),
+                                           clock->expectedSize.width(), clock->expectedSize.height()));
+                        gst_object_unref(parent);
+                    }
+                    gst_caps_unref(caps);
+                    return GST_PAD_PROBE_DROP;
+                }
+            }
+            gst_caps_unref(caps);
+        }
+    }
     const gint64 running = runningNow(pad);
-    if (!buffer || running < 0) return GST_PAD_PROBE_OK;
+    if (running < 0) return GST_PAD_PROBE_OK;
     // The adaptive rate lowers the lock's period; its tolerance stays the
     // configured frame's, so frames at the old pace fall early and are dropped.
     if (clock->gate) {
@@ -572,6 +600,10 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     frameClock_.locked = qEnvironmentVariable("PUTGD_RECORD_PIPEWIRE_TIMESTAMPS") != "arrival";
     frameClock_.lock = frameLock(options.fps, options.imageCopy ? ImageCopySource::cursorIntervalNs : 0);
     frameClock_.ownFrames = options.imageCopy != nullptr;
+    streamSizeMismatch_.store(false);
+    frameClock_.expectedSize = options.expectedStreamSize;
+    frameClock_.sizeChecked = false;
+    frameClock_.sizeMismatch = &streamSizeMismatch_;
     frameClock_.gate = &gate_;
     gate_.periodNs = GST_SECOND / options.fps; gate_.delivered = 0; gate_.kept = 0; gate_.lastKept = -1; gate_.toleranceNs = GST_SECOND / options.fps / 2;
     // Lab A/B: PUTGD_RECORD_ENCODE_REPEATS=on keeps encoding videorate's repeats after a step.
@@ -717,6 +749,10 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     }
     gst_object_unref(bus);
     if (failed) {
+        if (streamSizeMismatch_.load()) {
+            failure = putgd::strings::record::recording_pipeline::stream_frame_size_mismatch();
+            if (failedElement) *failedElement = QStringLiteral("size_mismatch");
+        }
         abandon();
         QFile::remove(options.output);
         return false;
@@ -746,8 +782,10 @@ Error RecordingPipeline::start(const Options& options) {
     if (options.microphone && (options.microphoneDevice.isEmpty() || recording::monitorSourceName(options.microphoneDevice))) return {"invalid_request", putgd::strings::record::recording_pipeline::the_microphone_must_name_an(), {}};
     bool microphoneFailed = false;
     pipewireUnreachable_ = false;
+    streamSizeMismatch_.store(false);
     if (launchAny(options, audioEncoder, failures, &microphoneFailed)) return {};
     if (pipewireUnreachable_) return pipewireUnreachable(failures);
+    if (streamSizeMismatch_.load()) return {"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}};
     if (options.microphone && microphoneFailed) {
         // The microphone could not be opened (unplugged since the session was
         // prepared, or refused by the sound server): record without it rather
@@ -763,6 +801,7 @@ Error RecordingPipeline::start(const Options& options) {
             return {};
         }
         if (pipewireUnreachable_) return pipewireUnreachable(failures);
+        if (streamSizeMismatch_.load()) return {"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}};
     }
     return {"recording_start_failed", putgd::strings::record::recording_pipeline::no_h_264_encoder_could(), {{"attempts", QJsonArray::fromStringList(failures)}}};
 }
@@ -781,6 +820,8 @@ bool RecordingPipeline::launchAny(const Options& options, const QString& audioEn
             if (element == "msrc") { if (microphoneFailed) *microphoneFailed = true; return false; }
             // So does a session PipeWire that nothing answers on (#1994).
             if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
+            // And a stream whose negotiated size disagrees with the region crop.
+            if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
         }
     }
     return false;
@@ -894,6 +935,18 @@ void RecordingPipeline::poll() {
         }
         GError* e = nullptr; gchar* debug = nullptr;
         gst_message_parse_error(message, &e, &debug);
+        if (streamSizeMismatch_.load()) {
+            if (e) g_error_free(e);
+            g_free(debug);
+            gst_message_unref(message);
+            const auto retained = retainedUs();
+            tearDown();
+            gst_object_unref(bus);
+            Error error{"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}};
+            if (stopCallback_) { auto callback = std::move(stopCallback_); stopCallback_ = {}; callback(error, retained); }
+            else emit failed(error);
+            return;
+        }
         // A compositor that refused the unthrottled request after PLAYING: start
         // again with the plain request while nothing has been encoded yet.
         if (unthrottled_ && !stopping_ && framesEncoded() == 0) {
@@ -904,6 +957,7 @@ void RecordingPipeline::poll() {
             gst_object_unref(bus);
             if (relaunchThrottled()) return;
             if (pipewireUnreachable_) { emit failed(pipewireUnreachable(relaunchFailures_)); return; }
+            if (streamSizeMismatch_.load()) { emit failed({"recording_failed", putgd::strings::record::recording_pipeline::stream_frame_size_mismatch(), {{"reason", "stream_size_mismatch"}}}); return; }
             emit failed({"recording_failed", putgd::strings::record::recording_pipeline::recording_failed_the_video_stream(), {{"attempts", QJsonArray::fromStringList(relaunchFailures_)}}});
             return;
         }
@@ -1082,6 +1136,7 @@ bool RecordingPipeline::relaunchThrottled() {
         debugLog("relaunch failed: " + failure);
         relaunchFailures_.append(failure);
         if (element == "pipewire") { pipewireUnreachable_ = true; return false; }
+        if (element == "size_mismatch" || streamSizeMismatch_.load()) return false;
     }
     return false;
 }

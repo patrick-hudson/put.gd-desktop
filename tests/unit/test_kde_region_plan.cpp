@@ -4,8 +4,12 @@
 #include <cmath>
 
 using putgd::record::KdeOutputInfo;
+using putgd::record::KdeRecordingGeometry;
 using putgd::record::KdeRegionPlan;
 using putgd::record::inferKdeOutputScale;
+using putgd::record::kdeEvenRecordingGeometry;
+using putgd::record::kdeFallbackRegionSize;
+using putgd::record::kdeRegionKwinScale;
 using putgd::record::planKdeRegion;
 using putgd::record::planKdeRegionForOutputs;
 
@@ -294,6 +298,122 @@ private slots:
             const auto encroaching = planKdeRegionForOutputs(QRect(1281, 100, 200, 200), outs125, true);
             QVERIFY(!encroaching.has_value());
         }
+    }
+
+    // #3455: KDE region recordings use physical pixels with even encoder dimensions,
+    // exact monitor-cropped alignment, screen edges, 4K 200%, and mixed-scale monitors.
+    void recordingEvenGeometryAtAllScalesEdgesAndMultiMonitor() {
+        // 1. 125% exact aligned even region: [160, 80, 960, 560] -> 1200x700, no crop needed.
+        {
+            const std::vector<KdeOutputInfo> outs{{{0, 0, 1536, 864}, {1920, 1080}, 1.25}};
+            const auto sel = planKdeRegionForOutputs(QRect(160, 80, 960, 560), outs, true);
+            QVERIFY(sel.has_value());
+            const KdeRecordingGeometry g = kdeEvenRecordingGeometry(sel->plan.streamSize, sel->plan.crop);
+            QCOMPARE(g.streamSize, QSize(1200, 700));
+            QVERIFY(g.crop.isEmpty());
+            QCOMPARE(g.canvas, QSize(1200, 700));
+        }
+        // 2. 125% logical-even but physical-odd region: [100, 100, 100, 100] -> 125x125 -> cropped to even 124x124.
+        {
+            const std::vector<KdeOutputInfo> outs{{{0, 0, 1536, 864}, {1920, 1080}, 1.25}};
+            const auto sel = planKdeRegionForOutputs(QRect(100, 100, 100, 100), outs, true);
+            QVERIFY(sel.has_value());
+            const KdeRecordingGeometry g = kdeEvenRecordingGeometry(sel->plan.streamSize, sel->plan.crop);
+            QCOMPARE(g.streamSize, QSize(125, 125));
+            QCOMPARE(g.crop, QRect(0, 0, 124, 124));
+            QCOMPARE(g.canvas, QSize(124, 124));
+        }
+        // 3. 175% right/bottom screen edge: [796, 414, 301, 203] on 1920x1080 (logical 1097x617)
+        // expands inward to 527x359, physical region is odd 527x355 -> even 526x354 with 0 outside pixels.
+        {
+            const std::vector<KdeOutputInfo> outs{{{0, 0, 1097, 617}, {1920, 1080}, 1.75}};
+            const auto sel = planKdeRegionForOutputs(QRect(796, 414, 301, 203), outs, true);
+            QVERIFY(sel.has_value());
+            QVERIFY(!sel->plan.useOutput);
+            const KdeRecordingGeometry g = kdeEvenRecordingGeometry(sel->plan.streamSize, sel->plan.crop);
+            QCOMPARE(g.streamSize, QSize(527, 359));
+            QCOMPARE(g.crop, QRect(0, 4, 526, 354));
+            QCOMPARE(g.canvas, QSize(526, 354));
+            QVERIFY(QRect(QPoint(0, 0), g.streamSize).contains(g.crop));
+        }
+        // 4. 4K 200% (3840x2160, logical 1920x1080): even and odd logical regions both map to exact even physical pixels.
+        {
+            const std::vector<KdeOutputInfo> outs{{{0, 0, 1920, 1080}, {3840, 2160}, 2.0}};
+            for (const QRect& r : {QRect(60, 40, 1800, 1000), QRect(61, 41, 1801, 1001)}) {
+                const auto sel = planKdeRegionForOutputs(r, outs, true);
+                QVERIFY(sel.has_value());
+                const KdeRecordingGeometry g = kdeEvenRecordingGeometry(sel->plan.streamSize, sel->plan.crop);
+                QCOMPARE(g.canvas, QSize(r.width() * 2, r.height() * 2));
+                QVERIFY(g.crop.isEmpty());
+            }
+        }
+        // 5. Two monitors with different scales (100% + 150%):
+        //    - region on 150% monitor stays on 150% monitor and produces even physical canvas
+        //    - region spanning both monitors falls back to KWin's max intersecting scale (1.5) and crops odd axes to even
+        {
+            const std::vector<KdeOutputInfo> outs{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{1920, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            const auto onSecond = planKdeRegionForOutputs(QRect(2021, 81, 401, 301), outs, true);
+            QVERIFY(onSecond.has_value());
+            QCOMPARE(onSecond->outputIndex, 1);
+            const KdeRecordingGeometry g2 = kdeEvenRecordingGeometry(onSecond->plan.streamSize, onSecond->plan.crop);
+            QCOMPARE(g2.canvas, QSize(600, 450));
+            QCOMPARE(g2.canvas.width() % 2, 0);
+            QCOMPARE(g2.canvas.height() % 2, 0);
+            QVERIFY(QRect(QPoint(0, 0), g2.streamSize).contains(g2.crop));
+
+            const QRect spanning(1700, 200, 402, 302);
+            QVERIFY(!planKdeRegionForOutputs(spanning, outs, true).has_value());
+            QVERIFY(!planKdeRegionForOutputs(spanning, outs, false).has_value());
+            const double kwinScale = kdeRegionKwinScale(spanning, outs);
+            QCOMPARE(kwinScale, 1.5);
+            const QSize fallbackSize = kdeFallbackRegionSize(spanning, kwinScale);
+            QCOMPARE(fallbackSize, QSize(603, 453));
+            const KdeRecordingGeometry gf = kdeEvenRecordingGeometry(fallbackSize, {});
+            QCOMPARE(gf.streamSize, QSize(603, 453));
+            QCOMPARE(gf.crop, QRect(0, 0, 602, 452));
+            QCOMPARE(gf.canvas, QSize(602, 452));
+            // v3/v4 spanning fallback uses wl_fixed-quantized kdeRegionKwinScale (e.g. 1.75 -> 448/256 = 1.75).
+            const std::vector<KdeOutputInfo> outs175{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{1920, 0, 1097, 617}, {1920, 1080}, 1.75},
+            };
+            const QRect span175(1800, 100, 201, 151);
+            QVERIFY(!planKdeRegionForOutputs(span175, outs175, false).has_value());
+            const double scale175 = std::round(kdeRegionKwinScale(span175, outs175) * 256.0) / 256.0;
+            QCOMPARE(scale175, 1.75);
+            const KdeRecordingGeometry gf175 = kdeEvenRecordingGeometry(kdeFallbackRegionSize(span175, scale175), {});
+            QCOMPARE(gf175.streamSize, QSize(352, 264));
+            QVERIFY(gf175.crop.isEmpty());
+            QCOMPARE(gf175.canvas, QSize(352, 264));
+        }
+        // 6. All scales and residue classes always yield even canvas >= 2 and crop inside stream.
+        const QSize phys(1920, 1080);
+        for (const int pct : {100, 125, 150, 175, 200}) {
+            const double scale = double(pct) / 100.0;
+            const QRect output(0, 0, kwinRound(phys.width() / scale), kwinRound(phys.height() / scale));
+            const std::vector<KdeOutputInfo> outs{{output, phys, scale}};
+            for (const QRect& r : {QRect(101, 81, 301, 203), QRect(100, 80, 100, 100),
+                                   QRect(output.width() - 301, output.height() - 203, 301, 203), output}) {
+                const auto sel = planKdeRegionForOutputs(r, outs, true);
+                QVERIFY(sel.has_value());
+                const KdeRecordingGeometry g = kdeEvenRecordingGeometry(sel->plan.streamSize, sel->plan.crop);
+                QVERIFY(!g.canvas.isEmpty());
+                QCOMPARE(g.canvas.width() % 2, 0);
+                QCOMPARE(g.canvas.height() % 2, 0);
+                if (g.crop.isValid()) {
+                    QCOMPARE(g.crop.size(), g.canvas);
+                    QVERIFY(QRect(QPoint(0, 0), g.streamSize).contains(g.crop));
+                } else {
+                    QCOMPARE(g.streamSize, g.canvas);
+                }
+            }
+        }
+        // 7. Degenerate < 2 px physical region returns empty canvas.
+        QVERIFY(kdeEvenRecordingGeometry(QSize(1, 100), {}).canvas.isEmpty());
+        QVERIFY(kdeEvenRecordingGeometry(QSize(100, 100), QRect(0, 0, 1, 10)).canvas.isEmpty());
     }
 };
 
