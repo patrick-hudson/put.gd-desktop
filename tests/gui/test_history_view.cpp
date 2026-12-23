@@ -19,6 +19,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
@@ -467,7 +468,8 @@ private slots:
  // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
  // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
  // History loads the open details again whenever the resident reports a change. The link field lost the keyboard and
- // the marked text then, so Ctrl+C copied nothing (Budgie, 2026-12-23).
+ // the marked text then, so Ctrl+C copied nothing (Budgie, 2026-12-23). Nothing may take the keyboard even for a
+ // moment: that scrolls the details back to the field and makes a screen reader read both controls again.
  void reloadKeepsKeyboardAndMarkedLink(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
   QVERIFY(settings.save(configuration(d.path(),true),{}));
@@ -492,19 +494,47 @@ private slots:
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   selectRow(list,0);
   PUTGD_TRY_COMPARE(link->text(),item.receipt.directUrl);
-  int reloads=0;fixture.client.hold=[&reloads](const QString& method,const QJsonObject&){if(method=="history.detail")++reloads;return false;};
-  const auto reload=[&]{const int before=reloads;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(reloads>before);};
+  int answers=0;fixture.client.answered=[&answers](const QString& method){if(method=="history.detail")++answers;};
+  QStringList moves;const auto watch=connect(qApp,&QApplication::focusChanged,&view,[&moves](QWidget*,QWidget* now){moves.append(now?now->objectName():QStringLiteral("nothing"));});
+  // Returns once the reply has been handled, not only asked for.
+  const auto reload=[&]{moves.clear();const int before=answers;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(answers>before);};
+  const auto url=item.receipt.directUrl;
   link->setFocus(Qt::MouseFocusReason);link->selectAll();
   reload();
   PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(link),100);
-  QCOMPARE(link->selectedText(),item.receipt.directUrl);
+  QCOMPARE(moves,QStringList{});QCOMPARE(link->selectedText(),url);
   link->setSelection(3,7);reload();
-  PUTGD_COMPARE_STEADY(link->selectedText(),item.receipt.directUrl.mid(3,7),100);
+  PUTGD_COMPARE_STEADY(link->selectedText(),url.mid(3,7),100);
+  QCOMPARE(link->cursorPosition(),10);
+  // Marked from right to left, the cursor stays at the left end.
+  link->setSelection(10,-7);reload();
+  PUTGD_COMPARE_STEADY(link->selectedText(),url.mid(3,7),100);
+  QCOMPARE(link->cursorPosition(),3);
+  link->deselect();link->setCursorPosition(5);reload();
+  PUTGD_COMPARE_STEADY(link->cursorPosition(),5,100);
+  QVERIFY(!link->hasSelectedText());QCOMPARE(moves,QStringList{});
   open->setFocus(Qt::TabFocusReason);reload();
   PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(open),100);
+  QCOMPARE(moves,QStringList{});
+  // A person who scrolled away from the focused field stays where they are.
+  view.resize(1280,420);link->setFocus(Qt::TabFocusReason);
+  QScrollBar* bar=nullptr;for(auto* w=link->parentWidget();w&&!bar;w=w->parentWidget())if(auto* area=qobject_cast<QScrollArea*>(w))bar=area->verticalScrollBar();
+  QVERIFY(bar);PUTGD_TRY_VERIFY(bar->maximum()>0);
+  bar->triggerAction(QAbstractSlider::SliderToMaximum);const int scrolled=bar->value();QVERIFY(scrolled>0);
+  reload();
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,100);
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(link));QCOMPARE(moves,QStringList{});
+  // A fact in the details keeps the text marked in it.
+  auto* summary=view.findChild<QWidget*>("historySummary");QVERIFY(summary);
+  QPointer<QLabel> fact;for(auto* label:summary->findChildren<QLabel*>())if(label->textInteractionFlags().testFlag(Qt::TextSelectableByKeyboard)){fact=label;break;}
+  QVERIFY(fact);fact->setFocus(Qt::MouseFocusReason);fact->setSelection(0,2);const auto marked=fact->selectedText();QVERIFY(!marked.isEmpty());
+  reload();
+  QVERIFY(fact);PUTGD_COMPARE_STEADY(fact->selectedText(),marked,100);
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(fact.data()));QCOMPARE(moves,QStringList{});
   // The keyboard stays in the list where it was there.
   list->setFocus(Qt::OtherFocusReason);reload();
   PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(list),100);
+  disconnect(watch);
  }
  // #2691: copying a link reloads the selected file. A paint before the reply
  // must still have the link and actions, even if the preview is already cached.
