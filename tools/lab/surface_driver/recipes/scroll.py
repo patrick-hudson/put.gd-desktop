@@ -505,7 +505,7 @@ def reach(s, state):
     s.picture("the bar when " + state)
     if to_top:      # a mouse on its way to a button stops the page first; it has to be before the page is at its top
         s.hand(["nudge", 90, 40])
-        s.until(lambda v: v.get("activity") == "paused", 5, "the mouse stops the way to the top", known=3099)
+        s.until(lambda v: v.get("activity") == "paused", 5, "the mouse stops the way to the top")
         if not s.state()["y"]:
             s.ctx.blocked("the page was at its top before the mouse moved")
 
@@ -546,6 +546,9 @@ def done_halfway(ctx):
         reason = "lost_track" if state == "lost" else "done"
         problems = [] if STATES[state] in words or state == "scrollingToTop" else [f"the bar said {words!r}"]
         problems += [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
+        if state == "scrollingToTop" and s.view.get("topReached") is not False:
+            ctx.expect(not any(outcomes.values()), "each state before the way to the top ended as it should: " + str(outcomes))
+            ctx.blocked("put.gd was at the top, perhaps on its way down again, before the mouse moved")
         s.called, now = "saved-when-" + state, s.state()["y"]
         # On the way to the top it is what is on the screen then. Otherwise everything down to where the page stands,
         # or stood when the page was lost.

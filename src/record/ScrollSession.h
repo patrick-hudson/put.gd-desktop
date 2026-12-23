@@ -298,6 +298,9 @@ private:
     scroll::TrackerHint hintFor(int64_t t);
     void observeToTop(const scroll::FrameView&, int64_t t);
     void keepScreen(const scroll::FrameView& view);
+    void beginImage();
+    void observeLanding(const scroll::FrameView&, int64_t t);
+    void landingTick();
     // Waits up to ms, feeding whatever frames come.
     bool pump(int ms);
     void applyRequests();
@@ -397,6 +400,10 @@ private:
     int toTopPointsTried_ = 0;
     bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
+    // The way to the top was interrupted with a step still under way: the
+    // image begins once the page rests, and when the page was last seen moving.
+    bool landing_ = false;
+    int64_t landingChangedAt_ = -1;
     // Progress.
     SessionProgress shown_;
     int64_t shownAt_ = -1;
