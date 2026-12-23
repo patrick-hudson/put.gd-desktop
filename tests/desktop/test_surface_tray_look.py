@@ -769,6 +769,11 @@ class AClickOnABanner(unittest.TestCase):
             click()
         self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
+    def test_the_desktops_that_show_no_banner_beside_a_full_screen_window_are_known(self):
+        quiet = {name for name in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland', 'debian-kde-wayland', 'ubuntu-gnome-wayland', 'mint-cinnamon-x11')
+                 if tray._quiet_under_a_full_screen(SimpleNamespace(profile=json.loads((ROOT / 'tools/lab/surface_driver/profiles' / (name + '.json')).read_text())))}
+        self.assertEqual(quiet, {'omarchy-hyprland-wayland', 'debian-kde-wayland'})
+
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
         # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).
         profiles = [json.loads((ROOT / 'tools/lab/surface_driver/profiles' / name).read_text())
