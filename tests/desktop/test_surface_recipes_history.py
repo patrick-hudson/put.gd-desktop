@@ -530,7 +530,7 @@ class HistoryRecipeTests(unittest.TestCase):
 
     def test_the_deletion_check_has_time_for_its_two_questions(self):
         """Budgie, 2026-12-23: the first question alone took the 120 seconds. NixOS needed 107 for both."""
-        found = [r for r in REGISTRY if 'history.delete-remote' in r.interactions]
+        found = [r for r in REGISTRY if r.function is history.delete_remote]
         self.assertEqual([r.timeout >= 300 for r in found], [True])
 
     def test_wrong_deletion_identity_never_confirms(self):
