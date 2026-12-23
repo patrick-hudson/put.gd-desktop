@@ -3579,6 +3579,88 @@ def upload_failed_notice(ctx):
     ctx.note('Not checked here: the words for an interrupted upload, with and without a local copy.')
 
 
+FAILED_ROW = 'Failed uploads (1)'
+
+
+def _sent(ctx, server, name, *, refused):
+    """One small file goes to the storage server, which takes it or refuses it."""
+    path = ctx.target.root + '/files/' + name
+    _shell(ctx, 'mkdir -p -m 700 -- %s && echo lantern > %s' % (shlex.quote(ctx.target.root + '/files'), shlex.quote(path)))
+    server.control(failWrites=refused)
+    try:
+        sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
+        done = _settled(ctx, {'id': sent.get('operationId') or sent['id']})
+    finally:
+        server.control()
+    if [item.get('uploadStatus') for item in done.get('items', [])] != ['failed' if refused else 'uploaded']:
+        ctx.blocked('the upload of %s did not end as the check needs it' % name)
+
+
+@recipe('tray.menu-failed-uploads', desktop_drawn=True, timeout=900, red=in_turn.red)
+@in_turn.check
+def failed_uploads_row(ctx):
+    """A failed upload leaves a row in the menu. The row opens History, which lists that upload and not the one that went well. Then the row is gone."""
+    from .history import _listed_names
+    _begin(ctx)
+    server = ctx.fixture('loopback-s3')
+    _patch(ctx, {'preferences': {'notifications': False}})      # a banner can lie over the menu
+    _earlier_banners_away(ctx)
+    _sent(ctx, server, 'taken.txt', refused=False)
+    refuse = lambda: _sent(ctx, server, 'refused.txt', refused=True)
+
+    def yes(look):
+        """Only a wait that ran out says no. Everything else that goes wrong ends the run."""
+        try:
+            look()
+        except RecipeFailed as error:
+            if not error.expected:
+                raise
+            return False
+        return True
+
+    def in_menu(name, right, words, label):
+        _menu(ctx)
+        try:
+            # The second row stands at the top too: Omarchy's menu isn't scrolled for it, and the picture has both.
+            row, whole = yes(lambda: _row_read(ctx, name)), yes(lambda: _row_read(ctx, 'Capture region'))
+            _menu_frame(ctx, label)
+        finally:
+            _dismiss_menu(ctx)
+        if not whole:
+            ctx.blocked('the menu closed while it was read')
+        ctx.expect(row is right, words)
+
+    def press():
+        _menu(ctx)
+        _press(ctx, FAILED_ROW, 'menu item')
+        time.sleep(1)
+
+    def opened():
+        right = yes(lambda: _page(ctx, 'History'))
+        _frame(ctx, 'history')
+        ctx.expect(right, 'the row opens History')
+
+    def listed():
+        def right():
+            state, rows = ctx.call('ui.history', {'action': 'inspect'}), _listed_names(ctx)
+            return not state['busy'] and state['query']['uploadStatus'] == 'failed' and len(rows) == 1 and 'refused.txt' in rows[0]
+        ctx.wait(right, 'the list has the failed upload and no other')
+        _frame(ctx, 'failed-uploads')
+
+    def every_upload():
+        ctx.view('ui.history', {'action': 'showCategory', 'category': 'all'})
+        time.sleep(1)   # the list follows a moment later, and the check must see the changed one
+    there, gone = 'the menu has the row ' + FAILED_ROW, 'the row is gone once it was opened'
+    in_turn.act(ctx, refuse, lambda: in_menu(FAILED_ROW, True, there, 'with-the-row'), shows=there, kept='with-the-row')
+    ctx.view('ui.show', {'view': 'settings'})
+    in_turn.act(ctx, press, opened, shows='the row opens History', kept='history')
+    in_turn.look(ctx, every_upload, listed, lambda: ctx.view('ui.history', {'action': 'showCategory', 'category': 'failed'}),
+                 shows='the list has the failed upload and no other', kept='failed-uploads')
+    # With any number behind it, it is still the row.
+    in_turn.look(ctx, refuse, lambda: in_menu('Failed uploads*', False, gone, 'without-the-row'), press, shows=gone, kept='without-the-row')
+    in_turn.end(ctx)
+
+
 # Explicit declarations are independent rows, so unavailable scenarios never
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
@@ -3586,7 +3668,7 @@ BLOCKED = {
     'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
     'shortcut.closes-tray-menu': 'Needs a deliberate failure in which the menu stays open: taking the selector away says nothing about the menu',
     'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
-    'tray.menu-attention': 'Needs a deliberate failure in which the row is missing: closing the whole menu says nothing about the row',
+    'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
     'tray.tooltip': 'Needs a check that reads each title and the progress in the drawn tooltip; one look at the idle title is not that',
     'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
 }

@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
-from tools.lab.surface_driver.api import REGISTRY, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import breaks, in_turn  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.recipes import breaks, history, in_turn, tray  # noqa: E402
 
 
 class Context:
@@ -185,6 +185,86 @@ class InTurn(unittest.TestCase):
         for recipe in found:
             self.assertEqual(recipe.function.__code__, in_turn.check(len).__code__, recipe.name + ' has @in_turn.check first')
             self.assertEqual(inspect.getsource(inspect.unwrap(recipe.function)).rstrip().splitlines()[-1].strip(), 'in_turn.end(ctx)', recipe.name)
+
+
+class TheRowOfAFailedUpload(unittest.TestCase):
+    """tray.failed_uploads_row, against a small model of put.gd's menu and History."""
+
+    def run_it(self, red, **wrong):
+        app = {'row': wrong.get('before'), 'page': 'Settings', 'list': 'all', 'files': []}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ctx = Context(Path(folder.name) / 'run', red, names=('tray.menu-failed-uploads',))
+
+        def timeout(what):
+            error = RecipeFailed('timeout: ' + what)
+            error.expected = True
+            return error
+
+        def sent(ctx, server, name, *, refused):
+            app['files'].append(name)
+            if refused and not wrong.get('no_row'):
+                app['row'] = tray.FAILED_ROW
+
+        def press(ctx, name, role):
+            self.assertEqual(app['row'], name, 'only a row that is there can be pressed')
+            app.update(row=wrong.get('stays'), page=wrong.get('page', 'History'), list=wrong.get('list', 'failed'))
+
+        def page(ctx, name):
+            if app['page'] != name:
+                raise timeout('selected main page: ' + name)
+
+        def wait(look, what):
+            if not look():
+                raise timeout(what)
+            ctx.proved.append(what)
+
+        def read(ctx, name):
+            if wrong.get('driver'):
+                raise DriverFailed('recipe deadline exceeded')
+            rows = [] if wrong.get('shut') else ['Capture region', app['row']]
+            if not any(row and (row.startswith(name[:-1]) if name.endswith('*') else row == name) for row in rows):
+                raise timeout('visible desktop node: ' + name)
+
+        def names(ctx):
+            return wrong.get('rows', [name for name in app['files'] if app['list'] == 'all' or name == 'refused.txt'])
+
+        def view(method, options):
+            if method == 'ui.show':
+                app['page'] = 'Settings'
+            else:
+                app['list'] = options['category']
+        ctx.wait, ctx.fixture, ctx.view = wait, lambda name: None, view
+        ctx.call = lambda method, options: {'busy': wrong.get('busy', False), 'query': {'uploadStatus': app['list'].replace('all', '')}}
+        with mock.patch.multiple(tray, _begin=mock.Mock(), _patch=mock.Mock(), _earlier_banners_away=mock.Mock(), _menu=mock.Mock(), _dismiss_menu=mock.Mock(),
+                                 _press=press, _page=page, _row_read=read, _sent=sent, _frame=lambda ctx, label: ctx.frame(label),
+                                 _menu_frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch.object(history, '_listed_names', names), mock.patch.object(tray.time, 'sleep'):
+            tray.failed_uploads_row(ctx)
+
+    def test_it_passes_when_putgd_is_right_and_says_what_is_wrong_when_it_is_not(self):
+        self.run_it(False)
+        listed = 'the list has the failed upload and no other'
+        for wrong, words in (({'no_row': True}, 'the menu has the row'), ({'page': 'Settings'}, 'the row opens History'), ({'list': 'all'}, listed),
+                             ({'rows': []}, listed), ({'rows': ['taken.txt']}, listed), ({'busy': True}, listed),
+                             ({'stays': tray.FAILED_ROW}, 'the row is gone'), ({'stays': 'Failed uploads (0)'}, 'the row is gone')):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **wrong)
+
+    def test_each_of_the_four_is_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, '^4 broken in turn, each one missed: the menu has the row .*; the row opens History; the list has .*; the row is gone'):
+            self.run_it(True)
+
+    def test_a_row_from_before_the_upload_proves_nothing(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'yes to something broken'):
+            self.run_it(True, before=tray.FAILED_ROW)
+
+    def test_a_driver_that_gave_up_or_a_menu_that_closed_is_no_missing_row(self):
+        with self.assertRaisesRegex(DriverFailed, 'deadline'):
+            self.run_it(False, driver=True)
+        for red in (False, True):
+            with self.assertRaisesRegex(RecipeBlocked, 'the menu closed'):
+                self.run_it(red, shut=True)
 
 
 if __name__ == '__main__':
