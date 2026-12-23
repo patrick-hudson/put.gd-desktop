@@ -106,11 +106,12 @@ class HyprlandWitness(unittest.TestCase):
         with patch.object(probe, 'hyprland_windows', return_value=document), \
              patch.object(probe, 'owned', return_value=False), \
              patch.object(probe, 'time') as clock, \
+             patch.object(probe, 'quickshell_cards', return_value=1), \
              patch.object(probe, 'grim', side_effect=lambda i=None: window if i else (1280, 800, bytes(card))):
             clock.sleep = lambda _: None
             result = probe.hyprland_foreground(target, (10, 10))
             self.assertFalse(result['ok'])
-            self.assertIn('omarchy-bar', result['obscuring_window'])
+            self.assertRegex(result['obscuring_window'], 'omarchy-bar .*1 notification cards')
         # A see-through window never matches: decided by the reserved strip and the card count.
         for reserved, cards, ok in ((False, 0, True), (True, 0, False), (False, 2, False), (False, None, False)):
             with self.subTest(reserved=reserved, cards=cards), \
