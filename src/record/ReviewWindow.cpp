@@ -2463,16 +2463,24 @@ bool ReviewWindow::adoptSkim() {
     seek(std::min(frameAt(frameIndex(*skimUs_)), std::max<qint64>(0, options_.durationUs - 1)));
     return true;
 }
-void ReviewWindow::stepFrames(int frames) {
-    // From the frame on screen, which is the first one at or after the playhead:
-    // at 30 fps a click at 5.18 s (frame 155.4) shows frame 156, and the nearest
-    // is 155, so the next one would be 156 again (#3502). Not shown yet, but on a
-    // frame's own time (every step ends on one), it is that frame: a held key
-    // waits for no decode. A stored time is up to 500 µs beside its grid frame.
-    const qint64 nearest = frameIndex(playhead_), edge = frameAt(nearest);
-    const bool onFrame = std::abs(playhead_ - edge) <= 500 && edge < options_.durationUs;
-    const qint64 shown = onFrame && shownFor_ != playhead_ ? nearest : frameIndex(shownFrameStart());
-    seek(frameAt(std::max<qint64>(0, shown + frames)));
+// To the picture beside the one on screen, which is the first one stored at or
+// after the playhead: at 30 fps a click at 5.18 s (frame 155.4) shows frame 156,
+// so the next is 157 (#3502). A clip lacks frames where the adaptive rate went
+// down, so its own frame times say which is beside it. The playhead goes to the
+// frame's grid time, unless the clip stores the frame at another one.
+void ReviewWindow::stepFrames(int direction) {
+    const bool next = direction > 0;
+    std::optional<qint64> to;
+    if (frameTimes_.beside(options_.workingClip, playhead_, next, to)) {
+        if (!to) { seek(next ? options_.durationUs : 0); return; }
+        const qint64 grid = frameAt(frameIndex(*to));
+        seek(frameTimes_.same(grid, *to) ? grid : *to);
+        return;
+    }
+    // No clip to read: the grid is all there is.
+    qint64 shown = frameIndex(playhead_);
+    if (frameAt(shown) < playhead_) ++shown;
+    seek(frameAt(std::max<qint64>(0, shown + direction)));
 }
 void ReviewWindow::stepTime(qint64 us) { seek(std::clamp<qint64>(playhead_ + us, 0, std::max<qint64>(0, options_.durationUs - 1))); }
 
