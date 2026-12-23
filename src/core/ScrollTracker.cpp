@@ -2563,6 +2563,84 @@ bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) con
   return false;
 }
 
+namespace {
+constexpr int kPlainColourTol = 12;
+bool plainSameColour(uint32_t a, uint32_t b) {
+  if (a == b) return true;
+  for (int s = 0; s < 24; s += 8)
+    if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kPlainColourTol) return false;
+  return true;
+}
+}  // namespace
+
+// Returns `closed` plus the blocks of what stands in front of a list or beside it.
+// Those say nothing about whether the list moved, and they kept a list that repeats
+// from looking like one (#3588). A row stands in front where most of its cells
+// differ from copies of the row that are like each other: the lit row under the
+// pointer. With `beside`, a cell that neither changed since `other` nor repeats
+// counts too, as in a side panel, unless such cells are most of the frame.
+std::vector<uint16_t> ScrollTracker::withFront(const Signature& sig, const Signature& other,
+                                               std::vector<uint16_t> closed, bool beside) const {
+  const int H = sig.h, C = sig.cells;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C); };
+  // How far on the next copy is: the shortest step at which the frame is as much
+  // like itself as at any other, or nearly.
+  std::vector<uint16_t> open(closed.size());
+  std::transform(closed.begin(), closed.end(), open.begin(), [](uint16_t c) { return uint16_t(c ? 0 : 1); });
+  std::vector<double> like(size_t(H / 3 + 2), 0.0);
+  for (int s = kSamePlaceRows; 3 * s <= H; ++s) {
+    unsigned agree = 0, inf = 0;
+    for (int y : anchors_)
+      if (y + s < H)
+        lanes(sig.cellRow(y) + cellLo_, sig.cellRow(y + s) + cellLo_, sig.cellTexRow(y) + cellLo_,
+              sig.cellTexRow(y + s) + cellLo_, &open[block(y) + size_t(cellLo_)], &open[block(y + s) + size_t(cellLo_)],
+              cellHi_ - cellLo_, tol, agree, inf);
+    if (inf) like[size_t(s)] = double(agree) / inf;
+  }
+  const double most = *std::max_element(like.begin(), like.end());
+  int step = kSamePlaceRows;
+  while (3 * step <= H && !(like[size_t(step)] >= most - kRepeatMargin && like[size_t(step)] >= like[size_t(step) + 1])) ++step;
+  if (3 * step > H) return closed;
+  const auto same = [&](const Signature& a, int y, const Signature& b, int z, int c) {
+    return absDiff(a.cellRow(y)[c], b.cellRow(z)[c]) <= tol &&
+           ((a.cellTexRow(y)[c] | b.cellTexRow(z)[c]) || plainSameColour(a.sampleRow(y)[c], b.sampleRow(z)[c]));
+  };
+  std::vector<uint16_t> with = closed, still = std::move(open), alone(closed.size(), 0);
+  for (int y = 0; y < H; ++y) {
+    std::vector<int> copies;
+    for (int z : {y - step, y + step, y - 2 * step, y + 2 * step})
+      if (z >= 0 && z < H) copies.push_back(z);
+    int lit = 0;
+    for (int c = cellLo_; c < cellHi_; ++c) {
+      const size_t at = block(y) + size_t(c);
+      if (closed[at]) continue;
+      if (!same(sig, y, other, y, c)) still[at] = 0;
+      const auto likeRow = [&](int z) {
+        return int(std::count_if(copies.begin(), copies.end(), [&](int x) { return same(sig, z, sig, x, c); }));
+      };
+      const int own = likeRow(y);
+      if (own == int(copies.size())) continue;
+      if (!own) alone[at] = 1;
+      int others = 1;
+      for (int z : copies) others = std::max(others, likeRow(z));
+      lit += others > own;
+    }
+    if (2 * lit > cellHi_ - cellLo_) std::fill_n(&with[block(y)], C, uint16_t(1));
+  }
+  if (!beside) return with;
+  std::vector<uint16_t> all = with;
+  unsigned left = 0, asked = 0;
+  for (int y = 0; y < H; ++y)
+    for (int c = cellLo_; c < cellHi_; ++c) {
+      const size_t at = block(y) + size_t(c);
+      if (with[at] || !sig.cellTexRow(y)[c]) continue;
+      if (alone[at] && still[at]) all[at] = 1;
+      ++(all[at] ? left : asked);
+    }
+  return left > asked ? with : all;
+}
+
 // True when the entire overlap of `d` repeats verbatim elsewhere inside `cur`
 // or `ref` at an agreement matching the pair's own overlap: via a full-slice
 // shift within one frame, full-coverage internal periodicity (period <=
@@ -2583,35 +2661,32 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
   const unsigned btol = unsigned(bandTol_);
   const int minTexRows = std::max(1, opts_.minEvidenceRows / 2);
   const unsigned minInf = unsigned(2 * opts_.minEvidenceRows);
-  constexpr int kPlainColourTol = 12;
-  const auto plainSameColour = [](uint32_t a, uint32_t b) {
-    if (a == b) return true;
-    for (int s = 0; s < 24; s += 8)
-      if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kPlainColourTol) return false;
-    return true;
-  };
 
   // Preserve the reference frame's exclusion snapshot (exclRef_) when the
   // excluded rectangle moved between ref and cur.
-  std::vector<uint16_t> refClosedBuf, refBandBuf;
+  std::vector<uint16_t> curClosedBuf, curBandBuf, refClosedBuf, refBandBuf;
   const uint16_t* curCellMask = closed16_.data();
   const uint16_t* refCellMask = curCellMask;
   const uint16_t* curBandMask = bandPinned16_.data();
   const uint16_t* refBandMask = curBandMask;
+  const auto closedBands = [&](const std::vector<uint16_t>& cells) {
+    std::vector<uint16_t> bands(size_t(blockRowCount_) * size_t(B), 0);
+    for (int r = 0; r < blockRowCount_; ++r)
+      for (int k = 0; k < B; ++k)
+        for (int c = bandLo_[size_t(k)]; c < bandLo_[size_t(k) + 1]; ++c)
+          if (cells[size_t(r) * size_t(C) + size_t(c)]) {
+            bands[size_t(r) * size_t(B) + size_t(k)] = 1;
+            break;
+          }
+    return bands;
+  };
   if (exclRef_ != excl_) {
     refClosedBuf.assign(closed_.begin(), closed_.end());
     for (size_t i = 0; i < refClosedBuf.size() && i < exclRef_.size(); ++i)
       refClosedBuf[i] = uint16_t(refClosedBuf[i] | exclRef_[i]);
     for (size_t i = 0; i < refClosedBuf.size() && i < ghost_.size(); ++i)
       refClosedBuf[i] = uint16_t(refClosedBuf[i] | ghost_[i]);
-    refBandBuf.assign(size_t(blockRowCount_) * size_t(B), 0);
-    for (int r = 0; r < blockRowCount_; ++r)
-      for (int k = 0; k < B; ++k)
-        for (int c = bandLo_[size_t(k)]; c < bandLo_[size_t(k) + 1]; ++c)
-          if (refClosedBuf[size_t(r) * size_t(C) + size_t(c)]) {
-            refBandBuf[size_t(r) * size_t(B) + size_t(k)] = 1;
-            break;
-          }
+    refBandBuf = closedBands(refClosedBuf);
     refCellMask = refClosedBuf.data();
     refBandMask = refBandBuf.data();
   }
@@ -2631,6 +2706,18 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     };
     while (y0 < y1 && !changed(y0)) ++y0;
     while (y0 < y1 && !changed(y1 - 1)) --y1;
+    // After skipped frames the page has moved, and a panel beside the list that
+    // is still the same doesn't show that it came back.
+    const size_t n = size_t(blockRowCount_) * size_t(C);
+    const bool beside = skipsSincePlaced_ > 0;
+    curClosedBuf = withFront(cur, ref, {curCellMask, curCellMask + n}, beside);
+    refClosedBuf = withFront(ref, cur, {refCellMask, refCellMask + n}, beside);
+    curBandBuf = closedBands(curClosedBuf);
+    refBandBuf = closedBands(refClosedBuf);
+    curCellMask = curClosedBuf.data();
+    refCellMask = refClosedBuf.data();
+    curBandMask = curBandBuf.data();
+    refBandMask = refBandBuf.data();
   }
   const int L = y1 - y0;
   if (L < opts_.minOverlapRows) return false;
@@ -7150,14 +7237,31 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // disagreeing.
   const auto changedInMostRows = [&] {
     const int H = cur.h, C = cur.cells, lo = cellLo_, n = cellHi_ - cellLo_;
-    std::vector<uint8_t> rows(size_t((H + kTileRows - 1) / kTileRows), 0);
+    // Not where it only sits up to a pixel higher or lower, as Dolphin's icons do
+    // in every row when a smooth scroll ends: it looks like the line above or
+    // below, or three lines together are as light as before.
+    const auto changed = [&](int y) {
+      const uint16_t* pin = &closed16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
+      const int above = std::max(0, y - 1), below = std::min(H - 1, y + 1);
+      const auto alike = [&](unsigned a, unsigned b) { return absDiff(a, b) <= unsigned(opts_.cellTolerance); };
+      for (int c = cellLo_; c < cellHi_; ++c) {
+        if (pin[c] || !(cur.cellTexRow(y)[c] | ref.cellTexRow(y)[c])) continue;
+        const auto three = [&](const Signature& s) { return unsigned(s.cellRow(above)[c]) + s.cellRow(y)[c] + s.cellRow(below)[c]; };
+        const unsigned now = cur.cellRow(y)[c];
+        if (!alike(now, ref.cellRow(y)[c]) && !alike(now, ref.cellRow(above)[c]) && !alike(now, ref.cellRow(below)[c]) &&
+            !alike(three(cur), three(ref)))
+          return true;
+      }
+      return false;
+    };
+    std::vector<uint8_t> rows(size_t((H + 2 * kTileRows - 1) / (2 * kTileRows)), 0);
     for (int y = 0; y < H; ++y) {
       const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
       unsigned differ = 0, inf = 0, agree = 0;
       stillCounts(cur.cellRow(y) + lo, ref.cellRow(y) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y) + lo,
                   &closed16_[size_t(brow) * C + lo], n, unsigned(opts_.cellTolerance), differ, inf, agree);
-      uint8_t& v = rows[size_t(y / kTileRows)];
-      if (inf) v = std::max<uint8_t>(v, agree < inf ? 2 : 1);
+      uint8_t& v = rows[size_t(y / (2 * kTileRows))];
+      if (inf && v < 2) v = agree < inf && changed(y) ? 2 : 1;
     }
     return disagreesInMostRows(rows);
   };

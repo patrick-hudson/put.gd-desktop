@@ -521,6 +521,8 @@ class ScrollTracker {
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved = nullptr,
                     int shift = 0) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
+  std::vector<uint16_t> withFront(const Signature& sig, const Signature& other, std::vector<uint16_t> closed,
+                                  bool beside) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,

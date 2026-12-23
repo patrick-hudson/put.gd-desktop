@@ -5774,6 +5774,94 @@ void testNumberedFilesAtRest() {
     }
 }
 
+// #3588: the same list with something in the picture that stays while it moves.
+// A plain Qt list lights the row under the pointer, and Dolphin has its places
+// beside the files. Both hid that the list repeats, so that a move by some pairs
+// of rows counted as standing still again, and those rows were missing.
+void testNumberedFilesBehindWhatStays() {
+  constexpr int w = 760, h = 860;
+  const Buf files = makeFileList(w, 140);
+  const auto light = [](Buf& f, int top, int bottom) {
+    for (int y = std::max(0, top); y < std::min(f.h, bottom); ++y)
+      for (int x = 0; x < f.w; ++x) {
+        uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+        for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::min(255, px[c] + (c == 2 ? 20 : 48)));
+      }
+  };
+  const auto panel = [](Buf& f) {
+    for (int y = 0; y < f.h; ++y)
+      std::memmove(&f.px[(size_t(y) * size_t(f.w) + 200) * 4], &f.px[size_t(y) * size_t(f.w) * 4], size_t(f.w - 200) * 4);
+    fillRect(f, 0, 0, 200, f.h, 41, 44, 48);
+    for (int i = 0; i < 24; ++i) fillNoise(f, 16, 14 + i * 34, 60 + (i * 53) % 110, 28 + i * 34, uint32_t(i + 1));
+  };
+  const auto wrongPlaces = [&](const std::vector<int>& places, const std::function<void(Buf&, int)>& paint) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    for (int y : places) {
+      Buf f = cropFrame(files, y, h);
+      paint(f, y);
+      const auto r = tracker.addFrame(f.view());
+      wrong += r.status != TrackStatus::Skipped && r.position != y;
+    }
+    return wrong;
+  };
+  // The pointer at 430 px, on whatever row lies there, or near the top or the end.
+  for (int at : {430, 60, 800})
+    for (int rows : {2, 4, 6, 26}) {
+      const auto lit = [&](Buf& f, int y) {
+        const int top = (y + at) / kFileRow * kFileRow - y;
+        light(f, top, top + kFileRow);
+      };
+      const int far = rows * kFileRow;
+      check("a list moved under a lit row is not taken for one at rest", !wrongPlaces({0, far, 2 * far}, lit));
+      check("nor after a step that was refused", !wrongPlaces({0, 156, 312, 468, 624, 780}, lit));
+    }
+  // Once a frame was skipped the page may be anywhere, and a panel that is still
+  // the same doesn't show that it came back. The skipped one is as Dolphin draws
+  // it while it scrolls, with the icons a pixel lower than their rows.
+  for (int rows : {2, 4, 6, 26}) {
+    const int far = rows * kFileRow;
+    check("nor is a list beside a panel, once a frame was skipped",
+          !wrongPlaces({0, 156, far, far + 156, 2 * far}, [&](Buf& f, int y) {
+            for (int line = h - 1; line > 0 && y % far; --line)
+              std::memcpy(&f.px[(size_t(line) * w + 80) * 4], &f.px[(size_t(line - 1) * w + 80) * 4], 24 * 4);
+            panel(f);
+          }));
+  }
+
+  // At rest it stays at rest. When Dolphin's smooth scroll ends, the icons settle
+  // by part of a pixel in every row.
+  const auto rests = [&](const Buf& page, const std::function<void(Buf&, int)>& paint) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int moved = 0;
+    for (int i = 0; i < 8; ++i) {
+      Buf f = cropFrame(page, 0, h);
+      paint(f, i);
+      const auto r = tracker.addFrame(f.view());
+      moved += r.status == TrackStatus::Skipped || r.position != 0;
+    }
+    return !moved;
+  };
+  const auto settle = [&](Buf& f, int i) {
+    for (int top = 0; top + kFileRow <= f.h; top += kFileRow)
+      for (int line : {3, 4}) {
+        const int shade = f.px[(size_t(top + 2) * size_t(f.w) + 72) * 4], v = i % 2 ? (236 + shade) / 2 : line == 3 ? 236 : shade;
+        fillRect(f, 72, top + line, 106, top + line + 1, v, v, v);
+      }
+  };
+  check("a list at rest stays at rest while its icons settle", rests(files, settle));
+  check("also beside a panel", rests(files, [&](Buf& f, int i) { settle(f, i); panel(f); }));
+  // A table whose numbers change in every row, each beside a name of its own.
+  check("and so does a table whose numbers change", rests(makeFileList(w, 140, false), [&](Buf& f, int i) {
+    for (int row = 0; row * kFileRow < f.h; ++row) {
+      fillNoise(f, 118, row * kFileRow + 18, 330, row * kFileRow + 34, uint32_t(row + 1));
+      fillNoise(f, 420, row * kFileRow + 18, 444, row * kFileRow + 34, uint32_t(100 * i + row + 50));
+    }
+  }));
+}
+
 // A timeline: every box has the same bar across its top, then one to four
 // lines of its own.
 Buf makeTimeline(int w, int h) {
@@ -7175,6 +7263,7 @@ void testSnapping() {
 void testAliases() {
   testJumpInNumberedFiles();
   testNumberedFilesAtRest();
+  testNumberedFilesBehindWhatStays();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
