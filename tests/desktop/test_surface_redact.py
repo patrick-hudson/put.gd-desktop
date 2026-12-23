@@ -166,6 +166,25 @@ class Secrets(unittest.TestCase):
         self.assertIn('registered-secret', {v['kind'] for v in result['findings']})
         self.assertNotIn(SESSION, json.dumps(result))
 
+    def test_no_check_names_a_frame_like_a_file_it_uploads(self):
+        """An uploaded file's name is part of its link, so such a frame fails the check after all its steps are done."""
+        import ast
+        def alike(source):
+            found = []
+            for function in (n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.FunctionDef)):
+                calls = [n for n in ast.walk(function) if isinstance(n, ast.Call)]
+                files = {k.arg.replace('__', '.') for c in calls for k in c.keywords if '__' in (k.arg or '')}
+                frames = {c.args[0].value for c in calls if getattr(c.func, 'attr', '') == 'frame'
+                          and c.args and isinstance(c.args[0], ast.Constant)}
+                found += [(function.name, file, frame) for file in sorted(files) for frame in sorted(frames)
+                          if redact.distinctive(file) and file in frame + '.png']
+            return found
+        self.assertEqual(alike("def check(ctx):\n _files(ctx, locked__png=1, one__png=2)\n ctx.frame('unlocked')\n ctx.frame('one')"),
+                         [('check', 'locked.png', 'unlocked')])
+        recipes = sorted((ROOT/'tools/lab/surface_driver/recipes').glob('*.py'))
+        self.assertTrue(recipes)
+        self.assertEqual({p.name: v for p in recipes if (v := alike(p.read_text()))}, {})
+
     def test_mcp_link_and_explicit_url_paths_activate_frame_guard(self):
         self.ctx.target.execute = lambda *a, **kw: {'returncode': 0, 'stdout': json.dumps({'link': LINK}), 'stderr': ''}
         self.ctx.mcp('synthetic_session')
