@@ -2094,6 +2094,17 @@ private slots:
         QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
         QVERIFY(!autoScroll->isEnabled());
         QCOMPARE(bar.size(), size);
+        // #3674: a video that fills the screen is no page to scroll back to, by hand or after auto-scroll.
+        bar.setLostToVideo(true);
+        for (const QString& by : {QString(), QStringLiteral("lost")}) {
+            bar.setState(QStringLiteral("lost"), by);
+            QCOMPARE(state->text(), QStringLiteral("A video fills the screen"));
+            QCOMPARE(hint->text(), QStringLiteral("Start again below it"));
+            QVERIFY(!autoScroll->isEnabled());
+            QCOMPARE(bar.size(), size);
+        }
+        bar.setLostToVideo(false);
+        QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
         // Found again: the button comes back.
         bar.setState(QStringLiteral("following"));
         QVERIFY(autoScroll->isEnabled());

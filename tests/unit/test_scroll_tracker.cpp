@@ -7771,6 +7771,90 @@ void testLostWheelSteps() {
   check("a page that stops answering on the way is not called done", handedBack(gone));
 }
 
+// #3674: a playing video that fills the first screen. Going back doesn't find
+// the page there, so the session says why it is lost. No other loss is called that.
+void testOpeningVideo() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(480, 3600), shot, still, next;
+    MemoryCanvas canvas{480};
+    int64_t time = 0, picture = -1;
+    int height = 360, film = 0, offset = 0;
+    std::function<int(int64_t)> hand;  // where the person has the page
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int, int) override { return true; }
+    bool scroll(int n) override { offset = std::clamp(offset + 60 * n, 0, page.h - height); return true; }
+    RunFrame frame() {
+      if (hand) offset = hand(time);
+      shot = cropFrame(page, offset, height);
+      play();
+      return {shot.view(), time};
+    }
+    // One still picture fades into the next within 150 ms.
+    void play() {
+      if (film <= offset) return;
+      if (still.w == 0 || picture != time / 150) {
+        picture = time / 150;
+        still = next = Buf{480, film, std::vector<uint8_t>(size_t(480) * size_t(film) * 4)};
+        fillNoise(still, 0, 0, 480, film, uint32_t(picture));
+        fillNoise(next, 0, 0, 480, film, uint32_t(picture + 1));
+      }
+      const int part = int(time % 150);
+      for (int y = offset; y < std::min(film, offset + height); ++y)
+        for (int x = 0; x < 480 * 4; ++x) {
+          const size_t at = size_t(y) * 480 * 4 + size_t(x);
+          shot.px[at - size_t(offset) * 480 * 4] = uint8_t((still.px[at] * (150 - part) + next.px[at] * part) / 150);
+        }
+    }
+    std::optional<RunFrame> nextFrame(int ms) override { time += std::min(ms, 33); return frame(); }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(480); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  struct Outcome { bool lost = false, ended = false; int64_t saidAt = -1; long long height = 0; };
+  const auto run = [](int film, bool autoScroll, std::function<int(int64_t)> hand) {
+    Page page;
+    page.film = film;
+    page.hand = std::move(hand);
+    std::atomic<bool> stop{false}, discard{false};
+    SessionOptions opts;
+    opts.autoScroll = autoScroll;
+    Outcome out;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.lostToVideo && out.saidAt < 0) out.saidAt = page.time;
+      if (p.lostToVideo) check("only a lost page is lost to a video", p.state == SessionState::Lost);
+    };
+    opts.onFrame = [&](const TrackResult&, const TrackerHint&, int64_t t) { if (t > 20000) stop = true; };
+    ScrollSession session(page, page, page, page, opts);
+    session.run(stop, discard);
+    out.lost = session.stats().endedLost;
+    out.ended = session.stats().lostToVideo;
+    out.height = session.stats().bottom - session.stats().top;
+    return out;
+  };
+  // Two seconds at the top, then down in steps the tracker follows on any page.
+  const auto slowly = [](int64_t t) { return int(std::clamp<int64_t>((t - 2000) / 33 * 20, 0, 1500)); };
+  const Outcome byHand = run(360, false, slowly);
+  check("a video that fills the screen is said by hand", byHand.lost && byHand.ended && byHand.saidAt > 0 && byHand.saidAt < 1500);
+  check("and the image is the first screen", byHand.height == 360);
+  const Outcome byItself = run(360, true, {});
+  check("and with auto-scroll", byItself.lost && byItself.ended && byItself.saidAt > 0);
+  const Outcome below = run(360, false, [&](int64_t t) { return 360 + slowly(t); });
+  check("a capture that starts below the video is whole", !below.lost && !below.ended && below.height == 360 + 1500);
+  // Lost for another reason: past more than a screen at once, and on like that.
+  for (int start : {0, 2000}) {
+    const auto jumps = [start](int64_t t) { return t < start + 50 ? 0 : 400 + int(t / 33 % 5) * 500; };
+    for (int film : {0, 120}) {
+      const Outcome fast = run(film, false, jumps);
+      check("a page scrolled too fast is not lost to a video", fast.lost && !fast.ended && fast.saidAt < 0);
+    }
+  }
+}
+
 struct Group {
   const char* name;
   void (*run)();
@@ -7788,6 +7872,7 @@ constexpr Group groups[] = {
     {"aliases", testAliases},
     {"uneven", testUnevenLines},
     {"lost", testLostWheelSteps},
+    {"video", testOpeningVideo},
 };
 }  // namespace
 

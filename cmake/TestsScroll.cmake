@@ -1,10 +1,10 @@
 # Scroll capture (#1515): bounded ScrollTracker memory-safety workload for ASan/UBSan.
 if(BUILD_TESTING)
-  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/core/UnevenLines.cpp src/record/ScrollSession.cpp)
+  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/core/UnevenLines.cpp src/core/MovingScreen.cpp src/record/ScrollSession.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   # Independent processes let CTest spread these CPU-bound cases across its workers.
-  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases uneven lost)
+  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases uneven lost video)
     set(tracker_test scroll_tracker_contract_${group})
     add_test(NAME ${tracker_test} COMMAND test_scroll_tracker ${group})
     set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")

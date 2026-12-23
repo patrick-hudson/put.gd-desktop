@@ -72,6 +72,16 @@ private slots:
                                    {"autoScrollAvailable", true}};
         fake->send(progress);
         QVERIFY(putgd::test::waitFor([&] { return call("inspect", id).second["height"].toInt() == 1200; }));
+        // Why the page is lost, where it is known (#3674): only while it is.
+        QJsonObject lost = progress;
+        lost["state"] = "lost";
+        lost["lostBy"] = "video";
+        fake->send(lost);
+        QVERIFY(putgd::test::waitFor([&] { return call("inspect", id).second["activity"] == "lost"; }));
+        QCOMPARE(call("inspect", id).second["lostBy"].toString(), QStringLiteral("video"));
+        fake->send(progress);
+        QVERIFY(putgd::test::waitFor([&] { return call("inspect", id).second["activity"] == "following"; }));
+        QVERIFY(!call("inspect", id).second.contains("lostBy"));
         // Stop: the view is finishing and Auto-scroll is no longer on offer.
         service.command("stop", id, [](Error, QJsonObject) {});
         QVERIFY(putgd::test::waitFor([&] { return bool(fake->stopReply); }));
@@ -123,6 +133,13 @@ private slots:
         QTest::newRow("at the idle bound") << QJsonObject{{"mismatched", 1}, {"noteCode", "idle"}} << idle + ' ' + check << QStringLiteral("mismatch");
         QTest::newRow("lost at the end") << QJsonObject{{"mismatched", 2}, {"endReason", "lost_track"}, {"endedLost", true}, {"truncated", true}}
                                          << lost + ' ' + check << QStringLiteral("lost_track");
+        // A video that fills the first screen (#3674): what to do instead, and nothing else is taken for a reason.
+        const QString video = QStringLiteral("put.gd can't follow a page while a video fills the screen. Scroll below the video and start a new capture.");
+        const QJsonObject ended{{"endReason", "lost_track"}, {"endedLost", true}, {"truncated", true}};
+        const auto lostBy = [](QJsonObject to, const QJsonValue& what) { to["lostBy"] = what; return to; };
+        QTest::newRow("lost to a video") << lostBy(ended, "video") << video << QStringLiteral("lost_track");
+        QTest::newRow("refused lostBy") << lostBy(ended, "wind") << QStringLiteral("refused") << QString();
+        QTest::newRow("refused lostBy, not lost") << lostBy({}, "video") << QStringLiteral("refused") << QString();
         QTest::newRow("height cap") << QJsonObject{{"mismatched", 1}, {"endReason", "height_cap"}, {"truncated", true}} << cap + ' ' + check << QStringLiteral("height_cap");
         QTest::newRow("found again") << QJsonObject{{"mismatched", 1}, {"foundAgain", 1}} << again << QStringLiteral("found_again");
         // Screens that may be in the wrong order (#2804): the note says that, and not that rows are missing.
@@ -194,6 +211,7 @@ private slots:
         QCOMPARE(after["orderUnsure"].toInt(-1), extra["orderUnsure"].toInt());
         QCOMPARE(after["endReason"], result["endReason"]);
         QCOMPARE(after["truncated"], result["truncated"]);
+        QCOMPARE(after["lostBy"], result["lostBy"]);
         QCOMPARE(warnings, note.isEmpty() ? QStringList{} : (QStringList{note, reason}));
     }
 };

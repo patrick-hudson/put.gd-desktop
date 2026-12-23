@@ -17,6 +17,7 @@
 // against the frame tap and a desktop injector in the helper. It blocks: the
 // helper runs it on a worker thread.
 #pragma once
+#include "core/MovingScreen.h"
 #include "core/ScrollTracker.h"
 #include "ScrollPointerHistory.h"
 #include <atomic>
@@ -100,6 +101,7 @@ struct SessionProgress {
     SessionState state = SessionState::Waiting;
     Driver driver = Driver::User;
     HandBack pausedBy = HandBack::None;
+    bool lostToVideo = false;  // Lost, on a screen that a playing video fills (#3674)
     long long height = 0;      // rows of the image so far
     int placed = 0, skipped = 0;
     int steps = 0;             // wheel steps auto-scroll sent
@@ -159,6 +161,7 @@ struct SessionStats {
     // own way back to its place is not counted.
     int foundAgain = 0;
     bool endedLost = false;    // the session ended while the tracker was lost
+    bool lostToVideo = false;  // and a playing video that fills the first screen is why
     bool capReached = false;
     bool topAsked = false, topReached = false;
     std::string toTopGaveUp;   // why the way to the top ended without proof
@@ -332,6 +335,7 @@ private:
     void startProof(const scroll::FrameView& end);
     void proofTick();
     SessionState state() const;
+    bool lostToVideo() const;
     void progress(bool force = false);
     bool interrupted() const { return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_); }
     bool pausedNow() const { return opts_.paused && opts_.paused(); }
@@ -345,6 +349,7 @@ private:
     SessionCanvas& canvas_;
     SessionOptions opts_;
     std::unique_ptr<scroll::ScrollTracker> tracker_;
+    scroll::MovingScreen opening_;  // the image's first screen, until the page moves
     std::optional<scroll::FrameView> screen_;  // the frame given last, taken fresh; no other is asked for after it
     SessionStats stats_;
     const std::atomic<bool>* stop_ = nullptr;

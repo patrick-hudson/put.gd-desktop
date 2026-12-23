@@ -166,6 +166,7 @@ void ScrollCaptureService::event(QJsonObject e){if(e.value("id")!=id_||id_.isEmp
   // Stopping: a progress already on its way says nothing about this capture any more, and
   // would put the view back to capturing with Auto-scroll on offer.
   if(pending_=="stop"||view_["state"]=="finishing")return;
+  view_.remove("lostBy");
   for(auto i=e.begin();i!=e.end();++i)if(i.key()!="paused"&&i.key()!="pausedBy"&&i.key()!="state"&&i.key()!="picture"&&i.key()!="serial")view_[i.key()]=i.value();
   // What the bar says, as one word: waiting, following, lost, scrollingToTop, autoScrolling, paused, resuming.
   if(e["state"].isString())view_["activity"]=e["state"];paused(e);update("capturing");}}
@@ -181,12 +182,13 @@ void ScrollCaptureService::complete(QJsonObject r){
   ||!QStringList{"user","putgd","both","none"}.contains(r["scrolledBy"].toString())||!r["framesPlaced"].isDouble()||r["framesPlaced"].toInt()<1||!r["framesSkipped"].isDouble()||r["framesSkipped"].toInt()<0||!r["endedLost"].isBool()||!r["reachedEnd"].isBool()||(r.contains("foundAgain")&&(!r["foundAgain"].isDouble()||r["foundAgain"].toDouble()<0||r["foundAgain"].toDouble()>r["framesPlaced"].toDouble()+r["framesSkipped"].toDouble()))
   // toInt gives its default for anything but a whole number in an int's range.
   ||(r.contains("mismatched")&&r["mismatched"].toInt(-1)<0)||(r.contains("orderUnsure")&&r["orderUnsure"].toInt(-1)<0)
-  ||((reason=="end_of_content"||reason=="top_not_reached")&&(!r["reachedEnd"].toBool()||r["framesSkipped"].toInt()!=0||r["endedLost"].toBool()))||(reason=="lost_track"&&!r["endedLost"].toBool())||r.value("truncated")!=QJsonValue(reason=="height_cap"||reason=="lost_track"||reason=="top_not_reached")){terminate(bad);return;}
+  ||((reason=="end_of_content"||reason=="top_not_reached")&&(!r["reachedEnd"].toBool()||r["framesSkipped"].toInt()!=0||r["endedLost"].toBool()))||(reason=="lost_track"&&!r["endedLost"].toBool())||(r.contains("lostBy")&&(r["lostBy"]!="video"||!r["endedLost"].toBool()))||r.value("truncated")!=QJsonValue(reason=="height_cap"||reason=="lost_track"||reason=="top_not_reached")){terminate(bad);return;}
  const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);struct stat st{};
  if(fd<0){terminate(bad);return;}QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);terminate(bad);return;}
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=getuid()||st.st_size!=bytes){terminate(bad);return;}
  const auto png=file.read(bytes+1);if(png.size()!=bytes||!png.startsWith(QByteArray::fromHex("89504e470d0a1a0a0000000d49484452"))||qFromBigEndian<quint32>(png.constData()+16)!=quint32(w)||qFromBigEndian<quint32>(png.constData()+20)!=quint32(h)||QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())!=r["sha256"].toString()){terminate(bad);return;}
  r.remove("path");view_.remove("paused");view_.remove("pausedBy");view_.remove("activity");view_.remove("autoScrollAvailable");view_["result"]=r;view_["endReason"]=reason;view_["truncated"]=r["truncated"];view_["height"]=h;
+ view_.remove("lostBy");if(r.contains("lostBy"))view_["lostBy"]=r["lostBy"];
  for(const auto* key:{"scrolledBy","framesPlaced","framesSkipped","endedLost","reachedEnd"})view_[key]=r[key];const int foundAgain=r["foundAgain"].toInt();view_["foundAgain"]=foundAgain;const int mismatched=r["mismatched"].toInt();view_["mismatched"]=mismatched;const int orderUnsure=r["orderUnsure"].toInt();view_["orderUnsure"]=orderUnsure;view_["bytes"]=double(bytes);view_["stats"]=r.value("stats");const auto stats=r.value("stats").toObject();
  // Only the known statistics, and only numbers: the helper's output is not trusted to name view keys.
  for(const char* key:{"steps","pixelsPerNotch","lowConfidenceSteps","elapsedMs","frames","recovered","pinnedRegions","framesPerSecond","rowsAtDone"})if(stats.value(key).isDouble())view_[key]=stats.value(key);
@@ -198,7 +200,7 @@ void ScrollCaptureService::complete(QJsonObject r){
  QString note,warn;
  if(reason=="height_cap"){note=putgd::strings::resident::scroll_capture_service::stopped_at_cap_px_the(QLocale(QLocale::English).toString(cap));warn=reason;}
  else if(reason=="top_not_reached"){note=putgd::strings::resident::scroll_capture_service::could_not_reach_the_top();warn=reason;}
- else if(reason=="lost_track"){note=putgd::strings::resident::scroll_capture_service::lost_track_of_the_page();warn=reason;}
+ else if(reason=="lost_track"){note=r.contains("lostBy")?putgd::strings::resident::scroll_capture_service::lost_to_video():putgd::strings::resident::scroll_capture_service::lost_track_of_the_page();warn=reason;}
  else if(r["noteCode"]=="idle")note=putgd::strings::resident::scroll_capture_service::idle_timeout();
  // Auto-scroll stopped at a blank stretch it cannot tell from the end: said, as the page may go on.
  // The helper names its note with noteCode (protocol); its note's words are never read. The person reads the note set below.
@@ -227,7 +229,7 @@ void ScrollCaptureService::complete(QJsonObject r){
  ClipboardPayload payload;if(edit_){payload.kind="files";payload.files={path};}else{payload.kind="png";payload.bytes=png;payload.mime="image/png";}
  QPointer<ScrollCaptureService> g(this);host_.admit(op,std::move(payload),[g,id,path]{if(g)QMetaObject::invokeMethod(g,[g,id,path]{if(g){QFile::remove(path);QDir(g->root_+"/"+id).removeRecursively();}},Qt::QueuedConnection);});
 }
-void ScrollCaptureService::terminate(Error e,bool cancelled){if(!active())return;const auto id=id_;view_.remove("paused");view_.remove("pausedBy");view_.remove("activity");view_.remove("autoScrollAvailable");op_.error=e;view_["error"]=e.toJson();op_.cancelled=cancelled;op_.advance(cancelled?OperationState::Cancelled:OperationState::Failed);update(op_.stateName());rememberResult();id_.clear();pending_.clear();cancelling_=false;shellSelecting_=false;shellPlacing_=false;held_=false;if(shell_){shell_->cancelSelection();shell_->unwatchPointer();shell_->hideFrame();}backend_->discard(id);QDir(directory_).removeRecursively();host_.finish(op_);
+void ScrollCaptureService::terminate(Error e,bool cancelled){if(!active())return;const auto id=id_;view_.remove("paused");view_.remove("pausedBy");view_.remove("activity");view_.remove("lostBy");view_.remove("autoScrollAvailable");op_.error=e;view_["error"]=e.toJson();op_.cancelled=cancelled;op_.advance(cancelled?OperationState::Cancelled:OperationState::Failed);update(op_.stateName());rememberResult();id_.clear();pending_.clear();cancelling_=false;shellSelecting_=false;shellPlacing_=false;held_=false;if(shell_){shell_->cancelSelection();shell_->unwatchPointer();shell_->hideFrame();}backend_->discard(id);QDir(directory_).removeRecursively();host_.finish(op_);
  // A start that was waiting for the bar's placement ends with the session.
  if(auto waiting=std::exchange(startWaiting_,{}))waiting(e?e:Error{"cancelled",putgd::strings::resident::scroll_capture_service::scrolling_capture_ended(),{}},{});
  emit ended();}

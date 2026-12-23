@@ -41,13 +41,15 @@ public:
     //   selected  {rect: [x, y, w, h]}                    the user finished the drag
     //   progress  {state: "waiting"|"following"|"lost"|"scrollingToTop"|"autoScrolling"|"paused"|"resuming",
     //              driver: "user"|"putgd", paused, pausedBy?: "pointer"|"pointer_unavailable"|"scrolled"|"lost"|"no_movement",
-    //              height, placed, skipped, steps, pixelsPerNotch}
+    //              lostBy?: "video", height, placed, skipped, steps, pixelsPerNotch}
     //             driver: who turns the page now (#1515); paused: auto-scroll
     //             handed the wheel back by itself, pausedBy why (#1514).
+    //             lostBy: only while state is lost, and only where put.gd knows
+    //             why: a playing video fills the first screen (#3674).
     //   finished  {path, bytes, sha256, width, height,
     //              endReason: "end_of_content"|"top_not_reached"|"height_cap"|"done"|"lost_track",
     //              truncated, appliedMaxHeight, topReached?: false, note?,
-    //              scrolledBy: "user"|"putgd"|"both"|"none", framesPlaced, framesSkipped, endedLost, reachedEnd, foundAgain, mismatched?, orderUnsure?,
+    //              scrolledBy: "user"|"putgd"|"both"|"none", framesPlaced, framesSkipped, endedLost, lostBy?: "video", reachedEnd, foundAgain, mismatched?, orderUnsure?,
     //              stats: {steps, pixelsPerNotch, lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond,
     //                      sourceRate?: {asked, atEnd, delivered, fallback?, atAsked?, fallbackWindows?}}}
     //             sourceRate: a source that grabs at a fixed rate (X11) only:
@@ -63,7 +65,8 @@ public:
     //             to the top (fromTop) could not prove the top. done: finished
     //             (Done, stop, the hotkey, Esc, the idle bound, or auto-scroll
     //             at the end after skipped frames) and whole as far as it was
-    //             scrolled. lost_track: finished while the tracker was lost.
+    //             scrolled. lost_track: finished while the tracker was lost;
+    //             lostBy as in progress.
     //             truncated is height_cap, lost_track and top_not_reached.
     //             foundAgain: times the tracker lost the page while the user
     //             turned it and found its place again (rows may be missing
