@@ -4233,7 +4233,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       const uint16_t *a = cur.cellRow(y), *b = ref.cellRow(y + d), *tex = cur.cellTexRow(y);
       for (int c = 0; c < C; ++c) moved[size_t(c)] += tex[c] && absDiff(a[c], b[c]) <= tol;
     }
-    for (size_t i = 0; i < blocks; ++i) moved[i % size_t(C)] -= stay[i];
+    for (size_t i = 0; i < blocks; ++i)
+      if (!beyond[i / size_t(C)]) moved[i % size_t(C)] -= stay[i];
     const std::array<Votes*, 4> all{&stay, &stayFlat, &move, &astray};
     for (size_t i = 0; i < blocks; ++i)
       for (size_t k = 0; k < all.size() && moved[i % size_t(C)] <= 0; ++k) (*all[k])[i] += apart[k][i];
@@ -4587,8 +4588,10 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     // page's colour on one side of its text and the banner's on the other.
     // Kept for some frames, as the page's proofs are: a step over half the
     // page's height shows no text twice in the middle rows (#3263).
-    for (size_t i = 0; i < move.size(); ++i) {
-      if (move[i] <= stay[i] + stayFlat[i] + astray[i] || stillNow_[i] || closed_[i]) continue;
+    // A move of the whole view takes the bars' own text along: it tells nothing.
+    if (viewMoved_) std::fill(textAt_.begin(), textAt_.end(), 0);
+    for (size_t i = 0; i < move.size() && !viewMoved_; ++i) {
+      if (move[i] <= stay[i] + stayFlat[i] + astray[i] || stillNow_[i] || closed_[i] || excl_[i] || ghost_[i]) continue;
       const int c = int(i) % C, top = int(i) / C * R, end = std::min(H, top + R);
       int y0 = top, y1 = end - 1;
       while (y0 < end && !cur.cellTexRow(y0)[c]) ++y0;
@@ -4620,7 +4623,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       if ((pinned_[k] || released_[k]) && !beyond[k / size_t(C)]) stood[k % size_t(C)] = 1;
     std::vector<size_t> texts;
     for (size_t k = 0; k < textAt_.size(); ++k)
-      if (textAt_[k] && frameSerial_ - textAt_[k] <= kAreaFrames && !stood[k % size_t(C)]) texts.push_back(k);
+      if (textAt_[k] && frameSerial_ - textAt_[k] <= kAreaFrames && !stood[k % size_t(C)] && !excl_[k] && !ghost_[k]) texts.push_back(k);
 
     std::vector<uint8_t> flooded(stillNow_.size(), 0);
     std::vector<int> floodId(stillNow_.size(), -1), pageId(stillNow_.size(), -1);

@@ -6688,11 +6688,18 @@ void testEditorLineNumbers(const EditorWindow& e, const char* how, const std::ve
     std::snprintf(line, sizeof line, "%04d The %s %s near the %s %s", n + 1, words[n * 5 % 14], words[n * 9 % 13],
                   words[n * 3 % 11], words[n * 7 % 14]);
     text(page, e.textLeft, y, line, 0x1f1c1b);
+    // Few lines reach this far, and the bars have text above it: after a long step more stands still up there than
+    // moves here, which says nothing about the page's own rows.
+    if (n % 9 == 0) text(page, 640, y, "beach", 0x1f1c1b);
   }
   Buf window{W, H, std::vector<uint8_t>(size_t(W) * size_t(H) * 4, 255)};
   rect(window, 0, 0, W, H, 0xeff0f1);
   rect(window, 0, 0, W, 28, 0xdee0e2);
   text(window, 420, 8, "notes.txt  Editor", 0x232629);
+  text(window, 640, 8, "Help", 0x232629);
+  text(window, 640, 38, "Find", 0x232629);
+  text(window, 640, 76, "Close", 0x232629);
+  text(window, 640, 112, "Split", 0x232629);
   text(window, 10, 38, "File  Edit  Selection  View  Go  Projects  Tools  Settings", 0x232629);
   text(window, 20, 76, "New   Open     Save   Save As     Undo   Redo", 0x232629);
   rect(window, 0, 103, W, 104, 0xc6c8c9);
