@@ -67,6 +67,9 @@ private slots:
   const auto page=words("mail jane@example.com | call +1 415 555 0100 | host 10.0.0.12 | card 4111 1111 1111 1111 | token "+token);
   QHash<QString,QString> rules;for(const auto& match:quickRedact::find(page,all))rules[match.category]=match.rule;
   QCOMPARE(rules.value("email"),QString("email"));QCOMPARE(rules.value("phone"),QString("phone"));QCOMPARE(rules.value("ip"),QString("ip.v4"));
+  // #3667: a card's end and an address read as one word keep the address's own rule.
+  const auto joined=quickRedact::find(words("51051051051051002001:db8::1f x"),{"ip"});
+  QCOMPARE(joined.size(),1);QCOMPARE(joined.first().rule,QString("ip.v6"));
   QCOMPARE(rules.value("card"),QString("card"));QVERIFY2(rules.value("key").startsWith("key.prefix."),qPrintable(rules.value("key")));
   const auto listed=words("Project Aurora ticket JIRA-42");
   quickRedact::Sources sources;sources.terms={"Project Aurora"};sources.patterns={"\\bJIRA-\\d+\\b"};
@@ -239,6 +242,15 @@ private slots:
   QTest::newRow("a card read together with an IP address")<<"4111 1111 1111 1111203.0.113.250:8443 x | 5105105105105100198.51.100.42 x | 51051051051051002001:db8::1f x"<<all
    <<QStringList{"card: 4111 1111 1111 1111203.0.113.250:8443","card: 5105105105105100198.51.100.42","card: 51051051051051002001:db8::1f"};
   QTest::newRow("an IP address read together with a card, addresses only")<<"4111 1111 1111 1111203.0.113.250:8443 x"<<QStringList{"ip"}<<QStringList{"ip: 1111203.0.113.250:8443"};
+  // The first groups pass the card check with the number before them: the card's last group is covered too.
+  QTest::newRow("a number before a card passes the card check with it")<<"1111 4111 1111 1111 1111 x | 1111 4111 1111 1111 1111203.0.113.250 x"<<QStringList{"card"}
+   <<QStringList{"card: 1111 4111 1111 1111 1111","card: 1111 4111 1111 1111 1111203.0.113.250"};
+  QTest::newRow("a card read together with an IPv6 address that starts with letters")<<"51051051051051002a00:1450::1 x | 4111 1111 1111 1111fe80::1/64 x"<<QStringList{"card"}
+   <<QStringList{"card: 51051051051051002a00:1450::1","card: 4111 1111 1111 1111fe80::1/64"};
+  QTest::newRow("that IPv6 address, addresses only")<<"4111 1111 1111 1111fe80::1 x"<<QStringList{"ip"}<<QStringList{"ip: 1111fe80::1"};
+  QTest::newRow("a card read together with its own machine's address")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111127.0.0.1"};
+  QTest::newRow("its own machine's address, addresses only")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"ip"}<<QStringList{};
+  QTest::newRow("a card with dashes, and a comma after the address")<<"4111-1111-1111-1111203.0.113.250:8443, x"<<QStringList{"card"}<<QStringList{"card: 4111-1111-1111-1111203.0.113.250:8443,"};
   QTest::newRow("a long number before an IP address is no card")<<"4111 1111 1111 1112203.0.113.250 x | 1234203.0.113.250 x"<<QStringList{"card","ip"}<<QStringList{};
   // #2076: a UPS tracking number whose "1Z" recognition read as "12" is no card; cards numbered from 1
   // (UATP's 15 digits, Indonesia's GPN 1946… with 16) still are, and a card label still takes the 18 digits.
