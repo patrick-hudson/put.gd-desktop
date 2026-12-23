@@ -1471,17 +1471,18 @@ def wheel_lanes(ctx):
     _press_button(ctx, 'editsToggle')
     ctx.wait(lambda: not _rows(ctx), 'the list is closed again')
 
-    def down():
+    def turned(notches, there, which):
         for turn in range(3):
             if turn:
-                ctx.note('the wheel has not brought the last covers in sight yet; it is turned once more')     # Aurora, 2026-12-23: it moved by one cover
-            ctx.scroll(*lane(), -10)
+                # Aurora's real desktop, 2026-12-23: ten notches through its remote screen moved the lanes by one cover, as one does elsewhere.
+                ctx.note('the wheel has not brought the %s covers in sight yet; it is turned once more' % which)
+            ctx.scroll(*lane(), notches)
             time.sleep(1)
-            if not _covers_drawn(ctx, rid) & first:
+            if there(_covers_drawn(ctx, rid)):
                 break
-    _each(ctx, down, lambda: ctx.wait(lambda: (d := _covers_drawn(ctx, rid)) and not d & first, 'the wheel over the lanes brings the last covers in sight'))
+    _each(ctx, lambda: turned(-10, lambda drawn: not drawn & first, 'last'), lambda: ctx.wait(lambda: (d := _covers_drawn(ctx, rid)) and not d & first, 'the wheel over the lanes brings the last covers in sight'))
     _frame(ctx, 'wheel-down', None)
-    _each(ctx, lambda: ctx.scroll(*lane(), 10), lambda: ctx.wait(lambda: _covers_drawn(ctx, rid) == first, 'the wheel brings the first ones back'))
+    _each(ctx, lambda: turned(10, lambda drawn: drawn == first, 'first'), lambda: ctx.wait(lambda: _covers_drawn(ctx, rid) == first, 'the wheel brings the first ones back'))
     bar = part('Cover lanes scroll*')
     ctx.expect(bar, 'the lanes have a scroll bar')
     box, g = bar['rect'], ctx.geometry('review')
