@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
@@ -370,6 +371,78 @@ private slots:
   auto* retry=window.findChild<QPushButton*>("retryHistoryDeletion");PUTGD_TRY_VERIFY(retry->isVisible());QCOMPARE(window.historyState()["deletion"].toObject()["historyId"],file["id"]);
   selectRow(list,1);PUTGD_TRY_VERIFY(!retry->isVisible());QVERIFY(window.historyState()["deletion"].toObject().isEmpty());selectRow(list,0);PUTGD_TRY_VERIFY(retry->isVisible());retry->click();PUTGD_TRY_COMPARE(provider->deletes.load(),1);PUTGD_TRY_VERIFY(!retry->isVisible());QCOMPARE(provider->uploads.load(),2);
  }
+ // A reload keeps what an unfinished deletion offers until the deletion answers. An answer that no longer has it
+ // takes all of it away, and an older answer that arrives late changes nothing.
+ void deletionFollowsOnlyItsNewestAnswer(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
+  Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.invoke("clipboard",[](Error e,QJsonObject){QVERIFY(!e);});PUTGD_TRY_COMPARE(provider->uploads.load(),1);PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  int answers=0;HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1400,800);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),1);
+  const auto file=model->record(0)["records"].toArray().first().toObject();
+  const auto save=[&](const QString& state,const QString& status){HistoryStore ledger(operations.databasePath());
+   QVERIFY(!ledger.saveDeletion({{"id","synthetic-deletion"},{"state",state},{"items",QJsonArray{QJsonObject{{"historyId",file["id"]},{"receipt",file["receipt"]},{"status",status},{"error",QJsonObject{{"code","synthetic_failure"},{"message","Synthetic removal failure"}}}}}}}));};
+  save("completed","failed");window.refresh();PUTGD_TRY_COMPARE(model->record(0)["deleteOperationId"].toString(),QString("synthetic-deletion"));selectRow(list,0);
+  auto* retry=window.findChild<QPushButton*>("retryHistoryDeletion");auto* cancel=window.findChild<QPushButton*>("cancelHistoryDeletion");auto* details=window.findChild<QPlainTextEdit*>("historyDetails");QVERIFY(retry&&cancel&&details);
+  PUTGD_TRY_VERIFY(retry->isVisible());putgd::test::settle(200);
+  const auto block=QStringLiteral("\"deletion\"");QVERIFY(details->toPlainText().contains(block));
+  auto& client=fixture.client;client.answered=[&answers](const QString& method){if(method=="delete.inspect")++answers;};
+  client.hold=[](const QString& method,const QJsonObject&){return method=="delete.inspect";};
+  // Each reload asks once more; the requests wait here until they are let go.
+  const auto ask=[&]{const auto before=client.held.size();emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(client.held.size()>before);putgd::test::settle(100);};
+  const auto answer=[&](int index){const int before=answers;QVERIFY(client.release(index));PUTGD_TRY_VERIFY(answers>before);};
+  const Error lost{"history_io","Synthetic read failure",{}};
+  ask();const auto older=client.held.size();ask();QVERIFY(client.held.size()>older);
+  while(client.held.size()>older+1)answer(int(older));
+  answer(int(client.held.size())-1);QVERIFY(retry->isVisible());
+  // Late: one that failed, or one that still saw the deletion at work.
+  client.failOnce["delete.inspect"]=lost;answer(0);
+  QVERIFY(retry->isVisible());QVERIFY(details->toPlainText().contains(block));
+  while(!client.held.isEmpty())answer(0);
+  ask();ask();answer(int(client.held.size())-1);QVERIFY(retry->isVisible());
+  save("running","deleting");while(!client.held.isEmpty())answer(0);
+  QVERIFY(retry->isVisible());QVERIFY(!cancel->isVisible());
+  // The newest one failed: the buttons and the facts under Advanced file details go together, and it is announced.
+  save("completed","failed");ask();while(client.held.size()>1)answer(0);
+  QVERIFY(retry->isVisible());QSignalSpy changed(&window,&HistoryWindow::viewStateChanged);
+  client.failOnce["delete.inspect"]=lost;answer(0);
+  QVERIFY(!retry->isVisible());QVERIFY(!details->toPlainText().contains(block));QVERIFY(!changed.isEmpty());
+  QVERIFY(window.historyState()["deletion"].toObject().isEmpty());
+ }
+ // While a deletion runs, History asks about it twice a second. Text marked in Advanced file details and their scroll
+ // position stay as long as nothing changed, and a late answer doesn't bring an older state back.
+ void aRunningDeletionLeavesTheDetailsAlone(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
+  Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  operations.invoke("clipboard",[](Error e,QJsonObject){QVERIFY(!e);});PUTGD_TRY_COMPARE(provider->uploads.load(),1);PUTGD_TRY_COMPARE(operations.diagnostics()["activeOperations"].toInt(),0);
+  int answers=0;HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow window(fixture.session);window.resize(1400,800);window.show();
+  auto* list=window.findChild<QListView*>("historyList");auto* model=qobject_cast<HistoryModel*>(list->model());PUTGD_TRY_COMPARE(model->rowCount(),1);
+  const auto file=model->record(0)["records"].toArray().first().toObject();
+  const auto save=[&](const QString& state,const QString& status){HistoryStore ledger(operations.databasePath());
+   QVERIFY(!ledger.saveDeletion({{"id","synthetic-deletion"},{"state",state},{"items",QJsonArray{QJsonObject{{"historyId",file["id"]},{"receipt",file["receipt"]},{"status",status}}}}}));};
+  save("running","deleting");window.refresh();PUTGD_TRY_COMPARE(model->record(0)["deleteOperationId"].toString(),QString("synthetic-deletion"));selectRow(list,0);
+  auto* cancel=window.findChild<QPushButton*>("cancelHistoryDeletion");auto* details=window.findChild<QPlainTextEdit*>("historyDetails");auto* receipt=window.findChild<QToolButton*>("historyReceiptExpanded");QVERIFY(cancel&&details&&receipt);
+  receipt->setChecked(true);PUTGD_TRY_VERIFY(cancel->isVisible()&&details->isVisible());
+  auto& client=fixture.client;client.answered=[&answers](const QString& method){if(method=="delete.inspect")++answers;};
+  PUTGD_TRY_VERIFY(answers>=2);
+  auto cursor=details->textCursor();cursor.setPosition(3);cursor.setPosition(20,QTextCursor::KeepAnchor);details->setTextCursor(cursor);const auto marked=cursor.selectedText();
+  auto* bar=details->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(bar->maximum());const int scrolled=bar->value();
+  const int before=answers;PUTGD_TRY_VERIFY(answers>=before+2);
+  QCOMPARE(details->textCursor().selectedText(),marked);QCOMPARE(bar->value(),scrolled);
+  // A poll that waits here while a reload asks and is answered first.
+  client.hold=[](const QString& method,const QJsonObject&){return method=="delete.inspect";};
+  const auto answer=[&](int index){const int before=answers;QVERIFY(client.release(index));PUTGD_TRY_VERIFY(answers>before);};
+  const auto overtaken=[&]{PUTGD_TRY_COMPARE(int(client.held.size()),1);emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(client.held.size()>1);putgd::test::settle(100);};
+  const auto running=QStringLiteral("\"state\": \"running\""),block=QStringLiteral("\"deletion\"");
+  overtaken();save("completed","failed");answer(int(client.held.size())-1);QVERIFY(!details->toPlainText().contains(running));
+  save("running","deleting");answer(0);QVERIFY(details->toPlainText().contains(block));QVERIFY(!details->toPlainText().contains(running));
+  while(!client.held.isEmpty())answer(0);
+  // The same when the newer answer took the deletion away.
+  overtaken();client.failOnce["delete.inspect"]=Error{"history_io","Synthetic read failure",{}};answer(int(client.held.size())-1);
+  QVERIFY(!details->toPlainText().contains(block));answer(0);QVERIFY(!details->toPlainText().contains(block));
+ }
  // A Proton Drive target carrying S3 effects cannot be confirmed.
  void deletionConfirmationRejectsStaleProtonEffects(){
   QWidget parent;parent.resize(1060,680);parent.show();QJsonArray targets;QHash<QString,QString> names;
@@ -491,6 +564,84 @@ private slots:
  // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
  // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
  // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
+ // History loads the open details again whenever the resident reports a change. The link field lost the keyboard and
+ // the marked text then, so Ctrl+C copied nothing (Budgie, 2026-12-23). Nothing may take the keyboard even for a
+ // moment: that scrolls the details back to the field and makes a screen reader read both controls again.
+ void reloadKeepsKeyboardAndMarkedLink(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;auto& file=item.artifact;
+  file.id="image";file.name="image.png";file.mime="image/png";file.category="images";
+  file.previewPath=d.filePath(file.name);
+  QImage image(320,180,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(file.previewPath));
+  item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/image.png";
+  op.items.append(item);
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  int answers=0;QStringList moves;
+  // Controls hidden or disabled on the way, even if they come back in the same turn.
+  struct Interruptions final:QObject{
+   QWidget* pane=nullptr;QStringList seen;
+   bool eventFilter(QObject* object,QEvent* event)override{
+    auto* widget=qobject_cast<QWidget*>(object);if(!pane||!widget||!pane->isAncestorOf(widget))return false;
+    if(event->type()==QEvent::Hide||(event->type()==QEvent::EnabledChange&&!widget->isEnabled()))seen.append(widget->objectName());
+    return false;}
+  } interruptions;
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* link=view.findChild<QLineEdit*>("historyLink");
+  auto* open=view.findChild<QPushButton*>("openHistoryLink");QVERIFY(open);
+  view.activateWindow();
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_COMPARE(link->text(),item.receipt.directUrl);
+  fixture.client.answered=[&answers](const QString& method){if(method=="history.detail")++answers;};
+  connect(qApp,&QApplication::focusChanged,&view,[&moves](QWidget*,QWidget* now){moves.append(now?now->objectName():QStringLiteral("nothing"));});
+  // Returns once the reply has been handled, not only asked for.
+  const auto reload=[&]{moves.clear();interruptions.seen.clear();const int before=answers;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(answers>before);};
+  const auto url=item.receipt.directUrl;
+  QScrollArea* area=nullptr;for(auto* w=link->parentWidget();w&&!area;w=w->parentWidget())area=qobject_cast<QScrollArea*>(w);
+  QVERIFY(area);auto* bar=area->verticalScrollBar();interruptions.pane=area->widget();qApp->installEventFilter(&interruptions);
+  link->setFocus(Qt::MouseFocusReason);link->selectAll();
+  reload();
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(link),100);
+  QCOMPARE(moves,QStringList{});QCOMPARE(interruptions.seen,QStringList{});QCOMPARE(link->selectedText(),url);
+  link->setSelection(3,7);reload();
+  PUTGD_COMPARE_STEADY(link->selectedText(),url.mid(3,7),100);
+  QCOMPARE(link->cursorPosition(),10);
+  // Marked from right to left, the cursor stays at the left end.
+  link->setSelection(10,-7);reload();
+  PUTGD_COMPARE_STEADY(link->selectedText(),url.mid(3,7),100);
+  QCOMPARE(link->cursorPosition(),3);
+  link->deselect();link->setCursorPosition(5);reload();
+  PUTGD_COMPARE_STEADY(link->cursorPosition(),5,100);
+  QVERIFY(!link->hasSelectedText());QCOMPARE(moves,QStringList{});
+  open->setFocus(Qt::TabFocusReason);reload();
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(open),100);
+  QCOMPARE(moves,QStringList{});
+  // A person who scrolled away from the focused field stays where they are.
+  view.resize(1280,420);link->setFocus(Qt::TabFocusReason);
+  PUTGD_TRY_VERIFY(bar->maximum()>0);putgd::test::settle(200);
+  bar->triggerAction(QAbstractSlider::SliderToMaximum);const int scrolled=bar->value();QVERIFY(scrolled>0);
+  reload();
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,100);
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(link));QCOMPARE(moves,QStringList{});
+  // A fact in the details keeps the text marked in it.
+  auto* summary=view.findChild<QWidget*>("historySummary");QVERIFY(summary);
+  QPointer<QLabel> fact;for(auto* label:summary->findChildren<QLabel*>())if(label->textInteractionFlags().testFlag(Qt::TextSelectableByKeyboard)){fact=label;break;}
+  QVERIFY(fact);fact->setFocus(Qt::MouseFocusReason);fact->setSelection(0,2);const auto marked=fact->selectedText();QVERIFY(!marked.isEmpty());
+  reload();
+  QVERIFY(fact);PUTGD_COMPARE_STEADY(fact->selectedText(),marked,100);
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(fact.data()));QCOMPARE(moves,QStringList{});
+  // The keyboard stays in the list where it was there.
+  list->setFocus(Qt::OtherFocusReason);reload();
+  PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(list),100);
+ }
  // #2691: copying a link reloads the selected file. A paint before the reply
  // must still have the link and actions, even if the preview is already cached.
  void copyLinkKeepsDetailsWhileRefreshing(){
