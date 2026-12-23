@@ -68,8 +68,15 @@ class Places(unittest.TestCase):
     def test_a_drag_leaves_the_file_manager_at_the_side(self):
         ctx = SimpleNamespace(profile={'session': 'wayland'}, target=mock.Mock())
         ctx.target.capture_image.return_value.width = 1920
-        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380)), (1460, 380))
-        self.assertEqual(shell_window._beside(ctx, {'x': 960, 'width': 960}, (1100, 380)), (940, 380))
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380), (1500, 220)), (1460, 380))
+        self.assertEqual(shell_window._beside(ctx, {'x': 960, 'width': 960}, (1100, 380), (350, 220)), (940, 380))
+        # put.gd's button is at the left: a drag that left at the right would cross the file manager again.
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380), (350, 220)), (520, 380))
+
+    def test_a_button_without_a_size_is_none(self):
+        ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 7}}})
+        ctx.accessible.return_value = [{'rect': [100, 40, 0, 0]}, {'rect': [100, 40, 80, 30]}]
+        self.assertEqual(dialogs._portal_buttons(ctx, 'Close'), [{'rect': [100, 40, 80, 30]}])
 
     def test_kdes_folder_field_is_clicked_only_if_it_lacks_the_keyboard(self):
         for focused, clicks in ((False, 1), (True, 0)):

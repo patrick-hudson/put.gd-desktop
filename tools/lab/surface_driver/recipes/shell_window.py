@@ -154,8 +154,8 @@ def _picture():
     return image, written.getvalue()
 
 
-def _beside(ctx, box, icon):
-    """The point at the height of ICON where a drag has left the window BOX, at its right if there is room, or else at its left.
+def _beside(ctx, box, icon, button):
+    """The point at the height of ICON where a drag has left the window BOX: on the side of BUTTON where there is room, or else at its right.
 
     GNOME's file manager opens a folder that a drag rests on: straight up to put.gd's button the drag crosses the path at the top of the
     window, which went to the folder / and lost the picture (2026-12-23).
@@ -163,7 +163,8 @@ def _beside(ctx, box, icon):
     scale = 1 if ctx.profile['session'] == 'x11' else box.get('scale', 1)
     left = (box['x'] - box.get('screen_x', 0)) * scale
     right = left + box['width'] * scale
-    return (round(right + 20) if right + 40 < ctx.target.capture_image(box.get('head', 0)).width else max(0, round(left - 20)), icon[1])
+    room = right + 40 < ctx.target.capture_image(box.get('head', 0)).width and not (button[0] < box['x'] and left >= 20)
+    return (round(right + 20) if room else max(0, round(left - 20)), icon[1])
 
 
 @recipe('shell.drop-image', desktop_drawn=True, timeout=300, red=in_turn.red)
@@ -207,7 +208,7 @@ def drop_image(ctx):
             nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
                                       if n.get('rect') and min(n['rect'][2:]) > 0], 'the picture is visible in ' + manager['process'], timeout=30)
             box, icon = _node_point(ctx, role, min(nodes, key=lambda n: n['rect'][2] * n['rect'][3]))
-            ctx.leaves_at = [_beside(ctx, box, icon)] if manager.get('opens_under_a_drag') else []
+            ctx.leaves_at = [_beside(ctx, box, icon, button)] if manager.get('opens_under_a_drag') else []
             covered = all(box[at] - 10 <= value < box[at] + box[size] + 10 for value, at, size in zip(button, ('x', 'y'), ('width', 'height')))
             return icon, None if covered else button
         ctx.focus(role, raise_window=False)

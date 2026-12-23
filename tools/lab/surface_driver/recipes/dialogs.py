@@ -15,12 +15,11 @@ import base64
 import json
 import re
 import shlex
-from os.path import commonprefix
 from pathlib import PurePosixPath
 from urllib.parse import quote
 from uuid import uuid4
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from . import in_turn
 from .settings_input import enter_text
 
@@ -147,7 +146,7 @@ def _same_path(actual, expected, mode):
 
 def _portal_buttons(ctx, name):
     pid = ctx.profile['dialogs']['portal_identity']['pid']
-    return [n for n in ctx.accessible({'pid': pid, 'name': name, 'role': 'push button', 'visible': True, 'showing': True}) if n.get('rect')]
+    return [n for n in ctx.accessible({'pid': pid, 'name': name, 'role': 'push button', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
 
 
 def _click_portal(ctx, name):
@@ -307,7 +306,7 @@ def _type_review_filename(ctx, path, title):
         # Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why).
         text = (_review_filename(ctx, title) or {}).get('text')
         ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
-            len(text), len(path), len(commonprefix([text, path]))))
+            len(text), len(path), next((n for n, (a, b) in enumerate(zip(text, path)) if a != b), min(len(text), len(path)))))
         _frame(ctx, 'filename-differs', 'fallback')
         raise
 
@@ -533,6 +532,8 @@ def _cancelled(ctx, backend, files):
                     ctx.wait(lambda: not inspect()['open'], 'the button closes the dialog', timeout=3)
                     ctx.note('the dialog was left with its button ' + leave.strip('*'))
                     break
+                except DriverFailed:
+                    raise
                 except RecipeFailed:
                     ctx.note('the dialog is still open after a click on ' + leave.strip('*'))
                     _frame(ctx, 'still-open', backend)
