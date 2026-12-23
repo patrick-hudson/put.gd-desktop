@@ -332,7 +332,8 @@ class Context:
         """Notify observations since recipe start (not proof of a drawn popup).
 
         Rows contain summary/body/actions/id, sender/server unique bus owners,
-        timeout, hints/resident, replaces_id, at, action_events [{action,at}],
+        timeout, hints/resident, replaces_id, at, action_events
+        [{action,at,activation_token}] (whether the server sent a token just before),
         and closed (null or {reason,at}). IDs correlate with replies/signals;
         id is null until the server's reply is seen. Only put.gd Notify calls
         from the private family, their replies and signals for their IDs are
