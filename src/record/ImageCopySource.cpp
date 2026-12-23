@@ -7,6 +7,7 @@
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
+#include "wlr-screencopy-unstable-v1-client-protocol.h"
 #include <gst/app/gstappsrc.h>
 #include <wayland-client.h>
 #include <QJsonArray>
@@ -32,6 +33,7 @@ constexpr int ringSize=4;
 constexpr qint64 keepaliveNs=1'000'000'000;
 constexpr int openTimeoutMs=3000;
 constexpr int cursorSettleMs=400;
+constexpr qint64 areaRetryNs=100'000'000,areaGiveUpNs=2'000'000'000;
 qint64 monotonicNs(){timespec t{};clock_gettime(CLOCK_MONOTONIC,&t);return qint64(t.tv_sec)*1'000'000'000+t.tv_nsec;}
 QString text(const char* value){return QString::fromUtf8(value,int(strnlen(value,4096)));}
 const char* gstFormat(uint32_t format){
@@ -39,7 +41,7 @@ const char* gstFormat(uint32_t format){
 }
 }
 struct ImageCopySource::Impl {
- struct Output {wl_output* native=nullptr;QString name;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;};
+ struct Output {wl_output* native=nullptr;uint32_t id=0;QString name;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;};
  struct Window {Impl* owner=nullptr;void* native=nullptr;WaylandToplevel current,pending;bool done=false;};
  // One shared-memory frame buffer. GStreamer holds a slot from the push until
  // the pipeline's copy releases it; a slot from an older size is retired and
@@ -79,6 +81,12 @@ struct ImageCopySource::Impl {
  Slot* clean=nullptr;
  mutable std::mutex pointerLock;bool pointerIn=false,pointerEver=false;QPoint pointerAt;
  std::atomic<qint64> cursorImages{0},cursorPushes{0};
+ // An area of an output copied alone (#3505): wlr-screencopy, one frame object per picture. `area` is empty
+ // while the whole source is copied; the rest is what the compositor said about the frame asked for last.
+ struct Offer {uint32_t format=0;QSize size;uint32_t stride=0;bool flipped=false,done=false;};
+ zwlr_screencopy_manager_v1* areaCopy=nullptr;zwlr_screencopy_frame_v1* areaFrame=nullptr;bool hyprland=false;
+ QRect area;Offer offer;wl_output* recorded=nullptr;uint32_t recordedId=0;
+ bool areaFresh=true;qint64 areaRetry=0,areaFailing=0;
  ~Impl(){close();}
  void close(){
   stopping=true;wakeUp();
@@ -86,6 +94,7 @@ struct ImageCopySource::Impl {
   if(appsrc){gst_object_unref(appsrc);appsrc=nullptr;}
   if(last){gst_buffer_unref(last);last=nullptr;}
   if(frame){ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;}
+  dropAreaFrame();
   if(cursorFrame){ext_image_copy_capture_frame_v1_destroy(cursorFrame);cursorFrame=nullptr;}
   if(cursorCapture){ext_image_copy_capture_session_v1_destroy(cursorCapture);cursorCapture=nullptr;}
   if(cursorSession){ext_image_copy_capture_cursor_session_v1_destroy(cursorSession);cursorSession=nullptr;}
@@ -104,6 +113,7 @@ struct ImageCopySource::Impl {
   if(windowSources){ext_foreign_toplevel_image_capture_source_manager_v1_destroy(windowSources);windowSources=nullptr;}
   if(outputSources){ext_output_image_capture_source_manager_v1_destroy(outputSources);outputSources=nullptr;}
   if(copy){ext_image_copy_capture_manager_v1_destroy(copy);copy=nullptr;}
+  if(areaCopy){zwlr_screencopy_manager_v1_destroy(areaCopy);areaCopy=nullptr;}
   if(shm){wl_shm_destroy(shm);shm=nullptr;}
   if(registry){wl_registry_destroy(registry);registry=nullptr;}
   if(display){wl_display_disconnect(display);display=nullptr;}
@@ -155,18 +165,23 @@ struct ImageCopySource::Impl {
     zwlr_foreign_toplevel_handle_v1_add_listener(handle,&handleListener,w);
    },[](void*,zwlr_foreign_toplevel_manager_v1*){}};
    zwlr_foreign_toplevel_manager_v1_add_listener(self->wlrList,&listener,self);
-  }else if(name==wl_output_interface.name&&version>=4&&self->outputs.size()<16){
-   Output output;output.native=static_cast<wl_output*>(wl_registry_bind(registry,id,&wl_output_interface,4));self->outputs.append(output);
+  }else if(name==zwlr_screencopy_manager_v1_interface.name&&version>=3&&!self->areaCopy)self->areaCopy=static_cast<zwlr_screencopy_manager_v1*>(bind(&zwlr_screencopy_manager_v1_interface,3));
+  else if(name.startsWith("hyprland_"))self->hyprland=true;
+  else if(name==wl_output_interface.name&&version>=4&&self->outputs.size()<16){
+   Output output;output.id=id;output.native=static_cast<wl_output*>(wl_registry_bind(registry,id,&wl_output_interface,4));self->outputs.append(output);
    static const wl_output_listener listener={[](void* data,wl_output* native,int32_t,int32_t,int32_t,int32_t,int32_t,const char*,const char*,int32_t transform){auto* self=static_cast<Impl*>(data);for(auto& o:self->outputs)if(o.native==native)o.transform=uint32_t(transform);},
     [](void*,wl_output*,uint32_t,int32_t,int32_t,int32_t){},[](void*,wl_output*){},[](void*,wl_output*,int32_t){},
     [](void* data,wl_output* native,const char* value){auto* self=static_cast<Impl*>(data);for(auto& o:self->outputs)if(o.native==native)o.name=text(value);},[](void*,wl_output*,const char*){}};
    wl_output_add_listener(output.native,&listener,self);
   }
  }
+ // wlr-screencopy has no word for a source that ended, so an area's monitor going away is read from the registry.
+ void globalGone(uint32_t id){if(!area.isEmpty()&&id==recordedId)sourceClosed();}
+ void sourceClosed(){ended=true;fail({"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}});}
  bool connect(QString* reason){
   display=wl_display_connect(nullptr);
   if(!display){*reason=putgd::strings::record::image_copy_source::cannot_connect_to_the_wayland();return false;}
-  registry=wl_display_get_registry(display);static const wl_registry_listener listener={global,[](void*,wl_registry*,uint32_t){}};wl_registry_add_listener(registry,&listener,this);
+  registry=wl_display_get_registry(display);static const wl_registry_listener listener={global,[](void* d,wl_registry*,uint32_t id){static_cast<Impl*>(d)->globalGone(id);}};wl_registry_add_listener(registry,&listener,this);
   // Globals, then the objects they announce (output names, toplevel handles), then their done events.
   for(int i=0;i<3;++i)if(wl_display_roundtrip(display)<0){*reason=putgd::strings::record::image_copy_source::the_wayland_connection_failed();return false;}
   return true;
@@ -200,7 +215,7 @@ struct ImageCopySource::Impl {
   if(changed){s->reallocate=true;s->constraintChanges.fetch_add(1);}
   s->constraints=true;
  }
- static void sessionStopped(void* d,ext_image_copy_capture_session_v1*){auto* s=static_cast<Impl*>(d);s->ended=true;s->fail({"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}});}
+ static void sessionStopped(void* d,ext_image_copy_capture_session_v1*){static_cast<Impl*>(d)->sourceClosed();}
  void fail(Error error){if(!failure)failure=std::move(error);}
  bool allocate(){
   dropClean();retireSlots();
@@ -217,7 +232,52 @@ struct ImageCopySource::Impl {
   reallocate=false;return true;
  }
  Slot* freeSlot(){std::lock_guard guard(shared->lock);for(auto* slot:ring)if(!slot->busy&&slot!=inFlight)return slot;return nullptr;}
+ // An area of an output ------------------------------------------------------------
+ void dropAreaFrame(){if(areaFrame){zwlr_screencopy_frame_v1_destroy(areaFrame);areaFrame=nullptr;}}
+ bool offerUsable()const{return offer.done&&!offer.flipped&&gstFormat(offer.format)&&!offer.size.isEmpty()&&offer.stride==uint32_t(offer.size.width())*4;}
+ // The compositor answers with the picture's size and format, and buffer_done asks for the copy itself.
+ void askArea(){
+  offer={};
+  areaFrame=zwlr_screencopy_manager_v1_capture_output_region(areaCopy,cursorHidden?0:1,recorded,area.x(),area.y(),area.width(),area.height());
+  static const zwlr_screencopy_frame_v1_listener listener={
+   [](void* d,zwlr_screencopy_frame_v1*,uint32_t f,uint32_t w,uint32_t h,uint32_t stride){auto& o=static_cast<Impl*>(d)->offer;o.format=f;o.size=QSize(int(std::min<uint32_t>(w,16384)),int(std::min<uint32_t>(h,16384)));o.stride=stride;},
+   [](void* d,zwlr_screencopy_frame_v1*,uint32_t flags){static_cast<Impl*>(d)->offer.flipped=flags&ZWLR_SCREENCOPY_FRAME_V1_FLAGS_Y_INVERT;},
+   [](void* d,zwlr_screencopy_frame_v1*,uint32_t hi,uint32_t lo,uint32_t nsec){auto* s=static_cast<Impl*>(d);s->presentation=qint64((quint64(hi)<<32)|lo)*1'000'000'000+nsec;s->areaFresh=false;s->areaFailing=0;s->ready();},
+   [](void* d,zwlr_screencopy_frame_v1*){static_cast<Impl*>(d)->areaFailed();},
+   [](void*,zwlr_screencopy_frame_v1*,uint32_t,uint32_t,uint32_t,uint32_t){},[](void*,zwlr_screencopy_frame_v1*,uint32_t,uint32_t,uint32_t){},
+   [](void* d,zwlr_screencopy_frame_v1*){auto* s=static_cast<Impl*>(d);s->offer.done=true;if(s->inFlight)s->copyArea();}};
+  zwlr_screencopy_frame_v1_add_listener(areaFrame,&listener,this);
+ }
+ void copyArea(){
+  if(!offerUsable()){ended=true;fail({"recording_unsupported",putgd::strings::record::image_copy_source::capture_format_missing(),{{"width",offer.size.width()},{"height",offer.size.height()}}});return;}
+  if(offer.size!=size||offer.format!=format){
+   // The monitor's scale, mode or rotation changed: new buffers first, then the area again.
+   dropAreaFrame();inFlight=nullptr;size=offer.size;format=offer.format;reallocate=true;constraintChanges.fetch_add(1);return;
+  }
+  for(const auto& o:std::as_const(outputs))if(o.native==recorded)frameTransform=o.transform;
+  // The first picture is the screen as it is; every later one waits until the screen changed.
+  if(areaFresh)zwlr_screencopy_frame_v1_copy(areaFrame,inFlight->buffer);
+  else zwlr_screencopy_frame_v1_copy_with_damage(areaFrame,inFlight->buffer);
+ }
+ void areaFailed(){
+  dropAreaFrame();inFlight=nullptr;
+  const qint64 now=monotonicNs();areaRetry=now+areaRetryNs;
+  if(!areaFailing)areaFailing=now;else if(now-areaFailing>areaGiveUpNs)sourceClosed();
+ }
+ // Whether the compositor copies `wanted` (logical, from the output's corner) alone; learns the picture's size.
+ bool startArea(QRect wanted,const Output& output){
+  if(!hyprland||!areaCopy||wanted.isEmpty())return false;
+  area=wanted;recorded=output.native;recordedId=output.id;
+  askArea();
+  QElapsedTimer clock;clock.start();
+  while(areaFrame&&!offer.done&&!failure&&clock.elapsed()<openTimeoutMs)if(wl_display_roundtrip(display)<0)break;
+  dropAreaFrame();
+  areaRetry=areaFailing=0;
+  if(failure||!offerUsable()){area={};return false;}
+  size=offer.size;format=offer.format;constraints=true;return true;
+ }
  void capture(Slot* slot){
+  if(!area.isEmpty()){inFlight=slot;presentation=-1;askArea();return;}
   inFlight=slot;presentation=-1;frameTransform=transform;
   frame=ext_image_copy_capture_session_v1_create_frame(session);
   static const ext_image_copy_capture_frame_v1_listener listener={
@@ -235,7 +295,7 @@ struct ImageCopySource::Impl {
  void frameFailed(uint32_t reason){
   ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;inFlight=nullptr;
   // Constraints: fresh ones and done follow; the loop reallocates then.
-  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){ended=true;fail({"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}});}
+  if(reason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED)sourceClosed();
  }
  static void release(gpointer data){
   auto* slot=static_cast<Slot*>(data);const auto shared=slot->shared;bool drop=false;
@@ -262,8 +322,8 @@ struct ImageCopySource::Impl {
  // nothing; the first frame of a new session is the source as it is. On the capture thread.
  void restartSession(quint64 wanted){
   if(frame){ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;}
-  inFlight=nullptr;
-  createSession();
+  dropAreaFrame();inFlight=nullptr;
+  if(area.isEmpty())createSession();else areaFresh=true;
   if(last){gst_buffer_unref(last);last=nullptr;}
   generation=wanted;restarts.fetch_add(1);
  }
@@ -432,7 +492,8 @@ struct ImageCopySource::Impl {
   push(buffer);
  }
  void ready(){
-  ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;auto* slot=inFlight;inFlight=nullptr;
+  if(frame){ext_image_copy_capture_frame_v1_destroy(frame);frame=nullptr;}
+  dropAreaFrame();auto* slot=inFlight;inFlight=nullptr;
   if(!slot)return;
   transform=frameTransform;
   if(ownCursor){
@@ -471,7 +532,7 @@ struct ImageCopySource::Impl {
  void run(){
   while(!stopping&&!ended){
    if(const quint64 wanted=refreshWanted.load();wanted!=generation)restartSession(wanted);
-   if(reallocate&&!frame){
+   if(reallocate&&!frame&&!areaFrame){
     if(!allocate()){fail({"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}});break;}
     // The stream's caps follow the source's new size; the pipeline scales into the canvas.
     setCaps(waylandUprightSize(size,transform));
@@ -481,7 +542,7 @@ struct ImageCopySource::Impl {
     pumpCursor();
     if(cursorDirty&&clean&&monotonicNs()-lastPush>=cursorIntervalNs){cursorDirty=false;cursorPushes.fetch_add(1);pushComposed(monotonicNs(),true);}
    }
-   if(!frame&&constraints&&!reallocate)if(auto* slot=freeSlot())capture(slot);
+   if(!frame&&!areaFrame&&constraints&&!reallocate&&monotonicNs()>=areaRetry)if(auto* slot=freeSlot())capture(slot);
    if(last&&monotonicNs()-lastPush>=keepaliveNs)keepalive();
    bool pending=false;
    if(!wayland::flush(display,pending)){fail({"recording_target",putgd::strings::record::image_copy_source::the_wayland_connection_recording_was(),{}});break;}
@@ -537,7 +598,11 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
  // The cursor is this source's to draw only for an upright output on a seat with a pointer:
  // a window source has no cursor session in wlroots, and a turned output's is not handled here.
  d_->ownCursor=pointer&&!target.window&&d_->seat&&d_->seatPointer&&d_->transform==WL_OUTPUT_TRANSFORM_NORMAL;
- if(auto e=d_->startSession())return e;
+ // Hyprland copies a whole monitor through memory for each picture, which slows everything it draws. An area
+ // is copied alone where it offers that (#3505); a cursor drawn here needs the output's session.
+ bool alone=false;
+ if(!d_->ownCursor)for(const auto& o:std::as_const(d_->outputs))if(o.native==recorded)alone=d_->startArea(target.area,o);
+ if(!alone)if(auto e=d_->startSession())return e;
  if(d_->ownCursor){
   // The first frames should already carry the cursor: wait, briefly, until the
   // cursor session has said where it is and its picture has arrived, or that it is elsewhere.
@@ -577,6 +642,7 @@ bool ImageCopySource::pointer(QPoint* at,bool* ever)const{
  if(at)*at=d_->pointerAt;
  return true;
 }
+bool ImageCopySource::copiesArea()const{return !d_->area.isEmpty();}
 QString ImageCopySource::caps()const{return d_->capsFor(d_->declared);}
 void ImageCopySource::attach(GstElement* appsrc,std::function<void(Error)> lost){
  if(d_->thread.joinable()||!appsrc)return;
@@ -591,6 +657,7 @@ quint64 ImageCopySource::refresh(){const quint64 wanted=d_->refreshWanted.fetch_
 void ImageCopySource::stop(){d_->stopping=true;d_->wakeUp();if(d_->thread.joinable())d_->thread.join();if(d_->last){gst_buffer_unref(d_->last);d_->last=nullptr;}d_->dropClean();}
 QJsonObject ImageCopySource::status()const{
  QJsonObject status{{"acquisition","wlr-capture"},{"frames",double(d_->frames.load())},{"keepalives",double(d_->keepalives.load())},{"sizeChanges",double(d_->constraintChanges.load())},{"width",d_->size.width()},{"height",d_->size.height()},{"transform",int(d_->transform)}};
+ if(!d_->area.isEmpty())status["area"]=QJsonObject{{"x",d_->area.x()},{"y",d_->area.y()},{"width",d_->area.width()},{"height",d_->area.height()}};
  if(d_->ownCursor){
   // moves: frames pushed for a cursor move alone; images: cursor pictures received.
   std::lock_guard guard(d_->pointerLock);

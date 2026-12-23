@@ -688,6 +688,7 @@ void RecordSession::prepareImageCopy(Reply reply) {
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
+    if (target_.kind == "region") source.area = target_.rect.translated(-shared.topLeft());
     imageCopy_ = std::make_unique<ImageCopySource>();
     QSize size; QString identity, appId;
     // #1364: with click highlights the pointer's place has to come from this source (labwc tells
@@ -698,7 +699,10 @@ void RecordSession::prepareImageCopy(Reply reply) {
     portalTarget_ = true;
     portalCrop_ = {};
     ResolvedTarget resolved;
-    if (target_.kind == "region") {
+    if (imageCopy_->copiesArea()) {
+        resolved.rect = shared = target_.rect;
+        resolved.canvas = QSize(size.width() & ~1, size.height() & ~1);
+    } else if (target_.kind == "region") {
         // The stream is the output in native pixels; the region is logical.
         const double sx = double(size.width()) / shared.width(), sy = double(size.height()) / shared.height();
         const QRect logical = target_.rect.translated(-shared.topLeft());

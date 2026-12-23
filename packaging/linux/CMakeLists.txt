@@ -149,6 +149,8 @@ putgd_install_snapshot("${PROJECT_SOURCE_DIR}/src/platform/kde/protocols/zkde-sc
 # Scrolling capture (#1376): the wheel goes through these on wlroots compositors and on KWin.
 putgd_install_snapshot("${PROJECT_SOURCE_DIR}/src/platform/wayland/protocols/wlr-virtual-pointer-unstable-v1.xml"
   "${CMAKE_INSTALL_DATADIR}/doc/putgd" RENAME wayland-wlr-virtual-pointer-unstable-v1.xml)
+putgd_install_snapshot("${PROJECT_SOURCE_DIR}/src/platform/wayland/protocols/wlr-screencopy-unstable-v1.xml"
+  "${CMAKE_INSTALL_DATADIR}/doc/putgd" RENAME wayland-wlr-screencopy-unstable-v1.xml)
 putgd_install_snapshot("${PROJECT_SOURCE_DIR}/src/platform/kde/protocols/fake-input.xml"
   "${CMAKE_INSTALL_DATADIR}/doc/putgd" RENAME wayland-fake-input.xml)
 putgd_install_snapshot("${PROJECT_SOURCE_DIR}/packaging/linux/LGPL-2.1.txt"
