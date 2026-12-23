@@ -446,7 +446,7 @@ void FrameView::setPreviewError(const QString& message) {
 QString FrameView::previewErrorText() const {
     if (error_.isEmpty()) return {};
     // A frame still on screen is from another time, before or after (#3103): say which, as well as dimming it.
-    return frame_.isNull() ? error_ : putgd::strings::record::review_window::error_still_showing_the_frame(error_, durationText(timeUs_));
+    return frame_.isNull() ? error_ : putgd::strings::record::review_window::error_showing_an_earlier_frame(error_, durationText(timeUs_));
 }
 void FrameView::resizeEvent(QResizeEvent* e) { QWidget::resizeEvent(e); clampPan(); emit zoomChanged(); }
 void FrameView::setMasks(const QList<RecordingMask>& masks, const QString& selected) {
