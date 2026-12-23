@@ -432,6 +432,15 @@ class PixelWitness(unittest.TestCase):
                 frame = placement.toplevel(42, 'Delete', [0, 0, 80, 50])['frame']
             self.assertEqual((found.called, frame), (dialog, 'the dialog' if dialog else [113, 47, 80, 50]))
 
+    def test_one_rule_can_be_for_the_windows_that_are_named_after_a_file(self):
+        rule = 'Preview: * \u2014 put.gd'
+        for title, right in (('Preview: a.png \u2014 put.gd', True), ('Preview: \u2014 put.gd', False), ('Preview: a.png', False),
+                             ('QR code: a.png \u2014 put.gd', False), ('Preview:  \u2014 put.gd', False)):
+            self.assertIs(probe.rule_names(rule, title), right, title)
+        self.assertFalse(probe.rule_names('Error \u2014 put.gd', 'Error \u2014 put.gd 2'))
+        rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': rule, 'position': [113, 47]}]}
+        self.assertEqual(probe.rule_rect(rules, 'Preview: a.png \u2014 put.gd', 'putgd-ui', (80, 50)), [113, 47, 80, 50])
+
     def test_a_window_rule_position_must_show_the_window(self):
         rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}]}
         placed = probe.place_pixels(rules, 'Delete', 'putgd-ui', self.window, self.screen)

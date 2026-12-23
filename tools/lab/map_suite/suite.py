@@ -1017,7 +1017,8 @@ def main(argv=None):
         for recipe in choose(args.recipes, args.desktop, args.missing_since, args.package or 'appimage'):
             if args.red and not recipe.red:
                 continue
-            print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical', args.package)]), sep=': ')
+            print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical',
+                                                    args.package or (None if args.guest else 'appimage'))]), sep=': ')
         return 0
 
     told = threading.Event()

@@ -187,6 +187,17 @@ class TwoMonitors(unittest.TestCase):
         with mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
             self.assertEqual((guest.free_display(), guest.free_display(2)), (71, 73))
 
+    def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
+        import datetime as dt
+        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
+        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'made ready'),
+                              ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
+            owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
+            with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \
+                    mock.patch.object(machine.guest, 'rows', lambda: {desktop: dict(profile='p')}), \
+                    mock.patch.object(Path, 'mkdir', side_effect=CouldntRun('came further')), self.assertRaisesRegex(CouldntRun, said):
+                machine.Machine(owner, None).open(0)
+
     def test_each_gnome_check_and_its_failure_have_the_extension_they_need(self):
         known = {r.name for r in suite.choose('monitors', 'ubuntu-gnome-wayland', None, 'deb')}
         self.assertLessEqual(set(machine.EXTENSION), known)
