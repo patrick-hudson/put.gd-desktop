@@ -160,6 +160,84 @@ int editDistance(const QString& a,const QString& b) {
  }
  return row.last();
 }
+// Whether at most one letter changed, added or dropped turns one text into the other.
+bool oneLetterOff(const QString& a,const QString& b) {
+ const auto most=qMin(a.size(),b.size());qsizetype front=0,back=0;
+ while(front<most&&a.at(front)==b.at(front))++front;
+ while(back<most-front&&a.at(a.size()-1-back)==b.at(b.size()-1-back))++back;
+ return qMax(a.size(),b.size())-front-back<=1;
+}
+// The lines that a mail header's message identifiers stand on (#1942), each with the word that starts it.
+QHash<int,int> identifierLines(const QList<RecognizedWord>& candidates) {
+ // The header's field name, colon and all, starts the line; the word in prose does not count.
+ static const QRegularExpression header(QStringLiteral("^(?:Message-ID|In-Reply-To|References|X-Message-ID|Resent-Message-ID):$"),QRegularExpression::CaseInsensitiveOption);
+ QHash<int,std::pair<int,int>> starts;
+ for(int w=0;w<candidates.size();++w){
+  auto at=starts.find(candidates.at(w).line);if(at==starts.end()){starts.insert(candidates.at(w).line,{w,-1});continue;}
+  const int left=candidates.at(w).rect.left();
+  if(left<candidates.at(at->first).rect.left())*at={w,at->first};
+  else if(at->second<0||left<candidates.at(at->second).rect.left())at->second=w;
+ }
+ QHash<int,int> out;
+ for(auto at=starts.cbegin();at!=starts.cend();++at){
+  // Recognition may give the colon as a word of its own ("References" ":"), Sol on #1956.
+  const auto& field=candidates.at(at->first).text;const bool apart=at->second>=0&&candidates.at(at->second).text==QLatin1String(":");
+  if(header.match(field).hasMatch()||(apart&&header.match(field+QLatin1Char(':')).hasMatch()))out.insert(at.key(),at->first);
+ }
+ return out;
+}
+// #3220: the last dot of a domain is often lost, on every row alike ("hugo74@windmerefr"), so no address of the column was read
+// whole. Rows at one left edge count as addresses when three different names or more stand at nearly the same domain (one
+// letter in four may differ) and that domain shows its ending: after a dot or a comma ("leif@windmere,fr") where three names
+// have nearly that row's domain, or in half of the rows as a longer one (net, test). Three names at different domains count
+// when all end in the same longer ending. The domain has eight letters or more. A host (mei@laptop, mei@intranet,
+// mei@build-test) shows no ending.
+QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers) {
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
+  known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
+  bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
+  letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}]"));
+ using Names=QSet<QString>;
+ struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;Names names;int ended=0,dots=0;};
+ // recent: the last different domains, so a long column of them stays quick. ended: the names per longer ending.
+ struct Edge {int left;QList<Group> groups;QHash<QString,int> group;QStringList recent;QHash<QString,Names> ended;};
+ QList<Edge> edges;QHash<int,QString> endings;QList<QList<int>> found;
+ for(int i=0;i<plain.size();++i){
+  if(!plain.at(i).contains('@')||identifiers.contains(candidates.at(i).line))continue;
+  const auto parts=word.match(plain.at(i));
+  if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git")||promptAfter(plain,candidates,i))continue;
+  auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
+  auto domain=read;domain.remove(other);if(domain.size()<8||domain.size()>64)continue;
+  const auto name=parts.captured(1).toLower(),mark=known.match(read).captured(1),ending=bare.match(read).captured(1);
+  const auto& box=candidates.at(i).rect;
+  auto edge=std::find_if(edges.begin(),edges.end(),[&](const Edge& e){return std::abs(e.left-box.left())<=box.height()/2;});
+  if(edge==edges.end())edge=edges.insert(edges.end(),{box.left(),{},{},{},{}});
+  int group=edge->group.value(domain,-1);
+  if(group<0){
+   for(const auto& d:std::as_const(edge->recent))if(std::abs(d.size()-domain.size())<=3&&editDistance(d,domain)<=qMin(d.size(),domain.size())/4){group=edge->group.value(d);break;}
+   if(group<0){group=int(edge->groups.size());edge->groups.append(Group{});}
+   edge->group.insert(domain,group);edge->recent.append(domain);if(edge->recent.size()>64)edge->recent.removeFirst();
+  }
+  auto& into=edge->groups[group];into.rows.append(i);into.names.insert(name);into.domains[domain].insert(name);
+  if(!mark.isEmpty()){++into.dots;++into.marks[mark];into.marked.insert(domain,mark);}
+  // After a comma an ending is the domain's own only where the rows agree on it (shown).
+  if(!ending.isEmpty()){into.ended+=mark.isEmpty()||wholeAddress(plain.at(i));edge->ended[ending].insert(name);endings.insert(i,ending);}
+ }
+ // Most dots and commas stand before the same ending, and three names have nearly the whole domain of such a row.
+ const auto shown=[](const Group& group){
+  for(auto at=group.marked.cbegin();at!=group.marked.cend();++at){
+   if(group.marks.value(at.value())*2<=group.dots)continue;
+   Names close;for(auto there=group.domains.cbegin();there!=group.domains.cend()&&close.size()<3;++there)if(oneLetterOff(there.key(),at.key()))close+=there.value();
+   if(close.size()>=3)return true;
+  }
+  return false;
+ };
+ for(const auto& edge:std::as_const(edges))for(const auto& group:edge.groups){
+  const bool all=group.names.size()>=3&&(group.ended*2>=group.rows.size()||shown(group));
+  for(const int i:group.rows)if(all||edge.ended.value(endings.value(i)).size()>=3)found.append(QList<int>{i});
+ }
+ return found;
+}
 // #3001: the same line makes the end of a domain unreadable ("ada@mailexauple"). A word name@word is taken for an address
 // when it stands in a column with two whole addresses or more, at most three rows of a loose list away, and ends nearly as
 // an address of that column ends (one letter in three may differ) or in a known ending after a dot or a comma. So a host
@@ -4118,6 +4196,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     }}
   }}
  const auto email=emailView(plain,candidates,chosen.contains("email"));
+ const auto identifiers=chosen.contains("email")?identifierLines(candidates):QHash<int,int>();
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
  QSet<int> taken,keyTaken;QList<Match> matches;
@@ -4496,16 +4575,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // #1942: a mail header's message identifiers (Message-ID, In-Reply-To, References)
     // are shaped like addresses and are none.
     if(rule.category=="email"){
-     // The header's field name, colon and all, starts the line; the word in prose does not count.
-     static const QRegularExpression header(QStringLiteral("^(?:Message-ID|In-Reply-To|References|X-Message-ID|Resent-Message-ID):$"),QRegularExpression::CaseInsensitiveOption);
-     const int line=candidates.at(words.first()).line;int first=-1;
-     for(int w=0;w<candidates.size();++w)if(candidates.at(w).line==line&&(first<0||candidates.at(w).rect.left()<candidates.at(first).rect.left()))first=w;
-     // Recognition may give the colon as a word of its own ("References" ":"), Sol on #1956.
-     int second=-1;
-     for(int w=0;w<candidates.size();++w)if(w!=first&&candidates.at(w).line==line&&candidates.at(w).rect.left()>=candidates.at(first).rect.left()&&(second<0||candidates.at(w).rect.left()<candidates.at(second).rect.left()))second=w;
-     const auto& field=candidates.at(first).text;
-     const bool apart=second>=0&&candidates.at(second).text==QLatin1String(":");
-     if(!words.contains(first)&&(header.match(field).hasMatch()||(apart&&header.match(field+QLatin1Char(':')).hasMatch())))continue;
+     const auto header=identifiers.constFind(candidates.at(words.first()).line);
+     if(header!=identifiers.cend()&&!words.contains(*header))continue;
     }
     // Merge both views before reserving any word, so a wrapped continuation
     // cannot be discarded merely because its prefix matched the plain view.
@@ -4517,7 +4588,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    }
   }
   // Last, so a word that an address holds already stays its own.
-  if(rule.category=="email")pending.append(columnAddresses(plain,email,candidates));
+  if(rule.category=="email")pending.append(columnAddresses(plain,email,candidates)+domainColumns(plain,candidates,identifiers));
   for(auto words:pending){
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
