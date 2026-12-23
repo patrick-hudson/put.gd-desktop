@@ -202,13 +202,30 @@ os.read(fd, 2)
         self.assertEqual(output['queries'], [['dpkg', '-s', 'putgd'], ['dpkg', '--audit']])
 
     def test_abort_kills_only_owned_pids_and_reports_recovery_state(self):
+        # The supervisor's clock moves on when its own progress says so: past the budget once the command and
+        # its child are both known, past the recovery time once it has reported the timeout. A slow machine
+        # then only takes longer. Real seconds could run out before the command had even started.
+        setup = '''
+import types
+real_time, real_save, skipped = install.time, install.save, 0
+install.time = types.SimpleNamespace(monotonic=lambda: real_time.monotonic() + skipped, sleep=real_time.sleep)
+def save(path, report):
+    global skipped
+    real_save(path, report)
+    if len(report.get('ownedProcesses', [])) >= 2 and not skipped:
+        skipped = 60
+    elif report.get('timedOut') and skipped == 60:
+        skipped = 120
+install.save = save
+'''
         stranger = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
         try:
             output, _ = self.run_supervisor(
                 "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); time.sleep(30)",
-                .3, .3, 'Status: install ok unpacked\n')
+                60, 60, 'Status: install ok unpacked\n', setup=setup)
             result = output['result']
-            self.assertTrue(result['aborted'])
+            self.assertTrue(result['timedOut'], result)
+            self.assertTrue(result['aborted'], result)
             self.assertFalse(result['ok'])
             self.assertIsNone(stranger.poll())
             self.assertGreaterEqual(len(result['stoppedPids']), 2)
