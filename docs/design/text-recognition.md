@@ -112,7 +112,7 @@ confined.
 | --- | --- | --- |
 | `textjob` protocol | `src/core/TextJobProtocol.*` | The messages, bounds, error vocabularies, the filters for untrusted text, the language table and `paddleAutomaticLanguages()` |
 | `TextJob` | `src/core/TextJob.*` | The parent side, used by the resident and by the editor. Starts one helper (passing `--engine` and, only for a separate user pack, `--model-dir`), reaps it, reads its result |
-| `SpellingLines` | `src/core/SpellingLine.*` | Takes red spelling lines out of the copy that `TextJob` hands to the helper ([below](#red-spelling-lines-3220)). Qt Gui only |
+| `SpellingLines` | `src/core/SpellingLine.*` | Takes red spelling lines out of the copy that `TextJob` hands to the helper for PaddleOCR ([below](#red-spelling-lines-3220)). Qt Gui only |
 | `paddleModel` | `src/core/PaddleModel.*`, `src/core/PaddleModelManifest.h` | Pinned PP-OCRv6 Tiny manifest, retired-pack upgrade/removal support, path/ownership validation, cross-process locking (`.putgd-mut-<leaf>.lock` and `.putgd-rd-<leaf>.lock`), SHA-256 inspection, safe removal and non-spawning ORT library probe. Qt Core only |
 | `OcrModelService` | `src/app/OcrModelService.*` | Resident manager for the bundled pack and optional user download: startup staging cleanup, async `putgd-ocr --ort-probe`, explicit download/cancel/delete via `putgd-cli --download-ocr-model`, and off-thread SHA-256 verification |
 | `OcrModelDownload` | `src/cli/OcrModelDownload.*` | Short-lived `putgd-cli --download-ocr-model [--model-dir <path>]` child: HTTPS-only download, SHA-256 and exact-size verification, and atomic publication (`renameat2` `RENAME_EXCHANGE`) |
@@ -154,9 +154,13 @@ synthetic tiny ONNX models; release builds compile it out and the release audit 
 ### Red spelling lines (#3220)
 
 A red wavy line under a misspelt word runs through the feet of the letters, and both engines misread
-them: LibreOffice Calc underlines every email address in a column. `TextJob` therefore takes such lines
-out of the copy in the memfd before it seals it. The picture itself, what the editor shows and what is
-saved or uploaded never change. All uses of text recognition read the cleaned copy.
+them: LibreOffice Calc underlines every email address in a column. For PaddleOCR, `TextJob` therefore takes
+such lines out of the copy in the memfd before it seals it. The picture itself, what the editor shows and what
+is saved or uploaded never change. All uses of text recognition with PaddleOCR read the cleaned copy.
+
+Tesseract reads the picture with its lines. In small monospaced or narrow type a line holds the letters of a
+word together, and without it Tesseract reads the word in pieces (`dovecote@hol Lowoak .de`, #3669): on 2,812
+made-up addresses it left 120 readable with the lines and 122 without.
 
 - **Why this works.** Applications draw the line half transparent, and it repeats every few pixels. So its
   color and its strength at each place can be learnt from the gaps between letters, and the pixel under it
@@ -2182,7 +2186,7 @@ other tool active it does not. The user's side is in the
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs.
   - A line drawn under the text spoils the end of an address (#3001). A red spelling line is
-    [taken out](#red-spelling-lines-3220) before the text is read, but other lines and what is left of small
+    [taken out](#red-spelling-lines-3220) before PaddleOCR reads the text, but other lines and what is left of small
     type still do. PaddleOCR also reads the dot and the `i` of an ending as `j` or `ji` (`ada@mailjnvalid`,
     `ada@mossmailjit`), which the second and third rule below read as `.i` in `invalid`, `info`, `it` and
     `io`, but not in a name such as `codingdojo` or, with fewer than eight letters
@@ -2246,11 +2250,13 @@ other tool active it does not. The user's side is in the
       right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
       `ada@greentemple`) stays readable.
 
-      A login at the company's own host stays readable too, even among addresses there (`mei@ironwell` beside
+      On a page read without its spelling lines (PaddleOCR), a login at the company's own host stays readable
+      too, even among addresses there (`mei@ironwell` beside
       `ada@ironwell.fr`): its domain has no dot or comma, is nearer to the company's name than to the whole
       domain, and has no more letters than that name. One letter more is what is left of an ending
       (`rosa@windueret`). When the ending stands right after it as its own word (`ada@ironwell fr`), it counts
-      as an address.
+      as an address. With Tesseract such a login is covered: a line through the letters can take a whole ending
+      with it, and the rest looks just like a login.
 
     A number of the cell before can be read as part of the address (`268emil@larkmailtest`, #3181). The word
     then starts too far left for its column. So for up to six digits right before a letter, the second
