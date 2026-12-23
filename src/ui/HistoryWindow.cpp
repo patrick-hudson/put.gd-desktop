@@ -1735,11 +1735,12 @@ void HistoryWindow::goToPage(int page){
  const bool focus=table_->hasFocus()||(QApplication::focusWidget()&&QApplication::focusWidget()->objectName().startsWith("historyPrevious"))||(QApplication::focusWidget()&&QApplication::focusWidget()->objectName()=="historyNext");
  q.offset=(page-1)*limit;listScroll_=galleryScroll_=0;model_->setQuery(q);table_->scrollToTop();if(focus)(filmMode_?static_cast<QListView*>(strip_):table_)->setFocus(Qt::OtherFocusReason);emit viewStateChanged();
 }
+void HistoryWindow::startWithDetails(bool wanted){detailsWanted_=wanted;updateInspectorLayout();}
 void HistoryWindow::setDetailsWanted(bool wanted){
  const bool changed=detailsWanted_!=wanted;detailsWanted_=wanted;updateInspectorLayout();
  // Closing keeps the selection and returns to the list where it was.
  if(!wanted&&changed){(filmMode_?static_cast<QListView*>(strip_):table_)->setFocus(Qt::OtherFocusReason);QTimer::singleShot(0,this,[this]{if(table_->currentIndex().isValid())(filmMode_?static_cast<QListView*>(strip_):table_)->scrollTo(table_->currentIndex());});}
- if(changed)emit viewStateChanged();
+ if(changed){emit detailsChosen(wanted);emit viewStateChanged();}
 }
 bool HistoryWindow::paneVisible()const{return inspectorScroll_&&!inspectorScroll_->isHidden();}
 void HistoryWindow::closeDetails(){if(!grid_->isChecked()&&!compact_)setDetailsWanted(false);else setDetailsOpen(false);}

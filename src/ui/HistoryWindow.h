@@ -35,6 +35,8 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  void command(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
  QJsonObject historyState()const;
  void chooseView(const QString& mode);
+ // Whether the wide list opens details for a selection, as put.gd last left it (#3237). Later choices come as detailsChosen.
+ void startWithDetails(bool wanted);
  // history.qr show (#1428): the resident refreshed the link and asks for its
  // window; params historyId, url. The reply is the window's state.
  void showQrCode(const QJsonObject& params,std::function<void(Error,QJsonObject)> reply);
@@ -63,7 +65,7 @@ public:HistoryWindow(UiSession&,QWidget* parent=nullptr);void refresh();QJsonObj
  static QMessageBox* forgetKeyConfirmation(QWidget* parent);
 // The active operations History last read (operation.recent); activityChanged follows them.
  QJsonArray activeOperations()const;
-signals:void viewChosen(const QString& mode);void viewStateChanged();void activityChanged();
+signals:void viewChosen(const QString& mode);void detailsChosen(bool wanted);void viewStateChanged();void activityChanged();
  // Open error log on History's error notice: the entry {id}, or the newest about {historyId, kind} (#1753).
  void errorLogRequested(const QJsonObject& target);
  // Open destination settings for a file whose destination's credentials aren't loaded.
