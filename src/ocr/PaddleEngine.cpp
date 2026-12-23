@@ -1642,6 +1642,9 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
                             ? int(vocab.size())
                             : -1;
 
+ // #3098: the classes of the letter O and the digit 0, looked up at the first O.
+ int letterClass = -2, zeroClass = -2;
+
  int prevClass = 0;
  for (int t = 0; t < timesteps; ++t) {
   const float* row = output + size_t(t) * size_t(numClasses);
@@ -1699,7 +1702,8 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
 
   // Compute probability: use directly if already post-Softmax in [0, 1], else apply softmax.
   float prob = bestVal;
-  if (minVal < -0.01f || bestVal > 1.01f) {
+  const bool logits = minVal < -0.01f || bestVal > 1.01f;
+  if (logits) {
    double denom = 0.0;
    for (int c = 0; c < numClasses; ++c) {
     const float v = row[c];
@@ -1708,10 +1712,16 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
    prob = denom > 0.0 ? float(1.0 / denom) : 0.0f;
   }
   prob = std::clamp(prob, 0.0f, 1.0f);
+  // Whether an O at this step is at most twice as likely as a 0.
+  const auto nearlyZero = [&] {
+   if (zeroClass < 0 || zeroClass >= numClasses || !std::isfinite(row[zeroClass])) return false;
+   return logits ? bestVal - row[zeroClass] <= std::log(2.0f) : bestVal <= 2.0f * row[zeroClass];
+  };
 
   if (bestClass == prevClass) {
    if (!tokens.isEmpty()) {
     tokens.last().endStep = t + 1;
+    if (prob > tokens.last().confidence && bestClass == letterClass) tokens.last().nearlyZero = nearlyZero();
     tokens.last().confidence = std::max(tokens.last().confidence, prob);
    }
    continue;
@@ -1728,7 +1738,13 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
    continue;
   }
   if (text.isEmpty()) continue;
-  tokens.append({std::move(text), prob, t, t + 1});
+  bool zero = false;
+  if (text == QLatin1String("O")) {
+   letterClass = bestClass;
+   if (zeroClass == -2) zeroClass = int(vocab.indexOf(QStringLiteral("0")));
+   zero = nearlyZero();
+  }
+  tokens.append({std::move(text), prob, t, t + 1, zero});
  }
  return tokens;
 }
@@ -1755,7 +1771,7 @@ QList<PaddleSpanToken> tokensToCropSpans(const QList<PaddleCtcToken>& tokens,
   if (rawX0 >= double(cropWidth)) continue;
   const double x0 = std::clamp(rawX0, 0.0, double(cropWidth));
   const double x1 = std::clamp(std::max(rawX1, x0 + pxPerStep * 0.25), x0, double(cropWidth));
-  spans.append({tok.text, tok.confidence, cropOffsetX + x0, cropOffsetX + x1, pxPerStep});
+  spans.append({tok.text, tok.confidence, cropOffsetX + x0, cropOffsetX + x1, pxPerStep, tok.nearlyZero});
  }
  return spans;
 }
@@ -1778,6 +1794,7 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
   double x1 = 0.0;
   double stepWidth = 1.0;
   bool whitespace = false;
+  bool nearlyZero = false;
  };
  QList<Piece> pieces;
  pieces.reserve(spans.size());
@@ -1797,7 +1814,7 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
    }
   }
   if (!hasSpace) {
-   pieces.append({clean, s.confidence, s.x0, s.x1, s.stepWidth, false});
+   pieces.append({clean, s.confidence, s.x0, s.x1, s.stepWidth, false, s.nearlyZero});
    continue;
   }
   // Rare case: token itself contains internal whitespace; partition span proportionally.
@@ -1871,6 +1888,19 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
  flushGroup();
 
  if (groups.isEmpty()) return words;
+
+ // #3098: in a word of digits, an O the model took for a 0 almost as readily is a 0 ("O08"). An O it was sure of stays
+ // ("O365"), and so does one beside another letter.
+ for (auto& group : groups) {
+  bool number = false;
+  for (const auto& piece : std::as_const(group)) {
+   if (piece.nearlyZero) continue;
+   const auto letter = std::any_of(piece.text.cbegin(), piece.text.cend(), [](QChar c) { return c.isLetter() || c.isSurrogate(); });
+   if (letter) { number = false; break; }
+   number |= std::any_of(piece.text.cbegin(), piece.text.cend(), [](QChar c) { return c.isDigit(); });
+  }
+  if (number) for (auto& piece : group) if (piece.nearlyZero) piece.text = QStringLiteral("0");
+ }
 
  const int gy0 = std::clamp(cropRect.top(), 0, imageSize.height() - 1);
  const int gy1 = std::clamp(cropRect.bottom(), gy0, imageSize.height() - 1);
