@@ -486,6 +486,9 @@ def refusal(seen, disk, ram, timeout, guest):
 
 # --- a job
 
+_unfinished = []  # jobs whose cleanup failed; kept, so that their locks and the pipe to the undertaker stay open
+
+
 class Job:
     def __init__(self, name, need_disk_gib, need_ram_gib, timeout, output, max_output_gib, guest=False):
         if not re.fullmatch(r'[\w.-]{1,60}', name) or min(need_disk_gib, need_ram_gib) < 0 or min(timeout, max_output_gib) <= 0:
@@ -546,17 +549,22 @@ class Job:
         try:
             problems = finish(self.record)
         finally:
-            try:
-                self._holds.close()     # not before the guest is gone
-            except Exception as wrong:
-                problems.append(f'what the job held could not be let go ({type(wrong).__name__})')
+            if (STATE / f'{self.id}.json').exists():
+                # Something may still run. Its slot and what the job holds stay taken until this process ends,
+                # and the undertaker then clears up: it isn't told that all is done.
+                _unfinished.append(self)
+            else:
+                try:
+                    self._holds.close()     # not before the guest is gone
+                except Exception as wrong:
+                    problems.append(f'what the job held could not be let go ({type(wrong).__name__})')
+                if self._undertaker:
+                    with contextlib.suppress(OSError):
+                        self._undertaker.communicate(b'done')
             if self._outer is None:
                 os.environ.pop(VARIABLE, None)
             else:
                 os.environ[VARIABLE] = self._outer
-            if self._undertaker:
-                with contextlib.suppress(OSError):
-                    self._undertaker.communicate(b'done')
             for number, handler in self._handlers.items():
                 signal.signal(number, handler)
             for problem in problems:

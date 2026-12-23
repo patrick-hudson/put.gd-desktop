@@ -1,5 +1,6 @@
 """The map suite's machine guard: its start rules as plain numbers, and its cleanup on real processes."""
 import datetime as dt
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -451,6 +452,48 @@ class Cleanup(unittest.TestCase):
         order, told = 'False 0 [True, True] ', 'guard: t: what the job held could not be let go (OSError)'
         self.assertEqual(said.splitlines(), ['let go', 'RuntimeError cleanup', order, 'let go', 'RuntimeError cleanup', order + told, 'let go', 'no error', order + told,
                                              'let go', 'CouldntRun stopped early: doomed', order + told, 'let go', 'SystemExit %d' % guard.COULDNT_RUN, order + told])
+
+    def test_a_guest_that_outlives_the_cleanup_keeps_its_display_until_it_is_reaped(self):
+        for fails in ("raise KeyboardInterrupt('again')", "return ['1 processes could not be stopped']"):
+            with self.subTest(fails):
+                owner = self.script('''
+                    import contextlib, fcntl, signal
+                    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                    @contextlib.contextmanager
+                    def held():
+                        with open(sys.argv[1] + '/display', 'a') as handle:
+                            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            yield
+                    def fails(record):
+                        %s
+                    def work():
+                        with guard.job('t', 1, 1, 60, output, 1) as job:
+                            lock = held()
+                            lock.__enter__()
+                            job.hold(lock)
+                            subprocess.Popen(['sleep', '300'], stdout=subprocess.DEVNULL)
+                            guard.finish = fails
+                    try:
+                        work()
+                    except KeyboardInterrupt:
+                        pass
+                    import gc
+                    gc.collect()
+                    print(guard.VARIABLE in os.environ, signal.getsignal(signal.SIGTERM) is signal.SIG_DFL, guard._unfinished[0]._undertaker.poll(), flush=True)
+                    time.sleep(300)
+                ''' % fails)
+                self.assertEqual(owner.stdout.readline().strip(), 'False True None')   # the undertaker still waits
+                with mock.patch.object(guard, 'STATE', self.state), open(self.state / 'display', 'a') as display:
+                    record, = guard.records()
+                    guests = [pid for pid, _ in guard.job_processes(record['id'])]
+                    self.assertTrue(guests)
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(display, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    owner.kill()
+                    owner.wait()
+                    self.assertIn("'problems': []", self.script('print(guard.reap())').communicate()[0])
+                    self.wait_gone(guests)
+                    fcntl.flock(display, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_a_reused_pid_is_not_the_job(self):
         with mock.patch.object(guard, 'STATE', self.state):
