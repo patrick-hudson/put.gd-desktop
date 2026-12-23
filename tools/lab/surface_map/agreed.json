@@ -42145,21 +42145,6 @@
   }
  },
  {
-  "desktop": "fedora-gnome-wayland",
-  "package": "rpm",
-  "placement": "guest",
-  "recipe": "update.open-updater",
-  "tests": {
-   "settings.open-software-updates": [
-    "a click on the button opens the system's updater"
-   ]
-  },
-  "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-23T00:29:57Z",
-  "tried": "nothing found: a button that opens nothing. An older put.gd was installed and offered the newer one from its repository. GNOME Software had no window before the click on Open software updates, and had one after it; the kept picture shows it over put.gd's Settings. In the failure GNOME Software was ended right after the click, and that was missed. The picture also shows its Updates page, and put.gd was in the list there, but no failure broke that. Nothing was installed from there. The updaters of other desktops are not part of this.",
-  "pictures": false
- },
- {
   "recipe": "settings_updates.update_privacy",
   "desktop": "mint-cinnamon-x11",
   "package": "deb",
