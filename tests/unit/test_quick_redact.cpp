@@ -2781,6 +2781,16 @@ private slots:
   const QList<RecognizedWord> card{{"4111",QRect(0,0,32,20),90,0},{"1111",QRect(40,0,32,20),90,0},{"1111",QRect(80,0,32,20),90,0},{"1111",QRect(120,0,32,20),90,0},{"doe@example.com",QRect(150,0,120,20),90,0}};
   QCOMPARE(found(card,QStringList{"email","card"}),(QStringList{"card: 4111 1111 1111 1111","email: doe@example.com"}));
  }
+ // #3240: PaddleOCR cuts 11 px text at any letter, and both parts of a card number or a local part at once.
+ void smallTextCutIntoPieces() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,60,width,14),100,0};};
+  const QList<RecognizedWord> card{at("with",97,17),at("999",120,18),at("9998905176763",139,80),at("last",221,19)},apart{at("999",120,18),at("9998905176763",143,80)};
+  QCOMPARE(found(card,QStringList{"card"}),QStringList{"card: 999 9998905176763"});
+  // A space apart they stay two numbers.
+  QCOMPARE(found(apart,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> email{at("write",78,25),at("to",104,12),at("jane.ro",118,38),at("e29",155,20),at("@mail.example.net",176,97),at("about",275,33)};
+  QCOMPARE(found(email,QStringList{"email"}),QStringList{"email: jane.ro e29 @mail.example.net"});
+ }
  // #2331: overlapping low-confidence OCR noise on text-free photos must not glue into an unprefixed
  // key.run, and ultra-flat texture strips must not bridge wide gaps; regularly spaced faint fragmented
  // keys, overlapping low-confidence known-prefix keys, zero-confidence synthetic keys, and
