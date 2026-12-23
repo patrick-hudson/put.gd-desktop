@@ -794,6 +794,8 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(tray._place_of(lines, 'Upload complete', alone=False), [138, 402, 123, 16])
         self.assertIsNone(tray._place_of(lines, 'Upload complete', alone=True))
         self.assertEqual(tray._place_of([row(('=', [2, 380, 9, 9]), ('Show', [421, 426, 32, 10]))], 'Show', alone=True), [421, 426, 32, 10])     # a mark is no word
+        aurora = [row(('_', [136, 381, 4, 16]), ('Upload', [140, 382, 50, 16]), ('complete', [194, 382, 66, 16]))]
+        self.assertEqual(tray._place_of(aurora, 'Upload complete', alone=True), [140, 382, 120, 16])       # nor is an underscore
 
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))

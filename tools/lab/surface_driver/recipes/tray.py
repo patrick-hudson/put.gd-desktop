@@ -2197,8 +2197,9 @@ def _budgie_clicked(ctx, notice, action):
 def _place_of(lines, words, *, alone):
     """The rectangle of WORDS in the first of LINES that has them one after the other, in any case, or None. ALONE: the line says nothing else.
 
-    A line that is read can go on into what lies beside the words, so its middle may be somewhere else. What has no letter or digit is no word."""
-    plain = lambda text: ' '.join(filter(None, (re.sub(r'^\W+|\W+$', '', word) for word in text.casefold().split())))
+    A line that is read can go on into what lies beside the words, so its middle may be somewhere else. What has no letter or digit is no word,
+    an underscore neither: Aurora's wallpaper beside the title was read as one, "_ Upload complete" (2026-12-23)."""
+    plain = lambda text: ' '.join(filter(None, (re.sub(r'^[\W_]+|[\W_]+$', '', word) for word in text.casefold().split())))
     for line in lines:
         read = [(plain(word), rect) for word, rect in line.get('words') or [(line['text'], line['rect'])] if plain(word)]
         for first in range(len(read)):
