@@ -1341,6 +1341,8 @@ def _no_outlines(page, across=40, down=20):
 class Menu:
     """A popup driven as a person does: by the words drawn on it. The same way for the tray and the window."""
 
+    bare = None     # the monitor before the menu came up at all, known once a row of it has been pressed
+
     def __init__(self, ctx, head=0, layout=4):
         self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
         self.row = None   # the height of the row pressed last
@@ -1348,15 +1350,27 @@ class Menu:
 
     def _lines(self, gap=24, outlines=True):
         """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
-        without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines. OUTLINES False takes the lines around rows away."""
+        without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines. OUTLINES False takes the lines around rows away.
+
+        Omarchy puts a submenu in its menu's place. Where it is smaller, the page behind shows again, and that has changed too: the block
+        pattern of the test's page was read, and "5 seconds" was not (monitors.tray_delay, 2026-12-23). Such a submenu is read as a menu that
+        has just come up: what isn't as in BARE."""
         ctx, (Image, ImageChops, _) = self.ctx, image_modules()
         from PIL import ImageFilter
         def settled():
             one = ctx.target.capture_image(self.head)
             time.sleep(.3)
             two = ctx.target.capture_image(self.head)
-            changed = None if self.before is None else ImageChops.difference(
-                two.convert('RGB'), self.before.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0)
+            differs = lambda other: ImageChops.difference(two.convert('RGB'), other.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0)
+            changed = None if self.before is None else differs(self.before)
+            if changed is not None and self.bare is not None:
+                popups = differs(self.bare)
+                gone = ImageChops.subtract(changed, popups).getbbox()       # changed, and as it was before any menu came up
+                if gone and gone[2] - gone[0] >= 60 and gone[3] - gone[1] >= 40:
+                    # The submenu alone: whatever is less than 40 pixels wide or high, such as the pointer or a lit icon in the bar, is no menu.
+                    solid = popups.reduce(8).point(lambda v: 255 if v else 0).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
+                    solid = solid.resize((solid.width * 8, solid.height * 8), Image.NEAREST).crop((0, 0, *two.size))
+                    changed = ImageChops.darker(popups, solid)
             place = self.box() if hasattr(self, 'box') else None
             if self.alone and not place:
                 return None
@@ -1396,12 +1410,22 @@ class Menu:
             texts = [''.join(line['text'].lower().split()) for line in lines]
             # "Capture region" is a row of its own beside "Capture region & edit".
             found = [line for line, text in zip(lines, texts) if text == wanted] or [line for line, text in zip(lines, texts) if wanted in text]
+            if not found and '0' in wanted and ctx.environment['desktop'].startswith('omarchy'):
+                # The zero of Omarchy's font has a bar in it, and the reader takes it for an 8 at any size: "18 seconds" (2026-12-23).
+                # No other digit passes, and what the row does is still asked of put.gd.
+                found = [line for line, text in zip(lines, texts) if len(text) == len(wanted) and all(a == b or (a, b) == ('0', '8') for a, b in zip(wanted, text))]
             return (image, found[0]) if len(found) == 1 else None
         try:
             return ctx.wait(look, 'the menu shows "%s"' % label, timeout=10)
         except RecipeFailed:
             _save(ctx, 'menu-without-row', ctx.target.capture_image(self.head))
             raise RecipeFailed('the menu shows "%s" once; it reads: %s' % (label, ' | '.join(read)))
+
+    def pressed(self, line, image):
+        """The row LINE is about to be pressed, and IMAGE is what the monitor shows until then."""
+        x, y, w, h = line['rect']
+        self.bare = self.bare or self.before
+        self.row, self.column, self.before = y + h // 2, x + w // 2, image
 
     def _beside(self, before, row):
         """Whether something as big as a submenu has come up since BEFORE. The row itself, [x, y, w, h], is lit now."""
@@ -1439,7 +1463,7 @@ class Menu:
         # Debian's Plasma opens a wide submenu under the resting pointer, with a row right there. Until the pointer has gone further than
         # 10 px or has moved more than 6 times since then, Qt takes a click for the one that opened the menu, and closes it (#3386).
         glide = range(28, -1, -4) if self.row is not None and tray._plasma(ctx) else (18, 12, 6, 0)
-        self.row, self.column, self.before = y + h // 2, x + w // 2, image
+        self.pressed(line, image)
         for step in glide:
             ctx.target.pointer(min(image.width - 1, self.column + step), self.row, image.width, image.height, head=self.head)
             time.sleep(.08)
@@ -1679,7 +1703,7 @@ def _submenu(ctx, menu, label, evidence=None):
     if evidence:
         _save(ctx, evidence, image)
     x, y, w, h = line['rect']
-    menu.row, menu.column, menu.before = y + h // 2, x + w // 2, image
+    menu.pressed(line, image)
     def rest():
         for step in (12, 0):
             ctx.target.pointer(menu.column + step, menu.row, image.width, image.height, head=menu.head)
