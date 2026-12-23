@@ -90,18 +90,25 @@ private slots:
     }
     // #3151: Proton's helper keeps the login, so it deletes it, with the link password unless another destination has it.
     void aProtonLoginIsDeletedByItsHelper_data() {
-        QTest::addColumn<bool>("sharedPassword");
-        QTest::newRow("own link password") << false;
-        QTest::newRow("shared link password") << true;
+        QTest::addColumn<QString>("password");
+        QTest::addColumn<QString>("othersPassword");
+        QTest::addColumn<QString>("deletedPassword");
+        const QString own = "putgd/proton/link/first", others = "putgd/proton/link/second";
+        QTest::newRow("own link password") << own << others << own;
+        QTest::newRow("shared link password") << own << own << QString();
+        QTest::newRow("named like another login") << "putgd/proton/second" << others << QString();
+        QTest::newRow("named like its own login") << "putgd/proton/first" << others << QString();
     }
     void aProtonLoginIsDeletedByItsHelper() {
-        QFETCH(bool, sharedPassword);
+        QFETCH(QString, password);
+        QFETCH(QString, othersPassword);
+        QFETCH(QString, deletedPassword);
         Rig rig;
         auto document = test::configuration(rig.dir.path(), true);
         QJsonArray profiles;
         for (const QString id : {"first", "second"}) {
             auto settings = ProtonProvider::defaults();
-            settings["sharePasswordReference"] = sharedPassword ? QString("putgd/proton/link/shared") : "putgd/proton/link/" + id;
+            settings["sharePasswordReference"] = id == "first" ? password : othersPassword;
             profiles.append(QJsonObject{{"id", id}, {"label", "Synthetic " + id}, {"provider", "proton-drive"}, {"settings", settings}, {"credentials", keychain("putgd/proton/" + id)}});
         }
         document["profiles"] = profiles;
@@ -119,7 +126,7 @@ private slots:
         QVERIFY(result["deleted"].toBool() && !result["revoked"].toBool(true));
         QCOMPARE(asked.size(), 1);
         QCOMPARE(asked[0]["login"].toString(), QString("putgd/proton/first"));
-        QCOMPARE(asked[0]["input"].toObject()["passwordReference"].toString(), sharedPassword ? QString() : QString("putgd/proton/link/first"));
+        QCOMPARE(asked[0]["input"].toObject()["passwordReference"].toString(), deletedPassword);
         QVERIFY(rig.store.deleted.isEmpty() && !rig.status.keychainSaved("putgd/proton/first"));
     }
     void aLockedKeychainSaysSoAndCanBeTriedAgain() {

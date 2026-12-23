@@ -315,13 +315,15 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    },Qt::QueuedConnection);
   };
   if(!kept.isEmpty())done({},{});
-  else if(profile["provider"]=="proton-drive"&&providerSetup_) {
-   // #3151: Proton's helper keeps this login, and the password for share links beside it.
+  else if(profile["provider"]=="proton-drive") {
+   if(!providerSetup_){done({"setup_unsupported",putgd::strings::resident::setup_service::account_setup_is_unavailable(),{}},{});return;}
+   // #3151: Proton's helper keeps this login, and the password for share links beside it. An edited configuration
+   // can give that password the name of a login, which then stays.
    const auto password=profile["settings"].toObject()["sharePasswordReference"].toString();
    const auto profiles=settings_.snapshot().profiles;bool shared=false;
    for(auto it=profiles.cbegin();it!=profiles.cend();++it)shared|=it.key()!=profileId&&(*it)["settings"].toObject()["sharePasswordReference"]==password;
    providerSetup_(kind,{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference},
-    password.isEmpty()||shared?QJsonObject{}:QJsonObject{{"passwordReference",password}},done,[](QJsonObject){});
+    password.isEmpty()||shared||password==name||entryUsedElsewhere(profileId,password)?QJsonObject{}:QJsonObject{{"passwordReference",password}},done,[](QJsonObject){});
   }else credentials_.eraseEntry(profileId,reference,[done](Error error){done(error,{{"deleted",true}});});
  }else if(kind=="unlockCredentials")credentials_.unlock(profileId,reference,complete);
  else if(tester_)tester_(profileId,profile,complete);

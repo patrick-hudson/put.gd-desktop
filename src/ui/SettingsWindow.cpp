@@ -5329,8 +5329,6 @@ bool SettingsWindow::loginShared(const QString& profileId)const{
 }
 void SettingsWindow::forgetLoginBeforeRemoving(const QString& profileId){
  loginForgetting_=profileId;updateSetupButton();
- // Proton's helper signs out there first, which takes a moment (#3151).
- if(profileOf(acceptedDocument(),profileId)["provider"]=="proton-drive")setupFeedback(putgd::strings::settings::settings_window::signing_out_of_proton());
  const auto proceed=[guard=QPointer<SettingsWindow>(this),profileId](const QJsonObject& job){
   if(!guard)return;
   guard->loginForgetting_.clear();guard->updateSetupButton();
@@ -5344,6 +5342,8 @@ void SettingsWindow::forgetLoginBeforeRemoving(const QString& profileId){
  const auto ask=[this,profileId,proceed]{
   // The removal can't be saved now, so the login stays with it.
   if(conflict_||autosaveBlocked_){proceed({});return;}
+  // Proton's helper signs out there first, which takes a moment (#3151).
+  if(profileOf(acceptedDocument(),profileId)["provider"]=="proton-drive")setupFeedback(putgd::strings::settings::settings_window::signing_out_of_proton());
   settings_.request("setup.forgetCredentials",{{"profileId",profileId},{"expectedRevision",settings_.revision()}},this,[this,proceed](Error e,QJsonObject data){
    if(e){proceed({});return;}
    const auto id=data["setupId"].toString();

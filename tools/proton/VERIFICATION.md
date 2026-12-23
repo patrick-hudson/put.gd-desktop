@@ -19,7 +19,7 @@ login, which the call would end.
 #2459's helper changes (reads joining the first connection choice, the read
 beside the link and the wait for a token refresh before exit, at the end of this
 file) made the helper
-`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, which
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, which
 reopened the native relink and P6 gates. Both ran again on 2026-12-08, and
 `notices/SOURCES.json` then had no open gate.
 
@@ -117,9 +117,9 @@ operation (`ProtonProvider::KeptHelperMs`, boot clock) instead of ending it; wit
 the sensitive text check on, an upload to Proton Drive is warmed when it is
 invoked, not at enqueue. That change left the helper binary alone: it was made
 and tested with `148d4c62…` and reopened none of its gates (the native relink
-proof and the desktop acceptance of helper 148d4c62 below). The current helper
-is `51b50c9c…`, from the helper changes at the end of this file; its native
-relink and P6 gates passed on 2026-12-08 (the section above). The application's
+proof and the desktop acceptance of helper 148d4c62 below). The next helper
+was `51b50c9c…`, from the helper changes at the end of this file; its native
+relink and P6 gates passed on 2026-12-08 (its section above). The application's
 lifecycle for the helper has changed, the tests below are synthetic, and live
 account checks are a separate run. These rules are what the tests below hold the transport to:
 
@@ -459,7 +459,7 @@ transfer mode is tracked as #2456; #2457 neither causes nor changes it.
 helper to `148d4c6234bb26cd7b3173a03120aa45ae160781d8439d011a930e170187183b`,
 which reopened the native relink and P6 gates. Both ran again on 2026-12-08,
 and `notices/SOURCES.json` then had no open gate. The helpers since reopened
-both; for the current helper, `51b50c9c…`, both passed again (top of this file).
+both; for helper `51b50c9c…`, both passed again (top of this file).
 
 **Native relink.** On aurora-amd's `putgd-build` Toolbx, the transport
 `proton-sources-0.25.0-crypto2.2.0-bun1.4.5` was downloaded again from the
@@ -1671,7 +1671,7 @@ the exit always waits one timer turn. 104 helper tests pass (101 before) on m74,
 directly three times and in both provisionings; `tsc --noEmit` is clean.
 
 The rebuilt helper is
-`0e89e88c536c9260544ea22779ad2a5631066a2647892422a011a7f204c1cf72`, provisioned on
+`51b50c9c8f4a6edc6952ba697ba44a449024a7ff3b09d0386d6b2b67b0acf09c`, provisioned on
 m74 before and after `SOURCES.json` was edited, with the same hash both times.
 `SOURCES.json` binds it and its changed overlay sources (`runtime.ts`,
 `runtime.test.ts`, `account.ts`). Its native relink proof and desktop/resource
