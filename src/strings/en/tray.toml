@@ -792,6 +792,10 @@ context = "Notification title: an encrypted link was copied."
 text = "Local save failed"
 context = "Notification title: the local copy couldn't be saved."
 
+[tray.completion.gnome_extension_updated]
+text = "GNOME extension updated"
+context = "Notification title: an action couldn't run because GNOME still has an older version of put.gd's extension loaded until the next login."
+
 [tray.completion.finished_with_errors]
 text = "Finished with errors"
 context = "Notification title: the upload finished but something went wrong."

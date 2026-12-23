@@ -129,6 +129,15 @@ private slots:
         QVERIFY(capabilities["window"].toObject()["available"].toBool());
         QVERIFY(capabilities["desktop"].toObject()["available"].toBool());
         QCOMPARE(capabilities["monitor"].toObject()["available"].toBool(), capture == 2);
+        if (capture != 2) {
+            const auto monitorError = capabilities["monitor"].toObject()["error"].toObject();
+            QCOMPARE(monitorError["code"].toString(), failure);
+            if (failure == "helper_outdated") {
+                QVERIFY(monitorError["details"].toObject()["loginRequired"].toBool());
+                QVERIFY(monitorError["message"].toString().startsWith(QStringLiteral("Log out and back in once to load the updated GNOME extension.")));
+                QVERIFY(monitorError["message"].toString().contains(QStringLiteral("capture one monitor, repeat a region or delay a capture")));
+            }
+        }
         QVERIFY(adapter.selectsRegions());
         QVERIFY(adapter.clickCapability()["available"].toBool());
         const QJsonObject appearance{{"tokens", QJsonObject{{"accent", "#102030"}}}};
@@ -149,6 +158,12 @@ private slots:
                     QCOMPARE(result.toJson(), advertised["error"].toObject());
                     QCOMPARE(result.details["loaded"].toInt(), loaded);
                     QCOMPARE(result.details["packaged"].toInt(), gnome::extensionVersion);
+                    if (failure == "helper_outdated") {
+                        QVERIFY(result.details["loginRequired"].toBool());
+                        QVERIFY(result.message.startsWith(QStringLiteral("Log out and back in once to load the updated GNOME extension.")));
+                    } else {
+                        QVERIFY(!result.details.contains("loginRequired"));
+                    }
                     QVERIFY(shell.prepared.isEmpty());
                     QVERIFY(shell.preview.isEmpty() && shell.acquisition.isEmpty());
                     continue;
