@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <string>
 #include <vector>
@@ -4259,15 +4260,6 @@ void checkRefusedOrExact(const char* name, const TrackResult& r, double truth) {
   check(name, !placed || exact);
 }
 
-// A case nightly is known to get wrong. The marker fails as soon as the case
-// passes, so the fix that cures it has to turn it into an ordinary check.
-void checkKnownFailure(const char* name, bool ok) {
-  if (ok) {
-    ++g_fail;
-    std::fprintf(stderr, "FAIL: known failure now passes, make it a normal check: %s\n", name);
-  }
-}
-
 // #3152: a video plays above the page's end while the page goes on by a few
 // pixels, or by most of the frame. The video disagrees at the page's own step
 // and is hardly in the overlap further away, so a frame was placed hundreds of
@@ -4396,12 +4388,11 @@ void testInsufficientOverlapAndFractionalGuards() {
                       chromeTracker.addFrame(withChrome(107.0875).view(), {true, 107, 12, 107, 1}, 40), 107.0875);
   const TrackResult chromeStill = chromeTracker.addFrame(withChrome(107.0875).view(), {}, 80);
   check("#2708 stationary chrome frame does not invent motion", chromeStill.offset == 0);
-  // Known nightly failure, owned by the #2708 matcher fix: after a refused
-  // step and a still frame, this step is placed at row 57 (true row 214) with
-  // confidence 0.97. Nightly d1f169d8f does the same.
-  const TrackResult chromeNext = chromeTracker.addFrame(withChrome(214.175).view(), {true, 107, 12, 107, 1}, 120);
-  checkKnownFailure("#2708 next fractional ruler step under chrome is refused or exact",
-                    chromeNext.status != TrackStatus::Placed || std::abs(double(chromeNext.position) - 214.175) <= 1.0);
+  // The frame above came without a step and looks at rest on the first one, but
+  // for most of its rows. Taken for that, it became the frame this one is
+  // compared with, and this one was placed at row 57 (#3474).
+  checkRefusedOrExact("#2708 next fractional ruler step under chrome is refused or exact",
+                      chromeTracker.addFrame(withChrome(214.175).view(), {true, 107, 12, 107, 1}, 120), 214.175);
 
   // An inner scrolling pane or a video-like repaint is not page motion.
   const Buf baseFrame = cropFrameFractional(ruler, 0.0, 1010);
@@ -5676,9 +5667,10 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
 }
 
 // A file manager's list (#2822): rows of 52 px on two shades in turn, all with
-// one icon, one size and one type, told apart by the number in the name only.
+// one icon, one size and one type, told apart by the number in the name only,
+// or by nothing.
 constexpr int kFileRow = 52;
-Buf makeFileList(int w, int rows) {
+Buf makeFileList(int w, int rows, bool numbered = true) {
   Buf page{w, rows * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(rows * kFileRow) * 4, 255)};
   const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
     for (int i = 0; i < letters; ++i)
@@ -5698,7 +5690,7 @@ Buf makeFileList(int w, int rows) {
     fillRect(page, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
     fillRect(page, 72, y + 4, 106, y + 48, 236, 236, 236);
     for (int line = 0; line < 6; ++line) fillRect(page, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
-    int n = r + 1;
+    int n = numbered ? r + 1 : 0;
     for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9, y + 20, n % 10);
     word(160, y + 20, 13, 5);
     word(w - 300, y + 20, 6, 77);
@@ -5725,6 +5717,61 @@ void testJumpInNumberedFiles() {
     }
     check("a jump past the numbered rows on screen joins none of them", placed == 4 && !wrong);
   }
+}
+
+// #3474: such a list looks the same again after two rows, one on each shade. A
+// step of that size leaves it at rest but for the numbers.
+void testNumberedFilesAtRest() {
+  constexpr int w = 760, h = 860;
+  const Buf files = makeFileList(w, 140), alike = makeFileList(w, 140, false);
+  // Also over a status bar that isn't known to stay yet, with put.gd's own bar
+  // in front of it, which is left out of the picture.
+  for (bool status : {false, true})
+    for (int step : {2, 4, 6, 26, 42}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      if (status) tracker.setExcluded({w - 220, h - 34, 200, 30});
+      int wrong = 0;
+      const int far = 32 + step * kFileRow;
+      for (int y : {0, 8, 32, far, far + 24, far + 65}) {
+        Buf f = cropFrame(files, y, h);
+        if (status) {
+          fillRect(f, 0, h - 40, w, h, 60, 62, 66);
+          fillNoise(f, 20, h - 28, 300, h - 12, 3);
+          fillNoise(f, w - 220, h - 34, w - 20, h - 4, uint32_t(y));
+        }
+        const auto r = tracker.addFrame(f.view());
+        wrong += r.status != TrackStatus::Skipped && r.position != y;
+      }
+      check("a list moved by some pairs of rows is not taken for one at rest", !wrong);
+    }
+  // At rest it stays at rest, whatever else changes there.
+  const struct { const char* name; std::function<void(Buf&, int)> paint; } beside[] = {
+      {"beside a clock", [](Buf& f, int i) { fillNoise(f, w - 90, h - 60, w - 10, h - 20, uint32_t(i)); }},
+      {"beside a video", [](Buf& f, int i) { fillFilm(f, 330, 300, 570, 460, i); }},
+      {"when its text is drawn anew", [](Buf& f, int i) {
+         if (i > 2) std::replace(f.px.begin(), f.px.end(), uint8_t(230), uint8_t(210));
+       }},
+      {"with a row lit under the pointer", [](Buf& f, int i) {
+         for (int y = (3 + i) * kFileRow; y < (4 + i) * kFileRow; ++y)
+           for (int x = 0; x < w * 4; ++x)
+             if (x % 4 != 3) f.px[size_t(y) * w * 4 + size_t(x)] = uint8_t(std::min(255, f.px[size_t(y) * w * 4 + size_t(x)] + 24));
+       }}};
+  for (const auto& b : beside)
+    for (const Buf* page : {&files, &alike}) {
+      if (page == &alike && &b == std::end(beside) - 1) continue;  // refused before, too: the light may as well have moved with the page
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      int skipped = 0, moved = 0;
+      for (int i = 0; i < 8; ++i) {
+        Buf f = cropFrame(*page, 0, h);
+        b.paint(f, i);
+        const auto r = tracker.addFrame(f.view());
+        skipped += r.status == TrackStatus::Skipped;
+        moved += r.position != 0;
+      }
+      check((std::string("a list at rest stays at rest ") + b.name).c_str(), !skipped && !moved);
+    }
 }
 
 // A timeline: every box has the same bar across its top, then one to four
@@ -7127,6 +7174,7 @@ void testSnapping() {
 
 void testAliases() {
   testJumpInNumberedFiles();
+  testNumberedFilesAtRest();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();

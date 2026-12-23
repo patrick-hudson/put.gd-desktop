@@ -15,7 +15,11 @@ reports it as `acquisition`:
   (version 3 or later) on a Plasma session. `kdeScreencast {available,
   version, outputs:[{name, logical}]}` carries the facts. A monitor or
   `desktop` target streams the named output (the first output when the
-  identity is empty). A `region` with a rectangle streams in physical pixels
+  identity is empty) at the output's current physical `wl_output` mode
+  (transposed when rotated 90° or 270°, with any odd physical axis cropped to
+  even, [#3518](https://github.com/putgd/put.gd-desktop/issues/3518)); if no
+  mode of at least 2 px per axis was reported, it falls back to the logical
+  even size. A `region` with a rectangle streams in physical pixels
   ([#3455](https://github.com/putgd/put.gd-desktop/issues/3455)): for a region
   inside one output it requests a non-resampling aligned `stream_region` (or
   falls back to `stream_output` only when no such rectangle fits inside the
@@ -26,10 +30,11 @@ reports it as `acquisition`:
   physical axis rounded down to even; otherwise (spanning outputs, or on
   version 5 or later an output below 100% or overlapped by a higher-scale
   output) it falls back to an unaligned `stream_region` at the highest
-  intersecting output's scale (at least 1.0, cropped to even when needed). The
-  ready ring, dimming and the control bar stay in the selected logical
-  coordinates while the ready layout carries `stream` (the predicted physical
-  stream size) and `canvas` reports the even physical pixels. If the even
+  intersecting output's scale (at least 1.0, cropped to even when needed). For
+  both output and region targets, the ready ring, dimming and the control bar
+  stay in logical coordinates while the ready layout carries `stream` (the
+  predicted physical stream size) and `canvas`, exports and click mapping use
+  the even physical pixels. If the even
   physical canvas would be under 2 px, preparation fails with
   `recording_target` ("The selected region is too small to record"). If
   PipeWire delivers a first frame whose size differs from the predicted

@@ -203,6 +203,14 @@ inline std::optional<KdeSelectedRegionPlan> planKdeRegionForOutputs(const QRect&
     return KdeSelectedRegionPlan{chosen, out.scale, plan};
 }
 
+// Physical pixel size of a KWin output stream (`stream_output`): the output's
+// current wl_output mode, transposed when rotated 90 or 270 degrees. Empty when
+// no usable mode (>= 2 px on each axis) was reported.
+inline QSize kdeOutputPhysicalSize(const QSize& mode, bool turned) {
+    if (mode.width() < 2 || mode.height() < 2) return {};
+    return turned ? mode.transposed() : mode;
+}
+
 // Physical size KWin's RegionScreenCastSource allocates for an unaligned
 // fallback stream_region of `logical` at `scale` (spanning outputs, sub-100%
 // on v5+, or overlapping higher-scale outputs).

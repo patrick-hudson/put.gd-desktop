@@ -1350,6 +1350,58 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             tray._budgie_clicked(ctx, notice, 'default')
         self.assertRegex(notes[0], r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms')
 
+    def click_among(self, rows, wanted, now=200.0):
+        """A click on the banner WANTED of ROWS, on a Budgie that shows an older banner above a newer one: (ids closed, id clicked, pauses)."""
+        closed, clicked, pauses = [], [], []
+
+        def shell(script):
+            if script.startswith('date'):
+                return {'returncode': 0, 'stdout': '%.1f\n' % now}
+            closed.append(int(script.split()[-1]))
+            next(n for n in rows if n['id'] == closed[-1])['closed'] = {'reason': 3, 'at': now}
+            return {'returncode': 0, 'stdout': '()'}
+
+        def click(ctx, words):
+            top = next(n for n in rows if not n['closed'] and words.casefold() in [t.casefold() for t in (n['summary'], n['body'], *n['actions'][1::2])])
+            clicked.append(top['id'])
+            wanted['action_events'].append({'action': 'default'})
+
+        def wait(asked, what, timeout=None):
+            if not asked():
+                raise RecipeFailed('timeout: ' + what)
+        ctx = SimpleNamespace(notifications=lambda: rows, shell=shell, wait=wait, blocked=self.blocked, note=lambda words: None,
+                              expect=lambda right, words: self.assertTrue(right, words))
+        with patch.object(tray, '_click_title', click), patch.object(tray.time, 'sleep', pauses.append):
+            tray._budgie_clicked(ctx, wanted, 'default')
+        return closed, clicked, pauses
+
+    @staticmethod
+    def banner(identity, summary='Upload complete', closed=None, body='', button='Open'):
+        return {'id': identity, 'at': 100.0 + identity, 'summary': summary, 'body': body, 'actions': ['default', button],
+                'closed': closed and {'reason': 1, 'at': closed}, 'action_events': []}
+
+    def test_the_click_goes_to_the_new_banner_and_not_to_an_older_one_with_the_same_words(self):
+        """links.notification_open, 2026-12-23: two uploads, and Budgie shows the first one's banner above the second one's."""
+        rows = [self.banner(2, closed=112.0), self.banner(3, 'Saved locally'), self.banner(4), self.banner(5)]
+        self.assertEqual(self.click_among(rows, rows[3]), ([4], [5], [.4]))     # a banner that says something else stays
+
+    def test_a_newer_banner_with_the_same_words_stays(self):
+        """It lies below, and it may be a notice that put.gd sent twice."""
+        rows = [self.banner(4), self.banner(5), self.banner(6)]
+        self.assertEqual(self.click_among(rows, rows[1])[:2], ([4], [5]))
+
+    def test_an_older_banner_is_compared_as_the_card_is_read(self):
+        for older in (self.banner(4, 'UPLOAD complete'), self.banner(4, 'photo.png', body='Upload complete'), self.banner(4, 'photo.png', button='Upload Complete')):
+            with self.subTest(older=older):
+                rows = [older, self.banner(5)]
+                self.assertEqual(self.click_among(rows, rows[1])[:2], ([4], [5]))
+
+    def test_the_click_waits_until_a_banner_that_closed_by_itself_has_faded(self):
+        for closed, pauses in ((199.9, [.4]), (150.0, [])):
+            with self.subTest(closed=closed):
+                rows = [self.banner(4, closed=closed), self.banner(5)]
+                self.assertEqual(self.click_among(rows, rows[1]), ([], [5], pauses))
+
     def test_a_portal_that_does_not_come_back_says_what_systemd_says(self):
         from tools.lab.surface_driver.fixtures import dialogs
         def shell(script, timeout=None, cleanup=False):
