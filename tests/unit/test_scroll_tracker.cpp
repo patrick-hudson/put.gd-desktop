@@ -4264,6 +4264,50 @@ void checkKnownFailure(const char* name, bool ok) {
   }
 }
 
+// #3152: a video plays above the page's end while the page goes on by a few
+// pixels, or by most of the frame. The video disagrees at the page's own step
+// and is hardly in the overlap further away, so a frame was placed hundreds of
+// rows from its place, and the image went on from there.
+void testVideoBesideLookAlikes() {
+  constexpr int h = 720, wide = 432, tall = 240, left = 820;
+  const Buf page = numberedRows(0, 33 * 40);
+  const auto shown = [&](int at, int rows, int picture) {
+    Buf f = cropFrame(page, at, h);
+    const int top = rows * 40 - 40 - tall - at;
+    for (int y = std::max(0, -top); y < tall && top + y < h; ++y)
+      for (int x = 0; x < wide; ++x)
+        for (int c = 0; c < 3; ++c)  // soft colours that drift
+          f.px[size_t((top + y) * f.w + left + x) * 4 + c] =
+              uint8_t(128 + 110 * std::sin(x * 0.045 + picture * (0.5 + 0.2 * c)) * std::cos(y * 0.06 - picture * 0.3 + c));
+    return f;
+  };
+  const struct {
+    const char* name;
+    int rows, from, to;
+    TrackerHint hint;
+  } steps[] = {
+      {"4 px down", 22, 156, 160, {true, 15, 19}},
+      {"10 px down", 23, 190, 200, {true, 34, 38}},
+      {"402 px down", 26, 70, 472, {true, 402, 144}},
+      {"301 px up", 20, 311, 10, {true, -301, 109}},
+  };
+  for (const auto& step : steps) {
+    int off = 0, missed = 0;
+    for (int picture = 0; picture < 30; picture += 2) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(shown(step.from, step.rows, picture).view(), {}, 0);
+      const auto r = tracker.addFrame(shown(step.to, step.rows, picture + 3).view(), step.hint, 120);
+      off += r.status == TrackStatus::Placed && r.position != step.to - step.from;
+      missed += r.status != TrackStatus::Placed;
+    }
+    if (off || missed) std::fprintf(stderr, "beside a video, %s: %d misplaced, %d not placed of 15\n", step.name, off, missed);
+    check("a look-alike never beats the page's step beside a video", off == 0);
+    // A picture that hides too much of a step is waited out, but most are placed.
+    check("the page's step beside a video is placed", missed <= 3);
+  }
+}
+
 void testInsufficientOverlapAndFractionalGuards() {
   // GTK 4 at 125% moves 85.67 logical px per wheel notch: 107.0875 stream
   // pixels. The 100% integer-step control must stay placed; every fractional
@@ -6579,6 +6623,7 @@ void testSnapping() {
   testSnapScroll(false);
   testSnapScroll(true);
   testSnapScroll(false, true);
+  testVideoBesideLookAlikes();
   testInsufficientOverlapAndFractionalGuards();
 }
 

@@ -844,10 +844,10 @@ void ScrollTracker::bandTally(const Signature& cur, const Signature& ref, int d,
   t.total();
 }
 
-// The same for cells, on every second row, per tile of bands: the finer
+// The same for cells, on every second row (or `every`), per tile of bands: the finer
 // check that decides between neighbouring offsets and between lines of text
 // that differ in a few characters.
-void ScrollTracker::cellTally(const Signature& cur, const Signature& ref, int d, Tally& t) const {
+void ScrollTracker::cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every) const {
   const int H = cur.h, B = cur.bands, C = cur.cells;
   const int y0 = std::max(0, -d), y1 = std::min(H, H - d);
   t.clear(B, H);
@@ -867,7 +867,7 @@ void ScrollTracker::cellTally(const Signature& cur, const Signature& ref, int d,
     std::fill(ci.begin(), ci.end(), 0);
   };
   int tileRow = y0 / kTileRows;
-  for (int y = y0; y < y1; y += 2) {
+  for (int y = y0; y < y1; y += every) {
     if (y / kTileRows != tileRow) {
       fold(tileRow);
       tileRow = y / kTileRows;
@@ -979,6 +979,19 @@ constexpr double kLookAlikeRows = 0.80;
 // (SessionOptions::stepFraction).
 constexpr double kWheelStepShare = 0.40;
 constexpr int kWalk = 32;
+// Offsets the quick look by cells looks at more closely, and those it lists
+// (searchByCells).
+constexpr size_t kCellLooks = 32;
+constexpr size_t kCellPeaks = 3;
+// A tile counts as explained where at least this many cells were compared.
+constexpr unsigned kTileCells = 4;
+// A candidate explains a frame better than another one where, of the tiles
+// both could explain, it alone explains this many, and this many times those
+// the other alone does (betterStep).
+constexpr int kBetterTiles = 2;
+constexpr int kBetterTimes = 8;
+// And this many times where the driver expects the one and not the other.
+constexpr int kBetterTimesExpected = 2;
 // Offsets closer than this are the same place.
 constexpr int kSamePlaceRows = 8;
 // Milliseconds between two placed frames compared with the image.
@@ -1105,6 +1118,8 @@ void ScrollTracker::judge(Candidate& c, const Tally& bands, const Tally& cells, 
   if (movedRows + stillRows == 0 && (hasDyn_ || allowAllMovingCols)) countCoverage(true);
   c.bands = bands.share();
   c.cells = cells.share();
+  c.tileAgree = cells.agree;
+  c.tileInf = cells.inf;
   c.rowVerdicts = rowVerdicts(cells);
   c.area = shown ? double(moving) / shown : 0.0;
   c.other = shown ? double(other) / shown : 0.0;
@@ -1179,6 +1194,81 @@ std::vector<ScrollTracker::Candidate> ScrollTracker::searchPair(const Signature&
       if (m[size_t(y / kTileRows) * B + k] == 1) masked[size_t(y) * B + k] = 0;
   searchPass(cur, ref, expected, masked, out, floorOverride);
   return out;
+}
+
+// Whether an offset explains a tile: nearly every cell compared in it agrees.
+bool ScrollTracker::explains(unsigned agree, unsigned inf) const {
+  return inf >= kTileCells && agree >= opts_.recoverCells * inf;
+}
+
+// Another quick look, by cells and by how many of them agree, where every
+// candidate leaves a fifth or more of what the frame shows unexplained. A
+// playing video fills whole bands at each offset that keeps it in view: the
+// page's own short step agreed in 16% of the bands and was not even listed,
+// but in 87% of the cells, where the look-alike taken agreed in 39% (#3152).
+// What it finds is listed for decide's comparison only.
+void ScrollTracker::searchByCells(const Signature& cur, const Signature& ref, int expected, int uncertainty,
+                                  std::vector<Candidate>& out) const {
+  int shown = 0, explained = -1;
+  for (size_t i = 0; i < texCellTile_.size(); ++i) shown += texCellTile_[i] >= 2;
+  for (const Candidate& c : out) {
+    if (!c.accepted) continue;
+    int n = 0;
+    for (size_t i = 0; i < c.moving.size(); ++i) n += texCellTile_[i] >= 2 && (c.moving[i] == 1 || stillTile(i));
+    explained = std::max(explained, n);
+  }
+  if (explained < 0 || explained >= (1.0 - opts_.secondLayer) * shown) return;
+  const int H = height_, C = cur.cells, dmax = H - sliverRows(opts_, H);
+  if (dmax < 1) return;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  std::vector<int> agreeing(size_t(2 * dmax + 1), 0);
+  for (int d = -dmax; d <= dmax; ++d) {
+    if (d == 0) continue;
+    unsigned agree = 0, inf = 0;
+    for (int y : anchors_)
+      if (y + d >= 0 && y + d < H)
+        lanes(cur.cellRow(y), ref.cellRow(y + d), cur.cellTexRow(y), ref.cellTexRow(y + d), &cellIncl_[size_t(y) * C],
+              &refCellIncl_[size_t(y + d) * C], C, tol, agree, inf);
+    agreeing[size_t(d + dmax)] = int(agree);
+  }
+  // The video's cells count here too: its own pattern agrees with itself in
+  // half of them at some offset. So the best ones are compared by the tiles
+  // they explain.
+  std::vector<int> peaks;
+  for (int i = 0; i <= 2 * dmax; ++i) {
+    const auto from = agreeing.begin() + std::max(0, i - 1), to = agreeing.begin() + std::min(2 * dmax + 1, i + 2);
+    if (agreeing[size_t(i)] > 0 && std::max_element(from, to) - agreeing.begin() == i) peaks.push_back(i);
+  }
+  const auto best = [&](size_t keep) {
+    std::sort(peaks.begin(), peaks.end(), [&](int a, int b) {
+      return std::make_tuple(-agreeing[size_t(a)], std::abs(a - dmax - expected), a) <
+             std::make_tuple(-agreeing[size_t(b)], std::abs(b - dmax - expected), b);
+    });
+    if (peaks.size() > keep) peaks.resize(keep);
+  };
+  // A step of most of the frame has few cells to agree in: where the driver
+  // expects one, the best there is listed too.
+  int there = -1;
+  for (int p : peaks)
+    if (std::abs(p - dmax - expected) <= uncertainty && (there < 0 || agreeing[size_t(p)] > agreeing[size_t(there)])) there = p;
+  best(kCellLooks);
+  Tally bands, cells;
+  for (int p : peaks) {
+    cellTally(cur, ref, p - dmax, cells);
+    int& tiles = agreeing[size_t(p)] = 0;
+    for (size_t i = 0; i < cells.inf.size(); ++i) tiles += explains(cells.agree[i], cells.inf[i]);
+  }
+  best(kCellPeaks);
+  if (there >= 0 && std::find(peaks.begin(), peaks.end(), there) == peaks.end()) peaks.push_back(there);
+  for (int p : peaks) {
+    const int d = p - dmax;
+    if (std::any_of(out.begin(), out.end(), [&](const Candidate& c) { return c.d == d; })) continue;
+    bandTally(cur, ref, d, bands);
+    cellTally(cur, ref, d, cells);
+    Candidate& c = out.emplace_back();
+    c.d = d;
+    judge(c, bands, cells, std::max(0, -d), std::min(H, H - d));
+  }
 }
 
 // One look: every offset that keeps more than a sliver of overlap, coarsely
@@ -1431,10 +1521,149 @@ bool ScrollTracker::disagreesInMostRows(const std::vector<uint8_t>& rows) {
   return compared >= 2 && 2 * disagreed > compared;
 }
 
+// A playing video lowers `cells` only where the overlap still holds it: a
+// look-alike over a few rows past the video scored 0.84 against 0.59 for the
+// page's own step, and the frame was placed 640 rows up (#3152). So two
+// candidates are compared in the rows of tiles that both could explain: how many
+// tiles does only the one explain, how many only the other. The page's step
+// explains nearly every tile outside the video. A look-alike leaves those out in
+// which its rows differ, and has one of its own only by chance, in the video.
+ScrollTracker::Explained ScrollTracker::explainedAlone(const Candidate& a, const Candidate& b) const {
+  const int from = std::max({0, -a.d, -b.d}), to = std::min({height_, height_ - a.d, height_ - b.d});
+  const size_t B = bandLo_.size() - 1;
+  Explained n;
+  for (int tr = (from + kTileRows - 1) / kTileRows; std::min(height_, (tr + 1) * kTileRows) <= to; ++tr) {
+    if (tr * kTileRows >= height_) break;
+    for (size_t t = size_t(tr) * B; t < (size_t(tr) + 1) * B; ++t) {
+      const bool byA = explains(a.tileAgree[t], a.tileInf[t]), byB = explains(b.tileAgree[t], b.tileInf[t]);
+      n.a += byA && !byB && b.tileInf[t] >= kTileCells;
+      n.b += byB && !byA && a.tileInf[t] >= kTileCells;
+      n.byB += byB;
+      n.both += byA && byB;
+      if (byA && byB) n.lessB += (a.tileInf[t] - a.tileAgree[t]) - (b.tileInf[t] - b.tileAgree[t]);
+    }
+  }
+  return n;
+}
+
+// The candidate that explains the frame better than `pick`, if any: the best of
+// those that do. A video that pans is a layer of its own and explains the tiles
+// it covers, so a candidate that does no better than `pick` has no say. Nor has
+// one that goes against the way the driver scrolls.
+const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Candidate>& cands, const Candidate& pick,
+                                                          int expected, int uncertainty) const {
+  const auto better = [](int mine, int theirs, int times = kBetterTimes) {
+    return mine >= kBetterTiles && mine >= times * theirs;
+  };
+  const auto expectedAt = [&](const Candidate& c) { return std::abs(c.d - expected) <= uncertainty; };
+  // The way the driver scrolls, of the last step where it expects none.
+  const int way = std::abs(expected) > uncertainty ? expected : lastMove_;
+  const auto goesThere = [&](const Candidate& c) { return way != 0 && (c.d > 0) == (way > 0); };
+  // Tiles explained per row of the overlap, as a comparison without a division.
+  const auto explainsAsMuch = [&](const Candidate& a, const Candidate& b) {
+    long long tilesA = 0, tilesB = 0;
+    for (size_t t = 0; t < a.tileInf.size() && t < b.tileInf.size(); ++t) {
+      tilesA += explains(a.tileAgree[t], a.tileInf[t]);
+      tilesB += explains(b.tileAgree[t], b.tileInf[t]);
+    }
+    return tilesA >= kBetterTiles && tilesA * (height_ - std::abs(b.d)) >= tilesB * (height_ - std::abs(a.d));
+  };
+  // By how strong the case against `pick` is: the tiles alone, the tiles with
+  // the driver, or the driver where the tiles do not tell the two apart (rows
+  // that repeat exactly, or one step up and one down with no rows in common).
+  std::array<std::vector<const Candidate*>, 3> found;
+  for (const Candidate& c : cands) {
+    if (std::abs(c.d - pick.d) < kSamePlaceRows || (way != 0 && !goesThere(c) && !expectedAt(c))) continue;
+    // Film grain averages out in a band, so the video's tiles seem to move with
+    // the page and their cells speak against it: the acceptance is not asked,
+    // only that enough of the frame moves along.
+    if (!c.accepted && (c.area < opts_.minArea || c.coverage < opts_.minRowCoverage || c.rows < opts_.minEvidenceRows)) continue;
+    const Explained n = explainedAlone(c, pick);
+    // Another pane explains its own tiles, not those `pick` explains.
+    if (2 * n.both < n.byB) continue;
+    const bool said = expectedAt(c) && !expectedAt(pick);
+    if (better(n.a, n.b)) found[0].push_back(&c);
+    else if (said && better(n.a, n.b, kBetterTimesExpected)) found[1].push_back(&c);
+    else if (n.b == 0 && n.lessB <= 0 && (said || (!expectedAt(pick) && way != 0 && !goesThere(pick))) && explainsAsMuch(c, pick))
+      found[2].push_back(&c);
+  }
+  const auto strongest = std::find_if(found.begin(), found.end(), [](const auto& of) { return !of.empty(); });
+  if (strongest == found.end()) return nullptr;
+  for (const Candidate* a : *strongest) {
+    const bool beaten = std::any_of(cands.begin(), cands.end(), [&](const Candidate& b) {
+      const Explained n = explainedAlone(b, *a);
+      return std::abs(b.d - a->d) >= kSamePlaceRows && better(n.a, n.b);
+    });
+    if (!beaten && std::all_of(strongest->begin(), strongest->end(), [&](const Candidate* b) {
+          if (std::abs(a->d - b->d) < kSamePlaceRows) return true;
+          const Explained n = explainedAlone(*a, *b);
+          if (better(n.a, n.b)) return true;
+          if (expectedAt(*a) != expectedAt(*b)) return expectedAt(*a);
+          if (goesThere(*a) != goesThere(*b)) return goesThere(*a);
+          return std::abs(a->d) < std::abs(b->d) && a->movingTiles > b->movingTiles;
+        }))
+      return a;
+  }
+  return nullptr;
+}
+
+// The exact row of a candidate: at it every cell of the page's tiles agrees,
+// a row off not one tile with an edge does. Which rows a video agrees best at
+// does not say, and at twice the size all edges are on every second row, so
+// every row is compared.
+void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const {
+  Tally bands, cells;
+  const int H = height_, dmax = H - sliverRows(opts_, H), from = c.d;
+  int best = -1, at = from;
+  for (int i = 0; i < 2 * kSamePlaceRows - 1; ++i) {
+    const int d = from + (i % 2 ? (i + 1) / 2 : -i / 2);  // the nearest first
+    if (d == 0 || std::abs(d) > dmax) continue;
+    cellTally(cur, ref, d, cells, 1);
+    int whole = 0;
+    for (size_t t = 0; t < cells.inf.size(); ++t) whole += cells.inf[t] >= kTileCells && cells.agree[t] == cells.inf[t];
+    if (whole > best) best = whole, at = d;
+  }
+  if (at == from) return;
+  c = Candidate{};
+  c.d = at;
+  bandTally(cur, ref, at, bands);
+  cellTally(cur, ref, at, cells);
+  judge(c, bands, cells, std::max(0, -at), std::min(H, H - at));
+}
+
+// The decision: the choice below, unless a driver's hint is known and another
+// candidate explains the frame better than the one it takes. Then only that one
+// is left to it. A frame the choice refuses stays refused, and an offset listed
+// for this comparison alone never changes the choice otherwise. With the pair
+// of frames given, what the pick leaves unexplained is looked for once more.
+int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
+                          bool* byExpectation, SkipReason* why, int* unexplainedPick, bool rejectEdgePhantom,
+                          const Signature* cur, const Signature* ref) const {
+  const auto extra = std::stable_partition(cands.begin(), cands.end(), [](const Candidate& c) { return !c.extra; });
+  std::vector<Candidate> all(std::make_move_iterator(extra), std::make_move_iterator(cands.end()));
+  cands.erase(extra, cands.end());
+  const int pick = choose(cands, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
+  // One that agrees nearly everywhere it can has nothing that speaks against it.
+  if (pick < 0 || !hinted || cands[size_t(pick)].cells >= opts_.recoverCells) return pick;
+  all.insert(all.end(), cands.begin(), cands.end());
+  if (cur && ref) searchByCells(*cur, *ref, expected, uncertainty, all);
+  const Candidate* better = betterStep(all, cands[size_t(pick)], expected, uncertainty);
+  if (!better) return pick;
+  Candidate step = *better;
+  if (cur && ref) toTheRow(*cur, *ref, step);
+  step.accepted = true;
+  step.extra = false;
+  std::erase_if(cands, [&](const Candidate& c) { return c.d == step.d; });
+  for (Candidate& c : cands) c.accepted = false;
+  cands.push_back(std::move(step));
+  *why = SkipReason::None;
+  return choose(cands, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
+}
+
 // The decision among the candidates: the best by cells; equal ones (content
 // that repeats) are decided by the expected offset only when it singles one
 // out, otherwise the frame is skipped. Returns the index, or -1.
-int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
+int ScrollTracker::choose(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
                           bool* byExpectation, SkipReason* why, int* unexplainedPick,
                           bool rejectEdgePhantom) const {
   *byExpectation = false;
@@ -6601,7 +6830,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   SkipReason why = SkipReason::None;
   int unexplainedPick = -1;
   const bool dropPhantom = share < opts_.stillFallback;
-  int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom);
+  int pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, &unexplainedPick, dropPhantom, &cur, &ref);
   // The pair refused a tie that holds a place agreeing in every cell: the
   // place is known to the pair, beyond what the image holds yet. Set again
   // where the pair is decided again (after marking changing bands).
@@ -6646,7 +6875,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     bool lb = false;
     SkipReason lw = SkipReason::None;
     int lowUnexp = -1;
-    const int lowPick = decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp, dropPhantom);
+    const int lowPick = decide(lowCands, expected, uncertainty, hinted, &lb, &lw, &lowUnexp, dropPhantom, &cur, &ref);
     const int idx = lowUnexp >= 0 ? lowUnexp : lowPick;
     if (idx >= 0) {
       const Candidate& lc = lowCands[size_t(idx)];
@@ -6678,7 +6907,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
       if (skipRun_ <= 1) dynWarmupRecovery = true;
       computeExcluded(cur, ref, lastPos_);
       cands = searchPair(cur, ref, expected);
-      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom, &cur, &ref);
       noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
@@ -6717,7 +6946,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     if (marked) {
       if (state_ != TrackState::Lost && skipRun_ <= 1) dynWarmupRecovery = true;
       cands = searchPair(cur, ref, expected);
-      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom);
+      pick = decide(cands, expected, uncertainty, hinted, &byExp, &why, nullptr, dropPhantom, &cur, &ref);
       noteExactTie();
       if (pick < 0 && why == SkipReason::NoMatch) {
         refusedCandPos = upos;
@@ -6734,9 +6963,16 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   if (hinted && pick < 0 && noMatch && !still &&
       std::min(height_ / 2, std::max(sliverRows(opts_, height_), 128)) > opts_.minOverlapRows) {
     std::vector<Candidate> narrow = searchNarrowOverlap(cur, ref, expected, true);
+    // What the first look found stays in the comparison: refused there, the
+    // page's own step still says that a look-alike in a sliver is none (#3152).
+    for (const Candidate& c : cands)
+      if (std::none_of(narrow.begin(), narrow.end(), [&](const Candidate& n) { return n.d == c.d; })) {
+        narrow.push_back(c);
+        narrow.back().extra = true;
+      }
     bool nb = false;
     SkipReason nw = SkipReason::None;
-    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw, nullptr, dropPhantom);
+    const int np = decide(narrow, expected, uncertainty, hinted, &nb, &nw, nullptr, dropPhantom, &cur, &ref);
     if (np >= 0) {
       cands = std::move(narrow);
       pick = np;
