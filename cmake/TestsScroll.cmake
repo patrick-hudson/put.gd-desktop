@@ -10,6 +10,11 @@ if(BUILD_TESTING)
     set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")
     list(APPEND PUTGD_SCROLL_TRACKER_TESTS ${tracker_test})
   endforeach()
+  # #2721: KWin fractional-scale region alignment and crop math.
+  add_executable(test_kde_region_plan tests/unit/test_kde_region_plan.cpp)
+  target_include_directories(test_kde_region_plan PRIVATE src)
+  target_link_libraries(test_kde_region_plan PRIVATE putgd_build_options Qt6::Core Qt6::Test)
+  add_test(NAME kde_region_plan_contract COMMAND test_kde_region_plan)
   # #2708: scroll.inspect's Auto-scroll state from start to Stop, against a fake backend.
   add_executable(test_scroll_capture_service tests/integration/test_scroll_capture_service.cpp)
   target_include_directories(test_scroll_capture_service PRIVATE src tests)
