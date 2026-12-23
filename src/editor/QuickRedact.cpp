@@ -1329,7 +1329,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
     while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
     const auto word=segment.text.mid(at,stop-at);
-    if(word.size()!=prefix.length+1||base+int(candidate.capturedEnd(3))!=stop||word.count('.')!=1||!hasDigit(word)||QSet<QChar>(word.cbegin()+4,word.cend()).size()<5)continue;
+    if(word.size()!=prefix.length+1||base+int(candidate.capturedEnd(3))<stop||word.count('.')!=1||!hasDigit(word)||QSet<QChar>(word.cbegin()+4,word.cend()).size()<5)continue;
    }
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.

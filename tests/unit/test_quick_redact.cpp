@@ -1407,6 +1407,9 @@ private slots:
   for(const auto& row:{github,aws,hole})QCOMPARE(found(row,{"key"}),texts(row));
   // The letters of the beginning itself don't make a key begin: a short example and the next column's cell.
   QCOMPARE(found({at(QString("sk")+"_live_XXXX",12,100),at("98765A",180,50)},{"key"}),QStringList{});
+  // A key ID with a dot in its middle, before a word whose capital could go on with it.
+  const auto dotted=QString("AK")+"IAJFE3.MJA2BDBFDONL";
+  for(const auto& next:QStringList{"Active","last"})QCOMPARE(found({at(dotted,12,200),at(next,220,50)},{"key"}),QStringList{"key: "+dotted});
   // Not a word longer than what the key still lacks.
   auto beside=hole;beside.append(at("Kx7@Qp9]",366,60));
   QCOMPARE(found(beside,{"key"}),texts(hole));
