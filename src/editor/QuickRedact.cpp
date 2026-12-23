@@ -412,7 +412,7 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    if(seen.contains(domains.at(k)))continue;
    seen.insert(domains.at(k));hyphens=qMax(hyphens,domains.at(k).count('-'));auto rest=domains.at(k),ending=QString(),name=QString();
    for(int labels=0;labels<2&&rest.contains('.');++labels){
-    const auto cut=rest.lastIndexOf('.');name=labels?rest.mid(cut+1).remove(other):QString();ending=(rest.mid(cut+1)+ending).remove(other);rest=rest.left(cut);
+    const auto cut=rest.lastIndexOf('.');name=labels?rest.mid(cut+1).remove(other):QString();ending.prepend(rest.mid(cut+1).remove(other));rest=rest.left(cut);
     auto host=rest;host.remove(other);if(host.size()>=3&&!hosts.contains(host))hosts.append(host);
     if(!rest.contains('.')&&!names.contains(host))names.append(host);
     if(endings.size()<24&&std::none_of(endings.cbegin(),endings.cend(),[&](const Ending& other){return other.text==ending;}))endings.append({ending,name});
