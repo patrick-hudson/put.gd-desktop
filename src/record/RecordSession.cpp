@@ -4,6 +4,7 @@
 #include <chrono>
 #include "EffectiveAudio.h"
 #include "DebugLog.h"
+#include "KdeRegionPlan.h"
 #include "MediaProbe.h"
 #include <QBuffer>
 #include <QDir>
@@ -635,10 +636,10 @@ void RecordSession::prepareNative(Reply reply) {
         return;
     }
     const bool region = target_.kind == "region" && !target_.rect.isEmpty();
-    QRect rect = target_.rect;
-    rect.setWidth(rect.width() & ~1);
-    rect.setHeight(rect.height() & ~1);
     if (acquisition == "mutter-screencast") {
+        QRect rect = target_.rect;
+        rect.setWidth(rect.width() & ~1);
+        rect.setHeight(rect.height() & ~1);
         auto done = [guard, reply, acquisition](Error error, MutterScreenCast::Stream stream) {
             if (!guard) return;
             if (error) { reply(error, {}); return; }
@@ -658,9 +659,9 @@ void RecordSession::prepareNative(Reply reply) {
     auto done = [guard, reply, acquisition](Error error, KdeScreencast::Stream stream) {
         if (!guard) return;
         if (error) { reply(error, {}); return; }
-        guard->finishWayland(stream.node, -1, stream.logical, stream.logical, acquisition, reply);
+        guard->finishWayland(stream.node, -1, stream.logical, stream.logical, acquisition, reply, stream.streamSize, stream.crop);
     };
-    if (region) kde_.streamRegion(rect, done);
+    if (region) kde_.streamRegion(target_.rect, done, false, true);
     else kde_.streamOutput(target_.identity, done);
 #else
     preparePortal(std::move(reply));
@@ -716,9 +717,15 @@ void RecordSession::prepareImageCopy(Reply reply) {
 }
 // `shared` is the monitor or area the stream covers; `streamRect` is what the
 // stream frames show (equal unless a region is cropped out of a portal share).
-void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply) {
+// When `streamSize` is valid (a KWin physical-pixel region stream, #3455), it
+// names the PipeWire buffer size in physical pixels and `streamCrop` (if valid)
+// names the selected region inside it; `resolved.rect` stays in logical desktop
+// coordinates while `resolved.canvas` and `portalCrop_` use physical pixels.
+void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop) {
     portalFd_ = fd;
     portalNode_ = node;
+    portalCrop_ = {};
+    portalStreamSize_ = {};
     portalTarget_ = true;
     ResolvedTarget resolved;
     resolved.rect = streamRect;
@@ -731,6 +738,13 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
         resolved.rect = portalCrop_.translated(shared.topLeft());
     }
     resolved.canvas = QSize(resolved.rect.width() & ~1, resolved.rect.height() & ~1);
+    if (streamSize.isValid()) {
+        const auto geom = kdeEvenRecordingGeometry(streamSize, streamCrop);
+        if (geom.canvas.isEmpty()) { cancelLocal(); reply({"recording_target", putgd::strings::record::record_session::region_too_small_to_record(), {{"shared", rectJson(shared)}}}, {}); return; }
+        portalStreamSize_ = geom.streamSize;
+        portalCrop_ = geom.crop;
+        resolved.canvas = geom.canvas;
+    }
     if (target_.kind == "window") {
         // The window's size when recording was asked for, at its output's scale
         // (the stream carries device pixels); later sizes are letterboxed into it.
@@ -741,6 +755,7 @@ void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, con
         if (resolved.rect.isEmpty()) resolved.rect = QRect(QPoint(0, 0), resolved.canvas);
     }
     resolved.layout = QJsonObject{{"acquisition", source}, {"node", double(node)}, {"shared", rectJson(shared)}};
+    if (portalStreamSize_.isValid()) resolved.layout["stream"] = sizeJson(portalStreamSize_);
     if (target_.kind == "window") resolved.layout["window"] = QJsonObject{{"identity", target_.identity}, {"title", window_["title"].toString()}};
     resolved_ = resolved;
     enterPhase(HelperPhase::Ready);
@@ -878,7 +893,18 @@ void RecordSession::begin(Reply reply) {
         // its last odd column or row to the even canvas, as the region crop already does (review #1275).
         if (!options.crop.isValid() && resolved_.canvas != imageCopySize_) options.crop = QRect(QPoint(), resolved_.canvas);
     }
-    else if (portalTarget_) { options.rect = resolved_.layout["shared"].isArray() ? QRect(resolved_.layout["shared"].toArray()[0].toInt(), resolved_.layout["shared"].toArray()[1].toInt(), resolved_.layout["shared"].toArray()[2].toInt(), resolved_.layout["shared"].toArray()[3].toInt()) : resolved_.rect; options.pipewireFd = portalFd_; options.pipewireNode = portalNode_; options.crop = portalCrop_; }
+    else if (portalTarget_) {
+        options.rect = portalStreamSize_.isValid()
+            ? QRect(QPoint(), portalStreamSize_)
+            : resolved_.layout["shared"].isArray()
+                ? QRect(resolved_.layout["shared"].toArray()[0].toInt(), resolved_.layout["shared"].toArray()[1].toInt(),
+                        resolved_.layout["shared"].toArray()[2].toInt(), resolved_.layout["shared"].toArray()[3].toInt())
+                : resolved_.rect;
+        options.pipewireFd = portalFd_;
+        options.pipewireNode = portalNode_;
+        options.crop = portalCrop_;
+        options.expectedStreamSize = portalStreamSize_;
+    }
     if (portalTarget_ && !imageCopy_ && target_.kind == "window") {
         // A window stream changes size with the window (KWin, the portal) or
         // moves the window inside a larger buffer (Mutter): follow the crop,
