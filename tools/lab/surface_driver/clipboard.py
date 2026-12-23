@@ -423,10 +423,18 @@ class Lease:
                 raise RecipeBlocked('exact clipboard orphan recovery failed; no resident started')
             self.report['reaped_pids'] = json.loads(result['stdout'])
         except (OSError, ValueError, RuntimeError, RecipeBlocked) as error:
-            self.close()
-            if isinstance(error, RecipeBlocked):
+            blocked = error
+            if not isinstance(error, RecipeBlocked):
+                when = 'while it read the clipboard' if self.identity else 'before it said who it is'
+                blocked = RecipeBlocked('clipboard preservation unavailable; no resident started: ' + when + ', '
+                                        + (str(error) if type(error) is RuntimeError else type(error).__name__))
+            try:
+                self.close()
+            except RecipeBlocked as closing:       # a keeper that hangs doesn't end in time either, and that alone says nothing
+                blocked = RecipeBlocked(str(blocked) + '; then ' + str(closing), issue=blocked.issue)
+            if blocked is error:
                 raise
-            raise RecipeBlocked('clipboard preservation unavailable; no resident started') from error
+            raise blocked from error
 
     def close(self):
         import subprocess

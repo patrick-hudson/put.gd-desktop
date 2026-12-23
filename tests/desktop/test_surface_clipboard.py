@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -126,6 +127,27 @@ class ClipboardLeaseTests(unittest.TestCase):
             result = json.loads((Path(root) / 'unit-result.json').read_text())
             self.assertEqual(result['sets'], [{'text/plain': b'line 1\r\nline 2\x00\xff'.hex(),
                                                'application/x-putgd-unit': bytes(range(256)).hex()}])
+
+    def test_a_keeper_that_hangs_says_where_and_that_it_did_not_end(self):
+        """On Kubuntu only "restoration deadline exceeded" was kept, from ending a keeper that had never been ready."""
+        from tools.lab.surface_driver import clipboard
+        from tools.lab.surface_driver.api import RecipeBlocked
+        for says, where in (('', 'before it said who it is'), (json.dumps({'identity': {'argv': ['python3'], 'pid': 4242}}), 'while it read the clipboard')):
+            process = mock.Mock(stdin=mock.Mock(closed=False))
+            process.poll.return_value = 0
+            process.wait.side_effect = subprocess.TimeoutExpired('ssh', 8)
+            target = mock.Mock(root='/tmp/sd-unit')
+            target.session.return_value = '{}'
+            target.prefix.return_value = ''
+            target.physical.ssh_arguments, target.physical.endpoint = ['ssh'], 'unit'
+            target.execute.return_value = {'returncode': 0, 'stdout': '[]'}
+            lines = [(says.encode(), b'')] if says else []
+            with mock.patch('subprocess.Popen', return_value=process), \
+                    mock.patch.object(clipboard, 'read_line', side_effect=[*lines, RuntimeError('clipboard readiness timed out')]):
+                with self.assertRaises(RecipeBlocked) as blocked:
+                    clipboard.Lease(target, []).start()
+            self.assertEqual(str(blocked.exception), 'clipboard preservation unavailable; no resident started: ' + where +
+                             ', clipboard readiness timed out; then clipboard keeper restoration deadline exceeded')
 
     def test_exact_pid_guard_refuses_reused_identity(self):
         from tools.lab.surface_driver.clipboard import process_identity, stop_exact
