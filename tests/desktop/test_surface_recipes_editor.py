@@ -350,7 +350,7 @@ class FileDialog(unittest.TestCase):
     def test_the_desktops_own_dialog_is_looked_for_in_other_programs_too(self):
         seen = []
 
-        def accessible(query, toplevel=False):
+        def accessible(query, toplevel=False, title=None):
             seen.append(query)
             return [] if query['owned'] else [{'name': query['name'], 'role': 'dialog', 'visible': True, 'showing': True, 'states': [], 'pid': 7,
                                                'rect': [20, 560, 930, 500]}]

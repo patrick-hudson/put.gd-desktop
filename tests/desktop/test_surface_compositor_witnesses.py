@@ -643,6 +643,44 @@ class PixelWitness(unittest.TestCase):
             self.assertFalse(probe.raise_toplevel(dict(query, title='put')))
             self.assertEqual([call.args[1] for call in raised.call_args_list], ['put.gd'])
 
+    def test_only_the_window_that_was_asked_for_is_looked_for(self):
+        """A recording check's own cover fills the screen behind the review window: nothing it could be found by, 2.5 s each time."""
+        class Node:
+            def __init__(self, name, role, rect, pid=0, children=()):
+                self.name, self.role, self.rect, self.pid, self.children, self.description = name, role, rect, pid, children, ''
+            def getRoleName(self): return self.role
+            def get_process_id(self): return self.pid
+            def getAttributes(self): return []
+            def getState(self): return SimpleNamespace(contains=lambda value: value in ('visible', 'showing', 'enabled'))
+            def queryComponent(self): return SimpleNamespace(getExtents=lambda coords: tuple(self.rect))
+            def queryText(self): raise NotImplementedError
+            def queryAction(self): raise NotImplementedError
+            def __iter__(self): return iter(self.children)
+        def program(pid, name, size):
+            return Node(name, 'application', [0, 0, 1, 1], pid, [Node(name, 'frame', [0, 0, *size], pid)])
+        root = Node('desktop', 'desktop frame', [0, 0, 1, 1], 0, [program(41, 'cover', (320, 200)), program(42, 'review', (80, 50))])
+        listed = [dict(id=name, title=name, wm_class=name, focus=name == 'review') for name in ('cover', 'review')]
+        looked = []
+
+        def grim(wid=None):
+            looked.append(wid)
+            return {None: self.screen, 'review': self.window, 'cover': (320, 200, b'\xff\0\xff' * (320 * 200))}[wid]
+        api = SimpleNamespace(DESKTOP_COORDS=0, **{'STATE_' + k.upper(): k for k in ('visible', 'showing', 'enabled')})
+        query = {'compositor': {'kind': 'toplevel-pixels'}, 'title': '^review$'}
+        with patch.dict(probe.os.environ, XDG_SESSION_TYPE='wayland'), patch.dict(sys.modules, pyatspi=api), \
+                patch.object(probe, 'desktop_root', return_value=root), patch.object(probe, 'popup_roots', return_value=[]), \
+                patch.object(probe, 'owned', return_value=True), patch.object(probe, 'compositor_windows', return_value={'windows': listed}), \
+                patch.object(probe, 'app_id_names', lambda name, pid: name == {41: 'cover', 42: 'review'}[pid]), \
+                patch.object(probe.WaylandPlacement, 'MAP_SETTLE', 0), patch.object(probe, 'grim', grim):
+            box = probe.geometry(query)
+            self.assertEqual([box[k] for k in ('x', 'y', 'width', 'height', 'window_id')], [113, 47, 80, 50, 'review'])
+            self.assertEqual([row['rect'] for row in probe.windows(query)], [[113, 47, 80, 50]])
+            self.assertNotIn('cover', looked)
+            with self.assertRaisesRegex(RuntimeError, 'cover: the window has no distinctive pixels'):    # asked for, it is looked for
+                probe.geometry(dict(query, title='^cover$'))
+            self.assertEqual({row['name']: row['rect'] for row in probe.windows({'compositor': query['compositor']})},
+                             {'review': [113, 47, 80, 50], 'cover': None})      # and so is each window when no title is given
+
     def test_only_a_check_that_wants_the_window_in_front_raises_it(self):
         from tools.lab.surface_driver.api import RecipeBlocked
         from tools.lab.surface_driver.context import DriverContext
