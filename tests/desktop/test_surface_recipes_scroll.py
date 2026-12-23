@@ -507,34 +507,92 @@ class NoticesOnGnome(unittest.TestCase):
 
 
 class NoticeDesk:
-    """A desktop with a clock of its own. put.gd says that its capture stopped, and the next capture takes that word back.
+    """A desktop with a clock of its own. put.gd says that its capture stopped and that the picture is saved; its next capture takes both back.
 
-    IDLE_KEEPS: GNOME, where a banner stays until the pointer moves. TAKES: whether put.gd takes its notification back.
+    KIND: "all" shows every banner at once and says when one runs out (Plasma). "queue" shows one at a time, and nobody is told that one
+    ran out: a later CloseNotification still answers 3 (Cinnamon). "idle" is a queue whose banner goes two seconds after the pointer has moved (GNOME).
+    "card" answers 3 at once and leaves the card where it is (quickshell).
+    TAKES: how long after the start put.gd takes its own back, or None. BUSY: how long the check needs before it asks for the capture.
+    STIRS: the person's capture itself counts as somebody being there.
     """
 
-    def __init__(self, title="Scrolling capture stopped", *, before=False, closes=True, idle_keeps=False, leaves=True, sends=True, takes=True,
-                 life=8.0):
-        self.now, self.rows, self.up, self.moved = 0.0, [], None, -1.0
-        self.title, self.closes, self.idle_keeps, self.leaves, self.sends, self.takes, self.life = title, closes, idle_keeps, leaves, sends, takes, life
-        self.before, self.proved, self.settled = before, [], 0
-        self.page = page(range(21), Layout(1000)).crop((0, 0, 1000, 840))
+    def __init__(self, title="", *, kind="all", before=False, closes=True, leaves=True, sends=True, takes=0.0, life=8.0, saved=0.0, busy=0.0, stirs=False, red=False):
+        self.now, self.rows, self.up, self.waiting, self.later, self.moved = 0.0, [], [], [], [], -1.0
+        self.title, self.kind, self.closes, self.leaves, self.sends, self.takes, self.life = title, kind, closes, leaves, sends, takes, life
+        self.before, self.proved, self.settled, self.saved, self.busy, self.last, self.pointer, self.next, self.stirs = before, [], 0, saved, busy, 0, None, 0, stirs
+        self.page, self.pictures = page(range(21), Layout(1000)).crop((0, 0, 1000, 840)), []
         self.ctx = SimpleNamespace(
-            profile={"notifications": {"accessible": {"application": "gnome-shell*" if idle_keeps else "plasmashell*"}}}, recipe=SimpleNamespace(red=None),
-            notifications=lambda: self.rows, wait=self.wait, expect=self.expect, blocked=self.blocked, break_here=lambda: None)
+            profile={"notifications": {"accessible": {"application": {"queue": "cinnamon*", "idle": "gnome-shell*"}.get(kind, "plasmashell*")}}},
+            recipe=SimpleNamespace(red=scroll.notices_stay if red else None), broken=red, notifications=lambda: [dict(row) for row in self.rows],
+            wait=self.wait, expect=self.expect, blocked=self.blocked, shell=self.shell)
+        self.ctx.break_here = lambda: self.ctx.recipe.red and scroll.notices_stay(self.ctx)
         s = self.s = Scroll.__new__(Scroll)
-        s.__dict__.update(ctx=self.ctx, scope=None, missed=None, id=None, open=lambda *_a, **_k: None, on_screen=self.on_screen, layout=lambda: Layout(1000),
-                          settle=lambda: setattr(self, "settled", self.settled + 1), _no_banners=self.close, begin=self.begin, by_itself=lambda: None,
-                          expect_end=self.ended, page=lambda *_a, **_k: None, picture=lambda *_a: None, hand=lambda *_a: None, finish=lambda *_a: None,
-                          expect_rows=lambda: None, expect=lambda right, what, seen="": self.expect(right, what))
+        s.__dict__.update(ctx=self.ctx, scope=SimpleNamespace(defer=lambda *_a: None), missed=None, id=None, spec={"left": 90, "top": 55, "height": 840},
+                          open=lambda *_a, **_k: None, on_screen=self.on_screen, layout=lambda: Layout(1000), settle=self.settle, _no_banners=self.close,
+                          begin=self.begin, by_itself=lambda: None, expect_end=self.ended, page=lambda *_a, **_k: None, picture=self.picture,
+                          hand=self.hand, finish=lambda *_a: self.tell("Saved locally"), expect_rows=self.expect_rows,
+                          expect=lambda right, what, seen="": self.expect(right, what))
         self.ctx.fixture = lambda _name: s
 
     def sleep(self, seconds):
-        self.now += seconds
+        """Time passes, in small steps, and what is due happens."""
+        until = self.now + seconds
+        while self.now < until - 1e-9:
+            self.now = min(until, self.now + .05)
+            for due in [due for due in self.later if due[0] <= self.now]:
+                self.later.remove(due)
+                due[1]()
+            for one in list(self.up):
+                age, stays = self.now - one["shown"], one["urgent"] and self.kind in ("queue", "idle")
+                if self.leaves and not stays and age > one["life"] and (self.kind != "idle" or self.now > one.get("moved", 1e9) + 2):
+                    self.up.remove(one)
+                    self.next = self.now + .3
+                    if self.kind in ("all", "card"):
+                        self.closed(one, 1)
+            if self.waiting and (self.kind in ("all", "card") or not self.up and self.now >= self.next):
+                one = self.waiting.pop(0)
+                one["shown"] = self.now
+                self.up.append(one)
+
+    def closed(self, one, why):
+        if one["row"] and not one["row"]["closed"]:
+            one["row"]["closed"] = {"reason": why, "at": self.now}
+
+    def notify(self, title, life, *, own=True, urgent=False):
+        self.last += 1
+        row = {"id": self.last, "summary": title, "body": "Stopped at 2,000 px. The page continues below.", "closed": None} if own else None
+        if own and self.sends:
+            self.rows.append(row)
+        one = {"id": self.last, "title": title, "life": life, "row": row, "urgent": urgent, "own": own}
+        self.waiting.append(one)
+        self.ids = getattr(self, "ids", {}) | {self.last: one}
+        return self.last
+
+    def tell(self, title):
+        self.notify(title, self.life)
+
+    def take(self, which):
+        self.closed(which, 3)
+        if self.kind != "card" or not which["own"]:
+            self.up = [one for one in self.up if one is not which]
+            self.waiting = [one for one in self.waiting if one is not which]
+
+    def shell(self, command, **_more):
+        """notify-send: it has gone when the monitor asks who it was, so none of its own is in the monitor's list."""
+        if "CloseNotification" in command:
+            self.take(self.ids[int(command.split()[-1])])
+            return {"stdout": ""}
+        life = int(command.split(" -t ")[1].split()[0]) / 1000 if self.kind in ("all", "card") else self.life
+        titles = command.split("for said in ")[1].split(";")[0].strip("'").split("' '")
+        return {"stdout": "\n".join(str(self.notify(title, life, own=False, urgent="critical" in command)) for title in titles) + "\n"}
 
     def expect(self, right, what):
         if not right:
             raise RecipeFailed(what)
         self.proved.append(what)
+
+    def expect_rows(self):
+        self.expect(not self.spoilt, "the saved picture is right")
 
     def blocked(self, why):
         raise RecipeBlocked(why)
@@ -549,59 +607,104 @@ class NoticeDesk:
 
     def close(self):
         self.before = self.before and not self.closes
+        self.up, self.waiting = [], []
+
+    def settle(self):
+        self.settled += 1
+        self.hand(["to", 30, 475])
+
+    def picture(self, label):
+        if label == "a notification over the page":
+            self.sleep(self.busy)
+
+    def hand(self, *steps):
+        self.sleep(.1)
+        for step in steps:
+            if step[0] == "to":
+                self.moved, (x, y) = self.now, step[1:]
+                for one in self.up:
+                    one.setdefault("moved", self.now)
+                self.pointer = (x - 90, y - 55) if x >= 90 else None
 
     def begin(self, driver, **_more):
-        self.driver = driver
-        if self.up and self.takes:
-            self.end(3)
-
-    def end(self, why):
-        self.up["closed"], self.up = {"reason": why, "at": self.now}, None
+        if self.stirs and driver == "user":
+            self.hand(["to", 30, 475])
+        self.s.id = "a capture"
+        if self.takes is not None:
+            own = [one for one in self.up + self.waiting if one["own"]]
+            own += [one for one in getattr(self, "ids", {}).values() if one["own"] and one not in own and one["row"] and not one["row"]["closed"]]
+            self.later.append((self.now + self.takes, lambda: [self.take(one) for one in own]))
+        self.sleep(.3)
+        self.spoilt = any(not one["own"] for one in self.up + self.waiting)
 
     def ended(self, endReason, **_more):
         if endReason == "height_cap":
-            row = {"id": len(self.rows) + 1, "summary": "Scrolling capture stopped", "body": "Stopped at 2,000 px. The page continues below.", "closed": None}
-            self.shown, self.up = self.now, row
-            if self.sends:
-                self.rows.append(row)
-
-    def pointer_away(self, _ctx):
-        self.moved = self.now
+            self.tell("Scrolling capture stopped")
+            self.later.append((self.now + self.saved, lambda: self.tell("Saved locally")))
+            self.sleep(.1)
 
     def on_screen(self):
-        self.sleep(.1)
-        if self.up and self.leaves and self.now > self.shown + self.life and (not self.idle_keeps or self.moved > self.shown):
-            self.end(1)
+        self.sleep(.2)
         screen = self.page.copy()
-        if self.up or self.before:
+        if self.pointer:
+            screen.paste((0, 0, 0), (*self.pointer, self.pointer[0] + 14, self.pointer[1] + 20))
+        for place, one in enumerate(self.up):
+            screen.paste((40, 40, 40), (600, 20 + 100 * place, 960, 100 + 100 * place))
+            screen.paste((200, 10, one["id"]), (610, 30 + 100 * place, 620, 40 + 100 * place))      # which one it is, for the reader below
+        if self.before:
             screen.paste((40, 40, 40), (600, 20, 960, 100))
         return screen
 
     def run(self):
-        """The whole check. What the reader sees of a banner is this desktop's TITLE."""
+        """The whole check. What the reader sees of a banner is its title, or this desktop's TITLE."""
         def read(_ctx, card, _layout):
-            assert card.width > 300 and card.getpixel((60, 40)) == (40, 40, 40)
-            return [{"text": self.title}, {"text": "The page continues below."}]
-        with patch.object(scroll, "time") as clock, patch("tools.lab.surface_driver.recipes.outcomes._show_banners"), \
-                patch("tools.lab.surface_driver.recipes.tray._ocr", read), patch("tools.lab.surface_driver.recipes.tray._pointer_away", self.pointer_away):
-            clock.monotonic.side_effect = lambda: self.now
-            clock.sleep.side_effect = self.sleep
+            assert 300 < card.width <= 360, "only the banner, without the pointer"
+            shown = {pixel[2] for _count, pixel in card.getcolors(1 << 20) if pixel[:2] == (200, 10)}
+            return [{"text": self.title or self.ids[one]["title"]} for one in sorted(shown)]
+        with patch.object(scroll, "time") as clock, patch.object(scroll_fixture, "time") as other, \
+                patch("tools.lab.surface_driver.recipes.outcomes._show_banners"), patch("tools.lab.surface_driver.recipes.tray._ocr", read):
+            for one in clock, other:
+                one.monotonic.side_effect = lambda: self.now
+                one.sleep.side_effect = self.sleep
             scroll.no_notices.__wrapped__(self.ctx)
         return self
 
 
 class WhoseNotice(unittest.TestCase):
     """Neon on #3601: any banner counted as put.gd's, and one that was there from the start became part of the page."""
+    PASSED = "the capture takes put.gd's notification off the page"
 
     def test_put_gds_own_notice_passes(self):
-        for desk in (NoticeDesk(), NoticeDesk(idle_keeps=True), NoticeDesk("Scrolling capture stoppcd | Stopped at 2,000 px")):
-            with self.subTest(desk.title):
-                self.assertIn("the capture takes put.gd's notification off the page", desk.run().proved)
+        for desk in (NoticeDesk(), NoticeDesk(kind="idle", life=4.0), NoticeDesk(kind="queue", life=4.0), NoticeDesk("Scrolling capture stoppcd | Stopped at 2,000 px")):
+            with self.subTest(desk.kind):
+                self.assertIn(self.PASSED, desk.run().proved)
+
+    def test_put_gds_second_notice_counts_as_well(self):
+        # Mint, 2026-12-23: the first one's four seconds were over, and "Saved locally" was in its place.
+        self.assertIn(self.PASSED, NoticeDesk(kind="queue", life=4.0, busy=4.0).run().proved)
+
+    def test_the_first_picture_of_a_banner_is_kept(self):
+        class Quick(NoticeDesk):
+            """Its banner is gone when the monitor has answered."""
+            def __init__(self):
+                super().__init__()
+                self.ctx.notifications = self.answers
+
+            def answers(self):
+                if len(self.rows) == 2 and self.up and self.now < 5:
+                    self.up = []
+                return self.rows
+        with self.assertRaisesRegex(RecipeBlocked, "can't tell"):    # and not: read there: nothing
+            Quick().run()
 
     def test_another_programs_banner_is_not_taken_for_it(self):
-        for title in ("Low Disk Space on Filesystem root", "Scrolling capture incomplete", "Saved locally"):
-            with self.subTest(title), self.assertRaisesRegex(RecipeBlocked, "not put.gd's .Scrolling capture stopped.; read there: " + title):
+        for title in ("Low Disk Space on Filesystem root", "Scrolling capture incomplete", "Saved to Downloads"):
+            with self.subTest(title), self.assertRaisesRegex(RecipeBlocked, "not what put.gd sent.*read there: " + title):
                 NoticeDesk(title).run()
+
+    def test_saved_locally_counts_only_when_put_gd_has_said_it(self):
+        with self.assertRaisesRegex(RecipeBlocked, "not what put.gd sent.*read there: Saved locally"):
+            NoticeDesk("Saved locally", saved=1000.0).run()
 
     def test_a_banner_without_a_word_from_put_gd_fails(self):
         with self.assertRaisesRegex(RecipeFailed, "desktop notification: Scrolling capture stopped"):
@@ -621,19 +724,45 @@ class WhoseNotice(unittest.TestCase):
             NoticeDesk(leaves=False).run()
 
     def test_gnome_lets_it_go_once_the_pointer_moves(self):
-        desk = NoticeDesk(idle_keeps=True).run()
-        self.assertGreater(desk.moved, 0)
-        self.assertEqual([row["closed"]["reason"] for row in desk.rows], [1, 3])
+        desk = NoticeDesk(kind="idle", life=4.0).run()
+        self.assertGreater(desk.moved, 11)
 
     def test_a_notice_that_only_ran_out_fails(self):
-        with self.assertRaisesRegex(RecipeFailed, "the desktop's reason: 1"):
-            NoticeDesk(takes=False, life=4.0).run()
-        with self.assertRaisesRegex(RecipeFailed, "off the page"):
-            NoticeDesk(takes=False).run()
+        for kind, life in ("all", 4.0), ("queue", 2.0):
+            with self.subTest(kind), self.assertRaisesRegex(RecipeFailed, "left alone"):
+                NoticeDesk(kind=kind, takes=None, life=life).run()
+        for kind in "all", "idle":
+            with self.subTest(kind), self.assertRaisesRegex(RecipeFailed, "off the page"):
+                NoticeDesk(kind=kind, takes=None).run()
 
-    def test_the_desktops_own_reason_decides_where_a_notice_is_short(self):
-        # GNOME and Cinnamon let one go after four seconds, about as long as put.gd needs to take it back on a slow guest.
-        self.assertEqual([row["closed"]["reason"] for row in NoticeDesk(life=1.0).run().rows], [1, 3])
+    def test_a_banner_that_went_early_by_itself_fails(self):
+        # GNOME lets it go as soon as somebody is there, long before the time it stayed when nobody was.
+        with self.assertRaisesRegex(RecipeFailed, "the desktop's reason: none"):
+            NoticeDesk(kind="idle", life=1.0, takes=None, stirs=True, saved=1000.0).run()
+
+    def test_a_banner_gone_before_the_capture_proves_nothing(self):
+        # put.gd's late CloseNotification is still answered with 3, although nothing was on the screen any more.
+        with self.assertRaisesRegex(RecipeBlocked, "gone before the capture"):
+            NoticeDesk(kind="queue", life=4.0, busy=10.0).run()
+
+    def test_a_banner_that_ran_out_before_put_gd_asked_does_not_pass(self):
+        with self.assertRaisesRegex(RecipeFailed, "the desktop's reason: none"):
+            NoticeDesk(kind="queue", life=2.0, takes=4.5).run()
+
+    def test_a_card_that_stays_after_the_answer_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, "off the page"):
+            NoticeDesk(kind="card").run()
+
+    def test_a_notice_taken_when_its_time_was_nearly_up_proves_nothing(self):
+        with self.assertRaisesRegex(RecipeBlocked, "can't tell"):
+            NoticeDesk(kind="queue", life=2.0, takes=2.6).run()
+
+    def test_the_failure_on_purpose_goes_all_the_way(self):
+        """notify-send has gone when the monitor asks who it was, so put.gd's own older notification is the last one in the list."""
+        for kind, life in (("all", 8.0), ("queue", 4.0), ("idle", 4.0)):
+            desk = NoticeDesk(kind=kind, life=life, red=True)
+            with self.subTest(kind), self.assertRaisesRegex(RecipeFailed, "3 broken in turn, each one missed: .*left alone"):
+                desk.run()
 
 
 class LastScreen(unittest.TestCase):
