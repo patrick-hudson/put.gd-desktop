@@ -1,5 +1,9 @@
 """Which notices tell a person that the keyring is locked and has to be unlocked."""
+import hashlib
+import os
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -9,7 +13,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, RecipeBlocked  # noqa: E402
 from tools.lab.surface_driver.recipes import keyring, shorteners  # noqa: E402
 from tools.lab.surface_driver.recipes.keyring import tells_locked  # noqa: E402
 
@@ -68,6 +72,141 @@ class PutBack(unittest.TestCase):
         with mock.patch.object(keyring, 'locked') as asked, self.assertRaises(RecipeBlocked):
             keyring.locked_keyring(ctx)
         self.assertEqual((done, asked.call_count), ([], 0))
+
+    def test_a_desktop_without_a_keyring_gets_one_before_it_is_locked(self):
+        """Mint's guest had none. The check called that locked, and put.gd was wrong for saying that there is no login."""
+        for name in ('/', '/org/freedesktop/secrets/collection/login'):
+            made = name == '/'
+            replies = iter(['made' if made else 'unlocked', False, True])   # made, or opened with the login's password; open; locked
+            scope, notes = mock.Mock(), []
+            scope.json.side_effect = lambda code: next(replies)
+            ctx = SimpleNamespace(placement='guest', environment={'desktop': 'mint-cinnamon-x11'}, note=notes.append, blocked=mock.Mock(side_effect=RecipeBlocked),
+                                  wait=lambda ready, what: self.assertTrue(ready(), what))
+            with self.subTest(name):
+                keyring.lock(ctx, scope)
+                self.assertIn("'Lock'", scope.python.call_args.args[0])
+                self.assertEqual(bool(notes), made)
+                with mock.patch.object(keyring, 'lock') as lock, mock.patch.object(keyring, 'unlock') as unlock:
+                    keyring.restore(ctx, scope, True)
+                self.assertEqual((lock.called, unlock.called), (not made, made))
+
+    def test_a_keyring_with_another_password_is_left_as_it_was(self):
+        """GNOME's guests have one. The check takes its own, and the desktop's is the default again afterwards."""
+        theirs = '/org/freedesktop/secrets/collection/login'
+        replies, scope, notes = iter([theirs, False, True]), mock.Mock(), []
+        scope.json.side_effect = lambda code: next(replies)
+        ctx = SimpleNamespace(placement='guest', environment={'desktop': 'fedora-gnome-wayland'}, note=notes.append,
+                              wait=lambda ready, what: self.assertTrue(ready(), what))
+        keyring.lock(ctx, scope)
+        self.assertTrue(notes)
+        with mock.patch.object(keyring, 'lock') as lock, mock.patch.object(keyring, 'unlock') as unlock:
+            keyring.restore(ctx, scope, True)
+        self.assertIn("SetAlias', GLib.Variant('(so)', ('default', '%s'))" % theirs, scope.python.call_args.args[0])
+        self.assertEqual((lock.called, unlock.called, ctx.refused), (False, False, None))
+
+    def test_a_wallet_that_cannot_be_prepared_says_why(self):
+        """Aurora, 2026-12-23: the receipt had only the number of a line."""
+        scope, notes = mock.Mock(), []
+        scope.json.side_effect = ['/', 'prepare > restart: the default wallet is still another one']
+        ctx = SimpleNamespace(note=notes.append, blocked=mock.Mock(side_effect=lambda why: self.fail(why)))
+        with self.assertRaisesRegex(AssertionError, 'prepare > restart: the default wallet'):
+            keyring._wallet(ctx, scope)
+        self.assertIn('restart', notes[0])
+        for call in scope.json.call_args_list:
+            compile(call.args[0], 'sent to the desktop', 'exec')
+
+    def test_debian_keeps_its_wallets_in_the_older_service(self):
+        """Debian 13 has no ksecretd: kwalletd6 has the wallets and answers for the keyring."""
+        definitions = keyring.WALLET.removeprefix(keyring.SECRETS)
+        for comm, path in (('ksecretd', '/ksecretd'), ('kwalletd6', '/modules/kwalletd6'), ('gnome-keyring-d', None)):
+            asked, bus, GLib = [], mock.Mock(), mock.Mock()
+            bus.call_sync.return_value.unpack.return_value = (77,)
+            names = {'bus': bus, 'GLib': GLib, 'root': '/', 'ask': lambda at, *rest: asked.append(at)}
+            exec(definitions, names)
+            with self.subTest(comm), mock.patch('pathlib.Path.read_text', return_value=comm + '\n'):
+                if path:
+                    names['wallet']('wallets', None, '(as)')
+                    self.assertEqual(asked, [path])
+                else:
+                    self.assertRaises(AssertionError, names['wallet'], 'wallets', None, '(as)')
+
+    def wallets(self, has_kwallet, shut):
+        """The functions sent to the desktop: KWallet's old interface there or not, and what is asked of it."""
+        asked, bus = [], mock.Mock()
+        bus.call_sync.return_value.unpack.return_value = (77,)
+        class GLib:
+            Variant = staticmethod(lambda kind, value: value)
+            VariantType = staticmethod(lambda kind: kind)
+            class Error(Exception):
+                pass
+        def ask(path, interface, method, args, reply):
+            asked.append(method)
+            if method == 'Introspect':
+                return ('<interface name="org.kde.KWallet">' if has_kwallet else '<interface name="org.kde.kwalletcompat">',)
+            if method == 'Get':
+                return (shut.pop(0),)
+            return (['putgdlocked'],) if method == 'wallets' else (True,)
+        names = {'bus': bus, 'GLib': GLib, 'root': '/', 'ask': ask}
+        exec(keyring.WALLET.removeprefix(keyring.SECRETS), names)
+        return names, asked
+
+    def test_a_newer_kwallet_opens_its_wallet_only_at_a_login(self):
+        """KWallet 6.33 (Aurora) has no org.kde.KWallet at /ksecretd."""
+        for has_kwallet in (False, True):
+            names, asked = self.wallets(has_kwallet, [True, True, False])
+            names['login'] = lambda: asked.append('login')
+            with self.subTest(has_kwallet), tempfile.TemporaryDirectory() as folder, mock.patch('time.sleep'), \
+                    mock.patch('pathlib.Path.read_text', return_value='ksecretd\n'):
+                names['folder'] = Path(folder)
+                names['opened']()
+                self.assertEqual(('login' in asked, 'pamOpen' in asked), (not has_kwallet, has_kwallet))
+                asked.clear()
+                names['close']()
+                self.assertEqual(('Lock' in asked, 'close' in asked), (not has_kwallet, has_kwallet))
+
+    def test_an_open_wallet_needs_no_login(self):
+        names, asked = self.wallets(False, [False])
+        names['login'] = lambda: self.fail('the wallet is open')
+        with tempfile.TemporaryDirectory() as folder, mock.patch('pathlib.Path.read_text', return_value='ksecretd\n'):
+            names['folder'] = Path(folder)
+            names['opened']()
+
+    def test_the_login_sends_the_hash_as_kwallet_pam_does(self):
+        """A stand-in for ksecretd reads as its --pam-login does: 56 bytes from the pipe, then one connection until its end."""
+        stand_in = """#!%s
+import os, socket, sys
+assert os.environ['PAM_KWALLET5_LOGIN'] and 'XDG_SESSION_ID' not in os.environ and sys.argv[1] == '--pam-login'
+sent = os.read(int(sys.argv[2]), 100)
+said = socket.socket(fileno=int(sys.argv[3])).accept()[0].recv(100)
+print(sent.hex(), len(said))
+""" % sys.executable
+        with tempfile.TemporaryDirectory() as home:
+            wallets = Path(home) / '.local/share/kwalletd'
+            wallets.mkdir(parents=True)
+            (wallets / 'putgdlocked.salt').write_bytes(b's' * 56)
+            program = Path(home) / 'ksecretd'
+            program.write_text(stand_in)
+            program.chmod(0o700)
+            ran = subprocess.run([sys.executable, '-c', keyring.LOGIN, str(program), 'putgdlocked'], env={**os.environ, 'HOME': home, 'XDG_SESSION_ID': '3'},
+                                 capture_output=True, text=True, timeout=20)
+        self.assertEqual(ran.stdout.split(), [hashlib.pbkdf2_hmac('sha512', b'putgd-lab', b's' * 56, 50000, dklen=56).hex(), '0'], ran.stderr)
+
+    def test_shlink_opens_a_locked_wallet_before_its_own_keyring(self):
+        """put.gd calls KWallet locked although the key went to the check's own keyring (Aurora)."""
+        needs = next(recipe.needs for recipe in REGISTRY if recipe.function is shorteners.shlink)
+        self.assertLess(needs.index('open-wallet'), needs.index('loopback-s3'))
+        for placement, desktop, shut, opens in (('guest', 'aurora-kde-wayland', True, True), ('guest', 'kubuntu-kde-wayland', False, False),
+                                                ('guest', 'fedora-gnome-wayland', True, False), ('native', 'aurora-kde-wayland', True, False)):
+            scope = mock.Mock()
+            scope.ctx = SimpleNamespace(placement=placement, environment={'desktop': desktop}, kwallet=True)
+            scope.json.return_value = shut
+            with self.subTest(desktop=desktop, placement=placement), mock.patch.object(keyring, '_wallet') as wallet:
+                keyring.opened_by_the_login(scope)
+            self.assertEqual((wallet.called, scope.defer.called), (opens, opens))
+            for call in scope.json.call_args_list:
+                compile(call.args[0], 'sent to the desktop', 'exec')
+            if opens:   # after the fixture that wants the same service until its end
+                self.assertLess(scope.defer.call_args.kwargs['priority'], -100)
 
     def test_the_wallet_of_the_check_before_is_not_put_back_twice(self):
         for wallet, does in (('/', 'opened()'), ('/org/freedesktop/secrets/collection/kdewallet', 'SetAlias')):
