@@ -170,6 +170,8 @@ private slots:
     else if(c=='O'&&strength<1){row[size_t(at)]=0.3f;row[1]=letter<=2*zero?0.02f:0.25f;}
     else if(c=='O'){row[size_t(at)]=letter;row[1]=zero;}
     else row[size_t(at)]=0.98f*strength;
+    // The model's probabilities add up to 1: the other characters share the rest.
+    float rest=1;int others=0;for(const float v:row){rest-=v;others+=v==0;}for(float& v:row)if(v==0)v=rest/float(others);
     for(const float v:row)steps.push_back(logits?std::log(std::max(v,1e-6f)):v);
    }
    const int count=int(read.size())*3;
