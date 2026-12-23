@@ -1648,7 +1648,7 @@ private slots:
   QTest::newRow("pattern: a digit read as a letter")<<"to nodel17.corp.invalid nodeI7.corp.invalid node1O.corp.invalid"<<list<<patterns({R"(\bnode[0-9]+\.corp\.invalid\b)"})<<QStringList{"list: nodel17.corp.invalid","list: nodeI7.corp.invalid","list: node1O.corp.invalid"};
   QTest::newRow("pattern: no digit beside it, or another word")<<"nodel.corp.invalid model17.corp.invalid node3@21.corp.invalid"<<list<<patterns({R"(\bnode[0-9]+\.corp\.invalid\b)",R"(\b[a-z]+[0-9]+\.corp\.invalid\b)"})<<QStringList{"list: model17.corp.invalid"};
   QTest::newRow("pattern: a dot read as a space")<<"on lab-3.office invalid and web12.intra test and web34 intra.test now"<<list<<patterns({R"(\blab-[0-9]+\.office\.invalid\b)",R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: lab-3.office invalid","list: web12.intra test","list: web34 intra.test"};
-  QTest::newRow("pattern: a space that is no lost dot")<<"wait for example here"<<list<<patterns({R"(\b[a-z]+\.example\b)"})<<QStringList{};
+  QTest::newRow("pattern: a space that is no lost dot")<<"wait for example here | example example"<<list<<patterns({R"(\b[a-z]+\.example\b)"})<<QStringList{};
   QTest::newRow("pattern: a word before a short host is no part of it")<<"welcome to corp.example"<<list<<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)"})<<QStringList{};
   QTest::newRow("pattern: only the host's own dots are put back")<<"the office lab-3.office invalid | server db1.corp invalid | host lab-4.office invalid"<<list
    <<patterns({R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.invalid\b)",R"(\bserver\s+\d+\b)",R"(\bhost\s+lab-[0-9]+\.office\.invalid\b)"})
@@ -1658,6 +1658,10 @@ private slots:
    <<QStringList{"list: db1.corp.test","list: web2.office invalid","list: prod","list: server.office invalid","list: lab-4.office invalid"};
   QTest::newRow("pattern: a label that is longer in lower case")<<QString::fromUtf8("web12 stra\xC3\x9F" "e.test")<<list<<patterns({QString::fromUtf8("\\bweb[0-9]+\\.stra\xC3\x9F" "e\\.test\\b")})<<QStringList{QString::fromUtf8("list: web12 stra\xC3\x9F" "e.test")};
   QTest::newRow("pattern: two dots lost")<<"see web34 intra test"<<list<<patterns({R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: web34 intra test"};
+  QTest::newRow("pattern: its words where it has no dot between them")<<"for example corp.example | invalid office.invalid | test corp.invalid | dev test"<<list
+   <<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)",R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.(?:invalid|test)\b)",R"(\b[a-z0-9-]+\.(?:dev|prod|test)\b)"})<<QStringList{};
+  QTest::newRow("pattern: a real space of its own stays one")<<"server prod.corp invalid | host office invalid"<<list<<patterns({R"(\bserver\s+prod\.corp\.invalid\b)",R"(\bhost\s+office\.invalid\b)"})<<QStringList{"list: server prod.corp invalid","list: host office invalid"};
+  QTest::newRow("pattern: a dot before or after a choice")<<"db1.corp test and db2.lab invalid and db3.corp tests"<<list<<patterns({R"(\bdb[0-9]\.(?:corp|lab)[.](?:invalid|test)\b)"})<<QStringList{"list: db1.corp test","list: db2.lab invalid"};
   QTest::newRow("pattern: part of a longer word is no label")<<"office invalidation and mycorp example"<<list<<patterns({R"(office\.invalid)",R"(corp\.example)"})<<QStringList{};
   QTest::newRow("pattern: Unicode properties")<<"Öffnung ÄRGER x"<<list<<patterns({R"(\b\p{Lu}{5}\b)"})<<QStringList{"list: ÄRGER"};
   // Round 1 (#1631), one row per finding.
