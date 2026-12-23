@@ -200,7 +200,7 @@ private slots:
    // #3339: small serif type loses the l, or it joins the g, and the head can come as two words. The same letters start ordinary text.
    const QStringList cut{"at-7hWqRt","2LmXc9V","bKd4sPz"};const auto whole=cut.join(QString()).sliced(3);
    for(const auto& read:{"gpat-"+whole,"dpat-"+whole,"gpat-7hWqRt2L."+whole.sliced(8),"gp "+cut.join(' '),"dp "+cut.join(' ')})
-    QTest::newRow(qPrintable("GitLab token read without its l: "+read.first(13)+read.last(9)))<<"token "+read+" here"<<all<<QStringList{"key: "+read+" here"};
+    QTest::newRow(qPrintable("GitLab token read without its l: "+read.first(15)+read.last(9)))<<"token "+read+" here"<<all<<QStringList{"key: "+read+" here"};
    // Neon on #3466: "_" and "-" are body characters too, and the next word is no part of the body.
    for(const auto* own:{"_7hWqRt2LmXc9VbKd4sP","-7hWqRt2LmXc9VbKd4sP","7hWqRt2Lm_Xc9VbKd4sP"})
     QTest::newRow(qPrintable(QString("GitLab token without its l, before a long word: ")+own))<<QString("token gpat-")+own+" configuration"<<all<<QStringList{QString("key: gpat-")+own+" configuration"};
@@ -1385,6 +1385,35 @@ private slots:
   QCOMPARE(read(0),QStringList{"key: gp at-QwmesU vyKtj MSPmfMbvWr"});
   QCOMPARE(read(95),QStringList{});
  }
+ // #2825: tokens whose beginning or a piece is misread, as the text engines read them in small type.
+ void tokensWithAMisreadPart() {
+  const auto body=QStringLiteral("7hWqRt2LmXc9VbKd4sPzQw8E"),numbers=QStringLiteral("-273037604876-069796823830-")+body;
+  const auto one=[&](const QString& text){return found(words("see "+text),{"key"});};
+  // The l of "live" lost or read twice; "a", "αx" or a second "o" in a Slack token, its last x as r or t, a word joined to it.
+  for(const auto* head:{"_ive_","_lLive_"})QCOMPARE(one(QString("sk")+head+body),QStringList{"key: sk"+QString(head)+body});
+  for(const auto& head:{QString("xa")+"xb",QString("x\u03b1")+"xb",QString("xa")+"rb",QString("xo")+"0xb",QString("usex")+"oxb"})QCOMPARE(one(head+numbers),QStringList{"key: "+head+numbers});
+  // A slash right after the beginning, and a dot in an AWS key ID.
+  QCOMPARE(one(QString("gl")+"pat-/"+body.first(19)),QStringList{"key: "+QString("gl")+"pat-/"+body.first(19)});
+  QCOMPARE(one(QString("AK")+"IA.JFE3MJA2BDBFDONL"),QStringList{"key: "+QString("AK")+"IA.JFE3MJA2BDBFDONL"});
+  // A word joined to it, its separator lost, a dot in a Stripe key.
+  for(const auto& text:{QString("token")+"gl"+"pat-"+body.first(20),QString("gl")+"pat"+body.first(20),"GITLAB="+QString("gl")+"pat"+body.first(20),QString("sk")+"_live_7hWqRt2.LmXc9VbKd4sPzQw8E"})QCOMPARE(one(text),QStringList{"key: "+text});
+  // Ordinary words with the same beginnings.
+  for(const auto& text:QStringList{"skive_leather_2026Edition","task_ive_been_putting_off2026","xaxb-2026-report-Draft","glpatInstallationGuide2026",QString("tokengl")+"pat-installation-guide-2026","AKIA.EXAMPLE.COM","AKIA.2026","AKIA.0000000000000000","AKIA.11111111111111AB","ASIA.2026-annual-plan",QString("sk")+"_live_test. Otherwise nothing 2026",QString("sk")+"_live_XXXX. Something"})QCOMPARE(one(text),QStringList{});
+  // Pieces of a begun key with more misread characters than another word may have, and a hole as wide as what it lacks.
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,15),30,0};};
+  const auto texts=[](const QList<RecognizedWord>& row){QStringList out;for(const auto& word:row)out.append(word.text);return QStringList{"key: "+out.join(' ')};};
+  const QList<RecognizedWord> github{at(QString("gh")+"p_1dPQvA14zCGAMn",12,142),at("MpodWP2j]",156,55),at("rZQ71LPR@uUj\u00ae",214,87)},aws{at(QString("AK")+"IAJ3PO3R",12,71),at("33]V5C4H]",85,60),at("7",147,7)},
+   hole{at(QString("gh")+"p_1BJrJOX7zsrN",56,106),at("enNMiTynZzl",163,78),at("ERMRCteMgc9",280,82)};
+  for(const auto& row:{github,aws,hole})QCOMPARE(found(row,{"key"}),texts(row));
+  // The letters of the beginning itself don't make a key begin: a short example and the next column's cell.
+  QCOMPARE(found({at(QString("sk")+"_live_XXXX",12,100),at("98765A",180,50)},{"key"}),QStringList{});
+  // A key ID with a dot in its middle, before a word whose capital could go on with it.
+  const auto dotted=QString("AK")+"IAJFE3.MJA2BDBFDONL";
+  for(const auto& next:QStringList{"Active","last"})QCOMPARE(found({at(dotted,12,200),at(next,220,50)},{"key"}),QStringList{"key: "+dotted});
+  // Not a word longer than what the key still lacks.
+  auto beside=hole;beside.append(at("Kx7@Qp9]",366,60));
+  QCOMPARE(found(beside,{"key"}),texts(hole));
+ }
  // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
  void recoveryCodesAfterASentenceWithANumber() {
   for(const auto* text:{"Keep these 10 codes | in a safe place.","Use a 2FA code | if you lose your phone.","You have 8 unused | recovery codes left."})
@@ -2509,6 +2538,7 @@ private slots:
   // PaddleOCR reads a zero with a stroke as a theta, a character no token has.
   const auto theta=QString("ey")+"JhbGci0iJub25lIn\u03b8.ey"+"JzdwIi0iJzew50aGV\u03b8awMtZHlscWF0In\u03b8.SQuSTJSqGPNAHyljolFcCH";
   QCOMPARE(found({at(theta,14,610)},{"key"}),QStringList{"key: "+theta});
+  const auto braced="{"+QString(theta).replace("ci0i","ciOi");QCOMPARE(found({at(braced,14,618)},{"key"}),QStringList{"key: "+braced});
   // Neon on #3468: also after words that hold an "eyl" or "ey" of their own, and past an equals sign.
   for(const auto& before:{QStringList{"they","logged","in."},QStringList{"they","left","the","staging","request","for","header="}}){
    QList<RecognizedWord> row;int x=14;for(const auto& word:before){row.append(at(word,x,int(word.size())*8));x+=int(word.size())*8+8;}

@@ -354,7 +354,7 @@ class FileDialog(unittest.TestCase):
     def test_the_desktops_own_dialog_is_looked_for_in_other_programs_too(self):
         seen = []
 
-        def accessible(query, toplevel=False):
+        def accessible(query, toplevel=False, title=None):
             seen.append(query)
             return [] if query['owned'] else [{'name': query['name'], 'role': 'dialog', 'visible': True, 'showing': True, 'states': [], 'pid': 7,
                                                'rect': [20, 560, 930, 500]}]
@@ -462,7 +462,7 @@ class FileManagers(unittest.TestCase):
                     manager.holds(window, folder, file='config.json', only_one=only_one)
 
     def test_what_the_desktop_answers_about_the_open_folder_is_kept(self):
-        """Omarchy, 2026-12-23: "the file manager does not say which folder it has open", and the reason was thrown away."""
+        """2026-12-23: "the file manager does not say which folder it has open", and the reason was thrown away."""
         folder, uri = '/home/someone/a b', 'file:///home/someone/a%20b'
         refused = subprocess.CompletedProcess([], 1, '', 'Unknown property\n')
 
@@ -496,6 +496,40 @@ class FileManagers(unittest.TestCase):
             "asked which folder it has open, the desktop says: ['OpenLocations: Unknown property', 'OpenWindowsWithLocations: Unknown property']"]))
         self.assertEqual([holds('org.kde.dolphin', {'isUrlOpen': [yes]})[0] for yes in (True, False)], [True, False])
         self.assertIn('isUrlOpen: Unknown property', holds('org.kde.dolphin', {})[2][0])
+
+    def test_folio_says_the_folder_in_its_path_field(self):
+        """Omarchy: Folio answers no question about its folders, and its title has only the folder's own name (#3493)."""
+        folder = '/home/someone/s/d9b52386/putgd'
+
+        def holds(*fields):
+            did, notes, profile = [], [], {'windows': {'review': {}}}
+
+            def focus(role, raise_window):
+                did.append((role, raise_window, profile['windows'][role]['title'], profile['windows'][role]['accessible']['pid']))
+
+            def wait(ready, words, timeout=10):
+                if not ready():
+                    raise settings_folders.RecipeFailed(words)
+                return ready()
+
+            def accessible(query):
+                self.assertEqual(query['pid'], 9)
+                return [{'name': 'putgd', 'text': field} for field in fields] if 'states' in query and 'Ctrl+L' in did else [] if 'states' in query else [{'name': 'Home'}]
+
+            def blocked(words):
+                raise RecipeBlocked(words)
+            manager = settings_folders.Folder.__new__(settings_folders.Folder)
+            manager.ctx, manager.pid = SimpleNamespace(profile=profile, focus=focus, wait=wait, accessible=accessible, keys=did.append, note=notes.append, blocked=blocked), '9'
+            try:
+                right = manager.holds({'wm_class': 'folio', 'title': 'putgd'}, folder)
+            except RecipeBlocked:
+                right = None
+            self.assertEqual((did[0], profile['windows']), (('opened-folder', False, '^putgd$', 9), {'review': {}}))
+            return right, did[1:], notes
+        self.assertEqual(holds('', folder + '/'), (True, ['Ctrl+L', 'Escape'], []))
+        self.assertEqual(holds('/somewhere/else/putgd'), (False, ['Ctrl+L', 'Escape'], ["its path field says: ['/somewhere/else/putgd']"]))
+        self.assertEqual(holds(folder, '/somewhere/else/putgd')[0], False)
+        self.assertEqual(holds(''), (None, ['Ctrl+L'], ["the file manager's window says: Home"]))
 
     def test_only_the_file_manager_is_closed_also_under_its_name_on_nixos(self):
         started = Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[19]

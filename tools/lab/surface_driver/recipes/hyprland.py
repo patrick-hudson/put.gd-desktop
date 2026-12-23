@@ -44,6 +44,15 @@ def _tell(ctx, lua):
 TIMINGS = {(1920, 1080): 'modeline 148.5 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync'}
 
 
+def _as_it_is(one, transform):
+    """Words for _tell: the monitor ONE, as Hyprland lists it, in the size it has and turned by TRANSFORM. And whether Hyprland can take that size."""
+    size = one['width'], one['height']
+    listed = any(mode.startswith('%dx%d@' % size) for mode in one.get('availableModes', []))
+    mode = '%dx%d@%.2f' % (*size, one['refreshRate']) if listed or size not in TIMINGS else TIMINGS[size]
+    return ('hl.monitor({ output = "%s", mode = "%s", position = "%dx%d", scale = %s, transform = %d })' % (
+        one['name'], mode, one['x'], one['y'], one['scale'], transform), listed or size in TIMINGS)
+
+
 @contextmanager
 def _changed(ctx):
     """Whatever the body tells Hyprland ends with it.
@@ -62,11 +71,7 @@ def _changed(ctx):
         ctx.shell('hyprctl -i 0 reload', cleanup=True)
         time.sleep(1.5)
         for one in (wrong := others()):
-            size = one['width'], one['height']
-            listed = any(mode.startswith('%dx%d@' % size) for mode in monitors().get(one['name'], {}).get('availableModes', []))
-            mode = '%dx%d@%.2f' % (*size, one['refreshRate']) if listed or size not in TIMINGS else TIMINGS[size]
-            ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.monitor({ output = "%s", mode = "%s", position = "%dx%d", scale = %s, transform = %d })' % (
-                one['name'], mode, one['x'], one['y'], one['scale'], one['transform'])), cleanup=True)
+            ctx.shell('hyprctl -i 0 eval ' + shlex.quote(_as_it_is(one, one['transform'])[0]), cleanup=True)
         if wrong:
             time.sleep(1.5)
             ctx.note('after the reload the desktop had another picture size, and got its own back')
@@ -300,7 +305,9 @@ def rotated_monitor(ctx):
         wall.move(*m.AWAY)
         resident = ctx.call('ui.snapshot').get('pid') or ctx.shell('pidof putgd')['stdout'].strip()
         one = _ask(ctx, 'monitors')[0]
-        mode = 'hl.monitor({ output = "%s", mode = "%dx%d", position = "0x0", scale = 1, transform = %%d })' % (one['name'], one['width'], one['height'])
+        if not _as_it_is(one, 1)[1]:
+            ctx.blocked('%s has %dx%d, which is not among its own sizes (%s), and no timing for it is known here: Hyprland would turn it to another size'
+                        % (one['name'], one['width'], one['height'], ', '.join(one.get('availableModes', [])) or 'none'))
         Image, _, _ = image_modules()
 
         def grim():
@@ -312,18 +319,20 @@ def rotated_monitor(ctx):
             import base64
             return Image.open(io.BytesIO(base64.b64decode(reply['stdout'].split()[-1]))).convert('RGBA')
         try:
-            _tell(ctx, mode % 1)
+            _tell(ctx, _as_it_is(one, 1)[0])
             ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 1, 'Hyprland turned the monitor')
             time.sleep(2)
             seen = [grim()]
             ctx.wait(lambda: seen.append(grim()) or seen[-1].tobytes() == seen[-2].tobytes(), 'the turned monitor shows a still picture', interval=.5)
+            if seen[-1].size != (one['height'], one['width']):
+                ctx.note('%s had %dx%d and shows %dx%d after the turn' % (one['name'], one['width'], one['height'], *seen[-1].size))
             ctx.expect(seen[-1].size == (one['height'], one['width']), 'the monitor is portrait now')
             ctx.expect(len(seen[-1].convert('RGB').resize((64, 64)).getcolors(4096)) > 3, 'the turned monitor shows the picture, not a blank screen')
             ctx.break_here()
             operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
             m._same(ctx, m._picture(ctx, operation, 'saved-portrait'), seen[-1], 'the turned monitor', [0, 0, *seen[-1].size])
         finally:
-            _tell(ctx, mode % 0)
+            _tell(ctx, _as_it_is(one, 0)[0])
         ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 0, 'Hyprland turned the monitor back')
         wall.settle()
         wall.move(*m.AWAY)
