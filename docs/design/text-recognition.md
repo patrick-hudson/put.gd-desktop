@@ -2211,12 +2211,15 @@ other tool active it does not. The user's side is in the
     (`"GET / HTTP/1.1" 200 39653`) are not a phone number (#2955). They have to be two bare numbers
     on one line, close to the request, and the request has to show its method or its closing quote. The two read as
     one number (`20039653`), or together with the status of a nearby row, are no phone number either.
-    When ten to twelve digits, with single spaces at most, follow the status and size of a request in quotes
+    When ten to twelve digits follow the status and size of a request in quotes
     (`"GET / HTTP/1.1" 200 39653 415 555 0143`), matching starts again after the size, so the phone number is
-    covered to its end and the status and size stay readable (#2989). When fewer than ten digits are left
-    after the size, as when the number's first group was read together with it (`200 39653415 555 0143`),
-    matching still starts at the status. It does so too when the size has three digits and four follow
-    (`202 555 0143`), because that is a phone number itself.
+    covered to its end and the status and size stay readable (#2989). Those digits stand in one to five groups
+    with single spaces between them, and every group after the first has at least two. An IP address, a date
+    or a value with a unit after the number (`192.0.2.7`, `2026-12-23`, `120ms`) doesn't count. When fewer than
+    ten digits are left after the size, as when the number's first group was read together with it
+    (`200 39653415 555 0143`), matching still starts at the status. It does so too when the size has three
+    digits and a group of four follows (`202 555 0143`, or `404 512 0415 555 0142`), because that can be a
+    phone number itself.
   - Known limits of these rules (#1939):
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
       than one short group, a one-digit group, or a
