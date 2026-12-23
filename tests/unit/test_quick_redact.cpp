@@ -1818,6 +1818,16 @@ private slots:
   const auto result=quickRedact::find(candidates,categories,sources);
   QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
  }
+ // #2941: Tesseract leaves a wider gap beside a dot than PaddleOCR, in a monospaced font still narrower than a letter.
+ void aWiderGapBesideADotInAMonospacedFont() {
+  const auto read=[](int gap,int width){
+   const QList<RecognizedWord> row{{"open",QRect(0,20,56,24),90,0},{"build.",QRect(70,20,84,24),90,0},{"lab.example.org",QRect(154+gap,20,width,24),90,0}};
+   return found(row,quickRedact::find(row,{"list"},patterns({R"(\bbuild\.lab\.example\.org\b)"})));};
+  QCOMPARE(read(8,212),QStringList{"list: build. lab.example.org"});
+  // A letter's width is a space, and in other fonts a space can be as narrow as that gap.
+  QCOMPARE(read(14,212),QStringList{});
+  QCOMPARE(read(8,170),QStringList{});
+ }
  // Neon on #2961: a line's hits that cross no closed gap are not reported a second time, where they would count toward
  // the child's limit and could drop the whole pattern; long words and many gaps stay quick.
  void closedGapsStayCheap() {

@@ -3897,11 +3897,17 @@ QList<Subject> patternSubjects(const QList<QString>& plain,const QList<Recognize
 // #2941: recognition can split a dotted name beside one of its dots ("node17.corp. invalid", "files .wayne.example").
 // Measured with PP-OCRv6 in 11 fonts, 11 to 24 px, such a gap is at most 0.29 line heights wide; a real space is wider
 // in a monospaced font, but can be as narrow in a proportional one. A small letter or a digit has to follow the dot, so
-// the end of a sentence ("Done. Next") is no such gap. Whether word i follows word i - 1 over one.
+// the end of a sentence ("Done. Next") is no such gap. Tesseract's are wider (up to half a line height), so two words whose
+// letters are equally wide, as in a monospaced font, may stand up to 0.7 of a letter apart: a space there takes one letter
+// or more. Whether word i follows word i - 1 over one.
 bool splitName(const QList<RecognizedWord>& candidates,int i) {
  if(i<=0||i>=candidates.size()||candidates.at(i).line!=candidates.at(i-1).line)return false;
  const auto& left=candidates.at(i-1).text;const auto& right=candidates.at(i).text;const auto& a=candidates.at(i-1).rect;const auto& b=candidates.at(i).rect;
- if(left.isEmpty()||right.isEmpty()||b.left()<a.left()||b.left()-(a.right()+1)>0.32*qMax(a.height(),b.height()))return false;
+ if(left.isEmpty()||right.isEmpty()||b.left()<a.left())return false;
+ const int gap=b.left()-(a.right()+1),height=qMax(a.height(),b.height());
+ const double one=double(a.width())/left.size(),other=double(b.width())/right.size();
+ const bool even=left.size()>=3&&right.size()>=3&&qMin(one,other)>=0.93*qMax(one,other)&&gap<=0.7*qMin(one,other)&&gap<=0.5*height;
+ if(gap>0.32*height&&!even)return false;
  const auto starts=[](QChar c){return c.isLower()||c.isDigit();};
  if(left.back()=='.')return left.size()>1&&left.at(left.size()-2).isLetterOrNumber()&&starts(right.front());
  return right.front()=='.'&&left.back().isLetterOrNumber()&&right.size()>1&&starts(right.at(1));
