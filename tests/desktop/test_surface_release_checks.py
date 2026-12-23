@@ -108,6 +108,17 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
     assert data['counts'] == {'total': len(items), 'failed': 0, 'passed': 0, 'elsewhere': 0, 'couldnt-run': 0, 'untested': len(items)}
     assert not any(i['desktops'] for i in items.values()) and [c['result'] for c in data['release']['checks']] == ['passed', 'failed']
     assert '1 failures that nobody has confirmed yet are not on the map: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
+    # What failed today is said even where only an older result, which isn't shown, carries it, and never twice or as something else.
+    later = {'at': '2026-12-22T10:00:00Z', 'build': 'v26.1222.9030-nightly'}
+    old = dict(build='v26.1220.9020-nightly', recipe='x.y', interactions=[OTHER], newerFailure=later)
+    for rows, said, issue in (([auto('no-proof', was='passed', **old)], 'x.y', None), ([auto('failed', issue=6, **old)], 'x.y', None),
+                              ([auto('no-proof', was='failed', **{**old, 'newerFailure': {**later, 'build': old['build']}})], None, None),
+                              ([auto('no-proof', was='failed', recipe='x.y', interactions=[OTHER], issue=7), auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER], newerFailure=later)], 'x.y', 7),
+                              ([auto('failed', recipe='x.y', interactions=[THEME], issue=7), auto('no-proof', was='failed', recipe='x.y', interactions=[OTHER])], None, None)):
+        data, items = page(*rows)
+        warned = ''.join(capsys.readouterr())
+        assert ('1 failures' in warned and warned.count(said + ' on ') == 1 if said else 'not on the map' not in warned), rows
+        assert items[OTHER].get('unexplained') == ({MINT: issue} if said else None) and not items[OTHER]['desktops'], rows
     # A pass counts on one desktop, and a failure elsewhere hides it no more than it hides the failure.
     data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.y', interactions=[SCROLL], desktop=FEDORA, package='rpm'))
     assert (items[SCROLL]['functional'], {d: c['functional'] for d, c in items[SCROLL]['desktops'].items()}) == ('failed', {MINT: 'passed', FEDORA: 'failed'})
@@ -122,6 +133,13 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
     assert (items[SCROLL]['functional'], items[THEME]['functional'], data['counts']['passed'], data['counts']['elsewhere']) == ('passed', 'elsewhere', 1, 1)
     report, _ = towers.compile_page(data, tmp_path)
     assert (report['passed'], report['elsewhere']) == (1, 1)
+    # Two runs of one check that count for different actions, one of them shown here and one elsewhere, both stay in the list with their links.
+    data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('passed', recipe='x.y', interactions=[SCROLL, THEME], shownOn=FEDORA, at='2026-12-22T11:00:00Z'))
+    report, catalog = towers.compile_page(data, tmp_path)
+    assert sorted((r.get('shownOn'), r['interactions']) for r in report['runs'] if r['result'] == 'passed' and not r.get('shownOn')) == [(None, [SCROLL])]
+    assert [(r['shownOn'], r['interactions']) for r in report['runs'] if 'shownOn' in r] == [(FEDORA, [THEME])] and (report['passed'], report['elsewhere']) == (1, 1)
+    links = {i['id']: [run[4] for c in i['cells'] if c for run in c[1]] for i in catalog['items'] if i['id'] in (SCROLL, THEME)}
+    assert all(links.values()) and {x for some in links.values() for x in some} == {r['id'] for r in report['runs']}
     # The records of October are still in the repository, and nothing of them is on the page.
     old = sorted(map(str, (surface_map.HERE / 'coverage').glob('2026-10-30-*.json')))
     assert old and surface_map.main(['build', '--coverage', *old, '--output', str(tmp_path)]) == 0
@@ -660,9 +678,11 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
       const none = {...x, result: 'untested', passed: '', cells: desktops.map(() => null), open: [[desktops[0].label, null], [desktops[1].label, 7]]};
       const lists = [mixed, split, none].map(i => FILTERS.filter(c => chosen(i, c))), text = html => Object.assign(document.createElement('p'), {innerHTML: html}).textContent;
       actionDetail(mixed); const row = $('.desktop summary .right', sheet).textContent; actionDetail(none);
-      return [lists, row, where(mixed, 'couldnt-run'), $('.quiet', sheet).textContent, sheet.textContent.includes('issue #7'), text(breakdown([mixed, split, none, x && {...x, cells: split.cells.map((c, k) => k ? null : c)}], ''))]""")
+      return [lists, row, where(mixed, 'couldnt-run'), $('.quiet', sheet).textContent, sheet.textContent.includes('issue #7'), text(breakdown([mixed, split, none, x && {...x, cells: split.cells.map((c, k) => k ? null : c)}], '')),
+        text(breakdown([split, {...split, passed: 'elsewhere', cells: split.cells.map((c, k) => c && !k ? ['elsewhere', [run('elsewhere', 'deb')], []] : c)}], 'failed'))]""")
     assert said == [[['passed', 'couldnt-run'], ['passed', 'failed', 'both'], ['untested']], 'Couldn’t runPassed', [names[0] + ' (AppImage)'],
-                    'A run failed on %s and nobody has explained it yet.' % names[0], True, '3 passed (1 of them failed elsewhere, 1 of them couldn’t run elsewhere)1 not tested yet']
+                    'A run failed on %s and nobody has explained it yet.' % names[0], True, '3 passed (1 of them failed elsewhere, 1 of them couldn’t run elsewhere)1 not tested yet',
+                    '2 failed (1 of them passed elsewhere, 1 of them passed with a test shown elsewhere)']
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
@@ -701,8 +721,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert [+Counter(t) for t in seen['towers']][:len(live)] == [Counter(r['result'] for r in runs if r.get('desktop') == d) for d in live]
     texts = chrome.run("await loadCatalog(); return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.build, r.at, sheet.textContent]))")
     assert len(texts) == len(runs) and all(build in text and at[11:16] + ' UTC' in text for build, at, text in texts)
-    # Every link on every page leads to something, and no page is wider than the phone.
-    for width in (1440, 390):
+    # Every link on every page leads to something, and no page is wider than the phone or the tablet.
+    for width in (1440, 900, 390):
         links = set()
         for name in ('#release', '#actions', '#automation', '#checks///', '#runs///'):
             chrome.open(address + name, width)
@@ -713,6 +733,11 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
               return [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
                 [...document.querySelectorAll('*')].filter(e => e.onclick && !e.matches('a,button,dialog')).length]""")
             assert wide <= 0 and not dead, (name, width)
+            long = chrome.run("""
+              const box = document.querySelector('.breakdown'); if (!box) return 0;
+              box.innerHTML = '<span>12 passed (2 of them failed elsewhere, 1 of them couldn’t run elsewhere, 3 of them passed with a test shown elsewhere)</span>';
+              return box.scrollWidth - box.clientWidth""")
+            assert long <= 0, (name, width)
             links.update(found)
     assert len([x for x in links if x.startswith('#check/')]) == len(checks) and len([x for x in links if x.startswith('#action/')]) == len(MODEL['interactions'])
     assert all((folder / x).is_file() for x in links if not x.startswith(('#', 'https://github.com/putgd/put.gd-desktop/')))

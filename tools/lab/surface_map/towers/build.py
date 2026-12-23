@@ -107,7 +107,8 @@ def automated_runs(data, places):
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), row.get('placement'), 'key' in row,
-                *([row['result'], row.get('issue')] if row['result'] == 'failed' and 'key' not in row else []))    # each for other actions
+                *([row['result'], row.get('issue')] if row['result'] == 'failed' and 'key' not in row else []),    # each for other actions
+                *([automated.state(row)] if 'shownOn' in row and 'key' not in row else []))
 
     def fault(row):
         return row['result'], row.get('issue')

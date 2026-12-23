@@ -281,7 +281,8 @@ def current(rows, facts=(), now=None):
     # An open failure without a result beside it stands for itself, so that the build and its actions can say so.
     for one in sorted(open_, key=lambda f: f['at'], reverse=True):
         beside = [r for r in out if not r.get('red') and all(r.get(k) == one.get(k) for k in proven.SUBJECT)]
-        if not any(r['result'] in ('passed', 'failed') or r.get('was') == 'failed' or 'newerFailure' in r for r in beside):
+        if not any(r['result'] in ('passed', 'failed') or 'newerFailure' in r or r.get('was') == 'failed' and automated.order(r['build']) >= automated.order(one['build'])
+                   for r in beside):
             out.append({**one, 'result': 'no-proof', 'was': 'failed', 'interactions': sorted(claims.get(one['recipe'], ()))})
     return out
 

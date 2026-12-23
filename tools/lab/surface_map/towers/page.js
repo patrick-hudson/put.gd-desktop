@@ -316,11 +316,11 @@ let choice = '';
 
 // The numbers of a part of the app. Each action counts once, so that they add up, and a number says what else is true of its actions.
 function breakdown(items, choice) {
-  const words = {passed: 'passed', failed: 'failed', 'couldnt-run': 'couldn’t run'};
+  const words = {passed: 'passed elsewhere', elsewhere: 'passed with a test shown elsewhere', failed: 'failed elsewhere', 'couldnt-run': 'couldn’t run elsewhere'};
   return CHOICES.map(c => {
     const mine = items.filter(i => (CHOICES.includes(choice) ? choice : CHOICES.find(k => chosen(i, k))) === c);
-    const too = Object.keys(words).filter(k => k !== c && !(k === 'passed' && c === 'elsewhere')).map(k => [k, mine.filter(i => k === 'passed' ? i.passed : chosen(i, k)).length]).filter(([, n]) => n);
-    return mine.length ? `<span class="${c}">${mine.length} ${LABELS[c].toLowerCase()}${too.length ? ` (${too.map(([k, n]) => `${n < mine.length ? n + ' of them ' : ''}${words[k]} elsewhere`).join(', ')})` : ''}</span>` : '';
+    const too = Object.keys(words).filter(k => k !== c).map(k => [k, mine.filter(i => chosen(i, k)).length]).filter(([, n]) => n);
+    return mine.length ? `<span class="${c}">${mine.length} ${LABELS[c].toLowerCase()}${too.length ? ` (${too.map(([k, n]) => `${n < mine.length ? n + ' of them ' : ''}${words[k]}`).join(', ')})` : ''}</span>` : '';
   }).join('');
 }
 
