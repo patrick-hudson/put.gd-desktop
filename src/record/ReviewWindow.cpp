@@ -3548,12 +3548,13 @@ void ReviewWindow::layoutFooter() {
     }
     const int rows = 2 * (textControlHeight(upload_) + 4), between = reviewSpace(Ui::Space::s);
     footerRoom_ = twoRows ? rows + between + 2 * (between + 2) : footerHeight(this);
-    // The second row takes less room on a small window, for the picture.
+    // The second row takes less room on a small window, for the picture. The room below the buttons stays:
+    // on Wayland the desktop's panel, which the window can't see, may lie over its last pixels.
     const bool tight = twoRows && smallWindow();
-    const int edge = tight ? reviewSpace(Ui::Space::xs) : between + 2;
-    footerGrid_->setVerticalSpacing(tight ? edge : between);
-    footer_->layout()->setContentsMargins(reviewSpace(Ui::Space::l), edge, reviewSpace(Ui::Space::l), edge);
-    footer_->setFixedHeight(tight ? rows + 3 * edge : footerRoom_);
+    const int bottom = between + 2, top = tight ? reviewSpace(Ui::Space::xs) : bottom;
+    footerGrid_->setVerticalSpacing(tight ? top : between);
+    footer_->layout()->setContentsMargins(reviewSpace(Ui::Space::l), top, reviewSpace(Ui::Space::l), bottom);
+    footer_->setFixedHeight(tight ? rows + 2 * top + bottom : footerRoom_);
     clampTimelineHeight();
     placeBanners();
 }

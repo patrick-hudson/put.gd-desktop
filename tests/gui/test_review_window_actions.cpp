@@ -179,7 +179,7 @@ private slots:
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
     }
-    // #3336: on a small screen the picture keeps about a third of the window while a cover is drawn and adjusted.
+    // #3336: on a small screen the picture keeps nearly a third of the window while a cover is drawn and adjusted.
     // The timeline gives up the room: it shows the lane being worked on, and scrolling reaches the others.
     void thePictureComesFirstInASmallWindow_data() { fitShowsTheWholePictureInASmallWindow_data(); }
     void thePictureComesFirstInASmallWindow() {
@@ -209,12 +209,19 @@ private slots:
             const int got = view->imageRect().height(), least = int(share * std::min(review.height(), 540));
             if (got < least) wrong << QStringLiteral("%1: %2 px of %3, not %4").arg(QString::fromLatin1(when)).arg(got).arg(review.height()).arg(least);
         };
-        check("open", 0.3);
+        check("open", 0.28);
+        // On Wayland the desktop's panel can lie over the window's last pixels, so the buttons keep clear of them.
+        for (const char* name : {"saveCopy", "upload"}) {
+            auto* button = review.findChild<QWidget*>(name);
+            QVERIFY(button && button->isVisible());
+            const int below = review.height() - button->mapTo(&review, QPoint(0, button->height())).y();
+            QVERIFY2(below >= 10, qPrintable(QStringLiteral("%1 px below %2").arg(below).arg(QString::fromLatin1(name))));
+        }
         RecordingEdit edit;
         edit.revision = 2;
         for (const char* kind : {"armRedact", "armBlur"}) {
             QVERIFY(review.drive({{"action", kind}}).code.isEmpty());
-            check(kind, 0.3);
+            check(kind, 0.28);
             QVERIFY(prompt->isVisible());
             // Placed, the cover is selected with its controls in reach, and the tool stays armed for the next one.
             const QString id = QStringLiteral("c%1").arg(edit.revision);
@@ -222,7 +229,7 @@ private slots:
             ++edit.revision;
             review.setEdit(edit);
             QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", id}}).code.isEmpty());
-            check("placed", 0.3);
+            check("placed", 0.28);
             title = review.findChild<QLabel*>("reviewPanelTitle");
             QVERIFY(title && title->isVisible());
             QVERIFY(!strip->coverBarRect(id).isEmpty());
@@ -230,7 +237,7 @@ private slots:
         // The warning about the selected blur has a row of its own once no tool is armed.
         QVERIFY(review.drive({{"action", "cancelPlacement"}}).code.isEmpty());
         QVERIFY(review.findChild<QWidget*>("blurWarning")->isVisible());
-        check("selected blur", 0.2);
+        check("selected blur", 0.19);
         // A cover on every lane: the one selected shows, and the lanes scroll to the others.
         for (int i = 0; i < 4; ++i) edit.masks.append(mask(QStringLiteral("more%1").arg(i), "solid", 0, 1000000));
         ++edit.revision;
