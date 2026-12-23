@@ -855,6 +855,7 @@ class ScrollTracker {
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;
   long long allowLo_ = 0, allowHi_ = 0;
   std::vector<uint64_t> gave_;  // per row of the last placed frame, as words: the cells it wrote as proved
+  void fillDynamic(const Pending& last, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area);
   void clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area);
   uint32_t frameSerial_ = 0;  // placed frames, counted from 1
   std::unique_ptr<Store> store_;

@@ -78,7 +78,8 @@ def main():
         if name == 'qtkeychain':
             options += ['-DBUILD_WITH_QT6=ON', '-DBUILD_TEST_APPLICATION=OFF', '-DBUILD_TRANSLATIONS=OFF']
         if name == 'layershell':
-            options += ['-DKDE_INSTALL_QTPLUGINDIR=' + str(prefix / 'lib/qt6/plugins')]
+            # libGL like Qt's own libraries, never libOpenGL, which a fresh Ubuntu lacks (#2823).
+            options += ['-DKDE_INSTALL_QTPLUGINDIR=' + str(prefix / 'lib/qt6/plugins'), '-DOpenGL_GL_PREFERENCE=LEGACY']
             # Qt's private Wayland headers declare the core protocol from Qt's own
             # wayland.xml (1.24 in Qt 6.12, with wl_fixes) behind the same include
             # guard as the builder's older wayland-client-protocol.h (1.22 on
