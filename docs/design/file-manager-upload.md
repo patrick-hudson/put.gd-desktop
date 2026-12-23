@@ -606,10 +606,14 @@ both have their own copy of the files before it exits.
 
 Notifications go to `org.freedesktop.Notifications` whether or not a
 StatusNotifier tray exists, so tray-less GNOME shows the finished banner (with
-its Open in browser button) and failures. The urgency is a D-Bus byte: 1 for
-success, 2 for failure. Turn notifications off with **Show desktop
-notifications**; the client's own refusal notices still appear, since nothing
-else would report them. With no notification server, those refusals show in a
+its Open in browser button) and failures. The urgency is always 1 (normal), a
+D-Bus byte. Nothing is sent as critical: Cinnamon shows one banner at a time and
+never lets a critical one expire, so it would hold back every program's later
+notifications ([#3384](https://github.com/putgd/put.gd-desktop/issues/3384)).
+Failures and warnings carry put.gd's own `x-putgd-warning` hint instead. Turn
+notifications off with **Show desktop notifications**; the client's own refusal
+notices still appear, and a running put.gd keeps them in its
+[error log](diagnostics.md#error-log). With no notification server, those refusals show in a
 dialog from the host's `zenity`, `kdialog` or `xmessage`, whichever comes first.
 
 ## Agents and the CLI

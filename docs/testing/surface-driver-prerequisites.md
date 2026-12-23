@@ -280,9 +280,9 @@ times. If it's still covered, the cell fails and names the window.
 | Any banner, when the click target is itself a banner (`notification_action`) | Leaves them open and closes only a covering window |
 
 **An app failure stays visible.** Closing banners must not hide a bug like #1112, so
-every Tier 1 outcome flow fails and names any put.gd failure banner (urgency 2) it
-saw, whether or not that banner covered anything. Add an exception to
-`no_app_error_banner` only for a flow that provokes a failure on purpose.
+every Tier 1 outcome flow fails and names any put.gd failure banner (one
+with the `x-putgd-warning` hint) it saw, whether or not that banner covered anything.
+Add an exception to `no_app_error_banner` only for a flow that provokes a failure on purpose.
 
 **A stranded Proton session.** If a lend fails while put.gd is running in the guest,
 `proton_lab.py recover` quits each resident through its own environment, including

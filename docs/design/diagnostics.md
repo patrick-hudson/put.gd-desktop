@@ -830,7 +830,11 @@ An entry is added for:
   clearing History or temporary files, and `action.invoke`. Malformed requests, busy
   or not-yet-ready answers and closed windows are left out. The reply's
   `details.errorLogId` names the entry;
-- the failure notifications nothing above covers: a refused capture or upload action,
+- a refusal only the file manager's upload client knows of, such as no files selected,
+  which the client hands to the running put.gd;
+- the failure notifications nothing above covers: a refused capture or upload action
+  (**Upload files…** and albums from the tray or a hotkey included), an Imgur hand-over
+  whose image didn't reach the clipboard,
   a scrolling capture's warning, a recording stopped by its size budget, uploads a
   cleanup had to leave, History results that couldn't be saved, a diagnostics package
   that couldn't be saved or shown, a file manager menu problem and desktop setup

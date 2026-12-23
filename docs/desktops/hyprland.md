@@ -292,8 +292,8 @@ Two Omarchy 4.5 facts shape the capture, both measured in the lab VM:
   (the bottom right corner if there is none), keeps appended rows at least 48 px below the parked
   pointer, and on the way to the top leaves the rectangle again right behind every wheel step.
 - **Omarchy's notification shell keeps a closed card on screen.** quickshell answers
-  `CloseNotification` with `NotificationClosed` and leaves a visible card where it is (a critical one
-  until it is dismissed, any other for at least 5 to 8 seconds), so put.gd's own notices would stand
+  `CloseNotification` with `NotificationClosed` and leaves a visible card where it is for at
+  least 5 to 8 seconds (a critical one until it is dismissed, but put.gd sends none), so put.gd's own notices would stand
   in the next capture. The resident also dismisses them through the shell's IPC by summary: `qs ipc
   --pid <owner of org.freedesktop.Notifications> call notifications dismiss <summary>`, run with that
   process's `XDG_RUNTIME_DIR`. A quickshell configuration without that target refuses the call at no
@@ -344,14 +344,13 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   ([how](../lab/remote-builders.md#what-the-nightly-check-runs)).
 - quickshell is the notification server. It keeps **critical** notifications
   in `~/.local/state/omarchy/notifications/live.json` until they are dismissed,
-  across reboots. put.gd's critical notices (failures and warnings) stay
-  critical, and on this server only (`GetServerInformation` name `quickshell`)
-  they also carry the spec's `transient` hint, so quickshell shows them until
-  dismissed but does not bring them back after a reboot
-  ([#1298](https://github.com/putgd/put.gd-desktop/issues/1298)).
-  History keeps each failed operation with its diagnostics; a file-manager upload
-  refused before it became an operation (no destination, another installation
-  running) is not in History, so that notice is the only record of it.
+  across reboots ([#1298](https://github.com/putgd/put.gd-desktop/issues/1298)).
+  put.gd sends no critical notification, so its failures and warnings go away by
+  themselves and stay in quickshell's notification history.
+  History keeps each failed operation with its diagnostics. A file-manager upload
+  refused before it became an operation (no destination, no files) is not in
+  History but in the [error log](../design/diagnostics.md#error-log). With no
+  put.gd running to keep it, that notice is the only record.
 - File dialogs go through the GTK or Folio portal. On the accepted Omarchy 4.5 golden
   (`omarchy-hyprland-20261108`), Nautilus 51 showed **Upload with put.gd** (the
   packaged nautilus extension), accepted with a real S3 destination for a hotkey
