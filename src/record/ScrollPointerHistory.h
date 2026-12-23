@@ -84,7 +84,7 @@ public:
         };
         for (std::size_t i = 0; i < count_; ++i) {
             const Place& place = back(i);
-            if (i && back(i - 1).asked - place.told > apartMs) break;
+            if (box && back(i - 1).asked - place.told > apartMs) break;
             // Later than the frame, but for the first answer after it.
             if (i + 1 < count_ && back(i + 1).asked >= ms) continue;
             add(place.x, place.y);

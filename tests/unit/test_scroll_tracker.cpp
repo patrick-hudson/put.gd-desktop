@@ -6470,6 +6470,7 @@ void testPointerAndRedraw() {
     check("a frame long after the last answer", !trail.around(1350));
     trail.told(9050, 9062, 800, 600);  // after auto-scroll
     check("nothing of an answer from long before", wide(trail.around(9050)) == rest && holds(trail.around(9050), 800, 600));
+    check("a frame from before a long gap", holds(trail.around(1310), 300, 200) && !holds(trail.around(1310), 800, 600));
     ScrollPointerTrail moving;  // 2 px a millisecond, asked every 10 ms
     for (int i = 0; i <= 20; ++i) moving.told(2000 + i * 10, 2000 + i * 10, 100 + i * 20, 500);
     check("where it was when the frame was drawn, and since", holds(moving.around(2100), 300, 500) && holds(moving.around(2100), 220, 500));
