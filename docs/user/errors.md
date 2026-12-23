@@ -126,7 +126,7 @@ an image is not a failure: its `endReason` says how it ended and the image is ke
 `end_of_content` (put.gd scrolled to the end of the page) and `done` (you finished it) are
 whole as far as the page was scrolled, unless the note in History says otherwise: after put.gd
 lost the page and found it again (`foundAgain`), rows may be missing there, so check the image. When the note says "Parts of this image
-may be missing or repeated" (`mismatched`), the screen showed something else than the image at the same place, or the page may have jumped by more than a screen while you scrolled: compare it with the page. `height_cap`, `lost_track` (finished while put.gd
+may be missing or repeated" (`mismatched`), the screen showed something else than the image at the same place, or the page may have jumped by more than a screen while you scrolled: compare it with the page. When it says "Parts of this image may be in the wrong order" (`orderUnsure`), a piece of the page appears more than once and a screen may be joined on the wrong side of the one before: compare it with the page. `height_cap`, `lost_track` (finished while put.gd
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
 `truncated`, with a warning and a note in History. Losing the page doesn't end a
