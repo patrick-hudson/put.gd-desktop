@@ -1919,7 +1919,7 @@ private slots:
   // The word after a whole address in a list stays the list's.
   rows("ada@mail.example,com",{"email: ada@mail.example,com"});
   // In a column of addresses: what was read in place of its endings, or a known ending after another comma.
-  for(const auto* word:{"noor@ualexauple","dunmore@vexevexampleorq","corinthistledoww@nothumailexauple","noor@mailexampplle","kai@post,example.com","noor.h@post,exanple.orq","n,hollis@mailexanple","(noor@mailexauple)","noor@mailexauple,","(noor@mailexauple),","noor@post,.example"})
+  for(const auto* word:{"noor@ualexauple","dunmore@vexevexampleorq","corinthistledoww@nothumailexauple","noor@mailexampplle","kai@post,example.com","noor.h@post,exanple.orq","n,hollis@mailexanple","(noor@mailexauple)","noor@mailexauple,","(noor@mailexauple),","noor@post,.example","noor@north-mailexauple"})
    rows(list+word+" Riga",both+QStringList{QStringLiteral("email: ")+word});
   rows("noor@mailexauple Riga | "+list+"kai@postexauple",QStringList{"email: noor@mailexauple"}+both+QStringList{"email: kai@postexauple"});
   rows("ada@web.de Cork | liv@post.de Porto | noor@web,de Riga | kai@web,fr Riga | eva@web,paid Riga",{"email: ada@web.de","email: liv@post.de","email: noor@web,de","email: kai@web,fr"});
@@ -1931,12 +1931,13 @@ private slots:
   // An address whose dot was read as a comma counts for the column.
   rows("ada@mail,example Cork | liv@post,example Porto | noor@mailexauple Riga",{"email: ada@mail,example","email: liv@post,example","email: noor@mailexauple"});
   // Hosts, mentions, versions, prompts and notes in such a column are none.
-  for(const auto* word:{"mei@laptop","mei@unicorn","mei@exampler","mei@greendimple","mei@thinkpad","mei@buildstation","@noor","eslint@canary","eslint@canary,eslint","mei@workstation,Cork","react@18.2.0","vite@7.0.1-beta.2","git@mailexauple","git@thinkpad:docs","mei@mailexauple:~$ ls","mei@mailexauple ~ % ls","3 @ 4.50","252@mailexauple","paid","mailexauple"})
+  for(const auto* word:{"mei@laptop","mei@unicorn","mei@exampler","mei@greendimple","mei@thinkpad","mei@buildstation","@noor","eslint@canary","eslint@canary,eslint","mei@workstation,Cork","react@18.2.0","vite@7.0.1-beta.2","vite@7.0.1-example","git@mailexauple","git@thinkpad:docs","mei@mailexauple:~$ ls","mei@mailexauple ~ % ls","3 @ 4.50","252@mailexauple","paid","mailexauple"})
    rows(list+word,both);
   rows("ada@post.net Cork | liv@mail.net Porto | eslint@canary,eslint",{"email: ada@post.net","email: liv@mail.net"});
-  rows("ada@post.net Cork | liv@mail.net Porto | mei@workstation-new | backup@nightly.socket | mei@app,new",{"email: ada@post.net","email: liv@mail.net"});
-  rows("ada@post.org Cork | liv@mail.org Porto | mei@build-org | mei@projector",{"email: ada@post.org","email: liv@mail.org"});
-  rows("ada@post.dev Cork | liv@mail.dev Porto | vite@7.0.1-dev | noor@.dev",{"email: ada@post.dev","email: liv@mail.dev"});
+  rows("ada@post.net Cork | liv@mail.net Porto | mei@workstation-new | backup@nightly.socket | mei@app,new | mei@a.box-b-magnat",{"email: ada@post.net","email: liv@mail.net"});
+  rows("ada@post.org Cork | liv@mail.org Porto | mei@1build-org | mei@projector",{"email: ada@post.org","email: liv@mail.org"});
+  rows("ada@post.dev Cork | liv@mail.dev Porto | vite@7.0.1-dev | vite@1.0-beta-dev | noor@.dev | noor@..dev",{"email: ada@post.dev","email: liv@mail.dev"});
+  rows("ada@post.test Cork | liv@mail.test Porto | mei@build-test | mei@build-tests | noor@mailtesf",{"email: ada@post.test","email: liv@mail.test","email: noor@mailtesf"});
   // Two addresses or more, and close by.
   rows("ada@mail.example Cork | noor@mailexauple Riga",{"email: ada@mail.example"});
   rows("ada@mail.example Cork | Porto liv@post.example.org | noor@mailexauple Riga",both);

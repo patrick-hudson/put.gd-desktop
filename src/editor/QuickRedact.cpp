@@ -168,7 +168,7 @@ int editDistance(const QString& a,const QString& b) {
 // word before it. email: the page as the email rule reads it.
 QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
-  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral(".[.,\\x{ff0c}\\x{3001}](?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
+  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
  // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
  // together with the mention beside it (252@dalia.marlowe) is no address.
  QList<int> whole,found;QStringList ends;
@@ -179,7 +179,9 @@ QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& ema
   const auto parts=word.match(email.at(i));
   if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
   auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
-  const auto label=read.mid(read.lastIndexOf(dot)+1);auto domain=read;domain.remove(other);
+  // The part after the last dot or comma, and what follows its last hyphen: no ending holds one (mei@web-de, vite@7.0.1-dev).
+  const auto mark=read.lastIndexOf(dot);const auto label=read.mid(mark+1),tail=label.mid(label.lastIndexOf('-')+1);
+  auto domain=read,host=read.left(qMax<qsizetype>(mark,0));domain.remove(other);host.remove(other);
   if(promptAfter(plain,candidates,i))continue;
   const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
   if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
@@ -193,10 +195,9 @@ QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& ema
     const auto& end=ends.at(k);const int most=int(end.size()/3);
     if(alike||tried.contains(end))continue;
     tried.append(end);
-    // The word after the domain's last dot or comma is the ending. With no such mark the dot was lost, and the domain's
-    // last letters are.
-    if(label.size()<domain.size())alike=label==end||(domain.size()>=8&&editDistance(label,end)<=most);
-    else if(domain.size()>=8)for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=label.size();++n)alike=label.at(label.size()-n-1)!='-'&&editDistance(label.right(n),end)<=most;
+    // The part after a dot or comma is the ending. With no such mark the dot was lost, and the last letters are.
+    if(!host.isEmpty())alike=label==end||(domain.size()>=8&&tail==label&&editDistance(label,end)<=most);
+    else if(domain.size()>=8)for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=tail.size();++n)alike=editDistance(tail.right(n),end)<=most;
    }
    if(alike&&column>=2){found.append(i);break;}
   }
