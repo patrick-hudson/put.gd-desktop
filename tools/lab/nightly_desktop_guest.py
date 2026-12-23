@@ -550,7 +550,7 @@ PACMAN_TOOLS = ('python-atspi', 'python-pyqt6', 'python-pillow', 'gst-plugin-gtk
 PACMAN = r'''set -eu
 before=$(pacman -Q)
 sudo -n pacman -Sy --noconfirm >/dev/null
-plan=$(sudo -n pacman -S --needed --print --print-format '%n %v' TOOLS)
+plan=$(sudo -n pacman HOW --needed --print --print-format '%n %v' WHAT)
 printf '%s\n' "$plan" > "$HOME/nightly-pacman-plan.txt"
 conflict=''
 while read -r name version; do
@@ -561,7 +561,7 @@ done <<PLAN
 $plan
 PLAN
 if [ -n "$conflict" ]; then echo "NIGHTLY_PACMAN_REFUSED$conflict"; exit 3; fi
-[ -z "$plan" ] || sudo -n pacman -S --needed --noconfirm TOOLS
+[ -z "$plan" ] || sudo -n pacman HOW --needed --noconfirm WHAT
 after=$(pacman -Q)
 changed=$(printf '%s\n' "$before" | while read -r name version; do
  now=$(printf '%s\n' "$after" | awk -v n="$name" '$1==n{print $2}')
@@ -569,7 +569,9 @@ changed=$(printf '%s\n' "$before" | while read -r name version; do
 done)
 if [ -n "$changed" ]; then printf 'NIGHTLY_PACMAN_CHANGED\n%s\n' "$changed"; exit 4; fi
 printf 'NIGHTLY_PACMAN_OK\n%s\n' "$plan"
-'''.replace('TOOLS', ' '.join(PACMAN_TOOLS))
+'''
+# The package leaves its repository file to the installer (packaging/install.sh), which puts it here.
+ARCH_REPOSITORY = 'sudo -n install -m 644 /usr/share/putgd/repo/putgd-%s.conf /etc/pacman.d/putgd.conf\n'
 
 # Probe programs each desktop's cells use. X11 tools only where X11 runs the session.
 WAYLAND_TOOLS = {'nixos-hyprland': ('tesseract', 'wl-copy', 'wl-paste', 'grim', 'firefox', 'waybar'),
@@ -616,17 +618,39 @@ def prepare_omarchy_clipboard(run, out):
     return report
 
 
-def prepare_pacman(run, out):
-    """Probe tools for the Omarchy golden: new packages only, nothing installed may move."""
-    result = lab.command(lab.ssh_args(run)+['sh', '-s'], check=False, timeout=900, input=PACMAN)
-    (out/'pacman-install.txt').write_text(result.stdout+'\n'+result.stderr)
-    report = dict(exitCode=result.returncode, tools=list(PACMAN_TOOLS),
+def pacman_adds(run, out, name, how, what, added):
+    """One pacman transaction in the Omarchy guest: new packages only, nothing installed may move."""
+    result = lab.command(lab.ssh_args(run)+['sh', '-s'], check=False, timeout=900, input=PACMAN.replace('HOW', how).replace('WHAT', what))
+    (out/(name+'-install.txt')).write_text(result.stdout+'\n'+result.stderr)
+    report = dict(exitCode=result.returncode, tools=added,
                   installedUnchanged=result.returncode == 0 and 'NIGHTLY_PACMAN_OK' in result.stdout,
                   refused=next((line for line in result.stdout.splitlines() if line.startswith('NIGHTLY_PACMAN_REFUSED')), None))
-    lab.write_json(out/'pacman-transaction.json', report)
+    lab.write_json(out/(name+'-transaction.json'), report)
+    return report
+
+
+def prepare_pacman(run, out):
+    """Probe tools for the Omarchy golden."""
+    report = pacman_adds(run, out, 'pacman', '-S', ' '.join(PACMAN_TOOLS), list(PACMAN_TOOLS))
     if not report['installedUnchanged']:
         raise RuntimeError('Omarchy probe tools would change an installed package; private transaction retained')
     return report
+
+
+def install_arch(run, package, out, channel):
+    """Install the published pacman package and put.gd's repository, as packaging/install.sh does."""
+    lab.verify_owned_guest(run)
+    run, package, out = Path(run), Path(package), Path(out)
+    (run/'package.json').unlink(missing_ok=True)
+    lab.put(run, str(package), 'putgd-nightly.pkg.tar.zst')
+    report = pacman_adds(run, out, 'arch', '-U', '"$HOME/putgd-nightly.pkg.tar.zst"', ['putgd'])
+    if not report['installedUnchanged']:
+        raise RuntimeError('The pacman package could not be installed without changing an installed package; private transaction retained')
+    lab.ssh(run, ARCH_REPOSITORY % channel)
+    receipt = dict(sha256=lab.hash_file(package), filename=package.name, format='arch',
+                   installedBinarySha256=lab.verify_installed_binaries(run, package))
+    lab.write_json(run/'package.json', receipt)
+    return receipt
 
 
 def merge_labwc_rules(text, rules):

@@ -1863,6 +1863,8 @@ def verify_installed_binaries(run, deb):
             archive.stdout.close()
             if archive.wait() or unpacked.returncode:
                 raise LabError('Could not extract the requested RPM')
+        elif str(deb).endswith('.pkg.tar.zst'):
+            command(['tar', '--zstd', '-xf', str(Path(deb).resolve()), '-C', directory])
         else:
             command(['dpkg-deb', '--extract', str(Path(deb).resolve()), directory])
         expected = {}

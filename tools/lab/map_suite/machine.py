@@ -188,6 +188,8 @@ class Machine:
             # One slow mirror held an install for over 15 minutes; Fedora has others.
             lab.ssh(run, 'sudo -n dnf config-manager setopt minrate=300k timeout=10 max_parallel_downloads=10')
             nightly_desktop_guest.install_rpm(run, self.package, out)
+        elif kind == 'arch':
+            nightly_desktop_guest.install_arch(run, self.package, out, 'nightly' if self.plan['tag'].endswith('-nightly') else 'stable')
         else:
             with (out / 'install.log').open('wb') as log:
                 if self.held.run([sys.executable, ROOT / 'tools/lab/lab.py', 'install', '--run', run, '--' + kind, self.package],
