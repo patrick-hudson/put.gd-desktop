@@ -3,6 +3,7 @@
 
 Every suite in a group runs even after an earlier failure. The report records
 each command and exit code; the process exits with the first failing code.
+No suite can reach the desktop of whoever runs this (tests/__init__.py).
 """
 import argparse
 import ast
@@ -11,9 +12,12 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests import without_desktop  # noqa: E402
 
 GROUPS = {
     'release': {
@@ -65,8 +69,10 @@ def run_group(group, output):
     results, log = [], []
     for command in commands:
         started = time.monotonic()
-        result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+        with tempfile.TemporaryDirectory(prefix='putgd-tests-', ignore_cleanup_errors=True) as runtime:
+            environment = without_desktop(os.environ, runtime)
+            result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, env=dict(environment, PYTHONDONTWRITEBYTECODE='1'))
         name = command[-1]
         results.append({'command': command[1:], 'exitCode': result.returncode,
                         'seconds': round(time.monotonic() - started, 2)})

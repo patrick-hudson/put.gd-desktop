@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -281,9 +281,27 @@ class DriverContext(Context):
                 if not error.reason.startswith((name + ': HistoryDisplayMiss: ', DISPLAY_READ_FAILED)):
                     raise
                 if attempt >= 3 and time.monotonic() >= settled:
+                    if getattr(error, 'pictures', None):
+                        with beside_the_failure(self, 'what the window and the display showed when History was not found'):
+                            self._keep_history_miss(*error.pictures)
                     raise
                 attempt += 1
                 time.sleep(.2)
+
+    def _keep_history_miss(self, window, display):
+        """Both pictures of the newest miss, as frames of the check. A later miss of the same check takes their place."""
+        import base64, lzma, zlib
+        from PIL import Image
+        if getattr(self, '_frames_withheld', None):
+            return
+        recipe = self.recipe.name if self.recipe else 'setup'
+        for label, size, pixels in (('history-missed-window', window['size'], zlib.decompress(base64.b64decode(window['zlib']))),
+                                    ('history-missed-display', display['rect'][2:], lzma.decompress(base64.b64decode(display['xz'])))):
+            kept = next((f for f in self.frames if f.label == label), None)
+            path = self.out/(kept.path if kept else 'frames/%s/%02d-%s.png' % (recipe, len(self.frames), label))
+            self.evidence.frame(Image.frombytes('RGB', tuple(size), pixels), path)
+            if not kept:
+                self.frames.append(Frame(label, str(path.relative_to(self.out)), None, None))
 
     def _probe(self, name, query, *, history_display=False, history_unplaced=None):
         self._check_time()
@@ -344,7 +362,10 @@ class DriverContext(Context):
         if not isinstance(result,dict) or 'ok' not in result:
             raise RecipeBlocked(name+' probe returned an invalid response')
         if not result['ok']:
-            raise RecipeBlocked(name+': '+result['error'])
+            error = RecipeBlocked(name+': '+result['error'])
+            if history_display and result.get('window_picture'):
+                error.pictures = result['window_picture'], display
+            raise error
         self._observed(result['result'])
         return result['result']
 
@@ -484,10 +505,15 @@ class DriverContext(Context):
                 self.note('window walk retried: ' + str(error)[:160])
                 time.sleep(1)
 
-    def focus(self, window, raise_window=False):
-        """Select an input target and verify/optionally raise it before input."""
+    def focus(self, window, raise_window=False, looks_only=False):
+        """Select an input target and verify/optionally raise it before input. LOOKS_ONLY: a check asks what the desktop did, so
+        nothing is raised, activated, closed or selected here. A profile may ask for a raise before each input (raise_before_input):
+        the check then brought the review window to the front itself and found it there (Fedora, 2026-12-23)."""
+        if raise_window and looks_only:
+            raise ValueError('a look raises no window')
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
-        self._current_window, self._popup = owner, None
+        if not looks_only:
+            self._current_window, self._popup = owner, None
         try:
             geometry = self.geometry(owner)
         except RecipeBlocked as error:
@@ -499,8 +525,8 @@ class DriverContext(Context):
             # by a server hit-test at their centre. Keyboard input to them is
             # still refused unless the X input focus is really inside them.
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
-            return self._guard(window=owner, point=centre, geometry=geometry)
-        return self._guard(window=owner, geometry=geometry, raise_window=raise_window)
+            return self._guard(window=owner, point=centre, geometry=geometry, looks_only=looks_only)
+        return self._guard(window=owner, geometry=geometry, raise_window=raise_window, looks_only=looks_only)
 
     def covered(self, error):
         """Whether ERROR says that labwc's window shows nowhere: other windows lie over all of it."""
@@ -566,7 +592,7 @@ class DriverContext(Context):
             self.review(shell['failure'])
         return shell['failure']
 
-    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False):
+    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False, looks_only=False):
         self._check_time()
         if self._input_poisoned or (self._press_open and not holding):
             raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
@@ -577,13 +603,13 @@ class DriverContext(Context):
         if not role:
             raise RecipeBlocked('real input has no target window; use view(), focus(), or click(window=...)')
         geometry = geometry or self.geometry(role)
-        query = {'geometry': geometry, 'point': point, 'popup': popup or self._popup,
-                 'raise': raise_window or self.profile.get('focus',{}).get('raise_before_input',False),
+        query = {'geometry': geometry, 'point': point, 'popup': popup or (None if looks_only else self._popup),
+                 'raise': not looks_only and (raise_window or self.profile.get('focus',{}).get('raise_before_input',False)),
                  'compositor_script': self.profile.get('focus', {}).get('compositor_script')}
         if self.profile.get('session') == 'x11':
             # A just-mapped target may not be active yet (#750): the probe may
             # activate it once if the foreground is 0 or the same private process.
-            query['settle'] = True
+            query['settle'] = not looks_only
             # NativeRegionAccessible's focused bit is the capture helper's
             # successful keyboard-grab reply, rather than X input focus.
             query['keyboard_grab'] = role == 'region'
@@ -598,7 +624,7 @@ class DriverContext(Context):
             return found
         witness = look()
         for _ in range(3):
-            if witness.get('ok'):
+            if witness.get('ok') or looks_only:
                 break
             if not self._try_clear_screen(obscuring=witness.get('obscuring_window_id')):
                 break

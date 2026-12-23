@@ -16,7 +16,9 @@ namespace putgd::record {
 class KdeScreencast final : public QObject {
     Q_OBJECT
 public:
-    struct Stream { quint32 node = 0; QRect logical; QString output; QSize streamSize; QRect crop; };
+    // `scale` is populated for window streams from the hosting output's inferred
+    // wl_output/xdg_output scale (0.0 when unavailable, #3525).
+    struct Stream { quint32 node = 0; QRect logical; QString output; QSize streamSize; QRect crop; double scale = 0.0; };
     using Done = std::function<void(Error, Stream)>;
     explicit KdeScreencast(QObject* parent = nullptr);
     ~KdeScreencast() override;

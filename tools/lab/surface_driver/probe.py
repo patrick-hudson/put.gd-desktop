@@ -1576,7 +1576,19 @@ class HistoryDisplayError(Exception):
 
 
 class HistoryDisplayMiss(HistoryDisplayError):
-    pass
+    """With the window's own picture, which the display didn't show: only both side by side tell which of them is out of date."""
+
+    def __init__(self, message, image=None):
+        super().__init__(message)
+        self.image = image
+
+    def probe_reply(self):
+        import base64
+        import zlib
+        if not self.image:
+            return {}
+        width, height, pixels = self.image
+        return {'window_picture': {'size': [width, height], 'zlib': base64.b64encode(zlib.compress(pixels, 1)).decode('ascii')}}
 
 
 class WaylandPlacement:
@@ -1789,7 +1801,7 @@ class WaylandPlacement:
             # Never pair a later repaint with this snapshot or search just one
             # head of a larger desktop. Only a miss permits a new pair.
             if image[:2] != (width, height):
-                raise HistoryDisplayMiss('History is resizing')
+                raise HistoryDisplayMiss('History is resizing', image)
             try:
                 if display['rect'] != [0, 0, *display['size']] or wlr_outputs(strict=True) != [display['rect']]:
                     raise HistoryDisplayError('History placement requires the complete single output')
@@ -1797,7 +1809,7 @@ class WaylandPlacement:
             except RuntimeError as error:
                 if str(error).startswith(("the window's pixels are not found on the outputs (",
                                           'the window has no distinctive pixels on the outputs')):
-                    raise HistoryDisplayMiss(str(error)) from None
+                    raise HistoryDisplayMiss(str(error), image) from None
                 raise HistoryDisplayError(str(error)) from None
             return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
@@ -4086,7 +4098,7 @@ def main():
                     'raise_toplevel': raise_toplevel}[request['probe']]
         print(json.dumps({'ok': True, 'result': function(request['query'])}))
     except Exception as error:
-        print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error)}))
+        print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error), **getattr(error, 'probe_reply', dict)()}))
 
 
 if __name__ == '__main__':

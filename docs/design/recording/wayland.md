@@ -210,7 +210,13 @@ nothing in the clip. A resize changes the stream: KWin renegotiates its size,
 and Mutter draws the window into a larger fixed buffer and names its place in
 each frame's PipeWire crop region, which the pipeline applies with a runtime
 `videocrop`. Every frame is then scaled, letterboxed, into the canvas taken
-from the window's size at `prepare` (at its output's scale), so the encoder
+from the window's size at `prepare` (at its output's scale — on Plasma, inferred
+from the hosting output's `wl_output` mode and `xdg_output` logical size,
+preferring the output containing the window's center and otherwise the largest
+overlap, and falling back to `QScreen::devicePixelRatio()` when no usable mode
+is reported, so fractional scales record at native physical pixels instead of
+Qt's integer-ceiling 2× scale,
+[#3525](https://github.com/putgd/put.gd-desktop/issues/3525)), so the encoder
 never sees a size change. `pipewiresrc` before 1.5 (Debian 13 ships 1.4.2)
 forgets its negotiated caps and fails KWin's renegotiation with `unhandled
 format`; the helper drops that source's EOS, reopens a new `pipewiresrc` on the

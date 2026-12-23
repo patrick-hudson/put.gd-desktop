@@ -1421,7 +1421,16 @@ def header_context_menu(ctx):
 
 def _dragged_back(ctx):
     """Red run: the window is dragged back to where it was."""
-    ctx.drag(ctx.dragged[1], ctx.dragged[0])
+    ctx.drag(_beside(ctx.dragged[1]), _beside(ctx.dragged[0]))
+
+
+def _beside(point):
+    """Where a second drag of the header begins or ends: 3 pixels to the left of POINT, which is still blank header.
+
+    After a window was dragged, Hyprland gives the pointer back to it with the next movement only. A second drag that began right where the
+    first had ended came without one: its button press reached no window (Omarchy, 2026-12-23, #3628). A person's hand is never that still.
+    """
+    return point[0] - 3, point[1]
 
 
 def _large_again(ctx):
@@ -1431,6 +1440,34 @@ def _large_again(ctx):
                      'the window has stopped at another size')
     ctx.drag(_resize_point(ctx, small), _resize_point(ctx, before))
     ctx.wait(lambda: (now := ctx.geometry('history')) and (now['width'], now['height']) == (before['width'], before['height']), 'the window is as large as before')
+
+
+def _dragged_home(ctx, box, moved, drag):
+    """DRAG, a second drag, takes the window from MOVED to its old rectangle BOX. Returns where it stands then."""
+    # labwc keeps a window's place in whole pixels and cuts off the rest, and a guest's pointer is never quite on one. Two drags lose
+    # up to two pixels, always to the left and up (Budgie, 2026-12-23: 240,82 became 239,81).
+    lost = 2 if (ctx.profile.get('compositor') or {}).get('kind') == 'toplevel-pixels' else 0
+
+    def home():
+        now = ctx.geometry('history')
+        return now if (all(now[key] == box[key] for key in ('width', 'height'))
+                       and all(0 <= box[key] - now[key] <= lost for key in ('x', 'y'))) else None
+    drag()
+    try:
+        return ctx.wait(home, 'header drag restores original rectangle')
+    except DriverFailed:
+        raise
+    except RecipeFailed:
+        # On Omarchy the window stayed where the first drag had put it (2026-12-23). Whether a third one moves it tells more.
+        with beside_the_failure(ctx, 'where the second drag left the window'):
+            place = lambda g: '%d,%d %dx%d' % tuple(g[key] for key in ('x', 'y', 'width', 'height'))
+            left = ctx.geometry('history')
+            ctx.note('the window was at %s, the first drag took it to %s, the second to %s' % (place(box), place(moved), place(left)))
+            if (left['x'], left['y']) == (moved['x'], moved['y']):
+                drag()
+                time.sleep(1)
+                ctx.note('a third drag took it to ' + place(ctx.geometry('history')))
+        raise
 
 
 @recipe('shell.header-drag', needs=('history-row',), timeout=180, red=_dragged_back)
@@ -1450,9 +1487,8 @@ def header_drag(ctx):
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
     # As far back as it was dragged before. Mint's window only follows after the first few points, so it had gone a little less far than the pointer.
-    begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
-    ctx.drag(begin, (begin[0] - 64, begin[1] - 48))
-    ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
+    begin = _beside((start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']))
+    box = _dragged_home(ctx, box, moved, lambda: ctx.drag(begin, (begin[0] - 64, begin[1] - 48)))
     if _ignores_maximize(ctx):
         return
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))

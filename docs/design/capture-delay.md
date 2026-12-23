@@ -34,6 +34,12 @@ scaled: a 2560×1440 monitor at 150% gives a 2560×1440 image. Only that output 
 read. A pointer that is over no output (a gap in the layout) is refused with
 `capture_target`.
 
+labwc reports a pointer only while it is shown, and the app under it may hide it, as
+a video player does. With one monitor put.gd on Budgie doesn't ask and captures
+that monitor. With several, nothing says which one a hidden pointer is on. The capture
+is refused with `capture_target` and a message that says what to do, because a guess
+could save or upload the wrong monitor.
+
 ## Delayed capture
 
 `delaySeconds` is an option of the existing actions, not a new set of actions.
@@ -190,7 +196,7 @@ checks ([GNOME](../desktops/gnome.md)).
 | `repeat_layout_changed` | Repeat last region after the monitor layout changed |
 | `session_locked` | The screen was locked when a capture delay ended, or the countdown was not on screen at that moment |
 | `delay_unavailable` | The desktop cannot show the countdown, or its helper failed |
-| `capture_target` | Capture monitor with the pointer over no monitor, or the desktop did not report the pointer |
+| `capture_target` | Capture monitor with the pointer over no monitor, or the desktop did not report the pointer, as on Budgie with several monitors while an app hides it |
 | `invalid_request` | `delaySeconds` other than 0, 3, 5 or 10, on an action that takes none, or on an edit of the clipboard or a file |
 
 ## Tests
@@ -199,10 +205,11 @@ checks ([GNOME](../desktops/gnome.md)).
   service against a fake adapter: a countdown that ends on a locked screen, or is
   cancelled during the lock query, reads no pixel.
 - `budgie_labwc_integration`: on a real headless labwc, the countdown's lock query
-  reports a real session lock through the visibility witness.
+  reports a real session lock through the visibility witness. Capture monitor takes the
+  only monitor while an app hides the pointer, and refuses with several.
 - `gnome_ui_ownership_contract`: a countdown that ends on a locked screen, or whose
   lock disables the extension, answers `session_locked`.
-- Ordering, validation, Repeat last region, Capture monitor, the countdown pill, the
-  tray and Settings controls and the MCP mapping are checked by desktop acceptance
-  only. Desktop acceptance, with a two-monitor run per desktop, is in the
+- Ordering, validation, Repeat last region, the rest of Capture monitor, the countdown
+  pill, the tray and Settings controls and the MCP mapping are checked by desktop
+  acceptance only. Desktop acceptance, with a two-monitor run per desktop, is in the
   [acceptance matrix](../testing/acceptance-matrix.md).
