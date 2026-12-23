@@ -2227,6 +2227,10 @@ context = "User feedback and command results for scrolling capture requests."
 text = "Lost track of the page before finishing. The image ends where it last matched."
 context = "User feedback and command results for scrolling capture requests."
 
+[resident.scroll_capture_service.lost_to_video]
+text = "put.gd can't follow a page while a video fills the screen. Scroll below the video and start a new capture."
+context = "Notification body and History note on a scrolling capture that got no further than a screen filled by a playing video."
+
 [resident.scroll_capture_service.mismatch]
 text = "Parts of this image may be missing or repeated, so check it against the page."
 context = "Note on a scrolling capture whose image did not show what the page showed at the same place."

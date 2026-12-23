@@ -1109,6 +1109,8 @@ void ScrollCapture::dropAutoSurfaces() {
 void ScrollCapture::sessionProgress(const QJsonObject& p) {
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     lastProgress_ = {{"state", p["state"]}, {"height", p["height"]}, {"placed", p["placed"]}, {"skipped", p["skipped"]}, {"steps", p["steps"]}, {"pixelsPerNotch", p["pixelsPerNotch"]}};
+    const bool video = p["lostToVideo"].toBool();
+    if (video) lastProgress_["lostBy"] = QStringLiteral("video");
     const QString driver = p["driver"].toString(), by = p["pausedBy"].toString();
     progressState_ = p["state"].toString();
     const bool current = unsigned(p["serial"].toDouble()) == job_->autoSerial.load();
@@ -1126,6 +1128,7 @@ void ScrollCapture::sessionProgress(const QJsonObject& p) {
     if (bar_) {
         bar_->setHeight(p["height"].toInt());
         bar_->setPicture(p["picture"].toBool());
+        bar_->setLostToVideo(video);
         if (!resumePending_) {
             bar_->setAutoScroll(autoOn_);
             if (progressState_ == "paused") bar_->setPaused(pausedBy_.isEmpty() ? by : pausedBy_);
@@ -1143,7 +1146,10 @@ void ScrollCapture::emitProgress() {
     QJsonObject progress = lastProgress_;
     progress["event"] = "progress";
     if (!progress.contains("state")) progress["state"] = progressState_;
-    if (resumePending_) progress["state"] = QStringLiteral("resuming");
+    if (resumePending_) {
+        progress["state"] = QStringLiteral("resuming");
+        progress.remove("lostBy");
+    }
     // What the bar's Auto-scroll button allows now: off while the page is lost.
     progress["autoScrollAvailable"] = ScrollBar::autoScrollAvailable(progress.value("state").toString(), autoOn_);
     const auto view = pauseView();
@@ -1634,7 +1640,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
         options.onProgress = [owner, job](const SessionProgress& p) {
             QJsonObject o{{"state", QString::fromLatin1(toString(p.state))}, {"driver", QString::fromLatin1(toString(p.driver))}, {"pausedBy", QString::fromLatin1(toString(p.pausedBy))},
                           {"height", double(p.height)}, {"placed", p.placed}, {"skipped", p.skipped}, {"steps", p.steps}, {"pixelsPerNotch", std::round(p.pixelsPerNotch * 10) / 10},
-                          {"picture", p.picture}, {"serial", double(p.serial)}};
+                          {"picture", p.picture}, {"serial", double(p.serial)}, {"lostToVideo", p.lostToVideo}};
             QMetaObject::invokeMethod(owner, [owner, job, o] { if (owner->job_ == job) owner->sessionProgress(o); }, Qt::QueuedConnection);
         };
         // Geometry of every frame's result for the lab log; never pixels.
@@ -1764,6 +1770,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 }
                 // Rows under the bar inside the region that no frame showed clear (#1519).
                 if (stats.hiddenCells > 0) { outcome->descriptor["hiddenCells"] = double(stats.hiddenCells); outcome->descriptor["hiddenRows"] = double(stats.hiddenRows); }
+                if (stats.lostToVideo) outcome->descriptor["lostBy"] = QStringLiteral("video");
                 // noteCode names the note for the resident, which says it in its own words; the note is for the log.
                 if (end == SessionEnd::Idle) { outcome->descriptor["note"] = putgd::strings::record::scroll_capture::nobody_scrolled_used_the_bar(SessionOptions{}.idleLimitMs / 60000); outcome->descriptor["noteCode"] = QStringLiteral("idle"); }
                 else if (reason == "lost_track") outcome->descriptor["note"] = putgd::strings::record::scroll_capture::the_capture_was_finished_put();

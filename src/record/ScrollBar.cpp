@@ -97,7 +97,7 @@ bool ScrollBar::autoScrollAvailable(const QString& state, bool autoOn) {
     if (state == "finishing" || state == "ready" || state == "resuming") return false;
     return state != "lost" || autoOn;
 }
-QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey) {
+QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey, bool lostToVideo) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
     const QStringList keys = finishKey.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
@@ -106,6 +106,7 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
                                               : putgd::strings::record::scroll_bar::select_done_or_press_keys(putgd::strings::list(keys, putgd::strings::Conjunction::Or));
     if (state == "waiting") return {putgd::strings::record::scroll_bar::scroll_the_page(), finish};
     if (state == "following") return {putgd::strings::record::scroll_bar::following(), finish};
+    if (state == "lost" && lostToVideo) return {putgd::strings::record::scroll_bar::a_video_fills_the_screen(), putgd::strings::record::scroll_bar::start_again_below_it()};
     // Auto-scroll gave up: it went back five times and did not find the page
     // (a page that lays itself out anew under the viewport).
     if (state == "lost" && pausedBy == "lost") return {putgd::strings::record::scroll_bar::scroll_lost_the_page(), putgd::strings::record::scroll_bar::scroll_back_a_little()};
@@ -128,12 +129,13 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
 void ScrollBar::fitSize() {
     const QFontMetrics text1(label_->font()), text2(hint_->font()), mono(height_->font());
     int widest = 0, widestHint = 0;
+    const auto fit = [&](const QStringList& w) {
+        widest = std::max(widest, text1.horizontalAdvance(w[0]));
+        widestHint = std::max(widestHint, text2.horizontalAdvance(w[1]));
+    };
     for (const QString& state : allStates)
-        for (const QString& by : allPauses) {
-            const auto w = words(state, by, finishKey_);
-            widest = std::max(widest, text1.horizontalAdvance(w[0]));
-            widestHint = std::max(widestHint, text2.horizontalAdvance(w[1]));
-        }
+        for (const QString& by : allPauses) fit(words(state, by, finishKey_));
+    fit(words(QStringLiteral("lost"), {}, finishKey_, true));
     label_->setMinimumWidth(widest + 4);
     hint_->setMinimumWidth(widestHint + 4);
     height_->setMinimumWidth(mono.horizontalAdvance(heightText(88888)) + 4);
@@ -167,6 +169,11 @@ void ScrollBar::setPaused(const QString& by) {
     pausedBy_ = by;
     refresh();
 }
+void ScrollBar::setLostToVideo(bool video) {
+    if (lostToVideo_ == video) return;
+    lostToVideo_ = video;
+    refresh();
+}
 void ScrollBar::setHeight(int rows) {
     if (rows_ == rows) return;
     rows_ = rows;
@@ -185,7 +192,7 @@ void ScrollBar::setPicture(bool picture) {
 }
 void ScrollBar::refresh() {
     const auto& tokens = Theme::current();
-    const auto w = words(state_, pausedBy_, finishKey_);
+    const auto w = words(state_, pausedBy_, finishKey_, lostToVideo_);
     const bool finishing = state_ == "finishing", ready = state_ == "ready";
     const bool driving = drivingState(state_);
     // The sign belongs to the pause by the mouse: another reason, or a page

@@ -402,6 +402,7 @@ void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
     expireSkips(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
+    stats_.lostToVideo = lostToVideo();
     const auto totals = tracker_->finish(screen_ ? &*screen_ : nullptr);
     stats_.frames = totals.frames;
     stats_.placed = totals.placed;
@@ -488,6 +489,7 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     if (r.addedBottom > 0 || r.addedTop > 0) recoversWithoutGrowth_ = 0;
     if (r.addedBottom > 0) proofs_ = 0;
     account(r, t);
+    if (!movedYet_) opening_.frame(view, t, tracker_->state() == TrackState::Lost);
 }
 
 // The hint (#1515): auto-scroll's own wheel steps say how far the page will
@@ -1682,6 +1684,7 @@ void ScrollSession::resetTracker() {
     canvas_.clear();
     tracker_ = std::make_unique<scroll::ScrollTracker>(canvas_, opts_.tracker);
     if (!opts_.excluded.empty()) tracker_->setExcluded(opts_.excluded);
+    opening_ = {};
     movedYet_ = false;
     // Known to move the page under the wheel only where a step of the way did.
     movedDown_ = toTopMoved_ && !digest_.empty();
@@ -1702,12 +1705,20 @@ SessionState ScrollSession::state() const {
     return SessionState::Following;
 }
 
+// Scrolling back finds the page again after any other loss. Here the capture has
+// to start below the video, so it is said only while the image holds little
+// more than the first screen.
+bool ScrollSession::lostToVideo() const {
+    return tracker_->state() == TrackState::Lost && opening_.seen() && 2 * tracker_->height() <= 3LL * height_;
+}
+
 void ScrollSession::progress(bool force) {
     const auto& totals = tracker_->totals();
     SessionProgress p;
     p.state = state();
     p.driver = auto_ ? Driver::Putgd : Driver::User;
     p.pausedBy = pausedBy_;
+    p.lostToVideo = p.state == SessionState::Lost && lostToVideo();
     p.height = tracker_->height();
     p.placed = totals.placed;
     p.skipped = totals.skipped;
@@ -1716,7 +1727,7 @@ void ScrollSession::progress(bool force) {
     p.picture = totals.placed > 0 || (landing_ && !lastPixels_.empty());
     p.serial = seenSerial_;
     const int64_t now = clock_.nowMs();
-    const bool changed = p.state != shown_.state || p.driver != shown_.driver || p.pausedBy != shown_.pausedBy || p.picture != shown_.picture;
+    const bool changed = p.state != shown_.state || p.driver != shown_.driver || p.pausedBy != shown_.pausedBy || p.lostToVideo != shown_.lostToVideo || p.picture != shown_.picture;
     const bool grew = p.height != shown_.height || p.placed != shown_.placed || p.skipped != shown_.skipped || p.steps != shown_.steps;
     if (!force && !changed && !(grew && now - shownAt_ >= 100)) return;
     shown_ = p;

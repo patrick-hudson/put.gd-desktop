@@ -2314,6 +2314,10 @@ context = "Accessible name of the height in the scrolling capture toolbar. heigh
 text = "Let go of the mouse"
 context = "Text shown to users in the scrolling capture toolbar."
 
+[record.scroll_bar.a_video_fills_the_screen]
+text = "A video fills the screen"
+context = "Short label in the scrolling capture toolbar, in place of record.scroll_bar.lost_the_page: put.gd can't follow the page because a playing video covers the first screen."
+
 [record.scroll_bar.lost_the_page]
 text = "Lost the page"
 context = "Short label in the scrolling capture toolbar."
@@ -2353,6 +2357,10 @@ context = "Short label in the scrolling capture toolbar."
 [record.scroll_bar.saving]
 text = "Saving…"
 context = "Action or status in the scrolling capture toolbar."
+
+[record.scroll_bar.start_again_below_it]
+text = "Start again below it"
+context = "Hint in the scrolling capture toolbar under record.scroll_bar.a_video_fills_the_screen. it is the video: start a new capture on the part of the page below it."
 
 [record.scroll_bar.scroll]
 text = "Auto-scroll"
