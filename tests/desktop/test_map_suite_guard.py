@@ -45,6 +45,49 @@ def seen(**changes):
                      promised=[0, 0], quiet=False, nightly_running=False, nightly_ended=False, nightly_locked=False, until=None, note='is not there'), **changes)
 
 
+class AfterAGraphicsReset(unittest.TestCase):
+    """Debian, 2026-12-22: Plasma drew put.gd's window black after a reset of the graphics chip, until KWin was started again (#3475)."""
+    LINE = '1798000000.125000 desktop kwin_wayland[7]: A graphics reset attributable to the current GL context occurred.\n'
+
+    def said(self, since=1797990000.4, stdout='', stderr='', **run):
+        self.asked = mock.Mock(return_value=SimpleNamespace(stdout=stdout, stderr=stderr), **run)
+        with mock.patch.object(guard, 'kwin_started', return_value=since), mock.patch.object(guard.subprocess, 'run', self.asked):
+            return guard.graphics_reset()
+
+    def test_a_reset_since_kwins_start_is_named_with_its_time(self):
+        self.assertEqual(self.said(stdout=self.LINE), 'the graphics chip was reset at 2026-12-23 04:26Z, and KWin has not been started again since')
+        command = self.asked.call_args.args[0]
+        self.assertEqual(command[command.index('--since') + 1], '@1797990001')     # what came before that start is over
+        self.assertRegex(self.LINE, command[command.index('--grep') + 1])
+
+    def test_without_a_reset_or_without_kwin_there_is_nothing_to_say(self):
+        self.assertIsNone(self.said())
+        self.assertIsNone(self.said(since=None, stdout=self.LINE))
+        self.asked.assert_not_called()
+
+    def test_a_log_that_cannot_be_read_is_not_taken_for_a_good_one(self):
+        for wrong in (dict(stderr='Compiled without pattern matching support'), dict(side_effect=subprocess.TimeoutExpired('journalctl', 60)), dict(side_effect=FileNotFoundError())):
+            with self.subTest(wrong), self.assertRaisesRegex(guard.CouldntRun, 'log could not be read'):
+                self.said(**wrong)
+
+    def test_the_start_is_that_of_this_users_newest_kwin(self):
+        ticks, me = os.sysconf('SC_CLK_TCK'), os.getuid()
+        table = {1: ('kwin_wayland', me, 100, 'S'), 2: ('kwin_wayland', me, 500, 'S'), 3: ('kwin_wayland_wr', me, 900, 'S'),
+                 4: ('kwin_wayland', me + 1, 900, 'S'), 5: ('kwin_wayland', me, 900, 'Z')}
+        def status(path):
+            name, uid, *_ = table[int(path.parent.name)]
+            return 'Name:\t%s\nUmask:\t0022\nUid:\t%d\t%d\t%d\t%d\n' % (name, uid, uid, uid, uid)
+        with mock.patch.object(guard, 'processes', lambda: {pid: (str(start * ticks), pid, state) for pid, (_, _, start, state) in table.items()}), \
+                mock.patch.object(guard.Path, 'read_text', status), mock.patch.object(guard.time, 'time', return_value=10000.0), \
+                mock.patch.object(guard.time, 'clock_gettime', return_value=1000.0):
+            self.assertEqual(guard.kwin_started(), 9500.0)
+            table[2] = ('.kwin_wayland-w', me, 600, 'S')      # NixOS
+            self.assertEqual(guard.kwin_started(), 9600.0)
+            for pid in 1, 2:
+                table[pid] = ('gnome-shell', *table[pid][1:])
+            self.assertIsNone(guard.kwin_started())
+
+
 class Start(unittest.TestCase):
     def reason(self, disk=5, ram=5, timeout=1800, guest=True, **changes):
         return guard.refusal(seen(**changes), disk, ram, timeout, guest)

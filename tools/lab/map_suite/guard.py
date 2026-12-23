@@ -44,6 +44,7 @@ import contextlib
 import datetime as dt
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -57,7 +58,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tools.lab import desktop_lock, storage_preflight  # noqa: E402
+from tools.lab import desktop_lock, storage_preflight, wall_vnc_watchdog  # noqa: E402
 
 GIB = 2**30
 DISK_FLOOR, RAM_FLOOR = 30, 4  # GiB that stay free; the variables below can only raise them
@@ -71,7 +72,42 @@ STATE = Path.home() / 'putgd-lab/map-suite'
 NIGHTLY_UNIT = 'putgd-nightly-desktops.service'  # on d69 only; its timer fires at 12:30Z
 NIGHTLY_OWNER, NIGHTLY_SLOT = 'nightly-desktops', 'tier1-guest.lock.d'  # what nightly_desktops.py holds while it uses a builder
 NOTE = Path.home() / 'work/map-suite/tier1-over.json'
+# As /proc names it, also NixOS's wrapped one. Not kwin_wayland_wrapper, which outlives KWin.
+KWIN = re.compile(r'\.?kwin_(wayland|x11)(-w)?')
 QEMU = re.compile(r'\.?qemu-(system-|kvm)')
+
+
+def kwin_started():
+    """When this user's KWin last started, in seconds since 1970, or None where none runs."""
+    ticks = []
+    for pid, (start, _group, state) in processes().items():
+        try:
+            # KWin's folder in /proc belongs to root, because it may set its own priority, so its owner is read here.
+            said = dict(line.split(':\t', 1) for line in Path(f'/proc/{pid}/status').read_text().splitlines()[:12] if ':\t' in line)
+        except OSError:  # gone
+            continue
+        if state not in 'ZX' and KWIN.fullmatch(said['Name']) and int(said['Uid'].split()[0]) == os.getuid():
+            ticks.append(int(start))
+    return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + max(ticks) / os.sysconf('SC_CLK_TCK') if ticks else None
+
+
+def graphics_reset():
+    """Why nothing on this desktop's screen can be judged, or None. After a reset of the graphics chip Plasma draws wrong until KWin is
+    started again (#3475). The watchdog of the wall's picture looks for the same lines, but knows nothing of KWin's start."""
+    since = kwin_started()
+    if since is None:
+        return None
+    try:
+        found = subprocess.run(['journalctl', '--since', '@%d' % math.ceil(since), '-q', '-o', 'short-unix', '--no-pager', '-n', '1',
+                                '--grep', wall_vnc_watchdog.RESET_PATTERN.pattern], capture_output=True, text=True, errors='replace', timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise CouldntRun("this desktop's log could not be read for a reset of the graphics chip") from error
+    if not found.stdout.strip():     # journalctl exits with 1 both when it finds nothing and when it fails
+        if found.stderr.strip():
+            raise CouldntRun("this desktop's log could not be read for a reset of the graphics chip")
+        return None
+    when = dt.datetime.fromtimestamp(float(found.stdout.split()[0]), dt.timezone.utc)
+    return f'the graphics chip was reset at {when:%Y-%m-%d %H:%MZ}, and KWin has not been started again since'
 
 
 class CouldntRun(Exception):

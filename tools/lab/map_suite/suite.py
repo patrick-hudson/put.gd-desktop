@@ -764,8 +764,15 @@ class Here:
     def lost(self):
         return self.lock.lost
 
+    @staticmethod
+    def whole():
+        """Nothing drawn after a reset of the graphics chip says anything about put.gd."""
+        if why := guard.graphics_reset():
+            raise CouldntRun(why)
+
     @contextmanager
     def job(self, recipe):
+        self.whole()
         with contextlib.ExitStack() as stack:
             job = enter_job(stack, self.owner, recipe, self.lock)
             job.at_end([sys.executable, Path(__file__).resolve(), 'clear', self.owner.folder])
@@ -780,6 +787,7 @@ class Here:
                    dict(os.environ, PATH='%s:%s' % (self.tools, os.environ['PATH'])))
             if beside(root, 'refused').exists():
                 raise CouldntRun('this machine has its own put.gd AppImage entry, which the check will not replace')
+            self.whole()    # it may have been reset during the check
 
     def passed(self):
         pass   # its session is gone already
