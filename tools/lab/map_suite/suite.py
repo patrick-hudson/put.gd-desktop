@@ -615,12 +615,12 @@ def clear_clipboard():
         subprocess.run(['wl-copy', '--clear'], env=environment, capture_output=True, timeout=10)
 
 
-TIDY = """
-import sys
+# Whatever earlier sessions left on the screen, by its number: these desktops do not say whose a notification is.
+# Where GTK 3 is missing nothing is closed, as nothing is looked at afterwards.
+CLOSE_OLD = """
 import gi
 gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gio, GLib, Gtk
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 def ask(method, arguments):
     return bus.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
@@ -634,6 +634,14 @@ for number in range(newest, max(0, newest - 2000), -1):   # what earlier session
     bus.call('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
              'CloseNotification', GLib.Variant('(u)', (number,)), None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None, None)
 bus.flush_sync()
+"""
+
+CAPS_LOCK_LOOK = """
+import sys
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GLib, Gtk
 window = Gtk.Window(title='keyboard check')
 def look():
     if window.is_active():
@@ -660,20 +668,48 @@ for down in (1, 0):
 '''
 
 
+def program_of(pid):
+    with contextlib.suppress(OSError):
+        return Path('/proc/%d/comm' % pid).read_text().strip()
+
+
+def mako_serves(environment):
+    """Whether mako shows this desktop's notifications. makoctl alone says nothing: it is installed beside other servers too.
+    busctl, because NixOS has no gdbus."""
+    try:
+        asked = subprocess.run(['busctl', '--user', 'call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                                'GetConnectionUnixProcessID', 's', 'org.freedesktop.Notifications'],
+                               env=environment, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    owner = re.fullmatch(r'u (\d+)\s*', asked.stdout) if asked.returncode == 0 else None
+    return bool(owner) and program_of(int(owner[1])) in ('mako', '.mako-wrapped')
+
+
 def mako_left(environment, patience=10):
     """Close what put.gd left on the screen of a desktop with mako, which keeps an error until somebody closes it (NixOS,
     2026-12-23: five of an earlier run lay over what a check read). Mako says whose each one is, so another program's stays.
-    It may still go by itself; one that doesn't would lie over the checks."""
+    It may still go by itself; one that doesn't would lie over the checks. PATIENCE is for all of it, however many there are."""
+    deadline = time.monotonic() + patience
+
+    def makoctl(*words, check):
+        # Never the error itself: it holds what mako printed, and that is what the notifications say.
+        return subprocess.run(['makoctl', *words], env=environment, capture_output=True, text=True, check=check,
+                              timeout=min(patience, max(1, deadline - time.monotonic()))).stdout
+
     def listed():
         try:
-            asked = subprocess.run(['makoctl', 'list', '-j'], env=environment, capture_output=True, text=True, timeout=10)
-            return [(n['id'], n['app_name']) for n in json.loads(asked.stdout)]
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-            raise CouldntRun('the desktop did not say which notifications are on the screen') from error
-    ours = [number for number, program in listed() if program == 'put.gd']
+            return [(n['id'], n['app_name']) for n in json.loads(makoctl('list', '-j', check=True))]
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            raise CouldntRun('the desktop did not say which notifications are on the screen') from None
+    ours = [number for number, program in listed() if program in ('put.gd', 'putgd')]     # Qt sends the tray's as putgd
     for number in ours:
-        subprocess.run(['makoctl', 'dismiss', '-n', str(number)], env=environment, capture_output=True, timeout=10)
-    deadline = time.monotonic() + patience
+        if time.monotonic() >= deadline:
+            break
+        try:
+            makoctl('dismiss', '-n', str(number), check=False)      # one that has just gone by itself is no failure: the next list tells
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('the desktop did not close an old notification in time') from None
     while (left := listed()) and time.monotonic() < deadline:
         time.sleep(.5)
     gone = len(set(ours) - {number for number, _ in left})
@@ -685,10 +721,12 @@ def mako_left(environment, patience=10):
 def tidy_desktop():
     """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
     environment, _ = desktop_environment()
-    if 'HYPRLAND_INSTANCE_SIGNATURE' in environment and shutil.which('makoctl'):
+    closing = CLOSE_OLD
+    if mako_serves(environment):
         mako_left(environment)
+        closing = ''    # by their numbers it would close other programs' too
     def look():
-        return subprocess.run([PYTHON, '-c', TIDY], env=environment, capture_output=True, text=True,
+        return subprocess.run([PYTHON, '-c', closing + CAPS_LOCK_LOOK], env=environment, capture_output=True, text=True,
                               timeout=20).stdout.strip()
     state = look()
     if not state:
