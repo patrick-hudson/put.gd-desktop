@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import browser  # noqa: E402
-from tools.lab.surface_driver.api import RecipeBlocked  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import outcomes, review, tray  # noqa: E402
 
 
@@ -20,6 +20,42 @@ class PictureOfTheReview(unittest.TestCase):
             ctx = SimpleNamespace(geometry=lambda window: {'pid': 7}, expect=lambda right, words: self.assertTrue(right, words),
                                   accessible=lambda query: [{'rect': [10, 20, 100, 50]}] if known.items() <= query.items() else [])
             self.assertEqual(review._view_middle(ctx, 'r'), (60, 45))
+
+
+class TheReviewWindowsButtons(unittest.TestCase):
+    """NixOS, 2026-12-23: its Hyprland is told to ignore Maximize from every app, as Hyprland's example configuration says."""
+    RULE = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "maximize",\n})\n'
+
+    def close(self, config, kind='hyprctl', closes=True):
+        """What review.window_close clicks where a window can't be maximized, and its notes."""
+        clicked, notes, asks = [], [], [False]
+
+        def click(name, window):
+            clicked.append(name)
+            asks[0] = asks[0] or closes and name == 'windowClose'
+
+        def wait(look, words, **_):
+            if not look():
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(desktop='nixos-hyprland-wayland', profile={'compositor': {'kind': kind}, 'windows': {}}, note=notes.append, click=click, wait=wait,
+                              shell=lambda command: {'returncode': 0, 'stdout': config}, break_here=lambda: None, focus=lambda window: None,
+                              keys=lambda key: asks.__setitem__(0, False), expect=lambda right, words: wait(lambda: right, words),
+                              accessible=lambda query: [{'objectName': name} for name in ('windowMinimize', 'windowMaximize', 'windowClose')],
+                              call=lambda method, params: {'state': 'exporting'})
+        with mock.patch.multiple(review, _open=lambda ctx: 'r', _frame=lambda *_: None, _tell=lambda ctx: None, _inspect=lambda *_: {'state': 'reviewing'},
+                                 _state=lambda *_: {'size': [933, 1008], 'discardConfirmation': {'open': asks[0]}}):
+            review.window_close.__wrapped__(ctx)
+        return clicked, notes
+
+    def test_maximize_is_left_out_only_where_the_desktop_ignores_it(self):
+        clicked, notes = self.close(self.RULE)
+        self.assertEqual(clicked, ['windowClose'])
+        self.assertEqual(notes[:2], ['Hyprland is told here to ignore Maximize from every app', 'Maximize was not tried'])
+        for config, kind in (('', 'hyprctl'), ('-- ' + self.RULE.replace('\n', '\n-- '), 'hyprctl'), (self.RULE, 'kwin-script')):
+            with self.subTest(config=config, kind=kind), self.assertRaisesRegex(RecipeFailed, 'Maximize fills the screen'):
+                self.close(config, kind)
+        with self.assertRaisesRegex(RecipeFailed, 'window close asks before discard'):      # the rest of the check stays
+            self.close(self.RULE, closes=False)
 
 
 class QuestionOfTheReview(unittest.TestCase):

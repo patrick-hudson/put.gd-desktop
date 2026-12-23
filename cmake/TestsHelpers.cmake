@@ -35,6 +35,11 @@
   add_dependencies(test_editor_text putgd-ui)
   add_test(NAME editor_text_integration COMMAND test_editor_text)
   set_tests_properties(editor_text_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+  # A red spelling line taken out of the copy that is read (#3220).
+  add_executable(test_spelling_line tests/unit/test_spelling_line.cpp)
+  target_link_libraries(test_spelling_line PRIVATE putgd_core Qt6::Test)
+  add_test(NAME spelling_line_contract COMMAND test_spelling_line)
+  set_tests_properties(spelling_line_contract PROPERTIES TIMEOUT 30)
   # Quick redact (#1428): one table over the matching function.
   add_executable(test_quick_redact tests/unit/test_quick_redact.cpp)
   target_link_libraries(test_quick_redact PRIVATE putgd_editor Qt6::Test)

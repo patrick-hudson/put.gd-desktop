@@ -565,8 +565,8 @@ private:
  void pump();
  bool heapReclamationIdle() const;
  void scheduleHeapReclamation();
- Operation run(Job);
- void finish(Operation,JsonReply={});
+ Operation run(Job,bool* persistedFinal=nullptr);
+ void finish(Operation,JsonReply={},bool alreadySaved=false);
  void handOff(const Operation&);
  // #112: video poster frames, made one item at a time after its operation
  // ends, so a slow or failing decode never delays its upload, link or copied

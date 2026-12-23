@@ -274,6 +274,8 @@ private slots:
   bool refreshed=false;fixture.session.refreshSnapshot([&](Error){refreshed=true;});PUTGD_TRY_VERIFY(refreshed);QVERIFY(!fixture.session.ready());QCOMPARE(fixture.session.journalError().code,QString("history_io"));
   window.refresh();auto* status=window.findChild<QLabel*>("historyStatus");
   QVERIFY(status);PUTGD_TRY_VERIFY(status->text().contains("history_io"));QVERIFY(!status->text().contains("Waiting for the resident journal"));
+  QVERIFY(!window.historyState()["busy"].toBool());
+  auto* filtering=window.findChild<QLabel*>("historyFiltering");QVERIFY(filtering&&!filtering->isVisible());
  }
  // Cancel all cancels only the uploads that were running when it was confirmed.
  void cancelAllCapturesExactIdsAndRequiresConfirmation(){
@@ -689,6 +691,43 @@ private slots:
   {HistoryStore ledger(operations.databasePath());Operation op;op.id="synthetic-operation";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="old-item";item.artifact.name="old-image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="removed";item.receipt.directUrl="https://example.invalid/original.png";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
   HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryModel model(fixture.session);UiHistoryQuery query;query.search="old-image";model.setQuery(query);PUTGD_TRY_COMPARE(model.rowCount(),1);QVERIFY(!model.linkAvailable(0));
   HistoryWindow window(fixture.session);window.show();auto* list=window.findChild<QListView*>("historyList");PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);PUTGD_TRY_VERIFY(!window.findChild<QPushButton*>("copyHistoryLink")->isEnabled());QCOMPARE(source.copies,0);
+ }
+
+ // #3259: opening History fresh while history.list is waiting on a slow disk shows "Loading history…"
+ // instead of a blank empty box, and transitions cleanly to rows once the reply arrives.
+ void freshHistoryShowsLoadingIndicatorWhileInitialListWaits() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="slow-open";op.created="2026-12-23T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="slow-item";item.artifact.name="slow.txt";item.artifact.mime="text/plain";item.artifact.category="text";item.uploadStatus="local_only";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="history.list";};
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  auto* label=view.findChild<QLabel*>("historyFiltering");
+  QVERIFY(label&&label->isVisible());
+  QCOMPARE(label->text(),strings::history::window::loading_history());
+  QVERIFY(view.historyState()["busy"].toBool());
+  QVERIFY(view.historyState()["page"].toObject()["loading"].toBool());
+  fixture.client.hold={};
+  while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
+  auto* list=view.findChild<QListView*>("historyList");
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  QVERIFY(!view.historyState()["busy"].toBool());
+  QVERIFY(!label->isVisible());
+  // Retrying a failed filtered load shows "Filtering history…" rather than "Loading history…".
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};
+  view.command({{"action","setFilter"},{"key","mime"},{"value","text/plain"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(view.findChild<QPushButton*>("historyRetryLoading")->isVisible());
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="history.list";};
+  view.command({{"action","retryLoading"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  QVERIFY(label->isVisible());
+  QCOMPARE(label->text(),strings::history::window::filtering_history());
+  fixture.client.hold={};
+  while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  QVERIFY(!view.historyState()["busy"].toBool());
  }
 };QTEST_MAIN(HistoryGui)
 #include "test_history_view.moc"

@@ -444,6 +444,18 @@ class WaybarsRowsAreReadOffTheScreen(unittest.TestCase):
             self.assertIsNone(tray._row_read(ctx, 'Failed uploads (2)'))
             self.assertEqual(tray._row_names(ctx, ('Show recording*', 'Record screen'), recording.RECORDING_ROWS), ['Show recording (live)'])
 
+    def test_a_row_that_had_no_words_at_first_is_read_too(self):
+        """NixOS, 2026-12-23: "Uploading 1 file…" stood in the menu, and screen readers knew that row by its first name, which was empty (#3646)."""
+        ctx, reads = self.menu()
+        nodes = ctx.accessible({})
+        nodes[0]['name'] = ''
+        nodes += [{**nodes[0], 'role': 'menu', 'rect': [1693, 20, 213, 75]},       # the menu itself
+                  {**nodes[0], 'rect': None}, {**nodes[0], 'showing': False}]        # one without a place, one that is hidden
+        with patch.object(tray, '_profile', return_value={'icon': {'application': 'waybar'}, 'menu': {'names_can_be_old': True, 'roles': ['menu item', 'menu']}}), reads:
+            self.assertEqual(tray._row_read(ctx, 'Failed uploads*')['rect'], [1693, 20, 213, 25])
+            self.assertEqual([said for _, said in tray._rows_said(ctx)], list(self.DRAWN))
+            self.assertEqual(len(tray._old_rows(ctx, submenu=True)), 0)
+
 
 class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
     """Debian, 2026-12-22: the banner was on the screen, and nothing about it in what screen readers get."""
@@ -750,6 +762,36 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
         self.assertTrue(540 + y - 36 + 4 < moved[0][1] <= 540 + y - 21, moved)     # above the title, still on the banner, which begins 36 higher
 
+    def test_a_banner_that_moved_is_clicked_where_it_is_now(self):
+        """Debian, 2026-12-23: the banner below closed, Plasma moved this one down by 116 pixels, and the click went to the bare desktop (#3670)."""
+        def click(*tops, button='left', beside=False, still=lambda reads: True):
+            reads, sent, notes = list(tops), [], []
+
+            def click_drawn(x, y, _head, still_drawn, button='left'):
+                if not still_drawn(ctx.target.capture_image(0)):
+                    raise RecipeBlocked('the drawn target moved or was covered before the input')
+                sent.append((x, y, button))
+            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'notifications': {}}, wait=lambda ready, what, timeout: ready(), click_drawn=click_drawn,
+                                  note=notes.append, target=SimpleNamespace(capture_image=lambda _head: Image.new('RGB', (1920, 1080))))
+            with patch.object(tray, '_ocr', lambda *_, **__: [{'text': 'Upload complete', 'rect': [138, reads.pop(0), 123, 16]}]):
+                try:
+                    return tray._click_title(ctx, 'Upload complete', button=button, beside=beside, still=lambda: still(reads)), sent, len(notes), reads
+                except RecipeBlocked as error:
+                    return str(error), sent, len(notes), reads
+        at = lambda top: (1420 + 138 + 61.5, 540 + top + 8, 'left')
+        self.assertEqual(click(266, 382, 382), ((1620, 930), [at(382)], 1, []))      # rounded to even, as Python does
+        self.assertEqual(click(266, 270), ((1620, 814), [at(266)], 0, []))           # read four pixels lower: the words are still under the pointer
+        self.assertEqual(click(266, 382, 266, 382)[0::2], ('the drawn target moved or was covered before the input', 2))
+        self.assertEqual(click(266, 382, 266, 382)[1], [])                          # it never lies still: no click at all
+        self.assertEqual(click(266, button=None)[2:], (0, []))                      # only resting there reads nothing again
+        self.assertEqual(click(266, 266, beside=True)[1:], ([(1619.5, 825, 'left')], 0, []))     # just below words that lie still
+
+        def closed_meanwhile(reads):
+            if len(reads) == 1:         # after the second look, which finds the words elsewhere
+                raise RecipeBlocked('the banner closed')
+            return True
+        self.assertEqual(click(266, 382, 382, still=closed_meanwhile), ('the banner closed', [], 0, [382]))      # it closed: no second try, and no word of a move
+
     def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
         """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""
         longer = ('Click to show it.', [20, 200, 110, 14])
@@ -764,6 +806,8 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(tray._place_of(lines, 'Upload complete', alone=False), [138, 402, 123, 16])
         self.assertIsNone(tray._place_of(lines, 'Upload complete', alone=True))
         self.assertEqual(tray._place_of([row(('=', [2, 380, 9, 9]), ('Show', [421, 426, 32, 10]))], 'Show', alone=True), [421, 426, 32, 10])     # a mark is no word
+        aurora = [row(('_', [136, 381, 4, 16]), ('Upload', [140, 382, 50, 16]), ('complete', [194, 382, 66, 16]))]
+        self.assertEqual(tray._place_of(aurora, 'Upload complete', alone=True), [140, 382, 120, 16])       # nor is an underscore
 
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))

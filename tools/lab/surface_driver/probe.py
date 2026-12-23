@@ -669,7 +669,7 @@ for (let i = 0; i < list.length; i++) {
     const w = list[i];
     if (w.internalId.toString() === ACTIVATE) workspace.activeWindow = w;
     windows.push({id: w.internalId.toString(), title: w.caption, pid: w.pid, wm_class: w.resourceClass,
-                  frame: rect(w.frameGeometry), content: rect(w.clientGeometry), focus: w.active,
+                  frame: rect(w.frameGeometry), content: rect(w.clientGeometry), focus: w.active, attention: !!w.demandsAttention,
                   output: w.output ? rect(w.output.geometry) : null,
                   minimized: w.minimized, hidden: !!w.hidden, popup: !!w.popupWindow, dock: !!w.dock,
                   desktop: !!w.desktopWindow, normal: !!w.normalWindow, notification: !!(w.notification || w.criticalNotification),

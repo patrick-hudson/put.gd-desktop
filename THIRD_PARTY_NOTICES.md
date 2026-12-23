@@ -59,7 +59,11 @@ capture sends its wheel steps through are vendored the same way:
 `share/doc/putgd/wayland-wlr-virtual-pointer-unstable-v1.xml`, and KWin's `fake-input.xml` from
 plasma-wayland-protocols 1.17.0 (Copyright 2015 Martin Gräßlin, LGPL-2.1-or-later), installed as
 `share/doc/putgd/wayland-fake-input.xml`. The native packages and the AppImage also ship the
-LGPL 2.1 text for that file as `share/doc/putgd/LGPL-2.1.txt`.
+LGPL 2.1 text for that file as `share/doc/putgd/LGPL-2.1.txt`. An area recording on Hyprland
+copies its area through `wlr-screencopy-unstable-v1.xml` from wlr-protocols (last changed in commit
+`a741f0ac5d655338a5100fc34bc8cec87d237346`, Copyright 2018 Simon Ser and 2019 Andri Yngvason,
+MIT-style), vendored unmodified and installed as
+`share/doc/putgd/wayland-wlr-screencopy-unstable-v1.xml`.
 
 The GNOME integration imports the installed Shell/GJS/Mutter APIs; it does not bundle
 a replacement GNOME runtime. The KDE integration links the distro LayerShellQt

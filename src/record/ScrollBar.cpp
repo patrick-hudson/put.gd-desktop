@@ -241,10 +241,11 @@ void ScrollBar::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.fillRect(rect(), Theme::current().bg);
 }
+QRect ScrollBar::placedRect() const { return placed_.isEmpty() ? geometry() : placed_; }
 bool ScrollBar::place(const QRect& captured) {
     const auto mode = surfaceMode();
     // The Shell places it (the resident asks the extension), or nobody can.
-    if (mode == SurfaceMode::Compositor) { outside_ = false; return false; }
+    if (mode == SurfaceMode::Compositor) { outside_ = false; placed_ = {}; return false; }
     const QRect area = mode == SurfaceMode::X11 ? barLogicalRect(captured) : captured;
     const QList<QRect> screens = barScreens();
     // On X11 the window manager draws a soft shadow around the bar, and at
@@ -255,7 +256,8 @@ bool ScrollBar::place(const QRect& captured) {
     // pointer's way from its rest on the bar to the page stays short (#1514).
     const BarSpot spot = placeBar(size(), area, screens, true, mode == SurfaceMode::X11 ? 32 : 10, true);
     outside_ = spot.outside && spot.screen >= 0;
-    if (!outside_) return false;
+    if (!outside_) { placed_ = {}; return false; }
+    placed_ = spot.rect;
     const auto native = QGuiApplication::screens();
     if (mode == SurfaceMode::LayerShell && spot.screen < native.size()) barToLayer(this, native[spot.screen], spot.rect, false);
     else setGeometry(spot.rect);
@@ -267,6 +269,7 @@ bool ScrollBar::place(const QRect& captured) {
 bool ScrollBar::placeInside(const QRect& captured) {
     const auto mode = surfaceMode();
     outside_ = false;
+    placed_ = {};
     if (mode == SurfaceMode::Compositor) return false;
     QRect area = mode == SurfaceMode::X11 ? barLogicalRect(captured) : captured;
     const int gap = 10;
@@ -281,6 +284,7 @@ bool ScrollBar::placeInside(const QRect& captured) {
         }
     if (area.width() < width() + 2 * gap || area.height() < height() + 2 * gap) return false;
     const QRect spot(area.right() + 1 - gap - width(), area.bottom() + 1 - gap - height(), width(), height());
+    placed_ = spot;
     QScreen* on = nullptr;
     for (QScreen* screen : QGuiApplication::screens()) if (screen->geometry().contains(spot.center())) on = screen;
     if (mode == SurfaceMode::LayerShell && on) barToLayer(this, on, spot, false);

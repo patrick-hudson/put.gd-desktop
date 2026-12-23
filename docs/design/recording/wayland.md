@@ -95,7 +95,22 @@ reports it as `acquisition`:
   never a chooser. Monitor streams the named output; `desktop` only with one
   output (with several, `targets` leaves it out and `targetReasons.desktop` says why);
   a `region` is cropped (`videocrop`, native pixels) from the output it lies
-  on, and one spanning outputs is `recording_unsupported`. `window` takes an
+  on, and one spanning outputs is `recording_unsupported`. On Hyprland, when a
+  `region` is a strict sub-area of an unscaled (`scale = 1`, mode pixels equal
+  to logical size), unrotated (`WL_OUTPUT_TRANSFORM_NORMAL`) output and the
+  compositor offers `zwlr_screencopy_manager_v1` v3+, `ImageCopySource` copies
+  only that area through `capture_output_region` (`copy` for the first frame
+  and `copy_with_damage` afterwards, turning `y_invert` frames upright before
+  `appsrc` and watching `wl_registry.global_remove` to report `source_lost` if
+  the output goes away; #3505). `open()` probes one copy before committing and
+  falls back silently to `ext-image-copy-capture` if area copying is
+  unavailable, offers no usable format/size, or fails; after start, area copies
+  that keep failing for 2 s or an unusable later offer end the capture with
+  `source_lost`. Click highlights on
+  Hyprland come from `hyprland-mouse-binds` in desktop coordinates, so the
+  compositor keeps painting the cursor and area copying stays active when click
+  highlights are enabled. Whole-monitor, desktop, window, scaled, rotated, and
+  non-Hyprland recordings remain on `ext-image-copy-capture`. `window` takes an
   identity from `recording.windows` (ext toplevel identifiers, no rect), or
   the window active at `prepare` when empty, resolved by the resident; `targets` lists it only where the toplevel capture source exists
   (labwc 0.20, Mir 2.29). A window that changes size is scaled with borders

@@ -554,7 +554,9 @@ QString TrayController::completionTitle(const QJsonObject& operation) {
   return strings::tray::completion::some_files_uploaded(uploaded,request["selected"].toInt());
  }
  if(!problem)return localOnly?strings::tray::completion::saved_locally_title():copiedEncrypted&&operation["copyStatus"]=="copied"?(copiedLinks>1?strings::tray::completion::encrypted_links_copied():strings::tray::completion::encrypted_link_copied()):strings::tray::completion::upload_complete();
- if((localFailed&&localOnly)||operation["error"].toObject()["code"]=="archive_failed")return strings::tray::completion::local_save_failed();
+ const auto error=operation["error"].toObject();
+ if((localFailed&&localOnly)||error["code"]=="archive_failed")return strings::tray::completion::local_save_failed();
+ if(error["code"]=="helper_outdated"&&error["details"].toObject()["loginRequired"].toBool())return strings::tray::completion::gnome_extension_updated();
  return strings::tray::completion::finished_with_errors();
 }
 QString TrayController::copySentence(const QJsonObject& operation) {
@@ -1526,7 +1528,9 @@ void TrayController::notifyFailure(const Error& error,bool logged) {
  if(isRuleRefusal(error)){notifyRefusal(error);return;}
  if(!logged)logError("other",error,"notice:"+error.code);
  if(error)latchFailure(error);
- if (error) notifyMessage(error.code,strings::tray::tray_controller::action_failed(), error.message, true);
+ const auto title=error.code=="helper_outdated"&&error.details["loginRequired"].toBool()
+  ?strings::tray::completion::gnome_extension_updated():strings::tray::tray_controller::action_failed();
+ if (error) notifyMessage(error.code,title, error.message, true);
 }
 void TrayController::notifyRefusal(const Error& error) {
  if(!error)return;

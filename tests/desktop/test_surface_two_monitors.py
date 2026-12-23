@@ -2,13 +2,14 @@
 import contextlib
 import json
 from pathlib import Path
+import shlex
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -653,6 +654,135 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                     mock.patch.object(monitors.time, 'sleep', lambda s: None):
                 next(monitors._window_menu.__wrapped__(ctx, head=head))
             self.assertEqual(did, ['look', *([(512, 384, 1, None)] if head else []), 'look', (460, 31, head, 'right')])
+
+    def test_the_key_that_takes_the_window_to_monitor_2_is_the_desktop_s_own(self):
+        right = ['meta_l', 'shift', 'right']
+        for desktop, keys in {'ubuntu-gnome-wayland': right, 'kubuntu-kde-wayland': right, 'mint-cinnamon-x11': right,
+                              'omarchy-hyprland-wayland': ['meta_l', 'shift', 'ctrl', 'right'], 'nixos-hyprland-wayland': None}.items():
+            pressed = []
+            ctx = SimpleNamespace(
+                recipe='shell.region-menu', environment={'desktop': desktop}, view=lambda *a: None, click_drawn=lambda *a, **how: None,
+                blocked=mock.Mock(side_effect=RecipeBlocked('no key is known')), target=SimpleNamespace(
+                    capture_image=lambda at: SimpleNamespace(size=(1280, 800)), key=pressed.append))
+            with self.subTest(desktop=desktop), mock.patch.object(monitors.time, 'sleep', lambda s: None), mock.patch.multiple(
+                    monitors, _use_monitor_1=lambda ctx: None, _show=lambda *a: None, _wall=lambda ctx: {},
+                    Menu=lambda *a, **how: SimpleNamespace(find=lambda words: (None, {'rect': [413, 22, 94, 18]}))):
+                with self.assertRaises(RecipeBlocked) if keys is None else contextlib.nullcontext():
+                    next(monitors._window_menu.__wrapped__(ctx, head=1))
+                self.assertEqual(pressed, [keys] if keys else [])
+
+    def budgie(self, lines, picture=None, monitors_=({'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768})):
+        """What the check does with the mouse and the keyboard to take put.gd's window to monitor 2 on Budgie. LINES: what it reads on monitor 1."""
+        did, looked = [], []
+        window = SimpleNamespace(_lines=lambda: (picture, lines), find=lambda words: (None, {'rect': [413, 22, 94, 18]}))
+        ctx = SimpleNamespace(
+            recipe='shell.region-menu', environment={'desktop': 'fedora-budgie-wayland'}, view=lambda *a: None, click_drawn=lambda *a, **how: None,
+            note=did.append, blocked=mock.Mock(side_effect=RecipeBlocked('no empty part')), drag_drawn=lambda start, end, head, drawn: did.append((start, end, head)),
+            target=SimpleNamespace(capture_image=lambda at: SimpleNamespace(size=(1280, 800)), key=lambda codes: did.append(codes)))
+        with mock.patch.object(monitors.time, 'sleep', lambda s: None), mock.patch.multiple(
+                monitors, _use_monitor_1=lambda ctx: None, _show=lambda *a: None, _wall=lambda ctx: SimpleNamespace(monitors=monitors_, get=lambda key: None),
+                Menu=lambda ctx, head=0, **how: looked.append(head) or window):
+            next(monitors._window_menu.__wrapped__(ctx, head=1))
+        return did, looked
+
+    def test_on_budgie_the_mouse_takes_the_window_to_monitor_2(self):
+        """2026-12-23: Budgie 10.10.3 has the key Super+Shift+Right and does nothing for it, so the window stayed where it was."""
+        # A header as in the kept picture 03-window-on-monitor-2.png: the words of the tabs, then the button with its border.
+        picture = Image.new('RGB', (1280, 800), (31, 31, 31))
+        draw = ImageDraw.Draw(picture)
+        for place in range(12):     # the wallpaper beside the window
+            draw.line((place, 0, place, 800), fill=(180 + 3 * place, 200, 230))
+        for left, right in ((32, 48), (82, 126), (157, 237), (268, 319), (400, 418), (428, 523)):
+            for x in range(left, right, 4):
+                draw.line((x, 30, x, 44), fill='white')
+        draw.rectangle((389, 15, 592, 59), outline=(120, 120, 120))
+        did, looked = self.budgie([{'text': 'Capture region', 'rect': [428, 20, 95, 18]}], picture)
+        self.assertEqual(len(did), 1)
+        start, end, head = did[0]
+        self.assertTrue(325 < start[0] < 385 and 15 < start[1] < 60, 'it takes the header where that is empty: %s' % (start,))
+        self.assertEqual((end, head), ((start[0] + 1280, start[1]), 0), 'the whole window goes over, to the same place there')
+        self.assertIn(0, looked)
+        self.assertEqual(looked[-1], 1, 'the menu is looked for on monitor 2')
+
+    def test_a_header_without_an_empty_part_is_not_dragged(self):
+        picture = Image.effect_noise((1280, 800), 90).convert('RGB')
+        with self.assertRaises(RecipeBlocked):
+            self.budgie([{'text': 'Capture region', 'rect': [428, 20, 95, 18]}], picture)
+
+    def test_a_window_that_is_on_monitor_2_already_is_not_dragged(self):
+        did, _ = self.budgie([{'text': 'lab', 'rect': [60, 86, 30, 14]}])
+        self.assertEqual(did, ["put.gd's window was not seen on monitor 1, so it was not dragged"])
+
+
+class TheTrayOnMonitorTwo(unittest.TestCase):
+    """monitors.tray_monitor stopped on Hyprland and Budgie before its second half, and its clean-up failed too (#3639)."""
+    def run_it(self, desktop, setting="['Virtual-1']", known=True, fails=False):
+        """The whole check with a desktop that has one Budgie setting. Gives the tray's monitors, the commands and what the setting is afterwards."""
+        self.setting, self.asked, self.trays, self.notes, late = setting, [], [], [], []
+        wall = fixture.Fixture(monitors=[{'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768}], drawn=lambda *a: True)
+
+        def shell(command, **_):
+            self.asked.append(command)
+            words = shlex.split(command)
+            if 'gsettings' not in words:
+                return {'returncode': 0, 'stdout': '', 'stderr': ''}
+            self.assertEqual(words[:2], ['XDG_CONFIG_HOME=$HOME/.config', 'XDG_RUNTIME_DIR=$PIPEWIRE_RUNTIME_DIR'])     # the desktop's, not the run's
+            self.assertEqual(words[4:6], ['com.solus-project.budgie-panel', 'primary-monitor-list'])
+            if not known:
+                return {'returncode': 1, 'stdout': '', 'stderr': 'No such key “primary-monitor-list”\n'}
+            if words[3] == 'set':
+                self.setting, = words[6:]
+            return {'returncode': 0, 'stdout': self.setting + '\n', 'stderr': ''}
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+
+        def capture(ctx, wall, opened, head=0):
+            self.trays.append((head, self.setting))
+            if head and fails:
+                raise RecipeFailed('another picture')
+        scope = SimpleNamespace(processes=['picture'], stop=lambda process: self.asked.append('stop ' + process), defer=lambda label, act: late.append(act))
+        ctx = SimpleNamespace(environment={'desktop': desktop}, red=False, shell=shell, blocked=blocked, note=self.notes.append,
+                              click_drawn=lambda *a: None, _fixture_manager=SimpleNamespace(scope=scope))
+        with mock.patch.multiple(monitors, _wall=lambda ctx: wall, _keys=lambda ctx: contextlib.nullcontext(wall), _page=lambda *a: contextlib.nullcontext(),
+                                 _show=lambda *a: None, _monitor_from=capture, _older=lambda ctx: None, _all_caught=lambda ctx: None,
+                                 _behaves=lambda ctx, look, *a: look()), mock.patch.object(monitors.time, 'sleep', lambda s: None):
+            try:
+                monitors.tray_monitor.__wrapped__(ctx)
+            finally:
+                for act in late:    # the run's clean-up comes after the check's own
+                    act()
+
+    def test_on_hyprland_nothing_moves_and_the_tray_on_monitor_2_is_used(self):
+        for desktop in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland'):
+            self.run_it(desktop)
+            self.assertEqual([head for head, _ in self.trays], [0, 1])
+            self.assertEqual(self.asked, ['stop picture'])
+            self.assertIn('the tray used is the one on monitor 2', self.notes[0])
+
+    def test_budgies_panel_goes_to_monitor_2_and_its_setting_comes_back(self):
+        for before in ("['Virtual-1']", '@as []', "['Virtual-1', 'Virtual-2']"):
+            self.run_it('fedora-budgie-wayland', before)
+            self.assertEqual(self.trays, [(0, before), (1, "['Virtual-2']")])
+            self.assertEqual(self.setting, before)
+
+    def test_it_comes_back_after_a_failure_too(self):
+        with self.assertRaisesRegex(RecipeFailed, '^another picture$'):
+            self.run_it('fedora-budgie-wayland', '@as []', fails=True)
+        self.assertEqual((self.trays[-1], self.setting), ((1, "['Virtual-2']"), '@as []'))
+
+    def test_an_older_budgie_says_that_its_panel_stays(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'no setting for the monitor that its panel is on .*10.10.3'):
+            self.run_it('fedora-budgie-wayland', known=False)
+        self.assertEqual(self.trays, [(0, "['Virtual-1']")])
+        self.assertFalse([command for command in self.asked if ' set ' in command])
+
+    def test_the_other_desktops_do_what_they_did(self):
+        for desktop, there, back in (
+                ('debian-kde-wayland', 'kscreen-doctor output.Virtual-2.priority.1 output.Virtual-1.priority.2', 'kscreen-doctor output.Virtual-1.priority.1 output.Virtual-2.priority.2'),
+                ('mint-cinnamon-x11', 'xrandr --output Virtual-2 --primary', 'xrandr --output Virtual-1 --primary')):
+            self.run_it(desktop)
+            self.assertEqual(self.asked, ['stop picture', there, back])
 
 
 class TheLitRowIsReadToo(unittest.TestCase):

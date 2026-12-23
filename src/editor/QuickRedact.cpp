@@ -206,7 +206,7 @@ QString dottedI(QString domain) {
 // have nearly that row's domain, or in half of the rows as a longer one (net, test). Three names at different domains count
 // when all end in the same longer ending. The domain has eight letters or more. A host (mei@laptop, mei@intranet,
 // mei@build-test) shows no ending, and one with another number of hyphens (mei@windmere-nas) is not nearly the same domain.
-QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers) {
+QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers,bool spellingLinesOut) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
   bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
@@ -215,7 +215,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
  struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;QStringList recent;Names names;int ended=0,dots=0;};
  // recent: the last different domains (of a group, those with an ending), so a long column of them stays quick. ended: the names per longer ending.
  struct Edge {int left;QList<Group> groups;QHash<QString,int> group;QStringList recent;QHash<QString,Names> ended;};
- QList<Edge> edges;QHash<int,QString> endings;QList<QList<int>> found;
+ QList<Edge> edges;QHash<int,QString> endings,unmarked;QList<QList<int>> found;
  for(int i=0;i<plain.size();++i){
   if(!plain.at(i).contains('@')||identifiers.contains(candidates.at(i).line))continue;
   const auto parts=word.match(plain.at(i));
@@ -237,7 +237,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   if(!mark.isEmpty()){
    ++into.dots;++into.marks[mark];if(!into.marked.contains(domain))into.recent.append(domain);into.marked.insert(domain,mark);
    if(into.recent.size()>64)into.marked.remove(into.recent.takeFirst());
-  }else if(read.contains(comma))++into.dots;
+  }else{if(read.contains(comma))++into.dots;else if(!read.contains('.'))unmarked.insert(i,domain);}
   // After a comma an ending is the domain's own only where the rows agree on it (shown).
   if(!ending.isEmpty()){into.ended+=mark.isEmpty()||wholeAddress(plain.at(i));edge->ended[ending].insert(name);endings.insert(i,ending);}
  }
@@ -250,9 +250,20 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   }
   return false;
  };
+ // A login at the company's own host (mei@ironwell beside ironwell.fr) is nearer to the host than to the whole domain, and
+ // has no letter more than it: one more is what is left of an ending ("rosa@windueret"). Not when the ending stands right
+ // after it as a word of its own ("ada@ironwell fr"). Only where spelling lines were taken out: with one through the letters,
+ // an address can lose its whole ending ("ingrid@windmere" of ingrid@windmere.fr) and look like such a login.
+ const auto login=[&](const Group& group,int i){
+  const auto domain=unmarked.value(i);if(!spellingLinesOut||domain.isEmpty()||group.marked.isEmpty())return false;
+  if(i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&candidates.at(i+1).rect.left()-candidates.at(i).rect.right()<=candidates.at(i).rect.height()&&group.marks.contains(QString(plain.at(i+1)).toLower().remove(other)))return false;
+  int host=INT_MAX,full=INT_MAX;
+  for(auto at=group.marked.cbegin();at!=group.marked.cend();++at){const auto name=at.key().chopped(at.value().size());if(domain.size()<=name.size())host=qMin(host,editDistance(domain,name));full=qMin(full,editDistance(domain,at.key()));}
+  return host<full;
+ };
  for(const auto& edge:std::as_const(edges))for(const auto& group:edge.groups){
   const bool all=group.names.size()>=3&&(group.ended*2>=group.rows.size()||shown(group));
-  for(const int i:group.rows)if(all||edge.ended.value(endings.value(i)).size()>=3)found.append(QList<int>{i});
+  for(const int i:group.rows)if((all&&!login(group,i))||edge.ended.value(endings.value(i)).size()>=3)found.append(QList<int>{i});
  }
  return found;
 }
@@ -448,11 +459,11 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
  if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
  if(guess)for(qsizetype i=0;i<plain.size();++i){
   // #2954: an "@" read as "(@" ("ada(@mail.example"), before a domain that ends like one, not a call's
-  // annotation (run(@javax.annotation.Nullable).
-  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid)[.,;)>]*$"));
+  // annotation (run(@javax.annotation.Nullable). A dot in it can be read as a comma (#3220).
+  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:[.,][A-Za-z0-9-]+)*[.,](?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid|test)[.,;)>]*$"));
   if(!out.at(i).contains('@'))continue;
   // A closing bracket belongs to one before the name, or it is a call's (require(@app.js)).
-  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')')))out[i].remove(m.capturedStart(1),1);
+  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')'))){out[i].remove(m.capturedStart(1),1);if(const auto dotted=commaAsDot(out.at(i));!dotted.isEmpty())out[i]=dotted;}
   else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i,whole):-1;dot>0)out[i].insert(dot,'.');
  }
  return out;
@@ -3573,6 +3584,54 @@ bool namesPhone(const QString& name) {
 // A card number as the earlier rule read it: 13 to 19 digits, Luhn-valid, no ISBN-13, and (#1939) not
 // all zeros (0000 0000 0000 0000 passes Luhn).
 bool cardNumber(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()>=13&&d.size()<=19&&d.count('0')<d.size()&&luhn(d)&&!isbn13(d);}
+// #3667: a card number grouped as it is printed, or written whole, that starts and is as long as the cards of a large issuer:
+// Visa, Mastercard, American Express, Discover, JCB, UnionPay. Such a number is a card whatever number stands beside it.
+bool issuedCard(const QString& text) {
+ static const QRegularExpression issuer(QStringLiteral("^(?:4\\d{15}|5[1-5]\\d{14}|2(?:22[1-9]|2[3-9]\\d|[3-6]\\d\\d|7[01]\\d|720)\\d{12}|3[47]\\d{13}|6(?:011|4[4-9]\\d|5\\d\\d|2\\d\\d)\\d{12}|35(?:2[89]|[3-8]\\d)\\d{12})$"));
+ QString number;for(const auto c:text)if(c.isDigit())number+=c;
+ return issuer.match(number).hasMatch()&&(number.size()==text.size()||cardShaped(text))&&cardNumber(text)&&!countedRow(text);
+}
+// #3667: the issued cards that the card rule's own spans miss. Narrow cells beside each other are read as one word: the end
+// of a card number and the IP address after it ("4111 1111 1111 1111203.0.113.250:8443"). And a number before a card can
+// pass the card check with its first groups ("1111 4111 1111 1111 1111"), so its last group is in no match: "found" has
+// the matches so far. View 0 gives the words of the cards, 1 and 2 only the words that hold an IPv4 or IPv6 address.
+QList<QList<int>> issuedCards(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QList<QList<int>>& found,int view) {
+ static const QRegularExpression v4(QStringLiteral("^(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:/\\d{1,2}|:\\d{1,5})?$")),
+  v6(QStringLiteral("^(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:/\\d{1,3})?$")),digits(QStringLiteral("^\\d[\\d-]*$")),group(QStringLiteral("^\\d{4,6}$")),separator(QStringLiteral("[.:]"));
+ // The card that ends with "number", the first part of word i, and starts in it or in a word before it.
+ const auto card=[&](int i,QString number){
+  QList<int> words{i};
+  for(int at=i-1;!issuedCard(number)&&at>=0&&at>=i-3;--at){
+   const auto& left=candidates.at(at);const auto& right=candidates.at(at+1);
+   if(left.line!=right.line||right.rect.left()<=left.rect.left()||right.rect.left()-left.rect.right()>right.rect.height()||!group.match(plain.at(at)).hasMatch())break;
+   number=plain.at(at)+' '+number;words.prepend(at);
+  }
+  return issuedCard(number)?words:QList<int>{};
+ };
+ QList<QList<int>> cards;
+ for(int i=0;i<plain.size();++i){
+  auto word=plain.at(i);if(word.isEmpty()||!word.front().isDigit())continue;
+  while(QStringLiteral(",.;)]\"'|").contains(word.back()))word.chop(1);
+  const auto end=word.indexOf(separator);
+  if(end<0){
+   if(view||!digits.match(word).hasMatch())continue;
+   const auto words=card(i,word);
+   const auto matched=[&](int w){return std::any_of(found.cbegin(),found.cend(),[&](const QList<int>& match){return match.contains(w);});};
+   if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),matched))cards.append(words);
+   continue;
+  }
+  const bool dotted=word.at(end)=='.';if(view&&view!=(dotted?1:2))continue;
+  // The address's first group has one to three digits, or up to four hexadecimal ones.
+  for(auto at=dotted?end-1:end;at>=4&&at>=end-(dotted?3:4);--at){
+   const auto address=word.mid(at);if(!digits.match(word.first(at)).hasMatch()||!(dotted?v4:v6).match(address).hasMatch())continue;
+   // Beside a card any address will do; by itself it has to be one that IP addresses covers.
+   if(view&&!(dotted?validIpv4(address):validIpv6(address.section('/',0,0))))continue;
+   const auto words=card(i,word.first(at));if(words.isEmpty())continue;
+   cards.append(view?QList<int>{i}:words);break;
+  }
+ }
+ return cards;
+}
 // #2076: a UPS tracking number is 1Z and 16 characters; recognition reads its "1Z" as "12", and one in ten
 // of those 18-digit runs passes Luhn (128505239413052898). No card is numbered 12 with 18 digits. Only
 // the card kind's own check leaves it out: a card label still takes it (cardValid), and the key rule's
@@ -3698,7 +3757,7 @@ bool luhn(const QString& number) {
  return count>0&&sum%10==0;
 }
 namespace {
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen);
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut);
 // #1618, decision 3: name and list terms. Literal text, never a regex: an
 // entry's parts (split at spaces, - _ . and lower-to-upper changes between its
 // letters and digits; punctuation before the first or after the last stays
@@ -4295,7 +4354,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   for(const int i:row){auto word=candidates.at(i);word.line=r;ordered.append(word);original.append(i);}
  }
  Result result;
- result.matches=findOrdered(ordered,chosen);
+ result.matches=findOrdered(ordered,chosen,sources.spellingLinesOut);
  // #1618: name, then list, after the five kinds; a word belongs to one match.
  const bool name=chosen.contains("name"),list=chosen.contains("list");
  const int patternCount=list?int(sources.patterns.size()):0;
@@ -4494,7 +4553,7 @@ QString cardAtRuns(const QString& word,int confidence) {
  }
  return {};
 }
-QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen) {
+QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));if(const auto card=cardAtRuns(numbers.last(),word.confidence);!card.isEmpty())numbers.last()=card;}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
@@ -4576,6 +4635,15 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  for(const auto& rule:rules()){
   if(!chosen.contains(rule.category))continue;
   QList<QList<int>> pending;
+  // Merge the matches that share a word before reserving any word, so a wrapped continuation
+  // cannot be discarded merely because its prefix matched the plain view.
+  const auto merge=[&](QList<int> words){
+   for(qsizetype i=0;i<pending.size();){
+    const auto& prior=pending.at(i);
+    if(std::any_of(prior.cbegin(),prior.cend(),[&](int w){return words.contains(w);})){for(int w:prior)if(!words.contains(w))words.append(w);pending.removeAt(i);i=0;}else ++i;
+   }
+   std::sort(words.begin(),words.end());pending.append(words);
+  };
   // #1939: card and phone numbers stop at a column gap (columnGap). A card printed with wide, even gaps
   // between its groups is still one card: a last card pass joins across columns and takes only those.
   const bool number=rule.category=="phone"||rule.category=="card";
@@ -4714,7 +4782,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // earliest start and the longest span. Such a card has 15 digits or more, and the span's other words
     // are other fields: a group of four before it, or any group after it, printed with the card's own
     // spacing would continue one longer number (a tracking number, 9362 0664 7516 8861 60), unless an
-    // expiry's slash follows (4242 4242 4242 4242 12 / 34).
+    // expiry's slash follows (4242 4242 4242 4242 12 / 34) or the card is a large issuer's (#3667: its
+    // security code or a price after one space, 4242 4242 4242 4242 123).
     // The run of digit groups the span sits in: the pattern stops at 19 digits, so a card may lie past
     // its end (12 34 4111 1111 1111 1111).
     // #1939: after a card label (Card:, Visa, CC number) a number keeps the earlier card rule alone: the
@@ -4739,7 +4808,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     const auto apart=[&](qsizetype from,qsizetype to){
      const auto inside=owners(joined,from,to-from);
      // A card read as one word (5308-0894-0241-1905) has no spacing of its own to continue.
-     if(inside.size()<2)return true;
+     if(inside.size()<2||issuedCard(joined.text.mid(from,to-from)))return true;
      int widest=0,narrowest=INT_MAX;
      for(qsizetype i=1;i<inside.size();++i){const int gap=candidates.at(inside.at(i)).rect.left()-candidates.at(inside.at(i-1)).rect.right();widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}
      // A word on another line, or not to the right, is never part of the same printed number, nor is one
@@ -4950,15 +5019,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto header=identifiers.constFind(candidates.at(words.first()).line);
      if(header!=identifiers.cend()&&!words.contains(*header))continue;
     }
-    // Merge both views before reserving any word, so a wrapped continuation
-    // cannot be discarded merely because its prefix matched the plain view.
-    for(qsizetype i=0;i<pending.size();){
-     const auto& prior=pending.at(i);
-     if(std::any_of(prior.cbegin(),prior.cend(),[&](int w){return words.contains(w);})){for(int w:prior)if(!words.contains(w))words.append(w);pending.removeAt(i);i=0;}else ++i;
-    }
-    std::sort(words.begin(),words.end());pending.append(words);
+    merge(words);
    }
   }
+  if(rule.category=="card"||rule.category=="ip")for(const auto& words:issuedCards(plain,candidates,pending,rule.category=="ip"?rule.view:0))merge(words);
   // Last, so a word that an address holds already stays its own.
   if(rule.category=="email"){
    // An address in pieces takes the place of a part of it that the email rule took for one (emil@papermoon example, of "emil@papermoon example org").
@@ -4968,7 +5032,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
     pending.append(words);
    }
-   pending.append(domainColumns(plain,candidates,identifiers));
+   pending.append(domainColumns(plain,candidates,identifiers,spellingLinesOut));
   }
   for(auto words:pending){
    QList<int> joined;
@@ -4982,8 +5046,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    // (alice@example.com,+1 then 202 555 0143): an earlier match that holds such a comma- or semicolon-glued word
    // already covers it. Both apply in one pass, so a number between an address and a key keeps its middle (Sol
    // on #1957).
-   {const bool number=rule.category=="phone"||rule.category=="card";
-    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
+   // #3667: and a card whose first word holds the end of an address, whatever stands between them
+   // (alice@example.com|4111 1111 1111 1111).
+   {const bool number=rule.category=="phone"||rule.category=="card";const int first=words.value(0,-1);
+    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
     if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),released)&&!std::all_of(words.cbegin(),words.cend(),released)
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}

@@ -114,7 +114,7 @@ int main(int argc,char** argv){
   const auto spec=QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
   const auto path=spec["image"].toString();
   QJsonObject out{{"id",spec["id"]},{"image",path}};
-  qr::Sources sources;sources.login=spec["login"].toString();sources.realName=spec["realName"].toString();
+  qr::Sources sources;sources.spellingLinesOut=engineName.isEmpty()||engineName=="paddle";sources.login=spec["login"].toString();sources.realName=spec["realName"].toString();
   for(const auto& t:spec["terms"].toArray())sources.terms.append(t.toString());
   const auto profiles=spec["profiles"].toObject();
   QImageReader reader(path);reader.setAllocationLimit(0);const auto image=reader.read();

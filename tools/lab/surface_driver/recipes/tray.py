@@ -1452,12 +1452,15 @@ def _plain(text):
 
 
 def _old_rows(ctx, submenu=False):
-    """What screen readers know of Waybar's open menu, or of the SUBMENU beside it: where a row is, and maybe an old name for it."""
+    """What screen readers know of Waybar's open menu, or of the SUBMENU beside it: where a row is, and maybe an old name for it.
+
+    put.gd's row for an upload is hidden and without words until a file goes up, and Waybar keeps that first, empty name:
+    "Uploading 1 file…" was on the screen and never read (NixOS, nine times until 2026-12-23, #3646). The menu itself has no name either, but it is no "menu item"."""
     policy = _profile(ctx)['menu']
     column = lambda n: (n['rect'][0], n['rect'][2])
     rows = [n for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
-            if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
-    menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
+            if n.get('role') in policy['roles'] and (n.get('name') or not submenu and n['role'] == 'menu item') and n.get('showing', True) and n.get('rect') and n['rect'][2] > 0 and n['rect'][3] > 0]
+    menu = {column(n) for n in rows if n.get('name') == 'Open put.gd'}
     return [n for n in rows if menu and (column(n) in menu) is not submenu]
 
 
@@ -2197,8 +2200,9 @@ def _budgie_clicked(ctx, notice, action):
 def _place_of(lines, words, *, alone):
     """The rectangle of WORDS in the first of LINES that has them one after the other, in any case, or None. ALONE: the line says nothing else.
 
-    A line that is read can go on into what lies beside the words, so its middle may be somewhere else. What has no letter or digit is no word."""
-    plain = lambda text: ' '.join(filter(None, (re.sub(r'^\W+|\W+$', '', word) for word in text.casefold().split())))
+    A line that is read can go on into what lies beside the words, so its middle may be somewhere else. What has no letter or digit is no word,
+    an underscore neither: Aurora's wallpaper beside the title was read as one, "_ Upload complete" (2026-12-23)."""
+    plain = lambda text: ' '.join(filter(None, (re.sub(r'^[\W_]+|[\W_]+$', '', word) for word in text.casefold().split())))
     for line in lines:
         read = [(plain(word), rect) for word, rect in line.get('words') or [(line['text'], line['rect'])] if plain(word)]
         for first in range(len(read)):
@@ -2232,18 +2236,33 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
             if found:
                 return [found[0] + left, found[1] + top, *found[2:]]
         return None
-    x, y, w, h = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-    x, y = x + w / 2, y + h + 3 if beside else y - 1.7 * h if above else y + h / 2
+    place = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    for again in 2, 1, 0:
+        x, y, w, h = place
+        middle = x + w / 2, y + h / 2
+        x, y = x + w / 2, y + h + 3 if beside else y - 1.7 * h if above else y + h / 2
+        moved = []
 
-    def there(image):
-        ctx._clicked_on = image         # for a click that nobody reports
-        read = not button or banner(image) is not None
-        return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
-    if rest:
-        ctx.click_drawn(x, y, 0, there, button=None)
-        time.sleep(rest)
-    ctx.click_drawn(x, y, 0, (lambda image: still()) if rest else there, button=button)
-    return round(x), round(y)
+        def there(image):
+            ctx._clicked_on = image         # for a click that nobody reports
+            now = banner(image) if button else place
+            if not still():     # reading takes a while; that the banner closed says more than that its words are gone or have moved
+                return False
+            # When a banner below it closes, Plasma moves this one down, and the click went to the bare desktop (Debian, 2026-12-23, #3670).
+            if now and not (now[0] <= middle[0] <= now[0] + now[2] and now[1] <= middle[1] <= now[1] + now[3]):
+                moved.append(now)
+            return now is not None and not moved
+        try:
+            if rest:
+                ctx.click_drawn(x, y, 0, there, button=None)
+                time.sleep(rest)
+            ctx.click_drawn(x, y, 0, (lambda image: still()) if rest else there, button=button)
+            return round(x), round(y)
+        except RecipeBlocked:
+            if not moved or not again:
+                raise
+            ctx.note('the banner moved from %d,%d to %d,%d before the input; its words are read again' % (*place[:2], *moved[-1][:2]))
+            place = moved[-1]
 
 
 def _pointer_away(ctx):
@@ -2884,7 +2903,24 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        _row_read(ctx, 'Uploading 1 file*')
+        try:
+            _row_read(ctx, 'Uploading 1 file*')
+        except Stopped:
+            raise
+        except RecipeFailed:
+            # NixOS, eight times (2026-12-23): "Cancel upload" was read and this row was not, and no picture showed the menu.
+            with beside_the_failure(ctx, 'what the open menu showed', seconds=15):
+                ctx.frame('menu-without-row')
+                if _profile(ctx).get('menu', {}).get('names_can_be_old'):
+                    # NixOS: AT-SPI finds the rows, so there is no _tray_drawn. These are the words that _row_read compares.
+                    said = [said for _, said in _rows_said(ctx)]
+                elif drawn := getattr(ctx, '_tray_drawn', None):
+                    said = [line['text'] for line in drawn._lines()[1]]
+                else:
+                    said = None
+                if said is not None:
+                    ctx.note('the open menu reads: ' + (' | '.join(said)[:400] or 'no rows'))
+            raise
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:

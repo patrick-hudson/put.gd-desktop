@@ -44,6 +44,8 @@ public:
  void setLanguages(QStringList languages) {languages_=std::move(languages);}
  // Recognition engine selection (#2364): "tesseract" or "paddle" (default) + optional modelDirectory.
  void setEngine(QString engine,QString modelDirectory={}) {engine_=engine.isEmpty()?QStringLiteral("paddle"):std::move(engine);modelDirectory_=std::move(modelDirectory);}
+ // #3220: TextJob takes red spelling lines out of the copy that PaddleOCR reads.
+ bool readsWithoutSpellingLines() const {return engine_==QLatin1String("paddle");}
  // Test-only locale override (e.g. "de_DE") for Automatic language coverage tests (Sol S5).
  void setLocaleForTesting(QString locale) {localeOverride_=std::move(locale);}
  // Unhinged mode (#1937): recognition uses every CPU.

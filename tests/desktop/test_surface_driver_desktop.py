@@ -380,6 +380,22 @@ class NotificationPrivacy(unittest.TestCase):
               if self.filter.keep(b)]
         self.assertEqual(len(kept),4)
 
+    def test_a_click_says_whether_a_token_came_before_it_and_never_which(self):
+        """Debian and Budgie, 2026-12-23: the browser stayed behind after a click, and nothing kept said whether the desktop had sent the token."""
+        def click(*blocks):
+            kept=''.join(b for b in (notify(':1.42',7),reply(':1.42',7,5),*blocks) if self.filter.keep(b))
+            rows=parse_notifications(kept)
+            self.assertNotIn('made-up',repr(rows))
+            return [event['activation_token'] for event in rows[0]['action_events']]
+        token=signal('ActivationToken',5).replace('"default"','"made-up"')
+        clicked=signal('ActionInvoked',5)
+        self.assertEqual(click(token,clicked),[True])
+        self.assertEqual(click(clicked),[False])
+        self.assertEqual(click(clicked,token),[False])      # put.gd has opened the link by then
+        self.assertEqual(click(token,clicked,clicked),[True,False])     # a token is for one click
+        self.assertEqual(click(token.replace('made-up',''),clicked),[False])
+        self.assertEqual(click(token.replace('uint32 5','uint32 6'),clicked),[False])
+
     def test_other_applications_never_reach_the_log(self):
         # Another client's Notify (even if it calls itself put.gd), its reply,
         # and the server's broadcast signals for its ID are all dropped.

@@ -299,6 +299,7 @@ def _leaves_nothing(ctx, before, operation, *codes, proof=False):
         ctx.expect(done['state'] != 'completed' and not done.get('items'), 'no picture was taken')
         ctx.expect(seen in codes, 'the capture ended as ' + ways + ('' if seen in codes else ', not ' + str(seen)))
         ctx.expect(after == before, 'no file and no History row was left')
+    return done
 
 
 def _swap(ctx):
@@ -1561,11 +1562,53 @@ def _capture_button(ctx):
     return node, x + node['rect'][2] / 2 - 9, y
 
 
+# The desktop's own key that takes the active window to the monitor on the right. Omarchy's Super+Shift+Right swaps two windows instead.
+TO_MONITOR_2 = {**dict.fromkeys(('gnome', 'kde', 'cinnamon'), 'Super+Shift+Right'), 'omarchy': 'Super+Shift+Ctrl+Right'}
+
+
+def _empty_header(image, words):
+    """The middle of the widest empty stretch of the window's header left of WORDS, [x, y, w, h] on its Capture region button."""
+    right, y = words[0], words[1] + words[3] // 2
+    band = image.convert('RGB').crop((0, y - 10, right, y + 10))
+    columns = [band.crop((x, 0, x + 1, band.height)).getcolors(1) for x in range(right)]     # None: more than one colour
+    runs, start = [(0, 0)], 0
+    for x in range(1, right + 1):
+        if x == right or columns[x] != columns[start]:
+            if columns[start]:
+                runs.append((x - start, start))
+            start = x
+    wide, left = max(runs)
+    return (left + wide // 2, y) if wide >= 24 else None
+
+
+def _drag_to_monitor_2(ctx):
+    """Take put.gd's window by its header and drop it at the same place on monitor 2.
+
+    Budgie has a key for that, Super+Shift+Right, but up to 10.10.3 its labwc has nothing to do for it: the window stayed on
+    monitor 1 (2026-12-23). A window that is on monitor 2 already stays there; whoever looks for it there next finds out.
+    """
+    window = Menu(ctx, 0, layout=11)
+    window.before = None
+    for _ in range(3):
+        image, lines = window._lines()
+        there = [line['rect'] for line in lines if 'captureregion' in ''.join(line['text'].lower().split())]
+        if len(there) == 1:
+            break
+    else:
+        ctx.note("put.gd's window was not seen on monitor 1, so it was not dragged")
+        return
+    start = _empty_header(image, there[0])
+    if not start:
+        ctx.blocked("no empty part of the window's header is there to drag it by")
+    one, two = _wall(ctx).monitors
+    ctx.drag_drawn(start, (start[0] + two['x'] - one['x'], start[1] + two['y'] - one['y']), 0, lambda now: True)
+
+
 @contextmanager
 def _window_menu(ctx, how='right-click', head=0):
     """The menu of the window's Capture region button, opened by a person: right-click, its arrow or Alt+Down.
 
-    HEAD 1 is for the right-click: the window is taken to monitor 2 with the desktop's own key.
+    HEAD 1 is for the right-click: the window is taken to monitor 2 with the desktop's own key, or with the mouse on Budgie.
     """
     _use_monitor_1(ctx)
     window = Menu(ctx, head, layout=11)
@@ -1574,9 +1617,13 @@ def _window_menu(ctx, how='right-click', head=0):
     ctx.opened_window = ctx.recipe
     time.sleep(1)
     if head:
-        if not any(name in ctx.environment['desktop'] for name in ('gnome', 'kde', 'cinnamon')):
+        key = next((key for name, key in TO_MONITOR_2.items() if name in ctx.environment['desktop']), None)
+        if 'budgie' in ctx.environment['desktop']:
+            _drag_to_monitor_2(ctx)
+        elif key:
+            ctx.target.key(qcodes(key))
+        else:
             ctx.blocked('no key is known here that takes a window to the other monitor')
-        ctx.target.key(qcodes('Super+Shift+Right'))
         time.sleep(1.5)
         _show(ctx, 'window-on-monitor-2')
     page = _wall(ctx).get('page')
@@ -1932,8 +1979,23 @@ def _bare(ctx, wall):
     return True
 
 
+def _budgie_panel(ctx, head):
+    """Budgie's panel goes to monitor 2 with the setting that its own Settings write, and moves at once. HEAD 0: the setting is as it was before."""
+    # The desktop's own settings: ctx.shell has the run's private folders.
+    settings, key = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings ', ' com.solus-project.budgie-panel primary-monitor-list'
+    wall = _wall(ctx)
+    if head:
+        before = ctx.shell(settings + 'get' + key)
+        if before['returncode']:
+            ctx.blocked("this Budgie has no setting for the monitor that its panel is on (Budgie has it since 10.10.3): " + before['stderr'].strip()[-200:])
+        wall['budgie_panel'] = before['stdout'].strip()
+    elif 'budgie_panel' not in wall:
+        return {'returncode': 0}    # it was never moved
+    return ctx.shell(settings + 'set' + key + ' ' + shlex.quote("['Virtual-2']" if head else wall['budgie_panel']))
+
+
 def _main_monitor(ctx, head):
-    """Make monitor HEAD the desktop's main one, which has the panel with the tray."""
+    """Make monitor HEAD the desktop's main one, which has the panel with the tray. Where every monitor has a tray, nothing changes."""
     a, b = _wall(ctx).monitors
     if 'gnome' in ctx.environment['desktop']:
         modes = re.findall(r'\d+x\d+@[\d.]+', ctx.shell('gdctl show')['stdout'])
@@ -1947,6 +2009,15 @@ def _main_monitor(ctx, head):
         done = ctx.shell('kscreen-doctor output.Virtual-%d.priority.1 output.Virtual-%d.priority.2' % (head + 1, 2 - head))
     elif 'cinnamon' in ctx.environment['desktop']:
         done = ctx.shell('xrandr --output Virtual-%d --primary' % (head + 1))
+    elif 'budgie' in ctx.environment['desktop']:
+        done = _budgie_panel(ctx, head)
+    elif 'hyprland' in ctx.environment['desktop']:
+        # Nothing to move: Omarchy's shell draws its bar on every monitor (Bar.qml makes one for each of Quickshell.screens), and so does
+        # Waybar on NixOS, whose settings name no "output". Each bar has a tray. _tray() looks for the icon in the picture of the
+        # monitor it is asked for and clicks there, and without an icon on that monitor it stops the check.
+        ctx.note('every monitor has a bar with a tray here, so nothing moves; the tray used is the one on monitor %d' % (head + 1))
+        time.sleep(1)
+        return
     else:
         ctx.blocked('not tried on this desktop: making the other monitor the main one')
     if done['returncode']:
@@ -2097,11 +2168,11 @@ def _of_monitor_2(wall, picture):
 
 
 REFUSED = ('capture one monitor', 'repeat a region', 'delay a capture')
-NEEDS_NEWER = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
-               'Log out and back in once to load the new version.')
-NO_HOTKEY = ('register the hotkey for Copy image from region. '
-             'The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version.')
-NO_HOTKEY_PARTS = ('register the hotkey for Copy image from region', 'Log out and back in')
+NEEDS_NEWER = 'GNOME extension updated Log out and back in once to load the updated GNOME extension'
+NEEDS_NEWER_PARTS = ('Log out and back in once',)
+NO_HOTKEY = ('Log out and back in once to load the updated GNOME extension. '
+             'register the hotkey for Copy image from region.')
+NO_HOTKEY_PARTS = ('Log out and back in once', 'register the hotkey for Copy image from region')
 
 
 def _says(ctx, text, parts=(), under=None, proof=None, before=None):
@@ -2152,9 +2223,11 @@ def gnome_outdated(ctx):
     m, empty = wall.monitors[1], ctx.target.capture_image(0)
     with _window_menu(ctx) as menu:
         operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
-    _says(ctx, NEEDS_NEWER, REFUSED, proof='put.gd says that one monitor, a repeat and a delay need the newer extension', before=empty)
-    ctx.expect(True, 'the message names all three: ' + ', '.join(REFUSED))
-    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension', before=empty)
+    done = _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    if isinstance(done, dict):
+        message = (done.get('error') or {}).get('message', '')
+        ctx.expect(all(part in message for part in REFUSED), 'the message names all three: ' + ', '.join(REFUSED) + ('' if all(part in message for part in REFUSED) else ': ' + message))
     # From the tray: the notification covers the window's button.
     with _tray(ctx) as menu:
         menu.press('Other captures')

@@ -39,7 +39,9 @@ class NativeInventoryTests(unittest.TestCase):
                      "wlr-foreign-toplevel-management-unstable-v1", "hyprland-global-shortcuts-v1",
                      "hyprland-toplevel-mapping-v1", "wlr-layer-shell-unstable-v1",
                      # The scrolling capture's input protocols (#1376).
-                     "wlr-virtual-pointer-unstable-v1", "fake-input"):
+                     "wlr-virtual-pointer-unstable-v1", "fake-input",
+                     # An area recording on Hyprland (#3505).
+                     "wlr-screencopy-unstable-v1"):
             self.write(f"usr/share/doc/putgd/wayland-{name}.xml", "protocol")
         for asset in audit.DESKTOP_ASSETS:
             self.write("usr/" + asset, "asset")

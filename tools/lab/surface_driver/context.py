@@ -1773,7 +1773,7 @@ def parse_notifications(text,since=0):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active = [], {}, {}
+    rows, pending, active, tokens = [], {}, {}, set()      # tokens: rows whose next click has one
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1818,14 +1818,18 @@ def parse_notifications(text,since=0):
             row = next((row for row in reversed(rows) if identity and row['id'] == int(identity[1])),None)
             if row is not None:
                 row['close_calls'].append({'sender':sender[1],'at':at})
-        elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
+        elif sender and any('member='+member in block for member in ('ActivationToken','ActionInvoked','NotificationClosed')):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
             if row is not None:
-                if 'member=ActionInvoked' in block:
+                if 'member=ActivationToken' in block:
+                    if any(strings(block)):     # only that it came: with the token itself any program could take the focus
+                        tokens.add(id(row))
+                elif 'member=ActionInvoked' in block:
                     values = strings(block)
                     if values:
-                        row['action_events'].append({'action':values[0],'at':at})
+                        row['action_events'].append({'action':values[0],'at':at,'activation_token':id(row) in tokens})
+                        tokens.discard(id(row))
                 elif len(integers)>1:
                     row['closed'] = {'reason':int(integers[1]),'at':at,
                                      **({'by':'put.gd'} if integers[1]=='3' and any(call['sender']==row['sender'] for call in row['close_calls']) else {})}

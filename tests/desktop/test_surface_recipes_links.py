@@ -93,6 +93,28 @@ class BrowserContracts(unittest.TestCase):
         return {'blank': True, 'safe': True}
 
 
+    def test_a_firefox_that_stays_behind_leaves_how_it_was_opened_and_what_kwin_has_of_it(self):
+        """Debian, 2026-12-23: Plasma had sent the token, and nothing kept said whether KWin refused Firefox or Firefox never asked."""
+        def remote(ctx, action, values, **kwargs):
+            return {'pending': 'not in front'} if action == 'observe' else self.remote(ctx, action, values)
+        firefox = {'wm_class': 'Firefox', 'title': 'a person', 'focus': False, 'attention': True, 'minimized': True}
+        def told(kind, opened='{"route": "portal"}'):
+            ctx, notes = FakeContext(), []
+            ctx.profile = {'compositor': {'kind': kind}}
+            ctx.note, ctx.shell = notes.append, lambda script: {'stdout': opened + '\n'}
+            ctx._probe = lambda name, query: {'windows': [dict(firefox, wm_class='editor', attention=False), firefox]}
+            def wait(look, *_, **__):
+                look()
+                raise RecipeFailed('the page is not in front')
+            ctx.wait = wait
+            with patch.object(browser, '_remote', remote), self.assertRaisesRegex(RecipeFailed, 'last Firefox answer: not in front'):
+                with browser.default_browser(ctx):
+                    browser.open_and_verify(ctx, lambda: None, ctx.upload['expect'])
+            return [note for note in notes if note.startswith(('how put.gd', 'what KWin'))]
+        opened = 'how put.gd opened the link: {"route": "portal"}'
+        self.assertEqual(told('kwin-script'), [opened, 'what KWin has of Firefox: [{"focus": false, "attention": true, "minimized": true}]'])
+        self.assertEqual(told('gnome-lab-witness'), [opened])
+
     def test_dispatch_to_another_firefox_fails_closed_without_frames(self):
         seen = []
         def remote(ctx, action, values, **kwargs):

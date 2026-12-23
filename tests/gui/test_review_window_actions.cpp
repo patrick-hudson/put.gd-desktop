@@ -2319,6 +2319,30 @@ private slots:
         PUTGD_TRY_COMPARE(shownUs(), retry ? 1000000.0 : 2000000.0);
         QCOMPARE(view->previewError(), QString());
     }
+
+    // #3662: Qt 6.8 / LayerShellQt 6.3 resets a layer-shell window's geometry
+    // origin to 0,0 after Wayland configure. ScrollBar remembers where it was
+    // placed so watch holes and rest placement keep the bar's real rectangle.
+    void scrollBarRemembersPlacedRectAfterGeometryReset() {
+        ScrollBar bar;
+        const QRect screen = QGuiApplication::primaryScreen()->geometry();
+        const QRect region(screen.left() + 200, screen.top() + 120, 600, 300);
+        QVERIFY(bar.place(region));
+        const QRect outside = bar.placedRect();
+        QVERIFY(outside.top() > region.bottom());
+        QCOMPARE(outside.size(), bar.size());
+        bar.move(0, 0);
+        QCOMPARE(bar.geometry().topLeft(), QPoint(0, 0));
+        QCOMPARE(bar.placedRect(), outside);
+
+        QVERIFY(bar.placeInside(screen));
+        const QRect inside = bar.placedRect();
+        QVERIFY(inside.left() > screen.left() && inside.top() > screen.top());
+        QCOMPARE(inside.size(), bar.size());
+        bar.move(0, 0);
+        QCOMPARE(bar.geometry().topLeft(), QPoint(0, 0));
+        QCOMPARE(bar.placedRect(), inside);
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)
