@@ -25,13 +25,28 @@ class UploadRowThatIsNotRead(unittest.TestCase):
                 ctx.call.return_value = {'items': [{'uploadStatus': 'uploading'}]}
                 ctx.tray.return_value = [{'icon_pixmaps': [1]}]
                 ctx.frame.side_effect = lambda label: did.append(label) or (_ for _ in ()).throw(frame) if frame else did.append(label)
-                with mock.patch.multiple(tray, _menu=mock.DEFAULT, _node=mock.DEFAULT, _row_read=mock.Mock(side_effect=error),
+                with mock.patch.multiple(tray, _menu=mock.DEFAULT, _node=mock.DEFAULT, _row_read=mock.Mock(side_effect=error), _profile=lambda ctx: {'menu': {}},
                                          _dismiss_menu=lambda ctx: did.append('closed')), self.assertRaises(type(error)) as raised:
                     tray.uploading.__wrapped__(ctx) if hasattr(tray.uploading, '__wrapped__') else tray.uploading(ctx)
                 self.assertIs(raised.exception, error)
                 self.assertEqual(did, ['menu-without-row'] * kept + ['closed'])     # while the menu is still open
                 if kept and not frame:
                     self.assertEqual(ctx.note.call_args.args[0], 'the open menu reads: Cancel upload | Settings')
+
+    def test_nixos_notes_the_words_that_were_compared(self):
+        # Waybar's rows come from AT-SPI there, so nothing sets _tray_drawn.
+        profile = {'tray': load_profile('nixos-hyprland-wayland')['map_checks']['tray']}      # as a map check gets it
+        error = RecipeFailed('timeout: visible desktop node: Uploading 1 file*')
+        for rows, noted in (([({}, 'Uploading l file'), ({}, 'Cancel upload')], 'Uploading l file | Cancel upload'), ([], 'no rows')):
+            ctx = mock.Mock(spec=['fixture', 'view', 'call', 'expect', 'tray', 'break_here', 'note', 'frame', 'profile'], profile=profile)
+            ctx.fixture.return_value.operation_id = 'one'
+            ctx.call.return_value = {'items': [{'uploadStatus': 'uploading'}]}
+            ctx.tray.return_value = [{'icon_pixmaps': [1]}]
+            with mock.patch.multiple(tray, _menu=mock.DEFAULT, _node=mock.DEFAULT, _row_read=mock.Mock(side_effect=error), _rows_said=lambda ctx: iter(rows),
+                                     _dismiss_menu=mock.DEFAULT), self.assertRaises(RecipeFailed) as raised:
+                tray.uploading.__wrapped__(ctx) if hasattr(tray.uploading, '__wrapped__') else tray.uploading(ctx)
+            self.assertIs(raised.exception, error)
+            self.assertEqual(ctx.note.call_args.args[0], 'the open menu reads: ' + noted)
 
 
 class Submenu(unittest.TestCase):
