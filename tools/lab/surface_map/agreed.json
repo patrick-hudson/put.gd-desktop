@@ -14768,7 +14768,12 @@
  {
   "recipe": "review.preview_error",
   "fault": 3114,
-  "by": "the author of the check, 2026-12-22"
+  "by": "the author of the check, 2026-12-22",
+  "fixed": 3268,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
  },
  {
   "recipe": "settings_updates.menu_available",
