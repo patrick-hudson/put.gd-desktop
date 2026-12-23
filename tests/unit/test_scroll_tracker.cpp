@@ -5794,12 +5794,12 @@ void testNumberedFilesBehindWhatStays() {
     fillRect(f, 0, 0, 200, f.h, 41, 44, 48);
     for (int i = 0; i < 24; ++i) fillNoise(f, 16, 14 + i * 34, 60 + (i * 53) % 110, 28 + i * 34, uint32_t(i + 1));
   };
-  const auto wrongPlaces = [&](const std::vector<int>& places, const std::function<void(Buf&, int)>& paint) {
+  const auto wrongPlaces = [&](const std::vector<int>& places, const std::function<void(Buf&, int)>& paint, int high = 860) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     int wrong = 0;
     for (int y : places) {
-      Buf f = cropFrame(files, y, h);
+      Buf f = cropFrame(files, y, high);
       paint(f, y);
       const auto r = tracker.addFrame(f.view());
       wrong += r.status != TrackStatus::Skipped && r.position != y;
@@ -5817,6 +5817,13 @@ void testNumberedFilesBehindWhatStays() {
       check("a list moved under a lit row is not taken for one at rest", !wrongPlaces({0, rows * kFileRow, 2 * rows * kFileRow}, lit));
     check("nor after a step that was refused", !wrongPlaces({0, 156, 312, 468, 624, 780}, lit));
   }
+  // Shades that differ in their tint only, also with just five rows on screen.
+  for (const auto& [high, row] : {std::pair{5 * kFileRow, 0}, {h, 0}, {h, 1}, {h, 9}})
+    check("nor is one whose shades are equally light", !wrongPlaces({0, 2 * kFileRow, 4 * kFileRow}, [&, row = row](Buf& f, int) {
+      for (size_t p = 0; p < f.px.size(); p += 4)
+        if (f.px[p] == 30 && f.px[p + 1] == 31) f.px[p] = 36, f.px[p + 1] = 23, f.px[p + 2] = 25;
+      light(f, row * kFileRow, (row + 1) * kFileRow);
+    }, high));
   // Nor beside a panel, which is still the same. Either the numbers that changed
   // show that the list moved, or a frame was skipped, and the page may be anywhere.
   // The skipped one is as Dolphin draws it while it scrolls, with the icons a
@@ -5863,6 +5870,25 @@ void testNumberedFilesBehindWhatStays() {
         fillNoise(f, 540, row * kFileRow + 18, 564, row * kFileRow + 34, uint32_t(100 * i + row + 50));
       }
     }));
+  // Also where put.gd's own bar stood in front of it and is gone.
+  {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int moved = 0;
+    for (int i = 0; i < 8; ++i) {
+      Buf f = cropFrame(makeFileList(w, 140, false), 0, h);
+      for (int row = 0; row * kFileRow < h; ++row) {
+        fillNoise(f, 118, row * kFileRow + 18, 240, row * kFileRow + 34, uint32_t(row + 1));
+        fillNoise(f, 540, row * kFileRow + 18, 548, row * kFileRow + 34, uint32_t(100 * i + row + 50));
+      }
+      const int bar = i % 2 ? 20 : 480;
+      tracker.setExcluded({bar, h - 120, 260, 100});
+      fillRect(f, bar, h - 120, bar + 260, h - 20, 40, 42, 46);
+      const auto r = tracker.addFrame(f.view());
+      moved += r.status == TrackStatus::Skipped || r.position != 0;
+    }
+    check("and when put.gd's bar moves in front of it", !moved);
+  }
 }
 
 // A timeline: every box has the same bar across its top, then one to four

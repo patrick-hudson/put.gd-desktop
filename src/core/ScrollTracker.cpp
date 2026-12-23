@@ -2568,14 +2568,17 @@ namespace {
 // is no list of alike rows. A panel beside the list may be nearly half of it.
 constexpr double kRowsAlike = .4;
 constexpr int kPlainColourTol = 12;
-// The four lines nearest to `y` that a list of rows `step` apart has copies of it
-// on, so that there are two alike on each of two shades.
+// Four lines near `y` that a list of rows `step` apart has copies of it on: two an
+// odd number of rows away and two an even number, as rows come in two shades.
 struct RowCopies {
   int row[4] = {}, n = 0;
   RowCopies(int h, int y, int step) {
-    for (int k = 1; k <= 4; ++k)
-      for (int z : {y - k * step, y + k * step})
-        if (z >= 0 && z < h && n < 4) row[n++] = z;
+    for (int odd : {1, 0}) {
+      const int full = n + 2;
+      for (int k = 2 - odd; k <= 4; k += 2)
+        for (int z : {y - k * step, y + k * step})
+          if (z >= 0 && z < h && n < full) row[n++] = z;
+    }
   }
 };
 bool plainSameColour(uint32_t a, uint32_t b) {
@@ -2603,7 +2606,7 @@ int ScrollTracker::rowStep(const Signature& sig, const uint16_t* closed) const {
         lanes(sig.cellRow(y) + cellLo_, sig.cellRow(y + s) + cellLo_, sig.cellTexRow(y) + cellLo_,
               sig.cellTexRow(y + s) + cellLo_, &open[block(y) + size_t(cellLo_)], &open[block(y + s) + size_t(cellLo_)],
               cellHi_ - cellLo_, unsigned(opts_.cellTolerance), agree, inf);
-    if (inf) like[size_t(s)] = double(agree) / inf;
+    if (inf >= unsigned(2 * opts_.minEvidenceRows)) like[size_t(s)] = double(agree) / inf;
   }
   const double most = *std::max_element(like.begin(), like.end());
   if (most < kRowsAlike) return 0;
@@ -2696,9 +2699,9 @@ bool ScrollTracker::movedByRows(const Signature& cur, const Signature& ref, cons
   };
   std::vector<std::pair<int, int>> changed;
   for (int y = 0; y < H; ++y) {
-    const uint16_t* pin = pins(curClosed, y);
+    const uint16_t *pin = pins(curClosed, y), *was = pins(refClosed, y);
     for (int c = cellLo_; c < cellHi_; ++c)
-      if (!pin[c] && (cur.cellTexRow(y)[c] | ref.cellTexRow(y)[c]) && !alike(y, y, c)) changed.emplace_back(y, c);
+      if (!pin[c] && !was[c] && (cur.cellTexRow(y)[c] | ref.cellTexRow(y)[c]) && !alike(y, y, c)) changed.emplace_back(y, c);
   }
   // A few thousand of them are enough. A third of them has to be on screen in both.
   const size_t every = std::max<size_t>(1, changed.size() / 4096), all = (changed.size() + every - 1) / every;
@@ -2782,10 +2785,10 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     while (y0 < y1 && !changed(y0)) ++y0;
     while (y0 < y1 && !changed(y1 - 1)) --y1;
     if (y1 - y0 < opts_.minOverlapRows) return false;
-    const size_t cells = size_t(blockRowCount_) * size_t(C);
-    curClosedBuf.assign(curCellMask, curCellMask + cells);
-    refClosedBuf = std::vector<uint16_t>(refCellMask, refCellMask + cells);
     if (const int step = rowStep(cur, curCellMask)) {
+      const size_t cells = size_t(blockRowCount_) * size_t(C);
+      curClosedBuf.assign(curCellMask, curCellMask + cells);
+      refClosedBuf = std::vector<uint16_t>(refCellMask, refCellMask + cells);
       closeRowInFront(cur, curClosedBuf, step);
       closeRowInFront(ref, refClosedBuf, step);
       // Once the page has moved, a panel beside the list that is still the same
@@ -2794,13 +2797,13 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
         closeBesideList(cur, ref, curClosedBuf, step);
         closeBesideList(ref, cur, refClosedBuf, step);
       }
+      curBandBuf = closedBands(curClosedBuf);
+      refBandBuf = closedBands(refClosedBuf);
+      curCellMask = curClosedBuf.data();
+      refCellMask = refClosedBuf.data();
+      curBandMask = curBandBuf.data();
+      refBandMask = refBandBuf.data();
     }
-    curBandBuf = closedBands(curClosedBuf);
-    refBandBuf = closedBands(refClosedBuf);
-    curCellMask = curClosedBuf.data();
-    refCellMask = refClosedBuf.data();
-    curBandMask = curBandBuf.data();
-    refBandMask = refBandBuf.data();
   }
   const int L = y1 - y0;
   if (L < opts_.minOverlapRows) return false;
