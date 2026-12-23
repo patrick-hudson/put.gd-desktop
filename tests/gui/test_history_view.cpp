@@ -277,6 +277,30 @@ private slots:
   QStringList cancellations;fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject& p){if(method=="operation.cancel")cancellations.append(p["id"].toString());};auto drive=[&](const QString& action){bool done=false;Error error;fixture.client.request("ui.history",{{"action",action}},&window,[&](Error e,QJsonObject){error=e;done=true;});PUTGD_TRY_VERIFY(done);QVERIFY2(!error,qPrintable(error.message));};
   drive("cancelAll");QVERIFY(cancellations.isEmpty());drive("keepUploading");QVERIFY(cancellations.isEmpty());drive("cancelAll");add("new-active");PUTGD_TRY_COMPARE(window.historyState()["activeOperationCount"].toInt(),3);drive("confirmCancelAll");PUTGD_TRY_COMPARE(cancellations.size(),2);cancellations.sort();QCOMPARE(cancellations,QStringList({"first-active","second-active"}));
  }
+ // #3174: a notice that credentials are locked goes when they are unlocked; a notice about anything else stays.
+ void theLockedNoticeGoesOnceTheCredentialsAreUnlocked(){
+  QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+  SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));
+  Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;item.artifact.id="image";item.artifact.name="image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="present";
+  item.receipt.destination={"opaque","synthetic","revision",{{"workspace","one"}},{{"mode","keychain"},{"reference","synthetic-reference"}}};item.receipt.publicationId="synthetic-publication";
+  item.receipt.objectReference={{"fileId","synthetic-file"},{"linkExpiresAt","2000-01-02T00:00:00.000Z"}};item.receipt.directUrl="https://example.invalid/image.png";
+  op.destination=item.receipt.destination;op.items={item};{HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");auto* copy=view.findChild<QPushButton*>("copyHistoryLink");auto* unlock=view.findChild<QPushButton*>("historyUnlockLinkCredentials");QVERIFY(list&&copy&&unlock);
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);selectRow(list,0);PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());
+  const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
+  const auto refuse=[&](const char* method,const QString& text){fixture.client.failOnce[method]={"credential_setup_required",text,{}};};
+  refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  // An unlock that fails says so, and that notice goes as well once the next one succeeds.
+  refuse("history.unlockLinkCredentials","Synthetic: still locked");unlock->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: still locked"));PUTGD_TRY_VERIFY(unlock->isEnabled());
+  unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),1);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString());
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled());
+  refuse("history.copyLink","Synthetic: locked");copy->click();PUTGD_TRY_COMPARE(notice(),QString("Synthetic: locked"));PUTGD_TRY_VERIFY(unlock->isVisible());
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};view.refresh();PUTGD_TRY_COMPARE(notice(),QString("Synthetic read failure"));
+  PUTGD_TRY_VERIFY(unlock->isVisible()&&unlock->isEnabled());unlock->click();PUTGD_TRY_COMPARE(provider->unlocks.load(),2);PUTGD_TRY_VERIFY(!unlock->isVisible());QCOMPARE(notice(),QString("Synthetic read failure"));
+ }
  // Deleting a selection names exactly the selected files and deletes only those.
  void multiSelectionOffersBatchActionsWithExactIds(){
   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return registry.validate(id,doc);});QVERIFY(settings.save(configuration(d.path()),{}));Source source;source.payload=textPayload();OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());

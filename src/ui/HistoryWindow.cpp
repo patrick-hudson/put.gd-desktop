@@ -1376,8 +1376,8 @@ bar->addWidget(selectionNote_,1);
  Ui::role(deletionRetry_,"primary");auto* deletionButtons=new QHBoxLayout;deletionButtons->setSpacing(space(Space::s));for(auto* b:{deletionUnlock_,deletionDestination_,deletionRetry_,deletionCancel_,deletionForget_}){deletionButtons->addWidget(b);b->hide();}inspect->addLayout(deletionButtons);
  connect(deletionUnlock_,&QPushButton::clicked,this,[this]{const auto file=currentDetail_.value("id").toString();if(file.isEmpty())return;deletionUnlock_->setEnabled(false);Ui::feedback(deletionStatus_,strings::history::window::unlocking_saved_credentials());
   session_.request("history.unlockCredentials",{{"id",file}},this,[g=QPointer<HistoryWindow>(this),file](Error e,QJsonObject){if(!g)return;g->deletionUnlock_->setEnabled(true);if(g->currentDetail_.value("id")!=file)return;
-   if(e){Ui::feedback(g->deletionStatus_,e.message,true);g->notify(e);return;}
-   g->deletionUnlock_->hide();Ui::success(g->deletionStatus_,strings::history::window::credentials_loaded());});});
+   if(e){Ui::feedback(g->deletionStatus_,e.message,true);g->notify(e);g->lockedNotice_=g->noticeSerial_;return;}
+   g->credentialsUnlocked();g->deletionUnlock_->hide();Ui::success(g->deletionStatus_,strings::history::window::credentials_loaded());});});
  connect(deletionDestination_,&QPushButton::clicked,this,[this]{emit destinationSettingsRequested(currentDetail_.value("receipt").toObject()["destination"].toObject()["profileId"].toString());});
  connect(deletionRetry_,&QPushButton::clicked,this,[this]{deletionAction("delete.retry");});connect(deletionCancel_,&QPushButton::clicked,this,[this]{deletionAction("delete.cancel");});connect(deletionForget_,&QPushButton::clicked,this,&HistoryWindow::forgetSelectedDeletion);
 
@@ -1487,7 +1487,8 @@ bar->addWidget(selectionNote_,1);
   const auto id=unlockLinkItemId_;if(id.isEmpty()||selectedRecord()["id"]!=id)return;
   unlockLink->setEnabled(false);session_.request("history.unlockLinkCredentials",{{"id",id}},this,[g=QPointer<HistoryWindow>(this),id,unlockLink](Error e,QJsonObject){
    if(!g||g->selectedRecord()["id"]!=id||g->unlockLinkItemId_!=id)return;
-   unlockLink->setEnabled(true);if(!e)g->unlockLinkItemId_.clear();unlockLink->setVisible(bool(e));g->notify(e,g->unlockLinkFormat_=="markdown"?strings::history::window::credentials_unlocked_select_copy_as():strings::history::window::credentials_unlocked_select_refresh_copy());
+   unlockLink->setEnabled(true);if(!e){g->unlockLinkItemId_.clear();g->credentialsUnlocked();}unlockLink->setVisible(bool(e));g->notify(e,g->unlockLinkFormat_=="markdown"?strings::history::window::credentials_unlocked_select_copy_as():strings::history::window::credentials_unlocked_select_refresh_copy());
+   if(e)g->lockedNotice_=g->noticeSerial_;
   });
  });
  connect(copy_,&QPushButton::clicked,this,[this]{const auto record=selectedRecord();if(record.isEmpty())return;if(record["uploadStatus"]=="local_only"){operationAction("operation.copy");return;}copyHistoryLink(record);});connect(open_,&QPushButton::clicked,this,[this]{if(currentDetail_.value("linkAvailable").toBool())openBrowser(link_->text());});connect(retry_,&QPushButton::clicked,this,[this]{const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto row=model_->record(rows.first().row());if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::EditAlbum)editPage(row.value("id").toString());else if(HistoryModel::pageRecoveryAction(row)==HistoryModel::RowAction::RetryUpload||HistoryModel::retryUpload(row))operationAction("operation.retry");else if(HistoryModel::finishShareLink(row))finishShareLink();else operationAction("operation.retryLocalSave");});connect(cancel_,&QPushButton::clicked,this,[this]{operationAction("operation.cancel");});connect(copyImage_,&QPushButton::clicked,this,[this]{exportLocal(true);});connect(saveAs_,&QPushButton::clicked,this,[this]{exportLocal(false);});
@@ -2113,13 +2114,14 @@ void HistoryWindow::copyHistoryLink(const QJsonObject& record,const QString& for
  session_.request("history.copyLink",{{"id",id},{"format",format}},this,[g=QPointer<HistoryWindow>(this),id,keychain,markdown=format=="markdown"](Error e,QJsonObject result){
   if(!g||g->selectedRecord()["id"]!=id)return;
   const bool needsUnlock=e.code=="credential_setup_required"&&keychain;
+  if(!e&&g->unlockLinkItemId_==id)g->credentialsUnlocked();
   g->unlockLinkItemId_=needsUnlock?id:QString{};g->unlockLinkFormat_=markdown?QStringLiteral("markdown"):QString{};
   if(auto* unlock=g->findChild<QPushButton*>("historyUnlockLinkCredentials")){unlock->setEnabled(true);unlock->setVisible(needsUnlock);}
   const bool copied=result["copied"].toBool();
   const auto message=!copied?strings::history::window::the_link_was_not_copied():markdown?strings::history::window::link_copied_as_markdown():strings::history::window::stored_link_copied();
   if(copied&&!e)Ui::success(g->status_,message);
   else g->notify(e,message);
-  if(needsUnlock)g->openSelectedDetails();else if(!e)g->loadSelectedItem();
+  if(needsUnlock){g->lockedNotice_=g->noticeSerial_;g->openSelectedDetails();}else if(!e)g->loadSelectedItem();
  });
 }
 void HistoryWindow::primaryAction(const QModelIndex& i){if(model_->busy())return;table_->selectionModel()->select(i,QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);table_->setCurrentIndex(i);
@@ -2858,7 +2860,7 @@ void HistoryWindow::pollDeletion(){
   const bool running=data["state"]=="running"||data["state"]=="accepted";
   // Each item names its file from the journal (#1753), and its destination from its receipt.
   const auto profiles=g->session_.document()["profiles"].toArray();
-  QStringList progress,problems,handed;QJsonObject target;QString removedName,removedWhere;int removed=0;
+  QStringList progress,problems,handed;QJsonObject target;QString removedName,removedWhere;int removed=0,locked=0;
   for(const auto& v:data["items"].toArray()){
    const auto item=v.toObject();const auto state=item["status"].toString(),historyId=item["historyId"].toString();
    auto name=item["name"].toString();if(name.isEmpty())name=g->deletionNames_.value(historyId);name=name.isEmpty()?strings::history::window::a_file():strings::history::deletion::quoted(name);
@@ -2869,7 +2871,7 @@ void HistoryWindow::pollDeletion(){
    if(state=="taken_over"||item.contains("takenOverBy"))handed<<strings::history::window::handed_over(name);
    else if(state=="removed"||state=="already_missing"){++removed;removedName=name;removedWhere=where;}
    else if(state=="pending"||state=="deleting")progress<<strings::history::window::deleting_named(name,where);
-   else{problems<<(reason.isEmpty()?strings::history::window::couldnt_delete_state(name,where,state):strings::history::window::couldnt_delete(name,where,reason));if(target.isEmpty())target={{"historyId",historyId},{"kind","deletion"}};}
+   else{problems<<(reason.isEmpty()?strings::history::window::couldnt_delete_state(name,where,state):strings::history::window::couldnt_delete(name,where,reason));if(target.isEmpty())target={{"historyId",historyId},{"kind","deletion"}};if(item["error"].toObject()["code"]=="credential_setup_required")++locked;}
   }
   g->status_->setProperty("deletionDetails",data);
   if(running){
@@ -2888,7 +2890,7 @@ void HistoryWindow::pollDeletion(){
     if(removed==1)done=strings::history::window::deleted_one(removedName,removedWhere);
     else if(removed>1)done=strings::history::window::deleted_many(removed);
     if(!handed.isEmpty())done+=(done.isEmpty()?QString():QStringLiteral("\n"))+handed.join("\n");
-    if(!problems.isEmpty())g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);
+    if(!problems.isEmpty()){g->showError(problems.join("\n")+(handed.isEmpty()?QString():"\n"+handed.join("\n")),target);if(locked==problems.size())g->lockedNotice_=g->noticeSerial_;}
     else if(!done.isEmpty())Ui::feedback(g->status_,done);
    }
    g->refresh();
@@ -3056,6 +3058,8 @@ void HistoryWindow::notice(const QString& text){
  errorNoticeTarget_={};errorNotice_->setTone(Ui::Banner::Tone::Warning);errorNotice_->setText(text);errorNotice_->setAction({});
  errorNotice_->show();errorNoticeTimer_->start();updateFooterLayout();
 }
+// #3174: once the credentials are unlocked, a notice that they are locked is no longer true. Any other notice stays.
+void HistoryWindow::credentialsUnlocked(){if(!errorNotice_->isHidden()&&noticeSerial_==lockedNotice_)dismissNotice();}
 void HistoryWindow::dismissNotice(){errorNoticeTimer_->stop();errorNotice_->hide();errorNoticeTarget_={};updateFooterLayout();}
 // A failure this window found itself: kept in the error log like any other, and linked once recorded.
 void HistoryWindow::localError(const QString& kind,const QString& code,const QString& text,const QString& historyId,const QString& operationId){
