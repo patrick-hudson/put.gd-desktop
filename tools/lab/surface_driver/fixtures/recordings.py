@@ -257,9 +257,9 @@ def programs():
  for path in glob.glob('/proc/[0-9]*/stat'):
   try:
    name,rest=open(path,errors='replace').read().split('(',1)[1].rsplit(')',1);rest=rest.split()
-   if name.startswith('python'):   # its script instead, if that is its very first word, without the folder: the pattern is one of these
+   if re.fullmatch('python[0-9.]*',name):   # its script instead, if that is its very first word, without the folder: the pattern is one of these
     script=open(path[:-4]+'cmdline',errors='replace').read().split(chr(0))[1:2]
-    if script and re.fullmatch('(/[^/]*)*/?[A-Za-z0-9_]+[.]py',script[0]):name=os.path.basename(script[0])
+    if script and re.fullmatch('((/[^/]*)*/)?[A-Za-z0-9_]+[.]py',script[0]):name=os.path.basename(script[0])
    used[path.split('/')[2]+' '+rest[19]]=[name,(int(rest[11])+int(rest[12]))/os.sysconf('SC_CLK_TCK')]
   except (OSError,ValueError,IndexError):continue   # it has just ended, or can't be read
  return used

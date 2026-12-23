@@ -508,17 +508,28 @@ class RecordingIsNew(unittest.TestCase):
         self.assertTrue(0 < ended - began < 1.5 * (after[2] - before[2]), (began, ended))      # seconds, not ticks
 
     def test_only_the_name_of_a_program_is_kept(self):
+        text = 'import time; print(flush=True); time.sleep(60)'
         with tempfile.TemporaryDirectory() as folder:
-            tool, there = Path(folder) / 'tool', []
-            tool.write_text('import time; print(flush=True); time.sleep(60)')
-            for words in (['-c', tool.read_text() + '\n# private.py'], ['-u', str(tool), 'private.py'], [str(tool), 'private.py'], [str(tool), '--key=private.py']):
-                there.append(subprocess.Popen([sys.executable, *words], stdout=subprocess.PIPE))
-                self.addCleanup(lambda one=there[-1]: (one.kill(), one.wait(), one.stdout.close()))
-                there[-1].stdout.readline()
+            tool, odd, script, viewer = (Path(folder) / name for name in ('tool', '--key=private.py', 'private.py', 'python_viewer'))
+            for one in (tool, odd, script):
+                one.write_text(text)
+            viewer.symlink_to(sys.executable)       # another program, by its name
+            there = []
+            for words in (['-c', text + '\n# private.py'], ['-c' + text + '\n# private.py'], ['-c' + text + '\n# /private.py'],
+                          ['-u', str(tool), 'private.py'], ['-Xkey=private.py', str(tool)], [str(tool), 'private.py'],
+                          [str(tool), '--key=private.py'], [str(odd)]):
+                there.append((words, sys.executable, '^python[0-9.]*$'))
+            there.append(([str(script)], str(viewer), '^python_viewer$'))
+            started = []
+            for words, program, _ in there:
+                started.append(subprocess.Popen([program, *words], stdout=subprocess.PIPE))
+                self.addCleanup(lambda one=started[-1]: (one.kill(), one.wait(), one.stdout.close()))
+                started[-1].stdout.readline()
             told = json.loads(subprocess.run([sys.executable, '-c', recordings.PROCESSOR, '0'], capture_output=True, text=True, check=True).stdout)[4]
         names = {one.split()[0]: name for one, (name, _) in told.items()}
-        for one in there:
-            self.assertRegex(names[str(one.pid)], '^python[0-9.]*$')
+        for (words, _, expected), one in zip(there, started):
+            with self.subTest(words=words):
+                self.assertRegex(names[str(one.pid)], expected)
 
     def test_the_eight_that_used_most_are_named(self):
         before = [0, 0, 0., 0, {}]
