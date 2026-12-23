@@ -10,6 +10,7 @@
 #include "MainWindow.h"
 #include "AboutWindow.h"
 #include "PageComposer.h"
+#include "PopupBlank.h"
 #include "ViewState.h"
 #include "WindowActivation.h"
 #include <QApplication>
@@ -25,19 +26,8 @@
 #include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
-namespace {
-// Starts the clock when a menu or list of the interface closes, whenever it was created (#3076).
-struct PopupWatch final:QObject {
- explicit PopupWatch(QElapsedTimer& closed):closed(closed){qApp->installEventFilter(this);}
- bool eventFilter(QObject* object,QEvent* event)override{
-  if(event->type()==QEvent::Hide&&object->isWidgetType()&&static_cast<QWidget*>(object)->windowType()==Qt::Popup)closed.start();
-  return false;
- }
- QElapsedTimer& closed;
-};
-}
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
- :QObject(parent),session_(session),control_(control),saved_(std::move(state)),popupWatch_(std::make_unique<PopupWatch>(menuClosed_)) {
+ :QObject(parent),session_(session),control_(control),saved_(std::move(state)),popupWatch_(std::make_unique<PopupBlank>(menuClosed_)) {
  captureDelay_.setSingleShot(true);captureDelay_.setTimerType(Qt::PreciseTimer);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
  actionDelay_.setSingleShot(true);actionDelay_.setInterval(40);connect(&actionDelay_,&QTimer::timeout,this,&UiApplicationController::prepareAction);
  quitDelay_.setSingleShot(true);quitDelay_.setInterval(40);connect(&quitDelay_,&QTimer::timeout,this,&UiApplicationController::requestQuit);

@@ -30,6 +30,22 @@ def page(rows, layout=PAGE):
     return picture
 
 
+class BarPlaces(unittest.TestCase):
+    def places(self, *lines):
+        fixture = Scroll.__new__(Scroll)
+        fixture.lines = lambda *_words: list(lines)
+        return fixture.buttons()
+
+    def test_the_shell_moves_the_bar_with_all_its_buttons(self):
+        own = "scroll: bar at 0,0 592x52 outside; autoScroll 300,8 120x36, done 430,8 64x36, cancel 500,8 80x36"
+        shell = "scroll: the Shell put the bar at 200,848 592x52; done 630,856 64x36"
+        for lines in ((own, shell), (shell, own)):
+            self.assertEqual(self.places(*lines), {"bar": (200, 848, 592, 52), "autoScroll": (500, 856, 120, 36),
+                                                   "done": (630, 856, 64, 36), "cancel": (700, 856, 80, 36)})
+        self.assertEqual(self.places(own)["autoScroll"], (300, 8, 120, 36))
+        self.assertNotIn("autoScroll", self.places(shell))
+
+
 class StoppedEarly(unittest.TestCase):
     """A red run that ends before its last break is no failure on purpose, whatever it missed by then."""
 
@@ -108,6 +124,100 @@ class SavedPicture(unittest.TestCase):
         covered = page(ROWS)
         covered.paste((0, 0, 0), (0, 40, 208, 4040))
         self.assertIn("the text is gone from rows 0-99", str(score(covered, PAGE, height=4080)))
+
+
+class SavedDuringThisCapture(unittest.TestCase):
+    """k72, 2026-12-22: two captures of one page were the same to the byte, and History still listed only the first."""
+
+    def saved(self, *answers):
+        from types import SimpleNamespace
+        from tools.lab.surface_driver.api import RecipeFailed
+        from tools.lab.surface_driver.fixtures.scroll import Scroll
+        answers, written = list(answers), {"old": 77.0, "new": 101.0}
+
+        def wait(test, what, timeout):
+            while answers:
+                if test():
+                    return
+            raise RecipeFailed(what)
+
+        def expect(right, what, seen=""):
+            if not right:
+                raise RecipeFailed(f"{what} ({seen})")
+        records = lambda: [{"id": path, "sha256": "same", "local": {"status": "saved", "path": path}} for path in answers.pop(0)]
+        s = SimpleNamespace(view={"result": {"sha256": "same"}}, asked=100.0, expect=expect, describe=str, _fetched=lambda path: path,
+                            ctx=SimpleNamespace(wait=wait, call=lambda *_: {"records": records()}),
+                            scope=SimpleNamespace(json=lambda code: next(at for path, at in written.items() if repr(path) in code)))
+        with patch('tools.lab.surface_driver.recipes.in_turn.found') as self.found:
+            return Scroll.saved(s)
+
+    def test_the_older_of_two_equal_pictures_is_not_taken(self):
+        self.assertEqual(self.saved(["old"], ["new", "old"]), "new")
+        self.assertEqual(self.found.call_args.kwargs["rows_of_history_with_it"], {"old": "written -23.0 s after this capture was asked for", "new": "written 1.0 s after this capture was asked for"})
+
+    def test_a_driver_that_gives_up_says_so_itself(self):
+        from tools.lab.surface_driver.api import DriverFailed
+        from tools.lab.surface_driver.fixtures.scroll import Scroll
+
+        def wait(*_, **_more):
+            raise DriverFailed("recipe deadline exceeded")
+        s = SimpleNamespace(view={"result": {"sha256": "same"}}, expect=lambda right, *_: self.assertTrue(right), describe=str, ctx=SimpleNamespace(wait=wait))
+        with self.assertRaisesRegex(DriverFailed, "deadline"):
+            Scroll.saved(s)
+
+    def test_no_picture_of_this_capture_fails(self):
+        with self.assertRaisesRegex(Exception, "saved during this capture .the one it has is 23 s older"):
+            self.saved(["old"], ["old"])
+
+
+class NothingOverTheRegion(unittest.TestCase):
+    """d69, 2026-12-23: put.gd's notice "Scrolling capture incomplete" lay over the region, and only GNOME's were closed."""
+
+    def look(self, rests, application="plasmashell"):
+        """bar_gone() on a screen where a box lies over the region in the first looks. RESTS says for each clearing whether it goes."""
+        from tools.lab.surface_driver.fixtures.scroll import BACKDROP, Scroll
+        clock, rests, self.done, shown = [0.0], list(rests), [], [True]
+
+        def image():
+            screen = Image.new("RGB", (400, 300), BACKDROP)
+            if shown[0]:
+                screen.paste((200, 200, 200), (200, 100, 260, 140))
+            return screen
+
+        def clear(how):
+            self.done.append(how)
+            shown[0] = rests.pop(0)
+
+        def expect(right, what, seen=""):
+            if not right:
+                raise RecipeFailed(f"{what} ({seen})")
+        ctx = SimpleNamespace(profile={"session": "x11", "notifications": {"accessible": {"application": application}}},
+                              target=SimpleNamespace(capture_image=image), clear_screen=lambda: clear("closed"),
+                              click_drawn=lambda x, y, *_: self.done.append((x, y)))
+        kind = type("OnThisScreen", (Scroll,), {"rect": [10, 10, 380, 200]})
+        s = kind.__new__(kind)
+        s.__dict__.update(ctx=ctx, origin=(0, 0), expect=expect, buttons=lambda: {"bar": (20, 240, 200, 40)},
+                          state=lambda: {"size": (400, 300), "dpr": 1})
+        with patch("tools.lab.surface_driver.fixtures.scroll.time") as time, \
+                patch("tools.lab.surface_driver.recipes.tray.no_banner", lambda _ctx: clear("x")):
+            time.monotonic.side_effect = lambda: clock[0]
+            time.sleep.side_effect = lambda s: clock.__setitem__(0, clock[0] + s)
+            s.bar_gone(5)
+
+    def test_a_notice_is_closed_and_the_pointer_comes_back(self):
+        self.look([False])
+        self.assertEqual(self.done, ["closed", (50, 260)])
+        self.look([False], "gnome-shell")
+        self.assertEqual(self.done, ["x", (50, 260)])
+
+    def test_one_that_comes_late_is_closed_too(self):
+        self.look([True, False])
+        self.assertEqual(self.done, ["closed", (50, 260)] * 2)
+
+    def test_what_is_no_notice_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, "off the screen .something is at 200,100"):
+            self.look([True, True, True])
+        self.assertEqual(self.done, ["closed", (50, 260)] * 2)
 
 
 class LastScreen(unittest.TestCase):

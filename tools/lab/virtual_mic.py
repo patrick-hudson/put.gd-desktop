@@ -48,10 +48,13 @@ PulseAudio; needs `pactl`, `gst-launch-1.0` for `tone` and the check, and `parec
 import argparse
 import array
 import json
+import math
 import os
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -73,8 +76,24 @@ def heard_peak(sink, source):
     env = sound_env()
     # Three seconds of tone into the null sink: nothing audible. Two seconds are read back, from half a second in,
     # so a slow start of either process (a software-rendered guest) still overlaps.
-    player = subprocess.Popen(['gst-launch-1.0', '-q', 'audiotestsrc', 'freq=1000', 'volume=0.2', 'num-buffers=130', '!', 'audioconvert', '!',
-                               'pulsesink', 'device=' + sink], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    quiet, player = dict(env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), None
+    if shutil.which('gst-launch-1.0'):
+        player = subprocess.Popen(['gst-launch-1.0', '-q', 'audiotestsrc', 'freq=1000', 'volume=0.2', 'num-buffers=130', '!', 'audioconvert', '!',
+                                   'pulsesink', 'device=' + sink], **quiet)
+        try:
+            player.wait(.3)
+            player = None       # it is there without the plugins for this, and has given up already (Arch, NixOS)
+        except subprocess.TimeoutExpired:
+            pass
+    if player is None:      # Kubuntu comes without it; pacat is in the same package as parec
+        wave = array.array('h', (round(6553 * math.sin(math.tau * 1000 * n / 48000)) for n in range(3 * 48000)))
+        with tempfile.TemporaryFile() as sound:
+            sound.write(wave.tobytes())
+            sound.seek(0)
+            try:
+                player = subprocess.Popen(['pacat', '-d', sink, '--format=s16le', '--rate=48000', '--channels=1'], stdin=sound, **quiet)
+            except FileNotFoundError:
+                return None
     try:
         time.sleep(0.5)
         try:

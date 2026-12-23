@@ -3,6 +3,7 @@
 import ast
 import base64
 import hashlib
+import hmac
 import importlib
 import importlib.util
 import inspect
@@ -48,6 +49,15 @@ class Recipes(unittest.TestCase):
     def test_every_check_can_be_broken(self):
         self.assertTrue(self.RECIPES)
         self.assertEqual([r.name for r in self.RECIPES if not r.red], [])
+
+    def test_the_signed_words_are_what_these_checks_wait_for(self):
+        """In a receipt they have to stand as proved or as missed, not only as the name of a picture."""
+        for check, words in ((albums.private_item, 'an album with a private picture is asked about before it is shared'),
+                             (albums.style_in_the_editor, 'the Style tool shows its choices')):
+            source = inspect.getsource(check)
+            self.assertEqual(source.count(repr(words)), 1, check.__name__)      # given a name once, then used for both
+            self.assertRegex(source, r"ctx\.wait\([^\n]*, words, timeout=")
+        self.assertRegex(inspect.getsource(albums.edit_and_false_alarm), r"== \[1\], words, timeout=")
 
     def test_every_function_borrowed_from_another_module_is_still_there(self):
         """albums.too_large called one that scroll.py had renamed; that only showed after a minute on a desktop."""
@@ -111,6 +121,14 @@ class Answers(unittest.TestCase):
         kept = albums.described({'title': 'New', 'encrypted': True, 'items': made}).decode()
         self.assertEqual(detected(kept, redactor.audit_literals), [])
         self.assertIn('registered-secret', detected('1. picture1.png', {'picture1.png'}))
+
+    def test_the_pictures_of_what_was_left_are_not_taken_for_secrets(self):
+        redactor, page = Redactor(), '/r/page-1920x1080-redact-DejaVuSans.ttf-11-True.png'
+        redactor.remember({'directUrl': 'http://127.0.0.1:9000/bucket/2026/' + Path(page).name})
+        name = albums.left_name('paddle', page, 1)
+        self.assertEqual(name, 'paddle-page_1920x1080_redact_DejaVuSans.ttf_11_True-1.png')
+        self.assertEqual(detected(name, redactor.audit_literals), [])
+        self.assertIn('registered-secret', detected('paddle-' + Path(page).stem + '-1.png', redactor.audit_literals))
 
     def test_an_encrypted_album_is_opened_with_the_link_putgd_copies(self):
         row = {'id': 'x', 'link': 'http://127.0.0.1:9000/bucket/a.html#v1.AAAA'}
@@ -192,6 +210,25 @@ class Proofs(unittest.TestCase):
                 step()
             self.assertEqual(wrong, [] if undo else ['the title'])
 
+    def test_the_kept_file_tells_an_answer_that_was_taken_from_one_that_was_ignored(self):
+        """An answer empties the album, another leaves it as it is. In a failure run the first is undone and the second loses the picture."""
+        def run(undo):
+            album = {'title': 'Mine', 'rows': [{'caption': 'only this'}]}
+            ctx, wrong = SimpleNamespace(red=undo, text=SimpleNamespace(undo=undo), blocked=blocked), []
+            def wait(predicate, what, timeout=0):
+                if not predicate():
+                    raise RecipeFailed(what)
+            ctx.wait = wait
+            def change(_ctx, how):
+                how(album)
+            with mock.patch.multiple(albums, draft_now=lambda _ctx: json.loads(json.dumps(album)), change_draft=change,
+                                     put=lambda _ctx, draft: (album.clear(), album.update(json.loads(json.dumps(draft))))):
+                albums.stays(ctx, wrong, 'Cancel', lambda: None)
+                albums.step(ctx, wrong, 'Discard', lambda: album.update(title='', rows=[]), lambda d: not d['rows'], read=albums.draft_now)
+            return ctx.text.looked, wrong
+        self.assertEqual(run(False), (['Cancel: 1 picture, a title, a caption', 'Discard: 0 pictures, no title, no caption'], []))
+        self.assertEqual(run(True), (['Cancel: 0 pictures, a title, no caption', 'Discard: 1 picture, a title, a caption'], ['Cancel', 'Discard']))
+
     def test_every_block_gets_its_turn_and_the_failure_names_each_miss(self):
         shown, missed, failure = self.run_with(self.PROMISED, red=True)
         self.assertEqual((shown, missed), ([], list(self.PROMISED)))
@@ -216,6 +253,40 @@ class Proofs(unittest.TestCase):
 
 class Albums(unittest.TestCase):
     ITEMS = [item('one.png', b'first', 'a caption'), item('two.png', b'second')]
+
+    def test_a_sealed_part_is_opened_without_the_cryptography_package(self):
+        """f44 has no such package. These are the numbers of test case 14 in the paper that defines AES-GCM."""
+        key, nonce = bytes(32), bytes(12)
+        sealed = bytes.fromhex('cea7403d4d606b6e074ec5d3baf39d18' 'd0d1c8a799996bf0265b98b5d48ab919')
+        self.assertEqual(album_truth._opened(key, nonce, sealed, b''), bytes(16))
+        with mock.patch.object(album_truth.ctypes.util, 'find_library', return_value=None):      # NixOS, 2026-12-23
+            self.assertEqual(album_truth._opened(key, nonce, sealed, b''), bytes(16))
+        for wrong in ((key, nonce, sealed[:-1] + b'\0', b''), (key, nonce, b'\0' + sealed[1:], b''), (key, nonce, sealed, b'other'),
+                      (b'\1' + key[1:], nonce, sealed, b''), (key, nonce, sealed[:9], b'')):
+            self.assertRaises(ValueError, album_truth._opened, *wrong)
+
+    def test_a_whole_encrypted_page_is_opened_and_a_changed_one_is_not(self):
+        try:
+            from cryptography.hazmat.primitives import hashes
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        except ModuleNotFoundError:
+            self.skipTest('sealing the page takes the cryptography package')
+        key, salt, prefix, size, data = b'k' * 32, b's' * 32, b'p' * 7, 64, b'made up ' * 21
+        for word in (None, 'a passphrase'):
+            head = b'PGDSEAL1\x01' + bytes([word is not None]) + bytes(2) + struct.pack('>II', size, 600000 if word else 0) + salt + prefix + bytes(5)
+            derive = lambda label, secret=key: HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=label).derive(secret)
+            header = head + hmac.new(derive(b'put.gd sealed v1 check'), head, hashlib.sha256).digest()
+            second = hashlib.pbkdf2_hmac('sha256', word.encode(), salt, 600000, 32) if word else b''
+            cipher, body = AESGCM(derive(b'put.gd sealed v1 payload', key + second)), b''
+            parts = [data[at:at + size] for at in range(0, len(data), size)]
+            for index, part in enumerate(parts):
+                mark = struct.pack('>IB', index, index + 1 == len(parts))
+                body += cipher.encrypt(prefix + mark, part, header + mark)
+            with self.subTest(word):
+                self.assertEqual(album_truth._stream('inline', header + body, key, word), data)
+                with self.assertRaisesRegex(album_truth.NotAnAlbum, 'part 2 .* was changed'):
+                    album_truth._stream('inline', header + body[:-1] + bytes([body[-1] ^ 1]), key, word)
 
     def test_what_was_shared_is_read_back(self):
         page = album_truth.read(album('Trip', self.ITEMS))
@@ -273,6 +344,36 @@ class Rows(unittest.TestCase):
         self.assertFalse(albums.has_lock(screen, encrypted, plain, (0, 0, 255)))
 
 
+class Settings(unittest.TestCase):
+    def test_a_cover_that_reaches_over_its_line_leaves_the_next_one_alone(self):
+        kinds = list(albums.LABELS)
+        size = (400, 2 * text.EDGE + 40 * (2 * len(kinds) - 1))
+        page = Image.new('RGB', size, 'white')
+        draw = ImageDraw.Draw(page)
+        own = albums.bands(size, len(albums.apart(kinds)))[::2]
+        self.assertEqual(len(own), len(kinds))
+        for _, top, _, bottom in own:
+            draw.rectangle((30, top + 4, 300, bottom - 4), 'black')
+        saved = page.copy()
+        ImageDraw.Draw(saved).rectangle((20, own[1][1] - 12, 390, own[1][3] + 12), 'black')
+        for index, band in enumerate(own):
+            ink = albums._ink(page, band)
+            self.assertEqual(ink[3] - ink[1], own[0][3] - own[0][1] - 7)     # one line and no part of another
+            self.assertEqual(page.crop(ink).tobytes(), saved.crop(ink).tobytes(), index)
+
+    def test_the_page_fills_the_monitor_again_only_where_the_desktop_took_that_away(self):
+        for kind, commands in (('hyprctl', 1), ('kwin', 0), (None, 0)):
+            ctx = mock.Mock(profile={'compositor': {'kind': kind}} if kind else {})
+            ctx.geometry.return_value = {'window_id': '0xabc'}
+            ctx.shell.return_value = {'returncode': 0}
+            page = mock.Mock(role='proof-page')
+            albums.page_up(ctx, page)
+            page.up.assert_called_once_with()
+            self.assertEqual(ctx.shell.call_count, commands, kind)
+            if commands:
+                self.assertIn('action="set",mode="fullscreen",window="address:0xabc"', ctx.shell.call_args.args[0])
+
+
 class Kept(unittest.TestCase):
     """What a check types or uploads counts as a secret once it is long enough. A file that is kept with the run must not have it."""
     def test_the_captions_typed_for_the_kept_album_are_too_short_for_that(self):
@@ -314,7 +415,8 @@ class Panel(unittest.TestCase):
 class TallPage(unittest.TestCase):
     """The page as put.gd follows it: LOSES are the places where it loses it, until the page is 600 px further up again."""
 
-    def run_to_the_end(self, loses, finds=True):
+    def run_to_the_end(self, loses, finds=True, late=0):
+        """LATE: how far the wheel goes on after put.gd has lost the page."""
         test = self
 
         class Page:
@@ -324,7 +426,8 @@ class TallPage(unittest.TestCase):
                 goal = 5000 if step[1] == 'end' else step[1]
                 ahead = [p for p in loses if self.y < p <= goal]
                 if goal > self.y and ahead and not lost_is_fine:
-                    self.y = self.lost = ahead[0]
+                    self.lost = ahead[0]
+                    self.y = min(5000, self.lost + late)
                     loses.remove(ahead[0])
                 else:
                     self.y = goal
@@ -352,6 +455,10 @@ class TallPage(unittest.TestCase):
         moves, notes = self.run_to_the_end([2000, 5000])
         self.assertEqual(moves, [2000, 1400, 5000, 4400, 5000])
         self.assertIn('2 times', notes[0])
+
+    def test_a_wheel_far_past_the_lost_place_comes_all_the_way_back(self):
+        moves, _ = self.run_to_the_end([1000], late=4000)
+        self.assertEqual(moves, [5000, 4400, 3800, 3200, 2600, 2000, 1400, 800, 200, 5000])
 
     def test_a_page_that_is_never_found_again_is_a_failure(self):
         with self.assertRaisesRegex(RecipeFailed, 'finds the page again'):

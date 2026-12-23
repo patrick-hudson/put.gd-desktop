@@ -55,13 +55,14 @@ class Start(unittest.TestCase):
         self.assertIsNone(self.reason(jobs=1, desktop='someone'))
         self.assertIsNone(self.reason(guests=1, guest=False))
         self.assertIsNone(self.reason(guests=2, host='nixos66'))
+        self.assertIsNone(self.reason(guests=2, host='f44'))
         self.assertIsNone(self.reason(guests=2, jobs=3, desktop='someone', host='nixos66'))
 
     def test_each_limit_refuses_with_its_own_reason(self):
         for text, needs in {
             'too little disk': dict(disk=9.5), 'too little memory': dict(ram=9.5),
             'running here: 4, the limit is 4': dict(jobs=4), 'running here: 2, the limit is 2': dict(jobs=2, desktop='someone'),
-            'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 5, the limit is 5': dict(guests=5, host='nixos66'),
+            'machines running here: 1, the limit is 1': dict(guests=1, host='a-new-one'), 'machines running here: 3, the limit is 3': dict(guests=3), 'machines running here: 5, the limit is 5': dict(guests=5, host='nixos66'),
             'load': dict(load=4.0), 'quiet lease': dict(quiet=True), 'in memory': dict(disk_usable=False),
             'nightly': dict(nightly_running=True), 'holds a lock here': dict(nightly_locked=True),
         }.items():
@@ -344,6 +345,7 @@ class Cleanup(unittest.TestCase):
 
     def test_two_starts_at_once_give_one_guest(self):
         both = [self.script('''
+            guard.MAX_GUESTS = {}
             try:
                 with guard.job('g', 1, 1, 60, output, 1, guest=True) as job:
                     print('started', flush=True)

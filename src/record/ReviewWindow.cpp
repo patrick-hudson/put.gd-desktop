@@ -381,7 +381,8 @@ private:
 // ---- FrameView ----
 
 FrameView::FrameView(QWidget* parent, std::shared_ptr<MaskNames> names) : QWidget(parent), maskNames_(names ? std::move(names) : std::make_shared<MaskNames>()), nudge_(this) {
-    setMinimumSize(320, 180);
+    // No least height: on a small screen the view ends where the playback bar starts, and Fit shows the whole picture (#3045).
+    setMinimumSize(320, 0);
     setMouseTracking(true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     // Keyboard cover editing (#283 accessibility): the frame takes focus by Tab or click.
@@ -510,6 +511,7 @@ void FrameView::setActualSize(bool actual) {
 int FrameView::fitZoomPercent() const {
     const QSize src = source();
     if (src.isEmpty()) return 100;
+    if (area().isEmpty()) return 1;
     const QSize scaled = src.scaled(area().size(), Qt::KeepAspectRatio);
     return std::max(1, int(std::lround(scaled.width() * devicePixelRatioF() * 100.0 / src.width())));
 }
@@ -533,7 +535,7 @@ void FrameView::clampPan() {
 QRect FrameView::imageRect() const {
     const QSize src = source();
     const QRect a = area();
-    if (src.isEmpty()) return a;
+    if (src.isEmpty() || a.isEmpty()) return a.isEmpty() ? QRect() : a;
     if (actual_) {
         // One source pixel per device pixel; pan_ is the source offset at the area's centre.
         const qreal dpr = devicePixelRatioF();

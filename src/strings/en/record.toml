@@ -2298,8 +2298,9 @@ text = "Found the page again"
 context = "Short label in the scrolling capture toolbar."
 
 [record.scroll_bar.height_so_far]
-text = "Height so far"
-context = "Accessible name for a control in the scrolling capture toolbar."
+text = "Height so far: %{height}"
+params = {height = "string"}
+context = "Accessible name of the height in the scrolling capture toolbar. height is record.scroll_bar.height_px, such as 1,548 px."
 
 [record.scroll_bar.let_go_of_the_mouse]
 text = "Let go of the mouse"

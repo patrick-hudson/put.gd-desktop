@@ -79,7 +79,7 @@ def semantic_matches(control, selector):
 
 class Catalog:
     def __init__(self, directory, profile):
-        self.directory, self.profile = Path(directory), profile
+        self.directory, self.profile, self._heard = Path(directory), profile, {}
         aliases = json.loads((Path(__file__).with_name('profiles') / 'control-names.json').read_text())
         aliases.update(profile.get('control_names', {}))
         self.inventories = {p.name.removesuffix('.controls.json'): json.loads(p.read_text())
@@ -112,7 +112,10 @@ class Catalog:
 
     def candidates(self, selector, window, capture=None):
         """Semantic hints for live resolution; never select a runtime menu by coordinates."""
-        found = [control for _,_,control in self._matches(selector, window, capture)]
+        matches = self._matches(selector, window, capture)
+        found = [control for _,_,control in matches]
+        if re.fullmatch(r'\w+', selector) and not any(c.get('accessibleName') or c.get('accessibleNames') for c in found):
+            found += self.spoken(selector, frozenset(name for name,_,_ in matches))
         # Qt 6.4 does not export objectName. Recent swatches are runtime-created
         # and cannot be enumerated in a fixed catalog. The application's stable
         # ID encodes the exact QColor and makeSwatch's accessible name.
@@ -122,6 +125,29 @@ class Catalog:
                       'accessibleName':'Color #'+recent[1],
                       'toolTip':'Recent custom color #'+recent[1]}]
         return found
+
+    def spoken(self, name, pictures=frozenset()):
+        """What a screen reader hears of the control NAME in PICTURES, or in any picture of put.gd.
+
+        A picture's inventory leaves out a control that is folded away or not there yet, and often what it is called for
+        a screen reader. `elsewhere`: only a hint for a Qt that passes on no names of put.gd's own (Mint's 6.4); the probe
+        drops it where there are such names.
+        """
+        key = name, pictures
+        if key not in self._heard:
+            heard = {}
+            paths = [self.directory / (p + '.text.json') for p in sorted(pictures)] or sorted(self.directory.glob('*.text.json'))
+            for path in paths:
+                raw = path.read_bytes() if path.is_file() else b''
+                if name.encode() not in raw:
+                    continue
+                for widget in json.loads(raw).get('widgets', []):
+                    words = widget.get('accessibleName') or widget.get('text')
+                    if widget.get('path', '').rsplit('/', 1)[-1] == name and words:
+                        heard[widget.get('class'), words] = {'name': name, 'class': widget.get('class'), 'accessibleName': words,
+                                                             'elsewhere': True}
+            self._heard[key] = list(heard.values())
+        return list(self._heard[key])
 
     def resolve(self, selector, window, capture=None):
         found = [v for v in self._matches(selector, window, capture)

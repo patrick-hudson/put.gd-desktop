@@ -39,10 +39,11 @@ def reads(words, text):
     return sum(block.size for block in same) >= .85 * len(wanted)
 
 
-def shows(g, words, name, seconds=15):
-    """The screen has WORDS on it, in the picture NAME. They are read from the picture: no accessibility service gets them (#2862)."""
+def shows(g, words, name, seconds=15, box=None):
+    """The screen has WORDS on it, in the picture NAME. They are read from the picture: no accessibility service gets them (#2862).
+    BOX is a part of the screen that is read by itself too."""
     end = time.monotonic() + seconds
-    while not reads(words, text := g.read(name)):
+    while not reads(words, text := g.read(name)) and not (box and reads(words, text := g.read(name, box))):
         g.expect(time.monotonic() < end, 'the screen does not say: ' + words)
         time.sleep(1)
     return text
@@ -902,6 +903,44 @@ def notifications(g):
             'passed: the clock was moved and the daily check switched off and on.' % (silent, stable))
 
 
+# --- the system's updater
+
+def updater_ended(g):
+    """The system's updater is gone again, as if the button had opened nothing."""
+    g.ssh("pkill -f -- '[%s]%s'; sleep 3" % (g.updater[0], g.updater[1:]), check=False)
+
+
+# Ubuntu has no updater that put.gd can open. On Mint's X11 nothing in the guest says yet which windows are open.
+@guest_check('update.open-updater', packages=NATIVE, desktops=('fedora-gnome-wayland', 'kubuntu-kde-wayland'), timeout=1200,
+             red=updater_ended, interactions=('settings.open-software-updates',), checks=())
+def open_updater(g):
+    """The button of this build, which hears of a newer version from the test's own feed."""
+    ready_to_use(g)
+    if g.ask('processes'):
+        g.ask('quit')
+    start(g, environment={'PUTGD_UPDATE_FEED_URL': feed(g, NEXT)})
+    status = g.ask('call', method='update.check')
+    g.expect_lab(str((status.get('result') or {}).get('latest')) in (NEXT, NEXT + '-nightly'), "put.gd did not read the test's feed")
+    updater = status['action']['updater']
+    g.expect_lab(updater, 'put.gd knows no updater on this desktop')
+    g.updater = updater['program'].rpartition('/')[2]
+    g.expect_lab(not g.ask('shown', program=g.updater), "the system's updater was open already")
+    updates_page(g)
+    g.scroll_to('put.gd', 'Open software updates')
+    g.frame('settings')
+    g.click('put.gd', 'Open software updates')
+    time.sleep(8)
+    g.break_here()
+    end = time.monotonic() + 40
+    while not (opened := g.ask('shown', program=g.updater)) and time.monotonic() < end:
+        time.sleep(2)
+    g.frame('updater')
+    g.keep('opened', dict(program=g.updater, shows=opened, offered=status['result']['latest']))
+    with proves(g, 'settings.open-software-updates', "a click on the button opens the system's updater", 'updater.png'):
+        g.expect(opened, 'Open software updates opened nothing')
+    return "Open software updates in put.gd's Settings opened %s." % updater['name']
+
+
 # --- nothing left behind
 
 def start_up_left(g):
@@ -990,6 +1029,82 @@ def cleanup(g):
     return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
 
 
+# --- the two links to the release
+
+# Firefox greys an address after its server's name, and of the whole picture only that name is read (#3217). This is the row with the
+# address of a maximized Firefox below GNOME's bar, on the 1280x800 that a guest starts with.
+ADDRESS = (0, 76, 1280, 117)
+
+
+def page_closed(g):
+    """The browser is gone again, as if the button had opened nothing."""
+    g.ssh("pkill -f -- '[f]irefox'; pkill -f -- '[c]hromium'; sleep 3", check=False)     # Omarchy has Chromium
+
+
+def download_lost(g):
+    """What the browser saved is gone again, as if the button had downloaded nothing."""
+    g.ssh('rm -f -- "$HOME"/Downloads/*.AppImage')
+
+
+def browser_saves(g, seconds=600):
+    """name -> SHA-256 of every AppImage in Downloads, once the browser has ended its download or the time is up."""
+    end, before = time.monotonic() + seconds, None
+    while True:
+        # Firefox writes beside the file, into one that ends in .part. Two looks alike: that one may come a moment after the file's name.
+        now = g.ssh('cd "$HOME/Downloads" 2>/dev/null && stat -c "%s %n" -- *; true', check=False)[1].splitlines()
+        # Until its download has ended, Firefox can leave the file itself empty.
+        whole = any(line.endswith('.AppImage') and not line.startswith('0 ') for line in now) and not any(line.endswith('.part') for line in now)
+        if whole and now == before or time.monotonic() > end:
+            break
+        before = now
+        time.sleep(3)
+    said = g.ssh('cd "$HOME/Downloads" 2>/dev/null && for f in *.AppImage; do [ ! -e "$f" ] || sha256sum -- "$f"; done; true')
+    return {name: digest for digest, name in (line.split(None, 1) for line in said.splitlines())}
+
+
+# Settings names both links together in the map, so one test shows them: the page first, then the file.
+@guest_check('update.browser-links', packages=APPIMAGE, timeout=1800, red=(page_closed, download_lost), interactions=('settings.update-links',), checks=())
+def browser_links(g):
+    """Release notes and Download VERSION in Settings, with the real release of this build and the browser of the desktop.
+
+    The buttons are those of an older put.gd, which this build is offered to: only there is a newer real release to open. So this
+    says nothing about the buttons of the build under test."""
+    old, _ = older(g, use=False)
+    serving = as_newest(g)
+    if serving:
+        g.ask('quit')
+        start(g, environment=serving)
+    g.serving = serving
+    offered(g)
+    before = browser_saves(g, 0)
+    g.expect_lab(not before, 'there is an AppImage in Downloads already')
+    if 'gnome' in g.desktop:
+        # Fedora's own notice of a new Fedora stayed over the browser's address for all of the 90 seconds.
+        quiet = 'org.gnome.desktop.notifications show-banners'
+        said = g.ssh('gsettings set %s false && gsettings get %s' % (quiet, quiet))
+        g.expect_lab(said.strip() == 'false', "the desktop's own notices could not be turned off")
+    updates_page(g)
+    g.frame('settings')
+    click(g, 'Release notes')
+    time.sleep(10)
+    g.break_here(page_closed)
+    with proves(g, 'settings.update-links', 'Release notes opens the page of the new version in the browser', 'notes.png'):
+        shows(g, 'releases/tag/v' + g.version, 'notes', 90, ADDRESS)
+    page_closed(g)      # it would cover the window with the other button
+    updates_page(g)
+    click(g, 'Download ' + g.version)
+    saved = browser_saves(g)
+    g.break_here(download_lost)
+    if g.broken:
+        saved = browser_saves(g, 0)
+    wanted = checksums(g)[g.artifact().name]
+    g.frame('download')
+    g.keep('downloaded', dict(saved=saved, published={g.artifact().name: wanted}))
+    with proves(g, 'settings.update-links', 'Download saves the published AppImage of the new version', 'downloaded.json'):
+        g.expect(list(saved.values()) == [wanted], 'the browser saved %s' % ('another file' if saved else 'nothing'))
+    return 'In the older %s, not in the build under test, Release notes opened the page of %s in the browser, and Download saved the published AppImage.%s' % (old[1:], g.version, told_by(g))
+
+
 # --- the AppImage's own way to the other channel
 
 DIALOG = 'Switch to an older version — put.gd'
@@ -1041,7 +1156,7 @@ def install_other(g, other, found, older, genuine=False):
     click(g, 'Cancel', DIALOG)
     time.sleep(2)
     now = g.ask('call', method='update.status')['install']
-    with proves(g, 'settings.update-install', 'before an older version Settings asks, and Cancel leaves everything as it is', 'asked.png'):
+    with proves(g, 'confirm.switch-older', 'before an older version Settings asks, and Cancel leaves everything as it is', 'asked.png'):
         g.expect(now == install and image(g) == before and settings_copies(g) == copies, 'Cancel did not stop the switch')
     click(g, button)
     click(g, label, DIALOG)
@@ -1079,7 +1194,7 @@ def switch(g, other, tag=None):
 
 
 @guest_check('update.appimage-channel', packages=APPIMAGE, timeout=3000, red=(old_file_back, goes_on),
-             interactions=('settings.update-install',))
+             interactions=('settings.update-install', 'confirm.switch-older'))
 def appimage_channel(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     ready_to_use(g)
