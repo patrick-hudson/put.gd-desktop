@@ -40481,16 +40481,20 @@
  {
   "recipe": "scroll.auto_midway",
   "fault": 3110,
-  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
   "fixed": 3119,
   "builds": [
    "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
   ]
  },
  {
   "recipe": "scroll.by_itself",
   "fault": 3110,
-  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
   "fixed": 3119,
   "builds": [
    "v26.1222.9898-nightly"
@@ -40499,7 +40503,7 @@
  {
   "recipe": "scroll.from_an_agent",
   "fault": 3110,
-  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
   "fixed": 3119,
   "builds": [
    "v26.1222.9898-nightly"
@@ -40517,7 +40521,7 @@
  {
   "recipe": "scroll.height_limit",
   "fault": 3110,
-  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
   "fixed": 3119,
   "builds": [
    "v26.1222.9898-nightly"
@@ -40526,7 +40530,7 @@
  {
   "recipe": "scroll.long_page",
   "fault": 3110,
-  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
   "fixed": 3119,
   "builds": [
    "v26.1222.9898-nightly"
@@ -40535,17 +40539,24 @@
  {
   "recipe": "scroll.auto_midway",
   "fault": 3338,
-  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23"
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
+  ]
  },
  {
   "recipe": "scroll.cancel",
   "fault": 3338,
-  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23"
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
  },
  {
   "recipe": "error_log.unlock",
   "fault": 3125,
-  "by": "the agent that traces the failures, from the pictures and words of Ubuntu, 2026-12-23",
+  "by": "the agent that traces the failures, from the pictures and words of Mint, Ubuntu and five more desktops, 2026-12-23",
   "fixed": 3191,
   "builds": [
    "v26.1222.9658-nightly",
@@ -40564,7 +40575,7 @@
  {
   "recipe": "settings.about_close",
   "fault": 3183,
-  "by": "the agent that traces the failures, from the pictures of Mint and Ubuntu, 2026-12-23",
+  "by": "the agent that traces the failures, from the pictures of Mint, Fedora and Ubuntu, 2026-12-23",
   "fixed": 3253,
   "builds": [
    "v26.1222.9658-nightly",
@@ -40574,7 +40585,10 @@
  {
   "recipe": "scroll.cancel",
   "fault": 3099,
-  "by": "the agent that traces the failures, from the words of Aurora, 2026-12-23"
+  "by": "the agent that traces the failures, from the words of Aurora, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
  },
  {
   "recipe": "text.accuracy",
@@ -40663,7 +40677,10 @@
  {
   "recipe": "scroll.hotkey_and_drag",
   "fault": 2831,
-  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23"
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23",
+  "names": [
+   "scroll.hotkey-drag"
+  ]
  },
  {
   "recipe": "scroll.hotkey_edit",
