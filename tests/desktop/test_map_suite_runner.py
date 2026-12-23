@@ -235,6 +235,9 @@ class Batch(unittest.TestCase):
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
+    def reset(self):
+        return None
+
     def execute(self, answers, parked=(), guarded=False, most=None):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
@@ -259,6 +262,7 @@ class Batch(unittest.TestCase):
                 stack.enter_context(mock.patch.object(suite, name, value))
             if not guarded:
                 stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
+            stack.enter_context(mock.patch.object(suite.guard, 'graphics_reset', self.reset))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             return suite.execute(suite.Run(self.run_.folder), most=most), started
 
@@ -294,6 +298,24 @@ class Batch(unittest.TestCase):
         self.assertEqual((code, started), (75, ['a.one', 'a.two', 'a.three']))
         code, started = self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))
         self.assertEqual((code, started), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_no_check_starts_after_a_reset_of_the_graphics_chip(self):
+        self.reset = lambda: next(resets)
+        resets, good = iter([None, 'the graphics chip was reset']), (PASSED, 'seen')
+        self.assertEqual(self.execute({'a.one': good, 'a.two': good}), (75, ['a.one']))
+        self.assertEqual([r['recipe'] for r in suite.Run(self.run_.folder).results], ['a.one'])
+        resets = iter([None] * 3)      # KWin was started again
+        self.assertEqual(self.execute({'a.two': good, 'a.three': good, 'a.four': good}), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_a_check_has_no_result_if_the_graphics_chip_was_reset_meanwhile(self):
+        recipe = dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1)
+        run, lock = mock.Mock(folder=self.run_.folder, plan=dict(self.run_.plan, catalog='c')), mock.Mock(session='s')
+        run.session.side_effect = lambda: contextlib.nullcontext(self.base / 'root')
+        for reset, result in ((None, (PASSED, 'seen')), ('the graphics chip was reset', (COULDNT_RUN, 'the graphics chip was reset'))):
+            with mock.patch.object(suite.guard, 'graphics_reset', return_value=reset), mock.patch.object(suite.results, 'verdict', return_value=(PASSED, 'seen')), \
+                    mock.patch.object(suite.results, 'known_issue', return_value=None):
+                done = suite.attempt(run, recipe, suite.Here(run, lock, self.base), mock.Mock())
+            self.assertEqual((done['result'], done['reason']), result)
 
     def test_a_run_can_give_others_a_turn(self):
         good = (PASSED, 'x')

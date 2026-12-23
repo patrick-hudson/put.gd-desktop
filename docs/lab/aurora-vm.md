@@ -47,14 +47,14 @@ stays there as an exception to the [two-copies rule](remote-golden-images.md): i
 the optional second Aurora row, the nightly config does not use it, and it can be
 rebuilt because its source tag `stable-44.20260908.1` is still on ghcr. v1 and v2 were
 removed from `f44` on 2026-11-07, with Patrick's approval, and no copy remains. The
-current Fedora 45 golden is on all five builders and in S3. The two older Fedora 45
+current Fedora 45 golden is on `f44`, `d69`, `m74`, `aurora-amd` and `nixos66` and in S3. The two older Fedora 45
 goldens were removed from the builders on 2026-11-02, with Patrick's approval. The
 2026-10-29 cloud golden remains in S3; see
 [cloud golden and Boat snapshot](remote-golden-images.md#aurora-fedora-45-cloud-golden-and-boat-snapshot).
 
 | Directory | Base | SHA-256 | State |
 | --- | --- | --- | --- |
-| `aurora-testing-45.20261101.2-ec2-20261102-a1` | Fedora 45 (`aurora:testing`), Plasma 6.8.2 | `731b43833009724506feb20d35a19a417da8bbae2890940571b7da4edc1a35ae` | **Use this one for acceptance.** On all five builders and in S3; see [Plasma 6.8 golden](#plasma-68-golden). |
+| `aurora-testing-45.20261101.2-ec2-20261102-a1` | Fedora 45 (`aurora:testing`), Plasma 6.8.2 | `731b43833009724506feb20d35a19a417da8bbae2890940571b7da4edc1a35ae` | **Use this one for acceptance.** On `f44`, `d69`, `m74`, `aurora-amd` and `nixos66` and in S3; see [Plasma 6.8 golden](#plasma-68-golden). |
 | `aurora-testing-45.20261022.1-852d34e885c1` | Fedora 45 (`aurora:testing`), Plasma 6.7.5 | `33fedf977f1e0cb7e34b944700f1959f4da5c708fa85dbbc9879077af1278556` | **Removed on 2026-11-02; no copy remains.** Its S3 prefix holds only sidecars and firmware. Earlier state: (on a builder; the cloud golden is for restore and Boat development, see [which golden counts](remote-golden-images.md#current-inventory)). v3 rebased to `testing-45.20261022.1`, updater timer masked, single deployment; 24.0 GB allocated. See [Fedora 45 golden](#fedora-45-golden). |
 | `aurora-stable-44.20260908.1-v3-492c3f8945d1` | Fedora 44 (`aurora:stable`) | `6a2fb407830f95228bb06f4d20d7cd0bd1aec8ed937ef59430e50eb608b62c2d` | The Fedora 44 base: v2 plus lab idle settings (no screen lock, dimming, display power-off or suspend). Its `uupd.timer` is still enabled; see [automatic updates](#automatic-updates). 15.4 GB allocated. |
 | `aurora-stable-44.20260908.1-v2-af46889e2a54` | Fedora 44 | `b9ee08f09d8a4fbd4e57de04c8c1b6e9833400685492a1ab58a341d5e76dd7e7` | **Removed on 2026-11-07; no copy remains.** v1 plus `/etc/plasmalogin.conf.d/putgd-lab-autologin.conf`; autologin verified (`Service=plasmalogin-autologin`, Wayland user session). |
@@ -133,7 +133,7 @@ goldens, it stays on this image; a later `testing` image needs a new golden.
 | Lab settings | `uupd.timer` masked, `/etc/plasma-setup-done` present, Welcome Center already seen (`LastSeenVersion=6.8.2`), hostname `aurora-lab`, America/Chicago, `guest_idle.py` preflight passed. `bootc status` shows the pinned digest with `signature: containerPolicy`, no staged or rollback deployment. |
 | SSH | Host key `SHA256:Y0ufFqg5/mARX/Mz5sF+8mTv9zaGOL2q3c0I2SOavsc`, read on the serial console and matched against `ssh-keyscan`. `known_hosts` pins `[127.0.0.1]:22426` and `:22427`. Authorized keys: the Aurora bootstrap key `putgd-lab-aurora` and the workstation's provisioner key. |
 | Golden | Standalone qcow2, 11,139,153,920 bytes, virtual 50,994,348,032 bytes, SHA-256 `731b43833009724506feb20d35a19a417da8bbae2890940571b7da4edc1a35ae`, `qemu-img compare` identical to the provisioned overlay, `qemu-img check` clean, mode 0444. |
-| Copies | S3 `linux/aurora-testing-45.20261101.2-ec2-20261102-a1/` and all five builders under the same directory name; every restore checked both hashes and `qemu-img check`. |
+| Copies | S3 `linux/aurora-testing-45.20261101.2-ec2-20261102-a1/` and, under the same directory name, `f44`, `d69`, `m74` and `aurora-amd`; every restore checked both hashes and `qemu-img check`. `nixos66` has a copy too. The one on `k72` was removed on 2026-12-23. |
 | Evidence | [Receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-11-02-aurora-plasma-68-golden/receipt.json), [autologin desktop](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-11-02-aurora-plasma-68-golden/autologin-desktop.png); the rest under `sidecars/` in S3. |
 
 ### Application result

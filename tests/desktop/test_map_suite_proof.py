@@ -666,6 +666,17 @@ class GateTests(unittest.TestCase):
                         said = type(error).__name__
                 self.assertEqual((said, output.exists()), (says, False))
 
+    def test_a_log_that_could_not_be_read_is_not_told_as_a_reset(self):
+        for kwin, answer, told in (((7, 1.0), dict(returncode=0, stdout='1798000000.1 a kwin_wayland[7]: x', stderr=''), True), ((7, 1.0), dict(returncode=-9, stdout='', stderr=''), False)):
+            with mock.patch.object(suite.guard, 'kwin_started', return_value=kwin), mock.patch.object(suite.guard.subprocess, 'run', return_value=mock.Mock(**answer)):
+                try:
+                    words = suite.guard.graphics_reset()
+                except suite.CouldntRun as error:
+                    words = str(error)
+            self.assertIn('graphics chip', words)
+            self.assertEqual('was reset' in plain.reason(words), told, words)
+            self.assertEqual(plain.reason(words) == plain.OTHER, not told, words)
+
     def test_a_proven_pass_goes_out_with_its_failures(self):
         self.assertEqual(self.unsigned(run(), LOOK), [])
 
