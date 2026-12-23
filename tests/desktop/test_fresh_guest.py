@@ -270,5 +270,17 @@ class Image(unittest.TestCase):
                 self.assertEqual(nightly_desktop_guest.prepare.call_args.args[1].get('probePackageManager'), manager)
 
 
+class Profiles(unittest.TestCase):
+    def test_beside_an_appimage_the_entry_is_in_the_scripts_menu_of_nautilus(self):
+        """The first Ubuntu row with a nightly's AppImage looked for it in the menu itself, where only the packages put it."""
+        from tools.lab.surface_driver.profiles import load_profile
+        for desktop, package, submenu in (('ubuntu-gnome-wayland', 'appimage', 'Scripts'), ('ubuntu-gnome-wayland', 'deb', None),
+                                          ('fedora-gnome-wayland', 'appimage', 'Scripts'), ('mint-cinnamon-x11', 'appimage', None)):
+            with self.subTest(desktop=desktop, package=package), tempfile.TemporaryDirectory() as out:
+                folder = nightly_desktop_guest.write_profiles(dict(desktop=desktop, package=package), dict(command=['firefox']), Path(out) / 'profiles')
+                before, now = load_profile(desktop)['file_manager'], load_profile(desktop, folder)['file_manager']
+                self.assertEqual(now, before | ({'submenu': submenu} if submenu else {}))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -216,6 +216,15 @@ TRAY_HOST_READY = ("python3 - <<'NIGHTLY_TRAY_HOST'\n" + gnome_tray_host.probe_s
                    + 'NIGHTLY_TRAY_HOST\n')
 
 
+def fedora_tools(profile):
+    """What dnf brings to a Fedora guest for the lab, as words of a shell command."""
+    # On Budgie the Qt probe install can advance Dolphin and KIO while the
+    # RPM soname requirements still accept older KF6 libraries missing
+    # KConfig::copyFrom and KFormat::formatByteSize (#2579).
+    # Bare names leave the golden's already installed 6.31 providers in place.
+    return FEDORA_TOOLS + (" 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'" if profile == 'fedora45-budgie' else '')
+
+
 def install_rpm(run, package, out, password=''):
     """Install the published RPM through the golden's authorized package manager.
 
@@ -237,14 +246,7 @@ def install_rpm(run, package, out, password=''):
     def protected(packages):
         return protected_packages(packages, desktop)
 
-    # On Budgie the Qt probe install can advance Dolphin and KIO while the
-    # RPM soname requirements still accept older KF6 libraries missing
-    # KConfig::copyFrom and KFormat::formatByteSize (#2579).
-    tools = FEDORA_TOOLS
-    if info.get('profile') == 'fedora45-budgie':
-        # Bare names leave the golden's already installed 6.31 providers in place.
-        tools += " 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'"
-
+    tools = fedora_tools(info.get('profile'))
     before = inventory()
     lab.write_json(out/'rpm-before.json', before)
     lab.put(run, str(package), 'putgd-nightly.rpm')
@@ -867,6 +869,29 @@ def prepare_new_ubuntu(run, out):
         stop('the connection broke or a step took too long')
 
 
+def write_profiles(row, browser, profiles):
+    """The desktop profiles for this row, with what only its guest and its package have."""
+    from tools.lab.surface_driver.profiles import load_profile
+    shutil.copytree(Path(__file__).parent/'surface_driver/profiles', profiles)
+    fragment = profiles/(row['desktop']+'.d/zz-nightly.json')
+    fragment.parent.mkdir(parents=True, exist_ok=True)
+    value = {'browser':dict(command=browser['command'], profile_root='/dev/shm/nd-firefox')}
+    if row['desktop'] == 'aurora-kde-wayland':
+        kde = load_profile('kubuntu-kde-wayland')
+        value.update(focus=kde['focus'], compositor=kde['compositor'], shell_health=kde['shell_health'])
+    if row['desktop'] == 'fedora-gnome-wayland':
+        gnome = load_profile('ubuntu-gnome-wayland')
+        # Fedora does not grant focus to every CLI-opened private window.
+        # Request the witness's explicit dock-like activation before each
+        # guarded gesture; the compositor hit-test/focus check still applies.
+        value.update(focus=dict(gnome['focus'], raise_before_input=True), compositor=gnome['compositor'])
+    if row['package'] == 'appimage' and load_profile(row['desktop']).get('file_manager', {}).get('process') == 'nautilus':
+        # The packages bring Nautilus an extension. The AppImage has a script, one menu further down.
+        value['file_manager'] = {'submenu': 'Scripts'}
+    fragment.write_text(json.dumps(value, indent=2))
+    return profiles
+
+
 def prepare(run, row, out):
     lab.verify_owned_guest(run)
     switch_off_version_count(run, out)
@@ -965,22 +990,6 @@ NIGHTLY_IMAGE_EXTENSION
     else:
         browser = json.loads(stage(run))
     (out/'firefox.json').write_text(json.dumps(browser, indent=2))
-    profiles = out/'profiles'
-    shutil.copytree(Path(__file__).parent/'surface_driver/profiles', profiles)
-    fragment = profiles/(row['desktop']+'.d/zz-nightly.json')
-    fragment.parent.mkdir(parents=True, exist_ok=True)
-    value = {'browser':dict(command=browser['command'], profile_root='/dev/shm/nd-firefox')}
-    if row['desktop'] == 'aurora-kde-wayland':
-        from tools.lab.surface_driver.profiles import load_profile
-        kde = load_profile('kubuntu-kde-wayland')
-        value.update(focus=kde['focus'], compositor=kde['compositor'], shell_health=kde['shell_health'])
-    if row['desktop'] == 'fedora-gnome-wayland':
-        from tools.lab.surface_driver.profiles import load_profile
-        gnome = load_profile('ubuntu-gnome-wayland')
-        # Fedora does not grant focus to every CLI-opened private window.
-        # Request the witness's explicit dock-like activation before each
-        # guarded gesture; the compositor hit-test/focus check still applies.
-        value.update(focus=dict(gnome['focus'], raise_before_input=True), compositor=gnome['compositor'])
-    fragment.write_text(json.dumps(value, indent=2))
+    profiles = write_profiles(row, browser, out/'profiles')
     lab.guest_preflight(run, stage='nightly-ready')
     return profiles

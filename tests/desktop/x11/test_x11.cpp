@@ -3,10 +3,13 @@
 #include "platform/x11/X11Capture.h"
 #include "platform/x11/NativeRegionOverlay.h"
 #include "platform/x11/X11Reply.h"
+#include "record/RaiseWatch.h"
+#include "ui/WindowActivation.h"
 #include "fixtures/Waits.h"
 #include "fixtures/CinnamonFixture.h"
 #include "fixtures/X11DesktopFixture.h"
 #include <QDBusConnection>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QWidget>
 #include <X11/keysym.h>
@@ -128,6 +131,35 @@ private slots:
   saver.active=false;chord();PUTGD_TRY_COMPARE(activated,1);
   QCOMPARE(shortcuts.keyPaths()["lastActivation"].toObject()["path"].toString(),QString("raw"));
   QVERIFY(!shortcuts.keyPaths()["lastActivation"].toObject().contains("suppressed"));
+ }
+
+ // #3536: Cinnamon refuses a request that is older than the last key press in the window in use, and Qt takes the window
+ // for focused all the same. This test is the window manager: it reads the request and says which window is active.
+ void aRequestCarriesItsOwnTimeAndARefusalIsNoticed() {
+  X11DesktopFixture desktop;auto* c=desktop.connection;const auto root=xcb_setup_roots_iterator(xcb_get_setup(c)).data->root;
+  const auto active=x11::internAtom(c,"_NET_ACTIVE_WINDOW"),supported=x11::internAtom(c,"_NET_SUPPORTED");
+  const auto inUse=[&](xcb_window_t window){xcb_change_property(c,XCB_PROP_MODE_REPLACE,root,active,XCB_ATOM_WINDOW,32,1,&window);xcb_flush(c);desktop.inputFocus();};
+  const auto leave=qScopeGuard([&]{xcb_delete_property(c,root,active);xcb_delete_property(c,root,supported);xcb_flush(c);desktop.inputFocus();});
+  const uint32_t events=XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY;xcb_change_window_attributes(c,root,XCB_CW_EVENT_MASK,&events);
+  xcb_change_property(c,XCB_PROP_MODE_REPLACE,root,supported,XCB_ATOM_ATOM,32,1,&active);
+  QWidget window;window.resize(60,40);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  inUse(desktop.window);
+  QList<QPair<xcb_window_t,quint32>> asked;
+  const auto requests=[&]{desktop.inputFocus();while(const auto event=x11::reply(xcb_poll_for_event(c)))if((event->response_type&127)==XCB_CLIENT_MESSAGE){const auto* m=reinterpret_cast<const xcb_client_message_event_t*>(event.get());if(m->type==active)asked.append({m->window,m->data.data32[1]});}return asked;};
+  requests();asked.clear();
+
+  const auto before=x11ActivationTime(X11Shortcuts::activationToken());QVERIFY(before);
+  const auto token=X11Shortcuts::activationToken();const auto now=x11ActivationTime(token);QVERIFY(now&&*now>=*before);QVERIFY(validActivationToken(token));
+  QList<bool> said;record::RaiseWatch watch([&said](bool behind){said<<behind;},50);
+  putgd::activateWindow(&window,token);watch.watch();
+  PUTGD_TRY_COMPARE(requests().size(),1);
+  QCOMPARE(asked.first().first,xcb_window_t(window.winId()));QCOMPARE(asked.first().second,*now);
+  // Refused: the other window stays the active one, whatever Qt says about this one.
+  window.activateWindow();
+  PUTGD_TRY_COMPARE(said,QList<bool>{true});QVERIFY(!putgd::hasActiveWindow());
+  inUse(window.winId());
+  PUTGD_TRY_COMPARE(said,(QList<bool>{true,false}));QVERIFY(putgd::hasActiveWindow());
+  watch.watch();PUTGD_COMPARE_STEADY(said.size(),2,200);
  }
 };
 QTEST_MAIN(X11Test)

@@ -339,12 +339,12 @@ class WithheldInput(unittest.TestCase):
         ctx.target.pointer=lambda *point,**options:moved.append(point)
         ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
         self.assertEqual((asked[0]['window'],asked[0]['point'],asked[0]['popup']),('history',(50,20),entry['popup']))
-        # Qt takes no notice of the first move over a menu that just opened, so there are two.
-        self.assertEqual(moved,[(47,20,1920,1080),(50,20,1920,1080)])
+        # The first only brings the pointer into the menu, and Qt takes no notice of the next one: on Plasma two were not enough.
+        self.assertEqual(moved,[(44,20,1920,1080),(47,20,1920,1080),(50,20,1920,1080)])
         ctx.geometry=lambda window:{'pid':9,'x':0,'y':0,'width':900,'height':700}
         with self.assertRaisesRegex(RecipeBlocked,'no verified point'):
             ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
-        self.assertEqual(len(moved),2)
+        self.assertEqual(len(moved),3)
 
 
 def notify(sender,serial,app='put.gd',summary='Done'):

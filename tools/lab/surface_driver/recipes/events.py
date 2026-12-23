@@ -778,11 +778,72 @@ def _budgie_styles(ctx: Context):
     return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'), 'prove_light': True}
 
 
+# What the page Plasma Style does. A changed file takes the old one's place in ~/.config, and put.gd watches that folder. In a check it
+# watches its private one instead, so the file gets there the same way.
+PLASMA_STYLE = r'''import json, os, shutil, subprocess, sys
+from pathlib import Path
+what, spare = sys.argv[1], Path(sys.argv[2])
+file, seen = Path.home() / '.config/plasmarc', Path(os.environ['XDG_CONFIG_HOME']) / 'plasmarc'
+desktop = {**os.environ, 'XDG_RUNTIME_DIR': '/run/user/%d' % os.getuid()}
+desktop.pop('XDG_CONFIG_HOME')
+# The style of the global theme is in a folder that only the session names.
+for line in subprocess.run(['systemctl', '--user', 'show-environment'], env=desktop, capture_output=True, text=True, check=True, timeout=20).stdout.splitlines():
+    if line.startswith('XDG_CONFIG_DIRS='):
+        desktop['XDG_CONFIG_DIRS'] = line.partition('=')[2]
+
+def style(*words):
+    return subprocess.run(['plasma-apply-desktoptheme', *words], env=desktop, capture_output=True, text=True, check=True, timeout=20).stdout
+
+def now():
+    return next(line.split()[1] for line in style('--list-themes').splitlines() if '(current' in line)
+
+def write(path, content):
+    if content is None:
+        path.unlink(missing_ok=True)
+    else:
+        new = path.with_name('.putgd-check-' + path.name)
+        new.write_text(content)
+        new.chmod(0o600)
+        os.replace(new, path)
+
+if what == 'now':
+    print(now())
+elif what == 'keep':
+    if os.path.lexists(seen):
+        sys.exit('put.gd has a style of its own here')
+    spare.write_text(json.dumps([now(), file.read_text() if file.exists() else None]))
+elif what == 'forget':
+    write(seen, None)
+else:
+    name, own = json.loads(spare.read_text())
+    style(what)
+    if what == name:        # the file as it was: it may have named no style, which leaves it to the global theme
+        write(file, own)
+    write(seen, file.read_text() if file.exists() else None)
+'''
+
+
+def _plasma_styles(ctx: Context):
+    """Kubuntu's and Debian's Plasma have a style with colours of its own, and the panel keeps those in every colour scheme."""
+    scope = ctx._fixture_manager.scope
+    code, spare = scope.root + '/plasma-style.py', scope.root + '/plasmarc'
+    scope.write(code, PLASMA_STYLE.encode())
+    program = lambda *what: ['python3', code, *what]
+    _shell(ctx, shlex.join(program('keep', spare)), "keep the desktop's own Plasma style")
+    scope.defer("the desktop's style no longer in the private profile", lambda: _put_back(
+        ctx, shlex.join(program('forget', spare)), "put.gd no longer reads the desktop's style"), priority=680, guest_only=True)
+    return {'light': 'breeze-light', 'dark': 'breeze-dark', 'read': program('now', spare),
+            'write': ['sh', '-c', 'exec python3 "$1" "$3" "$2"', 'sh', code, spare], 'prove_light': True}
+
+
 def _plasma_colour_schemes(ctx: Context):
     """Plasma draws its panel in the colour scheme's colours, unless its style has some of its own."""
     from .settings_effects import SCHEME
     ctx.fixture('app-profile')
     scope = ctx._fixture_manager.scope
+    if _result(ctx, 'ui.snapshot')['diagnostics']['trayTint']['source'] == 'plasma-style':
+        scope.initialize()
+        return _plasma_styles(ctx)
     scope.initialize()
     code, spare = scope.root + '/colour-scheme.py', scope.root + '/kdeglobals'
     scope.write(code, SCHEME.encode())
@@ -920,16 +981,18 @@ def _panel_theme_event(ctx: Context, spec, read, write):
         ctx.expect(changed == [target], 'native panel theme really changed')
         ctx.note('Native panel theme after event: ' + changed[0])
         if spec.get('prove_light'):
-            # put.gd is asked for nothing on a panel that stayed dark.
+            # put.gd is asked for nothing on a panel that stayed as it was.
+            light = target == spec['light']
+            becomes = 'light' if light else 'dark'
             try:
-                ctx.wait(lambda: _luminance(look()[1]) > .5, 'the panel is light', timeout=20)
+                ctx.wait(lambda: (_luminance(look()[1]) > .5) == light, 'the panel is ' + becomes, timeout=20)
             except DriverFailed:
                 raise
             except RecipeFailed:
                 now = ''
                 with beside_the_failure(ctx, 'which colour the panel has'):
                     now = '; it is ' + colour(look()[1])
-                ctx.blocked('the panel did not become light with ' + target + now)
+                ctx.blocked('the panel did not become ' + becomes + ' with ' + target + now)
 
     def recoloured():
         def other():
