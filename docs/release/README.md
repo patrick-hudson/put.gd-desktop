@@ -4,7 +4,7 @@ How a commit becomes a version, what CI runs and how packages ship.
 
 ## Guarantees
 
-- Supported packages are DEB, RPM, pacman and AppImage.
+- Supported packages are DEB, RPM, pacman, AppImage and the Nix flake.
 - Every feature, fix, documentation and tooling pull request targets `nightly`. `main` changes only through a promotion pull request from `nightly` or a hotfix pull request. Nobody pushes to either branch directly.
 - Published tags are never moved or deleted. Never create, move or delete `v*` tags by hand.
 - Versions come from the commit itself, never from the clock, and no file is bumped by hand.

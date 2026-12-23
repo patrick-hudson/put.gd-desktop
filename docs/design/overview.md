@@ -225,7 +225,7 @@ and earlier results establish their stated scope; hardware gates use the require
 | --- | --- |
 | [README](../../README.md) | Product introduction, downloads and quick start. |
 | [AGENTS](../../AGENTS.md) | Repository rules and authorized development workflow. |
-| [CLAUDE](../../CLAUDE.md) | Agent documentation entry points. |
+| [CLAUDE](../../CLAUDE.md) | Imports AGENTS.md for Claude Code. |
 | [Third-party notices](../../THIRD_PARTY_NOTICES.md) | Dependency licenses and attribution. |
 | [Acceptance matrix](../testing/acceptance-matrix.md) | Required distro, desktop, package and hardware gates. |
 | [Agents](../automation/agents.md) | Production interfaces and agent operating procedures. |

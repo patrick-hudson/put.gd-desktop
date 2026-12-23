@@ -333,7 +333,7 @@ build the promotion by hand:
    push it.
 2. Open the promotion pull request into `main` from that branch, and say in its
    body which later merges it leaves out. This is the one promotion that
-   `promote.py --open` does not open (AGENTS.md allows it for this case only).
+   `promote.py --open` does not open (opening it by hand is allowed for this case only).
 3. Push the same `CHANGELOG.md` commit as a second branch, `changelog/<name>`,
    and open a pull request into `nightly` from it. Unlike an ordinary promotion,
    curating the changelog pull request doesn't update the promotion: push any
