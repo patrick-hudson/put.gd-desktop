@@ -1,6 +1,8 @@
 """The map suite's guest mode: which guest a recipe gets, and what a lost one costs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -8,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -178,7 +181,7 @@ class TwoMonitors(unittest.TestCase):
     def test_the_machine_starts_with_two_monitors_on_two_free_ports(self):
         said, job = [], mock.Mock()
         job.run.side_effect = lambda command, **_: said.append(command) or mock.Mock(returncode=1)
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda _job, heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
             for monitors in (machine.TWO_SCREENS, None):
                 with self.assertRaises(CouldntRun):
                     guest.launch(dict(profile='p', golden='g', bootstrapKey='k', desktop='d'), Path(folder), Path(folder), job, monitors)
@@ -189,12 +192,88 @@ class TwoMonitors(unittest.TestCase):
         class Socket(contextlib.nullcontext):
             def bind(self, address):
                 if address[1] == 5900 + 72:
-                    raise OSError('in use')
+                    raise OSError(reason, 'made up')
 
             def __enter__(self):
                 return self
-        with mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
-            self.assertEqual((guest.free_display(), guest.free_display(2)), (71, 73))
+        reason = errno.EADDRINUSE
+        with self.locks(), mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
+            for monitors, number in (1, 71), (2, 73):
+                with self.runner() as job:      # each has gone when the next one asks: only the port is in the way
+                    self.assertEqual(guest.free_display(job, monitors), number)
+            reason = errno.EACCES
+            with self.runner() as job, self.assertRaisesRegex(CouldntRun, 'cannot be told: PermissionError'):
+                guest.free_display(job, 2)
+
+    @contextlib.contextmanager
+    def locks(self):
+        """The folder of the locks. It isn't there yet."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest.guard, 'STATE', Path(folder) / 'state'):
+            yield guest.guard.STATE
+
+    @contextlib.contextmanager
+    def runner(self):
+        """A job as free_display() knows it. What it holds is let go at the end."""
+        with contextlib.ExitStack() as held:
+            yield types.SimpleNamespace(hold=held.push)
+
+    def test_a_display_that_a_runner_holds_is_not_given_away(self):
+        for first, number, then, other in (2, 71, 1, 73), (1, 72, 2, 73):       # both monitors of the first count, and both of the second
+            with self.subTest(first=first), self.locks(), mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), \
+                    mock.patch.object(guest, 'DISPLAYS', [number]), self.runner() as job, self.runner() as next_job:
+                self.assertEqual(guest.free_display(job, first), number)
+                with mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
+                    self.assertEqual(guest.free_display(next_job, then), other)
+                with self.assertRaisesRegex(CouldntRun, 'is taken'):
+                    guest.free_display(next_job)
+
+    def test_a_lock_that_cannot_be_opened_is_not_a_display_in_use(self):
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), self.runner() as job:
+            (folder / ('display-%d.lock' % guest.DISPLAYS[0])).mkdir(parents=True)
+            with self.assertRaisesRegex(CouldntRun, 'cannot be told: IsADirectoryError'):
+                guest.free_display(job)
+
+    def test_runners_that_ask_at_the_same_moment_get_different_displays(self):
+        # No port is in use yet: QEMU opens them only after the overlay is ready (#3488).
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', range(71, 79)):
+            folder.mkdir()
+            (folder / 'display-71.lock').touch()      # of a runner that has ended
+            together = threading.Barrier(4)
+
+            with self.runner() as job:
+                def asks(monitors):
+                    together.wait(10)
+                    return set(range(first := guest.free_display(job, monitors), first + monitors))
+                with ThreadPoolExecutor(4) as pool:
+                    taken = list(pool.map(asks, (1, 2, 1, 1)))
+                self.assertEqual(len(set().union(*taken)), 5, taken)      # one has two monitors
+            with self.runner() as job:
+                self.assertEqual(guest.free_display(job, 2), 71)
+
+    def test_the_display_of_a_runner_that_was_killed_is_free_again(self):
+        holds = """
+import sys, time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+sys.path.insert(0, sys.argv[1])
+from tools.lab.map_suite import guest
+guest.guard.STATE, guest.DISPLAYS, held = Path(sys.argv[2]), [71, 72], []
+with mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()):
+    print(guest.free_display(SimpleNamespace(hold=held.append)), flush=True)
+time.sleep(60)
+"""
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', [71, 72]):
+            other = subprocess.Popen([sys.executable, '-B', '-c', holds, str(ROOT), str(folder)], stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline(), '71\n')
+                with self.runner() as job:
+                    self.assertEqual(guest.free_display(job), 72)
+            finally:
+                other.kill()
+                other.communicate()
+            with self.runner() as job:
+                self.assertEqual(guest.free_display(job), 71)
 
     def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
         import datetime as dt
