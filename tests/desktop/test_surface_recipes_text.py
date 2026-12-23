@@ -569,5 +569,29 @@ class Redaction(unittest.TestCase):
         self.assertFalse(truth.only_white_around(got, (10, 10), (60, 40)))
 
 
+class CodeReaders(unittest.TestCase):
+    def test_the_second_reader_can_be_the_python_module(self):
+        """Fedora has no ZXingReader. The program goes first where there is one."""
+        with tempfile.TemporaryDirectory() as folder:
+            programs = Path(folder, 'bin')
+            programs.mkdir()
+            Image.new('RGBA', (9, 9)).save(folder + '/code.png')
+            Path(folder, 'zxingcpp.py').write_text(
+                'import types\nBarcodeFormat = types.SimpleNamespace(QRCode=7)\n'
+                'def read_barcodes(image, formats): return [types.SimpleNamespace(text="%s %s" % (image.mode, formats))]\n')
+
+            def program(name, said):
+                (programs / name).write_text("#!/bin/sh\necho '%s'\n" % said)
+                (programs / name).chmod(0o755)
+
+            def read():
+                return json.loads(subprocess.run([sys.executable, '-c', text.DECODERS, folder + '/code.png'], check=True, capture_output=True,
+                                                 env=dict(os.environ, PATH=str(programs), PYTHONPATH=folder)).stdout)
+            program('zbarimg', 'a link')
+            self.assertEqual(read(), {'zbar': ['a link'], 'zxing': ['L 7']})
+            program('ZXingReader', 'Text: "its link"')
+            self.assertEqual(read(), {'zbar': ['a link'], 'zxing': ['its link']})
+
+
 if __name__ == '__main__':
     unittest.main()

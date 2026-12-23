@@ -932,12 +932,18 @@ def _other_code(ctx):
     ctx.text.wrong_row = True     # And Show QR code is asked for another upload's link.
 
 
-DECODERS = r"""import json,re,subprocess,sys
+# Fedora has no ZXingReader, but the same reader as a Python module.
+DECODERS = r"""import json,re,shutil,subprocess,sys
 path,out=sys.argv[1],{}
 z=subprocess.run(['zbarimg','--quiet','--raw','-Sdisable','-Sqrcode.enable',path],capture_output=True,timeout=30)
 out['zbar']=[l for l in z.stdout.decode('utf-8','replace').splitlines() if l]
-x=subprocess.run(['ZXingReader','-format','QRCode',path],capture_output=True,timeout=30)
-out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
+if shutil.which('ZXingReader'):
+    x=subprocess.run(['ZXingReader','-format','QRCode',path],capture_output=True,timeout=30)
+    out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
+else:
+    import zxingcpp
+    from PIL import Image
+    out['zxing']=[code.text for code in zxingcpp.read_barcodes(Image.open(path).convert('L'),formats=zxingcpp.BarcodeFormat.QRCode)]
 print(json.dumps(out))
 """
 
@@ -948,7 +954,7 @@ UNREAD_CODE = 'code-micro-plain-vNone-m3-rotated'
 
 def other_decoders(ctx, path):
     """What two decoders that are not put.gd's read in PATH. Without both the check can't run."""
-    if ctx.shell('command -v zbarimg && command -v ZXingReader')['returncode']:
+    if ctx.shell('command -v zbarimg && { command -v ZXingReader || python3 -c "import zxingcpp, PIL"; }')['returncode']:
         ctx.blocked('this machine lacks zbarimg or ZXingReader, the two independent code readers')
     reply = ctx.shell('python3 -c ' + shlex.quote(DECODERS) + ' ' + shlex.quote(path), timeout=70)
     if reply['returncode']:

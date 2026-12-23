@@ -136,15 +136,18 @@ def send_catalog(tag, host):
 
 
 def borrowed(name, packages):
-    """Fedora's own packages, signature checked, unpacked beside the suite: an image-based desktop (Aurora)
-    lacks tools the driver needs, and the system stays as it is."""
+    """The system's own packages, signature checked, unpacked beside the suite: an image-based desktop (Aurora) or a Kubuntu
+    without GNOME's keyring lacks tools the driver needs, and the system stays as it is."""
     root = BASE / 'borrowed' / name
     if not root.exists():
         fresh = root.with_name(name + '.' + uuid.uuid4().hex[:8])
         fresh.mkdir(parents=True)
+        fetch = (['dnf', 'download', '-q', '--repo=fedora,updates', '--arch', 'x86_64'] if shutil.which('dnf') else
+                 ['apt-get', 'download', '-q'])         # apt compares each file with its signed list
         try:
-            subprocess.run(['dnf', 'download', '-q', '--repo=fedora,updates', '--arch', 'x86_64', *packages],
-                           cwd=fresh, check=True, capture_output=True, timeout=300)
+            subprocess.run([*fetch, *packages], cwd=fresh, check=True, capture_output=True, timeout=300)
+            for package in fresh.glob('*.deb'):
+                subprocess.run(['dpkg-deb', '-x', package.name, '.'], cwd=fresh, check=True)
             for package in fresh.glob('*.rpm'):
                 subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
                 subprocess.run(['sh', '-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', package.name], cwd=fresh, check=True)
@@ -152,6 +155,19 @@ def borrowed(name, packages):
             raise CouldntRun('%s is missing here and could not be fetched' % ' and '.join(packages)) from error
         fresh.rename(root)
     return root
+
+
+def keyring():
+    """The synthetic destinations' own Secret Service, for a desktop without GNOME's. NixOS has it."""
+    kinds = {'dnf': (['gnome-keyring', 'gcr3-base'], 'lib64'),
+             'apt-get': (['gnome-keyring', 'libgck-1-0', 'libgcr-base-3-1'], 'lib/x86_64-linux-gnu')}
+    kind = next(filter(shutil.which, kinds), None)
+    if not kind or shutil.which('gnome-keyring-daemon'):
+        return {}
+    packages, libraries = kinds[kind]
+    root = shlex.quote(str(borrowed('keyring', packages)))
+    return {'gnome-keyring-daemon': '#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/%s exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
+                                    % (root, libraries, root)}
 
 
 def wheel_for(package, version):
@@ -350,10 +366,7 @@ def programs(tag, asset, package):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
         shims['python3'] = '#!/usr/bin/env bash\n%sexec -a python3 %s "$@"\n' % (''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
-    if not shutil.which('gnome-keyring-daemon') and shutil.which('dnf'):   # the synthetic destinations' own Secret Service
-        root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
-        shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
-                                         % (root, root))
+    shims.update(keyring())
     shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
@@ -392,11 +405,12 @@ def choose(patterns, desktop, missing_since=None, package='appimage'):
     return recipes
 
 
-def parked(name, desktop, mode):
-    """Why this recipe is not started here, or None. Whoever repairs it deletes its line."""
+def parked(name, desktop, mode, package=None):
+    """Why this recipe is not started here, or None. Whoever repairs it deletes its line. An entry can be for some packages only."""
     for entry in read(PARKED):
         if (fnmatch.fnmatchcase(name, entry['recipe']) and desktop in entry.get('desktops', [desktop])
                 and mode in entry.get('modes', [mode])
+                and (package is None or package in entry.get('packages', [package]))
                 and not any(fnmatch.fnmatchcase(name, other) for other in entry.get('except', ()))):
             return entry['reason']
 
@@ -481,14 +495,21 @@ def beside(root, kind):
 
 
 def session_processes(root):
-    """Processes that carry this private session's folders in their environment."""
+    """Processes that carry this private session's folders in their environment. One whose environment may not be read is
+    known by the folder in its command line: NixOS gives the keyring service a capability, and five were left (#3438)."""
     marks = {('XDG_%s=%s/%s' % pair).encode() for pair in (
         ('RUNTIME_DIR', root, 'runtime'), ('CONFIG_HOME', root, 'config'), ('DATA_HOME', root, 'data'))}
     found = []
     for process in Path('/proc').glob('[0-9]*'):
         try:
-            if (process.stat().st_uid == os.getuid() and marks & set((process / 'environ').read_bytes().split(b'\0'))
-                    and not guard.shared(process.name)):
+            if process.stat().st_uid != os.getuid():
+                continue
+            try:
+                ours = marks & set((process / 'environ').read_bytes().split(b'\0'))
+            except PermissionError:
+                folder = os.fsencode(root) + b'/'
+                ours = any(argument.startswith(folder) or b'=' + folder in argument for argument in (process / 'cmdline').read_bytes().split(b'\0'))
+            if ours and not guard.shared(process.name):
                 found.append(int(process.name))
         except OSError:
             continue
@@ -870,7 +891,7 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
         began = time.monotonic()
         left, previous = run.left(), None
         if not plan['parked']:
-            left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
+            left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'], plan.get('package'))]
         for number, recipe in enumerate(left, 1):
             if not (recipe.get('red') and previous):   # a pass and its failure run back to back
                 if minutes and time.monotonic() - began >= minutes * 60:
@@ -996,7 +1017,8 @@ def main(argv=None):
         for recipe in choose(args.recipes, args.desktop, args.missing_since, args.package or 'appimage'):
             if args.red and not recipe.red:
                 continue
-            print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical')]), sep=': ')
+            print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical',
+                                                    args.package or (None if args.guest else 'appimage'))]), sep=': ')
         return 0
 
     told = threading.Event()

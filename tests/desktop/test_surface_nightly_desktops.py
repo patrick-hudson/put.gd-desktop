@@ -1216,6 +1216,54 @@ class NightlyTests(unittest.TestCase):
             self.assertIn('solver diagnostic', (out/'rpm-install.txt').read_text())
 
 
+    def arch_install(self, plan, after):
+        """install_arch() with its real shell script, and a pacman that answers PLAN and then has AFTER installed."""
+        from tools.lab import nightly_desktop_guest as guest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run, out, programs, package = root/'run', root/'out', root/'bin', root/'published.pkg.tar.zst'
+            for folder in (run, out, programs):
+                folder.mkdir()
+            package.write_bytes(b'published package test input')
+            (run/'package.json').write_text('{"stale":true}')
+            (root/'now').write_text('hyprland 0.55-1\nqt6-base 6.11-1\n')
+            (root/'plan').write_text(plan)
+            (root/'after').write_text(after)
+            (programs/'sudo').write_text('#!/bin/sh\nshift\nexec "$@"\n')
+            (programs/'pacman').write_text('#!/bin/sh\ncd %s\necho "$*" >> asked\ncase "$*" in\n-Q) cat now;;\n*--print-format*) cat plan;;\n'
+                                           '-U*) cp after now;;\nesac\n' % shlex.quote(str(root)))
+            for program in programs.iterdir():
+                program.chmod(0o755)
+            real, ssh = guest.lab.command, Mock(return_value='')
+            shell = lambda words, **more: real(['env', 'HOME=' + tmp, 'PATH=%s:%s' % (programs, os.environ['PATH']), *words], **more)
+            with patch.object(guest.lab, 'verify_owned_guest'), patch.object(guest.lab, 'put'), patch.object(guest.lab, 'ssh', ssh), \
+                    patch.object(guest.lab, 'ssh_args', return_value=[]), patch.object(guest.lab, 'command', shell), \
+                    patch.object(guest.lab, 'verify_installed_binaries', return_value={'/usr/bin/putgd': 'a'*64}):
+                try:
+                    guest.install_arch(run, package, out, 'nightly')
+                    error = None
+                except RuntimeError as refused:
+                    error = str(refused)
+            receipt = json.loads((run/'package.json').read_text()) if (run/'package.json').exists() else None
+            return error, receipt, (root/'asked').read_text().splitlines(), [call.args[1] for call in ssh.call_args_list]
+
+    def test_the_pacman_package_comes_with_putgds_repository(self):
+        old = 'hyprland 0.55-1\nqt6-base 6.11-1\n'
+        error, receipt, asked, commands = self.arch_install('putgd 26.1-1\n', old + 'putgd 26.1-1\n')
+        self.assertIsNone(error)
+        self.assertEqual((receipt['format'], receipt['installedBinarySha256']), ('arch', {'/usr/bin/putgd': 'a'*64}))
+        self.assertRegex(asked[-2], r'^-U --needed --noconfirm /.*/putgd-nightly\.pkg\.tar\.zst$')
+        self.assertEqual(commands, ["printf '%s\\n' putgd-lab | sudo -S -p '' install -m 644 /usr/share/putgd/repo/putgd-nightly.conf /etc/pacman.d/putgd.conf\n"])
+
+    def test_the_pacman_package_moves_nothing_that_is_installed(self):
+        old = 'hyprland 0.55-1\nqt6-base 6.11-1\n'
+        for plan, after, installs in (('putgd 26.1-1\nqt6-base 6.12-1\n', old, False),
+                                      ('putgd 26.1-1\n', old.replace('0.55', '0.56') + 'putgd 26.1-1\n', True)):
+            error, receipt, asked, commands = self.arch_install(plan, after)
+            self.assertIn('without changing an installed package', error)
+            self.assertEqual((receipt, commands), (None, []))
+            self.assertEqual(any('-U --needed --noconfirm' in line for line in asked), installs)
+
     def test_guest_service_selection_is_explicit_and_never_changes_host_default(self):
         from tools.lab import lab, lab_keyring
         self.assertEqual(lab.guest_secret_prefix({}), '')

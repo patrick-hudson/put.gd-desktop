@@ -214,7 +214,7 @@ class Worker:
         prune(self.base, job['tag'])
         plan = suite.plan_run(argparse.Namespace(tag=job['tag'], desktop=MACHINES[self.host], package='appimage', recipes=job['recipes'],
                                                  missing_since=None, red=False, parked=False))
-        by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'])}
+        by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'], plan.get('package'))}
         files = [load(path, {}) for folder in (suite.COVERAGE, self.base / 'results') for path in Path(folder).glob('[0-9]*.json')]
         # The public files have only the fact of a failure that nobody has explained.
         rows = [row for file in files for row in (*file.get('checks', []), *(dict(f, result='failed') for f in file.get('unexplained', [])))]

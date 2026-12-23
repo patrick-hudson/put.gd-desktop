@@ -187,6 +187,17 @@ class TwoMonitors(unittest.TestCase):
         with mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
             self.assertEqual((guest.free_display(), guest.free_display(2)), (71, 73))
 
+    def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
+        import datetime as dt
+        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
+        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'made ready'),
+                              ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
+            owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
+            with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \
+                    mock.patch.object(machine.guest, 'rows', lambda: {desktop: dict(profile='p')}), \
+                    mock.patch.object(Path, 'mkdir', side_effect=CouldntRun('came further')), self.assertRaisesRegex(CouldntRun, said):
+                machine.Machine(owner, None).open(0)
+
     def test_each_gnome_check_and_its_failure_have_the_extension_they_need(self):
         known = {r.name for r in suite.choose('monitors', 'ubuntu-gnome-wayland', None, 'deb')}
         self.assertLessEqual(set(machine.EXTENSION), known)
@@ -372,6 +383,34 @@ class WindowRules(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))       # a window with two rules is refused
         self.assertIn(('putgd-ui', 'Custom color — put.gd'), names)
         self.assertEqual(merge_labwc_rules('<labwc_config/>', rules).count('<windowRule '), len(rules))
+        # put.gd's three viewers belong to another window too; two of them have the name of a file in their title.
+        self.assertLessEqual({('putgd-ui', name + ' — put.gd') for name in ('Deletion technical details', 'Preview: *', 'QR code: *')}, set(names))
+        for title in ('*', 'Preview* — put.gd', 'Preview: * — *', 'Save [it] — put.gd', 'Real?y — put.gd'):
+            with self.assertRaises(ValueError):
+                merge_labwc_rules('<labwc_config/>', [dict(app_id='putgd-ui', title=title, position=[1, 1])])
+
+    def test_every_question_in_put_gd_has_a_place(self):
+        import re
+        import tomllib
+        from tools.lab.surface_driver.profiles import load_profile
+        root, words = Path(__file__).parents[2], {}
+        def read(name, entry):
+            if texts := {entry[kind] for kind in ('text', 'one', 'other') if isinstance(entry.get(kind), str)}:
+                words.setdefault(name, set()).update(texts)
+            for inner, value in entry.items():
+                if isinstance(value, dict):
+                    read(inner, value)
+        for catalog in (root / 'src/strings/en').glob('*.toml'):
+            read('', tomllib.loads(catalog.read_text()))
+        asked = {}
+        for source in (root / 'src').rglob('*.cpp'):
+            # the call and the first catalog text in it, which is the title; the colour picker has only its title
+            for name in re.findall(r'(?:Ui::(?:confirm|askText|chooseColor)|!ask)\((?:(?!Ui::confirm)[^;{}]){0,200}?(?:strings(?:::\w+)*|labels|names)::(\w+)\(',
+                                   source.read_text()):
+                asked[name] = words[name]
+        self.assertGreater(len(asked), 20)
+        placed = {rule['title'] for rule in load_profile('fedora-budgie-wayland')['compositor']['window_rules'] + machine.LABWC_RULES}
+        self.assertEqual({}, {name: titles for name, titles in asked.items() if not {title + ' — put.gd' for title in titles} <= placed})
 
 
 if __name__ == '__main__':
