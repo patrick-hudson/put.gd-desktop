@@ -1536,7 +1536,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    }
    line->addStretch(1);
    auto* row=new QWidget(this);auto* column=new QVBoxLayout(row);column->setContentsMargins(0,0,0,0);column->addWidget(styleColorsRow_);
-   styleForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::colors(),{},styleColor_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
+   // #3106: the label is for both buttons, so it names the group and each button keeps its own name.
+   styleForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::colors(),{},styleColorsRow_,this),row);styleCustomRows_.append(row);styleColorsRow_=row;
   }
   {
    stylePictureRow_=new QWidget(this);stylePictureRow_->setObjectName("captureStylePicture");auto* line=new QHBoxLayout(stylePictureRow_);line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::s));
