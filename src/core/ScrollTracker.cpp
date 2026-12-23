@@ -1010,13 +1010,15 @@ constexpr uint32_t kRestMs = 250;
 constexpr double kSureStep = 0.95;
 constexpr int kFirstSteps = 3;
 constexpr double kAgreesThroughout = 0.45;
-// widerPlace: the wider place may disagree in this share of its rows of tiles,
-// and needs this many times the strip's rows of evidence to be taken.
+// stripRival: outside the strip the other place may disagree in this share of its
+// rows of tiles, and one of the two needs this many times the other's cells to win.
 constexpr double kOneSpot = 0.10;
-constexpr double kMoreRows = 1.5;
-// fitsBetweenRows: the share of cells that lie between the two rows, and how many
-// times the strip's overlap is compared at least.
-constexpr double kBetweenRows = 0.85;
+constexpr double kMoreProof = 1.25;
+// fitsBetweenRows: the share of cells that lie between two rows, and that at most
+// may agree with one of them; how many times the strip's rows are compared at
+// least; and how many steps are looked at by cells.
+constexpr double kBetweenRows = 0.92;
+constexpr double kOnOneRow = 0.80;
 constexpr int kWiderTimes = 2;
 constexpr size_t kBetweenLooks = 4;
 int sliverRows(const TrackerOptions& o, int h) {
@@ -1660,29 +1662,36 @@ void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candida
 // agrees in as many cells of far more rows, but a little less where something
 // changed. The two have no rows in common, so they passed for two layers of the
 // frame, and the strip won by its share: one step down put the second screen
-// 700 rows above the first (#2804). So the rows count that speak for each.
-// Outside the strip the wider place must agree but for one spot: a place that a
-// page of similar rows offers differs all over, in every row's number.
-ScrollTracker::Wider ScrollTracker::widerPlace(const std::vector<Candidate>& cands, const Candidate& pick, int expected,
-                                               int uncertainty, bool hinted, std::vector<int>* places) const {
-  const auto said = [&](int d) { return hinted && std::abs(d - expected) <= uncertainty; };
-  Wider found = Wider::None;
-  if (2 * std::abs(pick.d) <= height_ || said(pick.d)) return found;
-  const int from = std::max(0, -pick.d), to = std::min(height_, height_ - pick.d);  // the strip
+// 700 rows above the first (#2804). So the cells count that speak for each, the
+// other place's outside the strip only. There it must agree but for one spot: a
+// place that a page of similar rows offers differs all over, in every row's number.
+// And not repeat all over (a table), unless it is the place expected.
+ScrollTracker::Rival ScrollTracker::stripRival(const Signature& cur, const Signature& ref, const std::vector<Candidate>& cands,
+                                               const Candidate& strip, int expected, int uncertainty, bool hinted,
+                                               std::vector<int>* better) const {
+  // By the driver, or by the pace of the last step.
+  const auto said = [&](int d) { return (hinted || framesSincePlaced_ == 1) && std::abs(d - expected) <= uncertainty; };
+  Rival found = Rival::None;
+  if (2 * std::abs(strip.d) <= height_ || said(strip.d)) return found;
+  const int from = std::max(0, -strip.d), to = std::min(height_, height_ - strip.d);
+  const int proof = std::accumulate(strip.tileAgree.begin(), strip.tileAgree.end(), 0);
+  const size_t B = bandLo_.size() - 1;
   for (const Candidate& c : cands) {
-    if (!c.accepted || c.d == 0 || std::abs(c.d - pick.d) < kSamePlaceRows) continue;
-    int agree = 0, differ = 0;
+    if (!c.accepted || c.d == 0 || std::abs(c.d - strip.d) < kSamePlaceRows) continue;
+    int agree = 0, compared = 0, rows = 0, rowsOff = 0;
     for (size_t tr = 0; tr < c.rowVerdicts.size(); ++tr) {
       if (int(tr + 1) * kTileRows > from && int(tr) * kTileRows < to) continue;
-      agree += c.rowVerdicts[tr] == 1;
-      differ += c.rowVerdicts[tr] == 2;
+      rows += c.rowVerdicts[tr] != 0;
+      rowsOff += c.rowVerdicts[tr] == 2;
+      for (size_t t = tr * B; t < (tr + 1) * B; ++t) agree += c.tileAgree[t], compared += c.tileInf[t];
     }
-    if (differ > kOneSpot * (agree + differ)) continue;
-    if (said(c.d) || c.rows >= kMoreRows * pick.rows) {
-      found = Wider::Better;
-      if (places) places->push_back(c.d);
-    } else if (found == Wider::None && kMoreRows * c.rows >= pick.rows) {
-      found = Wider::Unclear;
+    if (rowsOff > kOneSpot * rows || agree < opts_.recoverCells * compared || kMoreProof * agree < proof) continue;
+    if (!said(c.d) && overlapRepeats(cur, ref, c.d)) continue;
+    if (said(c.d) || agree >= kMoreProof * proof) {
+      found = Rival::Better;
+      better->push_back(c.d);
+    } else if (found == Rival::None) {
+      found = Rival::Equal;
     }
   }
   return found;
@@ -1738,7 +1747,7 @@ bool ScrollTracker::fitsBetweenRows(const Signature& cur, const Signature& ref, 
       }
       // On a page of similar rows a whole step agrees nearly as well: that is no blur.
       if (shown >= 4 * opts_.minEvidenceRows && between >= kBetweenRows * shown &&
-          2 * (shown - between) <= shown - std::max(above, below))
+          std::max(above, below) <= kOnOneRow * shown && 2 * (shown - between) <= shown - std::max(above, below))
         return true;
     }
     return false;
@@ -1759,15 +1768,21 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   cands.erase(extra, cands.end());
   int pick = choose(cands, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
   if (pick >= 0 && cur && ref) {
-    std::vector<int> places;
-    const Wider wider = widerPlace(cands, cands[size_t(pick)], expected, uncertainty, hinted, &places);
-    if (wider != Wider::None) {
-      for (Candidate& c : cands) c.accepted = c.accepted && std::find(places.begin(), places.end(), c.d) != places.end();
-      pick = -1;
+    std::vector<int> better;
+    const Rival rival = stripRival(*cur, *ref, cands, cands[size_t(pick)], expected, uncertainty, hinted, &better);
+    if (rival == Rival::Equal) {
       *byExpectation = false;
       *why = SkipReason::Ambiguous;
-      if (wider == Wider::Better)
-        pick = choose(cands, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
+      return -1;
+    }
+    if (rival == Rival::Better) {
+      std::vector<Candidate> rest = cands;
+      for (Candidate& c : rest) c.accepted &= std::find(better.begin(), better.end(), c.d) != better.end();
+      const int other = choose(rest, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
+      if (other < 0) return -1;
+      const int step = rest[size_t(other)].d;
+      cands.erase(cands.begin() + pick);
+      pick = int(std::find_if(cands.begin(), cands.end(), [&](const Candidate& c) { return c.d == step; }) - cands.begin());
     }
   }
   // One that agrees nearly everywhere it can has nothing that speaks against
@@ -8291,7 +8306,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   }
   // A store pick gets the same check as a pair pick (#2708, consolidated #2720).
   refuseWeakFarAlias();
-  if (pick >= 0 && !r.onHint && !hintSays(d) && 2 * std::abs(d) > height_ &&
+  const bool atPace = framesSincePlaced_ == 1 && std::abs(d - expected) <= uncertainty;
+  if (pick >= 0 && !r.onHint && !hintSays(d) && !atPace && 2 * std::abs(d) > height_ &&
       2 * (std::min(bottom_, pos + height_) - std::max(top_, pos)) < height_ &&
       fitsBetweenRows(cur, ref, cands[size_t(pick)])) {
     pick = -1;
