@@ -14,8 +14,10 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <cmath>
+#include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
+#include <vector>
 using namespace putgd;
 using namespace putgd::ocr;
 namespace {
@@ -145,6 +147,35 @@ private slots:
   const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+ }
+ // #3098: the two are nearly the same shape. In a number, an O that the model found hardly likelier than a 0 is a 0.
+ void anUncertainOInANumberIsAZero_data() {
+  QTest::addColumn<QString>("read");QTest::addColumn<float>("letter");QTest::addColumn<float>("zero");QTest::addColumn<QString>("word");
+  QTest::newRow("first in a number")<<"O08"<<0.503f<<0.489f<<"008";
+  QTest::newRow("last in a number")<<"01O"<<0.521f<<0.475f<<"010";
+  QTest::newRow("in a date")<<"2026-O1-08"<<0.6f<<0.35f<<"2026-01-08";
+  QTest::newRow("an O the model is sure of")<<"O365"<<0.9f<<0.08f<<"O365";
+  QTest::newRow("beside another letter")<<"RO08"<<0.503f<<0.489f<<"RO08";
+  QTest::newRow("alone")<<"O"<<0.503f<<0.489f<<"O";
+ }
+ void anUncertainOInANumberIsAZero() {
+  QFETCH(QString,read);QFETCH(float,letter);QFETCH(float,zero);QFETCH(QString,word);
+  const QStringList vocab{"","0","1","2","3","5","6","8","O","R","-"};const int classes=int(vocab.size());
+  // Each character over two steps, the first a weaker one, and a blank step after it; then the same as logits.
+  for(const bool logits:{false,true}){
+   std::vector<float> steps;
+   for(const QChar c:read)for(const float strength:{0.5f,1.0f,0.0f}){
+    std::vector<float> row(size_t(classes),0.0f);const int at=int(vocab.indexOf(QString(c)));
+    if(strength==0)row[0]=0.99f;
+    else if(c=='O'){row[size_t(at)]=letter*strength;row[1]=zero*strength;}
+    else row[size_t(at)]=0.98f*strength;
+    for(const float v:row)steps.push_back(logits?std::log(std::max(v,1e-6f)):v);
+   }
+   const int count=int(read.size())*3;
+   const auto spans=paddle::tokensToCropSpans(paddle::decodeCtcGreedy(steps.data(),count,classes,vocab),count,count*8,count*8,count*8,0);
+   const auto words=paddle::sliceSpanWords(spans,QRect(0,0,count*8,48),QSize(count*8,48),0,0);
+   QCOMPARE(words.size(),1);QCOMPARE(words.first().text,word);
+  }
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
