@@ -26,7 +26,6 @@ class RecordingControlsX11Test : public QObject {
         other.key(0xff1b, true);
         other.key(0xff1b, false);
         other.inputFocus();
-        putgd::test::settle(150);
     }
 private slots:
     void escapeCancelsBeforeRecording() {
@@ -37,7 +36,7 @@ private slots:
         QCOMPARE(other.inputFocus(), other.window);
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         escape(other);
-        QCOMPARE(cancelled.size(), 1);
+        PUTGD_TRY_COMPARE(cancelled.size(), 1);
     }
     void escapeKeepsTheRecordingAtTheQuestionOnly() {
         ControlBar bar(options(), RecordingConfig{});
@@ -48,11 +47,11 @@ private slots:
         for (const QString state : {"recording", "paused"}) {
             bar.setState(state);
             escape(other);
-            QVERIFY(!bar.confirming());
+            PUTGD_VERIFY_STEADY(!bar.confirming(), 150);
             bar.findChild<QPushButton*>("cancel")->click();
             QVERIFY(bar.confirming());
             escape(other);
-            QVERIFY(!bar.confirming());
+            PUTGD_TRY_VERIFY(!bar.confirming());
         }
         QCOMPARE(cancelled.size(), 0);
     }
@@ -64,7 +63,7 @@ private slots:
         X11DesktopFixture other;
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         escape(other);
-        QCOMPARE(cancelled.size(), 0);
+        PUTGD_COMPARE_STEADY(cancelled.size(), 0, 150);
     }
     // The key also arrives as an ordinary event when the controls do have the keyboard: one press, one answer.
     void focusedControlsAnswerOnce() {
@@ -77,7 +76,8 @@ private slots:
         putgd::test::settle(100);
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         escape(other);
-        QCOMPARE(cancelled.size(), 1);
+        PUTGD_TRY_COMPARE(cancelled.size(), 1);
+        PUTGD_COMPARE_STEADY(cancelled.size(), 1, 150);
     }
     void escapeInTheFormatListOnlyClosesIt() {
         ControlBar bar(options(), RecordingConfig{});
@@ -90,9 +90,9 @@ private slots:
         putgd::test::settle(100);
         escape(other);
         PUTGD_TRY_VERIFY(!QApplication::activePopupWidget());
-        QCOMPARE(cancelled.size(), 0);
+        PUTGD_COMPARE_STEADY(cancelled.size(), 0, 150);
         escape(other);
-        QCOMPARE(cancelled.size(), 1);
+        PUTGD_TRY_COMPARE(cancelled.size(), 1);
     }
 };
 QTEST_MAIN(RecordingControlsX11Test)
