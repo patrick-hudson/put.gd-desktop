@@ -85,10 +85,14 @@ private slots:
   PUTGD_TRY_VERIFY(backend->log.contains("raise"));
   QCOMPARE(backend->lastControlParams["activationToken"].toString(),QString("made-token"));
   // A view opened by itself (not a click or hotkey) carries no activation token, even with a generator installed.
+  tray.setPageDraft({{"rows",1}});
+  // Without forViews (X11), a hotkey opening a view does not call the generator.
+  openedViews.clear();tray.invokeShortcut(Settings::albumActionName());
+  QCOMPARE(openedViews.size(),1);QCOMPARE(openedViews.first().first,QString("page"));QVERIFY(openedViews.first().second.isEmpty());
+  // With forViews (Hyprland), a hotkey opening a view carries the marker, while a view opened by itself still carries none.
+  tray.setActivationTokens([]{return QString("made-token");},true);
   openedViews.clear();tray.showHistory();
   QCOMPARE(openedViews.size(),1);QCOMPARE(openedViews.first().first,QString("history"));QVERIFY(openedViews.first().second.isEmpty());
-  // A hotkey that opens a view carries the generated token.
-  tray.setPageDraft({{"rows",1}});
   openedViews.clear();tray.invokeShortcut(Settings::albumActionName());
   QCOMPARE(openedViews.size(),1);QCOMPARE(openedViews.first().first,QString("page"));QCOMPARE(openedViews.first().second,QString("made-token"));
   // Gone once the window comes forward, and once the recording is discarded.

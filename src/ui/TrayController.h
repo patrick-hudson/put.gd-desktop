@@ -93,7 +93,7 @@ public:
  static constexpr int stageDwellMs=250,completeMs=1500,failureMs=8000;
  void invokeShortcut(const QString&, const QString& activationToken = {});
  // Where the desktop hands no permission with a press (X11): makes one for the window the person asks for (#3536).
- void setActivationTokens(std::function<QString()> make) {makeActivationToken_=std::move(make);}
+ void setActivationTokens(std::function<QString()> make, bool forViews = false) {makeActivationToken_=std::move(make);makeActivationTokenForViews_=forViews;}
  // Builds a diagnostics package for one operation (#122); main wires it to
  // DiagnosticsBundles. Failure notifications offer it when it is set.
  void setDiagnosticsSaver(std::function<void(const QString& operationId,JsonReply)> saver) {saveDiagnostics_=std::move(saver);}
@@ -257,13 +257,14 @@ private:
  void runMenuCommand(const QString& action,const QString& token);
  TrayMenuSettle menuSettle_;
  void showView(const QString&);
- QString effectiveActivationToken(const QString& token = {}) const;
+ QString effectiveActivationToken(const QString& token = {}, bool forView = false) const;
  OperationService& operations_;
  ViewOpener openView_;
  // The host's token while a native tray click is dispatched; empty otherwise.
  QString activationToken_;
  // True only while dispatching a person's tray click, notification button or hotkey.
  bool userInitiated_ = false;
+ bool makeActivationTokenForViews_ = false;
  std::function<QString()> makeActivationToken_;
  std::function<void()> quit_;
  QSystemTrayIcon* tray_ = nullptr;

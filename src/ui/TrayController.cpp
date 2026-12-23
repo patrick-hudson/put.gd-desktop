@@ -312,7 +312,7 @@ TrayController::TrayController(OperationService& operations,
    if(key=="save-diagnostics")saveDiagnostics(value);
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
-   else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token.isEmpty()&&makeActivationToken_?makeActivationToken_():token);
+   else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,!token.isEmpty()?token:(makeActivationTokenForViews_&&makeActivationToken_?makeActivationToken_():QString{}));
    else if(key==showRecordingKey)showWaitingRecording(value,token);
    else if(key==chooseOtherUploadsKey){
     const auto previousToken=std::exchange(activationToken_,token);const auto previousUser=std::exchange(userInitiated_,true);
@@ -359,7 +359,7 @@ TrayController::TrayController(OperationService& operations,
  tray_->setContextMenu(menu_.get());
  connect(tray_, &QSystemTrayIcon::activated, this, [this](auto reason) {
   if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
-   runMenuCommand("icon", {});
+   {if(!operations_.raiseSensitivePrompt())showHistory();}
  });
  // Qt registers a visible icon when a desktop tray becomes available later.
  tray_->show();
@@ -1195,7 +1195,7 @@ void TrayController::runCommand(const QString& action) {
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();
  // A click on the icon brings a waiting sensitive text prompt forward before History (#1804).
- else if (action == "icon") {if(!operations_.raiseSensitivePrompt(effectiveActivationToken()))showHistory();}
+ else if (action == "icon") {if(!operations_.raiseSensitivePrompt(effectiveActivationToken({},true)))showHistory();}
  // Lands on Settings → General → Updates with its action focused, not the first settings page.
  else if (action == "update") showView("updates");
  else if (action == "quit") { const auto quit = quit_; quit(); }
@@ -1204,14 +1204,15 @@ void TrayController::setPageDraft(const QJsonObject& snapshot) {
  if(snapshot==pageDraft_)return;
  pageDraft_=snapshot;refreshMenu();
 }
-QString TrayController::effectiveActivationToken(const QString& token) const {
+QString TrayController::effectiveActivationToken(const QString& token, bool forView) const {
  const QString& given = token.isEmpty() ? activationToken_ : token;
  if (!given.isEmpty()) return given;
- return userInitiated_ && makeActivationToken_ ? makeActivationToken_() : QString{};
+ if (!userInitiated_ || !makeActivationToken_) return {};
+ return (!forView || makeActivationTokenForViews_) ? makeActivationToken_() : QString{};
 }
 void TrayController::showView(const QString& view) {
  const auto open = openView_;
- open(view, effectiveActivationToken());
+ open(view, effectiveActivationToken({}, true));
 }
 void TrayController::invokeShortcut(const QString& action, const QString& activationToken) {
  // This tray's own open menu holds the keyboard and mouse a selection needs,
