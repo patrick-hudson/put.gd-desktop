@@ -1400,7 +1400,7 @@ void ScrollCapture::finish(std::shared_ptr<Outcome> outcome) {
     debugLog(QStringLiteral("scroll: ended %1, %2 rows, placed %3, skipped %4, recovered %5, moved by user %6 by put.gd %7, %8 wheel steps, %9 px per notch, %10 ms%11")
                  .arg(QString::fromLatin1(toString(outcome->end))).arg(st.bottom - st.top).arg(st.placed).arg(st.skipped).arg(st.recovered).arg(st.movedByUser).arg(st.movedByPutgd).arg(st.steps)
                  .arg(st.pxPerNotch, 0, 'f', 1).arg(st.elapsedMs).arg(st.lastError.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromStdString(st.lastError))));
-    debugLog(QStringLiteral("scroll: %1 frames do not show what the image holds at their place, %2 cells of the image no frame gave").arg(st.mismatched).arg(st.filledCells));
+    debugLog(QStringLiteral("scroll: %1 frames do not show what the image holds at their place or may be joined to the wrong one, %2 cells of the image no frame gave").arg(st.mismatched).arg(st.filledCells));
     if (outcome->end == SessionEnd::Finished) debugLog(QStringLiteral("scroll: Done's fresh frame added %1 rows").arg(st.rowsAtDone));
     // How fast the desktop's frame source delivered: what a person's scrolling is followed at.
     debugLog(QStringLiteral("scroll: source %1 frames in %2 ms (%3 per second), slowest response %4 ms").arg(st.framesSeen).arg(st.readMs)
