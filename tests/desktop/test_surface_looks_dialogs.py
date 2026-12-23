@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import dialogs, shell_window  # noqa: E402
+from tools.lab.surface_driver.profiles import load_profile  # noqa: E402
+from tools.lab.surface_driver.recipes import dialogs, outcomes, shell_window  # noqa: E402
 
 
 class NameThatDidNotArrive(unittest.TestCase):
@@ -91,6 +92,24 @@ class Places(unittest.TestCase):
         self.assertEqual(shell_window._beside(ctx, {'x': 1400, 'width': 900, 'screen_x': 1280}, (300, 380), (620, 220)), (1040, 380))
         ctx.target.capture_image.return_value.width = 3840
         self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900, 'scale': 2}, (1500, 760), (700, 440)), (1060, 760))
+
+    def test_folios_file_is_read_off_the_screen_and_the_drag_leaves_at_the_side(self):
+        """Omarchy: Folio tells other programs no file. With put.gd's window beside it, the drag goes out between the two."""
+        manager = load_profile('omarchy-hyprland-wayland')['file_manager']
+        box, ctx = {'x': 966, 'y': 38, 'width': 943, 'height': 1030}, mock.Mock(profile={'session': 'wayland'})
+        ctx.target.capture_image.return_value.width = 1920
+        with mock.patch.object(outcomes, '_drawn_file', return_value=(box, (1300, 130))) as read:
+            self.assertEqual(shell_window._file(ctx, 'scope', 'role', 'dropped.png', manager, (300, 90)), (box, (1300, 130), [(946, 130)]))
+        read.assert_called_once_with(ctx, 'scope', 'role', 'dropped.png', manager)
+        ctx.accessible.assert_not_called()
+
+    def test_other_file_managers_are_asked_where_the_file_is(self):
+        nodes = [{'rect': [980, 120, 900, 32]}, {'rect': [1000, 124, 90, 20]}]
+        for desktop, way in (('kubuntu-kde-wayland', []), ('ubuntu-gnome-wayland', [(940, 134)])):
+            ctx = mock.Mock(profile={'session': 'wayland'}, wait=lambda look, *_, **__: look())
+            ctx.accessible.return_value, ctx.geometry.return_value = nodes, {'x': 960, 'y': 38, 'width': 940}
+            ctx.target.capture_image.return_value.width = 1920
+            self.assertEqual(shell_window._file(ctx, 'scope', 'role', 'dropped.png', load_profile(desktop)['file_manager'], (300, 90))[1:], ((1040, 134), way))
 
     def test_a_button_without_a_size_is_none(self):
         ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 7}}})

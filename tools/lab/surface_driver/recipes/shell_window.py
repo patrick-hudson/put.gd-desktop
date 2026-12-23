@@ -178,6 +178,19 @@ def _beside(ctx, box, icon, button):
     return (round(right + 20) if room else max(0, round(left - 20)), icon[1])
 
 
+def _file(ctx, scope, role, name, manager, button):
+    """Where the file NAME is in the file manager: (the window, the point, the points a drag to BUTTON leaves the window by)."""
+    from .outcomes import _drawn_file, _node_point
+    if manager.get('files') == 'drawn':     # Omarchy's Folio names no file to other programs: its name is read off the screen
+        box, icon = _drawn_file(ctx, scope, role, name, manager)
+        # Whether it opens a folder under a drag isn't known. Its path is at the top too, and the way at the side does no harm.
+        return box, icon, [_beside(ctx, box, icon, button)]
+    nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
+                              if n.get('rect') and min(n['rect'][2:]) > 0], 'the picture is visible in ' + manager['process'], timeout=30)
+    box, icon = _node_point(ctx, role, min(nodes, key=lambda n: n['rect'][2] * n['rect'][3]))
+    return box, icon, [_beside(ctx, box, icon, button)] if manager.get('opens_under_a_drag') else []
+
+
 def _close_manager(ctx, role, folder):
     """Close the file manager's window that shows FOLDER, if there is one."""
     shown = lambda: ctx.windows({'title': re.escape(folder)})
@@ -197,11 +210,10 @@ def _close_manager(ctx, role, folder):
 def drop_image(ctx):
     """A picture dragged from the desktop's file manager onto put.gd's edit button opens in the editor, pixel for pixel."""
     from .dialogs import _editor_ready
-    from .outcomes import _node_point
     from .shell_menus import EDIT
     manager = ctx.profile.get('file_manager')
-    if not manager or manager.get('files') == 'drawn':
-        ctx.blocked('this check knows no file manager on this desktop whose files can be found')
+    if not manager:
+        ctx.blocked('this check knows no file manager on this desktop')
     with _guest(ctx) as scope:
         picture, data = _picture()
         folder, name = 'pictures-' + re.sub('[^a-z0-9]', '', scope.token.lower())[:8], 'dropped.png'
@@ -224,10 +236,7 @@ def drop_image(ctx):
         def places():
             """Where the picture is, and the edit button if the file manager doesn't cover it."""
             _, _, button = history._window_node(ctx, 'history', EDIT)
-            nodes = ctx.wait(lambda: [n for n in ctx.accessible({**ONE, 'name': glob.escape(name) + '*', **manager.get('accessible', {})})
-                                      if n.get('rect') and min(n['rect'][2:]) > 0], 'the picture is visible in ' + manager['process'], timeout=30)
-            box, icon = _node_point(ctx, role, min(nodes, key=lambda n: n['rect'][2] * n['rect'][3]))
-            ctx.leaves_at = [_beside(ctx, box, icon, button)] if manager.get('opens_under_a_drag') else []
+            box, icon, ctx.leaves_at = _file(ctx, scope, role, name, manager, button)
             covered = all(box[at] - 10 <= value < box[at] + box[size] + 10 for value, at, size in zip(button, ('x', 'y'), ('width', 'height')))
             return icon, None if covered else button
         ctx.focus(role, raise_window=False)
