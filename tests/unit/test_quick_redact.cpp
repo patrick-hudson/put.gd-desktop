@@ -2275,7 +2275,7 @@ private slots:
  void smallTypeMisreadWords() {
   const auto read=[](const QString& text,int confidence,const QStringList& kinds,int width=160){return found({{text,QRect(0,20,width,12),confidence,0}},kinds);};
   // An address whose "@" was read as a letter or sign that looks like it.
-  for(const auto* address:{"corpusGexample.invalid","j.doeQmail.example.co.uk","leilaWgmail.com","<lucas-costaWoutlook.com>","tomas_ito\u00aeharbor.example,"})
+  for(const auto* address:{"corpusGexample.invalid","j.doeQmail.example.co.uk","leilaWgmail.com","anna\u00aeproton.me","annaGproton.me","<lucas-costaWoutlook.com>","tomas_ito\u00aeharbor.example,"})
    QCOMPARE(read(QString::fromUtf8(address),45,{"email"}),QStringList{"email: "+QString::fromUtf8(address)});
   // Read clearly, or before another domain, as a name in mixed case has it, it stays as read.
   for(const auto* name:{"myQuery.net","noteGate.com","docs.openGraph.org","www.movieWorks.com","my-noteGate.com"})QCOMPARE(read(name,45,{"email"}),QStringList{});
@@ -2288,6 +2288,7 @@ private slots:
   const auto brief=QString("AK")+"IAAADAA",moved=QString("AK")+"ITAAAAAAAAAAAAABAAA";
   QCOMPARE(read(brief,0,{"key"},144),QStringList{"key: "+brief});
   QCOMPARE(read(brief,0,{"key"},90),QStringList{});
+  for(const auto* body:{"XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
   QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
   for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
  }

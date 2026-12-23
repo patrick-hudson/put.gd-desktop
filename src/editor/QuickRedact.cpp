@@ -261,7 +261,7 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
 // case (MovieGasm.com, docs.openGraph.org) has the same shape, so a letter counts only before a mail provider's domain or
 // example.com and its like. Returns the word with its "@", or nothing.
 QString signAsAt(const QString& word,int confidence) {
- static const QRegularExpression shape(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]*[a-z0-9]([GQW\\x{ae}\\x{a9}])([a-z0-9][a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us))[.,;)>\"'\\x{201d}]*$")),
+ static const QRegularExpression shape(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]*[a-z0-9]([GQW\\x{ae}\\x{a9}])([a-z0-9][a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us|me))[.,;)>\"'\\x{201d}]*$")),
   provider(QStringLiteral("^(?:mail\\.)?(?:example|gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton|protonmail|gmx)\\."));
  if(confidence>=90||word.contains('@'))return {};
  const auto found=shape.match(word);if(!found.hasMatch())return {};
@@ -2800,11 +2800,12 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  const bool hasConfidence=std::any_of(candidates.cbegin(),candidates.cend(),[](const RecognizedWord& w){return w.confidence>0;});
  const auto shown=publicWords(lines,plain,candidates);
  // #2825: a key ID read with too few characters ("AKIAAADAA"), known by its width: a word of capitals and digits that starts
- // with AKIA and is twelve times as wide as it is tall or more, which takes more characters than were read.
+ // with AKIA and is twelve times as wide as it is tall or more, which takes more characters than were read. A placeholder is none.
  for(int i=0;i<plain.size();++i){
-  static const QRegularExpression head(QStringLiteral("^[=:/\"'(\\[]?AKIA[A-Z0-9]{4,15}$"));
+  static const QRegularExpression head(QStringLiteral("^[=:/\"'(\\[]?AKIA([A-Z0-9]{4,15})$"));
   const auto& box=candidates.at(i).rect;
-  if(!shown.contains(i)&&plain.at(i).size()<=19&&box.width()>=12*box.height()&&head.match(plain.at(i)).hasMatch())add({{i}},QStringLiteral("prefix.0"));
+  if(!shown.contains(i)&&plain.at(i).size()<=19&&box.height()>0&&box.width()>=12*box.height())
+   if(const auto found=head.match(plain.at(i));found.hasMatch()&&!placeholder(found.captured(1))&&!masked(found.captured(1)))add({{i}},QStringLiteral("prefix.0"));
  }
  // #1897: what a line gives the wrap checks is the same whichever token above reaches it, so it is
  // worked out once: its segments, whether its first holds a card or an address, and that segment's
