@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -560,7 +560,7 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
 
     def test_the_key_that_takes_the_window_to_monitor_2_is_the_desktop_s_own(self):
         right = ['meta_l', 'shift', 'right']
-        for desktop, keys in {'ubuntu-gnome-wayland': right, 'kubuntu-kde-wayland': right, 'mint-cinnamon-x11': right, 'fedora-budgie-wayland': right,
+        for desktop, keys in {'ubuntu-gnome-wayland': right, 'kubuntu-kde-wayland': right, 'mint-cinnamon-x11': right,
                               'omarchy-hyprland-wayland': ['meta_l', 'shift', 'ctrl', 'right'], 'nixos-hyprland-wayland': None}.items():
             pressed = []
             ctx = SimpleNamespace(
@@ -573,6 +573,48 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                 with self.assertRaises(RecipeBlocked) if keys is None else contextlib.nullcontext():
                     next(monitors._window_menu.__wrapped__(ctx, head=1))
                 self.assertEqual(pressed, [keys] if keys else [])
+
+    def budgie(self, lines, picture=None, monitors_=({'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768})):
+        """What the check does with the mouse and the keyboard to take put.gd's window to monitor 2 on Budgie. LINES: what it reads on monitor 1."""
+        did, looked = [], []
+        window = SimpleNamespace(_lines=lambda: (picture, lines), find=lambda words: (None, {'rect': [413, 22, 94, 18]}))
+        ctx = SimpleNamespace(
+            recipe='shell.region-menu', environment={'desktop': 'fedora-budgie-wayland'}, view=lambda *a: None, click_drawn=lambda *a, **how: None,
+            note=did.append, blocked=mock.Mock(side_effect=RecipeBlocked('no empty part')), drag_drawn=lambda start, end, head, drawn: did.append((start, end, head)),
+            target=SimpleNamespace(capture_image=lambda at: SimpleNamespace(size=(1280, 800)), key=lambda codes: did.append(codes)))
+        with mock.patch.object(monitors.time, 'sleep', lambda s: None), mock.patch.multiple(
+                monitors, _use_monitor_1=lambda ctx: None, _show=lambda *a: None, _wall=lambda ctx: SimpleNamespace(monitors=monitors_, get=lambda key: None),
+                Menu=lambda ctx, head=0, **how: looked.append(head) or window):
+            next(monitors._window_menu.__wrapped__(ctx, head=1))
+        return did, looked
+
+    def test_on_budgie_the_mouse_takes_the_window_to_monitor_2(self):
+        """2026-12-23: Budgie 10.10.3 has the key Super+Shift+Right and does nothing for it, so the window stayed where it was."""
+        # A header as in the kept picture 03-window-on-monitor-2.png: the words of the tabs, then the button with its border.
+        picture = Image.new('RGB', (1280, 800), (31, 31, 31))
+        draw = ImageDraw.Draw(picture)
+        for place in range(12):     # the wallpaper beside the window
+            draw.line((place, 0, place, 800), fill=(180 + 3 * place, 200, 230))
+        for left, right in ((32, 48), (82, 126), (157, 237), (268, 319), (400, 418), (428, 523)):
+            for x in range(left, right, 4):
+                draw.line((x, 30, x, 44), fill='white')
+        draw.rectangle((389, 15, 592, 59), outline=(120, 120, 120))
+        did, looked = self.budgie([{'text': 'Capture region', 'rect': [428, 20, 95, 18]}], picture)
+        self.assertEqual(len(did), 1)
+        start, end, head = did[0]
+        self.assertTrue(325 < start[0] < 385 and 15 < start[1] < 60, 'it takes the header where that is empty: %s' % (start,))
+        self.assertEqual((end, head), ((start[0] + 1280, start[1]), 0), 'the whole window goes over, to the same place there')
+        self.assertIn(0, looked)
+        self.assertEqual(looked[-1], 1, 'the menu is looked for on monitor 2')
+
+    def test_a_header_without_an_empty_part_is_not_dragged(self):
+        picture = Image.effect_noise((1280, 800), 90).convert('RGB')
+        with self.assertRaises(RecipeBlocked):
+            self.budgie([{'text': 'Capture region', 'rect': [428, 20, 95, 18]}], picture)
+
+    def test_a_window_that_is_on_monitor_2_already_is_not_dragged(self):
+        did, _ = self.budgie([{'text': 'lab', 'rect': [60, 86, 30, 14]}])
+        self.assertEqual(did, ["put.gd's window was not seen on monitor 1, so it was not dragged"])
 
 
 class TheLitRowIsReadToo(unittest.TestCase):
