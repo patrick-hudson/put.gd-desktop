@@ -506,6 +506,136 @@ class NoticesOnGnome(unittest.TestCase):
         self.assertEqual(state["banners"], "false")
 
 
+class NoticeDesk:
+    """A desktop with a clock of its own. put.gd says that its capture stopped, and the next capture takes that word back.
+
+    IDLE_KEEPS: GNOME, where a banner stays until the pointer moves. TAKES: whether put.gd takes its notification back.
+    """
+
+    def __init__(self, title="Scrolling capture stopped", *, before=False, closes=True, idle_keeps=False, leaves=True, sends=True, takes=True,
+                 life=8.0):
+        self.now, self.rows, self.up, self.moved = 0.0, [], None, -1.0
+        self.title, self.closes, self.idle_keeps, self.leaves, self.sends, self.takes, self.life = title, closes, idle_keeps, leaves, sends, takes, life
+        self.before, self.proved, self.settled = before, [], 0
+        self.page = page(range(21), Layout(1000)).crop((0, 0, 1000, 840))
+        self.ctx = SimpleNamespace(
+            profile={"notifications": {"accessible": {"application": "gnome-shell*" if idle_keeps else "plasmashell*"}}}, recipe=SimpleNamespace(red=None),
+            notifications=lambda: self.rows, wait=self.wait, expect=self.expect, blocked=self.blocked, break_here=lambda: None)
+        s = self.s = Scroll.__new__(Scroll)
+        s.__dict__.update(ctx=self.ctx, scope=None, missed=None, id=None, open=lambda *_a, **_k: None, on_screen=self.on_screen, layout=lambda: Layout(1000),
+                          settle=lambda: setattr(self, "settled", self.settled + 1), _no_banners=self.close, begin=self.begin, by_itself=lambda: None,
+                          expect_end=self.ended, page=lambda *_a, **_k: None, picture=lambda *_a: None, hand=lambda *_a: None, finish=lambda *_a: None,
+                          expect_rows=lambda: None, expect=lambda right, what, seen="": self.expect(right, what))
+        self.ctx.fixture = lambda _name: s
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def expect(self, right, what):
+        if not right:
+            raise RecipeFailed(what)
+        self.proved.append(what)
+
+    def blocked(self, why):
+        raise RecipeBlocked(why)
+
+    def wait(self, predicate, what, timeout=10, interval=.2):
+        until = self.now + timeout
+        while not (value := predicate()):
+            if self.now >= until:
+                raise RecipeFailed("timeout: " + what)
+            self.sleep(interval)
+        return value
+
+    def close(self):
+        self.before = self.before and not self.closes
+
+    def begin(self, driver, **_more):
+        self.driver = driver
+        if self.up and self.takes:
+            self.end(3)
+
+    def end(self, why):
+        self.up["closed"], self.up = {"reason": why, "at": self.now}, None
+
+    def ended(self, endReason, **_more):
+        if endReason == "height_cap":
+            row = {"id": len(self.rows) + 1, "summary": "Scrolling capture stopped", "body": "Stopped at 2,000 px. The page continues below.", "closed": None}
+            self.shown, self.up = self.now, row
+            if self.sends:
+                self.rows.append(row)
+
+    def pointer_away(self, _ctx):
+        self.moved = self.now
+
+    def on_screen(self):
+        self.sleep(.1)
+        if self.up and self.leaves and self.now > self.shown + self.life and (not self.idle_keeps or self.moved > self.shown):
+            self.end(1)
+        screen = self.page.copy()
+        if self.up or self.before:
+            screen.paste((40, 40, 40), (600, 20, 960, 100))
+        return screen
+
+    def run(self):
+        """The whole check. What the reader sees of a banner is this desktop's TITLE."""
+        def read(_ctx, card, _layout):
+            assert card.width > 300 and card.getpixel((60, 40)) == (40, 40, 40)
+            return [{"text": self.title}, {"text": "The page continues below."}]
+        with patch.object(scroll, "time") as clock, patch("tools.lab.surface_driver.recipes.outcomes._show_banners"), \
+                patch("tools.lab.surface_driver.recipes.tray._ocr", read), patch("tools.lab.surface_driver.recipes.tray._pointer_away", self.pointer_away):
+            clock.monotonic.side_effect = lambda: self.now
+            clock.sleep.side_effect = self.sleep
+            scroll.no_notices.__wrapped__(self.ctx)
+        return self
+
+
+class WhoseNotice(unittest.TestCase):
+    """Neon on #3601: any banner counted as put.gd's, and one that was there from the start became part of the page."""
+
+    def test_put_gds_own_notice_passes(self):
+        for desk in (NoticeDesk(), NoticeDesk(idle_keeps=True), NoticeDesk("Scrolling capture stoppcd | Stopped at 2,000 px")):
+            with self.subTest(desk.title):
+                self.assertIn("the capture takes put.gd's notification off the page", desk.run().proved)
+
+    def test_another_programs_banner_is_not_taken_for_it(self):
+        for title in ("Low Disk Space on Filesystem root", "Scrolling capture incomplete", "Saved locally"):
+            with self.subTest(title), self.assertRaisesRegex(RecipeBlocked, "not put.gd's .Scrolling capture stopped.; read there: " + title):
+                NoticeDesk(title).run()
+
+    def test_a_banner_without_a_word_from_put_gd_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, "desktop notification: Scrolling capture stopped"):
+            NoticeDesk(sends=False).run()
+
+    def test_a_banner_from_before_is_closed_first(self):
+        desk = NoticeDesk(before=True).run()
+        self.assertFalse(desk.before)
+        self.assertEqual(desk.settled, 1)
+
+    def test_a_banner_from_before_that_stays_is_said(self):
+        with self.assertRaisesRegex(RecipeBlocked, "something lies over the page before put.gd has sent"):
+            NoticeDesk(before=True, closes=False).run()
+
+    def test_a_first_notice_that_never_goes_is_said(self):
+        with self.assertRaisesRegex(RecipeBlocked, "first notification stays over the page, also after the pointer has moved"):
+            NoticeDesk(leaves=False).run()
+
+    def test_gnome_lets_it_go_once_the_pointer_moves(self):
+        desk = NoticeDesk(idle_keeps=True).run()
+        self.assertGreater(desk.moved, 0)
+        self.assertEqual([row["closed"]["reason"] for row in desk.rows], [1, 3])
+
+    def test_a_notice_that_only_ran_out_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, "the desktop's reason: 1"):
+            NoticeDesk(takes=False, life=4.0).run()
+        with self.assertRaisesRegex(RecipeFailed, "off the page"):
+            NoticeDesk(takes=False).run()
+
+    def test_the_desktops_own_reason_decides_where_a_notice_is_short(self):
+        # GNOME and Cinnamon let one go after four seconds, about as long as put.gd needs to take it back on a slow guest.
+        self.assertEqual([row["closed"]["reason"] for row in NoticeDesk(life=1.0).run().rows], [1, 3])
+
+
 class LastScreen(unittest.TestCase):
     """The last lines of two captures put.gd really damaged (#3047), beside the same lines of the page."""
 

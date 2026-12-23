@@ -46,9 +46,15 @@ def notices_stay(ctx):
     send_two(ctx, 120000)
 
 
+def one_at_a_time(ctx):
+    """GNOME and Cinnamon show one banner at a time, and the next one waits behind it."""
+    return str(ctx.profile.get("notifications", {}).get("accessible", {}).get("application", "")).startswith(("gnome-shell", "cinnamon"))
+
+
 def send_two(ctx, ms):
-    """Two notifications of another program, up for MS; what is called takes them back."""
-    sent = ctx.shell("for said in 'Scrolling capture stopped' 'Saved locally'; do notify-send -p -a put.gd -t %d \"$said\" 'Stopped at 2,000 px. The page continues below.'; done" % ms)["stdout"].split()
+    """Two notifications of another program, up for MS, or one where a desktop shows no second; what is called takes them back."""
+    said = "'Scrolling capture stopped'" + ("" if one_at_a_time(ctx) else " 'Saved locally'")
+    sent = ctx.shell("for said in " + said + "; do notify-send -p -a put.gd -t %d \"$said\" 'Stopped at 2,000 px. The page continues below.'; done" % ms)["stdout"].split()
     close = "gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.CloseNotification "
     ctx.fixture("scroll").take_back = lambda: [ctx.shell(close + str(int(one))) for one in sent]
     ctx.fixture("scroll").scope.defer("the test's own notifications", ctx.fixture("scroll").take_back)
@@ -961,21 +967,30 @@ def rearranging_page(ctx):
     s.tell()
 
 
-@recipe(needs=("scroll",), checks=("scroll.no-notices",), red=notices_stay, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.no-notices",), red=notices_stay, timeout=300)
 def no_notices(ctx):
     from .outcomes import _show_banners
+    from .tray import _pointer_away
     s = ctx.fixture("scroll")
     s.patience = 20
     _show_banners(ctx, s.scope)     # the lab's GNOME guests keep every banner back but an urgent one
     # An ordinary window: many desktops hold notifications back over a full-screen one.
     s.open("any", window=True, left=90, top=10, width=1750, height=840)
-    plain = s.on_screen()
-    notice_over_page(s, plain)
-    since = time.monotonic()
-    while s.covered(plain) and time.monotonic() - since < 15:
+    plain = nothing_over_page(s)
+    _, card = notice_over_page(s, plain)
+    since, alone = time.monotonic(), None
+    while s.covered(plain):
+        # GNOME keeps a banner until somebody moves the pointer. How long it stays after that says nothing about one left alone.
+        if time.monotonic() - since > 11:
+            alone = alone or time.monotonic() - since
+            _pointer_away(ctx)
+            time.sleep(1)
+        if time.monotonic() - since > 40:
+            ctx.blocked("the first notification stays over the page, also after the pointer has moved")
         time.sleep(.2)
-    alone = time.monotonic() - since
-    notice_over_page(s, plain)
+    alone = alone or time.monotonic() - since
+    is_put_gds(ctx, card)
+    own, card = notice_over_page(s, plain)
     since = time.monotonic()      # from here on, as above: otherwise one that simply ran out would pass
     s.picture("a notification over the page")
     ctx.break_here()
@@ -993,12 +1008,15 @@ def no_notices(ctx):
         s.expect(not still, "the capture takes put.gd's notification off the page", "it is still there after 5 s")
 
     def early():
-        ctx.expect(gone < alone - 1.5, f"the capture was asked for after {asked:.1f} s and the notification was gone after {gone:.1f} s; left alone, it stays {alone:.1f} s")
+        # Why the desktop took it away: 3 is that its sender asked, 1 that its time was up. A desktop that doesn't say is timed.
+        why = next((n["closed"]["reason"] for n in reversed(ctx.notifications()) if n.get("id") == own and n.get("closed")), None)
+        ctx.expect(why == 3 if why in (1, 2, 3) else gone < alone - 1.5, f"the capture was asked for after {asked:.1f} s and the notification was gone after {gone:.1f} s; left alone, it stays {alone:.1f} s; the desktop's reason: {why}")
     asked, still, gone = watched()
     s.picture("the same place during the capture")
     s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done")
+    is_put_gds(ctx, card)
     if s.missed is not None:
         s.misses(s.expect_rows)
         s.misses(cleared)
@@ -1008,7 +1026,10 @@ def no_notices(ctx):
         send_two(ctx, round(alone * 1000))      # and two that simply run out, while a capture is under way
         ctx.wait(lambda: s.covered(plain), "the notifications cover part of the page", timeout=6, interval=.1)
         since = time.monotonic()
+        own = ctx.notifications()[-1]["id"]
         time.sleep(max(0, alone - 3.5))
+        if one_at_a_time(ctx):
+            _pointer_away(ctx)
         asked, still, gone = watched()
         cleared()
         s.misses(early)
@@ -1018,14 +1039,46 @@ def no_notices(ctx):
     early()
 
 
+def nothing_over_page(s):
+    """The page with nothing over it. Turning banners on, or an earlier check, can have left some: they are closed first."""
+    s._no_banners()
+    s.settle()        # closing one may have moved the pointer
+    plain, until = s.bare(), time.monotonic() + 15
+    while s.covered(plain):
+        if time.monotonic() > until:
+            s.picture("something over the page")
+            s.ctx.blocked("something lies over the page before put.gd has sent a notification")
+        time.sleep(.5)
+    return plain
+
+
 def notice_over_page(s, plain):
-    """put.gd says that a capture ended at its height limit, in a notification that covers part of the page."""
+    """put.gd says that a capture ended at its height limit, in a notification that covers part of the page.
+
+    Returns that notification's id and a picture of what covers the page."""
+    from .tray import _notice
+    before = {n["id"] for n in s.ctx.notifications()}
     s.begin("putgd", max_height=2000)
     s.by_itself()
     s.expect_end(state="done", endReason="height_cap")
     s.id = None
     s.page("top", y=0)
     s.ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
+    sent = _notice(s.ctx, "Scrolling capture stopped", "Stopped at 2,000 px", exclude=before)
+    return sent["id"], s.card_over(plain)      # by now a banner that slides in is all there
+
+
+def is_put_gds(ctx, card):
+    """CARD, a picture of what covered the page, says what put.gd sent. Any other program's banner can lie there as well."""
+    from .tray import _ocr
+    read = []
+    for layout in (4, 11):
+        read += [line["text"] for line in _ocr(ctx, card, layout)] if card else []
+        words = " ".join(read).casefold()
+        # One of its words may be misread. No other title, not even "Scrolling capture incomplete", has "stopped" and one of these.
+        if "stopped" in words and ("scrolling" in words or "capture" in words):
+            return
+    ctx.blocked("what covers the page is not put.gd's \"Scrolling capture stopped\"; read there: " + (" | ".join(read) or "nothing"))
 
 
 def drag_out(ctx, ask, plain=None):
