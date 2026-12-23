@@ -47,7 +47,7 @@ class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
     def test_the_check_of_the_zoom_takes_the_longer_recording(self):
         scope, asked = Mock(), []
 
-        def capture(scope, scene, *, seconds, automatic):
+        def capture(scope, scene, *, seconds, automatic=False):
             asked.append(seconds)
             raise RecipeBlocked('far enough')
         with patch.object(recordings, 'capture', capture):
@@ -570,6 +570,39 @@ class RecordingIsNew(unittest.TestCase):
                                 grade_source=Mock(return_value=([], {}))):
                 selectors._recorded(ctx, 'one', timed=timed)
             ctx.expect.assert_called_once_with(True, says)
+
+    def to_edit(self, *graded):
+        """The recording the review checks edit, with these gradings of one recording after the other; and what put.gd was told."""
+        ids, graded, calls, ctx = iter(('one', 'two', 'three')), list(graded), [], self.ctx(0)
+        ctx.fixture, ctx._ids, ctx.catalog = lambda name: Mock(rect=[0, 0, 1, 1]), {}, Mock()
+        ctx.call = lambda method, params=None: calls.append((method, (params or {}).get('id'))) or {'active': None}
+        ctx.wait = lambda ready, what, timeout: self.assertTrue(ready(), what)
+
+        def grade(ctx, identity, *_, **__):
+            answer = graded.pop(0)
+            if isinstance(answer, str):
+                raise recordings.Late(answer, identity)
+            return answer
+        with patch.multiple(recordings, capture=lambda *_, **__: (next(ids), None), keep_source=lambda ctx, identity: 'copy of ' + identity,
+                            grade_source=grade, review_catalog=Mock()):
+            made = recordings.recording(SimpleNamespace(ctx=ctx, root='/run'))
+        return made, [call for call in calls if call[0] == 'recording.cancel'], ctx.notes
+
+    LATE = ['it is late'], {'slow': ['it is late']}
+
+    def test_a_late_recording_to_edit_is_made_once_more_and_no_oftener(self):
+        """review.window_close on Fedora, 2026-12-23: a recording like those of #3381 kept a check from running that only closes the window."""
+        for first in (self.LATE, 'the host was busy with something else'):
+            made, cancelled, notes = self.to_edit(first, ([], {}))
+            self.assertEqual((made.id, made.source, cancelled), ('two', 'copy of two', [('recording.cancel', 'one')]))
+            self.assertRegex(notes[-1], 'because of the first one: (.* it is late|the host was busy)')
+            with self.assertRaises(RecipeBlocked):
+                self.to_edit(first, self.LATE, ([], {}))
+        self.assertEqual(self.to_edit(([], {}))[1:], ([], []))
+
+    def test_a_recording_that_is_wrong_in_any_other_way_is_not_made_again(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the picture is another one'):
+            self.to_edit((['it is late', 'the picture is another one'], {'slow': ['it is late']}), ([], {}))
 
     def test_it_says_how_many_pictures_of_the_screen_were_taken_meanwhile(self):
         ctx = self.ctx(0)
