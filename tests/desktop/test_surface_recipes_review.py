@@ -501,8 +501,29 @@ class RecordingIsNew(unittest.TestCase):
             pattern.stdout.readline()
             before, after = (json.loads(line) for line in subprocess.run(
                 [sys.executable, '-c', recordings.PROCESSOR, '1'], capture_output=True, text=True, check=True).stdout.splitlines())
-        self.assertEqual({one.split()[0]: name for one, (name, _) in after[4].items()}[str(pattern.pid)], 'cover_player.py')
-        self.assertGreater(recordings._busiest(before, after)['cover_player.py'], 10)
+        # By its own number: on a busy machine eight others may have used more.
+        one = next(one for one in after[4] if one.split()[0] == str(pattern.pid))
+        (name, began), (_, ended) = before[4][one], after[4][one]
+        self.assertEqual(name, 'cover_player.py')
+        self.assertTrue(0 < ended - began < 1.5 * (after[2] - before[2]), (began, ended))      # seconds, not ticks
+
+    def test_only_the_name_of_a_program_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tool, there = Path(folder) / 'tool', []
+            tool.write_text('import time; print(flush=True); time.sleep(60)')
+            for words in (['-c', tool.read_text() + '\n# private.py'], ['-u', str(tool), 'private.py'], [str(tool), 'private.py'], [str(tool), '--key=private.py']):
+                there.append(subprocess.Popen([sys.executable, *words], stdout=subprocess.PIPE))
+                self.addCleanup(lambda one=there[-1]: (one.kill(), one.wait(), one.stdout.close()))
+                there[-1].stdout.readline()
+            told = json.loads(subprocess.run([sys.executable, '-c', recordings.PROCESSOR, '0'], capture_output=True, text=True, check=True).stdout)[4]
+        names = {one.split()[0]: name for one, (name, _) in told.items()}
+        for one in there:
+            self.assertRegex(names[str(one.pid)], '^python[0-9.]*$')
+
+    def test_the_eight_that_used_most_are_named(self):
+        before = [0, 0, 0., 0, {}]
+        after = [0, 0, 10., 0, {'%d 1' % n: ['p%d' % n, float(n)] for n in range(12)}]
+        self.assertEqual(recordings._busiest(before, after), {'p%d' % n: 10 * n for n in range(11, 3, -1)})
 
     def test_an_older_one_is_refused(self):
         ctx = self.ctx(0)

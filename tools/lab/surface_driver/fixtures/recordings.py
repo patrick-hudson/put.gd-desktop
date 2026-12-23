@@ -251,17 +251,17 @@ def remember(ctx, identity, end, since, until):
 STOLEN = 5
 # Beside it stands the processor time of every program, by its name alone: which one kept a slow machine busy. A record; it decides nothing.
 PROCESSOR = """
-import glob,json,os,sys,time
+import glob,json,os,re,sys,time
 def programs():
  used={}
  for path in glob.glob('/proc/[0-9]*/stat'):
-  try:name,rest=open(path,errors='replace').read().split('(',1)[1].rsplit(')',1)
-  except (OSError,IndexError):continue
-  rest=rest.split()
-  if name.startswith('python'):   # its script instead, without the folder: the pattern is one of these
-   try:name=next((os.path.basename(word) for word in open(path[:-4]+'cmdline',errors='replace').read().split(chr(0))[1:3] if word.endswith('.py')),name)
-   except OSError:pass
-  used[path.split('/')[2]+' '+rest[19]]=[name,(int(rest[11])+int(rest[12]))/os.sysconf('SC_CLK_TCK')]
+  try:
+   name,rest=open(path,errors='replace').read().split('(',1)[1].rsplit(')',1);rest=rest.split()
+   if name.startswith('python'):   # its script instead, if that is its very first word, without the folder: the pattern is one of these
+    script=open(path[:-4]+'cmdline',errors='replace').read().split(chr(0))[1:2]
+    if script and re.fullmatch('(/[^/]*)*/?[A-Za-z0-9_]+[.]py',script[0]):name=os.path.basename(script[0])
+   used[path.split('/')[2]+' '+rest[19]]=[name,(int(rest[11])+int(rest[12]))/os.sysconf('SC_CLK_TCK')]
+  except (OSError,ValueError,IndexError):continue   # it has just ended, or can't be read
  return used
 def now():
  cpu=[int(v) for v in open('/proc/stat').readline().split()[1:9]]
