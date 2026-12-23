@@ -612,12 +612,15 @@ class TheLitRowIsReadToo(unittest.TestCase):
         with mock.patch.object(monitors, '_save'):
             return menu.find(label)[1]['text']
 
-    def test_omarchys_zero_may_be_read_as_an_8_and_nothing_else_may(self):
+    def test_omarchys_zero_may_be_read_as_an_8_and_its_5_as_an_s_and_nothing_else_may(self):
         rows, omarchy = ['Capture delay: 3s', 'None', '3 seconds', '5 seconds', '18 seconds'], 'omarchy-hyprland-wayland'
         self.assertEqual(self.look(rows, rows, '10 seconds', omarchy), '18 seconds')
         self.assertEqual(self.look([*rows, '10 seconds'], rows, '10 seconds', omarchy), '10 seconds')
+        read = ['Capture delay: 3s', 'None', '3 seconds', 'S seconds', '18 seconds']
+        self.assertEqual(self.look(read, read, '5 seconds', omarchy), 'S seconds')
         for read, label, desktop in ((rows, '10 seconds', 'debian-kde-wayland'), ([*rows, '18 seconds'], '10 seconds', omarchy), (['15 seconds'], '10 seconds', omarchy),
-                                     (['180 seconds'], '10 seconds', omarchy), (['10 seconds'], '18 seconds', omarchy)):
+                                     (['180 seconds'], '10 seconds', omarchy), (['10 seconds'], '18 seconds', omarchy),
+                                     (read, '5 seconds', 'debian-kde-wayland'), (['3 seconds', '8 seconds'], '5 seconds', omarchy), (['5 seconds'], 'S seconds', omarchy)):
             with self.subTest(read=read, label=label, desktop=desktop), self.assertRaises(RecipeFailed):
                 self.look(read, read, label, desktop)
 

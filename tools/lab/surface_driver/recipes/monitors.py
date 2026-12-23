@@ -1410,10 +1410,10 @@ class Menu:
             texts = [''.join(line['text'].lower().split()) for line in lines]
             # "Capture region" is a row of its own beside "Capture region & edit".
             found = [line for line, text in zip(lines, texts) if text == wanted] or [line for line, text in zip(lines, texts) if wanted in text]
-            if not found and '0' in wanted and ctx.environment['desktop'].startswith('omarchy'):
-                # The zero of Omarchy's font has a bar in it, and the reader takes it for an 8 at any size: "18 seconds" (2026-12-23).
-                # No other digit passes, and what the row does is still asked of put.gd.
-                found = [line for line, text in zip(lines, texts) if len(text) == len(wanted) and all(a == b or (a, b) == ('0', '8') for a, b in zip(wanted, text))]
+            if not found and ctx.environment['desktop'].startswith('omarchy'):
+                # The zero of Omarchy's font has a bar in it, and the reader takes it for an 8 at any size: "18 seconds". The 5 of
+                # "5 seconds" was read as an S (both 2026-12-23). Nothing else passes, and what the row does is still asked of put.gd.
+                found = [line for line, text in zip(lines, texts) if len(text) == len(wanted) and all(a == b or (a, b) in (('0', '8'), ('5', 's')) for a, b in zip(wanted, text))]
             return (image, found[0]) if len(found) == 1 else None
         try:
             return ctx.wait(look, 'the menu shows "%s"' % label, timeout=10)
