@@ -10,6 +10,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QUrl>
 #include <optional>
 #ifdef Q_OS_LINUX
 #include <QDBusConnection>
@@ -56,10 +57,11 @@ bool lightOmarchyBar(const QStringList& shells,const QString& palette){
 // A colour as GTK's style sheets write it: a hex value, rgb(), rgba(), a name of CSS, or a @name from COLOURS, also in alpha().
 QColor cssColour(const QString& text,const QHash<QString,QString>& colours,int depth=0){
  static const QRegularExpression alpha(R"(^alpha\(\s*(.+?)\s*,\s*([\d.]+)\s*\)$)"),rgb(R"(^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$)"),hex("^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})$");
+ if(depth>8)return {};
  const auto value=text.trimmed();
- if(value.startsWith('@'))return depth<8?cssColour(colours.value(value.mid(1)),colours,depth+1):QColor();
+ if(value.startsWith('@'))return cssColour(colours.value(value.mid(1)),colours,depth+1);
  if(const auto match=alpha.match(value);match.hasMatch()){
-  auto colour=cssColour(match.captured(1),colours,depth);
+  auto colour=cssColour(match.captured(1),colours,depth+1);
   if(colour.isValid())colour.setAlphaF(float(qBound(0.0,colour.alphaF()*match.captured(2).toDouble(),1.0)));
   return colour;
  }
@@ -74,7 +76,7 @@ QColor cssColour(const QString& text,const QHash<QString,QString>& colours,int d
 // Whether Waybar's bar is light behind the tray: the tray's own background, or else the bar's. One that lets more
 // than half of the wallpaper through, a gradient or none says nothing.
 std::optional<bool> lightWaybar(QString style){
- static const QRegularExpression definition(R"(@define-color\s+([\w-]+)\s+([^;]+);)"),rule(R"(([^{}]+)\{([^{}]*)\})");
+ static const QRegularExpression definition(R"(@define-color\s+([\w-]+)\s+([^;]+);)"),rule(R"(([^{};]+)\{([^{}]*)\})");
  QHash<QString,QString> colours;QString tray,bar;
  for(const auto& match:definition.globalMatch(style))colours[match.captured(1)]=match.captured(2);
  style.remove(definition);
@@ -93,7 +95,8 @@ std::optional<bool> lightColour(const QString& value){
  int rgb[3];for(int i=0;i<3;++i){bool ok=false;rgb[i]=parts[i].trimmed().toInt(&ok);if(!ok||rgb[i]<0||rgb[i]>255)return {};}
  return lightColour(QColor(rgb[0],rgb[1],rgb[2]));
 }
-QString readSmall(const QString& path){QFile file(path);return file.open(QIODevice::ReadOnly)&&file.size()<(1<<20)?QString::fromUtf8(file.readAll()):QString();}
+// Regular files only: a style sheet can name any path, and a pipe or a device has no end.
+QString readSmall(const QString& path){QFile file(path);return QFileInfo(path).isFile()&&file.size()<(1<<20)&&file.open(QIODevice::ReadOnly)?QString::fromUtf8(file.read(1<<20)):QString();}
 // KDE reads ~/.config, then ~/.config/kdedefaults (written by the global theme),
 // then XDG_CONFIG_DIRS, and the first file that sets a key wins.
 QStringList cascade(const QString& name){
@@ -119,7 +122,9 @@ QString waybarStyle(const QString& path,QStringList& files){
  auto text=readSmall(path);text.remove(comment);
  QString whole;qsizetype from=0;
  for(const auto& match:imported.globalMatch(text)){
-  whole+=text.mid(from,match.capturedStart()-from)+waybarStyle(QDir::cleanPath(QFileInfo(path).dir().absoluteFilePath(match.captured(1).trimmed())),files);
+  auto target=match.captured(1).trimmed();
+  if(target.startsWith("file:"))target=QUrl(target).toLocalFile();
+  whole+=text.mid(from,match.capturedStart()-from)+waybarStyle(QDir::cleanPath(QFileInfo(path).dir().absoluteFilePath(target)),files);
   from=match.capturedEnd();
  }
  return whole+text.mid(from);
@@ -168,7 +173,6 @@ PanelTone::PanelTone(QObject* parent):QObject(parent){
  }
  if(desktops().contains("hyprland")){
   if(QDir(omarchyCurrent()).exists()){watcher_.addPath(omarchyCurrent());watcher_.addPath(QFileInfo(omarchyShell()).path());}
-  else for(const auto& folder:waybarFolders())if(QDir(folder).exists())watcher_.addPath(folder);
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
   connect(&watcher_,&QFileSystemWatcher::fileChanged,&debounce_,qOverload<>(&QTimer::start));
  }
@@ -200,10 +204,14 @@ void PanelTone::refresh(){
   if(QFile::exists(omarchyShell())&&!watcher_.files().contains(omarchyShell()))watcher_.addPath(omarchyShell());
   in.omarchyShell={readSmall(omarchyShell()),readSmall(theme+"shell.toml")};
   in.omarchyColors=readSmall(theme+"colors.toml");
-  if(in.omarchyColors.isEmpty())for(const auto& folder:waybarFolders())if(QFile::exists(folder+"/style.css")){
-   QStringList files;in.waybarStyle=waybarStyle(folder+"/style.css",files);
-   for(const auto& file:files)if(QFile::exists(file)&&!watcher_.files().contains(file))watcher_.addPath(file);
-   break;
+  if(!QDir(omarchyCurrent()).exists()){
+   QStringList files,paths;
+   for(const auto& folder:waybarFolders()){paths<<folder;if(files.isEmpty()&&QFile::exists(folder+"/style.css"))in.waybarStyle=waybarStyle(folder+"/style.css",files);}
+   // Watched anew each time: a replaced file, or a link that now leads elsewhere, has lost its watch. The folders tell of both.
+   for(const auto& file:files)paths<<file<<QFileInfo(file).path();
+   paths.removeDuplicates();
+   if(const auto old=watcher_.files()+watcher_.directories();!old.isEmpty())watcher_.removePaths(old);
+   for(const auto& path:paths)if(QFile::exists(path))watcher_.addPath(path);
   }
  }
  if(!names.contains("x-cinnamon")&&!names.contains("cinnamon")){settle(in);return;}

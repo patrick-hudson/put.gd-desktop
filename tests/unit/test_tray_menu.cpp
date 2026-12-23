@@ -14,8 +14,20 @@
 #include <QTest>
 #include "fixtures/Waits.h"
 #include "putgd/strings/tray.h"
+#include <cstdio>
+#include <sys/stat.h>
 
 using namespace putgd;
+
+// Hyprland with HOME there and no other configuration folder, until the result goes out of scope.
+static auto hyprlandAt(const QString& home) {
+ const auto oldHome = qgetenv("HOME"), oldDesktop = qgetenv("XDG_CURRENT_DESKTOP"), oldConfig = qgetenv("XDG_CONFIG_HOME");
+ qputenv("HOME", home.toUtf8()); qputenv("XDG_CURRENT_DESKTOP", "Hyprland"); qunsetenv("XDG_CONFIG_HOME");
+ return qScopeGuard([=] {
+  qputenv("HOME", oldHome); qputenv("XDG_CURRENT_DESKTOP", oldDesktop);
+  if (!oldConfig.isNull()) qputenv("XDG_CONFIG_HOME", oldConfig);
+ });
+}
 
 class TrayMenuTest : public QObject {
  Q_OBJECT
@@ -49,10 +61,7 @@ private slots:
  // Omarchy replaces the theme's folder. Hyprland without a bar that put.gd can read keeps the icon for dark panels.
  void iconFollowsOmarchysBar() {
   QTemporaryDir home;
-  const auto oldHome = qgetenv("HOME"), oldDesktop = qgetenv("XDG_CURRENT_DESKTOP");
-  const auto restore = qScopeGuard([&] {qputenv("HOME", oldHome); qputenv("XDG_CURRENT_DESKTOP", oldDesktop);});
-  qputenv("HOME", home.path().toUtf8());
-  qputenv("XDG_CURRENT_DESKTOP", "Hyprland");
+  const auto restore = hyprlandAt(home.path());
   QVERIFY(!PanelTone().light());
   QVERIFY(QDir().mkpath(home.filePath(".config/omarchy")));
   const auto current = home.filePath(".local/state/omarchy/current/");
@@ -98,7 +107,7 @@ private slots:
  // #3415: any other bar on Hyprland is usually Waybar, whose colour is in its style sheet.
  void waybarsStyleSheetGivesTheBarsColour_data() {
   QTest::addColumn<QString>("style"); QTest::addColumn<bool>("light"); QTest::addColumn<QString>("source");
-  const auto bar = [](const char* background) { return QString("* { color: #111; }\nwindow#waybar { color: #4c4f69; background: %1; }\n#clock { background: #000000; }\n").arg(background); };
+  const auto bar = [](const QByteArray& background) { return QString("* { color: #111; }\nwindow#waybar { color: #4c4f69; background: %1; }\n#clock { background: #000000; }\n").arg(background); };
   QTest::newRow("light") << bar("#eff1f5") << true << "waybar-style";
   QTest::newRow("dark") << bar("rgba(24, 26, 33, 0.92)") << false << "waybar-style";
   QTest::newRow("hex with opacity") << bar("#eff1f5e6") << true << "waybar-style";
@@ -110,6 +119,8 @@ private slots:
   QTest::newRow("mostly wallpaper") << bar("rgba(255, 255, 255, 0.2)") << false << "default";
   QTest::newRow("gradient") << bar("linear-gradient(#fff, #eee)") << false << "default";
   QTest::newRow("a colour defined by itself") << "@define-color a @b; @define-color b @a;" + bar("@a") << false << "default";
+  QTest::newRow("a statement before the bar") << bar("#1e1e2e") + "@charset \"UTF-8\";\nwindow#waybar { background: #eff1f5; }" << true << "waybar-style";
+  QTest::newRow("alpha without end") << bar(QByteArray("alpha(").repeated(50000) + "#fff" + QByteArray(", 1)").repeated(50000)) << false << "default";
   QTest::newRow("no style sheet") << QString() << false << "default";
  }
  void waybarsStyleSheetGivesTheBarsColour() {
@@ -121,12 +132,7 @@ private slots:
  }
  void iconFollowsWaybarsStyleSheet() {
   QTemporaryDir home;
-  const auto oldHome = qgetenv("HOME"), oldDesktop = qgetenv("XDG_CURRENT_DESKTOP"), oldConfig = qgetenv("XDG_CONFIG_HOME");
-  const auto restore = qScopeGuard([&] {
-   qputenv("HOME", oldHome); qputenv("XDG_CURRENT_DESKTOP", oldDesktop);
-   if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
-  });
-  qputenv("HOME", home.path().toUtf8()); qputenv("XDG_CURRENT_DESKTOP", "Hyprland"); qunsetenv("XDG_CONFIG_HOME");
+  const auto restore = hyprlandAt(home.path());
   const auto folder = home.filePath(".config/waybar/");
   QVERIFY(QDir().mkpath(folder));
   const auto write = [&](const QString& name, const QByteArray& text) {
@@ -144,6 +150,15 @@ private slots:
   PUTGD_TRY_VERIFY(!tone.light());
   // Replaced, as an editor saves it.
   QVERIFY(write("new.css", "window#waybar { background: #eff1f5; }") && QFile::remove(folder + "style.css") && QFile::rename(folder + "new.css", folder + "style.css"));
+  PUTGD_TRY_VERIFY(tone.light());
+  // A theme in another folder, chosen with a link, and named by a URL. A pipe among the imports is passed over.
+  const auto themes = home.filePath("themes/");
+  QVERIFY(QDir().mkpath(themes) && write("../../themes/light.css", "@define-color base #eff1f5;") && write("../../themes/dark.css", "@define-color base #1e1e2e;"));
+  QVERIFY(QFile::link(themes + "dark.css", themes + "current.css") && ::mkfifo(qPrintable(folder + "pipe.css"), 0600) == 0);
+  QVERIFY(write("style.css", "@import \"pipe.css\"; @import url(\"file://" + themes.toUtf8() + "current.css\");\nwindow#waybar { background: @base; }"));
+  PUTGD_TRY_VERIFY(!tone.light());
+  QCOMPARE(tone.source(), "waybar-style");
+  QVERIFY(QFile::link(themes + "light.css", themes + "next.css") && ::rename(qPrintable(themes + "next.css"), qPrintable(themes + "current.css")) == 0);
   PUTGD_TRY_VERIFY(tone.light());
  }
 };
