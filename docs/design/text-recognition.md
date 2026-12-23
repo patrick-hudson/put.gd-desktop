@@ -2330,11 +2330,11 @@ other tool active it does not. The user's side is in the
       made of a visual line, each from the line as shown:
       - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
         `urllib3@21.1.1` would become a host.
-      - with a space at most 0.6 line heights wide as a dot, when a label beside it is one of the pattern's
-        own words. A hit counts only when each such dot stands between two of these words
-        (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a
-        hyphen and one of them that has another beside it across a dot (`web34 intra.test`,
-        `intra.test web34`). So "welcome to corp.example" keeps its "to".
+      - with a space at most 0.6 line heights wide as a dot, only where the dot stands between two words of the
+        saved patterns (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between a label with a
+        digit or a hyphen and one of these words that has another beside it across a dot (`web34 intra.test`,
+        `intra.test web34`). A hit counts only when that holds for the words of its own pattern. So "welcome
+        to corp.example" keeps its "to".
 
       A hit counts only if it holds a character that was put back; every other match comes from the line as
       shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
