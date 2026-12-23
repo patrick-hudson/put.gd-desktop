@@ -274,6 +274,8 @@ private slots:
   bool refreshed=false;fixture.session.refreshSnapshot([&](Error){refreshed=true;});PUTGD_TRY_VERIFY(refreshed);QVERIFY(!fixture.session.ready());QCOMPARE(fixture.session.journalError().code,QString("history_io"));
   window.refresh();auto* status=window.findChild<QLabel*>("historyStatus");
   QVERIFY(status);PUTGD_TRY_VERIFY(status->text().contains("history_io"));QVERIFY(!status->text().contains("Waiting for the resident journal"));
+  QVERIFY(!window.historyState()["busy"].toBool());
+  auto* filtering=window.findChild<QLabel*>("historyFiltering");QVERIFY(filtering&&!filtering->isVisible());
  }
  // Cancel all cancels only the uploads that were running when it was confirmed.
  void cancelAllCapturesExactIdsAndRequiresConfirmation(){
@@ -713,6 +715,19 @@ private slots:
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   QVERIFY(!view.historyState()["busy"].toBool());
   QVERIFY(!label->isVisible());
+  // Retrying a failed filtered load shows "Filtering history…" rather than "Loading history…".
+  fixture.client.failOnce["history.list"]={"history_io","Synthetic read failure",{}};
+  view.command({{"action","setFilter"},{"key","mime"},{"value","text/plain"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(view.findChild<QPushButton*>("historyRetryLoading")->isVisible());
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="history.list";};
+  view.command({{"action","retryLoading"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  QVERIFY(label->isVisible());
+  QCOMPARE(label->text(),strings::history::window::filtering_history());
+  fixture.client.hold={};
+  while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  QVERIFY(!view.historyState()["busy"].toBool());
  }
 };QTEST_MAIN(HistoryGui)
 #include "test_history_view.moc"

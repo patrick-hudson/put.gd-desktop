@@ -416,28 +416,45 @@ private slots:
   holder.join();
   {HistoryStore check(path);QCOMPARE(check.operation("op-retried").stateName(),QString("completed"));}
 
-  // 3) Opening an already-initialized schema-7 DB while an external writer holds BEGIN IMMEDIATE performs no DDL
-  // and reads succeed once the lock is released (or while a reader shares the lock).
-  std::promise<bool> sharedLocked;
-  auto sharedFuture=sharedLocked.get_future();
-  std::promise<void> releaseShared;
-  std::thread reader([&]{
+  // 3) Opening an already-initialized schema-7 DB while an external connection holds BEGIN IMMEDIATE performs no DDL
+  // and reads finish promptly without blocking on the writer's RESERVED lock (#3259).
+  std::promise<bool> immLocked;
+  auto immFuture=immLocked.get_future();
+  std::promise<void> releaseImm;
+  std::thread immHolder([&]{
    const auto conn=QUuid::createUuid().toString();
    {
     auto db=QSqlDatabase::addDatabase("QSQLITE",conn);
     db.setDatabaseName(path);
-    const bool ok=db.open()&&QSqlQuery(db).exec("BEGIN DEFERRED")&&QSqlQuery(db).exec("SELECT count(*) FROM history");
-    sharedLocked.set_value(ok);
-    if(ok)releaseShared.get_future().wait();
+    const bool ok=db.open()&&QSqlQuery(db).exec("BEGIN IMMEDIATE");
+    immLocked.set_value(ok);
+    if(ok)releaseImm.get_future().wait();
     QSqlQuery(db).exec("ROLLBACK");
     db.close();
    }
    QSqlDatabase::removeDatabase(conn);
   });
-  QVERIFY(sharedFuture.get());
+  QVERIFY(immFuture.get());
+  QElapsedTimer readClock;readClock.start();
   {HistoryStore ro(path);QVERIFY2(!ro.error(),qPrintable(ro.error().message));QCOMPARE(ro.list(HistoryQuery{}).total,qint64(threads*perThread));}
-  releaseShared.set_value();
-  reader.join();
+  QVERIFY2(readClock.elapsed()<200,qPrintable(QStringLiteral("Read open under BEGIN IMMEDIATE took %1 ms").arg(readClock.elapsed())));
+  releaseImm.set_value();
+  immHolder.join();
+
+  // 4) Non-busy errors (e.g. SQLITE_READONLY) fail immediately without burning the write retry window.
+  HistoryStore::setBusyHandlingForTesting(500,5000);
+  QTemporaryDir roDir;const auto roPath=roDir.filePath("readonly.sqlite");
+  {HistoryStore initRo(roPath);QVERIFY(!initRo.error());}
+  QVERIFY(QFile::setPermissions(roPath,QFile::ReadOwner));
+  auto restorePerm=qScopeGuard([&]{QFile::setPermissions(roPath,QFile::ReadOwner|QFile::WriteOwner);});
+  QElapsedTimer roClock;roClock.start();
+  {HistoryStore roWriter(roPath);
+   Operation failOp;failOp.id="op-ro";failOp.action="clipboard";failOp.created="2026-12-23T02:00:00.000Z";
+   failOp.restore(OperationState::Completed);failOp.settings=Settings::fromValidated(Settings::defaults());
+   const auto err=roWriter.saveOperation(failOp);
+   QCOMPARE(err.code,QString("history_io"));
+  }
+  QVERIFY2(roClock.elapsed()<1000,qPrintable(QStringLiteral("Read-only write took %1 ms instead of failing immediately").arg(roClock.elapsed())));
  }
 };
 QTEST_GUILESS_MAIN(HistoryTest)

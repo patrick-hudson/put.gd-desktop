@@ -15,6 +15,7 @@
 #include <QUuid>
 #include <QCryptographicHash>
 #include <atomic>
+#include <chrono>
 #include "putgd/strings/core.h"
 namespace putgd {
 namespace {
@@ -25,14 +26,14 @@ std::atomic<int> configuredBusyTimeoutMs{defaultBusyTimeoutMs};
 std::atomic<int> configuredWriteRetryWindowMs{defaultWriteRetryWindowMs};
 // Serializes in-process writes per canonical database path so concurrent uploads
 // queue cleanly instead of racing SQLite's busy_timeout against one another (#3259).
-std::shared_ptr<std::mutex> writeMutexFor(const QString& path) {
+std::shared_ptr<std::timed_mutex> writeMutexFor(const QString& path) {
  static std::mutex registryMutex;
- static QHash<QString,std::weak_ptr<std::mutex>> registry;
+ static QHash<QString,std::weak_ptr<std::timed_mutex>> registry;
  const auto key=QDir::cleanPath(QFileInfo(path).absoluteFilePath());
  std::lock_guard guard(registryMutex);
  for(auto it=registry.begin();it!=registry.end();)if(it.value().expired())it=registry.erase(it);else ++it;
  if(auto existing=registry.value(key).lock())return existing;
- auto created=std::make_shared<std::mutex>();
+ auto created=std::make_shared<std::timed_mutex>();
  registry.insert(key,created);
  return created;
 }
@@ -163,12 +164,19 @@ void HistoryStore::setBusyHandlingForTesting(int busyTimeoutMs,int writeRetryWin
 }
 template<class Fn> Error HistoryStore::runWrite(Fn&& fn) {
  if(error_)return error_;
- std::unique_lock lock(*writeMutex_);
  const int readTimeoutMs=configuredBusyTimeoutMs.load();
  const int windowMs=configuredWriteRetryWindowMs.load();
+ QElapsedTimer elapsed;elapsed.start();
+ // Bound time waiting on the per-path write lock by the same write window so queued writers
+ // never pile up into N*windowMs waits during an external lock or shutdown (#3259).
+ std::unique_lock<std::timed_mutex> lock(*writeMutex_,std::defer_lock);
+ const int lockWaitMs=windowMs>0?windowMs:readTimeoutMs;
+ if(!lock.try_lock_for(std::chrono::milliseconds(std::max(1,lockWaitMs)))) {
+  logging::warning(logHistory(),"The History database write lock timed out",{{"waitMs",int(elapsed.elapsed())}});
+  return {"history_io",putgd::strings::core::history_store::couldnt_read_save_history(),{}};
+ }
  const int sliceMs=std::max(1,std::min(readTimeoutMs,std::min(maxWriteAttemptTimeoutMs,std::max(1,windowMs))));
  auto setTimeout=[this](int ms){QSqlQuery q(db_);q.exec(QStringLiteral("PRAGMA busy_timeout=%1").arg(ms));};
- QElapsedTimer elapsed;elapsed.start();
  int backoffMs=25;
  Error error;
  for(;;) {

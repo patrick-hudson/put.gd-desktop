@@ -671,7 +671,7 @@ private slots:
   QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
   QSignalSpy failures(&ops,&OperationService::operationError);
   // Another connection holds the write lock: the Retry local save can read the operation, and its write is refused
-  // once SQLite's 10 s busy wait ends.
+  // once the bounded 25 s write retry window ends.
   const auto name=QUuid::createUuid().toString();auto release=qScopeGuard([&]{QSqlDatabase::removeDatabase(name);});
   {auto holder=QSqlDatabase::addDatabase("QSQLITE",name);holder.setDatabaseName(ops.databasePath());QVERIFY(holder.open());QVERIFY(QSqlQuery(holder).exec("BEGIN IMMEDIATE"));}
   Error error;bool answered=false;ops.retryLocalSave(id,[&](Error e,QJsonObject){error=e;answered=true;});PUTGD_TRY_VERIFY_WITH_TIMEOUT(answered,30000);QCOMPARE(error.code,QString("history_io"));
@@ -782,8 +782,8 @@ private slots:
    SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return reg.validate(id,doc);});
    QVERIFY(settings.save(makeConfig(d.path()),{}));
    Source src;src.payload=textPayload();src.defer=true;
-   OperationService ops(d.filePath("data"),settings,reg,src);PUTGD_TRY_VERIFY(ops.ready());
-   QString id;ops.invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
+   auto ops=std::make_unique<OperationService>(d.filePath("data"),settings,reg,src);PUTGD_TRY_VERIFY(ops->ready());
+   QString id;ops->invoke("clipboard",[&](Error e,QJsonObject r){QVERIFY(!e);id=r["operationId"].toString();});
    PUTGD_TRY_COMPARE(src.acquisitions.size(),1);
    // Boundary (a): after Accepted, before acquisition completes.
    {QTemporaryDir snap;QVERIFY(copyTree(d.filePath("data"),snap.filePath("data")));
@@ -812,15 +812,39 @@ private slots:
     landed.concurrencyToken="opaque-token!"+req.publicationId;landed.directUrl="https://example.invalid/direct?file="+req.publicationId;
     QHash<QString,StorageReceipt> server{{fid,landed}};
     recoverAndFinish(snap.filePath("data"),snap.filePath("archive"),server,id,src.payload.bytes,true,false,0);}
-   // Complete the live upload and verify shutdown flushes cleanly.
+   // Complete the live upload WITHOUT pumping the Qt event loop so finish() cannot run yet:
+   // run() must persist the completed state on its own before returning (#3259 S1).
+   const QString dbPath=ops->databasePath();
    prov->completions.takeFirst()();
-   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
-   HistoryStore check(ops.databasePath());
-   QCOMPARE(check.operation(id).stateName(),QString("completed"));
-   QCOMPARE(check.operation(id).copyStatus,QString("copied"));
+   QElapsedTimer waitDone;waitDone.start();
+   while(waitDone.elapsed()<5000){
+    HistoryStore j(dbPath);
+    if(j.operation(id).stateName()=="completed")break;
+    QThread::msleep(10);
+   }
+   {HistoryStore j(dbPath);QCOMPARE(j.operation(id).stateName(),QString("completed"));}
+   // Boundary (e): snapshot right after run()'s terminal save, before finish()/copy has run.
+   {QTemporaryDir snap;QVERIFY(copyTree(d.filePath("data"),snap.filePath("data")));
+    QVERIFY(copyTree(d.filePath("archive"),snap.filePath("archive")));
+    const auto req=prov->requests.first();const auto fid=req.objectReference["fileId"].toString();
+    StorageReceipt landed;landed.destination=req.destination;landed.publicationId=req.publicationId;
+    landed.objectReference={{"format",1},{"fileId",fid},{"revisionId","opaque-version!"+req.publicationId}};
+    landed.concurrencyToken="opaque-token!"+req.publicationId;landed.directUrl="https://example.invalid/direct?file="+req.publicationId;
+    recoverAndFinish(snap.filePath("data"),snap.filePath("archive"),{{fid,landed}},id,src.payload.bytes,false,false,0);}
+   // Quit before finish() is ever dispatched -> restart must still see "completed", never "interrupted".
+   ops->shutdown();ops.reset();
+   {
+    OperationService afterQuit(d.filePath("data"),settings,reg,src);PUTGD_TRY_VERIFY(afterQuit.ready());
+    HistoryStore check(afterQuit.databasePath());
+    const auto op=check.operation(id);
+    QCOMPARE(op.stateName(),QString("completed"));
+    QCOMPARE(op.items.size(),1);
+    QCOMPARE(op.items[0].uploadStatus,QString("uploaded"));
+   }
   }
 
-   // 2) Cancelled upload (cancelled during preflight before PUT): restart recovers clean cancelled state, 0 remote objects.
+  // 2) Cancelled upload: crash snapshot taken mid-cancel (before cancel settles) AND clean cancel + restart
+  //    both recover cleanly with 0 orphaned remote objects and preserved local copy.
   {
    QTemporaryDir d;ProviderRegistry reg;auto prov=std::make_shared<OpaqueProvider>();prov->deferChecks=true;prov->dispatcher=this;reg.add("opaque",prov);
    SettingsService settings(d.filePath("config.json"),[&](auto id,auto doc){return reg.validate(id,doc);});
@@ -833,12 +857,23 @@ private slots:
     PUTGD_TRY_COMPARE(prov->checkCompletions.size(),1);
     bool cancelled=false;ops.cancel(id,[&](Error e,QJsonObject){QVERIFY(!e);cancelled=true;});
     PUTGD_TRY_VERIFY(cancelled);
+    // Crash snapshot taken mid-cancel (before checkName returns and before run() exits).
+    {QTemporaryDir snap;QVERIFY(copyTree(d.filePath("data"),snap.filePath("data")));
+     QVERIFY(copyTree(d.filePath("archive"),snap.filePath("archive")));
+     ProviderRegistry regMid;auto provMid=std::make_shared<OpaqueProvider>();regMid.add("opaque",provMid);
+     OperationService freshMid(snap.filePath("data"),settings,regMid,src);PUTGD_TRY_VERIFY(freshMid.ready());
+     HistoryStore midJournal(freshMid.databasePath());
+     const auto midOp=midJournal.operation(id);
+     QVERIFY(midOp.stateName()=="interrupted"||midOp.stateName()=="cancelled");
+     QCOMPARE(provMid->objects.size(),0);
+     QCOMPARE(midOp.items.size(),1);
+     QCOMPARE(midOp.items[0].local.status,QString("saved"));}
     prov->checkCompletions.takeFirst()();
     PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
     QCOMPARE(prov->uploads.load(),0);
     QCOMPARE(prov->objects.size(),0);
-   } // shutdown() flushes all pending writes and releases journal.lock
-   // Restart fresh OperationService over the cancelled DB -> stays cancelled, 0 remote objects, local copy preserved.
+   } // shutdown() flushes all pending writes and releases resident.lock
+   // Restart fresh OperationService over the settled cancelled DB -> stays cancelled, 0 remote objects, local copy preserved.
    OperationService fresh(d.filePath("data"),settings,reg,src);PUTGD_TRY_VERIFY(fresh.ready());
    HistoryStore journal(fresh.databasePath());
    const auto op=journal.operation(id);

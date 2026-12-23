@@ -600,7 +600,7 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
    // The countdown runs first and the target is frozen when it ends: the window
    // then active, the monitor then under the pointer, the screen as it then is
    // (in screenshot-first mode, before the freeze). Nothing is prepared, shown
-   // or read until both journal saves are durable and the countdown has ended.
+   // or read until Accepted is durable and the countdown has ended.
    const auto outcome=source_.captureOutcome();
    releaseUnused=released;
    acquisition=[owner,source,delay,screenshotFirst,outcome,flag,earlyTerminal=std::function<void(Error)>(std::move(earlyTerminal)),released=std::function<void()>(std::move(released))](const ResourceLimits& limits,std::function<void(PayloadResult)> deliver) mutable {
@@ -2039,7 +2039,7 @@ void OperationService::editorCommand(const QString& id,const QString& command,co
  });
 }
 void OperationService::pump() {
- while(!queue_.isEmpty()&&running_<queue_.head().op.settings.limits.concurrentUploads&&!stopping_) {auto job=queue_.dequeue();++running_;if(!job.op.destination.profileId.isEmpty())emit uploadStarting(job.op);background([this,job=std::move(job)](Error&) mutable {return run(std::move(job)).toJson();},[this](Error,QJsonObject doc) {--running_;auto op=Operation::fromJson(doc);finish(op);pump();});}
+ while(!queue_.isEmpty()&&running_<queue_.head().op.settings.limits.concurrentUploads&&!stopping_) {auto job=queue_.dequeue();++running_;if(!job.op.destination.profileId.isEmpty())emit uploadStarting(job.op);background([this,job=std::move(job)](Error&) mutable {bool persistedFinal=false;auto done=run(std::move(job),&persistedFinal);return QJsonObject{{"operation",done.toJson()},{"alreadySaved",persistedFinal}};},[this](Error,QJsonObject doc) {--running_;auto op=Operation::fromJson(doc["operation"].toObject());finish(op,{},doc["alreadySaved"].toBool());pump();});}
 }
 bool OperationService::encryptAvailableFor(const QString& action) const {return encryptStateFor(action)["available"].toBool();}
 Error OperationService::encryptRefusal(const QString& action,const QString& profileId,const QString& installation) const {
@@ -2885,7 +2885,7 @@ bool OperationService::buildPage(Operation& op,const Job& job,const ProviderCapa
  QPointer<OperationService> owner(this);QMetaObject::invokeMethod(this,[owner,id=op.id]{if(owner)owner->releasePagePins(id);},Qt::QueuedConnection);
  return true;
 }
-Operation OperationService::run(Job job) {
+Operation OperationService::run(Job job,bool* persistedFinal) {
  auto op=job.op;HistoryStore store(databasePath());ArtifactStore artifacts(root_+"/artifacts");
  // Acquired images' History thumbnails are made one after another on one other thread while naming and the name
  // check run. A save records them once all are made; the upload, a local-only finish and a save that ends the
@@ -2918,8 +2918,17 @@ Operation OperationService::run(Job job) {
  const std::shared_ptr<void> coveredCopies(nullptr,[replaced=job.replacedFiles,original=job.originalPath](void*){discardCovered(replaced);if(!original.isEmpty()&&original!="-")QFile::remove(original);});
  // #1893: the capture before its style, written below; removed once copied, whatever happens.
  QString styledOriginal;const std::shared_ptr<void> styledCopy(nullptr,[&styledOriginal](void*){if(!styledOriginal.isEmpty()&&styledOriginal!="-")QFile::remove(styledOriginal);});
- // finish() writes the authoritative terminal state once run() returns; save here only when shutdown suppresses finish() (#3259).
- const auto finalizeRun=[&]() -> Operation {adoptPreviews(true);observe(op.publicJson());if(stopping_)save();return op;};
+ // Always persist the terminal state before run() returns so Quit/SIGTERM between run() and finish() never loses it;
+ // finish() skips the duplicate saveOperation() when persistedFinal is true (#3259).
+ const auto finalizeRun=[&]() -> Operation {
+  adoptPreviews(true);
+  op.phase=op.stateName();
+  if(op.action==diagnosticsAction&&op.copyStatus=="pending")op.copyStatus="suppressed";
+  if((op.cancelled||op.state()==OperationState::Failed||op.state()==OperationState::Interrupted)&&op.copyStatus=="pending")op.copyStatus="no_result";
+  const bool saved=save();
+  if(persistedFinal)*persistedFinal=saved;
+  return op;
+ };
  if(job.cancelled->load()){job.payload={};job.payloadLease.reset();op.cancelled=true;op.advance(OperationState::Cancelled);op.phase=op.stateName();return finalizeRun();}
  if(job.acquire) {op.phase="preparing";observe(op.publicJson());
   // An upload route rejects files its destination can never store before copying them.
@@ -3573,7 +3582,7 @@ void OperationService::handOff(const Operation& op) {
   return;
  }
 }
-void OperationService::finish(Operation op,JsonReply reply) {
+void OperationService::finish(Operation op,JsonReply reply,bool alreadySaved) {
  emit uploadSettled(op);
  // #2179: a composer page cancelled before it was built (its check queued or running, or waiting to build) gets its
  // draft back like Cancel at its check; returnPageDraft does it once.
@@ -3584,6 +3593,7 @@ void OperationService::finish(Operation op,JsonReply reply) {
  if(scrollEditorReleases_.contains(op.id))scrollEditorReleases_.take(op.id)();
  anticipated_.remove(op.id);clipboardImports_.remove(op.id);pumpCopies();
  finishing_.insert(op.id);
+ const auto beforeCopy=op.copyStatus;const auto beforePhase=op.phase;
  // Its link is copied only when asked for (diagnostics.bundle copyLink).
  if(op.action==diagnosticsAction&&op.copyStatus=="pending")op.copyStatus="suppressed";
  styledEdits_.remove(op.id);
@@ -3591,8 +3601,9 @@ void OperationService::finish(Operation op,JsonReply reply) {
  op.phase=op.stateName();
  if(selectingId_==op.id&&!preparedOwners_.contains(op.id))selectingId_.clear();
  if((op.cancelled||op.state()==OperationState::Failed||op.state()==OperationState::Interrupted)&&op.copyStatus=="pending")op.copyStatus="no_result";
+ const bool needSave=!alreadySaved||op.copyStatus!=beforeCopy||op.phase!=beforePhase;
  // Only a failed outcome write marks the operation; reading the saved row back is not a write (#1579).
- const auto path=databasePath();background([path,op,failReadback=failFinalReadbackForTesting_](Error& e) {HistoryStore store(path);e=store.saveOperation(op);if(e)return QJsonObject{{"writeFailed",true}};if(failReadback){e={"history_io",putgd::strings::resident::operation_service::synthetic_readback_failure(),{}};return QJsonObject{};}return store.operation(op.id,&e).toJson();},[this,id=op.id,reply](Error e,QJsonObject document) {
+ const auto path=databasePath();background([path,op,needSave,failReadback=failFinalReadbackForTesting_](Error& e) {HistoryStore store(path);if(needSave){e=store.saveOperation(op);if(e)return QJsonObject{{"writeFailed",true}};}if(failReadback){e={"history_io",putgd::strings::resident::operation_service::synthetic_readback_failure(),{}};return QJsonObject{};}return store.operation(op.id,&e).toJson();},[this,id=op.id,reply](Error e,QJsonObject document) {
   if(e.code=="history_io"&&document["writeFailed"].toBool())rememberUnsavedHistory(id);
   clearObservation(id);emit changed(id);emit observationsChanged();
   if(e) {logging::error(logHistory(),"Cannot record the operation result",{{"operationId",id},{"error",logging::errorFields(e)}});abandonUploadCopies(id);releaseActive(id);if(reply)reply(e,{});return;}

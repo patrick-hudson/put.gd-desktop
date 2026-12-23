@@ -125,7 +125,7 @@ private:
  QJsonObject relocatePage(QJsonObject page,const QString& operationId) const;
  QString root_;
  QString connection_;
- std::shared_ptr<std::mutex> writeMutex_;
+ std::shared_ptr<std::timed_mutex> writeMutex_;
  // Keeps the reason when one of these fails, as the queries in HistoryStore.cpp do.
  struct Database:QSqlDatabase {
   Database()=default;
