@@ -126,12 +126,12 @@ private slots:
   fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;waited=closed.elapsed();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   // A menu made on demand, as History's row menu is.
   QMenu rows(window);rows.addAction("Synthetic row");
-  if(!menu.isEmpty()){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
+  if(!menu.isEmpty()){rows.popup(window->mapToGlobal(QPoint(40,40)));QVERIFY(putgd::test::waitForWindowExposed(&rows));}
   const auto drawn=[&]{return rows.grab().toImage().pixelColor(rows.width()/2,2).alpha();};
   if(menu=="empty"){
    QCOMPARE(drawn(),255);rows.close();QCOMPARE(drawn(),0);
    // The same menu opened again is drawn as before.
-   rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());QCOMPARE(drawn(),255);
+   rows.popup(window->mapToGlobal(QPoint(40,40)));QVERIFY(putgd::test::waitForWindowExposed(&rows));QCOMPARE(drawn(),255);
   }
   closed.start();if(menu=="hidden")rows.hide();else rows.close();
   emit window->actionRequested("monitor");
