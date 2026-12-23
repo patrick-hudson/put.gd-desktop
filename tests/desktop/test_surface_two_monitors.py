@@ -671,9 +671,9 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                     next(monitors._window_menu.__wrapped__(ctx, head=1))
                 self.assertEqual(pressed, [keys] if keys else [])
 
-    def sent(self, taken=True, windows=1):
+    def sent(self, taken=True, windows=1, at=20):
         """What Hyprland is told on NixOS, whose lab guest has no key for it. TAKEN: the window goes there."""
-        told, at = [], [20, 50]
+        told, at = [], [at, 50]
 
         def shell(command):
             if ' dispatch ' in command:
@@ -700,6 +700,7 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
             self.sent(taken=False)
         with self.assertRaisesRegex(RecipeBlocked, 'knows 2 windows'):
             self.sent(windows=2)
+        self.assertEqual(self.sent(at=1300), [], 'it is there already, and "+1" would take it back')
 
     def budgie(self, lines, picture=None, monitors_=({'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 0, 'width': 1024, 'height': 768})):
         """What the check does with the mouse and the keyboard to take put.gd's window to monitor 2 on Budgie. LINES: what it reads on monitor 1."""
@@ -863,8 +864,8 @@ class TheLitRowIsReadToo(unittest.TestCase):
 
 class WaybarsRowsOneByOne(unittest.TestCase):
     """NixOS in a VM, 2026-12-23: with the test page's black blocks beside it, "Capture monitor" in the submenu was read as "“apture monitor"."""
-    def rows(self, head, corner):
-        """What the menu on monitor HEAD says. Its rows are known at CORNER plus the place that they have in the picture."""
+    def rows(self, head, corner, width=1280):
+        """What the menu on monitor HEAD says. Its rows are known at CORNER plus the place that they have in the picture. WIDTH: monitor 1's."""
         screen, drawn = Image.new('RGB', (1280, 800), 'white'), {(1047, 21): 'Capture region', (1047, 46): 'Other captures', (832, 96): 'Capture monitor'}
         for x in range(608, 832, 64):
             screen.paste((0, 0, 0), (x, 60, x + 24, 140))
@@ -880,15 +881,27 @@ class WaybarsRowsOneByOne(unittest.TestCase):
             return [{'text': word, 'rect': [20 + 60 * n, 11, 50, 12]} for n, word in enumerate(drawn[at].split())]
         self.assertEqual(len(words), 3)
         old = lambda ctx, submenu=False: [node for at, node in nodes.items() if (at[0] == 832) is submenu]
-        with mock.patch.multiple(monitors.tray, _old_rows=old, _row_words=read), mock.patch.object(monitors.time, 'sleep'), \
-                mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(monitors=({'x': 0, 'y': 0}, {'x': 1280, 'y': 0}))):
+
+        def wall(ctx):
+            self.assertTrue(head, 'a check with one monitor has no wall')
+            return SimpleNamespace(monitors=({'x': 0, 'y': 0}, {'x': width, 'y': 0, 'width': 1280}))
+        with mock.patch.multiple(monitors.tray, _old_rows=old, _row_words=read), mock.patch.object(monitors.time, 'sleep'), mock.patch.object(monitors, '_wall', wall):
             return {line['text']: line['rect'] for line in menu._lines()[1]}
 
     def test_each_row_is_read_by_itself_on_either_monitor(self):
         wanted = {'Capture region': [1061, 24, 110, 12], 'Other captures': [1061, 49, 110, 12], 'Capture monitor': [846, 99, 110, 12]}
-        for head, corner in ((0, (0, 0)), (1, (1280, 0)), (1, (0, 0))):
-            with self.subTest(head=head, corner=corner):
-                self.assertEqual(self.rows(head, corner), wanted)
+        for head, corner, width in ((0, (0, 0), 1280), (1, (1280, 0), 1280), (1, (0, 0), 1280), (1, (1024, 0), 1024), (1, (0, 0), 1024)):
+            with self.subTest(head=head, corner=corner, width=width):
+                self.assertEqual(self.rows(head, corner, width), wanted)
+
+    def test_the_lit_row_reaches_the_reader_as_dark_words_on_light_too(self):
+        for ground, words in (('white', 'black'), ((53, 132, 228), 'white')):
+            screen, sent = Image.new('RGB', (300, 60), ground), []
+            screen.paste(words, (40, 22, 90, 34))
+            with mock.patch.object(monitors.tray, '_ocr', lambda ctx, image, layout: sent.append(image.convert('L'))):
+                monitors.tray._row_words(None, screen, [10, 15, 213, 25])
+            with self.subTest(ground=ground):
+                self.assertEqual([sent[0].getpixel(at) for at in ((0, 0), (12, 12), (50, 20))], [255, 255, 0])
 
 
 class ASubmenuInItsMenusPlace(unittest.TestCase):

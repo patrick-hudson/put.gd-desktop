@@ -1354,6 +1354,7 @@ class Menu:
         self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
         self.row = None   # the height of the row pressed last
         self.told = False   # True: Waybar's menu, whose rows are known to screen readers by their place
+        self.moving = ''     # what kept the menu from being read, in words
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
 
     def _lines(self, gap=24, outlines=True):
@@ -1390,8 +1391,11 @@ class Menu:
                 menu.paste(changed.crop(place), place[:2])
                 changed = menu
             box = (0, 0, *two.size) if changed is None else changed.getbbox()
+            self.moving = '; nothing as high as a menu is new, only %s' % (box,) if same else '; something still moved at %s' % (
+                ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox(),)
             return (two, changed, box) if same and box and box[3] - box[1] > 30 else None
         image, changed, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
+        self.moving = ''
         page = image.convert('RGB')
         if changed is not None:
             # A row of the menu that was there before, at the same height, would be read as one line with the new row.
@@ -1413,15 +1417,14 @@ class Menu:
 
         Read as a whole, a submenu had the test page's black blocks right beside its first letters: "Capture monitor" was read as
         "“apture monitor", and two checks failed though the menu was right (NixOS in a VM, 2026-12-23)."""
-        ctx, corner = self.ctx, _wall(self.ctx).monitors[self.head]
+        ctx, second = self.ctx, _wall(self.ctx).monitors[self.head] if self.head else None      # a check with one monitor has no wall
 
         def settled():
-            rects = []
-            for node in tray._old_rows(ctx) + tray._old_rows(ctx, submenu=True):
-                x, y, w, h = node['rect']
-                rects.append([x - corner['x'] if x >= corner['x'] else x, y - corner['y'] if y >= corner['y'] else y, w, h])
+            rects = [list(node['rect']) for node in tray._old_rows(ctx) + tray._old_rows(ctx, submenu=True)]
             if not rects:
                 return None
+            if second and max(x + w for x, y, w, h in rects) > second['width']:     # counted from the desktop's corner, not the monitor's
+                rects = [[x - second['x'], y - second['y'], w, h] for x, y, w, h in rects]
             box = min(r[0] for r in rects), min(r[1] for r in rects), max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
             one = ctx.target.capture_image(self.head)
             time.sleep(.3)
@@ -1458,7 +1461,7 @@ class Menu:
             return ctx.wait(look, 'the menu shows "%s"' % label, timeout=10)
         except RecipeFailed:
             _save(ctx, 'menu-without-row', ctx.target.capture_image(self.head))
-            raise RecipeFailed('the menu shows "%s" once; it reads: %s' % (label, ' | '.join(read)))
+            raise RecipeFailed('the menu shows "%s" once; it reads: %s%s' % (label, ' | '.join(read), self.moving))
 
     def pressed(self, line, image):
         """The row LINE is about to be pressed, and IMAGE is what the monitor shows until then."""
@@ -1642,11 +1645,13 @@ def _send_to_monitor_2(ctx):
     Hyprland says "ok" to some commands that it doesn't take, so where the window is afterwards is what counts."""
     clients = lambda: json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])
     pid = ctx.geometry('history')['pid']
-    window = [w['address'] for w in clients() if w['pid'] == pid]
+    left, found = _wall(ctx).monitors[1]['x'], [w for w in clients() if w['pid'] == pid]
+    window = [w['address'] for w in found]
     if len(window) != 1:
         ctx.blocked("Hyprland knows %d windows of put.gd's, so none was sent to monitor 2" % len(window))
+    if found[0]['at'][0] >= left:
+        return      # "+1" would take it back to monitor 1
     reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.move({ monitor = "+1", follow = true, window = "address:%s" })' % window[0]))
-    left = _wall(ctx).monitors[1]['x']
     try:
         ctx.wait(lambda: [w['at'][0] >= left for w in clients() if w['address'] == window[0]] == [True], "put.gd's window is on monitor 2", timeout=5)
     except DriverFailed:    # covered input or the time limit is an answer of its own
