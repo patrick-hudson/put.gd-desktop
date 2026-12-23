@@ -82,13 +82,13 @@ private slots:
   QVERIFY2(waitFor([&]{return window.readAllStandardOutput().contains("shown");}),window.readAllStandardError().constData());
   QVERIFY(waitFor([&]{return listed()==before+1;}));QVERIFY(!changes.isEmpty());
   // The window has its place and focus once it was drawn; what still arrives of that is let through first.
-  QTest::qWait(300);changes.clear();
+  putgd::test::settle(300);changes.clear();
   const auto titled=[&](const QString& title){
    window.write(title.toUtf8()+'\n');
    return waitFor([&]{ImageCopyCapture::Toplevel active;Error error;bool done=false;watcher.freezeActive([&](ImageCopyCapture::Toplevel found,Error failure){active=std::move(found);error=std::move(failure);done=true;});
     return waitFor([&]{return done;})&&!error&&active.title==title;});
   };
-  QVERIFY(titled("second"));QVERIFY(titled("third"));QTest::qWait(100);QCOMPARE(changes.size(),0);
+  QVERIFY(titled("second"));QVERIFY(titled("third"));PUTGD_COMPARE_STEADY(changes.size(),0,100);
   window.write("close\n");QVERIFY(waitFor([&]{return listed()==before;}));QVERIFY(!changes.isEmpty());
  }
  void lockDuringCopyIsRefused(){
