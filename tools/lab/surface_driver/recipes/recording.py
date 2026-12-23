@@ -12,12 +12,13 @@ import json
 import shlex
 import time
 
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.clips import RATE, Picture
 from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown
 from tools.lab.surface_driver.fixtures.uploads import track
 from tools.lab.surface_driver.recipes import in_turn, tray
 from tools.lab.surface_driver.recipes.selectors import (
-    _broken, _each, _in_turn, _new, _proof, _requester_hidden, _stand_in, _tell, bar_beside, recipe)
+    _broken, _each, _in_turn, _new, _proof, _requester_hidden, _runs, _stand_in, _stands, _tell, _without, bar_beside, recipe)
 
 EXPORT_BUDGET = 480
 
@@ -53,9 +54,18 @@ def still(ctx, path, time, look):
 
 
 def received(ctx, operation, check):
-    """The upload ended well; CHECK the file its link serves, which is also the one History kept. Returns that link."""
-    ended = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': operation}))['state'] in ('completed', 'partial', 'failed', 'cancelled') else None),
-                     'the upload ends', timeout=180)
+    """The upload ended well; CHECK the file its link serves, which is also the one History kept. Returns that link.
+    The receipt says which file was compared: a person who reads it can't see the server."""
+    last = [{}]
+
+    def over():
+        last[0] = ctx.call('operation.inspect', {'id': operation})
+        return last[0] if last[0]['state'] in ('completed', 'partial', 'failed', 'cancelled') else None
+    try:
+        ended = ctx.wait(over, 'the upload ends', timeout=180)
+    except RecipeFailed:
+        ctx.note('no file from the server could be compared: the upload has not ended, the recording is ' + str(last[0].get('state')))
+        raise
     why = [(i.get('error') or {}).get('code') for i in ended.get('items', [])]
     ctx.expect(ended['state'] == 'completed', 'the upload completes' + ('' if ended['state'] == 'completed' else '; it is %s: %s' % (ended['state'], why)))
     row = next(r for r in ctx.call('history.list', {'limit': 20})['records'] if r.get('operationId') == operation)
@@ -66,6 +76,7 @@ def received(ctx, operation, check):
     check(fetched)
     kept = ctx.call('history.detail', {'id': row['id']})['local']['path']
     ctx.expect(not ctx.shell('cmp -- ' + shlex.quote(fetched) + ' ' + shlex.quote(kept))['returncode'], 'the server holds the bytes History kept')
+    ctx.note("the file from the server was compared with the recording, frame by frame, and with History's file, byte by byte: both are right")
     return row['receipt']['directUrl']
 
 
@@ -113,6 +124,7 @@ def _cli(ctx):
 
 
 def _prepared(ctx, ask, target, sound=None, **options):
+    ctx.before_recording()      # Plasma knows the controls only as a window that wasn't there before
     rid = ask('recording.prepare', {'target': target, 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'adaptiveFps': False,
                                     'audio': {'system': bool(sound)}, **options})['recordingId']
     track(ctx._fixture_manager.scope, 'recording.cancel', rid)
@@ -136,9 +148,17 @@ def _witness(ctx, rid, pauses, sound=False, issue=None):
     return source, info
 
 
+def on_the_bar(ctx, button='record'):
+    """The recording controls' BUTTON while it is on the screen. Mint's Qt gives no ids, but the words."""
+    shown = {'owned': True, 'visible': True, 'showing': True}
+    if ctx.profile.get('at_spi', {}).get('object_names') is False:
+        return ctx.accessible({**shown, 'role': 'push button', 'name': {'record': 'Start recording', 'stop': 'Stop recording'}[button]})
+    return ctx.accessible({**shown, 'objectName': button})
+
+
 def _chosen_and_hidden(ctx, ask, scene, shows):
     """The two commands a finished recording doesn't show: one answers the open picker, one hides the controls."""
-    controls = lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'objectName': 'record'})
+    controls = lambda: on_the_bar(ctx)
     rid = _prepared(ctx, ask, {'kind': 'region'})
     ctx.wait(lambda: _inspect(ctx, rid).get('selecting'), 'the picker is open')
 
@@ -237,6 +257,7 @@ def cli_recording(ctx):
     """Record with sound, pause, trim, cut, cover, export every format and upload, all by CLI; then the same edit in a
     small window with its Edits list, and a copy saved through the file window."""
     from tools.lab.surface_driver.recipes.dialogs import choose_review_copy
+    from tools.lab.surface_driver.recipes.review import _press_button, _rows
     # The file window's fixture comes first: it starts put.gd anew, which forgets the destination's unlocked credentials.
     ask, scene, service = _cli(ctx), ctx.fixture('counter-desktop'), ctx.fixture('loopback-s3')
     ctx._fixture_manager.scope.patch({'actions': {'record': {'destination': 'upload', 'profileId': service.profile_id}}})
@@ -247,11 +268,11 @@ def cli_recording(ctx):
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
     ask('recording.review', {'id': rid, 'action': 'resize', 'width': 1100, 'height': 700})
     ctx.wait(lambda: ask('recording.review', {'id': rid, 'action': 'inspect'})['size'] == [1100, 700], 'the window is small')
-    ctx.click('editsToggle', window='review')
-    rows = lambda: ctx.accessible({'pid': ctx.geometry('review')['pid'], 'visible': True, 'showing': True, 'objectName': 'reviewPanelRow'})
+    _press_button(ctx, 'editsToggle')
+    rows = lambda: _rows(ctx)
     ctx.wait(lambda: len(rows()) == 3, 'Edits lists the trim, the cut and the cover')
     ctx.frame('small-with-edits', window='review')
-    ctx.click('editsToggle', window='review')
+    _press_button(ctx, 'editsToggle')
     ctx.wait(lambda: not rows(), 'and closes')
     path = scene.output_dir + '/through-the-file-window.mp4'
 
@@ -274,7 +295,7 @@ def controls_shown_again(ctx):
     recording they are back in their place, so it holds none of them."""
     ask, scene = _cli(ctx), ctx.fixture('counter-desktop')
     issue = 2896 if 'gnome' in ctx.desktop else None
-    controls = lambda button='record': bool(ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'objectName': button}))
+    controls = lambda button='record': bool(on_the_bar(ctx, button))
     shows = lambda words, test: _proof(ctx, 'bar.hidden-overlay', words, test)
 
     def gone(rid):
@@ -304,6 +325,7 @@ def controls_shown_again(ctx):
     def whole_screen(hide, look):
         """Record all of the screen, with the controls hidden if HIDE. LOOK: at them, and at the part of the clip before they are raised."""
         screen = list(scene.screens[0])
+        tray.no_banner(ctx)
         rid = _prepared(ctx, ask, {'kind': 'region', 'rect': screen})
         ctx.wait(lambda: _inspect(ctx, rid)['state'] == 'ready', 'the recording is ready', timeout=20)
         ctx.wait(controls, 'the controls are on the screen')
@@ -478,20 +500,28 @@ def _mcp_take(ctx, ask, rid, shows=lambda words, test: test()):
 
     def stands():
         ctx.expect((had := _inspect(ctx, rid))['state'] == 'paused', 'the recording is paused')
+        _stands(ctx)
+        time.sleep(1.5)     # the last frames before the pause may still be on their way, and put.gd tells the length once a second
+        had = _inspect(ctx, rid)
         time.sleep(1)
-        ctx.expect(_inspect(ctx, rid)['durationUs'] == had['durationUs'], 'and gets no longer')
+        now = _inspect(ctx, rid)
+        ctx.expect(now['durationUs'] == had['durationUs'], 'and gets no longer: %d us, then %d us' % (had['durationUs'], now['durationUs']))
 
     def goes_on():
-        ctx.wait(lambda: (s := _inspect(ctx, rid))['state'] == 'recording' and s['durationUs'] > at, 'the recording goes on')
-    with while_shown(ctx, rid, 'first'):
-        ask('recording.start', {'id': rid})
-    until(5_000_000)
-    _each(ctx, lambda: call('pause'), lambda: shows('pause stops the recording', stands))
-    at = _inspect(ctx, rid)['durationUs']
-    _each(ctx, lambda: call('resume'), lambda: shows('resume goes on with it', goes_on))
-    until(at + 3_000_000)
-    with while_shown(ctx, rid, 'last'):
-        ctx.expect(ask('recording.stop', {'id': rid})['stopReason'] == 'user', 'Stop ends the recording')
+        return ctx.wait(lambda: s if (s := _inspect(ctx, rid))['state'] == 'recording' and s['durationUs'] > at else None, 'the recording goes on')
+    try:
+        with while_shown(ctx, rid, 'first'):
+            ask('recording.start', {'id': rid})
+        _runs(ctx)
+        until(5_000_000)
+        _each(ctx, lambda: call('pause'), lambda: shows('pause stops the recording', stands))
+        at = _inspect(ctx, rid)['durationUs']
+        _each(ctx, lambda: (_runs(ctx), call('resume')), lambda: shows('resume goes on with it', goes_on))
+        until(at + 3_000_000)
+        with while_shown(ctx, rid, 'last'):
+            ctx.expect(ask('recording.stop', {'id': rid})['stopReason'] == 'user', 'Stop ends the recording')
+    finally:
+        _stands(ctx)        # the next check on this desktop takes pictures again
     return [[at / 1000, at / 1000, (asked['resume'] - done['pause']) * 1000, (done['resume'] - asked['pause']) * 1000]]
 
 
@@ -587,14 +617,30 @@ def region_output(ctx):
         """Record, press Upload in the review window, and get the link of what arrived on the server, which is that clip."""
         clip = recording(scope)
         ctx.view('recording.review', {'id': clip.id, 'action': 'inspect'})
-        ctx.frame(label, window='review')
-        ctx.click('upload', window='review')
+        try:
+            ctx.geometry('review')
+        except RecipeBlocked as error:
+            if 'no compositor window witness' not in error.reason:
+                raise
+            # A real GNOME desktop tells nobody where a window is. The check is about where the clip goes, not about the button.
+            ctx.note('Upload is asked for by command: this desktop does not say where the button is')
+            ctx.frame(label)
+            ctx.call('recording.upload', {'id': clip.id, 'revision': _inspect(ctx, clip.id)['edit']['revision']})
+        else:
+            ctx.frame(label, window='review')
+            ctx.click('upload', window='review')
         link = received(ctx, clip.id, lambda path: judge(ctx, path, clip.source, trim=[0, None], cuts=[], masks=[], fmt='mp4', codec='h264'))
         _new(ctx, clip.id)
         return link
 
+    folders = {'blueshelf': 'the folder where Capture region uploads', 'greenshelf': "Record screen's own folder"}
+
     def lies_in(link, name, words):
-        _proof(ctx, 'recsel.inherits-region-output', words, lambda: ctx.expect('/' + name + '/' in link, 'the clip is in the server folder of ' + name))
+        def there():
+            lies = next((said for folder, said in folders.items() if '/' + folder + '/' in link), 'neither folder')
+            ctx.note('on the server the clip lies in ' + lies + '; it has to be ' + folders[name])
+            ctx.expect('/' + name + '/' in link, 'on the server the clip lies in ' + folders[name])
+        _proof(ctx, 'recsel.inherits-region-output', words, there)
     inherited = lambda link: lies_in(link, 'blueshelf', 'without an output of its own the clip goes where Capture region uploads')
     its_own = lambda link: lies_in(link, 'greenshelf', 'with an output of its own the clip goes there')
     ctx.break_here()
@@ -609,15 +655,21 @@ def region_output(ctx):
     _tell(ctx)
 
 
-def _finished_behind(ctx):
-    """Red: the recording is thrown away while the menu still offers to show it."""
-    ctx.call('recording.cancel', {'id': ctx.call('recording.capabilities')['active']})
-
-
-@recipe('tray.menu-recording-status', desktop_drawn=True, timeout=300, red=_finished_behind)
+@recipe('tray.menu-recording-status', desktop_drawn=True, timeout=420, red=_in_turn)
 def tray_menu_status(ctx):
-    """While a recording is there, the tray menu offers to show it where Record screen was: the review window opens."""
+    """While a recording is there, the tray menu offers to show it where Record screen was: the review window comes to the front."""
+    def menu(label):
+        """What the menu has now for recordings."""
+        tray._menu(ctx)
+        rows = ctx.wait(lambda: [n['name'] for name in ('Show recording*', 'Record screen') for n in tray._nodes(ctx, name, 'menu item')], 'the menu has a row for recordings')
+        ctx.note('%s: the menu has %s' % (label, ', '.join(rows)))
+        tray._menu_frame(ctx, label)
+        tray._dismiss_menu(ctx, keys=False)      # the recording's bar lies over put.gd's window
+        return rows
     with tray._local(ctx, desktop_menu=True):
+        ctx.break_here()
+        turning = getattr(ctx, '_missed', None) is not None
+        had = menu('no-recording') if turning else None
         active = ctx.fixture('tray-active-recording')     # under way
         tray._panel_in_sight(ctx, active.uncover)
         rid = active.id
@@ -625,16 +677,31 @@ def tray_menu_status(ctx):
             if act:
                 act()
             ctx.wait(lambda: _inspect(ctx, rid)['state'] == phase, 'the recording is ' + phase, timeout=30)
+            right = lambda rows: ctx.expect(rows == ['Show recording (%s)' % said], 'the menu says Show recording (%s) in the place of Record screen' % said)
+            if turning:      # the menu as it was before this happened
+                _without(ctx, lambda: right(had), 'what happened to the recording')
+            had = menu(phase)
+            right(had)
+
+        # The review window opens by itself. Another window goes in front, so that only the click can bring it back.
+        ctx.fixture('settings-focus-loss').focus()
+
+        def in_front():
+            try:
+                ctx.focus('review', raise_window=False)      # not raised by the driver
+            except DriverFailed as error:
+                if not str(error).startswith("input target 'review' is obscured by "):
+                    raise
+                ctx.note('not yet: ' + str(error))
+                return False
+            return True
+        ctx.expect(not in_front(), 'another window is in front of the review window')
+        ctx.frame('covered')
+
+        def show():
             tray._menu(ctx)
-            shown = ctx.wait(lambda: [n['name'] for n in tray._nodes(ctx, 'Show recording*', 'menu item')], 'the menu offers to show the recording')
-            ctx.expect(shown == ['Show recording (%s)' % said], 'it says what the recording is doing: ' + ', '.join(shown))
-            ctx.expect(not tray._nodes(ctx, 'Record screen', 'menu item'), 'it replaces Record screen')
-            tray._menu_frame(ctx, phase)
-            if phase != 'reviewing':
-                tray._dismiss_menu(ctx)
-        ctx.break_here()
-        tray._press(ctx, shown[0], 'menu item')
-        # Not raised by the driver: the click has to do it.
-        ctx.focus('review', raise_window=False)
+            tray._press(ctx, 'Show recording (review)', 'menu item')
+        _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front'))
         ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the recording is still there to review')
         ctx.frame('after')
+    _tell(ctx)
