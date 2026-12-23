@@ -336,6 +336,16 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    readings.append({{i},lower.left(sign)+'@'+domain});break;
   }
  }
+ // How far a domain is from the nearest one of the whole addresses at a left edge, of at most 64.
+ const auto distance=[&](const QString& domain,int edge,int height){
+  QStringList seen;int off=int(domain.size());
+  for(qsizetype k=0;k<whole.size()&&seen.size()<64;++k){
+   const auto& there=candidates.at(whole.at(k));
+   if((std::abs(there.rect.left()-edge)>height/2&&std::abs(there.rect.left()+numberWidth(there)-edge)>height/2)||seen.contains(domains.at(k)))continue;
+   seen.append(domains.at(k));off=qMin(off,editDistance(domain,QString(domains.at(k)).remove(other)));
+  }
+  return off;
+ };
  int closest=0;
  for(const auto& [words,text,pieces]:std::as_const(readings)){
   const int i=words.first();const auto parts=word.match(text);
@@ -347,11 +357,6 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   const auto mark=read.lastIndexOf(dot);const auto label=read.mid(mark+1),tail=label.mid(label.lastIndexOf('-')+1);
   auto domain=read,host=read.left(qMax<qsizetype>(mark,0));domain.remove(other);host.remove(other);
   if(promptAfter(plain,candidates,words.last()))continue;
-  // Of a word's readings the one nearest to a domain of the column counts, the shorter one of two alike ("papermoon example.or g").
-  int off=int(domain.size());
-  for(qsizetype k=0;k<qMin<qsizetype>(domains.size(),64);++k)off=qMin(off,editDistance(domain,QString(domains.at(k)).remove(other)));
-  const bool again=pieces&&!found.isEmpty()&&found.last().first()==i;
-  if(again&&off>=closest)continue;
   const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
   if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
   const bool ending=known.match(read).hasMatch();
@@ -380,7 +385,16 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
     if(!host.isEmpty())alike=label==end||(domain.size()>=8&&tail==label&&editDistance(label,end)<=most);
     else if(domain.size()>=8)for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=tail.size();++n)alike=editDistance(tail.right(n),end)<=most;
    }
-   if(alike&&column>=2){if(again)found.removeLast();found.append(words);closest=off;break;}
+   if(!alike||column<2)continue;
+   if(pieces){
+    // The words after it have to bring the domain nearer than it is alone ("papermoonexample to"), and of several readings the nearest
+    // counts, the shorter one of two alike ("papermoon example.or g").
+    const int off=distance(domain,edge,height);const bool again=!found.isEmpty()&&found.last().first()==i;
+    if(off>=distance(plain.at(i).mid(plain.at(i).indexOf('@')+1).toLower().remove(other),edge,height)||(again&&found.last().size()>1&&off>=closest))continue;
+    if(again)found.removeLast();
+    closest=off;
+   }
+   found.append(words);break;
   }
  }
  return found;
@@ -4806,7 +4820,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    for(const auto& words:columnAddresses(plain,email,candidates)){
     const auto inside=[&](int w){return words.contains(w);};
     const auto part=[&](const QList<int>& prior){return prior.size()<words.size()&&std::all_of(prior.cbegin(),prior.cend(),inside);};
-    if(std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
+    if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
     pending.append(words);
    }
    pending.append(domainColumns(plain,candidates,identifiers));
