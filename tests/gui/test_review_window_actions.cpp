@@ -1045,6 +1045,21 @@ private slots:
         }
     }
 
+    // While recording, Stop keeps the clip and Discard only asks.
+    void stoppingKeepsTheClipAndDiscardStillAsks() {
+        ControlBar::Options o;
+        o.targetLabel = "Region"; o.formats = {"mp4"}; o.codecs = {{"mp4", QJsonArray{"h264"}}};
+        ControlBar bar(o, config());
+        bar.setState("recording"); bar.show();
+        auto* stop = bar.findChild<QPushButton*>("stop");
+        auto* discard = bar.findChild<QPushButton*>("cancel");
+        QVERIFY(stop && discard);
+        QSignalSpy stopped(&bar, &ControlBar::stopRequested), cancelled(&bar, &ControlBar::cancelRequested);
+        stop->click(); QCOMPARE(stopped.size(), 1); QCOMPARE(cancelled.size(), 0);
+        discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
+        bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
+    }
+
     // #3340: a folder chooser with no folder to start in opens in the home folder, never where the desktop likes.
     void aFolderChooserAlwaysStartsInAFolder() {
         const auto before = qgetenv("PUTGD_FILE_DIALOG");
@@ -1063,20 +1078,6 @@ private slots:
             QCOMPARE(chooser.fallbackDialog()->directory().canonicalPath(), QDir(opens).canonicalPath());
             chooser.cancel();
         }
-    }
-    // While recording, Stop keeps the clip and Discard only asks.
-    void stoppingKeepsTheClipAndDiscardStillAsks() {
-        ControlBar::Options o;
-        o.targetLabel = "Region"; o.formats = {"mp4"}; o.codecs = {{"mp4", QJsonArray{"h264"}}};
-        ControlBar bar(o, config());
-        bar.setState("recording"); bar.show();
-        auto* stop = bar.findChild<QPushButton*>("stop");
-        auto* discard = bar.findChild<QPushButton*>("cancel");
-        QVERIFY(stop && discard);
-        QSignalSpy stopped(&bar, &ControlBar::stopRequested), cancelled(&bar, &ControlBar::cancelRequested);
-        stop->click(); QCOMPARE(stopped.size(), 1); QCOMPARE(cancelled.size(), 0);
-        discard->click(); QVERIFY(bar.confirming()); QCOMPARE(cancelled.size(), 0);
-        bar.findChild<QPushButton*>("keepRecording")->click(); QVERIFY(!bar.confirming()); QCOMPARE(cancelled.size(), 0);
     }
     // #2405: encrypted, what goes out is a page: a refused export is said by the page's size (a 10 MB clip fits a
     // 12 MB limit, its page doesn't), and the switcher offers only destinations that take the encrypted page; choosing
