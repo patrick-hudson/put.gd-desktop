@@ -914,6 +914,7 @@ bool ScrollSession::visit(int notches) {
     const auto finishVisit = [&](bool sent) {
         if (opts_.blindVisits)
             blindUntil_ = opts_.pointerOffPage && stopping() ? INT64_MAX : clock_.nowMs() + 60;
+        visitedAt_ = clock_.nowMs();
         return sent;
     };
     if (opts_.blindVisits) blindUntil_ = INT64_MAX;
@@ -933,6 +934,8 @@ bool ScrollSession::visit(int notches) {
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
     leftOutAt_ = -1;
     changedAt_ = -1;
+    // What the pointer lit up on its way in is no movement either.
+    toTopChanged_ = toTopMaskScrolled_ = false;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
@@ -1419,7 +1422,7 @@ void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
         const bool maskScrolled = !diffNow && !toTopAnim_.empty() && digest_.size() == scratchDigest_.size() &&
                                   looksLikeVerticalScroll(scratchDigest_, digest_);
         if (diffNow || maskScrolled) {
-            if (!toTopChanged_) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(t - toTopSent_));
+            if (!toTopChanged_) toTopFirstAt_ = t;
             toTopChanged_ = true;
             toTopChangedAt_ = changedAt_ = t;
             if (maskScrolled) toTopMaskScrolled_ = true;
@@ -1476,6 +1479,7 @@ void ScrollSession::toTopTick() {
         if (digest_.empty()) return;  // the first look at the screen
         if (checkDigest_.empty()) checkDigest_ = digest_;
         toTopSent_ = now;
+        toTopMovedBefore_ = toTopMoved_;
         toTopChanged_ = false;
         toTopChangedAt_ = -1;
         toTopMaskScrolled_ = false;
@@ -1485,6 +1489,9 @@ void ScrollSession::toTopTick() {
     }
     const auto still = [&] {
         toTopSent_ = -1;
+        // The picture is as it was: rows that lit up and went out among others
+        // like them only looked scrolled.
+        toTopMoved_ = toTopMovedBefore_;
         if (toTopNotchesNow_ > opts_.toTopNotches) {
             // A larger step that moved nothing proves nothing: the plain step decides.
             toTopNotchesNow_ = opts_.toTopNotches;
@@ -1524,8 +1531,10 @@ void ScrollSession::toTopTick() {
         }
         endToTop(true, {});
     };
+    // Until the pointer has been gone for a moment, what it lit up still shows.
+    const bool gone = now - visitedAt_ >= opts_.settleMs;
     if (toTopChanged_) {
-        const bool rested = now - toTopChangedAt_ >= opts_.settleMs;
+        const bool rested = gone && now - toTopChangedAt_ >= opts_.settleMs;
         if (!rested && now - toTopSent_ < opts_.stepTimeoutMs) return;
         if (!toTopMaskScrolled_ && differingRows(digest_, checkDigest_, &toTopAnim_) <= samePictureRows) { still(); return; }
         // If the step timed out without settling and no bands settled to new
@@ -1552,6 +1561,7 @@ void ScrollSession::toTopTick() {
         // It moved: bigger steps while it keeps moving. After a still step
         // at this wheel point that one was lost, and two prove no top any more.
         if (toTopStill_ > 0 && stillSince_) toTopLostStep_ = true;
+        if (toTopFirstAt_ >= 0) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(toTopFirstAt_ - toTopSent_));
         toTopSent_ = -1;
         toTopStill_ = 0;
         toTopMoved_ = true;
@@ -1564,10 +1574,23 @@ void ScrollSession::toTopTick() {
         progress();
         return;
     }
-    if (now - toTopSent_ >= responseWaitMs()) {
-        toTopRested_ = now;
-        still();
+    if (now - toTopSent_ < responseWaitMs() || !gone || now <= blindUntil_) return;
+    // As for the image's steps: a page that redraws once has shown it only in
+    // a frame left out (#2820). It answered then, not now.
+    if (const int64_t leftOutAt = std::exchange(leftOutAt_, -1); leftOutAt >= 0) {
+        if (auto fresh = source_.freshFrame(2000)) feed(*fresh);
+        if (toTopChanged_) toTopFirstAt_ = std::max(leftOutAt, toTopSent_);
+        return;
     }
+    // The answer to the step before may have come while the pointer was on its way in.
+    if (differingRows(digest_, checkDigest_, &toTopAnim_) > samePictureRows) {
+        toTopChanged_ = true;
+        toTopChangedAt_ = toTopSent_;
+        toTopFirstAt_ = -1;
+        return;
+    }
+    toTopRested_ = now;
+    still();
 }
 
 void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
