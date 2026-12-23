@@ -2099,15 +2099,16 @@ other tool active it does not. The user's side is in the
       which is the middle one of the gaps between two ordinary words, and at most 0.35 of the line
       height. On a page with fewer than five such gaps the limit is 0.25 of the line height.
       `lunch @ mail.example` has two real spaces and stays as read. When the name has a dot, digit,
-      hyphen or underscore after a letter, the limit is half as wide again. A domain ending that stands
-      alone (`@tidewater example`) is taken too, when an address on the page has that ending and its gap
-      fits in the same limit.
-    - A letter or digit that looks like an `@` (`Q`, `C`, `G`, `a`, `d`, `e`, `f`, `o`, `0`) counts as one
-      when the domain of a whole address at the same left edge follows it (`corinQmail.example`). Before
-      it stand at least three letters, the last sign a letter or digit. One letter in six of that domain
-      may be misread. `mail.example`, `docs.mail.example`, `mymail.example` and every word that starts with
-      `www.` stay as read. Only the first 64 different domains at an edge are compared, so a tall page
-      stays quick.
+      hyphen or underscore after a letter, the limit is half as wide again. A domain ending
+      may stand alone too (`ada @tidewater example`) when an address on the page has that ending; its gap
+      is added to the others, and together they must fit in the limit. A split address with a known ending
+      also counts as a whole one for the column.
+    - A letter or digit that looks like an `@` (`Q`, `C`, `G`, `A`, `D`, `E`, `F` or `O` in either case, or
+      `0`) counts as one when the domain of a whole address at the same left edge follows it
+      (`corinQmail.example`). The part before it has at least three letters and ends in a letter or digit.
+      One letter in six of that domain may be misread. `mail.example`, `docs.mail.example`,
+      `mymail.example` and every word that starts with `www.` stay as read. Only the first 64 different
+      domains at an edge are compared, so a tall page stays quick.
 
     On 120 made-up Calc sheets with 3,405 addresses, the mostly readable ones went from 301 to 251 with
     Tesseract and from 191 to 173 with PaddleOCR. Limits: an `@` read as a letter before a domain that no
