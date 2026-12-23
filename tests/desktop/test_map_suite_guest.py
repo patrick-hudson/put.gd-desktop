@@ -305,3 +305,9 @@ esac"""}
     (tools / 'sudo').write_text('#!/bin/sh\necho "sudo: a password is required" >&2; exit 1\n')
     with pytest.raises(CouldntRun, match='a password is required'):
         g.root('true')
+
+
+def test_the_driver_takes_every_package_that_a_guest_can_have():
+    from tools.lab.surface_driver import run
+    kinds = {kind for files in guest.ASSETS.values() for kind in files}
+    assert 'arch' in kinds and kinds <= set(next(a for a in run.parser()._actions if a.dest == 'package').choices)

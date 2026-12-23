@@ -1208,7 +1208,7 @@ def _repository_channel(ctx):
     ctx.expect(named, 'the page names the file of the repository')
     lines = ctx.shell('cat ' + shlex.quote(named[1]))['stdout'].splitlines()
     channel = next((name for name in ('stable', 'nightly') if any(
-        line.startswith(('Suites:', 'baseurl=')) and name in line for line in lines)), None)
+        line.startswith(('Suites:', 'baseurl=', 'Server = ')) and name in line for line in lines)), None)
     ctx.note(said + ' There: ' + str(channel))
     ctx.expect(channel and _text(ctx, 'updateChannel').lower() == channel, 'the page shows the channel of that file')
 
