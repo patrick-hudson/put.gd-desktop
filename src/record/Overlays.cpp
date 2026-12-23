@@ -711,7 +711,7 @@ void ControlBar::tick() {
     if (time_->text() == text) return;
     const bool longer = time_->text().size() != text.size();
     time_->setText(text);
-    if (longer) refresh();  // the hour came: the bar's size is fixed and does not follow by itself
+    if (longer) refresh();  // 100 minutes: the bar's size is fixed and does not follow by itself
 }
 qint64 ControlBar::shownUs() { return clock_.shown(wall_.nsecsElapsed() / 1000); }
 bool ControlBar::ticking() const { return ticker_->isActive(); }

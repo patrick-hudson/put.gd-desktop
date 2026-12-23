@@ -1060,10 +1060,16 @@ private slots:
             widths.insert(bar.width());
         }
         QVERIFY(widths.size() > 1);
-        // After an hour the time is longer, and the bar grows with it.
+        // The dot and Stop that stay when the whole screen is recorded.
+        bar.setHandleWhileRecording(true);
+        bar.setState("recording");
+        QVERIFY(bar.width() < *std::min_element(widths.cbegin(), widths.cend()));
+        QVERIFY(bar.minimumSize() == bar.size() && bar.maximumSize() == bar.size());
+        bar.setHandleWhileRecording(false);
+        // After 100 minutes the time is longer, and the bar grows with it.
         bar.setState("recording");
         const int before = bar.width();
-        recorded = 3605000000;
+        recorded = 6005000000;
         PUTGD_TRY_VERIFY(bar.width() > before);
         QVERIFY(bar.minimumSize() == bar.size() && bar.maximumSize() == bar.size());
     }
