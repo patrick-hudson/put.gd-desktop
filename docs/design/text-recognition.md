@@ -69,7 +69,7 @@ What it does not do:
    #1941 and #1962).
 
    One character reads "1 character" and one code "1 code". Characters are counted as a person
-   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut, the
+   counts them (grapheme clusters): an emoji with a skin tone, a flag or a family is one. When the result was cut but holds something, the
    message adds a second line, "The text was cut at a size or time limit.". When a language
    from Settings had no data, it adds "(German data is missing)" or "(German and French data
    are missing)". So does Copy text of a page whose script was detected but whose language has no
@@ -422,8 +422,8 @@ across all panels.
   the result's bounds would cut them: a word over 256 bytes, the 20,000-word cap, or the 8 MiB
   output. They join only a result those bounds left whole.
 
-`truncated` still means what it did: the first pass did not finish, or the first pass's own
-result was cut at a size bound. Until #1929 the token read ran on one engine for as long as the first pass
+`truncated` means that the first pass did not finish, that its own result was cut at a size bound, or
+that the search for codes ran out of its time (#2876). Until #1929 the token read ran on one engine for as long as the first pass
 took, which doubled a dense 4K check on a 4-core i5 (5.2 s to 10.3 s). On the 978-image corpus
 test split the one budget covered 1,351 secrets against 1,347 and flagged 642 decoys against
 652, with the copied text identical.
@@ -555,10 +555,11 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     Zen 4c cores 144, all with the same maximum frequency. With two faster physical cores it keeps
     every CPU, as measured on a dense 4K terminal: 2.18 s on the four Zen 4 CPUs, 2.06 s on four Zen 4c cores,
     1.94 to 2.05 s on any four CPUs, and 1.88 s on eight.
-- **Codes first.** ZXing-cpp reads the full grey image. Above 2.5 megapixels it gets the image in
+- **Codes first.** ZXing-cpp reads the full grey image. From 2.5 megapixels it gets the image in
   tiles of 1280 pixels that overlap by 320, then the image at half the size in the same tiles, and
   so on until one tile holds it all, so that a code larger than the overlap is whole in some tile.
-  Two reads with the same content whose areas share at least half of the smaller one are one code.
+  Two reads of one format with the same bytes are one code when the boxes around them share at least
+  half of the smaller box.
   ZXing works a code's corners out and can put one just outside the image. put.gd refuses a result
   with such a corner, text and all, so the helper moves it to the image's edge. ZXing compares every
   three finder-like marks of an image, and dense small print has thousands: until #2876 one 4K page
@@ -635,7 +636,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `sharedRecMaxModelBytes` (5 MiB, checked consistently for single-tile and multi-tile
     jobs), a background thread preloads `recSession` under the same shared `OrtEnv` during
     `det` inference (with synchronous fallback otherwise, and cooperative cancellation across
-    stages on early return or timeout); `detSession` is destroyed before `rec` runs while
+    stages on early return or timeout); `detSession` is destroyed once the last tiles have been
+    through `det`, which is before any `rec` run on a picture below 10 megapixels, while
     the shared `OrtEnv` and its allocator stay alive for `recSession` (preventing ORT 1.21
     concurrent `CreateEnv` schema-registry stderr noise).
   - **DBNet detection at full size, in tiles (#2851).** Detection reads the picture at its own
@@ -1262,7 +1264,7 @@ other tool active it does not. The user's side is in the
 - **Panel.** The state ("Recognizing…", "214 words", "No text found",
   "Couldn't read any text in time. Try a smaller area.", or a failure's message), Copy selection, Copy all text (codes included, as in the action), the note "Reads the
   original image. Marks you added are not included, and Blur does not hide text from it.", and
-  "The text was cut at a size or time limit." for a truncated result.
+  "The text was cut at a size or time limit." for a truncated result that holds something.
 - **Codes.** One row each, with its kind (QR code, Micro QR code, Data Matrix or Aztec code),
   its content on one elided line with unusual characters escaped, and Copy. A valid http or https
   URL's row shows the whole URL wrapped, with the host in its ASCII form, so it is in view before
@@ -2482,8 +2484,9 @@ other tool active it does not. The user's side is in the
     the part that was checked." in place of the second, and always adds "Quick redact stopped before
     checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
     picture full of small text can run out of time, and so can an ordinary one on a slow or busy
-    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
-    verdict and no upload confirmation.
+    computer. PaddleOCR reads from the top, so the lines it left out are the last ones, but the search
+    for codes and the matching stop at limits of their own. There is no "safe" verdict and no upload
+    confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username
