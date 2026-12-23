@@ -197,6 +197,34 @@ class RowThatDoesNotSay(unittest.TestCase):
             self.assertEqual(tray._told_enabled(None, lambda text: False), {})
 
 
+class TheDesktopAnswersForTheHotkey(unittest.TestCase):
+    def answer(self, *bindings):
+        """What the check goes by when put.gd says these BINDINGS one after the other, and how often it asked."""
+        asked = []
+
+        def call(method):
+            asked.append(method)
+            return {'diagnostics': {'shortcuts': {'bindings': {'record': bindings[min(len(asked), len(bindings)) - 1]}}}}
+
+        def wait(ready, what, timeout):
+            for _ in range(5):
+                if value := ready():
+                    return value
+            raise RecipeFailed(what)
+        found = tray._bound(SimpleNamespace(call=call, wait=wait), 'record')
+        return found['shortcuts']['bindings']['record'], len(asked)
+
+    def test_it_waits_for_a_busy_gnome_and_takes_a_refusal_at_once(self):
+        """tray.shortcut_record on Ubuntu, 2026-12-23: put.gd had asked for the hotkey, and GNOME hadn't answered yet."""
+        asked = {'bound': False, 'requested': 'Ctrl+Shift+5'}
+        bound = {**asked, 'bound': True, 'actual': 'Ctrl+Shift+5'}
+        self.assertEqual(self.answer(asked, asked, bound), (bound, 3))
+        self.assertEqual(self.answer({**asked, 'state': 'pending'}, bound), (bound, 2))
+        for refused in {**asked, 'error': 'shortcut_conflict'}, {**asked, 'state': 'unbound'}, {'bound': False, 'requested': '', 'error': 'disabled'}, {}:
+            self.assertEqual(self.answer(refused, bound), (refused, 1))
+        self.assertEqual(self.answer(asked)[0], asked, 'an answer that never comes is no hotkey')
+
+
 class TheNextBannerComes(unittest.TestCase):
     def test_the_pointer_moves_even_when_it_is_in_the_middle_already(self):
         """Fedora, 2026-12-22 and 23: the pointer was sent where it stood. GNOME saw nobody, kept that banner, and the album's behind it never came."""

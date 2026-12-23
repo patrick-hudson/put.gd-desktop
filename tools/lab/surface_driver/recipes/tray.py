@@ -1682,11 +1682,13 @@ def _drag_and_compare(ctx, identity, action, shown):
 
 
 def _bound(ctx, action):
-    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment."""
+    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment, and so does a busy GNOME."""
     def answered():
         found = ctx.call('ui.snapshot')['diagnostics']
-        state = found.get('shortcuts', {}).get('bindings', {}).get(action, {}).get('state')
-        return found if state != 'pending' else None
+        binding = found.get('shortcuts', {}).get('bindings', {}).get(action, {})
+        # GNOME's has no state: while put.gd waits for GNOME, it is not bound and says no reason. A refusal has its error (GnomeAdapter.cpp).
+        waiting = binding.get('state') == 'pending' or binding.get('requested') and not any(binding.get(key) for key in ('bound', 'error', 'state'))
+        return None if waiting else found
     try:
         return ctx.wait(answered, 'the desktop answers for the shortcut', timeout=15)
     except RecipeFailed:
