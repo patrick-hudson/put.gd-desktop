@@ -445,7 +445,7 @@ def free_display(monitors=1):
 def launch(row, run, out, job, monitors=None):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater.
     monitors: lab.py's layout of more than one."""
-    from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
+    from tools.lab.nightly_desktop_guest import before_install, switch_off_version_count
     heads = monitors.count(',') + 1 if monitors else 1
     pinned, number = [], free_display(heads)
     if row.get('knownHosts'):
@@ -470,7 +470,12 @@ def launch(row, run, out, job, monitors=None):
         said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
     if said.strip():
         raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
-    hold_package_updates(run, out)
+    try:
+        before_install(run, out)
+    except RuntimeError as error:
+        if type(error) is not RuntimeError:     # a LabError's words may name addresses and folders
+            raise
+        raise CouldntRun(str(error)) from error
     switch_off_version_count(run, out)
 
 

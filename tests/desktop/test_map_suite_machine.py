@@ -132,6 +132,7 @@ class Aurora(unittest.TestCase):
         made.held.run.return_value.returncode = 0
         with tempfile.TemporaryDirectory() as out, mock.patch.object(lab, 'guest_session', lambda run, script, **_: ran.append(script) or ''), \
                 mock.patch.object(lab, 'ssh', side_effect=list(versions)), \
+                mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={})), \
                 mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt), self.assertRaises(ends):
             made.prepare({}, Path(out))
         return ran
@@ -155,6 +156,14 @@ class Aurora(unittest.TestCase):
                     mock.patch.object(machine.guard, 'free_until', lambda host, now: now + machine.dt.timedelta(hours=9)), self.assertRaises(ZeroDivisionError):
                 machine.Machine(owner, None).open(0)
         self.assertEqual([needs['need_disk_gib'] for needs in asked], [machine.AURORA_GIB, machine.NEEDS['need_disk_gib']])
+
+
+class Image(unittest.TestCase):
+    def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
+        place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
+        with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
+                self.assertRaisesRegex(CouldntRun, r'libOpenGL\.so\.0 \(needed by usr/bin/putgd\)'):
+            place.prepare({}, Path('unused'))
 
 
 class TwoMonitors(unittest.TestCase):
