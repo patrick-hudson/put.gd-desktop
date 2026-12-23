@@ -175,6 +175,11 @@ def _window_node(ctx, window, query):
         node = ctx.wait(observed, 'one enabled History child acquires live bounds')
     except RecipeFailed:
         ctx.blocked('History input requires one owned, enabled native child with live bounds after waiting.', issue=820)
+    return box, node, _node_point(ctx, box, node)
+
+
+def _node_point(ctx, box, node):
+    """The middle of NODE for click_at(). It has to lie inside the window BOX."""
     x, y, width, height = node['rect']
     point = (x + width / 2, y + height / 2)
     if (min(width, height) <= 0 or node.get('coordinate_space') == 'window-relative'
@@ -183,9 +188,8 @@ def _window_node(ctx, window, query):
         ctx.blocked('History child has no verified desktop point inside its live window.', issue=820)
     # accessible() returns desktop coordinates; click_at() takes head pixels.
     scale = 1 if ctx.profile.get('session') == 'x11' else box.get('scale', 1)
-    point = tuple(round((value - box.get(origin, 0)) * scale)
-                  for value, origin in zip(point, ('screen_x', 'screen_y')))
-    return box, node, point
+    return tuple(round((value - box.get(origin, 0)) * scale)
+                 for value, origin in zip(point, ('screen_x', 'screen_y')))
 
 
 def _click_window_node(ctx, window, query):
@@ -229,14 +233,16 @@ def _searched_row_node(ctx):
     return rows[0]
 
 
-def _double_history_row(ctx):
+def _searched_row(ctx, button='left', double=False):
+    """Click the searched row at the place it was found. Asked for again by its name, Mint gives the hidden gallery's item too."""
     node = _searched_row_node(ctx)
-    previous = ctx.profile.get('live_controls', {})
-    ctx.profile['live_controls'] = {**previous, 'historySearchedRow': {'name': node['name'], 'role': 'list item'}}
-    try:
-        ctx.double_click('historySearchedRow', window='history')
-    finally:
-        ctx.profile['live_controls'] = previous
+    box = _wait_window(ctx, 'history')
+    point = _node_point(ctx, box, node)
+    ctx.focus('history', raise_window=False)
+    if double:
+        ctx.double_click_at(*point, head=box.get('head', 0))
+    else:
+        ctx.click_at(*point, button=button, head=box.get('head', 0))
 
 
 def _click_history_node(ctx, query):
@@ -1697,7 +1703,7 @@ def mcp_inspect(ctx):
         else:
             moving = {k for k in before[name].keys() | after[name].keys() if before[name].get(k) != after[name].get(k)}
             # put.gd gives memory back on its own, so these can change for a moment between the two looks and read the same in both.
-            moving |= {('memory', key) for key in _result(inspection[name]).get('memory', {}) if key != 'allocatorReclamationSupported'}
+            moving |= {k for k in after[name] if k[0] == 'memory' and k != ('memory', 'allocatorReclamationSupported')}
         wrong = sorted('.'.join(map(str, k)) for k in (said.keys() | after[name].keys()) - moving if k not in said or
                        k not in after[name] or said[k] != after[name][k])
         ctx.note('%s: %d values, %d of them moving%s' % (name, len(said), len(moving), ': ' + ', '.join(
@@ -2140,7 +2146,7 @@ def list_gestures(ctx):
     _details(ctx)
     ctx.keys('Esc')
     ctx.wait(lambda: not _state(ctx)['detailsOpen'], 'Escape closes Enter details')
-    _double_history_row(ctx)
+    _searched_row(ctx, double=True)
     ctx.wait(lambda: _state(ctx)['detailsOpen'], 'double-click opens exact selected delegate')
     ctx.expect(_state(ctx)['selectedIds'] == [row['id']], 'double-click preserves receipt identity')
     ctx.keys('Esc')
@@ -2154,13 +2160,7 @@ def list_gestures(ctx):
     _search(ctx, _distinct_text(ctx, row))
     _focus_items(ctx)
     ctx.keys('Home')
-    previous = ctx.profile.get('live_controls', {})
-    node = _searched_row_node(ctx)
-    ctx.profile['live_controls'] = {**previous, 'historySearchedContextRow': {'name': node['name'], 'role': 'list item'}}
-    try:
-        ctx.click('historySearchedContextRow', window='history', button='right')
-    finally:
-        ctx.profile['live_controls'] = previous
+    _searched_row(ctx, button='right')
     _wait_menu(ctx, 'Copy details')
     ctx.frame('context-menu')
     copied = _copied_row_details(ctx, row)

@@ -23,7 +23,8 @@ from tools.lab.surface_driver.fixtures.base import on_physical_desktop
 from tools.lab.surface_driver.recipes import history, outcomes, settings
 from tools.lab.surface_driver.recipes import text
 
-WINDOWS = {'sensitive': r'^(Sensitive text found|Check before)\b', 'album': r'^Album\b', 'tooLarge': r'^Too large to edit\b'}
+WINDOWS = {'sensitive': r'^(Sensitive text found|Check before)\b', 'album': r'^Album\b', 'tooLarge': r'^Too large to edit\b',
+           'backdropFile': '^Choose a backdrop picture'}
 CHECK = {'enabled': True, 'kinds': {'email': 'warn', 'phone': 'warn'}}
 OFF = {'enabled': False, 'kinds': {'email': 'warn', 'phone': 'warn'}}
 DRAG_CRASH = 2931
@@ -2445,7 +2446,7 @@ def style_settings(ctx):
             ctx.keys('Esc', 'Alt+Down', 'Home', 'Down', 'Down', 'Return')
             file_names(ctx, scope, scope.root + '/backdrop.png')
             ctx.keys('Return')
-            ctx.wait(lambda: not ctx.windows(ctx.profile['windows']['putgdFileDialog']), 'the file dialog to close')
+            gone(ctx, 'backdropFile', 'the file dialog to close')
             ctx.focus('settings')
         kind = lambda name: lambda s: s.get('backdrop', {}).get('kind') == name
         first = lambda name: lambda s: s.get('backdrop', {}).get('color', '').lower() == '#' + name

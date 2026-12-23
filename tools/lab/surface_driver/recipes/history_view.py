@@ -7,7 +7,7 @@ from tools.lab.surface_driver.api import recipe
 from . import in_turn
 from .breaks import other_clipboard, server_stops, write_clipboard
 from .history import (_click_history_node, _copied_row_details, _distinct_text, _focus_items, _listed_names, _open, _result, _row,
-                      _search, _searched_row_node, _state, _undone, _wait_menu)
+                      _search, _searched_row, _state, _undone, _wait_menu)
 
 # The first choice of each of the three, and what it must list of what the check uploads.
 MATCH = {'uploadStatus': ('uploaded', ['kept.png', 'bare.png']), 'localStatus': ('saved', ['kept.png']), 'remoteStatus': ('available', ['kept.png', 'bare.png'])}
@@ -156,13 +156,7 @@ def empty_states(ctx):
 @recipe('history.row-menu', needs=('history-row',), timeout=180, red=other_clipboard)
 def row_menu(ctx):
     row = _row(ctx)
-    node = _searched_row_node(ctx)
-    previous = ctx.profile.get('live_controls', {})
-    ctx.profile['live_controls'] = {**previous, 'historyMenuRow': {'name': node['name'], 'role': 'list item'}}
-    try:
-        ctx.click('historyMenuRow', window='history', button='right')
-    finally:
-        ctx.profile['live_controls'] = previous
+    _searched_row(ctx, button='right')
     _wait_menu(ctx, 'Copy details')
     ctx.frame('menu')
     copied = _copied_row_details(ctx, row)

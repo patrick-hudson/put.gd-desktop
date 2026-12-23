@@ -1,4 +1,5 @@
 """Checks that looked at the wrong thing on one desktop: where they look now (History, 2026-12-23)."""
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -8,8 +9,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.surface_driver import probe  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import history, history_view, shell_menus  # noqa: E402
+from tools.lab.surface_driver.recipes import albums, history, history_view, shell_menus  # noqa: E402
 
 
 class PagesOfHistory(unittest.TestCase):
@@ -51,6 +53,62 @@ class RowOfTheHiddenGallery(unittest.TestCase):
         for other in ({'name': 'two', 'rect': [239, 172, 128, 107]}, {'name': 'one', 'rect': [255, 274, 976, 102]}):
             shown[1] = other
             self.assertRaises(RecipeBlocked, history._searched_row_node, ctx)
+
+    def test_it_is_clicked_where_it_was_found(self):
+        # Its name alone fits the gallery's item too, so nothing may look for it a second time.
+        row = {'name': 'one', 'rect': [255, 172, 976, 102]}
+        for how, clicked in (({}, mock.call.click_at(743, 223, button='left', head=0)), ({'button': 'right'}, mock.call.click_at(743, 223, button='right', head=0)),
+                             ({'double': True}, mock.call.double_click_at(743, 223, head=0))):
+            ctx = mock.Mock(profile={'session': 'x11'})
+            with (mock.patch.object(history, '_searched_row_node', return_value=row),
+                  mock.patch.object(history, '_wait_window', return_value={'x': 0, 'y': 0, 'width': 1280, 'height': 960})):
+                history._searched_row(ctx, **how)
+            self.assertEqual(ctx.mock_calls, [mock.call.focus('history', raise_window=False), clicked])
+
+
+class TheFileDialogOfTheBackdrop(unittest.TestCase):
+    def test_the_settings_window_does_not_count_as_the_dialog(self):
+        settings, dialog = ({'name': name, 'role': role} for name, role in (('put.gd', 'frame'), ('Choose a backdrop picture — put.gd', 'dialog')))
+
+        def x11(query):     # as xdotool does it: only the title counts
+            return [w for w in there if probe.re.search(query.get('title', '.*'), w['name'])]
+        for session in ('x11', 'wayland'):
+            for there, gone in (([settings, dialog], False), ([settings], True)):
+                ctx = SimpleNamespace(windows=lambda query: probe.windows({'owned': True, **query}), wait=lambda look, words, timeout: self.assertEqual(look(), gone))
+                with (mock.patch.dict(os.environ, XDG_SESSION_TYPE=session), mock.patch.object(probe, 'x11_windows', x11),
+                      mock.patch.object(probe, 'accessible', lambda query, toplevel: there)):
+                    albums.gone(ctx, 'backdropFile', 'the file dialog to close')
+
+
+class TheEditorOfAScrollingCapture(unittest.TestCase):
+    def test_the_word_editing_without_a_window_is_not_enough(self):
+        looks = {}
+        ctx = mock.Mock(red=False, profile={'session': 'x11', 'window_titles': {'editor': '^Edit '}})
+        ctx.wait = lambda look, words, timeout=0: look() or self.fail(words)
+        with (mock.patch.multiple(shell_menus, **dict.fromkeys(('_still', '_entry', '_drag_and_stop', '_close_editor', '_command_control', 'input_release', 'qcodes'), mock.MagicMock()),
+                                  _settle=lambda ctx, made: {'state': 'cancelled'}, _state=lambda ctx, made: 'editing'),
+              mock.patch.object(shell_menus.in_turn, 'end'),
+              mock.patch.object(shell_menus.in_turn, 'look', lambda ctx, breaks, seen, repair, **told: looks.__setitem__(told['kept'], seen))):
+            shell_menus.scroll_entries(ctx)
+            ctx.windows.return_value = [{'name': 'Edit image'}]
+            looks['editor']()
+            ctx.windows.return_value = []
+            self.assertRaises(AssertionError, looks['editor'])
+
+
+class WhatInspectSays(unittest.TestCase):
+    def test_a_made_up_memory_value_is_not_taken_for_a_moving_one(self):
+        own = {'memory': {'inUse': 1, 'allocatorReclamationSupported': True}, **{str(n): n for n in range(30)}}
+        for made_up, right in (({}, True), ({'inUse': 2}, True), ({'inUse': 1, 'free': 9}, False)):
+            told = {**own, 'memory': {**own['memory'], **made_up}}
+            ctx = mock.Mock(call=lambda method, *more: {'state': 'ready'} if method == 'ui.viewState' else own,
+                            mcp=lambda tool: {'capabilities': own, 'diagnostics': told, 'configuration': own} if tool == 'inspect' else {'state': 'ready'})
+            ctx.expect = lambda holds, words: holds or self.fail(words)
+            with mock.patch.object(history, '_frame'), mock.patch.object(history, '_selected_page', return_value=True):
+                if right:
+                    history.mcp_inspect(ctx)
+                else:
+                    self.assertRaisesRegex(AssertionError, 'different: memory.free', history.mcp_inspect, ctx)
 
 
 class Places(unittest.TestCase):

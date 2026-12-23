@@ -270,7 +270,8 @@ def scroll_entries(ctx):
     _drag_and_stop(ctx)
 
     def follows():
-        ctx.wait(lambda: _state(ctx, ctx.operation) == 'editing', shows, timeout=20)
+        # put.gd says "editing" before the editor's window is there, and would say it without one too.
+        ctx.wait(lambda: _state(ctx, ctx.operation) == 'editing' and ctx.windows({'title': ctx.profile['window_titles']['editor']}), shows, timeout=20)
         ctx.frame('editor')
 
     def without_edit():

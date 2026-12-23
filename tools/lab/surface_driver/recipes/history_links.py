@@ -35,7 +35,7 @@ def _select(ctx, name):
     history._open(ctx)
     history._search(ctx, name)
     ctx.wait(lambda: history._state(ctx)['rows'] == 1, 'the file is the only row')
-    history._click_history_node(ctx, {'role': 'list item', 'name': history._searched_row_node(ctx)['name']})
+    history._searched_row(ctx)
     ctx.wait(lambda: len(history._state(ctx)['selectedIds']) == 1, 'the row is selected')
 
 
