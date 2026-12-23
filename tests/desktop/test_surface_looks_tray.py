@@ -250,8 +250,11 @@ class TheNextBannerComes(unittest.TestCase):
 
     def test_on_gnome_it_is_sent_only_when_the_one_before_has_gone(self):
         """Fedora and Ubuntu, 2026-12-23: without animations GNOME forgets a banner that waits behind the one it takes away."""
-        def looks(application, there):
+        def looks(application, there, expected=True):
             asked = []
+
+            def blocked(words):
+                raise RecipeBlocked(words)
 
             def accessible(query):
                 asked.append(query['name'])
@@ -261,8 +264,10 @@ class TheNextBannerComes(unittest.TestCase):
                 for _ in range(5):
                     if ready():
                         return
-                raise RecipeFailed(words)
-            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': application}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait)
+                error = RecipeFailed(words)
+                error.expected = expected
+                raise error
+            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': application}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait, blocked=blocked)
             with mock.patch.object(tray, '_pointer_away') as away:
                 try:
                     tray._next_banner_can_come(ctx, {'summary': 'Upload complete'})
@@ -271,8 +276,20 @@ class TheNextBannerComes(unittest.TestCase):
             return asked
         self.assertEqual(looks('gnome-shell*', 2), ['*Upload complete*'] * 3)
         self.assertEqual(looks('plasmashell*', 2), [])
-        with self.assertRaisesRegex(RecipeFailed, 'the banner "Upload complete" leaves the screen'):
+        with self.assertRaisesRegex(RecipeBlocked, 'GNOME keeps the banner "Upload complete"'):      # put.gd is not to blame for that
             looks('gnome-shell*', 9)
+        with self.assertRaisesRegex(RecipeFailed, 'the banner "Upload complete" leaves the screen'):   # the time of the check was up
+            looks('gnome-shell*', 9, expected=False)
+
+    def test_a_check_leaves_no_banner_of_its_own(self):
+        """Also when it failed with put.gd's banner on the screen: the pointer is away, and each banner has gone."""
+        for urgency, wanted in ((1, ['away', 'Finished with errors', 'Saved locally']), (2, ['away', 'closed', 'Finished with errors', 'Saved locally'])):
+            did, rows = [], [{'id': n, 'summary': words, 'hints': {'urgency': u}} for n, words, u in (
+                (3, 'From before', 2), (4, 'Finished with errors', urgency), (5, 'Finished with errors', urgency), (6, 'Saved locally', 1))]
+            with mock.patch.object(tray, '_pointer_away', lambda ctx: did.append('away')), mock.patch.object(tray, 'no_banner', lambda ctx: did.append('closed')), \
+                    mock.patch.object(tray, '_next_banner_can_come', lambda ctx, notice: did.append(notice['summary'])):
+                tray._leave_no_banner(SimpleNamespace(notifications=lambda: rows), frozenset({3}))
+            self.assertEqual(did, wanted)
 
 
 if __name__ == '__main__':

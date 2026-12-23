@@ -277,52 +277,85 @@ class TheWindowIsReallyClosed(unittest.TestCase):
 
 class TheMessageIsClosedFirst(unittest.TestCase):
     """GNOME opens the program whose notification is clicked. The first click on the plain page did that (Fedora, 2026-12-23, run 5786)."""
-    def order(self, urgency):
-        """The steps of the check when put.gd's message has this URGENCY."""
-        order, message, helpers = [], {'id': 4, 'hints': {'urgency': urgency}}, (
-            '_outdated', '_count_from_here', '_wall', '_saved', '_window_menu', '_started', '_tray', '_marked', '_of_monitor_2', '_picture', '_rect')
+    def order(self, urgency=1, appears=True, reads=None):
+        """The steps of the check when put.gd's messages have this URGENCY. READS: what comes of reading the first one."""
+        order, helpers = [], ('_outdated', '_count_from_here', '_wall', '_saved', '_window_menu', '_started', '_tray', '_marked', '_of_monitor_2', '_picture', '_rect')
+        sent, self.deferred = iter((4, 5, 6)), []
+
+        def message(ctx, known):
+            known.add(one := next(sent))
+            return {'id': one, 'hints': {'urgency': urgency}}
+
+        def first(ctx, known):
+            order.append('message read, not %s' % known)
+            if reads:
+                raise reads
+            return message(ctx, known)
+
+        def wait(ready, words, **_):
+            if not ready():
+                error = RecipeFailed('timeout: ' + words)
+                error.expected = True
+                raise error
+
+        def blocked(words):
+            raise RecipeBlocked(words)
         ctx = mock.MagicMock()
-        ctx.call.return_value = {'document': {'preferences': {}}}
+        ctx.call.side_effect = lambda *_: {'document': {'preferences': mock.MagicMock(get=lambda key: mock.ANY)}}
         ctx.notifications.return_value = [{'id': 3}]
+        ctx.wait, ctx.blocked = wait, blocked
+        ctx._fixture_manager.scope.defer = lambda label, back: self.deferred.append(back) or order.append('clean-up is sure')
         with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
                 mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
-                mock.patch.object(monitors.tray, '_banners_on', lambda ctx: order.append('notifications on')), \
-                mock.patch.object(monitors, '_message_read', lambda ctx, known: order.append('message read, not %s' % known) or message), \
+                mock.patch.object(monitors, '_message_read', first), mock.patch.object(monitors, '_refusal', message), \
                 mock.patch.object(monitors, '_leaves_nothing', lambda *_: order.append('nothing left')), \
-                mock.patch.object(monitors.tray, '_next_banner_can_come', lambda ctx, gone: order.append('banner %d gone' % gone['id'])), \
-                mock.patch.object(monitors.tray, 'no_banner', lambda ctx: order.append('message closed')), \
                 mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
-                mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
-            monitors.gnome_outdated(ctx)
+                mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')), \
+                mock.patch.multiple(monitors.tray, _banners_on=lambda ctx: order.append('notifications on'), no_banner=lambda ctx: order.append('message closed'),
+                                    _gnomes_banner=lambda ctx, new: order.append('banner %d there' % new['id']) or appears, _banner_open=lambda ctx, notice: True,
+                                    _next_banner_can_come=lambda ctx, gone: order.append('banner %d gone' % gone['id'])):
+            try:
+                monitors.gnome_outdated(ctx)
+            finally:
+                self.steps = order
         return order
 
     def test_before_anything_is_looked_for_on_the_monitors(self):
         # Since #3384 a refusal is an ordinary notification, which the lab's GNOME guests don't show by themselves (Fedora, 2026-12-23, run 1d22).
-        # An urgent one, as before, stays until a person closes it.
-        for urgency, gone in ((1, ['banner 4 gone']), (2, [])):
-            self.assertEqual(self.order(urgency), ['notifications on', 'message read, not {3}', *['nothing left', *gone] * 3, 'window closed', 'message closed', 'looked'])
+        # Each later one has to have come before it can be gone: the next menu is read beside it otherwise.
+        self.assertEqual(self.order(), ['notifications on', 'clean-up is sure', 'message read, not {3}', 'nothing left', 'banner 4 gone', 'banner 5 there', 'nothing left', 'banner 5 gone',
+                                        'banner 6 there', 'nothing left', 'banner 6 gone', 'window closed', 'message closed', 'looked'])
+
+    def test_an_urgent_one_stays_until_a_person_closes_it(self):
+        self.assertFalse([step for step in self.order(urgency=2) if 'gone' in step])
+
+    def test_a_later_banner_that_gnome_does_not_show_is_no_fault_of_put_gds(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'GNOME did not show the banner of the refusal'):
+            self.order(appears=False)
+
+    def test_after_a_failure_too_no_banner_stays(self):
+        with self.assertRaisesRegex(RecipeFailed, 'cut'):
+            self.order(reads=RecipeFailed('cut'))
+        self.assertEqual(self.steps, ['notifications on', 'clean-up is sure', 'message read, not {3}'])     # so before the notifications go off again
+        with mock.patch.object(monitors.tray, '_pointer_away') as away:
+            back, = self.deferred
+            self.assertEqual((back.func, back.args[1]), (monitors.tray._leave_no_banner, {3}))
+            away.assert_not_called()
 
 
 class WhatGnomeShowsOfTheMessage(unittest.TestCase):
-    """GNOME cuts an ordinary notification to one line, and the pointer on it opens it. What a person has to do must be in that line (#3663)."""
+    """GNOME cuts an ordinary notification to one line. What a person has to do must be in that line (#3663)."""
     TODAY = {'id': 4, 'at': 104.0, 'sender': ':1.42', 'server': ':1.10', 'timeout': -1, 'summary': 'Finished with errors', 'hints': {'urgency': 1, 'x-putgd-warning': True},
              'body': 'Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. Log out and back in once to load the new version.'}
-    # As GNOME drew it on Fedora, 2026-12-23, run 2fb3.
-    CUT = 'put.gd Just now Finished with errors Update the put.gd GNOME extension to capture one monitor, repe...'
+    # As it was read off GNOME's banner on Fedora, 2026-12-23, run 2fb3.
+    CUT = 'f put.gd Just now x Finished with errors Update the put.gd GNOME extension to capture one monitor, repe... a'
     PROPOSED = {**TODAY, 'summary': 'Log out and back in once',
                 'body': "This loads put.gd's updated GNOME extension. Until then it can't capture one monitor, repeat a region or delay a capture."}
+    IN_THE_TEXT = {**TODAY, 'body': 'Log out and back in once to use the new version. Until then one monitor, a repeat of a region and a delay are unavailable.'}
 
-    def read(self, notice, first=None, opened=None, shown=True, opens=True, closed=None, over=False, known=()):
-        """The real _message_read on a banner that reads FIRST before the pointer is on it and OPENED after that. Returns what the pointer did."""
-        self.moved, self.saved, clock = [], [], [0.0]
-        whole = lambda: opens and 'title' in self.moved
-
-        def accessible(query):
-            self.assertEqual((query['application'], query['name']), ('gnome-shell*', '*%s*' % notice['summary']))
-            banner = [383, 36, 513, 179 if whole() else 102]       # their heights in the pictures of runs 94f3 and 2fb3
-            title = {'name': notice['summary'], 'role': 'label', 'rect': [396, 84, 475, 18], 'ancestors': [
-                {'role': 'window', 'rect': [0, 0, 1280, 800]}, {'role': 'notification', 'rect': banner}, {'role': 'panel', 'rect': [396, 84, 475, 40]}]}
-            return [{'name': 'put.gd ' + notice['summary'], 'role': 'notification', 'rect': banner, 'ancestors': []}, title] if shown else []
+    def read(self, notice, *shown, closed=None, over=False, known=()):
+        """The real _message_read when the banner reads SHOWN, one look after the other. Returns the message."""
+        self.moved, self.saved, looks, clock = [], [], [], [0.0]
 
         def wait(ready, words, timeout=10):
             until = clock[0] + timeout
@@ -338,71 +371,81 @@ class WhatGnomeShowsOfTheMessage(unittest.TestCase):
 
         def expect(right, words):
             if not right:
-                raise RecipeFailed(words)
+                error = RecipeFailed(words)
+                error.expected = True
+                raise error
 
         def blocked(words):
             raise RecipeBlocked(words)
 
-        def pointer(query, button, node):
-            self.assertEqual((query, button, node['role']), (None, None, 'label'))      # it rests there: a click would open put.gd's window
-            self.moved.append('title')
-        sent = [{**self.TODAY, 'id': 3, 'summary': 'Saved locally', 'body': 'Saved locally', 'hints': {'urgency': 1}}, *([{**notice, 'closed': closed}] if notice else [])]
-        ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait,
-                              expect=expect, blocked=blocked, notifications=lambda: sent, _accessible_pointer=pointer,
-                              target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1280, 800), (9, 9, 9) if whole() else (0, 0, 0))))
-        ocr = lambda ctx, picture, layout: [{'text': text} for text in ((opened if picture.height == 179 else first) or '').split('|')]
+        def reads(ctx, image):
+            looks.append(1)
+            return [shown[min(len(looks), len(shown)) - 1]]
+        rows = [{**self.TODAY, 'id': 3, 'summary': 'Saved locally', 'body': 'Saved locally', 'hints': {'urgency': 1}}, *([{**notice, 'closed': closed}] if notice else [])]
+        # There is no accessible and no click here: the check touches nothing.
+        ctx = SimpleNamespace(wait=wait, expect=expect, blocked=blocked, notifications=lambda: rows, target=SimpleNamespace(capture_image=lambda head: 'the screen'))
+        self.known = {3, *known}
         with mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(move=lambda *place: self.moved.append(place))), \
-                mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors.tray, '_ocr', ocr), \
-                mock.patch.object(monitors.time, 'sleep'), mock.patch.object(monitors, '_save', lambda ctx, label, image: self.saved.append((label, image.size))):
-            return monitors._message_read(ctx, {3, *known})
+                mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors, '_banner_reads', reads), \
+                mock.patch.object(monitors, '_save', lambda ctx, label, image: self.saved.append((label, image))):
+            try:
+                return monitors._message_read(ctx, self.known)
+            finally:
+                self.assertEqual((self.moved, self.saved if not over else [('message', 'the screen')]), ([(0, 600, 560)], [('message', 'the screen')]))
 
     def test_todays_message_is_cut_before_it_says_what_to_do(self):
-        with self.assertRaisesRegex(RecipeFailed, "without opening put.gd's banner .*; missing: log out, and back in; it reads: .*repe\\.\\.\\."):
-            self.read(self.TODAY, self.CUT, self.TODAY['summary'] + '|' + self.TODAY['body'])
-        self.assertEqual(self.saved, [('message-opened', (513, 179)), ('message', (513, 102))])     # both are there to look at
+        with self.assertRaisesRegex(RecipeFailed, "without opening put.gd's banner .*; cut: log out, and back in; it reads: .*repe\\.\\.\\."):
+            self.read(self.TODAY, self.CUT)
 
     def test_other_words_in_another_order_pass(self):
-        opened = 'put.gd Just now|Log out and back in once|' + self.PROPOSED['body']
-        for first in ("put.gd Just now|Log out and back in once|This loads put.gd's updated GNOME extension. Until then it...",
-                      'Finished with errors|To use the new version, 1og out and|back 1n once. Until then...', 'put.gd|Log out, then log in again, to load...'):
-            with self.subTest(first=first):
-                self.assertEqual(self.read(self.PROPOSED, first, opened)['id'], 4)
-                self.assertEqual(self.moved, [(0, 600, 560), 'title'])      # from elsewhere: GNOME opens no banner that comes up under the pointer
+        for notice, shown in ((self.PROPOSED, "put.gd Just now Log out and back in once This loads put.gd's updated GNOME extension. Until then it..."),
+                              (self.IN_THE_TEXT, 'Finished with errors 1og out and back 1n once to use the new ver...'),
+                              ({**self.IN_THE_TEXT, 'body': 'Log out, then log in again. Until then no single monitor, repeated region or delay.'}, 'Finished with errors Log out, then log in ag...'),
+                              ({**self.TODAY, 'hints': {'urgency': 2}}, 'Finished with errors ' + self.TODAY['body'])):     # nightly 9898's is urgent, and so open
+            with self.subTest(shown=shown):
+                self.assertEqual(self.read(notice, shown)['id'], 4)
+                self.assertEqual(self.known, {3, 4})
 
     def test_half_of_what_to_do_is_not_enough(self):
-        with self.assertRaisesRegex(RecipeFailed, 'missing: and back in;'):
-            self.read(self.PROPOSED, 'Finished with errors|Until you log out and ba...', self.PROPOSED['summary'] + '|' + self.PROPOSED['body'])
+        body = 'To load the new version, log out and back in once. Until then one monitor, a repeat of a region and a delay are unavailable.'
+        with self.assertRaisesRegex(RecipeFailed, 'cut: and back in;'):
+            self.read({**self.TODAY, 'body': body}, 'Finished with errors To load the new version, log out and ba...')
 
-    def test_opened_it_names_all_that_is_unavailable(self):
+    def test_a_word_that_the_reader_missed_is_no_fault_of_put_gds(self):
+        for slip in ('Finished with errors Log cut and back in once to use the new ver...', 'Finished with errors Log out and bock in once to use the new ver...'):
+            with self.subTest(slip=slip):
+                with self.assertRaisesRegex(RecipeBlocked, 'could not be read for certain'):
+                    self.read(self.IN_THE_TEXT, slip)
+                self.read(self.IN_THE_TEXT, slip, 'Finished with errors Log out and back in once to use the new ver...')      # the next look reads it
+
+    def test_only_put_gds_own_banner_counts(self):
+        """Another program's, an empty screen, or put.gd's while its text isn't drawn yet."""
+        for shown in ('Software Updates ready to install', '', 'put.gd Just now Finished with errors'):
+            with self.subTest(shown=shown), self.assertRaisesRegex(RecipeBlocked, 'could not be read for certain'):
+                self.read(self.TODAY, shown)
+
+    def test_the_banner_is_open_still_after_the_picture(self):
+        for shown in (self.CUT, ''):
+            with self.subTest(shown=shown):
+                with self.assertRaisesRegex(RecipeBlocked, 'closed or was replaced'):
+                    self.read(self.TODAY, shown, closed={'reason': 2, 'at': 105.0})
+                with self.assertRaisesRegex(RecipeFailed, 'put.gd leaves its banner there'):
+                    self.read(self.TODAY, shown, closed={'reason': 3, 'at': 105.0, 'by': 'put.gd'})
+
+    def test_what_is_unavailable_is_in_the_message_that_put_gd_sends(self):
         for left, missing in (('one monitor', 'one monitor'), ('repeat', 'a repeat'), ('region', 'of a region'), ('delay', 'a delay')):
-            with self.subTest(left=left), self.assertRaisesRegex(RecipeFailed, "opened banner names .*; missing: %s;" % missing):
-                self.read(self.PROPOSED, self.PROPOSED['summary'], self.PROPOSED['body'].replace(left, ''))
-
-    def test_an_urgent_one_is_open_from_the_start(self):
-        """put.gd's warnings before #3384, such as nightly 9898's."""
-        self.read({**self.TODAY, 'hints': {'urgency': 2}}, self.TODAY['body'])
-        self.assertEqual(self.moved, [(0, 600, 560)])
+            with self.subTest(left=left), self.assertRaisesRegex(RecipeFailed, 'message that put.gd sends .*; missing: %s$' % missing):
+                self.read({**self.PROPOSED, 'body': self.PROPOSED['body'].replace(left, '')}, self.PROPOSED['summary'] + ' This loads')
 
     def test_the_failure_on_purpose_stays_one(self):
         """An extension that is up to date takes the picture: put.gd sends nothing about a failure, or only what was there before."""
-        for case in ({'notice': None}, {'notice': self.TODAY, 'known': (4,)}):
-            with self.subTest(case=case), self.assertRaisesRegex(RecipeFailed, 'extension is too old; it sent no message'):
+        for case in ({'notice': None}, {'notice': self.TODAY, 'known': (4,)}, {'notice': {**self.TODAY, 'id': None}}):
+            with self.subTest(case=case), self.assertRaisesRegex(RecipeFailed, 'put.gd sends a message about the refusal'):
                 self.read(**case)
-            self.assertEqual((self.moved, self.saved), ([(0, 600, 560)], [('message', (1280, 800))]))
-
-    def test_a_banner_that_did_not_come_or_open_is_no_fault_of_put_gds(self):
-        with self.assertRaisesRegex(RecipeBlocked, 'did not open under the pointer'):
-            self.read(self.TODAY, self.CUT, opens=False)
-        with self.assertRaisesRegex(RecipeBlocked, 'GNOME did not show the banner'):
-            self.read(self.TODAY, shown=False)
-
-    def test_one_that_put_gd_took_away_itself_is(self):
-        with self.assertRaisesRegex(RecipeFailed, 'put.gd leaves its banner there'):
-            self.read(self.TODAY, shown=False, closed={'reason': 3, 'at': 105.0, 'by': 'put.gd'})
 
     def test_the_end_of_the_time_stays_what_it_is(self):
         with self.assertRaisesRegex(Stopped, 'deadline'):
-            self.read(self.TODAY, over=True)
+            self.read(self.TODAY, self.CUT, over=True)
 
 
 class WhatPutGdSaysOnTheScreen(unittest.TestCase):
