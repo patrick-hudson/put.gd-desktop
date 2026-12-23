@@ -1484,10 +1484,14 @@ private slots:
     }
     // #3369: a message that gets a row of its own above the picture takes the room from the open timeline, not from the picture.
     void aLateMessageLeavesThePictureItsRoom() {
+        // The first message comes only after the timeline is open: its row has never been on screen before.
+        const auto noDelay = qScopeGuard([] { qunsetenv("PUTGD_RECORD_REVIEW_DELAY_MS"); });
+        qputenv("PUTGD_RECORD_REVIEW_DELAY_MS", "500");
         ReviewWindow window(options(), config());
         window.show();
         QVERIFY(putgd::test::waitForWindowExposed(&window));
-        window.resize(window.minimumWidth(), window.minimumHeight() + 120);
+        window.resize(window.minimumWidth(), window.minimumHeight() + 240);
+        QCoreApplication::processEvents();
         auto* view = window.findChild<FrameView*>("frame");
         auto* band = window.findChild<QWidget*>("viewerToolBand");
         QVERIFY(view && band);
@@ -1495,8 +1499,7 @@ private slots:
         edit.revision = 2;
         for (int i = 0; i < 64; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i + 1), "solid", 0, duration));
         window.setEdit(edit);
-        // The clip isn't there, so the picture's own message comes. A picture takes it away, a retry brings it back.
-        QTRY_VERIFY(!view->previewErrorText().isEmpty());
+        // On a slow machine the message can be there already. A picture takes it away.
         QImage picture(1280, 720, QImage::Format_RGB32);
         picture.fill(Qt::gray);
         view->setFrame(picture, 0);
@@ -1504,15 +1507,18 @@ private slots:
         QVERIFY(window.drive({{"action", "timelineHeight"}, {"lanes", 64}}).code.isEmpty());
         const int alone = timeline(window)->height();
         QCOMPARE(view->height(), 180);
-        QVERIFY(window.drive({{"action", "retryPreview"}}).code.isEmpty());
-        QTRY_VERIFY(band->isVisible());
-        QCOMPARE(view->height(), 180);
-        QCOMPARE(timeline(window)->height(), alone - band->height());
-        // And the timeline has its height back once the message is gone.
-        view->setFrame(picture, 0);
-        QVERIFY(!band->isVisible());
-        QCOMPARE(timeline(window)->height(), alone);
-        QCOMPARE(view->height(), 180);
+        for (int time = 0; time < 2; ++time) {
+            // The clip isn't there, so asking for its picture ends in the message.
+            QVERIFY(window.drive({{"action", "retryPreview"}}).code.isEmpty());
+            PUTGD_TRY_VERIFY(band->isVisible());
+            QCOMPARE(view->height(), 180);
+            QCOMPARE(timeline(window)->height(), alone - band->height());
+            // The timeline has its height back once the message is gone.
+            view->setFrame(picture, 0);
+            QVERIFY(!band->isVisible());
+            QCOMPARE(timeline(window)->height(), alone);
+            QCOMPARE(view->height(), 180);
+        }
     }
     // #2708: lost with auto-scroll off, the scrolling capture's bar says to
     // scroll back and its Auto-scroll button is off (the session refuses it
