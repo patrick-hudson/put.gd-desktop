@@ -112,6 +112,7 @@ confined.
 | --- | --- | --- |
 | `textjob` protocol | `src/core/TextJobProtocol.*` | The messages, bounds, error vocabularies, the filters for untrusted text, the language table and `paddleAutomaticLanguages()` |
 | `TextJob` | `src/core/TextJob.*` | The parent side, used by the resident and by the editor. Starts one helper (passing `--engine` and, only for a separate user pack, `--model-dir`), reaps it, reads its result |
+| `SpellingLines` | `src/core/SpellingLine.*` | Takes red spelling lines out of the copy that `TextJob` hands to the helper for PaddleOCR ([below](#red-spelling-lines-3220)). Qt Gui only |
 | `paddleModel` | `src/core/PaddleModel.*`, `src/core/PaddleModelManifest.h` | Pinned PP-OCRv6 Tiny manifest, retired-pack upgrade/removal support, path/ownership validation, cross-process locking (`.putgd-mut-<leaf>.lock` and `.putgd-rd-<leaf>.lock`), SHA-256 inspection, safe removal and non-spawning ORT library probe. Qt Core only |
 | `OcrModelService` | `src/app/OcrModelService.*` | Resident manager for the bundled pack and optional user download: startup staging cleanup, async `putgd-ocr --ort-probe`, explicit download/cancel/delete via `putgd-cli --download-ocr-model`, and off-thread SHA-256 verification |
 | `OcrModelDownload` | `src/cli/OcrModelDownload.*` | Short-lived `putgd-cli --download-ocr-model [--model-dir <path>]` child: HTTPS-only download, SHA-256 and exact-size verification, and atomic publication (`renameat2` `RENAME_EXCHANGE`) |
@@ -149,6 +150,33 @@ synthetic tiny ONNX models; release builds compile it out and the release audit 
 | Staging | None. Recognized text never reaches a disk, and neither do pixels from the screen, from the clipboard image or from a PNG file. A JPEG from the `file`, `clipboard` or `history` source is decoded by the image worker, which stages a copy of that file under `/tmp` as it does for every import |
 | Lifetime | One job, then exit. `PR_SET_PDEATHSIG` ends the helper with its parent. The parent starts and waits for the helper on one thread that outlives it, because the signal follows the starting thread |
 | One at a time | A second job in the same process is refused at once with `text_busy`. Nothing queues |
+
+### Red spelling lines (#3220)
+
+A red wavy line under a misspelt word runs through the feet of the letters, and both engines misread
+them: LibreOffice Calc underlines every email address in a column. For PaddleOCR, `TextJob` therefore takes
+such lines out of the copy in the memfd before it seals it. The picture itself, what the editor shows and what
+is saved or uploaded never change. All uses of text recognition with PaddleOCR read the cleaned copy.
+
+Tesseract reads the picture with its lines. In small monospaced or narrow type a line holds the letters of a
+word together, and without it Tesseract reads the word in pieces (`dovecote@hol Lowoak .de`, #3669): on 2,812
+made-up addresses it left 120 readable with the lines and 122 without.
+
+- **Why this works.** Applications draw the line half transparent, and it repeats every few pixels. So its
+  color and its strength at each place can be learnt from the gaps between letters, and the pixel under it
+  computed back, colored edges of smoothed letters included. Where the line is nearly solid (over 86 %)
+  nothing shows through, and the pixel becomes a mean of the nearest ones above and below.
+- **What counts as a line.** Red over grey, white or black paper, 10 pixels wide or more and at most 10
+  rows high, whose middle goes up and down by at least 0.7 pixels and never pauses. A pattern of 4 to 32
+  pixels has to repeat at least three times and explain the pixels that show only paper with a mean error
+  of 5 % or less. Shorter lines, and long ones made of several words, count only when they fit a pattern
+  learnt on the same page. The paper's color must show in two thirds of the rows. Anything else
+  stays as it is, to the pixel: red text, straight or dashed lines, borders, charts and pictures.
+- **Limits.** Green or blue lines (grammar) and dotted ones stay. A strip of the page with more than
+  60,000 runs of red pixels is taken for a picture and skipped; the other strips are still searched.
+  All lines of a page together hold at most 3 million pixels; lines past that stay.
+- **Cost.** The rows are searched while they are written, when the helper is still starting. The job's deadline
+  and its cancellation stop the search too.
 
 ### Confinement
 
@@ -2155,11 +2183,13 @@ other tool active it does not. The user's side is in the
     A shell prompt never counts: the word after it starts with `~`, `:` or `/`, or one of the next
     three words close by is `%`, `$`, `#`, `>`, `❯` or `➜`. Neither do `git@…`, `react@canary` or
     `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
-    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
+    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` also takes a
+    domain whose dot was read as a comma (`ada(@mail,example`, #3220) and leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs.
-  - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
-    address (#3001). PaddleOCR also reads the dot and the `i` of an ending as `j` or `ji` (`ada@mailjnvalid`,
+  - A line drawn under the text spoils the end of an address (#3001). A red spelling line is
+    [taken out](#red-spelling-lines-3220) before PaddleOCR reads the text, but other lines and what is left of small
+    type still do. PaddleOCR also reads the dot and the `i` of an ending as `j` or `ji` (`ada@mailjnvalid`,
     `ada@mossmailjit`), which the second and third rule below read as `.i` in `invalid`, `info`, `it` and
     `io`, but not in a name such as `codingdojo` or, with fewer than eight letters
     and no dot, `navajo` (#3220). Three rules cover part of these addresses:
@@ -2186,8 +2216,10 @@ other tool active it does not. The user's side is in the
         domain. One letter in four may differ. When the word starts with exactly that domain without its
         ending, what follows must also have at least half of the ending right. So this rule leaves other
         hosts with the company's name as read (`ada@saltmarsh`, `ada@saltmarsh1`, `ada@saltmarsh-nas`), and
-        image files (`logo@saltmarsh.png`) and systemd units too. The third rule doesn't know the company's name
-        and can still cover such a host when three different names stand at nearly that domain (`ada@saltmarshnas`).
+        image files (`logo@saltmarsh.png`) and systemd units too. The third rule can still cover such a host
+        when three different names stand at nearly that domain. With PaddleOCR, when one of those words shows the
+        ending after a dot or comma, that takes a host with more letters than the company's name
+        (`ada@saltmarshnas`).
       - The domain may be read in pieces (`emil@papermeon exauple.orq`, #2921). The word with the `@` is then
         joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
         Joined, their domain must be nearly that of a whole address at that left edge as above, but with only one
@@ -2220,6 +2252,14 @@ other tool active it does not. The user's side is in the
       counts, nor do words that only end like that (`intranet`, `ethernet`, `telecom`, `latest`) or an ending
       right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
       `ada@greentemple`) stays readable.
+
+      On a page read without its spelling lines (PaddleOCR), a login at the company's own host stays readable
+      too, even among addresses there (`mei@ironwell` beside
+      `ada@ironwell.fr`): its domain has no dot or comma, is nearer to the company's name than to the whole
+      domain, and has no more letters than that name. One letter more is what is left of an ending
+      (`rosa@windueret`). When the ending stands right after it as its own word (`ada@ironwell fr`), it counts
+      as an address. With Tesseract such a login is covered: a line through the letters can take a whole ending
+      with it, and the rest looks just like a login.
 
     A number of the cell before can be read as part of the address (`268emil@larkmailtest`, #3181). The word
     then starts too far left for its column. So for up to six digits right before a letter, the second
