@@ -2168,9 +2168,14 @@ other tool active it does not. The user's side is in the
       right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
       `ada@greentemple`) stays readable.
 
+    A number of the cell before can be read as part of the address (`268emil@larkmailtest`, #3181). The word
+    then starts too far left for its column. So for up to six digits right before a letter, the second
+    rule also looks at the place where the address itself should start: the digits' share of the word's
+    width, by its average letter. The third rule doesn't: in a column with no whole address, a row whose
+    number moves it away from the other rows' left edge stays readable. The mark covers the number too, because it is part of the same word.
+
     With the first two rules, the mostly readable addresses on 40 made-up Calc sheets with 1,221 of them went
     from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. What stays readable:
-    - an address with a number of the next column read as part of it (#3181);
     - an address whose ending is too garbled to compare;
     - a column with no whole address where no ending shows (garbled on every row, or a country ending without
       its dot on all of them, `ada@windmerefr`), or where fewer than three names share the domain or one of
