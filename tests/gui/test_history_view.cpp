@@ -327,7 +327,8 @@ private slots:
   PUTGD_TRY_COMPARE(model->rowCount(),3);
   const auto notice=[&]{return view.historyState()["errorNotice"].toObject()["text"].toString();};
   const auto pick=[&](const QString& id){for(int row=0;row<model->rowCount();++row)if(model->record(row)["id"]==id)selectRow(list,row);return waitFor([&]{return view.historyState()["deletion"].toObject()["historyId"]==id&&unlock->isVisible()&&unlock->isEnabled()&&retry->isEnabled();});};
-  const auto unlocks=[&](int count){unlock->click();return waitFor([&]{return provider->unlocks.load()==count&&!unlock->isVisible();});};
+  // The reply enables the button again; details still loading from the retry may show it once more.
+  const auto unlocks=[&](int count){unlock->click();return waitFor([&]{return provider->unlocks.load()==count&&unlock->isEnabled();});};
   QVERIFY(pick("c"));retry->click();PUTGD_TRY_VERIFY(notice().contains("Synthetic: locked"));
   // Copying a link that hasn't expired needs no credentials, so it doesn't prove that they are unlocked.
   auto* copy=view.findChild<QPushButton*>("copyHistoryLink");auto* status=view.findChild<QLabel*>("historyStatus");QVERIFY(copy&&status);
