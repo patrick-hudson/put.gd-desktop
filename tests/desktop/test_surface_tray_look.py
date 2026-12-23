@@ -701,6 +701,21 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
         self.assertTrue(y + 540 + h < moved[0][1] < 540 + 441 - 1)      # still on the banner, which ends at 441
 
+    def test_on_plasma_no_longer_line_with_the_word_in_it_is_clicked(self):
+        """Kubuntu, 2026-12-23: "Show" was found in a line that isn't the button's, and the click went past the banner to the window beneath."""
+        longer = ('Click to show it.', [20, 200, 110, 14])
+        self.assertEqual(self.click('Show', rows=[longer, ('i Show', [330, 426, 123, 10])])[0], [(1857, 971, 'left')])     # the button's own, among scattered words
+        with self.assertRaises(AssertionError):
+            self.click('Show', rows=[longer], scattered=[longer])
+
+    def test_a_click_goes_to_the_words_and_not_to_the_middle_of_a_longer_line(self):
+        def row(*words):
+            return {'text': ' '.join(word for word, _ in words), 'rect': [0, 0, 500, 40], 'words': list(words)}
+        lines = [row(('Upload', [138, 382, 50, 16]), ('completed', [192, 382, 80, 16])), row(('=', [2, 380, 9, 9]), ('Upload', [138, 402, 50, 16]), ('Complete×', [192, 402, 69, 14]), ('put.gd', [400, 402, 40, 16]))]
+        self.assertEqual(tray._place_of(lines, 'Upload complete', alone=False), [138, 402, 123, 16])
+        self.assertIsNone(tray._place_of(lines, 'Upload complete', alone=True))
+        self.assertEqual(tray._place_of([row(('=', [2, 380, 9, 9]), ('Show', [421, 426, 32, 10]))], 'Show', alone=True), [421, 426, 32, 10])     # a mark is no word
+
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
 
@@ -959,6 +974,12 @@ class AClickOnABanner(unittest.TestCase):
                 tray._action(ctx, notice, 'save-diagnostics')
         click()
         self.assertEqual(notes[-2:], ['it was sent to 1725,126, and Hyprland has the pointer at 960, 540', 'click-not-reported'])
+        # Elsewhere the place too, and everywhere the picture in which the words were read last.
+        ctx.profile['compositor'], ctx._clicked_on = {'kind': 'kwin-script'}, Image.new('RGB', (9, 9))
+        with patch.object(tray.in_turn, 'picture') as kept:
+            click()
+        self.assertEqual((notes[-2:], kept.call_args.args[1:]), (['it was sent to 1725,126', 'click-not-reported'], ('before-the-click', ctx._clicked_on)))
+        ctx.profile['compositor'], ctx._clicked_on = {'kind': 'hyprctl'}, None
         # The guest is gone: that hides the failure no more.
         ctx.shell = ctx.frame = Mock(side_effect=RecipeBlocked('no answer'))
         with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
