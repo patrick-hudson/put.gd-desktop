@@ -1218,7 +1218,7 @@ void ScrollTracker::searchByCells(const Signature& cur, const Signature& ref, in
     explained = std::max(explained, n);
   }
   if (explained < 0 || explained >= (1.0 - opts_.secondLayer) * shown) return;
-  const int H = height_, C = cur.cells, dmax = H - sliverRows(opts_, H);
+  const int H = height_, C = cur.cells, lo = cellLo_, dmax = H - sliverRows(opts_, H);
   if (dmax < 1) return;
   const unsigned tol = unsigned(opts_.cellTolerance);
   std::vector<int> agreeing(size_t(2 * dmax + 1), 0);
@@ -1227,8 +1227,8 @@ void ScrollTracker::searchByCells(const Signature& cur, const Signature& ref, in
     unsigned agree = 0, inf = 0;
     for (int y : anchors_)
       if (y + d >= 0 && y + d < H)
-        lanes(cur.cellRow(y), ref.cellRow(y + d), cur.cellTexRow(y), ref.cellTexRow(y + d), &cellIncl_[size_t(y) * C],
-              &refCellIncl_[size_t(y + d) * C], C, tol, agree, inf);
+        lanes(cur.cellRow(y) + lo, ref.cellRow(y + d) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y + d) + lo,
+              &cellIncl_[size_t(y) * C + lo], &refCellIncl_[size_t(y + d) * C + lo], cellHi_ - lo, tol, agree, inf);
     agreeing[size_t(d + dmax)] = int(agree);
   }
   // The video's cells count here too: its own pattern agrees with itself in
@@ -1576,8 +1576,11 @@ const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Cand
     if (std::abs(c.d - pick.d) < kSamePlaceRows || (way != 0 && !goesThere(c) && !expectedAt(c))) continue;
     // Film grain averages out in a band, so the video's tiles seem to move with
     // the page and their cells speak against it: the acceptance is not asked,
-    // only that enough of the frame moves along.
-    if (!c.accepted && (c.area < opts_.minArea || c.coverage < opts_.minRowCoverage || c.rows < opts_.minEvidenceRows)) continue;
+    // only that enough of the frame moves along. Not in a sliver of overlap,
+    // where the narrow look refuses what repeats.
+    if (!c.accepted && (c.area < opts_.minArea || c.coverage < opts_.minRowCoverage || c.rows < opts_.minEvidenceRows ||
+                        std::abs(c.d) > height_ - sliverRows(opts_, height_)))
+      continue;
     const Explained n = explainedAlone(c, pick);
     // Another pane explains its own tiles, not those `pick` explains.
     if (2 * n.both < n.byB) continue;
@@ -1598,6 +1601,7 @@ const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Cand
           if (std::abs(a->d - b->d) < kSamePlaceRows) return true;
           const Explained n = explainedAlone(*a, *b);
           if (better(n.a, n.b)) return true;
+          if (n.a < n.b) return false;
           if (expectedAt(*a) != expectedAt(*b)) return expectedAt(*a);
           if (goesThere(*a) != goesThere(*b)) return goesThere(*a);
           return std::abs(a->d) < std::abs(b->d) && a->movingTiles > b->movingTiles;
@@ -1613,29 +1617,29 @@ const ScrollTracker::Candidate* ScrollTracker::betterStep(const std::vector<Cand
 // every row is compared.
 void ScrollTracker::toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const {
   Tally bands, cells;
-  const int H = height_, dmax = H - sliverRows(opts_, H), from = c.d;
-  int best = -1, at = from;
+  const int H = height_, wide = H - sliverRows(opts_, H), from = c.d, dmax = std::max(wide, std::abs(from));
+  int best = 0, at = from;
   for (int i = 0; i < 2 * kSamePlaceRows - 1; ++i) {
     const int d = from + (i % 2 ? (i + 1) / 2 : -i / 2);  // the nearest first
     if (d == 0 || std::abs(d) > dmax) continue;
     cellTally(cur, ref, d, cells, 1);
     int whole = 0;
     for (size_t t = 0; t < cells.inf.size(); ++t) whole += cells.inf[t] >= kTileCells && cells.agree[t] == cells.inf[t];
-    if (whole > best) best = whole, at = d;
+    if (i == 0 || whole >= best + (at == from ? kBetterTiles : 1)) best = whole, at = d;
   }
   if (at == from) return;
   c = Candidate{};
   c.d = at;
   bandTally(cur, ref, at, bands);
   cellTally(cur, ref, at, cells);
-  judge(c, bands, cells, std::max(0, -at), std::min(H, H - at));
+  judge(c, bands, cells, std::max(0, -at), std::min(H, H - at), false, std::abs(at) > wide ? opts_.minOverlapRows : -1);
 }
 
 // The decision: the choice below, unless a driver's hint is known and another
 // candidate explains the frame better than the one it takes. Then only that one
 // is left to it. A frame the choice refuses stays refused, and an offset listed
-// for this comparison alone never changes the choice otherwise. With the pair
-// of frames given, what the pick leaves unexplained is looked for once more.
+// for this comparison alone never changes the choice otherwise. Only with the
+// pair of frames given.
 int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
                           bool* byExpectation, SkipReason* why, int* unexplainedPick, bool rejectEdgePhantom,
                           const Signature* cur, const Signature* ref) const {
@@ -1643,14 +1647,16 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   std::vector<Candidate> all(std::make_move_iterator(extra), std::make_move_iterator(cands.end()));
   cands.erase(extra, cands.end());
   const int pick = choose(cands, expected, uncertainty, hinted, byExpectation, why, unexplainedPick, rejectEdgePhantom);
-  // One that agrees nearly everywhere it can has nothing that speaks against it.
-  if (pick < 0 || !hinted || cands[size_t(pick)].cells >= opts_.recoverCells) return pick;
+  // One that agrees nearly everywhere it can has nothing that speaks against
+  // it. Places found in the image are not compared: their offsets are not
+  // those of a pair of frames.
+  if (pick < 0 || !hinted || !cur || !ref || cands[size_t(pick)].cells >= opts_.recoverCells) return pick;
   all.insert(all.end(), cands.begin(), cands.end());
-  if (cur && ref) searchByCells(*cur, *ref, expected, uncertainty, all);
+  searchByCells(*cur, *ref, expected, uncertainty, all);
   const Candidate* better = betterStep(all, cands[size_t(pick)], expected, uncertainty);
   if (!better) return pick;
   Candidate step = *better;
-  if (cur && ref) toTheRow(*cur, *ref, step);
+  toTheRow(*cur, *ref, step);
   step.accepted = true;
   step.extra = false;
   std::erase_if(cands, [&](const Candidate& c) { return c.d == step.d; });
