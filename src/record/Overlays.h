@@ -212,6 +212,8 @@ private:
     void apply(const QRect& logical, int screen);
     // Moves a layer surface under the pointer, which is at `local` in the bar.
     void dragLayer(const QPoint& local);
+    void finishDragStep();
+    void endDrag();
     // The largest size the full bar takes in any state; placement decides with it.
     QSize widestSize();
     RecordingConfig config_;
@@ -225,7 +227,8 @@ private:
     QRect recorded_, spot_;
     int screen_ = -1, layerScreen_ = -1, fitWidth_ = 0;
     bool outside_ = false, handle_ = false, dragged_ = false, dragging_ = false, twoRows_ = false, confirming_ = false;
-    QPoint dragOffset_;
+    QPoint dragOffset_, lastStep_;
+    std::optional<QPoint> late_;  // where the pointer was last heard while a move was under way
     int moveFrames_ = 0;  // frames until the place a drag asked for last is on the screen
     QLabel *formatAudio_ = nullptr, *lockedAudio_ = nullptr, *lockedFormat_ = nullptr, *lockedFacts_ = nullptr;
     Ui::Dot* dot_ = nullptr;
