@@ -2289,7 +2289,8 @@ other tool active it does not. The user's side is in the
       `(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)` in front of it, which can stop a search but never
       change a match, and the child's kill supplies the wall-clock bound (below); the save-time
       check compiles the pattern as written. A pattern sees the OCR word text as shown, with no
-      NFKC, digit or case folding (those are for words and names only). Its subjects are each
+      NFKC, digit or case folding (those are for words and names only; two items down are the misreadings
+      that are put back). Its subjects are each
       visual line on its own, its words joined by one space, and each pair of consecutive visual
       lines in reading order joined with `\n`. A pair's hit counts only if its matched span
       includes the joining newline; a hit inside one line is found in that line, once. A use of
@@ -2325,6 +2326,18 @@ other tool active it does not. The user's side is in the
       allow a space and a dot between their parts. A shell prompt with a split host or login
       (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
       text still copies the space.
+    - **A host or number read wrong (#3230).** A pattern is typed for the text as it is, so one misread
+      character hides its match: `nodel17.corp.invalid` for `node17.corp.invalid`. Two more subjects are
+      made of a line that may hold one:
+      - `l` and `I` beside a digit as `1`, and `O` beside a digit as `0`. An `@` stays, since
+        `urllib3@21.1.1` would become a host.
+      - a space at most 0.6 line heights wide as a dot, when a label beside it is one of the pattern's own words.
+        A hit counts only when each such dot stands between two of these words (`lab-3.office invalid`
+        for `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and one of them that
+        another follows (`web34 intra.test`). So "welcome to corp.example" keeps its "to".
+
+      A hit counts only if it holds a character that was put back; every other match comes from the line as
+      shown. Other misread letters still hide a match.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
