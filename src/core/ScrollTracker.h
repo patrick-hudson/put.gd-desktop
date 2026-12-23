@@ -490,6 +490,11 @@ class ScrollTracker {
   Explained explainedAlone(const Candidate& a, const Candidate& b) const;
   const Candidate* betterStep(const std::vector<Candidate>& cands, const Candidate& pick, int expected,
                               int uncertainty) const;
+  // What speaks for a wider place where `pick` shares only a strip with the last frame.
+  enum class Wider { None, Unclear, Better };
+  Wider widerPlace(const std::vector<Candidate>& cands, const Candidate& pick, int expected, int uncertainty, bool hinted,
+                   std::vector<int>* places) const;
+  bool fitsBetweenRows(const Signature& cur, const Signature& ref, const Candidate& pick) const;
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
              bool* byExpectation, SkipReason* why, int* unexplainedPick, bool rejectEdgePhantom,
              const Signature* cur = nullptr, const Signature* ref = nullptr) const;

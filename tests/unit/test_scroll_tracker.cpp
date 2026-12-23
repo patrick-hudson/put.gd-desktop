@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -6722,6 +6723,56 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
     std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
 }
 
+// The first screen's top shows again at the second screen's bottom, or the other
+// way round: an advertisement, a heading (#2804). The strip fits in every cell and
+// put the second screen on the wrong side of the first.
+void testRepeatedStrip() {
+  constexpr int w = 400, h = 800;
+  const Buf page = makePage(w, 2200);
+  struct Case {
+    const char* name;
+    double from, to;
+    int strip;                  // rows that both screens' far ends show
+    TrackerHint hint;
+    std::optional<int> placed;  // where the second screen belongs; none: refused
+  };
+  const TrackerHint none, step{true, 86, 34};
+  const std::vector<Case> cases = {
+      {"down, the strip reaches into the common rows", 400, 486, 100, none, 86},
+      {"up, the strip reaches into the common rows", 486, 400, 100, none, -86},
+      {"down with the driver's step", 400, 486, 100, step, 86},
+      {"down, the strip is all new", 400, 640, 200, none, 240},
+      {"up, the strip is all new", 640, 400, 200, none, -240},
+      {"down by a part of a row", 400, 507.5, 80, none, std::nullopt},
+      {"up by a part of a row", 507.5, 400, 80, none, std::nullopt},
+      {"both ways alike", 400, 920, 260, none, std::nullopt},
+      {"both ways alike, and the driver knows", 400, 920, 260, {true, 520, 100}, 520},
+      {"up for real, a narrow rest in common", 1100, 400, 0, none, -700},
+      {"up for real by the driver's word", 400, 486, 100, {true, -700, 20}, -700},
+  };
+  for (const Case& c : cases) {
+    const Buf first = cropFrameFractional(page, c.from, h);
+    Buf second = cropFrameFractional(page, c.to, h);
+    const size_t row = size_t(w) * 4;
+    const bool down = c.to > c.from;
+    std::memcpy(&second.px[down ? (h - c.strip) * row : 0], &first.px[down ? 0 : (h - c.strip) * row], c.strip * row);
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(first.view(), {}, 0);
+    TrackResult r = tracker.addFrame(second.view(), c.hint, 100);
+    const auto named = [&](const char* what) { return std::string("a strip shown again, ") + c.name + ": " + what; };
+    if (c.placed) {
+      check(named("placed").c_str(), r.status == TrackStatus::Placed && r.offset == *c.placed);
+      check(named("no rows too many").c_str(), tracker.height() == h + std::abs(*c.placed));
+    } else {
+      check(named("refused").c_str(), r.status == TrackStatus::Skipped);
+      r = tracker.addFrame(second.view(), {}, 200);
+      check(named("the page is lost").c_str(), r.state == TrackState::Lost && tracker.height() == h);
+    }
+    if (g_fail) std::fprintf(stderr, "  %s: %s at %lld, %lld rows\n", c.name, toString(r.status), r.position, tracker.height());
+  }
+}
+
 void testUnevenLines() {
   const auto steps = [](int lines, int count) {
     std::vector<int> v;
@@ -6794,6 +6845,7 @@ void testSnapping() {
 void testAliases() {
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
+  testRepeatedStrip();
   testImageMismatch();
 }
 
