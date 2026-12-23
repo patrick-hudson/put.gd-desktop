@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import browser  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked  # noqa: E402
-from tools.lab.surface_driver.recipes import review, tray  # noqa: E402
+from tools.lab.surface_driver.recipes import outcomes, review, tray  # noqa: E402
 
 
 class PictureOfTheReview(unittest.TestCase):
@@ -45,7 +45,7 @@ class ReviewComesBack(unittest.TestCase):
                 self.assertTrue(look() or look())
             ctx = mock.Mock(profile={'session': session, 'window_titles': {'review': 'Review'}}, focus=focus, wait=wait)
             ctx.fixture.return_value.inspect.return_value = {'state': 'reviewing'}
-            with mock.patch.multiple(tray, _recent=lambda _ctx: [], _frame=mock.DEFAULT):
+            with mock.patch.multiple(tray, _recent=lambda _ctx: [], _frame=mock.DEFAULT, _kept_behind=lambda *_: None), mock.patch.object(outcomes, '_show_banners'):
                 if passes:
                     tray._record_toggle(ctx)
                 else:

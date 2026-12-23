@@ -3327,6 +3327,46 @@ def _drawn_notice(ctx, notice, *, by_body=False):
         raise
 
 
+WAITS_FOR_REVIEW = 'Your recording is waiting for review.'
+
+
+def _kept_behind(ctx, press):
+    """The hotkey is PRESSed. put.gd's message that the desktop keeps the review window behind the one in use, or None.
+
+    put.gd asks for the window and looks a second later whether it has the keyboard. Many Wayland desktops let a window come
+    forward only after a click, so there put.gd says that the recording waits, and its Show brings the window (#3156, #3193).
+    """
+    known = [(n['id'], n['at']) for n in ctx.notifications()]
+    press()
+    until = time.monotonic() + 4
+    while time.monotonic() < until:
+        for n in ctx.notifications():
+            if n.get('body') == WAITS_FOR_REVIEW and n.get('summary') and n.get('id') and (n['id'], n['at']) not in known and not n.get('closed'):
+                return n
+        time.sleep(.25)
+    return None
+
+
+def _shown_by_the_message(ctx, notice, press):
+    """The person's way when the window stays behind: the message is on the screen, and its Show is clicked."""
+    def has_show(notice):
+        ctx.expect(notice.get('actions', [])[:2] == ['show-recording', 'Show'], 'the message about the waiting recording has the button Show')
+    has_show(notice)
+    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
+    if str(policy.get('application', '')).startswith('gnome-shell'):
+        # GNOME has a banner of its own for the first press, "... is ready", and puts put.gd's straight in its list. From the second press on it shows put.gd's.
+        # It lets a banner go only when somebody was active since it came up.
+        _pointer_away(ctx)
+        ctx.wait(lambda: not ctx.accessible({**policy, 'name': '*is ready*', 'visible': True, 'showing': True}), "GNOME's own banner leaves the screen", timeout=20)
+        notice = _kept_behind(ctx, press)
+        ctx.expect(notice is not None, 'the next press says again that the recording waits')
+        has_show(notice)
+    ctx.note('the desktop keeps the review window behind, and put.gd says that the recording waits')
+    _drawn_notice(ctx, notice)
+    _frame(ctx, 'recording-waits')
+    _action(ctx, notice, 'show-recording')
+
+
 def _record_toggle(ctx):
     active = ctx.fixture('tray-active-recording')
     if (ctx.profile.get('compositor') or {}).get('kind') == 'toplevel-pixels':
@@ -3345,8 +3385,14 @@ def _record_toggle(ctx):
     ctx.wait(lambda: ctx.windows({'title': ctx.profile['window_titles']['review']}), 'the review window is open', timeout=20)
     previous = {o['id'] for o in _recent(ctx)}
     other = ctx.fixture('settings-focus-loss')
+    from tools.lab.surface_driver.recipes import outcomes
+    outcomes._show_banners(ctx, ctx._fixture_manager.scope)
     other.focus()
-    ctx.keys(CHORDS['record'])
+    press = lambda: ctx.keys(CHORDS['record'])
+    # Before the first look at the window: a look that finds it covered closes the banners.
+    notice = _kept_behind(ctx, press)
+    if notice:
+        _shown_by_the_message(ctx, notice, press)
 
     # Validate activation without raising the review window ourselves; the desktop may take a moment to bring it forward.
     def in_front():
@@ -3361,7 +3407,7 @@ def _record_toggle(ctx):
             return False
         return True
 
-    ctx.wait(in_front, 'the hotkey brings the review window to the front', timeout=8)
+    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8)
     ctx.expect(active.inspect()['state'] == 'reviewing', 'toggle raises existing review')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'raise admits no new operation')
     _frame(ctx, 'raised-review')
