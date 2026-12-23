@@ -221,7 +221,9 @@ function barPlacement(rect, size, areas, allowOutside = true, gap = 10) {
 // that monitor, as on X11. Only a bar that belongs outside the recorded area doesn't stay on it.
 function followedPlacement(follow, rect, size, areas) {
     const spot = follow?.spot;
-    const area = spot && areas.find(a => contains(a, [spot[0] + Math.floor(spot[2] / 2), spot[1] + Math.floor(spot[3] / 2), 1, 1]));
+    const middle = spot && [spot[0] + Math.floor(spot[2] / 2), spot[1] + Math.floor(spot[3] / 2), 1, 1];
+    // Pushed over an edge, most of it can be outside.
+    const area = spot && (areas.find(a => contains(a, middle)) ?? areas.find(a => overlaps(a, spot)));
     if (area) {
         const kept = [Math.max(area[0], Math.min(spot[0] + spot[2] - size[0], area[0] + area[2] - size[0])),
             Math.max(area[1], Math.min(spot[1], area[1] + area[3] - size[1])), ...size];
@@ -1904,7 +1906,7 @@ export default class PutgdExtension extends Extension {
         if (frame.x === x && frame.y === y)
             return;
         follow.spot = rectangle(frame);
-        this._recordingFrame?.moveBar(follow.spot);
+        this._replaceRecordingBar();
     }
 
     _replaceRecordingBar() {
