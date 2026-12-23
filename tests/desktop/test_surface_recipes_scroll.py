@@ -30,6 +30,22 @@ def page(rows, layout=PAGE):
     return picture
 
 
+class BarPlaces(unittest.TestCase):
+    def places(self, *lines):
+        fixture = Scroll.__new__(Scroll)
+        fixture.lines = lambda *_words: list(lines)
+        return fixture.buttons()
+
+    def test_the_shell_moves_the_bar_with_all_its_buttons(self):
+        own = "scroll: bar at 0,0 592x52 outside; autoScroll 300,8 120x36, done 430,8 64x36, cancel 500,8 80x36"
+        shell = "scroll: the Shell put the bar at 200,848 592x52; done 630,856 64x36"
+        for lines in ((own, shell), (shell, own)):
+            self.assertEqual(self.places(*lines), {"bar": (200, 848, 592, 52), "autoScroll": (500, 856, 120, 36),
+                                                   "done": (630, 856, 64, 36), "cancel": (700, 856, 80, 36)})
+        self.assertEqual(self.places(own)["autoScroll"], (300, 8, 120, 36))
+        self.assertNotIn("autoScroll", self.places(shell))
+
+
 class StoppedEarly(unittest.TestCase):
     """A red run that ends before its last break is no failure on purpose, whatever it missed by then."""
 
@@ -108,6 +124,40 @@ class SavedPicture(unittest.TestCase):
         covered = page(ROWS)
         covered.paste((0, 0, 0), (0, 40, 208, 4040))
         self.assertIn("the text is gone from rows 0-99", str(score(covered, PAGE, height=4080)))
+
+
+class SavedDuringThisCapture(unittest.TestCase):
+    """k72, 2026-12-22: two captures of one page were the same to the byte, and History still listed only the first."""
+
+    def saved(self, *answers):
+        from types import SimpleNamespace
+        from tools.lab.surface_driver.api import RecipeFailed
+        from tools.lab.surface_driver.fixtures.scroll import Scroll
+        answers, written = list(answers), {"old": 77.0, "new": 101.0}
+
+        def wait(test, what, timeout):
+            while answers:
+                if test():
+                    return
+            raise RecipeFailed(what)
+
+        def expect(right, what, seen=""):
+            if not right:
+                raise RecipeFailed(f"{what} ({seen})")
+        records = lambda: [{"id": path, "sha256": "same", "local": {"status": "saved", "path": path}} for path in answers.pop(0)]
+        s = SimpleNamespace(view={"result": {"sha256": "same"}}, asked=100.0, expect=expect, describe=str, _fetched=lambda path: path,
+                            ctx=SimpleNamespace(wait=wait, call=lambda *_: {"records": records()}),
+                            scope=SimpleNamespace(json=lambda code: next(at for path, at in written.items() if repr(path) in code)))
+        with patch('tools.lab.surface_driver.recipes.in_turn.found') as self.found:
+            return Scroll.saved(s)
+
+    def test_the_older_of_two_equal_pictures_is_not_taken(self):
+        self.assertEqual(self.saved(["old"], ["new", "old"]), "new")
+        self.assertEqual(self.found.call_args.kwargs["rows_of_history_with_it"], {"old": "written -23.0 s after this capture was asked for", "new": "written 1.0 s after this capture was asked for"})
+
+    def test_no_picture_of_this_capture_fails(self):
+        with self.assertRaisesRegex(Exception, "saved during this capture .the one it has is 23 s older"):
+            self.saved(["old"], ["old"])
 
 
 class LastScreen(unittest.TestCase):

@@ -197,10 +197,17 @@ class Scroll:
         """The hand rests beside the region, where a still pointer changes nothing."""
         if self.spec["left"] >= 60:
             self.hand(["to", self.spec["left"] - 60, self.spec["top"] + self.spec["height"] // 2])
-        state, deadline = self.state(), time.monotonic() + 5
-        while not state["focus"] and time.monotonic() < deadline:   # a window that has just closed gives it back
-            time.sleep(.2)
-            state = self.state()
+        for click in (False, True):
+            if click:
+                if self.spec["left"] < 60:
+                    break
+                self.hand(["click"])        # a person clicks the page beside its content; GNOME doesn't give every new window the keyboard
+            state, deadline = self.state(), time.monotonic() + 5
+            while not state["focus"] and time.monotonic() < deadline:   # a window that has just closed gives it back
+                time.sleep(.2)
+                state = self.state()
+            if state["focus"]:
+                break
         if not state["focus"]:
             raise RecipeBlocked("the page window did not get the keyboard focus")
         return state
@@ -215,9 +222,12 @@ class Scroll:
         folder = self.scope.json('''import json,os,shutil
 from pathlib import Path
 names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox'],
- 'chrome':['google-chrome-stable','google-chrome',str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]}
+ 'chrome':['google-chrome-stable','google-chrome']}
+# What the lab put beside the system, for a browser that the desktop itself doesn't have (machine.py, stage_firefox.py).
+chrome=[str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]
+beside={'chromium':chrome,'chrome':chrome,'firefox':[str(Path.home()/'.local/share/putgd-lab-firefox/firefox/firefox')]}
 choice={'any':list(names),'usual':['firefox','chromium','chrome']}.get(APP,[APP])
-found=[(app,shutil.which(n)) for app in choice for n in names[app] if shutil.which(n)]
+found=[(app,shutil.which(n)) for kind in (names,beside) for app in choice for n in kind[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
 if command and '/borrowed/' in command[0]:command+=['--no-sandbox','--test-type']   # unpacked, not installed: it has no sandbox helper
@@ -427,12 +437,18 @@ t.write_text(TEXT);t.replace(p)
                 self.expect(False, what, "it is " + self.describe(view), known)
             time.sleep(.15)
 
-    def by_itself(self, *, quiet=12, limit=150):
-        """put.gd scrolls alone. Returns when the capture ended, or stopped getting anywhere."""
+    def by_itself(self, *, quiet=30, limit=150):
+        """put.gd scrolls alone. Returns when the capture ended, or stopped getting anywhere.
+
+        QUIET seconds: at the end of a page put.gd first makes sure that nothing moves any more. Once that took it more than
+        twelve seconds on a slow guest, and the capture was looked at before it had ended (Kubuntu, 2026-12-22).
+        """
         deadline, tall, since = time.monotonic() + limit, -1, time.monotonic()
         while True:
             view = self.look()
             if view["state"] in ENDED:
+                if time.monotonic() - since > 5:
+                    self.ctx.note("the capture ended %.0f s after the page had last moved" % (time.monotonic() - since))
                 return view
             height = (view.get("result") or {}).get("height") or view.get("height") or 0
             place = (height, self.poll()["state"]["y"], view["state"], view.get("activity"))
@@ -642,12 +658,22 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
-        for line in reversed(self.lines(*PLACED)):
+        whole = shell = None
+        for line in self.lines(*PLACED):
             found = {name: tuple(map(int, numbers)) for name, *numbers in re.findall(
                 r"(bar at|autoScroll|done|cancel) (-?\d+),(-?\d+) (\d+)x(\d+)", line)}
             found["bar"] = found.pop("bar at", None)
-            return found
-        raise RecipeBlocked("the capture did not say where its bar is")
+            if "the Shell put" in line:
+                shell = found
+            else:
+                whole = found
+        if not (whole or shell):
+            raise RecipeBlocked("the capture did not say where its bar is")
+        if not (whole and shell):
+            return whole or shell
+        # GNOME's Shell puts the bar elsewhere and names only Done; the other buttons lie in the bar as put.gd laid them out.
+        dx, dy = (shell["bar"][i] - whole["bar"][i] for i in (0, 1))
+        return {name: (x + dx, y + dy, w, h) for name, (x, y, w, h) in whole.items()} | shell
 
     def injected(self):
         return self.lines("scroll inject")
@@ -691,6 +717,9 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         self.page("blank", on=True)
         try:
             leftovers.none_new(self.ctx, self.own_windows, self.patience)      # before a click brings the page in front of them
+            # By way of another point: Linux drops a place that is the same as the last one it was told, and put.gd may have moved
+            # the pointer since (Omarchy, 2026-12-23: it still stood on the page, and was taken for a rest of the capture).
+            self.ctx.click_drawn(x + 9, y + 9, 0, lambda _image: True, None)
             self.ctx.click_drawn(x, y, 0, lambda _image: True, None)
             self.bar_gone(self.patience)
             self.takes_click()
@@ -734,7 +763,8 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
     def bar_gone(self, seconds):
         """With the page blank, the captured region, a border round it and the place of the bar show the backdrop alone."""
         from PIL import Image, ImageChops
-        scale, deadline = self._on_picture(), time.monotonic() + seconds
+        from ..recipes import tray
+        scale, deadline, looked = self._on_picture(), time.monotonic() + seconds, False
         px, py = self.beside_buttons()
         while True:
             screen = self.ctx.target.capture_image().convert("RGB")
@@ -748,7 +778,11 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                 part = screen.crop(box)
                 far = ImageChops.difference(part, Image.new("RGB", part.size, BACKDROP)).convert("L").point(lambda v: 255 * (v > 16)).getbbox()
                 if far:
-                    seen = f"something is at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}"
+                    seen = f"something is at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}; the pointer was sent to {px},{py}"
+            if seen and not looked:
+                looked = True       # put.gd's own notice about how the capture ended can lie over the region
+                tray.no_banner(self.ctx)
+                continue
             if not seen or time.monotonic() > deadline:
                 return self.expect(not seen, "the capture's bar and frame are off the screen", seen)
             time.sleep(.2)
@@ -794,22 +828,32 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def saved(self):
         """The image History says was saved, checked against the capture's own checksum."""
+        from ..recipes import in_turn
         result = self.view.get("result") or {}
         self.expect(result.get("sha256"), "the capture kept an image", "it is " + self.describe())
-        found = {}
+        found, older, seen, newest = {}, [], {}, []
 
         def row():
-            for record in self.ctx.call("history.list", {"limit": 5}).get("records", []):
+            records = self.ctx.call("history.list", {"limit": 5}).get("records", [])
+            newest[:] = [f"{(record.get('sha256') or 'no checksum')[:12]}, {(record.get('local') or {}).get('status')}" for record in records]
+            for record in records:
                 if record.get("sha256") == result["sha256"] and record["local"]["status"] == "saved":
-                    found.update(record)
-                    return True
+                    # Two captures of one page can be the same to the byte, and History lists the older one before the newer is there.
+                    written = self.scope.json("import json,os\nprint(json.dumps(os.stat(PATH).st_mtime))".replace("PATH", repr(record["local"]["path"])))
+                    seen[record.get("id")] = f"written {written - self.asked:.1f} s after this capture was asked for"
+                    if written >= self.asked:
+                        found.update(record)
+                        return True
+                    older[:] = [f"the one it has is {self.asked - written:.0f} s older"]
             return False
-        self.ctx.wait(row, "History has the saved picture", timeout=20)
+        try:
+            self.ctx.wait(row, "History has the picture saved during this capture", timeout=20)
+        except RecipeFailed:
+            in_turn.found(self.ctx, capture=result["sha256"][:12], rows_of_history_with_it=seen, newest_rows_of_history=newest)
+            self.expect(False, "History has the picture saved during this capture", *older)
+        in_turn.found(self.ctx, capture=result["sha256"][:12], rows_of_history_with_it=seen)
         self.record = found
-        path = found["local"]["path"]
-        written = self.scope.json("import json,os\nprint(json.dumps(os.stat(PATH).st_mtime))".replace("PATH", repr(path)))
-        self.expect(written >= self.asked, "the saved picture was written during this capture", f"it is {self.asked - written:.0f} s older")
-        return self._fetched(path)
+        return self._fetched(found["local"]["path"])
 
     def _fetched(self, path):
         """A picture on the desktop, kept as this run's evidence."""
