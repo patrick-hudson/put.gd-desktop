@@ -182,6 +182,18 @@ design was agreed by a council in the
      **GIF** / **WebP** `FormatBox`, **Save a copy…**, destination selector,
      optional **Encrypt**, and primary **Upload**, switching cleanly to a
      flush-aligned two-row layout at compact or 150% text widths.
+- **In a window under 540 px high the picture comes first** (#3336). A 1920×1080 screen at
+  225 % leaves apps about 829×432. The stage keeps 180 px, or about a third of the window
+  when that is less, and the timeline gives up the room, whether or not a tool is armed, so
+  nothing moves when one is:
+  - The timeline can shrink to 88 px: the ruler, a 30 px filmstrip and one lane, which is the
+    selected cover's. The wheel and the scrollbar reach the others. The divider is hidden.
+  - A placement prompt, frame error or short note too wide for the tool row takes the
+    inspector's row instead of a strip above the picture. With an edit selected its controls stay there and the prompt
+    waits; the tool stays armed and Esc still leaves it.
+  - A two-row footer sits closer together.
+  - The warning for a selected blur keeps its own strip while no tool is armed. With a two-row
+    footer the picture is then about a fifth of the window.
 - **Title:** "Review recording". Duration, resolution, frame rate and
   codec stay in History details and `recording.inspect`; `Not uploaded` (with
   estimated or exact size) sits beside `Discard…` in the delivery footer.
@@ -240,14 +252,15 @@ preview never plays the audio.
   chip does not fit). **Covers** have their own expandable track under the filmstrip:
   covers pack greedily into as many lanes (`0..totalLanes-1`, each 20 px tall with
   subtle divider hairlines) as overlapping spans require, starting at two visible
-  lanes at the compact default height and growing dynamically as the user drags the
-  top divider upward. Named bars fill their lane (the selected cover in the accent
+  lanes at the compact default height (one in a [window under 540 px high](#size-and-layout))
+  and growing dynamically as the user drags the top divider upward. Named bars fill their lane (the selected cover in the accent
   colour with grips, idle ones neutral, names elided), and `"No covers yet"` shows
   when empty. When more lanes exist than the current height fits, vertical scrolling
   (mouse wheel/trackpad over the lanes plus a right-margin scrollbar disjoint from
   cover edge grips) navigates every lane, and a non-evicting `"+n"` chip sits in
-  the bottom-right footer row alongside the zoom overview track (opening the Edits
-  list at the first off-screen cover) without ever evicting visible lane bars.
+  the bottom-right footer row alongside the zoom overview track, or at the right end of
+  the ruler when the timeline is too low for that row (opening the Edits
+  list at the first off-screen cover), without ever evicting visible lane bars.
   The selected cover's span is also tinted 20 % accent with a 3 px base line.
 - A **time selection** is a dashed, accent-outlined range. A time selection and a
   selected edit never exist together.
@@ -678,7 +691,8 @@ button or row takes Space and Enter as its own activation.
 
 ### Tool-row messages
 
-The tool row's free middle shows one message at a time; a lower one waits instead of being
+The tool row's free middle (or, for a message too wide for it in a
+[window under 540 px high](#size-and-layout), the inspector's row) shows one message at a time; a lower one waits instead of being
 squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In order:
 
 1. **Placing a cover:** "Draw the redaction · 0:08.2 – 0:12.6" (or "· whole recording"), or
