@@ -343,6 +343,10 @@ public:
  QString settingsRevision() const {return settings_.revision();}
  // The tray's capture delay choice (#1363): saves preferences.captureDelaySeconds.
  void setCaptureDelayPreference(int seconds);
+ // #3331: a live region chosen from the tray menu may open its selector at once where the desktop's adapter can
+ // hold back the picture. True: it holds from now until releaseMenuCapture(), which the caller owes it.
+ bool holdMenuCapture(const QString& action);
+ void releaseMenuCapture(){source_.releasePixels();}
  // With an item ID, cancels only that file's upload; the batch's other files continue.
  void cancel(const QString& id,JsonReply,const QString& itemId={});
  // sharingOnly (#1496): finish the operation's wanted share links and nothing else.
