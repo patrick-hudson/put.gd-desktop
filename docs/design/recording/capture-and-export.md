@@ -29,7 +29,7 @@ regardless: without it a 10 s recording on a three-monitor desktop played in
 pixel rate (veryfast up to about 1080p30, superfast to 1440p30 or 1080p60,
 ultrafast above); zerolatency's two sliced threads stalled the capture at
 1080p. The CPU stages take about two thirds of the cores, bounded, so the
-desktop being recorded keeps its own. With [Unhinged mode](../text-recognition.md#unhinged-mode) on, `videoconvert`, `x264enc` and `openh264enc` use every logical CPU, at least two threads. Encoders are tried in order `vah264lpenc, vah264enc,
+desktop being recorded keeps its own. With [Unhinged mode](../text-recognition.md#unhinged-mode) on, `videoconvert`, `videoscale` (on GPU-converted PipeWire window streams), `x264enc` and `openh264enc` use every logical CPU, at least two threads. Encoders are tried in order `vah264lpenc, vah264enc,
 vaapih264enc, x264enc, openh264enc` (AAC: `avenc_aac, fdkaacenc, voaacenc`)
 by actually starting the pipeline, GPU first, and the chosen names are
 reported in `recording.inspect` progress (`encoder` and `converter`). The VA encoders take NV12, the CPU
@@ -47,11 +47,12 @@ CPU share) runs ahead of `vapostproc` so unresized frames pass through, resized
 frames keep black borders, and `vapostproc` stays directly coupled to the VA
 encoder's surface pool. When `vapostproc` is missing, refuses negotiation at
 start, or fails before the first encoded frame (leaving microphone disconnects
-and non-negotiation closed-window source errors to their own recovery paths),
-the pipeline falls back to CPU `videoconvert` on the same hardware encoder; if
-an ambiguous pre-first-frame error on an unthrottled PipeWire stream tried
-throttled GPU conversion first and that also failed, the CPU fallback tries
-unthrottled again before settling for throttled. `vaapih264enc`, `x264enc` and
+and non-negotiation closed-window source errors on throttled streams to their
+own recovery paths), the pipeline falls back to CPU `videoconvert` on the same
+hardware encoder; if an ambiguous pre-first-frame error on an unthrottled
+PipeWire stream tried throttled GPU conversion first and that also failed at
+launch or before its first frame, the CPU fallback tries unthrottled again
+before settling for throttled. `vaapih264enc`, `x264enc` and
 `openh264enc` use CPU `videoconvert`. Bitrate for the bitrate-driven encoders is about 0.1 bit per
 pixel per frame, bounded to 1.5–20 Mbit/s; the legacy `vaapih264enc` runs
 at constant QP 24 because Intel's iHD driver refuses CBR and VBR for it
