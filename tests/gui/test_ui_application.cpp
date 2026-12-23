@@ -144,9 +144,17 @@ private slots:
   const auto list=[](const QJsonArray& animations){return QJsonDocument(QJsonArray{animations,QJsonArray{}}).toJson(QJsonDocument::Compact);};
   const QJsonArray omarchy{one("global",8),one("fade",2.42),one("fadeOut",1.17),one("fadePopups",0),one("fadePopupsOut",0),one("windows",3.03),one("windowsOut",1.19)};
   const int frame=closingfade::frameMarginMs;
-  QTest::newRow("Omarchy")<<list(omarchy)<<QByteArray(R"({"option":"animations:enabled","bool":true})")<<242+frame<<119+frame;
+  QTest::newRow("Omarchy")<<list(omarchy)<<QByteArray(R"({"option":"animations:enabled","bool":true})")<<242+frame<<303+frame;
   QTest::newRow("nothing configured")<<list({one("global",0),one("fade",0),one("fadeOut",0),one("windowsOut",0)})<<QByteArray(R"({"int":1})")<<800+frame<<800+frame;
-  QTest::newRow("menus without a fade")<<list({one("global",8),one("fadePopupsOut",1,false),one("fadeOut",3),one("windowsOut",1)})<<QByteArray(R"({"bool":true})")<<frame<<300+frame;
+  QTest::newRow("menus without a fade")<<list({one("global",8),one("fadePopupsOut",1,false),one("fadeOut",3),one("windowsOut",1),one("windowsMove",2)})<<QByteArray(R"({"bool":true})")<<frame<<300+frame;
+  // The others move into a closed window's place for as long as "windows" says when "windowsMove" says nothing (#3396).
+  const QJsonArray timed{one("global",10),one("fade",3.03),one("fadeOut",1.46),one("windows",4.79),one("windowsOut",1.49),one("windowsMove",0)};
+  QTest::newRow("neighbours that move for as long as windows do")<<list(timed)<<QByteArray(R"({"bool":true})")<<303+frame<<479+frame;
+  QTest::newRow("neighbours with a time of their own")<<list({one("global",10),one("fade",3.03),one("fadeOut",1.46),one("windows",4.79),one("windowsOut",1.49),one("windowsMove",6)})<<QByteArray(R"({"bool":true})")<<303+frame<<600+frame;
+  // Hyprland 0.57's example configuration: a spring doesn't move for as long as its speed says.
+  auto spring=one("windows",4.79);spring["bezier"]="spring:easy";
+  QTest::newRow("neighbours on a spring")<<list({one("global",10),one("fade",3.03),one("fadeOut",1.46),spring,one("windowsOut",1.49),one("windowsMove",0)})<<QByteArray(R"({"bool":true})")<<303+frame<<800+frame;
+  QTest::newRow("neighbours that jump")<<list({one("global",10),one("fade",3.03),one("fadeOut",1.46),one("windows",4.79),one("windowsOut",1.49),one("windowsMove",6,false)})<<QByteArray(R"({"bool":true})")<<303+frame<<149+frame;
   QTest::newRow("animations off")<<list(omarchy)<<QByteArray(R"({"bool":false})")<<frame<<frame;
   QTest::newRow("slower than any wait")<<list({one("global",1e9)})<<QByteArray(R"({"bool":true})")<<closingfade::longestFadeMs<<closingfade::longestFadeMs;
   QTest::newRow("no answer")<<QByteArray()<<QByteArray()<<closingfade::unknownFadeMs<<0;
