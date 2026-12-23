@@ -471,6 +471,28 @@ class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
                 tray._drawn_notice(ctx, notice)
             self.assertEqual((len(read), seen_by[-1]), (2, 3))
 
+    def test_it_is_read_in_the_same_three_ways_as_before_a_click(self):
+        """Debian, 2026-12-23: the whole banner lay on its wallpaper, and the corner was read as one block only: "Jpload complete"."""
+        block, scattered, by_place = '--psm 6 2', '--psm 11 2', '--psm 11 -c thresholding_method=1 2'
+        body = 'Uploaded. Link copied to clipboard. Click\n\nto open in browser.'
+        notice = {'summary': 'Upload complete', 'body': 'Uploaded. Link copied to clipboard.'}
+
+        def drawn(says, server='plasmashell', by_body=False):
+            asked = []
+
+            def shell(command):
+                asked.append(next(how for how in (block, scattered, by_place) if how in command))
+                return {'returncode': 0, 'stdout': says.get(asked[-1], '')}
+            ctx = SimpleNamespace(profile={'notification_server': server}, shell=shell, target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (40, 40))))
+            return tray._ocr_frame(ctx, notice, (0, 0, 40, 40), by_body), asked
+        found = 'put.gd\n\nUpload complete\n\n' + body
+        self.assertEqual(drawn({block: 'Jpload complete\nUploaded.', scattered: 'yut.gi\n\naad', by_place: found}), (True, [block, scattered, by_place]))
+        self.assertEqual(drawn({block: found}), (True, [block]))
+        self.assertEqual(drawn({by_place: found}, by_body=True), (True, [block, scattered, by_place]))
+        # Words that lie scattered over the corner are not the banner's title, and other words are not on the screen.
+        self.assertEqual(drawn({scattered: 'Upload\n\ncomplete', by_place: 'put.gd\n\nUpload failed\n\n' + body}), (False, [block, scattered, by_place]))
+        self.assertEqual(drawn({by_place: found}, server='gnome-shell'), (False, [block]))
+
 
 class GnomesBannerThatNeverComes(unittest.TestCase):
     """Fedora, 2026-12-23: the banner before it was gone, the album's never came, and the one picture at the end couldn't say what stood there meanwhile."""
