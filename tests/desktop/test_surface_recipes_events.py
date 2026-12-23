@@ -286,9 +286,9 @@ class BudgiesPanel(unittest.TestCase):
     """Budgie's own style draws a #161616 panel, and a white one with the theme HighContrast. put.gd's icon has to be seen on both."""
     WHITE, BLACK = (223, 223, 223), (35, 38, 41)
 
-    def run_it(self, follows=True, turns=True, own_style='true', gone=False):
-        self.theme, self.notes, self.found, cleanup, waited = 'Pocillo-dark', [], [], [], []
-        light = lambda: turns and self.theme == 'HighContrast'
+    def run_it(self, follows=True, turns=True, own_style='true', gone=False, start='Pocillo-dark'):
+        self.theme, self.notes, self.found, cleanup, waited = start, [], [], [], []
+        light = lambda: (self.theme if turns else start) == 'HighContrast'
         tint = lambda: {'panel': 'light', 'color': '#ff232629'} if follows and light() else {'panel': 'dark', 'color': '#ffdfdfdf'}
 
         def shell(script, timeout=60, cleanup=False):
@@ -332,7 +332,7 @@ class BudgiesPanel(unittest.TestCase):
             finally:
                 for undo in cleanup:
                     undo()
-                self.assertEqual(self.theme, 'Pocillo-dark')        # also when the check stops halfway
+                self.assertEqual(self.theme, start)        # also when the check stops halfway
 
     def fail_with(self, words):
         raise RecipeFailed(words)
@@ -357,6 +357,12 @@ class BudgiesPanel(unittest.TestCase):
         self.assertIn('which colour the panel has is not known: RecipeBlocked', self.notes)
         with self.assertRaisesRegex(RecipeBlocked, "own style is off"):
             self.run_it(own_style='false')
+
+    def test_a_light_panel_has_to_become_dark(self):
+        self.run_it(start='HighContrast')
+        self.assertEqual(self.found[-1]['the_panel'], '#161616')
+        with self.assertRaisesRegex(RecipeBlocked, 'the panel did not become dark with Pocillo-dark; it is #ffffff'):
+            self.run_it(turns=False, start='HighContrast')
 
     def test_contrast_is_counted_as_everybody_does(self):
         self.assertAlmostEqual(events._contrast((0, 0, 0), (255, 255, 255)), 21, places=3)

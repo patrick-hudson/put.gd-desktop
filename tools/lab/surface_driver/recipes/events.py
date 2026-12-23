@@ -981,16 +981,18 @@ def _panel_theme_event(ctx: Context, spec, read, write):
         ctx.expect(changed == [target], 'native panel theme really changed')
         ctx.note('Native panel theme after event: ' + changed[0])
         if spec.get('prove_light'):
-            # put.gd is asked for nothing on a panel that stayed dark.
+            # put.gd is asked for nothing on a panel that stayed as it was.
+            light = target == spec['light']
+            becomes = 'light' if light else 'dark'
             try:
-                ctx.wait(lambda: _luminance(look()[1]) > .5, 'the panel is light', timeout=20)
+                ctx.wait(lambda: (_luminance(look()[1]) > .5) == light, 'the panel is ' + becomes, timeout=20)
             except DriverFailed:
                 raise
             except RecipeFailed:
                 now = ''
                 with beside_the_failure(ctx, 'which colour the panel has'):
                     now = '; it is ' + colour(look()[1])
-                ctx.blocked('the panel did not become light with ' + target + now)
+                ctx.blocked('the panel did not become ' + becomes + ' with ' + target + now)
 
     def recoloured():
         def other():
