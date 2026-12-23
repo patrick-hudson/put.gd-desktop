@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import desktop, hotkeys, tray
 from tools.lab.surface_driver.probe import matches
 from tools.lab.surface_driver.recipes import settings
@@ -77,12 +77,15 @@ class Held(unittest.TestCase):
 class Desktop:
     """One key, whoever has it first, and put.gd, which asks for it when its settings change or when Check again is clicked."""
 
+    latest = None
+
     def __init__(self, channel, saved='@as []'):
+        Desktop.latest, self.late, self.in_front = self, 0, True
         self.channel, self.owner, self.asked, self.ran, self.finalizers = channel, None, '', [], []
         self.settings, self.entry, self.refused = saved, {}, False
         self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland'}, placement='guest',
                                    fixture=self.fixture, shell=self.shell, call=lambda name: self.status(), wait=self.wait,
-                                   blocked=self.stop, expect=self.assert_)
+                                   blocked=self.stop, expect=self.assert_, focus=self.focus)
         self.scope = SimpleNamespace(ctx=self.ctx, patch=self.patch, defer=lambda label, function, **more: self.finalizers.append(function))
 
     def assert_(self, right, words):
@@ -93,14 +96,32 @@ class Desktop:
         raise RecipeBlocked(words)
 
     def wait(self, seen, words, timeout=0):
-        self.assert_(seen(), words)
+        for _ in range(5):
+            if seen():
+                return
+            self.passes()
+        raise RecipeFailed(words)
+
+    def passes(self):
+        """A moment later. The desktop lets go of put.gd's key some time after put.gd said that it wants none."""
+        if self.late:
+            self.late -= 1
+            if not self.late:
+                self.owner = None
+
+    def focus(self, window):
+        if not self.in_front:
+            raise DriverFailed(window + ' is obscured')
 
     def fixture(self, name):
         return desktop.binding(self.scope) if name == 'settings-binding-conflict' else None
 
     def patch(self, patch):
         self.asked = patch['actions']['region']['shortcut']
-        self.check_again()
+        if not self.asked and self.owner == 'put.gd':
+            self.late, self.refused = 1 if self.channel == 'gnome-extension' else 3, False
+        else:
+            self.check_again()
 
     def check_again(self):
         if self.owner == 'put.gd':
@@ -110,9 +131,13 @@ class Desktop:
             self.owner = 'put.gd'
 
     def status(self):
-        region = {'requested': self.asked, 'bound': self.owner == 'put.gd'}
-        if self.refused:
-            region['error' if self.channel == 'gnome-extension' else 'state'] = 'shortcut_conflict'
+        region = {'requested': self.asked, 'bound': self.owner == 'put.gd' and not self.late}
+        if self.channel == 'gnome-extension':       # it never says that it isn't done yet
+            region.update({'error': 'shortcut_conflict'} if self.refused else {} if self.asked else {'error': 'disabled'})
+        else:
+            region['state'] = 'shortcut_conflict' if self.refused else 'pending' if self.late else 'bound' if self.asked else 'unbound'
+            if self.channel == 'hyprland-global-shortcuts':
+                region['actual'] = [hotkeys.TAKEN] if self.owner == 'put.gd' else []
         return {'diagnostics': {'shortcuts': {'available': True, 'bindings': {'region': region}}}}
 
     def other(self, wants):
@@ -148,7 +173,7 @@ class Desktop:
 CHANNELS = ('kglobalaccel', 'gnome-extension', 'hyprland-global-shortcuts')
 
 
-@mock.patch('time.sleep', lambda seconds: None)
+@mock.patch('time.sleep', lambda seconds: Desktop.latest.passes())
 class AnotherProgram(unittest.TestCase):
     def test_the_desktop_refuses_putgd_the_hotkey_until_the_other_program_is_gone(self):
         for channel in CHANNELS:
@@ -162,6 +187,15 @@ class AnotherProgram(unittest.TestCase):
                 for function in seen.finalizers:
                     function()
                 self.assertEqual(len(seen.ran), ran)        # given back once
+
+    def test_the_other_program_comes_only_when_the_desktop_has_let_go_of_the_key(self):
+        for channel in CHANNELS:
+            with self.subTest(channel):
+                seen, late = Desktop(channel), []
+                other = seen.other
+                seen.other = lambda wants: (late.append(seen.late) if wants else None) or other(wants)
+                desktop.binding(seen.scope)
+                self.assertEqual(late, [0])
 
     def test_the_other_program_goes_too_when_the_check_stops_early(self):
         for channel in CHANNELS:
@@ -211,6 +245,13 @@ class AnotherProgram(unittest.TestCase):
                 self.assertEqual(self.checked(seen, lambda *a: seen.check_again()), 'refreshShortcutSupport')
                 with self.assertRaises(RecipeFailed):
                     self.checked(Desktop(channel), lambda *a: None)
+
+    def test_no_click_when_settings_has_lost_the_focus(self):
+        seen, clicked = Desktop('kglobalaccel'), []
+        seen.in_front = False
+        with self.assertRaises(DriverFailed):
+            self.checked(seen, lambda *a: clicked.append(a) or seen.check_again())
+        self.assertEqual(clicked, [])
 
     def test_a_key_that_this_check_cannot_free_stops_it(self):
         seen = Desktop('labwc-bridge')

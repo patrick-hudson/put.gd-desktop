@@ -1023,6 +1023,8 @@ def shortcut_refresh(ctx):
     time.sleep(3)
     if works():
         ctx.blocked('put.gd has its hotkey back before anyone can click Check again')
+    # put.gd also checks again when its window comes to the front, so a click that does that would hide a dead button.
+    ctx.focus('settings')
 
     def checked():
         try:

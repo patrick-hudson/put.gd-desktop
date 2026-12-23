@@ -85,8 +85,13 @@ def held_elsewhere(scope, take, give_back):
     ask(hotkeys.TAKEN)
     ctx.wait(lambda:region().get('bound') is True and region().get('requested')==hotkeys.TAKEN,'put.gd has a hotkey that nobody else wants',timeout=15)
     ask('')
-    ctx.wait(lambda:region().get('bound') is not True,'put.gd gives the hotkey back',timeout=15)
-    time.sleep(1)       # put.gd may say so a moment before the desktop has done it
+    # At first put.gd only says that it wants no hotkey. KDE and Hyprland still have it then ("pending", or `actual` names it),
+    # and a late unbind would take it from the other program.
+    def gone():
+        now=region()
+        return now.get('bound') is not True and now.get('state')!='pending' and not now.get('actual')
+    ctx.wait(gone,'put.gd gives the hotkey back',timeout=15)
+    time.sleep(1)       # on GNOME put.gd doesn't say when the desktop has done it
     released=False
     def release():
         nonlocal released
