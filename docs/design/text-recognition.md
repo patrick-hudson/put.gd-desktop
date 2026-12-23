@@ -2065,25 +2065,32 @@ other tool active it does not. The user's side is in the
   - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
     address (#3001). Two rules cover part of these addresses:
     - It hides the domain's dot, which is then read as a comma (`noor@mail,example`). A comma right
-      before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of the word is read as
-      the dot, on any page. A list such as `a,de` has no `@` and stays as read.
+      before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of an address is read
+      as the dot, on any page. Earlier commas in that domain become dots too (`kai@north,post,com`),
+      and so do the commas `，` and `、`. A list such as `a,com` has no `@` and stays as read.
     - It garbles the domain's end (`mlarkspur@mail.example` read as `markspu@ualexauple`). Such a word
       counts as an address only in a column of addresses: at least two whole ones start at the same
-      left edge, at most half a line height off and seven line heights away. What follows its last dot
-      or comma must also be nearly the ending of an address in that column, near or far, with at most
-      one letter in three different, or be a known ending, here with the common country endings
-      (`ada@web,de`). Without a dot or comma, the domain's last letters are compared, and only those
-      after its last hyphen. A domain of fewer than eight letters needs a known ending or exactly the
-      column's own. This rule runs after the others and takes only words that no other address match
-      holds. Hosts (`mei@laptop`, `mei@web-de`), mentions, versions, system units, shell prompts and
-      `git@…` in such a column stay as read.
+      left edge, at most half a line height off and seven line heights away. An address with a comma
+      for its dot counts as whole; one whose lost dot was put back does not. When an underscore in the
+      name was read as a space, the edge may also be that of the word just before.
+      - With a dot or comma in the domain, what follows the last one must be a known ending (those
+        above, `info`, `dev`, `app` and the common country endings, `ada@web,de`) or the ending of an
+        address in that column, near or far. In a domain of at least eight letters or digits
+        it may also differ from the column's ending by one letter in three, unless it holds a hyphen.
+      - Without one, the domain needs eight letters or digits. Its last letters, after its last
+        hyphen, must match a column ending of three letters or more in the same loose way, with at
+        least three characters before them.
+
+      This rule runs after the key rules and the other email rules, and takes only words that none of
+      them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
+      read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
 
     On 40 made-up Calc sheets with 1,221 addresses, the mostly readable ones went from 202 to 97 with
     PaddleOCR and from 166 to 113 with Tesseract. Limits: an `@` that is itself misread or has a space
     beside it (#3180), a number of the next column read as part of the address (#3181), and an ending
-    too garbled to compare or a column with no address read whole (#3220). A host with a comma and one of those seven endings in the same word
-    (`mei@laptop,net`) is covered by mistake, and so is a host in a column of `.example` addresses
-    that ends almost like that (`mei@greentemple`).
+    too garbled to compare or a column with no address read whole (#3220). A host with a comma and one
+    of those seven endings in the same word (`mei@laptop,net`) is covered by mistake, and so is a host
+    in a column of `.example` addresses that ends almost like that (`mei@greentemple`).
   - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
     While that part has no known ending, the next words of the line go on with it, up to eight, each at
     most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
