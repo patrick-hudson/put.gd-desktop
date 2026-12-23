@@ -2196,6 +2196,22 @@ other tool active it does not. The user's side is in the
         `emil@papermoonexampleorg 1`. Of several ways to join them the nearest counts
         (`emil@papermoon example.or g`), and the shortest of equals. An address in pieces takes the place of a shorter one that the email
         rule found in the same words (`emil@papermoon example` of `emil@papermoon example org`).
+      - On a sheet full of spelling lines hardly any row near an address is whole. So a last step looks at each cell
+        that starts at an edge where at least two other cells within seven line heights have an `@` with a letter
+        before it and four after it (#3220). It joins up to six words of the cell, each at most 0.9 line heights from the
+        one before, with at most one word in front of the one with the `@` (`ma yarow@paperwoonexampl`,
+        `kevi@ othmailexamplenet`). The domain needs eight letters or digits and must be made of:
+        - a host and an ending that whole addresses anywhere on the page have, together or not. One letter in four of
+          the host and one in three of the ending may differ, or one in six and one in five when the `@` was read
+          as `Q`, `G`, `®` or `©` (`callowayQraven markexampleorg`); or
+        - after an `@`, any host and an ending of seven letters or more that a whole address has
+          (`silveron@vallexaupleorq`), with three letters in ten wrong at most.
+
+        An ending that stands as a word of its own may have one letter in six wrong. After a host that no address
+        on the page has, it counts only when four other cells near it have an `@`, so `emil@workstation example.org`
+        between two addresses stays as read. A domain that is no nearer to an address than to a host's name alone
+        (`mei@northmail`, `mei@northmail-nas`) stays too, and so do prompts, `git@…`, paths, and an ending of two or three
+        letters that was read with its dot or comma, which the rules above judge.
 
       This rule runs after the key rules and the other email rules. It takes no word that a key rule holds, and
       none that another email rule holds, except when an address in pieces replaces a shorter one as above.
@@ -2228,8 +2244,11 @@ other tool active it does not. The user's side is in the
     number moves it away from the other rows' left edge stays readable. The mark covers the number too, because it is part of the same word.
 
     With the first two rules, the mostly readable addresses on 40 made-up Calc sheets with 1,221 of them went
-    from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. What stays readable:
-    - an address whose ending is too garbled to compare;
+    from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. The last step was tried on 16 more sheets with 928
+    addresses that it wasn't tuned on: 10 mostly readable ones became 3 with PaddleOCR and 7 became 2 with
+    Tesseract, and it covered no more ordinary cells. What stays readable:
+    - an address whose ending is too garbled to compare, or a short one (`com`, `de`) that lost its dot after a host
+      that no whole address on the page has;
     - a column with no whole address where no ending shows (garbled on every row, or a country ending without
       its dot on all of them, `ada@windmerefr`), or where fewer than three names share the domain or one of
       the nine endings (#3220).
