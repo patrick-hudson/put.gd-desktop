@@ -718,9 +718,9 @@ class PixelWitness(unittest.TestCase):
 
     def test_the_display_snapshot_stands_for_the_outputs_over_the_target(self):
         import base64
-        import zlib
+        import lzma
         crop = probe.crop(self.screen, 113, 47, 80, 50)
-        display = {'size': [320, 200], 'rect': [113, 47, 80, 50], 'rgb': base64.b64encode(zlib.compress(crop[2])).decode()}
+        display = {'size': [320, 200], 'rect': [113, 47, 80, 50], 'xz': base64.b64encode(lzma.compress(crop[2])).decode()}
         screen = probe.display_screen(display)
         self.assertEqual(probe.crop(screen, 113, 47, 80, 50), self.window)
         self.assertTrue(probe.pixels_at(self.window, screen, [113, 47, 80, 50], (150, 70)))
@@ -741,12 +741,12 @@ class PixelWitness(unittest.TestCase):
         ctx = object.__new__(DriverContext)
         ctx.profile = {'session': 'wayland', 'at_spi': {'available': True},
                        'compositor': {'kind': 'toplevel-pixels'}}
-        ctx._current_window, ctx._deadline = 'confirmAction', float('inf')
+        ctx._current_window, ctx._deadline, ctx._history_known_place = 'confirmAction', float('inf'), None
         ctx.note, ctx._observed = Mock(), Mock()
         ctx.target = Mock(physical=False, info={'vnc_display': 1})
         ctx.target.display_image.side_effect = [Image.frombytes('RGB', screen[:2], screen[2])
                                                 for screen in (stale, self.screen, stale, self.screen, stale, self.screen,
-                                                               stale, stale, stale, twice, moved)]
+                                                               stale, stale, stale, twice, moved, self.screen)]
         window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
         def geometry(name, query, source, timeout):
             placement = probe.WaylandPlacement(query['compositor'])
@@ -789,31 +789,72 @@ class PixelWitness(unittest.TestCase):
             with patch.object(ctx, '_probe') as read:
                 ctx.accessible(items)
                 read.assert_called_once_with('accessible', items)
-            # A reopened History must settle normally even after a previous VNC success.
+            # A reopened History must settle normally even after a previous VNC success; its place is a new one, so it is looked up once more.
             with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
                 self.assertEqual(ctx.geometry('history')['x'], 113)
             with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else twice):
                 with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
                     ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 11)
+            self.assertEqual(ctx.target.display_image.call_count, 12)
 
             # A launch override takes priority over the profile's default.
             for heads in ([{'head': 0}, {'head': 1}], None, []):
                 with patch.dict(ctx.target.info, heads=heads):
                     with self.assertRaisesRegex(RecipeBlocked, 'not found'):
                         ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 11)
+            self.assertEqual(ctx.target.display_image.call_count, 12)
             ctx.target.display_image.side_effect = None
             ctx.target.display_image.return_value = Image.frombytes('RGB', self.screen[:2], self.screen[2])
             for layout in ([], [[0, 0, 320, 200], [320, 0, 320, 200]], [[0, 0, 640, 400]]):
                 outputs.return_value = layout
                 with self.assertRaisesRegex(RecipeBlocked, 'complete single output'):
                     ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 14)
+            self.assertEqual(ctx.target.display_image.call_count, 15)
             ctx.DISPLAY_BYTES = 1
             with self.assertRaisesRegex(RecipeBlocked, 'not found'):
                 ctx.geometry('history')
             self.assertIn('compressed image exceeds', ctx.note.call_args.args[0])
+
+    def test_a_new_place_of_history_is_looked_up_on_the_display_and_a_known_one_is_not(self):
+        from tools.lab.surface_driver.api import RecipeBlocked
+        from tools.lab.surface_driver.context import DriverContext
+        ctx, asked = object.__new__(DriverContext), []
+        ctx.profile = {'session': 'wayland', 'at_spi': {'available': True}, 'compositor': {'kind': 'toplevel-pixels'}}
+        ctx.target = SimpleNamespace(physical=None, info={'vnc_display': 1})
+        ctx.notes, ctx._history_display_pid, ctx._history_known_place = [], None, None
+        ctx.note, ctx._map_geometry = ctx.notes.append, lambda box: box
+        at = lambda y: dict(pid=42, x=240, y=y, width=1440, height=880)
+        grim, display = [], []
+
+        def answer(name, query, history_display=False):
+            asked.append('display' if history_display else 'grim')
+            found = (display if history_display else grim).pop(0)
+            if isinstance(found, Exception):
+                raise found
+            return found
+        ctx._probe = answer
+
+        def places(first, *fresh):
+            grim[:], display[:], asked[:] = [first], fresh, []
+            return ctx.geometry('history')['y'], list(asked), ctx._history_display_pid
+        self.assertEqual(places(at(82), at(82)), (82, ['grim', 'display'], None))
+        self.assertEqual(places(at(82)), (82, ['grim'], None))                          # known: no second look
+        self.assertEqual(places(at(77), at(82)), (82, ['grim', 'display'], 42))         # its controls are read from the display too
+        self.assertIn('not at [240, 77]', ctx.notes[-1])
+        self.assertEqual(places(at(0), at(0)), (0, ['grim', 'display'], None))          # it did move
+        self.assertEqual(places(at(82), RecipeBlocked('geometry: HistoryDisplayError: ambiguous')), (82, ['grim', 'display'], None))
+        ctx.profile['compositor'] = {'kind': 'hyprctl'}
+        self.assertEqual(places(at(50)), (50, ['grim'], None))
+
+    def test_a_whole_screen_that_was_too_large_for_zlib_is_sent(self):
+        from PIL import Image
+        from tools.lab.surface_driver.context import DriverContext
+        # Rows that come back only after more bytes than zlib looks back over: it would send 4 MB of this.
+        rows = noise(1920, 20, 9) * 54
+        ctx = object.__new__(DriverContext)
+        ctx.note = self.fail
+        ctx.target = SimpleNamespace(display_image=lambda head: Image.frombytes('RGB', (1920, 1080), rows))
+        self.assertEqual(probe.display_screen(ctx._display_snapshot()), (1920, 1080, rows))
 
     def test_history_requires_one_known_enabled_output_even_if_another_lacks_a_mode(self):
         import json
@@ -826,12 +867,12 @@ class PixelWitness(unittest.TestCase):
 
     def test_history_placement_does_not_authorize_a_covered_point(self):
         import base64
-        import zlib
+        import lzma
         target = dict(window_id='owned', name='put.gd', x=113, y=47, width=80, height=50)
         window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
         covered = paste(self.screen, (16, 16, bytes(16 * 16 * 3)), 142, 62)
         display = dict(size=[320, 200], rect=[0, 0, 320, 200],
-                       rgb=base64.b64encode(zlib.compress(covered[2])).decode())
+                       xz=base64.b64encode(lzma.compress(covered[2])).decode())
         self.assertEqual(probe.locate_pixels(self.window, covered)['rect'], [113, 47, 80, 50])
         with patch.object(probe, 'grim', return_value=self.window), \
              patch.object(probe, 'toplevel_pixel_windows', return_value={'windows': [window]}):

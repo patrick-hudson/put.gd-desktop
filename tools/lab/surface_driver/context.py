@@ -82,6 +82,7 @@ class DriverContext(Context):
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
         self._history_display_pid = None
+        self._history_known_place = None
         self.frames, self.notes, self.reviews = [], [], []
         self._noted_ids=set()
         self._notifications_since = time.time()
@@ -228,6 +229,30 @@ class DriverContext(Context):
         heads = info['heads']
         return (isinstance(heads, list) and len(heads) == 1
                 and isinstance(heads[0], dict) and heads[0].get('head') == 0)
+
+    def _history_place(self, query, found):
+        """Where History is. A place it didn't have before is looked up once more, on what the display shows now.
+
+        grim's output can hold older pixels than the window (see _with_display). While History's details move, most of
+        what it shows then fits a few pixels beside the window: 77 was found and 82 was right (Budgie, 2026-12-23). Every
+        click there is refused, as the hit-test does read the display.
+        """
+        place = [found.get(k) for k in ('pid', 'x', 'y', 'width', 'height')]
+        if (place == self._history_known_place or not self._single_guest_display()
+                or self.profile.get('compositor', {}).get('kind') != 'toplevel-pixels'
+                or len(self.profile.get('screens', [])) > 1):
+            return found
+        try:
+            fresh = self._history_probe('geometry', query)
+        except RecipeBlocked as error:
+            self.note('History could not be looked up on the display, grim\'s place stays: ' + str(error)[:160])
+            return found
+        now = [fresh.get(k) for k in ('pid', 'x', 'y', 'width', 'height')]
+        if now != place:
+            self.note('History is at %s on the display, not at %s as in grim\'s older picture' % (now[1:3], place[1:3]))
+            self._history_display_pid = fresh['pid']
+        self._history_known_place = now
+        return fresh
 
     def _history_probe(self, name, query):
         # Each retry needs a new host display AND a new native accessibility walk.
@@ -403,6 +428,8 @@ class DriverContext(Context):
             for attempt in range(3):
                 try:
                     result = self._probe('geometry', query)
+                    if window == 'history':
+                        result = self._history_place(query, result)
                     break
                 except RecipeBlocked as error:
                     # labwc can keep old link-row pixels in grim's output even after
@@ -416,6 +443,7 @@ class DriverContext(Context):
                         self.note('History placement missed on grim; requesting fresh display reads')
                         result = self._history_probe('geometry', query)
                         self._history_display_pid = result['pid']
+                        self._history_known_place = [result.get(k) for k in ('pid', 'x', 'y', 'width', 'height')]
                         break
                     # For a moment after a question over it closes, the window is there and has no place yet.
                     if attempt < 2 and '(0 matches)' in str(error) and "frame 'put.gd'" in str(error) and re.search(query.get('title') or '$^', 'put.gd') \
@@ -605,7 +633,7 @@ class DriverContext(Context):
         return dict(query, display=display) if display else query
 
     def _display_snapshot(self, rect=None):
-        import base64, zlib
+        import base64, lzma
         # Endpoint and lease failures still stop the run; only a failed VNC read falls back to grim.
         image = self.target.display_image(0)
         if image is None:
@@ -616,11 +644,12 @@ class DriverContext(Context):
             rect = [0, 0, image.width, image.height]
         if rect[0] < 0 or rect[1] < 0 or rect[0]+rect[2] > image.width or rect[1]+rect[3] > image.height:
             return None
-        data = zlib.compress(image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes(), 6)
+        # zlib made 677 and 745 KB of Budgie's whole screen, so it was never sent; this makes 539 and 555 KB of the same.
+        data = lzma.compress(image.crop((rect[0], rect[1], rect[0]+rect[2], rect[1]+rect[3])).tobytes(), preset=3)
         if len(data) > self.DISPLAY_BYTES:
             self.note('display snapshot dropped: compressed image exceeds %d bytes; keeping grim' % self.DISPLAY_BYTES)
             return None
-        return {'size': [image.width, image.height], 'rect': rect, 'rgb': base64.b64encode(data).decode('ascii')}
+        return {'size': [image.width, image.height], 'rect': rect, 'xz': base64.b64encode(data).decode('ascii')}
 
     def use_catalog(self, window, reference):
         self.catalog.reference(reference)

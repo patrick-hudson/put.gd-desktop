@@ -1484,10 +1484,10 @@ def shell_overlays_showing(applications):
 def display_screen(display):
     """The outputs as the driver read them from the guest's display over the target window (else black)."""
     import base64
-    import zlib
+    import lzma
     width, height = display['size']
     x, y, w, h = display['rect']
-    crop = zlib.decompress(base64.b64decode(display['rgb']))
+    crop = lzma.decompress(base64.b64decode(display['xz']))
     if len(crop) != w * h * 3 or not (0 <= x and 0 <= y and x + w <= width and y + h <= height):
         raise RuntimeError('display snapshot does not match its rectangle')
     data = bytearray(width * height * 3)
