@@ -3330,6 +3330,15 @@ def _drawn_notice(ctx, notice, *, by_body=False):
 WAITS_FOR_REVIEW = 'Your recording is waiting for review.'
 
 
+def kept_back(ctx):
+    """The issue when the review window stays where it is although a click asked for it."""
+    # As it comes, Hyprland gives no window the keyboard because a program asks for it. Omarchy turns that on.
+    if ctx.desktop == 'nixos-hyprland-wayland':
+        return 3550
+    # 26.1222.9898 and older don't hand the click's permission on to the review window.
+    return None if ctx.profile.get('session') == 'x11' else 3156
+
+
 def _kept_behind(ctx, press):
     """The hotkey is PRESSed. put.gd's message that the desktop keeps the review window behind the one in use, or None.
 
@@ -3407,7 +3416,8 @@ def _record_toggle(ctx):
             return False
         return True
 
-    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8)
+    ctx.wait(in_front, 'Show brings the review window to the front' if notice else 'the hotkey brings the review window to the front', timeout=8,
+             known=lambda: kept_back(ctx) if notice else None)
     ctx.expect(active.inspect()['state'] == 'reviewing', 'toggle raises existing review')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'raise admits no new operation')
     _frame(ctx, 'raised-review')

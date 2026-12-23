@@ -1256,6 +1256,12 @@ class WhatIsLeftOutOnPurpose(unittest.TestCase):
             selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))
         self.assertEqual((ctx._missed, asked), (['the window is in front'], []))
 
+    def test_a_review_window_that_stays_behind_has_its_issue_by_desktop(self):
+        for desktop, session, issue in (('nixos-hyprland-wayland', 'wayland', 3550), ('omarchy-hyprland-wayland', 'wayland', 3156),
+                                        ('debian-kde-wayland', 'wayland', 3156), ('mint-cinnamon-x11', 'x11', None)):
+            with self.subTest(desktop=desktop):
+                self.assertEqual(tray.kept_back(SimpleNamespace(desktop=desktop, profile={'session': session})), issue)
+
 
 class TheSelectorIsRead(unittest.TestCase):
     """What a check says of a selector that was refused, and of the words in it (2026-12-23)."""

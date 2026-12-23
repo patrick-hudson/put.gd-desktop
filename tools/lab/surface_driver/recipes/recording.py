@@ -705,9 +705,8 @@ def tray_menu_status(ctx):
         def show():
             tray._menu(ctx)
             tray._press(ctx, 'Show recording (review)', 'menu item')
-        # 26.1222.9898 and older don't hand the click's permission on to the review window, and GNOME and Plasma keep it where it is.
         _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front',
-                                          known=lambda: 3156 if ctx.profile.get('session') != 'x11' else None))
+                                          known=lambda: tray.kept_back(ctx)))
         ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the recording is still there to review')
         ctx.frame('after')
     _tell(ctx)
