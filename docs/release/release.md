@@ -473,7 +473,7 @@ are in `packaging/appimage/tools.lock.json` beside FFmpeg and QtKeychain, and th
 
 | Component | Version | Commit |
 | --- | --- | --- |
-| Tesseract | 5.5.5 | `4292f6890aa86ef64eba32090358f40f69dd6d28` |
+| Tesseract | 5.5.6 | `fd17c671c51d6f752f5497345b8cd789297042a6` |
 | Leptonica | 1.87.0 | `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
 | ZXing-cpp | 3.2.2 | `16f1d281f280700abb73ea14b16f6af197a98a09` |
 | English `tessdata_fast` | the repository head | `87416418657359cb625c412a48b6e1d6d41c29bd`, `eng.traineddata` SHA-256 `7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2` |
