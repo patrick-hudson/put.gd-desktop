@@ -491,7 +491,7 @@ class GnomesBannerThatNeverComes(unittest.TestCase):
         ctx.note = notes.append
         with patch.object(tray.in_turn, 'picture'), self.assertRaisesRegex(RecipeFailed, 'drawn shell popup'):
             tray._drawn_notice(ctx, {'summary': 'Album link copied', 'body': 'Album uploaded.'})
-        self.assertEqual(notes, ['what was sent to the desktop is not known: no answer'])
+        self.assertEqual(notes, ['what was sent to the desktop is not known: RecipeBlocked'])
 
 
 class APointerHidesTheIcon(unittest.TestCase):
@@ -767,7 +767,7 @@ class AClickOnABanner(unittest.TestCase):
         ctx.shell = ctx.frame = Mock(side_effect=RecipeBlocked('no answer'))
         with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
             click()
-        self.assertEqual(notes[-3:], [what + ' is not known: no answer' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
+        self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
         # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).
@@ -1165,13 +1165,14 @@ class WhatIsLeftOutOnPurpose(unittest.TestCase):
 
 class TheSelectorIsRead(unittest.TestCase):
     """What a check says of a selector that was refused, and of the words in it (2026-12-23)."""
+    CHECK = SimpleNamespace(name='text.copy_text')
 
     def test_what_became_of_the_capture_is_kept_when_its_selector_is_refused(self):
         operations = [dict(id='old', created='2026-12-23T09:00:00Z'), dict(id='new', created='2026-12-23T09:25:00Z'), dict(id='older', created='2026-12-23T08:00:00Z')]
         answers = {'operation.recent': {'operations': operations}, 'operation.inspect': dict(action='text', state='cancelled', error={'code': 'cancelled'})}
         gone = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
         for words, noted in ((gone, 1), ("input target 'region' is obscured by 'Firefox'", 0)):
-            ctx = Mock()
+            ctx = Mock(recipe=self.CHECK)
             ctx.call.side_effect = lambda method, query=None: answers[method]
             ctx.focus.side_effect = DriverFailed(words)
             with self.assertRaisesRegex(DriverFailed, 'obscured'):
@@ -1184,13 +1185,13 @@ class TheSelectorIsRead(unittest.TestCase):
     def test_a_putgd_that_does_not_answer_any_more_does_not_take_the_place_of_the_failure(self):
         gone = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
         for kind in RecipeBlocked, DriverFailed, OSError:
-            ctx = Mock()
+            ctx = Mock(recipe=self.CHECK, evidence=None)
             ctx.focus.side_effect = DriverFailed(gone)
             ctx.call.side_effect = ctx.frame.side_effect = kind('put.gd does not answer')
             with self.assertRaisesRegex(DriverFailed, 'obscured'):
                 selectors._focus_selector(ctx, 'region')
             self.assertEqual([c.args[0] for c in ctx.note.call_args_list],
-                             ['what the screen showed then is not known: put.gd does not answer', 'what became of the newest capture is not known: put.gd does not answer'])
+                             [what + ' is not known: ' + kind.__name__ for what in ('what the screen showed then', 'what became of the newest capture')])
 
     def test_the_hint_is_read_in_grey_where_colour_says_nothing(self):
         """Omarchy, on a page of plain magenta (#3440)."""

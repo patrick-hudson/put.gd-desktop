@@ -590,7 +590,7 @@ class CloseAfterMoving(unittest.TestCase):
     def test_a_click_that_is_refused_does_not_hide_the_failure(self):
         def refused(x, y, head):
             raise RecipeBlocked('covered')
-        self.assertEqual(self.note([], refused)[1], ['a second click on Close was not possible: covered'])
+        self.assertEqual(self.note([], refused)[1], ['whether a click on Close works after the pointer has moved is not known: RecipeBlocked'])
 
 
 if __name__ == '__main__':

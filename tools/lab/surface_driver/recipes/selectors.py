@@ -167,7 +167,8 @@ def _focus_selector(ctx, role):
     try:
         ctx.focus(role, raise_window=False)
     except DriverFailed as error:
-        if 'put.gd selector request changed' in str(error):
+        # Tier 1's own recipes (outcomes*) ask nothing more: they fail at once, as before.
+        if 'put.gd selector request changed' in str(error) and not ctx.recipe.name.startswith('outcomes'):
             # The selector had been there a moment before (Ubuntu, #3390), and nothing kept said what became of its capture.
             with beside_the_failure(ctx, 'what the screen showed then'):
                 ctx.frame('selector-refused')

@@ -468,9 +468,9 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
     def test_put_gd_that_does_not_answer_hides_neither_the_failure_nor_the_open_menu(self):
         did, notes = self.open([3, RecipeBlocked('put.gd does not answer')])
         self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
-        self.assertEqual(notes, ['how often the desktop asked put.gd for its menu is not known: put.gd does not answer'])
+        self.assertEqual(notes, ['how often the desktop asked put.gd for its menu is not known: RecipeBlocked'])
         did, notes = self.open([3, 3], lost=RecipeBlocked('the guest does not answer'))
-        self.assertEqual((did[-1], notes[-1]), ('failed', 'whether the menu closed is not known: the guest does not answer'))
+        self.assertEqual((did[-1], notes[-1]), ('failed', 'whether the menu closed is not known: RecipeBlocked'))
 
     def test_the_window_s_menu_on_monitor_2_too(self):
         """Debian, 2026-12-23: the right-click landed 199 px left of Capture region, in the title bar, and opened Minimize, Maximize, Close."""

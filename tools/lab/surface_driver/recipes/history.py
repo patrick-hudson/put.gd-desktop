@@ -29,7 +29,7 @@ from urllib.parse import quote
 
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from . import in_turn
 from .breaks import other_clipboard, python, settings_not_saved, write_clipboard
 
@@ -1676,7 +1676,7 @@ def cli_version(ctx):
 def _close_after_moving(ctx):
     """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
     say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
-    try:
+    with beside_the_failure(ctx, 'whether a click on Close works after the pointer has moved', seconds=20):     # its pauses alone take three
         box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
         head = box.get('head', 0)
         ctx.hover(x - 160, y + 120, head=head)
@@ -1688,8 +1688,6 @@ def _close_after_moving(ctx):
         ctx.click_at(x, y, head=head)
         time.sleep(2)
         ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if _main_windows(ctx) else 'closed the window'))
-    except (DriverFailed, RecipeFailed, RecipeBlocked) as error:
-        ctx.note('a second click on Close was not possible: %s' % error)
 
 
 @recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240, red=_on_settings)
@@ -1703,6 +1701,8 @@ def launcher_history(ctx):
         _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
         try:
             ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
+        except Stopped:
+            raise
         except RecipeFailed:
             _close_after_moving(ctx)
             raise

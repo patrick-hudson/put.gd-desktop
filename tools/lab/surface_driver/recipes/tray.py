@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
@@ -2143,6 +2143,8 @@ def _budgie_clicked(ctx, notice, action):
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
     try:
         _click_title(ctx, words)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             ctx.note(_how_long(ctx, notice))
@@ -2150,6 +2152,8 @@ def _budgie_clicked(ctx, notice, action):
     try:
         ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Budgie reports the click', timeout=5)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             ctx.note(_how_long(ctx, notice))
@@ -2244,6 +2248,8 @@ def _action(ctx, notice, action):
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
+            except Stopped:
+                raise
             except RecipeFailed:
                 with beside_the_failure(ctx, 'how long the banner was there'):
                     ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
@@ -3289,6 +3295,8 @@ def _drawn_notice(ctx, notice, *, by_body=False):
     try:
         ctx.wait(drawn, 'drawn shell popup: ' + notice['summary'],
                  timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3) + (0 if tier1 else 5))
+    except Stopped:
+        raise
     except RecipeFailed:
         if not tier1:       # a desktop may still show another one, or keep this one back
             with beside_the_failure(ctx, 'what was sent to the desktop'):
