@@ -995,11 +995,11 @@ def no_notices(ctx):
     if card is None:
         ctx.blocked("put.gd's notification was gone before the capture was asked for")
     s.begin("user")
-    wrong = not_taken_back(s, plain, before, card)
+    wrong, over = not_taken_back(s, plain, before, card)
     s.picture("the same place during the capture")
     sent = sent_since(ctx, before)
-    # Read as put.gd's after 5 s, it was put.gd's from the beginning, whatever the first picture let anybody read.
-    if wrong != STILL_THERE and not is_put_gds(ctx, card, sent):
+    # What still lies there after 5 s can say whose it is when the first picture lets nobody read a word.
+    if not is_put_gds(ctx, card, sent) and not (over and is_put_gds(ctx, over, sent)):
         ctx.blocked(f"what covers the page is not what put.gd sent ({', '.join(n['summary'] for n in sent) or 'nothing'})")
 
     def cleared():
@@ -1016,12 +1016,9 @@ def no_notices(ctx):
     s.expect_rows()
 
 
-STILL_THERE = "it is still there after 5 s"
-
-
 def not_taken_back(s, plain, before, card):
-    """What is wrong with how put.gd took its notifications off the page for the capture that has just begun; empty if nothing.
-    CARD is what lay over the page before it.
+    """What is wrong with how put.gd took its notifications off the page for the capture that has just begun, empty if nothing; and a
+    picture of what still lies over the page after 5 s, or None. CARD is what lay over the page before the capture.
 
     A desktop's word that a banner was closed doesn't say that put.gd did it in time: GNOME and Cinnamon don't tell when a banner's time
     is up, and answer a later request as if it had still been there. So put.gd's own requests on the bus count, and the picture."""
@@ -1055,17 +1052,18 @@ def not_taken_back(s, plain, before, card):
     if others:
         s.ctx.blocked(f"on {s.ctx.profile.get('desktop', 'this desktop')} the request to close {', '.join(others)} came under the name of another program than the notification")
     if silent:
-        return "put.gd asked the desktop for nothing about: " + ", ".join(n["summary"] for n in silent)
+        return "put.gd asked the desktop for nothing about: " + ", ".join(n["summary"] for n in silent), None if free else over
     if free is None:
+        s.picture("something over the page after 5 s")
         # Another program's banner can have lain beside put.gd's, or have waited behind it. The very picture that was put.gd's still is.
         time.sleep(.3)              # one that has just come up is not in the list yet
         sent = sent_since(s.ctx, before)
         if not is_put_gds(s.ctx, over, sent) and not (same_card(card, over) and is_put_gds(s.ctx, card, sent)):
             s.ctx.blocked("5 s after the capture began something covers the page, and it could not be read as put.gd's: the pictures show what it is")
-        return STILL_THERE
+        return "it is still there after 5 s", over
     if alone or early or not still or any(n["closed"] and n["closed"]["at"] < requests(n)[0] for n in still):
         s.ctx.blocked("a notification of put.gd's left by itself, because its time was up, before put.gd asked for that")
-    return ""
+    return "", None
 
 
 def sent_since(ctx, before):

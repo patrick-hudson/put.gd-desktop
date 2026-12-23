@@ -955,6 +955,8 @@ class WhoseNotice(unittest.TestCase):
     def test_put_gds_banner_that_is_read_only_after_five_seconds_fails(self):
         """It lay there from the beginning, although the first picture of it let nobody read a word."""
         self.fails("still there", title="-", kind="card", life=60.0, later="Scrolling capture stopped")
+        self.fails("asked the desktop for nothing", title="-", takes=None, life=60.0, later="Scrolling capture stopped")
+        self.couldnt_run("not what put.gd sent", title="-", takes=None, life=60.0, later="Anna: see you at eight")
 
     def test_a_banner_that_nobody_can_read_after_five_seconds_is_said(self):
         self.couldnt_run("could not be read as put.gd's: the pictures show what it is$", title="-", kind="card", life=60.0)
