@@ -1201,7 +1201,15 @@ context = "Notification body when the sensitive text check found something; its 
 
 [tray.notice.show]
 text = "Show"
-context = "Notification button that raises the sensitive text prompt."
+context = "Notification button that brings the waiting window forward: the sensitive text prompt, or a recording's review."
+
+[tray.notice.recording]
+text = "Recording"
+context = "Notification title, above tray.notice.recording_waiting."
+
+[tray.notice.recording_waiting]
+text = "Your recording is waiting for review."
+context = "Notification body when the recording shortcut was pressed and the desktop kept the review window behind another window. Its button is tray.notice.show."
 
 [tray.notice.file_manager_menu]
 text = "File manager menu"
