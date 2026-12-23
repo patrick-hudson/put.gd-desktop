@@ -34,8 +34,10 @@ import subprocess
 import sys
 import time
 
-# The kernel's i915 hang report and KWin's GL reset message. Case-sensitive, so the watchdog's own log lines never match.
-RESET_PATTERN = re.compile(r'GPU HANG: |context reset due to GPU hang|A graphics reset attributable')
+# The kernel's i915 hang report and KWin's three GL reset messages: caused by its own drawing, by another program's, or by
+# nobody knows whose. Case-sensitive, so the watchdog's own log lines never match.
+RESET_PATTERN = re.compile(r'GPU HANG: |context reset due to GPU hang|A graphics reset (not )?attributable to the current GL context'
+                           r'|A graphics reset of an unknown cause')
 
 
 def log(message):
