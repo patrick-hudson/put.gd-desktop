@@ -2209,8 +2209,18 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
+def _refusal_away(ctx):
+    """Close what put.gd said about a refusal. It must not come up beside the next menu, which is read off what is new on the screen."""
+    policy = ctx.profile['notifications']['accessible']
+    for _ in range(25):     # it may still be on its way; without one there is nothing to close
+        if ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}):
+            break
+        time.sleep(.2)
+    tray.no_banner(ctx)
+
+
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
-        desktop_drawn=True, timeout=360)
+        desktop_drawn=True, timeout=480)
 def gnome_outdated(ctx):
     """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
 
@@ -2218,6 +2228,7 @@ def gnome_outdated(ctx):
     """
     _outdated(ctx, 19)
     ctx.break_here()
+    tray._banners_on(ctx)     # what put.gd says is an ordinary notification, and the lab's GNOME guests start without those
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
     m, empty = wall.monitors[1], ctx.target.capture_image(0)
@@ -2228,11 +2239,12 @@ def gnome_outdated(ctx):
     if isinstance(done, dict):
         message = (done.get('error') or {}).get('message', '')
         ctx.expect(all(part in message for part in REFUSED), 'the message names all three: ' + ', '.join(REFUSED) + ('' if all(part in message for part in REFUSED) else ': ' + message))
-    # From the tray: the notification covers the window's button.
+    _refusal_away(ctx)
     with _tray(ctx) as menu:
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Repeat last region'))
     _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    _refusal_away(ctx)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('3 seconds')
@@ -2241,6 +2253,7 @@ def gnome_outdated(ctx):
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Capture desktop'))
     _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    _refusal_away(ctx)
     with _tray(ctx) as menu:
         menu.press('Capture delay')
         menu.press('None')

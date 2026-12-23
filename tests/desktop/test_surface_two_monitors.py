@@ -285,11 +285,20 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         ctx.call.return_value = {'document': {'preferences': {}}}
         with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
                 mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
-                mock.patch.object(monitors.tray, 'no_banner', lambda ctx: order.append('message closed')), \
+                mock.patch.multiple(monitors.tray, _banners_on=lambda ctx: order.append('notifications on'), no_banner=lambda ctx: order.append('message closed')), \
                 mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
                 mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
             monitors.gnome_outdated(ctx)
-        self.assertEqual(order, ['window closed', 'message closed', 'looked'])
+        # Each of the three refusals sends one, and the next menu is only opened without it.
+        self.assertEqual(order, ['notifications on', *['message closed'] * 3, 'window closed', 'message closed', 'looked'])
+
+    def test_a_message_that_is_still_on_its_way_is_waited_for_and_one_that_never_comes_only_for_a_while(self):
+        for comes, looks in ((3, 3), (None, 25)):
+            asked, closed = [], []
+            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}}, accessible=lambda query: asked.append(query) or ['it'] * (len(asked) == comes))
+            with mock.patch.object(monitors.time, 'sleep'), mock.patch.object(monitors.tray, 'no_banner', closed.append):
+                monitors._refusal_away(ctx)
+            self.assertEqual((len(asked), closed), (looks, [ctx]))
 
 
 class WhatPutGdSaysOnTheScreen(unittest.TestCase):
