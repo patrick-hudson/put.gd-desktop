@@ -138,7 +138,7 @@ private:
  // Below the width both panes need at this text size, the inspector opens
  // over the list on request (Enter, Show details) instead of squeezing it.
  bool compact()const{return compact_;}void setDetailsOpen(bool);void openSelectedDetails();
- void inspectSelectedDeletion();void deletionAction(const QString&);QJsonObject selectedDeletion_;QHash<QString,QString> deletionNames_;QLabel* deletionStatus_=nullptr;QPushButton *deletionRetry_=nullptr,*deletionCancel_=nullptr,*deletionForget_=nullptr;void forgetSelectedDeletion();
+ void inspectSelectedDeletion();void deletionAction(const QString&);QJsonObject selectedDeletion_;quint64 deletionRequest_=0;QHash<QString,QString> deletionNames_;QLabel* deletionStatus_=nullptr;QPushButton *deletionRetry_=nullptr,*deletionCancel_=nullptr,*deletionForget_=nullptr;void forgetSelectedDeletion();
  QPushButton* forgetShortLink_=nullptr;
  QSet<QString> pendingLinks_;
  void changeShortLink(const QString& id,bool remote);
