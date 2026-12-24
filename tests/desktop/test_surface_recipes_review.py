@@ -97,6 +97,24 @@ class TheSizeOfTheReviewWindow(unittest.TestCase):
         self.assertEqual((told, asked), ([], [[915, 554]]))
 
 
+class TheEditsListInAWideWindow(unittest.TestCase):
+    def sizes(self, kind, size):
+        """The sizes the check gives the review window that opens with SIZE."""
+        given, rows = [], iter([[], ['the cover'], []] * 2)
+        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, keys=Mock(), expect=self.assertTrue, wait=lambda test, words: self.assertTrue(test(), words))
+        with patch.multiple(review, _open=lambda ctx: 'one', _add=Mock(), _state=lambda ctx, rid: {'size': size}, _sized=lambda ctx, rid, size, words: given.append(size),
+                            _rows=lambda ctx: next(rows), _press_button=Mock(), _frame=Mock(), _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
+            review.edits_panel(ctx)
+        return given
+
+    def test_on_hyprland_all_of_it_is_on_the_screen(self):
+        self.assertEqual(self.sizes('hyprctl', [1920, 1080]), [[1100, 700], [1600, 900]])
+        self.assertEqual(self.sizes('hyprctl', [1300, 1000]), [[1100, 700], [1300, 900]])
+
+    def test_elsewhere_it_gets_its_own_size_back(self):
+        self.assertEqual(self.sizes('kwin-script', [1920, 1080]), [[1100, 700], [1920, 1080]])
+
+
 class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
     def test_the_check_of_the_zoom_takes_the_longer_recording(self):
         scope, asked = Mock(), []

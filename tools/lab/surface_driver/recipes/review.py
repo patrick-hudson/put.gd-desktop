@@ -1478,6 +1478,9 @@ def edits_panel(ctx):
     _add(ctx, rid)
     ctx.keys('Esc')
     wide = _state(ctx, rid)['size']
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        # It may begin as large as the screen. Below the panel its lower end would be off the screen, and no picture of it could be taken (Omarchy, 2026-12-24).
+        wide = [min(wide[0], 1600), min(wide[1], 900)]
     for name, size in (('small', [1100, 700]), ('wide', wide)):
         _sized(ctx, rid, size, 'the window has its ' + name + ' size')
         ctx.expect(not _rows(ctx), 'the list is closed')
