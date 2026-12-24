@@ -475,6 +475,7 @@
   {"id": "recsel.to-bar", "surface": "recsel", "kind": "edge", "label": "Area chosen → control bar ready", "to": "bar", "source": "src/record/RecordSession.cpp"},
 
   {"id": "bar.system-audio", "surface": "bar", "kind": "button", "label": "System audio (locked for GIF / WebP)", "control": "text:System audio", "method": "recording.prepare", "source": "src/record/Overlays.cpp"},
+  {"id": "bar.microphone", "surface": "bar", "kind": "button", "label": "Microphone, with its level while it is on", "control": "text:Microphone", "method": "recording.audio", "source": "src/record/Overlays.cpp"},
   {"id": "bar.format", "surface": "bar", "kind": "field", "label": "Format: MP4 H.264, MP4 H.265, WebM VP9, GIF, WebP", "control": "format", "method": "recording.prepare", "source": "src/record/Overlays.cpp"},
   {"id": "bar.record", "surface": "bar", "kind": "button", "label": "Start recording", "control": "record", "method": "recording.start", "source": "src/record/Overlays.cpp"},
   {"id": "bar.pause", "surface": "bar", "kind": "button", "label": "Pause / Resume", "method": "recording.pause", "source": "src/record/Overlays.cpp"},

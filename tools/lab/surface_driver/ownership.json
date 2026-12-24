@@ -27,6 +27,7 @@
   "bar.handle": "selectors",
   "bar.hidden-overlay": "selectors",
   "bar.key-esc": "selectors",
+  "bar.microphone": "recording_sound",
   "bar.pause": "selectors",
   "bar.placement": "selectors",
   "bar.record": "selectors",
