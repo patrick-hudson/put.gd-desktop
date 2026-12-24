@@ -300,6 +300,7 @@ def microphone(ctx):
 LONG = 52                       # seconds of recording. put.gd makes an animated WebP of 60 at most, and the cut takes two away
 ENOUGH = 5                      # so many seconds must an export take that is to be cancelled in its first one
 SURE = 1                        # if it was still written so many seconds after the button went down, the click did not come too late
+WHOLE = .9                      # a copy that plays less than this share of the uncancelled one was cut short, whenever it was finished
 CUT = (2_000_000, 4_000_000)
 RUNS = 'the copy is exported after its name was chosen'
 STOPPED = 'Cancel stops the export and leaves no file where it was to go'
@@ -352,10 +353,18 @@ def _start(ctx, rid, path):
 
 
 def _written(ctx, path):
-    """When the copy at PATH was finished: (earliest, latest) of our clock. The file has the time of the computer it is on."""
+    """When the copy at PATH was finished: (earliest, latest) of our clock, or None if it is not there. The file has the time of the computer it is on."""
     asked = time.monotonic()
-    now, finished = map(float, ctx.shell('date +%s.%N; stat -c %.9Y -- ' + shlex.quote(path))['stdout'].split())
+    now, *finished = map(float, ctx.shell('date +%s.%N; stat -c %.9Y -- ' + shlex.quote(path))['stdout'].split())
+    if not finished:
+        return None
+    finished, = finished
     return asked - (now - finished), time.monotonic() - (now - finished)
+
+
+def _plays(export):
+    """How many seconds the copy of this export plays, as put.gd says; None where it doesn't."""
+    return export['durationUs'] / 1_000_000 if export.get('durationUs') else None
 
 
 def _load(ctx):
@@ -392,13 +401,16 @@ def _uncancelled(ctx, rid, path):
         raise
     if not running:
         _does_not_run(ctx, rid, path, older)
-    ctx.expect(_ended(ctx, rid, path, 'the export that nobody cancels ends', 300)['status'] == 'saved', 'the export that nobody cancels is saved')
-    takes = _written(ctx, path)[0] - began[1]
+    ended = _ended(ctx, rid, path, 'the export that nobody cancels ends', 300)
+    ctx.expect(ended['status'] == 'saved', 'the export that nobody cancels is saved')
+    written = _written(ctx, path)
+    ctx.expect(written, 'the export that nobody cancels is saved' + ('' if written else '; put.gd says so, but the file is not there'))
+    takes = written[0] - began[1]
     ctx.shell('rm -- ' + shlex.quote(path))
     ctx.note('an export that nobody cancels takes %.1f s' % takes)
     if takes < ENOUGH:
         ctx.blocked('the whole export takes only %.1f seconds, too few to cancel it for certain' % takes)
-    return {'takes': takes, 'place': place, 'looks': looks, 'load': busy}
+    return {'takes': takes, 'plays': _plays(ended), 'place': place, 'looks': looks, 'load': busy}
 
 
 def _cancel_export(ctx, rid, path, known):
@@ -406,18 +418,19 @@ def _cancel_export(ctx, rid, path, known):
     older = _inspect(ctx, rid).get('lastExport') or {}
     x, y, head = known['place']
     pointer_beside(ctx)
-    began, last = _start(ctx, rid, path), []
+    began, last, seen = _start(ctx, rid, path), [], []
 
     def drawn(picture):
-        last[:] = [picture]
-        return _same(_around(picture, known['place']), known['looks'])
+        last[:], seen[:] = [picture], [_same(_around(picture, known['place']), known['looks'])]
+        return seen[0]
     while True:
+        seen.clear()
         try:
             ctx.click_drawn(x, y, head, drawn)
             break
         except RecipeBlocked:
-            if last and drawn(last[0]):
-                raise       # it was drawn, so something else kept the click back
+            if seen != [False]:
+                raise       # it was drawn, or nobody looked yet: something else kept the click back
             if _progress(ctx, rid) is None:
                 _does_not_run(ctx, rid, path, older)
             if time.monotonic() - began[1] > ENOUGH:
@@ -426,7 +439,7 @@ def _cancel_export(ctx, rid, path, known):
     # What was on the screen right before the button went down.
     in_turn.picture(ctx, 'exporting', last[0].convert('RGB').crop((max(0, x - 420), max(0, y - 60), min(last[0].width, x + 420), min(last[0].height, y + 60))))
     ctx.note('Cancel was pressed at most %.1f s after the export began' % (down[1] - began[0]))
-    return {'began': began, 'down': down, 'takes': known['takes'], 'load': [known['load'], busy]}
+    return {'began': began, 'down': down, 'takes': known['takes'], 'plays': known['plays'], 'load': [known['load'], busy]}
 
 
 def _stopped(ctx, rid, path, before, click=None):
@@ -434,18 +447,26 @@ def _stopped(ctx, rid, path, before, click=None):
     ended = _ended(ctx, rid, path, STOPPED, 20)
     # The helper that types the name into the file window makes a folder of this name, to see that the window has arrived there.
     left = [name for name in _files(ctx, rid) if name not in before and not re.fullmatch('where-[0-9a-f]{8}/', name)]
-    facts, went_on = {}, None
+    facts, went_on, saved = {}, None, []
     if click:
         facts = {'seconds_the_export_takes': round(click['takes'], 1), 'cancel_pressed_after_seconds': round(click['down'][1] - click['began'][0], 2),
                  'load_at_the_start_and_at_the_click': click['load']}
         if ended['status'] == 'saved':
-            went_on = _written(ctx, path)[0] - click['down'][1]
-            facts['seconds_it_was_written_after_the_press'] = round(went_on, 2)
+            written, plays = _written(ctx, path), _plays(ended)
+            facts['seconds_the_copy_plays'], facts['seconds_the_uncancelled_one_plays'] = plays, click['plays']
+            if plays and click['plays'] and plays < WHOLE * click['plays']:
+                saved.append('it plays %.1f seconds and not %.1f, so Cancel cut it short and kept the piece' % (plays, click['plays']))
+            if written:
+                went_on = written[0] - click['down'][1]
+                facts['seconds_it_was_written_after_the_press'] = round(went_on, 2)
+            else:
+                saved.append('the file is not there')
     in_turn.found(ctx, the_export=ended['status'], files_left=left, **facts)
-    if went_on is not None and went_on < SURE:
+    if went_on is not None and went_on < SURE and not saved:
         ctx.blocked('the click on Cancel came too late to tell: the copy was finished %.1f seconds after it' % went_on)
     wrong = ['put.gd calls it ' + ended['status']] * (ended['status'] != 'cancelled') + ['left behind: ' + ', '.join(left)] * bool(left)
-    if went_on is not None:
+    wrong += saved
+    if went_on is not None and went_on >= SURE:
         wrong.append('it was still written %.1f seconds after Cancel was pressed' % went_on)
     ctx.expect(not wrong, STOPPED + ('; ' + '; '.join(wrong) if wrong else ''))
 

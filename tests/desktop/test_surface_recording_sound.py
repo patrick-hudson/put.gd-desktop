@@ -179,16 +179,20 @@ class AfterCancel(Seen):
     OLDER = {'path': '/out/cancelled.webp', 'status': 'saved', 'bytes': 7}
     PLACE = (600, 100, 0)
 
-    def cancel(self, *states, pictures=(), withheld=None):
+    def cancel(self, *states, pictures=(), withheld=None, before=None):
         """The click on Cancel. STATES: what put.gd says of the export in turn, the last one from then on; the first is before it begins.
-        PICTURES: the screen in turn, one before each try to click."""
+        PICTURES: the screen in turn, one before each try to click. WITHHELD: what keeps the click back once the button is drawn,
+        BEFORE: what does so before anybody looks, from this try on: (try, words)."""
         states = [dict(state='reviewing', lastExport=self.OLDER) if last == 'older' else
                   dict(state='exporting' if last == 'exporting' else 'reviewing', lastExport=last and {'path': '/out/cancelled.webp', 'status': last})
                   for last in ('older', *states)]
-        pictures, self.clicks, self.kept = list(pictures) or [screen(self.PLACE[:2])], 0, []
+        pictures, self.clicks, self.kept, self.tries = list(pictures) or [screen(self.PLACE[:2])], 0, [], 0
 
         def click_drawn(x, y, head, still_drawn):
             self.assertEqual((x, y, head), self.PLACE)
+            self.tries += 1
+            if before and self.tries >= before[0]:
+                raise RecipeBlocked(before[1])
             if not still_drawn(pictures.pop(0) if len(pictures) > 1 else pictures[0]):
                 raise RecipeBlocked('the drawn target moved or was covered before the input')
             if withheld:
@@ -197,14 +201,14 @@ class AfterCancel(Seen):
         ctx = SimpleNamespace(expect=self.expect, blocked=self.blocked, note=lambda what: None, click_drawn=click_drawn, pressed=(11, 11.1),
                               shell=lambda script: {'stdout': '7.50 6.00 5.00 1/900 4242\n'})
         clock = iter(range(1000))
-        known = dict(takes=12, load=3.5, place=self.PLACE, looks=recording_sound._around(screen(self.PLACE[:2]), self.PLACE))
+        known = dict(takes=12, plays=50, load=3.5, place=self.PLACE, looks=recording_sound._around(screen(self.PLACE[:2]), self.PLACE))
         with mock.patch.multiple(recording_sound, _inspect=lambda ctx, rid: states.pop(0) if len(states) > 1 else states[0], _start=lambda *args: (10, 10.2),
                                  pointer_beside=lambda ctx: None, time=SimpleNamespace(monotonic=lambda: 10 + next(clock))), \
                 mock.patch.object(recording_sound.in_turn, 'picture', lambda ctx, label, image: self.kept.append((label, image.size))):
             return recording_sound._cancel_export(ctx, 'id', '/out/cancelled.webp', known)
 
     def test_it_is_clicked_as_soon_as_it_is_drawn(self):
-        self.assertEqual(self.cancel('exporting'), dict(began=(10, 10.2), down=(11, 11.1), takes=12, load=[3.5, 7.5]))
+        self.assertEqual(self.cancel('exporting'), dict(began=(10, 10.2), down=(11, 11.1), takes=12, plays=50, load=[3.5, 7.5]))
         self.assertEqual((self.clicks, self.kept), (1, [('exporting', (720, 120))]))
         self.cancel('exporting', pictures=[screen(), screen((600, 60)), screen(self.PLACE[:2])])
         self.assertEqual(self.clicks, 1)
@@ -219,6 +223,13 @@ class AfterCancel(Seen):
         with self.assertRaisesRegex(RecipeBlocked, 'the lab lost its lock'):
             self.cancel('exporting', withheld='the lab lost its lock')
 
+    def test_what_keeps_a_click_back_before_anybody_looked_is_told_at_once(self):
+        """Also after a picture without the button: that one is not the reason of this try."""
+        for number, pictures in (1, ()), (2, [screen()]), (3, [screen(), screen((600, 60))]):
+            with self.subTest(number), self.assertRaisesRegex(RecipeBlocked, '^the desktop shell crashed$'):
+                self.cancel('exporting', pictures=pictures, before=(number, 'the desktop shell crashed'))
+            self.assertEqual((self.tries, self.clicks), (number, 0))
+
     def test_only_a_copy_that_is_saved_already_was_too_quick(self):
         with self.assertRaisesRegex(RecipeBlocked, 'over before Cancel'):
             self.cancel('saved', pictures=[screen()])
@@ -228,18 +239,20 @@ class AfterCancel(Seen):
             with self.subTest(state), self.assertRaisesRegex(RecipeFailed, '^' + recording_sound.RUNS + '; put.gd ' + words):
                 self.cancel(state, pictures=[screen()])
 
-    def uncancelled(self, takes, running=True):
+    def uncancelled(self, takes, running=True, there=True):
         shell = mock.Mock(return_value={'stdout': '3.50 6.00 5.00 1/900 4242\n'})
         ctx = SimpleNamespace(expect=self.expect, blocked=self.blocked, note=lambda what: None, wait=lambda seen, what, timeout: seen(), shell=shell,
                               place_of=lambda control, window: self.PLACE, target=SimpleNamespace(capture_image=lambda head: screen(self.PLACE[:2])))
         progress = [.1, .2 if running else None, None]
         with mock.patch.multiple(recording_sound, _inspect=lambda ctx, rid: {'lastExport': {'path': '/n.webp', 'status': 'saved'}} if not running and len(progress) < 2 else {},
                                  _start=lambda *args: (10, 10.5), pointer_beside=lambda ctx: None, _progress=lambda ctx, rid: progress.pop(0),
-                                 _by_words=lambda *args: 'cancel', _ended=lambda *args: {'status': 'saved'}, _written=lambda ctx, path: (10.5 + takes, 11 + takes)):
+                                 _by_words=lambda *args: 'cancel', _ended=lambda *args: {'status': 'saved', 'durationUs': 50_000_000},
+                                 _written=lambda ctx, path: (10.5 + takes, 11 + takes) if there else None):
             return recording_sound._uncancelled(ctx, 'id', '/n.webp'), shell
 
     def test_the_export_before_tells_the_time_and_the_place(self):
         known, shell = self.uncancelled(14)
+        self.assertEqual(known['plays'], 50)
         self.assertEqual((known['takes'], known['place'], known['looks'].size, known['load']), (14, self.PLACE, (48, 18), 3.5))
         shell.assert_called_with('rm -- /n.webp')
 
@@ -249,6 +262,14 @@ class AfterCancel(Seen):
         with self.assertRaisesRegex(RecipeBlocked, 'over before Cancel'):
             self.uncancelled(14, running=False)
 
+    def test_a_saved_copy_that_is_not_there_is_a_failure(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the export that nobody cancels is saved; put.gd says so, but the file is not there'):
+            self.uncancelled(14, there=False)
+        self.assertIsNone(recording_sound._written(SimpleNamespace(shell=lambda script: {'stdout': '3700.25\n'}), '/out/a.webp'))
+        with self.assertRaisesRegex(RecipeFailed, 'calls it saved; the file is not there$'):
+            self.timed('saved', None)
+        self.assertEqual(self.found['the_export'], 'saved')
+
     def test_the_time_of_the_file_is_told_in_our_own_clock(self):
         """The computer's clock is an hour ahead, and the file was finished four seconds before it was asked."""
         clock = iter([100, 100.5])
@@ -256,20 +277,28 @@ class AfterCancel(Seen):
         with mock.patch.object(recording_sound, 'time', SimpleNamespace(monotonic=lambda: next(clock))):
             self.assertEqual(recording_sound._written(ctx, '/out/a.webp'), (96, 96.5))
 
-    def timed(self, status, finished, files=()):
-        with mock.patch.multiple(recording_sound, _ended=lambda *args: {'status': status}, _files=lambda ctx, rid: list(files), _written=lambda ctx, path: (finished, finished + .2)):
-            recording_sound._stopped(self.ctx, 'id', '/out/cancelled.webp', [], dict(began=(10, 10.2), down=(10.7, 10.8), takes=12, load=[3.5, 7.5]))
+    def timed(self, status, finished, files=(), plays=50):
+        with mock.patch.multiple(recording_sound, _ended=lambda *args: {'status': status, 'durationUs': plays * 1_000_000}, _files=lambda ctx, rid: list(files),
+                                 _written=lambda ctx, path: finished and (finished, finished + .2)):
+            recording_sound._stopped(self.ctx, 'id', '/out/cancelled.webp', [], dict(began=(10, 10.2), down=(10.7, 10.8), takes=12, plays=50, load=[3.5, 7.5]))
 
     def test_a_click_that_came_too_late_is_not_put_gds_fault(self):
         for finished in 9, 10.8, 11.7:
             with self.subTest(finished), self.assertRaisesRegex(RecipeBlocked, 'came too late to tell'):
                 self.timed('saved', finished, ['cancelled.webp'])
 
+    def test_a_piece_that_a_cancel_kept_is_a_failure_at_any_time(self):
+        for finished in 10.9, 22:
+            with self.subTest(finished), self.assertRaisesRegex(RecipeFailed, 'calls it saved; left behind: cancelled.webp; it plays 4.0 seconds and not 50.0'):
+                self.timed('saved', finished, ['cancelled.webp'], plays=4)
+        with self.assertRaisesRegex(RecipeBlocked, 'came too late to tell'):
+            self.timed('saved', 10.9, ['cancelled.webp'], plays=46)
+
     def test_a_cancel_that_put_gd_ignored_is(self):
         with self.assertRaisesRegex(RecipeFailed, 'calls it saved; left behind: cancelled.webp; it was still written 11.2 seconds after Cancel was pressed'):
             self.timed('saved', 22, ['cancelled.webp'])
         self.assertEqual({k: v for k, v in self.found.items() if 'seconds' in k},
-                         dict(seconds_the_export_takes=12, cancel_pressed_after_seconds=.8, seconds_it_was_written_after_the_press=11.2))
+                         dict(seconds_the_export_takes=12, cancel_pressed_after_seconds=.8, seconds_the_copy_plays=50, seconds_the_uncancelled_one_plays=50, seconds_it_was_written_after_the_press=11.2))
 
     def test_a_half_file_after_a_cancel_is_a_failure_at_any_time(self):
         self.timed('cancelled', None)
