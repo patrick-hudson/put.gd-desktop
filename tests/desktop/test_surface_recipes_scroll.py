@@ -244,7 +244,7 @@ class NothingOverTheRegion(unittest.TestCase):
         kind = type("OnThisScreen", (Scroll,), {"rect": [10, 10, 380, 200]})
         s = kind.__new__(kind)
         s.__dict__.update(ctx=ctx, origin=(0, 0), expect=expect, buttons=lambda: {"bar": (20, 240, 200, 40)},
-                          state=lambda: {"size": (400, 300), "dpr": 1})
+                          state=lambda: {"size": (400, 300), "dpr": 1}, keep=lambda _label, image: self.done.append(image.getpixel((210, 110))))
         with patch("tools.lab.surface_driver.fixtures.scroll.time") as time, \
                 patch("tools.lab.surface_driver.recipes.tray.no_banner", lambda _ctx: clear("x")):
             time.monotonic.side_effect = lambda: clock[0]
@@ -264,7 +264,7 @@ class NothingOverTheRegion(unittest.TestCase):
     def test_what_is_no_notice_fails(self):
         with self.assertRaisesRegex(RecipeFailed, "off the screen .something is at 200,100"):
             self.look([True, True, True])
-        self.assertEqual(self.done, ["closed", (50, 260)] * 2)
+        self.assertEqual(self.done, ["closed", (50, 260)] * 2 + [(200, 200, 200)])      # and the picture it was seen on is kept
 
 
 class OnAScaledDisplay(unittest.TestCase):
@@ -300,11 +300,23 @@ class OnAScaledDisplay(unittest.TestCase):
     def test_a_bar_that_stays_is_seen_there(self):
         s, screen = self.page("x11", 2)
         s.bar_gone(1)
+        kept = []
         screen.paste((40, 40, 40), (850, 780, 950, 820))        # the bar's right end, 690 to 760 px of the page
         with patch.object(scroll_fixture, "time") as time, self.assertRaisesRegex(AssertionError, "something is at 850,780 to 950,820 px, by the bar"):
             time.monotonic.side_effect = range(100).__iter__().__next__
             s._no_banners = lambda: None
             s.ctx.click_drawn = lambda *_a: None
+            s.keep = lambda _label, image: kept.append(image.getpixel((900, 800)))
+            s.bar_gone(1)
+        self.assertEqual(kept, [(40, 40, 40)])
+
+    def test_both_places_are_named(self):
+        s, screen = self.page("x11", 2)
+        screen.paste((40, 40, 40), (240, 700, 1240, 860))
+        s.keep, s._no_banners, s.ctx.click_drawn = (lambda *_a: None for _ in range(3))
+        with patch.object(scroll_fixture, "time") as time, \
+                self.assertRaisesRegex(AssertionError, "something is at 240,700 to 1240,740 px, by the region and at 240,750 to 1006,845 px, by the bar"):
+            time.monotonic.side_effect = range(100).__iter__().__next__
             s.bar_gone(1)
 
 
