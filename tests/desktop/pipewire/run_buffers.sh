@@ -9,9 +9,10 @@
 # usr/lib/gstreamer-1.0. It starts a private PipeWire daemon (no session
 # manager, no devices) in a new runtime directory, the screencast_like_src
 # source and `gst-launch-1.0 pipewiresrc ...` as the recorder builds it, links
-# them with pw-link and prints PASS (frames reached the sink) or FAIL with the
-# daemon's link error. Needs gcc, the libpipewire-0.3 headers, pipewire,
-# pw-link and gst-launch-1.0. Exit status 0 on PASS, 1 on FAIL.
+# them with pw-link and prints PASS (frames reached the sink and the plugin gave
+# every buffer back, #3745) or FAIL with the reason. Needs gcc, the
+# libpipewire-0.3 headers, pipewire, pw-link and gst-launch-1.0. Exit status 0 on PASS,
+# 1 when no frames arrived, 3 when they did but the plugin still held a buffer.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 2 ] || { sed -n 2,15p "$0"; exit 64; }
@@ -37,6 +38,11 @@ wait $src 2>/dev/null
 frames=$(grep -c 'chain' "$w/gst.log")
 echo "pipewire $(pipewire --version | awk '/Linked with/{print $NF}'), source $mode, properties: ${*:-none}"
 echo "buffers allocated: $(grep -c '^buffers' "$w/src.log"), frames at the sink: $frames"
-if [ "$frames" -gt 0 ]; then echo PASS; exit 0; fi
+held=$(awk '/^held /{print $2; exit}' "$w/src.log")
+echo "buffers the plugin still held half a second after the last frame: ${held:-unknown}"
+if [ "$frames" -gt 0 ]; then
+  [ "$held" = 0 ] && { echo PASS; exit 0; }
+  echo FAIL; exit 3
+fi
 grep -h 'error alloc buffers\|pw.link.*error' "$w/pw.log" | head -3
 echo FAIL; exit 1

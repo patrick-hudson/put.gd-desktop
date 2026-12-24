@@ -328,6 +328,8 @@ GstPadProbeReturn RecordingPipeline::stampFrame(GstPad* pad, GstPadProbeInfo* in
     // source thread, so the stream buffer goes back at once instead of waiting
     // in the capture queue and the converter; the copy is a few hundred
     // microseconds of memcpy against a frame the compositor would drop.
+    // A pipewiresrc frame is a copy already (always-copy, #3745), but one the
+    // element shares with its keepalive.
     GstBuffer* copy = gst_buffer_copy_deep(buffer);
     if (copy) { gst_buffer_unref(buffer); buffer = copy; }
     else {
@@ -565,7 +567,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // conversion holds the configured frame rate, and a region is cropped
         // out of the shared monitor (crop values are stream-relative) before
         // the colour conversion, so only the recorded pixels are converted.
-        description = pipewireSourceDescription(frameSource.isEmpty() ? QStringLiteral("pipewiresrc") : frameSource, options.pipewireNode, pipewireFd, frameSource.isEmpty())
+        description = pipewireSourceDescription(frameSource.isEmpty() ? QStringLiteral("pipewiresrc") : frameSource, options.pipewireNode, pipewireFd, frameSource.isEmpty(), true)
             + (unthrottled ? pipewireUnthrottledCaps() : QString()) + captureQueue();
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
         // A window stream: square pixels, the window's place in each frame
@@ -1197,6 +1199,7 @@ bool RecordingPipeline::reopenSource() {
     gst_util_set_object_arg(G_OBJECT(fresh), "path", QByteArray::number(options_.pipewireNode).constData());
     gst_util_set_object_arg(G_OBJECT(fresh), "fd", QByteArray::number(pipewireFd).constData());
     gst_util_set_object_arg(G_OBJECT(fresh), "min-buffers", "1");
+    gst_util_set_object_arg(G_OBJECT(fresh), "always-copy", "true");
     gst_util_set_object_arg(G_OBJECT(fresh), "keepalive-time", "1000");
     gst_util_set_object_arg(G_OBJECT(fresh), "resend-last", "true");
     if (!stamped) gst_util_set_object_arg(G_OBJECT(fresh), "do-timestamp", "true");

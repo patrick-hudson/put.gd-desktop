@@ -6,7 +6,7 @@
 #include <cstdio>
 
 int main() {
-    const QString description = putgd::record::pipewireSourceDescription(QStringLiteral("pipewiresrc"), 1, -1, false);
+    const QString description = putgd::record::pipewireSourceDescription(QStringLiteral("pipewiresrc"), 1, -1, false, true);
     QStringList properties;
     // The element, its name and the node: run_buffers.sh supplies its own.
     for (const QString& token : description.split(QLatin1Char(' '), Qt::SkipEmptyParts).mid(1))

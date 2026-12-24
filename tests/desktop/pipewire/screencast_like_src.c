@@ -6,7 +6,11 @@
 //   screencast_like_src kwin|mutter SECONDS
 //
 // Prints "node <id>" once the stream exists and "buffers <n>" for each buffer
-// the link allocates, and exits after SECONDS of streaming. A link that fails
+// the link allocates. After SECONDS of streaming it sends nothing for half a
+// second, prints "held <n>", the buffers the consumer still has then ("held
+// unknown" if PipeWire doesn't count them), and exits.
+// A consumer that keeps one can be sent it a second time, and pipewiresrc loses
+// such a buffer for good (#3745). A link that fails
 // to allocate leaves it waiting, so run it under a timeout (run_buffers.sh).
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -31,6 +35,9 @@ struct data {
     int stride;
     int minBuffers, defaultBuffers, maxBuffers;
     int buffers;
+    struct pw_buffer* all[64];  // the buffers in use now
+    int known;
+    int resting;
     unsigned frame;
     int seconds;
     int status;
@@ -38,7 +45,7 @@ struct data {
 
 static void onProcess(void* user) {
     struct data* d = user;
-    struct pw_buffer* b = pw_stream_dequeue_buffer(d->stream);
+    struct pw_buffer* b = d->resting ? NULL : pw_stream_dequeue_buffer(d->stream);
     if (!b) return;
     struct spa_buffer* buf = b->buffer;
     uint8_t* p = buf->datas[0].data;
@@ -54,12 +61,34 @@ static void onProcess(void* user) {
     buf->datas[0].chunk->size = d->stride * d->format.size.height;
     buf->datas[0].chunk->stride = d->stride;
     pw_stream_queue_buffer(d->stream, b);
-    if (++d->frame >= (unsigned)(d->seconds * FPS)) pw_main_loop_quit(d->loop);
+    if (++d->frame < (unsigned)(d->seconds * FPS)) return;
+    struct timespec rest = {0, SPA_NSEC_PER_SEC / 2};
+    d->resting = 1;
+    pw_loop_update_timer(pw_main_loop_get_loop(d->loop), d->timer, &rest, NULL, false);
+}
+
+// The buffers the consumer has in use, as PipeWire counts them; -1 if it doesn't.
+static int heldBuffers(const struct data* d) {
+    int held = 0;
+    for (int i = 0; i < d->known; ++i) {
+        const struct spa_meta_busy* busy = spa_buffer_find_meta_data(d->all[i]->buffer, SPA_META_Busy, sizeof(*busy));
+        if (!busy) return -1;
+        if (SPA_ATOMIC_LOAD(busy->count) > 0) ++held;
+    }
+    return d->known ? held : -1;
 }
 
 static void onTimeout(void* user, uint64_t expirations) {
     (void)expirations;
     struct data* d = user;
+    if (d->resting) {
+        const int held = heldBuffers(d);
+        if (held < 0) printf("held unknown\n");
+        else printf("held %d\n", held);
+        fflush(stdout);
+        pw_main_loop_quit(d->loop);
+        return;
+    }
     pw_stream_trigger_process(d->stream);
 }
 
@@ -92,12 +121,15 @@ static void onAddBuffer(void* user, struct pw_buffer* buffer) {
     sd[0].maxsize = d->stride * d->format.size.height;
     if (sd[0].fd < 0 || ftruncate(sd[0].fd, sd[0].maxsize) < 0) { perror("memfd"); return; }
     sd[0].data = mmap(NULL, sd[0].maxsize, PROT_READ | PROT_WRITE, MAP_SHARED, sd[0].fd, 0);
+    if (d->known < (int)SPA_N_ELEMENTS(d->all)) d->all[d->known++] = buffer;
     printf("buffers %d\n", ++d->buffers);
     fflush(stdout);
 }
 
 static void onRemoveBuffer(void* user, struct pw_buffer* buffer) {
-    (void)user;
+    struct data* d = user;
+    for (int i = 0; i < d->known; ++i)
+        if (d->all[i] == buffer) { d->all[i] = d->all[--d->known]; break; }
     struct spa_data* sd = buffer->buffer->datas;
     if (sd[0].data && sd[0].data != MAP_FAILED) munmap(sd[0].data, sd[0].maxsize);
     if (sd[0].fd >= 0) close(sd[0].fd);

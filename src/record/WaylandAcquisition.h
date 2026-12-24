@@ -53,7 +53,17 @@ private:
 // PipeWire 1.0 plugin in the AppImage (Ubuntu 24.04's) asks for 8 or more and
 // KWin offers 2-4, which PipeWire 1.5.81 and later refuse when linking the two
 // ("error alloc buffers: Invalid argument", #137); newer plugins default to 1.
-QString pipewireSourceDescription(const QString& element, quint32 node, int fd, bool doTimestamp);
+//
+// copyFrames is for recordings: don't drop it for speed (#3745). pipewiresrc
+// then copies each frame and gives the compositor's buffer back at once,
+// instead of holding it until the next frame. On a busy computer KWin can send
+// a buffer a second time while it is still held, and pipewiresrc drops that
+// delivery without giving it back ("buffer was not recycled"). The buffer is
+// lost, KWin has only three, and when they are used up no frame ever comes
+// again: the picture freezes and the sound goes on. PipeWire 1.4 renamed the
+// property to use-bufferpool=false; always-copy still works and is the one the
+// AppImage's 1.0 plugin has.
+QString pipewireSourceDescription(const QString& element, quint32 node, int fd, bool doTimestamp, bool copyFrames = false);
 
 inline constexpr qint64 kMaxFrameAgeNs = 100'000'000;
 inline constexpr qint64 kFutureSlackNs = 5'000'000;
