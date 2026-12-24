@@ -39,7 +39,8 @@ public:
     // Explicit setup: connect, host key, sign-in, folder, a test upload, its link fetched
     // anonymously and compared, and the test file deleted. Each step says what it proved.
     // `notice` hears what the user must do meanwhile, such as "Touch your security key".
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>, std::function<void(const QString&)> notice = {});
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>, std::function<void(const QString&)> notice = {},
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     // Settings and agents: inspectAccount (what ssh -G resolves), trustHostKey (input
     // {"fingerprint"}: fetched again and kept only when it is that one) and createFolder.
     QJsonObject setup(const QString& kind, const Destination&, const QJsonObject& input, Error&);
@@ -52,7 +53,8 @@ private:
     struct Session;
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
-                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {}, std::function<void(const QString&)> notice = {});
+                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {}, std::function<void(const QString&)> notice = {},
+                     const Credentials* overrideCredentials = nullptr);
     QString sessionKey(const Destination&) const;
     std::unique_ptr<Session> take(const QString& key);
     void park(const QString& key, std::unique_ptr<Session>);

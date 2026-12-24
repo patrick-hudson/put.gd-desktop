@@ -13,7 +13,14 @@ constexpr bool s3SafeDeleteTransport = PUTGD_SDK_CURL_TRANSPORT;
 QString objectKey(const Destination& destination, const QString& candidate) {
     return s3ObjectKey(destination.settings, candidate);
 }
-Error accessError(QJsonObject details) { return {"credential_setup_required", putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing(), std::move(details)}; }
+Error accessError(QJsonObject details) {
+    const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+    if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
+    return {"credential_setup_required",
+            locked ? putgd::strings::storage::s3_provider::credentials_destination_are_locked_missing()
+                   : putgd::strings::storage::s3_provider::credentials_destination_missing(),
+            std::move(details)};
+}
 Error cancelled() { return {"cancelled", putgd::strings::storage::s3::cancelled_requests_already_sent_to(), {}}; }
 Error busy() { return {"provider_busy", putgd::strings::storage::s3_provider::too_many_s3_requests_are(), {}}; }
 bool stopped(const std::shared_ptr<std::atomic_bool>& token) { return token && token->load(); }
@@ -37,6 +44,7 @@ struct S3Provider::State {
     struct Lane {
         std::shared_ptr<S3Module> module;
         S3Driver* driver = nullptr; // Only this lane's module worker accesses it.
+        std::optional<Credentials> overrideCredentials; // Only this lane's module worker accesses it.
         bool retained = false;      // Guarded by State::mutex, for diagnostics.
         int queued = 0;             // Guarded by State::mutex.
     };
@@ -124,7 +132,8 @@ struct S3Provider::State {
     }
     template<class Work, class Fail>
     void run(S3Provider& owner, const Destination& destination,
-             const std::shared_ptr<std::atomic_bool>& cancellation, Work work, Fail fail) {
+             const std::shared_ptr<std::atomic_bool>& cancellation, Work work, Fail fail,
+             std::optional<Credentials> overrideCredentials = std::nullopt) {
         Lane* lane = nullptr;
         {
             std::unique_lock lock(mutex);
@@ -144,21 +153,36 @@ struct S3Provider::State {
             queuedSnapshot.store(queued);
         }
         try {
-            lane->module->post([this, lane, &owner, destination, cancellation, work = std::move(work), fail] {
-                struct Completion { State& state; Lane& lane; ~Completion() { state.complete(lane); } } completion{*this, *lane};
+            lane->module->post([this, lane, &owner, destination, cancellation, work = std::move(work), fail,
+                                overrideCredentials = std::move(overrideCredentials)]() mutable {
+                struct Completion {
+                    State& state;
+                    Lane& lane;
+                    ~Completion() {
+                        lane.overrideCredentials.reset();
+                        state.complete(lane);
+                    }
+                } completion{*this, *lane};
                 try {
-                    if (auto error = owner.readiness(destination)) fail(error);
+                    if (overrideCredentials) {
+                        overrideCredentials->generation = nextEphemeralCredentialGeneration();
+                        lane->overrideCredentials = std::move(overrideCredentials);
+                    }
+                    const auto ready = lane->overrideCredentials ? owner.validateStoredSettings(destination.settings) : owner.readiness(destination);
+                    if (ready) fail(ready);
                     else if (stopped(cancellation)) fail(cancelled());
                     else {
                         Error error;
                         if (!lane->driver) lane->driver = lane->module->createDriver(
-                            [this](const QString& profile, const QJsonObject& reference) {
-                                return credentials.cached(profile, reference);
-                            }, [&owner](const Destination& value) { return owner.readiness(value); }, error, cancellation);
+                            [this, lane](const QString& profile, const QJsonObject& reference) {
+                                return lane->overrideCredentials ? lane->overrideCredentials : credentials.cached(profile, reference);
+                            }, [&owner, lane](const Destination& value) {
+                                return lane->overrideCredentials ? owner.validateStoredSettings(value.settings) : owner.readiness(value);
+                            }, error, cancellation);
                         bool keep = false;
                         { std::lock_guard lock(mutex); lane->retained = lane->driver != nullptr; keep = sessions > 0; }
                         if (lane->driver) {
-                            lane->driver->keepWorker(keep);
+                            lane->driver->keepWorker(lane->overrideCredentials ? false : keep);
                             work(*lane->driver);
                         }
                         else fail(error);
@@ -360,12 +384,17 @@ void S3Provider::abandonUpload(const Destination& destination, const QJsonObject
         driver.abandon(destination, journal, reply);
     }, reply);
 }
-void S3Provider::testDestination(const Destination& destination, DurableCheckpoint save, std::function<void(QJsonObject, Error)> reply) {
+void S3Provider::testDestination(const Destination& destination, DurableCheckpoint save, std::function<void(QJsonObject, Error)> reply,
+                                 std::optional<Credentials> overrideCredentials) {
     reply = once(std::move(reply));
     if (auto error = validateSettings(destination.settings)) { reply({}, error); return; }
+    if (!overrideCredentials && !state_->credentials.cached(destination.profileId, destination.credentialReference)) {
+        reply({}, accessError(state_->credentials.notLoaded(destination.profileId, destination.credentialReference)));
+        return;
+    }
     state_->run(*this, destination, {}, [destination, save, reply](S3Driver& driver) {
         driver.testDestination(destination, save, reply);
-    }, [reply](Error error) { reply({}, error); });
+    }, [reply](Error error) { reply({}, error); }, std::move(overrideCredentials));
 }
 }
 

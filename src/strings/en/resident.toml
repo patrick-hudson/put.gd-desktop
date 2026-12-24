@@ -2408,6 +2408,78 @@ context = "User feedback and command results for setting up destinations and cre
 text = "The destination changed during the test. Test again."
 context = "User feedback and command results for setting up destinations and credentials."
 
+[resident.setup_service.test_credentials_unsupported]
+text = "This destination type doesn't take credentials to test."
+context = "User feedback and command results when setup.testDestination receives credentials for a destination type without typed credentials."
+
+[resident.setup_service.test_session_token_unsupported]
+text = "Only Amazon S3 destinations accept a session token."
+context = "User feedback and command results when setup.testDestination receives a session token for a non-S3 destination."
+
+[resident.setup_service.test_missing_s3_access_key]
+text = "Enter the access key ID to test this destination."
+context = "User feedback and command results when testing an S3 or R2 destination with a typed secret key and no access key ID."
+
+[resident.setup_service.test_missing_s3_secret_key]
+text = "Enter the secret access key to test this destination."
+context = "User feedback and command results when testing an S3 or R2 destination with a typed access key ID and no secret access key."
+
+[resident.setup_service.test_missing_s3_pair]
+text = "Enter an access key ID and secret access key to test this destination."
+context = "User feedback and command results when testing an S3 destination with only a session token entered."
+
+[resident.setup_service.test_missing_s3_locked]
+text = "Enter both the access key ID and secret access key, or select Unlock saved credentials first."
+context = "User feedback and command results when testing an S3 or R2 destination with partial typed credentials while saved keychain credentials are locked."
+
+[resident.setup_service.test_missing_b2_access_key]
+text = "Enter the Backblaze B2 key ID to test this destination."
+context = "User feedback and command results when testing a Backblaze B2 destination with a typed application key and no key ID."
+
+[resident.setup_service.test_missing_b2_secret_key]
+text = "Enter the Backblaze B2 application key to test this destination."
+context = "User feedback and command results when testing a Backblaze B2 destination with a typed key ID and no application key."
+
+[resident.setup_service.test_missing_b2_locked]
+text = "Enter both the Backblaze B2 key ID and application key, or select Unlock saved credentials first."
+context = "User feedback and command results when testing a Backblaze B2 destination with partial typed credentials while saved keychain credentials are locked."
+
+[resident.setup_service.test_missing_webdav_user]
+text = "Enter the WebDAV user to test this destination."
+context = "User feedback and command results when testing a WebDAV destination with a typed password and no user."
+
+[resident.setup_service.test_missing_webdav_password]
+text = "Enter the WebDAV password to test this destination."
+context = "User feedback and command results when testing a WebDAV destination with a typed user and no password."
+
+[resident.setup_service.test_missing_webdav_locked]
+text = "Enter both the WebDAV user and password, or select Unlock saved credentials first."
+context = "User feedback and command results when testing a WebDAV destination with partial typed credentials while saved keychain credentials are locked."
+
+[resident.setup_service.test_missing_nextcloud_user]
+text = "Enter the Nextcloud login name to test this destination."
+context = "User feedback and command results when testing a Nextcloud destination with a typed app password and no login name."
+
+[resident.setup_service.test_missing_nextcloud_password]
+text = "Enter the Nextcloud app password to test this destination."
+context = "User feedback and command results when testing a Nextcloud destination with a typed login name and no app password."
+
+[resident.setup_service.test_missing_nextcloud_locked]
+text = "Enter both the Nextcloud login name and app password, or select Unlock saved credentials first."
+context = "User feedback and command results when testing a Nextcloud destination with partial typed credentials while saved keychain credentials are locked."
+
+[resident.setup_service.test_missing_http_locked]
+text = "Unlock saved credentials, or enter the remaining secret values to test this destination."
+context = "User feedback and command results when testing a Custom uploader destination with partial typed secrets while saved keychain credentials are locked."
+
+[resident.setup_service.test_dropbox_app_key_mismatch]
+text = "The typed Dropbox App key doesn't match the signed-in session. Save it and sign in again to test with it."
+context = "User feedback and command results when testing a Dropbox destination whose typed App key differs from the signed-in session."
+
+[resident.setup_service.test_gdrive_client_mismatch]
+text = "The typed Google OAuth client doesn't match the signed-in session. Save it and sign in again to test with it."
+context = "User feedback and command results when testing a Google Drive destination whose typed OAuth client differs from the signed-in session."
+
 [resident.stdio_device.cannot_open_interface_control_pipes]
 text = "Can't open interface control pipes"
 context = "User feedback and command results for reading or writing a command response."

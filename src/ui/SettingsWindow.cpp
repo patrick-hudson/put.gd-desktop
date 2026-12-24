@@ -2303,7 +2303,24 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   // Uguu: a typed address that can't be used is never quietly replaced by the last saved one.
   if(UguuPanel::handles(providerType_->currentData().toString()))uguuPanel_->commitTyped();
   if(UguuPanel::handles(providerType_->currentData().toString())&&!uguuPanel_->problem().isEmpty()){status({"uguu_settings_invalid",uguuPanel_->problem(),{{"field","server"}}});return;}
-  beginSetup("testDestination");});
+  // Flush just-typed settings so filling the form top to bottom and clicking Test tests what is on screen.
+  flushTyping();drainSaves();
+  const auto startTest=[this]{beginSetup("testDestination",typedTestCredentials());};
+  if(!conflict_&&!autosaveBlocked_&&savePending()){
+   const auto target=profileId_->text();
+   testAccepting_=true;updateSetupButton();
+   saveWaiters_.append([g=QPointer<SettingsWindow>(this),target,startTest](const Error& saveError){
+    if(!g)return;
+    g->testAccepting_=false;g->updateSetupButton();
+    if(saveError||g->profileId_->text()!=target){
+     if(auto reply=std::exchange(g->encryptTestReply_,{})){g->encryptTestFor_.clear();reply(saveError?saveError:Error{"save_first",putgd::strings::settings::settings_window::finish_edits_before_connecting(),{}},{});}
+     return;
+    }
+    startTest();
+   });
+   return;
+  }
+  startTest();});
  // Each page's status line carries its recovery actions beside the message:
  // Reload from file… for a conflict, Retry saving for a refused save. Saved
  // notes stay meta type; errors take body type (the style's meta role).
@@ -4877,12 +4894,13 @@ void SettingsWindow::refreshCredentialHint(){
    QStringList stored;for(const auto& value:hint["storedValues"].toArray())stored.append(value.toString());
    const bool hasUserhash=stored.contains(catbox::userhashKey());
    const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
-   g->catboxPanel_->setStored(hasUserhash,loaded||!keychain);
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->catboxPanel_->setStored(hasUserhash,!locked);
    const bool needed=g->catboxPanel_->usesUserhash();
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(needed&&keychain&&!loaded);
-   g->credentialAvailability_[id]=!needed||hasUserhash||(keychain&&!loaded);g->refreshDestinationList();
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(needed&&locked);
+   g->credentialAvailability_[id]=!needed||hasUserhash||locked;g->refreshDestinationList();
    g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
-   if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else if(hasUserhash)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::userhash_stored()+QStringLiteral(" · ")+(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session()));
    else Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::none_stored());
    if(g->updateProviderVisibility_)g->updateProviderVisibility_();
@@ -4895,16 +4913,17 @@ void SettingsWindow::refreshCredentialHint(){
    const bool hasClient=stored.contains(dropbox::appKeyKey());
    const bool hasSession=stored.contains(dropbox::oauthSessionKey());
    const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
-   g->dropboxPanel_->setStored(hasClient,hasSession,loaded||!keychain);
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->dropboxPanel_->setStored(hasClient,hasSession,!locked);
    if(g->updateProviderVisibility_)g->updateProviderVisibility_();
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!loaded);
-   g->credentialAvailability_[id]=hasSession||(keychain&&!loaded);g->refreshDestinationList();
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked);
+   g->credentialAvailability_[id]=hasSession||locked;g->refreshDestinationList();
    g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
    QStringList parts;
    if(hasSession)parts.append(putgd::strings::settings::settings_window::cred::dropbox_session_stored());
    if(hasClient)parts.append(putgd::strings::settings::settings_window::cred::custom_app_key_stored());
    else if(dropbox::hasBuiltInOAuthClient())parts.append(putgd::strings::settings::settings_window::cred::built_in_app_key());
-   if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else if(!parts.isEmpty())Ui::feedback(g->credentialHint_,parts.join(QStringLiteral(" · "))+QStringLiteral(" · ")+(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session()));
    else Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::none_stored());
    g->updateStoreButtons();
@@ -4916,16 +4935,17 @@ void SettingsWindow::refreshCredentialHint(){
    const bool hasClient=stored.contains(gdrive::oauthClientKey());
    const bool hasSession=stored.contains(gdrive::oauthSessionKey());
    const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
-   g->gdrivePanel_->setStored(hasClient,hasSession,loaded||!keychain);
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->gdrivePanel_->setStored(hasClient,hasSession,!locked);
    if(g->updateProviderVisibility_)g->updateProviderVisibility_();
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!loaded);
-   g->credentialAvailability_[id]=hasSession||(keychain&&!loaded);g->refreshDestinationList();
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked);
+   g->credentialAvailability_[id]=hasSession||locked;g->refreshDestinationList();
    g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
    QStringList parts;
    if(hasSession)parts.append(putgd::strings::settings::settings_window::cred::google_session_stored());
    if(hasClient)parts.append(putgd::strings::settings::settings_window::cred::custom_oauth_client_stored());
    else if(gdrive::hasBuiltInOAuthClient())parts.append(putgd::strings::settings::settings_window::cred::built_in_oauth_client());
-   if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else if(!parts.isEmpty())Ui::feedback(g->credentialHint_,parts.join(QStringLiteral(" · "))+QStringLiteral(" · ")+(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session()));
    else Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::none_stored());
    g->updateStoreButtons();
@@ -4936,11 +4956,12 @@ void SettingsWindow::refreshCredentialHint(){
    QStringList stored;for(const auto& value:hint["storedValues"].toArray())stored.append(value.toString());
    const bool hasKey=stored.contains(gcs::serviceAccountKey());
    const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
-   g->gcsPanel_->setStored(hasKey,loaded||!keychain);
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!loaded);
-   g->credentialAvailability_[id]=hasKey||(keychain&&!loaded);g->refreshDestinationList();
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->gcsPanel_->setStored(hasKey,!locked);
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked);
+   g->credentialAvailability_[id]=hasKey||locked;g->refreshDestinationList();
    g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
-   if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else if(hasKey)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::service_account_key_stored()+QStringLiteral(" · ")+(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session()));
    else Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::cred::none_stored());
    g->updateStoreButtons();
@@ -4950,13 +4971,14 @@ void SettingsWindow::refreshCredentialHint(){
   if(g->providerType_->currentData()==SftpPanel::provider()){
    QStringList stored;for(const auto& value:hint["storedValues"].toArray())stored.append(value.toString());
    const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
-   g->sftpPanel_->setStored(stored,loaded||!keychain);
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!loaded);
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->sftpPanel_->setStored(stored,!locked);
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked);
    g->credentialAvailability_[id]=true;g->refreshDestinationList();
    // #1892: the fields say what is stored (•••• stored, Clear); this row only says the keychain is locked.
-   g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),keychain&&!loaded);
+   g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),locked);
    const bool password=stored.contains("password"),passphrase=stored.contains("passphrase");
-   if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else Ui::feedback(g->credentialHint_,!password&&!passphrase?putgd::strings::settings::settings_window::cred::none_stored_ssh():(password&&passphrase?putgd::strings::settings::settings_window::cred::password_passphrase_stored():password?putgd::strings::settings::settings_window::cred::password_stored():putgd::strings::settings::settings_window::cred::passphrase_stored())+QStringLiteral(" · ")+(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session()));
    g->updateStoreButtons();
    return;
@@ -4965,23 +4987,26 @@ void SettingsWindow::refreshCredentialHint(){
   if(g->providerType_->currentData()==CustomUploaderPanel::provider()){
    QStringList stored;for(const auto& value:hint["storedValues"].toArray())stored.append(value.toString());
    const int missing=int(hint["missingValues"].toArray().size());const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();const bool needed=!stored.isEmpty()||missing>0;
-   g->uploader_->setStored(stored,loaded||!keychain);
-   g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!loaded&&needed);
-   g->credentialAvailability_[id]=!needed||missing==0||(keychain&&!loaded);g->refreshDestinationList();
+   const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+   g->uploader_->setStored(stored,!locked);
+   g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked&&needed);
+   g->credentialAvailability_[id]=!needed||missing==0||locked;g->refreshDestinationList();
    g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
    const auto where=keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session();
    if(!needed)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::request_has_no_secret_values());
-   else if(keychain&&!loaded)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
+   else if(locked)Ui::feedback(g->credentialHint_,putgd::strings::settings::settings_window::locked_in_the_system_keychain());
    else{QStringList parts{stored.isEmpty()?putgd::strings::settings::settings_window::cred::none_stored():putgd::strings::settings::settings_window::cred::secrets_stored(stored.size())};if(missing)parts<<putgd::strings::settings::settings_window::cred::secrets_not_stored_yet(missing);if(!stored.isEmpty())parts<<where;Ui::feedback(g->credentialHint_,parts.join(QStringLiteral(" · ")));}
    g->updateStoreButtons();
    return;
   }
-  const bool keychain=hint["mode"]=="keychain";g->findControl<QPushButton*>("unlockCredentials")->setVisible(keychain&&!hint["available"].toBool());g->credentialAvailability_[id]=hint["available"].toBool()||keychain;g->refreshDestinationList();g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
-  if(hint["available"].toBool()){
+  const bool keychain=hint["mode"]=="keychain";const bool loaded=hint["available"].toBool();
+  const bool locked=hint.contains("locked")?hint["locked"].toBool():(keychain&&!loaded);
+  g->findControl<QPushButton*>("unlockCredentials")->setVisible(locked);g->credentialAvailability_[id]=loaded||locked;g->refreshDestinationList();g->credentialForm_->setRowVisible(PreferenceRows::rowFor(g->credentialHint_),true);
+  if(loaded){
    // Only the short identifying prefix, never the key.
    {QStringList parts{hint["accessKeyHint"].toString()+QStringLiteral(" · ")+(g->providerType_->currentData()==dav::nextcloudId?putgd::strings::settings::settings_window::cred::app_password_stored():g->providerType_->currentData()==dav::webdavId?putgd::strings::settings::settings_window::cred::password_stored():putgd::strings::settings::settings_window::cred::secret_key_stored())};if(hint["tokenStored"].toBool()&&!dav::isDav(g->providerType_->currentData().toString()))parts<<putgd::strings::settings::settings_window::cred::session_token_stored();parts<<(keychain?putgd::strings::settings::settings_window::in_the_system_keychain():putgd::strings::settings::settings_window::cred::for_this_session());Ui::feedback(g->credentialHint_,parts.join(QStringLiteral(" · ")));}
    g->access_->setPlaceholderText(putgd::strings::settings::settings_window::cred::type_new_key_id());g->secret_->setPlaceholderText(putgd::strings::settings::settings_window::cred::type_new_secret());if(hint["tokenStored"].toBool())g->token_->setPlaceholderText(putgd::strings::settings::settings_window::cred::type_new_token());
-  }else Ui::feedback(g->credentialHint_,keychain?putgd::strings::settings::settings_window::locked_in_the_system_keychain():putgd::strings::settings::settings_window::cred::none_stored());
+  }else Ui::feedback(g->credentialHint_,locked?putgd::strings::settings::settings_window::locked_in_the_system_keychain():putgd::strings::settings::settings_window::cred::none_stored());
  });
 }
 void SettingsWindow::refreshDestinationList(const QJsonObject& document){
@@ -5422,9 +5447,29 @@ bool SettingsWindow::admitSetup(){
  const auto reason=setupBlockedReason();if(reason.isEmpty())return true;
  updateSetupButton();status({"save_first",reason,{}});return false;
 }
+QJsonObject SettingsWindow::typedTestCredentials()const{
+ const auto prov=providerType_->currentData().toString();
+ if(prov=="s3"||prov==r2::providerId||prov=="backblaze-b2"||dav::isDav(prov)){
+  QJsonObject out;
+  if(!access_->text().isEmpty())out["accessKey"]=access_->text();
+  if(!savedSecretShown_&&!secret_->text().isEmpty())out["secretKey"]=secret_->text();
+  if(prov=="s3"&&!token_->text().isEmpty())out["sessionToken"]=token_->text();
+  return out;
+ }
+ QMap<QString,QString> typed;
+ if(prov==SftpPanel::provider())typed=sftpPanel_->typedSecrets();
+ else if(prov==gcs::providerId)typed=gcsPanel_->typedSecrets();
+ else if(prov==CustomUploaderPanel::provider())typed=uploader_->typedSecrets();
+ else if(prov==catbox::catboxId&&catboxPanel_->usesUserhash())typed=catboxPanel_->typedSecrets();
+ else if(prov==dropbox::providerId)typed=dropboxPanel_->typedSecrets();
+ else if(prov==gdrive::providerId)typed=gdrivePanel_->typedSecrets();
+ if(typed.isEmpty())return {};
+ QJsonObject values;for(auto it=typed.cbegin();it!=typed.cend();++it)values[it.key()]=it.value();
+ return {{"values",values}};
+}
 void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
  if(selectedDestinationChanged()||saving_||conflict_||initialProfile_||profile_->currentIndex()<0){status({"save_first",putgd::strings::settings::settings_window::finish_edits_before_connecting(),{}});return;}
- const auto profileId=profileId_->text(),revision=settings_.revision();QJsonObject params{{"profileId",profileId},{"expectedRevision",revision}};if(kind=="storeCredentials")params["credentials"]=input;else if(kind=="createFolder"||kind=="storeSharePassword"||kind=="trustHostKey"||kind=="storeEncryptPassphrase"||(kind=="signOut"&&!input.isEmpty()))params["input"]=input;
+ const auto profileId=profileId_->text(),revision=settings_.revision();QJsonObject params{{"profileId",profileId},{"expectedRevision",revision}};if(kind=="storeCredentials"||(kind=="testDestination"&&!input.isEmpty()))params["credentials"]=input;else if(kind=="createFolder"||kind=="storeSharePassword"||kind=="trustHostKey"||kind=="storeEncryptPassphrase"||(kind=="signOut"&&!input.isEmpty()))params["input"]=input;
  const auto testMessage=providerType_->currentData()=="proton-drive"?putgd::strings::settings::settings_window::checking_proton():providerType_->currentData()==SftpPanel::provider()?putgd::strings::settings::settings_window::connecting_testing_upload():UguuPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::checking_uguu():ImgurPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::uploading_a_test_image_to():CatboxPanel::handles(providerType_->currentData().toString())?putgd::strings::settings::settings_window::checking_service(catbox::serviceName(providerType_->currentData().toString())):putgd::strings::settings::settings_window::testing_upload_link_cleanup();
  if(kind=="testDestination"){testAccepting_=true;setupFeedback(testMessage);}
  updateSetupButton();
@@ -5900,8 +5945,13 @@ void SettingsWindow::pollSetup(){
      // The resident recorded the key in the destination; the reloaded form shows it.
      if(kind=="trustHostKey"){if(shown)sftpPanel_->clearOffers();setupFeedback(putgd::strings::settings::settings_window::host_key_trusted(result["fingerprint"].toString()),true);emit viewStateChanged();return;}
      if(kind=="createFolder"){if(shown)sftpPanel_->clearOffers();setupFeedback(putgd::strings::settings::settings_window::sftp_folder_created(result["path"].toString()),true);emit viewStateChanged();return;}
+     const auto withEphemeralNote=[&](const QString& text){
+      return currentTest&&result["ephemeralCredentials"].toBool()&&credentialStoreButton_
+       ?putgd::strings::settings::settings_window::test_credentials_not_saved(text,credentialStoreButton_->text())
+       :text;
+     };
      if(kind=="testDestination"&&shown)sftpPanel_->clearOffers();
-     if(kind=="testDestination"&&!result["summary"].toString().isEmpty()){setupFeedback(currentTest?result["summary"].toString():putgd::strings::settings::settings_window::original_test_succeeded(),true);emit viewStateChanged();return;}
+     if(kind=="testDestination"&&!result["summary"].toString().isEmpty()){setupFeedback(currentTest?withEphemeralNote(result["summary"].toString()):putgd::strings::settings::settings_window::original_test_succeeded(),true);emit viewStateChanged();return;}
     }
     if(kind=="connectAccount"||kind=="inspectAccount"){
      const auto revision=job["revision"].toString();
@@ -5916,7 +5966,8 @@ void SettingsWindow::pollSetup(){
     if(kind=="createFolder"){protonAccountUid_=result["accountRootUid"].toString();addProtonFolder(protonFolder_,result["uid"].toString(),result["name"].toString());protonFolder_->setCurrentIndex(protonFolder_->count()-1);dirty();queueEdit(protonFolder_);}
     else if(kind=="storeSharePassword"){auto profiles=draft_["profiles"].toArray();if(profileIndex_>=0&&profileIndex_<profiles.size()){auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=result["reference"];p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;dirty();queueEdit(protonFolder_);}}
     const QString testText=kind!="testDestination"?QString{}:currentTest?(result["service"]=="Imgur"||(result.contains("linkAfterDelete")&&result.contains("browser"))?putgd::strings::settings::settings_window::test_imgur(ImgurPanel::browserLabel(result["browser"].toObject())):result["service"]=="Uguu"&&result["uguu"].toBool()?putgd::strings::settings::settings_window::test_uguu():(result["service"]=="Catbox"||result["service"]=="Litterbox")&&result.contains("uploaded")&&!result["uploaded"].toBool()?(result["userhash"]=="format_ok"?putgd::strings::settings::settings_window::test_catbox_userhash(result["service"].toString()):putgd::strings::settings::settings_window::test_catbox(result["service"].toString())):result["testScope"]=="account-folder"?putgd::strings::settings::settings_window::test_account_folder():result["cleanupStatus"]=="unsupported"?(result["deletionLeftOut"].toString().isEmpty()?putgd::strings::settings::settings_window::test_no_deletion_url():result["deletionLeftOut"]=="other_host"?putgd::strings::settings::settings_window::test_deletion_other_host():putgd::strings::settings::settings_window::test_deletion_unusable()):(result.contains("shareTested")&&!result["shareTested"].toBool())?putgd::strings::settings::settings_window::test_upload_cleanup():putgd::strings::settings::settings_window::test_upload_link_cleanup()):putgd::strings::settings::settings_window::original_test_succeeded();
-    if(kind=="testDestination")setupFeedback(testText,true);
+    const QString shownTestText=currentTest&&result["ephemeralCredentials"].toBool()&&credentialStoreButton_?putgd::strings::settings::settings_window::test_credentials_not_saved(testText,credentialStoreButton_->text()):testText;
+    if(kind=="testDestination")setupFeedback(shownTestText,true);
     // #2079: what the encrypted-page check found, after the test's own result.
     if(kind=="testDestination"&&currentTest&&result.contains("encrypt")){const auto encrypt=result["encrypt"].toObject();
      const auto note=encrypt["state"]=="passed"?putgd::strings::settings::settings_window::encrypted_links_work_here():putgd::strings::settings::settings_window::encrypted_unavailable(encrypt["reason"].toString());

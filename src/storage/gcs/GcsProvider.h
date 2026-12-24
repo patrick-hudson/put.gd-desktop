@@ -32,7 +32,8 @@ public:
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
     std::shared_ptr<void> openSession(const Destination&) override;
     void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
-                         std::shared_ptr<std::atomic_bool> cancellation = {});
+                         std::shared_ptr<std::atomic_bool> cancellation = {},
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     void shutdown();
     static QString workerPath();
 
@@ -40,7 +41,8 @@ private:
     static QString sessionScope(const Destination&);
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
-                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {});
+                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
+                     const Credentials* overrideCredentials = nullptr);
     CredentialStore& credentials_;
     gcs::UploadPolicy policy_;
     worker::SessionPool pool_{8};

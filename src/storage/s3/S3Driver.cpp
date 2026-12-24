@@ -1255,8 +1255,9 @@ struct NetworkS3Driver::State {
         effective["endpoint"] = endpointText;
         const QUrl endpointUrl(endpointText);
         if (s3CloudflareR2Endpoint(effective["endpoint"].toString())) effective["region"] = QStringLiteral("auto");
-        const auto key = QJsonDocument(effective).toJson(QJsonDocument::Compact) + QByteArray::number(credential->generation);
-        if (clients.contains(key)) return clients[key];
+        const bool ephemeral = (credential->generation & ephemeralCredentialGenerationBit) != 0;
+        const auto key = ephemeral ? QByteArray{} : (QJsonDocument(effective).toJson(QJsonDocument::Compact) + QByteArray::number(credential->generation));
+        if (!ephemeral && clients.contains(key)) return clients[key];
         // Validation and credential lookup above are Qt-only. Initialize before
         // client configuration touches SDK endpoint, crypto and HTTP globals.
         SdkRuntime::ensureInitialized();
@@ -1282,8 +1283,10 @@ struct NetworkS3Driver::State {
         config.payloadSigningPolicy = Aws::Client::AWSAuthV4Signer::PayloadSigningPolicy::Always;
         config.checksumConfig.requestChecksumCalculation = Aws::Client::RequestChecksumCalculation::WHEN_REQUIRED;
         auto value = std::make_shared<Client>(Aws::Auth::AWSCredentials(aws(credential->accessKey), aws(credential->secretKey), aws(credential->sessionToken)), nullptr, config);
-        if (clients.size() >= 8) clients.erase(clients.begin());
-        clients.insert(key, value);
+        if (!ephemeral) {
+            if (clients.size() >= 8) clients.erase(clients.begin());
+            clients.insert(key, value);
+        }
         return value;
     }
 };

@@ -35,7 +35,9 @@ public:
     // upload and link share one process and its connection; the workers exit when the last ends.
     std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup operation, synthetic bytes only; public GET has no AWS credentials.
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    // Optional overrideCredentials are used in memory for this test only and never cached.
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
 private:
     struct State;
     std::unique_ptr<State> state_;

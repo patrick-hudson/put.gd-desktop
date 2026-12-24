@@ -35,7 +35,8 @@ public:
     std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup: a synthetic upload, its link fetched anonymously and compared, and
     // removal with If-Match. Blocks; run it on a worker thread.
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     // Setup kinds: connectAccount (Nextcloud Login Flow v2; `event` hears {"event":"signIn",
     // "url":…} for the browser), inspectAccount (the signed-in account and its sharing rules,
     // or the WebDAV folder), createFolder, signOut (revokes a Nextcloud app password and
