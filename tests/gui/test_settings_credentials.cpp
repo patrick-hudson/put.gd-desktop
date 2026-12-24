@@ -371,6 +371,72 @@ private slots:
   PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
   QVERIFY(!secrets.cached("catbox-new",catboxProfile["credentials"].toObject()).has_value());
  }
+ // #3916: the Destinations list reports every destination's credential state on open without
+ // selecting rows or touching the OS keyring, never claims "Ready to test" when credentials are
+ // missing or locked, and never flickers a destination whose credentials are already loaded.
+ void destinationListReportsCredentialsForAllRowsWithoutUnlocking(){
+  struct CountingStore final:CredentialStore {
+   int unlockCalls=0;
+   void unlock(const QString&,const QJsonObject&,std::function<void(Error)> reply)override{++unlockCalls;reply({});}
+   void loadKeychain(const QString& id,const QJsonObject& ref,Credentials value){rememberRead(id,ref,std::move(value));}
+  };
+  QTemporaryDir dir;CountingStore secrets;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::developmentTemplate();
+  auto base=doc["profiles"].toArray().first().toObject();
+  auto makeS3=[&](const QString& id,const QString& label,const QString& mode,const QJsonValue& ref){
+   auto p=base;p["id"]=id;p["label"]=label;p["credentials"]=QJsonObject{{"mode",mode},{"reference",ref}};return p;
+  };
+  const QJsonObject storedRef{{"mode","keychain"},{"reference","putgd/stored-s3"}};
+  doc["profiles"]=QJsonArray{
+   makeS3("stored-s3","Stored S3","keychain","putgd/stored-s3"),
+   makeS3("no-creds-s3","No Creds S3","keychain","putgd/no-creds-s3"),
+   makeS3("session-s3","Session S3","session",QJsonValue::Null)
+  };
+  doc["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","stored-s3"},{"publicationMode","default"}};
+  QVERIFY(service.save(doc,{}));
+  DestinationStatus checks(dir.filePath("destination-status.json"),service);
+  checks.load();
+  checks.keychainWritten("putgd/stored-s3");
+  checks.keychainErased("putgd/no-creds-s3");
+  secrets.setKeychainKnown([&checks](const QString& ref){return checks.keychainSaved(ref);});
+
+  // 1. Keyring locked (stored-s3 saved in keychain, not cached): no row says "Ready to test".
+  {
+   UiSessionFixture fixture(service,secrets);
+   fixture.server.setDestinationStatus(&checks);
+   fixture.setup.setDestinationStatus(&checks);
+   MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* list=window.findChild<QListWidget*>("destinationList");
+   QVERIFY(list&&list->count()==3);
+   QCOMPARE(list->item(0)->text(),QStringLiteral("Stored S3\nDefault · Locked in the system keychain"));
+   QCOMPARE(list->item(1)->text(),QStringLiteral("No Creds S3\nNeeds credentials"));
+   QCOMPARE(list->item(2)->text(),QStringLiteral("Session S3\nNeeds credentials"));
+   QCOMPARE(secrets.unlockCalls,0);
+   // After stored-s3 is unlocked and the snapshot refreshes, row 0 updates without touching rows 1-2.
+   secrets.loadKeychain("stored-s3",storedRef,{"DEMOKEY1111","demo-secret",{}});
+   fixture.session.refreshSnapshot();
+   PUTGD_TRY_COMPARE(list->item(0)->text(),QStringLiteral("Stored S3\nDefault · Ready to test"));
+   QCOMPARE(list->item(1)->text(),QStringLiteral("No Creds S3\nNeeds credentials"));
+   QCOMPARE(list->item(2)->text(),QStringLiteral("Session S3\nNeeds credentials"));
+   QCOMPARE(secrets.unlockCalls,0);
+  }
+  // 2. Keyring unlocked (stored-s3 already cached before Destinations opens): zero flicker on row 0,
+  // and rows 1-2 immediately show "Needs credentials" before any click or credentialHint reply.
+  {
+   UiSessionFixture fixture(service,secrets);
+   fixture.server.setDestinationStatus(&checks);
+   fixture.setup.setDestinationStatus(&checks);
+   MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* list=window.findChild<QListWidget*>("destinationList");
+   QVERIFY(list&&list->count()==3);
+   QCOMPARE(list->item(0)->text(),QStringLiteral("Stored S3\nDefault · Ready to test"));
+   QCOMPARE(list->item(1)->text(),QStringLiteral("No Creds S3\nNeeds credentials"));
+   QCOMPARE(list->item(2)->text(),QStringLiteral("Session S3\nNeeds credentials"));
+   PUTGD_COMPARE_STEADY(list->item(0)->text(),QStringLiteral("Stored S3\nDefault · Ready to test"),100);
+   QCOMPARE(secrets.unlockCalls,0);
+  }
+ }
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_credentials.moc"
