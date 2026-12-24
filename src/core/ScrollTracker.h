@@ -607,6 +607,8 @@ class ScrollTracker {
     std::vector<uint16_t> bands;   // full-frame band values when all blocks were kept
     uint32_t serial = 0;
     long long pos = 0;
+    unsigned bgCell = 0;
+    bool bgSwitched = false;
     // The placed frame (serial) at which the columns that may be static were
     // last brought up to date in px (keepCopy); 0 never. And per block, what
     // the excluded rectangle covered in that frame.

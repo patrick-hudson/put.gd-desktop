@@ -7308,7 +7308,7 @@ void testPageTurns(const PageTurn& p, const std::vector<int>& steps) {
 // paint coloured stripes into the margins or neighbouring cards, while the
 // full-width dark footer at the end still switches cleanly.
 void testFramedCardsKeepPageColour(const std::vector<int>& steps) {
-  constexpr int W = 960, H = 600, kEnd = 4400;
+  constexpr int W = 960, H = 600, kEnd = 5000;
   constexpr uint32_t kWhite = 0xffffff, kBar = 0xfafaf9, kLight = 0xebebeb, kDark = 0x191919;
   static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
                                       "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
@@ -7324,9 +7324,18 @@ void testFramedCardsKeepPageColour(const std::vector<int>& steps) {
   };
   Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
   fillBox(page, 0, 0, W, kEnd, kWhite);
-  // Full-bleed hero whose left and right edges disagree in colour.
-  fillBox(page, 0, 0, W / 2, 640, 0x121921);
-  fillBox(page, W / 2, 0, W, 640, 0x177187);
+  // Full-bleed photographic hero whose left and right edges disagree in colour
+  // (shaded like a real photo so the page's plain background starts light).
+  for (int y = 0; y < 640; ++y)
+    for (int x = 0; x < W; ++x) {
+      const bool left = x < W / 2;
+      const int v = ((x / 4 + y / 4) % 19) * 2;
+      uint8_t* px = &page.px[(size_t(y) * W + size_t(x)) * 4];
+      px[0] = uint8_t((left ? 0x12 : 0x17) + v);
+      px[1] = uint8_t((left ? 0x19 : 0x71) + v);
+      px[2] = uint8_t((left ? 0x21 : 0x87) + v);
+      px[3] = 255;
+    }
   for (int y = 90; y < 580; y += 54) prose(page, 80, y, 6, 0x121921, 14);
   // Tall centered coloured cards with white outer margins [0, 80) and [880, 960).
   const uint32_t cards[] = {0x111111, 0xeda7be, 0x5abefd, 0x6a8d74, 0xebebeb};
@@ -7346,12 +7355,6 @@ void testFramedCardsKeepPageColour(const std::vector<int>& steps) {
   fillBox(header, W - 180, 14, W - 60, 46, 0x3366cc);
   fillBox(header, 0, 59, W, 60, 0xd7d7d7);
 
-  Buf foot{W, 100, std::vector<uint8_t>(size_t(W) * 100 * 4, 255)};
-  fillBox(foot, 0, 0, W, 100, kBar);
-  prose(foot, 60, 34, 6, kBar, 8);
-  fillBox(foot, W - 180, 28, W - 60, 64, 0x3366cc);
-  fillBox(foot, 0, 0, W, 1, 0xd7d7d7);
-
   MemoryCanvas canvas(W);
   ScrollTracker tracker(canvas);
   long long at = 0;
@@ -7360,7 +7363,6 @@ void testFramedCardsKeepPageColour(const std::vector<int>& steps) {
   for (int y = 0, n = 0;; ++n) {
     Buf f = cropFrame(page, y, H);
     std::memcpy(f.px.data(), header.px.data(), header.px.size());
-    std::memcpy(&f.px[size_t(H - 100) * W * 4], foot.px.data(), foot.px.size());
     const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
     placed += r.status == TrackStatus::Placed;
     ++frames;
@@ -7392,6 +7394,100 @@ void testFramedCardsKeepPageColour(const std::vector<int>& steps) {
          " to " + std::to_string(last)).c_str(), wrong <= 40);
 }
 
+// #3657 (boxed layout): scrolling grey gutters around a white content column
+// containing a tall dark section must not switch the page colour to the gutter
+// grey and damage the white column once white content resumes.
+void testBoxedLayoutDoesNotSwitchToGutter(const std::vector<int>& steps) {
+  constexpr int W = 960, H = 600, kEnd = 4600, kGutter = 96;
+  constexpr uint32_t kWhite = 0xffffff, kGutterCol = 0x808080, kBlack = 0x000001, kLight = 0xebebeb, kDark = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  const auto ink = [](uint32_t on) { return (on & 0xff) > 0x80 ? kDark : kLight; };
+  std::mt19937 any(365703);
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t on, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, ink(on), letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kEnd, kGutterCol);
+  fillBox(page, kGutter, 0, W - kGutter, kEnd, kWhite);
+  // Tall dark section inside the white content column (taller than the viewport).
+  fillBox(page, kGutter, 1000, W - kGutter, 2600, kBlack);
+  for (int y = 40, k = 0; y < kEnd - 80; ++k) {
+    if (y > 900 && y < 1000) {
+      y = 1040;
+      continue;
+    }
+    if (y > 2500 && y < 2600) {
+      y = 2640;
+      continue;
+    }
+    const uint32_t on = (y >= 1000 && y < 2600) ? kBlack : kWhite;
+    prose(page, kGutter + 40, y, 2 + k % 2, on, 16);
+    y += 50;
+    for (int n = 2 + k * 3 % 4; n > 0 && y < kEnd - 80; --n, y += 26) prose(page, kGutter + 40, y, 6 + n % 3, on, 8);
+    y += 30 + k * 29 % 60;
+  }
+
+  // Fixed bars in the outer gutter colour: once a broken switch adopts the
+  // gutter grey as the page background, these bars stop being held back and
+  // paint grey blocks over the resumed white content column.
+  Buf header{W, 60, std::vector<uint8_t>(size_t(W) * 60 * 4, 255)};
+  fillBox(header, 0, 0, W, 60, kGutterCol);
+  prose(header, 60, 22, 5, kGutterCol, 8);
+  fillBox(header, W - 180, 14, W - 60, 46, 0x3366cc);
+  fillBox(header, 0, 59, W, 60, 0x555555);
+
+  Buf foot{W, 130, std::vector<uint8_t>(size_t(W) * 130 * 4, 255)};
+  fillBox(foot, 0, 0, W, 130, kGutterCol);
+  for (int n = 0; n < 3; ++n) prose(foot, 60, 20 + 34 * n, 6, kGutterCol, 8);
+  fillBox(foot, W - 180, 48, W - 60, 84, 0x3366cc);
+  fillBox(foot, 0, 0, W, 1, 0x555555);
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    std::memcpy(f.px.data(), header.px.data(), header.px.size());
+    std::memcpy(&f.px[size_t(H - 130) * W * 4], foot.px.data(), foot.px.size());
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = "a boxed layout with grey gutters (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  // Check that the resumed white content column [2640, kEnd - H) stays clean
+  // (the grey gutters never took over as the page colour and caused white bars
+  // to punch holes into the white content).
+  int wrongWhite = 0, first = -1, last = -1;
+  for (int y = 2640; y < kEnd - H; ++y)
+    for (int c = kGutter / 8; c < (W - kGutter) / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrongWhite;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "resumed white column stays whole, " + std::to_string(wrongWhite) + " pieces of 8 pixels wrong, rows " +
+         std::to_string(first) + " to " + std::to_string(last)).c_str(), wrongWhite <= 40);
+}
+
 void testPagesThatChangeColour() {
   constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kNavy = 0x0d1738, kTeal = 0x1a6b70;
   const std::vector<int> slow{23, 31, 27, 36}, mid{90, 71, 104, 83};
@@ -7407,6 +7503,7 @@ void testPagesThatChangeColour() {
     testPageTurns({"white to navy, a navy banner that opens late", kWhite, kNavy, kNavy, 0, kNavy, true, 0}, steps);
     testPageTurns({"white throughout, teal cards and a teal banner that opens late", kWhite, kWhite, kTeal, 0, kTeal, true, 0}, steps);
     testFramedCardsKeepPageColour(steps);
+    testBoxedLayoutDoesNotSwitchToGutter(steps);
   }
 }
 
