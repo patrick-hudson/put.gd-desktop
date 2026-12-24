@@ -93,7 +93,10 @@ HEADLESS = ('HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'LANG', 'LANGUAGE', 'TZ'
 
 
 class Skip(Exception):
-    """This week's run is skipped; the message says why."""
+    """This week's run is skipped; the message says why (public is a safe summary for GitHub)."""
+    def __init__(self, message, public=None):
+        super().__init__(message)
+        self.public = public
 
 
 class Log:
@@ -128,7 +131,8 @@ def load_module(name, candidates):
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return module, path
-    raise Skip(f'{name}.py not found in ' + ', '.join(map(str, candidates)))
+    raise Skip(f'{name}.py not found in ' + ', '.join(map(str, candidates)),
+               public='a required lab helper script was missing')
 
 
 def desktop_lock_module(tree):
@@ -161,7 +165,9 @@ def check_desktop_lock(tree, lock_dir, host, log):
     status = module.Desktop(lock_dir, host).status()
     reason, description = lock_verdict(status, host)
     if reason:
-        raise Skip(reason)
+        public = ('the desktop lock was unreadable and recent' if status.get('state') == 'invalid'
+                  else 'the desktop lock was held for quiet work')
+        raise Skip(reason, public=public)
     log(f'{description} (read with {path})')
     check_quiet_lease(tree, lock_dir, log)
 
@@ -177,12 +183,13 @@ def check_quiet_lease(tree, lock_dir, log):
                 break
     else:  # only copies from before the quiet lease (#1827): any lease file counts as held
         if (lock_dir / 'quiet.lock').exists():
-            raise Skip(f'{lock_dir / "quiet.lock"} exists and no desktop_lock.py here can read it')
+            raise Skip(f'{lock_dir / "quiet.lock"} exists and no desktop_lock.py here can read it',
+                       public='the quiet lease was held')
         log('quiet lease: free (no lease file)')
         return
     reason = module.quiet_holder(lock_dir, session='')
     if reason:
-        raise Skip(reason)
+        raise Skip(reason, public='the quiet lease was held')
     log(f'quiet lease: nobody holds it (read with {path})')
 
 
@@ -276,11 +283,13 @@ def wait_until_idle(log, minutes, dry_run, poll=60):
 
     reason = busy_reason(stale)
     note_stale()
+    public_busy = lambda text: ('another suite was running' if text.startswith('another suite is running')
+                                else 'host load stayed above the CPU count')
     if reason and dry_run:
-        raise Skip(f'{reason} (a real run would wait up to {minutes} min)')
+        raise Skip(f'{reason} (a real run would wait up to {minutes} min)', public=public_busy(reason))
     while reason:
         if time.monotonic() >= deadline:
-            raise Skip(f'{reason}, still after waiting {minutes} min')
+            raise Skip(f'{reason}, still after waiting {minutes} min', public=public_busy(reason))
         log(f'waiting: {reason}')
         time.sleep(poll)
         reason = busy_reason(stale)
@@ -318,7 +327,7 @@ def ensure_disk(tree, state_dir, log, dry_run, measure=free_space, extra=0):
     anchor = tree if tree.exists() else tree.parent
     free, inodes = measure(anchor)
     if inodes is not None and inodes <= MIN_INODES:
-        raise Skip(f'only {inodes} free inodes on {anchor}')
+        raise Skip(f'only {inodes} free inodes on {anchor}', public='not enough free inodes')
     if build.is_dir() and not build.is_symlink():
         if free >= RESERVE + INCREMENTAL + extra:
             log(f'disk: {gib(free)} free, keeping the previous build/dev for an incremental build')
@@ -332,7 +341,8 @@ def ensure_disk(tree, state_dir, log, dry_run, measure=free_space, extra=0):
             free, inodes = measure(anchor)
     needed = estimate + extra
     if free < RESERVE + needed:
-        raise Skip(f'disk: {gib(free)} free on {anchor}, needs {gib(RESERVE)} reserve plus a {gib(needed)} build')
+        raise Skip(f'disk: {gib(free)} free on {anchor}, needs {gib(RESERVE)} reserve plus a {gib(needed)} build',
+                   public='not enough disk space')
     log(f'disk: {gib(free)} free, enough for a {gib(needed)} build plus the {gib(RESERVE)} reserve')
 
 
@@ -404,7 +414,8 @@ def update_tree(tree, ref, log):
             raise RuntimeError('git clone failed')
         marker.write_text('Created by tools/ci/stress_weekly.py; only the weekly stress lane uses this tree.\n')
     elif not marker.is_file():
-        raise Skip(f'{tree} exists but this script did not create it; not touching it')
+        raise Skip(f'{tree} exists but this script did not create it; not touching it',
+                   public='the stress tree was not created by this script')
     git(tree, log, 'fetch', '--quiet', '--prune', '--no-tags', 'origin', f'+refs/heads/{ref}:refs/remotes/origin/{ref}')
     git(tree, log, 'checkout', '--quiet', '--force', '--detach', f'refs/remotes/origin/{ref}')
     git(tree, log, 'clean', '-ffdq')  # untracked files only; the ignored build/ stays
@@ -502,7 +513,7 @@ def sanitize_reason(text, token=None, home=None, host=None, user=None, max_chars
     host_inputs = (host,) if isinstance(host, str) else tuple(host or ())
     hosts = set()
     for candidate in (*host_inputs, socket.gethostname()):
-        if candidate:
+        if candidate and len(candidate) >= 2:
             hosts.add(candidate)
             short = candidate.split('.', 1)[0]
             if len(short) >= 2:
@@ -535,7 +546,8 @@ def run_date(status):
 
 def format_problem_comment(status, token=None, home=None, host=None, user=None):
     state = status.get('status', 'error')
-    reason = sanitize_reason(status.get('reason') or state, token=token, home=home,
+    raw = status.get('publicReason') or status.get('reason') or state
+    reason = sanitize_reason(raw, token=token, home=home,
                              host=host if host is not None else status.get('host'), user=user)
     parts = [f'Date: {run_date(status)}', f'status: `{state}`']
     if status.get('commit'):
@@ -683,7 +695,8 @@ def main(argv=None):
             reason = f'another weekly run holds {args.state_dir / "weekly.lock"}'
             log(f'skipped: {reason}')
             if not args.dry_run:
-                report_problem({'status': 'skipped', 'host': socket.gethostname(), 'ref': args.ref, 'reason': reason},
+                report_problem({'status': 'skipped', 'host': socket.gethostname(), 'ref': args.ref,
+                                'reason': reason, 'publicReason': 'another weekly run was already running'},
                                args.token_file, args.repo, args.status_issue, log, host_name=args.host)
             return 0
         if args.dry_run:
@@ -749,6 +762,8 @@ def weekly_run(args, log):
         log(f'results: {out}/ledger.json and {out}/summary.md')
     except Skip as skipped:
         status.update(status='skipped', reason=str(skipped))
+        if skipped.public:
+            status['publicReason'] = skipped.public
         log(f'skipped this week: {skipped}')
     except KeyboardInterrupt as stopped:
         status.update(status='interrupted', reason=str(stopped))

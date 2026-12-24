@@ -242,8 +242,10 @@ class StatusReporting(unittest.TestCase):
             'reason': ('failed on lab-box-72.lan at /home/alice/work/put.gd-stress/build '
                        f'from 192.168.68.72 for alice with {marker}'),
         }
-        body = stress_weekly.format_problem_comment(
-            status, token=marker, home=Path('/home/alice'), host='lab-box-72.lan', user='alice')
+        with patch.object(stress_weekly.socket, 'gethostname', return_value='lab-box-72.lan'), \
+                patch.dict(os.environ, {'USER': 'alice', 'LOGNAME': 'alice'}):
+            body = stress_weekly.format_problem_comment(
+                status, token=marker, home=Path('/home/alice'), host='lab-box-72.lan', user='alice')
         first_line = body.splitlines()[0]
         self.assertTrue(first_line.startswith("The weekly stress test didn't finish: "))
         for forbidden in ('lab-box-72', 'alice', '/home/alice', 'flake-stress', '192.168.68.72', marker):
@@ -252,6 +254,21 @@ class StatusReporting(unittest.TestCase):
         self.assertIn('`build-failed`', body)
         self.assertIn('`abcdef123456`', body)
         self.assertIn('the log is on the machine.', body)
+
+        # Held desktop lock / quiet lease uses fixed public phrase, never another session's owner/purpose.
+        lease_status = {
+            'status': 'skipped',
+            'host': 'lab-box-72.lan',
+            'results': '/home/alice/work/flake-stress/weekly-2026-12-27',
+            'reason': 'other-worker (sess-999) holds this host quiet lease for "f44 GNOME check"',
+            'publicReason': 'the quiet lease was held',
+        }
+        with patch.object(stress_weekly.socket, 'gethostname', return_value='lab-box-72.lan'), \
+                patch.dict(os.environ, {'USER': 'alice', 'LOGNAME': 'alice'}):
+            lease_body = stress_weekly.format_problem_comment(lease_status, home=Path('/home/alice'), user='alice')
+        self.assertTrue(lease_body.startswith("The weekly stress test didn't finish: the quiet lease was held\n"))
+        for forbidden in ('other-worker', 'sess-999', 'f44', 'GNOME'):
+            self.assertNotIn(forbidden, lease_body)
 
         # Long reasons are capped at MAX_REASON_CHARS.
         long_reason = 'x' * 300
