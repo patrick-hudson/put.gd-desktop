@@ -404,10 +404,8 @@ std::thread NativeRegionOverlay::preloadFonts(std::thread fontconfig){
  });
 }
 void NativeRegionOverlay::fontsLoaded(){
- if(phase_==Phase::Idle||phase_==Phase::Starting||phase_==Phase::Finished||!connection_)return;
- if(grabs_.pointer()){schedulePresent();return;}
- for(auto& surface:surfaces_){prepareBadges(surface);draw(surface,false);}
- xcb_flush(connection_);
+ if(phase_==Phase::Idle||phase_==Phase::Starting||phase_==Phase::Finished||!connection_||!presenting())return;
+ schedulePresent();
 }
 void NativeRegionOverlay::prepareBadges(Surface& surface){
  if(pillFonts.load()==1){surface.hint={};surface.size={};if(!fontWaiters.contains(this))fontWaiters.append(this);return;}

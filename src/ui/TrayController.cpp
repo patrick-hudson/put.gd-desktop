@@ -1222,7 +1222,11 @@ void TrayController::showView(const QString& view) {
 void TrayController::invokeShortcut(const QString& action, const QString& activationToken) {
  // This tray's own open menu holds the keyboard and mouse a selection needs,
  // so close it first. A desktop or window capture keeps it in the picture (#341).
- if (menu_ && menu_->isVisible() && !QStringList{"desktop", "window", "monitor", "repeat"}.contains(action)) menu_->hide();
+ const bool keepMenu = QStringList{"desktop", "window", "monitor", "repeat"}.contains(action);
+ if (menu_ && menu_->isVisible() && !keepMenu) menu_->hide();
+#ifdef Q_OS_LINUX
+ if (native_ && !keepMenu) native_->closeMenu();
+#endif
  const auto previousToken = std::exchange(activationToken_, activationToken);
  const auto previousUser = std::exchange(userInitiated_, true);
  const auto restoreToken = qScopeGuard([this, previousToken, previousUser] { activationToken_ = previousToken; userInitiated_ = previousUser; });

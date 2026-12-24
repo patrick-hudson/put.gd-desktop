@@ -4,6 +4,7 @@
 #include "ui/TrayController.h"
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
 #include <QDBusVirtualObject>
 #include <QScopeGuard>
 #include <QTest>
@@ -176,6 +177,35 @@ private slots:
   QVERIFY(delayed);
   QVERIFY2(overlapWait.elapsed()<420,qPrintable(QString("Remaining wait after 250 ms overlap was %1 ms").arg(overlapWait.elapsed())));
   operations.shutdown();
+ }
+ // #3884: the dbusmenu virtual object serves rotated subpaths for xapp-sn-watcher's
+ // NewMenu reload, while non-xapp hosts stay untouched by closeMenu().
+ void nativeTrayMenuSubPathAndNonXappCloseNoOp(){
+  auto serverBus=QDBusConnection::connectToBus(QDBusConnection::SessionBus,"tray-subpath-server");
+  auto clientBus=QDBusConnection::connectToBus(QDBusConnection::SessionBus,"tray-subpath-client");
+  const auto leave=qScopeGuard([&]{
+   QDBusConnection::disconnectFromBus("tray-subpath-client");
+   QDBusConnection::disconnectFromBus("tray-subpath-server");
+  });
+  NativeTray tray(serverBus);
+  QCOMPARE(tray.closeMenu(),false);
+  auto findItem=[&]{
+   QString found;
+   auto call=QDBusMessage::createMethodCall("org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","ListNames");
+   const auto reply=clientBus.call(call);
+   for(const auto& name:reply.arguments().value(0).toStringList())
+    if(name.startsWith("org.kde.StatusNotifierItem.putgd_")){found=name;break;}
+   return found;
+  };
+  QString service;
+  PUTGD_TRY_VERIFY(!(service=findItem()).isEmpty());
+  for(const char* path:{"/Menu","/Menu/1"}){
+   auto layout=QDBusMessage::createMethodCall(service,path,"com.canonical.dbusmenu","GetLayout");
+   layout<<0<<-1<<QStringList{};
+   QDBusPendingCallWatcher watcher(clientBus.asyncCall(layout,2000));
+   PUTGD_TRY_VERIFY(watcher.isFinished());
+   QCOMPARE(watcher.reply().type(),QDBusMessage::ReplyMessage);
+  }
  }
 private:
  QTemporaryDir home_;

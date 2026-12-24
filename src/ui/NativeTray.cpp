@@ -214,6 +214,8 @@ public:
  // The menu as it now shows; a change tells the host which rows changed.
  const traymenu::State& menuState() const { return menuState_; }
  void setMenu(const traymenu::State& state);
+ QString menuPath() const { return menuPath_; }
+ bool closeMenu();
  // What tray hosts asked of the menu (menuActivity()): a root AboutToShow or
  // AboutToShowGroup, a root "opened" or "closed" event, and the last clicked rows.
  int menuShows = 0, menuOpened = 0, menuClosed = 0;
@@ -298,7 +300,9 @@ private:
  // Ayatana's and Canonical's indicator-application-service ignore IconPixmap (#1294; Ubuntu Budgie 26.04's
  // default tray applet), so for them the icon is also a PNG file, its absolute path in IconName.
  // A new file per change, because those hosts cache an icon by name.
- bool namedIcon_ = false, detecting_ = false;
+ bool namedIcon_ = false, detecting_ = false, xappWatcher_ = false;
+ QString menuPath_ = QStringLiteral("/Menu");
+ quint64 menuPathSerial_ = 0;
  QString iconDirectory_, iconName_;
  QStringList iconFiles_;
  quint64 iconSerial_ = 0;
@@ -348,7 +352,7 @@ NativeTrayPrivate::NativeTrayPrivate(NativeTray* owner, QDBusConnection bus)
  if (!registeredService_) { resolveUnavailable(); return; }
  exportedItem_ = bus_.registerVirtualObject("/StatusNotifierItem", item_.get());
  if (!exportedItem_) { resolveUnavailable(); return; }
- exportedMenu_ = bus_.registerVirtualObject("/Menu", menu_.get());
+ exportedMenu_ = bus_.registerVirtualObject("/Menu", menu_.get(), QDBusConnection::SubPath);
  if (!exportedMenu_) { resolveUnavailable(); return; }
  retry_.setSingleShot(true);
  connect(&retry_, &QTimer::timeout, this, &NativeTrayPrivate::registerItem);
@@ -378,7 +382,7 @@ NativeTrayPrivate::~NativeTrayPrivate() {
 void NativeTrayPrivate::setOwner(const QString& owner) {
  if (ownerKnown_ && owner == owner_) return;
  ownerKnown_ = true; hostKnown_ = owner.isEmpty(); registrationSettled_ = owner.isEmpty(); availabilityKnown_ = false;
- ++generation_; ++hostQuery_; owner_ = owner; registeredOwner_.clear(); hostPresent_ = false;
+ ++generation_; ++hostQuery_; owner_ = owner; registeredOwner_.clear(); hostPresent_ = false; xappWatcher_ = false;
  attempts_ = 0; retry_.stop(); updateAvailability();
  if (!owner_.isEmpty()) detectIconHost(generation_); else detecting_ = false;
 }
@@ -395,6 +399,7 @@ void NativeTrayPrivate::detectIconHost(quint64 generation) {
   // An upgraded package leaves the running service's exe as "... (deleted)".
   auto program = result.isError() ? QString{} : QFileInfo(QFile::symLinkTarget(QString("/proc/%1/exe").arg(result.value()))).fileName();
   if (program.endsWith(" (deleted)")) program.chop(int(qstrlen(" (deleted)")));
+  xappWatcher_ = program == QLatin1String("xapp-sn-watcher");
   // Without a file to name, keep the pixmap-only item rather than announce an empty name.
   const bool named = program.endsWith("indicator-application-service") && (namedIcon_ || writeNamedIcon());
   if (named != namedIcon_) {
@@ -734,7 +739,7 @@ void NativeTrayPrivate::setActivity(const QColor& color,const QString& descripti
 QVariantMap NativeTrayPrivate::properties(bool menu) const {
  if (menu) return {{"Version", uint(3)}, {"TextDirection", "ltr"}, {"Status", "normal"}, {"IconThemePath", QStringList{}}};
  return {{"Category", "ApplicationStatus"}, {"Id", "putgd"}, {"Title", "put.gd"}, {"Status", "Active"}, {"WindowId", 0},
-  {"IconThemePath", QString{}}, {"Menu", QVariant::fromValue(QDBusObjectPath("/Menu"))}, {"ItemIsMenu", false},
+  {"IconThemePath", QString{}}, {"Menu", QVariant::fromValue(QDBusObjectPath(menuPath_))}, {"ItemIsMenu", false},
   // The file's absolute path, not a name in a theme path: GTK re-reads a search path only every few
   // seconds, so a host looking up a just-written name draws the missing-icon glyph (#1294).
   {"IconName", namedIcon_ ? iconDirectory_ + "/" + iconName_ + ".png" : QString{}}, {"IconPixmap", QVariant::fromValue(icons_)},
@@ -809,7 +814,7 @@ bool TrayExport::handleMessage(const QDBusMessage& m, const QDBusConnection& bus
    // A click on the icon itself: a waiting sensitive text prompt comes first (#1804), else History.
    if (member == "Activate") owner_->dispatch("icon", token);
    if (member == "ContextMenu") {
-    auto show = QDBusMessage::createSignal("/Menu", menuInterface, "ItemActivationRequested");
+    auto show = QDBusMessage::createSignal(owner_->menuPath(), menuInterface, "ItemActivationRequested");
     show.setArguments({0, uint(0)}); bus.send(show);
    }
    return reply();
@@ -888,6 +893,15 @@ bool NativeTray::availabilityKnown() const { return d_->availabilityKnown(); }
 void NativeTray::setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done) {d_->setActivity(color,description,percent,recording,title,glyph,done);}
 void NativeTray::setUpdateLabel(const QString& label) {d_->setUpdateLabel(label);}
 void NativeTray::setMenu(const traymenu::State& state) {d_->setMenu(state);}
+bool NativeTray::closeMenu() {return d_->closeMenu();}
+bool NativeTrayPrivate::closeMenu() {
+ // xapp-sn-watcher listens to NewMenu and replaces its GtkMenu when the Menu
+ // object path changes, closing the open popup and dropping its X11 grab (#3884).
+ if (!xappWatcher_ || registeredOwner_.isEmpty()) return false;
+ menuPath_ = QStringLiteral("/Menu/%1").arg(++menuPathSerial_);
+ bus_.send(QDBusMessage::createSignal("/StatusNotifierItem", itemInterface, "NewMenu"));
+ return true;
+}
 QJsonObject NativeTray::menuActivity() const {
  std::function<QJsonArray(int)> collect = [&](int parentId) {
   QJsonArray rows;
@@ -920,7 +934,7 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
   QStringList gone;for(auto it=was.cbegin();it!=was.cend();++it)if(!now.contains(it.key()))gone<<it.key();
   if(!gone.isEmpty())removed.append({id,gone});
  }
- auto properties=QDBusMessage::createSignal("/Menu",menuInterface,"ItemsPropertiesUpdated");properties.setArguments({QVariant::fromValue(changed),QVariant::fromValue(removed)});bus_.send(properties);
+ auto properties=QDBusMessage::createSignal(menuPath_,menuInterface,"ItemsPropertiesUpdated");properties.setArguments({QVariant::fromValue(changed),QVariant::fromValue(removed)});bus_.send(properties);
  // Not while answering AboutToShow. GNOME's AppIndicator host calls GetLayout and then AboutToShow
  // when the menu opens; a LayoutUpdated then starts a second layout read that cancels the first one's
  // property read, after the first has already marked the changes made while the menu was closed as
@@ -928,7 +942,7 @@ void NativeTrayPrivate::setMenu(const traymenu::State& state) {
  // stale Capture output). The layout itself never changes (rows only change properties), the
  // property signal still goes out, and the true reply lets a host that reads it re-read the layout.
  if(answeringAboutToShow_)return;
- auto signal=QDBusMessage::createSignal("/Menu",menuInterface,"LayoutUpdated");signal.setArguments({menuRevision_,0});bus_.send(signal);
+ auto signal=QDBusMessage::createSignal(menuPath_,menuInterface,"LayoutUpdated");signal.setArguments({menuRevision_,0});bus_.send(signal);
 }
 void NativeTrayPrivate::setUpdateLabel(const QString& label) {
  auto state=menuState_;state.update=label;setMenu(state);

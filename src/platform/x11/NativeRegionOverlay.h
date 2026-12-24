@@ -103,7 +103,7 @@ private:
  void fontsLoaded();
  void prepareBadge(Surface&,Badge&,const QRect&,const QString&,qreal);
  void showFrozen();
- bool presenting()const{return !frozen_||frozenShown_;}
+ bool presenting()const{return grabs_.pointer()&&(!frozen_||frozenShown_);}
  bool outlined()const{return std::any_of(surfaces_.begin(),surfaces_.end(),[](const Surface& surface){return !surface.outline.isEmpty();});}
  void finish();
  bool checked(xcb_void_cookie_t);

@@ -32,6 +32,9 @@ public:
  // The menu's live state (TrayMenu's table): the live block, shortcuts,
  // capture delay, output rows and update label. The host hears what changed.
  void setMenu(const traymenu::State& state);
+ // Closes put.gd's own open tray menu when the StatusNotifier host supports
+ // replacing the menu path (Cinnamon's xapp-sn-watcher, #3884); no-op elsewhere.
+ bool closeMenu();
  // What tray hosts asked of the menu, for agents and the lab (ui.snapshot
  // diagnostics.trayMenu): `shows` counts AboutToShow or AboutToShowGroup calls
  // for the root menu, `opened` and `closed` its "opened" and "closed" events (not

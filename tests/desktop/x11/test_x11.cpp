@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <QWidget>
 #include <X11/keysym.h>
+#include <future>
 using namespace putgd;
 // A screen locker on the disposable bus that x11_isolated supplies (#341).
 class ScreenSaverFixture:public QObject {
@@ -160,6 +161,42 @@ private slots:
   inUse(window.winId());
   PUTGD_TRY_COMPARE(said,(QList<bool>{true,false}));QVERIFY(putgd::hasActiveWindow());
   watch.watch();PUTGD_COMPARE_STEADY(said.size(),2,200);
+ }
+
+ // #3884: while another client holds the X11 grab (such as an open menu),
+ // NativeRegionOverlay must not draw the "Drag to select" hint pill before
+ // input is actually grabbed.
+ void hintWaitsUntilSelectionOwnsInput() {
+  X11DesktopFixture desktop;
+  X11Capture capture;Error error;
+  const auto baseline=capture.freeze("desktop",error);QVERIFY(!error);
+  const auto frame=capture.frames(baseline,error).first();QVERIFY(!error);
+  const QRect hintBox=regionHintBox(QRect(QPoint{},frame.logicalRect.size().toSize()),QFontMetrics(nativeRegionFont()),regionHint());
+  QVERIFY(!hintBox.isEmpty());
+  const QPoint sample=hintBox.center();
+  const QColor beforePixel=frame.pixels.pixelColor(sample);
+
+  X11GrabbingClient menu(true);QVERIFY(menu.grabbed);
+  std::promise<void> gate;bool released=false;
+  auto releaseGate=[&]{if(!released){released=true;gate.set_value();}};
+  auto fonts=NativeRegionOverlay::preloadFonts(std::thread([f=gate.get_future()]()mutable{f.wait();}));
+  const auto joinFonts=qScopeGuard([&]{releaseGate();if(fonts.joinable())fonts.join();});
+  NativeRegionOverlay selector(baseline.layout);
+  bool ready=false;
+  selector.setCursorObserver([&](int,int,int,int,const uint32_t*){ready=true;});
+  selector.start();
+  putgd::test::settle(100);
+  QVERIFY(!ready);
+  releaseGate();
+  if(fonts.joinable())fonts.join();
+  putgd::test::settle(150);
+  QVERIFY(!ready);
+  const auto waiting=capture.freeze("desktop",error);QVERIFY(!error);
+  QCOMPARE(capture.frames(waiting,error).first().pixels.pixelColor(sample),beforePixel);
+
+  menu.release();
+  PUTGD_TRY_VERIFY(ready);
+  selector.cancel();
  }
 };
 QTEST_MAIN(X11Test)
