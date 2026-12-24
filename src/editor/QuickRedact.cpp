@@ -1631,13 +1631,13 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 }
 // A name whose last part is one of these is a setting about a secret (see secretName()).
 const QSet<QString>& settingWords() {
- static const QSet<QString> out{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder"};
+ static const QSet<QString> out{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder","feature","features"};
  return out;
 }
 // Words that make KEY a secret (API_KEY). #1941: also a Wi-Fi network's key (WPA Key, Pre-shared Key, Network Key, Security
-// Key) and a 2FA setup or recovery key.
+// Key) and a 2FA setup or recovery key. #3780: software/device license, product and activation keys.
 const QSet<QString>& beforeKeyWords() {
- static const QSet<QString> out{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk"};
+ static const QSet<QString> out{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk","license","licence","product","activation"};
  return out;
 }
 // #1894: whether an assignment's name names a secret, by its parts (split at anything but a letter or
@@ -1752,11 +1752,11 @@ bool secretValue(QString value,bool numeric=false,const QString& name={},bool de
  // characters or more with a digit.
  static const QRegularExpression address(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]{1,24}://(?!(?=[^\\s/?#@:]*\\d)[^\\s/?#@:]{12,}@)"));
  if(address.match(value).hasMatch())return false;
- static const QSet<QString> words{"true","false","null","none","nil","yes","no","on","off","required","optional","undefined","empty","redacted","hidden","secret","password","token","string","example","changeme"};
+ static const QSet<QString> words{"true","false","null","none","nil","yes","no","on","off","required","optional","undefined","empty","unset","not set","not-set","redacted","hidden","secret","password","token","string","example","changeme"};
  if(words.contains(value.toLower()))return false;
  // A placeholder written out, made of filler words alone: YOUR_TOKEN_HERE, your-api-key-here,
  // not-a-real-token. One filler word inside a real value (H7-example-r9F4) does not make it one.
- static const QSet<QString> filler{"your","here","example","placeholder","changeme","dummy","fake","redacted","replace","insert","sample","not","a","real","the","my","api","key","token","secret","password","access","value","goes","put","this","will","work","test"};
+ static const QSet<QString> filler{"your","here","example","placeholder","changeme","dummy","fake","redacted","replace","insert","sample","not","a","real","the","my","api","key","token","secret","password","access","license","licence","product","activation","value","goes","put","this","will","work","test"};
  static const QSet<QString> marker{"your","here","example","placeholder","changeme","dummy","fake","redacted","replace","insert","sample"};
  const auto lower=value.toLower();
  {const auto parts=lower.split(QRegularExpression(QStringLiteral("[^a-z0-9]+")),Qt::SkipEmptyParts);
