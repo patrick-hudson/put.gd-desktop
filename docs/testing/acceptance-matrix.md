@@ -567,7 +567,7 @@ The passes so far are listed in the evidence folders named `*-linux-update-accep
 | Item | Fedora 44 GNOME VM | d69 Debian 13 Plasma | k72 Kubuntu 26.04 Plasma | m74 Mint 22.3 Cinnamon | Ubuntu 26.04 GNOME VM | Aurora VM |
 | --- | --- | --- | --- | --- | --- | --- |
 | U2–U5 package updates | RPM, dnf | DEB `debian13`, apt | DEB `ubuntu26.04`, apt | DEB `ubuntu24.04`, apt | DEB `ubuntu26.04`, apt | n/a (no DEB or RPM) |
-| U3 GUI updater | GNOME Software | GNOME Software (the installed updater; Discover isn't installed) | Discover | Update Manager | whatever **Open software updates** finds, or its message | n/a |
+| U3 GUI updater | GNOME Software | GNOME Software (the installed updater; Discover isn't installed) | Discover | Update Manager | Software Updater (or GNOME Software if installed) | n/a |
 | U6 DEB/RPM channel | live + lab | live + lab | live + lab | live + lab | live | n/a |
 | U7, U8, U11 AppImage updates | yes | yes | yes | yes | yes | yes |
 | U9 Gear Lever, AppImageLauncher | | | | | both | Gear Lever |
@@ -830,7 +830,7 @@ On the accepted nightly, installed by item L.
   - **Updates** shows **Channel** *Nightly*, read-only, "set by the repository file", with no **Download and install** ([#428](https://github.com/putgd/put.gd-desktop/pull/428)).
   - The **Other channel** commands, copied with a real click, match [package-repositories.md](../release/package-repositories.md#switching-channels) for this distro. They're compared as clipboard text, and not run; U6 runs them.
   - **Check now** gives a status from the live feed, and there's no notification.
-  - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software in the Fedora 44 VM and on d69, and in the Ubuntu VM whatever it finds, or its message with the command.
+  - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software in the Fedora 44 VM and on d69, and Software Updater (or GNOME Software if installed) in the Ubuntu VM.
 - **I. Start at login:** turn on **Launch at login** on the default profile.
   - Record the managed entry at `$XDG_CONFIG_HOME/autostart/putgd.desktop` and the startup script at `$XDG_DATA_HOME/putgd/login/start.sh`. With default paths these live under `~/.config` and `~/.local/share`. Check that the entry runs the script through `/bin/sh` with `--background`, both files carry `X-putgd-Managed=true`, and their startup IDs match.
   - After a real logout and login, the resident runs from `/usr/bin/putgd`.
