@@ -210,7 +210,8 @@ instead of the editor (#2183). It never decodes the image.
   route, it adds that put.gd can't check an image this large. The resident passes the
   setting in the bootstrap's `tooLarge: {sensitiveCheck}`.
 - **Choices.**
-  - **Upload without editing**: on a local-only route it reads **Keep in archive**.
+  - **Upload without editing**: on a local-only route it reads **Keep in archive**, and is
+    hidden when no output is enabled.
   - **Save a copy…**: copies the staged bytes to a chosen file. The status takes the
     hint's place, so the fixed-size panel never resizes.
   - **Discard**: it reads **Close** after a saved copy.
@@ -224,7 +225,8 @@ instead of the editor (#2183). It never decodes the image.
 Agents drive the panel with the editor's methods:
 
 - `editor.inspect` answers `phase: too_large` with `width`, `height`, `megapixels`
-  (rounded up to one decimal), `limitMegapixels`, `destination`, `uploadLabel`, `shown`,
+  (rounded up to one decimal), `limitMegapixels`, `destination`, `uploadLabel` (`null`
+  when no output is enabled), `shown`,
   `choices` (empty while a copy saves or once decided), `saving` and `fileDialog`. It adds
   `saved` (the path) after a saved copy and `saveError` after a failed one.
 - `editor.submit` uploads (or keeps) without editing and answers `submitted: true,
