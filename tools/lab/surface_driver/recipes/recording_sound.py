@@ -1,4 +1,4 @@
-"""Two buttons of a recording that have no other check: Microphone on the controls, and Cancel export in the review window.
+"""Two buttons of a recording that have no other check: Microphone on the controls, and Cancel in the review window while it exports.
 
 Only a simulated microphone is ever opened (virtual_mic.py): a silent output of our own whose sound comes out of an input of our own.
 The test plays its tone into that. What is judged is the level as it is drawn on the bar, and the sound in the saved file.
@@ -9,8 +9,11 @@ import json
 import shlex
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
-from tools.lab.surface_driver.fixtures.recordings import grade, shown as at_the_ends, take
+from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, keep_source, shown as at_the_ends, take
 from . import in_turn
+from .dialogs import choose_review_copy
+from .recording import COVER, _cover, edit_now, uncut, undone
+from .review import _by_words
 from .selectors import RECORDS, _bar_click, _call, _cancel_record, _env, _inspect, _local, _ready, _state
 
 LEVEL = 'Microphone level'      # what a screen reader calls it; it has no words on the screen
@@ -240,4 +243,149 @@ def microphone(ctx):
             if active := _call(ctx, 'recording.capabilities', cleanup=True).get('active'):
                 _cancel_record(ctx, active)
             microphone.quiet()
+    in_turn.end(ctx)
+
+
+LONG = 45                       # seconds: an animated WebP of it takes a fast computer over ten to write
+CUT = (2_000_000, 4_000_000)
+STOPPED = 'Cancel stops the export and leaves no file where it was to go'
+KEPT = 'the review still has the recording with its edits'
+RIGHT = 'a second export makes the right file'
+
+
+def _signature(info):
+    return [info['edit'].get(key) for key in ('trimStart', 'trimEnd', 'cuts', 'masks')]
+
+
+def _files(ctx, rid):
+    """Everything in the folder the copy goes to, and the exports put.gd has in its own folder of this recording."""
+    own = actual_working(ctx._fixture_manager.scope, rid).rsplit('/', 1)[0]
+    listed = ctx.shell('ls -A %s; ls -A %s | grep "^export-"; true' % (shlex.quote(_env(ctx)['output_dir']), shlex.quote(own)))
+    return sorted(listed['stdout'].split('\n')[:-1])
+
+
+def _progress(ctx, rid):
+    """How far put.gd says the export is, or None when none runs."""
+    now = _inspect(ctx, rid)
+    return (now.get('progress') or {}).get('exportFraction', 0) if now['state'] == 'exporting' else None
+
+
+def _save(ctx, rid, path):
+    """Save a copy…, and the name typed in the file window. put.gd is exporting when this returns."""
+    ctx.click('saveCopy', window='review')
+    ctx.wait(lambda: _call(ctx, 'recording.review', {'id': rid, 'action': 'inspect'})['fileDialog']['open'], 'Save a copy… opens the file window')
+    choose_review_copy(ctx, rid, path, output_dir=_env(ctx)['output_dir'])
+
+
+def _ended(ctx, rid, path, what, seconds):
+    return ctx.wait(lambda: e if (e := _inspect(ctx, rid).get('lastExport')) and e.get('path') == path and e['status'] != 'exporting' else None, what, timeout=seconds)
+
+
+def _cancel_export(ctx, rid):
+    """The real click, while the export runs. Not put.gd's fault where the export was too quick for it."""
+    had = _progress(ctx, rid)
+    if had is None:
+        ctx.blocked('the export was over before anything could be clicked')
+    ctx.note('clicked at %d %% of the export; files then: %s' % (round(had * 100), _files(ctx, rid)))
+    ctx.frame('exporting')
+    try:
+        ctx.click(_by_words(ctx, 'reviewExportCancel', 'Cancel'), window='review')
+    except Exception:
+        if _progress(ctx, rid) is None:
+            ctx.blocked('the export was over before Cancel could be clicked')
+        raise
+
+
+def _stopped(ctx, rid, path, before):
+    ended = _ended(ctx, rid, path, STOPPED, 20)
+    left = [name for name in _files(ctx, rid) if name not in before]
+    in_turn.found(ctx, the_export=ended['status'], files_left=left)
+    wrong = ['put.gd calls it ' + ended['status']] * (ended['status'] != 'cancelled') + ['left behind: ' + ', '.join(left)] * bool(left)
+    ctx.expect(not wrong, STOPPED + ('; ' + '; '.join(wrong) if wrong else ''))
+
+
+def _still_there(ctx, rid, edits):
+    seen = {}
+
+    def there():
+        now, window = _inspect(ctx, rid), _call(ctx, 'recording.review', {'id': rid, 'action': 'inspect'})
+        seen.update(the_review_is=now['state'], on_the_screen=window['visible'], cuts=len(window['cuts']), covers=len(window['masks']))
+        return seen == {'the_review_is': 'reviewing', 'on_the_screen': True, 'cuts': 1, 'covers': 1} and _signature(now) == edits
+    try:
+        ctx.wait(there, KEPT, timeout=5)
+    finally:
+        in_turn.found(ctx, **seen)
+
+
+def _right(ctx, path, source):
+    """Every picture of the file against the recording. A slow desktop draws the pattern less often than the file has pictures: the file
+    may stand as still as the recording does, but no more."""
+    problems, facts = grade(ctx, 'grade', json.dumps({
+        'path': path, 'working': source['path'], 'format': 'webp', 'codec': '', 'fps': 15, 'trim': [0, None], 'cuts': [[at / 1000 for at in CUT]], 'size': None,
+        'masks': [{'rect': COVER['rect'], 'start': COVER['start'] / 1000, 'end': COVER['end'] / 1000}], 'marks': False, 'numbers': None, 'sound': False}))
+    # At 15 pictures a second it can have no more than that of the 30 that were recorded.
+    could = min(source['pictures'] / source['seconds'], 15) * facts.get('endsMs', 0) / 1000
+    if facts.get('pictures', 0) >= .7 * could:
+        problems = [one for one in problems if not one.startswith('the export stands still')]
+    in_turn.found(ctx, the_file=facts, wrong=problems)
+    ctx.expect(not problems, RIGHT + ('; ' + '; '.join(problems) if problems else ''))
+
+
+@recipe('review.cancel-export', needs=('file-dialog-fallback', *RECORDS), timeout=1500, red=in_turn.red)
+@in_turn.check
+def cancel_export(ctx):
+    """Cancel while a copy is written stops it and leaves no half file. The recording and its edits stay, and the next copy is right."""
+    with _local(ctx):
+        rid = _ready(ctx)
+        try:
+            _call(ctx, 'recording.start', {'id': rid})
+            ctx.wait(lambda: _inspect(ctx, rid)['durationUs'] >= LONG * 1_000_000, 'the recording is long enough', timeout=LONG * 3, interval=2)
+            _call(ctx, 'recording.stop', {'id': rid})
+            info = _state(ctx, rid, 'reviewing')
+            source = {'path': keep_source(ctx, rid)}
+            source.update(grade(ctx, 'source', json.dumps({'path': source['path']}))[1])
+            # A cover's place is given in the recording's own pixels, and judged in the pattern's.
+            edit_now(ctx, {'op': 'addCut', 'start': CUT[0], 'end': CUT[1]}, {'op': 'addMask', 'mask': _cover(info)})
+            _call(ctx, 'recording.review', {'id': rid, 'action': 'format', 'format': 'webp'})
+            ctx.wait(lambda: _inspect(ctx, rid)['config']['format'] == 'webp', 'the format is taken')
+            ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
+            edits, before = _signature(_inspect(ctx, rid)), _files(ctx, rid)
+            folder = _env(ctx)['output_dir']
+            path, second = folder + '/cancelled.webp', folder + '/without-the-cut.webp'
+
+            def cancelled():
+                _save(ctx, rid, path)
+                _cancel_export(ctx, rid)
+
+            def left_alone():
+                _save(ctx, rid, path)
+                _ended(ctx, rid, path, 'the export that nobody cancels ends', 300)
+
+            def once_more():
+                ctx.shell('rm -- ' + shlex.quote(path))
+                cancelled()
+
+            def again(name):
+                _save(ctx, rid, name)
+                ctx.expect(_ended(ctx, rid, name, 'the second export ends', 300)['status'] == 'saved', 'the second export is saved')
+                made.append(name)
+            made = []
+            if not ctx.red:
+                cancelled()
+            in_turn.look(ctx, left_alone, lambda: _stopped(ctx, rid, path, before), once_more, shows=STOPPED)
+            in_turn.look(ctx, lambda: undone(ctx), lambda: _still_there(ctx, rid, edits), lambda: edit_now(ctx, {'op': 'redo'}), shows=KEPT)
+            ctx.frame('after-cancel', window='review')
+            if not ctx.red:
+                again(path)     # the very name that was to have the first one
+
+            def without_the_cut():
+                uncut(ctx)
+                again(second)
+
+            def with_it():
+                undone(ctx)
+                again(path)
+            in_turn.look(ctx, without_the_cut, lambda: _right(ctx, made[-1], source), with_it, shows=RIGHT)
+        finally:
+            _cancel_record(ctx, rid)
     in_turn.end(ctx)

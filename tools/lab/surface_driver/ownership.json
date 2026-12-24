@@ -284,6 +284,7 @@
   "review.annotate": "review",
   "review.add-mask": "review",
   "review.advice": "review",
+  "review.cancel-export": "recording_sound",
   "review.cut": "review",
   "review.destination-menu": "review",
   "review.discard": "review",
