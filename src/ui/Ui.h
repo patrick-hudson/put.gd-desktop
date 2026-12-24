@@ -67,6 +67,9 @@ void setFamilies(const QString& ui, const QString& mono);
 QFont font(int pixels = Type::body, bool strong = false);
 QFont labelFont(bool selected = false);
 QFont monoFont(int pixels = Type::metadata);
+// Places the system color emoji family behind the font's primary family so
+// emoji do not fall through to Fontconfig symbol fonts.
+QFont withColorEmoji(QFont);
 // Escaped HTML segments (including colour spans); wrap only between segments.
 QString separatedLines(QStringList segments, const QFont&, int width);
 // Orthogonal to colour roles; restored on every polish.
