@@ -326,9 +326,11 @@ struct TrackTotals {
   // of those that scrolled back over rows the image had, and the newest one,
   // looked at once more in finish(). Above 0 the image has rows missing or
   // repeated though every frame matched the one before it: a jump to a place
-  // that looks alike, or movement taken for standing still (#2828, #2819).
-  // And steps that may have joined two places that look alike (#3006, see
-  // doubtfulStep). Nothing is refused or drawn differently for it.
+  // that looks alike, movement taken for standing still (#2828, #2819), steps
+  // that may have joined two places that look alike (#3006, see doubtfulStep),
+  // or a stretch whose background changed colour where holes or plain votes
+  // were filled with a contrasting colour (#3719, #3657). Nothing is refused
+  // or drawn differently for it.
   int mismatched = 0;
   // Frames that may belong on the other side of the one before: a strip of
   // the page that appears again fits there, and another step has about as
@@ -555,6 +557,7 @@ class ScrollTracker {
   };
   ImageFit imageFit(const Signature& cur, long long pos, const Signature* before, int step) const;
   static bool mismatches(const ImageFit& fit);
+  bool wrongColourFill(const std::vector<uint64_t>& unwritten, const std::vector<uint8_t>& staticCols) const;
   bool doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const;
   bool orderUnsure(const Signature& cur, const Signature& ref, const std::vector<Candidate>& places, const Candidate& strip) const;
   bool fitsBetweenRows(const Signature& cur, const Signature& ref, int strip) const;
@@ -633,7 +636,7 @@ class ScrollTracker {
   // frame wrote or three frames voted a plain colour for in the page's area;
   // empty when not needed. gaps: cells left for the plain fill after the overlays.
   void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames,
-                         const std::vector<uint64_t>& gaps);
+                         const std::vector<uint64_t>& gaps, std::vector<uint8_t>* drawnCols = nullptr);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)
