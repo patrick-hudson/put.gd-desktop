@@ -396,12 +396,13 @@ def _named(lines):
 def _progress(lines):
     """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree.
 
-    The reading sometimes takes the bracket for a 1 or another upright stroke. What follows it still has to agree with the two sizes."""
-    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?[(1lI|\[] ?(\d{1,2}|100) ?%', ' '.join(lines))
+    The reading sometimes takes the bracket for a 1 or another upright stroke: "169%)" for "(69%)" (Fedora, 2026-12-24).
+    Then the number stands right behind it, the closing bracket is there too, and the share still has to agree with the two sizes."""
+    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?(?:\( ?(\d+) ?%|[1lI|\[](100|[1-9]?\d) ?% ?[)1lI|\]])', ' '.join(lines))
     if not found:
         return None
     try:
-        sent, total, percent = map(float, found.groups())
+        sent, total, percent = (float(part) for part in found.groups() if part is not None)
     except ValueError:
         return None
     return percent / 100 if total == tray.BIG / 1024 ** 2 and abs(sent / total - percent / 100) <= .03 else None
