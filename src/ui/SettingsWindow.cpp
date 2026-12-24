@@ -228,128 +228,6 @@ private:
  int position(const QPointF& point)const{auto document=makeDocument(width());document->size();return qBound(0,document->documentLayout()->hitTest(point,Qt::FuzzyHit),int(text().size()));}
  std::unique_ptr<QTextDocument> makeDocument(int width)const{auto document=std::make_unique<QTextDocument>();document->setDocumentMargin(0);document->setDefaultFont(font());QTextOption option;option.setWrapMode(QTextOption::WrapAnywhere);option.setAlignment(alignment());document->setDefaultTextOption(option);document->setPlainText(text());document->setTextWidth(qMax(1,width));return document;}
 };
-// Multi-line terminal commands: wrap at spaces so paths stay whole where the width allows,
-// breaking inside an overlong token (preferring '/' in paths) only when it exceeds the width,
-// while keeping text(), selection, Ctrl+C, context menu and X11 selection as the exact commands.
-class CommandLabel final:public QLabel {
-public:
- explicit CommandLabel(QWidget* parent=nullptr):QLabel(parent){
-  setTextFormat(Qt::PlainText);setWordWrap(true);
-  QSizePolicy policy(QSizePolicy::Expanding,QSizePolicy::Preferred);policy.setHeightForWidth(true);setSizePolicy(policy);
- }
- bool hasHeightForWidth()const override{return true;}
- int heightForWidth(int width)const override{
-  const auto margins=contentsMargins();const int inner=qMax(1,width-margins.left()-margins.right());
-  return qCeil(layoutFor(inner).document->size().height())+margins.top()+margins.bottom();
- }
- QSize sizeHint()const override{
-  const auto margins=contentsMargins();const QFontMetricsF fm(font());
-  qreal natural=0;for(const auto& line:text().split(QLatin1Char('\n')))natural=qMax(natural,fm.horizontalAdvance(line));
-  const int w=qCeil(natural)+margins.left()+margins.right()+1;
-  const int measure=width()>0?width():qMax(Ui::scaled(280),w);
-  return {w,heightForWidth(measure)};
- }
- QSize minimumSizeHint()const override{return {0,fontMetrics().height()+contentsMargins().top()+contentsMargins().bottom()};}
-protected:
- void resizeEvent(QResizeEvent* event)override{QLabel::resizeEvent(event);if(event->size().width()!=event->oldSize().width())updateGeometry();}
- void changeEvent(QEvent* event)override{QLabel::changeEvent(event);if(event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)updateGeometry();}
- void paintEvent(QPaintEvent*)override{
-  const auto area=contentsRect();if(area.width()<=0||area.height()<=0)return;
-  const auto built=layoutFor(area.width());
-  QPainter painter(this);painter.translate(area.topLeft());
-  QAbstractTextDocumentLayout::PaintContext context;context.palette=palette();context.palette.setColor(QPalette::Text,palette().color(QPalette::WindowText));
-  if(hasSelectedText()){
-   const int selStart=qBound(0,selectionStart(),int(text().size()));
-   const int selEnd=qBound(selStart,selStart+int(selectedText().size()),int(text().size()));
-   int dispStart=built.toDisplay.value(selStart,0),dispEnd=built.toDisplay.value(selEnd,0);
-   if(selEnd>selStart&&dispEnd>dispStart&&built.toSource.value(dispEnd-1,-1)==selEnd)--dispEnd;
-   QAbstractTextDocumentLayout::Selection selection;selection.cursor=QTextCursor(built.document.get());
-   selection.cursor.setPosition(dispStart);selection.cursor.setPosition(dispEnd,QTextCursor::KeepAnchor);
-   selection.format.setBackground(palette().highlight());selection.format.setForeground(palette().highlightedText());
-   context.selections.append(selection);
-  }
-  built.document->documentLayout()->draw(&painter,context);
- }
- void mousePressEvent(QMouseEvent* event)override{if(event->button()!=Qt::LeftButton){QLabel::mousePressEvent(event);return;}anchor_=position(event->position());setSelection(anchor_,0);selecting_=true;update();}
- void mouseMoveEvent(QMouseEvent* event)override{if(!selecting_){QLabel::mouseMoveEvent(event);return;}const int end=position(event->position());setSelection(qMin(anchor_,end),qAbs(end-anchor_));update();}
- void mouseReleaseEvent(QMouseEvent* event)override{if(event->button()==Qt::LeftButton&&selecting_){selecting_=false;if(qApp->clipboard()->supportsSelection())qApp->clipboard()->setText(selectedText(),QClipboard::Selection);return;}QLabel::mouseReleaseEvent(event);}
- void mouseDoubleClickEvent(QMouseEvent* event)override{
-  if(event->button()!=Qt::LeftButton){QLabel::mouseDoubleClickEvent(event);return;}
-  const int at=position(event->position()),n=int(text().size());
-  if(at>=n)return;
-  int start=at,end=at;
-  if(text()[at]==QLatin1Char(' ')||text()[at]==QLatin1Char('\n'))end=qMin(n,at+1);
-  else{while(start>0&&text()[start-1]!=QLatin1Char(' ')&&text()[start-1]!=QLatin1Char('\n'))--start;while(end<n&&text()[end]!=QLatin1Char(' ')&&text()[end]!=QLatin1Char('\n'))++end;}
-  setSelection(start,end-start);if(qApp->clipboard()->supportsSelection())qApp->clipboard()->setText(selectedText(),QClipboard::Selection);update();
- }
-private:
- struct Layout { std::unique_ptr<QTextDocument> document; QVector<int> toSource; QVector<int> toDisplay; };
- int anchor_=0;bool selecting_=false;
- int position(const QPointF& point)const{
-  const auto area=contentsRect();if(area.width()<=0)return 0;
-  const auto built=layoutFor(area.width());built.document->size();
-  const QPointF local=point-QPointF(area.topLeft());
-  const int disp=qBound(0,built.document->documentLayout()->hitTest(local,Qt::FuzzyHit),int(built.toSource.size())-1);
-  return qBound(0,built.toSource.value(disp,0),int(text().size()));
- }
- Layout layoutFor(int width)const{
-  const QString original=text();const int n=int(original.size());
-  const QFontMetricsF fm(font());const qreal limit=qMax<qreal>(1.0,width-1.0);
-  QString shown;shown.reserve(n+16);QVector<int> toSource;toSource.reserve(n+17);QVector<int> toDisplay(n+1,0);
-  const auto emitOrig=[&](int i){toDisplay[i]=int(shown.size());toSource.append(i);shown.append(original[i]);};
-  const auto emitReplaceNewline=[&](int i){toDisplay[i]=int(shown.size());toSource.append(i);shown.append(QLatin1Char('\n'));};
-  const auto emitSoftNewline=[&](int nextOrig){toSource.append(nextOrig);shown.append(QLatin1Char('\n'));};
-  int pStart=0;
-  while(pStart<=n){
-   int pEnd=original.indexOf(QLatin1Char('\n'),pStart);if(pEnd<0)pEnd=n;
-   int lineStart=-1;int i=pStart;
-   while(i<pEnd){
-    const int spaceStart=i;while(i<pEnd&&original[i]==QLatin1Char(' '))++i;
-    const int tokenStart=i;while(i<pEnd&&original[i]!=QLatin1Char(' '))++i;
-    const int tokenEnd=i;
-    if(tokenStart==tokenEnd){for(int k=spaceStart;k<tokenStart;++k)emitOrig(k);break;}
-    if(lineStart>=0){
-     if(fm.horizontalAdvance(original.mid(lineStart,tokenEnd-lineStart))<=limit){
-      for(int k=spaceStart;k<tokenEnd;++k)emitOrig(k);
-      continue;
-     }
-     emitReplaceNewline(spaceStart);
-     for(int k=spaceStart+1;k<tokenStart;++k)emitOrig(k);
-     lineStart=tokenStart;
-    }else{
-     for(int k=spaceStart;k<tokenStart;++k)emitOrig(k);
-     lineStart=spaceStart;
-    }
-    if(fm.horizontalAdvance(original.mid(lineStart,tokenEnd-lineStart))<=limit){
-     for(int k=tokenStart;k<tokenEnd;++k)emitOrig(k);
-     continue;
-    }
-    int pos=tokenStart;
-    while(pos<tokenEnd&&fm.horizontalAdvance(original.mid(lineStart,tokenEnd-lineStart))>limit){
-     int cut=pos+1;
-     while(cut<tokenEnd&&fm.horizontalAdvance(original.mid(lineStart,cut+1-lineStart))<=limit)++cut;
-     const int slash=original.lastIndexOf(QLatin1Char('/'),cut-1);
-     if(slash>pos&&slash+1<cut)cut=slash+1;
-     for(int k=pos;k<cut;++k)emitOrig(k);
-     pos=cut;
-     if(pos<tokenEnd){emitSoftNewline(pos);lineStart=pos;}
-    }
-    for(int k=pos;k<tokenEnd;++k)emitOrig(k);
-   }
-   if(pEnd<n){emitOrig(pEnd);pStart=pEnd+1;}else break;
-  }
-  toDisplay[n]=int(shown.size());toSource.append(n);
-  auto document=std::make_unique<QTextDocument>();document->setDocumentMargin(0);document->setDefaultFont(font());
-  QTextOption option;option.setWrapMode(QTextOption::NoWrap);option.setAlignment(alignment()&Qt::AlignHorizontal_Mask);
-  document->setDefaultTextOption(option);document->setPlainText(shown);document->setTextWidth(qMax(1,width));
-  return {std::move(document),std::move(toSource),std::move(toDisplay)};
- }
-};
-class ShrinkableLink final:public QPushButton {
-public:
- using QPushButton::QPushButton;
- QSize minimumSizeHint()const override{return {0,QPushButton::minimumSizeHint().height()};}
-};
 // Captions request their painted height after the row assigns the wrap width. The text is measured
 // directly: QLabel::heightForWidth never answers less than the label's own minimum height, so a
 // height set while the row was narrow, or for a longer text, would never shrink again (#2403).
@@ -659,6 +537,7 @@ public:
    if(c=='/'||(run==16&&nextHex)){shown+=QChar(0x200B);inserted_.append(true);if(run==16)run=0;}}
   setText(shown);setAccessibleName(original);setToolTip(original);
  }
+ const QString& exact()const{return original_;}
  QString exactSelection()const{
   const int start=selectionStart();if(start<0)return {};const int length=selectedText().size();QString out;
   for(int i=start;i<start+length&&i<inserted_.size();++i)if(!inserted_[i])out+=text().at(i);
@@ -1482,14 +1361,14 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  otherChannelRow_=new FormRow;auto* otherLayout=new QVBoxLayout(otherChannelRow_);otherLayout->setContentsMargins(0,0,0,0);otherLayout->setSpacing(space(Space::s));
  otherChannelText_=Ui::label({},"secondary");otherChannelText_->setObjectName("otherChannelText");otherChannelText_->setWordWrap(true);otherChannelText_->setProperty("preferenceNote",true);otherLayout->addWidget(otherChannelText_);
  auto* commandsBlock=new FormRow;auto* commandsLine=new QBoxLayout(QBoxLayout::LeftToRight,commandsBlock);commandsLine->setContentsMargins(0,0,0,0);commandsLine->setSpacing(space(Space::s));
- otherChannelCommands_=new CommandLabel;otherChannelCommands_->setObjectName("otherChannelCommands");otherChannelCommands_->setProperty("preferenceNote",true);
+ otherChannelCommands_=new MetadataLabel;otherChannelCommands_->setObjectName("otherChannelCommands");otherChannelCommands_->setTextFormat(Qt::PlainText);otherChannelCommands_->setWordWrap(true);otherChannelCommands_->setProperty("preferenceNote",true);
  otherChannelCommands_->setTextInteractionFlags(Qt::TextSelectableByMouse);Ui::role(otherChannelCommands_,"technical");commandsLine->addWidget(otherChannelCommands_,1);
  auto* copyOther=new QPushButton(putgd::strings::settings::settings_window::copy());copyOther->setObjectName("copyOtherChannelCommands");copyOther->setAccessibleName(putgd::strings::settings::settings_window::copy_the_commands_that_move());commandsLine->addWidget(copyOther,0,Qt::AlignLeft|Qt::AlignTop);
  Ui::responsiveColumns(commandsLine,commandsBlock,440);
  otherLayout->addWidget(commandsBlock);
- auto* channelDocs=new ShrinkableLink(putgd::strings::settings::settings_window::how_switching_channels_works());channelDocs->setObjectName("otherChannelDocs");Ui::role(channelDocs,"link");channelDocs->setProperty("uiFlush",true);channelDocs->setToolTip(channelDocs->text());channelDocs->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);otherLayout->addWidget(channelDocs,0,Qt::AlignLeft);
+ auto* channelDocs=new QPushButton(putgd::strings::settings::settings_window::how_switching_channels_works());channelDocs->setObjectName("otherChannelDocs");Ui::role(channelDocs,"link");channelDocs->setProperty("uiFlush",true);channelDocs->setToolTip(channelDocs->text());channelDocs->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);otherLayout->addWidget(channelDocs);
  updatesForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::other_channel(),settingHelp({},"otherChannel"),otherChannelText_,this),otherChannelRow_);updatesForm->setRowVisible(otherChannelRow_,false);
- connect(copyOther,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(otherChannelCommands_->text());});
+ connect(copyOther,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(static_cast<MetadataLabel*>(otherChannelCommands_)->exact());});
  auto* channelBrowser=new Ui::BrowserFeedback;channelBrowser->setObjectName("channelBrowserFeedback");otherLayout->addWidget(channelBrowser);
  connect(channelDocs,&QPushButton::clicked,this,[this,channelBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["action"].toObject()["otherChannel"].toObject()["docs"].toString());if(url.scheme()=="https")Ui::openLink(url,channelBrowser->opening(url));});
  connect(openUpdates_,&QPushButton::clicked,this,[this]{
@@ -3596,7 +3475,7 @@ void SettingsWindow::refreshUpdateStatus(){
   const auto to=other["channel"].toString();
   otherChannelText_->setText(to=="stable"?putgd::strings::settings::settings_window::switch_to_stable_commands():putgd::strings::settings::settings_window::switch_to_nightly_commands());
   QStringList commands;for(const auto& command:other["commands"].toArray())commands.append(command.toString());
-  otherChannelCommands_->setText(commands.join(" &&\n"));
+  static_cast<MetadataLabel*>(otherChannelCommands_)->setExact(commands.join(" &&\n"));
  }
  if(update.isEmpty()){Ui::feedback(updateStatus_,settings_.build()["version"].toString().contains("-dev")?putgd::strings::settings::settings_window::update_checks_arent_available_development():putgd::strings::settings::settings_window::update_status_isnt_available_yet());return;}
  if(!supported){
