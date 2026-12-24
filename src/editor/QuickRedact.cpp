@@ -4561,7 +4561,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // phoneWidths: the same before a label or a "~" is left out, so a word's glyph width stays true (columnGap).
  QList<QString> phoneDigits,phoneWidths;QList<bool> splitTail(plain.size(),false);
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$")),split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$")),
-   tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
+   tail(QStringLiteral("^(\\d{1,3}-\\d{2,4})(?:[,;|/\\[\\]\\x{00a6}\\x{2502}\\x{2503}\\x{2551}].*)?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
   // reads on into the next word when that word is the ID's tail: one hyphen and fewer than seven digits,
   // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A phone label before
@@ -4592,10 +4592,12 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     }}
    const bool afterGroup=(sameRun&&group.match(plain.at(i-1)).hasMatch())||labelled;
    QString next;
-   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
-      &&tail.match(numbers.at(i+1)).hasMatch()&&digits(numbers.at(i+1))<7){
-    const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
-    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
+   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
+    const auto tailMatch=tail.match(numbers.at(i+1));
+    if(tailMatch.hasMatch()&&digits(tailMatch.captured(1))<7){
+     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
+     if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=tailMatch.captured(1);
+    }
    }
    phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));phoneWidths.append(phoneDigits.last());
    // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
@@ -4618,6 +4620,44 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
  QSet<int> taken,keyTaken;QList<Match> matches;
+ // #3678: per-word character spans [from, to) inside plain.at(w) claimed by an earlier match, so a shared
+ // word is released when a later match sits on the other side of a field separator (comma, semicolon, pipe,
+ // broken bar, Unicode vertical table bar, direct slash not following an IP address, or a single "]"/"["
+ // where OCR misread a glued pipe). Keeping a list of spans per word avoids merging two disjoint matches at
+ // opposite ends of a CSV word into one span that appears to overlap a middle match (e.g. a phone before and
+ // a wrapped tail after a card in one CSV cell).
+ struct Span {qsizetype from=0,to=0;};
+ struct Claim {QList<Span> spans;bool ip=false;bool exact=true;};
+ QHash<int,Claim> claimed;
+ const auto hasSeparator=[](const QString& text,qsizetype from,qsizetype to,bool allowDirect){
+  static const QString bars=QStringLiteral(",;|\u00A6\u2502\u2503\u2551");
+  bool slash=false,alnum=false;
+  for(qsizetype i=from;i<to;++i){
+   const QChar c=text.at(i);
+   if(bars.contains(c))return true;
+   if(c=='/')slash=true;
+   else if(c.isLetterOrNumber())alnum=true;
+  }
+  if(!allowDirect||alnum)return false;
+  return slash||(to-from==1&&(text.at(from)==']'||text.at(from)=='['));
+ };
+ const auto spanMap=[&](const Joined& joined,const QList<QString>& view,qsizetype start,qsizetype length){
+  QHash<int,QList<Span>> spans;
+  const qsizetype end=qMin(start+length,joined.owner.size());
+  for(qsizetype i=start;i<end;){
+   const int w=joined.owner.at(i);
+   if(w<0){++i;continue;}
+   qsizetype ws=i;while(ws>0&&joined.owner.at(ws-1)==w)--ws;
+   qsizetype j=i;while(j<end&&joined.owner.at(j)==w)++j;
+   const qsizetype size=plain.at(w).size();
+   if(view.at(w).size()==size){
+    auto& list=spans[w];const Span s{i-ws,j-ws};
+    if(!std::any_of(list.cbegin(),list.cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))list.append(s);
+   }
+   i=j;
+  }
+  return spans;
+ };
  // #1840: the words an email match took in by a local-part join are claimed
  // last, and only where no other match holds them, so a join never costs
  // another kind its match or an address its match.
@@ -4634,15 +4674,27 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // The rules run in order of specificity; a word belongs to the first match.
  for(const auto& rule:rules()){
   if(!chosen.contains(rule.category))continue;
-  QList<QList<int>> pending;
+  struct Pending {QList<int> words;QHash<int,QList<Span>> spans;};
+  QList<Pending> pending;
   // Merge the matches that share a word before reserving any word, so a wrapped continuation
   // cannot be discarded merely because its prefix matched the plain view.
-  const auto merge=[&](QList<int> words){
+  const auto merge=[&](Pending item){
    for(qsizetype i=0;i<pending.size();){
     const auto& prior=pending.at(i);
-    if(std::any_of(prior.cbegin(),prior.cend(),[&](int w){return words.contains(w);})){for(int w:prior)if(!words.contains(w))words.append(w);pending.removeAt(i);i=0;}else ++i;
+    if(std::any_of(prior.words.cbegin(),prior.words.cend(),[&](int w){return item.words.contains(w);})){
+     for(int w:prior.words){
+      const bool had=item.words.contains(w);
+      if(!had)item.words.append(w);
+      const auto pit=prior.spans.constFind(w);
+      if(pit==prior.spans.cend())item.spans.remove(w);
+      else if(!had)item.spans.insert(w,pit.value());
+      else if(auto cit=item.spans.find(w);cit!=item.spans.end())
+       for(const Span& s:pit.value())if(!std::any_of(cit->cbegin(),cit->cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))cit->append(s);
+     }
+     pending.removeAt(i);i=0;
+    }else ++i;
    }
-   std::sort(words.begin(),words.end());pending.append(words);
+   std::sort(item.words.begin(),item.words.end());pending.append(std::move(item));
   };
   // #1939: card and phone numbers stop at a column gap (columnGap). A card printed with wide, even gaps
   // between its groups is still one card: a last card pass joins across columns and takes only those.
@@ -5019,22 +5071,27 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto header=identifiers.constFind(candidates.at(words.first()).line);
      if(header!=identifiers.cend()&&!words.contains(*header))continue;
     }
-    merge(words);
+    merge({words,spanMap(joined,view,start,length)});
    }
   }
-  if(rule.category=="card"||rule.category=="ip")for(const auto& words:issuedCards(plain,candidates,pending,rule.category=="ip"?rule.view:0))merge(words);
+  if(rule.category=="card"||rule.category=="ip"){
+   QList<QList<int>> foundWords;foundWords.reserve(pending.size());
+   for(const auto& item:std::as_const(pending))foundWords.append(item.words);
+   for(const auto& words:issuedCards(plain,candidates,foundWords,rule.category=="ip"?rule.view:0))merge({words,{}});
+  }
   // Last, so a word that an address holds already stays its own.
   if(rule.category=="email"){
    // An address in pieces takes the place of a part of it that the email rule took for one (emil@papermoon example, of "emil@papermoon example org").
    for(const auto& words:columnAddresses(plain,email,candidates)){
     const auto inside=[&](int w){return words.contains(w);};
-    const auto part=[&](const QList<int>& prior){return prior.size()<words.size()&&std::all_of(prior.cbegin(),prior.cend(),inside);};
-    if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
-    pending.append(words);
+    const auto part=[&](const Pending& prior){return prior.words.size()<words.size()&&std::all_of(prior.words.cbegin(),prior.words.cend(),inside);};
+    if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const Pending& prior){return part(prior)||std::none_of(prior.words.cbegin(),prior.words.cend(),inside);}))pending.removeIf(part);
+    pending.append({words,{}});
    }
-   pending.append(domainColumns(plain,candidates,identifiers,spellingLinesOut));
+   for(const auto& words:domainColumns(plain,candidates,identifiers,spellingLinesOut))pending.append({words,{}});
   }
-  for(auto words:pending){
+  for(auto item:pending){
+   auto& words=item.words;
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
    words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return joined.contains(w);}),words.end());
@@ -5042,19 +5099,37 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    // number of its kind: one joined across a column to a recovery code or a seed word ("+91 98828 72263" "21.")
    // stays covered. The whole number was validated: what the key left of it stays covered (Sol on #1952: "212 555"
    // beside a code).
-   // #1939: likewise in a CSV row, where one word may hold the end of one field and the start of the next
-   // (alice@example.com,+1 then 202 555 0143): an earlier match that holds such a comma- or semicolon-glued word
-   // already covers it. Both apply in one pass, so a number between an address and a key keeps its middle (Sol
-   // on #1957).
-   // #3667: and a card whose first word holds the end of an address, whatever stands between them
-   // (alice@example.com|4111 1111 1111 1111).
+   // #1939, #3667, #3678: likewise when one word holds the end of one field and the start of the next, joined by
+   // a comma, semicolon, pipe, broken bar, Unicode table bar or a direct slash (alice@example.com|+1 202 555 0143,
+   // 4111 1111 1111 1111|alice@example.com): an earlier match that holds its side of the separator already covers
+   // that shared word, while overlapping matches (host|192.168.10.20 200) and CIDR prefixes (2001:db8::1/64 8080 443)
+   // stay blocked. Both apply in one pass, so a number between an address and a key keeps its middle (Sol on #1957).
    {const bool number=rule.category=="phone"||rule.category=="card";const int first=words.value(0,-1);
-    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
+    const auto separated=[&](int w){
+     const auto prev=claimed.constFind(w);
+     if(prev==claimed.cend())return false;
+     if(!prev->exact)return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     const auto cur=item.spans.constFind(w);
+     if(cur==item.spans.cend())return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     for(const Span& s:cur.value())
+      for(const Span& p:prev->spans){
+       const bool ok=p.to<=s.from?hasSeparator(plain.at(w),p.to,s.from,!prev->ip)
+                    :s.to<=p.from?hasSeparator(plain.at(w),s.to,p.from,true):false;
+       if(!ok)return false;
+      }
+     return true;
+    };
+    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(separated(w)||(keyTaken.contains(w)&&hasSeparator(plain.at(w),0,plain.at(w).size(),false)))));};
     if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),released)&&!std::all_of(words.cbegin(),words.cend(),released)
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}
    if(words.isEmpty()||std::any_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);}))continue;
-   for(int w:words)taken.insert(w);matches.append({rule.category,words,ruleName(rule)});
+   for(int w:words){
+    taken.insert(w);
+    const auto it=item.spans.constFind(w);
+    claimed.insert(w,{it!=item.spans.cend()?it.value():QList<Span>{},rule.category=="ip",it!=item.spans.cend()});
+   }
+   matches.append({rule.category,words,ruleName(rule)});
    if(!joined.isEmpty())soft.append({int(matches.size())-1,joined});
   }
  }
