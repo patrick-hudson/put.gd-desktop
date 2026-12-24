@@ -553,6 +553,7 @@ def test_an_action_applies_where_another_check_of_it_does():
 def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reason():
     entries = [a for a in proven.agreed() if 'notHere' in a]
     recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}     # also of the checks that show no action
+    recipes |= {check for check, _ in automated.of_the_guests()}
     assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
     for entry in entries:
         assert set(entry) - {'package'} == {'recipe', 'desktop', 'notHere', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
@@ -570,6 +571,28 @@ def test_the_page_says_every_reason_why_a_check_does_not_apply(site):
     names = {d['id']: d['label'] for d in data['desktops']}
     for entry in (a for a in proven.agreed() if 'notHere' in a):
         assert [names[entry['desktop']], entry.get('package'), entry['notHere']] in said, '%s on %s' % (entry['recipe'], entry['desktop'])
+
+
+def test_an_action_that_only_a_check_in_a_guest_shows_can_also_not_apply():
+    places = next(i for i in surface_map.build_page_data(MODEL, None, '.')['interactions'] if i['id'] == 'shortcuts-page.unsupported-desktop')['notHere']
+    # The check starts Sway on the other two.
+    assert set(places) == {d['id'] for d in MODEL['desktops']} - {'kubuntu-kde-wayland', 'ubuntu-gnome-wayland'}
+    assert all('Sway' in note['why'] for notes in places.values() for note in notes)
+
+
+def test_a_pass_says_what_people_have_to_install_themselves_for_it():
+    def said(result='passed', desktop=FEDORA, **more):
+        row = auto(result, desktop=desktop, package='rpm' if desktop == FEDORA else 'deb', sentence='The menu is open.', **more)
+        return surface_map.say_with(MODEL, [row])[0]['sentence']
+    menu = dict(recipe='tray.context_menu', interactions=['tray.context-menu'])
+    assert said(**menu) == 'The menu is open; with the AppIndicator extension, which Fedora users install themselves'
+    assert said(**menu, desktop=MINT) == said(**menu, result='failed') == said(recipe='review.save', interactions=['review.save']) == 'The menu is open.'
+    assert said(recipe='text.accuracy', interactions=[], desktop=MINT).endswith("; with Tesseract's German data, which people install themselves")
+    names, surfaces = {name for shown in automated.recipes() for by in shown.values() for name in by}, {s['id'] for s in MODEL['surfaces']}
+    for entry in automated.read('automation.json')['with']:
+        assert set(entry) - {'desktop'} in ({'with', 'recipe'}, {'with', 'surface'})
+        assert entry.get('recipe', 'text.accuracy') in names and entry.get('surface', 'tray') in surfaces
+        assert entry.get('desktop', FEDORA) in {d['id'] for d in MODEL['desktops']} and ';' not in entry['with']
 
 
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):

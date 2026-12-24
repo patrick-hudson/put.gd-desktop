@@ -43268,5 +43268,47 @@
   "recipe": "notices.show_sensitive",
   "fault": 3822,
   "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "debian-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  }
 ]

@@ -356,6 +356,21 @@ def places_without(recipes, not_here):
     return found
 
 
+def say_with(model, rows):
+    """The rows, whose passes also say what people have to install themselves for them. A failure says enough without it."""
+    entries, surface = automated.read('automation.json')['with'], {i['id']: i['surface'] for i in model['interactions']}
+    shows = {}
+    for name, recipes in automated.recipes()[0].items():
+        for recipe in recipes:
+            shows.setdefault(recipe, set()).add(surface.get(name))
+
+    def said(row):
+        return [e['with'] for e in entries if e.get('desktop') in (None, row.get('desktop'))
+                and (row.get('recipe') == e['recipe'] if 'recipe' in e else e['surface'] in shows.get(row.get('recipe'), ()))]
+    return [{**row, 'sentence': '; '.join([*filter(None, [row.get('sentence', '').rstrip('.')]), *more])} if row['result'] == 'passed' and (more := said(row)) else row
+            for row in rows]
+
+
 def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None, failures=()):
     """FAILURES: as evidence_results.open_failures finds them."""
     # A result that isn't proven, or was taken back, is on the map again once a new run proves it.
@@ -364,10 +379,15 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
         evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
     not_here, rows = proven.not_here(rows, open_)
+    rows = say_with(model, rows)
     summary, runs = summarise(model, rows), automation(model, releases, rows)
     of_actions, of_checks = automated.recipes() if not_here else ({}, {})
+    of_guests = {}      # an action that only checks in guests show
+    for check, names in automated.of_the_guests() if not_here else ():
+        for name in names:
+            of_guests.setdefault(name, []).append(check)
     for name in summary:
-        if places := places_without(of_actions.get(name, ()), not_here):
+        if places := places_without(of_actions.get(name) or of_guests.get(name, ()), not_here):
             summary[name]['notHere'] = places
     for row in open_:       # the actions say so on every desktop where nothing else is known of them
         for name in row.get('interactions', ()):
