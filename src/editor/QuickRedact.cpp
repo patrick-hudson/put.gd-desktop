@@ -5081,7 +5081,7 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
       if(lDigits>7||uDigits+lDigits<7||uDigits+lDigits>15)continue;
       if(uGroups==1&&lGroups==1&&uDigits==4&&lDigits==4&&yearWord.match(uText).hasMatch()&&yearWord.match(lText).hasMatch())continue;
       const bool hasPlus=!gluedArea&&uParts.first().startsWith('+')&&uGroups>=2&&uDigits>=5&&lGroups==1&&lDigits>=3&&lDigits<=4;
-      const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(parenAreaCode.match(uParts.first()).hasMatch()&&lDigits>=6&&lDigits<=8);
+      const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(uParts.size()==1&&parenAreaCode.match(uParts.first()).hasMatch()&&lDigits>=6&&lDigits<=8);
       if(hasPlus||hasParen||hyphen){
        for(int p=s;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
        for(int p=0;p<e;++p)lSpan.append(lower->words.at(p));
