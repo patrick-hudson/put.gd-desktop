@@ -7,6 +7,7 @@
 #include <QFontInfo>
 #include <QFontMetrics>
 #include <QGlyphRun>
+#include <QHash>
 #include <QImageWriter>
 #include <QPainter>
 #include <QPainterPath>
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <vector>
 
 namespace putgd::editor {
@@ -46,15 +48,38 @@ QColor stepInk(const QColor& color){
  const double luminance=0.2126*channel(color.redF())+0.7152*channel(color.greenF())+0.0722*channel(color.blueF());
  return 1.05/(luminance+0.05)>=3.0?QColor(255,255,255):QColor(20,20,20);
 }
+struct PictureFontCache {
+ std::mutex mutex;
+ QHash<QString,bool> entries;
+};
+PictureFontCache& pictureFontCache(){static PictureFontCache cache;return cache;}
 bool isPictureFont(const QRawFont& font){
  if(!font.isValid())return false;
+ const auto family=font.familyName();
+ QString key;
+ if(!family.isEmpty()){
+  key=family+QChar(0)+font.styleName()+QChar(0)+QString::number(font.weight())+QChar(0)+QString::number(int(font.style()));
+  auto& cache=pictureFontCache();
+  std::lock_guard guard(cache.mutex);
+  const auto it=cache.entries.constFind(key);
+  if(it!=cache.entries.cend())return it.value();
+ }
  // Check tiny index/palette tables before outline tables so multi-MB CBDT/glyf
  // blobs are never copied, and pathForGlyph() is never called on a bitmap color
- // font (which corrupts Qt's cached FreeType advances for subsequent layouts).
- if(!font.fontTable("CBLC").isEmpty()||!font.fontTable("CPAL").isEmpty()||
-    !font.fontTable("sbix").isEmpty()||!font.fontTable("SVG ").isEmpty())
-  return true;
- return font.fontTable("loca").isEmpty()&&font.fontTable("CFF ").isEmpty()&&font.fontTable("CFF2").isEmpty();
+ // font (which corrupts Qt's cached FreeType advances). Fonts with CPAL/sbix/SVG
+ // (such as COLR emoji or color display fonts) also draw as pictures so their
+ // color layers are kept; the result is cached per face so CFF fonts like Noto
+ // Sans CJK read their table at most once.
+ const bool picture=!font.fontTable("CBLC").isEmpty()||!font.fontTable("CPAL").isEmpty()||
+                    !font.fontTable("sbix").isEmpty()||!font.fontTable("SVG ").isEmpty()||
+                    (font.fontTable("loca").isEmpty()&&font.fontTable("CFF ").isEmpty()&&font.fontTable("CFF2").isEmpty());
+ if(!key.isEmpty()){
+  auto& cache=pictureFontCache();
+  std::lock_guard guard(cache.mutex);
+  if(cache.entries.size()>=256)cache.entries.clear();
+  cache.entries.insert(key,picture);
+ }
+ return picture;
 }
 QString colorEmojiFamily(){
  static const QString cached=[]() -> QString {
@@ -65,17 +90,21 @@ QString colorEmojiFamily(){
  }();
  return cached;
 }
-}
-TextGraphic textGraphic(const Shape& shape){
- if(shape.text.isEmpty())return {};
- const auto font=textFont(shape.fontFamily,shape.fontPixels);
- QTextLayout layout(shape.text,font);
+struct TextGraphicCache {
+ std::mutex mutex;
+ QHash<QString,TextGraphic> entries;
+ QList<QString> order;
+};
+TextGraphicCache& textGraphicCache(){static TextGraphicCache cache;return cache;}
+TextGraphic buildTextGraphicAtZero(const QString& text,const QString& fontFamily,int fontPixels,const QColor& color){
+ const auto font=textFont(fontFamily,fontPixels);
+ QTextLayout layout(text,font);
  layout.setCacheEnabled(true);
  layout.beginLayout();
  const auto line=layout.createLine();
  layout.endLayout();
  if(!line.isValid())return {};
- const QPointF baseline(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent());
+ const QPointF baseline(0.0,QFontMetrics(font).ascent());
  const QPointF origin(baseline.x(),baseline.y()-line.ascent());
  TextGraphic result;
  QList<QGlyphRun> pictures;
@@ -100,9 +129,9 @@ TextGraphic textGraphic(const Shape& shape){
    }
   }
   if(any){
-   const int padX=std::max(8,int(std::ceil(shape.fontPixels*1.8)));
-   const int padTop=std::max(8,int(std::ceil(std::max<double>(shape.fontPixels*1.4,line.ascent()))));
-   const int padBottom=std::max(8,int(std::ceil(std::max<double>(shape.fontPixels*0.8,line.descent()))));
+   const int padX=std::max(8,int(std::ceil(fontPixels*1.8)));
+   const int padTop=std::max(8,int(std::ceil(std::max<double>(fontPixels*1.4,line.ascent()))));
+   const int padBottom=std::max(8,int(std::ceil(std::max<double>(fontPixels*0.8,line.descent()))));
    const int left=int(std::floor(origin.x()+minX))-padX;
    const int top=int(std::floor(origin.y()+minY))-padTop;
    const int right=std::min(int(std::ceil(origin.x()+maxX))+padX,left+32766);
@@ -116,7 +145,7 @@ TextGraphic textGraphic(const Shape& shape){
       QPainter painter(&canvas);
       painter.setRenderHint(QPainter::Antialiasing,true);
       painter.setRenderHint(QPainter::SmoothPixmapTransform,true);
-      painter.setPen(shape.color);
+      painter.setPen(color);
       const QPointF drawAt=origin-QPointF(box.topLeft());
       for(const auto& run:pictures)painter.drawGlyphRun(drawAt,run);
      }
@@ -136,10 +165,61 @@ TextGraphic textGraphic(const Shape& shape){
     }
    }
   }
+  // If a color font (for example COLRv1 on Qt 6.4) produced no bitmap pixels
+  // but still carries vector outlines, fall back to its outlines rather than
+  // drawing blank. Never call pathForGlyph() on bitmap-only fonts.
+  if(result.picture.isNull()){
+   for(const auto& run:pictures){
+    const auto rawFont=run.rawFont();
+    if(!rawFont.fontTable("CBLC").isEmpty()||!rawFont.fontTable("sbix").isEmpty())continue;
+    if(rawFont.fontTable("loca").isEmpty()&&rawFont.fontTable("CFF ").isEmpty()&&rawFont.fontTable("CFF2").isEmpty())continue;
+    const auto glyphs=run.glyphIndexes();const auto positions=run.positions();
+    const auto count=std::min(glyphs.size(),positions.size());
+    for(qsizetype i=0;i<count;++i){
+     const auto glyph=rawFont.pathForGlyph(glyphs[i]);
+     if(!glyph.isEmpty())result.outline.addPath(glyph.translated(origin+positions[i]));
+    }
+   }
+  }
  }
  return result;
 }
-QPainterPath textPath(const Shape& shape){return textGraphic(shape).outline;}
+}
+TextGraphic textGraphic(const Shape& shape){
+ if(shape.text.isEmpty())return {};
+ const QString key=shape.text+QChar(0)+shape.fontFamily+QChar(0)+QString::number(shape.fontPixels)+QChar(0)+QString::number(shape.color.rgba())+QChar(0)+QFont().key();
+ TextGraphic cached;
+ bool hit=false;
+ {
+  auto& cache=textGraphicCache();
+  std::lock_guard guard(cache.mutex);
+  const auto it=cache.entries.constFind(key);
+  if(it!=cache.entries.cend()){cached=it.value();hit=true;}
+ }
+ if(!hit){
+  cached=buildTextGraphicAtZero(shape.text,shape.fontFamily,shape.fontPixels,shape.color);
+  auto& cache=textGraphicCache();
+  std::lock_guard guard(cache.mutex);
+  if(!cache.entries.contains(key)){
+   if(cache.order.size()>=32){cache.entries.remove(cache.order.takeFirst());}
+   cache.order.append(key);
+   cache.entries.insert(key,cached);
+  }
+ }
+ const QPointF shift(shape.rect.topLeft());
+ if(!cached.outline.isEmpty())cached.outline.translate(shift);
+ if(!cached.picture.isNull())cached.pictureAt+=shift;
+ return cached;
+}
+QPainterPath textPath(const Shape& shape){
+ // Outline-only path kept for recording labels so preview and export stay in
+ // sync until recording freezes TextGraphic as well.
+ QFont font;if(!shape.fontFamily.isEmpty())font.setFamily(shape.fontFamily);
+ font.setPixelSize(std::max(4,shape.fontPixels));font.setBold(true);
+ QPainterPath path;
+ path.addText(QPointF(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent()),font,shape.text);
+ return path;
+}
 
 QRect Shape::bounds() const {
  if(kind==Kind::Arrow){const int pad=std::max(12,width*5);return normalizedBox(from,to).adjusted(-pad,-pad,pad,pad);}
@@ -246,13 +326,43 @@ QFont textFont(const QString& family,int pixels){
  return font;
 }
 QRectF textOutputBounds(const Shape& shape){
- const auto graphic=textGraphic(shape);if(graphic.isEmpty())return {};
+ if(shape.text.isEmpty())return {};
+ const auto font=textFont(shape.fontFamily,shape.fontPixels);
+ QTextLayout layout(shape.text,font);
+ layout.setCacheEnabled(true);
+ layout.beginLayout();
+ const auto line=layout.createLine();
+ layout.endLayout();
+ if(!line.isValid())return {};
+ const QPointF baseline(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent());
+ const QPointF origin(baseline.x(),baseline.y()-line.ascent());
+ QPainterPath outline;
  QRectF bounds;
- if(!graphic.outline.isEmpty()){
-  QPainterPathStroker stroke;stroke.setWidth(std::max(2.0,shape.fontPixels/7.0));stroke.setCapStyle(Qt::RoundCap);stroke.setJoinStyle(Qt::RoundJoin);
-  bounds=graphic.outline.boundingRect().united(stroke.createStroke(graphic.outline).boundingRect());
+ for(const auto& run:layout.glyphRuns()){
+  const auto rawFont=run.rawFont();
+  if(isPictureFont(rawFont)){
+   // Compute picture-glyph bounds from glyph metrics without rasterizing a scratch
+   // image, since boundedText() probes many font sizes during interactive resize.
+   QRectF runBox=run.boundingRect();
+   if(!runBox.isEmpty()){
+    bounds=bounds.united(runBox.translated(origin));
+   }else{
+    for(const auto& pos:run.positions())
+     bounds=bounds.united(QRectF(origin.x()+pos.x(),origin.y()+pos.y()-line.ascent(),shape.fontPixels,line.height()));
+   }
+   continue;
+  }
+  const auto glyphs=run.glyphIndexes();const auto positions=run.positions();
+  const auto count=std::min(glyphs.size(),positions.size());
+  for(qsizetype i=0;i<count;++i){
+   const auto glyph=rawFont.pathForGlyph(glyphs[i]);
+   if(!glyph.isEmpty())outline.addPath(glyph.translated(origin+positions[i]));
+  }
  }
- if(!graphic.picture.isNull())bounds=bounds.united(QRectF(graphic.pictureAt,QSizeF(graphic.picture.size())));
+ if(!outline.isEmpty()){
+  QPainterPathStroker stroke;stroke.setWidth(std::max(2.0,shape.fontPixels/7.0));stroke.setCapStyle(Qt::RoundCap);stroke.setJoinStyle(Qt::RoundJoin);
+  bounds=bounds.united(outline.boundingRect().united(stroke.createStroke(outline).boundingRect()));
+ }
  return bounds;
 }
 qint64 EditDocument::bytesOf(const State& state){
@@ -405,9 +515,13 @@ void EditDocument::applyRedactions(QImage& image,const QRect& within) const {
 }
 
 void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const QPainterPath* frozenPath){
- if(!frozenPath){paintAnnotation(painter,shape,static_cast<const TextGraphic*>(nullptr));return;}
- TextGraphic graphic{*frozenPath,{},{}};
- paintAnnotation(painter,shape,&graphic);
+ if(shape.kind==Shape::Kind::Text||shape.kind==Shape::Kind::Step){
+  const QPainterPath path=frozenPath?*frozenPath:(shape.kind==Shape::Kind::Step?stepLabelPath(shape):textPath(shape));
+  const TextGraphic graphic{path,{},{}};
+  paintAnnotation(painter,shape,&graphic);
+  return;
+ }
+ paintAnnotation(painter,shape,static_cast<const TextGraphic*>(nullptr));
 }
 
 void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const TextGraphic* frozenText){

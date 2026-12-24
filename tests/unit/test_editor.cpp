@@ -6,9 +6,11 @@
 #include <QBuffer>
 #include <QColorSpace>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QImageWriter>
 #include <QPainter>
 #include <QRandomGenerator>
+#include <QRawFont>
 #include <QScopeGuard>
 #include <QTest>
 #include <QtEndian>
@@ -355,6 +357,19 @@ private slots:
  }
  // #3748: emoji from color bitmap fonts draw as pictures while outline letters keep their contrast stroke and fill.
  void emojiTextDrawsColorPicturesAndKeepsOutlines(){
+  // When the system has a color emoji font, textFont() puts it right behind the primary family.
+  // Probe before adding the temporary test font so this checks the real system Fontconfig match.
+  const QFont emojiProbe(QStringLiteral("emoji"));
+  const auto emojiFamily=QFontInfo(emojiProbe).family();
+  const auto emojiRaw=QRawFont::fromFont(emojiProbe);
+  const bool systemEmojiIsPicture=!emojiFamily.isEmpty()&&emojiRaw.isValid()&&
+   (!emojiRaw.fontTable("CBLC").isEmpty()||!emojiRaw.fontTable("CPAL").isEmpty()||!emojiRaw.fontTable("sbix").isEmpty()||!emojiRaw.fontTable("SVG ").isEmpty());
+  if(systemEmojiIsPicture){
+   const auto defaultFamilies=textFont({},36).families();
+   QVERIFY2(defaultFamilies.contains(emojiFamily),qPrintable(QString("emoji=%1 got=%2").arg(emojiFamily,defaultFamilies.join(","))));
+   const auto customFamilies=textFont(QStringLiteral("DejaVu Sans"),36).families();
+   QVERIFY2(customFamilies.size()>=2&&customFamilies.first()==QStringLiteral("DejaVu Sans")&&customFamilies.contains(emojiFamily),qPrintable(QString("emoji=%1 got=%2").arg(emojiFamily,customFamilies.join(","))));
+  }
   const QString family=QStringLiteral("PutgdTestEmoji3748");
   const int fontId=QFontDatabase::addApplicationFontFromData(makeTestColorEmojiFont(family));
   QVERIFY2(fontId>=0,"failed to load synthetic CBDT/CBLC test font");
@@ -379,24 +394,43 @@ private slots:
   QVERIFY2(tealCount>40,qPrintable(QString("first color emoji missing: teal=%1").arg(tealCount)));
   QVERIFY2(limeCount>40,qPrintable(QString("second color emoji missing: lime=%1").arg(limeCount)));
   QVERIFY2(tealMinX>redMaxX&&limeMinX>tealMaxX,qPrintable(QString("ordering wrong: redMax=%1 teal=[%2,%3] limeMin=%4").arg(redMaxX).arg(tealMinX).arg(tealMaxX).arg(limeMinX)));
-  // Repeating render must not corrupt FreeType bitmap advances (squishing the two emoji together).
-  EditDocument second(base);second.add(mixed);
-  const auto again=second.render();
-  QCOMPARE(again,rendered);
-  // Worker-thread export via snapshotForExport() must match the GUI render byte-for-byte.
-  const auto snapshot=doc.snapshotForExport();QImage workerOut;
-  std::thread worker([&]{workerOut=snapshot.render();});worker.join();
-  QCOMPARE(workerOut,rendered);
   // Emoji-only label has non-empty output bounds covering the rendered picture.
   Shape onlyEmoji=mixed;onlyEmoji.text=QString::fromUtf8("\xF0\x9F\x9A\x80");
   const auto bounds=textOutputBounds(onlyEmoji);
   QVERIFY2(!bounds.isEmpty()&&bounds.width()>=12&&bounds.height()>=12,qPrintable(QString("bounds=%1,%2 %3x%4").arg(bounds.x()).arg(bounds.y()).arg(bounds.width()).arg(bounds.height())));
+  // Repeating render with a different string (bypassing textGraphic's cache) after
+  // textOutputBounds() must not corrupt FreeType bitmap advances or squish emoji.
+  Shape reversed=mixed;reversed.text=QString::fromUtf8("\xF0\x9F\x8E\x89 \xF0\x9F\x9A\x80 Äöü");
+  EditDocument second(base);second.add(reversed);
+  const auto again=second.render();
+  int revLimeMaxX=-1,revTealMinX=9999;
+  for(int y=0;y<again.height();++y){
+   for(int x=0;x<again.width();++x){
+    const auto p=again.pixel(x,y);const int r=qRed(p),g=qGreen(p),b=qBlue(p);
+    if(g>150&&r<80&&b<120)revLimeMaxX=std::max(revLimeMaxX,x);
+    if(b>150&&g>140&&r<60)revTealMinX=std::min(revTealMinX,x);
+   }
+  }
+  QVERIFY2(revLimeMaxX>=0&&revTealMinX>revLimeMaxX,qPrintable(QString("advances corrupted on fresh layout: limeMax=%1 tealMin=%2").arg(revLimeMaxX).arg(revTealMinX)));
+  // Worker-thread export via snapshotForExport() must match the GUI render byte-for-byte.
+  const auto snapshot=doc.snapshotForExport();QImage workerOut;
+  std::thread worker([&]{workerOut=snapshot.render();});worker.join();
+  QCOMPARE(workerOut,rendered);
   // Pure outline text produces no picture bitmap and keeps its vector outline + contrast stroke look.
   Shape plain;plain.kind=Shape::Kind::Text;plain.fontPixels=36;plain.color=QColor(220,38,38);
   plain.text=QString::fromUtf8("ÄÖÜäöüß 123");plain.rect=QRect(16,24,360,50);
   const auto plainGraphic=textGraphic(plain);
   QVERIFY(!plainGraphic.outline.isEmpty());
   QVERIFY(plainGraphic.picture.isNull());
+  // Legacy QPainterPath* overload (used by recording preview/export) keeps null and frozen paths identical,
+  // even on a label containing emoji.
+  for(const Shape& sample:{plain,mixed}){
+   QImage legacyNull(420,120,QImage::Format_RGB32);legacyNull.fill(QColor(40,44,52));
+   QImage legacyFrozen=legacyNull;
+   {QPainter p(&legacyNull);EditDocument::paintAnnotation(p,sample,static_cast<const QPainterPath*>(nullptr));}
+   {const auto path=textPath(sample);QPainter p(&legacyFrozen);EditDocument::paintAnnotation(p,sample,&path);}
+   QCOMPARE(legacyNull,legacyFrozen);
+  }
  }
 };
 QTEST_MAIN(EditorTest)
