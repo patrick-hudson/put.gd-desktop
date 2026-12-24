@@ -121,5 +121,31 @@ class Windows(unittest.TestCase):
             self.assertEqual(in_guest.plasma_spots(), [dict(words='put.gd', x=920, y=773, width=1280, height=800)])
 
 
+class Remains(unittest.TestCase):
+    def test_our_own_shell_scripts_are_found_and_this_look_is_not(self):
+        for program, arguments, name in (
+                ('/usr/bin/dash', ['/bin/sh', '/home/lab/.local/share/putgd/login/start.sh', '--background'], 'start.sh'),
+                ('/usr/bin/dash', ['/bin/sh', '/tmp/.mount_put.gdabc/AppRun', '--background'], 'AppRun'),
+                ('/usr/bin/bash', ['/bin/sh', '/tmp/.mount_abc/AppRun'], 'AppRun'),
+                ('/usr/bin/bash', ['bash', '/opt/x/usr/bin/putgd-launcher'], 'putgd-launcher'),
+                ('/usr/bin/dash', ['/bin/sh', '-c', 'exec systemctl --user stop "$2"', 'putgd-watch', '/x', 'y.path'], 'putgd-watch'),
+                ('/usr/bin/bash', ['sh', '-c', 'python3 map-check/in_guest.py remains; ls putgd-launcher AppRun'], None),
+                ('/usr/bin/bash', ['bash', '-lc', '/usr/bin/putgd --version'], None),
+                ('/usr/bin/dash', ['sh', str(in_guest.WORK / 'putgd.sh')], None),
+                ('/usr/bin/dash', ['sh', '-s'], None),
+                ('/usr/bin/less', ['less', '/home/lab/.local/share/putgd/login/start.sh'], None)):
+            with self.subTest(arguments):
+                found = in_guest.own_script(program, arguments)
+                self.assertEqual(found and found.rpartition('/')[2], name)
+
+    def test_only_root_looks_at_every_user(self):
+        with mock.patch.object(in_guest.os, 'getuid', return_value=1000), self.assertRaises(in_guest.CannotLook):
+            in_guest.remains(everyone=True)
+
+    def test_one_that_does_not_answer_is_an_answer(self):
+        with mock.patch.object(in_guest, 'ready', side_effect=in_guest.CannotLook('no answer')):
+            self.assertEqual(in_guest.comes_up(), {'trouble': 'no answer'})
+
+
 if __name__ == '__main__':
     unittest.main()
