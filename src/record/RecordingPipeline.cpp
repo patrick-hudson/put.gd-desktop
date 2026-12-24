@@ -14,7 +14,6 @@
 #include <QStorageInfo>
 #include <QThread>
 #include <algorithm>
-#include <limits>
 #include <gst/video/video.h>
 #include <ctime>
 #include <poll.h>
@@ -68,22 +67,7 @@ QString encoderDescription(const QString& name, int kbps, int fps, const QSize& 
 // (a compositor that sends only changes, or the adaptive rate) converts only
 // the frames it delivered (#984). Encoded
 // output is queued before the muxer, which also waits on the audio branch.
-constexpr int kCaptureQueueBuffers = 3, kStartupQueueMaxExtraBuffers = 6;
-constexpr qint64 kLargeStreamPixels = 1920LL * 1080, kStartupQueueMaxExtraBytes = 200'000'000, kStartupQueueMinFreeBytes = 1024LL * 1024 * 1024, kStartupQueueMinMs = 3000, kStartupQueueMaxMs = 5000;
-qint64 availableMemoryBytes() {
-    QFile meminfo(QStringLiteral("/proc/meminfo"));
-    if (!meminfo.open(QIODevice::ReadOnly)) return -1;
-    // /proc/meminfo reports size 0, so QFile::atEnd() is true before reading; readAll() drains it.
-    for (const QByteArray& line : meminfo.readAll().split('\n')) {
-        if (!line.startsWith("MemAvailable:")) continue;
-        const auto parts = line.simplified().split(' ');
-        bool ok = false;
-        const qint64 kib = parts.size() >= 2 ? parts[1].toLongLong(&ok) : -1;
-        return ok && kib >= 0 ? kib * 1024 : -1;
-    }
-    return -1;
-}
-QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=%1 max-size-bytes=0 max-size-time=0").arg(kCaptureQueueBuffers); }
+QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString encodeQueue() { return QStringLiteral(" ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString convert(const QString& gpuConverter, bool allCores) {
     if (gpuConverter.isEmpty()) return QStringLiteral(" ! videoconvert name=vconv n-threads=%1").arg(cpuThreads(2, 4, allCores));
@@ -393,30 +377,6 @@ GstPadProbeReturn RecordingPipeline::tagRgbColorimetry(GstPad*, GstPadProbeInfo*
     return GST_PAD_PROBE_OK;
 }
 
-GstPadProbeReturn RecordingPipeline::widenCaptureQueue(GstPad*, GstPadProbeInfo* info, gpointer user) {
-    auto* state = static_cast<CaptureQueueProbe*>(user);
-    if (state->applied.load()) return GST_PAD_PROBE_OK;
-    GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
-    if (!event || GST_EVENT_TYPE(event) != GST_EVENT_CAPS) return GST_PAD_PROBE_OK;
-    GstCaps* caps = nullptr;
-    gst_event_parse_caps(event, &caps);
-    if (!caps || !gst_caps_is_fixed(caps)) return GST_PAD_PROBE_OK;
-    GstVideoInfo video;
-    if (!gst_video_info_from_caps(&video, caps)) return GST_PAD_PROBE_OK;
-    if (state->applied.exchange(true)) return GST_PAD_PROBE_OK;
-    const QSize stream(GST_VIDEO_INFO_WIDTH(&video), GST_VIDEO_INFO_HEIGHT(&video));
-    const QSize encoded = state->cropSize.isValid() ? state->cropSize : stream;
-    const auto startup = startupCaptureQueue(encoded, stream, availableMemoryBytes());
-    if (startup.buffers > kCaptureQueueBuffers && state->queue) {
-        g_object_set(state->queue, "max-size-buffers", guint(startup.buffers), "max-size-bytes", guint(startup.maxBytes), nullptr);
-        state->widenedAtNs.store(monotonicNow());
-        state->widened.store(true);
-        debugLog(QStringLiteral("capture queue: widened to %1 buffers (%2 MB cap) for %3x%4 startup")
-                     .arg(startup.buffers).arg(double(startup.maxBytes) / 1e6, 0, 'f', 1).arg(stream.width()).arg(stream.height()));
-    }
-    return GST_PAD_PROBE_OK;
-}
-
 GstPadProbeReturn RecordingPipeline::applyCropMeta(GstPad* pad, GstPadProbeInfo* info, gpointer user) {
     auto* follow = static_cast<CropFollow*>(user);
     GstBuffer* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
@@ -571,19 +531,6 @@ GstPadProbeReturn RecordingPipeline::tapAudio(GstPad* pad, GstPadProbeInfo* info
 QString RecordingPipeline::gpuConverterFor(const QString& encoder) {
     if (encoder == "vah264lpenc" || encoder == "vah264enc") return QStringLiteral("vapostproc");
     return {};
-}
-
-RecordingPipeline::CaptureQueueStartup RecordingPipeline::startupCaptureQueue(const QSize& encoded, const QSize& stream, qint64 availableBytes) {
-    const qint64 encodedPixels = encoded.width() > 0 && encoded.height() > 0 ? qint64(encoded.width()) * encoded.height() : 0;
-    if (encodedPixels <= kLargeStreamPixels || availableBytes < kStartupQueueMinFreeBytes) return {};
-    const qint64 streamPixels = stream.width() > 0 && stream.height() > 0 ? qint64(stream.width()) * stream.height() : 0;
-    const qint64 frameBytes = std::max(encodedPixels, streamPixels) * 4;
-    if (frameBytes <= 0) return {};
-    const qint64 extraBudget = std::min<qint64>(kStartupQueueMaxExtraBytes, (availableBytes - kStartupQueueMinFreeBytes) / 4);
-    const int extra = int(std::clamp<qint64>(extraBudget / frameBytes, 0, kStartupQueueMaxExtraBuffers));
-    if (extra <= 0) return {};
-    const qint64 maxBytes = std::min<qint64>(qint64(kCaptureQueueBuffers + extra) * frameBytes, qint64(std::numeric_limits<guint>::max()));
-    return {kCaptureQueueBuffers + extra, maxBytes};
 }
 
 QString RecordingPipeline::resolveGpuConverter(const QString& encoder) const {
@@ -782,23 +729,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Frames the capture queue had to leak: the stages behind it were slower
     // than the frame rate, and the clip repeats frames there (lab statistic).
     dropped_.store(0);
-    gst_clear_object(&captureQueueProbe_.queue);
-    captureQueueProbe_.cropSize = options.crop.isValid() ? options.crop.size() : QSize();
-    captureQueueProbe_.applied.store(false);
-    captureQueueProbe_.widened.store(false);
-    captureQueueProbe_.widenedAtNs.store(0);
     if (GstElement* capture = gst_bin_get_by_name(GST_BIN(pipeline), "cq")) {
         g_signal_connect(capture, "overrun", G_CALLBACK(+[](GstElement*, gpointer user) { static_cast<std::atomic<gint64>*>(user)->fetch_add(1); }), &dropped_);
-        if (options.pipewireNode) {
-            captureQueueProbe_.queue = GST_ELEMENT(gst_object_ref(capture));
-            if (GstElement* source = gst_bin_get_by_name(GST_BIN(pipeline), "src")) {
-                if (GstPad* pad = gst_element_get_static_pad(source, "src")) {
-                    gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, &RecordingPipeline::widenCaptureQueue, &captureQueueProbe_, nullptr);
-                    gst_object_unref(pad);
-                }
-                gst_object_unref(source);
-            }
-        }
         gst_object_unref(capture);
     }
     // A failed attempt's source error, and whether it says the stream is gone
@@ -823,8 +755,6 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // Its thread pushes into this pipeline; the next encoder's attempt attaches it again.
         if (options.imageCopy) options.imageCopy->stop();
         gst_element_set_state(pipeline, GST_STATE_NULL);
-        gst_clear_object(&captureQueueProbe_.queue);
-        captureQueueProbe_.widened.store(false);
         // The last frame it let through is a copy of its own, which nothing else would free.
         gst_buffer_replace(&frameClock_.lastKept, nullptr);
         gst_object_unref(pipeline);
@@ -1198,18 +1128,6 @@ void RecordingPipeline::poll() {
         else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     }
     if (budgetSignalled_ || stopping_) return;
-    if (captureQueueProbe_.widened.load() && captureQueueProbe_.queue) {
-        const qint64 elapsedMs = (monotonicNow() - captureQueueProbe_.widenedAtNs.load()) / 1'000'000;
-        if (elapsedMs >= kStartupQueueMinMs) {
-            guint level = 0;
-            g_object_get(captureQueueProbe_.queue, "current-level-buffers", &level, nullptr);
-            if (level <= guint(kCaptureQueueBuffers) || elapsedMs >= kStartupQueueMaxMs) {
-                g_object_set(captureQueueProbe_.queue, "max-size-buffers", guint(kCaptureQueueBuffers), "max-size-bytes", guint(0), nullptr);
-                captureQueueProbe_.widened.store(false);
-                debugLog(QStringLiteral("capture queue: restored to %1 buffers after %2 ms (level %3)").arg(kCaptureQueueBuffers).arg(elapsedMs).arg(level));
-            }
-        }
-    }
     observeRate();
     const bool byteLimit = budget_ > 0 && fileBytes() >= budget_;
     // Refresh at a byte stop too: simultaneous pressure must name the disk,
@@ -1351,16 +1269,13 @@ void RecordingPipeline::tearDown() {
     bus_.stop();
     unthrottled_ = false;
     gpuConvert_ = false;
-    captureQueueProbe_.widened.store(false);
-    captureQueueProbe_.applied.store(false);
-    if (!pipeline_) { gst_clear_object(&captureQueueProbe_.queue); return; }
+    if (!pipeline_) return;
     // The capture thread pushes into appsrc; it stops before the pipeline does.
     if (options_.imageCopy) options_.imageCopy->stop();
     gst_element_set_state(pipeline_, GST_STATE_NULL);
     // Flushing in NULL ends any EOS send still waiting on a branch.
     for (auto& drain : drains_) if (drain.joinable()) drain.join();
     drains_.clear();
-    gst_clear_object(&captureQueueProbe_.queue);
     gst_object_unref(pipeline_);
     pipeline_ = nullptr;
     gst_buffer_replace(&frameClock_.lastKept, nullptr);

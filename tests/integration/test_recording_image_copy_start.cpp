@@ -358,68 +358,6 @@ private slots:
             QVERIFY(framesIn(opts.output) > 0);
         }
     }
-    // #3519: transient startup capture queue widens only above 1080p, respects the
-    // 200 MB extra byte ceiling, and backs off when free memory is tight.
-    void startupCaptureQueueRespectsSizeAndMemoryBudget() {
-        constexpr qint64 kGiB = 1024LL * 1024 * 1024;
-        const auto hd = RecordingPipeline::startupCaptureQueue(QSize(1920, 1080), QSize(1920, 1080), 10 * kGiB);
-        QCOMPARE(hd.buffers, 3);
-        QCOMPARE(hd.maxBytes, 0);
-        const auto smallCrop = RecordingPipeline::startupCaptureQueue(QSize(800, 600), QSize(3840, 2160), 10 * kGiB);
-        QCOMPARE(smallCrop.buffers, 3);
-        QCOMPARE(smallCrop.maxBytes, 0);
-        const auto uhd = RecordingPipeline::startupCaptureQueue(QSize(3840, 2160), QSize(3840, 2160), 10 * kGiB);
-        QCOMPARE(uhd.buffers, 9);
-        QCOMPARE(uhd.maxBytes, 9LL * 3840 * 2160 * 4);
-        QVERIFY(uhd.maxBytes - 3LL * 3840 * 2160 * 4 <= 200'000'000);
-        const auto nearUhd = RecordingPipeline::startupCaptureQueue(QSize(3600, 2000), QSize(3840, 2160), 10 * kGiB);
-        QCOMPARE(nearUhd.buffers, 9);
-        QCOMPARE(nearUhd.maxBytes, 9LL * 3840 * 2160 * 4);
-        const auto fiveK = RecordingPipeline::startupCaptureQueue(QSize(5120, 2880), QSize(5120, 2880), 10 * kGiB);
-        QCOMPARE(fiveK.buffers, 6);
-        QVERIFY(fiveK.maxBytes - 3LL * 5120 * 2880 * 4 <= 200'000'000);
-        const auto unknownMem = RecordingPipeline::startupCaptureQueue(QSize(3840, 2160), QSize(3840, 2160), -1);
-        QCOMPARE(unknownMem.buffers, 3);
-        QCOMPARE(unknownMem.maxBytes, 0);
-        const auto lowMem = RecordingPipeline::startupCaptureQueue(QSize(3840, 2160), QSize(3840, 2160), 800LL * 1024 * 1024);
-        QCOMPARE(lowMem.buffers, 3);
-        QCOMPARE(lowMem.maxBytes, 0);
-        const auto tightMem = RecordingPipeline::startupCaptureQueue(QSize(3840, 2160), QSize(3840, 2160), 1400LL * 1024 * 1024);
-        QVERIFY(tightMem.buffers > 3 && tightMem.buffers < 9);
-        QVERIFY(tightMem.maxBytes - 3LL * 3840 * 2160 * 4 <= 200'000'000);
-    }
-    // #3519: PipeWire startup widening reads real negotiated caps (so GNOME 4K at 200%
-    // scale still widens despite a 1920x1080 logical rect), applies once, and leaves small crops at 3.
-    void negotiatedCapsWidenPipeWireQueue() {
-        auto runCaps = [](const QSize& capsSize, const QSize& cropSize, guint& outBuffers, guint& outBytes) {
-            GstElement* cq = gst_element_factory_make("queue", "cq");
-            QVERIFY(cq);
-            g_object_set(cq, "max-size-buffers", guint(3), "max-size-bytes", guint(0), nullptr);
-            RecordingPipeline::CaptureQueueProbe state;
-            state.queue = cq;
-            state.cropSize = cropSize;
-            GstCaps* caps = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRA",
-                                                "width", G_TYPE_INT, capsSize.width(),
-                                                "height", G_TYPE_INT, capsSize.height(), nullptr);
-            GstEvent* event = gst_event_new_caps(caps);
-            GstPadProbeInfo info{};
-            info.type = GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM;
-            info.data = event;
-            RecordingPipeline::widenCaptureQueue(nullptr, &info, &state);
-            g_object_get(cq, "max-size-buffers", &outBuffers, "max-size-bytes", &outBytes, nullptr);
-            gst_event_unref(event);
-            gst_caps_unref(caps);
-            gst_object_unref(cq);
-        };
-        guint buffers = 0, bytes = 0;
-        runCaps(QSize(3840, 2160), QSize(), buffers, bytes);
-        QVERIFY2(buffers > 3 && buffers <= 9, qPrintable(QStringLiteral("expected 4K caps to widen cq, got %1").arg(buffers)));
-        QCOMPARE(qint64(bytes), qint64(buffers) * 3840 * 2160 * 4);
-        guint cropBuffers = 0, cropBytes = 0;
-        runCaps(QSize(3840, 2160), QSize(800, 600), cropBuffers, cropBytes);
-        QCOMPARE(cropBuffers, guint(3));
-        QCOMPARE(cropBytes, guint(0));
-    }
     // #3519: when the first frame arrives well after PLAYING (as on a slow PipeWire
     // negotiation), frame 0 stays at t=0 (so early audio is never trimmed) while the
     // initial GAP backfill burst between 0 and the first live change is skipped.

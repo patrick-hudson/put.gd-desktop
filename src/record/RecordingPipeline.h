@@ -101,11 +101,6 @@ public:
     // GPU colour-space converter paired with a hardware video encoder, or empty
     // when the encoder uses CPU videoconvert (#3519).
     static QString gpuConverterFor(const QString& encoder);
-    // Transient capture queue limits for large PipeWire streams at start: 3
-    // buffers normally, widened from negotiated caps above 1080p within a
-    // 200 MB extra budget and low-memory guard (#3519), then restored to 3.
-    struct CaptureQueueStartup { int buffers = 3; qint64 maxBytes = 0; };
-    static CaptureQueueStartup startupCaptureQueue(const QSize& encoded, const QSize& stream, qint64 availableBytes);
     // What the clip's audio track holds: the sources that were opened.
     bool recordsSystemAudio() const { return !audioEncoder_.isEmpty() && options_.audio; }
     bool recordsMicrophone() const { return !audioEncoder_.isEmpty() && options_.microphone; }
@@ -208,10 +203,6 @@ private:
     // as sRGB on the postprocessor's sink pad so VA-API does not apply a bogus
     // transfer-curve or primaries shift while converting RGB -> NV12.
     static GstPadProbeReturn tagRgbColorimetry(GstPad*, GstPadProbeInfo*, gpointer);
-    // PipeWire startup widening (#3519): adjusts cq once from negotiated caps.
-    static GstPadProbeReturn widenCaptureQueue(GstPad*, GstPadProbeInfo*, gpointer);
-    struct CaptureQueueProbe { GstElement* queue = nullptr; QSize cropSize; std::atomic<bool> applied{false}, widened{false}; std::atomic<qint64> widenedAtNs{0}; };
-    CaptureQueueProbe captureQueueProbe_;
     // followCrop: sets the window crop from the frame's crop meta, on videocrop's sink pad.
     static GstPadProbeReturn applyCropMeta(GstPad*, GstPadProbeInfo*, gpointer);
     struct CropFollow { GstElement* crop = nullptr; QRect applied; gint64 changes = 0; };
