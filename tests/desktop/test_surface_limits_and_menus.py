@@ -137,6 +137,13 @@ class TheBar(unittest.TestCase):
         self.assertEqual(area_to_bar.sizes('Region 960 x 540'), [[960, 540]])
         self.assertEqual(area_to_bar.sizes('Ready to record'), [])
 
+    def test_the_bar_says_that_it_is_ready(self):
+        self.assertTrue(area_to_bar.ready('@ Ready torecord Region 960x540 System audio'))
+        self.assertTrue(area_to_bar.ready('Ready to record Region 960×540'))
+        for words in ('Region 960×540 Start recording Cancel', 'Getting ready Region 960×540', 'Recording 00:03'):
+            with self.subTest(words=words):
+                self.assertFalse(area_to_bar.ready(words))
+
     def desktop(self, scale=1, name='kubuntu-kde-wayland', session='wayland'):
         return SimpleNamespace(desktop=name, profile={'session': session, 'screens': [{'x': 100, 'y': 0, 'scale': scale}]})
 

@@ -1008,6 +1008,14 @@ def _locked(ctx):
                      'do loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() in ('yes', 'true')
 
 
+def _type_login(ctx, letters='putgd-lab', enter=True):
+    """The guest's published password and Return, on the keyboard."""
+    for letter in letters:
+        ctx.target.key(['minus' if letter == '-' else letter])
+    if enter:
+        ctx.target.key(['ret'])
+
+
 def _unlock(ctx):
     """Unlock a lab guest: through logind, or where its lock screen ignores that, with the guest's published login."""
     ctx.shell('loginctl unlock-session $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\')')
@@ -1023,9 +1031,7 @@ def _unlock(ctx):
         with beside_the_failure(ctx, 'what the lock screen showed before the password'):
             seen.append(('before-the-password', ctx.target.capture_image(0, patience=3)))
         if _locked(ctx):    # it can have unlocked meanwhile, and then this would go into some window
-            for letter in 'putgd-lab':
-                ctx.target.key(['minus' if letter == '-' else letter])
-            ctx.target.key(['ret'])
+            _type_login(ctx)
         try:
             ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=10)
         except DriverFailed:
@@ -1357,11 +1363,13 @@ def enter_whole_monitor(ctx):
         _all_caught(ctx)
 
 
-def _still(one, two, box):
+def _still(one, two, box, cursor=False):
     """Nothing moves between the two pictures. Where the menu's BOX is known, a line of small things away from it may:
-    the clock on the controls of a recording never stands still."""
+    the clock on the controls of a recording never stands still. With CURSOR a text cursor may blink: one line, at most three pixels wide."""
     _, ImageChops, _ = image_modules()
     moved = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox()
+    if cursor and moved and moved[2] - moved[0] <= 3 and moved[3] - moved[1] <= 40:
+        return True
     if not moved or not box:
         return not moved
     beside = moved[2] < box[0] - 16 or moved[0] > box[2] + 16 or moved[3] < box[1] - 16 or moved[1] > box[3] + 16
@@ -1396,6 +1404,7 @@ class Menu:
         self.told = False   # True: Waybar's menu, whose rows are known to screen readers by their place
         self.moving = ''     # what kept the menu from being read, in words
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
+        self.cursor = False     # True: a field for text is open, and its cursor blinks
 
     def _now(self):
         return self.ctx.target.capture_image(self.head)
@@ -1428,7 +1437,7 @@ class Menu:
             place = self.box() if hasattr(self, 'box') else None
             if self.alone and not place:
                 return None
-            same = _still(one.crop(place), two.crop(place), None) if self.alone else _still(one, two, place)
+            same = _still(one.crop(place), two.crop(place), None) if self.alone else _still(one, two, place, self.cursor)
             if self.alone and changed is not None:
                 menu = Image.new('L', two.size)
                 menu.paste(changed.crop(place), place[:2])

@@ -11,17 +11,10 @@ import json
 import shlex
 from urllib.parse import urlsplit
 
+from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver.api import Context, DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures.uploads import track
 from . import in_turn, selectors, tray
-
-
-# Unimplemented event controllers are declarations, not simulated coverage.
-BLOCKED = {
-    'event.incomplete-uploads-kept': 'Needs a core-owned cleanup-eligible multipart journal and automatic cleanup trigger: the current fresh failed upload is retained for Retry, and manual cache.clear intentionally does not emit the event toast.',
-    'event.resident-retired': 'Needs a resident tied to an ended real logind session and a fresh login launcher; changing XDG_SESSION_ID does not create an ended session.',
-    'event.keyring-unlock': 'Needs an isolated locked OS keyring and protected console unlock input; never lock or use a personal keyring.',
-}
 
 
 def _result(ctx: Context, method, params=None):
@@ -1179,12 +1172,26 @@ def recording_budget_stop(ctx: Context):
     in_turn.end(ctx)
 
 
-def _declare_blocked(interaction, reason):
-    def declaration(ctx: Context):
-        ctx.blocked(reason, issue=682)
-    declaration.__name__ = interaction.replace('event.', '').replace('-', '_')
-    return recipe(interaction, desktop_drawn=interaction != 'event.resident-retired')(declaration)
+def _allowed(ctx: Context):
+    """Red run: the storage lets put.gd take the upload back, so nothing is left to tell."""
+    ctx.abort_allowed = True
 
 
-for _interaction, _reason in BLOCKED.items():
-    globals()[_interaction.replace('event.', '').replace('-', '_')] = _declare_blocked(_interaction, _reason)
+@recipe('event.incomplete-uploads-kept', desktop_drawn=True, timeout=300, red=_allowed)
+def incomplete_uploads_kept(ctx: Context):
+    """A large upload failed two days ago and its parts are still at the storage. put.gd's own clean-up, a minute after its start, may
+    not delete them there: the desktop shows a notice that says how many are left, and in which bucket."""
+    _private(ctx)
+    tray._banners_on(ctx)
+    upload = ctx.fixture('events.expired-multipart')
+    ctx.break_here()
+    upload.automatic_cleanup(allowed=getattr(ctx, 'abort_allowed', False))
+    shows = 'the desktop shows how many uploads are left and in which bucket'
+    with proves(ctx, 'event.incomplete-uploads-kept', shows, 'notice'):
+        try:
+            notice = tray.incomplete_notice(ctx, body='an incomplete upload in bucket surface-fixture')
+        finally:
+            ctx.frame('notice')
+    left = upload.listing()     # afterwards: Plasma shows the notice for five seconds only
+    in_turn.found(ctx, uploads_left_at_the_storage=len(left), notice=notice['summary'] + ': ' + notice.get('body', ''))
+    ctx.expect(left == upload.initial_uploads, 'the upload the notice tells about is still at the storage')
