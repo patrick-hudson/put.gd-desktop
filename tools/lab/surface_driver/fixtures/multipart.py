@@ -39,11 +39,14 @@ print(json.dumps([{'uploadId':node.findtext('{*}UploadId'),'key':node.findtext('
     if not before:
         raise RecipeFailed('multipart fixture server has no retained upload')
     triggered=False
-    def trigger():
+    def trigger(allowed=False):
+        """ALLOWED: the server lets put.gd take the upload back."""
         nonlocal triggered
         if triggered:
             raise ValueError('automatic-cleanup startup trigger is single-use')
         triggered=True
+        if allowed:
+            control(scope)
         # Startup schedules the actual production cleanup after 60 seconds.
         # There is no cache.clear, test clock, signal or synthetic notification.
         scope.restart({},before=age)
@@ -56,7 +59,7 @@ print(json.dumps([{'uploadId':node.findtext('{*}UploadId'),'key':node.findtext('
             raise RecipeBlocked('owned synthetic credentials failed to unlock after cleanup restart',issue=682)
         def automatic():
             cleanup=ctx.call('diagnostics').get('artifactCleanup',{}).get('last') or {}
-            if cleanup.get('trigger')=='automatic' and any(row.get('operationId')==value.operationId for row in cleanup.get('incompleteUploads',[])):
+            if cleanup.get('trigger')=='automatic' and (allowed or any(row.get('operationId')==value.operationId for row in cleanup.get('incompleteUploads',[]))):
                 return cleanup
         return ctx.wait(automatic,'authentic startup automatic multipart cleanup',timeout=100)
     def requests():

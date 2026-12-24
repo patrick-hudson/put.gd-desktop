@@ -8,6 +8,7 @@ The local scenarios mirror tray_progress.py's regular-file archive obstruction.
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+from datetime import datetime
 import hashlib
 import io
 import json
@@ -19,12 +20,13 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
+from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.browser import default_browser
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
-from tools.lab.surface_driver.target import input_release
+from tools.lab.surface_driver.target import input_release, qcodes
 from . import in_turn
 
 
@@ -1153,17 +1155,17 @@ def _close_warning(ctx, titles):
             return
 
 
-def no_banner(ctx):
+def no_banner(ctx, most=10):
     """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it,
-    and the others wait behind it: a check can leave five, and up to ten are closed here."""
+    and the others wait behind it: a check can leave five, and up to MOST are closed here."""
     policy = ctx.profile.get('notifications', {}).get('accessible', {})
     if not policy.get('application', '').startswith('gnome-shell'):
         return
-    for tries in range(11):
+    for tries in range(most + 1):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 10:
+        if tries == most:
             ctx.blocked('a notification stays on the screen')
         # Without an x it has just gone by itself: put.gd's "Saved locally" on Ubuntu and Fedora, 2026-12-23. The next look tells.
         _press_x(ctx, shown[0])
@@ -2776,14 +2778,139 @@ def recording_stopped(ctx):
 def incomplete_uploads(ctx):
     _banners_on(ctx)
     fixture = ctx.fixture('upload-incomplete')
-    notice = _notice(ctx, 'Incomplete uploads left')
+    incomplete_notice(ctx)
+    state = ctx.call('operation.inspect', {'id': fixture.operationId})
+    ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
+    _frame(ctx, 'after')
+
+
+# Runs in the guest: V is [the files, put.gd's socket, its storage profile, whether the notification server stands still, the logs].
+BURST = """
+import glob, json, os, signal, subprocess, sys, time
+import gi
+from gi.repository import Gio, GLib
+files, socket, profile, still, logs = V
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+ask = lambda method, name, kind: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
+                                               GLib.Variant('(s)', (name,)), GLib.VariantType(kind), 0, 5000, None).unpack()[0]
+try:
+    server = ask('GetConnectionUnixProcessID', ask('GetNameOwner', 'org.freedesktop.Notifications', '(s)'), '(u)')
+except GLib.Error:
+    print(json.dumps(dict(missing=True)))
+    raise SystemExit
+START = '''def started(pid):
+    try:
+        return open('/proc/%d/stat' % pid).read().rpartition(')')[2].split()[19]
+    except OSError:
+        return None
+'''
+exec(START)
+same = started(server)
+def go_on():
+    if started(server) == same:     # another program can have its number by now
+        os.kill(server, signal.SIGCONT)
+helper = None
+size = lambda: {p: os.path.getsize(p) for p in glob.glob(logs + '/*.jsonl')}
+before = size()
+if still:
+    # It goes on after eight seconds in any case, also when this program or the whole check is stopped.
+    later = START + 'import os, signal, time\\ntime.sleep(8)\\nif started(%d) == %r:\\n    os.kill(%d, signal.SIGCONT)\\n' % (server, same, server)
+    helper = subprocess.Popen([sys.executable, '-c', later], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.kill(server, signal.SIGSTOP)
+try:
+    calls = []
+    for path in files:
+        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        call.stdin.write(json.dumps(dict(paths=[path], profileId=profile)).encode())
+        call.stdin.close()
+        calls.append(call)
+        if not still:
+            time.sleep(.3)      # a server that answers keeps up with these, so nothing but its silence can hold notices back
+    time.sleep(4)
+    state = open('/proc/%d/stat' % server).read().rpartition(')')[2].split()[0]
+finally:
+    if still:
+        go_on()
+        helper.kill()
+        helper.wait()
+said, last, ended = [], [], [call.poll() for call in calls]
+for path, had in ((p, before.get(p, 0)) for p in sorted(size())):
+    with open(path, 'rb') as log:
+        log.seek(had)
+        lines = list(map(json.loads, log))
+        said += [line for line in lines if line.get('message') == 'Notification shown']
+        last += ['%s %s' % (line.get('time', '')[17:23], line.get('message')) for line in lines[-6:]]
+def why(call, code):
+    try:
+        error = json.loads(call.stdout.read())['error']
+        return '%s: %s %s' % (error['code'], error['message'], error.get('details'))
+    except (KeyError, TypeError, ValueError):
+        return 'ended with %s' % code
+print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said, last=last, taken=ended.count(0),
+                      refused=[why(call, code) for call, code in zip(calls, ended) if code], unanswered=ended.count(None))))
+"""
+
+
+def _all_banners_away(ctx):
+    """Up to thirteen warnings came. Those of GNOME stay until they are closed, one behind the other."""
+    _earlier_banners_away(ctx)
+    no_banner(ctx, most=16)
+
+
+def _server_answers(ctx):
+    """Red run: the notification server goes on answering, so put.gd has no reason to hold anything back."""
+    ctx._server_answers = True
+
+
+@recipe('notification.in-flight-limit', desktop_drawn=True, timeout=300, red=_server_answers)
+def in_flight_limit(ctx):
+    """The desktop's own notification server hangs while twelve uploads fail at once: put.gd sends it eight notices and waits. Once it
+    answers again, the next notice comes as always."""
+    if ctx.placement != 'guest':
+        ctx.blocked("the check stops the desktop's notification server for a moment, so it only runs in a virtual machine")
+    _begin(ctx)
+    server = ctx.fixture('loopback-s3')
+    _patch(ctx, {'limits': {'pendingOperations': 64, 'concurrentUploads': 8}, 'preferences': {'notifications': True}})
+    folder = ctx.target.root + '/files'
+    paths = [folder + '/refused-%02d.txt' % n for n in range(1, 13)]
+    _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do echo "$f" > "$f"; done' % (shlex.quote(folder), ' '.join(map(shlex.quote, paths))))
+    failed = 'Finished with errors'
+    sent = lambda: [n for n in ctx.notifications() if n.get('summary') == failed]
+    ctx._fixture_manager.scope.defer('the banners', lambda: _all_banners_away(ctx), priority=-1)
+    server.control(failWrites=True)
+    try:
+        ctx.break_here()
+        still = not getattr(ctx, '_server_answers', False)
+        code = 'V = %r\n' % ([paths, ctx.target.socket, server.profile_id, still, ctx.target.root + '/state/putgd/logs'],) + BURST
+        done = json.loads(_shell(ctx, 'python3 -c ' + shlex.quote(code)))
+        if done.get('missing'):
+            ctx.blocked('no notification server runs on this desktop')
+        times = [datetime.fromisoformat(line['time'].replace('Z', '+00:00')).timestamp() for line in done['said'] if line.get('fields', {}).get('title') == failed]
+        took = round(max(times) - min(times), 2) if times else None
+        in_turn.found(ctx, notification_server=done['server'], stood_still=done['state'] == 'T', notices_put_gd_had=len(times),
+                      seconds_from_the_first_to_the_last=took, notices_sent=len(sent()),
+                      uploads_put_gd_took=done['taken'], uploads_it_refused=done['refused'], uploads_without_an_answer=done['unanswered'], last_lines_of_its_log=done['last'])
+        # put.gd gives up on an unanswered notice after 1.5 seconds and then may send another.
+        if (done['state'] == 'T') is not still or len(times) != len(paths) or still and took > 1.3:
+            ctx.blocked('the twelve uploads did not all fail within 1.3 seconds' if (done['state'] == 'T') is still else 'the notification server did not stand still')
+        with proves(ctx, 'notification.in-flight-limit', 'put.gd has at most eight notices on their way', in_turn.FOUND):
+            ctx.expect(len(sent()) == 8, 'put.gd has at most eight notices on their way')
+        before = len(sent())
+        ctx.call('upload.files', {'paths': paths[:1], 'profileId': server.profile_id})
+        ctx.wait(lambda: len(sent()) == before + 1, 'the next notice is sent as always', timeout=15)
+        _frame(ctx, 'after')
+    finally:
+        server.control()
+
+
+def incomplete_notice(ctx, body=None):
+    """The desktop shows put.gd's notice about uploads that it could not take back."""
+    notice = _notice(ctx, 'Incomplete uploads left', body=body)
     if ctx.profile.get('notification_server') == 'cinnamon':    # the banner of the failed upload stays, and this one waits behind it
         _close_warning(ctx, {'*' + glob.escape(n['summary']) + '*' for n in ctx.notifications()
                              if n['summary'] != notice['summary'] and n.get('timeout') == 0 and not n.get('closed')})
     _drawn_notice(ctx, notice)
-    state = ctx.call('operation.inspect', {'id': fixture.operationId})
-    ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
-    _frame(ctx, 'after')
+    return notice
 
 
 def _left_click(ctx):
@@ -4247,13 +4374,97 @@ def failed_uploads_row(ctx):
     in_turn.end(ctx)
 
 
+def picture_box(geometry):
+    """Where a window's GEOMETRY is in its monitor's picture. A Wayland desktop places windows in its own units, over all monitors."""
+    left, top, scale = geometry['x'] - geometry.get('screen_x', 0), geometry['y'] - geometry.get('screen_y', 0), geometry.get('scale', 1)
+    return tuple(round(n * scale) for n in (left, top, left + geometry['width'], top + geometry['height']))
+
+
+@recipe('shortcut.locked-session', desktop_drawn=True, timeout=240, red=in_turn.red)
+@in_turn.check
+def locked_session(ctx):
+    """While the screen is locked, put.gd's hotkey starts nothing and no picture is saved. Once it is unlocked, the same key takes one.
+
+    On Mint, with X11, put.gd itself gets the key and has to drop it, and it says that it did. On Wayland the desktop keeps the keys to
+    itself while the screen is locked: there this shows only that nothing is captured, not that put.gd refused anything.
+    """
+    if ctx.placement != 'guest':
+        ctx.blocked('the check locks the screen, so it only runs in a virtual machine')
+    from . import monitors
+    chord = next((keys for name, keys in monitors.LOCK.items() if name in ctx.environment['desktop']), None)
+    with _local(ctx) as root:
+        ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']['desktop'].get('bound'), 'the hotkey is registered')
+        _frame(ctx, 'before')
+        box = ctx.geometry('settings')
+        place, head = picture_box(box), box.get('head', 0)
+        part = lambda: ctx.target.capture_image(head).convert('RGB').crop(place)
+        window = part()
+
+        def lock():
+            ctx.target.key(qcodes(chord))
+            try:
+                ctx.wait(lambda: monitors._locked(ctx), 'the screen locked', timeout=8)
+            except DriverFailed:
+                raise
+            except RecipeFailed:
+                monitors._no_lock(ctx, chord)
+            # The session says so a moment before the lock screen covers everything.
+            try:
+                ctx.wait(lambda: seen.alike(window, part()) < .5, "the lock screen covers put.gd's window", timeout=15)
+            except DriverFailed:
+                raise
+            except RecipeFailed:
+                ctx.blocked("the lock screen did not cover put.gd's window")
+            time.sleep(1)
+
+        def unlock():
+            if monitors._locked(ctx):
+                monitors._unlock(ctx)
+                time.sleep(2)
+
+        def pictures():
+            return int(_shell(ctx, 'find ' + shlex.quote(root + '/out') + " -name '*.png' -size +0 | wc -l"))
+
+        def press():
+            """What the hotkey does within three seconds: the captures it started, and how many pictures came into the folder."""
+            before = pictures()
+            known = {o['id'] for o in _recent(ctx)}
+            ctx.target.key(qcodes(CHORDS['desktop']))
+            time.sleep(3)
+            started = [_settled(ctx, o) for o in _recent(ctx) if o['id'] not in known]
+            return started, pictures() - before
+
+        def nothing():
+            locked = monitors._locked(ctx)
+            _frame(ctx, 'locked' if locked else 'not-locked')
+            last_key = lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts'].get('keyPaths', {}).get('lastActivation') or {}
+            earlier = last_key().get('sequence', 0)
+            started, files = press()
+            if locked and not monitors._locked(ctx):
+                ctx.blocked('the screen did not stay locked')
+            last = last_key()
+            in_turn.found(ctx, screen_locked=locked, captures_started=len(started), new_files=files, put_gd_about_the_key=last)
+            ctx.expect(not started and not files, 'the hotkey takes no picture while the screen is locked')
+            if ctx.profile['session'] == 'x11':
+                ctx.expect(last.get('sequence', 0) > earlier and last.get('suppressed') == 'session_locked', 'put.gd got the key and dropped it because the screen is locked')
+
+        def one():
+            started, files = press()
+            in_turn.found(ctx, screen_locked=monitors._locked(ctx), captures_started=len(started), new_files=files)
+            ctx.expect([o['state'] for o in started] == ['completed'] and files == 1, 'once the screen is unlocked the same key takes a picture')
+        with monitors._put_back(ctx, 'lock screen', unlock):
+            lock()
+            # Red: the screen isn't locked any more; then, the key is pressed before it is unlocked.
+            in_turn.look(ctx, unlock, nothing, lock, shows='the hotkey takes no picture while the screen is locked')
+            in_turn.act(ctx, unlock, one, shows='once the screen is unlocked the same key takes a picture')
+        _frame(ctx, 'after')
+    in_turn.end(ctx)
+
+
 # Explicit declarations are independent rows, so unavailable scenarios never
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
-BLOCKED = {
-    'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
-    'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
-}
+BLOCKED = {}
 
 
 def _blocked_recipe(interaction, reason):

@@ -1,6 +1,7 @@
 """The guest helper reads windows that change while it looks: what is gone is skipped, what doesn't answer is an error."""
 from pathlib import Path
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
@@ -119,6 +120,15 @@ class Windows(unittest.TestCase):
         with mock.patch.multiple(in_guest, windows_of=lambda _: [panel], parts=lambda _: shown,
                                  lab_witness=lambda _: dict(windows=windows, monitors=[dict(rect=[0, 0, 1280, 800])])):
             self.assertEqual(in_guest.plasma_spots(), [dict(words='put.gd', x=920, y=773, width=1280, height=800)])
+
+
+class Logged(unittest.TestCase):
+    def test_a_line_that_is_still_being_written_is_left_for_the_next_look(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(in_guest, 'STATE', Path(folder)):
+            (Path(folder) / 'logs').mkdir()
+            line = '{"message": "Replaced", "fields": {"pid": 7}}'
+            (Path(folder) / 'logs/a.jsonl').write_text(line + '\n' + line[:-3])
+            self.assertEqual(in_guest.logged('Replaced'), [{'pid': 7}])
 
 
 class Remains(unittest.TestCase):

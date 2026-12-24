@@ -241,6 +241,15 @@ class MenuThatStandsStill(unittest.TestCase):
         self.assertFalse(monitors._still(first, faded, menu))      # a submenu comes up beside it
         self.assertTrue(monitors._still(first, first.copy(), None))
 
+    def test_the_cursor_of_an_open_field_may_blink(self):
+        first = Image.new("RGB", (1920, 1080))
+        cursor, letter = first.copy(), first.copy()
+        cursor.paste(BLUE, (300, 280, 301, 298))
+        letter.paste(BLUE, (300, 280, 308, 298))
+        self.assertTrue(monitors._still(first, cursor, None, cursor=True))
+        self.assertFalse(monitors._still(first, cursor, None))
+        self.assertFalse(monitors._still(first, letter, None, cursor=True))
+
 
 class PanelBehindAFullScreenWindow(unittest.TestCase):
     PANEL = "cinnamon panel at [241, 1039, 1501, 40]"

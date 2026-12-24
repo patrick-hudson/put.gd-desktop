@@ -1,11 +1,19 @@
 """Where the checks of the notifications select the text on the test's page."""
+import io
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
 from types import SimpleNamespace
 
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.surface_driver.api import RecipeBlocked
-from tools.lab.surface_driver.recipes import notices
+from tools.lab.surface_driver.recipes import notices, tray
 
 
 @pytest.mark.parametrize('server, y, height, top', [
@@ -106,3 +114,42 @@ def test_the_card_is_closed_also_when_the_pointer_does_not_move(monkeypatch, mov
         with pytest.raises(RecipeBlocked):
             notices._off_the_card(ctx)
     assert did == ['away', 'cleared']
+
+
+def test_the_notification_server_goes_on_by_itself_but_no_other_program_does():
+    compile(tray.BURST, 'burst', 'exec')
+    names = {}
+    exec(tray.BURST[tray.BURST.index('START = '):tray.BURST.index('exec(START)')], names)
+    exec(names['START'], names)
+    server = subprocess.Popen(['sleep', '60'])
+    stopped = lambda: open('/proc/%d/stat' % server.pid).read().rpartition(')')[2].split()[0] == 'T'
+    try:
+        for same, goes_on in (('1', False), (names['started'](server.pid), True)):
+            os.kill(server.pid, signal.SIGSTOP)
+            names.update(server=server.pid, same=same)
+            exec(re.search(r'later = .*', tray.BURST)[0], names)
+            assert 'sleep(8)' in names['later']
+            subprocess.run([sys.executable, '-c', names['later'].replace('sleep(8)', 'sleep(0)')], check=True, timeout=20)
+            end = time.monotonic() + 5
+            while stopped() == goes_on and time.monotonic() < end:
+                time.sleep(.05)
+            assert stopped() is not goes_on
+    finally:
+        server.kill()
+        server.wait()
+
+
+def test_a_window_is_found_in_a_scaled_picture():
+    window = {'x': 1930, 'y': 20, 'width': 400, 'height': 300}
+    assert tray.picture_box(window) == (1930, 20, 2330, 320)
+    assert tray.picture_box({**window, 'screen_x': 1920, 'screen_y': 0, 'scale': 1.5}) == (15, 30, 615, 480)
+
+
+def test_a_refused_upload_says_why():
+    names = {'json': json}
+    source = tray.BURST[tray.BURST.index('def why('):]
+    exec(source[:source.index('print(json')], names)
+    call = lambda text: SimpleNamespace(stdout=io.BytesIO(text))
+    assert names['why'](call(b'{"error": {"code": "queue_full", "message": "Too many.", "details": {}}}'), 1) == 'queue_full: Too many. {}'
+    for text in (b'', b'{"ok": true}', b'{"error": null}'):
+        assert names['why'](call(text), -11) == 'ended with -11'
