@@ -8661,6 +8661,18 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     why = SkipReason::NoMatch;
   };
   refuseWeakFarAlias();
+  // A hinted pair pick outside the driver's hint whose step exceeds half the
+  // frame (less than half the frame overlaps) and whose entire overlap repeats
+  // verbatim inside the frame cannot place it (#3447): neither the pixels nor
+  // the hint point there (e.g. an icon-only sliver three rows up winning over a
+  // 1 px icon/text split at the hinted step).
+  if (pick >= 0 && hinted && !hintSays(cands[size_t(pick)].d) && 2 * std::abs(cands[size_t(pick)].d) > height_ &&
+      cachedRepeats(cands[size_t(pick)].d)) {
+    cands[size_t(pick)].accepted = false;
+    pick = -1;
+    pairD = INT_MIN;
+    why = SkipReason::Ambiguous;
+  }
   // After a jump past all that the last frame showed, every place the pair
   // offers is a look-alike. On a page of rows with one layout the best of them
   // was joined at 0.80 of its cells, and the image went on from there without

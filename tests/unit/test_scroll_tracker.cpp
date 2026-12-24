@@ -7495,6 +7495,7 @@ void testUnevenLines() {
   struct IconGrid {
     int w = 393, h = 443, pitch = 121, textRows = 16;
     bool identical = false;
+    bool mixedLines = false;
     Buf frame(int yIcon, int yText) const {
       Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
       const int colX[3] = {20, 148, 276};
@@ -7520,8 +7521,9 @@ void testUnevenLines() {
         }
         const int gt = yText + y;
         const int rText = gt % pitch;
-        if (rText >= 88 && rText < 88 + textRows) {
-          const int itemRow = gt / pitch;
+        const int itemRow = gt / pitch;
+        const int tr = (mixedLines && (itemRow == 5 || itemRow == 8)) ? 20 : textRows;
+        if (rText >= 88 && rText < 88 + tr) {
           const int sub = (rText - 88) / 9;
           const int ly = (rText - 88) % 9;
           if (ly < 7) {
@@ -7684,6 +7686,98 @@ void testUnevenLines() {
                        icons.frame(244, 244), icons.frame(244, 245), &prev);
     checkUnevenRefused("unevenLines refuses 1 px settle at rest with prior onScreen (d=-1/0)",
                        icons.frame(244, 245), icons.frame(244, 244), &prev);
+  }
+  {
+    // #3447: at the end of a smooth-scroll notch (hint 1+-4), an unstraightened
+    // frame must not jump >H/2 backward onto a repeating icon-only sliver (-340)
+    // far outside the hint. Mixed 1- and 2-line filenames break symmetry with
+    // +344 so -340 wins outright at conf=1.00 unless off-hint repeating overlaps
+    // are refused.
+    IconGrid tight = icons;
+    tight.pitch = 114;      // 3 rows = 342 px -> 103 px overlap (> sliverRows) with zero text
+    tight.textRows = 12;    // rText = 88..100 -> 102 px gap+icon stretch (r = 100..113, 0..87)
+    tight.mixedLines = true;
+    const int y0 = 4 * tight.pitch + 100;  // top 102 px of f0 and bottom 102 px of f1 are pure icons (0 text)
+    MemoryCanvas canvas(tight.w);
+    ScrollTracker tracker(canvas);
+    long long t = 0;
+    tracker.addFrame(tight.frame(y0, y0).view(), {}, t);
+    t += 16;
+    // Middle filename jitter lowers both() below kExact so UnevenLines refuses
+    // it while the 103-px icon-only sliver at d=-340 matches 100%.
+    Buf f1 = tight.frame(y0 + 2, y0 + 1);
+    const Buf f1Jitter = tight.frame(y0 + 2, y0 + 4);
+    for (int y = 120; y < 320; ++y) {
+      const int r = (y0 + 2 + y) % tight.pitch;
+      if (r >= 88 && r < 108)
+        std::memcpy(&f1.px[size_t(y) * size_t(tight.w) * 4],
+                    &f1Jitter.px[size_t(y) * size_t(tight.w) * 4], size_t(tight.w) * 4);
+    }
+    TrackerHint hEnd;
+    hEnd.known = true;
+    hEnd.driven = true;
+    hEnd.offset = 1;
+    hEnd.uncertainty = 4;
+    hEnd.sentNotches = 1;
+    hEnd.notchPixels = 114;
+    const TrackResult r = tracker.addFrame(f1.view(), hEnd, t);
+    t += 16;
+    const bool noWrongJump = r.status == TrackStatus::Skipped && r.reason == SkipReason::Ambiguous;
+    check("off-hint repeating icon-only sliver (-340 at hint 1+-4) is refused", noWrongJump);
+    if (!noWrongJump)
+      std::fprintf(stderr, "  off-hint icon sliver: status=%s offset=%d pos=%lld conf=%.4f reason=%d\n",
+                   toString(r.status), r.offset, r.position, r.confidence, int(r.reason));
+    // Next clean notch recovers and keeps exact final height.
+    TrackerHint hNext;
+    hNext.known = true;
+    hNext.driven = true;
+    hNext.offset = 53;
+    hNext.uncertainty = 20;
+    hNext.sentNotches = 1;
+    hNext.notchPixels = 114;
+    const TrackResult rNext = tracker.addFrame(tight.frame(y0 + 55, y0 + 55).view(), hNext, t);
+    const TrackTotals totals = tracker.finish();
+    const long long wantH = 55 + tight.h;
+    check("recovery after refused off-hint icon sliver keeps exact height",
+          rNext.status == TrackStatus::Placed && totals.top == 0 && totals.bottom == wantH &&
+              totals.mismatched == 0 && totals.orderUnsure == 0);
+  }
+  {
+    // Control: a genuine -342 px jump against auto-scroll's 1+-4 hint on a
+    // non-repeating page (user turns the wheel back) must still be followed.
+    const Buf page = makePage(icons.w, 1400);
+    MemoryCanvas canvas(icons.w);
+    ScrollTracker tracker(canvas);
+    long long t = 0;
+    const int primeYs[] = {0, 100, 200, 300, 400, 490};
+    int prevY = 0;
+    for (int y : primeYs) {
+      TrackerHint h;
+      if (y > 0) {
+        h.known = true;
+        h.driven = true;
+        h.offset = y - prevY;
+        h.uncertainty = 6;
+        h.sentNotches = 1;
+        h.notchPixels = 114;
+      }
+      tracker.addFrame(cropFrame(page, y, icons.h).view(), h, t);
+      t += 16;
+      prevY = y;
+    }
+    TrackerHint hEnd;
+    hEnd.known = true;
+    hEnd.driven = true;
+    hEnd.offset = 1;
+    hEnd.uncertainty = 4;
+    hEnd.sentNotches = 1;
+    hEnd.notchPixels = 114;
+    const TrackResult r = tracker.addFrame(cropFrame(page, 490 - 342, icons.h).view(), hEnd, t);
+    check("genuine -342 px jump against hint 1+-4 on non-repeating page still follows",
+          r.status == TrackStatus::Placed && r.offset == -342 && r.position == 490 - 342);
+    if (r.status != TrackStatus::Placed || r.offset != -342)
+      std::fprintf(stderr, "  genuine -342 jump: status=%s offset=%d pos=%lld conf=%.4f\n",
+                   toString(r.status), r.offset, r.position, r.confidence);
   }
 }
 
