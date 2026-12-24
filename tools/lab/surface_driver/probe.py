@@ -1187,7 +1187,9 @@ def pixels_at(window, screen, rect, point, radius=6, cursor=False):
     boxes must match; a cover reaching only that corner is then not seen. A pointer drawn
     around its hotspot, such as the double arrow on the edge of a selection, covers all four:
     then eight boxes in a ring around it must match, and a cover that lies inside the ring
-    alone is not seen (Omarchy, 2026-12-24: its dock, which wasn't drawn at all).
+    alone is not seen (Omarchy, 2026-12-24: its dock, which wasn't drawn at all). A hand points
+    with the tip of its finger: it lies below and to the right, further than that ring leaves free
+    (#3734), so a ring that is wider on these two sides will do as well.
     """
     ww, wh, wb = window
     sw, sh, sb = screen
@@ -1210,10 +1212,12 @@ def pixels_at(window, screen, rect, point, radius=6, cursor=False):
     boxes = ((px - gap - radius, px - gap, py - gap - radius, py - gap), (px + gap, px + gap + radius, py - gap - radius, py - gap),
              (px - gap - radius, px - gap, py + gap, py + gap + radius), (px + gap, px + gap + radius, py + gap, py + gap + radius))
     if cursor:
-        near, far = 18, 18 + radius     # a pointer of 24 pixels reaches 12 from its middle, and its shadow a little further
-        beside = ((-far, -near), (-radius // 2, radius // 2), (near, far))
-        ring = [(px + x0, px + x1, py + y0, py + y1) for x0, x1 in beside for y0, y1 in beside if (x0, y0) != (beside[1][0], beside[1][0])]
-        return all(same(*box) for box in boxes[:3]) or all(same(*box) for box in ring)
+        near = 18       # a pointer of 24 pixels reaches 12 from its middle, and its shadow a little further
+
+        def ring(after):
+            beside = ((-near - radius, -near), (-radius // 2, radius // 2), (after, after + radius))
+            return all(same(px + x0, px + x1, py + y0, py + y1) for x0, x1 in beside for y0, y1 in beside if (x0, y0) != (beside[1][0], beside[1][0]))
+        return all(same(*box) for box in boxes[:3]) or ring(near) or ring(28)
     return same(px, px + 1, py, py + 1) and all(same(*box) for box in boxes)
 
 

@@ -1121,6 +1121,20 @@ def geometry(query):
         # The ring doesn't fit into the window here, so nothing is excused.
         self.assertFalse(probe.pixels_at(self.window, paste(self.screen, dark(24, 24), 106, 58), rect, (118, 70), cursor=True))
 
+    def test_a_hand_at_the_point_is_not_a_cover(self):
+        """Omarchy's hand over a cover lane, as in the picture of 2026-12-24 (#3734): 6 pixels to the left of its point, 11 to the right, 18 below, here with its shadow."""
+        width, height = 200, 120
+        window = (width, height, bytes((x * 7 + y * 13 + c * 29) % 251 for y in range(height) for x in range(width) for c in range(3)))
+        dark = lambda w, h: (w, h, b'\x10' * (w * h * 3))
+        hand = paste(window, dark(22, 24), 92, 59)
+        rect, point = [0, 0, width, height], (100, 60)
+        self.assertTrue(probe.pixels_at(window, hand, rect, point, cursor=True))
+        self.assertFalse(probe.pixels_at(window, hand, rect, point))
+        for x, y in ((78, 38), (99, 38), (130, 38), (78, 59), (130, 59), (78, 90), (99, 90), (130, 90)):      # something at any place of the wider ring
+            with self.subTest(at=(x, y)):
+                self.assertFalse(probe.pixels_at(window, paste(hand, dark(6, 6), x, y), rect, point, cursor=True))
+        self.assertFalse(probe.pixels_at(window, paste(window, dark(200, 50), 0, 50), rect, point, cursor=True))      # a dock over the lower part
+
     def test_flat_missing_and_repeated_windows_are_refused(self):
         with self.assertRaisesRegex(RuntimeError, 'no distinctive pixels'):
             probe.locate_pixels((80, 50, bytes(80 * 50 * 3)), self.screen)
