@@ -3129,6 +3129,155 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   close(int(keys.size()));}
  return out;
 }
+// #3776: webhook URLs (Slack, Discord, Teams, Zapier, Google Chat, Azure Logic) wrapped across
+// two or more lines in a narrow browser card, console panel, or word-wrapped editor.
+bool webhookMatched(const QString& text) {
+ static const QList<QRegularExpression> patterns{
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
+  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
+  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
+ };
+ static const QString closers=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
+ static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
+ static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
+ for(const auto& pattern:patterns){
+  const auto m=pattern.match(text);
+  if(!m.hasMatch())continue;
+  auto url=text.mid(m.capturedStart());
+  while(!url.isEmpty()&&closers.contains(url.back()))url.chop(1);
+  QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
+  if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
+  if(std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();}))continue;
+  return true;
+ }
+ return false;
+}
+QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<int,QList<int>>& lines,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QSet<int>& shown,bool hasConfidence) {
+ QList<QList<int>> out;
+ const auto& line=lines[keys.at(k)];
+ const auto looseSegs=segments(line,plain,candidates,true);
+ if(looseSegs.isEmpty())return out;
+ static const QRegularExpression webhookStart(QStringLiteral("(?i)(?:hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/|discord(?:app)?[.,]?com/api(?:/webhooks)?|webhook[.,]?office[.,]?com/webhookb2|hooks[.,]?zapier[.,]?com/hooks/catch|chat[.,]?googleapis[.,]?com/|logic[.,]?azure[.,]?com)"));
+ static const QString terminators=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
+ const auto glyphOf=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
+ const auto chunksOf=[&](const QList<int>& row){
+  QList<QList<int>> parts;
+  for(int i=0;i<row.size();++i){
+   const auto& a=candidates.at(row.at(qMax(0,i-1))).rect;const auto& b=candidates.at(row.at(i)).rect;
+   const double g=qMax(glyphOf(row.at(qMax(0,i-1))),glyphOf(row.at(i)));
+   if(parts.isEmpty()||b.left()-a.right()>6*qMax(1.0,g))parts.append(QList<int>{});
+   parts.last().append(row.at(i));
+  }
+  return parts;
+ };
+ const auto boxOf=[&](const QList<int>& ws){
+  QRect r;int chars=0,inked=0;
+  for(const int w:ws){r=r.united(candidates.at(w).rect);chars+=int(plain.at(w).size());inked+=candidates.at(w).rect.width();}
+  return std::pair{r,double(inked)/qMax(1,chars)};
+ };
+ const auto gluedEnd=[&](const QList<int>& ws,int from){
+  int end=from;
+  int reached=candidates.at(ws.at(from)).rect.right();
+  while(end+1<ws.size()){
+   const int cur=ws.at(end),nxt=ws.at(end+1);
+   const auto& b=candidates.at(nxt).rect;
+   const double g=qMax(1.0,qMax(glyphOf(cur),glyphOf(nxt)));
+   const double dist=b.left()-reached;
+   if(dist>1.25*g)break;
+   if(dist>0.6*g){
+    const auto& l=plain.at(cur);const auto& r=plain.at(nxt);
+    const bool urlJoin=(!l.isEmpty()&&QStringLiteral("./:_-").contains(l.back()))||(!r.isEmpty()&&QStringLiteral("./?&").contains(r.front()))||r.contains('/')||r.contains('=');
+    const auto shape=wordShape(r);
+    if(!urlJoin&&!(shape.odd>shape.ordinary&&!shape.spoken))break;
+   }
+   reached=qMax(reached,b.right());++end;
+  }
+  return end;
+ };
+ const auto rowChunks=chunksOf(line);
+ static const QRegularExpression pem(QStringLiteral("[-—–~_=.]{2,} ?(?:BEGIN|END)\\b"));
+ static const QRegularExpression newStmt(QStringLiteral("^(?:[A-Za-z_][A-Za-z0-9_.-]*[=:](?![=:\"'`)\\]};,\u201D\u2019]*$)|[+-](?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)[=:][^=\\s\"'`\u201C\u201D\u2018\u2019]|[$#%>]|[\\w.-]+@[\\w.-]+:\\S*[$#%]|https?://)"),QRegularExpression::CaseInsensitiveOption);
+ static const QRegularExpression lineNum(QStringLiteral("^\\d{1,5}$"));
+ static const QRegularExpression urlChars(QStringLiteral("^[A-Za-z0-9_@%&=/?.,+-]+$"));
+ for(const auto& seg:looseSegs){
+  qsizetype startAt=-1;
+  for(auto it=webhookStart.globalMatch(seg.text);it.hasNext();)startAt=it.next().capturedStart();
+  if(startAt<0)continue;
+  const int startPiece=pieceAt(seg,startAt);
+  const int endPiece=gluedEnd(seg.words,startPiece);
+  const int lastWord=seg.words.at(endPiece);
+  if(plain.at(lastWord).isEmpty()||terminators.contains(plain.at(lastWord).back()))continue;
+  const QList<int>* home=nullptr;
+  for(const auto& ch:rowChunks)if(ch.contains(lastWord)){home=&ch;break;}
+  if(!home||home->last()!=lastWord)continue;
+  QString combined;QList<int> acc;
+  for(int p=startPiece;p<=endPiece;++p){acc.append(seg.words.at(p));combined+=plain.at(seg.words.at(p));}
+  // Open quote on the webhook's first line (for short letter-only tails closing it, e.g. Kate .env).
+  QString closing;
+  {QString chunkText;for(const int w:*home)chunkText+=plain.at(w);
+   const auto odd=[&](const QString& fam){qsizetype n=0;for(const auto c:std::as_const(chunkText))if(fam.contains(c))++n;return n%2==1;};
+   for(const auto& fam:{QStringLiteral("\"\u201C\u201D"),QStringLiteral("'\u2018\u2019\u2032"),QStringLiteral("`")})if(odd(fam)){closing=fam;break;}}
+  auto [prevBox,charW]=boxOf(*home);
+  const int chunkLeft=prevBox.left();
+  const int segLeft=candidates.at(seg.words.at(startPiece)).rect.left();
+  const int minLeft=qMin(chunkLeft,segLeft),maxLeft=qMax(chunkLeft,segLeft);
+  const bool lineNumbered=home->size()>1&&lineNum.match(plain.at(home->first())).hasMatch();
+  QList<int> best;int addedLines=0;
+  for(int follow=k+1;follow<keys.size()&&addedLines<4;++follow){
+   const auto& nextLine=lines[keys.at(follow)];
+   const auto nextBox=boxOf(nextLine).first;
+   if(nextBox.top()<=prevBox.top())continue;
+   if(nextBox.top()-prevBox.top()>3*qMax(prevBox.height(),nextBox.height()))break;
+   const auto nextChunks=chunksOf(nextLine);
+   const QList<int>* matchChunk=nullptr;int bestDist=INT_MAX;
+   for(const auto& ch:nextChunks){
+    const int left=candidates.at(ch.first()).rect.left();
+    if(left<minLeft-4.5*charW||left>maxLeft+4.5*charW)continue;
+    const int dist=std::abs(left-segLeft);
+    if(dist<bestDist){bestDist=dist;matchChunk=&ch;}
+   }
+   if(!matchChunk)continue;
+   const auto& u=*matchChunk;
+   const auto [uBox,uChar]=boxOf(u);
+   if(uBox.top()<=prevBox.top()||uBox.top()-prevBox.top()>3*qMax(prevBox.height(),uBox.height()))break;
+   if(lineNumbered&&u.size()>1&&lineNum.match(plain.at(u.first())).hasMatch())break;
+   QString uLine;for(const int w:u){if(!uLine.isEmpty())uLine+=' ';uLine+=plain.at(w);}
+   if(pem.match(uLine).hasMatch()||newStmt.match(plain.at(u.first())).hasMatch()||digestLine(u,plain))break;
+   if(u.size()>=2&&(plain.at(u.at(1))==QLatin1String("=")||plain.at(u.at(1))==QLatin1String(":")))break;
+   const int runEnd=gluedEnd(u,0);
+   QList<int> runWords;QString cont;bool hasShown=false;
+   for(int p=0;p<=runEnd;++p){const int w=u.at(p);if(shown.contains(w))hasShown=true;runWords.append(w);cont+=plain.at(w);}
+   if(hasShown||cont.isEmpty()||combined.size()+cont.size()>320)break;
+   QString core=cont;while(!core.isEmpty()&&terminators.contains(core.back()))core.chop(1);
+   const bool closedByPunct=core.size()<cont.size();
+   const bool closesQuote=!closing.isEmpty()&&closedByPunct&&std::any_of(cont.cbegin()+core.size(),cont.cend(),[&](QChar c){return closing.contains(c);});
+   if(core.isEmpty()||!urlChars.match(core).hasMatch())break;
+   if(otherMatch(runWords,plain,candidates))break;
+   // Don't swallow a separate prefixed token on the next line.
+   {const auto uSegs=segments(runWords,plain,candidates,false,&shown);
+    if(!uSegs.isEmpty()){
+     QList<Found> own;segmentMatches(uSegs.first(),0,int(uSegs.first().words.size())-1,own,&candidates,hasConfidence);
+     if(std::any_of(own.cbegin(),own.cend(),[](const Found& f){return f.length>0;}))break;
+    }}
+   // A pure token/secret tail (no path slash or query assignment) must look token-shaped rather than
+   // ordinary prose, unless it is a short tail closing the open quote from the webhook line.
+   if(!core.contains('/')&&!core.contains('=')&&!core.contains('&')){
+    const auto shape=wordShape(core);
+    const bool shortQuoted=closesQuote&&core.size()<=7;
+    if(!(shortQuoted||(shape.odd>shape.ordinary&&!shape.spoken)))break;
+   }
+   combined+=cont;acc+=runWords;++addedLines;
+   if(webhookMatched(combined))best=acc;
+   prevBox=uBox;charW=uChar;
+   if(closedByPunct||runEnd!=u.size()-1)break;
+  }
+  if(!best.isEmpty())out.append(best);
+ }
+ return out;
+}
 // #2134: each match with the rules that found it (KeyMatch::rules), for false-alarm reports.
 struct KeyMatch {QList<int> words;QStringList rules;};
 QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain) {
@@ -3251,6 +3400,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     if(closed){k=j;continue;}
    }}
   for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
+  add(wrappedWebhookMatches(keys,k,lines,plain,candidates,shown,hasConfidence),QStringLiteral("structural"));
   // #1941: labelled values beside or below their label, command-line flags and cookies.
   add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates),QStringLiteral("labelled"));
   add(commandMatches(line,plain,candidates),QStringLiteral("command"));
