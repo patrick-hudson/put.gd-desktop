@@ -494,10 +494,10 @@ def launch(row, run, out, job, monitors=None, outside=None):
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         start = [sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
                  '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
-                 str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB),
+                 str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), *(['--snapshots'] if outside is None else []),
                  '--timeout', '300', *(['--heads', str(heads), '--layout', monitors] if monitors else [])]
         more = dict(timeout=420, stdout=log, stderr=log, cwd=ROOT)
-        done = job.run([*start, '--snapshots'], **more) if outside is None else subprocess.run(start, env=outside, start_new_session=True, **more)
+        done = job.run(start, **more) if outside is None else subprocess.run(start, env=outside, start_new_session=True, **more)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     if outside is None:
