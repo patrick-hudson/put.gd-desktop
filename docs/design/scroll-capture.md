@@ -72,8 +72,10 @@ The contract in `ScrollBackend.h`:
   region on this desktop). `reason` is `recording_helper_missing`, `injection_unavailable`,
   `frame_source_unavailable` or `region_unavailable`, or while the first probe
   (`putgd-record --scroll-capabilities`, which opens no source and sends no input) has not
-  answered, `scroll_not_probed`, `scroll_probe_pending` or `scroll_probe_failed`. Those
-  three are transient: ask again, and do not show them as a permanent failure. With
+  answered, `scroll_not_probed`, `scroll_probe_pending`, `scroll_probe_failed` or
+  `scroll_probe_timeout`. Those four are transient: ask again, and do not show them as a
+  permanent failure. Explicit commands retry immediately after a probe timeout or failure;
+  passive capability checks respect the one-minute cache so status polling cannot loop. With
   `selection: none` the probe is not `available`: its reason is `region_unavailable`, and
   the helper's `prepare` and the resident's `scroll.prepare` refuse with it whether or not
   they name a `rect` (see [known limits](#known-limits)). Auto-scroll needs the injector;
@@ -93,13 +95,15 @@ The contract in `ScrollBackend.h`:
   pausedBy?, lostBy?, autoScrollAvailable, height, placed, skipped, steps, pixelsPerNotch}`;
   `finished` with the [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
   `cancelled` or `failed` the helper injects nothing more for that id.
-- Deadlines: 10 s for the helper to start, 15 s per command, 30 s for `stop`. A capture
+- Deadlines: 30 s for the capability probe, 10 s for the helper to start, 15 s per command,
+  30 s for `stop`. A capture
   has no time limit of its own; [the idle bound](#output-and-limits) ends one nobody
   touches. A missed deadline is `scroll_helper_failed` with the check (`start_timeout`,
   `command_timeout`); a helper that dies, answers out of order or floods stderr is the
   same code (`exited`, `crashed`, `protocol`, `build`). A session client waits 15 s past
-  those deadlines, so the resident's own answer arrives (40 s for the `scroll.*` methods,
-  45 s for `scroll.stop`).
+  those deadlines, so the resident's own answer arrives (70 s for `scroll.prepare` and
+  `action.invoke`, 45 s for `scroll.capabilities` and `scroll.stop`, 40 s for the other
+  `scroll.*` methods).
 
 On GNOME the Shell extension selects the region and draws the ring, and the resident
 places the bar through it (`ScrollShell`, a `RecordingShell` of the scroll session). The
