@@ -2078,8 +2078,8 @@ other tool active it does not. The user's side is in the
     (#2076). A card label before it still lets the earlier card check take it (below).
   - Small type can also be cut anywhere (`999` `9998905176763`, #3240; `9999993961` `601945`, #2921). When every
     gap between pieces of a card number is at most a tenth as wide as the shorter of its two words is tall — or,
-    for a span with no hyphens and no leading `+`, at most 0.24 of the taller word's height (capped at twice the
-    shorter) — its pieces are judged as one number without spaces, too.
+    for a span with no hyphens and no leading `+`, at most 0.24 of the taller word's height, counting that height as
+    no more than twice the shorter's — its pieces are judged as one number without spaces, too.
   - Small type can be read with a digit too many (`6011 00009 9013 9424`, #3028). A number of up to 17 digits
     is a card when it has two equal digits side by side, and without one of them it is grouped as a card is
     printed, passes the card check and starts as a payment card does (3 to 6, or 22 to 27). All of it is
