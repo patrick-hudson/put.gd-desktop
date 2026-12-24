@@ -709,7 +709,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
 
         def ocr(_ctx, _image, layout=4, gap=None, uneven=False):
             layouts.append(layout)
-            return [{'text': text, 'rect': rect} for text, rect in read[layout, uneven]]
+            return [{'text': text, 'rect': rect, 'words': [(word, rect) for word in text.split()]} for text, rect in read[layout, uneven]]
 
         def click_drawn(x, y, _head, still_drawn, button='left'):
             self.assertTrue(still_drawn(image))
