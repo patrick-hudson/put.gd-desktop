@@ -45,6 +45,8 @@ from tools.lab.map_suite.api import CouldntRun, PASSED, utc  # noqa: E402
 
 BUILDER = 'd69'
 OWNER = 'map-suite'
+# On the lock during the loan. lab.py starts guests without asking the guard, so whoever does that has to read it.
+PURPOSE = 'a check of the map suite has the Proton session in a guest: NOBODY MAY START A GUEST HERE, with lab.py either, until it is home'
 ME, TOOL = Path(__file__).resolve(), ROOT / 'tools/lab/proton_lab.py'
 BUSY = (dt.time(10, 0), dt.time(16, 0))       # UTC: Tier 1's own Proton rows need the session then, and nothing of ours is late for them
 GUEST_DISK_GIB, OUTPUT_GIB, RESERVE_DISK_GIB, RESERVE_RAM_GIB = 10, 1, 3, 1.6
@@ -293,9 +295,9 @@ def go_on_alone(out):
         loan = note(out)[1]
         if other or 'alone' in loan or complete(loan):
             return 0
-        note(out, alone=utc())
-        if not loan.get('home'):
+        if not loan.get('home'):    # first, so that whoever is killed after this has left word
             keep(out, 'its runner was killed, and go-home has to bring the session home. way-home.txt says how far that is')
+        note(out, alone=utc())
     with (out / 'way-home.txt').open('a') as said:
         subprocess.Popen([sys.executable, str(ME), 'go-home', str(out)], cwd=ROOT, env=unmarked(), **dict(ALONE, stdout=said, stderr=said))
     return 0
@@ -622,7 +624,7 @@ def execute(plan, out, red):
         print('%s the Proton session goes on loan to the guest with the disk %s' % (utc(), run / 'disk.qcow2'), flush=True)
         note(out, began=utc(), until=time.time() + left)
         # The check itself carries the job's mark, so the guard can end it; `lend`, `lent` and the guest don't.
-        lend = subprocess.Popen([sys.executable, str(TOOL), 'lend', str(run), '--session', session, '--owner', OWNER, '--purpose', 'a check of the map suite',
+        lend = subprocess.Popen([sys.executable, str(TOOL), 'lend', str(run), '--session', session, '--owner', OWNER, '--purpose', PURPOSE,
                                  '--', sys.executable, str(ME), 'lent', str(out)], cwd=ROOT, env=unmarked(), **ALONE)
         while lend.poll() is None:
             time.sleep(1)

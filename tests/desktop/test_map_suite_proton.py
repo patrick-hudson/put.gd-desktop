@@ -114,6 +114,7 @@ place.parent.mkdir(parents=True)
 def step(name):
     place.touch(0o600)
     place.write_text(json.dumps(dict(run=words[1], session=at('--session'), step=name, updated='1')))
+(home / 'purpose').write_text(at('--purpose'))
 step('provisioned')
 subprocess.call(words[words.index('--') + 1:], env=dict(os.environ, PUTGD_LAB_PROTON_REFERENCE='putgd-lab-secret'))
 (home / 'order').open('a').write('back ')
@@ -181,6 +182,7 @@ def test_a_run_lends_once_and_the_guest_goes_when_the_session_is_home(start, tmp
     said, code = start()
     up, disk, asked, out = state(tmp_path)
     assert (code, up, disk, asked) == (0, False, False, ['check', 'lend', 'check']), said
+    assert 'NOBODY MAY START A GUEST' in (tmp_path / 'purpose').read_text()
     assert 'passed' in said and 'broken on purpose' in said and (Path(str(out) + '-red') / 'results.json').exists()
     kept = said + ''.join(p.read_text() for p in out.parent.rglob('*') if p.is_file())
     assert 'putgd-lab-secret' not in kept and 'receipts' not in kept and said.count('disk.qcow2') == 1
@@ -245,11 +247,12 @@ def test_a_killed_runner_keeps_no_other_job_waiting_and_one_process_goes_home(st
     assert start('reap', BAD='slow')[1] == 0
     out = state(tmp_path)[3]
     # `lend` is not back yet: the guard is done, and the way home goes on by itself. Without it each of the five steps would wait 3 seconds.
-    assert state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12 and (tmp_path / 'went').read_text() == 'x'
+    assert state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12
     end = time.monotonic() + 20
     while 'bring-home' not in (out / 'way-home.txt').read_text() or 'go-home, PID' not in (out / proton.KEPT).read_text():
         assert time.monotonic() < end
         time.sleep(.05)
+    assert (tmp_path / 'went').read_text() == 'x'
     before = (out / proton.LOAN).read_bytes()
     for other in ('bring-home', 'go-home'):
         said, code = start(other, str(out))
@@ -319,6 +322,42 @@ def test_what_two_processes_note_is_kept(tmp_path):
     (tmp_path / 'go').touch()
     assert [process.wait(timeout=50) for process in both] == [0, 0]
     assert len(proton.note(tmp_path)[1]) == 801 and not list(tmp_path.glob('*.new'))
+
+
+def test_a_step_of_a_killed_runner_ends_before_anybody_else_does_one(tmp_path, monkeypatch):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567'), runner=[os.getpid(), guard.processes()[os.getpid()][0]]))
+    words = """if True:
+        import sys, time
+        from pathlib import Path
+        from tools.lab.map_suite import proton
+        def slow(out, seconds):
+            (out / 'began').touch()
+            time.sleep(2)
+            (out / 'ended').touch()
+        proton.WAY_BACK['retire'] = slow
+        proton.step(Path(sys.argv[1]), 'retire')"""
+    left = subprocess.Popen([sys.executable, '-c', words, str(tmp_path)], cwd=guest.ROOT)
+    proton.until((tmp_path / 'began').exists, 20)
+    seen, handed_on = [], []
+    monkeypatch.setattr(proton, 'WAY_BACK', {'retire': lambda out, seconds: seen.append((out / 'ended').exists())})
+    monkeypatch.setattr(proton, 'go_on_alone', lambda out: handed_on.append(out) or 0)
+    assert proton.step(tmp_path, 'retire') == 0 and handed_on == [tmp_path] and not seen       # the guard's next command does not wait
+    proton.bring_home(tmp_path, 'go-home')
+    assert left.wait(timeout=20) == 0 and seen == [True]
+
+
+def test_word_is_left_before_go_home_is_noted(tmp_path, monkeypatch):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567')))
+    note = proton.note
+
+    def killed_there(out, **more):
+        if 'alone' in more:
+            raise KeyboardInterrupt
+        return note(out, **more)
+    monkeypatch.setattr(proton, 'note', killed_there)
+    with pytest.raises(KeyboardInterrupt):
+        proton.go_on_alone(tmp_path)
+    assert 'go-home has to bring the session home' in (tmp_path / proton.KEPT).read_text()
 
 
 def test_a_tool_that_nobody_noted_is_waited_for_and_not_started_twice(tmp_path, monkeypatch):
