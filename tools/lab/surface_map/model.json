@@ -130,7 +130,7 @@
   {"id": "tray.icon-idle", "surface": "tray", "kind": "state", "label": "Idle icon (panel-tinted glyph)", "source": "src/ui/IconArt.cpp"},
   {"id": "tray.icon-uploading", "surface": "tray", "kind": "state", "label": "Uploading: glyph fills bottom-up by percent after 200 ms of storage activity", "source": "src/ui/TrayController.cpp"},
   {"id": "tray.icon-complete", "surface": "tray", "kind": "state", "label": "Upload complete: solid green for ~600 ms, then idle", "source": "src/ui/TrayController.cpp"},
-  {"id": "tray.icon-attention", "surface": "tray", "kind": "state", "label": "Last action failed: danger glyph with a ! badge, latched until the menu row is opened", "source": "src/ui/TrayController.cpp"},
+  {"id": "tray.icon-attention", "surface": "tray", "kind": "state", "label": "Last action failed: danger glyph with a ! badge; the badge leaves by itself after 8 seconds, the menu row stays until it is opened", "source": "src/ui/TrayController.cpp"},
   {"id": "tray.icon-recording", "surface": "tray", "kind": "state", "label": "Recording badge dot; paused badge bars", "source": "src/ui/IconArt.cpp"},
   {"id": "tray.tooltip", "surface": "tray", "kind": "state", "label": "Tooltip title (put.gd / Uploading / Upload complete / Last action failed) and activity body with MB/GB progress", "source": "src/ui/TrayController.cpp"},
   {"id": "tray.activate", "surface": "tray", "kind": "gesture", "label": "Left click (Activate) opens the main window on History, as Open put.gd does", "to": "history", "method": "ui.show", "source": "src/ui/NativeTray.cpp"},
