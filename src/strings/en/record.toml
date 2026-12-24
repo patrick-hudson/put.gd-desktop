@@ -3349,3 +3349,24 @@ context = "Stroke width, font size or step diameter in the recording inspector."
 [record.annotation.choose_tool]
 text = "Choose a drawing tool for the recording"
 context = "Tooltip on the Annotate picker in video review."
+
+[record.recording_pipeline.video_frames_stopped_arriving]
+text = "The video has frozen. Stop recording to keep the part before."
+context = "Warning message recorded in frameStall and shown in the recording control bar and desktop notification when video frames stop arriving."
+
+[record.overlays.picture_stopped]
+text = "Video frozen"
+context = "Accessible name of the warning banner in the recording control bar when video frames stop arriving."
+
+[record.review_window.picture_stopped_at]
+text = "The video froze at %{at}. After that it may show only one picture."
+params = {at = "string"}
+context = "Warning banner above the video in the recording review window when video frames stalled during capture. at is the clip timestamp of the last picture, such as 0:12.5."
+
+[record.review_window.picture_stopped]
+text = "The video froze during this recording. After that it may show only one picture."
+context = "Fallback warning banner above the video in the recording review window when video frames stalled without a known timestamp."
+
+[record.review_window.picture_stall_warning]
+text = "Video frozen warning"
+context = "Accessible name of the warning banner in the recording review window when video frames stalled during capture."

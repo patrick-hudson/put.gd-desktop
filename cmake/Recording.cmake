@@ -95,6 +95,11 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       target_link_libraries(test_recording_image_copy_start PRIVATE putgd_record_export PkgConfig::PUTGD_GST Qt6::DBus Qt6::Test)
       add_test(NAME recording_image_copy_start_integration COMMAND test_recording_image_copy_start)
       set_tests_properties(recording_image_copy_start_integration PROPERTIES TIMEOUT 60)
+      # #3851: detect a screen recording whose picture stopped arriving without crying wolf on a still desktop.
+      add_executable(test_frame_stall_watch tests/unit/test_frame_stall_watch.cpp)
+      target_include_directories(test_frame_stall_watch PRIVATE src)
+      target_link_libraries(test_frame_stall_watch PRIVATE putgd_build_options Qt6::Core Qt6::Test)
+      add_test(NAME frame_stall_watch_contract COMMAND test_frame_stall_watch)
       # #2922: a screen-cast buffer marked as empty never becomes a scrolling capture's frame.
       add_executable(test_frame_tap tests/unit/test_frame_tap.cpp)
       target_link_libraries(test_frame_tap PRIVATE putgd_record_session Qt6::Test)

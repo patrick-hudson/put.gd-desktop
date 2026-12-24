@@ -83,6 +83,15 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
         if (bar_) bar_->setMicrophoneLost(reason);
         emitProgress();
     });
+    connect(&pipeline_, &RecordingPipeline::frameStalled, this, [this](const QJsonObject& stall) {
+        if (frameStall_.isEmpty()) frameStall_ = stall;
+        if (bar_) bar_->setFrameStall(stall["message"].toString());
+        emit event({{"event", "frameStall"}, {"frameStall", frameStall_}});
+        emitProgress();
+    });
+    connect(&pipeline_, &RecordingPipeline::frameStallCleared, this, [this] {
+        if (bar_) bar_->setFrameStall({});
+    });
     progress_.setInterval(1000);
     connect(&progress_, &QTimer::timeout, this, &RecordSession::emitProgress);
     connect(&pipeline_, &RecordingPipeline::failed, this, [this](Error error) {
@@ -138,7 +147,9 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
             enterPhase(HelperPhase::Recorded);
             noteCaptured();
             openReview();
-            emit event({{"event", "stopped"}, {"durationUs", double(durationUs)}, {"canvas", sizeJson(resolved_.canvas)}, {"audioEncoder", pipeline_.audioEncoder()}, {"audioSources", audioSources()}, {"reason", "budget"}, {"stopDetails", details}});
+            QJsonObject stopped{{"event", "stopped"}, {"durationUs", double(durationUs)}, {"canvas", sizeJson(resolved_.canvas)}, {"audioEncoder", pipeline_.audioEncoder()}, {"audioSources", audioSources()}, {"reason", "budget"}, {"stopDetails", details}};
+            if (!frameStall_.isEmpty()) stopped["frameStall"] = frameStall_;
+            emit event(stopped);
         });
     });
 }
@@ -183,7 +194,9 @@ void RecordSession::endCapture(const QString& reason) {
         guard->enterPhase(HelperPhase::Recorded);
         guard->noteCaptured();
         guard->openReview();
-        emit guard->event({{"event", "stopped"}, {"durationUs", double(durationUs)}, {"canvas", sizeJson(guard->resolved_.canvas)}, {"audioEncoder", guard->pipeline_.audioEncoder()}, {"audioSources", guard->audioSources()}, {"reason", reason}});
+        QJsonObject stopped{{"event", "stopped"}, {"durationUs", double(durationUs)}, {"canvas", sizeJson(guard->resolved_.canvas)}, {"audioEncoder", guard->pipeline_.audioEncoder()}, {"audioSources", guard->audioSources()}, {"reason", reason}};
+        if (!guard->frameStall_.isEmpty()) stopped["frameStall"] = guard->frameStall_;
+        emit guard->event(stopped);
     });
 }
 RecordSession::~RecordSession() {
@@ -455,6 +468,7 @@ void RecordSession::prepare(const QJsonObject& params, Reply reply) {
     reviewOptions_ = params["reviewOptions"].toObject();
     allCores_ = params["allCores"].toBool(false);
     window_ = target_.kind == "window" ? params["window"].toObject() : QJsonObject{};
+    frameStall_ = {};
     config_ = config;
     staging_ = staging;
     workingClip_ = staging + "/working.mkv";
@@ -945,6 +959,7 @@ void RecordSession::begin(Reply reply) {
     options.encoders = available(videoEncoders);
     options.audioEncoders = available(audioEncoders);
     if (options.encoders.isEmpty()) { enterPhase(HelperPhase::Ready); showBar("ready"); reply({"recording_unsupported", putgd::strings::record::record_session::no_h_264_encoder_is(), {}}, {}); return; }
+    frameStall_ = {};
     if (auto e = pipeline_.start(options)) { enterPhase(HelperPhase::Ready); showBar("ready"); updateMicrophoneMonitor(); reply(e, {}); return; }
     enterPhase(HelperPhase::Recording);
     // From here the device is the pipeline's; the bar no longer follows the sound server's inputs.
@@ -979,6 +994,7 @@ void RecordSession::stop(Reply reply) {
         guard->openReview();
         QJsonObject result{{"durationUs", double(durationUs)}, {"canvas", sizeJson(guard->resolved_.canvas)}, {"bytes", double(QFileInfo(guard->workingClip_).size())}, {"encoder", guard->pipeline_.encoder()}, {"audioEncoder", guard->pipeline_.audioEncoder()}, {"audioSources", guard->audioSources()}};
         if (guard->pipeline_.microphoneLost()) result["microphoneLost"] = guard->pipeline_.microphoneLostReason();
+        if (!guard->frameStall_.isEmpty()) result["frameStall"] = guard->frameStall_;
         reply({}, result);
     });
 }
@@ -1007,6 +1023,7 @@ void RecordSession::openReview() {
     options.audioRecorded = audioCaptured_;
     options.systemRecorded = capturedSystem_;
     options.microphoneRecorded = capturedMicrophone_;
+    options.frameStall = frameStall_;
     // As the resident does at stop, which it tells the window only with the next edit: a large GIF or WebP is made
     // smaller, not warned about.
     const auto limits = reviewOptions_["limits"].toObject();

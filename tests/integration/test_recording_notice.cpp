@@ -100,6 +100,20 @@ private slots:
   behind(true);PUTGD_TRY_COMPARE(desktop.shown.size(),1);behind(false);PUTGD_TRY_VERIFY(desktop.shown.isEmpty());
   behind(true);PUTGD_TRY_COMPARE(desktop.shown.size(),1);QVERIFY(step("cancel",{}));PUTGD_TRY_VERIFY(desktop.shown.isEmpty());
 
+  // #3851: a mid-recording frame stall posts one warning desktop notification.
+  desktop.shown.clear();
+  QVERIFY(step("prepare",{{"target",QJsonObject{{"kind","region"},{"rect",QJsonArray{100,100,1280,720}}}},{"format","mp4"}}));
+  QVERIFY(step("start",{}));
+  const auto stallId=recording.activeId();
+  const QJsonObject stall{{"reason","source_silent"},{"atUs",12500000.0},{"message","The video has frozen. Stop recording to keep the part before."}};
+  backend->sink({{"id",stallId},{"event","frameStall"},{"frameStall",stall}});
+  PUTGD_TRY_COMPARE(desktop.shown.size(),1);
+  QCOMPARE(desktop.shown.first().title,QString("Recording video froze"));
+  QCOMPARE(desktop.shown.first().message,stall["message"].toString());
+  backend->sink({{"id",stallId},{"event","frameStall"},{"frameStall",stall}});
+  PUTGD_COMPARE_STEADY(desktop.shown.size(),1,50);
+  QVERIFY(step("cancel",{}));
+
   bus.unregisterObject("/org/freedesktop/Notifications");QDBusConnection::disconnectFromBus("desktop");
  }
 };

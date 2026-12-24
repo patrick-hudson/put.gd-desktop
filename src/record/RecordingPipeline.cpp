@@ -162,6 +162,26 @@ QString RecordingPipeline::Spread::text() const {
 RecordingPipeline::RecordingPipeline(QObject* parent) : QObject(parent), bus_(this), progress_(this) {
     bus_.setInterval(50);
     connect(&bus_, &QTimer::timeout, this, &RecordingPipeline::poll);
+    stallWatch_.setCallback([this](const std::optional<FrameStallWatch::Stall>& stall) {
+        if (!stall) {
+            debugLog(QStringLiteral("frame stall cleared: video buffers resumed"));
+            emit frameStallCleared();
+            return;
+        }
+        if (frameStall_.isEmpty()) {
+            // retainedUs() is the clip time of the last encoded video frame, not the warning time.
+            const qint64 atUs = retainedUs();
+            frameStall_ = {
+                {"reason", stall->reason},
+                {"atUs", double(atUs)},
+                {"message", putgd::strings::record::recording_pipeline::video_frames_stopped_arriving()},
+            };
+            debugLog(QStringLiteral("frame stall detected (%1) at %2 us").arg(stall->reason).arg(atUs));
+        } else {
+            debugLog(QStringLiteral("frame stall returned (%1)").arg(stall->reason));
+        }
+        emit frameStalled(frameStall_);
+    });
 }
 RecordingPipeline::~RecordingPipeline() { tearDown(); }
 
@@ -293,6 +313,9 @@ GstPadProbeReturn RecordingPipeline::stampFrame(GstPad* pad, GstPadProbeInfo* in
             }
             gst_buffer_unmap(buffer, &map);
         }
+    }
+    if (clock->stall) clock->stall->noteBuffer(monotonicNow());
+    if (clock->lastKept) {
         // A static screen's keepalive resends pass once per period so the timeline advances.
         if (same && (clock->lastPassed < 0 || running - clock->lastPassed < clock->lock.periodNs)) { ++clock->sameContents; return GST_PAD_PROBE_DROP; }
     }
@@ -409,6 +432,7 @@ GstPadProbeReturn RecordingPipeline::gateFrame(GstPad*, GstPadProbeInfo* info, g
     GstBuffer* buffer = GST_PAD_PROBE_INFO_BUFFER(info);
     if (!buffer || !GST_BUFFER_PTS_IS_VALID(buffer)) return GST_PAD_PROBE_OK;
     gate->delivered.fetch_add(1);
+    if (gate->stall) gate->stall->noteBuffer(monotonicNow());
     // At a lowered rate a frame is kept once a period has passed since the
     // last kept one, less half a configured frame for the grab's jitter.
     const gint64 pts = gint64(GST_BUFFER_PTS(buffer));
@@ -657,7 +681,10 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     frameClock_.sizeChecked = false;
     frameClock_.sizeMismatch = &streamSizeMismatch_;
     frameClock_.gate = &gate_;
+    frameClock_.stall = &stallWatch_;
     gate_.periodNs = GST_SECOND / options.fps; gate_.delivered = 0; gate_.kept = 0; gate_.lastKept = -1; gate_.toleranceNs = GST_SECOND / options.fps / 2;
+    gate_.stall = &stallWatch_;
+    stallWatch_.reset(monotonicNow());
     // Lab A/B: PUTGD_RECORD_ENCODE_REPEATS=on keeps encoding videorate's repeats after a step.
     encodeRepeats_ = qEnvironmentVariable("PUTGD_RECORD_ENCODE_REPEATS") == "on";
     repeatSkip_.restamps = encoderRestamps(encoder);
@@ -738,6 +765,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // A daemon that hung up on the recorder's connection is the evidence that PipeWire stopped.
     auto abandon = [&] {
         debugLog("start failed: " + failure);
+        stallWatch_.stop();
         if (sourceGone) {
             pollfd hangup{session.fd(), POLLRDHUP, 0};
             const bool daemonGone = ::poll(&hangup, 1, 0) > 0 && (hangup.revents & (POLLHUP | POLLRDHUP | POLLERR));
@@ -837,6 +865,7 @@ Error RecordingPipeline::start(const Options& options) {
     budget_ = options.budgetBytes;
     budgetSignalled_ = false;
     diskStop_ = {};
+    frameStall_ = {};
     storageClock_.invalidate();
     stopping_ = false;
     QStringList failures;
@@ -917,11 +946,13 @@ gint64 RecordingPipeline::runningTime() const { return pipeline_ ? runningNow(pi
 Error RecordingPipeline::pause() {
     if (!pipeline_ || stopping_) return {"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}};
     timeline_.pause(std::max<gint64>(0, runningTime()));
+    stallWatch_.setPaused(true, monotonicNow());
     return {};
 }
 Error RecordingPipeline::resume() {
     if (!pipeline_ || stopping_) return {"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}};
     timeline_.resume(std::max<gint64>(0, runningTime()));
+    stallWatch_.setPaused(false, monotonicNow());
     return {};
 }
 qint64 RecordingPipeline::retainedUs() const {
@@ -951,12 +982,14 @@ QJsonObject RecordingPipeline::status() const {
     status["framesCaptured"] = double(gate_.kept.load());
     status["frameRate"] = rate_.current();
     if (!rateChange_.isEmpty()) status["frameRateReduced"] = rateChange_;
+    if (!frameStall_.isEmpty()) status["frameStall"] = frameStall_;
     return status;
 }
 void RecordingPipeline::stop(std::function<void(Error, qint64)> done) {
     if (!pipeline_) { done({"recording_state", putgd::strings::record::recording_pipeline::nothing_is_recording(), {}}, 0); return; }
     if (stopping_) { done({"recording_busy", putgd::strings::record::recording_pipeline::already_stopping(), {}}, 0); return; }
     stopping_ = true;
+    stallWatch_.stop();
     stopCallback_ = std::move(done);
     // What is still in flight is encoded with its repeats, so the clip ends at
     // the last slot it reached rather than at the last kept frame (#1045).
@@ -1073,6 +1106,7 @@ void RecordingPipeline::poll() {
         if (options_.reopenableSource && GST_MESSAGE_SRC(message) && QByteArrayView(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) == "src") {
             const bool report = !stopping_ && !sourceLost_;
             sourceLost_ = true;
+            stallWatch_.setSuspended(true, monotonicNow());
             debugLog(QStringLiteral("source failed%1: %2").arg(report ? QString() : QStringLiteral(" (reported)"), error.message));
             if (e) g_error_free(e);
             g_free(debug);
@@ -1117,6 +1151,7 @@ void RecordingPipeline::poll() {
         if (seen != microphoneSeen_ || !microphoneQuiet_.isValid()) { microphoneSeen_ = seen; microphoneQuiet_.start(); }
         else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     }
+    if (!stopping_) stallWatch_.poll(monotonicNow());
     if (budgetSignalled_ || stopping_) return;
     observeRate();
     const bool byteLimit = budget_ > 0 && fileBytes() >= budget_;
@@ -1207,6 +1242,7 @@ bool RecordingPipeline::reopenSource() {
     gst_object_unref(peer);
     if (!linked) { gst_element_set_state(fresh, GST_STATE_NULL); gst_bin_remove(GST_BIN(pipeline_), fresh); return false; }
     attachSourceProbes(fresh, stamped, true);
+    stallWatch_.setSuspended(false, monotonicNow());
     sourceLost_ = false;
     ++sourceReopens_;
     if (!gst_element_sync_state_with_parent(fresh)) return false;
@@ -1256,6 +1292,7 @@ bool RecordingPipeline::relaunchFallback(bool dropGpu, bool dropUnthrottled) {
 }
 void RecordingPipeline::tearDown() {
     bus_.stop();
+    stallWatch_.stop();
     unthrottled_ = false;
     gpuConvert_ = false;
     if (!pipeline_) return;

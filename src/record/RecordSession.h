@@ -147,6 +147,7 @@ private:
     bool imageCopyPointer_ = false;  // the source draws the cursor and knows where it is (#1364)
     // A window target resolved by the resident: {rect: logical frame [x,y,w,h], title}.
     QJsonObject window_;
+    QJsonObject frameStall_;
     bool targetClosed_ = false;
     int sourceReopens_ = 0;
     QTimer progress_;

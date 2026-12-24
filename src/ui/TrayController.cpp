@@ -294,6 +294,11 @@ TrayController::TrayController(OperationService& operations,
   logError("recording",{"recording_budget_stopped",stop["message"].toString(),{}},{},Settings::recordingActionName());
   if(available())notifyMessage("recording_budget_stopped",putgd::strings::tray::tray_controller::recording_stopped(),stop["message"].toString(),true);
  });
+ // A recording whose video frames stopped arriving warns right away (#3851).
+ connect(&operations_.recording(),&RecordingService::frameStalled,this,[this](const QString&,const QJsonObject& stall) {
+  logError("recording",{"recording_frame_stalled",stall["message"].toString(),{}},{},Settings::recordingActionName());
+  if(operations_.settingsSnapshot().notifications)notifyMessage("recording_frame_stalled",putgd::strings::tray::tray_controller::recording_picture_stopped(),stall["message"].toString(),true);
+ });
  // History could not save some results; a restart's recovery saves them (#1579). Once per session.
  connect(&operations_,&OperationService::historyResultsUnsaved,this,[this]{
   logError("history",{"history_results_unsaved",putgd::strings::tray::tray_controller::history_results_unsaved(),{}},"history_results_unsaved");

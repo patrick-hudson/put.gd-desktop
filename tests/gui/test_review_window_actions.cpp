@@ -2343,6 +2343,41 @@ private slots:
         QCOMPARE(bar.geometry().topLeft(), QPoint(0, 0));
         QCOMPARE(bar.placedRect(), inside);
     }
+
+    // #3851: warning banner in ControlBar while recording (and clears on recovery) and in ReviewWindow on review.
+    void frameStallWarningShowsInControlBarAndReview() {
+        ControlBar::Options bo;
+        bo.targetLabel = QStringLiteral("Monitor · HDMI-A-1");
+        bo.formats = {QStringLiteral("mp4")};
+        bo.codecs = {{"mp4", QJsonArray{"h264"}}};
+        ControlBar bar(bo, config());
+        bar.show();
+        auto* barBanner = bar.findChild<Ui::Banner*>("frameStallWarning");
+        QVERIFY(barBanner);
+        QVERIFY(!barBanner->isVisibleTo(&bar));
+        bar.setState(QStringLiteral("recording"));
+        const QString msg = QStringLiteral("The video has frozen. Stop recording to keep the part before.");
+        bar.setFrameStall(msg);
+        QVERIFY(barBanner->isVisibleTo(&bar));
+        QCOMPARE(barBanner->textLabel()->text(), msg);
+        bar.setFrameStall({});
+        QVERIFY(!barBanner->isVisibleTo(&bar));
+        bar.setFrameStall(msg);
+        bar.setState(QStringLiteral("ready"));
+        QVERIFY(!barBanner->isVisibleTo(&bar));
+
+        auto ro = options();
+        ro.frameStall = {{"reason", "source_silent"}, {"atUs", 12500000.0}, {"message", msg}};
+        ReviewWindow review(ro, config());
+        review.show();
+        const auto inspected = review.inspect();
+        QCOMPARE(inspected["frameStall"].toString(), QStringLiteral("The video froze at 0:12.5. After that it may show only one picture."));
+        auto* stallBand = review.findChild<Ui::Banner*>("frameStallBand");
+        QVERIFY(stallBand && stallBand->isVisibleTo(&review));
+        stallBand->dismissButton()->click();
+        QVERIFY(!stallBand->isVisibleTo(&review));
+        QVERIFY(review.inspect()["frameStall"].isNull());
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)

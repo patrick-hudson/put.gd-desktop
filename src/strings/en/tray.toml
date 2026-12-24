@@ -282,6 +282,10 @@ context = "Text shown to users in the tray menu and desktop notifications."
 text = "Recording stopped"
 context = "Text shown to users in the tray menu and desktop notifications."
 
+[tray.tray_controller.recording_picture_stopped]
+text = "Recording video froze"
+context = "Desktop notification title shown when a screen recording's video frames stop arriving."
+
 [tray.tray_controller.save_diagnostics]
 text = "Save diagnostics"
 context = "Text shown to users in the tray menu and desktop notifications."

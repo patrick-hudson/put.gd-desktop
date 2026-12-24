@@ -1,6 +1,7 @@
 #pragma once
 #include "AdaptiveRate.h"
 #include "ClickOverlay.h"
+#include "FrameStallWatch.h"
 #include "Microphones.h"
 #include "PauseTimeline.h"
 #include "RecordingStorage.h"
@@ -108,6 +109,8 @@ public:
     // to another source): the clip goes on and that input is silent from there.
     bool microphoneLost() const { return microphone_.lost.load(); }
     QString microphoneLostReason() const { return microphoneLostReason_; }
+    // Video frames stopped arriving while the recording was still running (#3851).
+    QJsonObject frameStall() const { return frameStall_; }
     // #1364: a click at this canvas position now; drawn as a ring into the
     // frames from here on. Ignored unless a capture is running.
     void addClick(QPointF canvasPoint, int button, qint64 ageNs = 0);
@@ -135,6 +138,10 @@ signals:
     void imageCopyLost(putgd::Error);
     // The microphone stopped delivering; the recording continues without it.
     void microphoneGone(QString reason);
+    // Video frames stopped arriving while the recording still runs (#3851).
+    void frameStalled(QJsonObject details);
+    // Video frames resumed after a stall; the bar warning clears while review still notes the freeze.
+    void frameStallCleared();
 private:
     friend class RecordingStorageContract;
     friend class RecordingImageCopyStart;
@@ -158,7 +165,7 @@ private:
     // frames kept, and the period kept frames are spaced by (the configured
     // frame's until the adaptive rate lowers it). ximagesrc's frames pass
     // through gateFrame; a PipeWire stream's cadence lock takes the period.
-    struct RateGate { std::atomic<gint64> periodNs{0}, delivered{0}, kept{0}; gint64 lastKept = -1, toleranceNs = 0; };
+    struct RateGate { std::atomic<gint64> periodNs{0}, delivered{0}, kept{0}; gint64 lastKept = -1, toleranceNs = 0; FrameStallWatch* stall = nullptr; };
     // Lab statistics: repeated compositor times (KWin stamps the output's last
     // presentation, so frames rendered between two presentations share one),
     // distinct frame contents (one sampled row hashed) and arrival intervals.
@@ -172,7 +179,7 @@ private:
     // advancing through videorate.
     // A passed repeat must not cost a changed frame its slot: a change arriving
     // early after a repeat takes the next slot instead of being dropped.
-    struct FrameClock { RateGate* gate = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; QSize expectedSize; bool sizeChecked = false; std::atomic<bool>* sizeMismatch = nullptr; Spread age, interval; FrameLock lock; };
+    struct FrameClock { RateGate* gate = nullptr; FrameStallWatch* stall = nullptr; gint64 previous = -1, arrival = 0, headerPts = -1, repeatedPts = 0, lastArrival = -1, lastPassed = -1; GstBuffer* lastKept = nullptr; gint64 distinctContents = 0, sameContents = 0, early = 0, resyncs = 0, afterRepeat = 0, ownHeld = 0; bool compositorTimes = false, locked = true, lastWasRepeat = false, ownFrames = false; QSize expectedSize; bool sizeChecked = false; std::atomic<bool>* sizeMismatch = nullptr; Spread age, interval; FrameLock lock; };
     static GstPadProbeReturn probe(GstPad*, GstPadProbeInfo*, gpointer);
     // One capture branch before the mix (or the microphone alone): keeps a
     // runaway device clock out of the mixer (#129), feeds the level meter and
@@ -209,6 +216,8 @@ private:
     CropFollow cropFollow_;
     // Probes on a (new) source pad: frame stamping or the rate gate, and the EOS guard.
     void attachSourceProbes(GstElement* source, bool stamped, bool guardEos);
+    FrameStallWatch stallWatch_;
+    QJsonObject frameStall_;
     bool sourceLost_ = false;
     int sourceReopens_ = 0;
     // The last start failed because nothing answered on the session PipeWire socket (#1994).

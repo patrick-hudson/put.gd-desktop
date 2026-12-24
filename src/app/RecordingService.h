@@ -96,6 +96,8 @@ signals:
     void changed(const QString& operationId);
     // The capture ended itself on its byte budget (#225); `stop` is recording.inspect's stopDetails.
     void budgetStopped(const QString& operationId, const QJsonObject& stop);
+    // Video frames stopped arriving while the recording still runs (#3851).
+    void frameStalled(const QString& operationId, const QJsonObject& stall);
     // #3156: the review window was asked for (invoke) and the desktop kept it behind another one, or it came forward since.
     void reviewBehind(const QString& operationId, bool behind);
 private:
@@ -160,6 +162,7 @@ private:
         // a budget stop {reason, message, hint, budgetBytes, maxFileBytes, durationUs, freeBytes?, ...}.
         QString budgetLimit;
         QJsonObject stopDetails;
+        QJsonObject frameStall;
         int exports = 0;
         quint64 generation = 0;
         // Since the session was accepted: the log's step timings (#250).
@@ -177,6 +180,7 @@ private:
     void cancelActive(JsonReply);
     void handleEvent(const QJsonObject&);
     void stoppedOnBudget(Session&, const QJsonObject& observed = {});
+    void noteFrameStall(Session&, const QJsonObject& stall);
     // `remembered`: the tray, dashboard and shortcut entry, whose microphone
     // and click-highlight choices are preferences, not requests: where one is
     // unavailable the recording prepares without it instead of failing.

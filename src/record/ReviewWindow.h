@@ -277,7 +277,9 @@ public:
         QJsonObject upload;
         // The working clip's size, for the upload size estimate (zero: read from workingClip).
         qint64 workingBytes = 0;
-        QJsonObject annotationDefaults; };
+        QJsonObject annotationDefaults;
+        // Video frames stopped arriving during capture (#3851): {reason, atUs, message}.
+        QJsonObject frameStall; };
     ReviewWindow(const Options&, const RecordingConfig&, QWidget* parent = nullptr);
     ~ReviewWindow() override;
     // The resident's edit. answer, when this push answers one of the window's
@@ -298,6 +300,8 @@ public:
     void showExportError(const QString& reason);
     // A standing banner above the viewer (why the recording stopped); empty hides it.
     void setNotice(const QString& text);
+    // A warning banner above the viewer when video frames stopped arriving during capture (#3851); empty hides it.
+    void setFrameStall(const QString& text);
     // Upload closes the window; a refused export brings it back with the reason. `exported`
     // {bytes, revision, format, codec}: an export its destination refused for its size; the
     // window then says that exact size and keeps Upload to that destination off.
@@ -635,6 +639,7 @@ private:
     QTimer tileTimer_;
     QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr, *draftState_ = nullptr;
     QWidget* noticeBand_ = nullptr;
+    Ui::Banner* stallBand_ = nullptr;
     QWidget* viewerToolBand_ = nullptr;
     void dockToolBanners(QWidget* destParent);
     ViewerBanner *placeBanner_ = nullptr, *blurBanner_ = nullptr, *frameError_ = nullptr, *toolNote_ = nullptr;

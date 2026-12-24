@@ -1425,6 +1425,23 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     noticeBand->hide();
     noticeBand_ = noticeBand;
     banners->addWidget(noticeBand);
+    // Video frames stopped arriving during capture (#3851); hidden otherwise.
+    stallBand_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, bannerArea);
+    stallBand_->setObjectName("frameStallBand");
+    stallBand_->setTinted(true);
+    stallBand_->setDismissible(true);
+    stallBand_->textLabel()->setObjectName("frameStallNotice");
+    stallBand_->textLabel()->setAccessibleName(putgd::strings::record::review_window::picture_stall_warning());
+    connect(stallBand_->dismissButton(), &QToolButton::clicked, this, [this]{ setFrameStall({}); });
+    stallBand_->hide();
+    banners->addWidget(stallBand_);
+    if (!options.frameStall.isEmpty()) {
+        const qint64 atUs = qint64(options.frameStall.value("atUs").toDouble(-1));
+        stallBand_->setText(atUs > 0
+            ? putgd::strings::record::review_window::picture_stopped_at(durationText(atUs))
+            : putgd::strings::record::review_window::picture_stopped());
+        stallBand_->show();
+    }
     auto* messageRow = static_cast<QHBoxLayout*>(toolMessages_->layout());
     // Short notes: "Loading frame…", the arrows' owner, what an undo undid (W6, W8, W10).
     toolNote_ = new ViewerBanner(ViewerBanner::Tone::Info, toolMessages_);
@@ -3206,6 +3223,11 @@ void ReviewWindow::setNotice(const QString& text) {
     noticeBand_->setVisible(!text.isEmpty());
     refreshBanners();
 }
+void ReviewWindow::setFrameStall(const QString& text) {
+    stallBand_->setText(text);
+    stallBand_->setVisible(!text.isEmpty());
+    refreshBanners();
+}
 void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& exported, const QString& code, bool namesStep, const QString& activationToken) {
     closing_ = false;
     if (!activationToken.isEmpty()) putgd::activateWindow(this, activationToken);
@@ -3760,7 +3782,7 @@ void ReviewWindow::refreshPanel() {
 void ReviewWindow::refreshBanners() {
     if (!placeBanner_) return;
     refreshNote();
-    const bool any = !noticeBand_->isHidden() || !statusRow_->isHidden();
+    const bool any = !noticeBand_->isHidden() || !stallBand_->isHidden() || !statusRow_->isHidden();
     if (bannerArea_->isHidden() == any) bannerArea_->setVisible(any);
     placeBanners();
 }
@@ -4136,6 +4158,7 @@ QJsonObject ReviewWindow::inspect() const {
         {"audio", format_->text()}, {"previewMuted", true}, {"audioRequested", audioIntent_}, {"audioEffective", effectiveAudio(config_, options_.audioRecorded, audioIntent_)},
         {"destination", options_.destination}, {"sharingMode", options_.sharingMode}, {"sharing", sharingName(options_.sharingMode, options_.links)}, {"uploadSummary", options_.uploadSummary},
         {"notice", noticeBand_->isVisibleTo(this) ? QJsonValue(notice_->text()) : QJsonValue(QJsonValue::Null)},
+        {"frameStall", stallBand_->isVisibleTo(this) ? QJsonValue(stallBand_->textLabel()->text()) : QJsonValue(QJsonValue::Null)},
         {"preview", QJsonObject{{"error", view_->previewError().isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(view_->previewError())}, {"stale", view_->stale()}, {"frameTimeUs", view_->hasFrame() ? QJsonValue(double(view_->frameTime())) : QJsonValue(QJsonValue::Null)}, {"shownUs", shownFor_ == playhead_ ? QJsonValue(double(shownActual_)) : QJsonValue(QJsonValue::Null)}, {"frameSize", QJsonArray{view_->frameSize().width(), view_->frameSize().height()}}, {"skimSize", QJsonArray{view_->skimSize().width(), view_->skimSize().height()}},
             // An edge drag's frame shown and held until its proposal is answered (W4).
             {"edgePreviewUs", edgePreview_ ? QJsonValue(double(*edgePreview_)) : QJsonValue(QJsonValue::Null)}, {"edgeHeld", edgeHoldProposal_ != 0},

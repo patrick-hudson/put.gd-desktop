@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <array>
@@ -30,8 +31,9 @@ struct ImageCopySource::Impl {
     bool colorChart = false;
     qint64 clipTimeAtAttach = -1;  // how long the clip had been running when the pictures started
     void run() {
-        while (!gateOpen && !stopping) g_usleep(5000);
         for (guint8 shade = 0; !stopping; shade += 7) {
+            while (!gateOpen && !stopping) g_usleep(5000);
+            if (stopping) break;
             GstBuffer* buffer = gst_buffer_new_allocate(nullptr, 320 * 240 * 4, nullptr);
             if (colorChart) {
                 GstMapInfo map{};
@@ -357,6 +359,43 @@ private slots:
             PUTGD_TRY_VERIFY(stopped);
             QVERIFY(framesIn(opts.output) > 0);
         }
+    }
+
+    // #3851: a live source that stops delivering any buffers for 5 s while
+    // unpaused emits frameStalled with the last picture's clip time, clears the
+    // live warning if buffers resume, and keeps the freeze time for review.
+    void silentSourceFiresFrameStalled() {
+        ImageCopySource source;
+        RecordingPipeline pipeline;
+        QSignalSpy stalled(&pipeline, &RecordingPipeline::frameStalled);
+        QSignalSpy cleared(&pipeline, &RecordingPipeline::frameStallCleared);
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        PUTGD_TRY_VERIFY(pipeline.video_.passed > 5);
+        QVERIFY(stalled.isEmpty());
+        QVERIFY(!pipeline.status().contains("frameStall"));
+
+        // Freeze the source completely (0 buffers/s).
+        source.d_->gateOpen = false;
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(stalled.size(), 1, 7000);
+        const auto details = stalled.first().first().toJsonObject();
+        QCOMPARE(details["reason"].toString(), QStringLiteral("source_silent"));
+        // Clip time is the last picture before silence (~0.2-1 s), not the ~5.5 s warning time.
+        QVERIFY(details["atUs"].toDouble() > 0);
+        QVERIFY(details["atUs"].toDouble() < 3'000'000.0);
+        QVERIFY(!details["message"].toString().isEmpty());
+        QCOMPARE(pipeline.status()["frameStall"].toObject(), details);
+        QCOMPARE(pipeline.frameStall(), details);
+
+        // Buffers resume: bar warning clears while frameStall retains the first freeze time.
+        source.d_->gateOpen = true;
+        PUTGD_TRY_COMPARE(cleared.size(), 1);
+        QCOMPARE(pipeline.frameStall(), details);
+
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QCOMPARE(stalled.size(), 1);
     }
 };
 }

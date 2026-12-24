@@ -24,6 +24,7 @@ class QLabel;
 class QPushButton;
 class QTimer;
 class QScreen;
+namespace putgd::Ui { class Banner; }
 
 namespace putgd::record {
 // How the helper's own surfaces reach the screen. X11 windows bypass the window
@@ -168,6 +169,9 @@ public:
     float microphoneLevel() const;
     // The microphone went away during the recording; the bar says so.
     void setMicrophoneLost(const QString& reason);
+    // Video frames stopped arriving while the recording still runs (#3851).
+    void setFrameStall(const QString& message);
+    QString frameStall() const { return frameStall_; }
     // The input the toggle would open changed while the bar is at Ready: a microphone was plugged
     // in or pulled, or the default input changed. The toggle, its text and what will be recorded
     // follow; what the user asked for is kept, so a remembered choice takes effect again once there
@@ -220,6 +224,8 @@ private:
     RecordingConfig config_;
     bool audioIntent_ = false, microphoneIntent_ = false;
     QString microphoneLost_;
+    QString frameStall_;
+    Ui::Banner* stallBanner_ = nullptr;
     QCheckBox* microphone_ = nullptr;
     QWidget* meter_ = nullptr;
     Options options_;

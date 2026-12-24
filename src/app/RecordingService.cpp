@@ -168,6 +168,7 @@ QJsonObject RecordingService::publicJson(const Session& s) const {
     if (!s.target.window.isEmpty()) o["window"] = s.target.window;
     if (!s.stopReason.isEmpty()) o["stopReason"] = s.stopReason;
     if (!s.stopDetails.isEmpty()) o["stopDetails"] = s.stopDetails;
+    if (!s.frameStall.isEmpty()) o["frameStall"] = s.frameStall;
     return o;
 }
 // The helper ended the capture on its byte budget (#225): say which bound ran
@@ -208,6 +209,14 @@ void RecordingService::stoppedOnBudget(Session& s, const QJsonObject& observed) 
     logging::warning(logRecording(), "Recording stopped on its budget", {{"operationId", s.op.id}, {"stop", details}});
     backend_->control(s.op.id, "notice", {{"text", details["message"]}}, [](Error, QJsonObject) {});
     emit budgetStopped(s.op.id, details);
+}
+void RecordingService::noteFrameStall(Session& s, const QJsonObject& stall) {
+    if (stall.isEmpty() || !s.frameStall.isEmpty()) return;
+    s.frameStall = stall;
+    logging::warning(logRecording(), "Recording video frames stalled", {{"operationId", s.op.id}, {"frameStall", stall}});
+    host_.observe(s.op);
+    emit changed(s.op.id);
+    emit frameStalled(s.op.id, s.frameStall);
 }
 void RecordingService::noteCaptured(Session& s, const QJsonObject& result, bool required) {
     const auto sources = result["audioSources"].toObject();
@@ -402,7 +411,10 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         if (!clickError.isUndefined()) s.progress["clickHighlightsError"] = clickError;
         qint64 duration = 0;
         if (integer(event["durationUs"], 0, recording::maximumClipUs, &duration)) s.duration = duration;
+        if (progress.value("frameStall").isObject()) noteFrameStall(s, progress["frameStall"].toObject());
         host_.observe(s.op);
+    } else if (kind == "frameStall" && (s.state == RecordingState::Recording || s.state == RecordingState::Paused || s.state == RecordingState::Stopping)) {
+        noteFrameStall(s, event["frameStall"].toObject());
     } else if (kind == "stopped" && (s.state == RecordingState::Recording || s.state == RecordingState::Paused || s.state == RecordingState::Stopping)) {
         // The helper stopped on its own (budget, source loss) with a reviewable clip.
         qint64 duration = 0;
@@ -416,6 +428,7 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         s.stopReason = event["reason"].toString();
         updateCanvas(s.canvas, event["canvas"]);
         recording::clampAnimationSize(s.config, s.canvas, limits(s.op.settings));
+        if (event.value("frameStall").isObject()) noteFrameStall(s, event["frameStall"].toObject());
         if (s.stopReason == "budget") stoppedOnBudget(s, event["stopDetails"].toObject());
         transition(s, RecordingState::Reviewing);
     } else if (kind == "reviewBehind" && s.state == RecordingState::Reviewing) {
@@ -1023,6 +1036,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
                 s.stopReason = "user";
                 updateCanvas(s.canvas, result["canvas"]);
                 recording::clampAnimationSize(s.config, s.canvas, limits(s.op.settings));
+                if (result.value("frameStall").isObject()) noteFrameStall(s, result["frameStall"].toObject());
                 transition(s, RecordingState::Reviewing);
             }
             reply({}, publicJson(s));

@@ -689,6 +689,32 @@ private slots:
    QVERIFY(QFile::exists(journal.operation(opId).items[0].local.path));
   }
  }
+
+ void frameStallIsReportedThroughInspectStopAndSignal(){
+  Harness h;
+  PUTGD_TRY_VERIFY(h.operations->ready());
+  QSignalSpy stalled(&h.operations->recording(),&RecordingService::frameStalled);
+  const auto prepared=h.rec("prepare",{{"target",QJsonObject{{"kind","region"},{"rect",QJsonArray{10,10,640,360}}}},{"format","mp4"}});
+  QVERIFY2(!prepared.error,qPrintable(prepared.error.message));
+  const auto id=prepared.result["recordingId"].toString();
+  QVERIFY(!h.rec("start",{{"id",id}}).error);
+  const QJsonObject stall{{"reason","source_silent"},{"atUs",12500000.0},{"message","The video has frozen. Stop recording to keep the part before."}};
+  h.backend->sink({{"id",id},{"event","frameStall"},{"frameStall",stall}});
+  PUTGD_TRY_COMPARE(stalled.size(),1);
+  // A second report for the same session is ignored so notifications fire once.
+  h.backend->sink({{"id",id},{"event","progress"},{"durationUs",15000000.0},{"frameStall",stall}});
+  QCOMPARE(stalled.size(),1);
+  const auto live=h.rec("inspect",{{"id",id}});
+  QVERIFY(!live.error);
+  QCOMPARE(live.result["frameStall"].toObject(),stall);
+  const auto stopped=h.rec("stop",{{"id",id}});
+  QVERIFY(!stopped.error);
+  QCOMPARE(stopped.result["frameStall"].toObject(),stall);
+  const auto review=h.rec("inspect",{{"id",id}});
+  QVERIFY(!review.error);
+  QCOMPARE(review.result["frameStall"].toObject(),stall);
+  QVERIFY(!h.rec("cancel",{{"id",id}}).error);
+ }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)

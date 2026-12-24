@@ -839,7 +839,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=read)
     async def get_recording(id: str) -> Json:
-        """Read the session: state, pending command, whether a region selector is open (selecting), target, config, canvas, retained durationUs, trim/masks with their revision, helper progress (exportFraction while exporting), where the control bar went (overlayExcluded, overlayPlacement), lastExport (the latest copy/upload export: status exporting|saved|failed, revision, path, bytes, error), stopReason (budget when the recording stopped itself) with stopDetails (reason disk_space|max_file_bytes, message, hint, budgetBytes, maxFileBytes, durationUs, and freeBytes/reserveBytes/availableBytes for the disk) and any error. An ended session is recording_unavailable; get_operation has its outcome."""
+        """Read the session: state, pending command, whether a region selector is open (selecting), target, config, canvas, retained durationUs, trim/masks with their revision, helper progress (exportFraction while exporting), where the control bar went (overlayExcluded, overlayPlacement), lastExport (the latest copy/upload export: status exporting|saved|failed, revision, path, bytes, error), frameStall ({reason, atUs, message} when video frames stopped arriving during capture), stopReason (budget when the recording stopped itself) with stopDetails (reason disk_space|max_file_bytes, message, hint, budgetBytes, maxFileBytes, durationUs, and freeBytes/reserveBytes/availableBytes for the disk) and any error. An ended session is recording_unavailable; get_operation has its outcome."""
         return await adapter.call('recording.inspect', {'id': id}) if identifier(id) else invalid()
 
     @server.tool(annotations=effect)

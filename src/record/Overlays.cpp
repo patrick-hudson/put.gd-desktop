@@ -523,6 +523,12 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     for (auto* w : std::initializer_list<QWidget*>{dot_, state_label_, time_, choices_, question_}) top_->addWidget(w);
     top_->addStretch(1);
     for (auto* w : std::initializer_list<QWidget*>{record_, pause_, resume_, stop_, keep_, discard_, cancel_}) top_->addWidget(w);
+    stallBanner_ = new Ui::Banner(Ui::Banner::Tone::Warning, {}, this);
+    stallBanner_->setObjectName("frameStallWarning");
+    stallBanner_->setTinted(true);
+    stallBanner_->setAccessibleName(putgd::strings::record::overlays::picture_stopped());
+    stallBanner_->hide();
+    rows->addWidget(stallBanner_);
     connect(record_, &QPushButton::clicked, this, &ControlBar::recordRequested);
     connect(pause_, &QPushButton::clicked, this, &ControlBar::pauseRequested);
     connect(resume_, &QPushButton::clicked, this, &ControlBar::resumeRequested);
@@ -559,7 +565,7 @@ void ControlBar::arrange(bool twoRows) {
     auto* rows = static_cast<QVBoxLayout*>(layout());
     top_->removeWidget(choices_);
     rows->removeWidget(choices_);
-    if (twoRows) rows->addWidget(choices_, 0, Qt::AlignLeft);
+    if (twoRows) rows->insertWidget(rows->indexOf(stallBanner_), choices_, 0, Qt::AlignLeft);
     else top_->insertWidget(top_->indexOf(time_) + 1, choices_);
 }
 void ControlBar::fitTo(const QRect& screen) {
@@ -580,11 +586,14 @@ void ControlBar::refresh() {
     // The question belongs to a recording that can still be discarded.
     if (!recording && !paused) confirming_ = false;
     const bool asking = confirming_ && !handle;
+    const bool stalled = !frameStall_.isEmpty() && !ready && !asking;
     const auto& tokens = Theme::current();
     setPalette(Ui::palette());
     record_->setIcon(Ui::icon("record-dot", tokens.live));
     setProperty("themeScheme", Theme::name(Theme::scheme()));
-    dot_->setColor(recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary);
+    dot_->setColor(stalled ? tokens.warning : recording ? tokens.live : paused ? tokens.textMuted : tokens.textSecondary);
+    stallBanner_->setText(frameStall_);
+    stallBanner_->setVisible(stalled);
     state_label_->setText(recording ? putgd::strings::record::overlays::recording() : paused ? putgd::strings::record::overlays::paused() : ready ? putgd::strings::record::overlays::ready_to_record() : putgd::strings::record::overlays::stopping());
     // Once recording starts these are information, not disabled choices.
     const bool withSound = config_.audio.system && !config_.silent();
@@ -772,6 +781,12 @@ void ControlBar::setMicrophoneLost(const QString& reason) {
     lockedFacts_->setToolTip(reason);
     refresh();
 }
+void ControlBar::setFrameStall(const QString& message) {
+    if (frameStall_ == message) return;
+    frameStall_ = message;
+    refresh();
+    if (!frameStall_.isEmpty()) stallBanner_->announce();
+}
 void ControlBar::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.fillRect(rect(), Theme::current().bg);
@@ -787,12 +802,14 @@ QSize ControlBar::widestSize() {
     handle_ = false;
     QSize widest;
     const bool asking = std::exchange(confirming_, false);
+    const QString stall = std::exchange(frameStall_, {});
     for (const char* each : {"ready", "recording", "paused", "stopping"}) {
         state_ = QString::fromLatin1(each);
         for (const bool question : {false, true}) { confirming_ = question; refresh(); widest = widest.expandedTo(size()); }
     }
     state_ = state;
     confirming_ = asking;
+    frameStall_ = stall;
     handle_ = handle;
     refresh();
     placed_ = placed;
