@@ -168,4 +168,4 @@ def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, op
     # Ubuntu's own reminder is off before put.gd starts, and stays as it is elsewhere.
     off = [step for step in did if isinstance(step, str) and 'update-notifier' in step]
     assert len(off) == 2 * (desktop == 'ubuntu-gnome-wayland') and did[1:1 + len(off)] == off
-    assert [step for step in did if not isinstance(step, str) or step == 'click'][:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}]
+    assert [step for step in did if not isinstance(step, str) or step == 'click'][:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}][:1 if reminder else 2]
