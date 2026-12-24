@@ -251,3 +251,18 @@ def test_put_gds_window_that_is_never_drawn_is_not_the_dialog(monkeypatch, nodes
     monkeypatch.setattr(dialogs.in_turn, 'found', lambda ctx, **what: None)
     with pytest.raises(Seen if right else RecipeFailed):
         dialogs._whose(ctx, 'portal', {'folder': '/f'})
+
+
+@pytest.mark.parametrize('kind, paste, mode, wrote', [
+    ('toplevel-pixels', True, 'open', ['!/r/a.png', 'Home', 'Delete']),     # Budgie, 2026-12-23 (#3303)
+    ('toplevel-pixels', True, 'folder', ['!/r/a.png', 'Home', 'Delete']),
+    ('kwin', True, 'open', ['/r/a.png']),
+    ('kwin', False, 'save', ['!/r/a.png', 'Home', 'Delete'])])              # Debian, the same day
+def test_qts_list_of_files_does_not_lie_over_put_gds_own_file_window(monkeypatch, kind, paste, mode, wrote):
+    did = []
+    monkeypatch.setattr(dialogs, 'enter_text', lambda ctx, words: did.append(words))
+    monkeypatch.setattr(dialogs, '_frame', lambda *_: None)
+    ctx = SimpleNamespace(profile={'compositor': {'kind': kind}, 'dialogs': {'backends': {'fallback': {}}}}, type_text=did.append,
+                          click=lambda *_, **__: None, keys=lambda *keys: did.extend(keys))
+    dialogs._typed(ctx, 'fallback', '/r/a.png', mode, paste=paste)
+    assert did == ['Ctrl+A', *wrote]

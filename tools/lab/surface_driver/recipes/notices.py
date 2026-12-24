@@ -310,7 +310,7 @@ def show_sensitive(ctx):
             text._leaves_full_screen(ctx, page.role)
             rect = page.now(rect)
         else:
-            rect = page.beside_panel()
+            rect = _over_the_panel(ctx, page, page.beside_panel())
         tray._earlier_banners_away(ctx)
         known = [n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)]
         before = albums.writes(ctx, scope, service)
@@ -361,6 +361,17 @@ def show_sensitive(ctx):
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
     in_turn.end(ctx)
+
+
+def _over_the_panel(ctx, page, rect):
+    """RECT where the text really is. The page takes it that the desktop's panel is at the top, and Cinnamon has it at the bottom: the
+    selection lay a panel's height too low (Mint, 2026-12-24)."""
+    if ctx.profile.get('notification_server') != 'cinnamon':
+        return rect
+    window = ctx.geometry(page.role)
+    below = seen.screen(ctx).height - window['y'] - window['height']
+    ctx.expect(0 <= below < 100, 'the page ends at the panel or at the bottom of the screen')
+    return [rect[0], rect[1] - below, *rect[2:]]
 
 
 def _moved_to(ctx, x, y):
