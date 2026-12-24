@@ -1283,6 +1283,25 @@ class NothingStaysAfterTheTimeLimit(unittest.TestCase):
         self.assertEqual(done[1:], ['recording.cancel', 5])
 
 
+class ThePointerIsNotInTheRecording(unittest.TestCase):
+    def test_it_lies_beside_the_pattern_before_a_recording_with_a_cover_begins(self):
+        """NixOS, 2026-12-24: it lay just above the cover, left there by the check before, and all 120 frames had "the cover spilling over its box"."""
+        done, pattern = [], (640, 380, 640, 320)
+        ctx = SimpleNamespace(fixture=lambda _name: SimpleNamespace(rect=pattern), expect=lambda *_: None,
+                              target=SimpleNamespace(capture_image=lambda _head: SimpleNamespace(size=(1920, 1080))),
+                              click_drawn=lambda x, y, _head, _still, button: done.append((x, y, button)))
+
+        def record(*_, **__):
+            done.append('recording')
+            raise RecipeFailed('far enough')
+        with patch.object(recording, '_cli', return_value=lambda _command: {'audio': {'system': True}}), patch.object(recording, '_record', record), \
+                self.assertRaisesRegex(RecipeFailed, 'far enough'):
+            recording._every_format(ctx, ())
+        (x, y, button), then = done
+        self.assertEqual((button, then), (None, 'recording'))
+        self.assertTrue(0 < x < pattern[0] and 0 < y < 1080, done)
+
+
 class WhatTheServerHas(unittest.TestCase):
     """The receipt of a check says which file was compared, also when there was none."""
     def setUp(self):
