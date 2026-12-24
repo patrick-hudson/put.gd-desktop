@@ -211,8 +211,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   explain the frame together: they must account for at least 90% of the rows that show something,
   neither alone for 95%, they must change from one to the other at least three times, and no other
   place may come within 15% (`kClear`) — except when the two offsets explain at least 99% of shown
-  rows (`kExact`), in which case a rival at a repeating row pitch still stands apart if it leaves at
-  least 5% (`kEach`) and 8 (`kEachRows`) rows unexplained. Non-zero steps shorter than `kLineRows`
+  rows (`kExact`), in which case any rival (such as one at a repeating row pitch) no longer blocks
+  the pair if its share is at least 5 percentage points below the pair's (`kEach`) and it leaves at
+  least 8 rows unexplained (`kEachRows`). Non-zero steps shorter than `kLineRows`
   (8 px) require that same 99% bar, while a settle at rest (`0`/`+1` or `-1`/`0`) is always
   refused. Then the frame's lines are put back on the rows they have in the last
   placed frame: a row between two lines is repeated or left out, and what stands still (a header,
