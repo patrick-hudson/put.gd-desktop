@@ -182,7 +182,7 @@ class TheClick(unittest.TestCase):
 class TheRecording(unittest.TestCase):
     def test_one_that_ends_by_itself_is_noticed_at_once(self):
         blocked = lambda reason: Context.blocked(None, reason)
-        ctx = SimpleNamespace(fixture=lambda name: {'prepare': {}}, shell=lambda command: {'stdout': '1048576'}, blocked=blocked)
+        ctx = SimpleNamespace(fixture=lambda name: upload_estimate.Fixture(prepare={}), shell=lambda command: {'stdout': '1048576'}, blocked=blocked)
         with (patch.object(upload_estimate, '_noisy', lambda ctx: nullcontext()), patch.object(upload_estimate, 'started', lambda scope, scene: 'one'),
               patch.object(upload_estimate, 'actual_working', lambda scope, rid: '/r/working.mkv'), patch.object(upload_estimate.selectors, '_screen', lambda ctx: [0, 0, 9, 9]),
               patch.object(upload_estimate.review, '_inspect', lambda ctx, rid: {'state': 'reviewing', 'stopReason': 'budget'}),
