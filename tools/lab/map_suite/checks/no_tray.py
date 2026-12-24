@@ -27,7 +27,7 @@ def opened(g, seconds):
 
 
 def pictures_kept(g):
-    return g.ask('call', method='history.list', params=dict(limit=1))['total']
+    return g.ask('call', method='history.list', params=dict(limit=1, localStatus='saved'))['total']
 
 
 def ends_with_its_window(g):
@@ -47,7 +47,7 @@ def dead_entry(g):
           '> "$HOME/.local/share/applications/putgd.desktop"')
 
 
-@guest_check(KEY, packages=('rpm',), desktops=('fedora-gnome-wayland',), timeout=1200,
+@guest_check('start.no-tray', packages=('rpm',), desktops=('fedora-gnome-wayland',), timeout=1200,
              red=(ends_with_its_window, no_extension, dead_entry, hangs, hidden_entry))
 def without_a_tray(g):
     """Everything that put.gd needs from people without its icon. That it tells them about the icon waits for #3921."""
@@ -56,7 +56,7 @@ def without_a_tray(g):
     open_from_apps(g)
     g.expect(opened(g, 40), 'put.gd was started from the apps and showed no window')
     g.ask('ready')
-    g.expect_lab(not g.ask('call', method='ui.snapshot')['diagnostics']['trayAvailable'], 'put.gd has found a tray here')
+    g.expect(not g.ask('call', method='ui.snapshot')['diagnostics']['trayAvailable'], 'put.gd says that there is a tray, and there is none')
     # Without an output a capture ends in a message about that, so this person has switched the local copies on.
     g.ask('patch', change=dict(archive=dict(keepUploads=True), actions=dict(region=dict(destination='local'))))
 
@@ -72,9 +72,9 @@ def without_a_tray(g):
     before = pictures_kept(g)
     g.break_here(no_extension)
     g.key('ctrl', 'shift', '1')
-    time.sleep(2.5)
-    selecting = g.ask('selecting')
+    time.sleep(1)       # its line "Drag to select" is gone again soon
     g.frame('hotkey')
+    selecting = g.ask('selecting')
     with proves(g, KEY, 'the hotkey for a region works while the window is closed', 'hotkey.png'):
         g.expect(selecting, 'the hotkey did not start a selection while the window was closed')
     g.drag((400, 400, 700, 560))

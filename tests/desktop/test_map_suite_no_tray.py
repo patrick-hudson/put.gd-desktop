@@ -35,7 +35,8 @@ class Fedora(guest.Guest):
 
     def ask(self, command, timeout=120, **more):
         if command == 'call':
-            return dict(total=self.kept) if more['method'] == 'history.list' else dict(diagnostics=dict(trayAvailable=False))
+            return (dict(total=self.kept if more['params'].get('localStatus') == 'saved' else 9) if more['method'] == 'history.list'
+                    else dict(diagnostics=dict(trayAvailable=self.trouble == 'sees a tray')))
         if command == 'close_window':
             self.window = False
         elif command == 'quit':
@@ -96,7 +97,8 @@ def test_each_deliberate_failure_is_noticed_where_it_belongs(tmp_path, number):
     assert [p['shown_by'] for p in found['shown']] == SHOWN[:number]
 
 
-@pytest.mark.parametrize('trouble, said', [('gone for good', 'did not come back'), ('nothing kept', 'was not kept'), ('no login', 'no window of put.gd came up')])
+@pytest.mark.parametrize('trouble, said', [('gone for good', 'did not come back'), ('nothing kept', 'was not kept'), ('no login', 'no window of put.gd came up'),
+                                           ('sees a tray', 'there is none')])
 def test_a_put_gd_that_leaves_people_without_a_way_fails(tmp_path, monkeypatch, trouble, said):
     monkeypatch.setattr(Fedora, 'trouble', trouble)
     with pytest.raises(guest.Failed, match=said):
