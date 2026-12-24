@@ -358,6 +358,27 @@ private slots:
             QVERIFY(framesIn(opts.output) > 0);
         }
     }
+    // #3519: when the first frame arrives well after PLAYING (as on a slow PipeWire
+    // negotiation), frame 0 stays at t=0 (so early audio is never trimmed) while the
+    // initial GAP backfill burst between 0 and the first live change is skipped.
+    void lateFirstFrameDoesNotBackfillDuplicates() {
+        ImageCopySource source;
+        source.d_->gateOpen = false;
+        RecordingPipeline pipeline;
+        const auto error = pipeline.start(options(source, {encoder_}));
+        QVERIFY2(!error, qPrintable(error.message));
+        QVERIFY2(pipeline.runningTime() >= 500'000'000, "pipeline did not wait past 500 ms before first frame");
+        source.d_->gateOpen = true;
+        PUTGD_TRY_VERIFY(pipeline.video_.passed > 10);
+        QCOMPARE(pipeline.video_.firstPassed.load(), 0);
+        QVERIFY2(pipeline.repeatSkip_.skipped.load() >= 10,
+                 qPrintable(QStringLiteral("expected initial GAP backfill to be skipped, got %1").arg(pipeline.repeatSkip_.skipped.load())));
+        QVERIFY(!pipeline.repeatSkip_.startupGap.load());
+        bool stopped = false;
+        pipeline.stop([&](Error e, qint64) { stopped = !e; });
+        PUTGD_TRY_VERIFY(stopped);
+        QCOMPARE(framesIn(clip()), pipeline.video_.passed.load());
+    }
 };
 }
 QTEST_GUILESS_MAIN(putgd::record::RecordingImageCopyStart)

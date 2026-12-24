@@ -628,6 +628,130 @@ def remove(ctx):
     _frame(ctx, 'after')
 
 
+def _ask_to_remove(ctx, index):
+    """Choose a destination in the list, and Remove destination… in its menu. The question is open then."""
+    _selected(ctx, index)
+    label = _get(ctx)['document']['profiles'][index]['label']
+    ctx.wait(lambda: _accessible(ctx, 'destinationLabel').get('text') == label, 'the chosen destination is open')
+    _click(ctx, 'destinationActions')
+    _click(ctx, 'text:Remove destination…', window='destinationActionsMenu')
+    _confirmation_frame(ctx, 'confirmDestinationRemove')
+
+
+@recipe('confirm.remove-destination', needs=NEEDS, destinations=('local',), timeout=600, red=in_turn.red)
+@in_turn.check
+@_failure_frame
+def remove_question(ctx):
+    """The middle one of three destinations: the question names it, Cancel keeps it, and Remove destination removes it and nothing else."""
+    from . import history
+    question, three = 'confirmDestinationRemove', _open(ctx, 3)[1]
+    _confirmation_capture(ctx, question)
+    first, middle, last = three
+    rest = lambda: {key: value for key, value in _get(ctx)['document'].items() if key != 'profiles'}
+    settings_before = rest()
+    cancel = lambda: _click(ctx, 'text:Cancel', window=question)
+
+    names_it = 'the question names the destination that was chosen'
+
+    def named():
+        read = []
+        try:
+            ctx.wait(lambda: read.append(history._label_drawn(ctx, question, 'Remove *from Destinations*'))
+                     or history._has_words(read[-1], 'Remove "%s" from Destinations?' % middle['label']), names_it, timeout=10)
+        finally:
+            in_turn.found(ctx, chosen=middle['label'], the_question_on_the_screen=read[-1:])
+
+    def about(index):
+        cancel()
+        _ask_to_remove(ctx, index)
+    _ask_to_remove(ctx, 1)
+    in_turn.look(ctx, lambda: about(0), named, lambda: about(1), shows=names_it)
+
+    def left(profiles, shows):
+        """The file that put.gd saved and the list on the page have these destinations, and every other setting is as it was."""
+        labels = [p['label'] for p in profiles]
+        listed = lambda: [row['name'].split('\n')[0] for row in _rows(ctx)]
+        in_file = lambda: _get(ctx)['document']['profiles']
+
+        def seen():
+            try:
+                in_turn.stays(ctx, lambda: in_file() == profiles and listed() == labels and rest() == settings_before, shows)
+            finally:
+                in_turn.found(ctx, names_in_the_file=[p['label'] for p in in_file()], names_in_the_list=listed(),
+                              other_settings_are_as_before=rest() == settings_before)
+        return seen
+    cancel()
+    keeps = 'Cancel keeps all three destinations'
+    in_turn.look(ctx, lambda: _patch(ctx, {'profiles': [first, last]}), left(three, keeps), lambda: _patch(ctx, {'profiles': three}), shows=keeps)
+    ctx.focus('destinations')
+    _frame(ctx, 'after-cancel')
+
+    def remove_it():
+        _ask_to_remove(ctx, 1)
+        _click(ctx, 'confirmDiscard', window=question)
+    removes = 'Remove destination removes this one, from the page and from the settings, and nothing else'
+    in_turn.act(ctx, remove_it, left([first, last], removes), shows=removes)
+    _saved(ctx, lambda doc: doc['profiles'] == [first, last], 'the settings file on the disk says the same')
+    _frame(ctx, 'after-remove')
+    in_turn.end(ctx)
+
+
+@recipe('destinations.empty', needs=NEEDS, destinations=('local',), timeout=420, red=in_turn.red)
+@in_turn.check
+@_failure_frame
+def none_left(ctx):
+    """Once the last destination is removed the page asks where captures should go. Add destination opens the list of services there, and
+    Local copy settings the part of Settings about local copies."""
+    from . import history
+    _open(ctx)
+    title, local, note = 'Where should captures go?', 'Local copy settings', 'Connect storage to upload captures and share links, or keep files on this computer.'
+    asks = 'without a destination the page asks where captures should go, and says what can be done'
+
+    def remove_it():
+        _ask_to_remove(ctx, 0)
+        _click(ctx, 'confirmDiscard', window='confirmDestinationRemove')
+
+    def asked():
+        read = {}
+
+        def drawn():
+            read.update({words: history._label_drawn(ctx, 'destinations', words, role)
+                         for words, role in ((title, 'label'), (note, 'label'), ('Add destination', None), (local, None))})
+            return all(history._has_words(read[words], words) for words in read)
+        try:
+            ctx.wait(drawn, asks, timeout=20)
+        finally:
+            in_turn.found(ctx, destinations_in_the_file=len(_get(ctx)['document']['profiles']), on_the_screen=list(read.values()))
+    in_turn.act(ctx, remove_it, asked, shows=asks)
+    ctx.focus('destinations')
+    ctx.frame('no-destination', window='destinations')
+
+    offers, services = 'Add destination on this page opens the list of services', ('Amazon S3 / S3-compatible', 'Backblaze B2')
+
+    def offered():
+        there = lambda: [name for name in services if ctx.accessible({'owned': True, 'pid': ctx.geometry('destinations')['pid'], 'name': name,
+                                                                      'role': 'menu item', 'visible': True, 'showing': True})]
+        try:
+            ctx.wait(lambda: there() == list(services), offers, timeout=10)
+        finally:
+            in_turn.found(ctx, services_in_the_list=there())
+    in_turn.act(ctx, lambda: history._click_window_node(ctx, 'destinations', {'name': 'Add destination'}), offered, shows=offers)
+    ctx.frame('services')
+    ctx.keys('Esc')
+
+    opens = 'Local copy settings on this page opens the part of Settings about local copies'
+
+    def opened():
+        read = []
+        try:
+            ctx.wait(lambda: read.append(history._label_drawn(ctx, 'settings', 'Local copies')) or history._has_words(read[-1], 'Local copies'), opens, timeout=10)
+        finally:
+            in_turn.found(ctx, the_heading_on_the_screen=read[-1:])
+    in_turn.act(ctx, lambda: history._click_window_node(ctx, 'destinations', {'name': local}), opened, shows=opens)
+    ctx.frame('local-copies', window='settings')
+    in_turn.end(ctx)
+
+
 def _uploads(ctx):
     """The page's own server from now on, which refuses every upload that isn't made with the made-up keys."""
     ctx._fixture_manager.scope.initialize()
