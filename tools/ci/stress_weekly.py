@@ -34,7 +34,7 @@ on Sundays at 03:00 local time. One run:
    created by Patrick). The token goes only into that one child's GH_TOKEN;
    it is never printed, logged or copied. Without the file it logs why and
    keeps the local results. A skipped or broken week posts one comment on
-   --status-issue (default #3279) using the same token file.
+   --status-issue (default #1003, Nightly desktop results) using the same token file.
 7. It keeps the newest --keep weeks of weekly-* directories that it created
    and deletes only older ones of those.
 
@@ -71,7 +71,7 @@ import urllib.request
 HOME = Path.home()
 REPO = 'putgd/put.gd-desktop'
 REPO_URL = f'https://github.com/{REPO}.git'
-DEFAULT_STATUS_ISSUE = 3279
+DEFAULT_STATUS_ISSUE = 1003
 TREE_MARKER = 'putgd-stress-tree'  # inside the tree's .git, so `git clean` keeps it
 RUN_MARKER = '.putgd-stress-weekly'
 RUN_NAME = re.compile(r'^weekly-(\d{4}-\d{2}-\d{2})(?:-(\d+))?$')
@@ -486,9 +486,9 @@ def format_problem_comment(status, detail=''):
     commit = f", commit `{status['commit'][:12]}`" if status.get('commit') else ''
     reason = status.get('reason') or state
     lines = [
-        f"Weekly stress run `{run_name}` on `{host}` (`origin/{ref}`{commit}) did not finish: **{state}**.",
+        f"The weekly stress test didn't finish: {reason}",
         '',
-        f"Reason: {reason}",
+        f"Run `{run_name}` on `{host}` (`origin/{ref}`{commit}), status: **{state}**.",
     ]
     if detail:
         lines += ['', '```', detail[:3000].rstrip(), '```']
@@ -497,11 +497,12 @@ def format_problem_comment(status, detail=''):
     return '\n'.join(lines) + '\n'
 
 
-def github_request(api, method, path, payload, token):
+def post_issue_comment(repo, issue_number, body, token, api_url=None):
+    api = (api_url or os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
     request = urllib.request.Request(
-        f'{api}{path}',
-        method=method,
-        data=json.dumps(payload).encode(),
+        f'{api}/repos/{repo}/issues/{issue_number}/comments',
+        method='POST',
+        data=json.dumps({'body': body}).encode(),
     )
     request.add_header('Authorization', 'Bearer ' + token)
     request.add_header('Accept', 'application/vnd.github+json')
@@ -510,13 +511,6 @@ def github_request(api, method, path, payload, token):
     with urllib.request.urlopen(request, timeout=15) as response:
         data = response.read()
     return json.loads(data) if data else {}
-
-
-def post_issue_comment(repo, issue_number, body, token, api_url=None):
-    """Post one status comment on an existing issue and reopen it if closed so the failure stays visible."""
-    api = (api_url or os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
-    github_request(api, 'PATCH', f'/repos/{repo}/issues/{issue_number}', {'state': 'open'}, token)
-    return github_request(api, 'POST', f'/repos/{repo}/issues/{issue_number}/comments', {'body': body}, token)
 
 
 def report_problem(status, token_file, repo, issue_number, log, detail='', poster=post_issue_comment):

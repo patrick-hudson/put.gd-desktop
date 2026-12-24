@@ -188,8 +188,8 @@ class StatusReporting(unittest.TestCase):
         path.chmod(mode)
         return path
 
-    def test_post_issue_comment_reopens_and_posts_without_real_network(self):
-        seen = []
+    def test_post_issue_comment_posts_without_real_network(self):
+        seen = {}
 
         class FakeResponse(io.BytesIO):
             def __enter__(self):
@@ -199,29 +199,21 @@ class StatusReporting(unittest.TestCase):
                 return False
 
         def fake_urlopen(request, timeout=None):
-            seen.append({
-                'url': request.full_url,
-                'method': request.get_method(),
-                'auth': request.get_header('Authorization'),
-                'body': json.loads(request.data.decode()),
-                'timeout': timeout,
-            })
-            payload = {'html_url': 'https://example.invalid/issues/3279#issuecomment-1'} if request.get_method() == 'POST' else {'state': 'open'}
-            return FakeResponse(json.dumps(payload).encode())
+            seen['url'] = request.full_url
+            seen['method'] = request.get_method()
+            seen['auth'] = request.get_header('Authorization')
+            seen['body'] = json.loads(request.data.decode())
+            seen['timeout'] = timeout
+            return FakeResponse(json.dumps({'html_url': 'https://example.invalid/issues/1003#issuecomment-1'}).encode())
 
         with patch.object(stress_weekly.urllib.request, 'urlopen', side_effect=fake_urlopen):
             res = stress_weekly.post_issue_comment(
-                'putgd/put.gd-desktop', 3279, 'hello', 'tok-123', api_url='https://api.example.invalid')
-        self.assertEqual(len(seen), 2)
-        self.assertEqual(seen[0]['method'], 'PATCH')
-        self.assertEqual(seen[0]['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/3279')
-        self.assertEqual(seen[0]['body'], {'state': 'open'})
-        self.assertEqual(seen[0]['auth'], 'Bearer tok-123')
-        self.assertEqual(seen[1]['method'], 'POST')
-        self.assertEqual(seen[1]['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/3279/comments')
-        self.assertEqual(seen[1]['auth'], 'Bearer tok-123')
-        self.assertEqual(seen[1]['body'], {'body': 'hello'})
-        self.assertEqual(res['html_url'], 'https://example.invalid/issues/3279#issuecomment-1')
+                'putgd/put.gd-desktop', 1003, 'hello', 'tok-123', api_url='https://api.example.invalid')
+        self.assertEqual(seen['method'], 'POST')
+        self.assertEqual(seen['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/1003/comments')
+        self.assertEqual(seen['auth'], 'Bearer tok-123')
+        self.assertEqual(seen['body'], {'body': 'hello'})
+        self.assertEqual(res['html_url'], 'https://example.invalid/issues/1003#issuecomment-1')
 
     def test_report_problem_catches_http_exception_without_breaking_cleanup(self):
         with tempfile.TemporaryDirectory(prefix='pgsw-http-') as tmp:
@@ -234,7 +226,7 @@ class StatusReporting(unittest.TestCase):
                 raise http.client.BadStatusLine('bad secret-http-tok')
 
             outcome = stress_weekly.report_problem(
-                status, token_file, 'putgd/put.gd-desktop', 3279, logs.append, poster=broken_http)
+                status, token_file, 'putgd/put.gd-desktop', 1003, logs.append, poster=broken_http)
             self.assertTrue(outcome.startswith('failed: '))
             self.assertNotIn('secret-http-tok', outcome)
             self.assertTrue(all('secret-http-tok' not in line for line in logs))
@@ -254,11 +246,12 @@ class StatusReporting(unittest.TestCase):
                 return {'html_url': f'https://example.invalid/{repo}/issues/{number}#comment-1'}
 
             outcome = stress_weekly.report_problem(
-                status, token_file, 'putgd/put.gd-desktop', 3279, logs.append,
+                status, token_file, 'putgd/put.gd-desktop', 1003, logs.append,
                 detail='line containing secret-tok-xyz', poster=fake_poster)
             self.assertTrue(outcome.startswith('commented: '))
             self.assertEqual(len(posted), 1)
-            self.assertEqual(posted[0][1], 3279)
+            self.assertEqual(posted[0][1], 1003)
+            self.assertTrue(posted[0][2].startswith("The weekly stress test didn't finish: boom with [token]\n"))
             self.assertNotIn('secret-tok-xyz', posted[0][2])
             self.assertIn('[token]', posted[0][2])
 
@@ -267,14 +260,14 @@ class StatusReporting(unittest.TestCase):
             def failing_poster(*args):
                 raise urllib.error.URLError('bad secret-tok-xyz')
             err_outcome = stress_weekly.report_problem(
-                status, token_file, 'putgd/put.gd-desktop', 3279, logs.append, poster=failing_poster)
+                status, token_file, 'putgd/put.gd-desktop', 1003, logs.append, poster=failing_poster)
             self.assertTrue(err_outcome.startswith('failed: '))
             self.assertNotIn('secret-tok-xyz', err_outcome)
             self.assertTrue(all('secret-tok-xyz' not in line for line in logs))
 
             # Missing token and disabled issue number do not call poster.
             self.assertTrue(stress_weekly.report_problem(
-                status, root / 'missing', 'putgd/put.gd-desktop', 3279, logs.append, poster=failing_poster).startswith('skipped:'))
+                status, root / 'missing', 'putgd/put.gd-desktop', 1003, logs.append, poster=failing_poster).startswith('skipped:'))
             self.assertEqual(stress_weekly.report_problem(
                 status, token_file, 'putgd/put.gd-desktop', 0, logs.append, poster=failing_poster), 'disabled')
 
@@ -288,8 +281,8 @@ class StatusReporting(unittest.TestCase):
                 '--state-dir', str(root / 'state'),
                 '--lock-dir', str(root / 'locks'),
                 '--token-file', str(token_file),
-                '--status-issue', '3279',
             ])
+            self.assertEqual(args.status_issue, 1003)
             (root / 'state').mkdir()
 
             def run_once():
