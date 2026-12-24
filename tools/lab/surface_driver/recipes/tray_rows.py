@@ -193,6 +193,17 @@ def _activity(ctx):
     return ctx.call('ui.snapshot')['diagnostics']['trayIcon']['activity']
 
 
+def _last_operation(ctx, before):
+    """What put.gd has done since, in words, where a failure was expected: the operations that aren't in BEFORE."""
+    said = ['put.gd shows ' + str(_activity(ctx))]
+    for row in tray._recent(ctx):
+        if row['id'] not in before:
+            state = ctx.call('operation.inspect', {'id': row['id']})
+            copies = [(item.get('local') or {}).get('status') for item in state.get('items') or ()]
+            said.append('%s is %s, %s, local copies: %s' % (state.get('action'), state.get('state'), state.get('phase'), copies))
+    return '; '.join(said) if len(said) > 1 else said[0] + ' and started nothing'
+
+
 @recipe('tray.icon-attention', 'tray.menu-attention', desktop_drawn=True, timeout=1800, red=in_turn.red)
 @in_turn.check
 def attention(ctx):
@@ -208,6 +219,8 @@ def attention(ctx):
                       'archive': {'root': archive, 'keepUploads': True}, 'preferences': {'notifications': False}})      # a banner can lie over the menu
     tray._earlier_banners_away(ctx)
 
+    case = ['with a deleted file']
+
     def deleted_file():
         path = root + '/files/deleted.txt'
         tray._shell(ctx, 'mkdir -p -m 700 -- %s && echo lantern > %s' % (shlex.quote(root + '/files'), shlex.quote(path)))
@@ -215,6 +228,7 @@ def attention(ctx):
         tray._shell(ctx, 'rm -f -- ' + shlex.quote(path))
 
     def no_folder():
+        case[0] = 'with no folder for local copies'
         tray._clipboard(ctx)
         blocked = root + '/files/a-file-and-no-folder'
         tray._shell(ctx, 'echo lantern > ' + shlex.quote(blocked))
@@ -222,6 +236,7 @@ def attention(ctx):
 
     def no_output():
         """Only Upload clipboard has nowhere to go. If nothing had, Settings would say so beside the choice and show no banner (#2151)."""
+        case[0] = 'with nowhere to save or upload to'
         server = ctx.fixture('loopback-s3')
         tray._patch(ctx, {'archive': {'root': archive, 'keepUploads': False}, 'captureDefaults': {'destination': 'upload', 'profileId': server.profile_id}})
 
@@ -231,12 +246,14 @@ def attention(ctx):
         for view in ('history', 'settings'):        # the banner of the last failure goes with the change of the tab
             ctx.view('ui.show', {'view': view})
         tray._bound(ctx, 'clipboard')
+        before = {o['id'] for o in tray._recent(ctx)}
         time.sleep(2)       # put.gd takes the same failure within two seconds as one press
         ctx.keys(tray.CHORDS['clipboard'])
         try:
             ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
         except RecipeFailed:
-            ctx.blocked('pressing the hotkey did not end in a failure')
+            tray._frame(ctx, 'no-failure')
+            ctx.blocked('pressing the hotkey did not end in a failure %s; %s' % (case[0], _last_operation(ctx, before)))
 
     def press(row):
         tray._menu(ctx)

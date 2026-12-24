@@ -835,6 +835,18 @@ class ThePointerOnTheIcon(unittest.TestCase):
             clean = tray._dark_on_light(image)
             self.assertEqual((clean.size, clean.getpixel((2, 2)), clean.getpixel((12 + 60, 12 + 10))), ((144, 52), 255, 0))
 
+    def test_the_border_of_a_blue_tooltip_is_cut_off(self):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (172, 44), (37, 38, 40))      # Mint's: white words on a middling blue
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle((1, 1, 169, 40), 4, fill=(29, 144, 203))
+        draw.rectangle((20, 16, 140, 26), fill=(255, 255, 255))
+        clean = tray._dark_on_light(image)
+        self.assertEqual(clean.size, (169 + 24, 40 + 24))
+        self.assertEqual({clean.getpixel(at) for at in ((2, 2), (12, 12), (12, 30), (30, 13), (180, 51))}, {255})
+        self.assertEqual({count_colour[1] for count_colour in clean.getcolors()}, {0, 255})
+        self.assertEqual(clean.getpixel((80, 31)), 0)
+
     def test_the_title_is_a_line_of_its_own(self):
         self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))
         self.assertFalse(tray_rows._titled(['Uploading: 18 MB of 60 MB (30%)', 'put.gd'], 'Uploading'))

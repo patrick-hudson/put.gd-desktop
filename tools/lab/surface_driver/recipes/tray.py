@@ -760,7 +760,8 @@ def _ocr(ctx, image, layout=4, gap=None, uneven=False):
 
 
 def _dark_on_light(image):
-    """IMAGE as a reader likes it: dark words on a light ground, with an empty margin. The ground is what most of IMAGE itself is."""
+    """IMAGE as a reader likes it: dark words on a white ground, with an empty margin. The ground is what most of IMAGE itself is, and the words
+    are what differs from it most. A border is cut off: Cinnamon's dark one around white words on a middling blue spoiled the reading (Mint, 2026-12-24)."""
     from PIL import ImageOps
     grey = image.convert('L')
     half, seen, ground = grey.width * grey.height / 2, 0, 0
@@ -768,8 +769,10 @@ def _dark_on_light(image):
         seen += count
         if seen >= half:
             break
-    if ground < 128:
+    grey = grey.crop(grey.point(lambda v: 255 if abs(v - ground) <= 12 else 0).getbbox())
+    if sum(count * (value - ground) for value, count in enumerate(grey.histogram())) > 0:      # the words are lighter
         grey, ground = ImageOps.invert(grey), 255 - ground
+    grey = grey.point(lambda v: min(v, ground))     # what is left of the border in the corners
     return ImageOps.autocontrast(ImageOps.expand(grey, 12, fill=ground))
 
 
