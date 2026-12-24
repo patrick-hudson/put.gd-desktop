@@ -987,9 +987,12 @@ def _dismiss_by_pixels(ctx):
             return
         # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
         # focus gives a window another border on Omarchy, and the click on the icon that followed opened the menu again (#3733).
-        if bare and seen.alike(bare, seen.screen(ctx).crop(place)) >= .95:
+        same = seen.alike(bare, seen.screen(ctx).crop(place)) if bare else None
+        if bare and same >= .95:
             ctx.note('the menu is closed; what else changed on the screen is no menu')
             return
+        if bare and how == 'icon':
+            ctx.note("%.0f%% of the menu's place is as it was before the menu, so it counts as open and the icon is clicked" % (same * 100))
         if how == 'esc':
             with input_release(ctx.review, label='a key'):
                 ctx.target.key(['esc'])
