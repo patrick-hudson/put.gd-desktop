@@ -17,12 +17,6 @@ from tools.lab.surface_driver.fixtures.uploads import track
 from . import in_turn, selectors, tray
 
 
-# Unimplemented event controllers are declarations, not simulated coverage.
-BLOCKED = {
-    'event.resident-retired': 'Needs a resident tied to an ended real logind session and a fresh login launcher; changing XDG_SESSION_ID does not create an ended session.',
-}
-
-
 def _result(ctx: Context, method, params=None):
     reply = ctx.call(method, params)
     # Context.call implementations may return the wire envelope or its result.
@@ -1229,14 +1223,3 @@ def incomplete_uploads_kept(ctx: Context):
             ctx.frame('notice')
     in_turn.found(ctx, notice=notice['summary'] + ': ' + notice.get('body', ''))
     ctx.expect(left == upload.initial_uploads, 'the upload the notice tells about is still at the storage')
-
-
-def _declare_blocked(interaction, reason):
-    def declaration(ctx: Context):
-        ctx.blocked(reason, issue=682)
-    declaration.__name__ = interaction.replace('event.', '').replace('-', '_')
-    return recipe(interaction, desktop_drawn=interaction != 'event.resident-retired')(declaration)
-
-
-for _interaction, _reason in BLOCKED.items():
-    globals()[_interaction.replace('event.', '').replace('-', '_')] = _declare_blocked(_interaction, _reason)

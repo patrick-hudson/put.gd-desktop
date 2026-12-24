@@ -1046,6 +1046,28 @@ def freeze():
     return len(ours)
 
 
+def go_on():
+    """Let what freeze() stopped run again."""
+    ours = [p for p in processes() if os.path.basename(p['program']) == 'putgd']
+    for process in ours:
+        os.kill(process['pid'], signal.SIGCONT)
+    return len(ours)
+
+
+def logged(message, wait=0):
+    """The fields of every line in put.gd's log that says MESSAGE; up to WAIT s for the first."""
+    end = time.monotonic() + wait
+    while True:
+        found = []
+        for log in sorted((STATE / 'logs').glob('*.jsonl')):
+            for line in log.read_text(errors='replace').splitlines():
+                if message in line and (said := json.loads(line)).get('message') == message:
+                    found.append(said.get('fields', {}))
+        if found or time.monotonic() > end:
+            return found
+        time.sleep(.5)
+
+
 def selecting():
     """Whether the desktop shows put.gd's own region selector."""
     return bool(lab_witness('Selector', 's', '{}'))
@@ -1141,7 +1163,7 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
+COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, freeze=freeze, go_on=go_on, logged=logged, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
                 menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, updater_rows=updater_rows, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
