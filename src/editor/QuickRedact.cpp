@@ -3041,7 +3041,7 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   }}
  // Recovery codes.
  {static const QRegularExpression heading(QStringLiteral("(?:recovery|backup|emergency|one-time|single-use)\\s+(?:codes?|keys?)|codes?\\s+de\\s+(?:r[ée]cup[ée]ration|secours)|wiederherstellungscodes?|backup-codes?"),QRegularExpression::CaseInsensitiveOption);
-  static const QRegularExpression grouped(QStringLiteral("^[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8}){1,3}[,;]?$")),digitsOnly(QStringLiteral("^\\d{4,10}[,;]?$")),mixed(QStringLiteral("^[A-Za-z0-9]{8,20}[,;]?$")),marker(QStringLiteral("^(?:\\d{1,2}[.)]|[•·*\\-–])$"));
+  static const QRegularExpression grouped(QStringLiteral("^[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8}){1,3}[,;]?$")),digitsOnly(QStringLiteral("^\\d{4,10}[,;]?$")),mixed(QStringLiteral("^[A-Za-z0-9]{8,20}[,;]?$")),marker(QStringLiteral("^(?:\\d{1,2}[.)]|[•·*\\-–|])$"));
   // Under its heading a grouped code needs no digit (MTAX-CKAP); a run of letters and digits needs both.
   // Recognition misreads a character of a code now and then ("6p4w2-g8q/v" for g8q7v on m74 and k72): one
   // slash, bar or "!" inside a grouped code reads as a letter or digit.
@@ -3082,24 +3082,71 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
     const auto parts=plain.at(w).split('-');return isLongKey(plain.at(w))||(parts.size()>=2&&std::any_of(parts.cbegin(),parts.cend(),[](const QString& part){return hasDigit(part)&&std::any_of(part.cbegin(),part.cend(),[](QChar c){return c.isLetter();});}));});});
    if(pairs)return true;
    return 2*std::max_element(shapes.cbegin(),shapes.cend()).value()>count&&4*likely>=3*count;};
+  const auto chunksOf=[&](const QList<int>& row){
+   QList<QList<int>> parts;
+   for(int i=0;i<row.size();++i){
+    if(parts.isEmpty()||gapOf(row.at(i-1),row.at(i))>2.5)parts.append(QList<int>{});
+    parts.last().append(row.at(i));
+   }
+   return parts;
+  };
   for(int k=0;k<keys.size();++k){
-   QRect title;int left=0; // the left edge of the words the heading stands in ("Your backup codes")
+   QRect title;int left=0,lineHeight=0,startRow=k;double glyph=0;
+   QList<int> headChunk;int matchEndInChunk=-1;
    {const auto& row=lines[keys.at(k)];
     // The heading's own words: those of its row within six characters of each other around the match.
     QString text;QList<int> starts;for(const int w:row){starts.append(int(text.size()));text+=plain.at(w)+' ';}
-    const auto m=heading.match(text);if(!m.hasMatch())continue;
-    int head=-1;for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart()){if(head<0)head=i;title=title.united(candidates.at(row.at(i)).rect);}
-    // Up to three words, not what stands before a path's separator ("Settings / Security / Recovery codes").
+    const auto m=heading.match(text);
     static const QRegularExpression word(QStringLiteral("^(?=.*\\p{L})[\\p{L}\\p{M}\\d'\\x{2019}-]+$"));
-    left=title.left();for(int i=head;i>0&&i>head-3&&gapOf(row.at(i-1),row.at(i))<=2&&word.match(plain.at(row.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(row.at(i-1)).rect.left());
-    // Codes on the heading's own row after it ("Recovery codes: MTAX-CKAP GHRQ-PLKD"; Sol on #1952).
-    // ...up to the first other word ("Recovery codes: MTAX-CKAP Phone: 212 555 0100" stops at "Phone:").
-    QList<int> same;for(int i=0;i<row.size();++i){if(starts.at(i)<m.capturedEnd())continue;const auto& t=plain.at(row.at(i));if(t==QLatin1String(":")||t==QLatin1String("-")||marker.match(t).hasMatch())continue;if(!code(t))break;same.append(row.at(i));}
-    if(!same.isEmpty())out.append(same);}
-   // The rows below in the heading's column: from its left edge to a page's width right of it, so a window
-   // beside it neither adds codes nor ends them.
-   const double glyph=title.width()/12.0;
-   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=left-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
+    if(m.hasMatch()){
+     int head=-1,tail=-1;for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart()){if(head<0)head=i;tail=i;title=title.united(candidates.at(row.at(i)).rect);}
+     lineHeight=title.height();glyph=title.width()/12.0;
+     // Up to three words, not what stands before a path's separator ("Settings / Security / Recovery codes").
+     left=title.left();for(int i=head;i>0&&i>head-3&&gapOf(row.at(i-1),row.at(i))<=2&&word.match(plain.at(row.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(row.at(i-1)).rect.left());
+     int cFrom=head,cTo=tail;
+     while(cFrom>0&&gapOf(row.at(cFrom-1),row.at(cFrom))<=2.5)--cFrom;
+     while(cTo+1<row.size()&&gapOf(row.at(cTo),row.at(cTo+1))<=2.5)++cTo;
+     for(int i=cFrom;i<=cTo;++i)headChunk.append(row.at(i));
+     matchEndInChunk=tail-cFrom+1;
+     // Codes on the heading's own row after it ("Recovery codes: MTAX-CKAP GHRQ-PLKD"; Sol on #1952).
+     // ...up to the first other word ("Recovery codes: MTAX-CKAP Phone: 212 555 0100" stops at "Phone:").
+     QList<int> same;for(int i=0;i<row.size();++i){if(starts.at(i)<m.capturedEnd())continue;const auto& t=plain.at(row.at(i));if(t==QLatin1String(":")||t==QLatin1String("-")||marker.match(t).hasMatch())continue;if(!code(t))break;same.append(row.at(i));}
+     if(!same.isEmpty())out.append(same);
+    }else if(k+1<keys.size()){
+     // #3787: a narrow panel wraps its heading across two visual rows ("Backup Recovery" / "Codes").
+     const auto nextChunks=chunksOf(lines[keys.at(k+1)]);
+     bool wrapped=false;
+     for(const auto& a:chunksOf(row)){
+      if(wrapped)break;
+      QRect aBox;QString aText;QList<int> aStarts;
+      for(const int w:a){aBox=aBox.united(candidates.at(w).rect);aStarts.append(int(aText.size()));aText+=plain.at(w)+' ';}
+      const double aGlyph=qMax(1.0,glyphOf(a.first()));
+      for(const auto& b:nextChunks){
+       QRect bBox;QString bText;QList<int> bStarts;
+       for(const int w:b){bBox=bBox.united(candidates.at(w).rect);bStarts.append(int(bText.size()));bText+=plain.at(w)+' ';}
+       const int rowH=qMax(aBox.height(),bBox.height());
+       if(bBox.top()<=aBox.top()||bBox.top()-aBox.bottom()>2.5*rowH)continue;
+       if(bBox.left()<aBox.left()-3*aGlyph||bBox.left()>aBox.right()+3*aGlyph)continue;
+       const auto wm=heading.match(aText+bText);
+       if(!wm.hasMatch()||wm.capturedStart()>=aText.size()||wm.capturedEnd()<=aText.size())continue;
+       int headA=-1;QRect aMatch,bMatch;int tailB=-1;
+       for(int i=0;i<a.size();++i)if(aStarts.at(i)<wm.capturedEnd()&&aStarts.at(i)+plain.at(a.at(i)).size()>wm.capturedStart()){if(headA<0)headA=i;aMatch=aMatch.united(candidates.at(a.at(i)).rect);}
+       const int off=int(aText.size());
+       for(int i=0;i<b.size();++i)if(off+bStarts.at(i)<wm.capturedEnd()&&off+bStarts.at(i)+plain.at(b.at(i)).size()>wm.capturedStart()){tailB=i;bMatch=bMatch.united(candidates.at(b.at(i)).rect);}
+       if(headA<0||tailB<0)continue;
+       title=aMatch.united(bMatch);
+       lineHeight=qMax(aMatch.height(),bMatch.height());
+       glyph=qMax(title.width()/12.0,glyphOf(a.at(headA)));
+       left=qMin(aMatch.left(),bMatch.left());
+       for(int i=headA;i>0&&i>headA-3&&gapOf(a.at(i-1),a.at(i))<=2&&word.match(plain.at(a.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(a.at(i-1)).rect.left());
+       startRow=k+1;headChunk=b;matchEndInChunk=tailB+1;
+       QList<int> same;for(int i=tailB+1;i<b.size();++i){const auto& t=plain.at(b.at(i));if(t==QLatin1String(":")||t==QLatin1String("-")||marker.match(t).hasMatch())continue;if(!code(t))break;same.append(b.at(i));}
+       if(!same.isEmpty())out.append(same);
+       wrapped=true;break;
+      }
+     }
+     if(!wrapped)continue;
+    }else continue;}
    // #2987: most sites explain the codes between the heading and the codes ("Each code works once. Keep them in a safe
    // place."). Up to six rows of sentences are passed over, within twelve heights of the heading. What follows them
    // has to look like a list of codes by itself (alike()), since ordinary numbers can stand there as well.
@@ -3109,29 +3156,42 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
    bool open=false; // the last sentence goes on in the next row
    // A code of small letters alone has no word's place in it (abcd-efgh).
    static const QRegularExpression smallCode(QStringLiteral("^([a-z]{4}-[a-z]{4}|[a-z]{5}-[a-z]{5}|[a-z]{6}-[a-z]{6})(?:-[a-z]{4,6})*$"));
+   static const QRegularExpression end(QStringLiteral("[A-Za-z\\x{00c0}-\\x{024f}0-9)][.!?:][)\"'\\x{201d}]?$"));
+   static const QSet<QString> polite{"Sie","Ihr","Ihre","Ihren","Ihrer","I"};
+   const auto small=[&](int w){const auto& t=plain.at(w);return !smallCode.match(t).hasMatch()&&(t.front().isDigit()||(t.front().isLetter()&&!t.front().isUpper())||polite.contains(t));};
+   // #3787: when the matched row itself is an unfinished sentence ("recovery codes in a safe" / "place:"),
+   // the next row's one-word ending continues it and the column starts at the sentence's own left edge.
+   if(!headChunk.isEmpty()&&!end.match(plain.at(headChunk.last())).hasMatch()){
+    const auto size=headChunk.size(),count=qsizetype(std::count_if(headChunk.cbegin()+1,headChunk.cend(),small));
+    const bool trailing=matchEndInChunk>0&&matchEndInChunk<size;
+    if(size>=3&&count>=2&&(trailing||(size>=4&&count>=3))){
+     open=true;
+     left=qMin(left,candidates.at(headChunk.first()).rect.left());
+    }
+   }
+   // The rows below in the heading's column: from its left edge to a page's width right of it, so a window
+   // beside it neither adds codes nor ends them.
+   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=left-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
    const auto sentence=[&](const QList<int>& row){
-    static const QRegularExpression end(QStringLiteral("[A-Za-z\\x{00c0}-\\x{024f}0-9)][.!?:][)\"'\\x{201d}]?$"));
-    static const QSet<QString> polite{"Sie","Ihr","Ihre","Ihren","Ihrer","I"};
-    const auto small=[&](int w){const auto& t=plain.at(w);return !smallCode.match(t).hasMatch()&&(t.front().isDigit()||(t.front().isLetter()&&!t.front().isUpper())||polite.contains(t));};
     for(qsizetype from=0,to=0;from<row.size();from=to){
      to=from+1;while(to<row.size()&&gapOf(row.at(to-1),row.at(to))<=2.5)++to;
      const auto size=to-from,count=qsizetype(std::count_if(row.cbegin()+from+1,row.cbegin()+to,small));
      const auto& last=plain.at(row.at(to-1));const bool ends=end.match(last).hasMatch();
-     if((from==0&&open&&(small(row.first())||(ends&&!last.contains(':'))))||(size>=3&&count>=2)||(size>=2&&ends)){open=!ends;return true;}
+     if((from==0&&open&&!marker.match(plain.at(row.first())).hasMatch()&&(small(row.first())||(ends&&!last.contains(':'))))||(size>=3&&count>=2)||(size>=2&&ends)){open=!ends;return true;}
     }
     return false;};
    int rowsAbove=0,passed=0;QList<QList<int>> found;
-   for(int b=k+1;b<keys.size()&&b<=k+24;++b){
+   for(int b=startRow+1;b<keys.size()&&b<=startRow+24;++b){
     QList<int> codes;int other=0;bool any=false;QList<int> row;QRect box;
     for(const int w:lines[keys.at(b)]){if(!inColumn(w))continue;any=true;const auto& t=plain.at(w);row.append(w);box=box.united(candidates.at(w).rect);if(code(t)||isLongKey(t))codes.append(w);else if(!marker.match(t).hasMatch())++other;}
-    if(!any){if(++rowsAbove>3)break;continue;}
+    if(!any||(codes.isEmpty()&&other==0)){if(++rowsAbove>3)break;continue;}
     const bool words=codes.isEmpty()||other>int(codes.size());
     // "two-factor authentication." has the shape of a code and a word, but goes on with a sentence.
     if(words||(other>0&&std::none_of(codes.cbegin(),codes.cend(),[&](int w){return coded(plain.at(w));}))){
      if(found.isEmpty()&&sentence(row)){if(++passed>6)break;rowsAbove=0;continue;}
      // Any other such row after a sentence is a heading ("Two-step verification"), but "abcd-efgh Unused" is a code.
      if(words||(passed>0&&found.isEmpty()&&!std::all_of(codes.cbegin(),codes.cend(),[&](int w){return smallCode.match(plain.at(w)).hasMatch();})))break;}
-    if(passed>0&&found.isEmpty()&&box.top()-title.bottom()>12*title.height())break;
+    if(passed>0&&found.isEmpty()&&box.top()-title.bottom()>12*lineHeight)break;
     rowsAbove=0;found.append(codes);
    }
    if(passed==0||alike(found))out.append(found);
