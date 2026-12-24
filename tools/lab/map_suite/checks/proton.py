@@ -16,7 +16,7 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import start
 from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
-from tools.lab.map_suite.proton import clean, offline, tell
+from tools.lab.map_suite.proton import SENT, clean, offline, tell
 
 PACKAGES = ('deb', 'rpm', 'appimage')
 SETTINGS, NEW_FOLDER = 'put.gd', 'New Proton folder — put.gd'      # the first has History too
@@ -130,8 +130,13 @@ def tidied(steps):
             raise
         finally:
             g.tidying()
-            if g.ask('processes'):
-                g.keep('links-left', tell(g, 'tidy', timeout=400))
+            if (g.check_out / SENT).exists():
+                if not g.ask('processes'):
+                    start(g)        # it ended by itself, and its History still knows the links
+                left = tell(g, 'tidy', timeout=400)
+                g.keep('links-left', left)
+                if left['left']:
+                    raise CouldntRun('a share link of this check may still be open')
     return check
 
 

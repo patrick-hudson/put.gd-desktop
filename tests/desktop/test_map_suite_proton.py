@@ -1,6 +1,7 @@
 """The builder's Proton session on loan to a guest: however the run ends, the guest goes only when the session is home."""
 import contextlib
 import datetime as dt
+import fcntl
 import importlib.util
 import json
 import os
@@ -33,9 +34,14 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     from tools.lab.map_suite import guest, proton, source
     guard.machine, guard.EVERY, proton.STEP = lambda: 'd69', .1, 2
     proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 4
-    proton.lending = lambda run: any(b'stand_in.py' in (line := b' '.join(guard.read_proc(pid, 'cmdline'))) and b' lend ' in line
-                                     and os.fsencode(run) in line for pid in guard.processes())
-    proton.LIFE = float(os.environ.get('LIFE', 60))
+    proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, 0
+    proton.alone = proton.online = lambda _: None
+    guest.Guest.ask = lambda self, command, *_, **__: [1]
+
+    def tell(g, command, **_):
+        (home / 'order').open('a').write(command + ' ')
+        return dict(taken=1, left=int('open' in os.environ.get('BAD', '')))
+    proton.tell = tell
     proton.too_late = lambda *_: None
     proton.outside = lambda out, limit: {k: v for k, v in os.environ.items() if k != guard.VARIABLE}
     guest.rows = lambda: {'kubuntu-kde-wayland': dict(desktop='kubuntu-kde-wayland', golden='x')}
@@ -64,8 +70,14 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     guest.retire = retire
 
     def attempt(g, check, *more):
+        folder = g.out / (check.name + ('-red' if more else ''))
+        folder.mkdir()
+        (folder / proton.SENT).touch()
         (home / 'checking').touch()
-        time.sleep(float(os.environ.get('CHECK', 0)))
+        time.sleep(float(os.environ.get('CHECK', 0)))       # an end from outside comes here, with a link open
+        if 'died' in os.environ.get('BAD', ''):
+            os.kill(os.getpid(), 9)
+        (folder / 'links-left.json').write_text('{"taken": 1, "left": 0}')
         return dict(recipe=check.name, result='failed' if more else 'passed', seconds=1, at='now', reason='it says so of putgd-lab-map-20261223T010203Z')
     guest.attempt = attempt
     guest.every_break = lambda g, check: attempt(g, check, 'red')
@@ -88,6 +100,8 @@ if words[0] == 'check':
     raise SystemExit('check' in bad and (home / 'checking').exists())
 if words[0] == 'recover':
     place = Path(words[1]) / 'lend.json'
+    while 'patient' in bad and not (home / 'go on').exists():
+        time.sleep(.1)
     if 'recover' not in bad:
         place.write_text(json.dumps(dict(json.loads(place.read_text()), step='recovered')))
     raise SystemExit('recover' in bad)
@@ -98,6 +112,7 @@ def step(name):
     place.write_text(json.dumps(dict(run=words[1], session=at('--session'), step=name, updated='1')))
 step('provisioned')
 subprocess.call(words[words.index('--') + 1:], env=dict(os.environ, PUTGD_LAB_PROTON_REFERENCE='putgd-lab-secret'))
+(home / 'order').open('a').write('back ')
 step('tested')
 if 'stop' in bad:       # stop_app: subprocess.TimeoutExpired, a traceback, and the session is still in the guest
     raise SystemExit(1)
@@ -180,7 +195,7 @@ def test_two_checks_share_one_loan(start, tmp_path):
 @pytest.mark.parametrize('end, bad', [*((end, bad) for end in ('time', 'stop', 'killed') for bad in ('', 'stop recover')),
                                       *(('by itself', bad) for bad in ('stop', 'stop recover', 'return recover', 'receipt'))])
 def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, end, bad):
-    more = dict(BAD=bad, CHECK='0' if end == 'by itself' else '40', LIFE='3' if end == 'time' else '60')
+    more = dict(BAD=bad, CHECK='0' if end == 'by itself' else '40', LIFE='6' if end == 'time' else '60')
     if end in ('by itself', 'time'):
         said, code = start(**more)
     else:
@@ -192,6 +207,8 @@ def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, 
     up, disk, asked, out = state(tmp_path)
     lost = 'recover' in bad or bad == 'receipt'
     assert (up, disk) == (lost, lost), said
+    # What the check left open is taken back before the session goes home, and nothing else is.
+    assert (tmp_path / 'order').read_text().split() == (['back'] if end == 'by itself' else ['tidy', 'back']), said
     assert asked.count('recover') == (bad in ('stop', 'stop recover', 'return recover'))
     assert asked[-1] == ('check' if not lost else 'lend' if bad == 'receipt' else 'recover')      # never a look with the session away
     assert (out / proton.KEPT).exists() == lost
@@ -201,14 +218,38 @@ def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, 
         assert end == 'killed' or code == 1 and 'THE GUEST STAYS UP' in said
 
 
-def test_a_loan_that_ends_late_is_waited_for_and_then_left_alone_until_somebody_looks(start, tmp_path):
-    said, code = start(BAD='slow', LIFE='3')
-    up, disk, asked, out = state(tmp_path)
-    assert (code, up, disk, asked) == (1, True, True, ['check', 'lend'])
-    (tmp_path / 'go on').touch()
-    assert start('bring-home', str(out))[1] == 0
-    up, disk, asked, _ = state(tmp_path)
-    assert (up, disk, asked) == (False, False, ['check', 'lend', 'check']) and not (out / proton.KEPT).exists()
+def goes_on(home, process):
+    """The runner waits longer than the guard would, and with it the guest; then what it waits for ends."""
+    out = next(p.parent for p in home.glob('runs/*/loan.json'))
+    end = time.monotonic() + 40
+    while not (out / proton.KEPT).exists():     # the guard's own commands are through
+        assert time.monotonic() < end and process.poll() is None, 'it did not wait'
+        time.sleep(.05)
+    time.sleep(1)
+    assert process.poll() is None and state(home)[:2] == (True, True)
+    (home / 'go on').touch()
+    return process.communicate(timeout=50)[0], process.returncode
+
+
+@pytest.mark.parametrize('bad, asked', [('slow', ['check', 'lend', 'check']), ('stop patient', ['check', 'lend', 'recover', 'check'])])
+def test_the_way_home_has_no_limit(start, tmp_path, bad, asked):
+    said, code = goes_on(tmp_path, start(wait=False, until='order', BAD=bad))
+    assert (code, *state(tmp_path)[:3]) == (0, False, False, asked), said
+    assert 'Do not stop this' in said and not (state(tmp_path)[3] / proton.KEPT).exists()
+
+
+def test_a_person_can_bring_it_home_later(start, tmp_path):
+    assert start(BAD='stop recover')[1] == 1 and state(tmp_path)[:2] == (True, True)
+    assert start('bring-home', str(state(tmp_path)[3]))[1] == 0
+    assert state(tmp_path)[:3] == (False, False, ['check', 'lend', 'recover', 'recover', 'check'])
+
+
+def test_a_check_that_dies_has_its_links_taken_back_and_a_link_that_stays_is_no_success(start, tmp_path):
+    said, code = start(BAD='died')
+    assert code == 0 and (tmp_path / 'order').read_text() == 'tidy back ' and 'no link of this run is open' in said
+    (tmp_path / 'order').unlink()
+    said, code = start(BAD='died open')
+    assert code == 1 and 'A SHARE LINK MAY STILL BE OPEN' in said and (tmp_path / 'order').read_text().startswith('tidy ')
 
 
 def test_a_builder_whose_session_no_longer_works_gives_no_results(start, tmp_path):
@@ -217,26 +258,31 @@ def test_a_builder_whose_session_no_longer_works_gives_no_results(start, tmp_pat
     assert (code, up, disk) == (1, False, False) and 'DID NOT PASS' in said and not (out / 'results.json').exists()
 
 
-def test_the_look_after_the_loan_is_not_cut_short_and_its_answer_is_not_guessed(start, tmp_path):
-    said, code = start(BAD='long')
-    up, disk, asked, out = state(tmp_path)
-    assert (code, up, disk) == (1, False, False) and 'STILL RUNS' in said and 'DID NOT PASS' not in said and not (out / 'results.json').exists()
-    (tmp_path / 'go on').touch()        # it was still there to go on
-    said, code = start('bring-home', str(out))
-    assert code == 0 and 'passed' in said and (out / 'results.json').exists() and state(tmp_path)[2] == ['check', 'lend', 'check']
+def test_the_look_after_the_loan_is_waited_for(start, tmp_path):
+    process = start(wait=False, BAD='long')
+    end = time.monotonic() + 30
+    while (tmp_path / 'asked').read_text().split() != ['check', 'lend', 'check'] or state(tmp_path)[0]:
+        assert time.monotonic() < end
+        time.sleep(.05)
+    time.sleep(3)       # longer than one step of the guard may wait
+    assert process.poll() is None
+    (tmp_path / 'go on').touch()
+    said = process.communicate(timeout=50)[0]
+    assert process.returncode == 0 and 'passed' in said and state(tmp_path)[2] == ['check', 'lend', 'check']
 
 
 def test_a_run_that_is_stopped_during_the_first_look_leaves_it_alone_and_says_so(start, tmp_path):
     process = start(wait=False, until='asked', BAD='early')
     process.send_signal(signal.SIGTERM)
-    said = process.communicate(timeout=50)[0]
-    up, disk, asked, out = state(tmp_path)
-    assert (up, disk, asked) == (False, False, ['check']) and 'STILL RUNS' in said
-    (tmp_path / 'go on').touch()
-    end = time.monotonic() + 10
-    while not (out / 'looked-before').exists():
+    end = time.monotonic() + 30
+    while state(tmp_path)[0]:       # the guest never had the session, so it goes at once
         assert time.monotonic() < end
         time.sleep(.05)
+    assert process.poll() is None and not (state(tmp_path)[3] / 'looked-before').exists()
+    (tmp_path / 'go on').touch()
+    said = process.communicate(timeout=50)[0]
+    up, disk, asked, out = state(tmp_path)
+    assert (up, disk, asked) == (False, False, ['check']) and (out / 'looked-before').exists() and 'lock is free' in said
 
 
 # --- its rules
@@ -259,7 +305,7 @@ def test_a_receipt_that_says_nothing_is_not_an_answer(tmp_path, monkeypatch):
         proton.home(run, 's')
 
 
-@pytest.mark.parametrize('hour, minute, late', [(10, 9, False), (10, 11, True), (11, 30, True), (15, 59, True), (16, 0, False), (23, 0, False)])
+@pytest.mark.parametrize('hour, minute, late', [(8, 34, False), (8, 36, True), (10, 0, True), (11, 30, True), (15, 59, True), (16, 0, False), (23, 0, False)])
 def test_a_loan_ends_before_tier_1_needs_the_session(hour, minute, late):
     assert bool(proton.too_late(dt.datetime(2026, 12, 23, hour, minute, tzinfo=dt.timezone.utc), proton.LIFE + proton.RETURNING)) == late
 
@@ -268,11 +314,11 @@ def test_the_guest_with_the_session_is_never_loaded_restarted_or_shown(tmp_path,
     g = proton.Lent(tmp_path, dict(desktop='kubuntu-kde-wayland', package='deb', asset='x'), 'v26.1222.9658-nightly', tmp_path, proton.Watched(tmp_path))
     g.recipe, asked = SimpleNamespace(name='proton.folder'), []
     monkeypatch.setattr(proton, 'tell', lambda g, command, **_: asked.append(command))
-    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='r', until=time.time() + 3600)))
+    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='r', red=str(tmp_path / 'red'), until=time.time() + 3600)))
     g.end = time.monotonic() + 900
     g.go_back('clean')
     g.frame('end')
-    for act in (lambda: g.go_back('with-x'), lambda: g.machine('loadvm clean'), lambda: g.remember('x'), g.reboot, g.sign_in_again, lambda: g.frame('x')):
+    for act in (lambda: g.go_back('with-x'), lambda: g.machine('loadvm clean'), lambda: g.remember('x'), g.reboot, g.sign_in_again, g.sign_in, g.sign_out, lambda: g.fetch('x', 'y'), lambda: g.frame('x')):
         with pytest.raises(CouldntRun):
             act()
     assert asked == ['forget']
@@ -292,14 +338,18 @@ def test_a_check_leaves_time_to_take_its_links_back(tmp_path, monkeypatch):
     monkeypatch.setattr(proton, 'tell', lambda g, command, **_: None)
 
     def begin(left):
-        (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='r', until=time.time() + left)))
+        (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='r', red=str(tmp_path / 'red'), until=time.time() + left)))
         g.end = time.monotonic() + 900
         g.go_back('clean')
         return g.end - time.monotonic()
     assert 890 < begin(3600) <= 900                                     # its own limit comes first
-    assert 390 < begin(400 + proton.TIDYING) <= 400                     # the loan ends before that
+    assert 390 < begin(400) <= 400                     # the loan ends before that
     with pytest.raises(CouldntRun, match='too little time'):
-        begin(proton.TIDYING + proton.SHORTEST - 5)
+        begin(proton.SHORTEST - 5)
+    (tmp_path / 'proton.sharing').mkdir()
+    (tmp_path / 'proton.sharing' / proton.SENT).touch()
+    with pytest.raises(CouldntRun, match='may still be open'):          # its History is the only one that knows the link
+        begin(3600)
     limits = []
     monkeypatch.setattr(g, 'root', lambda script, timeout: limits.append((g.end, timeout, '-D' in script)))
     g.end = time.monotonic() - 1        # the check used up all of its time
@@ -322,11 +372,13 @@ def test_the_network_comes_back_when_the_time_runs_out(when):
     assert asked == [(True, False), (False, True)] and g.end == before
 
 
-def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch):
+def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch, tmp_path):
     from tools.lab.map_suite.checks import proton as checks
-    order, running = [], [True]
-    monkeypatch.setattr(checks, 'tell', lambda g, command, **_: order.append(command) or dict(taken=0, left=0))
-    g = SimpleNamespace(tidying=lambda: order.append('tidying'), ask=lambda command: running[0], keep=lambda name, value: order.append(name))
+    order, running, left = [], [True], [0]
+    monkeypatch.setattr(checks, 'tell', lambda g, command, **_: order.append(command) or dict(taken=0, left=left[0]))
+    monkeypatch.setattr(checks, 'start', lambda g: order.append('start'))
+    (tmp_path / proton.SENT).touch()
+    g = SimpleNamespace(check_out=tmp_path, tidying=lambda: order.append('tidying'), ask=lambda command: running[0], keep=lambda name, value: order.append(name))
 
     @checks.tidied
     def steps(g):
@@ -337,7 +389,15 @@ def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch
     running[0] = False
     with pytest.raises(guest.Failed):
         steps(g)
-    assert order[3:] == ['tidying']
+    assert order[3:] == ['tidying', 'start', 'tidy', 'links-left']      # put.gd had ended by itself
+    left[0] = 1
+    with pytest.raises(CouldntRun, match='may still be open'):
+        steps(g)
+    (tmp_path / proton.SENT).unlink()
+    order.clear()
+    with pytest.raises(guest.Failed):
+        steps(g)
+    assert order == ['tidying']
     assert all(hasattr(c.run, '__wrapped__') for c in guest.choose('*', 'kubuntu-kde-wayland', 'deb', lent=True))
 
 
@@ -368,7 +428,7 @@ def test_no_name_link_or_address_is_kept(tmp_path, monkeypatch):
 def test_a_run_that_kept_a_name_gives_no_results(tmp_path, monkeypatch, capsys):
     out, red = tmp_path / 'r', tmp_path / 'r-red'
     red.mkdir()
-    guest.nightly.save(out / proton.LOAN, dict(run='r', home=True, began='now', works=True))
+    guest.nightly.save(out / proton.LOAN, dict(run='r', red=str(red), home=True, lock='free', began='now', works=True))
     guest.nightly.save(out / proton.SEEN, dict(results=[dict(at='now', result='passed', seconds=1, recipe='proton.folder', reason='yes')]))
     monkeypatch.setattr(proton.results, 'write', lambda *_: None)
     (red / 'steps.log').write_text(FOLDER)
@@ -381,7 +441,7 @@ def test_a_run_that_kept_a_name_gives_no_results(tmp_path, monkeypatch, capsys):
 
 def test_only_a_check_that_sent_something_can_have_left_a_link(tmp_path, capsys):
     out, red = tmp_path / 'r', tmp_path / 'r-red'
-    guest.nightly.save(out / proton.LOAN, dict(run='r', home=True))
+    guest.nightly.save(out / proton.LOAN, dict(run='r', red=str(red), home=True))
     for folder, sent, left in (('proton.sharing', True, 0), ('proton.folder', True, 1), ('proton.sharing-red1', True, None), ('proton.sharing-red2', False, None)):
         place = (red if 'red' in folder else out) / folder
         place.mkdir(parents=True)
@@ -392,6 +452,76 @@ def test_only_a_check_that_sent_something_can_have_left_a_link(tmp_path, capsys)
     proton.finish(out, red)
     said = [line for line in capsys.readouterr().out.splitlines() if 'SHARE LINK' in line]
     assert len(said) == 2 and 'proton.folder' in said[0] and 'proton.sharing-red1' in said[1]
+
+
+def test_the_lock_goes_only_when_nothing_uses_the_session_any_more(tmp_path, monkeypatch):
+    from tools.lab import desktop_lock
+    released, held = [], dict(lock=dict(session='map-suite-1'))
+    lock = SimpleNamespace(status=lambda: held, release=lambda session, verified_clean: released.append(session) or held.clear())
+    monkeypatch.setattr(desktop_lock, 'Desktop', lambda *_, **__: lock)
+    monkeypatch.setattr(guard, 'machine', lambda: 'd69')
+    monkeypatch.setattr(proton, 'home', lambda *_: True)
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red='r', session='map-suite-1'))
+    script = tmp_path / proton.TOOL.name
+    script.write_text('import time; time.sleep(60)')
+    for words in ([str(script), 'check', '--session', 'map-suite-1'], ['-c', 'import time; time.sleep(60)']):
+        running = subprocess.Popen([sys.executable, *words])
+        try:
+            held.update(blocked='' if len(words) == 4 else '%s: The link sweep did not finish; its PID %d may' % (proton_lab.SWEEP_RUNNING, running.pid))
+            proton.free_lock(tmp_path, .3)
+            assert not released and proton.note(tmp_path)[1]['lock'] == 'held'
+        finally:
+            running.kill()
+            running.wait()
+    held['blocked'] = proton_lab.SWEEP_RUNNING + ': nobody knows which'
+    proton.free_lock(tmp_path, .3)
+    assert not released
+    held['blocked'] = ''
+    proton.free_lock(tmp_path, .3)
+    assert released == ['map-suite-1'] and proton.note(tmp_path)[1]['lock'] == 'free'
+
+
+def test_a_guest_that_is_still_being_started_is_not_called_gone(tmp_path, monkeypatch):
+    run = tmp_path / 'm1234567'
+    monkeypatch.setattr(proton, 'home', lambda *_: True)
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(run), red='r', session='map-suite-1'))
+    running = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', 'launch', '--run', str(run)])
+    try:
+        assert proton.retire(tmp_path, .3) == 1 and (tmp_path / proton.KEPT).exists() and not proton.note(tmp_path)[1]['home']
+    finally:
+        running.kill()
+        running.wait()
+    assert proton.retire(tmp_path, .3) == 0 and not (tmp_path / proton.KEPT).exists() and proton.note(tmp_path)[1]['home']
+
+
+def test_a_loan_is_refused_where_another_guest_is_or_has_a_place(tmp_path, monkeypatch):
+    monkeypatch.setattr(guard, 'using', lambda run: {7})
+    for here, fine in (({7}, True), ({7, 8}, False), ({8}, False), (set(), False)):
+        monkeypatch.setattr(guard, 'guests', lambda: here)
+        with contextlib.nullcontext() if fine else pytest.raises(CouldntRun, match='only one'):
+            proton.alone(tmp_path)
+    monkeypatch.setattr(guard, 'STATE', tmp_path)
+    monkeypatch.setattr(proton, 'PLACES', [])
+    proton.take_places(72)
+    others = lambda: [n for n in guest.DISPLAYS if guest_place(tmp_path, n)]
+    assert others() == [72]
+    for place in proton.PLACES:
+        place.close()
+    assert others() == list(guest.DISPLAYS)
+    with (tmp_path / 'display-74.lock').open('a') as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with pytest.raises(CouldntRun, match='another guest has a place'):
+            proton.take_places(72)
+    for place in proton.PLACES:
+        place.close()
+
+
+def guest_place(folder, number):
+    """Whether another runner could take this display now."""
+    with (folder / ('display-%d.lock' % number)).open('a') as place, contextlib.suppress(OSError):
+        fcntl.flock(place, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    return False
 
 
 def test_the_ordinary_runner_does_not_know_these_checks():

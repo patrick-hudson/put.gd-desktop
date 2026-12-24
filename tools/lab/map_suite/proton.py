@@ -9,21 +9,27 @@ Proton gives out a new token at every refresh, so while the loan lasts the guest
 
 - One run is one guest and one loan, also with several checks. The guest has no snapshots: nothing is ever loaded over it.
 - The guest and `lend` don't belong to the guard's job, which can't stop them. It stops the check, and `lend` then takes the session back.
+- COMMAND is not the check itself but what looks after it. However the check ends, COMMAND then takes the check's links back, and only
+  after that does `lend` go on.
 - What the guard runs at the end of every job, also of a stopped or killed one, waits for `lend`, and asks its receipt whether the
-  session is home, by Tier 1's rule. Only then is the guest retired. Otherwise it stays up, and RUNFOLDER/GUEST-KEPT.txt says where.
+  session is home, by Tier 1's rule. Only then is the guest retired. The guard gives that only minutes, so this program then waits
+  itself, without any limit. Nothing here ever ends proton_lab.py. If the session does not come home, or this program was killed, the
+  guest stays up, and RUNFOLDER/GUEST-KEPT.txt says where. The Proton lock is freed only when nothing of the run uses the session.
 - The guest can't outgrow its place: its whole disk is taken from the free space at the start, and QEMU can't write past it.
-- It is the only guest on this builder, and has 45 minutes from its start. Then the check is ended wherever it is, and the session goes back.
-  Before that a check gets no more time than leaves enough to take its links back, and with too little time left nothing new starts.
+- It is the only guest on this builder, and no other may start while it runs. It has 45 minutes from its start. The check is ended wherever
+  it is while there is still time to take its links back in, and with too little time left nothing new starts.
 - No name of a picture or a folder, no link and no address gets into a file that is kept, and no picture of the screen is: Settings shows
   the account. At the end every kept file is searched, the run says how many it found, and with any left it gives no results.
 """
 import argparse
 import contextlib
 import datetime as dt
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -39,12 +45,13 @@ from tools.lab.map_suite.api import CouldntRun, PASSED, utc  # noqa: E402
 BUILDER = 'd69'
 OWNER = 'map-suite'
 ME, TOOL = Path(__file__).resolve(), ROOT / 'tools/lab/proton_lab.py'
-BUSY = (dt.time(11, 30), dt.time(16, 0))      # UTC: Tier 1's own Proton rows need the session then
+BUSY = (dt.time(10, 0), dt.time(16, 0))       # UTC: Tier 1's own Proton rows need the session then, and nothing of ours is late for them
 GUEST_DISK_GIB, OUTPUT_GIB, RESERVE_DISK_GIB, RESERVE_RAM_GIB = 10, 1, 3, 1.6
 LIFE = 45 * 60                      # seconds, from the start of the guest to the end of the checks in it
 TIDYING, SHORTEST = 6 * 60, 3 * 60  # what is kept free for taking links back, and what a check or a failure must have at its start
+HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING, STEP = 270, 270            # the guard gives each cleanup command 300 s
-RETURNING = 4 * 300 + 900           # the four commands below, and Tier 1's own limit for its look at the session
+RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
 LOAN, OVER, KEPT, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'seen.json', 'sent'
 
@@ -85,24 +92,46 @@ def newest_receipt(run, session):
     return max(lends, key=lambda item: item[0])[1:] if lends else None
 
 
-def lending(run):
-    return nightly.guest_clients_live(run)
+def tool(session, *actions):
+    """The PIDs of every proton_lab.py that works for this run, or only of those that do one of these ACTIONS."""
+    found = set()
+    for pid in guard.using(session):
+        words = [os.fsdecode(word) for word in guard.read_proc(pid, 'cmdline')]
+        if any(Path(word).name == TOOL.name for word in words) and (not actions or set(actions) & set(words)):
+            found.add(pid)
+    return found
+
+
+def lending(run, session):
+    """Whether something still carries the session to the guest or back."""
+    return nightly.guest_clients_live(run) or bool(tool(session, 'lend', 'recover'))
 
 
 def home(run, session):
     """Whether nothing of the session is in the guest any more. What can't be read is not an answer, and raises."""
-    if lending(run):
+    if lending(run, session):
         return False
     receipt = newest_receipt(run, session)
     return receipt is None or receipt[1].get('step') in SAFE
 
 
 # --- the way back: each a cleanup command of the job, in this order; all are safe to repeat
+# SECONDS: how long to wait for what still runs, None for as long as it takes. What takes longer is left running, never ended.
+
+def until(done, seconds):
+    end = None if seconds is None else time.monotonic() + seconds
+    while not done():
+        if end is not None and time.monotonic() > end:
+            return False
+        time.sleep(.5)
+    return True
+
 
 def note(out, **more):
     """What the run keeps about its loan: yes, no and the guest's place, nothing of the session."""
     loan = dict(json.loads((out / LOAN).read_text()), **more)
-    nightly.save(out / LOAN, loan)
+    if more:
+        nightly.save(out / LOAN, loan)
     return Path(loan['run']), loan
 
 
@@ -117,61 +146,78 @@ ALONE = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subproc
 def look(out, when, seconds):
     """Tier 1's look at the builder's own session, WHEN: before or after the loan. True, False, or None while it still runs.
 
-    It may take Tier 1's 900 s, and nobody ends it: that would leave the lab's own put.gd open and the Proton lock taken."""
+    With its sweep of old links it may take 900 s, and nobody ends it: that would leave the lab's own put.gd open and the Proton lock taken."""
     _, loan = note(out)
     answer = out / ('looked-' + when)
     if when not in loan:
         words = [sys.executable, str(TOOL), 'check', '--session', loan['session'], '--owner', OWNER]
         process = subprocess.Popen(['sh', '-c', '"$@"; echo $? > "$0.part"; mv "$0.part" "$0"', str(answer), *words], cwd=ROOT, env=unmarked(), **ALONE)
         _, loan = note(out, **{when: [process.pid, guard.processes()[process.pid][0]]})
-    end = time.monotonic() + seconds
-    while running := guard.alive(*loan[when]):
-        if time.monotonic() > end:
-            break
-        time.sleep(.5)
-    return answer.read_text().strip() == '0' if answer.exists() else None if running else False
+    ended = until(lambda: not guard.alive(*loan[when]), seconds)
+    return answer.read_text().strip() == '0' if answer.exists() else False if ended else None
 
 
-def wait_for_lend(out):
+def wait_for_lend(out, seconds=WAITING):
     (out / OVER).touch()        # from now on the check, if there still is one, does nothing more
     run, loan = note(out)
-    end = time.monotonic() + WAITING
-    while lending(run) and time.monotonic() < end:
-        time.sleep(1)
+    until(lambda: not lending(run, loan['session']), seconds)
     if 'before' in loan:        # the job was stopped during it
-        look(out, 'before', max(0, end - time.monotonic()))
+        look(out, 'before', seconds)
 
 
-def recover(out):
-    """Tier 1's one try when `lend` ended with the session still in the guest."""
+def recover(out, seconds=WAITING, again=False):
+    """Tier 1's one try when `lend` ended with the session still in the guest. It may be carrying the session at any moment, so it is
+    waited for and never ended. AGAIN: a person wants another try."""
     run, loan = note(out)
-    if lending(run) or home(run, loan['session']):
-        return
-    note(out, recover_tried=utc())
-    words = [sys.executable, str(TOOL), 'recover', str(newest_receipt(run, loan['session'])[0]), '--session', loan['session'], '--owner', OWNER]
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        subprocess.run(words, cwd=ROOT, env=unmarked(), timeout=120, **ALONE)
+    if not lending(run, loan['session']) and not home(run, loan['session']) and (again or not loan.get('recover_tried')):
+        note(out, recover_tried=utc())
+        words = [sys.executable, str(TOOL), 'recover', str(newest_receipt(run, loan['session'])[0]), '--session', loan['session'], '--owner', OWNER]
+        process = subprocess.Popen(words, cwd=ROOT, env=unmarked(), **ALONE)
+        note(out, recovering=[process.pid, guard.processes()[process.pid][0]])
+    if recovering := note(out)[1].get('recovering'):
+        until(lambda: not guard.alive(*recovering), seconds)
 
 
-def look_after(out):
+def look_after(out, seconds=STEP):
     """Tier 1's look at the builder's own session. With the session still in the guest it would spoil that one: then there is none."""
+    run, loan = note(out)
+    if loan.get('began') and loan.get('works') is None and home(run, loan['session']):
+        note(out, works=look(out, 'after', seconds))
+
+
+def free_lock(out, seconds=WAITING):
+    """Let the Proton lock go if this run still has it, once nothing uses the session any more: no proton_lab.py, and no sweep of old
+    links that one had to leave running."""
     from tools.lab.desktop_lock import Desktop
     run, loan = note(out)
-    if not loan.get('began') or loan.get('works') or not home(run, loan['session']):
-        return
     lock = Desktop(Path.home() / 'putgd-lab/locks', guard.machine(), resource='proton')
-    if (lock.status().get('lock') or {}).get('session') == loan['session']:
-        lock.release(loan['session'], verified_clean=True)     # `lend` was killed after its last step
-    note(out, works=look(out, 'after', STEP))
+
+    def quiet():
+        blocked = lock.status().get('blocked') or ''
+        sweep = re.search(r'PID (\d+)', blocked) if blocked.startswith(proton_lab.SWEEP_RUNNING) else None
+        if blocked.startswith(proton_lab.SWEEP_RUNNING) and not sweep:
+            return False        # nobody can tell whether it has ended
+        return not tool(loan['session']) and not (sweep and Path('/proc/' + sweep[1]).exists())
+    ours = lambda: (lock.status().get('lock') or {}).get('session') == loan['session']
+    if until(quiet, seconds) and ours() and home(run, loan['session']):
+        lock.release(loan['session'], verified_clean=True)
+    note(out, lock='held' if ours() else 'free')
 
 
-def retire(out):
+def starting(run):
+    """Whether lab.py still starts this guest: it does so outside the job, and goes on when the job is stopped."""
+    return any({b'launch', os.fsencode(str(run))} <= set(guard.read_proc(pid, 'cmdline')) for pid in guard.using(run))
+
+
+def retire(out, seconds=WAITING):
     """The only place where the guest is stopped and its disk deleted."""
     run, loan = note(out)
     try:
         why = None if home(run, loan['session']) else 'the Proton session is not back from it'
     except Exception as error:      # whatever it is, nobody knows where the session is
         why = 'it can not be told where the Proton session is (%s)' % type(error).__name__
+    if not why and not until(lambda: not starting(run), seconds):
+        why = 'it is still being started, without the session'
     if why:
         keep(out, why)
         return 1
@@ -180,6 +226,9 @@ def retire(out):
         if 'pid' not in state and (run / 'qemu.pid').exists():      # the start was cut short, long before any loan
             lab.write_json(run / 'state.json', dict(state, pid=int((run / 'qemu.pid').read_text())))
         guest.retire(run, out)
+    if guard.guests() & guard.using(run):
+        keep(out, 'it did not stop, and has nothing of the session')
+        return 1
     (out / KEPT).unlink(missing_ok=True)
     note(out, home=True)
     return 0
@@ -194,13 +243,14 @@ def keep(out, why):
     print(words, flush=True)
 
 
-WAY_BACK = {'wait': wait_for_lend, 'recover': recover, 'look-after': look_after, 'retire': retire}
+WAY_BACK = {'wait': wait_for_lend, 'recover': recover, 'look-after': look_after, 'free-lock': free_lock, 'retire': retire}
 
 
-def bring_home(out):
+def bring_home(out, again=False):
+    """Every step once more, now for as long as each takes."""
     for step in WAY_BACK.values():
         try:
-            code = step(out)
+            code = step(out, None, **(dict(again=True) if again and step is recover else {}))
         except Exception as error:      # the last step looks for itself, and keeps the guest unless the session is home
             print('%s: %s' % (step.__name__, type(error).__name__), flush=True)
             code = 1
@@ -214,7 +264,7 @@ class Lent(guest.Guest):
 
     def _never(self, *_, **__):
         raise CouldntRun('not while the Proton session is in the guest')
-    machine = remember = reboot = sign_in_again = _never
+    machine = remember = reboot = sign_in_again = sign_in = sign_out = fetch = _never
 
     def log(self, script, done):
         super().log(clean(script), argparse.Namespace(returncode=done.returncode, stdout=clean(done.stdout), stderr=clean(done.stderr)))
@@ -242,7 +292,9 @@ class Lent(guest.Guest):
         """Between the check and its failures only put.gd's own files go."""
         if name != 'clean':
             self._never()
-        left = note(self.job.out)[1]['until'] - time.time() - TIDYING
+        if open_links(self.job.out):
+            raise CouldntRun('a link of the one before may still be open, and only the History of put.gd as it is now knows it')
+        left = note(self.job.out)[1]['until'] - time.time()
         if left < SHORTEST:
             raise CouldntRun('too little time was left of the loan to start this')
         self.end = min(self.end, time.monotonic() + left)
@@ -274,12 +326,64 @@ def whisper(g, name, text):
     lab.command(lab.ssh_args(g.run) + ['umask 077; cat > "$HOME/map-check/%s"' % name], timeout=60, input=text)
 
 
+def open_links(out):
+    """The folders of the checks that sent something to Proton, and of which nobody has seen yet that all their links are gone."""
+    found = []
+    for sent in [p for folder in (out, Path(note(out)[1]['red'])) for p in sorted(folder.glob('*/' + SENT))]:
+        left = sent.with_name('links-left.json')
+        if not left.exists() or json.loads(left.read_text())['left']:
+            found.append(sent.parent)
+    return found
+
+
+def planned(out):
+    plan = json.loads((out / 'run.json').read_text())
+    return plan, dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
+
+
+def lent(out):
+    """COMMAND. It doesn't carry the job's mark: the guard ends the checks, and not this, which then takes back what they left open."""
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, signal.SIG_IGN)
+    _, loan = note(out)
+    left = int(loan['until'] - time.time())
+    if left > 0:        # `timeout 0` would be no limit at all
+        subprocess.run(['timeout', '--kill-after=20', str(left), 'env', '%s=%s' % (guard.VARIABLE, loan['job']),
+                        sys.executable, str(ME), 'checks', str(out)], cwd=ROOT, **ALONE)
+    os.environ.pop('PUTGD_LAB_PROTON_REFERENCE', None)
+    take_back(out)
+    return 0
+
+
+def take_back(out):
+    """The links of a check that was ended before it could do that itself, and the network of the guest."""
+    from tools.lab.map_suite.app import start
+    plan, row = planned(out)
+    g = Lent(note(out)[0], row, plan['tag'], out, argparse.Namespace(out=out, check=lambda: None))     # also when the run was stopped
+    g.check_out = out / 'afterwards'
+    g.check_out.mkdir(exist_ok=True)
+    end = time.monotonic() + TIDYING
+    while time.monotonic() < end:
+        g.end = end
+        try:
+            online(g)
+            for folder in open_links(out):
+                if not g.ask('processes'):
+                    start(g)
+                answer = tell(g, 'tidy', timeout=400)
+                nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
+            if not open_links(out):
+                return
+        except Exception as error:      # one more try, while there is time
+            print(type(error).__name__, flush=True)
+        time.sleep(5)
+
+
 def checks(out):
-    """COMMAND: each check and then its deliberate failures, all in this one loan."""
+    """Each check and then its deliberate failures, all in this one loan."""
     run, loan = note(out)
     reference = os.environ.pop('PUTGD_LAB_PROTON_REFERENCE')
-    plan = json.loads((out / 'run.json').read_text())
-    row = dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
+    plan, row = planned(out)
     done = {out: [], Path(loan['red']): []}
     for check in chosen(plan['check'], plan['desktop'], plan['package']):
         for folder, seen in done.items():
@@ -381,6 +485,28 @@ def boot(row, run, out, job, limit):
         raise CouldntRun('the guest\'s disk has no upper limit')
 
 
+PLACES = []     # the locks on every other display, until this process ends
+
+
+def take_places(display):
+    """Take the display of every other guest that could be here, so that also a runner of an older version, whose guard knows nothing of
+    a guest that has to be alone, starts none beside this one."""
+    for number in guest.DISPLAYS:
+        if number == display:
+            continue
+        place = (guard.STATE / ('display-%d.lock' % number)).open('a')
+        PLACES.append(place)
+        try:
+            fcntl.flock(place, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise CouldntRun('another guest has a place here, and this one has to be the only one') from None
+
+
+def alone(run):
+    if len(guard.guests()) != 1 or not guard.guests() & guard.using(run):
+        raise CouldntRun('this guest is not the only one here')
+
+
 def execute(plan, out, red):
     row = dict(guest.rows().get(plan['desktop']) or {})
     if not row or guard.machine() != BUILDER:
@@ -389,16 +515,16 @@ def execute(plan, out, red):
     run, session = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7]), '%s-%s' % (OWNER, uuid.uuid4().hex[:12])
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):
         raise CouldntRun(why)
-    if guard.guests():
-        raise CouldntRun('another guest runs here, and this one has to be the only one')
     limit = GUEST_DISK_GIB * guard.GIB
     with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
-                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True) as job:
-        nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red)))
+                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=run) as job:
+        nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
-        note(out, display=lab.state(run)['vnc_display'])
+        display = lab.state(run)['vnc_display']
+        note(out, display=display)
+        take_places(display)
         g = guest.Guest(run, row, plan['tag'], out, job)
         g.check_out = out
         g.frame = lambda name: None     # GNOME's new login would leave one
@@ -416,17 +542,19 @@ def execute(plan, out, red):
         if not works:
             raise CouldntRun("before the loan the builder's Proton session could not be used")
         job.check()
+        alone(run)
+        left = job.remaining() - TIDYING - HANDING_BACK
+        if left < SHORTEST:
+            raise CouldntRun('too little time was left for a loan')
         print('%s the Proton session goes on loan to the guest with the disk %s' % (utc(), run / 'disk.qcow2'), flush=True)
-        note(out, began=utc(), until=time.time() + job.remaining())
-        # The check carries the job's mark, so the guard can end it; `lend` and the guest don't.
-        command = ['timeout', '--kill-after=20', str(int(job.remaining())), 'env', '%s=%s' % (guard.VARIABLE, job.id),
-                   sys.executable, str(ME), 'checks', str(out)]
-        lend = subprocess.Popen([sys.executable, str(TOOL), 'lend', str(run), '--session', session, '--owner', OWNER,
-                                 '--purpose', 'a check of the map suite', '--', *command], cwd=ROOT, env=unmarked(), **ALONE)
+        note(out, began=utc(), until=time.time() + left)
+        # The check itself carries the job's mark, so the guard can end it; `lend`, `lent` and the guest don't.
+        lend = subprocess.Popen([sys.executable, str(TOOL), 'lend', str(run), '--session', session, '--owner', OWNER, '--purpose', 'a check of the map suite',
+                                 '--', sys.executable, str(ME), 'lent', str(out)], cwd=ROOT, env=unmarked(), **ALONE)
         while lend.poll() is None:
             time.sleep(1)
             job.check()
-    # The way back is through: the guard has run its four commands.
+    # The guard has run the way back; main() waits for what took longer.
 
 
 def main(argv=None):
@@ -437,13 +565,13 @@ def main(argv=None):
     running.add_argument('--check', required=True)
     running.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     running.add_argument('--package', required=True)
-    for name in ('bring-home', 'checks', *WAY_BACK):
+    for name in ('bring-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
-    if args.action == 'checks':
-        return checks(args.out)
+    if args.action in ('lent', 'checks'):
+        return dict(lent=lent, checks=checks)[args.action](args.out)
     if args.action == 'bring-home':
-        bring_home(args.out)
+        bring_home(args.out, again=True)
         return finish(args.out, Path(note(args.out)[1]['red']))
     if args.action in WAY_BACK:
         return WAY_BACK[args.action](args.out) or 0
@@ -465,7 +593,14 @@ def main(argv=None):
         print(json.dumps({'result': guest.COULDNT_RUN, 'reason': 'the runner ended: ' + type(error).__name__}), flush=True)
         if out:
             (out / 'error.txt').write_text(guest.whereabouts(error))
+    if out and (out / LOAN).exists() and not complete(note(out)[1]):
+        print('%s the way back takes longer than the guard waits; now without a limit. Do not stop this.' % utc(), flush=True)
+        bring_home(out)
     return finish(out, red)
+
+
+def complete(loan):
+    return loan.get('home') and loan.get('lock') == 'free' and (not loan.get('began') or loan.get('works') is not None)
 
 
 def finish(out, red):
@@ -484,10 +619,12 @@ def finish(out, red):
     else:
         words = ', and the Proton session is home' if loan['works'] else ". THE BUILDER'S PROTON SESSION DID NOT PASS TIER 1'S CHECK AFTERWARDS"
     print('%s the guest is gone%s' % (utc(), words), flush=True)
-    for tried in [p.parent for folder in (out, red) for p in sorted(folder.glob('*/' + SENT))]:
-        left = tried / 'links-left.json'
-        if not left.exists() or json.loads(left.read_text())['left']:
-            print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. The lab\'s sweep takes it back after 12 hours.' % tried, flush=True)
+    print('the Proton lock is free of this run' if loan.get('lock') == 'free' else 'THE PROTON LOCK STILL BELONGS TO THIS RUN', flush=True)
+    left = open_links(out)
+    for tried in left:
+        print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. The lab\'s sweep takes it back after 12 hours.' % tried, flush=True)
+    if not left:
+        print('no link of this run is open', flush=True)
     found, files = search(out, red)
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
@@ -504,7 +641,7 @@ def finish(out, red):
                 print('%s %-11s %4ds %s%s: %s' % (r['at'], r['result'], r['seconds'], r['recipe'],
                                                   ', broken on purpose' if folder == red else '', r['reason']), flush=True)
             results.write([folder], folder / 'coverage.json')
-    return 0
+    return 1 if left or loan.get('lock') != 'free' else 0
 
 
 if __name__ == '__main__':
