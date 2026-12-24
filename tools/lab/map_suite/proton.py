@@ -75,10 +75,10 @@ def clean(value):
     return [clean(more) for more in value] if isinstance(value, (list, tuple)) else value
 
 
-def search(*folders):
-    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one counts."""
+def search(*folders, lent=True):
+    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts."""
     files = [p for folder in folders for p in sorted(folder.rglob('*')) if p.is_file()]
-    found = {p: 1 if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
+    found = {p: int(lent) if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
     return {p: n for p, n in found.items() if n}, len(files)
 
 
@@ -719,7 +719,7 @@ def execute(plan, out, red):
         ready(g)
         if plan.get('rehearsal'):
             from tools.lab.map_suite import proton_rehearsal
-            note(out, rehearsal=proton_rehearsal.run(g, out) if plan['rehearsal'] == 'full' else {})
+            note(out, rehearsal=proton_rehearsal.run(g, out, short=plan['rehearsal'] == 'short'))
             return
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
@@ -756,7 +756,7 @@ def main(argv=None):
     rehearsing.add_argument('tag')
     rehearsing.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     rehearsing.add_argument('--package', required=True)
-    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need')
+    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need, and the clicks in History')
     for name in ('bring-home', 'go-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
@@ -834,7 +834,7 @@ def finish(out, red):
           else 'the Proton lock is free of this run', flush=True)
     if not left:
         print('no link of this run is open', flush=True)
-    found, files = search(out, red)
+    found, files = search(out, red, lent='rehearsal' not in loan)
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
         print('%4d in %s' % (number, path), flush=True)

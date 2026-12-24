@@ -852,6 +852,43 @@ def x11_witness(method, *arguments):
              frame=[(w['frame'] or w)[side] for side in ('x', 'y', 'width', 'height')]) for w in found])
 
 
+def overlap(one, other):
+    """The part that two places [x, y, width, height] share; without width or height when there is none."""
+    x, y = max(one[0], other[0]), max(one[1], other[1])
+    return [x, y, max(0, min(one[0] + one[2], other[0] + other[2]) - x), max(0, min(one[1] + one[3], other[1] + other[3]) - y)]
+
+
+def visible_part(item, frame, screen, across, down):
+    """Where a control can be seen at all: in its window, on the screen, and in every page around it that shows only a part of itself.
+
+    ACROSS and DOWN lead from a place in the window to one on the screen."""
+    part, around = overlap(frame, screen), item
+    for _ in range(40):
+        try:
+            around = Item(item.bus, *around.property('Parent'))
+            if around.path.endswith('/null') or around.role() == 'application':
+                break
+            x, y, width, height = around.box()
+        except CannotLook:
+            break       # what is around it doesn't say more
+        if width > 0 and height > 0:
+            part = overlap(part, [x + across, y + down, width, height])
+    return part
+
+
+def no_free_place(name, x, y, frame, visible, under):
+    """Why a click at X, Y would not reach the control NAME: it is out of sight, or this window is over it. Numbers, a program and no title."""
+    words = 'its middle is at %d, %d, the window at %s, its visible part at %s' % (x, y, list(frame), list(visible))
+    if overlap([x, y, 1, 1], visible)[2:] != [1, 1]:
+        return CannotLook('%r is outside the visible part of the window: %s' % (name, words))
+    try:
+        program = under and under.get('pid') and Path('/proc/%d/comm' % under['pid']).read_text().strip()
+    except OSError:
+        program = None
+    return CannotLook('something covers %r: %s, %s; %s' % (
+        name, 'a window of ' + (program or 'a program that is not known') if under else "no window, so the desktop's own", list((under or {}).get('frame') or []), words))
+
+
 def spot(title, name, roles=('push button', 'button'), seconds=20):
     """Where to point the mouse for a control of put.gd, when it is really there: {x, y, width, height}, the last two of the screen.
 
@@ -875,10 +912,11 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
     frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top_width) // 2
     x = frame[0] + side + left - top_x + width // 2
     y = frame[1] + (frame[3] - top_height - side) + up - top_y + height // 2
-    under = witness('Pick', 'ii', str(x), str(y))['window']
+    under, screen = witness('Pick', 'ii', str(x), str(y))['window'], seen['monitors'][0]['rect']
     if not under or under['id'] != placed[0]['id']:
-        raise CannotLook('something covers %r' % name)
-    screen = seen['monitors'][0]['rect']
+        under = under and next((w for w in seen['windows'] if w['id'] == under['id']), under)      # an X server names only its number
+        across, down = frame[0] + side - top_x, frame[1] + frame[3] - top_height - side - top_y
+        raise no_free_place(name, x, y, frame, visible_part(found, frame, screen, across, down), under)
     return dict(x=x, y=y, width=screen[2], height=screen[3])
 
 
