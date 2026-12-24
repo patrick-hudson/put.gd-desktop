@@ -20,7 +20,7 @@ sys.path.insert(0,str(ROOT))
 
 from tools.lab.surface_driver.api import GuestUnreachable, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import FixtureManager
-from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
+from tools.lab.surface_driver.fixtures.base import Fixture, Scope, require_owned_session
 from tools.lab.surface_driver.fixtures import privileges
 from tools.lab.surface_driver.fixtures.profile import seeded_config
 from tools.lab.surface_driver.fixtures.s3_server import Server, signature
@@ -256,7 +256,7 @@ class Fixtures(FixtureCase):
         from tools.lab.surface_driver.fixtures.destinations import destinations
         scope=self.ctx.manager.scope;scope.initialize()
         kept=self.root/'data'/'putgd'/'destination-status.json';kept.parent.mkdir(parents=True,exist_ok=True)
-        login=SimpleNamespace(profile={'id':'one'},port=1)
+        login=Fixture(profile={'id':'one'},port=1)
         there=[]
         def restart(environment,*,before=None):
             if before:before()
