@@ -569,13 +569,21 @@ class _Tooltip:
         self.leave()
         if not pictures:
             ctx.blocked('the tooltip was there and went away before it could be read again')
+        others = []
         for shown in reversed(pictures[-25:]):
             lines = _lines(ctx, shown)
             if right := _titled(lines, title):
                 break
+            others.append((shown, lines))
         slowest = max((b - a for a, b in zip(times, times[1:])), default=seconds)
         in_turn.picture(ctx, label, shown)
         in_turn.found(ctx, **{label.replace('-', '_'): lines, 'different_pictures': len(pictures), 'seconds_between_two_looks': round(slowest, 2)})
+        if not right and not ctx.broken:        # was it put.gd, the desktop, or the reading?
+            for number, (other, words) in enumerate(others[:-1][:5], 1):
+                in_turn.picture(ctx, '%s-instead-%d' % (label, number), other)
+                in_turn.found(ctx, **{'instead_%d' % number: words})
+            stages = ctx.call('ui.snapshot')['diagnostics']['trayIcon'].get('history', [])
+            in_turn.found(ctx, putgd_showed=['%s at %s' % (stage['activity'], stage['at']) for stage in stages[-6:]])
         if not right and not lines:
             ctx.blocked('the words in the tooltip could not be read for certain; its picture is kept')
         if not right and not over:
