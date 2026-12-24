@@ -512,14 +512,14 @@ def _cancel_record(ctx, rid):
             _call(ctx, "recording.cancel", {"id": rid}, cleanup=True)
 
 
-def _ready(ctx, entire=False, covered=False):
+def _ready(ctx, entire=False, covered=False, fps=30):
     # Prepare the bar's surface, independently of the selector input/readback
     # gate. Selection gestures have their own recipes; every bar transition
     # below still comes from real input, never recording.start/pause/stop.
     rect = _screen(ctx) if entire else _env(ctx)["rect"]
     if not covered:     # by a window of the check's own, which has to stay on top
         whole_again(ctx)
-    rid = _open_record(ctx, rect=rect, fps=30)
+    rid = _open_record(ctx, rect=rect, fps=fps)
     try:
         ctx.expect(_inspect(ctx, rid)["target"]["rect"] == rect, "bar setup uses the requested synthetic region")
     except Exception:
@@ -2313,7 +2313,8 @@ def bar_handle(ctx):
     if len(_env(ctx)["screens"]) != 1:
         ctx.blocked("Handle requires a single-head full-screen target; another head may fit the full bar (#664)", issue=664)
     with _local(ctx):
-        rid = _ready(ctx, entire=True)
+        # The handle is what counts here, not how smoothly it records: a virtual machine with Hyprland draws only 22 pictures a second meanwhile.
+        rid = _ready(ctx, entire=True, fps=15)
         try:
             _frame(ctx, "before", window="bar", reference=BAR)
             hidden = _requester_hidden(_call(ctx, "recording.capabilities"))
@@ -2347,7 +2348,7 @@ def bar_handle(ctx):
             ctx.shell("sleep 2")
             with while_shown(ctx, rid, "last"):
                 _each(ctx, lambda: _bar_click(ctx, "stop", window="bar-handle"), lambda: _state(ctx, rid, "reviewing"))
-            _recorded(ctx, rid, [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]])
+            _recorded(ctx, rid, [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]], timed=False)
             _frame(ctx, "after", window="review", reference="30-review")
         finally:
             _cancel_record(ctx, rid)

@@ -39,7 +39,8 @@ def right_size(ctx, words, area):
 
 @recipe(NAME, needs=RECORDS, timeout=360, red=_in_turn)
 def area_to_bar(ctx):
-    """No bar before the choice. After a drag it is there, says Ready to record and the size of that area; Start on it records that area."""
+    """No bar before the choice. After a drag it is there, says Ready to record and the size of that area; Start on it records that area.
+    How smoothly is left to the checks of the recording itself: a virtual machine with Hyprland draws only 22 pictures a second meanwhile."""
     with _local(ctx):
         screen = selectors._screen(ctx)
         x, y, w, h = map(int, selectors._half(screen))
@@ -64,7 +65,7 @@ def area_to_bar(ctx):
             _proof(ctx, NAME, 'the bar says that it is ready, and the size of the chosen area', read)
 
         def recorded():
-            _proof(ctx, NAME, 'Start on that bar records exactly the chosen area', lambda: selectors._recorded(ctx, rid, area=area))
+            _proof(ctx, NAME, 'Start on that bar records exactly the chosen area', lambda: selectors._recorded(ctx, rid, area=area, timed=False))
 
         def choose(rect):
             ctx.drag(pixels(ctx, screen, *rect[:2]), pixels(ctx, screen, rect[0] + rect[2], rect[1] + rect[3]))
@@ -76,7 +77,7 @@ def area_to_bar(ctx):
             selectors._stopped(ctx, rid)
         ctx.break_here()
         if getattr(ctx, '_missed', None) is not None:       # another area is chosen than the one that is looked for
-            rid = _open_record(ctx, fps=30)
+            rid = _open_record(ctx)
             try:
                 choose(other)
                 _without(ctx, says, 'the right area')
@@ -85,7 +86,7 @@ def area_to_bar(ctx):
             finally:
                 _cancel_record(ctx, rid)
             whole_again(ctx)
-        rid = _open_record(ctx, fps=30)
+        rid = _open_record(ctx)
         try:
             _without(ctx, there, 'a chosen area')
             choose(area)
