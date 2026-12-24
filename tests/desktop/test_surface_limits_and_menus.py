@@ -161,6 +161,7 @@ class Desktop(Context):
         self.fixture = lambda name: SimpleNamespace(output_dir='/pictures')
         self.menu, self.stays, self.always, self.saved, self.operations = False, stays, always, None, []
         self.review, self.banner = None, 1      # put.gd's own, from before the check
+        self.pointed, self.rested = False, 0    # the pointer is on the tray icon, and for how many looks without a menu
         self.target = SimpleNamespace(key=self.key)
 
     def looks(self):
@@ -169,10 +170,19 @@ class Desktop(Context):
             screen.paste((20, 20, 20), (240, 200, 390, 290))
         if self.menu:
             screen.paste((250, 250, 250), (260, 100, 380, 280))
+        elif self.pointed:
+            self.rested += 1
+            if self.rested > 4:                 # the icon's tooltip comes after a while
+                screen.paste((10, 10, 10), (280, 250, 380, 280))
         return screen
+
+    def click_drawn(self, x, y, head, still_drawn, button='left'):
+        assert button is None and (x, y) == (200, 150)
+        self.pointed, self.rested = False, 0
 
     def key(self, codes):
         action = 'region' if codes[-1] == '1' else 'desktop'
+        self.pointed = self.pointed and action == 'desktop'     # a selector covers the icon
         self.menu = self.menu and (self.stays or not self.always and action == 'desktop')
         self.operations.append({'id': str(len(self.operations)), 'action': action})
         self.saved = self.looks()
@@ -196,7 +206,7 @@ class Desktop(Context):
 
 class OverTheMenu(unittest.TestCase):
     def run_check(self, diagnostics=None, **how):
-        def menu(ctx): ctx.menu = True
+        def menu(ctx): ctx.menu, ctx.pointed, ctx.rested = True, True, 0
         def away(ctx, keys): ctx.menu = False
         shown = []
         bound = diagnostics or {'shortcuts': {'available': True, 'bindings': {name: {'bound': True} for name in ('region', 'desktop')}}}
