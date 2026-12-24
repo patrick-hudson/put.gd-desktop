@@ -110,6 +110,42 @@ print(json.dumps(facts))
 """
 
 
+# What the recording really runs on. The libraries are those in the memory of put.gd's own recorder, not those that are installed: a
+# package uses the system's, the AppImage brings some of its own. PipeWire and GStreamer have their version in the file's name.
+RUNS_ON = r"""
+import json,os,re,subprocess
+from pathlib import Path
+WANTED={'libpipewire-0.3.so':'PipeWire','libgstpipewire.so':"PipeWire's GStreamer plugin",'libgstreamer-1.0.so':'GStreamer'}
+DESKTOPS=('kwin_wayland','kwin_x11','gnome-shell','cinnamon','muffin','Hyprland','labwc','budgie-wm')
+def number(path):
+    found=re.search(r'\.so\.0\.(\d+)\.\d+$',path.name)
+    if found:return '%d.%d.%d'%(int(found[1])//1000 if path.name.startswith('libpipewire') else 1,int(found[1])//100%10 if path.name.startswith('libpipewire') else int(found[1])//100,int(found[1])%100)
+    return sorted({one.decode() for one in re.findall(rb'(?<=\0)[1-9]\.\d{1,2}\.\d{1,2}(?=\0)',path.read_bytes())}) or None
+def loaded(proc):
+    said={}
+    for line in (proc/'maps').read_text().splitlines():
+        path=Path(line.split(None,5)[5]) if '/' in line else None
+        for start,name in WANTED.items():
+            if path and path.name.startswith(start) and name not in said:said[name]={'version':number(path),'file':re.sub(r'^/tmp/\.mount_[^/]*','the AppImage',str(path))}
+    return said
+facts={}
+for proc in Path('/proc').glob('[0-9]*'):
+    try:
+        if proc.stat().st_uid!=os.getuid():continue
+        exe=os.readlink(proc/'exe');name=os.path.basename(exe).removeprefix('.').removesuffix('-wrapped')
+        if name=='putgd-record' and b'XDG_DATA_HOME='+os.environ['XDG_DATA_HOME'].encode() in (proc/'environ').read_bytes().split(b'\0'):facts["loaded by put.gd's recorder"]=loaded(proc)
+        elif name=='pipewire' and 'libpipewire-0.3.so' in (proc/'maps').read_text():facts['the PipeWire of the desktop']=loaded(proc).get('PipeWire',{}).get('version')
+        elif name in DESKTOPS:facts['desktop']=(subprocess.run([exe,'--version'],capture_output=True,text=True,timeout=10).stdout.strip().splitlines() or [name])[0]
+    except (OSError,subprocess.SubprocessError):continue
+print(json.dumps(facts))
+"""
+
+
+def _runs_on(ctx):
+    reply = ctx.shell('nice python3 -c ' + shlex.quote(RUNS_ON), timeout=30)
+    return {'a real desktop': bool(ctx.target.physical), **(json.loads(reply['stdout']) if not reply['returncode'] else {'unknown': (reply['stderr'] or '').strip()[-160:]})}
+
+
 def _monitor(ctx):
     """The first monitor itself."""
     outputs = ctx.shell('python3 ' + shlex.quote(ctx._fixture_manager.scope.root + '/cover_player.py') + ' outputs')
@@ -230,6 +266,8 @@ def _two_minutes(ctx, target):
             state = _inspect(ctx, rid)
             told.update(state.get('progress') or {})
             counted.append([round(now, 1), *(told.get(key) for key in COUNTED[:2])])
+            if len(counted) == 2:
+                told['on'] = _runs_on(ctx)
             ctx.expect(state['state'] == 'recording', 'put.gd goes on recording; it is %s: %s' % (state['state'], state.get('stopReason')))
             return now >= LASTS
         ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
@@ -254,7 +292,7 @@ def _two_minutes(ctx, target):
         file = _read(ctx, path, crop)
         seen.update(file=file, pressed=pressed, stopped=stopped, crop=crop, rid=rid)
         in_turn.found(ctx, put_gd_runs='from the AppImage, with the libraries that it brings' if ctx.package == 'appimage' else 'from its %s package, with the libraries of this system' % ctx.package,
-                      recorded={'target': info['target'], 'size': info['canvas']}, encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
+                      runs_on=told.get('on'), recorded={'target': info['target'], 'size': info['canvas']}, encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
                       the_screen_drew_a_second={'before': drawn(ctx, pressed[0] - 3, pressed[0]), 'meanwhile': drawn(ctx, pressed[1], stopped[0])}, put_gd_counted=counted,
                       processor_time_missing=_share(load, _processor(ctx)[0])['stolen'],
                       seconds={'saving': round(saved), 'reading': round(time.monotonic() - since)})
