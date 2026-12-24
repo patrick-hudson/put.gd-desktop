@@ -31,7 +31,11 @@ Choose [annotation defaults](../user/annotation-defaults.md) for **Photo** in Se
 2. The editor opens with the selection fitted to the window. The result goes
    to the output configured for the edit action when the edit started.
 3. Edit, then press **Upload** or Ctrl+Enter. Plain Enter never uploads: it
-   finishes text entry or applies a pending crop.
+   finishes text entry or applies a pending crop. With no output enabled (when
+   editing a clipboard image or file with no upload destination and Keep a local
+   copy off), **Upload** is hidden, Ctrl+Enter does nothing, `editor.inspect`
+   reports `uploadLabel: null`, and `editor.submit` answers `output_required`;
+   **Copy image** and **Save a copy…** stay available.
 4. Only the sanitized PNG becomes an artifact, history preview, local archive
    copy and upload. Normal progress, retry and link copying follow.
 5. **Cancel**, closing the window (after confirming unsaved edits) or cancelling
@@ -230,7 +234,8 @@ Agents drive the panel with the editor's methods:
   `choices` (empty while a copy saves or once decided), `saving` and `fileDialog`. It adds
   `saved` (the path) after a saved copy and `saveError` after a failed one.
 - `editor.submit` uploads (or keeps) without editing and answers `submitted: true,
-  withoutEditing: true`.
+  withoutEditing: true` (`output_required` when no output is enabled; `choices` then omits
+  `upload`).
 - `editor.saveCopy {path, overwrite?}` writes the capture as captured. It has an 80 s reply
   deadline, because the file is copied whole.
 - While a copy saves, `editor.submit`, `editor.saveCopy`, `editor.fileDialog` and
