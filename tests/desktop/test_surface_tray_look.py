@@ -703,7 +703,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
     SCRAPS = [('yut.gi', [163, 358, 26, 7]), ('lipt', [298, 404, 16, 10])]
     PLACE_BY_PLACE = [('Upload complete', [136, 384, 124, 15]), ('Uploaded. Link copied to clipboard. Click', [137, 404, 246, 14]), ('to open in browser.', [136, 422, 116, 14])]
 
-    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=()):
+    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=(), kind=None):
         read = {(4, False): rows, (11, False): scattered, (11, True): by_place}
         clicked, layouts = [], []
 
@@ -718,7 +718,8 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         def wait(ready, what, timeout):
             return ready() or self.fail(what)
         image = Image.new('RGB', (1920, 1080))
-        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, wait=wait, click_drawn=click_drawn, target=SimpleNamespace(capture_image=lambda _head: image))
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}, 'compositor': {'kind': kind}}, wait=wait, click_drawn=click_drawn,
+                              target=SimpleNamespace(capture_image=lambda _head: image))
         with patch.object(tray, '_ocr', ocr):
             tray._click_title(ctx, words, button=button)
         return clicked, layouts
@@ -732,6 +733,13 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         with patch.object(tray.shlex, 'quote', lambda text: text):
             tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
+
+    def test_on_nixos_wallpaper_too(self):
+        # Of two greys, 2026-12-23: read as rows it gave no word at all, and the check said that the banner wasn't on the screen.
+        found = dict(server='mako', button=None, rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
+        self.assertEqual(self.click('Upload complete', kind='hyprctl', **found), ([(1618, 421.5, None)], [4, 11]))
+        with self.assertRaises(AssertionError):
+            self.click('Upload complete', **found)      # other desktops are read as before
 
     def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
         """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made. On the real Debian

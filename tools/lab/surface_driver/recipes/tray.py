@@ -2235,7 +2235,9 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
         # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
         # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
-        for how in ({}, {'layout': 11}, {'layout': 11, 'uneven': True}) if _plasma(ctx) else ({},):
+        # On NixOS's wallpaper of two greys nothing at all was read as rows; place by place the whole banner was (the same day).
+        scattered = {'layout': 11, 'uneven': True}
+        for how in ({}, {'layout': 11}, scattered) if _plasma(ctx) else ({}, scattered) if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' else ({},):
             lines = _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)
             # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23). On Plasma other windows and
             # banners are read too: a click on a longer line with "show" in it went past the banner (Kubuntu, the same day).
