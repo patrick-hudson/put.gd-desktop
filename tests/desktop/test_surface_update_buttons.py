@@ -1,4 +1,5 @@
 """The two update buttons' checks: which process is the updater, how it is ended, and where the check refuses to start."""
+import json
 import os
 import subprocess
 import sys
@@ -10,6 +11,7 @@ from unittest import mock
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import suite
+from tools.lab.surface_driver import probe
 from tools.lab.surface_driver import updater_processes as processes
 from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked
 from tools.lab.surface_driver.recipes import update_buttons as buttons
@@ -31,12 +33,33 @@ class RealDesktop(unittest.TestCase):
 
 
 class Windows(unittest.TestCase):
+    ROWS = [dict(pid=7, name='Software', visible=False, showing=False, owned=True), dict(pid=7, name='Updates', visible=True, showing=True, owned=True),
+            dict(pid=8, name='Terminal', visible=True, showing=True, owned=False), dict(pid=9, name='Discover', visible=True, showing=True, owned=False)]
+
+    def seen(self, session, pids):
+        """What the check finds when the desktop is asked as it really is: exactly by 'owned' on Wayland, and on X11 False means any."""
+        asked = []
+
+        def windows(query):
+            query = {'owned': True, **query}
+            asked.append(query)
+            if session == 'x11':
+                return [r for r in self.ROWS if r['visible'] and (r['owned'] or not query['owned'])]
+            return [r for r in self.ROWS if probe.matches(r, query)]
+        ctx = SimpleNamespace(profile={'session': session}, shell=lambda script, **_: {'returncode': 0, 'stdout': json.dumps(pids)}, windows=windows)
+        return buttons._windows(ctx, 'gnome-software'), asked
+
     def test_a_window_that_nobody_sees_does_not_count(self):
-        rows = [dict(pid=7, name='Software', visible=False, showing=False), dict(pid=7, name='Updates', visible=True, showing=True),
-                dict(pid=8, name='Terminal', visible=True, showing=True)]
-        ctx = SimpleNamespace(shell=lambda script, **_: {'returncode': 0, 'stdout': '[7]'},
-                              windows=lambda query: [r for r in rows if all(r[k] == query[k] for k in ('visible', 'showing') if k in query)])
-        self.assertEqual(buttons._windows(ctx, 'gnome-software'), [(7, 'Updates')])
+        for session in ('x11', 'wayland'):
+            self.assertEqual(self.seen(session, [7])[0], [(7, 'Updates')], session)
+
+    def test_it_counts_whoever_started_the_updater(self):
+        for session in ('x11', 'wayland'):
+            self.assertEqual(self.seen(session, [7, 9])[0], [(7, 'Updates'), (9, 'Discover')], session)
+
+    def test_on_wayland_no_other_program_is_read(self):
+        self.assertEqual({query.get('pid') for query in self.seen('wayland', [7, 9])[1]}, {7, 9})
+        self.assertEqual(self.seen('wayland', [])[1], [])
 
 
 class Processes(unittest.TestCase):

@@ -26,7 +26,13 @@ def _processes(ctx, action, updater, **more):
 def _windows(ctx, updater):
     """The updater's windows that a person can see on this desktop: [(process, title)]. It may also run without one."""
     pids = _processes(ctx, 'list', updater)
-    rows = ctx.windows({'owned': False, 'visible': True, 'showing': True}) if pids else []
+    shown = {'visible': True, 'showing': True}
+    if ctx.profile['session'] == 'x11':
+        rows = ctx.windows({'owned': False, **shown}) if pids else []
+    else:
+        # On Wayland 'owned' is compared exactly: an updater that put.gd started is owned, one from the login is not. Asked by
+        # process, the read also leaves every other program on the desktop alone.
+        rows = [row for pid in pids for owned in (True, False) for row in ctx.windows({'pid': int(pid), 'owned': owned, **shown})]
     return [(int(row['pid']), row.get('name') or '') for row in rows if row.get('pid') and int(row['pid']) in pids]
 
 
