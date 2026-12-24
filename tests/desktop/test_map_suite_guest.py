@@ -66,6 +66,17 @@ def test_only_a_virtual_machine_is_ever_logged_out(tmp_path):
     assert not said
 
 
+def test_a_desktop_that_signs_in_again_by_itself_is_no_logout(tmp_path, monkeypatch):
+    """Its session is gone for a moment and back before the login screen's turn: then nobody has seen a login."""
+    monkeypatch.setattr(guest.time, 'sleep', lambda seconds: None)
+    g, looks, asked = FakeGuest(tmp_path), ['41', '', '57'], []
+    g.desktop, g.only_virtual, g.root = 'ubuntu-gnome-wayland', lambda: None, asked.append
+    g.ssh = lambda script, **_: looks.pop(0) if 'pgrep' in script else ''
+    done = attempt(tmp_path, lambda _: (g.sign_out(), g.sign_in()))
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'the desktop signed in again before anybody asked it to')
+    assert not asked and not looks
+
+
 class LoggedOut(FakeGuest):
     """A guest of which only put.gd's part of a logout is told: what still runs at each look, and what the next put.gd says."""
     looks, next_one = [[]], {'build': {}}

@@ -352,7 +352,7 @@ exit "$code"''' % script, timeout, check=False)
         if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
         shell, leave, self.login_screen = LOG_OUT[kind]
-        running = 'pgrep -u "$(id -u)" -x %s; true' % shell
+        self.signed_in = running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
         self.ssh(leave)
         end = time.monotonic() + 60
@@ -364,6 +364,7 @@ exit "$code"''' % script, timeout, check=False)
     def sign_in(self):
         """After sign_out(): let the desktop sign in by itself, as it does on this image."""
         self.only_virtual()
+        self.expect_lab(not self.ssh(self.signed_in).strip(), 'the desktop signed in again before anybody asked it to')
         self.root(self.login_screen)
         self.wait_for_desktop()
 

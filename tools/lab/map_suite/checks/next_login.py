@@ -4,7 +4,7 @@ Where the system itself ends put.gd with the login, none can be left over from i
 This is what a person would notice there."""
 import time
 
-from tools.lab.map_suite.app import ready_to_use, start
+from tools.lab.map_suite.app import program, ready_to_use, start
 from tools.lab.map_suite.checks.lifecycle import EVERY, came_up, hangs
 from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
@@ -29,22 +29,51 @@ MAP_LOOK'''
 
 def a_second_one(g):
     """Another put.gd, on its own and away from the desktop, stays when the login ends."""
-    program = g.ask('processes')[0]
     g.ssh('''d=$(mktemp -d); chmod 700 "$d"
 systemd-run --user --quiet --collect --setenv=XDG_RUNTIME_DIR="$d" --setenv=XDG_CONFIG_HOME="$d/c" --setenv=XDG_DATA_HOME="$d/d" \\
  --setenv=XDG_STATE_HOME="$d/s" --setenv=XDG_CACHE_HOME="$d/k" --setenv=QT_QPA_PLATFORM=offscreen --setenv=PUTGD_VERSION_COUNT=0 '%s' --background'''
-          % (program['appimage'] or program['program']))
+          % program(g))
     end = time.monotonic() + 20
     while len(g.json(OURS)['running']) < 2:
         g.expect_lab(time.monotonic() < end, 'no second put.gd could be started')
         time.sleep(1)
 
 
+def no_hotkey(g):
+    """The new put.gd answers, and its hotkey is gone."""
+    g.ask('patch', change=dict(actions=dict(region=dict(shortcut=''))))
+
+
+def started(g, since=0):
+    """Every put.gd that runs, as soon as one started later than SINCE is there, or after 30 seconds."""
+    end = time.monotonic() + 30
+    while True:
+        running = g.json(OURS)['running']
+        if any(at > since for _, at in running) or time.monotonic() > end:
+            return running
+        time.sleep(.5)
+
+
+def on_its_own(g):
+    """put.gd says itself that it isn't part of the login. Where it is, or can't tell, this check shows nothing."""
+    session = g.ask('call', method='ui.snapshot')['diagnostics']['loginSession']
+    if session.get('watched'):
+        g.blocked('put.gd belongs to the login here, so lifecycle.left_over is the check for this desktop')
+    g.expect_lab(session.get('reason') == 'outside_session', 'put.gd does not say that it is outside the login session: %s' % session.get('reason'))
+    return session
+
+
+def selecting(g):
+    """put.gd waits for a region, as it tells itself: Budgie and Hyprland tell nobody what is on the screen."""
+    return any(one['action'] == 'region' and 'acquiring' in (one['state'], one.get('phase') if one['state'] == 'accepted' else '')
+               for one in g.ask('call', method='operation.recent')['operations'])
+
+
 def kept(g):
     return g.ask('call', method='history.list', params=dict(limit=1, localStatus='saved'))['total']
 
 
-@guest_check('next_login.one_putgd', packages=EVERY, desktops=ELSEWHERE, timeout=1200, red=(a_second_one, hangs),
+@guest_check('next_login.one_putgd', packages=EVERY, desktops=ELSEWHERE, timeout=1200, red=(a_second_one, hangs, no_hotkey),
              interactions=('event.resident-retired',), checks=())
 def one_putgd(g):
     ready_to_use(g)
@@ -54,17 +83,14 @@ def one_putgd(g):
     g.ask('launch_at_login')
     g.ask('quit')
     g.sign_in_again()       # so that the put.gd that sees the logout is one that a login started
-    g.expect_lab(g.ask('processes', wait=30), 'put.gd did not start at login')
+    g.expect_lab(started(g), 'put.gd did not start at login')
     g.ask('ready')
-    session = g.ask('call', method='ui.snapshot')['diagnostics']['loginSession']
-    if session.get('watched'):
-        g.blocked('put.gd belongs to the login here, so lifecycle.left_over is the check for this desktop')
-    old = g.json(OURS)['running']
+    session, old = on_its_own(g), g.json(OURS)['running']
     g.break_here(a_second_one)
     g.sign_out()
     between = g.json(OURS)
     g.sign_in()
-    g.ask('processes', wait=30)
+    started(g, between['now'])
     time.sleep(10)          # a second one would have started by now
     now = g.json(OURS)['running']
     g.keep('next-login', dict(session=session, old=old, left=between['running'], logged_out=between['now'], now=now))
@@ -73,20 +99,25 @@ def one_putgd(g):
         g.expect(len(now) == 1, '%d of put.gd run after the login, not one' % len(now))
         g.expect(now[0][0] not in [number for number, _ in old] and now[0][1] > between['now'], 'the put.gd that runs is the one from before the logout')
     g.break_here(hangs)
-    with proves(g, ACTION, 'the put.gd of the new login answers, and what its hotkey captures is kept', 'kept.png'):
-        came_up(g)
+    with proves(g, ACTION, 'the put.gd of the new login answers', 'answers.json'):
+        g.keep('answers', came_up(g))
+    g.keep('new-session', on_its_own(g))
+    g.break_here(no_hotkey)
+    with proves(g, ACTION, 'what the hotkey of the new put.gd captures is kept', 'kept.png'):
         before = kept(g)
         g.leave_overview()
         g.key('ctrl', 'shift', '9')
         end = time.monotonic() + 15
-        while not g.ask('selecting'):
+        while not selecting(g):
             g.expect(time.monotonic() < end, 'the hotkey did not start a capture after the new login')
             time.sleep(.5)
+        time.sleep(2)       # put.gd says so a moment before its selector is on the screen
+        g.frame('selecting')
         g.drag((400, 400, 700, 560))
         end = time.monotonic() + 20
         while (more := kept(g)) == before:
             g.expect(time.monotonic() < end, 'the capture after the new login was not kept')
             time.sleep(1)
+        g.keep('kept', dict(before=before, after=more))
         g.frame('kept')
-    g.keep('kept', dict(before=before, after=more))
     return 'After logging out and in again one put.gd ran, started by the new login, and it took and kept a capture.'

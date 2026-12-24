@@ -13,19 +13,22 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.checks import lifecycle, next_login
 
 SHOWN = ['after a logout and a login exactly one put.gd runs, and the new login started it',
-         'the put.gd of the new login answers, and what its hotkey captures is kept']
+         'the put.gd of the new login answers', 'what the hotkey of the new put.gd captures is kept']
 
 
 class Desktop(guest.Guest):
     """A desktop that ends put.gd with the login, but for its TROUBLE. A second passes with every look."""
-    trouble, session = None, dict(watched=False, reason='outside_session')
+    home = '/home/lab'
+    trouble, session, later = None, dict(watched=False, reason='outside_session'), None
 
     def __init__(self, out, red=None):
         self.check_out = self.out = out
         self.desktop, self.package, self.recipe = 'kubuntu-kde-wayland', 'deb', guest.CHECKS['next_login.one_putgd']
         self.red, self.broken = red, False
+        self.coming = 0
         self.now, self.number, self.saved, self.running = 100, 10, 3, {}
         self.second = self.hung = self.selector = False
+        self.hotkey = True
 
     def one(self):
         self.number += 1
@@ -40,6 +43,9 @@ class Desktop(guest.Guest):
     def json(self, script, timeout=60):
         assert script == next_login.OURS
         self.now += 1
+        self.coming -= 1
+        if not self.coming:
+            self.one()
         return dict(now=self.now, running=sorted(([n, at] for n, at in self.running.items()), key=lambda p: p[1]))
 
     def sign_out(self):
@@ -48,7 +54,10 @@ class Desktop(guest.Guest):
 
     def sign_in(self):
         self.now += 5
-        if self.trouble != 'stays':
+        self.session = self.later or self.session
+        if self.trouble == 'late':
+            self.coming = 4
+        elif self.trouble != 'stays':
             self.one()
         if self.trouble == 'twice':
             self.one()
@@ -59,15 +68,18 @@ class Desktop(guest.Guest):
 
     def ask(self, command, timeout=120, **more):
         if command == 'call':
-            return dict(total=self.saved) if more['method'] == 'history.list' else dict(diagnostics=dict(loginSession=self.session))
+            return {'history.list': dict(total=self.saved), 'ui.snapshot': dict(diagnostics=dict(loginSession=self.session)),
+                    'operation.recent': dict(operations=[dict(action='region', state='completed')] + [self.selector] * bool(self.selector))}[more['method']]
+        if command == 'patch' and more['change'] == dict(actions=dict(region=dict(shortcut=''))):
+            self.hotkey = False
         if command == 'freeze':
             self.hung = True
-        return dict(processes=[dict(program='/usr/bin/putgd', appimage=None)] * len(self.running), selecting=self.selector, freeze=1,
+        return dict(processes=[dict(program='/usr/bin/putgd', appimage=None)] * len(self.running), freeze=1,
                     comes_up=dict(trouble='no answer in 60 s') if self.hung else {}).get(command)
 
     def key(self, *names):
         assert names == ('ctrl', 'shift', '9')
-        self.selector = self.trouble != 'no hotkey'
+        self.selector = self.hotkey and self.trouble != 'no hotkey' and dict(action='region', state='accepted', phase='acquiring')
 
     def drag(self, box):
         self.saved += self.trouble != 'nothing kept'
@@ -92,11 +104,13 @@ def quick(monkeypatch):
 def test_one_that_works(tmp_path):
     assert 'one put.gd ran' in next_login.one_putgd(Desktop(tmp_path))
     assert [(p['name'], p['shown_by']) for p in proof.read(tmp_path)['shown']] == [('event.resident-retired', words) for words in SHOWN]
+    assert all((tmp_path / p['file']).is_file() for p in proof.read(tmp_path)['shown'])
+    assert json.loads((tmp_path / 'kept.json').read_text()) == dict(before=3, after=4)
 
 
-@pytest.mark.parametrize('number', range(2))
+@pytest.mark.parametrize('number', range(3))
 def test_each_deliberate_failure_is_noticed_where_it_belongs(tmp_path, number):
-    with pytest.raises(guest.Failed, match=['2 of put.gd run', 'does not answer'][number]):
+    with pytest.raises(guest.Failed, match=['2 of put.gd run', 'does not answer', 'did not start a capture'][number]):
         next_login.one_putgd(Desktop(tmp_path, guest.CHECKS['next_login.one_putgd'].red[number]))
     found = proof.read(tmp_path)
     assert [p['shown_by'] for p in found['missed']] == SHOWN[number:number + 1]
@@ -115,6 +129,20 @@ def test_where_the_login_holds_put_gd_the_other_check_counts(tmp_path, monkeypat
     monkeypatch.setattr(Desktop, 'session', dict(watched=True, id='c3'))
     with pytest.raises(CouldntRun, match='lifecycle.left_over'):
         next_login.one_putgd(Desktop(tmp_path))
+
+
+@pytest.mark.parametrize('reason', ['logind_unavailable', 'not_graphical', 'monitor_unavailable', None])
+@pytest.mark.parametrize('when', ['session', 'later'])
+def test_a_put_gd_that_only_cannot_see_its_login_shows_nothing(tmp_path, monkeypatch, reason, when):
+    """Before the logout and after the new login: only "outside_session" says that put.gd isn't part of the login."""
+    monkeypatch.setattr(Desktop, when, dict(watched=False, reason=reason))
+    with pytest.raises(CouldntRun, match='does not say that it is outside'):
+        next_login.one_putgd(Desktop(tmp_path))
+
+
+def test_a_put_gd_that_the_login_starts_late_is_waited_for(tmp_path, monkeypatch):
+    monkeypatch.setattr(Desktop, 'trouble', 'late')
+    assert 'one put.gd ran' in next_login.one_putgd(Desktop(tmp_path))
 
 
 def test_every_desktop_but_cinnamon_has_it():
@@ -143,4 +171,4 @@ def test_the_look_counts_put_gd_itself_and_not_its_helpers(tmp_path):
             one.wait()
     numbers = [number for number, _ in seen['running']]
     assert started[0].pid in numbers and started[1].pid not in numbers
-    assert all(at <= seen['now'] for _, at in seen['running'])
+    assert 0 <= seen['now'] - dict(seen['running'])[started[0].pid] < 10
