@@ -505,7 +505,7 @@ void CredentialStore::eraseKeychain(const QString& key, const QString& name, std
         readEntry(this, name, [ended, remove](Error, QByteArray) {
             if (loginKeyringLocked()) ended({}, true);
             else remove();
-        });
+        }, true, false);
     });
 }
 }

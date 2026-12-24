@@ -8,7 +8,9 @@
 #include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QElapsedTimer>
+#include <QList>
 #include <QMap>
+#include <QPointer>
 #include <optional>
 #include <utility>
 namespace putgd {
@@ -67,7 +69,8 @@ class DefaultKeyringUnlocker final : public QObject {
     Q_OBJECT
 public:
     DefaultKeyringUnlocker(QObject* parent, QString entry, std::function<void(KeyringUnlock)> done)
-        : QObject(parent), entry_(std::move(entry)), done_(std::move(done)) {
+        : QObject(parent), entry_(std::move(entry)) {
+        waiters_.append(std::move(done));
         deadline_.start();
         static const auto mapType = qDBusRegisterMetaType<QMap<QString, QString>>();
         (void)mapType;
@@ -107,18 +110,28 @@ public:
         });
     }
     ~DefaultKeyringUnlocker() override { if (!finished_) cleanup(true); }
+    bool finished() const { return finished_; }
+    void addWaiter(std::function<void(KeyringUnlock)> done) { waiters_.append(std::move(done)); }
 private slots:
     void onCompleted(bool dismissed, const QDBusVariant&) { finish(dismissed ? KeyringUnlock::Dismissed : KeyringUnlock::Unlocked); }
 private:
+    static void closeSession(const QDBusObjectPath& path) {
+        if (path.path().isEmpty() || path.path() == "/") return;
+        QDBusConnection::sessionBus().asyncCall(makeCall(secretsService(), path.path(), "org.freedesktop.Secret.Session", "Close"));
+    }
     void async(const QString& method, const QVariantList& args, std::function<void(const QDBusMessage&)> next,
                bool optional = false, const QString& path = secretsPath(), const QString& iface = serviceInterface()) {
         const int left = dbusTimeoutMs - int(deadline_.elapsed());
         if (left <= 0) return finish(KeyringUnlock::Skipped);
         auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(makeCall(secretsService(), path, iface, method, args), left), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, next = std::move(next), optional] {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, method, next = std::move(next), optional] {
             const auto reply = watcher->reply();
             watcher->deleteLater();
-            if (finished_) return;
+            if (finished_) {
+                if (method == QLatin1String("OpenSession") && reply.type() == QDBusMessage::ReplyMessage)
+                    closeSession(reply.arguments().value(1).value<QDBusObjectPath>());
+                return;
+            }
             if (reply.type() != QDBusMessage::ReplyMessage) {
                 if (optional && reply.errorName() != QLatin1String("org.freedesktop.DBus.Error.NoReply")) next(reply);
                 else finish(KeyringUnlock::Skipped);
@@ -134,21 +147,19 @@ private:
             if (dismissPrompt) bus.asyncCall(makeCall(secretsService(), promptPath_, promptInterface(), "Dismiss"));
             promptPath_.clear();
         }
-        if (!session_.path().isEmpty() && session_.path() != "/") {
-            bus.asyncCall(makeCall(secretsService(), session_.path(), "org.freedesktop.Secret.Session", "Close"));
-            session_ = {};
-        }
+        closeSession(std::exchange(session_, {}));
     }
     void finish(KeyringUnlock result) {
         if (finished_) return;
         finished_ = true;
         cleanup(false);
-        if (auto cb = std::exchange(done_, {})) cb(result);
+        const auto callbacks = std::exchange(waiters_, {});
+        for (const auto& cb : callbacks) if (cb) cb(result);
         deleteLater();
     }
     QString entry_, promptPath_;
     QDBusObjectPath collection_, session_;
-    std::function<void(KeyringUnlock)> done_;
+    QList<std::function<void(KeyringUnlock)>> waiters_;
     QElapsedTimer deadline_;
     bool finished_ = false;
 };
@@ -157,13 +168,21 @@ bool defaultKeyringLocked() {
     if (!QDBusConnection::sessionBus().isConnected()) return false;
     return lockedOn(secretsService()) && !walletOpen();
 }
-bool loginKeyringLocked() { return kwalletLocked().value_or(defaultKeyringLocked()); }
+bool loginKeyringLocked() {
+    if (const auto k = kwalletLocked()) return *k;
+    return defaultKeyringLocked();
+}
 void unlockDefaultKeyring(QObject* parent, const QString& entryName, std::function<void(KeyringUnlock)> done) {
     if (!QDBusConnection::sessionBus().isConnected() || kwalletLocked().has_value() || !defaultKeyringLocked()) {
         done(KeyringUnlock::Skipped);
         return;
     }
-    new DefaultKeyringUnlocker(parent, entryName, std::move(done));
+    static QPointer<DefaultKeyringUnlocker> active;
+    if (active && !active->finished() && active->parent() == parent) {
+        active->addWaiter(std::move(done));
+        return;
+    }
+    active = new DefaultKeyringUnlocker(parent, entryName, std::move(done));
 }
 }
 #include "KeyringState.moc"

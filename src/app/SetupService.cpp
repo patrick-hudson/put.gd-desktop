@@ -501,7 +501,7 @@ void SetupService::unlockSavedCredentials() {
 void SetupService::startStartupReads() {
  const auto snapshot=settings_.snapshot();
  if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
- QList<QPair<QString,QString>> reads; // job kind and profile or shortener ID
+ QList<QPair<QString,QString>> reads,quietReads; // job kind and profile or shortener ID
  for(const auto& value:snapshot.document["shorteners"].toArray()){
   const auto def=value.toObject();
   if(shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty())
@@ -514,9 +514,11 @@ void SetupService::startStartupReads() {
    reads.append({"unlockEncryptPassphrase",it.key()});
   const auto reference=it.value()["credentials"].toObject();
   if(!usesCredentialStore(it.value())||reference["mode"]!="keychain"||credentials_.cached(it.key(),reference))continue;
-  if(status_&&status_->keychainSaved(reference["reference"].toString()))reads.prepend({"unlockCredentials",it.key()});
+  // Run every read that may prompt before quiet reads of unsaved destinations (#3969).
+  if(status_&&!status_->keychainSaved(reference["reference"].toString()))quietReads.append({"unlockCredentials",it.key()});
   else reads.append({"unlockCredentials",it.key()});
  }
+ reads+=quietReads;
  const bool first=firstStartupUnlock_.isEmpty();
  if(!first){
   const auto done=jobs_.value(firstStartupUnlock_);reads.removeAll({done["kind"].toString(),done["profileId"].toString()});

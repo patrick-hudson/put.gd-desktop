@@ -152,6 +152,15 @@ private slots:
         QVERIFY(rig3.store.asked.contains("putgd/saved-a"));
         QVERIFY(rig3.store.asked.contains("putgd/saved-b"));
         QCOMPARE(rig3.store.allowedPrompt.first(), true);
+        // S1: an encrypted-links passphrase (allowed to prompt) runs before an unsaved destination's quiet read.
+        Rig rig4;
+        rig4.store.locked = true;
+        rig4.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig4.use({"unsaved"}, {{"mode", "passphrase"}, {"passphraseCredentials", keychain("putgd/passphrase")}}, false);
+        rig4.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig4.setup.savedCredentialsSettled());
+        QCOMPARE(rig4.store.asked, QStringList{"putgd/passphrase"});
+        QCOMPARE(rig4.store.allowedPrompt, QList<bool>{true});
     }
     // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {

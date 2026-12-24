@@ -311,6 +311,25 @@ private slots:
         run();
         QVERIFY2(!error, qPrintable(error.code));
         QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
+        // 4c) Concurrent unlocks of two different entries share one prompt and both load credentials.
+        const QJsonObject reference2{{"mode", "keychain"}, {"reference", "synthetic-reference-2"}};
+        service.items["/org/freedesktop/secrets/collection/fixture/stored2"] =
+            {{{"user", "synthetic-reference-2"}, {"server", "putgd"}, {"type", "base64"}, {"xdg:schema", "org.qt.keychain"}},
+             QByteArray(R"({"accessKey":"synthetic-key-2","secretKey":"synthetic-secret-2","sessionToken":""})").toBase64()};
+        store.forget("profile", reference);
+        service.locked = true;
+        service.unlockMode = "slow-prompt";
+        const int promptsBefore = service.prompts;
+        bool done1 = false, done2 = false;
+        Error err1, err2;
+        store.unlock("profile", reference, [&](Error e) { err1 = e; done1 = true; });
+        store.unlock("profile2", reference2, [&](Error e) { err2 = e; done2 = true; });
+        PUTGD_TRY_VERIFY(done1 && done2);
+        QVERIFY2(!err1, qPrintable(err1.code));
+        QVERIFY2(!err2, qPrintable(err2.code));
+        QCOMPARE(service.prompts, promptsBefore + 1);
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
+        QCOMPARE(store.cached("profile2", reference2)->secretKey, QString("synthetic-secret-2"));
         // 5) Unlocked keyring still loads even when collection unlock is disabled.
         store.forget("profile", reference);
         store.setAllowCollectionUnlock(false);
