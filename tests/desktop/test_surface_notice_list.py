@@ -106,6 +106,25 @@ class TheList(unittest.TestCase):
         self.assertTrue(suite.parked('notice_list.kept_in_the_list', 'mint-cinnamon-x11', 'physical'))
         self.assertIsNone(suite.parked('notice_list.kept_in_the_list', 'debian-kde-wayland', 'guest'))
 
+    def test_without_a_bell_in_the_tray_it_is_opened_from_the_hidden_icons(self):
+        """Kubuntu on 24 December 2026: nothing was unread, so the bell stood behind the arrow."""
+        def node(name, x, y):
+            return {'application': 'plasmashell', 'name': name, 'role': 'button', 'rect': [x, y, 22, 32]}
+        for unread, clicked in (False, ['Show hidden icons', 'Notifications']), (True, ['Notifications']):
+            with self.subTest(unread=unread):
+                desk, clicks = Desktop(self, False), []
+                ctx = desk.ctx
+                ctx.target.capture_image = lambda head: SimpleNamespace(size=(1920, 1080))
+
+                def nodes(query):
+                    there = [node('Show hidden icons', 1750, 1034)] + [node('Notifications', 1440, 630)] * bool(clicks) + [node('Notifications', 1700, 1034)] * unread
+                    return [n for n in there if query['name'] in (n['name'], '*otification*') and (n['name'] == 'Show hidden icons') == ('icons' in query['name'])]
+                ctx.accessible, ctx.click_accessible, ctx.note = nodes, lambda query: clicks.append(query['name']), lambda words: None
+                with mock.patch.object(tray, '_frame'), mock.patch.object(notice_list, '_pointer_rests'), mock.patch.object(notice_list, 'time'):
+                    notice_list._open_list(ctx)
+                self.assertEqual(clicks, clicked)
+                self.assertTrue(ctx._list_open)
+
 
 if __name__ == '__main__':
     unittest.main()
