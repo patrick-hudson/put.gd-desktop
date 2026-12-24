@@ -2711,7 +2711,8 @@ def _put_gd_goes_on(ctx):
 def resident_close(ctx):
     """A banner with a button stays until it is used, off GNOME and Plasma; then put.gd closes it."""
     if not _profile(ctx)['resident_notifications']:
-        # GNOME closes a used banner by itself, so nothing there can show that put.gd did. put.gd doesn't ask such a desktop to keep it either.
+        # GNOME closes a used banner by itself, so nothing there can show that put.gd did. put.gd doesn't ask it to keep one either.
+        # put.gd does ask Budgie, which closes a used banner all the same.
         ctx.blocked('this desktop closes a used banner by itself')
     with _local(ctx, failure=True, notification_only=True) as root:
         _shell(ctx, 'mkdir -m 700 -- ' + shlex.quote(root + '/diagnostics'))
@@ -2725,7 +2726,9 @@ def resident_close(ctx):
         try:
             ctx.break_here()
             _action(ctx, notice, 'save-diagnostics')
-            closed = lambda: next((n.get('closed') for n in ctx.notifications() if n.get('id') == notice['id']), None)
+            # Only if put.gd asked for it: a desktop that closes a used banner by itself shows nothing about put.gd.
+            closed = lambda: next((n['closed'] for n in ctx.notifications() if n.get('id') == notice['id']
+                                   and (n.get('closed') or {}).get('by') == 'put.gd'), None)
             ctx.note('closed=%s' % json.dumps(ctx.wait(closed, 'the used banner is closed', timeout=6)))
         finally:
             _put_gd_goes_on(ctx)
