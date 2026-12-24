@@ -136,11 +136,38 @@ class Drawn(unittest.TestCase):
 
     def test_a_clock_that_changes_in_the_panel_is_no_notification(self):
         for server, clock in (('gnome-shell', (590, 8, 690, 24)), ('plasmashell', (1180, 755, 1270, 790)), ('cinnamon', (1180, 765, 1270, 790)),
-                              ('mako', (1180, 5, 1270, 25)), ('quickshell', (600, 5, 690, 20))):
+                              ('budgie-daemon', (1180, 765, 1270, 790)), ('mako', (1180, 5, 1270, 25)), ('quickshell', (600, 5, 690, 20))):
             with self.subTest(server), mock.patch.object(links.time, 'monotonic', side_effect=range(100)), \
                     mock.patch.object(links.time, 'sleep'), mock.patch.object(links.in_turn, 'picture') as kept, self.assertRaises(RecipeBlocked):
                 links._as_drawn(self.ctx(self.screen(clock), server=server), self.screen())
             kept.assert_called_once()
+
+    def test_the_whole_banner_is_in_the_picture_where_it_reaches_furthest_from_the_edge(self):
+        for server, banner in (('cinnamon', (781, 10, 1270, 110)), ('plasmashell', (781, 600, 1270, 700)), ('budgie-daemon', (820, 5, 1270, 100))):
+            with self.subTest(server), mock.patch.object(links.time, 'sleep'):
+                _, part = links._as_drawn(self.ctx(self.screen(banner), server=server), self.screen())
+            drawn = links._changed(self.screen().crop((0, 0, *part.size)), part)
+            self.assertEqual((drawn[2] - drawn[0], drawn[3] - drawn[1]), (banner[2] - banner[0], banner[3] - banner[1]))
+
+    def counting(self, *lefts):
+        looks = []
+        for left in lefts:
+            looks.append(self.screen((800, 600, 1200, 700)))
+            looks[-1].paste((0, 80, 200), (800, 696, left, 700))
+        return looks
+
+    def test_a_countdown_in_the_notification_does_not_hold_it_up(self):
+        ctx = self.ctx(*self.counting(1200, 1180, 1160, 1140), server='plasmashell')
+        with mock.patch.object(links.time, 'sleep') as waited:
+            links._as_drawn(ctx, self.screen())
+        self.assertEqual(waited.call_count, 1)
+
+    def test_one_that_still_fades_in_is_not_taken(self):
+        from PIL import Image
+        faint, full = Image.blend(self.screen(), self.screen((800, 600, 1200, 700)), .3), self.screen((800, 600, 1200, 700))
+        with mock.patch.object(links.time, 'sleep'):
+            _, part = links._as_drawn(self.ctx(faint, full, full, server='plasmashell'), self.screen())
+        self.assertEqual(part.getpixel((25, 25)), (200, 200, 200))
 
     def test_every_desktops_place_is_known(self):
         for file in Path(browser.__file__).with_name('profiles').glob('*-*-*.json'):
@@ -163,6 +190,16 @@ class Drawn(unittest.TestCase):
         self.assertFalse(self.read('put.gd 99.1231.998 is available.'))
         self.assertEqual(len(self.kept), 6)
 
+    def test_no_other_version_counts_as_this_one(self):
+        said = 'f put.gd Just now x Update available put.gd %s available. Download it in Settings > General > U...'
+        for right in ('99.1231.999 is', '99. 1231.999 is', '99.12 31.9 99 is', '99.1231.999is'):
+            self.assertTrue(links._has(said % right, '99.1231.999'), right)
+        self.assertTrue(links._has('put.gd99.1231.999 is', '99.1231.999'))
+        self.assertTrue(links._has('put.gd 99.1231.999', '99.1231.999'))
+        for other in ('99.1231.9991 is', '99.1231.999 1 is', '99.1231.99 91 is', '199.1231.999 is', '1 99.1231.999 is', '9.99.1231.999 is',
+                      '99.1231.999.1 is', '99.1231.999-nightly is', '99.1231.999l is', '99.1231.99 is', '99.101.7 is'):
+            self.assertFalse(links._has(said % other, '99.1231.999'), other)
+
     def test_only_a_picture_without_any_word_says_nothing(self):
         with self.assertRaises(RecipeBlocked):
             self.read('', '= .:')
@@ -171,7 +208,7 @@ class Drawn(unittest.TestCase):
 class Broken(unittest.TestCase):
     """The notification's run that is broken on purpose, with a desktop that is played here."""
 
-    def run_it(self, red):
+    def run_it(self, red, reads=lambda drawn, wanted: drawn == wanted):
         done, state = [], {'server': None, 'firefox': False}
         version = '99.1231.999'
 
@@ -209,7 +246,8 @@ class Broken(unittest.TestCase):
                 repair()
                 seen()
         notes = []
-        ctx = SimpleNamespace(red=red, _fixture_manager=SimpleNamespace(scope=None), expect=expect, wait=lambda predicate, what, **_: predicate(),
+        ctx = SimpleNamespace(red=red, blocked=mock.Mock(side_effect=RecipeBlocked('stopped')), _fixture_manager=SimpleNamespace(scope=None),
+                              expect=expect, wait=lambda predicate, what, **_: predicate(),
                               notifications=lambda: list(notes), target=SimpleNamespace(capture_image=lambda head: mock.MagicMock()))
 
         def updates(ctx, **what):
@@ -219,7 +257,7 @@ class Broken(unittest.TestCase):
         feed.ledger = lambda: [{}] * next(asked)
         stands = dict(_status=lambda ctx: {'build': {'packageTarget': 'appimage'}}, _feed=lambda ctx: feed, _pages=lambda *_: Pages(),
                       _due=lambda *_: self.assertFalse(state['firefox']), _uncovered=lambda ctx: self.assertTrue(state['firefox']), _updates=updates,
-                      _as_drawn=lambda ctx, without: (None, state['server']), _names_drawn=lambda ctx, drawn, wanted: drawn == wanted,
+                      _as_drawn=lambda ctx, without: (None, state['server']), _names_drawn=lambda ctx, drawn, wanted: reads(drawn, wanted),
                       open_and_verify=opens)
         with mock.patch.multiple(links, **stands), mock.patch.object(links.links, '_guest'), mock.patch.object(links.settings, 'opened'), \
                 mock.patch.object(links.outcomes, '_show_banners'), mock.patch.object(links.time, 'sleep'), \
@@ -232,6 +270,10 @@ class Broken(unittest.TestCase):
         names, opens = 'a notification names the new version', "a click on it opens the new version's release page"
         self.assertEqual(self.run_it(red=True), [(links.OTHER, names, 'notification'), (links.OTHER, opens, 'browser-content'),
                                                  ('99.1231.999', opens, 'browser-content')])
+
+    def test_a_reading_that_never_says_yes_proves_no_break(self):
+        with self.assertRaises(RecipeBlocked):
+            self.run_it(red=True, reads=lambda drawn, wanted: False)
 
     def test_a_normal_run_reads_the_notification_that_it_clicks(self):
         names, opens = 'a notification names the new version', "a click on it opens the new version's release page"

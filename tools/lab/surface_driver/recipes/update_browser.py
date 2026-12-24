@@ -19,8 +19,8 @@ TITLE = 'Update available'
 OTHER = '99.101.7'      # for the runs that are broken on purpose; there never was such a release
 # Where each desktop shows a notification, without its panel, whose clock may change meanwhile: whether that is at the bottom, how wide
 # (from the right; GNOME's are in the middle), and how high the panel is that lies along that edge.
-PLACES = {'gnome-shell': (False, 640, 32), 'plasmashell': (True, 480, 60), 'cinnamon': (False, 480, 0),
-          'budgie-daemon': (False, 480, 40), 'mako': (False, 480, 31), 'quickshell': (False, 480, 31)}
+PLACES = {'gnome-shell': (False, 640, 32), 'plasmashell': (True, 520, 60), 'cinnamon': (False, 520, 0),
+          'budgie-daemon': (False, 480, 0), 'mako': (False, 480, 31), 'quickshell': (False, 480, 31)}
 # put.gd checks 5 to 15 minutes after a start, at random; the test starts it again until that is one of the early ones. Three starts
 # of ten are, so twenty in a row that aren't come once in 1200 times.
 SOON, STARTS, STARTING = 480, 20, 480
@@ -111,7 +111,7 @@ def update_notification(ctx):
     # Only stable versions are announced, and one that was shown in Settings is not. A new put.gd never looked. OTHER is newer too.
     newer, another = release('stable', version), release('stable', OTHER)
     names_it, opens = 'a notification names the new version', "a click on it opens the new version's release page"
-    clicking = [True]
+    clicking, all_whole = [True], []
 
     def announced(firefox=False):
         """put.gd looks and the notification comes, and is clicked while it is there; the part of the screen where it was drawn."""
@@ -141,7 +141,10 @@ def update_notification(ctx):
     def told():
         # A normal run has one notification for both tests: its picture is taken, it is clicked, and then the picture is read.
         if ctx.red:
-            announced(True)
+            drawn = announced(True)
+            # The reading must also be able to say yes, or its no to the first break would mean nothing.
+            if all_whole and not _names_drawn(ctx, drawn, version):
+                ctx.blocked('the right version could not be read in the picture of the notification')
         else:
             in_turn.look(ctx, None, lambda: named(True), shows=names_it, kept='notification')
 
@@ -167,7 +170,7 @@ def update_notification(ctx):
         in_turn.look(ctx, lambda: again(another), opened, shows=opens, kept='browser-content')
     again()
     # Red: the notification comes, and nobody clicks it.
-    in_turn.look(ctx, clicking.clear, opened, again, shows=opens, kept='browser-content')
+    in_turn.look(ctx, clicking.clear, opened, lambda: (again(), all_whole.append(True)), shows=opens, kept='browser-content')
     in_turn.end(ctx)
 
 
@@ -207,18 +210,27 @@ def _changed(before, now):
     return ImageChops.difference(before, now).convert('L').point(lambda v: 255 if v > 16 else 0).getbbox()
 
 
+def _still(last, now, before, box):
+    """The notification is where it was in the LAST picture, and at most a small part of it changed since: Plasma's counts down its time."""
+    if not last or box != before:
+        return False
+    area = lambda part: (part[2] - part[0]) * (part[3] - part[1])
+    changed = _changed(last, now)
+    return not changed or area(changed) * 10 <= area(box)
+
+
 def _as_drawn(ctx, without):
     """The screen with the notification on it, and the notification alone: what is other than WITHOUT it at its place. It is taken once
     the banner has come and stands still, and read after the click: a banner stays for some seconds only."""
     place = _place(ctx, without.size)
-    without, last, until = without.crop(place), None, time.monotonic() + 3
+    without, last, before, until = without.crop(place), None, None, time.monotonic() + 3
     while True:
         image = ctx.target.capture_image(0).convert('RGB')
         now = image.crop(place)
         box = _changed(without, now)
-        if box and last and not _changed(last, now) or time.monotonic() > until:
+        if box and _still(last, now, before, box) or time.monotonic() > until:
             break
-        last = now
+        last, before = now, box
         time.sleep(.15)
     if not box:
         in_turn.picture(ctx, 'no-notification', image)
@@ -227,13 +239,19 @@ def _as_drawn(ctx, without):
     return image, now.crop((max(0, left - 20), max(0, top - 20), min(now.width, right + 20), min(now.height, bottom + 20)))
 
 
+def _has(text, version):
+    """TEXT names exactly this VERSION. The reading may put spaces into it, or lose the one before the next word, "is"; but a longer
+    number, or a version with something behind it like -nightly, is another one."""
+    return re.search(r'(?<![\d.-])(?<![\d.]\s)' + r'\s*'.join(map(re.escape, version)) + r'(?=is\b|(?!\w|-|\s*\.?\s*\d))', text)
+
+
 def _names_drawn(ctx, image, version):
     """Whether the notification names VERSION on the screen. Only one in which nothing at all can be read says neither yes nor no."""
     read = []
     for picture in image, tray._dark_on_light(image):
         for how in {'layout': 6}, {'layout': 11}, {'layout': 11, 'uneven': True}:
             read.append(' '.join(line['text'] for line in tray._ocr(ctx, picture, **how)))
-            if version in ''.join(read[-1].split()):
+            if _has(read[-1], version):
                 in_turn.found(ctx, on_the_screen=read[-1])
                 return True
     in_turn.found(ctx, on_the_screen=read)
