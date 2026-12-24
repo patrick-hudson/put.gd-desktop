@@ -165,11 +165,15 @@ class Windows(unittest.TestCase):
         self.assertEqual(visible, [800, 130, 300, 600])
         for y, said in ((790, 'outside the visible part'), (729, 'something covers'), (730, 'outside the visible part')):
             self.assertRegex(str(in_guest.no_free_place('Inspect link', 900, y, frame, visible, dict(id=9, pid=None, frame=[0, 700, 1280, 100]))), said)
+        own, other = in_guest.program_of(dict(pid=1)), dict(id=9, pid=1, frame=[912, 605, 332, 99])
+        self.assertEqual(in_guest.no_free_place('Inspect link', 900, 659, frame, visible, other).over, dict(program=own, frame=[912, 605, 332, 99]))
+        with mock.patch.object(in_guest, 'program_of', lambda _: 'putgd-ui'):       # nothing of its own is ever kept as a picture
+            self.assertIsNone(in_guest.no_free_place('Inspect link', 900, 659, frame, visible, other).over)
         self.assertIn('no window', str(in_guest.no_free_place('Inspect link', 900, 400, frame, visible, None)))
         self.assertEqual(in_guest.overlap([0, 0, 10, 10], [20, 0, 5, 5])[2:], [0, 5])
 
     def test_it_waits_until_putgds_window_is_under_the_mouse(self):
-        window, over = dict(id=5, pid=7, title='put.gd', minimized=False), [dict(id=9), None, dict(id=5)]
+        window, over = dict(id=5, pid=7, title='put.gd', minimized=False), [dict(id=9, pid=in_guest.os.getpid()), None, dict(id=5)]
         looks = []
 
         def witness(method, *where):
@@ -178,7 +182,7 @@ class Windows(unittest.TestCase):
             looks.append(where)
             return dict(window=over[min(len(looks), len(over)) - 1])
         with mock.patch.multiple(in_guest, desktop_witness=lambda: witness, processes=lambda: [dict(pid=7)]), mock.patch.object(in_guest.time, 'sleep'):
-            self.assertEqual(in_guest.reached('put.gd', 1152, 640), dict(reached=False))
+            self.assertEqual(in_guest.reached('put.gd', 1152, 640), dict(reached=False, program=in_guest.program_of(over[0])))
             looks.clear()
             self.assertEqual(in_guest.reached('put.gd', 1152, 640, seconds=5), dict(reached=True))
             self.assertEqual(looks, [('ii', '1152', '640')] * 3)

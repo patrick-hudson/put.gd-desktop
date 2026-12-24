@@ -1447,3 +1447,54 @@ def test_the_wheel_turns_only_over_putgd(monkeypatch, answers, first, turned):
         checks.wheel(g, 'down', down_to=80)
     assert did[0] == (first, None) and [place for place, button in did if button] == [(1152, 640)] * 4 * turned
     assert [more.get('seconds', 0) for more in asked] == [0, 30][:len(answers)]
+
+
+@pytest.mark.parametrize('frame, copy_link, words, kept', [
+    ([912, 605, 332, 99], None, 'Upload complete', True),
+    ([912, 605, 332, 99], 'is outside the visible part of the window', 'Upload complete', True),
+    ([912, 605, 332, 99], "something covers 'Copy link'", 'Upload complete', False),    # such a window lets the link through
+    ([912, 605, 332, 99], None, 'Upload of putgd-picture-0123456789ab.png', False),
+    ([912, 605, 332, 99], None, 'drive #madeupmadeup', False),
+    ([912, 605, 332, 99], None, ' \n', False),         # nobody could read it
+    ([912, 605, 332, 99], None, CouldntRun('no tesseract'), False),
+    ([0, 0, 1280, 800], None, 'Upload complete', False),        # all of the screen
+])
+def test_in_a_loan_only_what_is_over_the_button_is_kept_as_a_picture(monkeypatch, tmp_path, frame, copy_link, words, kept):
+    from PIL import Image
+    from tools.lab.map_suite.checks import proton as checks
+    g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v26.1222.9658-nightly', tmp_path, proton.Watched(tmp_path))
+    g.check_out = tmp_path / 'proton.history-link'
+    g.check_out.mkdir()
+    (tmp_path / proton.LOAN).write_text(json.dumps(dict(screen=[1280, 800])))
+    screen = Image.new('RGB', (1280, 800), 'red')
+    screen.paste('blue', (912, 605, 1244, 704))
+    monkeypatch.setattr(guest.Guest, 'screen', lambda self: screen)
+
+    def ask(self, command, **more):
+        assert (command, more['name']) == ('spot', 'Copy link')
+        if copy_link:
+            raise CouldntRun(copy_link)
+
+    def words_of(picture):
+        if isinstance(words, Exception):
+            raise words
+        return words
+    monkeypatch.setattr(proton.Lent, 'ask', ask)
+    monkeypatch.setattr(guest, 'words_of', words_of)
+
+    def press(*_, **__):
+        error = CouldntRun('something covers')
+        error.over = dict(program='plasmashell', frame=frame)
+        raise error
+    monkeypatch.setattr(checks, 'press', press)
+    with pytest.raises(CouldntRun, match='something covers'):
+        checks.under_history(g, 'Inspect link')
+    files = {p.name: p for p in g.check_out.iterdir()}
+    assert sorted(files) == (['covered.png', 'covered.txt'] if kept else [])
+    assert proton.search(g.check_out)[0] == {}
+    if kept:
+        with Image.open(files['covered.png']) as picture:
+            assert picture.size == (332, 99) and picture.getcolors() == [(332 * 99, (0, 0, 255))]
+        assert {p.stat().st_mode & 0o777 for p in files.values()} == {0o600}
+        files['covered.txt'].unlink()
+        assert proton.search(g.check_out)[0] == {files['covered.png']: 1}

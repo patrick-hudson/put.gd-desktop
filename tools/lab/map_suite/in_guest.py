@@ -38,6 +38,11 @@ class CannotLook(RuntimeError):
     pass
 
 
+class Covered(CannotLook):
+    """Another program's window is over a control; OVER says which program's, and where."""
+    over = None
+
+
 class Ended(CannotLook):
     """put.gd itself ended the work, but not well."""
 
@@ -876,17 +881,24 @@ def visible_part(item, frame, screen, across, down):
     return part
 
 
+def program_of(window):
+    try:
+        return window and window.get('pid') and Path('/proc/%d/comm' % window['pid']).read_text().strip()
+    except OSError:
+        return None
+
+
 def no_free_place(name, x, y, frame, visible, under):
     """Why a click at X, Y would not reach the control NAME: it is out of sight, or this window is over it. Numbers, a program and no title."""
     words = 'its middle is at %d, %d, the window at %s, its visible part at %s' % (x, y, list(frame), list(visible))
     if overlap([x, y, 1, 1], visible)[2:] != [1, 1]:
         return CannotLook('%r is outside the visible part of the window: %s' % (name, words))
-    try:
-        program = under and under.get('pid') and Path('/proc/%d/comm' % under['pid']).read_text().strip()
-    except OSError:
-        program = None
-    return CannotLook('something covers %r: %s, %s; %s' % (
+    program = program_of(under)
+    error = Covered('something covers %r: %s, %s; %s' % (
         name, 'a window of ' + (program or 'a program that is not known') if under else "no window, so the desktop's own", list((under or {}).get('frame') or []), words))
+    if program and not program.startswith('putgd') and under.get('frame'):
+        error.over = dict(program=program, frame=list(under['frame']))
+    return error
 
 
 def desktop_witness():
@@ -905,10 +917,10 @@ def placed_window(witness, title):
 def reached(title, x, y, seconds=0):
     """Whether the mouse at X, Y would be over put.gd's window TITLE, waited for that long."""
     witness = desktop_witness()
-    window, end = placed_window(witness, title)[1], time.monotonic() + seconds
-    while (witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != window['id']:
+    (seen, window), end = placed_window(witness, title), time.monotonic() + seconds
+    while (under := witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != window['id']:
         if time.monotonic() > end:
-            return dict(reached=False)
+            return dict(reached=False, program=program_of(next((w for w in seen['windows'] if w['id'] == under.get('id')), under)))
         time.sleep(.5)
     return dict(reached=True)
 
@@ -1299,7 +1311,8 @@ def main():
         print(json.dumps(dict(error=str(error), by=call('update.status')['build']['version'])))
         return 3
     except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error, ImportError, RuntimeError) as error:
-        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error))))
+        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error), **(
+            dict(over=error.over) if getattr(error, 'over', None) else {}))))
         return 3
 
 

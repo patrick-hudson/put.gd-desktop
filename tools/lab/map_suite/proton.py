@@ -20,7 +20,7 @@ Proton gives out a new token at every refresh, so while the loan lasts the guest
 - It is the only guest on this builder, and no other may start while it runs. It has 45 minutes from its start. The check is ended wherever
   it is while there is still time to take its links back in, and with too little time left nothing new starts.
 - No name of a picture or a folder, no link and no address gets into a file that is kept, and no picture of the screen is: Settings shows
-  the account. At the end every kept file is searched, the run says how many it found, and with any left it gives no results.
+  the account, and History the link. Only of another program's window over a button in History there may be one, with its words. At the end every kept file is searched, the run says how many it found, and with any left it gives no results.
 """
 import argparse
 import contextlib
@@ -57,7 +57,7 @@ HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
-LOAN, OVER, KEPT, OPEN, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent'
+LOAN, OVER, KEPT, OPEN, SEEN, SENT, COVERED = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent', 'covered'
 
 # What no kept file may have: the folders that lab tools make at Proton, the pictures that proton_guest.py uploads, links, and addresses.
 # `putgd@put.gd` is the name of put.gd's GNOME extension.
@@ -75,10 +75,15 @@ def clean(value):
     return [clean(more) for more in value] if isinstance(value, (list, tuple)) else value
 
 
+def unread(path):
+    """Whether it is a picture without its words beside it, which are searched as every file is."""
+    return path.suffix in ('.png', '.ppm', '.jpg') and not (path.name == COVERED + '.png' and path.with_suffix('.txt').exists())
+
+
 def search(*folders, lent=True):
-    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts."""
+    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts, unless its words are there too."""
     files = [p for folder in folders for p in sorted(folder.rglob('*')) if p.is_file()]
-    found = {p: int(lent) if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
+    found = {p: int(lent) if unread(p) else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
     return {p: n for p, n in found.items() if n}, len(files)
 
 
@@ -364,6 +369,30 @@ class Lent(guest.Guest):
     def screen(self):
         """A picture is even taken to learn how large the screen is. Settings shows the account's address, so that is known from before."""
         return argparse.Namespace(size=tuple(note(self.job.out)[1]['screen']))
+
+    def covered(self, over):
+        """Only the window that is over a button in History, never put.gd's own: that shows the end of the share link.
+
+        Nobody can search a picture, so its words are kept beside it and searched as every file is. Without them there is no picture."""
+        x, y, width, height = over['frame']
+        whole = self.screen().size
+        if width * height * 4 > whole[0] * whole[1]:
+            return
+        try:        # such a window lets a little of what is under it through, so the link may not be
+            self.ask('spot', title='put.gd', name='Copy link', seconds=1)
+        except CouldntRun as error:
+            if 'outside the visible part' not in str(error):
+                return
+        try:
+            picture = super().screen().crop((x, y, x + width, y + height))
+            words = guest.words_of(picture)
+        except (CouldntRun, lab.LabError, OSError, ValueError):
+            return
+        if not words.strip() or clean(words) != words or '#' in words:
+            return
+        for name, write in ((COVERED + '.txt', lambda place: place.write_text(words)), (COVERED + '.png', picture.save)):
+            (self.check_out / name).touch(0o600)
+            write(self.check_out / name)
 
     def go_back(self, name):
         """Between the check and its failures only put.gd's own files go."""
