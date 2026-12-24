@@ -125,6 +125,17 @@ os.replace(name,p)
 '''.replace('ROOT',repr(scope.root)).replace('VALUES',repr(values)))
 
 
+def saved_by_putgd(scope):
+    """For scope.restart's before: at its next start put.gd takes the fixture's login for one that it saved itself.
+
+    The fixture writes the login into its own collection, because put.gd would write it into the desktop's default one.
+    Since #3769 put.gd offers Unlock only for a login in its list of saved ones. Without the file that holds the list it
+    makes the list anew from the settings, as it does after an update from a version that had none."""
+    data=scope._environment.get('XDG_DATA_HOME',scope.ctx.target.root+'/data')
+    scope.python('from pathlib import Path\nfile=Path('+repr(data+'/putgd/destination-status.json')+').resolve()\n'
+                 "assert not file.is_relative_to(Path.home()/'.local')\nfile.unlink()")
+
+
 def destinations(scope, kind='s3', *, uncached=False):
     if kind=='empty':
         profile=scope.ctx.fixture('app-profile')
@@ -145,7 +156,7 @@ def destinations(scope, kind='s3', *, uncached=False):
         # Production credentials are session-only. Restart this private
         # resident without disturbing the actual desktop Secret Service.
         scope.restart({})
-    if uncached:reset_cache()
+    if uncached:scope.restart({},before=lambda:saved_by_putgd(scope))
     return Fixture(fixture,profile=profile,kind=kind,configuration_only=kind=='b2',
                    reset_credentials=reset_cache,credentials_cached=not uncached)
 
