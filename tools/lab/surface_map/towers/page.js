@@ -8,7 +8,9 @@ const REPOSITORY = 'https://github.com/putgd/put.gd-desktop/';
 
 const released = report.checks.map(c => ({...c, title: titles[c.key], link: `#check/${tag}/${c.id}`}));
 // A pass whose test was shown to catch the fault on another desktop only is a result of its own, and in no number with the others.
-const automatic = report.runs.map(c => ({...c, auto: true, result: c.shownOn && c.result === 'passed' ? 'elsewhere' : c.result, link: '#run/' + c.id}));
+const automatic = report.runs.map(c => ({...c, auto: true, link: '#run/' + c.id,
+  on_desktop: (desktops.find(d => d.id === c.desktop)?.label || 'No single desktop') + (c.scale ? ` at ${c.scale}%` : ''),
+  result: c.shownOn && c.shownOn !== c.desktop && c.result === 'passed' ? 'elsewhere' : c.result}));
 let checks = released, autoView = false;
 
 // ------------------------------------------------------------- words and marks
@@ -138,7 +140,6 @@ function proven() {
 }
 
 function lead() {
-  if (autoView) return proven();
   const kinds = unique(checks.map(c => c.key)).length;
   return `<div class="lead"><h3><span>${checks.length}</span> release checks</h3><p class="why">${kinds} different checks. Most are repeated on several desktops and packages. Each square is one of them.</p>${
     ['passed', 'failed', 'not-run'].map(r => stat(r, count(checks, r), listLink('', '', r), LABELS[r].toLowerCase(), r === 'failed' ? repaired(checks) : '')).join('')}</div>`;
@@ -153,38 +154,90 @@ function feature(area, example, shown) {
     return `<a class="${style}" href="${listLink(area, d.id)}" title="${text}" aria-label="${text}"><span><b>${passes(set)}</b>/${set.length}</span>${bar(set)}</a>`;
   });
   return `<div class="feature"><a class="area" href="${listLink(area)}">${thumb(area)}<span><strong>${esc(area)}</strong>${
-    example ? `<span class="example">${esc(example)}</span>` : ''}<small>${plural(rows.length, autoView ? 'result' : 'check')}${
+    example ? `<span class="example">${esc(example)}</span>` : ''}<small>${plural(rows.length, 'check')}${
     failed ? ` · <span class="bad">${failed} failed</span>` : ''}</small><small class="phoneOnly">${
     RESULTS.filter(r => r !== 'failed' && count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()).join(' · ')}</small></span></a>${cells.join('')}</div>`;
 }
 
-function skyline() {
+function release() {
   const shown = columns.filter(d => d.live || checks.some(c => columnOf(c) === d.id)), example = examples();
   const optional = desktops.filter(d => !d.required).map(d => d.label.split('/')[0]);
   main.style.setProperty('--columns', shown.length);
   main.style.setProperty('--most', Math.max(40, ...shown.map(d => checks.filter(c => columnOf(c) === d.id).length)));
-  main.innerHTML = `${intro()}${autoView ? '' : `<section class="headline">${proven()}</section><div class="recordhead"><h2>Checks of the stable release ${esc(tag.replace(/^v/, ''))}</h2><p>These come from the release’s own record. They aren’t in the number above.</p></div>`}<div class="sky">${lead()}${shown.map(tower).join('')}</div>
+  main.innerHTML = `${intro()}<section class="headline">${proven()}</section><div class="recordhead"><h2>Checks of the stable release ${esc(tag.replace(/^v/, ''))}</h2><p>These come from the release’s own record. They aren’t in the number above.</p></div><div class="sky">${lead()}${shown.map(tower).join('')}</div>
     <div class="axis">${finder('Find a check…')}${shown.map(d => `<a class="${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label)}">${esc(d.first)}<small>${esc(d.rest)}</small></a>`).join('')}</div>
     <div class="matrixkey"><span>Passed / total by feature${count(checks, 'elsewhere') ? '. After a +: the test was shown to catch the fault on another desktop' : ''}</span>${optional.length ? `<span>${esc(optional.join(', ').replace(/, ([^,]*)$/, ' and $1'))} ${optional.length === 1 ? 'is' : 'are'} optional for a release.</span>` : ''}
-    <a href="${listLink()}">${autoView ? 'All results' : `All ${checks.length} checks`} →</a></div><div id="rows"></div>${footer()}`;
+    <a href="${listLink()}">All ${checks.length} checks →</a></div><div id="rows"></div>${footer()}`;
+  findChecks(() => areas().map(a => feature(a, example[a], shown)).join(''));
+}
+
+function findChecks(defaultRows) {
   const input = $('.finder input');
   function draw() {
     const term = input.value.trim().toLowerCase();
-    $('#rows').innerHTML = term ? grouped(checks.filter(c => matches(c, term)), false) : areas().map(a => feature(a, example[a], shown)).join('');
+    $('#rows').innerHTML = term ? grouped(checks.filter(c => matches(c, term)), false) : defaultRows();
   }
   input.value = history.state?.term || '';
   input.oninput = () => { keepTerm(input.value); draw(); };
   draw();
 }
-
-function release() {
-  skyline();
+// Each bar compares counts within its column. A pass shown elsewhere has its own link.
+function runTable(groups, title) {
+  const states = ['passed', 'failed', 'couldnt-run'];
+  const number = n => n.toLocaleString('en-US');
+  const max = Object.fromEntries(states.map(s => [s, Math.max(...groups.map(g => count(g.rows, s)))]));
+  function row({name, rows, area, desktop}) {
+    const link = (s, text) => `<a href="${listLink(area, desktop, s)}" aria-label="${esc(name)}, ${s ? count(rows, s) + ' ' + LABELS[s].toLowerCase() : summary(rows)}">${text}</a>`;
+    const cells = states.map(s => {
+      const n = count(rows, s);
+      const bar = s === 'passed' || !n ? '' : `<span><i style="width:${100 * n / max[s]}%"></i></span>`;
+      return `<td class="${s}">${n ? link(s, `<b>${number(n)}</b>${bar}`) : '<span>0</span>'}</td>`;
+    });
+    const label = desktop ? esc(name).replace(/\/(.+)$/, '<small> / $1</small>') : esc(name);
+    const extra = ['elsewhere', 'not-run'].filter(s => count(rows, s)).map(s => link(s, count(rows, s) + ' ' + LABELS[s].toLowerCase()));
+    return `<tr><th scope="row">${rows.length ? link('', label) : label}${extra.join('')}</th>
+      <td>${number(rows.length)}</td>${cells.join('')}</tr>`;
+  }
+  return `<table class="runs"><thead><tr><th scope="col">${title}</th><th scope="col">Total</th>${
+    states.map(s => `<th scope="col">${LABELS[s]}</th>`).join('')}</tr></thead><tbody>${groups.map(row).join('')}</tbody></table>`;
 }
 
 function automation() {
-  if (automatic.length) return skyline();
-  main.innerHTML = `${intro()}<section class="page"><h1>No automated results yet</h1><p>Tests that run by themselves will appear here, one square for each result.</p><a class="link" href="#release">See the ${released.length} release checks →</a></section>${footer()}`;
+  if (!automatic.length) {
+    main.innerHTML = `${intro()}<section class="page"><h1>No automated results yet</h1><a class="link" href="#release">See the ${released.length} release checks →</a></section>${footer()}`;
+    return;
+  }
+  const {passed, actionCount, both, untested, elsewhere, rerunning} = report;
+  const passedHere = count(automatic, 'passed'), passedElsewhere = count(automatic, 'elsewhere');
+  const byDesktop = columns.map(d => ({name: d.label, desktop: d.id, rows: automatic.filter(c => columnOf(c) === d.id)}))
+    .filter(g => g.rows.length || column(g.desktop).live);
+  const byFeature = areas().map(area => ({name: area, area, rows: areaRows(area)}))
+    .sort((a, b) => count(b.rows, 'failed') - count(a.rows, 'failed') ||
+      count(b.rows, 'couldnt-run') - count(a.rows, 'couldnt-run') || a.name.localeCompare(b.name));
+  const metric = (href, state, value, label, detail = '') => {
+    const unit = state === 'untested' ? `<small>${value === 1 ? 'action' : 'actions'}</small>` : '';
+    const content = `<b>${value} ${unit}</b><span>${label} ${value ? '›' : ''}</span><small>${detail}</small>`;
+    return value ? `<a href="${href}" class="${state}">${content}</a>` : `<div>${content}</div>`;
+  };
+  main.innerHTML = `<section class="coverage">
+    <div><h1><a href="#actions/passed">${passed}</a> of ${actionCount} <span>actions tested and passed</span></h1>
+      <p>On at least one desktop.${both ? ` <a class="link bad" href="#actions/both">${both} also failed elsewhere.</a>` : ''}</p>
+      ${elsewhere ? `<a class="link" href="#actions/elsewhere">${elsewhere} more passed with a test shown to catch the fault on another desktop.</a>` : ''}</div>
+    <div class="openCounts">${metric('#runs///failed', 'failed', count(automatic, 'failed'), 'Failed', repaired(automatic))}
+      ${metric('#runs///couldnt-run', 'couldnt-run', count(automatic, 'couldnt-run'), 'Couldn’t run')}
+      ${metric('#actions/untested', 'untested', untested, 'Not tested yet')}</div>
+    </section>
+    <div class="runHeading"><h2>By desktop</h2><small>Latest run · ${time(automatic[0].at)}</small>
+    ${passedHere ? `<a href="#runs///passed">${passedHere.toLocaleString('en-US')} passed</a>` : ''}
+    ${passedElsewhere ? `<a href="#runs///elsewhere">${passedElsewhere} passed, test shown elsewhere</a>` : ''}
+    <a href="#runs///">All ${automatic.length.toLocaleString('en-US')} results →</a></div>
+    ${runTable(byDesktop, 'Desktop')}
+    <div class="runHeading"><h2>By feature</h2>${finder('Find a check…')}</div>
+    <div id="rows"></div>
+    <footer>Each test ran by itself on a published build.${rerunning ? ` ${plural(rerunning, 'earlier result is', 'earlier results are')} being run again after a change to ${rerunning === 1 ? 'its check' : 'their checks'}.` : ''}</footer>`;
+  findChecks(() => runTable(byFeature, 'Feature'));
 }
+
 
 // ------------------------------------------------------------ lists of checks
 
@@ -226,7 +279,8 @@ function checkList(area, desktop, result) {
   const input = $('input', sheet), where = $('#onDesktop'), what = $('#withResult');
   function draw() {
     const term = input.value.trim().toLowerCase();
-    $('#matches').innerHTML = grouped(checks.filter(c => (!area || c.area === area) && (!where.value || columnOf(c) === where.value) &&
+    const note = autoView && what.value === 'couldnt-run' ? '<p class="quiet">The test couldn’t start or finish, so we don’t know whether put.gd passed.</p>' : '';
+    $('#matches').innerHTML = note + grouped(checks.filter(c => (!area || c.area === area) && (!where.value || columnOf(c) === where.value) &&
       (!what.value || c.result === what.value) && matches(c, term)), true);
   }
   input.value = history.state?.term || '';
