@@ -762,6 +762,41 @@ private slots:
    }
   }
  }
+ // #3102: when app hotkeys are unavailable, the notice mentions captures only if capabilities report capture available.
+ void hotkeysUnavailableNoticeFollowsCaptureCapabilities(){
+  const QJsonObject noHotkeys{{"holder","none"},{"available",false}};
+  const QJsonObject unavailable{{"available",false},{"error","Capture is not available on this desktop"}};
+  const QJsonObject available{{"available",true}};
+  const QJsonObject noCaptureCaps{{"source",QJsonObject{{"capture",QJsonObject{{"region",unavailable},{"window",unavailable},{"desktop",unavailable},{"copyimage",unavailable},{"text",unavailable}}},{"shortcuts",noHotkeys}}}};
+  const QJsonObject withCaptureCaps{{"source",QJsonObject{{"capture",QJsonObject{{"region",available},{"window",unavailable},{"desktop",unavailable}}},{"shortcuts",noHotkeys}}}};
+  const QJsonObject legacyNoCaptureCaps{{"source",QJsonObject{{"region",false},{"window",false},{"desktop",false},{"shortcuts",false}}}};
+  const auto withCaptures=putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys();
+  const auto uploadsOnly=putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys_no_capture();
+
+  // Direct ShortcutEditor coverage, including live capability updates and legacy top-level source flags.
+  ShortcutEditor editor;
+  editor.setActions(Settings::defaults()["actions"].toObject());
+  editor.setStatus(noHotkeys);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+  editor.setCommandReadiness(noCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+  editor.setCommandReadiness(withCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+  editor.setCommandReadiness(legacyNoCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+
+  // Wired through SettingsWindow diagnostics (the same capabilities object `putgd-cli capabilities` returns).
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  QJsonObject caps=noCaptureCaps;
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"shortcuts",noHotkeys},{"capabilities",caps}};});
+  fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Shortcuts"));window.show();
+  PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+  caps=withCaptureCaps;
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+ }
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_general.moc"

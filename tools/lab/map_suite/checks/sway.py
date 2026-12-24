@@ -7,7 +7,7 @@ from tools.lab.map_suite.checks.updates import reads, shows
 from tools.lab.map_suite.guest import LOG_OUT, guest_check
 from tools.lab.map_suite.proof import proves
 
-NO_HOTKEYS = ("This desktop doesn't let apps register hotkeys. Captures and uploads still work from this window and the tray. "
+NO_HOTKEYS = ("This desktop doesn't let apps register hotkeys. Uploads still work from this window and the tray. "
               'Your saved keys are kept for sessions that support them.')
 SOCKET = 'export SWAYSOCK="$(ls -t "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1)"\n'
 # What a login screen gives the desktop that it starts, and a drawing method for a graphics card without 3D.
@@ -64,12 +64,13 @@ def no_support(g):
     start_in_sway(g, g.desktop_name)
     g.ask('call', method='ui.settingsPage', params=dict(action='show', page='Shortcuts'))
     time.sleep(3)
-    # The rest of its sentence is about captures; what put.gd itself says of them here is kept beside the picture.
+    # What put.gd itself says of captures here is kept beside the picture.
     source = g.ask('call', method='capabilities')['source']
     g.keep('source', dict(adapter=source.get('adapter'), shortcuts=source.get('shortcuts'), capture=source.get('capture')))
     with proves(g, 'shortcuts-page.unsupported-desktop', "Settings says that this desktop doesn't let apps register hotkeys, and offers no second try",
                 'sway.png'):
         text = shows(g, NO_HOTKEYS, 'sway')
+        g.expect(not re.search(r'\bcaptures\s+and\s+uploads\b', text, re.I), 'Settings says captures still work on Sway')
         # After the change of desktops the service for screen readers no longer lists put.gd, so the buttons are read from the picture too.
         g.expect_lab(reads('Not set', text), 'the buttons of Settings can not be read in the picture')
         g.expect(not reads('Check again', text), 'Settings offers Check again, which can not help here')

@@ -4706,7 +4706,11 @@ context = "Text shown to users in Hotkeys in Settings."
 
 [settings.shortcut_editor.desktop_doesnt_let_apps_hotkeys]
 text = "This desktop doesn't let apps register hotkeys. Captures and uploads still work from this window and the tray. Your saved keys are kept for sessions that support them."
-context = "Text shown to users in Hotkeys in Settings."
+context = "Text shown to users in Hotkeys in Settings when the desktop doesn't let apps register hotkeys and screen capture is available."
+
+[settings.shortcut_editor.desktop_doesnt_let_apps_hotkeys_no_capture]
+text = "This desktop doesn't let apps register hotkeys. Uploads still work from this window and the tray. Your saved keys are kept for sessions that support them."
+context = "Text shown to users in Hotkeys in Settings when the desktop supports neither app hotkeys nor screen capture."
 
 [settings.shortcut_editor.draft_display_isnt_on_your]
 text = "%{draft_display} isn't on your keyboard layout. Choose another key."
