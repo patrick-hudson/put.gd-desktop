@@ -46,6 +46,7 @@
 #include <QProcessEnvironment>
 #include <QStyleOptionSlider>
 #include <QStyleOptionComboBox>
+#include <QStyleOptionFrame>
 #include <QTimer>
 #include <QFontComboBox>
 #include <QSignalSpy>
@@ -637,6 +638,61 @@ private slots:
   QCOMPARE(primary->accessibleName(),QString("Upload"));
   QCOMPARE(primary->toolTip(),QString("Upload to synthetic destination (Ctrl+Enter)"));
   window.allowClose();window.close();
+ }
+ // #3753: the empty inline text field shows its full placeholder hint at every offered
+ // font size, stays inside the canvas near the right edge, and restores the exact typed
+ // font and geometry once the user types.
+ void inlineTextFieldShowsFullHintAtEveryFontSize(){
+  auto textAreaWidth=[](QLineEdit* edit){
+   QStyleOptionFrame option;option.initFrom(edit);option.rect=edit->rect();
+   option.lineWidth=edit->hasFrame()?edit->style()->pixelMetric(QStyle::PM_DefaultFrameWidth,&option,edit):0;
+   option.midLineWidth=0;option.state|=QStyle::State_Sunken;
+   option.features=QStyleOptionFrame::None;
+   return edit->style()->subElementRect(QStyle::SE_LineEditContents,&option,edit).marginsRemoved(edit->textMargins()).adjusted(2,1,-2,-1).width();
+  };
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.selectTool(Tool::Text);
+  auto* sizeBox=window.findChild<QSpinBox*>("textSize");QVERIFY(sizeBox);
+  for(const int px:{8,12,28,34,48,72,96,120,200}){
+   sizeBox->setValue(px);
+   QTest::mouseClick(&window.canvas(),Qt::LeftButton,{},window.canvas().rect().center());
+   auto* text=window.canvas().findChild<QLineEdit*>("annotationText");QVERIFY2(text&&text->isVisible(),qPrintable(QString::number(px)));
+   const QString hint=text->placeholderText();QVERIFY(!hint.isEmpty());
+   const int area=textAreaWidth(text);
+   const QString rendered=QFontMetrics(text->font()).elidedText(hint,Qt::ElideRight,area);
+   QVERIFY2(rendered==hint,qPrintable(QString("px=%1 fontPx=%2 w=%3 area=%4 rendered=%5").arg(px).arg(text->font().pixelSize()).arg(text->width()).arg(area).arg(rendered)));
+   QVERIFY2(window.canvas().rect().contains(text->geometry()),qPrintable(QString::number(px)));
+   if(px==28||px==200){
+    QTest::keyClicks(text,"Hi");
+    const int expectedFontPx=std::clamp(int(std::lround(px*window.canvas().zoom())),12,96);
+    QCOMPARE(text->font().pixelSize(),expectedFontPx);
+    const QRect bounds=window.canvas().rect().adjusted(4,4,-4,-4);
+    const QFontMetrics metrics(text->font());
+    QCOMPARE(text->width(),std::min(bounds.width(),std::max(220,metrics.horizontalAdvance(QString("Hi"))+48)));
+    QCOMPARE(text->height(),std::min(bounds.height(),metrics.height()+12));
+    QTest::keyClick(text,Qt::Key_Return);
+    QVERIFY(!doc.shapes().isEmpty());
+    QCOMPARE(doc.shapes().last().text,QString("Hi"));
+    QCOMPARE(doc.shapes().last().fontPixels,px);
+    QVERIFY(doc.undo());
+   }else{
+    QTest::keyClick(text,Qt::Key_Escape);
+   }
+   QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+  }
+  window.allowClose();window.close();
+  // Near the right edge of a small picture, the empty field still stays inside the view and shows the full hint.
+  QImage small(240,160,QImage::Format_RGB32);small.fill(QColor("#20242c"));
+  EditDocument smallDoc(small);EditorWindow smallWin(smallDoc);smallWin.resize(767,444);smallWin.show();QVERIFY(putgd::test::waitForWindowExposed(&smallWin));
+  smallWin.selectTool(Tool::Text);
+  auto* smallSize=smallWin.findChild<QSpinBox*>("textSize");QVERIFY(smallSize);
+  smallSize->setValue(34);
+  const QPoint nearRight(smallWin.canvas().rect().center().x()+110,smallWin.canvas().rect().center().y());
+  QTest::mouseClick(&smallWin.canvas(),Qt::LeftButton,{},nearRight);
+  auto* smallText=smallWin.canvas().findChild<QLineEdit*>("annotationText");QVERIFY(smallText&&smallText->isVisible());
+  QVERIFY(smallWin.canvas().rect().contains(smallText->geometry()));
+  QCOMPARE(QFontMetrics(smallText->font()).elidedText(smallText->placeholderText(),Qt::ElideRight,textAreaWidth(smallText)),smallText->placeholderText());
+  smallWin.allowClose();smallWin.close();
  }
 };
 QTEST_MAIN(EditorWindowTest)

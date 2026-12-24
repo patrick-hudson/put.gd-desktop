@@ -922,8 +922,24 @@ void EditorCanvas::placeTextEditor(){
  if(!textEditor_)return;
  // Moving the field to keep it readable never moves the image-space anchor.
  const auto bounds=rect().adjusted(4,4,-4,-4);if(bounds.isEmpty())return;
- const auto at=toWidget(textAnchor_);const QFontMetrics metrics(textEditor_->font());
- const int w=std::min(bounds.width(),std::max(220,metrics.horizontalAdvance(textEditor_->text())+48));
+ const auto at=toWidget(textAnchor_);
+ const bool empty=textEditor_->text().isEmpty();
+ const QString shown=empty?textEditor_->placeholderText():textEditor_->text();
+ QFont font=textEditorFont_;
+ if(empty&&!shown.isEmpty()){
+  const int room=bounds.width()-48;
+  if(room>0){
+   const int advance=QFontMetrics(font).horizontalAdvance(shown);
+   if(advance>room){
+    int px=std::max(8,int(std::floor(font.pixelSize()*double(room)/advance)));
+    font.setPixelSize(px);
+    while(px>8&&QFontMetrics(font).horizontalAdvance(shown)>room)font.setPixelSize(--px);
+   }
+  }
+ }
+ if(textEditor_->font()!=font)textEditor_->setFont(font);
+ const QFontMetrics metrics(textEditor_->font());
+ const int w=std::min(bounds.width(),std::max(220,metrics.horizontalAdvance(shown)+48));
  const int h=std::min(bounds.height(),metrics.height()+12);
  const int below=int(std::ceil(at.y()))+12;
  const int y=below+h<=bounds.bottom()?below:int(at.y())-h-12;
@@ -940,7 +956,7 @@ void EditorCanvas::beginText(const QPointF& image,const Shape* existing){
  const int pixels=existing?existing->fontPixels:drawingStyle_.fontPixels;const auto family=existing?existing->fontFamily:drawingStyle_.fontFamily;
  auto* editor=new QLineEdit(this);editor->setObjectName("annotationText");editor->setMaxLength(EditDocument::maximumTextCharacters);
  editor->setPlaceholderText(putgd::strings::editor::editor_canvas::type_then_press_enter());editor->setAccessibleName(putgd::strings::editor::editor_canvas::annotation_text());
- QFont font=textFont(family,std::clamp(int(std::lround(pixels*scale_)),12,96));editor->setFont(font);
+ textEditorFont_=textFont(family,std::clamp(int(std::lround(pixels*scale_)),12,96));editor->setFont(textEditorFont_);
  if(existing)editor->setText(existing->text);
  connect(editor,&QLineEdit::returnPressed,this,[this]{finishText(true);});
  connect(editor,&QLineEdit::textChanged,this,[this]{placeTextEditor();});
