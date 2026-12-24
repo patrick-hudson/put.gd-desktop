@@ -6,8 +6,9 @@ for; a region of the same size is another stream of the desktop, and that one di
 It mostly stopped on a machine that was busy with something else. So the monitor is recorded beside background work, and the region on a machine
 that is left alone.
 
-A slow machine is no fault here. It shows few pictures a second, but they go on: how many there were is written down and not judged.
+A slow machine is no fault here. It shows few pictures a second, but they go on: how many there were is written down.
 The picture has stopped when it stays the same for longer than a busy machine explains (clips.LOAD) while the screen went on showing new ones.
+One that goes on with a new picture now and then is just as useless: that is a fault too, if the screen showed many more (FEW, MANY).
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ TONE = 240                          # it begins before the recording and has to 
 ROUND = 2 ** BITS / RATE            # seconds after which the pattern's number begins again
 FREEZES, HUSHED = 40, 80            # a red run: the pattern stops at the first of these seconds, the tone at the second
 STUTTER = 5                         # beside background work a picture that goes on within so many seconds only stutters; that is written down
+FEW, MANY = 20, 100                 # new pictures in ten seconds: fewer in the file than the first, at least the second on the screen
 IN_A_GUEST = 4                      # no more loops than this in a virtual machine: its host has other work
 GOES_ON = 'the picture of a two-minute recording goes on to its end'
 SOUNDS = 'the sound of a two-minute recording goes on to its end'
@@ -264,6 +266,11 @@ def _picture(seen, pressed, stopped, showed, still=LOAD / 1000):
         problems.append('it ends with a picture that was not on the screen before it was stopped')
     if abs(since - (at - seen['began'])) > allowed:
         problems.append('%.1f s of the screen last %.1f s in the file' % (since, at - seen['began']))
+    if not problems and not excused:        # a stop explains such seconds, and is told already
+        for i, new in enumerate(seen['each_ten_seconds'][:int(seen['ends'] / 10)]):
+            if new < FEW:
+                there = showed(began - seen['began'] + 10 * i, began - seen['began'] + 10 * i + 10)
+                (problems if there >= MANY else excused).append('only %d new pictures came from %d to %d s, while the screen showed %d' % (new, 10 * i, 10 * i + 10, there))
     return problems, excused
 
 
@@ -401,7 +408,7 @@ def _two_minutes(ctx, target, by_hand, busy=False):
                 own = _read(ctx, keep_source(ctx, seen['rid']), seen['crop'], sound=False)      # that copy is kept with the run
                 problems.append('the recording that the copy was made from has %s' % ('the same' if own.get('far') == seen['file'].get('far') and own.get('new') == seen['file'].get('new')
                                                                                    else '%s new pictures, the copy %s' % (own.get('new'), seen['file'].get('new'))))
-        in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused, stutters=_stutters(seen['file'], still))
+        in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused, stutters={'up to this many seconds': still, 'seen': _stutters(seen['file'], still)})
         ctx.expect(not problems, GOES_ON + ('; ' + '; '.join(problems) if problems else ''))
         if excused:
             ctx.blocked('the screen itself stood still: ' + '; '.join(excused))

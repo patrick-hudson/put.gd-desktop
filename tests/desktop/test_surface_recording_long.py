@@ -46,7 +46,7 @@ class ThePicture(unittest.TestCase):
         self.assertEqual(self.judged(lambda at: at), ([], []))
 
     def test_a_slow_machine_is_no_stop(self):
-        for rate in (15, 5, 1.5):
+        for rate in (15, 5, 2.5):
             with self.subTest(rate=rate):
                 self.assertEqual(self.judged(lambda at: int(at * rate) / rate, screen=rate), ([], []))
 
@@ -79,6 +79,13 @@ class ThePicture(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, self.judged(shown)[0][0])
 
+
+    def test_one_new_picture_a_second_is_told_unless_the_screen_was_as_slow(self):
+        slow = lambda at: at if at < 40 else int(at * 1.2) / 1.2
+        problems, excused = self.judged(slow)
+        self.assertEqual((len(problems), excused), (8, []))
+        self.assertRegex(problems[0], r'^only 1\d new pictures came from 40 to 50 s, while the screen showed 600$')
+        self.assertEqual([len(part) for part in self.judged(slow, screen=9)], [0, 8])
 
     def test_a_file_shorter_than_what_it_shows_and_one_that_stands_still_after_the_stop_are_told(self):
         many = file(lambda at: at + .9 * int(at), seconds=63.5)      # no single jump is a whole second
