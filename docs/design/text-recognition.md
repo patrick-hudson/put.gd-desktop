@@ -1447,9 +1447,9 @@ other tool active it does not. The user's side is in the
       `fake`, `redacted` and the like), masked (four of one of `X`, `x`, `*`, `•` in a row), a
       publishable key, or a known prefix with a body under 24 characters;
     - a webhook URL its holder can post with (Slack, Discord, Microsoft Teams, Zapier, Google Chat,
-      Azure Logic Apps) and a Telegram bot token. A webhook URL that wraps across up to four aligned
-      lines in the same column is joined and covered whole, while masked or incomplete URLs stay
-      visible (#3805).
+      Azure Logic Apps) and a Telegram bot token. A webhook URL that wraps across several aligned
+      lines in the same column (up to nine lines and 320 characters) is joined and covered whole,
+      while masked or incomplete URLs stay visible (#3805).
   - Secrets in other forms (#1941), read on each visual row's words with their boxes:
     - **Flags.** A flag that names a secret on any command (`--password=…`, `--token …`, `-D…password=…`),
       but not one about it (`--password-stdin`, `--token-ttl`), and short flags only after the program that
@@ -1576,22 +1576,23 @@ other tool active it does not. The user's side is in the
       `otp`, `wifi` or `key`. Under `card`, a SEPA payment QR code (EPC / GiroCode) gets kind
       `payment`. Contact QR codes (vCard, MECARD, `mailto:` and `tel:`) match under `email` or `phone`
       (and `name` or `list` when chosen), and any other decoded code whose text matches a chosen
-      category is covered under that category. Ordinary codes — plain web links (including numeric
-      IDs), open Wi-Fi and plain text — stay uncovered. Each matched code gets one solid suggested
-      Redact mark over the whole symbol, finder patterns and all, and a fifth of its side around it
-      (at least 4 px): a code decodes through damage to part of it. Recognition reads the image with
-      every Redact mark applied, so a code a mark already touches is found, and covered, only if it
-      still decodes. A code that decodes but holds no matching shape (an unlabelled password, say) is
-      an ordinary code: it is not covered and its content is not withheld. Like any suggestion, a
-      covered code's mark can be dismissed, remembered per category. The editor keeps code content in
-      memory with the rest of the recognition result for its panel and Copy text, and put.gd saves it
-      nowhere on disk: Quick redact's answer gives the created marks and the code counts per kind
-      (`codes`: `otp`, `wifi`, `key`, `payment`, `card`, `email`, `phone`, `ip`, `name`, `list`); the
-      sensitive text prompt names 2FA, Wi-Fi, key and payment codes ("a 2FA QR code", "a Wi-Fi QR
-      code", "a QR code with a key", "a payment QR code"); the resident and the post-upload
-      notification (`coveredSentence`) count `otp`, `wifi` and `key` codes under `key` and `payment`
-      codes under `card` ("1 card number", matching how key codes are counted). Agent withholding is
-      unchanged: only `otp`, `wifi` and `key` codes are withheld (`codeSecret()`). `editor.inspect`
+      category is covered under that category. Ordinary codes stay uncovered when nothing in them
+      matches: numeric IDs in a web link's path or query are never read as phone or card numbers,
+      and open Wi-Fi codes are checked only by their network name. Each matched code gets one solid
+      suggested Redact mark over the whole symbol, finder patterns and all, and a fifth of its side
+      around it (at least 4 px): a code decodes through damage to part of it. Recognition reads the
+      image with every Redact mark applied, so a code a mark already touches is found, and covered,
+      only if it still decodes. A code that decodes but holds no matching shape (an unlabelled
+      password, say) is an ordinary code: it is not covered and its content is not withheld. Like
+      any suggestion, a covered code's mark can be dismissed, remembered per category. The editor
+      keeps code content in memory with the rest of the recognition result for its panel and Copy
+      text, and put.gd saves it nowhere on disk: Quick redact's answer gives the created marks and
+      the code counts per kind (`codes`: `otp`, `wifi`, `key`, `payment`, `card`, `email`, `phone`,
+      `ip`, `name`, `list`); the sensitive text prompt names 2FA, Wi-Fi, key and payment codes ("a
+      2FA QR code", "a Wi-Fi QR code", "a QR code with a key", "a payment QR code"); the resident
+      and the post-upload notification (`coveredSentence`) count `otp`, `wifi` and `key` codes under
+      `key` and `payment` codes under `card` ("1 card number", matching how key codes are counted).
+      Only `otp`, `wifi` and `key` codes are withheld from agents (`codeSecret()`). `editor.inspect`
       and `text.inspect` list such a code as `kind: "withheld"` with `withheld` naming its kind, and
       no `text`. A copy an agent asks for (`text.recognize` with `copy`, `editor.copyText`,
       `history.copyText`, `action.invoke` with `text`) puts a placeholder such as `[2FA QR code
@@ -1617,8 +1618,8 @@ other tool active it does not. The user's side is in the
     stay visible under a label of this section; after a token or secret flag with its value in the next
     word, a Bearer scheme or in a cookie, so can one shaped like a cloud region, a colour or a code
     identifier of three words run together. The older setting rules check values their own way and may
-    still cover such a value. A QR code is covered only when
-    it decodes and its content has one of the shapes above. With nothing beside a seed
+    still cover such a value. Under `key`, a QR code is covered only when it decodes and its content
+    has one of the shapes above (other categories cover codes as described under QR codes). With nothing beside a seed
     phrase's label, a numbered entry 13 to 24 of a list in the window beside it can be covered with the
     phrase: telling it from the phrase's own second column would uncover that column. A command
     separator glued to a word (`host&&`) doesn't end a quoted flag value's command, and a flag's password
@@ -2893,7 +2894,7 @@ couldn't finish. Don't extend it into a general "are you sure?".
 | One at a time | Checks run one after another. A capture that needs a check, taken while a prompt is open, waits in the `checking` phase. So does every file-manager or clipboard file selection, because which of its files are PNG or JPEG is read only when its turn comes; a selection with none then goes on unchecked. Other captures go on as usual |
 | Nothing found | The helper ends at once, and the capture goes to the upload queue unchanged: same format, name, copy and history |
 | With capture style | The check reads the capture as it was taken, never a backdrop. A covered or unchanged capture is then styled like any capture ([capture style](capture-style.md#captures-the-image-job-style-task)); the original kept with Keep a local copy is the one from before covering. After Redact and upload, the editor opens with the style on and its export is not styled again |
-| Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. A QR code covered by a `redact` kind asks nothing for `warn` kinds either. With no `redact` kind, matching is #1804's single pass |
+| Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. A QR code covered by a `redact` kind asks nothing for `warn` kinds either, and any remaining matched QR code goes to the first `warn` kind, in specificity order, that matches it. With no `redact` kind, matching is #1804's single pass |
 | Only `redact` kinds found | The helper's Quick redact marks for those kinds are the covers. It exports the document as a sanitized PNG and hands it off as an edit's PNG, with a `covered` count per kind and no prompt. The operation uploads that PNG, and `sensitive` holds `{found: {}, covered: {card: 1}, complete: true}`. The notification adds "Covered 1 card number." |
 | Found | `warn` kinds found: the operation's phase becomes `sensitive_text_found`, and its `sensitive` member holds `{found: {key: 1}, covered: {card: 1}, complete: true, prompt: 1}`, kinds and counts only. `found` lists the `warn` kinds left to decide; `covered` the `redact` kinds already covered. A person sees the panel. An agent decides with `operation.decide` |
 | Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including explicit PaddleOCR without ONNX Runtime or a usable bundled or downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished`, `language_missing`, or for PaddleOCR's model `model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
