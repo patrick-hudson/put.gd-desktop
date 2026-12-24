@@ -365,7 +365,7 @@ def say_with(model, rows):
         # The result of a check that several recipes prove together names none of them.
         recipes = [row['recipe']] if 'recipe' in row else plan['checks'].get(row.get('key'), {}).get('recipes', ())
         return [e['with'] for e in plan['with'] if e.get('desktop') in (None, row.get('desktop'))
-                and any(r == e['recipe'] if 'recipe' in e else e['surface'] in surfaces.get(r, ()) for r in recipes)]
+                and any(r in e.get('recipes', ()) or e.get('surface') in surfaces.get(r, ()) for r in recipes)]
     return [{**row, 'sentence': '; '.join([*filter(None, [row.get('sentence', '').rstrip('.')]), *more])} if row['result'] == 'passed' and (more := said(row)) else row
             for row in rows]
 
