@@ -3224,6 +3224,7 @@ private slots:
   const auto ghp2=QStringLiteral("gh")+QStringLiteral("p_")+hexOf("ghp3791b",36);
   QCOMPARE(found(words("origin "+head1+" | "+ghp2+"@github.com/a/b.git"),QStringList{"key"}),
            (QStringList{"key: "+head1,"key: "+ghp2+"@github.com/a/b.git"}));
+ }
  // #3776: wrapped Slack, Discord, Teams, and Zapier webhook URLs stay covered across line wraps
  // (including multi-line wraps, quoted .env assignments, and pages with a sidebar column) without
  // covering ordinary prose on the next line or masked/incomplete URLs.

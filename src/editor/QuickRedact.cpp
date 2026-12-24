@@ -1769,15 +1769,6 @@ bool secretValue(QString value,bool numeric=false,const QString& name={},bool de
  if(nearMiss.match(value).hasMatch()&&value.size()<24)return false;
  return true;
 }
-// #1894: what a segment shows of a secret with no prefix of its own, as the pieces to cover:
-//  - a URL that carries a password (scheme://user:password@…, the @ sometimes lost to recognition: a
-//    password is anything but a port after the user's colon), from its scheme to the segment's end;
-//  - a webhook URL whose holder can post with it (Slack, Discord, Microsoft Teams, Zapier, Google
-//    Chat, Azure Logic Apps), likewise, and a Telegram bot token;
-//  - a secret-named assignment: NAME=value or name: value in one piece covers that piece and what is
-//    joined to it (recognition splits a value with no word space), "name:" or "name =" then a value
-//    piece covers the value alone, and only when it ends the segment (so "Password: must be at least
-//    8 characters" stays visible). Authorization's scheme word (Bearer, Basic…) stays visible.
 const QList<QRegularExpression>& webhookPatterns() {
  static const QList<QRegularExpression> patterns{
   // The credential-bearing path whole: team, hook and secret (Sol on #1903).
@@ -1797,6 +1788,15 @@ bool webhookCredentialsMasked(const QString& url) {
  static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
  return std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();});
 }
+// #1894: what a segment shows of a secret with no prefix of its own, as the pieces to cover:
+//  - a URL that carries a password (scheme://user:password@…, the @ sometimes lost to recognition: a
+//    password is anything but a port after the user's colon), from its scheme to the segment's end;
+//  - a webhook URL whose holder can post with it (Slack, Discord, Microsoft Teams, Zapier, Google
+//    Chat, Azure Logic Apps), likewise, and a Telegram bot token;
+//  - a secret-named assignment: NAME=value or name: value in one piece covers that piece and what is
+//    joined to it (recognition splits a value with no word space), "name:" or "name =" then a value
+//    piece covers the value alone, and only when it ends the segment (so "Password: must be at least
+//    8 characters" stays visible). Authorization's scheme word (Bearer, Basic…) stays visible.
 QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
  QList<QList<int>> out;
  const int pieces=int(segment.words.size());
@@ -3148,7 +3148,8 @@ bool webhookMatched(const QString& text) {
   const auto m=pattern.match(text);
   if(!m.hasMatch())continue;
   auto url=text.mid(m.capturedStart());
-  while(!url.isEmpty()&&closers.contains(url.back()))url.chop(1);
+  qsizetype end=url.size();while(end>0&&closers.contains(url.at(end-1)))--end;
+  url.truncate(end);
   if(webhookCredentialsMasked(url))continue;
   return true;
  }
@@ -3250,11 +3251,11 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
    QList<int> runWords;QString cont;bool hasShown=false;
    for(int p=0;p<=runEnd;++p){const int w=u.at(p);if(shown.contains(w))hasShown=true;runWords.append(w);cont+=plain.at(w);}
    if(hasShown||cont.isEmpty()||combined.size()+cont.size()>320)break;
-   QString core=cont;while(!core.isEmpty()&&terminators.contains(core.back()))core.chop(1);
+   qsizetype coreEnd=cont.size();while(coreEnd>0&&terminators.contains(cont.at(coreEnd-1)))--coreEnd;
+   const QString core=cont.left(coreEnd);
    const bool closedByPunct=core.size()<cont.size();
    const bool closesQuote=!closing.isEmpty()&&closedByPunct&&std::any_of(cont.cbegin()+core.size(),cont.cend(),[&](QChar c){return closing.contains(c);});
    if(core.isEmpty()||!urlChars.match(core).hasMatch())break;
-   if(otherMatch(runWords,plain,candidates))break;
    // Don't swallow a separate prefixed token on the next line.
    {const auto uSegs=segments(runWords,plain,candidates,false,&shown);
     if(!uSegs.isEmpty()){
@@ -3262,8 +3263,11 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
      if(std::any_of(own.cbegin(),own.cend(),[](const Found& f){return f.length>0;}))break;
     }}
    // A pure token/secret tail (no path slash or query assignment) must look token-shaped rather than
-   // ordinary prose, unless it is a short tail closing the open quote from the webhook line.
+   // ordinary prose or a card/email row, unless it is a short tail closing the open quote from the
+   // webhook line. Path/query continuations skip otherMatch so a 17-19 digit Discord webhook ID or
+   // Teams UUID that happens to pass Luhn is not rejected.
    if(!core.contains('/')&&!core.contains('=')&&!core.contains('&')){
+    if(otherMatch(runWords,plain,candidates))break;
     const auto shape=wordShape(core);
     const bool shortQuoted=closesQuote&&core.size()<=7;
     if(!(shortQuoted||(shape.odd>shape.ordinary&&!shape.spoken)))break;
