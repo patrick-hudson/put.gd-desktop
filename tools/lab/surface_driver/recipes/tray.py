@@ -8,6 +8,7 @@ The local scenarios mirror tray_progress.py's regular-file archive obstruction.
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
+from datetime import datetime
 import hashlib
 import io
 import json
@@ -19,6 +20,7 @@ import time
 from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
+from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.browser import default_browser
@@ -2727,6 +2729,85 @@ def incomplete_uploads(ctx):
     _frame(ctx, 'after')
 
 
+# Runs in the guest: V is [the files, put.gd's socket, its storage profile, whether the notification server stands still, the logs].
+BURST = """
+import glob, json, os, signal, subprocess, sys, time
+import gi
+from gi.repository import Gio, GLib
+files, socket, profile, still, logs = V
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+ask = lambda method, name, kind: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method,
+                                               GLib.Variant('(s)', (name,)), GLib.VariantType(kind), 0, 5000, None).unpack()[0]
+server = ask('GetConnectionUnixProcessID', ask('GetNameOwner', 'org.freedesktop.Notifications', '(s)'), '(u)')
+size = lambda: {p: os.path.getsize(p) for p in glob.glob(logs + '/*.jsonl')}
+before = size()
+if still:
+    # It goes on after eight seconds in any case, also when this program or the whole check is stopped.
+    subprocess.Popen(['sh', '-c', 'sleep 8; kill -CONT %d' % server], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.kill(server, signal.SIGSTOP)
+try:
+    calls = []
+    for path in files:
+        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        call.stdin.write(json.dumps(dict(paths=[path], profileId=profile)).encode())
+        call.stdin.close()
+        calls.append(call)
+    time.sleep(4)
+    state = open('/proc/%d/stat' % server).read().rpartition(')')[2].split()[0]
+finally:
+    if still:
+        os.kill(server, signal.SIGCONT)
+said = []
+for path, had in ((p, before.get(p, 0)) for p in sorted(size())):
+    with open(path, 'rb') as log:
+        log.seek(had)
+        said += [line for line in map(json.loads, log) if line.get('message') == 'Notification shown']
+print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said)))
+"""
+
+
+def _server_answers(ctx):
+    """Red run: the notification server goes on answering, so put.gd has no reason to hold anything back."""
+    ctx._server_answers = True
+
+
+@recipe('notification.in-flight-limit', desktop_drawn=True, timeout=300, red=_server_answers)
+def in_flight_limit(ctx):
+    """The desktop's own notification server hangs while twelve uploads fail at once: put.gd sends it eight notices and waits. Once it
+    answers again, the next notice comes as always."""
+    if ctx.placement != 'guest':
+        ctx.blocked("the check stops the desktop's notification server for a moment, so it only runs in a virtual machine")
+    _begin(ctx)
+    server = ctx.fixture('loopback-s3')
+    _patch(ctx, {'limits': {'pendingOperations': 64, 'concurrentUploads': 8}, 'preferences': {'notifications': True}})
+    folder = ctx.target.root + '/files'
+    paths = [folder + '/refused-%02d.txt' % n for n in range(1, 13)]
+    _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do echo "$f" > "$f"; done' % (shlex.quote(folder), ' '.join(map(shlex.quote, paths))))
+    failed = 'Finished with errors'
+    sent = lambda: [n for n in ctx.notifications() if n.get('summary') == failed]
+    server.control(failWrites=True)
+    try:
+        ctx.break_here()
+        still = not getattr(ctx, '_server_answers', False)
+        code = 'V = %r\n' % ([paths, ctx.target.socket, server.profile_id, still, ctx.target.root + '/state/putgd/logs'],) + BURST
+        done = json.loads(_shell(ctx, 'python3 -c ' + shlex.quote(code)))
+        times = [datetime.fromisoformat(line['time'].replace('Z', '+00:00')).timestamp() for line in done['said'] if line.get('fields', {}).get('title') == failed]
+        took = round(max(times) - min(times), 2) if times else None
+        in_turn.found(ctx, notification_server=done['server'], stood_still=done['state'] == 'T', notices_put_gd_had=len(times),
+                      seconds_from_the_first_to_the_last=took, notices_sent=len(sent()))
+        # put.gd gives up on an unanswered notice after 1.5 seconds and then may send another.
+        if (done['state'] == 'T') is not still or len(times) != len(paths) or took > 1.3:
+            ctx.blocked('the twelve uploads did not all fail within 1.3 seconds' if (done['state'] == 'T') is still else 'the notification server did not stand still')
+        with proves(ctx, 'notification.in-flight-limit', 'put.gd has at most eight notices on their way', in_turn.FOUND):
+            ctx.expect(len(sent()) == 8, 'put.gd has at most eight notices on their way')
+        before = len(sent())
+        ctx.call('upload.files', {'paths': paths[:1], 'profileId': server.profile_id})
+        ctx.wait(lambda: len(sent()) == before + 1, 'the next notice is sent as always', timeout=15)
+        _frame(ctx, 'after')
+    finally:
+        server.control()
+
+
 def incomplete_notice(ctx, body=None):
     """The desktop shows put.gd's notice about uploads that it could not take back."""
     notice = _notice(ctx, 'Incomplete uploads left', body=body)
@@ -4249,7 +4330,6 @@ BLOCKED = {
     'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
     'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
     'tray.tooltip': 'Needs a check that reads each title and the progress in the drawn tooltip; one look at the idle title is not that',
-    'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
 }
 
 

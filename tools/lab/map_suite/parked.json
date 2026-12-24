@@ -4,6 +4,7 @@
  {"recipe": "events.panel_theme_changed", "desktops": ["fedora-gnome-wayland", "ubuntu-gnome-wayland", "ubuntu-gnome-x11"],
   "reason": "GNOME's top bar is dark in the light and in the dark style, so put.gd has one icon colour there and nothing changes"},
  {"recipe": "tray.locked_session", "modes": ["physical"], "reason": "the check locks the screen, so it only starts in a virtual machine"},
+ {"recipe": "tray.in_flight_limit", "modes": ["physical"], "reason": "the check stops the desktop's notification server for a moment, so it only starts in a virtual machine"},
  {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
  {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
  {"recipe": "editor.ctrl_cursor", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
