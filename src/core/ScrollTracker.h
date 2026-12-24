@@ -536,6 +536,7 @@ class ScrollTracker {
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
   bool movedByRows(const Signature& cur, const Signature& ref, const std::vector<uint16_t>& curClosed,
                    const std::vector<uint16_t>& refClosed, int step) const;
+  bool listChanged(const Signature& cur, const Signature& ref) const;
   std::vector<int> agreeingCells(const Signature& cur, const Signature& ref, int dmax) const;
   struct ListView {
     std::vector<int> steps;

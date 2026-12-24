@@ -2978,6 +2978,45 @@ bool ScrollTracker::movedByRows(const Signature& cur, const Signature& ref, cons
   return false;
 }
 
+// A row of a list holds a line of text. The large plain shapes of a video are like what
+// is fewer lines further on.
+constexpr int kListRow = 14;
+
+// Whether what changed since `ref` looks like rows of a list: like what is some rows
+// further on in the same frame. A page of text doesn't, nor does a video beside a list.
+bool ScrollTracker::listChanged(const Signature& cur, const Signature& ref) const {
+  const int step = rowStep(cur, closed16_.data());
+  if (step < kListRow) return false;
+  const int H = cur.h, C = cur.cells;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  std::vector<uint16_t> open(closed16_.size()), asked(size_t(C), 0);
+  std::transform(closed16_.begin(), closed16_.end(), open.begin(), [](uint16_t v) { return uint16_t(v ? 0 : 1); });
+  const auto openRow = [&](int y) { return &open[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)]; };
+  unsigned agree = 0, inf = 0;
+  // Some hundred rows are enough.
+  for (size_t i = 0; i < anchors_.size(); i += anchors_.size() / 512 | 1) {
+    const int y = anchors_[i], z = y + step < H ? y + step : y - step;
+    if (z < 0) continue;
+    std::fill(asked.begin(), asked.end(), uint16_t(0));
+    markDiffering(cur.cellRow(y), ref.cellRow(y), cur.cellTexRow(y), openRow(y), openRow(y), C, tol, asked.data());
+    // All of a line in which little changed: where a list moved by whole rows, that is
+    // only its numbers. Otherwise what changed, with what is around it.
+    int changed = 0, shown = 0;
+    for (int c = 0; c < C; ++c) {
+      changed += asked[size_t(c)];
+      shown += cur.cellTexRow(y)[c] && openRow(y)[c];
+    }
+    if (!changed) continue;
+    for (int k = 0; k < cur.bands; ++k) {
+      const int from = cur.bandLo[size_t(k)], to = cur.bandLo[size_t(k) + 1];
+      if (4 * changed <= shown || std::find(&asked[size_t(from)], asked.data() + to, 1) != asked.data() + to)
+        std::copy(openRow(y) + from, openRow(y) + to, &asked[size_t(from)]);
+    }
+    lanes(cur.cellRow(y), cur.cellRow(z), cur.cellTexRow(y), cur.cellTexRow(z), asked.data(), openRow(z), C, tol, agree, inf);
+  }
+  return inf > 0 && agree >= kRowsAlike * inf;
+}
+
 // What the frame is compared by as a list: the steps at which most of its cells are
 // where the reference frame has them, best first, and last the one at rest, which is
 // 0 or a pixel or so beside it; and what each row of the two frames is asked for:
@@ -8088,7 +8127,13 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // In a list several places fit: the page's own, where a view that scrolls
   // smoothly drew the icons a pixel off their row (#2822), and others whole rows
   // away, where little more than each row's number doesn't fit. By hand only: the
-  // driver's hint tells them apart.
+  // driver's hint tells them apart. And only where a list changed: elsewhere the
+  // search has found all there is, and this takes as long as that.
+  std::optional<bool> listed;
+  const auto ofList = [&] {
+    if (!listed) listed = !hinted && listChanged(cur, ref);
+    return *listed;
+  };
   bool viewed = false;
   const auto view = [&]() -> const ListView& {
     if (!viewed) findListView(cur, ref, listView_);
@@ -8102,7 +8147,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     return fitCache.emplace_back(cellFits(cur, ref, step, view(), rests));
   };
   const auto told = [&](int step, bool whole = false) {
-    if (hinted || 3 * (height_ - std::abs(step)) < height_) return false;
+    if (!ofList() || 3 * (height_ - std::abs(step)) < height_) return false;
     const CellFits& at = fits(step, step == 0);
     if (!at.nearly || (whole && at.missed)) return false;
     return std::none_of(view().steps.begin(), view().steps.end(),
@@ -8117,7 +8162,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   const auto restsOnRepeats = [&] {
     if (hinted || share >= 1.0 || (drawnAnew && share < opts_.acceptCellsStrong)) return false;
     if (!repeatsAtRest)
-      repeatsAtRest = changedInMostRows() && overlapRepeats(cur, ref, 0) && !(view().rest == 0 && told(0));
+      repeatsAtRest = changedInMostRows() && overlapRepeats(cur, ref, 0) && !(ofList() && view().rest == 0 && told(0));
     return *repeatsAtRest;
   };
   const auto noMovement = [&](bool still) {
@@ -8796,10 +8841,13 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // disagrees in most rows, or, where the page didn't mostly stand still, one that a
   // list as a whole doesn't fit: as it starts to move, its icons may be all that agrees.
   const auto listDisagrees = [&](int step) {
-    return share < opts_.stillFallback && wholeCells(cur, ref, step) < kWholeShare && rowStep(cur, closed16_.data()) && !fits(step, true).nearly;
+    if (share >= opts_.stillFallback) return false;
+    // Most pages are no list, and once the frame's row step is known, asking that is quick.
+    if (rowStepOf_ == &cur && !ofList()) return false;
+    return wholeCells(cur, ref, step) < kWholeShare && ofList() && !fits(step, true).nearly;
   };
   if (!hinted && !mark && !wholeMove &&
-      (pick < 0 || disagreesInMostRows(cands[size_t(pick)].rowVerdicts) || listDisagrees(cands[size_t(pick)].d))) {
+      (pick < 0 || disagreesInMostRows(cands[size_t(pick)].rowVerdicts) || listDisagrees(cands[size_t(pick)].d)) && ofList()) {
     std::vector<int> steps = view().steps;
     // And the step of the search that fits in every cell, if no other does in half as
     // many rows.
