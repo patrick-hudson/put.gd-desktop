@@ -231,13 +231,41 @@ class StatusReporting(unittest.TestCase):
             self.assertNotIn('secret-http-tok', outcome)
             self.assertTrue(all('secret-http-tok' not in line for line in logs))
 
+    def test_format_problem_comment_strips_private_details_and_caps_reason(self):
+        marker = 'synthetic-' + 'marker-val'
+        status = {
+            'status': 'build-failed',
+            'host': 'lab-box-72.lan',
+            'ref': 'nightly',
+            'commit': 'abcdef1234567890',
+            'results': '/home/alice/work/flake-stress/weekly-2026-12-27',
+            'reason': ('failed on lab-box-72.lan at /home/alice/work/put.gd-stress/build '
+                       f'from 192.168.68.72 for alice with {marker}'),
+        }
+        body = stress_weekly.format_problem_comment(
+            status, token=marker, home=Path('/home/alice'), host='lab-box-72.lan', user='alice')
+        first_line = body.splitlines()[0]
+        self.assertTrue(first_line.startswith("The weekly stress test didn't finish: "))
+        for forbidden in ('lab-box-72', 'alice', '/home/alice', 'flake-stress', '192.168.68.72', marker):
+            self.assertNotIn(forbidden, body)
+        self.assertIn('2026-12-27', body)
+        self.assertIn('`build-failed`', body)
+        self.assertIn('`abcdef123456`', body)
+        self.assertIn('the log is on the machine.', body)
+
+        # Long reasons are capped at MAX_REASON_CHARS.
+        long_reason = 'x' * 300
+        capped = stress_weekly.sanitize_reason(long_reason)
+        self.assertLessEqual(len(capped), stress_weekly.MAX_REASON_CHARS)
+        self.assertTrue(capped.endswith('...'))
+
     def test_report_problem_scrubs_token_and_handles_missing_or_disabled(self):
         with tempfile.TemporaryDirectory(prefix='pgsw-rep-') as tmp:
             root = Path(tmp)
             token_file = self._token_file(root, 'secret-tok-xyz')
-            status = {'status': 'build-failed', 'host': 'k72', 'ref': 'nightly',
-                      'commit': 'abcdef1234567890', 'results': '/tmp/weekly-2026-12-27',
-                      'reason': 'boom with secret-tok-xyz'}
+            status = {'status': 'build-failed', 'host': 'k72-box', 'ref': 'nightly',
+                      'commit': 'abcdef1234567890', 'results': '/home/alice/work/flake-stress/weekly-2026-12-27',
+                      'reason': 'boom with secret-tok-xyz at /home/alice/work/put.gd-stress on k72-box'}
             posted = []
             logs = []
 
@@ -246,14 +274,15 @@ class StatusReporting(unittest.TestCase):
                 return {'html_url': f'https://example.invalid/{repo}/issues/{number}#comment-1'}
 
             outcome = stress_weekly.report_problem(
-                status, token_file, 'putgd/put.gd-desktop', 1003, logs.append,
-                detail='line containing secret-tok-xyz', poster=fake_poster)
+                status, token_file, 'putgd/put.gd-desktop', 1003, logs.append, poster=fake_poster)
             self.assertTrue(outcome.startswith('commented: '))
             self.assertEqual(len(posted), 1)
             self.assertEqual(posted[0][1], 1003)
-            self.assertTrue(posted[0][2].startswith("The weekly stress test didn't finish: boom with [token]\n"))
-            self.assertNotIn('secret-tok-xyz', posted[0][2])
+            self.assertTrue(posted[0][2].startswith("The weekly stress test didn't finish: "))
+            for forbidden in ('secret-tok-xyz', 'k72-box', '/home/alice', 'flake-stress'):
+                self.assertNotIn(forbidden, posted[0][2])
             self.assertIn('[token]', posted[0][2])
+            self.assertIn('the log is on the machine.', posted[0][2])
 
             # Error path also scrubs token.
             logs.clear()
@@ -295,18 +324,18 @@ class StatusReporting(unittest.TestCase):
             # 1. Skipped week -> one status report comment, exit 0.
             reports = []
             def capture_report(status, *a, **kw):
-                reports.append((dict(status), kw.get('detail', '')))
-                return 'commented: #3279'
+                reports.append(dict(status))
+                return 'commented: #1003'
 
             with patch.object(stress_weekly, 'check_desktop_lock', side_effect=stress_weekly.Skip('quiet lease held')), \
                     patch.object(stress_weekly, 'report_problem', side_effect=capture_report):
                 code = run_once()
             self.assertEqual(code, 0)
             self.assertEqual(len(reports), 1)
-            self.assertEqual(reports[0][0]['status'], 'skipped')
-            self.assertEqual(reports[0][0]['reason'], 'quiet lease held')
+            self.assertEqual(reports[0]['status'], 'skipped')
+            self.assertEqual(reports[0]['reason'], 'quiet lease held')
 
-            # 2. Build-failed week -> one status report comment with build.log tail, exit 1.
+            # 2. Build-failed week -> one status report comment, exit 1.
             reports.clear()
             def fail_sdk(tree, state_dir, jobs, out, log):
                 (out / 'build.log').write_text('CMake Error: AWSSDK missing\n')
@@ -321,8 +350,8 @@ class StatusReporting(unittest.TestCase):
                 code = run_once()
             self.assertEqual(code, 1)
             self.assertEqual(len(reports), 1)
-            self.assertEqual(reports[0][0]['status'], 'build-failed')
-            self.assertIn('AWSSDK missing', reports[0][1])
+            self.assertEqual(reports[0]['status'], 'build-failed')
+            self.assertEqual(reports[0]['reason'], 'AWS SDK 1.11.954 provisioning failed')
 
             # 3. Completed week -> no status report comment, exit 0.
             reports.clear()

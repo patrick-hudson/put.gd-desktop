@@ -478,23 +478,70 @@ def read_token(path):
     return token, None
 
 
-def format_problem_comment(status, detail=''):
+MAX_REASON_CHARS = 200
+IPV4_RE = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
+ABS_PATH_RE = re.compile(r'(?<!\w)(?<![:/])/[^\s\'"`)\],;:]+')
+HOME_PATH_RE = re.compile(r'(?:/var)?/home/[^\s\'"`)\],;:]+')
+
+
+def sanitize_reason(text, token=None, home=None, host=None, user=None, max_chars=MAX_REASON_CHARS):
+    """Strip secrets, home/local paths, host names, user names and IPv4 addresses, and cap length."""
+    cleaned = ' '.join(str(text).split())
+    if token:
+        cleaned = cleaned.replace(token, '[token]')
+    home_path = HOME if home is None else Path(home)
+    home_variants = {str(home_path)}
+    try:
+        home_variants.add(str(home_path.resolve()))
+    except OSError:
+        pass
+    for prefix in sorted((p for p in home_variants if p and p != '/'), key=len, reverse=True):
+        cleaned = re.sub(re.escape(prefix) + r'[^\s\'"`)\],;:]*', '[path]', cleaned)
+    cleaned = HOME_PATH_RE.sub('[path]', cleaned)
+    cleaned = ABS_PATH_RE.sub('[path]', cleaned)
+    host_inputs = (host,) if isinstance(host, str) else tuple(host or ())
+    hosts = set()
+    for candidate in (*host_inputs, socket.gethostname()):
+        if candidate:
+            hosts.add(candidate)
+            short = candidate.split('.', 1)[0]
+            if len(short) >= 2:
+                hosts.add(short)
+    for name in sorted(hosts, key=len, reverse=True):
+        cleaned = re.sub(r'(?i)(?<!\w)' + re.escape(name) + r'(?!\w)', '[host]', cleaned)
+    users = set()
+    for candidate in (user, os.environ.get('USER'), os.environ.get('LOGNAME'), home_path.name):
+        if candidate and len(candidate) >= 2:
+            users.add(candidate)
+    for name in sorted(users, key=len, reverse=True):
+        cleaned = re.sub(r'(?i)(?<!\w)' + re.escape(name) + r'(?!\w)', '[user]', cleaned)
+    cleaned = IPV4_RE.sub('[addr]', cleaned)
+    if len(cleaned) > max_chars:
+        cleaned = cleaned[:max_chars - 3].rstrip() + '...'
+    return cleaned
+
+
+def run_date(status):
+    results = status.get('results')
+    if results:
+        match = RUN_NAME.match(Path(results).name)
+        if match:
+            return match[1]
+    started = status.get('started') or ''
+    if len(started) >= 10 and re.fullmatch(r'\d{4}-\d{2}-\d{2}', started[:10]):
+        return started[:10]
+    return datetime.date.today().isoformat()
+
+
+def format_problem_comment(status, token=None, home=None, host=None, user=None):
     state = status.get('status', 'error')
-    run_name = Path(status['results']).name if status.get('results') else datetime.date.today().isoformat()
-    host = status.get('host', socket.gethostname())
-    ref = status.get('ref', 'nightly')
-    commit = f", commit `{status['commit'][:12]}`" if status.get('commit') else ''
-    reason = status.get('reason') or state
-    lines = [
-        f"The weekly stress test didn't finish: {reason}",
-        '',
-        f"Run `{run_name}` on `{host}` (`origin/{ref}`{commit}), status: **{state}**.",
-    ]
-    if detail:
-        lines += ['', '```', detail[:3000].rstrip(), '```']
-    if status.get('results'):
-        lines += ['', f"Logs on `{host}`: `{status['results']}`."]
-    return '\n'.join(lines) + '\n'
+    reason = sanitize_reason(status.get('reason') or state, token=token, home=home,
+                             host=host if host is not None else status.get('host'), user=user)
+    parts = [f'Date: {run_date(status)}', f'status: `{state}`']
+    if status.get('commit'):
+        parts.append(f"commit `{status['commit'][:12]}`")
+    parts.append('the log is on the machine.')
+    return f"The weekly stress test didn't finish: {reason}\n\n" + ' · '.join(parts) + '\n'
 
 
 def post_issue_comment(repo, issue_number, body, token, api_url=None):
@@ -513,7 +560,7 @@ def post_issue_comment(repo, issue_number, body, token, api_url=None):
     return json.loads(data) if data else {}
 
 
-def report_problem(status, token_file, repo, issue_number, log, detail='', poster=post_issue_comment):
+def report_problem(status, token_file, repo, issue_number, log, host_name=None, poster=post_issue_comment):
     if not issue_number or issue_number <= 0:
         log('status reporting disabled (--status-issue 0)')
         return 'disabled'
@@ -521,7 +568,8 @@ def report_problem(status, token_file, repo, issue_number, log, detail='', poste
     if token is None:
         log(f'GitHub token {why}: not commenting on {repo}#{issue_number}')
         return f'skipped: token {why}'
-    body = format_problem_comment(status, detail=detail).replace(token, '[token]')
+    hosts = tuple(h for h in (status.get('host'), host_name) if h)
+    body = format_problem_comment(status, token=token, host=hosts)
     try:
         posted = poster(repo, issue_number, body, token)
     except Exception as error:  # includes http.client.HTTPException, URLError, OSError, ValueError
@@ -636,7 +684,7 @@ def main(argv=None):
             log(f'skipped: {reason}')
             if not args.dry_run:
                 report_problem({'status': 'skipped', 'host': socket.gethostname(), 'ref': args.ref, 'reason': reason},
-                               args.token_file, args.repo, args.status_issue, log)
+                               args.token_file, args.repo, args.status_issue, log, host_name=args.host)
             return 0
         if args.dry_run:
             return dry_run(args, log)
@@ -656,7 +704,6 @@ def weekly_run(args, log):
     status = {'status': 'running', 'host': socket.gethostname(), 'ref': args.ref, 'results': str(out),
               'started': datetime.datetime.now().astimezone().isoformat(timespec='seconds')}
     code = 0
-    problem_detail = ''
     try:
         check_desktop_lock(args.tree, args.lock_dir, args.host, log)
         wait_until_idle(log, args.wait_minutes, False)
@@ -677,7 +724,6 @@ def weekly_run(args, log):
         if build_error:
             tail = (out / 'build.log').read_text(errors='replace').splitlines()[-40:] if (out / 'build.log').is_file() else []
             log(f'{build_error}; the last lines of build.log:\n' + '\n'.join(tail))
-            problem_detail = '\n'.join(tail[-20:])
             status.update(status='build-failed', reason=build_error)
             return 1
         status['buildSeconds'] = round(time.monotonic() - clock)
@@ -716,7 +762,7 @@ def weekly_run(args, log):
         signal.signal(signal.SIGTERM, previous)
         if status.get('status') != 'completed':
             status['statusReport'] = report_problem(
-                status, args.token_file, args.repo, args.status_issue, log, detail=problem_detail)
+                status, args.token_file, args.repo, args.status_issue, log, host_name=args.host)
         status['ended'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
         (out / 'weekly.json').write_text(json.dumps(status, indent=1) + '\n')
         prune(args.results, args.keep, log, current=out)
