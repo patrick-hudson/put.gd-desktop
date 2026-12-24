@@ -4,6 +4,7 @@ put.gd builds both addresses itself, and they are always on GitHub. So the check
 is on GitHub: the page that comes shows the address that put.gd opened, and nothing leaves this computer."""
 from __future__ import annotations
 
+import re
 import shlex
 import time
 
@@ -15,6 +16,11 @@ from .settings_updates import _feed, _offered, _status, _text
 GITHUB = 'https://github.com/'
 RELEASES = 'putgd/put.gd-desktop/releases/'
 TITLE = 'Update available'
+OTHER = '99.101.7'      # for the runs that are broken on purpose; there never was such a release
+# Where each desktop shows a notification, without its panel, whose clock may change meanwhile: whether that is at the bottom, how wide
+# (from the right; GNOME's are in the middle), and how high the panel is that lies along that edge.
+PLACES = {'gnome-shell': (False, 640, 32), 'plasmashell': (True, 480, 60), 'cinnamon': (False, 480, 0),
+          'budgie-daemon': (False, 480, 40), 'mako': (False, 480, 31), 'quickshell': (False, 480, 31)}
 # put.gd checks 5 to 15 minutes after a start, at random; the test starts it again until that is one of the early ones. Three starts
 # of ten are, so twenty in a row that aren't come once in 1200 times.
 SOON, STARTS, STARTING = 480, 20, 480
@@ -35,9 +41,10 @@ def download(version):
     return RELEASES + 'download/v%s/putgd-%s-x86_64.AppImage' % (version, version)
 
 
-def _pages(ctx, feed, version):
-    """The test's server has a page at both addresses, each of which says what it is. The browser for it, still to be started."""
-    for address, says in ((notes(version), 'The release notes of put.gd '), (download(version), 'In place of the AppImage of put.gd ')):
+def _pages(ctx, feed, *versions):
+    """The test's server has a page at both addresses of each version, and it says what it is. The browser for it, still to be started."""
+    for version, address, says in ((version, *kind) for version in versions for kind in (
+            (notes(version), 'The release notes of put.gd '), (download(version), 'In place of the AppImage of put.gd '))):
         text = '<!DOCTYPE html><html><head><title>put.gd %s</title></head><body><h1>%s%s</h1></body></html>' % (version, says, version)
         file = shlex.quote(feed.root + '/github.com/' + address)
         ctx.expect(not ctx.shell('mkdir -p -m 700 "$(dirname %s)" && printf %%s %s > %s' % (file, shlex.quote(text), file))['returncode'],
@@ -101,55 +108,66 @@ def update_notification(ctx):
     outcomes._show_banners(ctx, ctx._fixture_manager.scope)
     feed = _feed(ctx)
     version = feed.version.removesuffix('-nightly')
-    # Only stable versions are announced, and one that was shown in Settings is not. A new put.gd never looked.
-    newer, older = release('stable', version), release('stable', '26.101.1')
+    # Only stable versions are announced, and one that was shown in Settings is not. A new put.gd never looked. OTHER is newer too.
+    newer, another = release('stable', version), release('stable', OTHER)
     names_it, opens = 'a notification names the new version', "a click on it opens the new version's release page"
+    clicking = [True]
 
-    def announced():
-        """put.gd looks and the notification comes; the notification."""
-        _uncovered(ctx)
+    def announced(firefox=False):
+        """put.gd looks and the notification comes, and is clicked while it is there; the part of the screen where it was drawn."""
+        if firefox:
+            _uncovered(ctx)
         tray._earlier_banners_away(ctx)
         time.sleep(1)       # what went leaves the screen
-        screen['without'] = ctx.target.capture_image(0).convert('RGB')
+        without = ctx.target.capture_image(0).convert('RGB')
         known, asked = {n['id'] for n in ctx.notifications()}, len(feed.ledger())
         _updates(ctx, check=True)
         ctx.wait(lambda: len(feed.ledger()) > asked, "put.gd's daily look asks the server", timeout=60)
-
-        def comes():
-            new = [n for n in ctx.notifications() if isinstance(n.get('id'), int) and n['id'] not in known and n.get('summary') == TITLE]
-            in_turn.found(ctx, the_notification_says=[[n['summary'], n.get('body', '')] for n in new])
-            return next((n for n in new if version in n.get('body', '')), None)
-        return ctx.wait(comes, names_it, timeout=20)
-    feed.publish(newer)
-    _updates(ctx, channel='stable', check=False)
-    clicking, screen = [True], {}
-
-    def told():
-        # A normal run has one notification for both: the first test looks at it, and then it is clicked.
-        notice = announced() if ctx.red else in_turn.look(ctx, None, announced, shows=names_it)
-        screen['with'], screen['notice'] = _as_drawn(ctx, screen['without'])
+        notice = ctx.wait(lambda: next((n for n in ctx.notifications() if isinstance(n.get('id'), int) and n['id'] not in known
+                                        and n.get('summary') == TITLE), None), 'a notification of the update comes', timeout=20)
+        whole, drawn = _as_drawn(ctx, without)
         try:
-            if clicking:
+            if firefox and clicking:
                 tray._action(ctx, notice, 'default')
         finally:
-            in_turn.picture(ctx, 'notification', screen['with'])
+            in_turn.picture(ctx, 'notification', whole)
+            in_turn.found(ctx, put_gd_sent=[notice['summary'], notice.get('body', '')])
+        return drawn
+
+    def named(firefox=False):
+        """What decides is the notification as it is drawn, not what put.gd sent to the desktop."""
+        ctx.expect(_names_drawn(ctx, announced(firefox), version), names_it)
+
+    def told():
+        # A normal run has one notification for both tests: its picture is taken, it is clicked, and then the picture is read.
+        if ctx.red:
+            announced(True)
+        else:
+            in_turn.look(ctx, None, lambda: named(True), shows=names_it, kept='notification')
 
     def opened():
-        open_and_verify(ctx, told, page(version, notes(version)), opens)
-        _names_drawn(ctx, screen['notice'], version)
+        # Firefox comes only now and goes again: a notification closes behind it, and the next look needs it in front.
+        asked = len(feed.ledger())
+        with _pages(ctx, feed, version, OTHER):
+            try:
+                open_and_verify(ctx, told, page(version, notes(version)), opens)
+            finally:
+                in_turn.found(ctx, the_browser_got=[row['page'] for row in feed.ledger()[asked:] if row.get('page')])
 
-    def again():
-        clicking.append(True)
+    def again(server_has=newer):
+        """The server names this version, and put.gd's next look is due."""
+        clicking[:] = [True]
+        feed.publish(server_has)
         _due(ctx, feed)
-    with _pages(ctx, feed, version):
-        _due(ctx, feed)
-        if ctx.red:
-            # Red: the newest version is older than this put.gd, so there is nothing to tell.
-            in_turn.look(ctx, lambda: feed.publish(older), announced, shows=names_it)
-            feed.publish(newer)
-            _due(ctx, feed)
-        # Red: the notification comes, and nobody clicks it.
-        in_turn.look(ctx, clicking.clear, opened, again, shows=opens, kept='browser-content')
+    _updates(ctx, channel='stable', check=False)
+    if ctx.red:
+        # Red: the notification names another version.
+        in_turn.look(ctx, lambda: again(another), named, shows=names_it, kept='notification')
+        # Red: the click opens the page of another release.
+        in_turn.look(ctx, lambda: again(another), opened, shows=opens, kept='browser-content')
+    again()
+    # Red: the notification comes, and nobody clicks it.
+    in_turn.look(ctx, clicking.clear, opened, again, shows=opens, kept='browser-content')
     in_turn.end(ctx)
 
 
@@ -173,38 +191,55 @@ def _uncovered(ctx):
         ctx.blocked(str(error))
 
 
+def _place(ctx, size):
+    """The part of a screen of this SIZE where the desktop shows its notifications: left, top, right, bottom."""
+    server, (width, height) = ctx.profile.get('notification_server'), size
+    if server not in PLACES:
+        ctx.blocked('it is not written down where this desktop shows its notifications: %s' % server)
+    bottom, wide, panel = PLACES[server]
+    right = (width + wide) // 2 if server == 'gnome-shell' else width
+    return max(0, right - wide), height // 2 if bottom else panel, min(width, right), height - panel if bottom else height // 2
+
+
 def _changed(before, now):
-    """The part of the screen that has another colour than BEFORE: left, top, right, bottom; or None."""
+    """The part of the picture that has another colour than BEFORE: left, top, right, bottom; or None."""
     from PIL import ImageChops
     return ImageChops.difference(before, now).convert('L').point(lambda v: 255 if v > 16 else 0).getbbox()
 
 
 def _as_drawn(ctx, without):
-    """The screen with the notification on it, and the part that was other WITHOUT it. It is taken once the banner has come and stands
-    still, and read after the click: a banner stays for some seconds only."""
-    last, until = None, time.monotonic() + 2
+    """The screen with the notification on it, and the notification alone: what is other than WITHOUT it at its place. It is taken once
+    the banner has come and stands still, and read after the click: a banner stays for some seconds only."""
+    place = _place(ctx, without.size)
+    without, last, until = without.crop(place), None, time.monotonic() + 3
     while True:
         image = ctx.target.capture_image(0).convert('RGB')
-        box = _changed(without, image)
-        if box and last and not _changed(last, image) or time.monotonic() > until:
+        now = image.crop(place)
+        box = _changed(without, now)
+        if box and last and not _changed(last, now) or time.monotonic() > until:
             break
-        last = image
+        last = now
         time.sleep(.15)
-    left, top, right, bottom = box or (0, 0, *image.size)
-    return image, image.crop((max(0, left - 20), max(0, top - 20), min(image.width, right + 20), min(image.height, bottom + 20)))
+    if not box:
+        in_turn.picture(ctx, 'no-notification', image)
+        ctx.blocked('nothing changed on the screen where this desktop shows its notifications')
+    left, top, right, bottom = box
+    return image, now.crop((max(0, left - 20), max(0, top - 20), min(now.width, right + 20), min(now.height, bottom + 20)))
 
 
 def _names_drawn(ctx, image, version):
-    """The notification names VERSION on the screen, and not only in what put.gd sent to the desktop."""
+    """Whether the notification names VERSION on the screen. Only one in which nothing at all can be read says neither yes nor no."""
     read = []
     for picture in image, tray._dark_on_light(image):
         for how in {'layout': 6}, {'layout': 11}, {'layout': 11, 'uneven': True}:
             read.append(' '.join(line['text'] for line in tray._ocr(ctx, picture, **how)))
             if version in ''.join(read[-1].split()):
                 in_turn.found(ctx, on_the_screen=read[-1])
-                return
+                return True
     in_turn.found(ctx, on_the_screen=read)
-    ctx.blocked('the new version could not be read in the picture of the notification')
+    if not any(re.search('[A-Za-z]{3}', text) for text in read):
+        ctx.blocked('nothing could be read in the picture of the notification')
+    return False
 
 
 def _updates(ctx, **what):

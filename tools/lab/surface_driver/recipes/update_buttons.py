@@ -97,8 +97,10 @@ def _in_a_terminal(ctx, feed, command):
         check_now()
         known, others = _there(ctx, ('checkForUpdatesNow', 'updateReleaseNotes', 'copyUpdateCommand')), _there(ctx, NOT_THERE)
         in_turn.found(ctx, the_page_has=known, that_install_or_open=others)
-        if len(known) != 3:
+        if 'checkForUpdatesNow' not in known:
             ctx.blocked("the page's buttons could not be told apart")
+        ctx.expect('updateReleaseNotes' in known, 'the page has Release notes')
+        ctx.expect('copyUpdateCommand' in known, 'the page has Copy beside the command')
         ctx.expect(not others, bare)
     # Red: a program with the name of an updater is there, and put.gd offers it.
     in_turn.look(ctx, lambda: _stand_in(ctx), no_button, lambda: _as_root(ctx, 'rm -- ' + STAND_IN), shows=bare)

@@ -13,7 +13,7 @@ from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import suite
 from tools.lab.surface_driver import probe
 from tools.lab.surface_driver import updater_processes as processes
-from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked
+from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import update_buttons as buttons
 
 
@@ -111,6 +111,40 @@ class Processes(unittest.TestCase):
         with mock.patch.object(processes, 'end', end):
             self.assertEqual(processes.stop(self.PROGRAM, quiet=.3), 2)
         self.assertEqual((first.wait(5), late[0].wait(5)), (-15, -15))
+
+
+class Terminal(unittest.TestCase):
+    """Omarchy's page: a button that put.gd stops showing is a failure, and only a page that can't be read is no answer."""
+
+    def look(self, *missing):
+        page = {'checkForUpdatesNow', 'updateReleaseNotes', 'copyUpdateCommand'} - set(missing)
+
+        def expect(yes, what):
+            if not yes:
+                raise RecipeFailed(what)
+        ctx = SimpleNamespace(expect=expect, wait=lambda predicate, what, **_: None, blocked=mock.Mock(side_effect=RecipeBlocked('stopped')))
+
+        class Seen(Exception):
+            pass
+
+        def look(ctx, breaks, seen, repair, *, shows):
+            if 'no button' in shows:
+                seen()
+                raise Seen
+        with mock.patch.object(buttons, '_there', lambda ctx, names: [name for name in names if name in page]), \
+                mock.patch.multiple(buttons.in_turn, look=look, found=mock.DEFAULT), mock.patch.object(buttons.settings, 'live_click'):
+            try:
+                buttons._in_a_terminal(ctx, SimpleNamespace(ledger=list), 'a command')
+            except Seen:
+                return None
+            except (RecipeBlocked, RecipeFailed) as error:
+                return type(error)
+
+    def test_what_a_missing_button_means(self):
+        self.assertIsNone(self.look())
+        self.assertIs(self.look('updateReleaseNotes'), RecipeFailed)
+        self.assertIs(self.look('copyUpdateCommand'), RecipeFailed)
+        self.assertIs(self.look('checkForUpdatesNow'), RecipeBlocked)
 
 
 class StandIn(unittest.TestCase):

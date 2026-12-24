@@ -550,7 +550,7 @@ const matched = ['http:','https:'].includes(u.protocol) && hostOK && (named || (
   title.length>0 && document.visibilityState==='visible' && document.hasFocus() &&
   innerWidth>=screen.width && innerHeight>=screen.height &&
   document.readyState==='complete' && status<400 && !error &&
-  (!e.url_path || u.pathname===e.url_path) &&
+  (!e.url_path || u.pathname===e.url_path && !u.search) &&
   content && (!e.preview || e.kind==='proton' || media || text.trim().length>0) &&
   (!e.text || text.includes(e.text));
 // Keep only a title we can prove contains no URL path, fragment, or arbitrary

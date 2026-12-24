@@ -28,7 +28,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, body)
         relative = Path(path.lstrip('/'))
         # Serve owned regular files only. Neither raw paths, queries, headers,
-        # User-Agent nor browser arguments enter the ledger.
+        # User-Agent nor browser arguments enter the ledger. PAGE is the name of
+        # one of the check's own files, never what somebody asked for in vain.
         file = self.server.root / relative
         valid = ('..' not in relative.parts and file.resolve().is_relative_to(self.server.root)
                  and not any(p.is_symlink() for p in (file, *file.parents)) and file.is_file())
@@ -38,6 +39,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             self.server.ledger.append(dict(sequence=len(self.server.ledger)+1, method='GET', route=route,
                                            channel=relative.stem if route == 'feed' else None,
+                                           page=str(relative) if valid and route == 'other' else None,
                                            status=status, bytes=len(body),privacy=self.privacy()))
         self.reply(status, body)
 

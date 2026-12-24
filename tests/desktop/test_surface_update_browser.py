@@ -114,37 +114,128 @@ class Hyprland(unittest.TestCase):
 
 
 class Drawn(unittest.TestCase):
-    def test_the_picture_is_of_the_banner_once_it_stands_still(self):
-        from PIL import Image
-        empty = Image.new('RGB', (400, 300))
+    def ctx(self, *looks, server='cinnamon'):
+        looks = list(looks)
+        return SimpleNamespace(profile={'notification_server': server}, blocked=mock.Mock(side_effect=RecipeBlocked('stopped')), left=looks,
+                               target=SimpleNamespace(capture_image=lambda head: looks.pop(0) if len(looks) > 1 else looks[0]))
 
-        def banner(left):
-            image = empty.copy()
-            image.paste((200, 200, 200), (left, 40, left + 100, 80))
-            return image
-        looks = [empty, banner(280), banner(250), banner(250), empty]
-        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: looks.pop(0)))
+    def screen(self, *drawn):
+        from PIL import Image
+        image = Image.new('RGB', (1280, 800))
+        for box in drawn:
+            image.paste((200, 200, 200), box)
+        return image
+
+    def test_the_picture_is_of_the_banner_once_it_stands_still(self):
+        empty, banner = self.screen(), lambda left: self.screen((left, 40, left + 100, 80))
+        ctx = self.ctx(empty, banner(1100), banner(1050), banner(1050), empty)
         with mock.patch.object(links.time, 'sleep'):
             whole, part = links._as_drawn(ctx, empty)
-        self.assertEqual((whole.size, part.size, len(looks)), ((400, 300), (140, 80), 1))
+        self.assertEqual((whole.size, part.size, len(ctx.left)), ((1280, 800), (140, 80), 1))
         self.assertEqual(part.getpixel((20, 20)), (200, 200, 200))
 
+    def test_a_clock_that_changes_in_the_panel_is_no_notification(self):
+        for server, clock in (('gnome-shell', (590, 8, 690, 24)), ('plasmashell', (1180, 755, 1270, 790)), ('cinnamon', (1180, 765, 1270, 790)),
+                              ('mako', (1180, 5, 1270, 25)), ('quickshell', (600, 5, 690, 20))):
+            with self.subTest(server), mock.patch.object(links.time, 'monotonic', side_effect=range(100)), \
+                    mock.patch.object(links.time, 'sleep'), mock.patch.object(links.in_turn, 'picture') as kept, self.assertRaises(RecipeBlocked):
+                links._as_drawn(self.ctx(self.screen(clock), server=server), self.screen())
+            kept.assert_called_once()
+
+    def test_every_desktops_place_is_known(self):
+        for file in Path(browser.__file__).with_name('profiles').glob('*-*-*.json'):
+            server = json.loads(file.read_text())['notification_server']
+            left, top, right, bottom = links._place(self.ctx(None, server=server), (1280, 800))
+            self.assertTrue(0 <= left < right <= 1280 and 0 <= top < bottom <= 800, file.name)
+
     def read(self, *texts):
-        from PIL import Image
         ctx = SimpleNamespace(blocked=mock.Mock(side_effect=RecipeBlocked('stopped')))
         with mock.patch.object(links.tray, '_ocr', side_effect=lambda *_, **__: [{'text': texts[min(ocr.call_count, len(texts)) - 1]}]) as ocr, \
                 mock.patch.object(links.in_turn, 'found') as found:
             try:
-                links._names_drawn(ctx, Image.new('RGB', (40, 40)), '99.1231.999')
+                return links._names_drawn(ctx, self.screen(), '99.1231.999')
             finally:
                 self.kept = found.call_args.kwargs['on_the_screen']
 
     def test_the_version_must_be_on_the_screen(self):
-        self.read('put.gd 99.1231.99', 'put.gd 99.1231. 999 is available.')
+        self.assertTrue(self.read('put.gd 99.1231.99', 'put.gd 99.1231. 999 is available.'))
         self.assertEqual(self.kept, 'put.gd 99.1231. 999 is available.')
-        with self.assertRaises(RecipeBlocked):
-            self.read('put.gd 99.1231.998 is available.')
+        self.assertFalse(self.read('put.gd 99.1231.998 is available.'))
         self.assertEqual(len(self.kept), 6)
+
+    def test_only_a_picture_without_any_word_says_nothing(self):
+        with self.assertRaises(RecipeBlocked):
+            self.read('', '= .:')
+
+
+class Broken(unittest.TestCase):
+    """The notification's run that is broken on purpose, with a desktop that is played here."""
+
+    def run_it(self, red):
+        done, state = [], {'server': None, 'firefox': False}
+        version = '99.1231.999'
+
+        class Pages:
+            def __enter__(self):
+                state['firefox'] = True
+
+            def __exit__(self, *_):
+                state['firefox'] = False
+        feed = SimpleNamespace(version=version, ledger=lambda: [], publish=lambda what: state.update(server=what['release']['version']))
+
+        def expect(yes, what):
+            if not yes:
+                error = RecipeFailed(what)
+                error.expected = True
+                raise error
+
+        def opens(ctx, trigger, wanted, what):
+            self.assertTrue(state['firefox'])       # it is in front only when it has just been started
+            state['clicked'] = None
+            trigger()
+            expect(state['clicked'] == wanted['name'], what)
+
+        def look(ctx, breaks, seen, repair=None, *, shows, names=None, kept):
+            if not ctx.red:
+                seen()
+                done.append((shows, kept))
+                return
+            breaks()
+            with self.assertRaises(RecipeFailed) as missed:
+                seen()
+            self.assertEqual(str(missed.exception), shows)
+            done.append((state['server'], shows, kept))
+            if repair:
+                repair()
+                seen()
+        notes = []
+        ctx = SimpleNamespace(red=red, _fixture_manager=SimpleNamespace(scope=None), expect=expect, wait=lambda predicate, what, **_: predicate(),
+                              notifications=lambda: list(notes), target=SimpleNamespace(capture_image=lambda head: mock.MagicMock()))
+
+        def updates(ctx, **what):
+            if what.get('check'):
+                notes.append({'id': len(notes) + 1, 'summary': links.TITLE, 'body': state['server']})
+        asked = iter(range(1000))
+        feed.ledger = lambda: [{}] * next(asked)
+        stands = dict(_status=lambda ctx: {'build': {'packageTarget': 'appimage'}}, _feed=lambda ctx: feed, _pages=lambda *_: Pages(),
+                      _due=lambda *_: self.assertFalse(state['firefox']), _uncovered=lambda ctx: self.assertTrue(state['firefox']), _updates=updates,
+                      _as_drawn=lambda ctx, without: (None, state['server']), _names_drawn=lambda ctx, drawn, wanted: drawn == wanted,
+                      open_and_verify=opens)
+        with mock.patch.multiple(links, **stands), mock.patch.object(links.links, '_guest'), mock.patch.object(links.settings, 'opened'), \
+                mock.patch.object(links.outcomes, '_show_banners'), mock.patch.object(links.time, 'sleep'), \
+                mock.patch.multiple(links.tray, _earlier_banners_away=mock.DEFAULT, _action=lambda *_: state.update(clicked=state['server'])), \
+                mock.patch.multiple(links.in_turn, look=look, picture=mock.DEFAULT, found=mock.DEFAULT, end=mock.DEFAULT):
+            links.update_notification.__wrapped__(ctx)
+        return done
+
+    def test_each_break_is_missed_by_the_test_that_shows_it(self):
+        names, opens = 'a notification names the new version', "a click on it opens the new version's release page"
+        self.assertEqual(self.run_it(red=True), [(links.OTHER, names, 'notification'), (links.OTHER, opens, 'browser-content'),
+                                                 ('99.1231.999', opens, 'browser-content')])
+
+    def test_a_normal_run_reads_the_notification_that_it_clicks(self):
+        names, opens = 'a notification names the new version', "a click on it opens the new version's release page"
+        self.assertEqual(self.run_it(red=False), [(names, 'notification'), (opens, 'browser-content')])
 
 
 class FirstLook(unittest.TestCase):
