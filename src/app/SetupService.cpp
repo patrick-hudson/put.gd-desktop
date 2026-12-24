@@ -460,6 +460,25 @@ QJsonObject SetupService::shortenerStatus() const {
  }
  return states;
 }
+QJsonObject SetupService::destinationCredentials() const {
+ QJsonObject states;
+ const auto profiles=settings_.snapshot().profiles;
+ for(auto it=profiles.cbegin();it!=profiles.cend();++it){
+  const auto& profile=*it;const auto provider=profile["provider"].toString();
+  const auto reference=profile["credentials"].toObject();
+  const auto cached=credentials_.cached(it.key(),reference);
+  const bool keychain=reference["mode"]==QLatin1String("keychain")&&!reference["reference"].toString().isEmpty();
+  const bool locked=keychain&&!cached&&(!status_||status_->keychainSaved(reference["reference"].toString()))&&!credentials_.notLoaded(it.key(),reference).isEmpty();
+  bool available=true;
+  if(storesKeys(profile))available=bool(cached);
+  else if(provider=="google-drive"||provider=="dropbox")available=cached&&!cached->values.value("oauthSessionJson").isEmpty();
+  else if(provider=="gcs")available=cached&&!cached->values.value("serviceAccountJson").isEmpty();
+  else if(provider=="catbox")available=cached&&!cached->values.value("userhash").isEmpty();
+  else if(provider=="custom-http"){QStringList names;if(namedCredentials_&&!namedCredentials_(profile,{},&names))for(const auto& n:std::as_const(names))if(!cached||!cached->values.contains(n)){available=false;break;}}
+  states[it.key()]=available?QStringLiteral("available"):locked?QStringLiteral("locked"):QStringLiteral("missing");
+ }
+ return states;
+}
 bool SetupService::entryUsedElsewhere(const QString& profileId,const QString& name) const {
  const auto names=[&name](const QJsonValue& value){const auto reference=value.toObject();return reference["mode"]=="keychain"&&reference["reference"]==name;};
  const auto profiles=settings_.snapshot().profiles;
