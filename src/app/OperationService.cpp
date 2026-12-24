@@ -1575,7 +1575,20 @@ void OperationService::enqueue(Job job) {
  // #1820: a job dropped here never reaches run(), so its staged covered copies and original go with it.
  if(job.cancelled->load()){discardCovered(job.replacedFiles);if(!job.originalPath.isEmpty()&&job.originalPath!="-")QFile::remove(job.originalPath);job.payload={};job.op.cancelled=true;job.op.advance(OperationState::Cancelled);finish(job.op);return;}
  if(job.payload.kind=="image"){
-  const auto bytes=job.payload.image.sizeInBytes()+job.payload.encodedPng.size();
+  const auto& img=job.payload.image;
+  const bool verifiedPng=!job.payload.encodedPng.isEmpty()&&!img.isNull()&&
+   qint64(img.width())*img.height()<=job.op.settings.limits.imagePixels&&
+   img.sizeInBytes()<=job.op.settings.limits.imageBytes;
+  // Once a capture enters the queue with a verified PNG, downstream styling and
+  // storage read those bytes directly; drop the raw raster so queued memory
+  // counts only the single copy still held (a 5K monitor or back-to-back 4K
+  // captures must not be double-counted against pendingImageBytes).
+  if(verifiedPng){
+   job.payload.kind="png";job.payload.mime="image/png";
+   job.payload.bytes=std::move(job.payload.encodedPng);
+   job.payload.encodedPng.clear();job.payload.image={};
+  }
+  const auto bytes=job.payload.kind=="png"?qint64(job.payload.bytes.size()):qint64(job.payload.image.sizeInBytes())+qint64(job.payload.encodedPng.size());
   const auto used=payloadBytes_->load();
   if(bytes>job.op.settings.limits.pendingImageBytes-used){
    job.payload={};job.op.error={"image_memory_limit",putgd::strings::resident::operation_service::memory_queued_images_is_full(),{}};job.op.advance(OperationState::Failed);finish(job.op);return;

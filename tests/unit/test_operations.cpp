@@ -1021,28 +1021,58 @@ private slots:
  void localImageCaptureCopiesBeforePreviewAndSurfacesSaveFailure() {
   auto encode=[](const QImage& img){QByteArray png;QBuffer b(&png);b.open(QIODevice::WriteOnly);img.save(&b,"PNG");return png;};
   // 1) Local-only region capture with verified encodedPng: exact passthrough to
-  //    saved file & clipboard, and History preview arrives asynchronously afterwards.
+  //    saved file & clipboard, clipboard delivery starts BEFORE History preview is
+  //    generated, and History preview arrives asynchronously afterwards.
   {
    QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
    SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
    auto doc=configuration(d.path(),true);QVERIFY(settings.save(doc,{}));
    QImage img(64,48,QImage::Format_RGB32);img.fill(QColor(30,90,150));img.setPixelColor(5,6,QColor(220,40,80));
    const QByteArray cleanPng=sanitizePngBytes(encode(img),img);QVERIFY(!cleanPng.isEmpty());
-   Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=img;source.payload.encodedPng=cleanPng;
+   DeferredClipboardSource source;source.payload={};source.payload.kind="image";source.payload.mime="image/png";source.payload.image=img;source.payload.encodedPng=cleanPng;
+   OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());
+   auto drain=qScopeGuard([&]{if(source.pending)source.acknowledge();});
+   QString id;ops.invoke("region",[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.code+": "+e.message));id=r["operationId"].toString();});
+   PUTGD_TRY_VERIFY(!id.isEmpty());
+   HistoryStore journal(ops.databasePath());
+   // Clipboard delivery starts while History preview has NOT been generated yet.
+   PUTGD_TRY_VERIFY(bool(source.pending));
+   QCOMPARE(source.copies,1);QCOMPARE(source.proposed.kind,QString("image"));
+   QCOMPARE(source.proposed.encodedImage,cleanPng);
+   const auto op=journal.operation(id);QCOMPARE(op.stateName(),QString("completed"));QCOMPARE(op.items.size(),1);
+   QCOMPARE(op.items[0].uploadStatus,QString("local_only"));QCOMPARE(op.items[0].local.status,QString("saved"));
+   QVERIFY(journal.detail(op.items[0].artifact.id)["previewPath"].toString().isEmpty());
+   {QFile saved(op.items[0].local.path);QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),cleanPng);}
+   // Acknowledge clipboard copy -> deferred History preview runs asynchronously and attaches.
+   source.acknowledge();drain.dismiss();
+   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
+   PUTGD_TRY_VERIFY(!journal.detail(op.items[0].artifact.id)["previewPath"].toString().isEmpty());
+   QVERIFY(QFileInfo::exists(journal.detail(op.items[0].artifact.id)["previewPath"].toString()));
+   ops.shutdown();
+  }
+  // 1b) A capture with verified encodedPng near pendingImageBytes (like a 5K monitor
+  //     whose raw raster + PNG together would exceed 64 MiB) drops the duplicate raw
+  //     raster on enqueue and succeeds instead of failing with image_memory_limit.
+  {
+   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+   SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+   auto doc=configuration(d.path(),true);
+   // 256x256 noisy RGB32 image: 256 KiB raw; PNG > 100 KiB. Limit = 300 KiB (< raw + PNG, > raw).
+   QImage noisy(256,256,QImage::Format_RGB32);
+   quint32 s=0x12345678U;
+   for(int y=0;y<256;++y)for(int x=0;x<256;++x){s=s*1664525U+1013904223U;noisy.setPixel(x,y,qRgb((s>>16)&255,(s>>8)&255,s&255));}
+   const QByteArray noisyPng=sanitizePngBytes(encode(noisy),noisy);QVERIFY(!noisyPng.isEmpty());
+   QVERIFY(qint64(noisy.sizeInBytes())+noisyPng.size()>300*1024);
+   auto limits=doc["limits"].toObject();limits["pendingImageBytes"]=double(300*1024);doc["limits"]=limits;
+   QVERIFY(settings.save(doc,{}));
+   Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=noisy;source.payload.encodedPng=noisyPng;
    OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());
    QString id;ops.invoke("region",[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.code+": "+e.message));id=r["operationId"].toString();});
    PUTGD_TRY_VERIFY(!id.isEmpty());
    HistoryStore journal(ops.databasePath());
    PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));
    PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
-   QCOMPARE(source.copies,1);QCOMPARE(source.copied.kind,QString("image"));
-   QCOMPARE(source.copied.encodedImage,cleanPng);
-   const auto op=journal.operation(id);QCOMPARE(op.items.size(),1);
-   QCOMPARE(op.items[0].uploadStatus,QString("local_only"));QCOMPARE(op.items[0].local.status,QString("saved"));
-   {QFile saved(op.items[0].local.path);QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),cleanPng);}
-   // Deferred History preview is generated asynchronously and attached to the row.
-   PUTGD_TRY_VERIFY(!journal.detail(op.items[0].artifact.id)["previewPath"].toString().isEmpty());
-   QVERIFY(QFileInfo::exists(journal.detail(op.items[0].artifact.id)["previewPath"].toString()));
+   QCOMPARE(source.copies,1);QCOMPARE(source.copied.encodedImage,noisyPng);
    ops.shutdown();
   }
   // 2) Local-save failure still surfaces to the user and never copies to clipboard.

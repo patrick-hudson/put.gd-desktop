@@ -65,7 +65,7 @@ QByteArray sanitizedPng(ClipboardPayload& payload,const ResourceLimits& limits,E
   }else std::memcpy(clean.scanLine(y),pixels.constScanLine(y),size_t(pixels.width())*4);
  }
  QByteArray png;QBuffer out(&png);out.open(QIODevice::WriteOnly);
- if(!clean.save(&out,"PNG",capturePngQuality)){error={"encoding_failed",putgd::strings::resident::operation_image_copy::couldnt_encode_the_image(),{}};return {};}
+ if(!clean.save(&out,"PNG")){error={"encoding_failed",putgd::strings::resident::operation_image_copy::couldnt_encode_the_image(),{}};return {};}
  size=clean.size();return png;
 }
 }
