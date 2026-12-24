@@ -158,8 +158,8 @@ def test_the_look_counts_put_gd_itself_and_not_its_helpers(tmp_path):
     started = []
     try:
         for name in ('putgd', 'putgd-ui'):
-            shutil.copy(shutil.which('sleep'), tmp_path / name)
-            started.append(subprocess.Popen([tmp_path / name, '20'], env={'PATH': os.environ['PATH']}))
+            shutil.copy(os.path.realpath(shutil.which('sh')), tmp_path / name)      # a sleep of another name may refuse to run
+            started.append(subprocess.Popen([tmp_path / name, '-c', 'read _'], stdin=subprocess.PIPE, env={'PATH': os.environ['PATH']}))
         for _ in range(100):
             if os.readlink('/proc/%d/exe' % started[1].pid).endswith('putgd-ui'):
                 break
@@ -168,7 +168,7 @@ def test_the_look_counts_put_gd_itself_and_not_its_helpers(tmp_path):
     finally:
         for one in started:
             one.kill()
-            one.wait()
+            one.communicate()
     numbers = [number for number, _ in seen['running']]
     assert started[0].pid in numbers and started[1].pid not in numbers
     assert 0 <= seen['now'] - dict(seen['running'])[started[0].pid] < 10
