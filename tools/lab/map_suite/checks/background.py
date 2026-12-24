@@ -64,6 +64,18 @@ WAYBAR = r'''mkdir -p "$HOME/.config/waybar"
 [ -e "$HOME/.config/waybar/config.jsonc" ] || cat /etc/xdg/waybar/config.jsonc > "$HOME/.config/waybar/config.jsonc"
 sed -i --follow-symlinks -E 's/"tray"( *([],]|$))/"custom\/none"\1/' "$HOME/.config/waybar/config.jsonc"'''
 
+OMARCHY = r'''python3 - <<'MAP_SET'
+import json, os
+from pathlib import Path
+mine = Path.home() / '.config/omarchy/shell.json'
+found = json.loads((mine if mine.exists() else Path(os.environ.get('OMARCHY_PATH', '/usr/share/omarchy'), 'config/omarchy/shell.json')).read_text())
+layout = found['bar']['layout']
+for side, parts in layout.items():
+    layout[side] = [part for part in parts if part.get('id') != 'omarchy.tray']
+mine.parent.mkdir(parents=True, exist_ok=True)
+mine.write_text(json.dumps(found, indent=2))
+MAP_SET'''
+
 
 def icons_shown(g):
     """Fedora's GNOME shows no icons until its owner adds the extension for them; everywhere else they are there."""
@@ -73,7 +85,7 @@ def icons_shown(g):
 
 
 def icons_gone(g):
-    ways = {'gnome': GNOME.replace('WANTED', '[]'), 'kde': PLASMA, 'cinnamon': CINNAMON, 'budgie': BUDGIE, 'hyprland': WAYBAR}
+    ways = {'gnome': GNOME.replace('WANTED', '[]'), 'kde': PLASMA, 'cinnamon': CINNAMON, 'budgie': BUDGIE, 'nixos': WAYBAR, 'omarchy': OMARCHY}
     g.ssh(next(way for name, way in ways.items() if name in g.desktop))
     time.sleep(12)      # Plasma saves its panel only after ten seconds
 

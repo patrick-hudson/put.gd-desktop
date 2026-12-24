@@ -28,7 +28,7 @@ class Desktop(guest.Guest):
     def ssh(self, script, timeout=60, check=True):
         if 'appindicatorsupport' in script:
             self.wanted = True
-        elif script in (background.PLASMA, background.CINNAMON, background.BUDGIE, background.WAYBAR) or 'enabled-extensions' in script:
+        elif script in (background.PLASMA, background.CINNAMON, background.BUDGIE, background.WAYBAR, background.OMARCHY) or 'enabled-extensions' in script:
             self.wanted = self.trouble == 'icons stay'
         elif 'Hidden=true' in script:
             self.entry = ''
@@ -155,6 +155,14 @@ def test_only_the_place_for_icons_is_taken_out_of_waybar(tmp_path, text):
     path.write_text(text)
     run(tmp_path, background.WAYBAR)
     assert json.loads(path.read_text()) == json.loads(text.replace('"tray"', '"custom/none"', 1))
+
+
+def test_only_the_place_for_icons_is_taken_out_of_omarchys_bar(tmp_path):
+    path = tmp_path / '.config/omarchy/shell.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(dict(idle=dict(lock=300), bar=dict(position='top', layout=dict(left=[dict(id='omarchy.menu')], right=[dict(id='omarchy.tray'), dict(id='omarchy.power')])))))
+    run(tmp_path, background.OMARCHY)
+    assert json.loads(path.read_text()) == dict(idle=dict(lock=300), bar=dict(position='top', layout=dict(left=[dict(id='omarchy.menu')], right=[dict(id='omarchy.power')])))
 
 
 def test_the_look_finds_nothing_where_there_is_nothing(tmp_path):
