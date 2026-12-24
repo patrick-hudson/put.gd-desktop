@@ -255,26 +255,33 @@ def stranger(id):
 
 
 def others():
-    """This script's other commands that still run: the connection to them may have ended before they did."""
-    found = []
+    """command -> the PIDs of this script's other commands that still run: the connection to them may have ended before they did."""
+    found = {}
     for path in Path('/proc').glob('[0-9]*/cmdline'):
         try:
             words = path.read_bytes().split(b'\0')
         except OSError:
             continue
-        if any(word.endswith(b'/' + Path(__file__).name.encode()) for word in words[1:3]) and int(path.parent.name) not in (os.getpid(), os.getppid()):
-            found.append(int(path.parent.name))
+        at = next((n for n, word in enumerate(words[1:3], 1) if word.endswith(b'/' + Path(__file__).name.encode())), None)
+        if at and int(path.parent.name) not in (os.getpid(), os.getppid()):
+            found.setdefault(os.fsdecode(words[at + 1]) if len(words) > at + 1 else '', []).append(int(path.parent.name))
     return found
 
 
-def settled(operation, end):
-    """Whether this upload has ended, by itself until END, or else because it was cancelled."""
-    for cancel in (False, True):
-        if cancel:
+def end_them(processes):
+    for process in processes:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(process, signal.SIGTERM)
+
+
+def settled(operation, natural, last):
+    """Whether this upload has ended: by itself until NATURAL, or else, because it was cancelled, until LAST."""
+    for end in (natural, last):
+        if end == last:
             with contextlib.suppress(CannotLook, OSError, ValueError):      # refused when it has ended just now, so look once more
                 call('operation.cancel', dict(id=operation))
         with contextlib.suppress(CannotLook, OSError, ValueError, KeyError):
-            return bool(ended(operation, 'the upload ending', max(20, end - time.monotonic())))
+            return bool(ended(operation, 'the upload ending', max(1, end - time.monotonic())))
     return False
 
 
@@ -287,7 +294,7 @@ def closed(url):
     return False
 
 
-LINK_SECONDS = 90       # to take one link back
+UPLOAD_SECONDS, LINK_SECONDS = 100, 90      # at most, for uploads to end by themselves and to take one link back
 
 
 class TooLong(Exception):
@@ -308,10 +315,10 @@ def at_most(seconds):
         signal.signal(signal.SIGALRM, before)
 
 
-def taken_back(row):
+def taken_back(row, seconds):
     """None when this upload has no link, True when its link is gone now, and False for anything that can't be told."""
     try:
-        with at_most(LINK_SECONDS):     # one that hangs must not use up the time of the others
+        with at_most(seconds):     # one that hangs must not use up the time of the others
             if row.get('uploadStatus') != 'uploaded':
                 return None if row.get('uploadStatus') in ('failed', 'cancelled', 'skipped', 'conflict', 'local_only') else False
             id = row['id']
@@ -326,23 +333,30 @@ def taken_back(row):
         return False
 
 
-def tidy(patience=100):
-    """Take back every link that this put.gd made at Proton; how many were taken back, and how many may be left.
+def tidy(seconds=300):
+    """Take back every link that this put.gd made at Proton; how many were taken back, and how many may be left. It answers within SECONDS.
 
-    An upload can still be on its way, and make its link later. It gets PATIENCE seconds to end, and is cancelled then."""
-    end, unsure = time.monotonic() + patience, 0
+    An upload can still be on its way, and make its link later. It gets a part of that time to end, and is cancelled then. What is left is
+    shared by the links: one that hangs uses up its own share, and what the others don't need goes to those after them."""
+    begun, unsure = time.monotonic(), 0
+    natural, last, grace = begun + min(UPLOAD_SECONDS, seconds * .4), begun + seconds, min(15, seconds * .1)
     try:
-        while (running := others()) and time.monotonic() < end:
-            time.sleep(.5)
-        for process in running:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(process, signal.SIGTERM)
-        if running:
-            time.sleep(2)       # what it has just asked for gets its entry
-        lost = {o['id'] for o in call('operation.recent')['operations'] if (o.get('destination') or {}).get('profileId') == MINE and not settled(o['id'], end)}
+        end_them(others().pop('tidy', ()))      # an earlier one of these, which nobody listens to any more
+        with at_most(natural + grace - begun):
+            while (running := others()) and time.monotonic() < natural:
+                time.sleep(.5)
+            if running:
+                end_them(process for found in running.values() for process in found)
+                time.sleep(grace / 8)      # what it has just asked for gets its entry
+            lost = {o['id'] for o in call('operation.recent')['operations'] if (o.get('destination') or {}).get('profileId') == MINE
+                    and not settled(o['id'], natural, natural + grace * .8)}
     except Exception:       # nobody knows whether an upload still runs; the links that are there go all the same
         lost, unsure = set(), 1
-    found = [taken_back(row) for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost]
+    with at_most(min(20, seconds * .1)):
+        mine = [row for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost]
+    found = []
+    for left in range(len(mine), 0, -1):
+        found.append(taken_back(mine[-left], max(1, min(LINK_SECONDS, (last - time.monotonic()) / left))))
     return dict(taken=found.count(True), left=len(lost) + found.count(False) + unsure)
 
 

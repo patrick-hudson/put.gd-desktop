@@ -36,13 +36,14 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     guard.machine, guard.EVERY = lambda: 'd69', .1
     proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 3
     proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, float(os.environ.get('SHORTEST', 0))
-    proton.alone = proton.online = lambda _: None
+    proton.alone = proton.online = lambda *_: None
+    proton.time_for_links = lambda g: {}
 
     def try_the_cut(g):
         if 'uncut' in os.environ.get('BAD', ''):
             raise proton.CouldntRun('the network of this guest can not be cut and mended')
     proton.try_the_cut = try_the_cut
-    guest.Guest.ssh = lambda self, script, *_, **__: 'busctl' if 'less' in os.environ.get('BAD', '') and 'command -v' in script else ''
+    guest.Guest.ssh = lambda self, script, *_, **__: 'busctl' if 'less' in os.environ.get('BAD', '') and 'command -v' in script and 'busctl' in script else ''
     guest.Guest.ask = lambda self, command, *_, **__: [1]
 
     def tell(g, command, **_):
@@ -609,13 +610,13 @@ def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch
     monkeypatch.setattr(checks, 'start', lambda g: order.append('start'))
     (tmp_path / proton.SENT).touch()
 
-    def online(g):
+    def online(g, seconds):
         order.append('mend')
         if cut[0]:
             raise cut[0]
     monkeypatch.setattr(proton, 'online', online)
     monkeypatch.setattr(proton, 'look_outside', lambda g: 'reached')
-    g = SimpleNamespace(check_out=tmp_path, ask=lambda command: running[0], keep=lambda name, value: order.append(name))
+    g = SimpleNamespace(check_out=tmp_path, end=time.monotonic() + 300, ask=lambda command: running[0], keep=lambda name, value: order.append(name))
     g.tidying = lambda links: proton.clean_up(g, links)
 
     @checks.tidied
@@ -636,7 +637,7 @@ def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch
     with pytest.raises(CouldntRun, match='still cut'):
         steps(g)
     assert order == ['mend', 'start', 'tidy', 'links-left']      # the links all the same
-    assert (tmp_path / 'clean-up.txt').read_text().count('online: the network is still cut') == 2
+    assert (tmp_path / 'clean-up.txt').read_text().count('mend: the network is still cut') == 2
     left[0], cut[0] = 1, None
     with pytest.raises(CouldntRun, match='may still be open'):
         steps(g)
@@ -788,10 +789,112 @@ def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch
         return SimpleNamespace(returncode=int(kind == 'mend' and mending == 'fails'), stderr='', stdout=said)
     monkeypatch.setattr(guest.lab, 'command', command)
     monkeypatch.setattr(guest.lab, 'ssh', lambda *_, **__: 'yes')
-    monkeypatch.setattr(proton, 'TIDYING', 5)
     proton.take_back(tmp_path)
     assert [kind for kind in done if kind != 'ask'] == (['look', 'tidy', 'mend'] if network == 'up' else ['look', 'mend', 'tidy'])
     assert not proton.open_links(tmp_path) and (tmp_path / 'afterwards/clean-up.txt').exists() == (mending != 'works')
+
+
+@pytest.mark.parametrize('network', ['reached', 'lost'])
+@pytest.mark.parametrize('taking', ['answers', 'hangs'])
+def test_the_clean_up_ends_in_its_time_although_everything_hangs(tmp_path, monkeypatch, network, taking):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red')))
+    (tmp_path / 'proton.sharing').mkdir()
+    (tmp_path / 'proton.sharing' / proton.SENT).touch()
+    monkeypatch.setattr(proton, 'planned', lambda out: (dict(tag='v26.1222.9658-nightly'), dict(desktop='kubuntu-kde-wayland', package='deb', asset='x')))
+    monkeypatch.setattr(guest.lab, 'ssh_args', lambda run: [])
+    monkeypatch.setattr(guest.lab, 'ssh', lambda *_, **__: 'yes')
+    clock, done = [1000.], []
+
+    def spend(seconds):
+        clock[0] += seconds
+
+    def command(*_, input, timeout, **__):
+        kind = 'mend' if 'iptables' in input else 'look' if 'socket' in input else 'tidy' if ' tidy ' in input else 'ask'
+        done.append((kind, clock[0]))
+        if kind == 'mend' or kind == 'tidy' and taking == 'hangs':
+            spend(timeout)
+            raise subprocess.TimeoutExpired('ssh', timeout)
+        spend({'look': 19, 'tidy': timeout - 10}.get(kind, 0))      # `tidy` was told to answer 10 seconds before it is cut
+        return SimpleNamespace(returncode=0, stderr='', stdout={'look': network, 'tidy': '{"result": {"taken": 1, "left": 1}}'}.get(kind, '{"result": [1]}'))
+    monkeypatch.setattr(guest.lab, 'command', command)
+    monkeypatch.setattr(proton, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=spend, time=time.time))
+    monkeypatch.setattr(guest, 'time', proton.time)
+    proton.take_back(tmp_path)
+    assert clock[0] <= 1000 + proton.TIDYING and [kind for kind, _ in done].count('tidy') == 1
+    assert json.loads((tmp_path / 'proton.sharing/links-left.json').read_text())['left'] == 1 if taking == 'answers' else proton.open_links(tmp_path)
+
+
+def test_links_that_stay_are_tried_again_while_there_is_time_for_it(tmp_path, monkeypatch):
+    clock, tried = [0.], []
+    monkeypatch.setattr(proton, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda _: None, time=time.time))
+    monkeypatch.setattr(proton, 'planned', lambda out: (dict(tag='v1'), dict(desktop='kubuntu-kde-wayland', package='deb', asset='x')))
+    monkeypatch.setattr(proton, 'note', lambda *_: ({}, dict(run='r', red='red')))
+    monkeypatch.setattr(proton, 'open_links', lambda out: [out])
+
+    def clean_up(g, links):
+        tried.append(g.end - clock[0])
+        clock[0] += 100
+    monkeypatch.setattr(proton, 'clean_up', clean_up)
+    proton.take_back(tmp_path)
+    assert tried == [360, 260, 160]
+
+
+@pytest.mark.parametrize('left, gets', [(300, 60), (30, 29), (0, None)])
+def test_the_network_step_has_only_what_is_left(tmp_path, monkeypatch, left, gets):
+    asked, g = [], SimpleNamespace(check_out=tmp_path, end=time.monotonic() + 300)
+    monkeypatch.setattr(proton, 'look_outside', lambda g: 'reached')
+    monkeypatch.setattr(proton, 'online', lambda g, seconds: asked.append(seconds))
+
+    def links():
+        g.end = time.monotonic() + left
+    error = proton.clean_up(g, links)
+    assert asked == [gets] * (gets is not None) and (error is None) == (gets is not None)
+    assert gets or 'no time left for the network' in (tmp_path / 'clean-up.txt').read_text()
+
+
+@pytest.mark.parametrize('desktop', ['kubuntu-kde-wayland', 'mint-cinnamon-x11'])
+def test_a_program_that_a_guest_lacks_is_named(tmp_path, monkeypatch, desktop):
+    monkeypatch.setattr(proton, 'try_the_cut', lambda g: None)
+    needed = ['python3', 'systemctl', 'systemd-run', 'busctl', 'pgrep', *(['xclip', 'xdotool', 'xwininfo', 'xprop', 'xrandr'] if 'x11' in desktop else ['wl-copy', 'wl-paste'])]
+    g = SimpleNamespace(desktop=desktop, ssh=lambda script: subprocess.run(['/bin/sh', '-c', script], env=dict(PATH=str(tmp_path)), capture_output=True, text=True).stdout)
+    for name in needed:
+        (tmp_path / name).write_text('')
+        (tmp_path / name).chmod(0o700)
+    proton.ready(g)
+    for name in needed:
+        (tmp_path / name).rename(tmp_path / 'away')
+        with pytest.raises(CouldntRun, match='^this guest has no %s$' % name):
+            proton.ready(g)
+        (tmp_path / 'away').rename(tmp_path / name)
+
+
+def test_an_open_link_is_told_also_when_the_session_is_not_home(tmp_path, monkeypatch, capsys):
+    proton.note(tmp_path, red=str(tmp_path / 'red'), home=False)
+    (tmp_path / 'proton.sharing').mkdir()
+    (tmp_path / 'proton.sharing' / proton.SENT).write_text('2026-12-24T19:55:59Z\n')
+    assert proton.finish(tmp_path, tmp_path / 'red') == 1
+    said = capsys.readouterr().out
+    assert 'OPEN, of an upload at 2026-12-24T19:55:59Z' in said and 'GUEST MAY STILL BE UP' in said
+    assert '19:55:59Z' in (tmp_path / proton.OPEN).read_text()
+
+
+def test_only_the_break_that_left_a_link_open_says_so(tmp_path, lock, monkeypatch):
+    red = tmp_path / 'red'
+    proton.note(tmp_path, began='x', works=True, home=True, lock='free')
+    parts = [dict(recipe='proton.sharing', name=name, evidence='proton.sharing-red' + end, result='failed', reason='it was noticed', at='now', seconds=1)
+             for name, end in (('one', ''), ('two', '-2'), ('three', '-3'))]
+    (tmp_path / 'proton.folder').mkdir()
+    guest.nightly.save(tmp_path / 'proton.folder' / proton.SEEN, dict(results=[]))
+    (red / 'proton.sharing-red-2').mkdir(parents=True)
+    (red / 'proton.sharing-red-2' / proton.SENT).write_text('2026-12-24T19:55:59Z\n')
+    whole = dict({k: v for k, v in parts[0].items() if k != 'name'}, breaks=parts)
+    guest.nightly.save(red / proton.SEEN, dict(results=[whole]))
+    guest.nightly.save(tmp_path / proton.SEEN, dict(results=[]))
+    monkeypatch.setattr(proton.results, 'write', lambda *_: None)
+    assert proton.finish(tmp_path, red) == 1
+    row, = json.loads((red / 'results.json').read_text())['results']
+    assert ['OPEN, of an upload at 2026-12-24T19:55:59Z' in part['reason'] for part in (row, *row['breaks'])] == [True, False, True, False]
+    assert 'red' in (tmp_path / proton.OPEN).read_text()
 
 
 def test_an_open_link_is_in_the_result_with_its_time(tmp_path, lock, monkeypatch, capsys):
@@ -811,7 +914,8 @@ def test_an_open_link_is_in_the_result_with_its_time(tmp_path, lock, monkeypatch
     words = 'A SHARE LINK MAY STILL BE OPEN, of an upload at ' + at
     folder, sharing = json.loads((tmp_path / 'results.json').read_text())['results']
     assert folder['reason'] == 'a step failed' and sharing['reason'] == words + '. a step failed'
-    assert words in capsys.readouterr().out and words in (tmp_path / proton.OPEN).read_text() and 'SHARE LINK' not in (red / 'results.json').read_text()
+    truth = ', from proton.sharing. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is 12 hours old.'
+    assert words + truth in capsys.readouterr().out and (tmp_path / proton.OPEN).read_text() == words + truth + '\n' and 'SHARE LINK' not in (red / 'results.json').read_text()
 
 
 def test_no_check_starts_without_time_and_the_links_are_seen_to_all_the_same(tmp_path, monkeypatch):
@@ -970,10 +1074,43 @@ def test_a_link_that_can_not_be_taken_back_keeps_no_other_open(inside, monkeypat
             raise inside.CannotLook('put.gd did not answer')
         return dict(shareStatus='shared')
     records = [dict(profileId=inside.MINE, uploadStatus='uploaded', id=id, operationId=id) for id in ('one', 'two')]
-    for name, stand_in in dict(call=call, asked=lambda url: dict(opens=False), rows=lambda: records, link_of=lambda id: id, others=lambda: [], sharing=revoked, LINK_SECONDS=1).items():
+    for name, stand_in in dict(call=call, asked=lambda url: dict(opens=False), rows=lambda: records, link_of=lambda id: id, others=lambda: {}, sharing=revoked, LINK_SECONDS=1).items():
         monkeypatch.setattr(inside, name, stand_in)
     # Left: the first, and whatever upload put.gd did not tell of.
     assert inside.tidy() == dict(taken=1, left=2) and asked == ['one', 'two']
+
+
+def test_an_upload_and_a_link_that_hang_leave_time_for_the_next_link(inside, monkeypatch):
+    began, seen = time.monotonic(), []
+    running = {name: subprocess.Popen(['sleep', '60']) for name in ('tidy', 'upload')}
+
+    def others():
+        there = {name: [process.pid] for name, process in running.items() if process.poll() is None}
+        seen.append((time.monotonic() - began, set(there)))
+        return there
+
+    def hang(*_):
+        while True:
+            with contextlib.suppress(OSError, ValueError):
+                time.sleep(20)
+
+    def ended(operation, what, seconds):
+        time.sleep(seconds)
+        raise inside.CannotLook(what + ' did not happen')
+    records = [dict(profileId=inside.MINE, uploadStatus='uploaded', id=id, operationId=id) for id in ('one', 'two')]
+    call = lambda method, params=None: dict(operations=[dict(id='on its way', destination=dict(profileId=inside.MINE))], shareStatus='shared')
+    for name, stand_in in dict(call=call, ended=ended, others=others, asked=lambda url: dict(opens=False), rows=lambda: records, link_of=lambda id: id,
+                               sharing=lambda method, id: hang() if id == 'one' else 'revoked').items():
+        monkeypatch.setattr(inside, name, stand_in)
+    try:
+        assert inside.tidy(10) == dict(taken=1, left=2) and time.monotonic() - began < 10
+        assert running['tidy'].wait(5) == running['upload'].wait(5) == -signal.SIGTERM
+        assert 'tidy' in seen[0][1] and all('tidy' not in there for at, there in seen if at > 1)     # nobody waits for an old `tidy`
+        assert any('upload' in there for at, there in seen if at > 2)                               # but for an upload, a while
+    finally:
+        for process in running.values():
+            process.kill()
+            process.wait()
 
 
 def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, monkeypatch):
@@ -1003,7 +1140,7 @@ def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, 
         if url == 'odd':
             raise inside.CannotLook('Proton did not say whether the link is there')
         return dict(opens=False, password=False)
-    for name, stand_in in dict(call=call, ended=ended, asked=asked, rows=lambda: records, link_of=lambda id: id, others=lambda: [],
+    for name, stand_in in dict(call=call, ended=ended, asked=asked, rows=lambda: records, link_of=lambda id: id, others=lambda: {},
                                sharing=lambda method, id: 'failed' if id == 'mute' else 'revoked').items():
         monkeypatch.setattr(inside, name, stand_in)
     monkeypatch.setattr(inside.time, 'sleep', lambda _: None)
@@ -1022,7 +1159,7 @@ def test_a_link_that_could_not_be_revoked_is_looked_for_and_taken_back(inside, m
     monkeypatch.setattr(inside, 'sharing', sharing)
     monkeypatch.setattr(inside, 'link_of', lambda id: LINK)
     monkeypatch.setattr(inside, 'closed', lambda url: url == LINK)
-    assert inside.taken_back(dict(id='mine', uploadStatus='uploaded')) is taken
+    assert inside.taken_back(dict(id='mine', uploadStatus='uploaded'), 5) is taken
     assert asked == [('history.inspectLink', 'mine')] + [('history.revokeLink', 'mine')] * (found == 'shared')
 
 
@@ -1124,9 +1261,9 @@ def test_only_another_command_of_the_same_script_is_waited_for(inside, tmp_path)
     running = subprocess.Popen([sys.executable, str(script), 'upload', '{}'])
     try:
         end = time.monotonic() + 10
-        while running.pid not in (found := inside.others()) and time.monotonic() < end:
+        while running.pid not in (found := inside.others()).get('upload', []) and time.monotonic() < end:
             time.sleep(.1)
-        assert running.pid in found and os.getpid() not in found
+        assert running.pid in found['upload'] and os.getpid() not in sum(found.values(), [])
     finally:
         running.kill()
         running.wait()

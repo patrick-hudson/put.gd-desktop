@@ -52,6 +52,7 @@ BUSY = (dt.time(10, 0), dt.time(16, 0))       # UTC: Tier 1's own Proton rows ne
 GUEST_DISK_GIB, OUTPUT_GIB, RESERVE_DISK_GIB, RESERVE_RAM_GIB = 10, 1, 3, 1.6
 LIFE = 45 * 60                      # seconds, from the start of the guest to the end of the checks in it
 TIDYING, SHORTEST = 6 * 60, 3 * 60  # what is kept free for taking links back, and what a check or a failure must have at its start
+LAST_MEND = 45                      # and of that, for the network after the links and for the way to the guest
 HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
@@ -450,14 +451,14 @@ def take_back(out):
         for folder in open_links(out):
             if not g.ask('processes'):
                 start(g)
-            answer = tell(g, 'tidy', timeout=400)
+            answer = tell(g, 'tidy', **time_for_links(g))
             nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
-    while time.monotonic() < end:
+    while True:
         g.end = end
         clean_up(g, links)
-        if not open_links(out):
+        if not open_links(out) or end - time.monotonic() < LAST_MEND + 60:
             return
-        time.sleep(5)       # and once more, while there is time
+        time.sleep(5)       # and once more, while there is time for all of it
 
 
 def checks(out):
@@ -515,11 +516,11 @@ def offline(g):
         online(g)
 
 
-def online(g):
-    """Proton is in reach again, whatever happened before. This has a minute of its own, also when the check has used up its time."""
+def online(g, seconds=60):
+    """Proton is in reach again, whatever happened before. This has SECONDS of its own, also when the check has used up its time."""
     before, g.end = g.end, None
     try:
-        g.root(MEND, timeout=60)
+        g.root(MEND, timeout=seconds)
     finally:
         g.end = before
 
@@ -540,10 +541,19 @@ def look_outside(g):
     return g.ssh(SECURE_SERVER, timeout=20)[:20].strip()
 
 
+def time_for_links(g):
+    """What `tidy` gets of the time that is left: it answers before the connection to it is cut, and the network has time after it."""
+    seconds = int(g.end - time.monotonic()) - LAST_MEND
+    if seconds < 10:
+        raise CouldntRun('there was no time left to take the links back')
+    return dict(seconds=seconds, timeout=seconds + 10)
+
+
 def clean_up(g, links):
     """LINKS() takes the links back: first of all if the network is up, and otherwise after a try to mend it, whatever came of that.
 
-    Each step stands alone. What went wrong in one is written down and keeps no other from being done. Returned is the first error, or None."""
+    Each step stands alone. What went wrong in one is written down and keeps no other from being done. Returned is the first error, or None.
+    None of it goes on after g.end."""
     wrong = {}
 
     def alone(step, *arguments):
@@ -553,12 +563,19 @@ def clean_up(g, links):
             wrong[step.__name__] = error
             with (g.check_out / 'clean-up.txt').open('a') as said:
                 said.write('%s %s: %s\n' % (utc(), step.__name__, clean(str(error)) or type(error).__name__))
+
+    def mend():
+        left = int(g.end - time.monotonic())
+        if left < 2:
+            raise CouldntRun('there was no time left for the network')
+        online(g, min(60, left))
+
     up = alone(look_outside, g) == 'reached'
     if not up:
-        alone(online, g)
+        alone(mend)
     alone(links)
     if up:
-        alone(online, g)
+        alone(mend)
     wrong.pop('look_outside', None)     # it only decides on the order
     return next(iter(wrong.values()), None)
 
@@ -784,6 +801,14 @@ def finish(out, red):
     if out is None or not (out / LOAN).exists():
         return 75
     _, loan = note(out)
+    left = open_words(out)
+    (out / OPEN).unlink(missing_ok=True)
+    for tried, words in left.items():
+        words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
+            words, tried, proton_lab.LINK_AGE_HOURS)
+        print(words, flush=True)
+        with (out / OPEN).open('a') as place:
+            place.write(words + '\n')
     if not loan.get('home'):
         print((out / KEPT).read_text() if (out / KEPT).exists() else 'THE GUEST MAY STILL BE UP: run %s bring-home %s' % (ME, out), flush=True)
         return 1
@@ -798,14 +823,6 @@ def finish(out, red):
     held = loan.get('lock') != 'free'
     print('THE PROTON LOCK MAY STILL BELONG TO THIS RUN: %s. Once that is over: %s bring-home %s' % (loan.get('lock', 'nobody could look'), ME, out) if held
           else 'the Proton lock is free of this run', flush=True)
-    left = open_words(out)
-    (out / OPEN).unlink(missing_ok=True)
-    for tried, words in left.items():
-        words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
-            words, tried, proton_lab.LINK_AGE_HOURS)
-        print(words, flush=True)
-        with (out / OPEN).open('a') as place:
-            place.write(words + '\n')
     if not left:
         print('no link of this run is open', flush=True)
     found, files = search(out, red)
@@ -825,10 +842,13 @@ def finish(out, red):
         if (folder / SEEN).exists():
             seen = json.loads((folder / SEEN).read_text())
             for r in seen['results']:
-                parts = [r, *r.get('breaks', ())]
-                if words := next((left[folder / part['evidence']] for part in parts if folder / part.get('evidence', '') in left), None):
-                    for part in parts:
-                        part['reason'] = results.sentence('%s. %s' % (words, part['reason']))
+                parts, words = r.get('breaks') or [r], []
+                for part in parts:
+                    if folder / part.get('evidence', '') in left:
+                        words.append(left[folder / part['evidence']])
+                        part['reason'] = results.sentence('%s. %s' % (words[-1], part['reason']))
+                if words and parts != [r]:      # and the row for the whole check
+                    r['reason'] = results.sentence('%s. %s' % ('; '.join(words), r['reason']))
             nightly.save(folder / SEEN, seen)
             os.replace(folder / SEEN, folder / 'results.json')
             for r in seen['results']:
