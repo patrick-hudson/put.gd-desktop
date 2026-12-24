@@ -31,6 +31,7 @@ if (!loaded)
 const source = new TextDecoder('utf-8', {fatal: true}).decode(contents)
     .replace(/^import .*;$/gm, '')
     .replace('export default class PutgdExtension', 'globalThis.PutgdExtension = class PutgdExtension')
+    .replace('const RegionSelection = ', 'globalThis.RegionSelection = ')
     .replace('const RegionSelector = ', 'globalThis.RegionSelector = ');
 const resident = ':1.50';
 const residentPid = 1000;
@@ -57,9 +58,11 @@ const context = {
             return {deep_unpack: () => [method === 'GetNameOwner' ? resident : residentPid]};
         }}}},
     GLib: {Variant: class {constructor(_type, value) {this.value = value;}}, VariantType: class {},
-        SOURCE_REMOVE: false, SOURCE_CONTINUE: true, PRIORITY_DEFAULT: 0,
+        SOURCE_REMOVE: false, SOURCE_CONTINUE: true, PRIORITY_DEFAULT: 0, PRIORITY_DEFAULT_IDLE: 200,
+        idle_add(_prio, fn) {const id = ++timerSerial; timers.set(id, {delay: 0, fn}); return id;},
         timeout_add(_prio, delay, fn) {const id = ++timerSerial; timers.set(id, {delay, fn}); return id;},
         source_remove(id) {timers.delete(id); return true;}},
+    Mtk: {Rectangle: class {constructor(p = {}) {Object.assign(this, p);}}},
     Shell: {Screenshot: class {}}, GObject: {registerClass: cls => cls},
     St: {Widget, BoxLayout: class extends Widget {}, Label: class extends Widget {}},
     Extension: class {},
@@ -67,7 +70,7 @@ const context = {
     global: {display: new Widget({focus_window: null, get_current_monitor: () => 1})},
     Meta: {TabList: {NORMAL_ALL: 2}},
 };
-const {Clutter, Gio, GLib, Shell, GObject, St, Extension, Main, global, Meta} = context;
+const {Clutter, Gio, GLib, Mtk, Shell, GObject, St, Extension, Main, global, Meta} = context;
 eval(source);
 context.PutgdExtension = globalThis.PutgdExtension;
 
@@ -321,4 +324,144 @@ print('PASS helper PID rejection and unauthorized caller refusal');
         assert.deepEqual(settled, accepted ? {x: 100, y: 100, width: size, height: size} : null);
     }
     print('PASS a slip cancels a recording area');
+}
+
+// 5. RegionSelection.captureArea aligns partial captures to exact physical pixels (#3760).
+{
+    const RS = globalThis.RegionSelection;
+    assert.deepEqual(RS.captureArea([500, 300, 300, 200], [0, 0, 1920, 1080], 1920, 1080),
+        {logical: [500, 300, 300, 200], pixels: [500, 300, 300, 200]});
+    // 125% (1536x864 -> 1920x1080): step 4 logical = 5 physical pixels.
+    assert.deepEqual(RS.captureArea([501, 301, 300, 200], [0, 0, 1536, 864], 1920, 1080),
+        {logical: [500, 300, 304, 204], pixels: [625, 375, 380, 255]});
+    // 150% (1280x720 -> 1920x1080): step 2 logical = 3 physical pixels.
+    assert.deepEqual(RS.captureArea([501, 301, 300, 200], [0, 0, 1280, 720], 1920, 1080),
+        {logical: [500, 300, 302, 202], pixels: [750, 450, 453, 303]});
+    // 133.3% (1440x810 -> 1920x1080): step 3 logical = 4 physical pixels.
+    assert.deepEqual(RS.captureArea([100, 100, 200, 100], [0, 0, 1440, 810], 1920, 1080),
+        {logical: [99, 99, 201, 102], pixels: [132, 132, 268, 136]});
+    // Coprime logical/physical sizes (step > 32) fall back to full axis so no pixel shifts.
+    assert.deepEqual(RS.captureArea([100, 100, 200, 100], [0, 0, 1097, 617], 1920, 1080),
+        {logical: [0, 0, 1097, 617], pixels: [0, 0, 1920, 1080]});
+    // Non-overlapping monitor returns null; gap-extending selection clips to monitor bounds.
+    assert.equal(RS.captureArea([2000, 100, 300, 200], [0, 0, 1920, 1080], 1920, 1080), null);
+    assert.deepEqual(RS.captureArea([1800, 100, 300, 200], [0, 0, 1920, 1080], 1920, 1080),
+        {logical: [1800, 100, 120, 200], pixels: [1800, 100, 120, 200]});
+    print('PASS captureArea aligns partial captures to exact pixel grid');
+}
+
+// 6. _capture reads only overlapping selected regions on live, screenshot-first, and repeat (#3760).
+{
+    const fakePng = (w, h) => {
+        const b = new Uint8Array(24);
+        b.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+        const dv = new DataView(b.buffer);
+        dv.setUint32(16, w);
+        dv.setUint32(20, h);
+        return b;
+    };
+    const areaCalls = [];
+    const compositeCalls = [];
+    Gio.MemoryOutputStream = {
+        new_resizable() {
+            return {data: null, close() {}, steal_as_bytes() {return {toArray: () => this.data};}};
+        },
+    };
+    const layout = [
+        {identity: 'HDMI-1', logical: [0, 0, 1920, 1080], density: 1, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1},
+        {identity: 'DP-1', logical: [1920, 0, 1280, 720], density: 1.5, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1},
+    ];
+    context.global.stage = {
+        width: 3200, height: 1080,
+        get_capture_final_size(rect) {
+            const m = layout.find(mon => rect.x >= mon.logical[0] && rect.x < mon.logical[0] + mon.logical[2]);
+            const scale = m ? m.density : 1;
+            return [true, Math.round(rect.width * scale), Math.round(rect.height * scale), scale];
+        },
+    };
+    Shell.Screenshot = class {
+        async screenshot_area(x, y, w, h, stream) {
+            const [, pw, ph] = context.global.stage.get_capture_final_size({x, y, width: w, height: h});
+            areaCalls.push([x, y, w, h]);
+            stream.data = fakePng(pw, ph);
+        }
+        async screenshot_stage_to_content() {
+            return [{get_texture: () => ({get_width: () => 4800, get_height: () => 1620})}, 1.5];
+        }
+        static async composite_to_stream(_tex, left, top, w, h, _scale, _c, _cx, _cy, _cs, stream) {
+            compositeCalls.push([left, top, w, h]);
+            stream.data = fakePng(w, h);
+        }
+    };
+    const limits = {textBytes: 1024, imageBytes: 512 * 1024 * 1024, imagePixels: 100_000_000, maxFiles: 10, imageMimes: ['image/png']};
+    const makeReq = (ext, action, previewSelected = null) => {
+        const req = {id: id(), action, layout, limits, cancellable: new Gio.Cancellable(), started: true};
+        if (previewSelected) req.preview = Promise.resolve({selected: previewSelected});
+        ext._requests.set(req.id, req);
+        return req;
+    };
+    const {extension} = fixture();
+    extension._layout = async () => layout;
+
+    // 6a. Live single-monitor 300x200 region skips monitor 2 and crops monitor 1.
+    areaCalls.length = 0;
+    const r1 = makeReq(extension, 'region', {x: 500, y: 300, width: 300, height: 200});
+    const m1 = await extension._capture(r1);
+    assert.deepEqual(areaCalls, [[500, 300, 300, 200]]);
+    assert.equal(m1.frames.length, 1);
+    assert.deepEqual(m1.frames[0].logical, [500, 300, 300, 200]);
+    assert.deepEqual(m1.frames[0].native, [0, 0, 300, 200]);
+    assert.deepEqual(m1.selection, [500, 300, 300, 200]);
+    assert.equal(m1.layoutKey, extension._layoutKey(layout));
+
+    // 6b. Live cross-monitor selection across 1x + 1.5x monitors captures aligned intersections on both.
+    areaCalls.length = 0;
+    const r2 = makeReq(extension, 'region', {x: 1800, y: 101, width: 301, height: 201});
+    const p2 = extension._capture(r2);
+    await flush();
+    tick(0);
+    const m2 = await p2;
+    assert.deepEqual(areaCalls, [[1800, 101, 120, 201], [1920, 100, 182, 202]]);
+    assert.equal(m2.frames.length, 2);
+    assert.deepEqual(m2.frames[0].native, [0, 0, 120, 201]);
+    assert.deepEqual(m2.frames[1].native, [0, 0, 273, 303]);
+    assert.deepEqual(m2.selection, [1800, 101, 301, 201]);
+
+    // 6c. Repeat captures only the aligned remembered area on the touched monitor.
+    areaCalls.length = 0;
+    const r3 = makeReq(extension, 'repeat');
+    r3.limits = {...limits, area: [1951, 51, 200, 150], layoutKey: extension._layoutKey(layout)};
+    const m3 = await extension._capture(r3);
+    assert.deepEqual(areaCalls, [[1950, 50, 202, 152]]);
+    assert.equal(m3.frames.length, 1);
+    assert.deepEqual(m3.frames[0].identity, 'DP-1');
+    assert.deepEqual(m3.frames[0].native, [0, 0, 303, 228]);
+
+    // 6d. Screenshot-first cuts only the aligned sub-rectangle from the frozen stage texture.
+    compositeCalls.length = 0;
+    const savedSelector = globalThis.RegionSelector;
+    globalThis.RegionSelector = class {
+        selectAsync() {return Promise.resolve({x: 1951, y: 51, width: 200, height: 150});}
+    };
+    const r4 = makeReq(extension, 'region');
+    r4.limits = {...limits, regionMode: 'screenshot_first'};
+    const m4 = await extension._capture(r4);
+    globalThis.RegionSelector = savedSelector;
+    assert.deepEqual(compositeCalls, [[2880 + 45, 75, 303, 228]]);
+    assert.equal(m4.frames.length, 1);
+    assert.deepEqual(m4.frames[0].logical, [1950, 50, 202, 152]);
+    assert.deepEqual(m4.frames[0].native, [0, 0, 303, 228]);
+    assert.deepEqual(m4.selection, [1951, 51, 200, 150]);
+
+    // 6e. Desktop captures both full monitors.
+    areaCalls.length = 0;
+    const r5 = makeReq(extension, 'desktop');
+    const p5 = extension._capture(r5);
+    await flush();
+    tick(0);
+    const m5 = await p5;
+    assert.deepEqual(areaCalls, [[0, 0, 1920, 1080], [1920, 0, 1280, 720]]);
+    assert.equal(m5.frames.length, 2);
+
+    print('PASS _capture reads only overlapping selected regions across live, frozen, repeat, and desktop');
 }

@@ -533,6 +533,48 @@ private slots:
         QCOMPARE(reconciled.status,QString("unknown"));QCOMPARE(reconciled.error.code,QString("s3_settings_invalid"));
         QCOMPARE(f.events().size(),0);
     }
+    // #3769: testDestination accepts ephemeral credentials in memory without caching them in
+    // CredentialStore, and a missing credential with no saved keychain entry never tells the
+    // user to unlock saved credentials.
+    void testDestinationUsesEphemeralCredentialsWithoutSaving() {
+        S3Fixture f;
+        f.reset();
+        f.credentials.forget(f.destination.profileId, f.destination.credentialReference);
+        f.credentials.setKeychainKnown([](const QString&) { return false; });
+        f.destination.credentialReference = QJsonObject{{"mode", "keychain"}, {"reference", "putgd/brand-new"}};
+
+        // Without override credentials, the error says none are entered and never mentions unlocking.
+        const auto missing = f.await<std::pair<QJsonObject, Error>>([&](auto cb) {
+            f.provider.testDestination(f.destination, [](auto, auto ack) { ack({}); },
+                [cb](QJsonObject value, Error e) { cb({std::move(value), std::move(e)}); });
+        });
+        QCOMPARE(missing.second.code, QString("credential_setup_required"));
+        QCOMPARE(missing.second.details["reason"].toString(), QString("missing"));
+        QVERIFY(!missing.second.message.contains("Unlock saved credentials"));
+
+        // With ephemeral override credentials, the full upload + link + cleanup test succeeds.
+        auto journal = std::make_shared<QJsonArray>();
+        Credentials typed{"PUTGD_SYNTHETIC_ACCESS", "putgd-synthetic-secret-not-a-real-key", {}};
+        const auto tested = f.await<std::pair<QJsonObject, Error>>([&](auto cb) {
+            f.provider.testDestination(f.destination,
+                [journal](auto value, auto ack) { journal->append(value); ack({}); },
+                [cb](QJsonObject value, Error e) { cb({std::move(value), std::move(e)}); },
+                typed);
+        });
+        QVERIFY2(!tested.second, qPrintable(tested.second.code + ": " + tested.second.message));
+        QVERIFY(tested.first["publicReachable"].toBool());
+        QCOMPARE(tested.first["cleanupStatus"].toString(), QString("removed"));
+        QVERIFY(!f.credentials.cached(f.destination.profileId, f.destination.credentialReference).has_value());
+        QVERIFY(!QJsonDocument(*journal).toJson().contains("putgd-synthetic-secret-not-a-real-key"));
+        QVERIFY(!QJsonDocument(tested.first).toJson().contains("putgd-synthetic-secret-not-a-real-key"));
+
+        // A later call without override credentials still fails — nothing was cached.
+        const auto after = f.await<std::pair<QJsonObject, Error>>([&](auto cb) {
+            f.provider.testDestination(f.destination, [](auto, auto ack) { ack({}); },
+                [cb](QJsonObject value, Error e) { cb({std::move(value), std::move(e)}); });
+        });
+        QCOMPARE(after.second.code, QString("credential_setup_required"));
+    }
 };
 QTEST_GUILESS_MAIN(S3Test)
 #include "test_s3.moc"

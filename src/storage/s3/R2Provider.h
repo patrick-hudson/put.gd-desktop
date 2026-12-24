@@ -32,7 +32,8 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     void abandonUpload(const Destination&, const QJsonObject& journal, std::function<void(Error)>) override;
     std::shared_ptr<void> openSession(const Destination& destination) override { return s3_->openSession(destination); }
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
 private:
     std::shared_ptr<S3Provider> s3_;
 };

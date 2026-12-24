@@ -159,6 +159,7 @@ public:
  // sharingMode the route's ("private", another upload mode, or "local"/empty for no upload). Nothing is read from
  // the summary's words.
  void setDestination(const QString& summary,const QString& label,const QString& sharingMode,bool links);
+ bool isLocalOnly() const {return localOnly_;}
  // #2079: the Encrypt toggle beside Upload: {available, on, reason?}. Empty: no toggle (no upload route).
  void setEncrypt(const QJsonObject& encrypt);
  // The toggle as a click sets it; refused while encrypting isn't available here.
@@ -372,7 +373,7 @@ private:
  // and the document generation the saved copy holds.
  QJsonObject lastSave_,lastShowInFolder_;QString lastCopiedPath_;quint64 savedGeneration_=0,folderRequest_=0;
  QColor annotationColor_=QColor(220,38,38),highlightColor_=QColor(250,204,21);
- bool closing_=false,busy_=false,shown_=false,savingCopy_=false,copying_=false;
+ bool closing_=false,busy_=false,shown_=false,savingCopy_=false,copying_=false,localOnly_=false;
  // Copy text: state, Copy selection and Copy all text, the note, codes, the cut line.
  EditorTextRecognition* text_=nullptr;TextCopier textCopier_;
  QWidget *copyTextRow_=nullptr,*codeList_=nullptr;QVBoxLayout* codeLayout_=nullptr;quint64 codesShown_=~quint64(0);

@@ -693,19 +693,70 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
  return err;
 }
 
-Error HistoryStore::clear() {
+Error HistoryStore::clear(const QSet<QString>& activeOperations) {
  QStringList removed;
  const auto err=runWrite([&]() -> Error {
   removed.clear();
   // Wait for a concurrent deletion journal write before reading which records to clear (#839).
   if(!beginWrite())return sqlError();
   Query q(db_);
-  const auto retained=QStringLiteral(" WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
+  QStringList activeIds;activeIds.reserve(activeOperations.size());
+  for(const auto& id:activeOperations)if(!id.isEmpty())activeIds.append(id);
+  QString activePlaceholders;
+  if(!activeIds.isEmpty()){
+   QStringList marks;marks.reserve(activeIds.size());
+   for(qsizetype i=0;i<activeIds.size();++i)marks.append(QStringLiteral("?"));
+   activePlaceholders=marks.join(QLatin1Char(','));
+  }
+  auto bindActive=[&](Query& query){for(const auto& id:std::as_const(activeIds))query.addBindValue(id);};
+  // Keep records held by an active remote deletion, an unsettled share-link
+  // update, or a running upload/capture operation (#3749). 'accepted' is left
+  // out of the history-row subquery because Operation default-constructs to
+  // 'accepted' in legacy fixtures, while live accepted work has no stored
+  // items yet and is also listed in activeOperations.
+  QString retained=QStringLiteral(
+   " WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1)"
+   " AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))"
+   " AND NOT EXISTS (SELECT 1 FROM operations WHERE operations.id=history.operation_id"
+   "  AND json_extract(operations.data,'$.state') IN ('acquiring','editing','recording','recognizing','stored','running'))");
+  if(!activeIds.isEmpty())retained+=QStringLiteral(" AND operation_id NOT IN (")+activePlaceholders+QStringLiteral(")");
   q.prepare("SELECT id FROM history"+retained);
+  bindActive(q);
   if(!q.exec()){db_.rollback();return sqlError();}
   while(q.next())removed.append(q.value(0).toString());
   q.finish();
-  if(!q.exec("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained)||!q.exec("DELETE FROM history"+retained)||!db_.commit()) {db_.rollback();return sqlError();}
+  bool ok=true;
+  q.prepare("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained);bindActive(q);ok=q.exec();
+  if(ok){q.prepare("DELETE FROM history"+retained);bindActive(q);ok=q.exec();}
+  // Remove finished itemless operations (such as failed or cancelled captures
+  // and edits) that HistoryModel shows as activity-only rows, while keeping
+  // active work, item-bearing operations whose remote/deletion state must
+  // outlive a clear, and any operation that still has files on disk under
+  // artifacts/<id>/ (for example an interrupted capture whose manifest failed
+  // recovery). Clear history deletes records only, never spool files (#3749).
+  if(ok){
+   QString removableOps=QStringLiteral(
+    " WHERE COALESCE(json_array_length(data,'$.items'),0)=0"
+    " AND json_extract(data,'$.state') NOT IN ('accepted','acquiring','editing','recording','recognizing','stored','running')");
+   if(!activeIds.isEmpty())removableOps+=QStringLiteral(" AND id NOT IN (")+activePlaceholders+QStringLiteral(")");
+   q.prepare("SELECT id FROM operations"+removableOps);bindActive(q);
+   if(!(ok=q.exec())){db_.rollback();return sqlError();}
+   QStringList toDelete;
+   const QString artifactsRoot=root_+QStringLiteral("/artifacts/");
+   while(q.next()){
+    const auto opId=q.value(0).toString();
+    const QFileInfo spool(artifactsRoot+opId);
+    if(spool.exists()||spool.isSymLink())continue;
+    toDelete.append(opId);
+   }
+   q.finish();
+   for(const auto& opId:std::as_const(toDelete)){
+    q.prepare("DELETE FROM operations WHERE id=?");
+    q.addBindValue(opId);
+    if(!(ok=q.exec()))break;
+   }
+  }
+  if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
   return {};
  });
  if(!err)ArtifactStore::removePreviews(root_,removed);
@@ -1052,6 +1103,21 @@ QString errorFilter(const ErrorLogQuery& query,QVariantList& values) {
  }
  return where.isEmpty()?QString{}:" WHERE "+where.join(" AND ");
 }
+// When an error-log entry names an operation that has since been removed from
+// the operations table (for example by Clear history, #3749), stop offering
+// steps that require reading that operation from the journal.
+void dropClearedOperationSteps(QJsonObject& entry,bool operationPresent) {
+ if(operationPresent||entry.value("operationId").toString().isEmpty())return;
+ const auto kind=entry.value("kind").toString();
+ const bool retryUsesOperation=kind!="deletion"&&kind!="destination_test";
+ QJsonArray kept;
+ for(const auto& value:entry.value("nextSteps").toArray()){
+  const auto step=value.toString();
+  if(step=="save_diagnostics"||(retryUsesOperation&&step=="retry"))continue;
+  kept.append(value);
+ }
+ entry["nextSteps"]=kept;
+}
 }
 QJsonObject HistoryStore::listErrors(const ErrorLogQuery& query,Error* error) const {
  if(error_){if(error)*error=error_;return {};}
@@ -1059,7 +1125,7 @@ QJsonObject HistoryStore::listErrors(const ErrorLogQuery& query,Error* error) co
  Query q(db_);q.prepare("SELECT COUNT(*),COALESCE(SUM(CASE WHEN e.resolved=0 THEN 1 ELSE 0 END),0) FROM error_log e"+filter);for(const auto& v:values)q.addBindValue(v);
  if(!q.exec()||!q.next()){if(error)*error=sqlError();return {};}
  const auto total=q.value(0).toLongLong(),unresolved=q.value(1).toLongLong();q.finish();
- auto page=forwardQuery(db_);page.prepare("SELECT e.data,h.name,json_extract(h.data,'$.previewPath'),h.id IS NOT NULL FROM error_log e LEFT JOIN history h ON e.history_id<>'' AND h.id=e.history_id"+filter+" ORDER BY e.time DESC,e.id DESC LIMIT ? OFFSET ?");
+ auto page=forwardQuery(db_);page.prepare("SELECT e.data,h.name,json_extract(h.data,'$.previewPath'),h.id IS NOT NULL,o.id IS NOT NULL FROM error_log e LEFT JOIN history h ON e.history_id<>'' AND h.id=e.history_id LEFT JOIN operations o ON e.operation_id<>'' AND o.id=e.operation_id"+filter+" ORDER BY e.time DESC,e.id DESC LIMIT ? OFFSET ?");
  for(const auto& v:values)page.addBindValue(v);page.addBindValue(query.limit);page.addBindValue(query.offset);
  if(!page.exec()){if(error)*error=sqlError();return {};}
  QJsonArray entries;
@@ -1070,13 +1136,14 @@ QJsonObject HistoryStore::listErrors(const ErrorLogQuery& query,Error* error) co
    if(!page.value(1).isNull()&&!page.value(1).toString().isEmpty())entry["itemName"]=logging::redact(page.value(1).toString()).left(512);
    if(!page.value(2).isNull()&&!page.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",entry["historyId"]},{"previewPath",page.value(2).toString()}})["previewPath"];
   }
+  dropClearedOperationSteps(entry,page.value(4).toBool());
   entries.append(entry);
  }
  return {{"entries",entries},{"total",double(total)},{"unresolved",double(unresolved)}};
 }
 QJsonObject HistoryStore::errorEntry(const QString& id,Error* error) const {
  if(error_){if(error)*error=error_;return {};}
- Query q(db_);q.prepare("SELECT e.data,h.name,json_extract(h.data,'$.previewPath'),h.id IS NOT NULL FROM error_log e LEFT JOIN history h ON e.history_id<>'' AND h.id=e.history_id WHERE e.id=?");q.addBindValue(id);
+ Query q(db_);q.prepare("SELECT e.data,h.name,json_extract(h.data,'$.previewPath'),h.id IS NOT NULL,o.id IS NOT NULL FROM error_log e LEFT JOIN history h ON e.history_id<>'' AND h.id=e.history_id LEFT JOIN operations o ON e.operation_id<>'' AND o.id=e.operation_id WHERE e.id=?");q.addBindValue(id);
  if(!q.exec()){if(error)*error=sqlError();return {};}
  if(!q.next()){if(error)*error={"error_not_found",putgd::strings::core::history_store::that_error_log_entry_no(),{{"id",id}}};return {};}
  auto entry=decode(q.value(0));
@@ -1085,6 +1152,7 @@ QJsonObject HistoryStore::errorEntry(const QString& id,Error* error) const {
   if(!q.value(1).isNull()&&!q.value(1).toString().isEmpty())entry["itemName"]=logging::redact(q.value(1).toString()).left(512);
   if(!q.value(2).isNull()&&!q.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",entry["historyId"]},{"previewPath",q.value(2).toString()}})["previewPath"];
  }
+ dropClearedOperationSteps(entry,q.value(4).toBool());
  return entry;
 }
 Error HistoryStore::clearErrors(const QStringList& ids,bool resolvedOnly,int* removed) {

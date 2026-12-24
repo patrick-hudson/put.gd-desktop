@@ -48,7 +48,7 @@ public:
  // Keychain entries put.gd saved credentials to successfully (#1890), kept across restarts and
  // apart from the revisions above: a store that keeps one secret trusts "not found" only for an
  // entry put.gd never wrote. Forgotten once no destination names the entry.
- bool keychainSaved(const QString& reference) const {return keychainEntries_.contains(reference);}
+ bool keychainSaved(const QString& reference) const;
  void keychainWritten(const QString& reference);
  void keychainErased(const QString& reference);
  // Encrypted links (#2079): the Test check of whether this destination serves an encrypted page
@@ -89,6 +89,7 @@ private:
  mutable std::mutex encryptMutex_;
  QHash<QString,quint64> credentialRevisions_;
  QSet<QString> keychainEntries_;
+ mutable std::mutex keychainMutex_;
  QHash<QString,Attempt> attempts_;
  std::function<bool(const QJsonObject&)> usesCredentials_;
  std::function<bool(const QString&,const QJsonObject&)> holdsSessionSecret_;

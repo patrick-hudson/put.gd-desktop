@@ -629,7 +629,7 @@ int main(int argc,char* argv[]) {
 #endif
  if(bindSource){bindSource();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,bindSource);}
  putgd::SetupService* setupPtr=nullptr;
- auto tester=[&](const QString& profileId,const QJsonObject& profile,std::function<void(putgd::Error)> reply) {
+ auto testStorage=[&](const QString& profileId,const QJsonObject& profile,std::optional<putgd::Credentials> overrideCredentials,std::function<void(putgd::Error)> reply) {
   const auto provider=profile["provider"].toString();
   if(provider!="s3"&&provider!="backblaze-b2"&&provider!=putgd::r2::providerId&&provider!=putgd::gcs::providerId){reply({"test_unsupported",putgd::strings::resident::main::destination_doesnt_support_connection_tests(),{}});return;}
   const putgd::Destination destination{provider,profileId,settings.revision(),profile["settings"].toObject(),profile["credentials"].toObject()};
@@ -660,19 +660,22 @@ int main(int argc,char* argv[]) {
    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
    reply(error);
   };
-  if(provider=="s3"){s3->testDestination(destination,checkpoint,finished);return;}
-  if(provider==putgd::r2::providerId){r2->testDestination(destination,checkpoint,finished);return;}
+  if(provider=="s3"){s3->testDestination(destination,checkpoint,finished,std::move(overrideCredentials));return;}
+  if(provider==putgd::r2::providerId){r2->testDestination(destination,checkpoint,finished,std::move(overrideCredentials));return;}
   if(provider==putgd::gcs::providerId){
    const auto cancellation=setupPtr?setupPtr->cancellation(profileId,QStringLiteral("testDestination")):std::shared_ptr<std::atomic_bool>{};
-   operations.background([gcs,destination,checkpoint,cancellation](putgd::Error& error){
-    QJsonObject out;gcs->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation);return out;
+   operations.background([gcs,destination,checkpoint,cancellation,overrideCredentials=std::move(overrideCredentials)](putgd::Error& error){
+    QJsonObject out;gcs->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},cancellation,overrideCredentials);return out;
    },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
    return;
   }
   // The B2 helper call blocks; it runs on an operations worker, never this thread (#282).
-  operations.background([b2,destination,checkpoint](putgd::Error& error){
-   QJsonObject out;b2->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+  operations.background([b2,destination,checkpoint,overrideCredentials=std::move(overrideCredentials)](putgd::Error& error){
+   QJsonObject out;b2->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},overrideCredentials);return out;
   },[finished](putgd::Error error,QJsonObject result){finished(result,error);});
+ };
+ auto tester=[&](const QString& profileId,const QJsonObject& profile,std::function<void(putgd::Error)> reply) {
+  testStorage(profileId,profile,std::nullopt,std::move(reply));
  };
  QJsonObject loginStatus,fileManagerStatus,encryptedEntryStatus,commandLineToolsStatus;
  // Each destination's last check (#1692): what a Test found, new credentials, and what
@@ -685,6 +688,7 @@ int main(int argc,char* argv[]) {
   const auto held=credentials.cached(profileId,profile["credentials"].toObject());
   return held&&(!held->values.value(putgd::sftp::passwordKey()).isEmpty()||!held->values.value(putgd::sftp::passphraseKey()).isEmpty());});
  destinationStatus.load();destinationStatus.prune();destinationStatus.follow(operations);
+ credentials.setKeychainKnown([&destinationStatus](const QString& reference){return destinationStatus.keychainSaved(reference);});
  server.setDestinationStatus(&destinationStatus);
  putgd::SetupService setup(settings,credentials,tester);
  setupPtr=&setup;
@@ -692,6 +696,20 @@ int main(int argc,char* argv[]) {
  QObject::connect(&setup,&putgd::SetupService::changed,&errorLog,[&setup,&errorLog](const QString& id){
   setup.inspect(id,[guard=QPointer<putgd::ErrorLog>(&errorLog)](putgd::Error error,QJsonObject job){if(guard&&!error)guard->setupFinished(job);});
  });
+ const auto testOverrideCredentials=[](const QJsonObject& input)->std::optional<putgd::Credentials>{
+  if(input.isEmpty())return std::nullopt;
+  putgd::Credentials value;
+  value.generation=putgd::nextEphemeralCredentialGeneration();
+  if(input.contains("values")){
+   const auto values=input["values"].toObject();
+   for(auto it=values.begin();it!=values.end();++it)value.values.insert(it.key(),it.value().toString());
+   return value;
+  }
+  value.accessKey=input["accessKey"].toString();
+  value.secretKey=input["secretKey"].toString();
+  value.sessionToken=input["sessionToken"].toString();
+  return value;
+ };
  const auto providerSetup=[&](const QString& kind,const putgd::Destination& destination,const QJsonObject& input,putgd::JsonReply reply,std::function<void(QJsonObject)> event){
   // Nextcloud and WebDAV (#1872): sign-in, sign-out, account and folder steps, and a Test whose
   // result (warnings, the account) comes back with it. Share tokens never reach its journal.
@@ -709,24 +727,27 @@ int main(int argc,char* argv[]) {
     // A share link's token is a secret in its path: no journal keeps one (#1872).
     const auto written=putgd::dav::redactShareTokensIn(QJsonValue(putgd::withoutSignedTestLinks(data))).toObject();auto error=checkpointFile(path,written);if(!error)trail->record(written);ack(error);
    };
-   // An app password stored by hand is bound to its account first, as an inspection does.
-   dav->bindThen(destination,background,current,[&operations,dav,destination,checkpoint,path,trail,reply=std::move(reply)](putgd::Error bound)mutable{
-   if(bound){reply(bound,{});return;}
-   operations.background([dav,destination,checkpoint](putgd::Error& error){
-    QJsonObject out;dav->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
-   },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
-    result=trail->completed(result);
-    auto journalError=checkpointFile(path,putgd::dav::redactShareTokensIn(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
-    if(!error&&journalError)error=journalError;
-    if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
-    reply(error,result);
-   });
-   });
+   const auto overrideCreds=testOverrideCredentials(input);
+   auto runDavTest=[&operations,dav,destination,checkpoint,path,trail,overrideCreds,reply=std::move(reply)](putgd::Error bound)mutable{
+    if(bound){reply(bound,{});return;}
+    operations.background([dav,destination,checkpoint,overrideCreds](putgd::Error& error){
+     QJsonObject out;dav->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},overrideCreds);return out;
+    },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
+     result=trail->completed(result);
+     auto journalError=checkpointFile(path,putgd::dav::redactShareTokensIn(QJsonValue(putgd::withoutSignedTestLinks({{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}}))).toObject());
+     if(!error&&journalError)error=journalError;
+     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())))error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not(),{}};
+     reply(error,result);
+    });
+   };
+   // An app password stored by hand is bound to its account first, as an inspection does; ephemeral typed credentials inspect in memory without saving.
+   if(overrideCreds)runDavTest({});
+   else dav->bindThen(destination,background,current,std::move(runDavTest));
    return;
   }
   if(kind=="testDestination"&&(destination.providerId=="s3"||destination.providerId=="backblaze-b2"||destination.providerId==putgd::r2::providerId||destination.providerId==putgd::gcs::providerId)){
    const QJsonObject profile{{"provider",destination.providerId},{"settings",destination.settings},{"credentials",destination.credentialReference}};
-   tester(destination.profileId,profile,[reply=std::move(reply)](putgd::Error error){reply(error,{});});return;
+   testStorage(destination.profileId,profile,testOverrideCredentials(input),[reply=std::move(reply)](putgd::Error error){reply(error,{});});return;
   }
   // Uguu: the test uploads nothing (a file put.gd can't delete again); it asks the server's
   // upload route for Uguu's own "no file" answer. Its journal says so.
@@ -752,8 +773,9 @@ int main(int argc,char* argv[]) {
     if(!error)trail->record(data);
     ack(error);
    };
-   operations.background([http,destination,checkpoint](putgd::Error& error){
-    QJsonObject out;http->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   const auto overrideCreds=testOverrideCredentials(input);
+   operations.background([http,destination,checkpoint,overrideCreds](putgd::Error& error){
+    QJsonObject out;http->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},overrideCreds);return out;
    },[path,trail,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     result=trail->completed(result);
     auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
@@ -767,8 +789,9 @@ int main(int argc,char* argv[]) {
   if(kind=="testDestination"&&putgd::catbox::isCatboxFamily(destination.providerId)){
    const auto host=destination.providerId==putgd::catbox::catboxId?catboxHost:litterboxHost;
    const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
-   operations.background([host,destination](putgd::Error& error){
-    QJsonObject out;host->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;});return out;
+   const auto overrideCreds=testOverrideCredentials(input);
+   operations.background([host,destination,overrideCreds](putgd::Error& error){
+    QJsonObject out;host->testDestination(destination,[&](QJsonObject result,putgd::Error e){out=result;error=e;},overrideCreds);return out;
    },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
     auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
     if(!error&&journalError)error=journalError;
@@ -782,8 +805,9 @@ int main(int argc,char* argv[]) {
    if(kind=="testDestination"){
     const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
     auto checkpoint=[path](const QJsonObject& data,std::function<void(putgd::Error)> ack){ack(checkpointFile(path,data));};
-    operations.background([sftp,destination,checkpoint,event](putgd::Error& error){
-     QJsonObject out;sftp->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},[event](const QString& message){event({{"event","notice"},{"message",message}});});return out;
+    const auto overrideCreds=testOverrideCredentials(input);
+    operations.background([sftp,destination,checkpoint,event,overrideCreds](putgd::Error& error){
+     QJsonObject out;sftp->testDestination(destination,checkpoint,[&](QJsonObject result,putgd::Error e){out=result;error=e;},[event](const QString& message){event({{"event","notice"},{"message",message}});},overrideCreds);return out;
     },[path,reply=std::move(reply)](putgd::Error error,QJsonObject result){
      auto journalError=checkpointFile(path,{{"schemaVersion",1},{"phase","finished"},{"result",result},{"error",error.toJson()}});
      if(!error&&journalError)error=journalError;
@@ -860,6 +884,17 @@ int main(int argc,char* argv[]) {
     return;
    }
    if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   if(const auto overrideCreds=testOverrideCredentials(input)){
+    const auto typedClient=overrideCreds->values.value(putgd::gdrive::oauthClientKey()).trimmed();
+    const auto session=putgd::gdrive::parseOAuthSessionJson(overrideCreds->values.value(putgd::gdrive::oauthSessionKey()));
+    if(!typedClient.isEmpty()&&session){
+     const bool allowLoopback=putgd::gdrive::isLoopbackUrl(destination.settings["apiUrl"].toString());
+     putgd::Error parseErr;
+     const auto parsed=putgd::gdrive::parseOAuthClientJson(typedClient,allowLoopback,&parseErr);
+     if(!parsed){reply(parseErr,{});return;}
+     if(parsed->clientId!=session->clientId){reply({"credential_setup_required",putgd::strings::resident::setup_service::test_gdrive_client_mismatch(),{{"reason","binding"}}},{});return;}
+    }
+   }
    const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
    auto trail=std::make_shared<putgd::DestinationTestTrail>();
    auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
@@ -940,6 +975,13 @@ int main(int argc,char* argv[]) {
     return;
    }
    if(!operations.destinationTestsReady()){auto error=operations.notReadyError();error.details["notAttempted"]=true;reply(error,{});return;}
+   if(const auto overrideCreds=testOverrideCredentials(input)){
+    const auto typedAppKey=overrideCreds->values.value(putgd::dropbox::appKeyKey()).trimmed();
+    const auto session=putgd::dropbox::parseOAuthSessionJson(overrideCreds->values.value(putgd::dropbox::oauthSessionKey()));
+    if(!typedAppKey.isEmpty()&&session&&typedAppKey!=session->appKey){
+     reply({"credential_setup_required",putgd::strings::resident::setup_service::test_dropbox_app_key_mismatch(),{{"reason","binding"}}},{});return;
+    }
+   }
    const auto path=dataRoot+"/destination-tests/"+QUuid::createUuid().toString(QUuid::WithoutBraces)+".json";
    auto trail=std::make_shared<putgd::DestinationTestTrail>();
    auto checkpoint=[path,trail](const QJsonObject& data,std::function<void(putgd::Error)> ack){
@@ -1028,7 +1070,7 @@ int main(int argc,char* argv[]) {
  // A Test connection that passes in Settings clears an earlier failed upload's block.
  QObject::connect(&setup,&putgd::SetupService::changed,&bundles,[&setup,&bundles](const QString& id){
   setup.inspect(id,[&bundles](putgd::Error error,QJsonObject job){
-   if(!error&&job["kind"]=="testDestination"&&job["state"]=="completed")bundles.destinationTested(job["profileId"].toString());
+   if(!error&&job["kind"]=="testDestination"&&job["state"]=="completed"&&!job["result"].toObject()["ephemeralCredentials"].toBool())bundles.destinationTested(job["profileId"].toString());
   });
  });
  // Through SetupService, so it takes the destination's one setup slot like any other Test (#1872).

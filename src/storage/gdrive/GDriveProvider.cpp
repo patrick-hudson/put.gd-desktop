@@ -18,8 +18,11 @@
 namespace putgd {
 namespace {
 Error signInRequiredError(QJsonObject details = {}) {
+    const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+    if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
     return {QStringLiteral("credential_setup_required"),
-            putgd::strings::storage::gdrive_provider::not_in_to_google_drive(),
+            locked ? putgd::strings::storage::gdrive_provider::not_in_to_google_drive()
+                   : putgd::strings::storage::gdrive_provider::not_signed_in(),
             std::move(details)};
 }
 

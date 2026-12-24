@@ -367,9 +367,13 @@ class CliAdapter:
 
     async def call(self, method: str, params: Json, timeout: float | None = None) -> Json:
         key_file = None
+        credentials_file = None
         if method in {'setup.storeShortenerKey', 'setup.testShortener'}:
             params = dict(params)
             key_file = params.pop('keyFile', None)
+        elif method == 'setup.testDestination':
+            params = dict(params)
+            credentials_file = params.pop('credentialsFile', None)
         # A longer deadline for methods whose resident reply waits on the network.
         timeout = max(self.timeout, timeout or 0)
         request_id = str(uuid4())
@@ -383,6 +387,8 @@ class CliAdapter:
             args += ['--socket', self.socket]
         if key_file:
             args += ['--key-file', key_file]
+        if credentials_file:
+            args += ['--credentials-file', credentials_file]
         args += ['--params-stdin', method]
         try:
             process = await asyncio.create_subprocess_exec(
@@ -1530,11 +1536,16 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         return await adapter.call('setup.credentialHint', {'profileId': profile_id, 'expectedRevision': expected_revision})
 
     @server.tool(annotations=effect)
-    async def test_destination(profile_id: str, expected_revision: str) -> Json:
-        """Start Test connection for a saved destination and return its setupId; poll get_setup_job until state leaves running. S3 and Backblaze B2 upload a synthetic file, open its link and remove it. A Custom uploader (HTTP) uploads a synthetic file with its request, opens the returned link, and deletes the file only when the reply carried a deletion URL: its result has uploadStatus, link, publicReachable, deletionOffered and cleanupStatus (removed, or unsupported when the test file stays on the server), and replyExcerpt when the reply had no link where the destination looks. Needs loaded credentials."""
+    async def test_destination(profile_id: str, expected_revision: str, credentials_file: str | None = None) -> Json:
+        """Start Test connection for a saved destination and return its setupId; poll get_setup_job until state leaves running. S3 and Backblaze B2 upload a synthetic file, open its link and remove it. A Custom uploader (HTTP) uploads a synthetic file with its request, opens the returned link, and deletes the file only when the reply carried a deletion URL: its result has uploadStatus, link, publicReachable, deletionOffered and cleanupStatus (removed, or unsupported when the test file stays on the server), and replyExcerpt when the reply had no link where the destination looks. Pass credentials_file (an absolute path to a private mode-0600 JSON object file) to test unsaved credentials in memory without saving them; omitted fields fall back to saved credentials. Never supply raw credentials."""
         if not identifier(profile_id, 64) or not isinstance(expected_revision, str) or len(expected_revision) > 256:
             return invalid()
-        return await adapter.call('setup.testDestination', {'profileId': profile_id, 'expectedRevision': expected_revision})
+        params: Json = {'profileId': profile_id, 'expectedRevision': expected_revision}
+        if credentials_file is not None:
+            if not isinstance(credentials_file, str) or not credentials_file.startswith('/') or '\x00' in credentials_file or len(credentials_file) > 4096:
+                return invalid()
+            params['credentialsFile'] = credentials_file
+        return await adapter.call('setup.testDestination', params)
 
     @server.tool(annotations=effect)
     async def setup_shortener(shortener_id: str, expected_revision: str, action: str = 'test', key_file: str | None = None, definition: Json | None = None) -> Json:

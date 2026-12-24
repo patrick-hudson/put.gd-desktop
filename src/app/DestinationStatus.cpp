@@ -47,7 +47,8 @@ bool validRecord(const QJsonObject& record,quint64* revision) {
 DestinationStatus::DestinationStatus(QString path,SettingsService& settings,QObject* parent)
  :QObject(parent),path_(std::move(path)),settings_(settings) {}
 void DestinationStatus::load() {
- records_.clear();encryptRecords_.clear();credentialRevisions_.clear();keychainEntries_.clear();
+ records_.clear();encryptRecords_.clear();credentialRevisions_.clear();
+ {std::lock_guard lock(keychainMutex_);keychainEntries_.clear();}
  QFile file(path_);
  // A file from before #1890 has no record of saved keychain entries: the entries of a destination
  // that stored credentials (a revision above 0 in that file) then count as saved, so a store of
@@ -56,10 +57,13 @@ void DestinationStatus::load() {
  // the entries count as saved for this run only.
  const auto upgrade=[this](bool persist,bool revisions){
   const auto profiles=settings_.snapshot().profiles;
-  for(auto it=profiles.cbegin();it!=profiles.cend();++it) {
-   const auto credentials=(*it)["credentials"].toObject();
-   if(revisions){if(credentialRevisions_.value(it.key())>0)keychainEntries_.unite(ownedBy(it.key(),*it));}
-   else if(credentials["mode"]=="keychain"&&!credentials["reference"].toString().isEmpty())keychainEntries_.insert(credentials["reference"].toString());
+  {
+   std::lock_guard lock(keychainMutex_);
+   for(auto it=profiles.cbegin();it!=profiles.cend();++it) {
+    const auto credentials=(*it)["credentials"].toObject();
+    if(revisions){if(credentialRevisions_.value(it.key())>0)keychainEntries_.unite(ownedBy(it.key(),*it));}
+    else if(credentials["mode"]=="keychain"&&!credentials["reference"].toString().isEmpty())keychainEntries_.insert(credentials["reference"].toString());
+   }
   }
   if(persist)save();
  };
@@ -70,7 +74,7 @@ void DestinationStatus::load() {
  const auto root=document.object();
  const auto revisions=root["credentialRevisions"].toObject();
  for(auto it=revisions.begin();it!=revisions.end();++it)if(quint64 revision=0;revisionValue(it.value(),&revision))credentialRevisions_.insert(it.key(),revision);
- for(const auto& entry:root["keychainEntries"].toArray())if(entry.isString()&&!entry.toString().isEmpty()&&entry.toString().size()<=256)keychainEntries_.insert(entry.toString());
+ {std::lock_guard lock(keychainMutex_);for(const auto& entry:root["keychainEntries"].toArray())if(entry.isString()&&!entry.toString().isEmpty()&&entry.toString().size()<=256)keychainEntries_.insert(entry.toString());}
  const auto destinations=root["destinations"].toObject();
  for(auto it=destinations.begin();it!=destinations.end();++it) {
   const auto value=it.value().toObject();quint64 revision=0;if(!validRecord(value,&revision))continue;
@@ -109,7 +113,9 @@ void DestinationStatus::save() {
  }
  for(auto it=credentialRevisions_.cbegin();it!=credentialRevisions_.cend();++it)if(!sessionOnlyNow(it.key()))revisions.insert(it.key(),double(it.value()));
  // Always written, even empty: a file without it is one from before #1890.
- auto entries=QStringList(keychainEntries_.cbegin(),keychainEntries_.cend());entries.sort();
+ QStringList entries;
+ {std::lock_guard lock(keychainMutex_);entries=QStringList(keychainEntries_.cbegin(),keychainEntries_.cend());}
+ entries.sort();
  // A check made with session-only keys ends with the session, as the destination's own does.
  QJsonObject encrypts;for(auto it=encryptRecords_.cbegin();it!=encryptRecords_.cend();++it)if(!it->sessionOnly)encrypts.insert(it.key(),QJsonObject{{"passed",it->passed},{"reason",it->reason},{"fingerprint",it->fingerprint},{"credentialRevision",double(it->credentialRevision)}});
  QJsonObject root{{"schemaVersion",1},{"destinations",destinations},{"credentialRevisions",revisions},{"keychainEntries",QJsonArray::fromStringList(entries)},{"encryptChecks",encrypts}};
@@ -143,12 +149,19 @@ void DestinationStatus::credentialsChanged(const QString& profileId) {
  {std::lock_guard lock(encryptMutex_);for(const auto& id:std::as_const(affected))encryptRecords_.remove(id);}
  save();emit changed();
 }
+bool DestinationStatus::keychainSaved(const QString& reference) const {
+ std::lock_guard lock(keychainMutex_);
+ return keychainEntries_.contains(reference);
+}
 void DestinationStatus::keychainWritten(const QString& reference) {
- if(reference.isEmpty()||reference.size()>256||keychainEntries_.contains(reference))return;
- keychainEntries_.insert(reference);save();emit changed();
+ if(reference.isEmpty()||reference.size()>256)return;
+ {std::lock_guard lock(keychainMutex_);if(keychainEntries_.contains(reference))return;keychainEntries_.insert(reference);}
+ save();emit changed();
 }
 void DestinationStatus::keychainErased(const QString& reference) {
- if(keychainEntries_.remove(reference)){save();emit changed();}
+ bool removed=false;
+ {std::lock_guard lock(keychainMutex_);removed=keychainEntries_.remove(reference);}
+ if(removed){save();emit changed();}
 }
 void DestinationStatus::testFinished(const QString& profileId,const QString& fingerprint,quint64 revision,const Error& error) {
  // A test held back before it reached the provider, such as during journal recovery, proves nothing.
@@ -187,7 +200,7 @@ void DestinationStatus::prune() {
  {std::lock_guard lock(encryptMutex_);for(auto it=encryptRecords_.begin();it!=encryptRecords_.end();)if(!profiles.contains(it.key())){it=encryptRecords_.erase(it);removed=true;}else ++it;}
  for(auto it=credentialRevisions_.begin();it!=credentialRevisions_.end();)if(!profiles.contains(it.key())){it=credentialRevisions_.erase(it);removed=true;}else ++it;
  const auto owned=ownedEntries(profiles);
- for(auto it=keychainEntries_.begin();it!=keychainEntries_.end();)if(!owned.contains(*it)){it=keychainEntries_.erase(it);removed=true;}else ++it;
+ {std::lock_guard lock(keychainMutex_);for(auto it=keychainEntries_.begin();it!=keychainEntries_.end();)if(!owned.contains(*it)){it=keychainEntries_.erase(it);removed=true;}else ++it;}
  if(removed){save();emit changed();}
 }
 QJsonObject DestinationStatus::publicJson() const {

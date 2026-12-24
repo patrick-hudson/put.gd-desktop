@@ -754,8 +754,21 @@ bool tokenPiece(const QString& word,bool loose=false) {
  static const QString closers=QStringLiteral("\"'`}])\u201D\u2019,;");
  if(loose&&std::all_of(word.cbegin(),word.cend(),[](QChar c){return closers.contains(c);}))return false;
  if(loose)while(to>from+1&&closers.contains(word.at(to-1)))--to;
+ // #2825: in monospace fonts Tesseract can read a hyphen in a dashed token prefix as an em-dash, en-dash or minus
+ // ("sk—proj—…", "sk—ant—ap103-…", "alpat—…"). Don't count those dashes as noise in words opening with such a prefix.
+ static const QRegularExpression dashedPrefix(QStringLiteral("^(?:sk[\u2013\u2014\u2212-]{1,2}(?:proj|svcacct|admin|ant[\u2013\u2014\u2212-])|(?:[ga][lLiI1|]{1,2}pat|[xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:[abposr]|b?[ABDPOSR]))[\u2013\u2014\u2212-])"));
+ const bool hasDashedPrefix=dashedPrefix.match(word,from,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption).hasMatch();
+ const bool isSkPrefix=hasDashedPrefix&&word.mid(from,2)==QLatin1String("sk");
  int noise=0;
- for(qsizetype i=from;i<to;++i){const auto c=word.at(i);if(!tokenCharacter(c)){if(c.isSpace())return false;++noise;}}
+ for(qsizetype i=from;i<to;++i){
+  const auto c=word.at(i);
+  if(!tokenCharacter(c)){
+   if(c.isSpace())return false;
+   if(hasDashedPrefix&&(c==QChar(0x2013)||c==QChar(0x2014)||c==QChar(0x2212)))continue;
+   ++noise;
+  }
+ }
+ if(isSkPrefix)return noise*3<=int(to-from)+2;
  return noise<=qMax(1,int(to-from)/(loose?4:8));
 }
 // #1971/#1972: how a word is shaped, as interface text or not. The word is cut at every character
@@ -934,11 +947,12 @@ const QList<Prefix>& prefixes() {
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
   // (gipat-, glipat-); the short kinds would then be words (gift-).
   // #3339: its l lost or read into the g (gpat-, dpat-), with a dot read into the body or not: only before what randomBody()
-  // takes (see segmentMatches).
-  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat|[gd]pat)([-_.,]?)([A-Za-z0-9_-]{15,}|(?<=[gd]pat-)[A-Za-z0-9_-]{4,}[.][A-Za-z0-9_-]{8,}))"),26,true},
+  // takes (see segmentMatches). #2825: g read as a in monospace fonts (alpat-, aLpat-), gated the same way.
+  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|[ga][lLiI1|]{1,2}pat|[gd]pat)((?:--|[-_.,]?))([A-Za-z0-9_-]{15,}|(?<=[gd]pat-)[A-Za-z0-9_-]{4,}[.][A-Za-z0-9_-]{8,}))"),26,true},
   // #2851: its first x read as X too, or twice (xXOxb-).
-  // #2825: its o read as a, as a letter no token has or twice, and its second x as r or t: only before the first long number.
-  {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr]|x[oO0ax]{1,2}[xrt]b(?=-\d{9,}-))([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
+  // #2825: its o read as a, as a letter no token has or twice, and its second x as r or t; or tall x-height monospace fonts
+  // reading xoxb as X0XD, XOXD, XOXbD, X0Oxb: only before the first long number (matched before [abposr] so bD takes the D).
+  {QRegularExpression(R"(([xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:b?[ABDPOSR](?=-{1,2}\d{9,}-)|[abposr])|x[oO0ax]{1,2}[xrt]b(?=-\d{9,}-))((?:--|[-_.,]?))([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
   // #1894: a publishable key (pk_live_, pk_test_) is public by design and stays visible.
   // #2825: the l of "live" lost or read twice (sk_ive_, sk_lLive_), a dot read into the body.
@@ -947,9 +961,11 @@ const QList<Prefix>& prefixes() {
   // #1894: more providers' distinctive prefixes, their shapes as gitleaks' default rules give them
   // (MIT, github.com/gitleaks/gitleaks), tolerant of a lost or misread separator as above.
   // OpenAI (sk-proj-, sk-svcacct-, sk-admin-) and Anthropic (sk-ant-api03-, sk-ant-admin01-).
-  {QRegularExpression(R"((sk-(?:proj|svcacct|admin|ant-(?:api|admin)\d\d))([-_.,]?)([A-Za-z0-9_-]{20,}))"),164,true},
+  // #2825: i/0 confusions in api03 (ap103, api103, apid3, apid03) and doubled/em-dash hyphens.
+  {QRegularExpression(R"((sk--?(?:proj|svcacct|admin|ant--?(?:ap[i1lI|]{1,2}(?:d\d{1,2}|\d\d)|admin\d\d)))((?:--|[-_.,]?))([A-Za-z0-9_-]{20,}))"),164,true},
   // Google API keys, Hugging Face, npm and PyPI tokens.
-  {QRegularExpression(R"((AIza)()([A-Za-z0-9_-]{30,}))"),39,false,false,true},
+  // #2825: I read as l, 1, | or lI in monospace fonts (Alza…, AlIza…).
+  {QRegularExpression(R"((A[Il1|]{1,2}za)()([A-Za-z0-9_-]{30,}))"),39,false,false,true},
   {QRegularExpression(R"((hf)([_,.]?)([A-Za-z0-9]{30,}))"),37,true,false,true},
   {QRegularExpression(R"((npm)([_,.]?)([A-Za-z0-9]{30,}))"),40,true,false,true},
   {QRegularExpression(R"((pypi)([-_.,]?)(AgEIcHlwaS5vcmc[A-Za-z0-9_-]{20,}))"),180,true},
@@ -1044,11 +1060,14 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
  const auto webBegun=[&]{return web.from>=0&&current.text.size()-web.from>=12&&web.capitals>=3;};
  const auto secondBegun=[&]{const auto& t=current.text;return webBegun()&&web.dot>=web.from-1&&web.dot>=0&&web.dot+3<t.size()&&t.at(web.dot+1)=='e'&&t.at(web.dot+2)=='y'&&QStringLiteral("JjIl1)]}|[").contains(t.at(web.dot+3));};
  // #2825: a key of a known length that has begun in the segment, its separator as read. missing(): how many characters it
- // still lacks, once ten stand there with a digit, or with a capital and a small letter.
- struct Known {int from=-1,body=0,length=0;} known;
- const auto missing=[&]{
+ // still lacks, once ten stand there with a digit, or with a capital and a small letter (or immediately after a distinctive
+ // dashed OpenAI/Anthropic prefix such as "sk-proj" before a "-…" body piece).
+ struct Known {int from=-1,body=0,length=0;bool dashed=false;} known;
+ const auto missing=[&](const QString& nextWord={}){
   const int length=int(current.text.size())-known.from;
-  if(known.from<0||length<10||length>=known.length)return 0;
+  if(known.from<0||length>=known.length)return 0;
+  if(known.dashed&&length==known.body-known.from&&!nextWord.isEmpty()&&(nextWord.at(0)=='-'||nextWord.at(0)==QChar(0x2013)||nextWord.at(0)==QChar(0x2014)||nextWord.at(0)==QChar(0x2212)))return known.length-length;
+  if(length<10)return 0;
   bool digit=false,upper=false,lower=false;
   for(int i=known.body;i<current.text.size();++i){const auto c=current.text.at(i);digit=digit||c.isDigit();upper=upper||c.isUpper();lower=lower||c.isLower();}
   return digit||(upper&&lower)?known.length-length:0;
@@ -1074,11 +1093,13 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   // Inside a web token a third of a piece's characters may be misread ("ey|zdW1i0i]", "In®@."), but it is no word in brackets.
   // #2825: so may a piece of a key that has begun, when it is no longer than what the key lacks and no word.
   const auto misreadPiece=[&]{
-   const auto& word=plain.at(index);const int lacks=missing();
+   const auto& word=plain.at(index);const int lacks=missing(word);
    if(word.isEmpty()||(!webBegun()&&(lacks==0||word.size()>lacks+2))||gap>qMax(candidates.at(current.words.last()).rect.height(),candidates.at(index).rect.height()))return false;
-   const auto noise=std::count_if(word.cbegin(),word.cend(),[](QChar c){return !tokenCharacter(c);});
+   const bool alnum=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isLetterOrNumber();});
+   const auto noise=std::count_if(word.cbegin(),word.cend(),[&](QChar c){return !tokenCharacter(c)&&!(!webBegun()&&alnum&&(c==QChar(0x2013)||c==QChar(0x2014)||c==QChar(0x2212)));});
    const auto shape=wordShape(word);
-   return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(webBegun()?shape.odd>0||shape.ordinary<3:shape.odd>shape.ordinary);
+   const bool dashStart=known.dashed&&int(current.text.size())==known.body&&!word.isEmpty()&&(word.at(0)=='-'||word.at(0)==QChar(0x2013)||word.at(0)==QChar(0x2014)||word.at(0)==QChar(0x2212));
+   return noise*3<=word.size()+2&&std::none_of(word.cbegin(),word.cend(),[](QChar c){return c.isSpace();})&&(webBegun()?shape.odd>0||shape.ordinary<3:dashStart?shape.odd>0&&!shape.spoken:shape.odd>shape.ordinary);
   };
   const bool piece=tokenPiece(plain.at(index),loose);
   if((skip&&skip->contains(index))||!(piece||misreadPiece())){close();continue;}
@@ -1092,11 +1113,15 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    const auto tail=left.mid(qMax(left.lastIndexOf(':'),left.lastIndexOf('='))+1);
    const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
    // #2825: a key that isn't finished runs on over the hole recognition left in it, at most as wide as the characters it
-   // still misses, to a piece that is no word.
+   // still misses, to a piece that is no word. Variable-length sk-proj-/sk-ant- keys cap the hole at 12 characters and
+   // skip short table labels ("S3").
    const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));
     if(rest.odd<=rest.ordinary)return false;
+    int lacks=missing(plain.at(index));
+    if(known.dashed)lacks=plain.at(index).size()>=6?qMin(lacks,12):0;
     // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
-    return gap<=qMax(unfinishedKey(left),missing())*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
+    const double unit=known.dashed?qMax(glyph(previous),glyph(index)):glyph(previous);
+    return gap<=qMax(unfinishedKey(left),lacks)*unit||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn()){close();if(!piece)continue;}
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
@@ -1104,9 +1129,24 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])((?:[lI|1!jJ[{](?=eyJ))?ey[JjIl1)\\]}|\\[]|[kb]yJ)"));
    if(const auto m=start.match(plain.at(index));m.hasMatch())web.from=int(current.text.size()+m.capturedStart(1));
   }
-  {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|(g[lLiI1|]{1,2}pat-)|([xX]{1,2}[o0O][xX]{1,2}[abposr]-)|([sr]k_(?:[lLI1|]{0,2}ive|test)_))"));
-   static const std::array<int,5> lengths{20,40,26,56,32};
-   if(const auto m=start.match(plain.at(index));m.hasMatch()){const int kind=m.lastCapturedIndex();known={int(current.text.size()+m.capturedStart(kind)),int(current.text.size()+m.capturedEnd(kind)),lengths.at(size_t(kind-1))};}}
+  {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|([ga][lLiI1|]{1,2}pat[\u2013\u2014\u2212-]{1,2})|([xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:[abposr]|b?[ABDPOSR])[\u2013\u2014\u2212-]{1,2})|([sr]k_(?:[lLI1|]{0,2}ive|test)_)|(sk[\u2013\u2014\u2212-]{1,2}(?:proj|svcacct|admin|ant[\u2013\u2014\u2212-]{1,2}(?:ap[i1lI|]{1,2}(?:d\\d{1,2}|\\d\\d)|admin\\d\\d))[\u2013\u2014\u2212-]{0,2})|(A[Il1|]{1,2}za)|(hf_))"));
+   static const std::array<int,8> lengths{20,40,26,56,32,164,39,37};
+   const auto checkKnown=[&](const QString& probe,int offset,int reachPast){
+    if(const auto m=start.match(probe);m.hasMatch()){
+     const int kind=m.lastCapturedIndex();
+     if(offset+int(m.capturedEnd(kind))<=reachPast)return false;
+     const int len=lengths.at(size_t(kind-1))+(kind==7?qMax(0,int(m.capturedLength(kind))-4):0);
+     known={offset+int(m.capturedStart(kind)),offset+int(m.capturedEnd(kind)),len,kind==6};
+     return true;
+    }
+    return false;
+   };
+   if(!checkKnown(plain.at(index),int(current.text.size()),int(current.text.size()))&&known.from<0&&!current.words.isEmpty()){
+    int p=int(current.starts.size())-1;
+    while(p>0&&int(current.text.size())-current.starts.at(p-1)<=16)--p;
+    const int from=current.starts.at(p);
+    checkKnown(current.text.mid(from)+plain.at(index),from,int(current.text.size()));
+   }}
   if(web.from>=0){
    const auto& box=candidates.at(index).rect;const auto& word=plain.at(index);
    web.capitals+=int(std::count_if(word.cbegin()+qMax<qsizetype>(0,web.from-current.text.size()),word.cend(),[](QChar c){return c.isUpper();}));
@@ -1146,9 +1186,10 @@ QString wholeText(QString text) {
  return text;
 }
 constexpr auto unchecked=QRegularExpression::DontCheckSubjectStringMatchOption;
+bool isDashLike(QChar c) {return c==QChar(0x2013)||c==QChar(0x2014)||c==QChar(0x2212);}
 // The segment's text as the prefix bodies read it: a "|" as l, any other misread character as x, and a slash between two
-// letters or digits (#1839).
-QString bodiesOf(const QString& text) {
+// letters or digits (#1839). When `dashes` is true (#2825), en-dash, em-dash and minus read as "-" for dashed prefixes.
+QString bodiesOf(const QString& text,bool dashes=false) {
  QString bodies=text;
  // #2825: or right after a key's own beginning ("glpat-/kEHW…").
  const auto beginning=[&](qsizetype i){
@@ -1161,6 +1202,7 @@ QString bodiesOf(const QString& text) {
   auto& c=bodies[i];
   // An l is read as "|" in large text ("g|pat-…").
   if(c=='|')c='l';
+  else if(dashes&&isDashLike(c))c='-';
   else if(!tokenCharacter(c))c='x';
   else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i+1).isLetterOrNumber()&&(text.at(i-1).isLetterOrNumber()||beginning(i)))c='x';
  }
@@ -1200,7 +1242,9 @@ void findHeads(const Segment& segment) {
  // two heads start together (glcbt and glc), the first alternative must not hide the other.
  static const QList<QRegularExpression> each=[&]{QList<QRegularExpression> out;for(const auto& prefix:list)out.append(QRegularExpression(headOf(prefix.pattern.pattern())));return out;}();
  const auto text=wholeText(segment.text);const auto bodies=wholeText(bodiesOf(segment.text));
- for(const QString* subject:{&text,&bodies}){
+ QList<const QString*> subjects{&text,&bodies};QString dashedBodies;
+ if(std::any_of(segment.text.cbegin(),segment.text.cend(),isDashLike)){dashedBodies=wholeText(bodiesOf(segment.text,true));subjects.append(&dashedBodies);}
+ for(const QString* subject:subjects){
   // Every start, overlapping heads too: a match moves the search on by one character.
   for(qsizetype at=0;at<subject->size();){
    const auto m=combined.match(*subject,at,QRegularExpression::NormalMatch,unchecked);if(!m.hasMatch())break;
@@ -1222,7 +1266,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  const int base=segment.starts.at(first);
  findHeads(segment);
  // Built only once a prefix's head is in range: most parts of a long line have none.
- QString checkedText,bodies;bool views=false;
+ QString checkedText,bodies,dashedBodies;bool views=false;bool hasDash=false;
  for(int index=0;index<prefixes().size();++index){
   const auto& prefix=prefixes().at(index);
   // #1897: only a prefix whose head occurs in this part of the segment is searched for.
@@ -1231,7 +1275,12 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    const auto it=std::lower_bound(at.cbegin(),at.cend(),base);
    if(it==at.cend()||*it>=base+text.size())continue;
   }
-  if(!views){checkedText=wholeText(text);bodies=wholeText(bodiesOf(text));views=true;}
+  if(!views){
+   checkedText=wholeText(text);bodies=wholeText(bodiesOf(text));
+   hasDash=std::any_of(text.cbegin(),text.cend(),isDashLike);
+   if(hasDash)dashedBodies=wholeText(bodiesOf(text,true));
+   views=true;
+  }
   // Each start is tried in turn: a rejected candidate ("gho" in "ghost…") must not swallow a real
   // prefix inside its body, so the search resumes one character after it.
   static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[]"));
@@ -1284,7 +1333,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     // #2825: or any word before a Slack token's two long numbers or a GitLab token's random body ("usexoxb-…", "earerglpat-…").
     static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,12}$")),numbers(QStringLiteral("^\\d{9,}-\\d{9,}-"));
     if(letters.match(segment.text.mid(segment.starts.at(pieceAt(segment,at)),at-segment.starts.at(pieceAt(segment,at)))).hasMatch()
-     &&(numbers.match(candidate.captured(3)).hasMatch()||(candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence))))return true;
+     &&(numbers.match(candidate.captured(3)).hasMatch()||(candidate.captured(1).startsWith(QLatin1Char('g'))&&candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence))))return true;
     static const QRegularExpression word(QStringLiteral("^[A-Z][a-z]{1,11}$"));
     const int piece=segment.starts.at(pieceAt(segment,at));
     if(!word.match(segment.text.mid(piece,at-piece)).hasMatch())return false;
@@ -1313,7 +1362,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    }
    // #2825: "glpat" is no word, so its body may follow it without a separator when it is random ("glpatJSULW140ev…").
    if(prefix.boundary&&candidate.capturedLength(2)==0&&!pieceStart(segment,base+int(candidate.capturedStart(3)))
-    &&!(candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+    &&!(candidate.captured(1).startsWith(QLatin1Char('g'))&&candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
    // #1895: a placeholder ("sk_live_XXXXXXXX…", "AKIAXXXXXXXXXXXXXXXX") is no secret: a body, up to the
    // kind's length, of mask characters alone.
    // A kind of one length is judged on its body up to that length (a word can run on past it); any
@@ -1328,7 +1377,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     if(placeholder(judged)||masked(judged))continue;}
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
    // #3339: "gpat" and "gp" "at-" are also written in ordinary text ("the gp at-home visits").
-   if((candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat"))&&(candidate.captured(2)!=QLatin1String("-")||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+   // #2825: "alpat-" / "aLpat-" (monospace g read as a) is gated the same way.
+   const bool looseGitlab=candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat")||(candidate.captured(1).startsWith(QLatin1Char('a'))&&candidate.captured(1).endsWith(QLatin1String("pat")));
+   if(looseGitlab&&((candidate.captured(2)!=QLatin1String("-")&&candidate.captured(2)!=QLatin1String("--"))||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+   // #2825: Google API key with I read as l/1/|/lI ("Alza…", "AlIza…") needs a random body (keeps "Alza Corporation reported 2023 earnings" readable).
+   if(candidate.captured(1).endsWith(QLatin1String("za"))&&candidate.captured(1)!=QLatin1String("AIza")&&!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence))continue;
    // #2825: a dot read into a Stripe key's body stands inside a word or before a random one, not at a sentence's end
    // ("sk_live_test. Otherwise").
    if(candidate.captured(1).endsWith(QLatin1String("ive"))&&candidate.captured(3).contains('.')){
@@ -1363,7 +1416,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
      const auto beside=[&](int p){const auto &left=candidates->at(segment.words.at(p-1)).rect,&right=candidates->at(segment.words.at(p)).rect;return (right.left()-left.right()-1)*2<=qMin(left.height(),right.height());};
      bool fits=add(piece);
      while(fits&&pieceEnd(piece)-at<length&&piece<last&&pieceEnd(piece)==segment.starts.at(piece+1)&&beside(piece+1))fits=add(++piece);
-     if(fits&&pieceEnd(piece)-at==length&&odd>0&&hasDigit(segment.text.mid(at,length)))stop=pieceEnd(piece);
+     if(fits&&std::abs(pieceEnd(piece)-at-length)<=1&&odd>0&&hasDigit(segment.text.mid(at,pieceEnd(piece)-at)))stop=pieceEnd(piece);
     }
     const auto word=QStringView(segment.text).mid(at,stop-at);
     const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
@@ -1376,6 +1429,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   return QRegularExpressionMatch();
   };
   auto match=search(prefix.dotted?checkedText:bodies,false);
+  // #2825: monospace fonts can read a dashed token's hyphen as an em-dash, en-dash or minus ("sk—ant—…", "g Lpat—…").
+  // Tried alongside the default bodies view so a dash inside a non-dashed key's body (AKIA…) never loses its match.
+  if(!prefix.dotted&&hasDash){
+   if(const auto other=search(dashedBodies,false);other.hasMatch()&&(!match.hasMatch()||other.capturedStart()<match.capturedStart()))match=other;
+  }
   // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
   if(prefix.dotted&&(!match.hasMatch()||match.capturedStart()>0)&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
    auto read=checkedText;for(qsizetype i=0;i<read.size();++i)if(auto& c=read[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c)&&!((c=='{'||c=='[')&&QStringView(read).mid(i+1,3)==QLatin1String("eyJ")))c=c=='['&&i>1&&read.at(i-1)=='y'&&read.at(i-2)=='e'?']':'x';
@@ -1392,10 +1450,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // its end is not the token's; pieces after the core are kept or left out as words at a
    // segment's end.
    const int from=base+int(match.capturedStart());
+   const int exactLength=prefix.length+(match.captured(1).endsWith(QLatin1String("za"))?qMax(0,int(match.capturedLength(1))-4):0);
    const auto size=[&](int piece){return (piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size()))-segment.starts.at(piece);};
    while(end<last){
     const int offset=segment.starts.at(end+1)-from;
-    if(offset<prefix.length||(offset<prefix.length+2&&size(end+1)<=2))++end;else break;
+    if(offset<exactLength||(offset<exactLength+2&&size(end+1)<=2))++end;else break;
    }
   }else{
    // Otherwise the pieces up to half again its usual length, and all the body pattern took.
@@ -1710,6 +1769,25 @@ bool secretValue(QString value,bool numeric=false,const QString& name={},bool de
  if(nearMiss.match(value).hasMatch()&&value.size()<24)return false;
  return true;
 }
+const QList<QRegularExpression>& webhookPatterns() {
+ static const QList<QRegularExpression> patterns{
+  // The credential-bearing path whole: team, hook and secret (Sol on #1903).
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
+  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
+  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
+ };
+ return patterns;
+}
+bool webhookCredentialsMasked(const QString& url) {
+ static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
+ QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
+ if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
+ static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
+ return std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();});
+}
 // #1894: what a segment shows of a secret with no prefix of its own, as the pieces to cover:
 //  - a URL that carries a password (scheme://user:password@…, the @ sometimes lost to recognition: a
 //    password is anything but a port after the user's colon), from its scheme to the segment's end;
@@ -1731,22 +1809,19 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
  const auto from=[&](int first,int last){QList<int> words;for(int i=first;i<=last;++i)words.append(segment.words.at(i));return words;};
  const auto pieceEnd=[&](int piece){return piece+1<pieces?segment.starts.at(piece+1):int(segment.text.size());};
  // URLs with a password, webhooks and bot tokens.
- static const QList<QRegularExpression> urls{
-  QRegularExpression(QStringLiteral("(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|mssql|sqlserver|oracle|db2|cockroachdb|clickhouse|cassandra|couchdb|neo4j(?:\\+s)?|bolt|nats|kafka|mqtts?|memcached|elasticsearch|snowflake|ftps?|sftp|smtps?|imaps?|pop3s?|ldaps?|https?|wss?|ssh|git|svn|socks5h?|proxy):/{1,2}[^\\s/:@\\[\\]]{0,64}:(?!(?=[0-9]{1,5}(?:[/?#,;\"'`)\\]>\u201D\u2019]|$))(?![^\\s/?#@]*@))[^\\s/@]*")),
-  // The credential-bearing path whole: team, hook and secret (Sol on #1903).
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
-  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
-  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
+ static const QList<QRegularExpression> urls=[]{
+  QList<QRegularExpression> list{
+   QRegularExpression(QStringLiteral("(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|mssql|sqlserver|oracle|db2|cockroachdb|clickhouse|cassandra|couchdb|neo4j(?:\\+s)?|bolt|nats|kafka|mqtts?|memcached|elasticsearch|snowflake|ftps?|sftp|smtps?|imaps?|pop3s?|ldaps?|https?|wss?|ssh|git|svn|socks5h?|proxy):/{1,2}[^\\s/:@\\[\\]]{0,64}:(?!(?=[0-9]{1,5}(?:[/?#,;\"'`)\\]>\u201D\u2019]|$))(?![^\\s/?#@]*@))[^\\s/@]*")),
+  };
+  list+=webhookPatterns();
   // A Sentry DSN: its key is the URL's userinfo (https://<key>@o1.ingest.sentry.io/<project>). Kept at
   // this place in the list: sentry below names it.
-  QRegularExpression(QStringLiteral("(?i)https?:/{1,2}[0-9a-f]{12,}(?::[0-9a-f]+)?@(?:[A-Za-z0-9.-]{0,100}[.])?sentry[.,]io/[0-9]+")),
+  list.append(QRegularExpression(QStringLiteral("(?i)https?:/{1,2}[0-9a-f]{12,}(?::[0-9a-f]+)?@(?:[A-Za-z0-9.-]{0,100}[.])?sentry[.,]io/[0-9]+")));
   // A Telegram bot token: the bot's id, a colon and 35 characters (core.telegram.org/bots/api).
   // #1940: a bot's id has no leading zero; an xxd row's offset ("00000010:" and its groups) does.
-  QRegularExpression(QStringLiteral("(?<![0-9])[1-9][0-9]{5,11}:[A-Za-z0-9_-]{30,}")),
- };
+  list.append(QRegularExpression(QStringLiteral("(?<![0-9])[1-9][0-9]{5,11}:[A-Za-z0-9_-]{30,}")));
+  return list;
+ }();
  // The Sentry DSN pattern: its scheme starts a word as a password URL's does, its key is judged on its
  // own (not on any query after it), and one match a segment is enough (Sol on #1903).
  const QRegularExpression* sentry=nullptr;for(const auto& pattern:urls)if(pattern.pattern().contains(QLatin1String("sentry")))sentry=&pattern;
@@ -1806,12 +1881,7 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
    if(&pattern!=&urls.first()){
     const int endPiece=pieceAt(segment,int(m.capturedEnd()-1));
     const int urlEnd=endPiece+1<segment.starts.size()?segment.starts.at(endPiece+1):int(segment.text.size());
-    const auto url=segment.text.mid(m.capturedStart(),urlEnd-m.capturedStart());
-    static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
-    QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
-    if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
-    static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
-    if(std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();}))continue;
+    if(webhookCredentialsMasked(segment.text.mid(m.capturedStart(),urlEnd-m.capturedStart())))continue;
    }
    out.append(from(pieceAt(segment,m.capturedStart()),pieces-1));
   }
@@ -2442,8 +2512,52 @@ bool shownValue(const QString& raw) {
 // #1941: "password" in the languages of the fuzz report (#1931) and the common ones near them, and the
 // labels of a 2FA recovery or setup code, lower case.
 const QSet<QString>& translatedPasswords() {
- static const QSet<QString> labels{"passwort","kennwort","mot de passe","contraseña","contrasena","senha","palavra-passe","wachtwoord","lösenord","adgangskode","passord","salasana","heslo","hasło","haslo","jelszó","parolă","parola","şifre","sifre","пароль","密码","密碼","パスワード","비밀번호","암호","κωδικός","κωδικός πρόσβασης","סיסמה","סיסמא","كلمة المرور","كلمة السر","पासवर्ड","mật khẩu","รหัสผ่าน","kata sandi"};
+ static const QSet<QString> labels{"passwort","kennwort","mot de passe","contraseña","contrasena","contrasefia","contraseria","contrasenha","contrasefnia","senha","palavra-passe","wachtwoord","lösenord","adgangskode","passord","salasana","heslo","hasło","haslo","jelszó","parolă","parola","şifre","sifre","пароль","密码","密碼","パスワード","비밀번호","암호","κωδικός","κωδικός πρόσβασης","סיסמה","סיסמא","كلمة المرور","كلمة السر","पासवर्ड","mật khẩu","รหัสผ่าน","kata sandi"};
  return labels;
+}
+// #3788: a translated password label, or a translated password/key paired with a Wi-Fi/WLAN qualifier
+// ("WLAN Passwort", "WLAN-Passwort", "Mot de passe Wi-Fi", "Mot de passe du Wi-Fi", "Contraseña Wi-Fi",
+// "Contraseña de Wi-Fi", "WLAN-Schlüssel", "Clé Wi-Fi", "Clave Wi-Fi").
+enum class TranslatedLabel {None,Password,Wifi};
+TranslatedLabel translatedLabelKind(const QStringList& words) {
+ if(words.isEmpty()||words.size()>5)return TranslatedLabel::None;
+ const auto isPassword=[](const QStringList& w){
+  if(w.isEmpty())return false;
+  if(translatedPasswords().contains(w.join(' ')))return true;
+  if(w.size()>1){QStringList r=w;std::reverse(r.begin(),r.end());if(translatedPasswords().contains(r.join(' ')))return true;}
+  return false;
+ };
+ if(words.size()<=4&&isPassword(words))return TranslatedLabel::Password;
+ static const QSet<QString> standaloneWifi{"netzwerkschlüssel","netzwerkschlussel","wlan-netzwerkschlüssel","wlan-netzwerkschlussel","sicherheitsschlüssel","sicherheitsschlussel"};
+ if(words.size()==1&&standaloneWifi.contains(words.first()))return TranslatedLabel::Wifi;
+ static const QSet<QString> keyWords{"schlüssel","schlussel","schlissel","schliissel","schlitissel","netzwerkschlüssel","netzwerkschlussel","clé","cle","clave","chave","chiave","sleutel","klucz","ключ"};
+ const auto isPasswordOrKey=[&](const QStringList& w){return isPassword(w)||(w.size()==1&&keyWords.contains(w.first()));};
+ static const QSet<QString> wifiQual{"wi-fi","wifi","wlan","wpa","wpa2","wpa3","psk","wireless"};
+ static const QSet<QString> preps{"de","du","des","del","do","da","di","für","fur","fuer","von","vom","van","от","для","of","for"};
+ if(words.size()==1){
+  const auto& w=words.first();
+  for(const auto& q:wifiQual){
+   if(w.startsWith(q)&&w.size()>q.size()){
+    const auto rest=w.mid(q.size());
+    if(rest.front()==QLatin1Char('-')&&isPasswordOrKey({rest.mid(1)}))return TranslatedLabel::Wifi;
+    if(rest.front().isLetter()&&rest.front().script()!=QChar::Script_Latin&&isPassword({rest}))return TranslatedLabel::Wifi;
+   }
+   if(w.endsWith(QLatin1Char('-')+q)&&isPasswordOrKey({w.left(w.size()-q.size()-1)}))return TranslatedLabel::Wifi;
+  }
+  return TranslatedLabel::None;
+ }
+ const auto matchRest=[&](const QStringList& rest,bool leadingPrep){
+  if(isPasswordOrKey(rest))return true;
+  if(rest.size()>=2&&preps.contains(leadingPrep?rest.first():rest.last()))
+   return isPasswordOrKey(leadingPrep?rest.mid(1):rest.mid(0,rest.size()-1));
+  return false;
+ };
+ const auto isSplitWifi=[](const QString& a,const QString& b){return (a==QLatin1String("wi")||a==QLatin1String("wi-"))&&b==QLatin1String("fi");};
+ if(wifiQual.contains(words.first())&&matchRest(words.mid(1),true))return TranslatedLabel::Wifi;
+ if(words.size()>=3&&isSplitWifi(words.at(0),words.at(1))&&matchRest(words.mid(2),true))return TranslatedLabel::Wifi;
+ if(wifiQual.contains(words.last())&&matchRest(words.mid(0,words.size()-1),false))return TranslatedLabel::Wifi;
+ if(words.size()>=3&&isSplitWifi(words.at(words.size()-2),words.last())&&matchRest(words.mid(0,words.size()-2),false))return TranslatedLabel::Wifi;
+ return TranslatedLabel::None;
 }
 const QSet<QString>& codeLabels() {
  static const QSet<QString> labels{"recovery code","recovery codes","backup code","backup codes","recovery key","backup key","setup key","2fa secret","totp secret","mfa secret","emergency code","emergency codes"};
@@ -2452,7 +2566,8 @@ const QSet<QString>& codeLabels() {
 // What a label names: a secret, a password (its value may be digits alone), a Wi-Fi passphrase (its value
 // may be several words) or a 2FA code (digits alone too).
 enum class Label {None,Secret,Password,Passphrase,Code};
-Label labelKind(QStringList words) {
+Label labelKind(QStringList words,bool* isTranslated=nullptr) {
+ if(isTranslated)*isTranslated=false;
  static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
  QStringList kept;
  for(auto word:words){
@@ -2466,20 +2581,21 @@ Label labelKind(QStringList words) {
   if(hasDigit(word)&&std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isUpper();})&&!wpa.match(word).hasMatch())return Label::None;
   kept.append(word);
  }
- if(kept.isEmpty()||kept.size()>4)return Label::None;
- const auto phrase=kept.join(' ').toLower();
- QStringList reversed=kept;std::reverse(reversed.begin(),reversed.end());
- // Right-to-left labels (كلمة المرور) come out of a row in either order.
- const bool translated=translatedPasswords().contains(phrase)||translatedPasswords().contains(reversed.join(' ').toLower());
- if(codeLabels().contains(phrase))return Label::Code;
- if(!translated&&!secretName(kept.join('_')))return Label::None;
+ if(kept.isEmpty()||kept.size()>5)return Label::None;
+ QStringList lower;for(const auto& w:kept)lower.append(w.toLower());
+ const auto translated=translatedLabelKind(lower);
+ const auto phrase=lower.join(' ');
+ if(kept.size()<=4&&codeLabels().contains(phrase))return Label::Code;
+ if(translated==TranslatedLabel::None&&(kept.size()>4||!secretName(kept.join('_'))))return Label::None;
+ if(isTranslated)*isTranslated=translated!=TranslatedLabel::None;
+ if(translated==TranslatedLabel::Wifi)return Label::Passphrase;
  static const QRegularExpression wifi(QStringLiteral("passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key"));
  // A Wi-Fi setting about the key, not the key (802-11-wireless-security.key-mgmt: wpa-psk; Sol on #1952 kept
  // the general setting names as they were).
  {static const QRegularExpression about(QStringLiteral("(?:mgmt|management|method|cipher|proto|protocol|pairwise|group|flags)$"));
   if(wifi.match(phrase).hasMatch()&&about.match(phrase).hasMatch())return Label::None;}
  if(wifi.match(phrase).hasMatch())return Label::Passphrase;
- if(translated||passwordName(phrase))return Label::Password;
+ if(translated==TranslatedLabel::Password||passwordName(phrase))return Label::Password;
  return Label::Secret;
 }
 // #1941: values a label names beside or below it, on one visual row (`line`, its words in order) and
@@ -2534,12 +2650,24 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
  // A passphrase's next word: anything that starts no setting or label of its own (no "=" or ":").
  const auto plainWord=[](const QString& t){return !t.isEmpty()&&!t.contains('=')&&!t.contains(':')&&!t.contains(QChar(0xFF1A));};
  for(int j=0;j<n;++j){
-  // A translated label glued to its value: 密码：Summer2024!, Пароль:Crane7Queue.
+  // A translated label glued to its value: 密码：Summer2024!, Пароль:Crane7Queue, WLAN-Passwort:B3rlin#Netz26.
   {const auto& t=text(j);qsizetype at=-1;for(qsizetype c=1;c+1<t.size()&&at<0;++c)if(t.at(c)==':'||t.at(c)==QChar(0xFF1A))at=c;
-   if(at>0&&translatedPasswords().contains(t.left(at).toLower())){
-    const auto value=t.mid(at+1);
-    if(secretValue(value,true)&&!publicValue(value)&&(j==n-1||strongValue(value)))out.append(QList<int>{line.at(j)});
-    continue;}}
+   if(at>0){
+    const auto head=t.left(at).toLower();
+    bool matched=translatedLabelKind({head})!=TranslatedLabel::None;
+    if(!matched){
+     int low=j;while(low>qMax(0,j-4)&&!ending(text(low-1))&&!lone(low-1)&&gap(low-1,low)<=2.5)--low;
+     for(int i=low;i<j&&!matched;++i){
+      QStringList words;for(int x=i;x<j;++x)words.append(text(x).toLower());
+      words.append(head);
+      matched=translatedLabelKind(words)!=TranslatedLabel::None;
+     }
+    }
+    if(matched){
+     const auto value=t.mid(at+1);
+     if(secretValue(value,true)&&!publicValue(value)&&(j==n-1||strongValue(value)))out.append(QList<int>{line.at(j)});
+     continue;
+    }}}
   if(lone(j))continue;
   // A right-to-left label (סיסמה:, كلمة المرور:) reads its value on its left: the word just left of it,
   // which ends the row or its window's part of it, or reads as a password.
@@ -2566,17 +2694,19 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
     int ext=j,chars=int(text(j).size());while(ext+1<n&&chars+text(ext+1).size()<=80&&gap(ext,ext+1)<=2.5&&plainWord(text(ext+1)))chars+=int(text(++ext).size())+1;
     if(ext==n-1){QList<int> words;for(int w=j;w<=ext;++w)words.append(line.at(w));out.append(words);}
     continue;}}
-  const bool colon=ending(text(j))||(j+1<n&&lone(j+1));
   // The longest label first, so "Wi-Fi Password" starts its row; the words before the last never end
   // with a colon of their own ("User: bob Password:" is two labels).
   // A label's words are one phrase: a word space apart, never a column (a tiled window beside it).
-  int lowest=j;while(lowest>qMax(0,j-3)&&!ending(text(lowest-1))&&!lone(lowest-1)&&gap(lowest-1,lowest)<=2.5)--lowest;
-  int start=-1;Label kind=Label::None;
+  int lowest=j;while(lowest>qMax(0,j-4)&&!ending(text(lowest-1))&&!lone(lowest-1)&&gap(lowest-1,lowest)<=2.5)--lowest;
+  int start=-1;Label kind=Label::None;bool isTranslated=false;
   for(int i=lowest;i<=j&&start<0;++i){
    QStringList words;for(int w=i;w<=j;++w)words.append(text(w));
-   if((kind=labelKind(words))!=Label::None)start=i;
+   if((kind=labelKind(words,&isTranslated))!=Label::None)start=i;
   }
   if(start<0)continue;
+  // French puts a space before ":", which OCR can glue to the value ("Mot de passe du Wi-Fi :N1ce!Box26").
+  const bool gluedColon=isTranslated&&!ending(text(j))&&j+1<n&&text(j+1).size()>1&&(text(j+1).front()==':'||text(j+1).front()==QChar(0xFF1A))&&text(j+1).at(1)!=':';
+  const bool colon=ending(text(j))||(j+1<n&&lone(j+1))||gluedColon;
   int k=j+1+(j+1<n&&lone(j+1)?1:0);
   bool connector=false;
   if(!colon&&k<n&&(text(k).compare(QLatin1String("is"),Qt::CaseInsensitive)==0||text(k).compare(QLatin1String("was"),Qt::CaseInsensitive)==0)){connector=true;++k;}
@@ -2590,10 +2720,10 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    if(!leading||connector||below.isEmpty()||below.size()>(kind==Label::Secret?2:4))continue;
    {static const QRegularExpression word(QStringLiteral("^[\"'(]?(?:[A-Za-z][a-z]*|[A-Z]{2,4}[0-9]?)(?:[-'][A-Za-z][a-z]*)*[)\"']?[:\uFF1A]?$"));
     bool natural=true;for(int w=start;w<n;++w)natural=natural&&(word.match(text(w)).hasMatch()||lone(w));
-    // A translated label is a field's label too (Hasło:, Mật khẩu), in either order.
-    {QStringList words;for(int w=start;w<n;++w)if(!lone(w)){auto t=text(w);while(!t.isEmpty()&&colons.contains(t.back()))t.chop(1);while(!t.isEmpty()&&colons.contains(t.front()))t.remove(0,1);words.append(t.toLower());}
-     QStringList reversed=words;std::reverse(reversed.begin(),reversed.end());
-     natural=natural||translatedPasswords().contains(words.join(' '))||translatedPasswords().contains(reversed.join(' '));}
+    // A translated label is a field's label too (Hasło:, Mật khẩu, Contraseña Wi-Fi:), in either order.
+    {static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
+     QStringList words;for(int w=start;w<n;++w)if(!lone(w)){auto t=text(w);while(!t.isEmpty()&&colons.contains(t.back()))t.chop(1);while(!t.isEmpty()&&colons.contains(t.front()))t.remove(0,1);qsizetype a=0,b=t.size();while(a<b&&lead.contains(t.at(a)))++a;while(b>a&&trail.contains(t.at(b-1)))--b;t=t.mid(a,b-a);if(!t.isEmpty())words.append(t.toLower());}
+     natural=natural||translatedLabelKind(words)!=TranslatedLabel::None;}
     // ...or a setting with nothing after its "=" or ":", its value on the next row (POSTMARK_SERVER_TOKEN=).
     static const QRegularExpression setting(QStringLiteral("^[+-]?[\"']?[A-Za-z_][A-Za-z0-9_.-]*[\"']?[=:]$"));
     natural=natural||(start==n-1&&setting.match(text(start)).hasMatch());
@@ -2635,7 +2765,9 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
   const bool far=!colon&&!connector&&start==0&&gap(k-1,k)>=3;
   if(kind==Label::Passphrase||(far&&kind==Label::Password)){int ext=last,chars=0;for(int w=k;w<=last;++w)chars+=int(text(w).size())+1;while(ext+1<n&&chars+text(ext+1).size()<=80&&gap(ext,ext+1)<=2.5&&plainWord(text(ext+1)))chars+=int(text(++ext).size())+1;if(ext==n-1||gap(ext,ext+1)>6)last=ext;}
   QStringList words;for(int w=k;w<=last;++w)words.append(text(w));
+  if(gluedColon&&!words.isEmpty()&&words.first().size()>1)words.first().remove(0,1);
   const auto value=words.join(' ');
+  const auto& firstVal=words.first();
   // A value that is code reading the secret from elsewhere (std::env::var("DB_PASSWORD"), getPassword()) shows none.
   // A qualified call, a call on a quoted name, or an empty call; "pass(with-parentheses)" is a password.
   // The whole value: "getPassword()Crane7!" is a password (Sol on #1952).
@@ -2651,20 +2783,24 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    // The label is the setting's name for #1940's exemptions (a type after "api_key:", a token count).
    QStringList named;for(int w=start;w<=j;++w)named.append(text(w));
    auto name=named.join('_');while(!name.isEmpty()&&colons.contains(name.back()))name.chop(1);
-   const bool declared=(text(j).endsWith(':')||(j+1<n&&text(j+1)==QLatin1String(":")))&&!quotedValue(text(k));
-   if(space<=16||row)ok=secretValue(value,numeric,name,declared)&&(connector?strongValue(text(k)):(ends||strongValue(text(k))||quotedSpan));
+   const bool declared=(text(j).endsWith(':')||(j+1<n&&text(j+1)==QLatin1String(":"))||gluedColon)&&!quotedValue(firstVal);
+   if(space<=16||row)ok=secretValue(value,numeric,name,declared)&&(connector?strongValue(firstVal):(ends||strongValue(firstVal)||quotedSpan));
   }else if(start==0&&ends&&space>=3&&space<=80){
-   ok=secretValue(value,numeric)&&(hasDigit(value)||strongValue(value)||(kind==Label::Passphrase&&value.size()>=8));
+   static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
+   QStringList cleaned;
+   for(const auto& w:words){qsizetype a=0,b=w.size();while(a<b&&lead.contains(w.at(a)))++a;while(b>a&&trail.contains(w.at(b-1)))--b;if(b>a)cleaned.append(w.mid(a,b-a).toLower());}
+   const bool siblingLabel=translatedLabelKind(cleaned)!=TranslatedLabel::None;
+   ok=!siblingLabel&&secretValue(value,numeric)&&(hasDigit(value)||strongValue(value)||(kind==Label::Passphrase&&value.size()>=8));
   }else if(space<3&&(kind==Label::Password||kind==Label::Passphrase)){
    // Only a password word itself (password, passwd, Passwort…), not a key or token named in prose.
    static const QSet<QString> inlineWords{"password","passwd","passphrase","psk"};
    const auto word=bareValue(text(j)).toLower();
-   if(inlineWords.contains(word)||translatedPasswords().contains(word))ok=secretValue(quotedSpan?value:text(k),true)&&(quotedSpan||strongValue(text(k)));
+   if(inlineWords.contains(word)||translatedPasswords().contains(word))ok=secretValue(quotedSpan?value:firstVal,true)&&(quotedSpan||strongValue(firstVal));
    // A quoted value keeps its span to the closing quote; otherwise the value word and what is glued to it.
    if(ok&&!quotedSpan){last=k;while(last+1<n&&gap(last,last+1)<=0.6)++last;}
   }
   // The whole value, outer quotes and their spaces off, is checked too ("„12.3.4“", "« TODO »"; Sol on #1969).
-  if(!ok||publicValue(text(k))||publicValue(bareValue(value)))continue;
+  if(!ok||publicValue(firstVal)||publicValue(bareValue(value)))continue;
   QList<int> cover;for(int w=k;w<=last;++w)cover.append(line.at(w));
   out.append(cover);
  }
@@ -3070,6 +3206,147 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   close(int(keys.size()));}
  return out;
 }
+// #3776: webhook URLs (Slack, Discord, Teams, Zapier, Google Chat, Azure Logic) wrapped across
+// two or more lines in a narrow browser card, console panel, or word-wrapped editor.
+bool webhookMatched(const QString& text) {
+ static const QString closers=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
+ for(const auto& pattern:webhookPatterns()){
+  const auto m=pattern.match(text);
+  if(!m.hasMatch())continue;
+  auto url=text.mid(m.capturedStart());
+  qsizetype end=url.size();while(end>0&&closers.contains(url.at(end-1)))--end;
+  url.truncate(end);
+  if(webhookCredentialsMasked(url))continue;
+  return true;
+ }
+ return false;
+}
+QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<int,QList<int>>& lines,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QSet<int>& shown,bool hasConfidence) {
+ QList<QList<int>> out;
+ const auto& line=lines[keys.at(k)];
+ const auto looseSegs=segments(line,plain,candidates,true);
+ if(looseSegs.isEmpty())return out;
+ static const QRegularExpression webhookStart(QStringLiteral("(?i)(?:hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/|discord(?:app)?[.,]?com/|webhook[.,]?office[.,]?com/|hooks[.,]?zapier[.,]?com/|chat[.,]?googleapis[.,]?com/|logic[.,]?azure[.,]?com)"));
+ static const QString terminators=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
+ const auto glyphOf=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
+ const auto chunksOf=[&](const QList<int>& row){
+  QList<QList<int>> parts;
+  for(int i=0;i<row.size();++i){
+   const auto& a=candidates.at(row.at(qMax(0,i-1))).rect;const auto& b=candidates.at(row.at(i)).rect;
+   const double g=qMax(glyphOf(row.at(qMax(0,i-1))),glyphOf(row.at(i)));
+   if(parts.isEmpty()||b.left()-a.right()>6*qMax(1.0,g))parts.append(QList<int>{});
+   parts.last().append(row.at(i));
+  }
+  return parts;
+ };
+ const auto boxOf=[&](const QList<int>& ws){
+  QRect r;int chars=0,inked=0;
+  for(const int w:ws){r=r.united(candidates.at(w).rect);chars+=int(plain.at(w).size());inked+=candidates.at(w).rect.width();}
+  return std::pair{r,double(inked)/qMax(1,chars)};
+ };
+ const auto gluedEnd=[&](const QList<int>& ws,int from){
+  int end=from;
+  int reached=candidates.at(ws.at(from)).rect.right();
+  while(end+1<ws.size()){
+   const int cur=ws.at(end),nxt=ws.at(end+1);
+   const auto& b=candidates.at(nxt).rect;
+   const double g=qMax(1.0,qMax(glyphOf(cur),glyphOf(nxt)));
+   const double dist=b.left()-reached;
+   if(dist>1.25*g)break;
+   if(dist>0.6*g){
+    const auto& l=plain.at(cur);const auto& r=plain.at(nxt);
+    const bool urlJoin=(!l.isEmpty()&&QStringLiteral("./:_-").contains(l.back()))||(!r.isEmpty()&&QStringLiteral("./?&").contains(r.front()))||r.contains('/')||r.contains('=');
+    const auto shape=wordShape(r);
+    if(!urlJoin&&!(shape.odd>shape.ordinary&&!shape.spoken))break;
+   }
+   reached=qMax(reached,b.right());++end;
+  }
+  return end;
+ };
+ const auto rowChunks=chunksOf(line);
+ static const QRegularExpression assignStmt(QStringLiteral("^[A-Za-z_][A-Za-z0-9_.-]*[=:](?![=:\"'`)\\]};,\u201D\u2019]*$)"));
+ static const QRegularExpression otherStmt(QStringLiteral("^(?:[+-](?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)[=:][^=\\s\"'`\u201C\u201D\u2018\u2019]|[$#%>]|[\\w.-]+@[\\w.-]+:\\S*[$#%]|https?://)"),QRegularExpression::CaseInsensitiveOption);
+ static const QRegularExpression lineNum(QStringLiteral("^\\d{1,5}$"));
+ static const QRegularExpression urlChars(QStringLiteral("^[A-Za-z0-9_@%&=/?.,+-]+$"));
+ for(const auto& seg:looseSegs){
+  qsizetype startAt=-1;
+  for(auto it=webhookStart.globalMatch(seg.text);it.hasNext();)startAt=it.next().capturedStart();
+  if(startAt<0)continue;
+  const int startPiece=pieceAt(seg,startAt);
+  const int endPiece=gluedEnd(seg.words,startPiece);
+  const int lastWord=seg.words.at(endPiece);
+  if(plain.at(lastWord).isEmpty()||terminators.contains(plain.at(lastWord).back()))continue;
+  const QList<int>* home=nullptr;
+  for(const auto& ch:rowChunks)if(ch.contains(lastWord)){home=&ch;break;}
+  if(!home||home->last()!=lastWord)continue;
+  QString combined;QList<int> acc;
+  for(int p=startPiece;p<=endPiece;++p){acc.append(seg.words.at(p));combined+=plain.at(seg.words.at(p));}
+  // Open quote on the webhook's first line (for short letter-only tails closing it, e.g. Kate .env).
+  QString closing;
+  {QString chunkText;for(const int w:*home)chunkText+=plain.at(w);
+   const auto odd=[&](const QString& fam){qsizetype n=0;for(const auto c:std::as_const(chunkText))if(fam.contains(c))++n;return n%2==1;};
+   for(const auto& fam:{QStringLiteral("\"\u201C\u201D"),QStringLiteral("'\u2018\u2019\u2032"),QStringLiteral("`")})if(odd(fam)){closing=fam;break;}}
+  auto [prevBox,charW]=boxOf(*home);
+  const int chunkLeft=prevBox.left();
+  const int segLeft=candidates.at(seg.words.at(startPiece)).rect.left();
+  const int minLeft=qMin(chunkLeft,segLeft),maxLeft=qMax(chunkLeft,segLeft);
+  const bool lineNumbered=home->size()>1&&lineNum.match(plain.at(home->first())).hasMatch();
+  QList<int> best;int addedLines=0;
+  for(int follow=k+1;follow<keys.size()&&addedLines<8;++follow){
+   const auto& nextLine=lines[keys.at(follow)];
+   const auto nextBox=boxOf(nextLine).first;
+   if(nextBox.top()<=prevBox.top())continue;
+   if(nextBox.top()-prevBox.top()>3*qMax(prevBox.height(),nextBox.height()))break;
+   const auto nextChunks=chunksOf(nextLine);
+   const QList<int>* matchChunk=nullptr;int bestDist=INT_MAX;
+   for(const auto& ch:nextChunks){
+    const int left=candidates.at(ch.first()).rect.left();
+    if(left<minLeft-4.5*charW||left>maxLeft+4.5*charW)continue;
+    const int dist=std::abs(left-segLeft);
+    if(dist<bestDist){bestDist=dist;matchChunk=&ch;}
+   }
+   if(!matchChunk)continue;
+   const auto& u=*matchChunk;
+   const auto [uBox,uChar]=boxOf(u);
+   if(uBox.top()<=prevBox.top()||uBox.top()-prevBox.top()>3*qMax(prevBox.height(),uBox.height()))break;
+   if(lineNumbered&&u.size()>1&&lineNum.match(plain.at(u.first())).hasMatch())break;
+   const bool inQuery=combined.endsWith('?')||combined.endsWith('&');
+   if(otherStmt.match(plain.at(u.first())).hasMatch()||(!inQuery&&assignStmt.match(plain.at(u.first())).hasMatch())||digestLine(u,plain))break;
+   if(u.size()>=2&&(plain.at(u.at(1))==QLatin1String("=")||plain.at(u.at(1))==QLatin1String(":")))break;
+   const int runEnd=gluedEnd(u,0);
+   QList<int> runWords;QString cont;bool hasShown=false;
+   for(int p=0;p<=runEnd;++p){const int w=u.at(p);if(shown.contains(w))hasShown=true;runWords.append(w);cont+=plain.at(w);}
+   if(hasShown||cont.isEmpty()||combined.size()+cont.size()>320)break;
+   qsizetype coreEnd=cont.size();while(coreEnd>0&&terminators.contains(cont.at(coreEnd-1)))--coreEnd;
+   const QString core=cont.left(coreEnd);
+   const bool closedByPunct=core.size()<cont.size();
+   const bool closesQuote=!closing.isEmpty()&&closedByPunct&&std::any_of(cont.cbegin()+core.size(),cont.cend(),[&](QChar c){return closing.contains(c);});
+   if(core.isEmpty()||!urlChars.match(core).hasMatch())break;
+   // Don't swallow a separate prefixed token on the next line.
+   {const auto uSegs=segments(runWords,plain,candidates,false,&shown);
+    if(!uSegs.isEmpty()){
+     QList<Found> own;segmentMatches(uSegs.first(),0,int(uSegs.first().words.size())-1,own,&candidates,hasConfidence);
+     if(std::any_of(own.cbegin(),own.cend(),[](const Found& f){return f.length>0;}))break;
+    }}
+   // A pure token/secret tail (no path slash or query assignment) must look token-shaped rather than
+   // ordinary prose or a card/email row, unless it is a short tail closing the open quote from the
+   // webhook line. Path/query continuations skip otherMatch so a 17-19 digit Discord webhook ID or
+   // Teams UUID that happens to pass Luhn is not rejected.
+   if(!core.contains('/')&&!core.contains('=')&&!core.contains('&')){
+    if(otherMatch(runWords,plain,candidates))break;
+    const auto shape=wordShape(core);
+    const bool shortQuoted=closesQuote&&core.size()<=7;
+    if(!(shortQuoted||(shape.odd>shape.ordinary&&!shape.spoken)))break;
+   }
+   combined+=cont;acc+=runWords;++addedLines;
+   if(webhookMatched(combined))best=acc;
+   prevBox=uBox;charW=uChar;
+   if(closedByPunct||runEnd!=u.size()-1)break;
+  }
+  if(!best.isEmpty())out.append(best);
+ }
+ return out;
+}
 // #2134: each match with the rules that found it (KeyMatch::rules), for false-alarm reports.
 struct KeyMatch {QList<int> words;QStringList rules;};
 QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<QString>& plain) {
@@ -3192,6 +3469,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     if(closed){k=j;continue;}
    }}
   for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
+  add(wrappedWebhookMatches(keys,k,lines,plain,candidates,shown,hasConfidence),QStringLiteral("structural"));
   // #1941: labelled values beside or below their label, command-line flags and cookies.
   add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates),QStringLiteral("labelled"));
   add(commandMatches(line,plain,candidates),QStringLiteral("command"));
@@ -3358,6 +3636,25 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     // next line is another one (Sol on #1883). Counted from its prefix, so a dotted label before it
     // ("auth.session.jwt=") does not count, plus the header's dot of a token found by its payload.
     int dots=0;if(last.dotted){const auto token=segment.text.mid(last.prefix);dots=int(token.count('.')+token.count(','))+(last.payload?1:0);}
+    // #3791: a token inside an open URL authority ("https://ci:github_pat_…") has not yet reached
+    // "@host" on this line, so a wrapped continuation on the next line may end at "@host[/path]".
+    bool urlOpen=false;
+    if(!ownLine){
+     const int tokenAt=last.prefix>=0?last.prefix:segment.starts.at(last.from);
+     static const QRegularExpression scheme(QStringLiteral("(?i)(?:https?|git|ssh|ftps?|sftp|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|svn|socks5h?|proxy):/{1,2}"));
+     static const QString separators=QStringLiteral("=:,\"'`(<[\u201C\u2018");
+     qsizetype authority=-1;
+     for(auto it=scheme.globalMatch(segment.text);it.hasNext();){
+      const auto m=it.next();
+      if(m.capturedEnd()>tokenAt)break;
+      const int at=int(m.capturedStart());
+      if(pieceStart(segment,at)||(at>0&&separators.contains(segment.text.at(at-1))))authority=m.capturedEnd();
+     }
+     if(authority>=0){
+      const auto span=QStringView(segment.text).mid(authority);
+      urlOpen=!span.contains('@')&&!span.contains('/')&&!span.contains('?')&&!span.contains('#');
+     }
+    }
     for(int follow=k+1;follow<keys.size()&&words.last()==lines[keys.at(follow-1)].last();++follow){
      const auto& nextLine=lines[keys.at(follow)];
      {const auto [above,character]=box(lines[keys.at(follow-1)]);const auto below=box(nextLine).first;
@@ -3371,6 +3668,38 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
       qsizetype at=-1;for(qsizetype i=0;i<tailWord.size()&&at<0;++i)if(closing.contains(tailWord.at(i)))at=i;
       static const QRegularExpression alphabet(QStringLiteral("^[A-Za-z0-9+/=_-]{1,7}$")),after(QStringLiteral("^[)\\]};,]*$"));
       if(at>0&&alphabet.match(tailWord.left(at)).hasMatch()&&after.match(tailWord.mid(at+1)).hasMatch()){words.append(nextLine.first());break;}
+     }
+     // #3791: a wrapped token inside an open URL authority may end on this line at "@host[/path]".
+     // Judge only the token tail before "@" so the host and path neither trip the lowercase-prose
+     // and length caps nor reject the wrap via the email rule on "<tail>@host".
+     if(urlOpen&&!nextFacts.pem&&!nextFacts.statement){
+      static const QRegularExpression number(QStringLiteral("^\\d{1,5}$"));
+      const bool fromSegment=!next.isEmpty()&&next.first().words.first()==nextLine.first();
+      if(!(nextFacts.numbered&&number.match(plain.at(line.first())).hasMatch())&&(fromSegment||!shown.contains(nextLine.first()))){
+       const QString& candidate=fromSegment?next.first().text:plain.at(nextLine.first());
+       const qsizetype at=candidate.indexOf('@');
+       if(at>0){
+        const auto tokenTail=candidate.left(at);
+        const int hostPiece=fromSegment?pieceAt(next.first(),qMin(int(candidate.size())-1,int(at+1))):0;
+        const int hostEnd=fromSegment&&hostPiece+1<next.first().starts.size()?next.first().starts.at(hostPiece+1):int(candidate.size());
+        const auto hostRest=candidate.mid(at+1,qMax<qsizetype>(0,hostEnd-(at+1)));
+        static const QRegularExpression urlHost(QStringLiteral("^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+|localhost)(?::\\d{1,5})?(?:[/?#].*|[)\"'`\\]};,\u201D\u2019\u00BB]*)$"),QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression tailChars(QStringLiteral("^[A-Za-z0-9+/=_-]+$"));
+        bool tailDigit=false,tailUpper=false;
+        for(const auto c:tokenTail){tailDigit=tailDigit||c.isDigit();tailUpper=tailUpper||c.isUpper();}
+        const auto shape=wordShape(tokenTail);
+        const bool shortUrlTail=tokenTail.size()>=1&&tokenTail.size()<8&&last.length>0&&!last.dotted&&used<last.length&&used+tokenTail.size()<=last.length+4&&tailChars.match(tokenTail).hasMatch()&&(hostRest.contains('/')||hostRest.contains(':'));
+        const bool longUrlTail=tokenTail.size()>=8&&(tailDigit||tailUpper)&&shape.odd>shape.ordinary&&!shape.spoken&&tokenTail.size()<=qMax(8,int(segment.text.size()))+2&&tokenPiece(tokenTail);
+        const bool withinLength=last.length==0||last.dotted||used+tokenTail.size()<=last.length*3/2;
+        const int endPiece=fromSegment?pieceAt(next.first(),at-1):0;
+        const bool ownPrefix=fromSegment&&std::any_of(ownOf(nextFacts).cbegin(),ownOf(nextFacts).cend(),[&](const Found& f){return f.length>0&&f.from<=endPiece;});
+        if(!ownPrefix&&urlHost.match(hostRest).hasMatch()&&withinLength&&(longUrlTail||shortUrlTail)){
+         if(fromSegment)for(int p=0;p<=endPiece;++p)words.append(next.first().words.at(p));
+         else words.append(nextLine.first());
+         break;
+        }
+       }
+      }
      }
      if(next.isEmpty()||next.first().words.first()!=nextLine.first()||nextFacts.pem)break;
      // A new statement, or beside a line number on the token's own line another numbered line.
@@ -3400,6 +3729,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
       const bool part=last.dotted&&(ending.endsWith('.')||ending.endsWith(','));
       if(std::any_of(own.cbegin(),own.cend(),[&](const Found& f){return f.length>0&&!(((part&&dots<=2)||((last.length==0||(last.dotted&&dots<2))&&f.payload))&&f.dotted);}))break;}
      used+=int(tail.size());ending=tail;
+     if(urlOpen&&(tail.contains('@')||tail.contains('/')||tail.contains('?')||tail.contains('#')))urlOpen=false;
      // A remainder ends at the quote that closes the token ("…==”" "// note" stays out).
      {bool closed=false;
       for(const int w:next.first().words){words.append(w);const auto& t=plain.at(w);if(!closing.isEmpty()&&!t.isEmpty()&&(closing.contains(t.back())||(t.size()>1&&closing.contains(t.at(t.size()-2))&&QStringLiteral(",;)]}").contains(t.back())))){closed=true;break;}}
@@ -4561,7 +4891,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // phoneWidths: the same before a label or a "~" is left out, so a word's glyph width stays true (columnGap).
  QList<QString> phoneDigits,phoneWidths;QList<bool> splitTail(plain.size(),false);
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$")),split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$")),
-   tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
+   tail(QStringLiteral("^(\\d{1,3}-\\d{2,4})(?:[,;|/\\[\\]\\x{00a6}\\x{2502}\\x{2503}\\x{2551}].*)?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
   // reads on into the next word when that word is the ID's tail: one hyphen and fewer than seven digits,
   // so no phone of its own (B6 555-0143 and Suite B6 555-201-3344 keep their phones). A phone label before
@@ -4592,10 +4922,12 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     }}
    const bool afterGroup=(sameRun&&group.match(plain.at(i-1)).hasMatch())||labelled;
    QString next;
-   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()
-      &&tail.match(numbers.at(i+1)).hasMatch()&&digits(numbers.at(i+1))<7){
-    const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
-    if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
+   if(!labelled&&i+1<plain.size()&&candidates.at(i+1).line==candidates.at(i).line&&split.match(plain.at(i)).hasMatch()){
+    const auto tailMatch=tail.match(numbers.at(i+1));
+    if(tailMatch.hasMatch()&&digits(tailMatch.captured(1))<7){
+     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
+     if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=tailMatch.captured(1);
+    }
    }
    phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));phoneWidths.append(phoneDigits.last());
    // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
@@ -4618,6 +4950,44 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
  QSet<int> taken,keyTaken;QList<Match> matches;
+ // #3678: per-word character spans [from, to) inside plain.at(w) claimed by an earlier match, so a shared
+ // word is released when a later match sits on the other side of a field separator (comma, semicolon, pipe,
+ // broken bar, Unicode vertical table bar, direct slash not following an IP address, or a single "]"/"["
+ // where OCR misread a glued pipe). Keeping a list of spans per word avoids merging two disjoint matches at
+ // opposite ends of a CSV word into one span that appears to overlap a middle match (e.g. a phone before and
+ // a wrapped tail after a card in one CSV cell).
+ struct Span {qsizetype from=0,to=0;};
+ struct Claim {QList<Span> spans;bool ip=false;bool exact=true;};
+ QHash<int,Claim> claimed;
+ const auto hasSeparator=[](const QString& text,qsizetype from,qsizetype to,bool allowDirect){
+  static const QString bars=QStringLiteral(",;|\u00A6\u2502\u2503\u2551");
+  bool slash=false,alnum=false;
+  for(qsizetype i=from;i<to;++i){
+   const QChar c=text.at(i);
+   if(bars.contains(c))return true;
+   if(c=='/')slash=true;
+   else if(c.isLetterOrNumber())alnum=true;
+  }
+  if(!allowDirect||alnum)return false;
+  return slash||(to-from==1&&(text.at(from)==']'||text.at(from)=='['));
+ };
+ const auto spanMap=[&](const Joined& joined,const QList<QString>& view,qsizetype start,qsizetype length){
+  QHash<int,QList<Span>> spans;
+  const qsizetype end=qMin(start+length,joined.owner.size());
+  for(qsizetype i=start;i<end;){
+   const int w=joined.owner.at(i);
+   if(w<0){++i;continue;}
+   qsizetype ws=i;while(ws>0&&joined.owner.at(ws-1)==w)--ws;
+   qsizetype j=i;while(j<end&&joined.owner.at(j)==w)++j;
+   const qsizetype size=plain.at(w).size();
+   if(view.at(w).size()==size){
+    auto& list=spans[w];const Span s{i-ws,j-ws};
+    if(!std::any_of(list.cbegin(),list.cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))list.append(s);
+   }
+   i=j;
+  }
+  return spans;
+ };
  // #1840: the words an email match took in by a local-part join are claimed
  // last, and only where no other match holds them, so a join never costs
  // another kind its match or an address its match.
@@ -4634,15 +5004,27 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // The rules run in order of specificity; a word belongs to the first match.
  for(const auto& rule:rules()){
   if(!chosen.contains(rule.category))continue;
-  QList<QList<int>> pending;
+  struct Pending {QList<int> words;QHash<int,QList<Span>> spans;};
+  QList<Pending> pending;
   // Merge the matches that share a word before reserving any word, so a wrapped continuation
   // cannot be discarded merely because its prefix matched the plain view.
-  const auto merge=[&](QList<int> words){
+  const auto merge=[&](Pending item){
    for(qsizetype i=0;i<pending.size();){
     const auto& prior=pending.at(i);
-    if(std::any_of(prior.cbegin(),prior.cend(),[&](int w){return words.contains(w);})){for(int w:prior)if(!words.contains(w))words.append(w);pending.removeAt(i);i=0;}else ++i;
+    if(std::any_of(prior.words.cbegin(),prior.words.cend(),[&](int w){return item.words.contains(w);})){
+     for(int w:prior.words){
+      const bool had=item.words.contains(w);
+      if(!had)item.words.append(w);
+      const auto pit=prior.spans.constFind(w);
+      if(pit==prior.spans.cend())item.spans.remove(w);
+      else if(!had)item.spans.insert(w,pit.value());
+      else if(auto cit=item.spans.find(w);cit!=item.spans.end())
+       for(const Span& s:pit.value())if(!std::any_of(cit->cbegin(),cit->cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))cit->append(s);
+     }
+     pending.removeAt(i);i=0;
+    }else ++i;
    }
-   std::sort(words.begin(),words.end());pending.append(words);
+   std::sort(item.words.begin(),item.words.end());pending.append(std::move(item));
   };
   // #1939: card and phone numbers stop at a column gap (columnGap). A card printed with wide, even gaps
   // between its groups is still one card: a last card pass joins across columns and takes only those.
@@ -5019,22 +5401,27 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto header=identifiers.constFind(candidates.at(words.first()).line);
      if(header!=identifiers.cend()&&!words.contains(*header))continue;
     }
-    merge(words);
+    merge({words,spanMap(joined,view,start,length)});
    }
   }
-  if(rule.category=="card"||rule.category=="ip")for(const auto& words:issuedCards(plain,candidates,pending,rule.category=="ip"?rule.view:0))merge(words);
+  if(rule.category=="card"||rule.category=="ip"){
+   QList<QList<int>> foundWords;foundWords.reserve(pending.size());
+   for(const auto& item:std::as_const(pending))foundWords.append(item.words);
+   for(const auto& words:issuedCards(plain,candidates,foundWords,rule.category=="ip"?rule.view:0))merge({words,{}});
+  }
   // Last, so a word that an address holds already stays its own.
   if(rule.category=="email"){
    // An address in pieces takes the place of a part of it that the email rule took for one (emil@papermoon example, of "emil@papermoon example org").
    for(const auto& words:columnAddresses(plain,email,candidates)){
     const auto inside=[&](int w){return words.contains(w);};
-    const auto part=[&](const QList<int>& prior){return prior.size()<words.size()&&std::all_of(prior.cbegin(),prior.cend(),inside);};
-    if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const QList<int>& prior){return part(prior)||std::none_of(prior.cbegin(),prior.cend(),inside);}))pending.removeIf(part);
-    pending.append(words);
+    const auto part=[&](const Pending& prior){return prior.words.size()<words.size()&&std::all_of(prior.words.cbegin(),prior.words.cend(),inside);};
+    if(words.size()>1&&std::none_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);})&&std::all_of(pending.cbegin(),pending.cend(),[&](const Pending& prior){return part(prior)||std::none_of(prior.words.cbegin(),prior.words.cend(),inside);}))pending.removeIf(part);
+    pending.append({words,{}});
    }
-   pending.append(domainColumns(plain,candidates,identifiers,spellingLinesOut));
+   for(const auto& words:domainColumns(plain,candidates,identifiers,spellingLinesOut))pending.append({words,{}});
   }
-  for(auto words:pending){
+  for(auto item:pending){
+   auto& words=item.words;
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
    words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return joined.contains(w);}),words.end());
@@ -5042,19 +5429,37 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    // number of its kind: one joined across a column to a recovery code or a seed word ("+91 98828 72263" "21.")
    // stays covered. The whole number was validated: what the key left of it stays covered (Sol on #1952: "212 555"
    // beside a code).
-   // #1939: likewise in a CSV row, where one word may hold the end of one field and the start of the next
-   // (alice@example.com,+1 then 202 555 0143): an earlier match that holds such a comma- or semicolon-glued word
-   // already covers it. Both apply in one pass, so a number between an address and a key keeps its middle (Sol
-   // on #1957).
-   // #3667: and a card whose first word holds the end of an address, whatever stands between them
-   // (alice@example.com|4111 1111 1111 1111).
+   // #1939, #3667, #3678: likewise when one word holds the end of one field and the start of the next, joined by
+   // a comma, semicolon, pipe, broken bar, Unicode table bar or a direct slash (alice@example.com|+1 202 555 0143,
+   // 4111 1111 1111 1111|alice@example.com): an earlier match that holds its side of the separator already covers
+   // that shared word, while overlapping matches (host|192.168.10.20 200) and CIDR prefixes (2001:db8::1/64 8080 443)
+   // stay blocked. Both apply in one pass, so a number between an address and a key keeps its middle (Sol on #1957).
    {const bool number=rule.category=="phone"||rule.category=="card";const int first=words.value(0,-1);
-    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
+    const auto separated=[&](int w){
+     const auto prev=claimed.constFind(w);
+     if(prev==claimed.cend())return false;
+     if(!prev->exact)return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     const auto cur=item.spans.constFind(w);
+     if(cur==item.spans.cend())return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     for(const Span& s:cur.value())
+      for(const Span& p:prev->spans){
+       const bool ok=p.to<=s.from?hasSeparator(plain.at(w),p.to,s.from,!prev->ip)
+                    :s.to<=p.from?hasSeparator(plain.at(w),s.to,p.from,true):false;
+       if(!ok)return false;
+      }
+     return true;
+    };
+    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(separated(w)||(keyTaken.contains(w)&&hasSeparator(plain.at(w),0,plain.at(w).size(),false)))));};
     if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),released)&&!std::all_of(words.cbegin(),words.cend(),released)
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}
    if(words.isEmpty()||std::any_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);}))continue;
-   for(int w:words)taken.insert(w);matches.append({rule.category,words,ruleName(rule)});
+   for(int w:words){
+    taken.insert(w);
+    const auto it=item.spans.constFind(w);
+    claimed.insert(w,{it!=item.spans.cend()?it.value():QList<Span>{},rule.category=="ip",it!=item.spans.cend()});
+   }
+   matches.append({rule.category,words,ruleName(rule)});
    if(!joined.isEmpty())soft.append({int(matches.size())-1,joined});
   }
  }

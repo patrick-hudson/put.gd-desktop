@@ -30,7 +30,8 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     // Explicit setup: asks the service's site for an answer and checks the stored userhash's
     // shape. It uploads nothing, so nothing is left behind on a host put.gd can't clean up.
-    void testDestination(const Destination&, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     // Empty when every value an upload needs is loaded; otherwise what is missing.
     Error readiness(const Destination&) const;
     // The worker executable: the installed sibling, or the build tree's.
@@ -38,7 +39,8 @@ public:
 private:
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
-                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {});
+                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
+                     const Credentials* overrideCredentials = nullptr);
     CredentialStore& credentials_;
     QString id_;
     std::atomic_int active_{0};

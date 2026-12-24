@@ -255,7 +255,7 @@ private:
  QString checkText(const QJsonObject& profile,const QString& passed,const QString& testFailed,const QString& uploadFailed,const QString& untested)const;
  void updateProtonAccountDisplay();void sizeProtonAccountButtons();bool applyProtonAccountResult(const QString&,const QJsonObject&,bool write);
  QString setupBlockedReason()const;bool admitSetup();
- void beginSetup(const QString&,const QJsonObject& input={});void pollSetup();void updateSetupButton();void updateStoreButtons();void configurationChanged();
+ QJsonObject typedTestCredentials()const;void beginSetup(const QString&,const QJsonObject& input={});void pollSetup();void updateSetupButton();void updateStoreButtons();void configurationChanged();
  // A control's own (provider) enabled state; setup in progress disables it on top.
  void allowControl(QWidget*,bool allowed);bool setupBusy_=false;
  void setupFeedback(const QString&,bool success=false);

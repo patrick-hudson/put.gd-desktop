@@ -1471,9 +1471,10 @@ bar->addWidget(selectionNote_,1);
  connect(errorNotice_->dismissButton(),&QToolButton::clicked,this,&HistoryWindow::dismissNotice);
  // Hovering or focusing the notice keeps it until it is left.
  errorNotice_->setAttribute(Qt::WA_Hover);
- savedCopy_=new Ui::Surface("surface",{},footerBar);savedCopy_->setObjectName("historySavedCopy");{auto* saved=new QHBoxLayout(savedCopy_);const int pad=space(Space::s);saved->setContentsMargins(pad,pad,pad,pad);saved->setSpacing(space(Space::s));savedLabel_=new Ui::ElidedLabel(savedCopy_);savedLabel_->setObjectName("historySavedLabel");Ui::role(savedLabel_,"success");saved->addWidget(savedLabel_,1);auto* show=new QPushButton(strings::history::window::show_in_folder(),savedCopy_);show->setObjectName("showHistorySavedCopy");show->setMinimumWidth(show->sizeHint().width());saved->addWidget(show);connect(show,&QPushButton::clicked,this,&HistoryWindow::showSavedCopy);auto* path=new QPushButton(strings::history::window::copy_path(),savedCopy_);path->setObjectName("copyHistorySavedPath");path->setMinimumWidth(path->sizeHint().width());saved->addWidget(path);connect(path,&QPushButton::clicked,this,&HistoryWindow::copySavedPath);auto* dismiss=Ui::toolButton({}, {},"quiet",savedCopy_);dismiss->setObjectName("dismissHistorySavedCopy");dismiss->setIcon(Ui::chromeIcon("close"));dismiss->setAccessibleName(strings::history::window::dismiss_saved_copy());dismiss->setToolTip(strings::history::window::dismiss());dismiss->setFixedSize(Ui::scaled(Ui::Metric::iconTarget),Ui::scaled(Ui::Metric::iconTarget));saved->addWidget(dismiss);connect(dismiss,&QToolButton::clicked,this,&HistoryWindow::dismissSavedCopy);}savedCopy_->hide();footerBox->addWidget(savedCopy_);
+ savedCopy_=new Ui::Surface("surface",Qt::TopEdge,footerBar);savedCopy_->setObjectName("historySavedCopy");savedCopy_->setAttribute(Qt::WA_Hover);{auto* saved=new QHBoxLayout(savedCopy_);const int pad=space(Space::s);saved->setContentsMargins(pad,pad,pad,pad);saved->setSpacing(space(Space::s));savedLabel_=new Ui::ElidedLabel(savedCopy_);savedLabel_->setObjectName("historySavedLabel");Ui::role(savedLabel_,"success");saved->addWidget(savedLabel_,1);auto* show=new QPushButton(strings::history::window::show_in_folder(),savedCopy_);show->setObjectName("showHistorySavedCopy");show->setMinimumWidth(show->sizeHint().width());show->installEventFilter(this);saved->addWidget(show);connect(show,&QPushButton::clicked,this,&HistoryWindow::showSavedCopy);auto* path=new QPushButton(strings::history::window::copy_path(),savedCopy_);path->setObjectName("copyHistorySavedPath");path->setMinimumWidth(path->sizeHint().width());path->installEventFilter(this);saved->addWidget(path);connect(path,&QPushButton::clicked,this,&HistoryWindow::copySavedPath);auto* dismiss=Ui::toolButton({}, {},"quiet",savedCopy_);dismiss->setObjectName("dismissHistorySavedCopy");dismiss->setIcon(Ui::chromeIcon("close"));dismiss->setAccessibleName(strings::history::window::dismiss_saved_copy());dismiss->setToolTip(strings::history::window::dismiss());dismiss->setFixedSize(Ui::scaled(Ui::Metric::iconTarget),Ui::scaled(Ui::Metric::iconTarget));dismiss->installEventFilter(this);saved->addWidget(dismiss);connect(dismiss,&QToolButton::clicked,this,&HistoryWindow::dismissSavedCopy);}savedCopy_->hide();footerBox->addWidget(savedCopy_);
+ savedCopyTimer_=new QTimer(this);savedCopyTimer_->setObjectName("historySavedCopyTimer");savedCopyTimer_->setSingleShot(true);savedCopyTimer_->setInterval(savedCopyMs);connect(savedCopyTimer_,&QTimer::timeout,this,&HistoryWindow::dismissSavedCopy);
  {
-  status_=Ui::floatingFeedback(this,{errorNotice_,savedCopy_});
+  status_=Ui::floatingFeedback(this,{errorNotice_});
  }
  status_->setTextFormat(Qt::PlainText);
  status_->setObjectName("historyStatus");
@@ -1714,7 +1715,7 @@ void HistoryWindow::updateFooterLayout(){
  if(headingRow&&!details&&!selecting){tools->removeWidget(heading);tools->addWidget(heading,0,0,1,column);}header->show();header->setProperty("wrapped",wrap);
  columns_->hide();
  footerRow_->setVisible(pageCount()>1);
- footerBar_->setVisible((selectionBar_->parentWidget()==footerBar_&&!selectionBar_->isHidden()));columns_->update();
+ footerBar_->setVisible((selectionBar_->parentWidget()==footerBar_&&!selectionBar_->isHidden())||(savedCopy_&&!savedCopy_->isHidden()));columns_->update();
 }
 // "236 items", "12 of 168 items" while a search or filter narrows the category,
 // blank while the query loads; never 0 for a total that is not known.
@@ -1904,6 +1905,10 @@ bool HistoryWindow::eventFilter(QObject* object,QEvent* event){
  if(event->type()==QEvent::FocusOut&&object->objectName()=="historySearch"){const auto reason=static_cast<QFocusEvent*>(event)->reason();if(reason!=Qt::ActiveWindowFocusReason&&reason!=Qt::PopupFocusReason)QTimer::singleShot(0,this,&HistoryWindow::updateSelectionBar);}
  if(object==errorNotice_&&(event->type()==QEvent::HoverEnter||event->type()==QEvent::FocusIn))errorNoticeTimer_->stop();
  if(object==errorNotice_&&event->type()==QEvent::HoverLeave&&!errorNotice_->isHidden()&&errorNotice_->tone()!=Ui::Banner::Tone::Error)errorNoticeTimer_->start();
+ if(savedCopy_&&(object==savedCopy_||savedCopy_->isAncestorOf(qobject_cast<QWidget*>(object)))){
+  if(event->type()==QEvent::HoverEnter||event->type()==QEvent::FocusIn)savedCopyTimer_->stop();
+  else if(event->type()==QEvent::HoverLeave||event->type()==QEvent::FocusOut)QTimer::singleShot(0,this,[this]{if(savedCopy_&&!savedCopy_->isHidden()&&!savedCopy_->underMouse()&&!savedCopy_->isAncestorOf(QApplication::focusWidget()))savedCopyTimer_->start();});
+ }
  if((object==status_||object==errorNotice_||object==savedCopy_)&&(event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::LayoutRequest))QTimer::singleShot(0,this,&HistoryWindow::updateFooterLayout);if(object==split_&&event->type()==QEvent::Resize){QTimer::singleShot(0,this,&HistoryWindow::updateInspectorLayout);if(fitFilters_)QTimer::singleShot(0,this,fitFilters_);}if(object->objectName()=="historyFiltersScroll"&&event->type()==QEvent::Resize&&fitFilters_)QTimer::singleShot(0,this,fitFilters_);return RetainedWindow::eventFilter(object,event);}
 void HistoryWindow::resizeEvent(QResizeEvent* event){RetainedWindow::resizeEvent(event);updateInspectorLayout();if(fitFilters_)QTimer::singleShot(0,this,fitFilters_);if(activeBanner_)updateActivityLayout();}
 // A journal whose recovery failed (a full disk, an I/O error) says so: the resident keeps retrying, and the window loads once it succeeds (#1576).
@@ -2595,12 +2600,23 @@ bool HistoryWindow::expandPreview(){
  const int overhead=2*space(Space::l)+header->compactHeight()+(close->isHidden()?2:space(Space::m)+close->sizeHint().height());const auto plan=Ui::planExpandedPreview(source->image.size(),screen()?screen()->availableGeometry().size():QSize(),screen()?screen()->geometry().size():QSize(),2*space(Space::l),overhead,Ui::scaled(900),Ui::scaled(640));picture->setMinimumSize(qMin(120,plan.picture.width()),qMin(120,plan.picture.height()));box->setAlignment(picture,{});dialog->resize(plan.dialog);dialog->show();if(close->isVisible())close->setFocus(Qt::OtherFocusReason);else picture->setFocus(Qt::OtherFocusReason);emit viewStateChanged();return true;
 }
 void HistoryWindow::dismissSavedCopy(){savedCopyDismissed_=true;updateSavedCopy();emit viewStateChanged();}
-void HistoryWindow::updateSavedCopy(){savedCopy_->setVisible(!savedPath_.isEmpty()&&!savedCopyDismissed_);savedLabel_->setText(strings::history::window::saved_named(QFileInfo(savedPath_).fileName()));savedLabel_->setToolTip(savedPath_);savedLabel_->setAccessibleDescription(savedPath_);}
+void HistoryWindow::updateSavedCopy(){
+ const bool visible=!savedPath_.isEmpty()&&!savedCopyDismissed_;
+ savedCopy_->setVisible(visible);
+ savedLabel_->setText(strings::history::window::saved_named(QFileInfo(savedPath_).fileName()));
+ savedLabel_->setToolTip(savedPath_);
+ savedLabel_->setAccessibleDescription(savedPath_);
+ if(savedCopyTimer_){
+  if(visible&&!savedCopy_->underMouse()&&!savedCopy_->isAncestorOf(QApplication::focusWidget()))savedCopyTimer_->start();
+  else savedCopyTimer_->stop();
+ }
+ updateFooterLayout();
+}
 void HistoryWindow::copySavedPath(){if(savedPath_.isEmpty())return;QApplication::clipboard()->setText(savedPath_);Ui::feedback(status_,strings::history::window::saved_copy_path_copied());}
 void HistoryWindow::showSavedCopy(){
  if(savedPath_.isEmpty())return;const auto path=savedPath_;host::showInFolder(path,[g=QPointer<HistoryWindow>(this),path](const QJsonObject& result){if(!g||g->savedPath_!=path)return;g->savedFolderResult_=result;if(!result["opened"].toBool())g->localError("history","folder_unavailable",strings::history::window::couldnt_open_the_saved_copys());emit g->viewStateChanged();});
 }
-void HistoryWindow::hideEvent(QHideEvent* event){dismissNotice();if(auto* menu=findChild<QMenu*>("historyManagementMenu"))menu->close();releasePreview();RetainedWindow::hideEvent(event);}
+void HistoryWindow::hideEvent(QHideEvent* event){dismissNotice();dismissSavedCopy();if(auto* menu=findChild<QMenu*>("historyManagementMenu"))menu->close();releasePreview();RetainedWindow::hideEvent(event);}
 void HistoryWindow::showEvent(QShowEvent* event){
  RetainedWindow::showEvent(event);selectionChanged();table_->viewport()->update();
  if(filmMode_&&strip_->isVisible())strip_->setFocus(Qt::OtherFocusReason);

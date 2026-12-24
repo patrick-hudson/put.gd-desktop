@@ -6559,3 +6559,39 @@ context = "Service name in the upload conflict error. Keep the brand or protocol
 text = "Proton Drive"
 translate = false
 context = "Service name in the upload conflict error. Keep the brand or protocol name intact."
+
+[storage.s3_provider.credentials_destination_missing]
+text = "No credentials are entered for this destination. Enter an access key ID and secret access key in Destinations."
+context = "Authentication feedback when an S3 or R2 destination has no saved or typed credentials."
+
+[storage.b2_provider.credentials_destination_missing]
+text = "No credentials are entered for this destination. Enter the Backblaze B2 key ID and application key in Destinations."
+context = "Authentication feedback when a Backblaze B2 destination has no saved or typed credentials."
+
+[storage.gcs_provider.credentials_destination_missing]
+text = "No credentials are entered for this destination. Import or paste a Google Cloud Service Account JSON key in Destinations."
+context = "Authentication feedback when a Google Cloud Storage destination has no saved or typed credentials."
+
+[storage.dav_provider.credentials_destination_missing]
+text = "No credentials are entered for this destination. Enter the WebDAV user and password in Destinations."
+context = "Authentication feedback when a WebDAV destination has no saved or typed credentials."
+
+[storage.dav_provider.not_signed_in_nextcloud]
+text = "Not signed in to this Nextcloud destination. Select Sign in… in Destinations, or enter an app password."
+context = "Authentication feedback when a Nextcloud destination has no saved or typed credentials."
+
+[storage.http_provider.credentials_destination_missing]
+text = "No secret values are entered for this destination. Enter them in Destinations."
+context = "Authentication feedback when a Custom uploader destination has no saved or typed secret values."
+
+[storage.catbox_provider.userhash_not_entered]
+text = "This Catbox destination uploads with your userhash, and none is entered. Enter your userhash in Destinations, or choose Anonymous under Uploads."
+context = "Authentication feedback when a Catbox destination needs a userhash and none is saved or typed."
+
+[storage.dropbox_provider.not_signed_in]
+text = "Not signed in to this Dropbox destination. Select Sign in with Dropbox… in Destinations."
+context = "Authentication feedback when a Dropbox destination has no saved sign-in."
+
+[storage.gdrive_provider.not_signed_in]
+text = "Not signed in to this Google Drive destination. Select Sign in with Google… in Destinations."
+context = "Authentication feedback when a Google Drive destination has no saved sign-in."

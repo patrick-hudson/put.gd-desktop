@@ -721,7 +721,12 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     copied text applies a 15% mean CTC confidence floor (`recMinConfidence = 0.15`,
     `minCopyConfidence = 15.0`). A capital O and a zero have nearly the same shape. In a word with a
     digit whose other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
-    read as a 0 (#3098). An O it was sure of stays, as in `O365`.
+    read as a 0 (#3098). An O it was sure of stays, as in `O365`. On a line with no East-Asian
+    script characters (CJK, Kana, Hangul, Bopomofo or CJK punctuation), non-alphanumeric fullwidth
+    ASCII punctuation and symbols (`U+FF01..U+FF5E`, such as `：`, `，`, `（`, `）` and `＄`) fold to
+    plain ASCII unless paired directly beside their ASCII counterpart (as in `[:：]`), leaving
+    fullwidth digits and letters, fullwidth signs outside that range (`￥`, `￡`) and East-Asian
+    lines untouched (#3783).
   - **Fail-closed model checks and metadata.** Production `putgd-ocr` verifies every file's
     exact byte size and SHA-256 against `src/core/PaddleModelManifest.h`, validates tensor
     input/output shapes (probing the recognizer even when detection finds no boxes so corrupt
@@ -896,12 +901,39 @@ keep the engine's order, which is why the change is not made in `PaddleEngine`: 
 check before uploading work from `candidates`, as before.
 
 A table with wide gaps whose every column holds three or more words a line looks, by the positions of
-its words, the same as text set in columns. The picture decides (#3020): the panels stay together when
-a line or another shade runs from the words of one column to those of the other between at least two in
-three of the rows they share. A window's own lines end at its border, so two windows stay apart. A table
-with two or more lines of text in every cell stays column by column, or the lines of its cells would be
-mixed up. A table with neither lines nor shaded rows is still copied column by column on such a picture: two
-terminals side by side look just like it, and those have to stay apart.
+its words, the same as text set in columns. The picture decides (#3020, #3715):
+
+- **Ruled, grid and shaded-row tables.** Adjacent panels join when lines or sharp shade steps run
+  across the gap between them on at least three row dividers and most bands hold compact cells on
+  both sides. Stacked sub-panels inside one column of a grid table are absorbed back into that
+  column. Words are then ordered band by band and column by column inside each band, keeping wrapped
+  cells (including vertically centred cells and row-spanning merged cells whose own adjacent gap has
+  no rule across their middle) whole instead of interleaving lines across columns. Inside a band of
+  unruled rows under a section header or midrule, rows that pair one to one keep row-by-row order
+  when a column holds one or two words per line or when the gaps between lines match the table's own
+  cross-divider gaps.
+- **Booktabs and shaded-header tables.** Aligned single-line panels with no rules inside the body
+  still join when either a shaded header band or top, header and bottom rules run unbroken across the
+  gap (zero outlier pixels, so a 1 px window border keeps touching windows apart) and stop before at
+  least one outer image edge (so borderless tiled windows with matching tab bars stay apart too).
+- **Plain unruled tables.** A table with no rules, row shading or framed header stays column by
+  column on a picture of 4 megapixels or more: two terminals or newspaper columns side by side look
+  the same, and those have to stay apart.
+
+Known limits of this picture check:
+
+- **Edge-cropped tables and screen-edge docks.** If a capture is cropped so tightly that a booktabs
+  rule or shaded header runs all the way to both outer image edges, it falls back to column order.
+  Conversely, a dock or panel at a screen edge can make the edge pixels differ and let borderless
+  tiled windows beside it pass the edge guard (though window controls in the bars still block most
+  real cases).
+- **Mixed wrapped items inside an unruled section.** Inside a band of unruled rows under a section
+  header or midrule, if one item wraps while its neighbour stays one line, the band no longer pairs
+  one to one and falls back to cell-by-cell order for that band.
+- **Heavily padded section headers.** On a wide grouped table (three or more words in every column)
+  whose section headers carry much more vertical padding than the unruled item rows between them,
+  the cross-divider gap can dwarf the gap between item rows and flip the band to cell-by-cell order.
+  Lists with one or two words in a column stay row by row.
 
 ### What the copy keeps
 
@@ -910,8 +942,8 @@ One job can give two outputs:
 - **Text for copying.** Line breaks are kept and a blank line separates layout blocks.
   Words are dropped when a person would not want them or could not read them:
   - a word of one or two characters needs a confidence of 40 or more
-  - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`) with a confidence of 85 or more
-  - a word of symbols alone may hold only code symbols, never a dash, quote or sign that an icon produced
+  - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`), a Unicode currency sign (`€`, `£`, `¥`, `₹`, …), `§`, `°` or `‰`, with a confidence of 85 or more (#3778)
+  - a word of symbols alone may hold only code symbols, or those currency and amount signs with code punctuation (`(€)`, `€.`, `€,`) at a confidence of 85 or more, never a dash, quote or sign that an icon produced
   - a line under 5 pixels tall is dropped, and so is one whose Latin letters or digits are (#2940). Their ink is measured
     in the picture, because PaddleOCR's box around letters 3 pixels high is 6 to 11 pixels high. Only boxes up to 15
     pixels high are measured, and when in doubt the line is kept
@@ -1838,7 +1870,7 @@ other tool active it does not. The user's side is in the
       `AKIA` read as `AKITA` counts the same way, and without a digit only when four different letters at most
       follow it, since long names in capitals begin with `AKITA`.
       Tesseract can also cut such a key ID into several words (#3328). They count when together they have
-      exactly the key ID's length, hold only capitals and digits (punctuation may follow the last one) with at
+      the key ID's length within one character (#2825), hold only capitals and digits (punctuation may follow the last one) with at
       least one digit, and each gap is at most half as wide as the lower of its two words is tall. At least one of
       the words has to hold a part that is no word or number, so `AKTA 14B 2026 PLANERING` is no key ID however
       close its words stand.
@@ -1855,22 +1887,28 @@ other tool active it does not. The user's side is in the
       (`9999999000000006` for `9999990000000006`). It counts when the word is nothing but the digits, both runs
       have three or more as read, the corrected number is a card's and the confidence is below 80. The numbers
       read right on the measured pages of small type were at 89 or more.
-    - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
-      `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
+    - A Slack token's first `x` read as `X` or twice (`xXOxb-…`) or its `o`/`0` doubled (`X0Oxb-…`, `xo0xb-…`), and a GitLab token's `l` read as
+      `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` (and its `alpat` misreading below) gets the
       last two: `gift-` and `girt-` are words.
     - A GitLab token whose `l` is lost or read into the `g` (`gpat-…`, `dpat-…`), in one word or in several
       (`gp` `at-3kQ…`): small serif type stands so unevenly that PaddleOCR takes its gaps for spaces (#3339).
-      Its hyphen has to be read as one, and a dot may be read into the body. Ordinary text begins like that too
+      Its hyphen has to be read as one (or as `--`, #2825), and a dot may be read into the body. Ordinary text begins like that too
       (`the gp at-risk register lists 214 Patients`, `gpat-2026-question-paper-with-Answers`), so the 20
       characters after the hyphen have to look random. At least 15 of them are letters and digits, with a
       capital, a small letter and a digit among them, and change between those at least six times. And at least
       twice as many of them stand in parts that are no word or number as in parts that are. Without a digit it
       takes eight changes and a word with a confidence below 60 among them, since a `5` can be read as `S`.
-    - More beginnings that small type spoils (#2825). Each needs something after it that ordinary text doesn't have:
+    - More beginnings that small type and monospace fonts spoil (#2825). Each needs something after it that ordinary text doesn't have:
       - an `AKIA` or `ASIA` key ID with a dot read into it (`AKIA.JFE3…`): a word of the key ID's length and that dot,
         with a digit and at least four different letters or digits after the beginning;
-      - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice, or whose second `x` is read as
-        `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`): a number of nine digits or more and another hyphen have to follow;
+      - a Slack `xoxb-` token whose `o` is read as `a` or as a letter no token has, or whose second `x` is read as
+        `r` or `t` (`xaxb-`, `xarb-`): a single hyphen, a number of nine digits or more and another hyphen have to follow;
+        for an upper-case type letter, with or without `b` before it (`X0XD-`, `XOXD-`, `XOXbD-`, `xX0XbD-`), `-` or `--`
+        before that nine-digit number and another hyphen have to follow;
+      - a GitLab `glpat-` token whose `g` is read as `a` (`alpat-`, `aLpat-`, with `-` or `--`): gated on the same random-body check as `gpat-` and `dpat-`;
+      - an OpenAI or Anthropic `sk-…` token whose `api03` is read with `1`, `l`, `I`, `|` or a doubled letter for `i` (`ap103`, `api103`), or with `d` for `0` (`apid3`, `apid03`), or with doubled hyphens (`--`);
+      - a Google `AIza` key whose `I` is read as `l`, `1`, `|` or two of them (`Alza…`, `AlIza…`): gated on the same random-body check as `gpat-`, so prose such as "Alza Corporation reported 2023 earnings" stays readable; a five-character head (`AlIza…`) grows the key's nominal length from 39 to 40;
+      - an en-dash (`–`), em-dash (`—`) or minus (`−`) read for `-` (`sk—ant—…`, `sk—proj—…`, `g Lpat—…`, `alpat—…`, `XOXD—…`): for non-dotted prefixes, a dash view that reads every such dash in the segment as `-` is searched alongside the default body view (the earlier match wins), so a dash read inside a non-dashed key's body (`AKIAJFE3—MJA2BDBFDONL`) stays covered, and those dashes are not counted as noise in words opening with a `sk-…`, GitLab (`glpat`/`alpat`) or Slack prefix (`sk-…` prefix words also allow up to a third misread characters rounded up, for dotted-zero readings such as `sk—proj—SKV8®@x`);
       - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body, unless it
         ends a word and an ordinary word follows (`sk_live_test. Otherwise`);
       - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
@@ -1901,11 +1939,18 @@ other tool active it does not. The user's side is in the
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
-    - an AWS key ID, or a GitHub, GitLab, Slack or Stripe token with its separator as read, that has begun (ten
-      characters, with a digit or with both a capital and a small letter after the beginning) is followed the same way.
-      The next piece may also hold characters that no token has, a third of it rounded up, when it is at most two
-      characters longer than what the token still misses, stands no farther than the taller of the two words is tall
-      and looks more random than like a word;
+    - an AWS key ID, or a GitHub, GitLab (`glpat-`/`alpat-`), Slack (including the uppercase misreads), Stripe,
+      OpenAI/Anthropic (`sk-proj`, `sk-ant-…`), Google (`AIza`/`Alza`) or Hugging Face (`hf_`) token with its separator
+      as read, that has begun (ten characters, with a digit or with both a capital and a small letter after the
+      beginning; a prefix split across words within 16 characters such as `sk` `-proj-…` counts too) is followed the same
+      way. The next piece may also hold characters that no token has, a third of it rounded up (not counting en-dash,
+      em-dash or minus when the piece holds a letter or digit, so pure dash noise `=——-———` stays out), when it is at
+      most two characters longer than what the token still misses, stands no farther than the taller of the two words is
+      tall and looks more random than like a word. Right after a standalone `sk-proj` or `sk-ant-…` prefix word, a
+      dash-starting next piece (`-usOm@7wx@WC`) needs only an odd part and no spoken word of five letters or more. For
+      variable-length `sk-proj`/`sk-ant-…` keys, a hole across missing characters is capped at 12 characters (measured by
+      the wider of the two pieces' glyph widths) and requires a next piece of at least six characters so short column
+      labels (`S3`) stay readable;
     - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
       at most five times as wide as the taller word beside it is tall, to a piece of ten characters or more that
       doesn't look like a word;
@@ -2136,9 +2181,10 @@ other tool active it does not. The user's side is in the
         settings rule below reads names, keeps its number (`Tel- 555 0143`).
       - The prefix word is the same kind of leading characters, then `S` or `B`, then one to three
         digits or `O`, `l`, `I` or `i`. Its next word, in the digit view, is one to three digits, a hyphen and
-        two to four digits (an optional `,` or `;` after them), fewer than seven digits in all
-        (`B6` `73-4266`). And reading on into that next word must be what keeps the `S` or `B` a
-        letter (no phone label or phone group before it, as above).
+        two to four digits (optionally ending or followed by a field separator `,`, `;`, `|`, `¦`, `│`, `┃`,
+        `║`, `/`, `[` or `]` and more text), fewer than seven digits in all
+        (`B6` `73-4266`, `B6` `73-4266|alice@example.com`). And reading on into that next word must be what
+        keeps the `S` or `B` a letter (no phone label or phone group before it, as above).
 
       Only that next word's own digits are set aside, so a phone after it is matched
       (`SO- 202673556 555-201-3344`, `SO- 202673556,555-201-3344`). A phone of its own after a short
@@ -2180,13 +2226,24 @@ other tool active it does not. The user's side is in the
     unless it stands closer to the `@` word than to that next word by more than 0.3 of the height of
     the `@` word or its own, whichever is taller. An address on a rarer top-level name whose dot was lost
     (`ops@example` `systems`) is a limit.
-  - In a CSV row one word can hold the end of one field and the start of the next
-    (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
-    being dropped when at least one of them is unclaimed and every word it shares with earlier
-    matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
-    but email) or, for a card or phone, belongs to a key match. For a card it may also be the first word
-    when that holds an `@` (`alice@example.com|4111` then `1111 1111 1111`, #3667). These apply together, so a
-    phone between a glued address and a key keeps its middle.
+  - In a CSV or table row one word can hold the end of one field and the start of the next
+    (`alice@example.com,+1` then `202 555 0143`, `4111 1111 1111 1111|alice@example.com`, #3678). A
+    later match keeps its other words instead of being dropped when at least one of them is unclaimed
+    and every word it shares with earlier matches either:
+    - belongs to a key match (for a card or phone, or for an IP address when the shared word holds a
+      field bar `,`, `;`, `|`, `¦`, `│`, `┃` or `║`);
+    - is the first word of a card and holds an `@` (`alice@example.com|4111` then `1111 1111 1111`,
+      #3667); or
+    - for any kind but email, holds the earlier and later matches on opposite sides of a separator:
+      any field bar (`,`, `;`, `|`, `¦`, `│`, `┃`, `║`), a direct `/` with no letter or digit between
+      them, or a single `]` or `[` alone where recognition misread a glued `|`. A direct `/` or a
+      lone `]`/`[` after an earlier IP match stays blocked, so a CIDR prefix (`2001:db8::1/64 8080 443`)
+      is not taken as a phone; so do overlapping matches (`host|192.168.10.20 200`), `:` and paths
+      with text between the matches (`alice@example.com/users/2026 1234`). When either match has no
+      exact character spans in that word (such as a column address or a view that changed its length),
+      any field bar in the word suffices.
+
+    These apply together, so a phone between a glued address and a key keeps its middle.
   - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
     `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
     `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),

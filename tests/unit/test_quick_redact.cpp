@@ -427,6 +427,73 @@ private slots:
   // #1939 (group 14): a CSV word shared by two fields leaves neither half bare.
   QTest::newRow("a phone after an address in a CSV row")<<"alice@example.com,+1 202 555 0143,Springfield"<<QStringList{"email","phone"}<<QStringList{"email: alice@example.com,+1","phone: 202 555 0143,Springfield"};
   QTest::newRow("a card after an address in a CSV row")<<"bob@example.com,4111 1111 1111 1111"<<QStringList{"email","card"}<<QStringList{"email: bob@example.com,4111","card: 1111 1111 1111"};
+  // #3678: a card or phone joined to an email address by a bar, slash, comma or semicolon leaves neither half bare,
+  // whether the number comes before or after the address.
+  for(const auto& [name,bar]:std::initializer_list<std::pair<const char*,QString>>{
+   {"pipe",QStringLiteral("|")},{"light table bar",QStringLiteral("\u2502")},{"heavy table bar",QStringLiteral("\u2503")},
+   {"double table bar",QStringLiteral("\u2551")},{"broken bar",QStringLiteral("\u00A6")},{"fullwidth bar",QStringLiteral("\uFF5C")},
+   {"slash",QStringLiteral("/")},{"comma",QStringLiteral(",")},{"semicolon",QStringLiteral(";")},
+   {"misread right bracket",QStringLiteral("]")},{"misread left bracket",QStringLiteral("[")}}){
+   QTest::newRow(qPrintable(QStringLiteral("card before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("4111 1111 1111 1111")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"card: 4111 1111 1111",QStringLiteral("email: 1111")+bar+QStringLiteral("alice@example.com")};
+   QTest::newRow(qPrintable(QStringLiteral("card after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("4111 1111 1111 1111"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("4111"),"card: 1111 1111 1111"};
+   QTest::newRow(qPrintable(QStringLiteral("phone after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("202 555 0143"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("202"),"phone: 555 0143"};
+   QTest::newRow(qPrintable(QStringLiteral("phone before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("202 555 0143")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"phone: 202 555",QStringLiteral("email: 0143")+bar+QStringLiteral("alice@example.com")};
+   QTest::newRow(qPrintable(QStringLiteral("international phone after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("+1 202 555 0143"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("+1"),"phone: 202 555 0143"};
+   QTest::newRow(qPrintable(QStringLiteral("international phone before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("+1 202 555 0143")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"phone: +1 202 555",QStringLiteral("email: 0143")+bar+QStringLiteral("alice@example.com")};
+  }
+  QTest::newRow("card and phone between two bar-joined addresses")
+   <<"alice@example.com|4111 1111 1111 1111|bob@example.com x | alice@example.com|+1 202 555 0143|bob@example.com"
+   <<all
+   <<QStringList{"email: alice@example.com|4111","card: 1111 1111","email: 1111|bob@example.com",
+    "email: alice@example.com|+1","phone: 202 555","email: 0143|bob@example.com"};
+  QTest::newRow("card after an address wrapped at its at sign")
+   <<"alice@ | example.com|4111 1111 1111 1111"
+   <<all
+   <<QStringList{"email: alice@ example.com|4111","card: 1111 1111 1111"};
+  QTest::newRow("card and IP joined to a phone by a bar")
+   <<"4111 1111 1111 1111|202 555 0143 x | 202 555 0143|4111 1111 1111 1111 y | 192.0.2.10|202 555 0143 | 202 555 0143|192.0.2.10 z | 2001:db8::1/64|202 555 0143"
+   <<all
+   <<QStringList{"card: 4111 1111 1111 1111|202","phone: 555 0143","phone: 202 555","card: 0143|4111 1111 1111 1111",
+    "ip: 192.0.2.10|202","phone: 555 0143","phone: 202 555","ip: 0143|192.0.2.10","ip: 2001:db8::1/64|202","phone: 555 0143"};
+  QTest::newRow("phone before a CSV card word whose trailing field also wraps into a match")
+   <<"The quick brown fox jumps over the lazy brown dog. | Another ordinary sentence fills the width cleanly. | +49(0)30 7819 3032,5357-8576-4818-7509,2026-022-22 | 12 done"
+   <<all
+   <<QStringList{"phone: +49(0)30 7819 12","card: 3032,5357-8576-4818-7509,2026-022-22"};
+  // #3678 guards: dates, versions, order numbers, paths, prices, CIDRs and ports beside an address or bar stay readable.
+  QTest::newRow("dates beside a bar- or slash-joined address stay readable")
+   <<QStringLiteral("alice@example.com|2026-12-23 14-30-00 ok | 2026-12-23 14-30-00|alice@example.com | alice@example.com/2026-12-23 14:30 done | 2026/12/23 14-30-00\u2502alice@example.com")
+   <<all
+   <<QStringList{"email: alice@example.com|2026-12-23","email: 14-30-00|alice@example.com","email: alice@example.com/2026-12-23",QStringLiteral("email: 14-30-00\u2502alice@example.com")};
+  QTest::newRow("versions beside a bar- or slash-joined address stay readable")
+   <<"alice@example.com|67598 26.0909.7058 ok | 67598 26.0909.7058|alice@example.com | Version 2.11.7.54|alice@example.com note | alice@example.com/v2.11.7.54 2026"
+   <<all
+   <<QStringList{"email: alice@example.com|67598","email: 26.0909.7058|alice@example.com","email: 2.11.7.54|alice@example.com","email: alice@example.com/v2.11.7.54"};
+  QTest::newRow("order numbers and SKUs beside a bar-joined address stay readable")
+   <<"alice@example.com|Order #10234567 ok | Order #10234567|alice@example.com | SO- 202690544|alice@example.com note | B6 73-4266|alice@example.com | B6 73-4266]alice@example.com end | alice@example.com|B6 73-4266 done"
+   <<all
+   <<QStringList{"email: alice@example.com|Order","email: #10234567|alice@example.com","email: 202690544|alice@example.com","email: 73-4266|alice@example.com","email: 73-4266]alice@example.com","email: alice@example.com|B6"};
+  QTest::newRow("paths, CIDRs and IP ports beside a bar or slash stay readable")
+   <<"alice@example.com/users/2026 1234 ok | alice@example.com/2026/1234 5678 | alice@example.com|/var/log/2026-12-23 14:30 done | /var/log/2026-12-23 14-30-00|alice@example.com | 10.0.0.0/24 8080 443 ok | 2001:db8::1/64 8080 443 | host|192.168.10.20 200 done | host,192.168.10.20 200 | 10.0.0.1:8080 1234 ok | 2001:db8::123 456 7890 | [2001:db8::1]:8080 1234 done | [10.0.0.1]:8080 1234 | [alice@example.com]:2026 1234 ok"
+   <<all
+   <<QStringList{"email: alice@example.com/users/2026","email: alice@example.com/2026/1234","email: alice@example.com|/var/log/2026-12-23","email: 14-30-00|alice@example.com",
+    "ip: 10.0.0.0/24","ip: 2001:db8::1/64","ip: host|192.168.10.20","ip: host,192.168.10.20","ip: 10.0.0.1:8080","ip: 2001:db8::123",
+    "ip: [2001:db8::1]:8080","ip: [10.0.0.1]:8080","email: [alice@example.com]:2026"};
+  QTest::newRow("prices beside a bar-joined address stay readable")
+   <<"alice@example.com|$49.90 2026 ok | alice@example.com|446.41 16406.68 | 446.41 16406.68|alice@example.com done | alice@example.com|1 234 567 EUR | 1 234 567 EUR|alice@example.com ok"
+   <<all
+   <<QStringList{"email: alice@example.com|$49.90","email: alice@example.com|446.41","email: 16406.68|alice@example.com","email: alice@example.com|1","email: EUR|alice@example.com"};
   // #1939 (group 16): versions and section numbers shaped as addresses.
   QTest::newRow("a package version after an epoch is no address")<<"openssl 1:8.17.4.28-3.fc45"<<QStringList{"ip"}<<QStringList{};
   QTest::newRow("a package version before its release is no address")<<"libfoo 8.17.4.28-3.fc45"<<QStringList{"ip"}<<QStringList{};
@@ -956,6 +1023,45 @@ private slots:
    QTest::newRow("a passphrase of words")<<"wpa_passphrase=correct horse battery staple"<<key<<QStringList{"key: wpa_passphrase=correct horse battery staple"};
    QTest::newRow("a German label")<<"Passwort: "+pw<<key<<QStringList{"key: "+pw};
    QTest::newRow("a French label of three words")<<"Mot de passe : "+strong<<key<<QStringList{"key: "+strong};
+   // #3788: compound German, French, Spanish and other non-English Wi-Fi / WLAN password labels.
+   const auto dePw=QString("B3rlin")+"#Netz26",frPw=QString("Ly0n")+"#Fibre26",esPw=QString("Madr1d")+"#Red26";
+   QTest::newRow("a German WLAN Passwort label")<<"WLAN Passwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a hyphenated German WLAN-Passwort label")<<"WLAN-Passwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German WLAN Kennwort label")<<"WLAN Kennwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German WLAN-Schlüssel label")<<QString::fromUtf8("WLAN-Schlüssel: ")+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German Netzwerkschlüssel label")<<QString::fromUtf8("Netzwerkschlüssel: ")+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi : "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a French Mot de passe du Wi-Fi label")<<"Mot de passe du Wi-Fi : "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a French Clé Wi-Fi label")<<QString::fromUtf8("Clé Wi-Fi : ")+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Contraseña de Wi-Fi label")<<QString::fromUtf8("Contraseña de Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Contraseña del Wi-Fi label")<<QString::fromUtf8("Contraseña del Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Clave Wi-Fi label")<<"Clave Wi-Fi: "+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a stacked Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi: | ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a stacked German WLAN Passwort label")<<"WLAN Passwort: | "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a stacked French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi : | "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a glued Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi:")+esPw<<key<<QStringList{"key: Wi-Fi:"+esPw};
+   QTest::newRow("a glued French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi:"+frPw<<key<<QStringList{"key: Wi-Fi:"+frPw};
+   QTest::newRow("a French label with colon glued to value")<<"Mot de passe du Wi-Fi :"+frPw<<key<<QStringList{"key: :"+frPw};
+   QTest::newRow("a glued German WLAN-Passwort label")<<"WLAN-Passwort:"+dePw<<key<<QStringList{"key: WLAN-Passwort:"+dePw};
+   QTest::newRow("a Tesseract misread Spanish Wi-Fi label")<<"Contrasefia Wi-Fi: "+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Tesseract misread German WLAN-Schlüssel label")<<"WLAN-Schlissel: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a CJK Wi-Fi password label")<<QString::fromUtf8("Wi-Fi密码：")+pw<<key<<QStringList{QString::fromUtf8("key: Wi-Fi密码：")+pw};
+   QTest::newRow("a Greek Wi-Fi password label glued without space")<<QString::fromUtf8("Wi-Fiκωδικός: ")+pw<<key<<QStringList{"key: "+pw};
+   QTest::newRow("a German Wi-Fi passphrase of words")<<"WLAN Passwort: "+QString("blauer berg fluss stein")<<key<<QStringList{"key: blauer berg fluss stein"};
+   // #3788 guards: ordinary German, French and Spanish text mentioning Wi-Fi or a password, and Ruby/Elixir symbols, stay visible.
+   QTest::newRow("Ruby has_secure_token symbol stays visible")<<"has_secure_token :auth_token"<<key<<QStringList{};
+   QTest::newRow("Ruby has_secure_password symbol stays visible")<<"has_secure_password :recovery_password"<<key<<QStringList{};
+   QTest::newRow("Elixir field symbol stays visible")<<"field :token, :binary"<<key<<QStringList{};
+   QTest::newRow("German Wi-Fi prose stays visible")<<QString::fromUtf8("Das WLAN Passwort finden Sie auf der Rückseite des Routers.")<<key<<QStringList{};
+   QTest::newRow("German WLAN name stays visible")<<"WLAN Name: Buero-Nord"<<key<<QStringList{};
+   QTest::newRow("German password policy stays visible")<<"Passwort: muss mindestens 8 Zeichen lang sein"<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi prose stays visible")<<QString::fromUtf8("Ne partagez pas votre mot de passe Wi-Fi avec des inconnus.")<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi network name stays visible")<<QString::fromUtf8("Nom du Wi-Fi : Bureau-Nord")<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi security stays visible")<<QString::fromUtf8("Sécurité Wi-Fi : WPA2-PSK")<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi prose stays visible")<<QString::fromUtf8("La contraseña Wi-Fi debe tener al menos 8 caracteres.")<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi network name stays visible")<<"Nombre Wi-Fi: Oficina-Norte"<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi security stays visible")<<"Seguridad Wi-Fi: WPA2-PSK"<<key<<QStringList{};
    QTest::newRow("a Russian label")<<QString::fromUtf8("Пароль: ")+pw<<key<<QStringList{"key: "+pw};
    QTest::newRow("a Chinese label glued to its value")<<QString::fromUtf8("密码：")+pw<<key<<QStringList{QString::fromUtf8("key: 密码：")+pw};
    QTest::newRow("a Polish label")<<QString::fromUtf8("Hasło: ")+pw<<key<<QStringList{"key: "+pw};
@@ -1438,6 +1544,48 @@ private slots:
   // Not a word longer than what the key still lacks.
   auto beside=hole;beside.append(at("Kx7@Qp9]",366,60));
   QCOMPARE(found(beside,{"key"}),texts(hole));
+  // #2825: tall x-height monospace fonts (JetBrains Mono, Fira Code, Cascadia, Hack, Noto, Source Code Pro, Meslo)
+  // read xoxb as X0XD/XOXD/XOXbD/xX0XbD/X0Oxb, hyphens as em-dashes, api03 as ap103/api103/apid3/apid03, glpat as
+  // alpat/aLpat, and AIza as Alza/AlIza.
+  for(const auto& head:{QString("X0")+"XD",QString("XO")+"XD",QString("XO")+"XbD",QString("xX0")+"XbD",QString("X0")+"Oxb"})
+   QCOMPARE(one(head+numbers),QStringList{"key: "+head+numbers});
+  QCOMPARE(found({at(QString("X0")+"XD-345589635324",13,658),at("-",217,10),at("253003651768",232,138),at("-"+body,375,296)},{"key"}),
+   QStringList{"key: X0XD-345589635324 - 253003651768 -"+body});
+  for(const auto& text:{
+   QString("sk")+"-ant-ap103-"+body,
+   QString("sk")+"-ant-api103-"+body,
+   QString("sk")+"-ant-apid3-"+body,
+   QString("sk")+"-ant-apid03-"+body,
+   QString("sk")+"-ant-\u2014api03-"+body,
+   QString("sk")+"\u2014ant\u2014ap103-"+body,
+   QString("sk")+"\u2014proj\u2014SKV8\u00ae@x"+body,
+   QString("al")+"pat-"+body.first(20),
+   QString("aL")+"pat\u2014-"+body.first(20),
+   QString("Al")+"za"+body+"9kLm2Vx7Tz4",
+   QString("AlI")+"za"+body+"9kLm2Vx7Tz4",
+  })QCOMPARE(one(text),QStringList{"key: "+text});
+  // Split sk-proj before a dotted-zero misread piece (-usOm@7wx@WC), and split AKTA with +1 extra OCR character.
+  const QList<RecognizedWord> splitOpenAi{at(QString("sk")+"-proj",21,52),at("-usOm@7wx@WC",77,90),at("1aTNUP40LTO7uccQ216aSX451v9I8L2at3Y9E",169,287)};
+  QCOMPARE(found(splitOpenAi,{"key"}),texts(splitOpenAi));
+  const QList<RecognizedWord> splitAktaLong{at(QString("AK")+"T",20,21),at("AKADDA6CN",42,64),at("7NVUU6BR2",107,57)};
+  QCOMPARE(found(splitAktaLong,{"key"}),texts(splitAktaLong));
+  // Guards: ordinary words, em-dash prose, non-random Alza prose (English & Spanish), table labels past a sk-proj key, and dash noise after a JWT stay readable.
+  for(const auto& text:QStringList{
+   "XOXD-2026-report-Draft",
+   "alpat-installation-guide-2026",
+   "alpat"+body.first(20),
+   "AlzaAbcdefghijklmnopqrstuvwxyzABCDEFG",
+   "something\u2014else\u2014entirely",
+  })QCOMPARE(one(text),QStringList{});
+  QCOMPARE(found(words("Alza Corporation reported 2023 earnings and strong growth"),{"key"}),QStringList{});
+  QCOMPARE(found(words("Alza del 15% en los precios de la gasolina esta semana"),{"key"}),QStringList{});
+  // An em-dash misread inside a non-dashed prefix body (AKIA) still matches through the default bodies view.
+  const auto dashInAws=QString("AK")+"IAJFE3\u2014MJA2BDBFDONL";
+  QCOMPARE(one(dashInAws),QStringList{"key: "+dashInAws});
+  const auto skFull=QString("sk")+"-proj-uPDvzHh1mA9vNhLx3_q48loDnz8hRBiDSNyBe2rGuhyeUaAGn1NLFlz-";
+  QCOMPARE(found({at(skFull,10,420),at("S3",520,20),at("URI",548,28)},{"key"}),QStringList{"key: "+skFull});
+  const auto jwt=QString("eyJ")+"hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.xgu_7r14tel";
+  QCOMPARE(found({at(jwt,10,480),at("=\u2014\u2014-\u2014\u2014\u2014",496,60)},{"key"}),QStringList{"key: "+jwt});
  }
  // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
  void recoveryCodesAfterASentenceWithANumber() {
@@ -1489,6 +1637,12 @@ private slots:
   QCOMPARE(found(placed({{"Password",28}},0)+placed({{"Forgot",38},{"password?",94}},1),QStringList{"key"}),QStringList{});
   // A label ending a tiled window's row: the other window's word is not its value.
   QCOMPARE(found(placed({{"git",10},{"log",42},{"token:",74},{"expired",800}},0),QStringList{"key"}),QStringList{});
+  // #3788: an adjacent card's translated Wi-Fi label is no value, while passphrases/passwords containing "secret" stay covered.
+  QCOMPARE(found(placed({{"WLAN",24},{"Passwort",64},{"WLAN",280},{QString::fromUtf8("Schlüssel"),320}},0),QStringList{"key"}),QStringList{});
+  const auto garden=QString("my secret ")+"garden 42";
+  QCOMPARE(found(placed({{"WPA",24},{"Pre-Shared",56},{QString("Ke")+"y",144},{"my",280},{"secret",304},{"garden",360},{"42",416}},0),QStringList{"key"}),QStringList{"key: "+garden});
+  const auto secVal=QString("secret_")+"9f3a2b7c";
+  QCOMPARE(found(placed({{"Password",24},{secVal,280}},0),QStringList{"key"}),QStringList{"key: "+secVal});
  }
  // #1941 (Sol on #1952): a wallet's seed phrase beside a numbered list in another window that starts higher up:
  // the wallet's own label, below the list's start, still takes its column; the list stays visible.
@@ -3075,6 +3229,110 @@ private slots:
    {"0321,alice@example.com",QRect(134,100,360,16),90,0},
   };
   QCOMPARE(found(csvPhone,QStringList{"phone"}),QStringList{"phone: Haddad,020 7946 0321,alice@example.com"});
+ }
+ // #3791: a prefixed token wrapped inside an HTTPS/git URL before "@host/path" covers the wrapped
+ // tail on the next line as one key match without covering a wrapped path after "@host" or a
+ // following shell prompt or unrelated email address.
+ void wrappedUrlTokenBeforeHost() {
+  const auto pat=QStringLiteral("github")+QStringLiteral("_pat_")+QStringLiteral("11")+hexOf("pat3791a",20)+QLatin1Char('_')+base64Of("pat3791b",59).replace('+','A').replace('/','B');
+  const auto head1=QStringLiteral("https://ci:")+pat.left(63);
+  const auto tail1=pat.mid(63)+QStringLiteral("@github.com/northwind/payments.git");
+  // 1. 30-char wrapped tail with (push) separate or glued by OCR: covered under both key-only and all.
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+" (push)"),QStringList{"key"}),QStringList{"key: "+head1+" "+tail1});
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+" (push)"),all),QStringList{"key: "+head1+" "+tail1});
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+"(push)"),all),QStringList{"key: "+head1+" "+tail1+"(push)"});
+  // 2. 17-char wrapped tail with long repository path exceeding 1.5x token length if path were counted.
+  const auto head2=QStringLiteral("https://bot:")+pat.left(76);
+  const auto tail2=pat.mid(76)+QStringLiteral("@github.com/acme-labs-organization/very-long-billing-worker-repository.git(fetch)");
+  QCOMPARE(found(words("origin "+head2+" | "+tail2),all),QStringList{"key: "+head2+" "+tail2});
+  // 3. Short wrapped tail (5 chars) before @host/path.
+  const auto head3=QStringLiteral("https://ci:")+pat.left(88);
+  const auto tail3=pat.mid(88)+QStringLiteral("@github.com/acme/app.git");
+  QCOMPARE(found(words("origin "+head3+" | "+tail3+" (push)"),QStringList{"key"}),QStringList{"key: "+head3+" "+tail3});
+  // 4. Three-line wrap inside an open URL authority.
+  const auto mid=pat.mid(45,30);
+  const auto tail4=pat.mid(75)+QStringLiteral("@github.com/northwind/payments.git");
+  QCOMPARE(found(words("origin https://ci:"+pat.left(45)+" | "+mid+" | "+tail4+" (fetch)"),QStringList{"key"}),
+           QStringList{"key: https://ci:"+pat.left(45)+" "+mid+" "+tail4});
+  // 5. Negative guards:
+  // a) Wrapped repository path AFTER "@host" already closed the token stays visible.
+  const auto ghp=QStringLiteral("gh")+QStringLiteral("p_")+hexOf("ghp3791",36);
+  const auto closed=QStringLiteral("https://ci-runner:")+ghp+QStringLiteral("@gitlab.acme-labs.example/plat");
+  QCOMPARE(found(words("upstream "+closed+" | form/billing-worker.git (fetch)"),all),QStringList{"key: "+closed});
+  // b) Wrap right before "@github.com" has no secret tail on line 2.
+  QCOMPARE(found(words("origin https://ci:"+pat+" | @github.com/northwind/payments.git"),QStringList{"key"}),QStringList{"key: https://ci:"+pat});
+  // c) Shell prompt on the next line stays visible.
+  QCOMPARE(found(words("origin "+head1+" | patrick@nixos66:~/src/payments$ ls"),QStringList{"key"}),QStringList{"key: "+head1});
+  // d) Unrelated lowercase email address on the next line is not swallowed into the key match.
+  QCOMPARE(found(words("origin "+head1+" | alice.smith@example.com"),QStringList{"key"}),QStringList{"key: "+head1});
+  // e) Separate prefixed token on the next line stays its own match.
+  const auto ghp2=QStringLiteral("gh")+QStringLiteral("p_")+hexOf("ghp3791b",36);
+  QCOMPARE(found(words("origin "+head1+" | "+ghp2+"@github.com/a/b.git"),QStringList{"key"}),
+           (QStringList{"key: "+head1,"key: "+ghp2+"@github.com/a/b.git"}));
+ }
+ // #3776: wrapped Slack, Discord, Teams, and Zapier webhook URLs stay covered across line wraps
+ // (including multi-line wraps, quoted .env assignments, and pages with a sidebar column) without
+ // covering ordinary prose on the next line or masked/incomplete URLs.
+ void wrappedWebhookUrls() {
+  const auto slackSecret=base64Of("slack3776",24).replace('+','A').replace('/','B');
+  const auto slackBase=QStringLiteral("https://hooks.slack.com/services/T04ABCD12/B05EFGH34/");
+  // 1. Slack webhook wrapped after second path segment, followed by ordinary prose on line 3.
+  QCOMPARE(found(words(slackBase+" | "+slackSecret+" | Send alerts to ops"),QStringList{"key"}),
+           QStringList{"key: "+slackBase+" "+slackSecret});
+  QCOMPARE(found(words(slackBase+" | "+slackSecret+" | Send alerts to ops"),all),
+           QStringList{"key: "+slackBase+" "+slackSecret});
+  // 2. Slack webhook wrapped inside a quoted .env assignment.
+  QCOMPARE(found(words("SLACK_WEBHOOK=\""+slackBase+" | "+slackSecret+"\" | APP_ENV=production"),QStringList{"key"}),
+           QStringList{"key: SLACK_WEBHOOK=\""+slackBase+" "+slackSecret+"\""});
+  // 3. Slack webhook wrapped inside the path before B05EFGH34.
+  QCOMPARE(found(words("https://hooks.slack.com/services/T04ABCD12/ | B05EFGH34/"+slackSecret),QStringList{"key"}),
+           QStringList{"key: https://hooks.slack.com/services/T04ABCD12/ B05EFGH34/"+slackSecret});
+  // 4. Discord webhook wrapped across 3 lines with a short mixed-case tail (no digits) on line 3.
+  const auto dMid=base64Of("disc3776",44).replace('+','C').replace('/','D');
+  const auto dHead=QStringLiteral("https://discord.com/api/webhooks/1234567890123456789/xYz");
+  QCOMPARE(found(words(dHead+" | "+dMid+" | KlMnOpQr | Save webhook"),QStringList{"key"}),
+           QStringList{"key: "+dHead+" "+dMid+" KlMnOpQr"});
+  // 5. Discord webhook already long enough on line 1 still covers its wrapped tail on line 2.
+  const auto dHeadLong=QStringLiteral("https://discord.com/api/webhooks/1234567890123456789/")+dMid.left(16);
+  QCOMPARE(found(words(dHeadLong+" | "+dMid.mid(16)+" | Done"),QStringList{"key"}),
+           QStringList{"key: "+dHeadLong+" "+dMid.mid(16)});
+  // 6. Wrapped Slack webhook inside a main column beside a left navigation sidebar.
+  const QList<RecognizedWord> withSidebar{
+   {"Webhooks",QRect(20,20,72,16),95,0},
+   {slackBase,QRect(240,20,420,16),95,0},
+   {"Settings",QRect(20,44,68,16),95,1},
+   {slackSecret,QRect(240,44,192,16),95,1},
+   {"Billing",QRect(20,68,56,16),95,2},
+   {"Overview",QRect(240,68,72,16),95,2},
+  };
+  QCOMPARE(found(withSidebar,all),QStringList{"key: "+slackBase+" "+slackSecret});
+  // 6b. Tesseract-split webhook line and middle line (0.8-1.0 glyph gaps inside URL/token pieces).
+  const QList<RecognizedWord> tessSplit{
+   {"https://discord.",QRect(170,80,128,14),90,0},
+   {"com/api/webhooks",QRect(306,80,128,14),90,0},
+   {"/1234567890123456789/xYz",QRect(441,80,192,14),90,0},
+   {dMid.left(20),QRect(170,102,160,14),90,1},
+   {dMid.mid(20),QRect(337,102,192,14),90,1},
+   {"KlMnOpQr",QRect(170,124,64,14),90,2},
+   {"Save",QRect(170,146,32,14),90,3},
+  };
+  QCOMPARE(found(tessSplit,QStringList{"key"}),
+           QStringList{"key: https://discord. com/api/webhooks /1234567890123456789/xYz "+dMid.left(20)+" "+dMid.mid(20)+" KlMnOpQr"});
+  // 6c. Wrapped right after bare host (Discord, Teams) and wrapped after query "&" (Azure Logic).
+  QCOMPARE(found(words("https://discord.com/ | api/webhooks/1234567890123456789/"+dMid.left(20)),QStringList{"key"}),
+           QStringList{"key: https://discord.com/ api/webhooks/1234567890123456789/"+dMid.left(20)});
+  const auto teamsTail=QStringLiteral("webhookb2/")+hexOf("teams3776a",8)+"-1111-2222-3333-"+hexOf("teams3776b",12)+"@"+hexOf("teams3776c",8);
+  QCOMPARE(found(words("https://webhook.office.com/ | "+teamsTail),QStringList{"key"}),
+           QStringList{"key: https://webhook.office.com/ "+teamsTail});
+  const auto azSig=base64Of("az3776",24).replace('+','A').replace('/','B');
+  QCOMPARE(found(words("https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& | sv=1.0&sig="+azSig),QStringList{"key"}),
+           QStringList{"key: https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& sv=1.0&sig="+azSig});
+  // 7. Negative guards: masked webhook, incomplete host + prose, and prose after slash stay visible.
+  QCOMPARE(found(words("https://hooks.slack.com/services/T00000000/B00000000/ | "+QString(24,'X')),QStringList{"key"}),QStringList{});
+  QCOMPARE(found(words("https://hooks.slack.com/ | Click here for docs"),QStringList{"key"}),QStringList{});
+  QCOMPARE(found(words(slackBase+" | documentation"),QStringList{"key"}),QStringList{});
+  // 8. Complete webhook on line 1 does not swallow ordinary text or a new URL on line 2.
+  QCOMPARE(found(words(slackBase+slackSecret+" | Click Save"),QStringList{"key"}),QStringList{"key: "+slackBase+slackSecret});
  }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {

@@ -84,7 +84,7 @@ int main(int argc,char** argv) {
  if(putgd::cli::isEncryptCommand(argc,argv))return putgd::cli::runEncryptCommand(argc,argv);
  if(argc>=2&&std::strcmp(argv[1],"page")==0)return runPageCommand(argc,argv);
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.addOption({"key-file",putgd::strings::cli::shorteners::file(),"path"});parser.addOption({"params-stdin",putgd::strings::cli::main::read_the_json_parameter_object()});parser.setApplicationDescription(putgd::strings::cli::main::json_client_the_resident_put());parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
+ QCommandLineParser parser;parser.addOption({"key-file",putgd::strings::cli::shorteners::file(),"path"});parser.addOption({"credentials-file",putgd::strings::cli::main::credentials_file_option(),"path"});parser.addOption({"params-stdin",putgd::strings::cli::main::read_the_json_parameter_object()});parser.setApplicationDescription(putgd::strings::cli::main::json_client_the_resident_put());parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
  // diagnostics.bundle options (#74); the same fields as its JSON parameters.
  parser.addOption({"operation",putgd::strings::cli::main::diagnostics_bundle_package_one_operation(),"id"});parser.addOption({"since",putgd::strings::cli::main::diagnostics_bundle_failures_logs_from(),"duration"});
  parser.addOption({"include-names",putgd::strings::cli::main::diagnostics_bundle_keep_file_names()});parser.addOption({"output",putgd::strings::cli::main::diagnostics_bundle_a_zip_path(),"path"});
@@ -103,6 +103,27 @@ int main(int argc,char** argv) {
  if(bytes.size()>1024*1024)return error("request_too_large",putgd::strings::cli::main::request_exceeds_1_mb());
  QJsonParseError parseError;auto params=QJsonDocument::fromJson(bytes,&parseError);if(parseError.error!=QJsonParseError::NoError||!params.isObject())return error("invalid_json",putgd::strings::cli::main::parameters_must_be_a_json());
  const bool shortenerTest=args[0]=="setup.testShortener";
+ const bool destinationTest=args[0]=="setup.testDestination";
+ if(destinationTest&&params.object().contains("credentials"))return error("credentials_require_file",putgd::strings::cli::main::test_credentials_require_file());
+ if(parser.isSet("credentials-file")){
+  if(!destinationTest)return error("invalid_request",putgd::strings::cli::main::credentials_file_only_test());
+  const auto path=QFile::encodeName(parser.value("credentials-file"));
+  QFile file;
+  const int fd=::open(path.constData(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+  struct stat st{};
+  if(fd<0||::fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=::geteuid()||(st.st_mode&0077)||
+     !file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){
+   if(fd>=0)::close(fd);
+   return error("credentials_file",putgd::strings::cli::main::credentials_file_private());
+  }
+  constexpr qint64 maxBytes=256*1024;
+  auto raw=file.read(maxBytes+1);
+  if(raw.isEmpty()||raw.size()>maxBytes){raw.fill(0);return error("credentials_file",putgd::strings::cli::main::credentials_file_json());}
+  QJsonParseError credParse;const auto doc=QJsonDocument::fromJson(raw,&credParse);raw.fill(0);
+  if(credParse.error!=QJsonParseError::NoError||!doc.isObject()||doc.object().isEmpty())
+   return error("credentials_file",putgd::strings::cli::main::credentials_file_json());
+  auto object=params.object();object["credentials"]=doc.object();params=QJsonDocument(object);
+ }
  if(shortenerTest&&params.object().contains("input")){
   const auto input=params.object()["input"].toObject();
   if(input.size()!=1||!input["definition"].isObject())return error("invalid_request",putgd::strings::cli::shorteners::required());

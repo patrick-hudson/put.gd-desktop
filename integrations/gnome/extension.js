@@ -4,6 +4,7 @@ import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -429,6 +430,50 @@ const RegionSelection = {
         const right = Math.min(textureWidth, Math.ceil((x + width) * scale));
         const bottom = Math.min(textureHeight, Math.ceil((y + height) * scale));
         return [left, top, Math.max(0, right - left), Math.max(0, bottom - top)];
+    },
+    _gcd(a, b) {
+        let x = Math.abs(Math.round(a)), y = Math.abs(Math.round(b));
+        while (y) {
+            const t = x % y;
+            x = y;
+            y = t;
+        }
+        return x || 1;
+    },
+    // Intersect `selection` with one monitor `[mx, my, mw, mh]` whose full capture
+    // holds `[fullW, fullH]` pixels, expanding outward by at most one integer-pixel
+    // logical step so both capture origin and size land on exact physical pixels.
+    // That makes Mutter's stage capture shift by an exact integer number of pixels,
+    // keeping cropped captures pixel-identical to full-monitor captures at 100%,
+    // 125%, 150%, and mixed-scale multi-monitor layouts. Returns null without overlap.
+    captureArea(selection, [mx, my, mw, mh], fullW, fullH) {
+        const ix = Math.max(selection[0], mx);
+        const iy = Math.max(selection[1], my);
+        const ir = Math.min(selection[0] + selection[2], mx + mw);
+        const ib = Math.min(selection[1] + selection[3], my + mh);
+        if (ir <= ix || ib <= iy)
+            return null;
+        if (!Number.isInteger(mw) || !Number.isInteger(mh) || mw <= 0 || mh <= 0 ||
+            !Number.isInteger(fullW) || !Number.isInteger(fullH) || fullW <= 0 || fullH <= 0)
+            return {logical: [mx, my, mw, mh], pixels: [0, 0, fullW, fullH]};
+        const alignAxis = (origin, span, fullPx, start, end) => {
+            const g = this._gcd(span, fullPx);
+            const step = span / g;
+            const pxStep = fullPx / g;
+            if (step > 32)
+                return {offset: 0, size: span, pxOffset: 0, pxSize: fullPx};
+            const a = Math.max(0, Math.floor((start - origin) / step) * step);
+            const b = Math.min(span, Math.ceil((end - origin) / step) * step);
+            if (b <= a)
+                return {offset: 0, size: span, pxOffset: 0, pxSize: fullPx};
+            return {offset: a, size: b - a, pxOffset: (a / step) * pxStep, pxSize: ((b - a) / step) * pxStep};
+        };
+        const ax = alignAxis(mx, mw, fullW, ix, ir);
+        const ay = alignAxis(my, mh, fullH, iy, ib);
+        return {
+            logical: [mx + ax.offset, my + ay.offset, ax.size, ay.size],
+            pixels: [ax.pxOffset, ay.pxOffset, ax.pxSize, ay.pxSize],
+        };
     },
     // A window's logical rectangle on its head's output pixel grid (#1049): the
     // pixels a desktop capture of that head holds, and their logical extent.
@@ -1482,36 +1527,81 @@ export default class PutgdExtension extends Extension {
                 'capture_geometry', str('gnome.bridge.remembered_region_lies_outside_desktop'));
             }
             // selectAsync removes its actors and modal grab before resolving.
-            // Live selection reads the desktop now; Screenshot first cuts each
-            // monitor from the frozen stage texture, with no second capture.
-            // One monitor and a repeat read only the monitors they lie on.
-            const whole = request.action !== 'monitor' && request.action !== 'repeat';
+            // Live selection reads only the aligned selected area on each
+            // overlapping monitor; Screenshot first cuts that same sub-rectangle
+            // from the frozen stage texture, with no second capture.
+            const targets = [];
+            let estimatedPixels = 0;
             for (const monitor of request.layout) {
-                const [x, y, width, height] = monitor.logical;
-                if (!whole && !overlaps(selection, monitor.logical))
+                if (!overlaps(selection, monitor.logical))
                     continue;
-                const density = frozen ? frozen.scale : monitor.density;
-                const estimated = Math.ceil(width * density) * Math.ceil(height * density);
-                check(estimated <= limits.imagePixels - pixelCount && estimated * 4 <= limits.imageBytes - pixelCount * 4,
-                    'input_excessive', str('gnome.bridge.monitor_capture_exceeds_image_limits'));
-                const stream = Gio.MemoryOutputStream.new_resizable();
-                request.stage = 'monitor-capture';
                 if (frozen) {
-                    const [left, top, w, h] = RegionSelection.textureArea([x, y, width, height], frozen.scale,
+                    const [baseLeft, baseTop, fullW, fullH] = RegionSelection.textureArea(monitor.logical, frozen.scale,
                         frozen.texture.get_width(), frozen.texture.get_height());
-                    check(w > 0 && h > 0, 'display_changed', str('gnome.bridge.frozen_desktop_does_not_cover'));
-                    await Shell.Screenshot.composite_to_stream(frozen.texture, left, top, w, h, frozen.scale, null, 0, 0, 1, stream);
+                    check(fullW > 0 && fullH > 0, 'display_changed', str('gnome.bridge.frozen_desktop_does_not_cover'));
+                    const area = RegionSelection.captureArea(selection, monitor.logical, fullW, fullH);
+                    if (!area)
+                        continue;
+                    const [pxOffset, pyOffset, pxWidth, pxHeight] = area.pixels;
+                    check(pxWidth > 0 && pxHeight > 0, 'display_changed', str('gnome.bridge.frozen_desktop_does_not_cover'));
+                    const estimated = pxWidth * pxHeight;
+                    check(estimated <= limits.imagePixels - estimatedPixels && estimated * 4 <= limits.imageBytes - estimatedPixels * 4,
+                        'input_excessive', str('gnome.bridge.monitor_capture_exceeds_image_limits'));
+                    estimatedPixels += estimated;
+                    targets.push({monitor, logical: area.logical,
+                        textureRect: [baseLeft + pxOffset, baseTop + pyOffset, pxWidth, pxHeight]});
                 } else {
-                    await new Shell.Screenshot().screenshot_area(x, y, width, height, stream);
+                    const [fullW, fullH] = this._monitorCaptureSize(monitor.logical, monitor.density);
+                    const area = RegionSelection.captureArea(selection, monitor.logical, fullW, fullH);
+                    if (!area)
+                        continue;
+                    const estimated = area.pixels[2] > 0 && area.pixels[3] > 0
+                        ? area.pixels[2] * area.pixels[3]
+                        : Math.ceil(area.logical[2] * monitor.density) * Math.ceil(area.logical[3] * monitor.density);
+                    check(estimated <= limits.imagePixels - estimatedPixels && estimated * 4 <= limits.imageBytes - estimatedPixels * 4,
+                        'input_excessive', str('gnome.bridge.monitor_capture_exceeds_image_limits'));
+                    estimatedPixels += estimated;
+                    targets.push({monitor, logical: area.logical});
                 }
-                this._alive(request);
-                const data = bytesOf(stream);
+            }
+            check(targets.length > 0, 'capture_geometry', str('gnome.bridge.no_enabled_monitor'));
+            request.stage = 'monitor-capture';
+            const jobs = [];
+            for (let i = 0; i < targets.length; i++) {
+                // On multi-monitor captures, yield once between synchronous GPU
+                // grabs so the Shell main thread never blocks longer than one
+                // monitor while earlier monitors already PNG-encode off-thread.
+                if (i > 0) {
+                    await new Promise(resolve => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                        resolve();
+                        return GLib.SOURCE_REMOVE;
+                    }));
+                    this._alive(request);
+                }
+                const target = targets[i];
+                const stream = Gio.MemoryOutputStream.new_resizable();
+                const task = frozen
+                    ? Shell.Screenshot.composite_to_stream(frozen.texture, target.textureRect[0], target.textureRect[1],
+                        target.textureRect[2], target.textureRect[3], frozen.scale, null, 0, 0, 1, stream)
+                    : new Shell.Screenshot().screenshot_area(target.logical[0], target.logical[1],
+                        target.logical[2], target.logical[3], stream);
+                task.catch(() => {});
+                jobs.push({...target, stream, task});
+            }
+            const settled = await Promise.allSettled(jobs.map(job => job.task));
+            this._alive(request);
+            for (const outcome of settled) {
+                if (outcome.status === 'rejected')
+                    throw outcome.reason;
+            }
+            for (const job of jobs) {
+                const data = bytesOf(job.stream);
                 const [pixelWidth, pixelHeight] = this._pngSize(data);
                 pixelCount += pixelWidth * pixelHeight;
                 check(pixelCount <= limits.imagePixels && pixelCount * 4 <= limits.imageBytes && data.length <= limits.imageBytes - total,
                     'input_excessive', str('gnome.bridge.monitor_frames_exceed_image_limits'));
-                frames.push({...monitor, native: [0, 0, pixelWidth, pixelHeight], density: pixelWidth / width,
-                    offset: total, length: data.length});
+                frames.push({...job.monitor, logical: job.logical, native: [0, 0, pixelWidth, pixelHeight],
+                    density: pixelWidth / job.logical[2], offset: total, length: data.length});
                 total += data.length;
                 parts.push(data);
             }
@@ -1559,6 +1649,15 @@ export default class PutgdExtension extends Extension {
             left + Math.ceil(width) * density, top + Math.ceil(height) * density, 0, 0, 1, 1);
         framebuffer.finish();
         return target;
+    }
+
+    _monitorCaptureSize([x, y, width, height], density) {
+        if (global.stage?.get_capture_final_size) {
+            const [ok, fullW, fullH] = global.stage.get_capture_final_size(new Mtk.Rectangle({x, y, width, height}));
+            if (ok && fullW > 0 && fullH > 0)
+                return [fullW, fullH];
+        }
+        return [Math.round(width * density), Math.round(height * density)];
     }
 
     _pngSize(data) {

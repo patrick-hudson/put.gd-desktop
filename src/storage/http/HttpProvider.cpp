@@ -109,26 +109,33 @@ QString HttpUploaderProvider::serializationKey(const Destination& destination, c
     return destination.settings["requestUrl"].toString() + "#" + (object["nonce"].isString() ? object["nonce"].toString() : candidate);
 }
 Error HttpUploaderProvider::validateSettings(const QJsonObject& settings) const { return http::validateSettings(settings); }
-Error HttpUploaderProvider::readiness(const Destination& destination) const {
+Error HttpUploaderProvider::readiness(const Destination& destination, const Credentials* overrideCredentials) const {
     if (auto e = http::validateSettings(destination.settings)) return e;
     if (destination.settings["requestUrl"].toString().isEmpty())
         return {"http_setup_required", putgd::strings::storage::http::destination_has_no_request_url(), {}};
     const auto keys = http::secretKeys(destination.settings);
     if (keys.isEmpty()) return {};
-    const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
-    if (!cached)
-        return {"credential_setup_required", putgd::strings::storage::http_provider::credentials_destination_are_locked_missing(),
-                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
+    const auto cached = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
+    if (!cached) {
+        auto details = credentials_.notLoaded(destination.profileId, destination.credentialReference);
+        const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+        if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
+        return {"credential_setup_required",
+                locked ? putgd::strings::storage::http_provider::credentials_destination_are_locked_missing()
+                       : putgd::strings::storage::http_provider::credentials_destination_missing(),
+                std::move(details)};
+    }
     QStringList missing;
     for (const auto& key : keys) if (!cached->values.contains(key)) missing.append(http::secretLabel(key));
     if (!missing.isEmpty())
-        return {"credential_setup_required", putgd::strings::storage::http_provider::secrets_missing(putgd::strings::list(missing, putgd::strings::Conjunction::None)), {}};
+        return {"credential_setup_required", putgd::strings::storage::http_provider::secrets_missing(putgd::strings::list(missing, putgd::strings::Conjunction::None)), {{"reason", "incomplete"}}};
     return {};
 }
 
 QJsonObject HttpUploaderProvider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                                        std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
-                                       DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
+                                       DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill,
+                                       const Credentials* overrideCredentials) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = http::validateSettings(destination.settings)) { error = e; return {}; }
@@ -148,10 +155,10 @@ QJsonObject HttpUploaderProvider::call(const QString& method, const Destination&
             }
         }
     } else {
-        if (auto e = readiness(destination)) { error = e; return {}; }
+        if (auto e = readiness(destination, overrideCredentials)) { error = e; return {}; }
         const auto keys = http::secretKeys(destination.settings);
         if (!keys.isEmpty()) {
-            const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
+            const auto cached = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
             for (const auto& key : keys) secrets[key] = cached ? cached->values.value(key) : QString();
         }
     }
@@ -211,9 +218,11 @@ void HttpUploaderProvider::remove(const DeleteRequest& request, DurableCheckpoin
     if (status.isEmpty()) status = uncertain ? "unknown" : "failed";
     reply({status, r["progress"].toObject(), e});
 }
-void HttpUploaderProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply) {
+void HttpUploaderProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply,
+                                           std::optional<Credentials> overrideCredentials) {
     Error e;
-    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint);
+    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint, {},
+                        overrideCredentials ? &*overrideCredentials : nullptr);
     reply(r, e);
 }
 }

@@ -122,9 +122,10 @@ private:
  void placeTextEditor();
  void placeTextWarning();
  void beginText(const QPointF& imagePoint,const Shape* existing);
- const QImage& blurTile(const Shape&);
- const QImage& highlightTile(const Shape&);
- const QImage& cachedTile(const Shape&,const QString& key,QImage (EditDocument::*render)(const Shape&,double) const);
+ struct Tile {QString key;QImage image;quint64 used=0;bool hasTransparency=false;};
+ const Tile& blurTile(const Shape&);
+ const Tile& highlightTile(const Shape&);
+ const Tile& cachedTile(const Shape&,const QString& key,QImage (EditDocument::*render)(const Shape&,double) const);
  Shape::Kind kindFor(Tool) const;
  bool drawingTool() const;
  bool selecting() const {return tool_==Tool::Select||tool_==Tool::Style;}
@@ -138,7 +139,6 @@ private:
  QPointF press_,last_;Shape original_;
  QRect cropDraft_,cropOriginal_;
  quint64 selected_=0;
- struct Tile {QString key;QImage image;quint64 used=0;};
  QHash<quint64,Tile> tiles_;qint64 cacheBytes_=0;quint64 tick_=0;
  QWidget* textWarning_=nullptr;
  QPointer<QLineEdit> textEditor_;QPointF textAnchor_;quint64 textShape_=0;

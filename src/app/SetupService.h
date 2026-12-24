@@ -90,8 +90,9 @@ private:
  CredentialBinding credentialBinding_;
  DestinationStatus* status_=nullptr;
  // A running Test's connection fingerprint and credential revision when it started.
- struct TestStart {QString fingerprint;quint64 credentialRevision=0;};
+ struct TestStart {QString fingerprint;quint64 credentialRevision=0;bool ephemeral=false;};
  QHash<QString,TestStart> testStarts_;
+ QSet<QString> ephemeralTests_;
  bool usesCredentialStore(const QJsonObject& profile) const;
  QHash<QString,QJsonObject> jobs_;
  QHash<QString,QJsonObject> shortenerTests_;

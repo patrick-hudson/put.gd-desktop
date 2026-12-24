@@ -326,9 +326,11 @@ struct TrackTotals {
   // of those that scrolled back over rows the image had, and the newest one,
   // looked at once more in finish(). Above 0 the image has rows missing or
   // repeated though every frame matched the one before it: a jump to a place
-  // that looks alike, or movement taken for standing still (#2828, #2819).
-  // And steps that may have joined two places that look alike (#3006, see
-  // doubtfulStep). Nothing is refused or drawn differently for it.
+  // that looks alike, movement taken for standing still (#2828, #2819), steps
+  // that may have joined two places that look alike (#3006, see doubtfulStep),
+  // or a stretch whose background changed colour where holes or plain votes
+  // were filled with a contrasting colour (#3719, #3657). Nothing is refused
+  // or drawn differently for it.
   int mismatched = 0;
   // Frames that may belong on the other side of the one before: a strip of
   // the page that appears again fits there, and another step has about as
@@ -524,6 +526,10 @@ class ScrollTracker {
                     int shift = 0) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   int rowStep(const Signature& sig, const uint16_t* closed) const;
+  int findRowStep(const Signature& sig, const uint16_t* closed) const;
+  mutable const Signature* rowStepOf_ = nullptr;  // the frame rowStep_ was found in, with rowStepClosed_
+  mutable std::vector<uint16_t> rowStepClosed_;
+  mutable int rowStep_ = 0;
   bool sameCell(const Signature& a, int y, const Signature& b, int z, int c) const;
   void closeRowInFront(const Signature& sig, std::vector<uint16_t>& closed, int step) const;
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
@@ -555,6 +561,7 @@ class ScrollTracker {
   };
   ImageFit imageFit(const Signature& cur, long long pos, const Signature* before, int step) const;
   static bool mismatches(const ImageFit& fit);
+  bool wrongColourFill(const std::vector<uint64_t>& unwritten, const std::vector<uint8_t>& staticCols) const;
   bool doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const;
   bool orderUnsure(const Signature& cur, const Signature& ref, const std::vector<Candidate>& places, const Candidate& strip) const;
   bool fitsBetweenRows(const Signature& cur, const Signature& ref, int strip) const;
@@ -600,6 +607,8 @@ class ScrollTracker {
     std::vector<uint16_t> bands;   // full-frame band values when all blocks were kept
     uint32_t serial = 0;
     long long pos = 0;
+    unsigned bgCell = 0;
+    bool bgSwitched = false;
     // The placed frame (serial) at which the columns that may be static were
     // last brought up to date in px (keepCopy); 0 never. And per block, what
     // the excluded rectangle covered in that frame.
@@ -626,14 +635,14 @@ class ScrollTracker {
   // scrolled by whole rows) never changes at any place of the screen either,
   // and is told from a pane only by looking like itself a step away
   // (drawStaticColumns).
-  void noteStatic(const FrameView& frame, int d);
+  void noteStatic(const FrameView& frame, int d, const FrameView* raw = nullptr);
   uint32_t printAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   // fromFrames: per row of the image and cell (words per row), the cells a
   // frame wrote or three frames voted a plain colour for in the page's area;
   // empty when not needed. gaps: cells left for the plain fill after the overlays.
   void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames,
-                         const std::vector<uint64_t>& gaps);
+                         const std::vector<uint64_t>& gaps, std::vector<uint8_t>* drawnCols = nullptr);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)
@@ -667,6 +676,7 @@ class ScrollTracker {
     int xFrom = 0, xTo = 0;
     int pageCell = -1;
     int dir = 0;  // +1: right of a left pane, -1: left of a right pane
+    bool dynamic = false;  // blocked non-static edge cell (e.g. terminal scroll mark)
     bool operator==(const PaneEdge&) const = default;
   };
   struct EdgeStrip {
@@ -678,11 +688,14 @@ class ScrollTracker {
   };
   bool columnRepeats(int x) const;
   std::vector<PaneEdge> computePaneEdges() const;
+  void updateDynamicEdges(const FrameView& frame, int d, const std::vector<PaneEdge>& staticEdges,
+                          const FrameView* raw);
   void paneNoCross(std::vector<uint8_t>& fromLeft, std::vector<uint8_t>& fromRight) const;
   void recordEdgeStrips(const FrameView& frame, int d, long long pos);
   EdgeStrip* edgeStripFor(int cell, bool create);
   const uint8_t* edgePixelAt(int cell, long long p) const;
   std::vector<PaneEdge> paneEdges_;
+  std::vector<PaneEdge> dynamicEdges_;
   std::vector<EdgeStrip> edgeStrips_;
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
@@ -726,6 +739,26 @@ class ScrollTracker {
   long long extentLo0_ = 0, extentHi0_ = 0;  // the image's extent before the last placed frame (compose)
   int pageBgBin_ = -1;             // the colour bin most often behind text that moved with the page; -1 none yet
   bool pageBackgroundBin(int bin) const;
+  // Active page background when a page changes colour partway down (#3657):
+  // the active colour stays while moving text or moving rows' plain background
+  // still show it. Once the page scrolls past it with none, a new colour takes
+  // over only if it reaches both side edges of the scrolling area on moving
+  // rows (missEdge_), so centered cards and panels never replace the page's
+  // background. modeCount tracks the majority shade within each near-colour
+  // bucket.
+  bool pageSwitched_ = false;
+  uint32_t activeBgColour_ = 0;
+  unsigned activeBgCell_ = 0;
+  int activeBgMissRows_ = 0;
+  struct MissedBg {
+    uint32_t colour = 0;
+    int count = 0;
+    int modeCount = 0;
+  };
+  std::array<MissedBg, 16> missBg_{};
+  int missBgAll_ = 0;
+  std::array<MissedBg, 16> missEdge_{};
+  int missEdgeAll_ = 0;
   // The page's own background as a colour, not a brightness: in a dark window
   // a title bar, a pane, a box and the desktop under the window's edge are as
   // bright as the page and of other colours. The colours seen behind the text
@@ -833,7 +866,7 @@ class ScrollTracker {
   long long waitingSince_ = -1;
   std::optional<TrackResult> waited_;
   // The pinned mask, per block: steps it stayed, steps it moved, pinned.
-  std::vector<uint8_t> stayed_, wandering_, pinned_, closed_, stillNow_;
+  std::vector<uint8_t> stayed_, wandering_, everWandering_, pinned_, closed_, stillNow_;
   // Page position span [min, max] seen while wandering_ > 0, so an in-page
   // playing video scrolled slowly or back and forth through the page's area
   // cannot build up pinning evidence until the page actually moves a full

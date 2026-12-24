@@ -88,6 +88,7 @@ private:
  // History's error notice (#1753): an error shows briefly with Open error log, then clears;
  // notice() is the same line for a warning with no entry. Neither is kept in view state.
  static constexpr int errorNoticeMs=12000;
+ static constexpr int savedCopyMs=10000;
  // The status line's notes put.gd clears later carry a kind, so clearing one never reads its words.
  enum class StatusNote { None, DeletionProgress, DeletionAccepted };
  void setStatus(const QString& text,StatusNote note);StatusNote statusNote()const;StatusNote statusNote_=StatusNote::None;QString statusNoteText_;
@@ -104,7 +105,7 @@ private:
  bool expandPreview();void updateSavedCopy();void showSavedCopy();void copySavedPath();void dismissSavedCopy();
  QPointer<QDialog> expandedPreview_;QPushButton* expandPreview_=nullptr;
  QJsonObject copyJob_;bool savedCopyDismissed_=false;bool rowMenuOpen_=false;
- QString savedPath_;QJsonObject savedFolderResult_;QWidget* savedCopy_=nullptr;Ui::ElidedLabel* savedLabel_=nullptr;
+ QString savedPath_;QJsonObject savedFolderResult_;QWidget* savedCopy_=nullptr;Ui::ElidedLabel* savedLabel_=nullptr;QTimer* savedCopyTimer_=nullptr;
  QGridLayout* actions_=nullptr;QWidget* browserAction_=nullptr;QLabel* previewStatus_=nullptr;QPushButton* retryPreview_=nullptr;QHash<QString,Error> previewErrors_;
  // #190: ask the resident for a selected image's or video's missing preview,
  // once the selection has settled, one request at a time.

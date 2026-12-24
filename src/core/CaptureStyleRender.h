@@ -20,8 +20,10 @@ constexpr qint64 maximumPicturePixels = 100000000LL;
 QImage loadPicture(const QString& path, const QSize& canvas);
 // The backdrop and the shadow, in output pixels: the canvas is (0, 0, geometry.canvas) and
 // the capture sits at (padding, padding). The caller's painter may carry any transform.
-// A picture style with a null picture paints Graphite instead.
-void paintBackdrop(QPainter&, const CaptureStyle&, const CaptureStyle::Geometry&, const QSize& capture, const QImage& picture);
+// A picture style with a null picture paints Graphite instead. When `clipShadowInterior`
+// is true, the shadow is clipped outside the capture's outline so transparent pixels inside
+// the capture show the bare backdrop.
+void paintBackdrop(QPainter&, const CaptureStyle&, const CaptureStyle::Geometry&, const QSize& capture, const QImage& picture, bool clipShadowInterior = true);
 // The capture's rounded outline at (padding, padding).
 QPainterPath captureOutline(const CaptureStyle::Geometry&, const QSize& capture);
 // The styled image: backdrop, shadow, then the capture, its corners rounded with antialiasing.

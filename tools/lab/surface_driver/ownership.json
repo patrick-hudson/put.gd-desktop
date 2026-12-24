@@ -27,6 +27,8 @@
   "bar.handle": "selectors",
   "bar.hidden-overlay": "selectors",
   "bar.key-esc": "selectors",
+  "bar.long-monitor-recording": "recording_long",
+  "bar.long-recording": "recording_long",
   "bar.microphone": "recording_sound",
   "bar.pause": "selectors",
   "bar.placement": "selectors",

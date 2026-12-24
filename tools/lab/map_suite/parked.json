@@ -43,6 +43,7 @@
                                    "agents.mcp_operations",
                                    "recording.cli_recording", "recording.controls_shown_again", "recording.engine_appimage",
                                    "recording.mcp_recording", "recording.mcp_recording_review", "recording.region_output",
+                                   "recording_long.whole_monitor",
                                    "text.accuracy", "text.failures", "text.redact_final",
                                    "text.redact_known", "text.redact_runaway"],
   "desktops": ["fedora-gnome-wayland"], "modes": ["physical"],

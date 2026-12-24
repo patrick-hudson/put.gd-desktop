@@ -1212,6 +1212,12 @@ def viewer_covers(ctx):
     _tell(ctx)
 
 
+def _room(screen):
+    """How wide and how high the part of a monitor is that Hyprland's panels leave free. RESERVED: left, top, right, bottom."""
+    whole = [round(screen[side] / screen['scale']) for side in (('height', 'width') if screen.get('transform', 0) % 2 else ('width', 'height'))]
+    return [all_ - before - after for all_, before, after in zip(whole, screen['reserved'][:2], screen['reserved'][2:])]
+
+
 def _sized(ctx, rid, size, words='the window is small'):
     """The review window is SIZE. put.gd can ask for that itself, but Hyprland goes on counting such a window as large as its place among
     the others: it was drawn at 915x554 and nothing could be clicked (Omarchy, NixOS, 2026-12-23). There Hyprland floats it and sets its size."""
@@ -1226,10 +1232,8 @@ def _sized(ctx, rid, size, words='the window is small'):
         editor._hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
         editor._hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (*size, window), 'resizewindowpixel exact %d %d,%s' % (*size, window))
         screen = next(m for m in json.loads(ctx.shell('hyprctl -i 0 -j monitors')['stdout']) if m['id'] == mine()['monitor'])
-        # In the middle of what the panel leaves free, and never above it. RESERVED: left, top, right, bottom.
-        whole = [round(screen[side] / screen['scale']) for side in (('height', 'width') if screen.get('transform', 0) % 2 else ('width', 'height'))]
-        before, after = screen['reserved'][:2], screen['reserved'][2:]
-        x, y = (screen[at] + b + max(0, all_ - b - a - part) // 2 for at, all_, b, a, part in zip('xy', whole, before, after, size))
+        # In the middle of what the panel leaves free, and never above it.
+        x, y = (screen[at] + b + max(0, free - part) // 2 for at, b, free, part in zip('xy', screen['reserved'], _room(screen), size))
         editor._hyprland(ctx, 'move({x=%d,y=%d,window="%s"})' % (x, y, window), 'movewindowpixel exact %d %d,%s' % (x, y, window))
         ctx.wait(lambda: (now := mine()) and (now['size'], now['at']) == (list(size), [x, y]), 'the desktop gave the window its size')
     else:
@@ -1478,6 +1482,10 @@ def edits_panel(ctx):
     _add(ctx, rid)
     ctx.keys('Esc')
     wide = _state(ctx, rid)['size']
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        # It may begin as large as the screen. Below the panel its lower end would be off the screen, and no picture of it could be taken (Omarchy, 2026-12-24).
+        rooms = [_room(screen) for screen in json.loads(ctx.shell('hyprctl -i 0 -j monitors')['stdout'])]
+        wide = [min(most, side, *(room[at] for room in rooms)) for at, (most, side) in enumerate(zip((1600, 900), wide))]
     for name, size in (('small', [1100, 700]), ('wide', wide)):
         _sized(ctx, rid, size, 'the window has its ' + name + ' size')
         ctx.expect(not _rows(ctx), 'the list is closed')

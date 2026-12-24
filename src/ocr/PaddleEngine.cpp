@@ -1902,6 +1902,48 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
   if (number) for (auto& piece : group) if (piece.nearlyZero) piece.text = QStringLiteral("0");
  }
 
+ // #3783: on a line without East-Asian script, PaddleOCR's multilingual model
+ // occasionally emits fullwidth ASCII punctuation (e.g. "bind_ip：10.44.12.8",
+ // "emil@buildbox：~$", "log.info(\"ok\"）"). Fold non-alphanumeric U+FF01..U+FF5E
+ // to plain ASCII, keeping paired regex examples such as "[:：]" intact and
+ // leaving every CJK/Korean line untouched.
+ const auto isEastAsian = [](char32_t c) {
+  return (c >= 0x1100 && c <= 0x11FF) || (c >= 0x2E80 && c <= 0x2FDF) ||
+         (c >= 0x3000 && c <= 0x30FF) || (c >= 0x3100 && c <= 0x318F) ||
+         (c >= 0x31F0 && c <= 0x31FF) || (c >= 0x3400 && c <= 0x4DBF) ||
+         (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) ||
+         (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF65 && c <= 0xFF9F) ||
+         (c >= 0x20000 && c <= 0x2FA1F);
+ };
+ bool eastAsianLine = false;
+ for (const auto& group : std::as_const(groups)) {
+  for (const auto& piece : group) {
+   for (const char32_t c : piece.text.toUcs4()) {
+    if (isEastAsian(c)) { eastAsianLine = true; break; }
+   }
+   if (eastAsianLine) break;
+  }
+  if (eastAsianLine) break;
+ }
+ if (!eastAsianLine) {
+  for (auto& group : groups) {
+   QChar prevOrig;
+   for (int k = 0; k < group.size(); ++k) {
+    auto& text = group[k].text;
+    for (int i = 0; i < text.size(); ++i) {
+     const QChar cur = text[i];
+     const ushort u = cur.unicode();
+     const QChar next = i + 1 < text.size() ? text[i + 1] : (k + 1 < group.size() && !group[k + 1].text.isEmpty() ? group[k + 1].text.front() : QChar());
+     if (u >= 0xFF01 && u <= 0xFF5E && !cur.isLetterOrNumber()) {
+      const QChar ascii(u - 0xFEE0);
+      if (prevOrig != ascii && next != ascii) text[i] = ascii;
+     }
+     prevOrig = cur;
+    }
+   }
+  }
+ }
+
  const int gy0 = std::clamp(cropRect.top(), 0, imageSize.height() - 1);
  const int gy1 = std::clamp(cropRect.bottom(), gy0, imageSize.height() - 1);
  const double cropW = double(cropRect.width());

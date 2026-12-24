@@ -1,4 +1,5 @@
 #include "fixtures/U2Fixtures.h"
+#include "app/ErrorLog.h"
 #include "app/LocalServer.h"
 #include "app/RecordingHelperBackend.h"
 #include "app/ScrollHelperBackend.h"
@@ -595,6 +596,99 @@ private slots:
  // Sol R1 S2/S3: cancelling an in-progress saveCopy through recording.review cancelExport
  // is allowed while exporting and returns the recording cleanly to review without a failure
  // or retry banner.
+ // #3749: Clear history never deletes files on disk or breaks access to an active
+ // recording in review (including after failed saveCopy/export) or a recording/screenshot
+ // whose local save failed with its only copy still in artifacts/<opId>/.
+ void clearHistoryPreservesActiveRecordingAndUnsavedLocalCopies(){
+  Harness h(true);PUTGD_TRY_VERIFY(h.operations->ready());
+  ErrorLog errors(*h.operations);h.server->setErrorLog(&errors);
+  // 1. Recording stopped in review whose saveCopy fails (unwritable path) and whose
+  // staged clip lives under data/recording/<id>/.
+  const auto reviewId=reviewing(h);QVERIFY(!reviewId.isEmpty());
+  const QString stagedClip=h.dir.filePath("data/recording/"+reviewId+"/clip.mkv");
+  QVERIFY(QDir().mkpath(QFileInfo(stagedClip).absolutePath()));
+  const QByteArray rawClip="synthetic-raw-recording-bytes";
+  {QFile f(stagedClip);QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(rawClip),rawClip.size());}
+  const QString blockedFile=h.dir.filePath("blocked-save-target");
+  {QFile f(blockedFile);QVERIFY(f.open(QIODevice::WriteOnly));f.write("blocker");}
+  QVERIFY(!h.rec("saveCopy",{{"id",reviewId},{"path",blockedFile+"/out.mp4"}}).error);
+  PUTGD_TRY_COMPARE(h.state(reviewId),QString("reviewing"));
+  QCOMPARE(h.rec("inspect",{{"id",reviewId}}).result["lastExport"].toObject()["status"].toString(),QString("failed"));
+  // Clear history while the failed-saveCopy recording is still in review.
+  QVERIFY(!call(*h.server,"history.clear",{}).error);
+  // (a) Staged clip is untouched on disk.
+  {QFile f(stagedClip);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll(),rawClip);}
+  // (b) Recording stays in review, its operation row stays, and Save Copy still works.
+  QCOMPARE(h.state(reviewId),QString("reviewing"));
+  {HistoryStore journal(h.operations->databasePath());QCOMPARE(journal.operation(reviewId).stateName(),QString("recording"));}
+  const QString goodCopy=h.dir.filePath("saved-after-clear.mp4");
+  QVERIFY(!h.rec("saveCopy",{{"id",reviewId},{"path",goodCopy}}).error);
+  PUTGD_TRY_COMPARE(h.state(reviewId),QString("reviewing"));
+  {QFile f(goodCopy);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll(),h.backend->exportBytes);}
+
+  // Finish the first review cleanly before starting a second recording against a blocked archive.
+  QVERIFY(!h.rec("cancel",{{"id",reviewId}}).error);
+  PUTGD_TRY_COMPARE(h.operations->diagnostics()["activeOperations"].toInt(),0);
+
+  // 2. Recording submitted via Upload in local-only mode whose LocalArchive::save fails
+  // (archive root replaced by a regular file): artifacts/<id>/<artifactId> is its only copy.
+  const QString archivePath=h.dir.filePath("archive");
+  QDir(archivePath).removeRecursively();
+  {QFile f(archivePath);QVERIFY(f.open(QIODevice::WriteOnly));f.write("not-a-directory");}
+  const auto failedRecId=reviewing(h);QVERIFY(!failedRecId.isEmpty());
+  QVERIFY(!h.rec("upload",{{"id",failedRecId},{"revision",1}}).error);
+  Operation failedRecOp;QVERIFY(settled(h,failedRecId,failedRecOp));
+  QCOMPARE(failedRecOp.stateName(),QString("failed"));
+  QCOMPARE(failedRecOp.items.size(),1);
+  QCOMPARE(failedRecOp.items[0].local.status,QString("failed"));
+  const QString recSpoolPath=failedRecOp.items[0].artifact.path;
+  QVERIFY(QFile::exists(recSpoolPath));
+
+  // 3. Screenshot captured in local-only mode whose LocalArchive::save also fails:
+  // artifacts/<id>/<artifactId> is its only copy on the computer.
+  QImage shot(64,48,QImage::Format_RGB32);shot.fill(QColor(12,120,210));
+  h.source.payload={};h.source.payload.kind="image";h.source.payload.image=shot;
+  const auto shotInvoked=call(*h.server,"action.invoke",{{"action","region"}});
+  QVERIFY2(!shotInvoked.error,qPrintable(shotInvoked.error.message));
+  const auto failedShotId=shotInvoked.result["operationId"].toString();
+  Operation failedShotOp;QVERIFY(settled(h,failedShotId,failedShotOp));
+  QCOMPARE(failedShotOp.stateName(),QString("failed"));
+  QCOMPARE(failedShotOp.items.size(),1);
+  QCOMPARE(failedShotOp.items[0].local.status,QString("failed"));
+  const QString shotSpoolPath=failedShotOp.items[0].artifact.path;
+  QVERIFY(QFile::exists(shotSpoolPath));
+
+  // Wait for both local_save errors to land in Error log before clearing history.
+  auto findError=[&](const QString& opId){
+   const auto page=call(*h.server,"errors.list",{{"operationId",opId}}).result;
+   const auto entries=page["entries"].toArray();
+   return entries.isEmpty()?QJsonObject{}:entries.first().toObject();
+  };
+  PUTGD_TRY_VERIFY(!findError(failedRecId).isEmpty());
+  PUTGD_TRY_VERIFY(!findError(failedShotId).isEmpty());
+
+  // Clear history now.
+  QVERIFY(!call(*h.server,"history.clear",{}).error);
+
+  // (a) Both spool files are still intact on disk with exact bytes.
+  {QFile f(recSpoolPath);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll(),h.backend->exportBytes);}
+  QVERIFY(QFile::exists(shotSpoolPath));
+  // (b) Both operations rows survive and Error log still offers Retry, which saves both files
+  // once the archive folder is writable again.
+  QVERIFY(QFile::remove(archivePath));
+  QVERIFY(QDir().mkpath(archivePath));
+  for(const QString& opId:{failedRecId,failedShotId}){
+   const auto entry=findError(opId);
+   QVERIFY(!entry.isEmpty());
+   QVERIFY2(entry["nextSteps"].toArray().contains(QJsonValue(QString("retry"))),qPrintable(opId));
+   QVERIFY2(entry["nextSteps"].toArray().contains(QJsonValue(QString("save_diagnostics"))),qPrintable(opId));
+   const auto retried=call(*h.server,"errors.act",{{"id",entry["id"]},{"action","retry"}});
+   QVERIFY2(!retried.error,qPrintable(retried.error.message));
+   HistoryStore journal(h.operations->databasePath());
+   PUTGD_TRY_COMPARE(journal.operation(opId).items[0].local.status,QString("saved"));
+   QVERIFY(QFile::exists(journal.operation(opId).items[0].local.path));
+  }
+ }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)

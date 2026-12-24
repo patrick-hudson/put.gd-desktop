@@ -376,6 +376,75 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('sample', after['shortenerStatus'])
         self.assertEqual(self.files_with_token(), [])
 
+    async def test_destination_uses_credentials_file_without_saving(self):
+        adapter = CliAdapter(self.cli, self.socket)
+        server = create_server(adapter)
+        before = (await adapter.call('settings.get', {}))['result']
+        rev = before['metadata']['acceptedRevision']
+        profile = {
+            'id': 'ephemeral-http', 'label': 'Ephemeral HTTP', 'provider': 'custom-http',
+            'settings': {
+                'requestMethod': 'POST', 'requestUrl': self.base + '/upload', 'bodyType': 'multipart',
+                'fileFormName': 'file', 'headers': [{'name': 'Authorization', 'secret': True}],
+                'parameters': [], 'arguments': [], 'data': '', 'dataSecret': False, 'accepts': ['image', 'video', 'text', 'file'],
+                'connectTimeoutMs': 10000, 'requestTimeoutMs': 60000,
+                'responseUrl': '{json:files[0].url}', 'thumbnailUrl': '', 'deletionUrl': '{json:files[0].delete_url}', 'errorMessage': ''
+            },
+            'credentials': {'mode': 'keychain', 'reference': 'putgd/http/ephemeral-http'}
+        }
+        patched = (await server.call_tool('patch_configuration', {
+            'patch': {'profiles': list(before['document']['profiles']) + [profile]},
+            'expected_revision': rev
+        })).structured_content
+        self.assertTrue(patched['ok'], patched)
+        rev = (await adapter.call('settings.get', {}))['result']['metadata']['acceptedRevision']
+
+        # A brand-new destination never reports locked=True.
+        hint = (await server.call_tool('get_destination_credentials', {
+            'profile_id': 'ephemeral-http', 'expected_revision': rev
+        })).structured_content
+        self.assertTrue(hint['ok'], hint)
+        self.assertFalse(hint['result']['available'])
+        self.assertFalse(hint['result']['locked'])
+
+        # Relative path is refused by schema/validation; world-readable file is refused by CLI.
+        bad_rel = (await server.call_tool('test_destination', {
+            'profile_id': 'ephemeral-http', 'expected_revision': rev, 'credentials_file': 'relative.json'
+        })).structured_content
+        self.assertEqual(bad_rel['error']['code'], 'invalid_request')
+
+        cred_file = self.root / 'dest-test-creds.json'
+        cred_file.write_text(json.dumps({'values': {'headers/Authorization': 'Bearer ' + self.TOKEN}}))
+        cred_file.chmod(0o644)
+        bad_perm = (await server.call_tool('test_destination', {
+            'profile_id': 'ephemeral-http', 'expected_revision': rev, 'credentials_file': str(cred_file)
+        })).structured_content
+        self.assertEqual(bad_perm['error']['code'], 'credentials_file')
+
+        cred_file.chmod(0o600)
+        started = (await server.call_tool('test_destination', {
+            'profile_id': 'ephemeral-http', 'expected_revision': rev, 'credentials_file': str(cred_file)
+        })).structured_content
+        cred_file.unlink()
+        self.assertTrue(started['ok'], started)
+        for _ in range(100):
+            job = (await server.call_tool('get_setup_job', {'id': started['result']['setupId']})).structured_content['result']
+            if job['state'] != 'running':
+                break
+            await asyncio.sleep(.1)
+        self.assertEqual(job['state'], 'completed', job)
+        self.assertTrue(job['result'].get('ephemeralCredentials'))
+        self.assertEqual(job['result']['uploadStatus'], 'uploaded')
+        self.assertEqual(job['result']['cleanupStatus'], 'removed')
+        self.assertNotIn(self.TOKEN, json.dumps(job))
+        self.assertEqual(self.stored(), [])
+        # Credentials were never saved and never written to disk.
+        after_hint = (await server.call_tool('get_destination_credentials', {
+            'profile_id': 'ephemeral-http', 'expected_revision': rev
+        })).structured_content
+        self.assertFalse(after_hint['result']['available'])
+        self.assertEqual(self.files_with_token(), [])
+
     async def test_annotation_defaults_round_trips_through_the_resident(self):
         from jsonschema import Draft202012Validator
         schema = Path(__file__).resolve().parents[2] / 'schemas/config.schema.json'
