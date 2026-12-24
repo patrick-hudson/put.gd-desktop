@@ -88,6 +88,7 @@ def grabbed_menu(scope):
 gi.require_version('Gtk','3.0')
 from gi.repository import Gtk
 window=Gtk.Window(title=TITLE);window.set_default_size(480,320)
+window.set_decorated(False)      # GTK counts its own shadow as part of the window and GNOME doesn't, so no window there had that size
 box=Gtk.EventBox();box.add(Gtk.Label(label='Right click here'));window.add(box)
 menu=Gtk.Menu()
 for name in ('First row','Second row'):menu.append(Gtk.MenuItem(label=name))
