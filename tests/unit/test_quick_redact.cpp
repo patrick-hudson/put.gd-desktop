@@ -3250,21 +3250,51 @@ private slots:
    {"11:00",QRect(500,48,40,16),95,1},
   };
   QCOMPARE(found(twoColCard,all),QStringList{"key: Lumiere- Lyon2026!"});
-  // 3. Three-line hyphen wrap and short prefix.
+  // 3. Three-line hyphen wrap, short prefix, and word-plus-year password (S2).
   QCOMPARE(found(words("Password: Harbor- | Lyon- | 2026!"),QStringList{"key"}),
            QStringList{"key: Harbor- Lyon- 2026!"});
   QCOMPARE(found(words("Password: Go- | Bridge2026!"),QStringList{"key"}),
            QStringList{"key: Go- Bridge2026!"});
+  QCOMPARE(found(words("Password: Winter- | 2026"),QStringList{"key"}),
+           QStringList{"key: Winter- 2026"});
   // 4. Trailing parenthetical note on line 2 stays visible while the strong password half is covered.
   QCOMPARE(found(words("Mot de passe : Lumiere- | Lyon2026! (temporaire)"),QStringList{"key"}),
            QStringList{"key: Lumiere- Lyon2026!"});
-  // 5. Negative guards:
+  // 5. Column isolation (S3): right-column password ignores left-column strong word, and a password
+  // with nothing under it does not pull a strong word from the right column.
+  const QList<RecognizedWord> rightColCard{
+   {"Notes",QRect(20,20,40,16),95,0},
+   {"Password:",QRect(420,20,72,16),95,0},
+   {"Harbor-",QRect(500,20,56,16),95,0},
+   {"Lyon2026!",QRect(20,44,72,16),95,1},
+   {"Bridge2026!",QRect(420,44,88,16),95,1},
+  };
+  QCOMPARE(found(rightColCard,QStringList{"key"}),QStringList{"key: Harbor- Bridge2026!"});
+  const QList<RecognizedWord> emptyBelowCard{
+   {"Mot",QRect(20,20,24,16),95,0},
+   {"de",QRect(52,20,16,16),95,0},
+   {"passe",QRect(76,20,40,16),95,0},
+   {":",QRect(124,20,8,16),95,0},
+   {"Lumiere-",QRect(140,20,64,16),95,0},
+   {"Details",QRect(420,20,56,16),95,0},
+   {"Marseille2026!",QRect(420,44,112,16),95,1},
+  };
+  QCOMPARE(found(emptyBelowCard,QStringList{"key"}),QStringList{"key: Lumiere-"});
+  // 6. Negative guards:
   // a) Prose wrapped at a hyphen ("Password: auto- / generated on first login") does not pull line 2.
   QCOMPARE(found(words("Password: auto- | generated on first login"),QStringList{"key"}),
            QStringList{"key: auto-"});
-  // b) Next field's label / ISO date / masked tail on line 2 stay uncovered.
+  // b) Next field's label (spaced or single-word chunk like PIN), ISO date, and masked tail stay uncovered.
   QCOMPARE(found(words("Password: Harbor- | Username: alice"),QStringList{"key"}),
            QStringList{"key: Harbor-"});
+  const QList<RecognizedWord> formNextLabel{
+   {"Password:",QRect(20,20,72,16),95,0},
+   {"Harbor-",QRect(200,20,56,16),95,0},
+   {"PIN",QRect(20,44,24,16),95,1},
+   {"4821",QRect(200,44,32,16),95,1},
+  };
+  QCOMPARE(found(formNextLabel,QStringList{"key"}),
+           (QStringList{"key: Harbor-","key: 4821"}));
   QCOMPARE(found(words("Password: Harbor- | 2026-12-24"),QStringList{"key"}),
            QStringList{"key: Harbor-"});
   QCOMPARE(found(words("Password: Harbor- | ****"),QStringList{"key"}),
