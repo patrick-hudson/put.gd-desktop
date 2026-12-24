@@ -81,6 +81,7 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  // Never the default (council, #2190): Enter on its own must not publish an unedited page the person meant
  // to redact. Upload stays one click and asks nothing more; Keep, which stays local, keeps the primary look.
  if(!model_.uploads)Ui::role(upload_,"primary");upload_->setAutoDefault(false);save_->setAutoDefault(false);cancel_->setAutoDefault(false);
+ if(!model_.canSubmit)upload_->hide();
  for(auto* button:{cancel_,save_,upload_})button->setAccessibleDescription(button->toolTip());
  connect(upload_,&QPushButton::clicked,this,[this]{choose("upload");});
  connect(cancel_,&QPushButton::clicked,this,[this]{choose("cancel");});
@@ -89,9 +90,9 @@ TooLargePrompt::TooLargePrompt(Model model,QWidget* parent)
  {
   // Discard on the left, Save a copy… and the primary on the right; a narrow screen at large text stacks them.
   // Discard stays apart from the two that keep the capture even when the row is tight.
-  const int width=cancel_->sizeHint().width()+save_->sizeHint().width()+upload_->sizeHint().width()+2*space(Space::s)+space(Space::l);
-  if(width<=inner){auto* row=new QHBoxLayout;row->setSpacing(space(Space::s));row->addWidget(cancel_);row->addSpacing(space(Space::l));row->addStretch();row->addWidget(save_);row->addWidget(upload_);box->addLayout(row);}
-  else for(auto* button:{cancel_,save_,upload_}){auto* row=new QHBoxLayout;row->addStretch();row->addWidget(button);box->addLayout(row);}
+  const int width=cancel_->sizeHint().width()+save_->sizeHint().width()+(model_.canSubmit?upload_->sizeHint().width()+space(Space::s):0)+space(Space::s)+space(Space::l);
+  if(width<=inner){auto* row=new QHBoxLayout;row->setSpacing(space(Space::s));row->addWidget(cancel_);row->addSpacing(space(Space::l));row->addStretch();row->addWidget(save_);if(model_.canSubmit)row->addWidget(upload_);box->addLayout(row);}
+  else for(auto* button:{cancel_,save_,upload_}){if(button==upload_&&!model_.canSubmit)continue;auto* row=new QHBoxLayout;row->addStretch();row->addWidget(button);box->addLayout(row);}
  }
  fit();
 }
@@ -148,14 +149,14 @@ void TooLargePrompt::takeFocus(){
  (!saveError_.isEmpty()?static_cast<QWidget*>(line_):!saved_.isEmpty()?static_cast<QWidget*>(cancel_):static_cast<QWidget*>(save_))->setFocus(Qt::OtherFocusReason);
 }
 bool TooLargePrompt::choose(const QString& choice){
- if(decided_||saving_||(choice!="upload"&&choice!="cancel"))return false;
+ if(decided_||saving_||(choice!="upload"&&choice!="cancel")||(choice=="upload"&&!model_.canSubmit))return false;
  if(chooser_->isOpen())chooser_->cancel();
  decided_=true;refresh();emit chosen(choice);return true;
 }
 QJsonObject TooLargePrompt::state() const {
  QJsonObject out{{"phase","too_large"},{"width",model_.width},{"height",model_.height},{"megapixels",megapixelValue(qint64(model_.width)*model_.height)},
-  {"limitMegapixels",double(model_.limitPixels)/1000000.0},{"destination",model_.destination},{"uploadLabel",upload_->text()},{"shown",isVisible()},
-  {"choices",decided_||saving_?QJsonArray{}:QJsonArray{"upload","saveCopy","cancel"}},{"saving",saving_},{"fileDialog",chooser_->state()}};
+  {"limitMegapixels",double(model_.limitPixels)/1000000.0},{"destination",model_.destination},{"uploadLabel",model_.canSubmit?QJsonValue(upload_->text()):QJsonValue()},{"shown",isVisible()},
+  {"choices",decided_||saving_?QJsonArray{}:model_.canSubmit?QJsonArray{"upload","saveCopy","cancel"}:QJsonArray{"saveCopy","cancel"}},{"saving",saving_},{"fileDialog",chooser_->state()}};
  if(!saved_.isEmpty())out["saved"]=saved_;
  if(!saveError_.isEmpty())out["saveError"]=saveError_;
  return out;
