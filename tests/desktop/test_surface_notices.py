@@ -57,3 +57,52 @@ def test_omarchys_card_is_found_on_the_white_page(dark, found):
         ImageDraw.Draw(image).rectangle(box, fill=(26, 27, 38), outline=(122, 162, 247))
     ImageDraw.Draw(image).text((745, 200), 'the page', fill='black')
     assert notices._card(image) == found
+
+
+def on_hyprland(*windows, layers=()):
+    """What _over_the_middle asks for: the windows from the lowest to the highest, each with its place."""
+    rows = [{'id': name, 'title': name, 'rect': list(rect), 'stack': stack, 'minimized': False, 'layer': None} for stack, (name, rect) in enumerate(windows)]
+    rows += [{'id': name, 'title': '', 'rect': [0, 0, 1920, 1080], 'stack': 50, 'minimized': False, 'layer': 'overlay'} for name in layers]
+    return SimpleNamespace(_layout=lambda: rows, geometry=lambda role: {'window_id': '0x7', 'x': 700, 'y': 400, 'width': 500, 'height': 300})
+
+
+QUESTION, PAGE = ('0x7', (700, 400, 500, 300)), ('the page', (0, 0, 1920, 1080))
+
+
+@pytest.mark.parametrize('windows, over', [
+    ([QUESTION, PAGE], 'the page'),
+    ([PAGE, QUESTION], None),
+    ([PAGE, QUESTION, ('beside', (0, 0, 800, 1080))], None)])       # over its edge, but not over its middle
+def test_a_question_is_covered_by_the_window_drawn_over_its_middle(windows, over):
+    assert notices._over_the_middle(on_hyprland(*windows, layers=['omarchy-notifications']), 'sensitive') == over
+
+
+def test_a_question_that_hyprland_does_not_show_is_not_in_front():
+    assert notices._over_the_middle(on_hyprland(PAGE), 'sensitive') == notices.NOWHERE
+
+
+def test_a_card_that_omarchy_closed_itself_is_not_waited_for(monkeypatch):
+    def closed(ctx, notice):
+        raise RecipeBlocked('the banner closed or was replaced before the click')
+    monkeypatch.setattr(notices.tray, '_banner_open', closed)
+    monkeypatch.setattr(notices.seen, 'screen', lambda ctx: pytest.fail('looked for a card that is gone'))
+    with pytest.raises(RecipeBlocked, match='the banner closed'):
+        notices._on_the_card(SimpleNamespace(wait=lambda look, *_, **__: look()), {'id': 1})
+
+
+@pytest.mark.parametrize('moves', [True, False])
+def test_the_card_is_closed_also_when_the_pointer_does_not_move(monkeypatch, moves):
+    did = []
+
+    def away(ctx):
+        did.append('away')
+        if not moves:
+            raise RecipeBlocked('no input')
+    monkeypatch.setattr(notices.tray, '_pointer_away', away)
+    ctx = SimpleNamespace(clear_screen=lambda: did.append('cleared'))
+    if moves:
+        notices._off_the_card(ctx)
+    else:
+        with pytest.raises(RecipeBlocked):
+            notices._off_the_card(ctx)
+    assert did == ['away', 'cleared']
