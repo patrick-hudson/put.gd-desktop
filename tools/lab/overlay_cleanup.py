@@ -48,12 +48,14 @@ def _no_symlinks(path):
     return path
 
 
-def _regular(path):
-    path = _no_symlinks(path)
-    info = path.stat()
+def _owned_file(info):
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
         raise CleanupError('Expected an owned, single-link regular file')
     return info
+
+
+def _regular(path):
+    return _owned_file(_no_symlinks(path).stat())
 
 
 def _identity(path):
@@ -65,10 +67,11 @@ def _identity(path):
 
 def _written_out(path):
     """Write PATH's data to the disk. The file system may count the space of a file only then: a guest's overlay grew by one
-    4 KiB block after its receipt, so its identity had changed and every later cleanup refused it (Mint, 2026-12-24)."""
-    _regular(path)
-    stream = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    4 KiB block after its receipt, so its identity had changed and every later cleanup refused it (Mint, 2026-12-24).
+    Only for a disk that nothing uses any more: a writer could write again right after this, and it could take long."""
+    stream = os.open(_no_symlinks(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
+        _owned_file(os.fstat(stream))
         os.fsync(stream)
     finally:
         os.close(stream)
@@ -605,11 +608,15 @@ def cleanup(run, *, evidence_manifest=None, dry_run=False, images_root=None):
                 raise CleanupError('Overlay is absent without a matching cleanup receipt')
             if old and old.get('status') == 'completed':
                 raise CleanupError('A disk appeared after completed cleanup; refusing replacement')
-            _written_out(disk)
-            identity = _identity(disk)
+            found = _regular(disk)
             with _image_lock(disk) as lock_process:
                 _check_processes(run, disk, lock_process=lock_process)
                 _check_chains(disk, base, images_root)
+                if not dry_run:
+                    _written_out(disk)
+                identity = _identity(disk)
+                if (identity['device'], identity['inode']) != (found.st_dev, found.st_ino):
+                    raise CleanupError('Overlay was replaced during its checks')
                 receipt = {'schemaVersion': 1, 'status': 'dry-run' if dry_run else 'prepared',
                            'run': str(run), 'disk': str(disk), 'diskIdentity': identity,
                            'base': str(base), 'stateSha256': state_hash, 'evidence': evidence,
