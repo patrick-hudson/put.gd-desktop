@@ -723,9 +723,10 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     digit whose other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
     read as a 0 (#3098). An O it was sure of stays, as in `O365`. On a line with no East-Asian
     script characters (CJK, Kana, Hangul, Bopomofo or CJK punctuation), non-alphanumeric fullwidth
-    ASCII punctuation (`U+FF01..U+FF5E`, such as `：`, `，`, `（`, `）`) folds to plain ASCII unless
-    paired directly beside its ASCII counterpart (as in `[:：]`), leaving fullwidth digits, letters,
-    currency signs (`￥`) and East-Asian lines untouched (#3783).
+    ASCII punctuation and symbols (`U+FF01..U+FF5E`, such as `：`, `，`, `（`, `）` and `＄`) fold to
+    plain ASCII unless paired directly beside their ASCII counterpart (as in `[:：]`), leaving
+    fullwidth digits and letters, fullwidth signs outside that range (`￥`, `￡`) and East-Asian
+    lines untouched (#3783).
   - **Fail-closed model checks and metadata.** Production `putgd-ocr` verifies every file's
     exact byte size and SHA-256 against `src/core/PaddleModelManifest.h`, validates tensor
     input/output shapes (probing the recognizer even when detection finds no boxes so corrupt
