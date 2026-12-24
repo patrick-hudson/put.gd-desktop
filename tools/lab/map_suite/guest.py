@@ -49,6 +49,14 @@ RAM_GIB = MEMORY_MIB / 1024 + .4
 DISPLAYS = range(71, 79)      # VNC display N, SSH port 22400 + N
 STATE_SECONDS = 900         # to save a guest's state or go back to it: a busy disk took 183 seconds once, and more than 240 three times
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
+# Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
+# shows it still runs; after that the banner stayed in two guests.
+NO_DONATION = '''set +e
+export XDG_CONFIG_HOME="$HOME/.config"
+for n in $(seq 1 30); do busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u $n; done
+kwriteconfig6 --file kded6rc --group Module-donationmessage --key autoload --type bool false
+busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s donationmessage
+true'''
 # desktop -> the published package of each kind that fits its system
 ASSETS = {
     'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
@@ -527,6 +535,7 @@ def clean(g):
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     if 'kde' in g.desktop:      # KWin's own list of windows
         g.put(here.parent / 'surface_driver/probe.py')
+        lab.guest_session(g.run, NO_DONATION)     # it lay over the words that a check reads (Aurora, 2026-12-24)
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
