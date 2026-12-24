@@ -41,17 +41,29 @@ class Desktop(guest.Guest):
         self.bar, self.runs = self.wanted, 0 if self.entry else None
         self.started, self.entry = self.entry, 'Exec=/bin/sh start.sh --background'
 
+    @property
+    def icon(self):
+        return self.bar and self.runs is not None and 'dbus-run-session' not in self.started and self.trouble != 'no icon'
+
+    @property
+    def window(self):
+        """How long after put.gd's start its window comes."""
+        if self.runs is None:
+            return None
+        if '--background' not in self.started or self.trouble == 'at once':
+            return 1
+        return None if self.icon or 'STARTED_FOR_UPLOAD' in self.started or self.trouble == 'never' else 11.5
+
     def json(self, script, timeout=60):
         assert script == background.LOOK
         self.runs = None if self.runs is None else self.runs + 2
-        icon = self.bar and self.runs is not None and 'dbus-run-session' not in self.started and self.trouble != 'no icon'
-        self.window = None if self.runs is None else 1 if '--background' not in self.started or self.trouble == 'at once' else \
-            10.5 if not icon and 'STARTED_FOR_UPLOAD' not in self.started and self.trouble != 'never' else None
         shown = self.window and self.runs >= self.window
-        return dict(tray=self.bar, icon=icon, now=100, programs=[] if self.runs is None else [['putgd', 100 - self.runs]]
+        return dict(tray=self.bar, icon=self.icon, now=100, programs=[] if self.runs is None else [['putgd', 100 - self.runs]]
                     + ([['putgd-ui', 100 - self.runs + self.window]] if shown else []))
 
     def ask(self, command, timeout=120, **more):
+        if command == 'titles' and self.runs is not None:       # this look takes time too: a window may open between the two
+            self.runs += 2
         if command == 'launch_at_login':
             self.entry = 'Exec=/bin/sh start.sh --background'
         return dict(titles=['put.gd'] if self.runs and self.window and self.runs >= self.window else [],
@@ -70,7 +82,7 @@ def quick(monkeypatch):
 
 @pytest.mark.parametrize('desktop', sorted(guest.ASSETS))
 def test_it_works_on_every_desktop(tmp_path, desktop):
-    assert 'its window came up by itself, 10 s after' in background.after_login(Desktop(tmp_path, desktop))
+    assert 'its window came up by itself, 12 s after' in background.after_login(Desktop(tmp_path, desktop))
     assert [(p['name'], p['shown_by']) for p in proof.read(tmp_path)['shown']] == [('cli.launcher-background', words) for words in SHOWN]
 
 

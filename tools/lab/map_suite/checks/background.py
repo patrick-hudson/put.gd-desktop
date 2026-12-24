@@ -110,10 +110,10 @@ def stays_silent(g):
 
 
 def looked(g):
-    """What LOOK says, with put.gd's windows, and how long put.gd runs."""
-    seen = g.json(LOOK)
+    """What LOOK says, with put.gd's windows, and how long put.gd runs. The windows first: one that is there has its program running."""
+    windows, seen = g.ask('titles'), g.json(LOOK)
     first = next((at for name, at in seen['programs'] if name == 'putgd'), None)
-    return dict(seen, runs=round(seen.pop('now') - first, 1) if first else None, windows=g.ask('titles'),
+    return dict(seen, runs=round(seen.pop('now') - first, 1) if first else None, windows=windows,
                 window_after=next((round(at - first, 1) for name, at in seen['programs'] if first and name == 'putgd-ui'), None))
 
 
