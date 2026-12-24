@@ -741,6 +741,19 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.click('Upload complete', server='quickshell', **found)     # Omarchy's is read as before
 
+    def test_the_picture_in_which_the_words_were_not_found_is_kept(self):
+        kept, image = [], Image.new('RGB', (1920, 1080))
+
+        def wait(ready, what, timeout):
+            self.assertIsNone(ready())
+            raise RecipeFailed('timeout: ' + what)
+        ctx = SimpleNamespace(profile={'notification_server': 'mako', 'notifications': {}}, wait=wait, note=self.fail, target=SimpleNamespace(capture_image=lambda _head: image))
+        with patch.object(tray, '_ocr', return_value=[]), patch.object(tray.in_turn, 'picture', lambda _ctx, label, shown: kept.append((label, shown))):
+            for button in 'left', None:     # a pointer that only rests there says so in a note
+                with self.assertRaisesRegex(RecipeFailed, 'the banner is on the screen'):
+                    tray._click_title(ctx, 'Upload complete', button=button)
+        self.assertEqual(kept, [('words-not-read', image)])
+
     def test_nor_is_a_longer_line_of_another_window_clicked_there(self):
         longer = [('Upload complete in the history', [136, 384, 240, 15])]
         with self.assertRaises(AssertionError):

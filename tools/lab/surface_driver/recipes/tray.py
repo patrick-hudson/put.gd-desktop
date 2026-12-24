@@ -2251,7 +2251,20 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
                     ways.sort(key=lambda way: way != how)
                 return [found[0] + left, found[1] + top, *found[2:]]
         return None
-    place = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    looked = []
+
+    def look():
+        if not still():
+            return None
+        looked[:] = [ctx.target.capture_image(0)]
+        return banner(looked[0])
+    try:
+        place = ctx.wait(look, 'the banner is on the screen', timeout=6)
+    except RecipeFailed:
+        if looked and button:       # the pictures kept before and after it had the words, or no banner any more (NixOS, 2026-12-24)
+            with beside_the_failure(ctx, 'what the screen showed'):
+                in_turn.picture(ctx, 'words-not-read', looked[0])
+        raise
     for again in 2, 1, 0:
         x, y, w, h = place
         middle = x + w / 2, y + h / 2
