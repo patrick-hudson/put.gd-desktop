@@ -512,6 +512,21 @@ def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, 
     assert inside.tidy() == dict(taken=2, left=4) and cancelled == ['9', '8']
 
 
+@pytest.mark.parametrize('found, taken', [('shared', True), ('private', None), ('failed', False)])
+def test_a_link_that_could_not_be_revoked_is_looked_for_and_taken_back(inside, monkeypatch, found, taken):
+    asked = []
+
+    def sharing(method, id):
+        asked.append((method, id))
+        return found if method == 'history.inspectLink' else 'revoked'
+    monkeypatch.setattr(inside, 'call', lambda method, params=None: dict(shareStatus='failed'))
+    monkeypatch.setattr(inside, 'sharing', sharing)
+    monkeypatch.setattr(inside, 'link_of', lambda id: LINK)
+    monkeypatch.setattr(inside, 'closed', lambda url: url == LINK)
+    assert inside.taken_back(dict(id='mine', uploadStatus='uploaded')) is taken
+    assert asked == [('history.inspectLink', 'mine')] + [('history.revokeLink', 'mine')] * (found == 'shared')
+
+
 def test_what_became_of_the_link_is_told_from_what_it_was_before(inside, monkeypatch, tmp_path):
     monkeypatch.setattr(inside, 'WORK', tmp_path)
     monkeypatch.setattr(inside.time, 'sleep', lambda _: None)

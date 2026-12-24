@@ -293,10 +293,10 @@ def taken_back(row):
             return None if row.get('uploadStatus') in ('failed', 'cancelled', 'skipped', 'conflict', 'local_only') else False
         id = row['id']
         state = wait(lambda: (s := call('history.detail', dict(id=id)).get('shareStatus')) != 'pending' and (s or 'none'), 'the link settling', 60)
-        if state == 'unknown':
+        if state in ('unknown', 'failed'):      # also a link that could not be revoked is still there
             state = sharing('history.inspectLink', id)
         if state != 'shared':
-            return None if state in ('private', 'revoked', 'none', 'not_requested', 'failed') else False
+            return None if state in ('private', 'revoked', 'none', 'not_requested') else False
         url = link_of(id)
         return sharing('history.revokeLink', id) == 'revoked' and closed(url)
     except Exception:       # one odd answer must not keep the next link open
