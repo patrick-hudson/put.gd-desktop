@@ -427,6 +427,69 @@ private slots:
   // #1939 (group 14): a CSV word shared by two fields leaves neither half bare.
   QTest::newRow("a phone after an address in a CSV row")<<"alice@example.com,+1 202 555 0143,Springfield"<<QStringList{"email","phone"}<<QStringList{"email: alice@example.com,+1","phone: 202 555 0143,Springfield"};
   QTest::newRow("a card after an address in a CSV row")<<"bob@example.com,4111 1111 1111 1111"<<QStringList{"email","card"}<<QStringList{"email: bob@example.com,4111","card: 1111 1111 1111"};
+  // #3678: a card or phone joined to an email address by a bar, slash, comma or semicolon leaves neither half bare,
+  // whether the number comes before or after the address.
+  for(const auto& [name,bar]:std::initializer_list<std::pair<const char*,QString>>{
+   {"pipe",QStringLiteral("|")},{"light table bar",QStringLiteral("\u2502")},{"heavy table bar",QStringLiteral("\u2503")},
+   {"double table bar",QStringLiteral("\u2551")},{"broken bar",QStringLiteral("\u00A6")},{"fullwidth bar",QStringLiteral("\uFF5C")},
+   {"slash",QStringLiteral("/")},{"comma",QStringLiteral(",")},{"semicolon",QStringLiteral(";")},
+   {"misread right bracket",QStringLiteral("]")},{"misread left bracket",QStringLiteral("[")}}){
+   QTest::newRow(qPrintable(QStringLiteral("card before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("4111 1111 1111 1111")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"card: 4111 1111 1111",QStringLiteral("email: 1111")+bar+QStringLiteral("alice@example.com")};
+   QTest::newRow(qPrintable(QStringLiteral("card after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("4111 1111 1111 1111"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("4111"),"card: 1111 1111 1111"};
+   QTest::newRow(qPrintable(QStringLiteral("phone after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("202 555 0143"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("202"),"phone: 555 0143"};
+   QTest::newRow(qPrintable(QStringLiteral("phone before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("202 555 0143")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"phone: 202 555",QStringLiteral("email: 0143")+bar+QStringLiteral("alice@example.com")};
+   QTest::newRow(qPrintable(QStringLiteral("international phone after an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("alice@example.com")+bar+QStringLiteral("+1 202 555 0143"))<<QStringList{"email","card","phone"}
+    <<QStringList{QStringLiteral("email: alice@example.com")+bar+QStringLiteral("+1"),"phone: 202 555 0143"};
+   QTest::newRow(qPrintable(QStringLiteral("international phone before an address joined by %1").arg(QLatin1String(name))))
+    <<QString(QStringLiteral("+1 202 555 0143")+bar+QStringLiteral("alice@example.com"))<<QStringList{"email","card","phone"}
+    <<QStringList{"phone: +1 202 555",QStringLiteral("email: 0143")+bar+QStringLiteral("alice@example.com")};
+  }
+  QTest::newRow("card and phone between two bar-joined addresses")
+   <<"alice@example.com|4111 1111 1111 1111|bob@example.com x | alice@example.com|+1 202 555 0143|bob@example.com"
+   <<all
+   <<QStringList{"email: alice@example.com|4111","card: 1111 1111","email: 1111|bob@example.com",
+    "email: alice@example.com|+1","phone: 202 555","email: 0143|bob@example.com"};
+  QTest::newRow("card after an address wrapped at its at sign")
+   <<"alice@ | example.com|4111 1111 1111 1111"
+   <<all
+   <<QStringList{"email: alice@ example.com|4111","card: 1111 1111 1111"};
+  QTest::newRow("card and IP joined to a phone by a bar")
+   <<"4111 1111 1111 1111|202 555 0143 x | 202 555 0143|4111 1111 1111 1111 y | 192.0.2.10|202 555 0143 | 202 555 0143|192.0.2.10 z | 2001:db8::1/64|202 555 0143"
+   <<all
+   <<QStringList{"card: 4111 1111 1111 1111|202","phone: 555 0143","phone: 202 555","card: 0143|4111 1111 1111 1111",
+    "ip: 192.0.2.10|202","phone: 555 0143","phone: 202 555","ip: 0143|192.0.2.10","ip: 2001:db8::1/64|202","phone: 555 0143"};
+  // #3678 guards: dates, versions, order numbers, paths, prices, CIDRs and ports beside an address or bar stay readable.
+  QTest::newRow("dates beside a bar- or slash-joined address stay readable")
+   <<QStringLiteral("alice@example.com|2026-12-23 14-30-00 ok | 2026-12-23 14-30-00|alice@example.com | alice@example.com/2026-12-23 14:30 done | 2026/12/23 14-30-00\u2502alice@example.com")
+   <<all
+   <<QStringList{"email: alice@example.com|2026-12-23","email: 14-30-00|alice@example.com","email: alice@example.com/2026-12-23",QStringLiteral("email: 14-30-00\u2502alice@example.com")};
+  QTest::newRow("versions beside a bar- or slash-joined address stay readable")
+   <<"alice@example.com|67598 26.0909.7058 ok | alice@example.com|67598 26.0909. 7058 end | 67598 26.0909.7058|alice@example.com | Version 2.11.7.54|alice@example.com note | alice@example.com/v2.11.7.54 2026"
+   <<all
+   <<QStringList{"email: alice@example.com|67598","email: alice@example.com|67598","email: 26.0909.7058|alice@example.com","email: 2.11.7.54|alice@example.com","email: alice@example.com/v2.11.7.54"};
+  QTest::newRow("order numbers and SKUs beside a bar-joined address stay readable")
+   <<"alice@example.com|Order #10234567 ok | Order #10234567|alice@example.com | SO- 202690544|alice@example.com note | B6 73-4266|alice@example.com | B6 73-4266]alice@example.com end | alice@example.com|B6 73-4266 done"
+   <<all
+   <<QStringList{"email: alice@example.com|Order","email: #10234567|alice@example.com","email: 202690544|alice@example.com","email: 73-4266|alice@example.com","email: 73-4266]alice@example.com","email: alice@example.com|B6"};
+  QTest::newRow("paths, CIDRs and IP ports beside a bar or slash stay readable")
+   <<"alice@example.com/users/2026 1234 ok | alice@example.com/2026/1234 5678 | alice@example.com|/var/log/2026-12-23 14:30 done | /var/log/2026-12-23 14-30-00|alice@example.com | 10.0.0.0/24 8080 443 ok | 2001:db8::1/64 8080 443 | host|192.168.10.20 200 done | host,192.168.10.20 200 | 10.0.0.1:8080 1234 ok | 2001:db8::123 456 7890 | [2001:db8::1]:8080 1234 done | [10.0.0.1]:8080 1234 | [alice@example.com]:2026 1234 ok"
+   <<all
+   <<QStringList{"email: alice@example.com/users/2026","email: alice@example.com/2026/1234","email: alice@example.com|/var/log/2026-12-23","email: 14-30-00|alice@example.com",
+    "ip: 10.0.0.0/24","ip: 2001:db8::1/64","ip: host|192.168.10.20","ip: host,192.168.10.20","ip: 10.0.0.1:8080","ip: 2001:db8::123",
+    "ip: [2001:db8::1]:8080","ip: [10.0.0.1]:8080","email: [alice@example.com]:2026"};
+  QTest::newRow("prices beside a bar-joined address stay readable")
+   <<"alice@example.com|$49.90 2026 ok | alice@example.com|446.41 16406.68 | 446.41 16406.68|alice@example.com done | alice@example.com|1 234 567 EUR | 1 234 567 EUR|alice@example.com ok"
+   <<all
+   <<QStringList{"email: alice@example.com|$49.90","email: alice@example.com|446.41","email: 16406.68|alice@example.com","email: alice@example.com|1","email: EUR|alice@example.com"};
   // #1939 (group 16): versions and section numbers shaped as addresses.
   QTest::newRow("a package version after an epoch is no address")<<"openssl 1:8.17.4.28-3.fc45"<<QStringList{"ip"}<<QStringList{};
   QTest::newRow("a package version before its release is no address")<<"libfoo 8.17.4.28-3.fc45"<<QStringList{"ip"}<<QStringList{};
