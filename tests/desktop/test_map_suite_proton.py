@@ -1082,7 +1082,8 @@ def test_a_link_that_can_not_be_taken_back_keeps_no_other_open(inside, monkeypat
     assert inside.tidy() == dict(taken=1, left=2) and asked == ['one', 'two']
 
 
-def test_an_upload_and_a_link_that_hang_leave_time_for_the_next_link(inside, monkeypatch):
+@pytest.mark.parametrize('silent', [False, True])
+def test_an_upload_and_a_link_that_hang_leave_time_for_the_next_link(inside, monkeypatch, silent):
     began, seen = time.monotonic(), []
     running = {name: subprocess.Popen(['sleep', '60']) for name in ('tidy', 'upload')}
 
@@ -1100,7 +1101,11 @@ def test_an_upload_and_a_link_that_hang_leave_time_for_the_next_link(inside, mon
         time.sleep(seconds)
         raise inside.CannotLook(what + ' did not happen')
     records = [dict(profileId=inside.MINE, uploadStatus='uploaded', id=id, operationId=id) for id in ('one', 'two')]
-    call = lambda method, params=None: dict(operations=[dict(id='on its way', destination=dict(profileId=inside.MINE))], shareStatus='shared')
+
+    def call(method, params=None):
+        if silent and method == 'operation.recent':     # put.gd doesn't even tell which uploads there are
+            hang()
+        return dict(operations=[dict(id='on its way', destination=dict(profileId=inside.MINE))], shareStatus='shared')
     for name, stand_in in dict(call=call, ended=ended, others=others, asked=lambda url: dict(opens=False), rows=lambda: records, link_of=lambda id: id,
                                sharing=lambda method, id: hang() if id == 'one' else 'revoked').items():
         monkeypatch.setattr(inside, name, stand_in)
@@ -1113,6 +1118,18 @@ def test_an_upload_and_a_link_that_hang_leave_time_for_the_next_link(inside, mon
         for process in running.values():
             process.kill()
             process.wait()
+
+
+def test_an_upload_gets_no_time_beyond_its_end(inside, monkeypatch):
+    given = []
+
+    def ended(operation, what, seconds):
+        given.append(round(seconds))
+        raise inside.CannotLook(what + ' did not happen')
+    monkeypatch.setattr(inside, 'ended', ended)
+    monkeypatch.setattr(inside, 'call', lambda *_: {})
+    now = time.monotonic()
+    assert not inside.settled('x', now + 6, now + 9) and not inside.settled('x', now - 5, now - 1) and given == [6, 9, 1, 1]
 
 
 def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, monkeypatch):
