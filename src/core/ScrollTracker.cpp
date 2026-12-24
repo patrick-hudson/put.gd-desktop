@@ -3934,6 +3934,55 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
   // `!= 0` is not enough because late sticky chrome can appear over screen
   // blocks that showed the page on an earlier step (#1537).
   const int C = cells_;
+  // On moving steps (dp != 0), a side column that has never shown page motion
+  // while holding interior pinned and wandering blocks (not full-width
+  // top/bottom bars, and not a static sidebar) is a fixed changing column such
+  // as a sticky slideshow: never mark its page rows dynamic so it cannot paint
+  // over already-saved rows (#3658).
+  std::vector<uint8_t> skipBand(size_t(B), 0), pinSideBand(size_t(B), 0);
+  std::vector<uint8_t> stillBand, wandBand;
+  if (dp != 0 && blockRowCount_ > 0) {
+    stillBand.assign(size_t(blockRowCount_) * size_t(B), 0);
+    wandBand.assign(size_t(blockRowCount_) * size_t(B), 0);
+    std::vector<uint8_t> wideBarRow(size_t(blockRowCount_), 0);
+    for (int rr = 0; rr < blockRowCount_; ++rr) {
+      int pinC = 0;
+      for (int c = 0; c < C; ++c) pinC += pinned_[size_t(rr) * size_t(C) + size_t(c)] != 0;
+      if (pinC * 3 >= 2 * C) wideBarRow[size_t(rr)] = 1;
+    }
+    const bool hasStill = !stillNow_.empty();
+    const bool hasWand = !wandering_.empty();
+    for (int k = 0; k < B; ++k) {
+      const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1], bw = c1 - c0;
+      int moved = 0, sidePin = 0, sideWand = 0;
+      for (int rr = 0; rr < blockRowCount_; ++rr) {
+        const size_t rbase = size_t(rr) * size_t(C);
+        int stillC = 0;
+        bool wandC = false;
+        for (int c = c0; c < c1; ++c) {
+          const size_t bi = rbase + size_t(c);
+          moved += pageMoved_[bi] != 0;
+          if (!wideBarRow[size_t(rr)]) {
+            sidePin += pinned_[bi] != 0;
+            sideWand += wandering_[bi] != 0 || everWandering_[bi] != 0;
+          }
+          if (hasStill) stillC += stillNow_[bi] != 0;
+          if (hasWand && wandering_[bi] != 0) wandC = true;
+        }
+        if (2 * stillC >= bw) stillBand[size_t(rr) * size_t(B) + size_t(k)] = 1;
+        if (wandC) wandBand[size_t(rr) * size_t(B) + size_t(k)] = 1;
+      }
+      if (sidePin >= bw) pinSideBand[size_t(k)] = 1;
+      if (moved <= 1 && sidePin >= 2 * bw && sideWand >= bw) skipBand[size_t(k)] = 1;
+    }
+  }
+  const auto bandAlreadySaved = [&](long long p, int k) {
+    if (!store_->has(p)) return false;
+    const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1];
+    int saved = 0;
+    for (int c = c0; c < c1; ++c) saved += store_->level(p, c) >= 2 || store_->lead(p, c) >= 2;
+    return 2 * saved >= (c1 - c0);
+  };
   bool useProof = false;
   if (dp == 0 && verifyAgreement) {
     if (frameSerial_ < 2) return false;
@@ -3981,11 +4030,15 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     const uint8_t* sd = store_->has(p) ? store_->dynRow(p) : nullptr;
     int rowAg = 0;
     for (int k = 0; k < B; ++k) {
-      if (pa[k] || pb[k] || (sd && sd[k])) continue;
+      if (pa[k] || pb[k] || skipBand[size_t(k)] || (sd && sd[k])) continue;
       const bool tex = (ta[k] | tb[k]) != 0;
       const bool bandOk = absDiff(ba[k], bb[k]) <= bTol;
       if (!tex && bandOk) continue;
       if (dp != 0 && absDiff(ba[k], bs[k]) <= bTol) continue;
+      if (!stillBand.empty() &&
+          (stillBand[size_t(brow) * size_t(B) + size_t(k)] || stillBand[size_t(boref) * size_t(B) + size_t(k)]) &&
+          bandAlreadySaved(p, k))
+        continue;
       const size_t t = tileBase + size_t(k);
       if (tex && bandOk && !verifyAgreement) {
         ++tileInf[t];
@@ -4060,7 +4113,12 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     hitDone[idx] = 1;
     const long long p = curPos + y;
     if (!store_->has(p) || store_->isDyn(p, k)) return;
-    const bool storeDiff = allowFastStoreDiff && store_->validRow(p)[k] &&
+    const int brow = std::min(y / R, blockRowCount_ - 1);
+    const int boref = std::min((y + dp) / R, blockRowCount_ - 1);
+    const bool wandHere = !wandBand.empty() && pinSideBand[size_t(k)] &&
+                          (wandBand[size_t(brow) * size_t(B) + size_t(k)] ||
+                           wandBand[size_t(boref) * size_t(B) + size_t(k)]);
+    const bool storeDiff = allowFastStoreDiff && !wandHere && store_->validRow(p)[k] &&
                            absDiff(cur.bandRow(y)[k], store_->bandRow(p)[k]) > bTol &&
                            absDiff(other.bandRow(y + dp)[k], store_->bandRow(p)[k]) > bTol;
     const int step = storeDiff ? kDynHits : 1;
@@ -4680,6 +4738,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   for (size_t i = 0; i < stay.size(); ++i) {
     if (excl_[i] || ghost_[i]) {  // the excluded rectangle and a loose part learn nothing
       stayed_[i] = wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = 0;
+      if (excl_[i]) everWandering_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
       continue;
     }
@@ -4706,6 +4765,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
         wanderingMaxPos_[i] = std::max({wanderingMaxPos_[i], lastPos_, newPos});
       }
       wandering_[i] = uint8_t(std::min(255, wandering_[i] + 1));
+      if (wandering_[i] >= 2 && !wanderingPage_[i]) everWandering_[i] = 1;
       const long long span = wanderingMaxPos_[i] - wanderingMinPos_[i];
       if (wandering_[i] >= 3 && (!wanderingPage_[i] || (compactWand[i] && span >= height_)) && !pinned_[i]) {
         pinned_[i] = 1;
@@ -5877,7 +5937,7 @@ void ScrollTracker::applyExcluded() {
   }
   for (size_t i = 0; i < excl_.size(); ++i)
     if (excl_[i]) {
-      pinned_[i] = stayed_[i] = wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = stillNow_[i] = 0;
+      pinned_[i] = stayed_[i] = wandering_[i] = everWandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = stillNow_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
       if (i < picAt_.size()) picAt_[i] = 0;
     }
@@ -7386,6 +7446,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     const size_t blocks = size_t(blockRowCount_) * cells_;
     stayed_.assign(blocks, 0);
     wandering_.assign(blocks, 0);
+    everWandering_.assign(blocks, 0);
     wanderingMinPos_.assign(blocks, 0);
     wanderingMaxPos_.assign(blocks, 0);
     wanderingEdgePos_.assign(blocks, 0);
@@ -10868,7 +10929,122 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     }
     return &it->second;
   };
-  const auto cellColour = [&](int c, long long from, long long step) {
+  std::vector<int> colWandBlocks(size_t(C), 0);
+  for (int i = 0; i < R * C; ++i)
+    if (everWandering_[size_t(i)]) ++colWandBlocks[size_t(i % C)];
+  std::vector<uint8_t> changingCol(size_t(C), 0);
+  // Require >= 4 wandering blocks in a column so a tall changing side advert
+  // or slideshow is caught without catching a brief hover blink (#3658).
+  for (int c = 0; c < C; ++c) {
+    if (colWandBlocks[size_t(c)] >= 4)
+      for (int k = std::max(0, c - 2); k < std::min(C, c + 3); ++k) changingCol[size_t(k)] = 1;
+  }
+  // A changing side part can miss wandering votes in a single 8 px column or
+  // narrow interior band by chance; mark the contiguous non-full-width pinned
+  // span when at least a quarter of its columns hold >= 4 wandering blocks,
+  // and bridge narrow gaps (<= 8 cells = 64 px) inside the same changing part.
+  for (int r = 0; r < R; ++r) {
+    auto held = [&](int c) {
+      const size_t bi = size_t(r) * C + size_t(c);
+      return pinned_[bi] != 0 || closed_[bi] != 0 || label[bi] >= 0 || drawnTop[bi] >= 0 || drawnBottom[bi] >= 0;
+    };
+    int heldC = 0;
+    for (int c = 0; c < C; ++c) heldC += held(c);
+    if (heldC * 3 >= 2 * C) continue;
+    for (int c = 0; c < C;) {
+      if (!held(c)) {
+        ++c;
+        continue;
+      }
+      int e = c, tallWand = 0;
+      while (e < C && held(e)) {
+        tallWand += colWandBlocks[size_t(e)] >= 4;
+        ++e;
+      }
+      if (tallWand >= 2 && tallWand * 4 >= (e - c))
+        for (int k = std::max(0, c - 1); k < std::min(C, e + 1); ++k) changingCol[size_t(k)] = 1;
+      c = e;
+    }
+  }
+  for (int c = 0; c < C;) {
+    if (changingCol[size_t(c)]) {
+      ++c;
+      continue;
+    }
+    int e = c;
+    while (e < C && !changingCol[size_t(e)]) ++e;
+    if (c > 0 && e < C && e - c <= 8)
+      for (int k = c; k < e; ++k) changingCol[size_t(k)] = 1;
+    c = e;
+  }
+  std::vector<int> groupTotalB(parts.size(), 0), groupWandB(parts.size(), 0);
+  for (int i = 0; i < R * C; ++i) {
+    if (label[size_t(i)] < 0) continue;
+    const int g = find(label[size_t(i)]);
+    ++groupTotalB[size_t(g)];
+    groupWandB[size_t(g)] += everWandering_[size_t(i)] != 0;
+  }
+  std::vector<int8_t> groupUnif(parts.size(), -1);
+  const auto isUniformSidebarGroup = [&](int g, const FrameCopy* by) -> bool {
+    if (g < 0 || size_t(g) >= parts.size() || !by || by->px.size() < size_t(height_) * size_t(width_) * 4) return false;
+    int8_t& cached = groupUnif[size_t(g)];
+    if (cached >= 0) return cached != 0;
+    const int totalB = groupTotalB[size_t(g)], wandB = groupWandB[size_t(g)];
+    if (wandB >= 3 && wandB * 10 >= totalB) {
+      cached = 0;
+      return false;
+    }
+    const std::vector<int>& drawn = by == &topCopy_ ? drawnTop : drawnBottom;
+    std::vector<uint32_t> gv;
+    for (int y = 0; y < height_; y += 2) {
+      const int r = std::min(y / BR, R - 1);
+      for (int cc = 0; cc < C; ++cc) {
+        if (drawn[size_t(r) * C + cc] != g) continue;
+        for (int x = cc * P; x < std::min(width_, (cc + 1) * P); x += 2)
+          gv.push_back(px(&by->px[(size_t(y) * width_ + x) * 4]));
+      }
+    }
+    if (gv.empty()) {
+      cached = 0;
+      return false;
+    }
+    std::sort(gv.begin(), gv.end());
+    uint32_t best = gv[0];
+    size_t bestRun = 0;
+    for (size_t i = 0; i < gv.size();) {
+      size_t j = i;
+      while (j < gv.size() && gv[j] == gv[i]) ++j;
+      if (j - i > bestRun) {
+        bestRun = j - i;
+        best = gv[i];
+      }
+      i = j;
+    }
+    size_t near = 0;
+    for (uint32_t col : gv) near += sameColour(col, best);
+    cached = (2 * near >= gv.size()) ? 1 : 0;
+    return cached != 0;
+  };
+  std::vector<int> colMovedBlocks(size_t(C), 0);
+  for (int i = 0; i < R * C; ++i)
+    if (pageMoved_[size_t(i)]) ++colMovedBlocks[size_t(i % C)];
+  std::vector<uint8_t> colNonUniformWand(size_t(C), 0);
+  for (int c = 0; c < C; ++c) {
+    if (!changingCol[size_t(c)] || colMovedBlocks[size_t(c)] > 1) continue;
+    for (const FrameCopy* copy : {&topCopy_, &bottomCopy_}) {
+      const std::vector<int>& drawn = copy == &topCopy_ ? drawnTop : drawnBottom;
+      for (int r = 0; r < R; ++r) {
+        const int g = drawn[size_t(r) * C + c];
+        if (g >= 0 && groupWandB[size_t(g)] >= 3 && !isUniformSidebarGroup(g, copy)) {
+          colNonUniformWand[size_t(c)] = 1;
+          break;
+        }
+      }
+      if (colNonUniformWand[size_t(c)]) break;
+    }
+  }
+  const auto cellColour = [&](int c, long long from, long long step) -> uint32_t {
+    const bool changing = changingCol[size_t(c)] != 0;
     std::vector<uint32_t> v;
     const FrameCopy* by = nullptr;
     const int own = ownerOf(from, c, &by);
@@ -10876,10 +11052,12 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
       // Under a pinned group as tall as a third of the screen in this column
       // (a side bar): its own background, the most common colour of the cell
       // over all the rows the group was drawn in (not the colour of the last
-      // item of its list, a button of its own).
+      // item of its list, a button of its own). In a column that held a tall
+      // changing part, never smear a wandering advert/slideshow or photo (#3658).
       const std::vector<int>& drawn = by == &topCopy_ ? drawnTop : drawnBottom;
       int rows = 0;
       for (int r = 0; r < R; ++r) rows += drawn[size_t(r) * C + c] == own;
+      if (changing && !isUniformSidebarGroup(own, by)) return page;
       if (rows * BR * 3 >= height_)
         for (int y = 0; y < height_; ++y) {
           if (drawn[size_t(std::min(y / BR, R - 1)) * C + c] != own) continue;
@@ -10907,6 +11085,27 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
         best = v[i];
       }
       i = j;
+    }
+    if (changing && !sameColour(best, page)) {
+      if (fromGroup) {
+        size_t near = 0;
+        for (uint32_t col : v) near += sameColour(col, best);
+        if (2 * near < v.size()) return page;
+      } else if (colNonUniformWand[size_t(c)]) {
+        return page;
+      } else if (4 * bestRun < v.size()) {
+        // Only inherit an actual flat background (>= 25% exact match) or a
+        // smooth low-contrast gradient (>= 93.75% within +/-8 RGB, e.g. a
+        // photo sky), never a textured advert or high-contrast photo (#3658).
+        size_t near8 = 0;
+        for (uint32_t col : v) {
+          const unsigned d = std::max({absDiff(col & 255u, best & 255u),
+                                       absDiff((col >> 8) & 255u, (best >> 8) & 255u),
+                                       absDiff((col >> 16) & 255u, (best >> 16) & 255u)});
+          near8 += d <= 8u;
+        }
+        if (near8 * 16 < v.size() * 15) return page;
+      }
     }
     return best;
   };
