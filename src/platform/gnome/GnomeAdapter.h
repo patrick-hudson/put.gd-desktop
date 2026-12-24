@@ -35,6 +35,9 @@ public:
  void sessionLocked(std::function<void(bool)>) override;
  bool selectsRegions()const override;
  Error regionError()const override;
+ // Extension bannerDismissVersion >= 1 hides put.gd's own on-screen banners in Main.messageTray (#3763).
+ bool hidesOwnBanners()const override {return ready_&&helper_["bannerDismissVersion"].toInt()>=1;}
+ void setOwnNotificationIdsProvider(std::function<QList<uint>()> provider) {ownNotificationIds_=std::move(provider);}
  // The loaded extension is older than the packaged one: a log-out loads it.
  RecordingShell* scrollShell() {return &scrollShell_;}
  bool outdated()const;
@@ -128,6 +131,8 @@ private:
  void release(const QString&);
  void writeCopy(const QString&,const QByteArray&,qsizetype,quint64,std::function<void(Error)>);
  void cancelAll(const QString&,const QString&);
+ QJsonArray ownNotificationIdsJson()const;
+ std::function<QList<uint>()> ownNotificationIds_;
  QDBusConnection bus_;
  QDBusServiceWatcher watcher_;
  QTimer discoveryRetry_,uiProcessRetry_;

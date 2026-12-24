@@ -28,6 +28,7 @@ public:
  // Delayed capture (#1363): putgd-capture's countdown mode draws the pill.
  void countdown(int seconds,std::function<void(Error)>)override;
  void sessionLocked(std::function<void(bool)>)override;
+ bool windowCaptureOverlapsScreen()const override{return true;}
 signals:
  void actionRequested(const QString&);
  void capabilitiesChanged();

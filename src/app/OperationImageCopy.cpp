@@ -131,9 +131,12 @@ void OperationService::copyRegionImage(const QJsonObject& options,JsonReply repl
    owner->source_.delayed(delay,[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)](Error error) mutable {
     if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
     if(error){done({{},std::move(error)});return;}
-    owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
-    owner->preparedOwners_.insert(id);
-    owner->source_.prepareAcquisition(action,limits,early,released)(limits,std::move(done));
+    owner->afterOwnBanners(QStringLiteral("region"),[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)]() mutable {
+     if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){done({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
+     owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
+     owner->preparedOwners_.insert(id);
+     owner->source_.prepareAcquisition(action,limits,early,released)(limits,std::move(done));
+    });
    });
   };
  }else {
@@ -146,7 +149,12 @@ void OperationService::copyRegionImage(const QJsonObject& options,JsonReply repl
  op.advance(OperationState::Acquiring);op.phase=op.stateName();imageCopy_->op=op;
  observe(op.publicJson());emit changed(id);emit observationsChanged();
  reply({},{{"operationId",id},{"state","accepted"}});
- prepared(limits,deliver);
+ auto start=[owner,id,prepared,limits,deliver]() mutable {
+  if(!owner||owner->stopping_||!owner->imageCopy_||owner->imageCopy_->op.id!=id||owner->imageCopy_->cancel->load()){deliver({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
+  prepared(limits,deliver);
+ };
+ if(delay>0&&screenshotFirst)start();
+ else afterOwnBanners(QStringLiteral("region"),std::move(start));
 }
 
 void OperationService::imageCopyAcquired(const QString& id,PayloadResult result) {

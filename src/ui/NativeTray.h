@@ -55,6 +55,15 @@ public:
  // there was nothing to close.
  int closeNotifications(std::function<void()> gone = {});
  static constexpr int closeConfirmMs = 1000;
+ // Closes only recent routine notifications (no warning, no action buttons) whose
+ // banner may still be on screen, waiting for NotificationClosed (bounded by
+ // recentCloseConfirmMs) before calling `gone`. Returns 0 without calling `gone`
+ // when none is open, so captures with no banner on screen pay nothing (#3763).
+ int closeRecentBanners(std::function<void()> gone = {}, int maxAgeMs = recentBannerWindowMs);
+ static constexpr int recentBannerWindowMs = 8000;
+ static constexpr int recentCloseConfirmMs = 400;
+ // Live notification IDs sent by this tray and not yet reported closed.
+ QList<uint> openNotificationIds() const;
  // Closes the notifications that carry a button with this key, one still on its way to the server included.
  void closeNotificationsWith(const QString& actionKey);
  // expire_timeout for a notification on this server (GetServerInformation name):

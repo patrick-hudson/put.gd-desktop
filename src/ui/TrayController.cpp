@@ -1317,6 +1317,33 @@ void TrayController::openNotificationLink(const QUrl& link,const QString& activa
  openLink(link,"notification-link",{},activationToken);
 }
 #endif
+QList<uint> TrayController::openNotificationIds() const {
+#ifdef Q_OS_LINUX
+ if(native_)return native_->openNotificationIds();
+ return trayOpen_;
+#else
+ return {};
+#endif
+}
+bool TrayController::dismissOwnBannersForCapture(const QString& source, std::function<void()> ready) {
+#ifdef Q_OS_LINUX
+ if(source=="clipboard"||source=="file")return false;
+ if(source=="window"&&!operations_.windowCaptureOverlapsScreen())return false;
+ if(operations_.sourceHidesOwnBanners()||!native_)return false;
+ const int closed=native_->closeRecentBanners([guard=QPointer<TrayController>(this),ready=std::move(ready)]() mutable {
+  if(!guard||!ready)return;
+  QTimer::singleShot(closingfade::frameMarginMs,guard,std::move(ready));
+ });
+ if(closed>0){
+  logging::info(logUi(),"Recent notifications closed before capture",{{"count",closed},{"source",source}});
+  return true;
+ }
+ return false;
+#else
+ Q_UNUSED(source);Q_UNUSED(ready);
+ return false;
+#endif
+}
 int TrayController::closeOwnNotifications(std::function<void()> gone) {
 #ifdef Q_OS_LINUX
  if(native_)return native_->closeNotifications(std::move(gone));

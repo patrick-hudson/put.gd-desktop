@@ -1170,7 +1170,9 @@ int main(int argc,char* argv[]) {
 #ifdef PUTGD_NATIVE_GNOME
  if(gnome)QObject::connect(gnome,&putgd::GnomeAdapter::actionRequested,&tray,requested);
  if(gnome)QObject::connect(gnome,&putgd::GnomeAdapter::setupNotice,&tray,&putgd::TrayController::notifyDesktopSetup);
+ if(gnome)gnome->setOwnNotificationIdsProvider([&tray]{return tray.openNotificationIds();});
 #endif
+ operations.setBannerGate([&tray](const QString& source,std::function<void()> ready){return tray.dismissOwnBannersForCapture(source,std::move(ready));});
 #ifdef PUTGD_NATIVE_KDE
  if(kde)QObject::connect(kde,&putgd::KdeSourceAdapter::actionRequested,&tray,requested);
 #endif

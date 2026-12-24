@@ -614,8 +614,11 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
      // about, finds nothing to stop: it must still keep every pixel unread.
      if(!owner||owner->stopping_||flag->load()){if(released)released();deliver({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
      if(error){if(released)released();deliver({{},std::move(error)});return;}
-     owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
-     owner->source_.prepareAcquisition(source,limits,std::move(earlyTerminal),std::move(released))(limits,std::move(deliver));
+     owner->afterOwnBanners(source,[owner,source,screenshotFirst,outcome,limits,flag,earlyTerminal=std::move(earlyTerminal),released=std::move(released),deliver=std::move(deliver)]() mutable {
+      if(!owner||owner->stopping_||flag->load()){if(released)released();deliver({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
+      owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
+      owner->source_.prepareAcquisition(source,limits,std::move(earlyTerminal),std::move(released))(limits,std::move(deliver));
+     });
     });
    };
   }else {
@@ -625,31 +628,39 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
    source_.setCaptureDelay(0);
   }
  }
- const auto path=databasePath();background([path,op](Error& e) {HistoryStore store(path);e=store.saveOperation(op);return op.publicJson();},[this,op,flag,reply,acquisition,earlyError,releaseUnused](Error e,QJsonObject result) mutable {
+ const bool delayedBeforeFreeze=delay>0&&!(source=="region"&&snapshot.regionSelectionMode!="screenshot_first");
+ const auto path=databasePath();background([path,op](Error& e) {HistoryStore store(path);e=store.saveOperation(op);return op.publicJson();},[this,op,flag,reply,source,delayedBeforeFreeze,acquisition,earlyError,releaseUnused](Error e,QJsonObject result) mutable {
   if(e) {if(releaseUnused)releaseUnused();abandonUploadCopies(op.id);releaseActive(op.id);if(selectingId_==op.id&&!preparedOwners_.contains(op.id))selectingId_.clear();if(editingId_==op.id){editor_.reset();editingId_.clear();}reply(e,{});return;}
   observe(op.publicJson());reply({},{{"operationId",op.id},{"operation",result}});emit changed(op.id);emit observationsChanged();
   logging::info(logOperation(),"Operation accepted",{{"operationId",op.id},{"action",op.action},{"output",op.destination.providerId.isEmpty()?"local":"upload"},{"provider",op.destination.providerId},{"profileId",op.destination.profileId}});
   // Acceptance stays durable and observable before acquiring pixels. Region
   // preview may already be visible; a terminal event skips the remaining work.
-  QTimer::singleShot(0,this,[this,op,flag,acquisition,earlyError,releaseUnused]() mutable {
+  QTimer::singleShot(0,this,[this,op,flag,source,delayedBeforeFreeze,acquisition,earlyError,releaseUnused]() mutable {
    // The release comes before finish(), which frees the selection only once no owner is left.
    if(flag->load()) {if(releaseUnused)releaseUnused();op.advance(OperationState::Cancelled);op.cancelled=true;finish(op);return;}
    if(*earlyError) {if(releaseUnused)releaseUnused();op.error=*earlyError;op.cancelled=op.error.code=="cancelled"||op.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);finish(op);return;}
    // Pure progress state: Accepted is already durable and recovers identically (#3259).
    op.advance(OperationState::Acquiring);op.phase="acquiring";observe(op.publicJson());
    QPointer<OperationService> guarded(this);
-   acquisition(op.settings.limits,[guarded,op,flag](PayloadResult r) {
-    if(!guarded)return;
-    QMetaObject::invokeMethod(guarded,[guarded,op,flag,r=std::move(r)]() mutable {
-     if(!guarded||guarded->stopping_)return;
-     if(guarded->selectingId_==op.id&&!guarded->preparedOwners_.contains(op.id))guarded->selectingId_.clear();
-     if(r.error||flag->load()) {op.error=op.action=="clipboard"?inputRefusal(r.error,true):r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
-     guarded->clipboardImports_.remove(op.id);
-     if(op.action=="edit")guarded->startEditing(op,flag,std::move(r.payload));
-     else guarded->admitImported(op,flag,std::move(r.payload));
-     guarded->pumpCopies();
-    },Qt::QueuedConnection);
-   });
+   auto start=[guarded,op,flag,acquisition,earlyError,releaseUnused]() mutable {
+    if(!guarded||guarded->stopping_)return;
+    if(flag->load()) {if(releaseUnused)releaseUnused();op.advance(OperationState::Cancelled);op.cancelled=true;guarded->finish(op);return;}
+    if(*earlyError) {if(releaseUnused)releaseUnused();op.error=*earlyError;op.cancelled=op.error.code=="cancelled"||op.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
+    acquisition(op.settings.limits,[guarded,op,flag](PayloadResult r) {
+     if(!guarded)return;
+     QMetaObject::invokeMethod(guarded,[guarded,op,flag,r=std::move(r)]() mutable {
+      if(!guarded||guarded->stopping_)return;
+      if(guarded->selectingId_==op.id&&!guarded->preparedOwners_.contains(op.id))guarded->selectingId_.clear();
+      if(r.error||flag->load()) {op.error=op.action=="clipboard"?inputRefusal(r.error,true):r.error;op.cancelled=flag->load()||r.error.code=="cancelled"||r.error.code=="source_cancelled";op.advance(op.cancelled?OperationState::Cancelled:OperationState::Failed);guarded->finish(op);return;}
+      guarded->clipboardImports_.remove(op.id);
+      if(op.action=="edit")guarded->startEditing(op,flag,std::move(r.payload));
+      else guarded->admitImported(op,flag,std::move(r.payload));
+      guarded->pumpCopies();
+     },Qt::QueuedConnection);
+    });
+   };
+   if(delayedBeforeFreeze)start();
+   else afterOwnBanners(source,std::move(start));
   });
  });
 }
@@ -1770,6 +1781,9 @@ bool OperationService::holdMenuCapture(const QString& action) {
  if(!region||settings_.snapshot().regionSelectionMode=="screenshot_first"||!source_.holdsPixels())return false;
  source_.holdPixels();return true;
 }
+void OperationService::afterOwnBanners(const QString& source,std::function<void()> run) {
+ if(!bannerGate_||source_.hidesOwnBanners()||!bannerGate_(source,run))run();
+}
 void OperationService::setCaptureDelayPreference(int seconds) {
  if(!Settings::captureDelayChoices().contains(seconds)||seconds==settings_.snapshot().captureDelaySeconds||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
  settings_.patchAsync({{"preferences",QJsonObject{{"captureDelaySeconds",seconds}}}},settings_.revision(),[](Result){});
@@ -1953,14 +1967,17 @@ void OperationService::recognizeText(const QJsonObject& params,JsonReply reply) 
    source_.setCaptureOutcome(outcome);source_.setRegionScreenshotFirst(screenshotFirst);
    if(delay>0&&!(source=="region"&&!screenshotFirst)) {
     // The countdown runs first and the target is frozen when it ends, as for a capture.
-    *prepared=[owner,id=op.id,action,delay,screenshotFirst,outcome,early,released](const ResourceLimits& limits,std::function<void(PayloadResult)> done) {
+    *prepared=[owner,id=op.id,action,source,delay,screenshotFirst,outcome,early,released](const ResourceLimits& limits,std::function<void(PayloadResult)> done) {
      if(!owner){done({{},{"source_unavailable",putgd::strings::resident::failure::capture_shutdown(),{}}});return;}
-     owner->source_.delayed(delay,[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)](Error error) mutable {
+     owner->source_.delayed(delay,[owner,id,action,source,screenshotFirst,outcome,early,released,limits,done=std::move(done)](Error error) mutable {
       if(!owner||owner->stopping_||!owner->active_.contains(id)){done({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
       if(error){done({{},std::move(error)});return;}
-      owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
-      owner->preparedOwners_.insert(id);
-      owner->source_.prepareAcquisition(action,limits,early,released)(limits,std::move(done));
+      owner->afterOwnBanners(source,[owner,id,action,screenshotFirst,outcome,early,released,limits,done=std::move(done)]() mutable {
+       if(!owner||owner->stopping_||!owner->active_.contains(id)){done({{},{"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}}});return;}
+       owner->source_.setCaptureOutcome(outcome);owner->source_.setRegionScreenshotFirst(screenshotFirst);owner->source_.setCaptureDelay(0);
+       owner->preparedOwners_.insert(id);
+       owner->source_.prepareAcquisition(action,limits,early,released)(limits,std::move(done));
+      });
      });
     };
    }else {
@@ -1971,7 +1988,15 @@ void OperationService::recognizeText(const QJsonObject& params,JsonReply reply) 
     source_.setCaptureDelay(0);
    }
   };
-  request.acquire=[prepared,limits,handOver](TextService::Deliver deliver){(*prepared)(limits,handOver(std::move(deliver)));};
+  const bool delayedBeforeFreeze=delay>0&&!(source=="region"&&snapshot.regionSelectionMode!="screenshot_first");
+  request.acquire=[owner,id,source,delayedBeforeFreeze,prepared,limits,handOver](TextService::Deliver deliver){
+   auto start=[owner,id,prepared,limits,handOver,deliver]() mutable {
+    if(!owner||owner->stopping_||!owner->active_.contains(*id)){deliver({"cancelled",putgd::strings::resident::failure::capture_cancelled(),{}},{});return;}
+    (*prepared)(limits,handOver(std::move(deliver)));
+   };
+   if(delayedBeforeFreeze||!owner)start();
+   else owner->afterOwnBanners(source,std::move(start));
+  };
   request.cancelAcquisition=[owner]{if(owner)owner->source_.cancelAcquisition();};
  }else if(source=="clipboard") {
   // Reserved as a clipboard import is: no pending copy replaces the clipboard before it is read.
