@@ -449,6 +449,82 @@ private slots:
    QCOMPARE(errKindRect.top(),errSearchRect.top());
   }
  }
+ // #3767: on GNOME before the first post-install re-login, put.gd shows the re-login notice
+ // inside the main window, and clicking Capture region keeps the window open instead of
+ // hiding and closing it onto an empty desktop.
+ void gnomeLoginRequiredShowsInWindowBannerAndKeepsMainWindowOpen(){
+  struct LoginRequiredSource final:SourceAdapter {
+   bool helperReady=false;
+   quint64 clipboardRevision()const override{return 1;}
+   QJsonObject capabilities()const override{
+    const QJsonObject error{{"code","gnome_login_required"},{"message","Log out and back in once to finish setting up put.gd."},{"details",QJsonObject{}}};
+    const QJsonObject cap{{"available",helperReady},{"error",helperReady?QJsonValue{}:QJsonValue(error)}};
+    return {{"adapter","gnome-wayland"},
+            {"helper",QJsonObject{{"available",helperReady},{"error",helperReady?QJsonValue{}:QJsonValue(error)},{"setup",desktopSetup()}}},
+            {"capture",QJsonObject{{"region",cap},{"window",cap},{"desktop",cap},{"monitor",cap},{"text",cap},{"copyimage",cap},{"repeat",cap}}}};
+   }
+   void acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)> reply)override{
+    reply({{},{"gnome_login_required","Log out and back in once to finish setting up put.gd.",{}}});
+   }
+   void cancelAcquisition()override{}
+   void copy(const CopyPayload&,std::function<void(Error)> reply)override{reply({});}
+   QJsonObject desktopSetup()const override{
+    if(helperReady)return {{"state","ready"},{"code",""},{"message",""},{"details",QJsonObject{}}};
+    return {{"state","login_required"},{"code","gnome_login_required"},{"message","Log out and back in once to finish setting up put.gd."},{"details",QJsonObject{}}};
+   }
+  };
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::defaults();auto archive=doc["archive"].toObject();archive["keepUploads"]=true;doc["archive"]=archive;
+  QVERIFY(settings.save(doc,{}));
+  ProviderRegistry registry;LoginRequiredSource source;
+  OperationService operations(dir.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  HistoryService history(operations);
+  UiSessionFixture fixture(settings,operations,history);
+  ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});
+  device.send("activate",{{"view","history"}});
+  MainWindow* window=mainWindow();QVERIFY(window);
+  PUTGD_TRY_VERIFY(window->isVisible());
+
+  // 1. In-window warning banner is shown immediately before clicking anything.
+  auto* notice=window->findChild<QWidget*>("desktopSetupNotice");
+  auto* noticeText=window->findChild<QLabel*>("desktopSetupNoticeText");
+  auto* dismiss=window->findChild<QToolButton*>("dismissDesktopSetupNotice");
+  QVERIFY(notice&&noticeText&&dismiss);
+  PUTGD_TRY_VERIFY(!notice->isHidden());
+  QVERIFY(noticeText->text().contains("Log out and back in once"));
+
+  // 2. Dismissing hides the banner, and clicking Capture region brings it back without hiding/closing MainWindow.
+  dismiss->click();
+  QVERIFY(notice->isHidden());
+  int invoked=0;
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method=="action.invoke")++invoked;};
+  auto* region=railButton(window,"region");QVERIFY(region);
+  region->click();
+  PUTGD_TRY_VERIFY(!notice->isHidden());
+  PUTGD_COMPARE_STEADY(invoked,0,300);
+  QVERIFY(window->isVisible());
+  QCOMPARE(window->windowOpacity(),1.0);
+
+  // 3. Even if action.invoke is dispatched directly (e.g., race before diagnostics arrived),
+  // OperationService refuses synchronously and UiApplicationController restores MainWindow instead of closing it.
+  fixture.client.beforeDispatch={};
+  int exits=0;connect(&controller,&UiApplicationController::exitRequested,this,[&]{++exits;});
+  emit window->actionRequested("region");
+  PUTGD_TRY_VERIFY(window->isVisible()&&window->windowOpacity()==1.0);
+  QMessageBox* errBox=nullptr;
+  PUTGD_TRY_VERIFY([&]{for(auto* w:QApplication::topLevelWidgets())if(auto* m=qobject_cast<QMessageBox*>(w);m&&m->isVisible()){errBox=m;return true;}return false;}());
+  QVERIFY(errBox->text().contains("Log out and back in once"));
+  errBox->close();
+  PUTGD_COMPARE_STEADY(exits,0,300);
+  QVERIFY(window->isVisible());
+  QVERIFY(device.last("closeRequested").isEmpty());
+
+  // 4. Once GNOME helper becomes ready (after re-login), the banner disappears automatically.
+  source.helperReady=true;
+  fixture.session.invalidate();
+  PUTGD_TRY_VERIFY(notice->isHidden());
+ }
 };
 QTEST_MAIN(UiApplicationTest)
 #include "test_ui_application.moc"

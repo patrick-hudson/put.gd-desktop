@@ -56,10 +56,11 @@ private:
  // A picker's end: a failure shows under the command band with Try again (retry); a cancel or a choice hides it.
  void chooserFinished(const FileDialog::Result&,std::function<void()> retry);
  static QString chooserFailureText(const FileDialog::Result& result);
- void fitBand();void updateSaveStatus();void updateAvailability();void updateDelay();void refreshCommands();
+ void fitBand();void updateSaveStatus();void updateAvailability();void updateDesktopSetup();bool blockUnavailableCapture();void updateDelay();void refreshCommands();
  UiSession& session_;QToolButton* editButton_=nullptr;SettingsWindow* settings_=nullptr;HistoryWindow* history_=nullptr;QTabBar* tabs_;QStackedWidget* pages_;QLabel* saveStatus_=nullptr;FileDialog* chooser_=nullptr;
  // Edit an image file… whose chooser failed: its reason and Try again, under the command band.
  QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
+ QWidget* desktopSetupNotice_=nullptr;QString desktopSetupMessage_;
  QWidget* outputWarning_=nullptr;QLabel* outputWarningText_=nullptr;QList<QToolButton*> actionButtons_;bool fittingBand_=false;
  // Make an album, which carries the unfinished album's count badge, and the pickers of Upload files… and Make an album from images….
  QToolButton* albumButton_=nullptr;FileDialog *uploadChooser_=nullptr,*albumChooser_=nullptr;bool uploadEncrypted_=false;

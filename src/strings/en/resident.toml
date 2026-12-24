@@ -1095,6 +1095,10 @@ context = "Shared response from the running app to users and agents during captu
 text = "Capture stopped because put.gd is shutting down."
 context = "Shared response from the running app to users and agents during capture or upload."
 
+[resident.failure.desktop_login_required]
+text = "Log out and back in once to finish setting up put.gd."
+context = "Fallback error when a screen capture runs before the desktop session reloads the GNOME extension."
+
 [resident.operation_image_copy.copies_image]
 text = "Copies image"
 context = "User feedback and command results for clipboard actions."
