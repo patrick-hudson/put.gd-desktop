@@ -19,7 +19,22 @@ class RealDesktop(unittest.TestCase):
             recipe = next(r for r in REGISTRY if r.function is function)
             self.assertEqual(recipe.needs, ())      # the driver sets these up before the check itself can say no
             self.assertTrue(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'physical'))
-            self.assertIsNone(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'guest'))
+            self.assertIsNone(suite.parked(recipe.name, 'fedora-gnome-wayland', 'guest', 'appimage'))
+
+
+class Packages(unittest.TestCase):
+    def test_a_package_that_the_system_updates_sends_no_notification_so_nothing_is_started(self):
+        for package in ('deb', 'rpm', 'arch'):
+            self.assertIn('AppImage', suite.parked('update_browser.update_notification', 'kubuntu-kde-wayland', 'guest', package))
+        self.assertIsNone(suite.parked('update_browser.update_notification', 'fedora-gnome-wayland', 'guest', 'appimage'))
+
+    def test_the_check_itself_says_so_too(self):
+        class Blocked(Exception):
+            pass
+        ctx = SimpleNamespace(red=False, blocked=mock.Mock(side_effect=Blocked))
+        with mock.patch.object(links.links, '_guest'), mock.patch.object(links.settings, 'opened'), \
+                mock.patch.object(links, '_status', return_value={'build': {'packageTarget': 'ubuntu26.04'}}), self.assertRaises(Blocked):
+            links.update_notification.__wrapped__(ctx)
 
 
 class Banners(unittest.TestCase):
@@ -31,6 +46,7 @@ class Banners(unittest.TestCase):
         def opened(ctx, *_, **__):
             ctx._fixture_manager = SimpleNamespace(scope=setup)
         with mock.patch.object(links.links, '_guest'), mock.patch.object(links.settings, 'opened', opened), \
+                mock.patch.object(links, '_status', return_value={'build': {'packageTarget': 'appimage'}}), \
                 mock.patch.object(links.outcomes, '_show_banners', side_effect=Reached) as shown, self.assertRaises(Reached):
             links.update_notification.__wrapped__(ctx)
         shown.assert_called_once_with(ctx, setup)

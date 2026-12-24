@@ -87,6 +87,8 @@ def update_notification(ctx):
     """put.gd's own daily check finds a newer version, and a notification names it. A click on the banner opens that release's page."""
     links._guest(ctx)
     settings.opened(ctx, 0, fixture='settings-update-feed')
+    if _status(ctx)['build']['packageTarget'] != 'appimage':
+        ctx.blocked("only the AppImage sends this notification: with a package from put.gd's repository the system's updater tells people")
     outcomes._show_banners(ctx, ctx._fixture_manager.scope)
     feed = _feed(ctx)
     version = feed.version.removesuffix('-nightly')

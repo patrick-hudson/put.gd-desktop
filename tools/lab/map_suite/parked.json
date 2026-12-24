@@ -3,6 +3,8 @@
  {"recipe": "events.*", "modes": ["physical"], "reason": "the check changes the system it runs on, so it only starts in a virtual machine"},
  {"recipe": "update_buttons.open_updater", "modes": ["physical"], "reason": "the check needs put.gd's package source and opens the system's updater, so it only starts in a virtual machine"},
  {"recipe": "update_browser.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
+ {"recipe": "update_browser.*", "packages": ["deb", "rpm", "arch"],
+  "reason": "only the AppImage has Download and sends the notification: with a package from put.gd's repository the system's updater does both"},
  {"recipe": "events.panel_theme_changed", "desktops": ["fedora-gnome-wayland", "ubuntu-gnome-wayland", "ubuntu-gnome-x11"],
   "reason": "GNOME's top bar is dark in the light and in the dark style, so put.gd has one icon colour there and nothing changes"},
  {"recipe": "tray.locked_session", "modes": ["physical"], "reason": "the check locks the screen, so it only starts in a virtual machine"},
