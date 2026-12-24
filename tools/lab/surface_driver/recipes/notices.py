@@ -343,9 +343,10 @@ def show_sensitive(ctx):
 
         cinnamon = ctx.profile.get('notification_server') == 'cinnamon'
         # At once: a banner stays for some seconds only. GNOME, Cinnamon and Budgie keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
-        if tray._cut_short(ctx):        # Omarchy keeps a card for eight seconds, and longer only while the pointer rests on it
-            tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+        omarchy = tray._cut_short(ctx)
+        if omarchy:     # it keeps a card for eight seconds, and longer only while the pointer rests on it
             _cover_full_screen(ctx, page)
+            title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
         else:
             _cover(ctx, page)
         if tray._gnome_shell(ctx):
@@ -364,7 +365,7 @@ def show_sensitive(ctx):
         def shown():
             ctx.wait(in_front, shows, timeout=8, known=lambda: 3822 if tray._gnome_shell(ctx) and not ctx.broken else None)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
-        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon or tray._budgie(ctx) else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
+        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon or omarchy or tray._budgie(ctx) else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
     in_turn.end(ctx)
@@ -389,9 +390,9 @@ def _moved_to(ctx, x, y):
 
 
 def _button_below(ctx, image, title):
-    """The middle of Show on Cinnamon's or Budgie's banner, read in the part of it below the TITLE only, or None. In the strip that
+    """The middle of Show on Cinnamon's, Budgie's or Omarchy's banner, read in the part of it below the TITLE only, or None. In the strip that
     tray._click_title reads, the white page around the dark banner cost the reader the button (Mint and Budgie, 2026-12-24)."""
-    width, beside, height = (388, 12, 72) if tray._budgie(ctx) else (500, 20, 82)
+    width, beside, height = (388, 12, 72) if tray._budgie(ctx) else (380, 8, 58) if tray._cut_short(ctx) else (500, 20, 82)
     left, top = image.width - width, title[1] + 4
     lines = tray._ocr(ctx, image.crop((left, top, image.width - beside, top + height)), layout=6)
     place = tray._place_of(lines, 'Show', alone=True)
@@ -410,7 +411,7 @@ def _show_below(ctx, notice, title):
 
 def _cover_full_screen(ctx, page):
     """Hyprland draws the question, a floating window, over the page beside it even while the page has the focus. Only a page in full screen
-    covers it, and Omarchy leaves a card that is there already above that. The pointer stays where it is."""
+    covers it, and Omarchy leaves a card that is there already above that. The focus takes the pointer to the middle of the page."""
     window = 'window="address:%s"' % ctx.geometry(page.role)['window_id']
     for call in 'focus({%s})' % window, 'window.fullscreen({%s, action="set", mode="fullscreen"})' % window:
         reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.' + call))['stdout'].strip()
