@@ -258,16 +258,8 @@ def _icon_rows(ctx, selector):
             found = buttons
     if not there(found) and not tier1:
         # In some weeks put.gd's title is a greeting while it is idle ("put.gd - Happy Holidays!"), and a desktop may give that as the name.
-        # Plasma gives the title of the tooltip, which says what put.gd does ("Uploading"). A notification can have the same words as its
-        # heading, and that is a label: so under them the icon is never looked for as one.
-        items, own = ctx.tray(), selector.get('role') or 'label'
-        looks = {title: tuple(dict.fromkeys((own, 'label', 'button'))) for title in [*(item.get('title') for item in items), 'put.gd']}
-        for item in items:
-            looks.setdefault((item.get('tooltip') or {}).get('title'), ('button' if own == 'label' else own,))
-        for title, roles in looks.items():
-            if not title or title == selector.get('name'):
-                continue
-            for role in roles:
+        for title in ({item.get('title') for item in ctx.tray()} | {'put.gd'}) - {selector.get('name'), None, ''}:
+            for role in ('label', 'button'):
                 named = {**selector, 'name': title, 'role': role, **({'objectName': ''} if role == 'button' else {})}
                 if there(others := ctx.accessible(named)):
                     selector.update(named)
@@ -505,13 +497,15 @@ def _plasma_colours(ctx):
         time.sleep(2)       # put.gd sees the new file and draws its icon again
 
 
-def _on_bar(ctx, glyphs, item=None):
+def _on_bar(ctx, glyphs, item=None, node=None):
     """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot). ITEM: what put.gd
-    publishes, if the caller has just read it."""
+    publishes, if the caller has just read it. NODE: the icon in the accessibility tree, if the caller has found it there."""
     if ctx.recipe.name.startswith(('tray.', 'tray_rows.')):     # the check that changes the bar's theme sees to the colours itself
         _plasma_colours(ctx)
     # Where it is known already that no accessibility tree has the icon, ten more seconds of looking there are left out.
-    node, last, misses = None if getattr(ctx, '_tray_by_pixels', False) else _icon_node(ctx), [], []
+    last, misses = [], []
+    if not node and not getattr(ctx, '_tray_by_pixels', False):
+        node = _icon_node(ctx)
     if not node:
         if not _profile(ctx).get('pixels'):
             ctx.blocked("the accessibility tree has no icon of put.gd, and the profile doesn't say where the bar is")

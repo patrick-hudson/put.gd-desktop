@@ -1749,41 +1749,6 @@ class TheIconsNameInTheHolidays(unittest.TestCase):
             ctx.accessible.side_effect = lambda query: [self.node(query["role"], query["role"] == "button")]
             self.assertEqual(([n["role"] for n in tray._icon_rows(ctx, selector)], selector["role"]), ([role], role))
 
-    def test_plasma_names_it_after_the_title_of_the_tooltip(self):
-        for title in ("Uploading", "Last action failed"):
-            selector, ctx = {"name": "put.gd", "role": "label", "application": "plasmashell*"}, Mock()
-            ctx.recipe.name = "tray.tooltip"
-            ctx.tray.return_value = [{"title": "put.gd", "tooltip": {"title": title}}]
-            ctx.accessible.side_effect = lambda query: [self.node("button")] if (query["name"], query["role"]) == (title, "button") else []
-            self.assertEqual(([n["role"] for n in tray._icon_rows(ctx, selector)], selector["name"]), (["button"], title))
-
-    def found(self, selector, title, drawn):
-        """What is found while the tooltip has TITLE and DRAWN, as (name, role), is on the screen."""
-        ctx = Mock()
-        ctx.recipe.name = "tray.edit_file"
-        ctx.tray.return_value = [{"title": "put.gd", "tooltip": {"title": title}}]
-        ctx.accessible.side_effect = lambda query: [self.node(role) for name, role in drawn if (name, role) == (query["name"], query["role"])]
-        return [n["role"] for n in tray._icon_rows(ctx, selector)]
-
-    def test_the_heading_of_a_notification_is_not_the_icon(self):
-        title = "Upload complete"
-        selector = {"name": "put.gd", "role": "label", "application": "plasmashell*"}
-        before = dict(selector)
-        self.assertEqual((self.found(selector, title, [(title, "label")]), selector), ([], before))
-        self.assertEqual(self.found(selector, title, [(title, "label"), (title, "button")]), ["button"])
-        self.assertEqual((selector["name"], selector["role"]), (title, "button"))
-        self.assertEqual(self.found(selector, "put.gd", [(title, "label"), ("put.gd", "button")]), ["button"])
-
-    def test_gnomes_menu_is_found_under_the_tooltips_title_and_again_under_its_name(self):
-        selector = {"name": "put.gd", "role": "menu", "application": "gnome-shell"}
-        for title in ("Uploading", "put.gd"):
-            with self.subTest(title):
-                self.assertEqual((self.found(selector, title, [(title, "menu")]), selector["name"], selector["role"]), (["menu"], title, "menu"))
-
-    def test_gnomes_menu_comes_back_from_another_name(self):
-        selector = {"name": "Uploading", "role": "menu", "application": "gnome-shell"}
-        self.assertEqual((self.found(selector, "put.gd", [("put.gd", "menu")]), selector["name"]), (["menu"], "put.gd"))
-
     def test_the_title_that_putgd_publishes_is_looked_for_too(self):
         self.assertEqual(self.rows(), (["button"], "put.gd - Happy Holidays!"))
         self.assertEqual(self.rows("outcomes.tray"), ([], "put.gd"))

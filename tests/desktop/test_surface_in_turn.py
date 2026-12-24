@@ -557,6 +557,7 @@ class WordsBesideTheIcon(unittest.TestCase):
 class ThePointerOnTheIcon(unittest.TestCase):
     """tray_rows._Tooltip on a drawn screen: put.gd's icon and another program's on a bar, each with its own tooltip under a resting pointer."""
     PAPER, BAR = (230, 235, 240), (30, 30, 36)
+    ICON_NODE = staticmethod(tray._icon_node)
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -564,7 +565,8 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.at, self.pointer, self.read, self.moves, self.says, self.sleeps, self.guest = 1000, (640, 400), [], [], (20, 20, 20), [], False
         ctx = self.ctx = Context(Path(folder.name) / 'run', False)
         ctx.desktop, ctx.profile = 'nixos-hyprland-wayland', {'screens': [{'scale': 1}]}
-        ctx.tray = lambda pixels: [{'icon_pixmaps': [1]}]
+        self.title = 'put.gd'
+        ctx.tray = lambda pixels=False: [{'icon_pixmaps': [1], 'title': 'put.gd', 'tooltip': {'title': self.title}}]
         ctx.wait, ctx.click_drawn = self.wait, self.click
         ctx.target = SimpleNamespace(capture_image=lambda head: self.screen())
         ctx._fixture_manager = SimpleNamespace(scope=None)
@@ -726,6 +728,47 @@ class ThePointerOnTheIcon(unittest.TestCase):
         with mock.patch.object(self, 'icon', return_value=self.icon(other=True).rotate(90).resize((9, 20))), self.assertRaisesRegex(RecipeBlocked, 'no place to rest'):
             tip.read('idle')
         self.assertEqual(self.moves, [(640, 400)])
+
+    def in_the_tree(self, role, *others):
+        """The profile's selector. The accessibility tree has the icon under the title of the tooltip, and OTHERS as (name, role)."""
+        def accessible(query):
+            rows = [(self.title, role, [self.at - 2, 1, 24, 24]), *((*other, [900, 60, 200, 20]) for other in others)]
+            return [{'rect': rect, 'visible': True, 'showing': True} for name, kind, rect in rows if (name, kind) == (query['name'], query['role'])]
+        self.ctx.accessible = accessible
+        patch = mock.patch.object(tray, '_icon_node', self.ICON_NODE)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return self.tree['icon']
+
+    def reads_under(self, *titles):
+        tip = tray_rows._Tooltip(self.ctx)
+        for self.title in titles:
+            with self.subTest(self.title):
+                self.moves.clear()
+                self.assertEqual(tip.read('idle'), ['put.gd'])
+                self.assertEqual(self.moves, [(1010, 13), (640, 400)])
+
+    def test_plasmas_icon_is_found_beside_a_notification_with_the_same_words(self):
+        for role in ('label', 'button'):
+            self.tree = {'icon': {'name': 'put.gd', 'role': role, 'application': 'plasmashell*'}}
+            selector = self.in_the_tree('button', ('put.gd', 'label'), ('Upload complete', 'label'))
+            before = dict(selector)
+            self.reads_under('Uploading', 'Upload complete', 'Last action failed', 'put.gd', 'put.gd - Happy Holidays!')
+            self.assertEqual(selector, before)
+
+    def test_gnomes_icon_is_found_whatever_putgd_does(self):
+        self.tree = {'icon': {'name': 'put.gd', 'role': 'menu', 'application': 'gnome-shell*'}}
+        selector = self.in_the_tree('menu', ('put.gd', 'label'), ('Upload complete', 'label'))
+        before = dict(selector)
+        self.reads_under('Uploading', 'Last action failed', 'Upload complete', 'put.gd')
+        self.assertEqual(selector, before)
+
+    def test_two_of_the_same_name_stop_the_check(self):
+        self.tree = {'icon': {'name': 'put.gd', 'role': 'button', 'application': 'plasmashell*'}}
+        self.in_the_tree('button', ('Uploading', 'button'))
+        self.title = 'Uploading'
+        with self.assertRaisesRegex(RecipeBlocked, 'more than one thing'):
+            tray_rows._Tooltip(self.ctx).read('idle')
 
     def test_an_icon_that_is_missing_stops_the_check(self):
         self.tree = {'icon': {}}

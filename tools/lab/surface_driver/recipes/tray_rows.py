@@ -389,6 +389,31 @@ class _Tooltip:
         time.sleep(1)
         self.resting, self.ctx._frames_withheld = False, self.withheld
 
+    def node(self):
+        """The icon in the accessibility tree under the title of put.gd's tooltip, which Plasma gives it as its name; or None.
+
+        A notification can have the same words as its heading or its sender. Those are labels, so the icon is never looked for as one here.
+        The profile's selector, which all checks of the tray share, stays as it is."""
+        ctx, selector, found = self.ctx, tray._profile(self.ctx).get('icon'), []
+        if not selector or tray._by_pixels(ctx):
+            return None
+        role = selector.get('role') or 'label'
+        named = {**selector, **({'role': 'button', 'objectName': ''} if role in ('label', 'button') else {})}
+
+        def drawn():
+            titles = [(item.get('tooltip') or {}).get('title') for item in ctx.tray()]
+            if len(titles) != 1 or not titles[0]:
+                return None
+            try:
+                found[:] = tray._drawn_nodes(ctx.accessible({**named, 'name': titles[0]}))
+            except RecipeBlocked:
+                return None     # no accessibility tree here
+            if len(found) > 1:
+                ctx.blocked("more than one thing on the bar has the title of put.gd's tooltip as its name")
+            return found
+        # The desktop follows a moment after put.gd. A failure is shown for eight seconds, so this can't take long.
+        return found[0] if tray._said(lambda: ctx.wait(drawn, "the icon has the title of put.gd's tooltip", timeout=3)) else None
+
     def find(self):
         """The place [x, y, w, h] of put.gd's icon as it is published and drawn at this moment, its box, and the picture of the screen."""
         ctx, rows = self.ctx, self.ctx.tray(pixels=True)
@@ -396,7 +421,7 @@ class _Tooltip:
             ctx.blocked('put.gd publishes no single icon to look for')
         glyphs = tray._glyphs_of(ctx, rows[0])
         try:
-            box, panel, image = tray._on_bar(ctx, glyphs, rows[0])
+            box, panel, image = tray._on_bar(ctx, glyphs, rows[0], self.node())
             # The same look at the same picture again: the box has room for a badge around the icon, and a neighbour can stand in that.
             return tray_pixels.locate(image, panel if tray._by_pixels(ctx) else box, glyphs)['rect'], box, image
         except (DriverFailed, RecipeBlocked):
