@@ -526,6 +526,10 @@ class ScrollTracker {
                     int shift = 0) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   int rowStep(const Signature& sig, const uint16_t* closed) const;
+  int findRowStep(const Signature& sig, const uint16_t* closed) const;
+  mutable const Signature* rowStepOf_ = nullptr;  // the frame rowStep_ was found in, with rowStepClosed_
+  mutable std::vector<uint16_t> rowStepClosed_;
+  mutable int rowStep_ = 0;
   bool sameCell(const Signature& a, int y, const Signature& b, int z, int c) const;
   void closeRowInFront(const Signature& sig, std::vector<uint16_t>& closed, int step) const;
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;

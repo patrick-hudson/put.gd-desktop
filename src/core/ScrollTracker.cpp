@@ -537,6 +537,35 @@ inline void lanes(const uint16_t* a, const uint16_t* b, const uint16_t* ta, cons
   inf += I;
 }
 
+constexpr int kPlainColourTol = 12;
+bool plainSameColour(uint32_t a, uint32_t b) {
+  if (a == b) return true;
+  for (int s = 0; s < 24; s += 8)
+    if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kPlainColourTol) return false;
+  return true;
+}
+
+// out = 1 where a cell is the same in both rows: in brightness, and where neither shows
+// anything, in colour (see plainSameColour).
+void sameLanes(const uint16_t* a, const uint16_t* b, const uint16_t* ta, const uint16_t* tb, const uint32_t* ca,
+               const uint32_t* cb, int n, unsigned tol, uint16_t* out) {
+  int k = 0;
+#if defined(__SSE2__)
+  const __m128i t = _mm_set1_epi16(short(tol)), zero = _mm_setzero_si128(), colTol = _mm_set1_epi32(0xFF000000 | kPlainColourTol * 0x010101);
+  const auto sameColours = [&](int at) {
+    const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ca + at)), y = _mm_loadu_si128(reinterpret_cast<const __m128i*>(cb + at));
+    return _mm_cmpeq_epi32(_mm_subs_epu8(_mm_or_si128(_mm_subs_epu8(x, y), _mm_subs_epu8(y, x)), colTol), zero);
+  };
+  for (; k + 8 <= n; k += 8) {
+    const __m128i plain = _mm_cmpeq_epi16(_mm_or_si128(ld(ta + k), ld(tb + k)), zero);
+    __m128i same = le(absd(ld(a + k), ld(b + k)), t);
+    if (_mm_movemask_epi8(plain)) same = _mm_and_si128(same, _mm_or_si128(_mm_packs_epi32(sameColours(k), sameColours(k + 4)), _mm_cmpeq_epi16(plain, zero)));
+    st(out + k, _mm_srli_epi16(same, 15));
+  }
+#endif
+  for (; k < n; ++k) out[k] = absDiff(a[k], b[k]) <= tol && ((ta[k] | tb[k]) || plainSameColour(ca[k], cb[k]));
+}
+
 }  // namespace
 
 // ------------------------------------------------------------------ the page store
@@ -753,6 +782,7 @@ void ScrollTracker::computeExcluded(const Signature& cur, const Signature& ref, 
   for (int y = 0; y < H; ++y)
     if (texturedRows_[size_t(y) + 1] > texturedRows_[size_t(y)]) rich.push_back(y);
   anchors_.clear();
+  rowStepOf_ = nullptr;
   const size_t n = rich.size();
   if (n > 0) {
     const size_t step = std::max<size_t>(1, size_t(double(n) * 0.6180339887));
@@ -2146,7 +2176,15 @@ void ScrollTracker::storeCellSigs(long long from, int n, std::vector<uint16_t>& 
     if (!store_->has(p) || !canvas_.readRow(p, row.data())) continue;
     have[size_t(i)] = 1;
     uint16_t* sig = &sigs[size_t(i) * C];
-    for (int c = cellLo_; c < cellHi_; ++c) {
+    int c = cellLo_;
+#if defined(__SSE2__)
+    if (P == 8 && c < std::min(cellHi_, width_ / P)) {
+      const int whole = std::min(cellHi_, width_ / P);
+      cellSums8(row.data() + size_t(c) * 32, whole - c, sig + c);
+      c = whole;
+    }
+#endif
+    for (; c < cellHi_; ++c) {
       const int x0 = c * P, x1 = std::min(width_, x0 + P);
       unsigned sum = 0;
       for (int x = x0; x < x1; ++x) sum += unsigned(row[4 * x]) + 2u * row[4 * x + 1] + row[4 * x + 2];
@@ -2505,25 +2543,28 @@ double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long
   const unsigned tol = unsigned(bandTol_);
   y0 = std::clamp(y0, 0, H);
   y1 = std::clamp(y1, y0, H);
+  // What is open in each row, and of the rows asked for, what moved.
+  std::vector<uint16_t> open(size_t(H) * size_t(B), 0), asked(open.size(), 0);
+  for (int y = 0; y < H; ++y) {
+    if (inFront(sig, y)) continue;
+    const uint16_t* pin = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * B];
+    const uint8_t* dyn = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
+    const uint8_t* mv = moved && y >= y0 && y < y1 ? &moved->moving[size_t((y - shift) / kTileRows) * B] : nullptr;
+    for (int k = 0; k < B; ++k) {
+      const size_t at = size_t(y) * size_t(B) + size_t(k);
+      open[at] = !pin[k] && !(dyn && dyn[k]);
+      asked[at] = open[at] && !(mv && mv[k] != 1);
+    }
+  }
   double best = 0;
   for (int s = far; s < H; ++s)
     for (const int dir : {-1, 1}) {
       unsigned agree = 0, inf = 0;
       for (int y = y0; y < y1; y += 2) {
         const int z = y + dir * s;
-        if (z < 0 || z >= H || inFront(sig, y) || inFront(sig, z)) continue;
-        const uint16_t* pa = &bandPinned16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * B];
-        const uint16_t* pb = &bandPinned16_[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * B];
-        const uint8_t* da = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
-        const uint8_t* db = hasDyn_ && store_->has(sigPos + z) ? store_->dynRow(sigPos + z) : nullptr;
-        const uint8_t* mv = moved ? &moved->moving[size_t((y - shift) / kTileRows) * B] : nullptr;
-        const uint16_t *a = sig.bandRow(y), *b = sig.bandRow(z), *ta = sig.bandTexRow(y), *tb = sig.bandTexRow(z);
-        for (int k = 0; k < B; ++k) {
-          if (pa[k] || pb[k] || (da && da[k]) || (db && db[k]) || !(ta[k] | tb[k])) continue;
-          if (mv && mv[k] != 1) continue;
-          ++inf;
-          agree += absDiff(a[k], b[k]) <= tol;
-        }
+        if (z >= 0 && z < H)
+          lanes(sig.bandRow(y), sig.bandRow(z), sig.bandTexRow(y), sig.bandTexRow(z), &asked[size_t(y) * size_t(B)],
+                &open[size_t(z) * size_t(B)], B, tol, agree, inf);
       }
       if (inf >= unsigned(2 * opts_.minEvidenceRows)) best = std::max(best, double(agree) / inf);
     }
@@ -2569,7 +2610,6 @@ namespace {
 // A frame whose cells agree less than this with the frame some rows further down
 // is no list of alike rows. A panel beside the list may be nearly half of it.
 constexpr double kRowsAlike = .4;
-constexpr int kPlainColourTol = 12;
 // Four lines near `y` that a list of rows `step` apart has copies of it on: two an
 // odd number of rows away and two an even number, as rows come in two shades.
 struct RowCopies {
@@ -2583,12 +2623,6 @@ struct RowCopies {
     }
   }
 };
-bool plainSameColour(uint32_t a, uint32_t b) {
-  if (a == b) return true;
-  for (int s = 0; s < 24; s += 8)
-    if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > kPlainColourTol) return false;
-  return true;
-}
 }  // namespace
 
 // How far down the next copy of a row is, in a list whose rows look alike: the
@@ -2596,6 +2630,17 @@ bool plainSameColour(uint32_t a, uint32_t b) {
 // nearly. 0 when there is none within a third of the frame, or the frame is no
 // such list.
 int ScrollTracker::rowStep(const Signature& sig, const uint16_t* closed) const {
+  // Asked more than once about a frame.
+  const size_t blocks = size_t(blockRowCount_) * size_t(sig.cells);
+  if (rowStepOf_ != &sig || !std::equal(closed, closed + blocks, rowStepClosed_.begin(), rowStepClosed_.end())) {
+    rowStep_ = findRowStep(sig, closed);
+    rowStepClosed_.assign(closed, closed + blocks);
+    rowStepOf_ = &sig;
+  }
+  return rowStep_;
+}
+
+int ScrollTracker::findRowStep(const Signature& sig, const uint16_t* closed) const {
   const int H = sig.h, C = sig.cells;
   const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C); };
   std::vector<uint16_t> open(size_t(blockRowCount_) * size_t(C));
@@ -2664,16 +2709,19 @@ void ScrollTracker::closeRowInFront(const Signature& sig, std::vector<uint16_t>&
     uint16_t* pin = &closed[size_t(r) * size_t(C)];
     bool front = false;
     for (int y : {r * opts_.blockRows, std::min((r + 1) * opts_.blockRows, H) - 1}) {
+      if (front) break;
       const RowCopies copies(H, y, step);
       int lit = 0, open = 0, all = 0;
-      for (int c = cellLo_; c < cellHi_; c += every) {
+      // Until those left can't make it most of them.
+      for (int c = cellLo_; c < cellHi_ && 2 * lit + (cellHi_ - c - 1) / every + 1 > open; c += every) {
         ++all;
         if (pin[c]) continue;
         ++open;
         // How many look like this line, and like each copy, themselves included.
         int own = 1, alike[4] = {1, 1, 1, 1};
+        for (int i = 0; i < copies.n; ++i) own += sameCell(sig, y, sig, copies.row[i], c);
+        if (own >= copies.n) continue;
         for (int i = 0; i < copies.n; ++i) {
-          own += sameCell(sig, y, sig, copies.row[i], c);
           for (int k = 0; k < i; ++k)
             if (sameCell(sig, copies.row[k], sig, copies.row[i], c)) ++alike[k], ++alike[i];
         }
@@ -2742,17 +2790,24 @@ void ScrollTracker::closeBesideList(const Signature& sig, const Signature& other
                                     int step) const {
   const int H = sig.h, C = sig.cells;
   const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C); };
-  std::vector<uint8_t> still(closed.size(), 1), alone(closed.size(), 0);
+  const size_t lo = size_t(cellLo_), hi = size_t(cellHi_);
+  std::vector<uint16_t> still(closed.size(), 1), alone(closed.size(), 0), same(size_t(C), 0), repeats = same;
+  const auto compare = [&](int y, const Signature& in, int z) {
+    sameLanes(sig.cellRow(y) + lo, in.cellRow(z) + lo, sig.cellTexRow(y) + lo, in.cellTexRow(z) + lo, sig.sampleRow(y) + lo,
+              in.sampleRow(z) + lo, int(hi - lo), unsigned(opts_.cellTolerance), same.data() + lo);
+  };
   for (int y = 0; y < H; ++y) {
+    uint16_t *stands = &still[block(y)], *single = &alone[block(y)];
+    if (std::none_of(stands + lo, stands + hi, [](uint16_t v) { return v != 0; })) continue;
+    compare(y, other, y);
+    for (size_t c = lo; c < hi; ++c) stands[c] &= same[c];
     const RowCopies copies(H, y, step);
-    for (int c = cellLo_; c < cellHi_; ++c) {
-      const size_t at = block(y) + size_t(c);
-      if (closed[at] || !still[at]) continue;
-      if (!sameCell(sig, y, other, y, c))
-        still[at] = 0;
-      else if (!alone[at])
-        alone[at] = std::none_of(copies.row, copies.row + copies.n, [&](int z) { return sameCell(sig, y, sig, z, c); });
+    std::fill(repeats.begin(), repeats.end(), uint16_t(0));
+    for (int i = 0; i < copies.n; ++i) {
+      compare(y, sig, copies.row[i]);
+      for (size_t c = lo; c < hi; ++c) repeats[c] |= same[c];
     }
+    for (size_t c = lo; c < hi; ++c) single[c] = uint16_t(single[c] | (repeats[c] ^ 1));
   }
   unsigned left = 0, asked = 0;
   for (int y = 0; y < H; ++y)
