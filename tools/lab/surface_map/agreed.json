@@ -42578,14 +42578,14 @@
   "recipe": "update_buttons.open_updater",
   "desktop": "aurora-kde-wayland",
   "package": "appimage",
-  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. Download and install and Restart put.gd are checked on their own.",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. That update passed here on 2026-12-24, in run 20261224T210239Z-aurora-kde-wayland-da0d.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  },
  {
   "recipe": "update_buttons.open_updater",
   "desktop": "nixos-hyprland-wayland",
   "package": "appimage",
-  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. Download and install and Restart put.gd are checked on their own.",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. That update passed here on 2026-12-24, in run 20261224T161732Z-nixos-hyprland-wayland-f505.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  },
  {
