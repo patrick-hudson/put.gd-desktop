@@ -1565,7 +1565,12 @@ void TrayController::trayNotificationAction(uint id,const QString& key) {
  // A resident notification isn't removed by its server when used; put.gd closes it.
  auto close=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","CloseNotification");
  close<<id;QDBusConnection::sessionBus().asyncCall(close);
- if(key=="default"){const auto chosen=value.section('\n',0,0);if(chosen==chooseOtherUploadsKey)chooseOtherUploads(value.section('\n',1));return;}
+ if(key=="default"){
+  const auto chosen=value.section('\n',0,0),argument=value.section('\n',1);
+  if(chosen==chooseOtherUploadsKey)chooseOtherUploads(argument);
+  else if(chosen=="show-sensitive")operations_.raiseSensitivePrompt(argument,{});
+  return;
+ }
  if(key.startsWith("restart-file-manager-"))restartFileManager(value);
  else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,{});
  else if(key==chooseOtherUploadsKey)chooseOtherUploads(value);
@@ -1684,7 +1689,7 @@ void TrayController::announceSensitivePrompt(const QString& id) {
  const auto message=strings::tray::notice::review_message();const auto title=strings::tray::phase::review();
  logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","sensitive_text_found"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
 #ifdef Q_OS_LINUX
- const QList<NotificationAction> actions{{"show-sensitive",strings::tray::notice::show(),id}};
+ const QList<NotificationAction> actions{{"show-sensitive",strings::tray::notice::show(),id,true}};
  if(native_){native_->notify(title,message,false,{},actions);return;}
  if(tray_)showTrayMessage(title,message,false,actions);
 #else
@@ -1705,7 +1710,7 @@ void TrayController::announceRecordingReview(const QString& id,bool behind) {
  recordingReviewNotice_=true;
  const auto message=strings::tray::notice::recording_waiting();const auto title=strings::tray::notice::recording();
  logging::info(logUi(),"Notification shown",{{"notificationId",qint64(++notifications_)},{"summary","recording_waiting"},{"title",title},{"notificationText",message},{"warning",false},{"operationId",id}});
- native_->notify(title,message,false,{},{{showRecordingKey,strings::tray::notice::show(),id}});
+ native_->notify(title,message,false,{},{{showRecordingKey,strings::tray::notice::show(),id,true}});
 #endif
 }
 void TrayController::showWaitingRecording(const QString& id,const QString& activationToken) {
