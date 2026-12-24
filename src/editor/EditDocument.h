@@ -49,7 +49,17 @@ struct Shape {
 
 // Bold text font shared by the canvas, export and agent commands.
 QFont textFont(const QString& family,int pixels);
-// Exact glyph outline plus the contrast stroke used by export, in image pixels.
+// Resolved text or step label: vector outlines keep their contrast stroke and
+// fill, while glyphs from fonts without outlines (such as color emoji) are
+// rasterized once on the GUI thread so canvas, export and worker threads match.
+struct TextGraphic {
+ QPainterPath outline;
+ QImage picture;    // premultiplied ARGB32 at image pixel resolution; null when outline-only
+ QPointF pictureAt; // top-left of `picture` in image coordinates
+ bool isEmpty() const {return outline.isEmpty()&&picture.isNull();}
+};
+TextGraphic textGraphic(const Shape&);
+// Exact glyph outline plus contrast stroke and any picture glyphs, in image pixels.
 QRectF textOutputBounds(const Shape&);
 constexpr int minimumFontPixels=8,maximumFontPixels=200,maximumFontFamilyCharacters=100;
 // Step circles: diameter in image pixels and the label range.
@@ -172,7 +182,8 @@ public:
  // Replaces each block of `block` pixels, on a grid anchored at `origin`, with
  // the average of its pixels inside `area`; pixels outside `area` are untouched.
  static void pixelateInPlace(QImage&,const QRect& area,const QPoint& origin,int block);
- static void paintAnnotation(class QPainter&,const Shape&,const QPainterPath* textPath=nullptr);
+ static void paintAnnotation(class QPainter&,const Shape&,const TextGraphic* frozenText=nullptr);
+ static void paintAnnotation(class QPainter&,const Shape&,const QPainterPath* textPath);
 private:
  struct Dismissed {QRect at;QString category;bool operator==(const Dismissed&) const=default;};
  struct State {QList<Shape> shapes;QRect crop;QList<Dismissed> dismissed;CaptureStyle style;bool operator==(const State&) const=default;};
@@ -190,9 +201,9 @@ private:
  qint64 historyBytes_=0;
  quint64 nextId_=1,generation_=0;
  mutable QString picturePath_;mutable QImage picture_;
- mutable QHash<quint64,QPainterPath> textPaths_;
- mutable quint64 textPathsGeneration_=0;
- mutable QFont textPathsFont_;
- bool textPathsFrozen_=false;
+ mutable QHash<quint64,TextGraphic> textGraphics_;
+ mutable quint64 textGraphicsGeneration_=0;
+ mutable QFont textGraphicsFont_;
+ bool textGraphicsFrozen_=false;
 };
 }
