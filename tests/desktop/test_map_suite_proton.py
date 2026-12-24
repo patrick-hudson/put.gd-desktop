@@ -114,6 +114,7 @@ place.parent.mkdir(parents=True)
 def step(name):
     place.touch(0o600)
     place.write_text(json.dumps(dict(run=words[1], session=at('--session'), step=name, updated='1')))
+(home / 'purpose').write_text(at('--purpose'))
 step('provisioned')
 subprocess.call(words[words.index('--') + 1:], env=dict(os.environ, PUTGD_LAB_PROTON_REFERENCE='putgd-lab-secret'))
 (home / 'order').open('a').write('back ')
@@ -181,6 +182,7 @@ def test_a_run_lends_once_and_the_guest_goes_when_the_session_is_home(start, tmp
     said, code = start()
     up, disk, asked, out = state(tmp_path)
     assert (code, up, disk, asked) == (0, False, False, ['check', 'lend', 'check']), said
+    assert 'NOBODY MAY START A GUEST' in (tmp_path / 'purpose').read_text()
     assert 'passed' in said and 'broken on purpose' in said and (Path(str(out) + '-red') / 'results.json').exists()
     kept = said + ''.join(p.read_text() for p in out.parent.rglob('*') if p.is_file())
     assert 'putgd-lab-secret' not in kept and 'receipts' not in kept and said.count('disk.qcow2') == 1
