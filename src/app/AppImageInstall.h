@@ -82,15 +82,21 @@ bool restartRequired(const QJsonObject& state,const QString& runningImage,const 
 bool reconcileObsolete(QJsonObject& state,const QString& runningImage,const QString& runningVersion);
 // Resident start: removes a staging folder an interrupted install left; once
 // runningVersion runs from the installed path, removes the recorded backup if
-// it is still the file put.gd made and marks the install settled (also when no
-// backup was made, e.g. method "none"). When the installed path holds the
-// recorded backup again (the user moved it back), the install is forgotten and
-// recorded as restored {image, version, runningVersion}; no file is removed.
-// When a different version runs from the same path after an earlier install
-// settled (#2334), or a pending install's recorded sha256 no longer matches
-// the file on disk, the obsolete record is cleared and any backup file stays.
-// Returns the state after that.
-QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QString& runningVersion);
+// it is still the file put.gd made (by path, inode, size and mtime, without
+// st_dev because btrfs assigns a new device number per mount) and marks the
+// install settled (also when no backup was made, e.g. method "none"). When the
+// recorded backup file is still on disk and only the comparison or removal
+// failed, the backup note stays. When the installed path holds the recorded
+// backup again (the user moved it back), the install is forgotten and recorded
+// as restored {image, version, runningVersion}; no file is removed. When a
+// different version runs from the same path after an earlier install settled
+// (#2334), or a pending install's recorded sha256 no longer matches the file on
+// disk, the obsolete record is cleared and any backup file stays. When no
+// update or rollback is open, removes older .putgd-update-backup-VERSION.AppImage
+// files left beside the running AppImage by earlier updates. Returns the state
+// after that.
+QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QString& runningVersion,
+                   const std::function<bool(const QString&)>& ownedByUser={});
 // Removes a staging folder put.gd made: a directory, not a link, named
 // .putgd-update-XXXXXX, holding regular files only.
 bool removeStaging(const QString& path);

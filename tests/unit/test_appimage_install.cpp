@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtEndian>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 using namespace putgd;
@@ -169,14 +170,181 @@ private slots:
   QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),true);QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
   QVERIFY(!appimage::restartRequired(settled,image.path,"0.1.1-nightly.801"));
   QCOMPARE(appimage::readState(state.path())["installed"].toObject()["version"].toString(),QString("0.1.1-nightly.801"));
-  // A backup the user replaced is no longer put.gd's file: it stays, only the record goes.
+  // A backup the user replaced is no longer put.gd's file: it stays, and settle keeps its note while the file is still there (#3979).
   write(candidate,elfImage(nightly.toUtf8(),"802"));
   const auto again=appimage::swap(candidate,image,"0.1.1-nightly.801",error);QVERIFY(!error);
   QVERIFY(QFile::remove(again["path"].toString()));write(again["path"].toString(),"the user's own file");
   QVERIFY(appimage::writeState(state.path(),{{"backup",again},{"installed",QJsonObject{{"image",image.path},{"version","0.1.1-nightly.802"}}}}));
   settled=appimage::settle(state.path(),image.path,"0.1.1-nightly.802");
-  QCOMPARE(read(again["path"].toString()),QByteArray("the user's own file"));QVERIFY(settled["backup"].isNull());
+  QCOMPARE(read(again["path"].toString()),QByteArray("the user's own file"));QCOMPARE(settled["backup"].toObject(),again);
   QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),false);QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
+  QVERIFY(!appimage::restartRequired(settled,image.path,"0.1.1-nightly.802"));
+  // Once the user removes the replaced file, settle forgets the note.
+  QVERIFY(QFile::remove(again["path"].toString()));
+  settled=appimage::settle(state.path(),image.path,"0.1.1-nightly.802");
+  QVERIFY(settled["backup"].isNull());QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
+ }
+ // #3979: btrfs assigns a new st_dev per mount, so settle and moved-back
+ // detection match path, inode, size and mtime without st_dev, while still
+ // leaving changed or replaced files alone and keeping the backup note.
+ void ignoresDeviceNumberButRefusesChangedOrReplacedBackups() {
+  QTemporaryDir dir,state;const auto path=dir.filePath("putgd.AppImage");
+  write(path,elfImage(nightly.toUtf8(),"800"));
+  Error error;const auto image=appimage::inspect(path,1,error);QVERIFY(!error);
+  const auto candidate=dir.filePath("candidate");
+  // Different device number (as after a btrfs reboot), with device present in an old-style record.
+  write(candidate,elfImage(nightly.toUtf8(),"801"));
+  auto backup=appimage::swap(candidate,image,"26.1224.11580-nightly",error);QVERIFY(!error);
+  backup["device"]=QString::number(backup["device"].toString().toULongLong()+1);
+  QVERIFY(appimage::writeState(state.path(),{{"backup",backup},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11604-nightly"}}}}));
+  auto settled=appimage::settle(state.path(),image.path,"26.1224.11604-nightly");
+  QVERIFY(!QFileInfo::exists(backup["path"].toString()));QVERIFY(settled["backup"].isNull());
+  QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),true);QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
+  // Record without a device field at all also settles cleanly.
+  write(candidate,elfImage(nightly.toUtf8(),"802"));
+  auto withoutDevice=appimage::swap(candidate,image,"26.1224.11604-nightly",error);QVERIFY(!error);
+  withoutDevice.remove("device");
+  QVERIFY(appimage::writeState(state.path(),{{"backup",withoutDevice},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11668-nightly"}}}}));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11668-nightly");
+  QVERIFY(!QFileInfo::exists(withoutDevice["path"].toString()));QVERIFY(settled["backup"].isNull());
+  QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),true);
+  // Moved-back detection also ignores st_dev after a btrfs reboot.
+  write(candidate,elfImage(nightly.toUtf8(),"803"));
+  auto moveBack=appimage::swap(candidate,image,"26.1224.11668-nightly",error);QVERIFY(!error);
+  moveBack["device"]=QString::number(moveBack["device"].toString().toULongLong()+7);
+  QVERIFY(appimage::writeState(state.path(),{{"backup",moveBack},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11700-nightly"},{"previousVersion","26.1224.11668-nightly"}}}}));
+  QCOMPARE(::rename(QFile::encodeName(moveBack["path"].toString()).constData(),QFile::encodeName(image.path).constData()),0);
+  settled=appimage::settle(state.path(),image.path,"26.1224.11668-nightly");
+  QVERIFY(settled["installed"].isNull());QVERIFY(settled["backup"].isNull());
+  QCOMPARE(settled["restored"].toObject()["version"].toString(),QString("26.1224.11700-nightly"));
+  // File changed in place (same inode, different size): stays and keeps the backup note.
+  write(candidate,elfImage(nightly.toUtf8(),"804"));
+  const auto resized=appimage::swap(candidate,image,"26.1224.11668-nightly",error);QVERIFY(!error);
+  {QFile edited(resized["path"].toString());QVERIFY(edited.open(QIODevice::Append));QCOMPARE(edited.write("x"),1);}
+  QVERIFY(appimage::writeState(state.path(),{{"backup",resized},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11701-nightly"}}}}));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11701-nightly");
+  QVERIFY(QFileInfo::exists(resized["path"].toString()));QCOMPARE(settled["backup"].toObject(),resized);
+  QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),false);QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
+  QVERIFY(QFile::remove(resized["path"].toString()));
+  // File changed in place (same inode and size, different mtime): stays and keeps the backup note.
+  write(candidate,elfImage(nightly.toUtf8(),"805"));
+  const auto touched=appimage::swap(candidate,image,"26.1224.11701-nightly",error);QVERIFY(!error);
+  const struct timespec shifted[2]={{touched["mtime"].toInteger()+60,0},{touched["mtime"].toInteger()+60,0}};
+  QCOMPARE(::utimensat(AT_FDCWD,QFile::encodeName(touched["path"].toString()).constData(),shifted,AT_SYMLINK_NOFOLLOW),0);
+  QVERIFY(appimage::writeState(state.path(),{{"backup",touched},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11702-nightly"}}}}));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11702-nightly");
+  QVERIFY(QFileInfo::exists(touched["path"].toString()));QCOMPARE(settled["backup"].toObject(),touched);
+  QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),false);QCOMPARE(settled["installed"].toObject()["settled"].toBool(),true);
+  QVERIFY(QFile::remove(touched["path"].toString()));
+  // File replaced with another inode (even with matching size and mtime): stays and keeps the backup note.
+  write(candidate,elfImage(nightly.toUtf8(),"806"));
+  const auto replaced=appimage::swap(candidate,image,"26.1224.11702-nightly",error);QVERIFY(!error);
+  const auto savedBytes=read(replaced["path"].toString());
+  const auto fresh=dir.filePath("fresh-copy");write(fresh,savedBytes);
+  const struct timespec originalTime[2]={{replaced["mtime"].toInteger(),0},{replaced["mtime"].toInteger(),0}};
+  QCOMPARE(::utimensat(AT_FDCWD,QFile::encodeName(fresh).constData(),originalTime,AT_SYMLINK_NOFOLLOW),0);
+  QCOMPARE(::rename(QFile::encodeName(fresh).constData(),QFile::encodeName(replaced["path"].toString()).constData()),0);
+  QVERIFY(inode(replaced["path"].toString())!=replaced["inode"].toString().toULongLong());
+  QVERIFY(appimage::writeState(state.path(),{{"backup",replaced},{"installed",QJsonObject{{"image",image.path},{"version","26.1224.11703-nightly"}}}}));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11703-nightly");
+  QVERIFY(QFileInfo::exists(replaced["path"].toString()));QCOMPARE(settled["backup"].toObject(),replaced);
+  QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),false);
+  // External update after a settled install whose backup note was kept still clears cleanly without a restart loop.
+  settled=appimage::settle(state.path(),image.path,"26.1224.11704-nightly");
+  QVERIFY(settled["installed"].isNull());QVERIFY(settled["backup"].isNull());
+  QVERIFY(!appimage::restartRequired(settled,image.path,"26.1224.11704-nightly"));
+ }
+ // #3979: files left behind by earlier updates are removed only when every
+ // safety condition holds; if any single condition fails, the file stays.
+ void removesLeftoverBackupsOnlyWhenEveryConditionFits() {
+  QTemporaryDir dir,state;const auto path=dir.filePath("put.gd.AppImage");
+  write(path,elfImage(nightly.toUtf8(),"11668"));
+  const auto running=QFileInfo(path).canonicalFilePath();
+  const auto appBytes=elfImage(nightly.toUtf8(),"old");
+  // Positive case: two older leftover backups beside the running AppImage with a settled state (the #3979 state).
+  const auto older1=dir.filePath(".putgd-update-backup-26.1224.11580-nightly.AppImage");
+  const auto older2=dir.filePath(".putgd-update-backup-26.1224.11604-nightly.AppImage");
+  write(older1,appBytes);write(older2,appBytes);
+  QVERIFY(appimage::writeState(state.path(),{{"backup",QJsonValue()},
+   {"installed",QJsonObject{{"image",running},{"version","26.1224.11668-nightly"},{"backupRemoved",false},{"settled",true}}}}));
+  appimage::settle(state.path(),running,"26.1224.11668-nightly");
+  QVERIFY(!QFileInfo::exists(older1));QVERIFY(!QFileInfo::exists(older2));
+  QVERIFY(QFileInfo::exists(running));
+  // Positive case with empty state (no update-install.json at all).
+  QTemporaryDir emptyState;
+  write(older1,appBytes);
+  appimage::settle(emptyState.path(),running,"26.1224.11668-nightly");
+  QVERIFY(!QFileInfo::exists(older1));
+  // Every single negative condition leaves the file untouched:
+  // 1. Name does not fit .putgd-update-backup-VERSION.AppImage.
+  const QStringList wrongNames{
+   dir.filePath(".putgd-update-backup-26.1224.11580-nightly-2.AppImage"),
+   dir.filePath(".putgd-update-backup-previous.AppImage"),
+   dir.filePath(".putgd-update-backup-26.1224.11580-nightly.AppImage.bak"),
+   dir.filePath("putgd-update-backup-26.1224.11580-nightly.AppImage"),
+   dir.filePath("putgd-26.1224.11580-nightly-x86_64.AppImage")};
+  for(const auto& p:wrongNames)write(p,appBytes);
+  // 2. Not in the running AppImage's folder (in a subfolder).
+  QVERIFY(QDir().mkdir(dir.filePath("sub")));
+  const auto inSub=dir.filePath("sub/.putgd-update-backup-26.1224.11580-nightly.AppImage");write(inSub,appBytes);
+  // 3. Not a regular file (symlink and directory).
+  const auto target=dir.filePath("real-target.AppImage");write(target,appBytes);
+  const auto symlink=dir.filePath(".putgd-update-backup-26.1224.11581-nightly.AppImage");QVERIFY(QFile::link(target,symlink));
+  const auto subDir=dir.filePath(".putgd-update-backup-26.1224.11582-nightly.AppImage");QVERIFY(QDir().mkdir(subDir));
+  // 4. More than one hard link.
+  const auto linked=dir.filePath(".putgd-update-backup-26.1224.11583-nightly.AppImage");write(linked,appBytes);
+  const auto hardLink=dir.filePath("kept-hardlink.AppImage");
+  QCOMPARE(::link(QFile::encodeName(linked).constData(),QFile::encodeName(hardLink).constData()),0);
+  // 5. Not really an AppImage (plain file and ELF without AI\x02 magic).
+  const auto plain=dir.filePath(".putgd-update-backup-26.1224.11584-nightly.AppImage");write(plain,"not an appimage");
+  auto badElf=appBytes;badElf[8]=0;
+  const auto nonAiElf=dir.filePath(".putgd-update-backup-26.1224.11585-nightly.AppImage");write(nonAiElf,badElf);
+  // 6. Version not older than the running version (same or newer).
+  const auto sameVer=dir.filePath(".putgd-update-backup-26.1224.11668-nightly.AppImage");write(sameVer,appBytes);
+  const auto newerVer=dir.filePath(".putgd-update-backup-26.1225.12000-nightly.AppImage");write(newerVer,appBytes);
+  appimage::settle(emptyState.path(),running,"26.1224.11668-nightly");
+  for(const auto& p:wrongNames)QVERIFY2(QFileInfo::exists(p),qPrintable(p));
+  QVERIFY(QFileInfo::exists(inSub));
+  QVERIFY(QFileInfo(symlink).isSymLink());QVERIFY(QFileInfo::exists(target));
+  QVERIFY(QFileInfo(subDir).isDir());
+  QVERIFY(QFileInfo::exists(linked));QVERIFY(QFileInfo::exists(hardLink));
+  QVERIFY(QFileInfo::exists(plain));QVERIFY(QFileInfo::exists(nonAiElf));
+  QVERIFY(QFileInfo::exists(sameVer));QVERIFY(QFileInfo::exists(newerVer));
+  // 7. Not owned by this user (via ownedByUser seam).
+  write(older1,appBytes);
+  appimage::settle(emptyState.path(),running,"26.1224.11668-nightly",[](const QString&){return false;});
+  QVERIFY(QFileInfo::exists(older1));
+  // 8. Non-release running version does not remove backups.
+  appimage::settle(emptyState.path(),running,"26.1224.11668-dev+g1234");
+  QVERIFY(QFileInfo::exists(older1));
+  // 9. An update or way back is open (pending restart, kept backup, staging, restored, unreadable state).
+  // 9a. Pending restart.
+  QVERIFY(appimage::writeState(state.path(),{{"backup",QJsonValue()},
+   {"installed",QJsonObject{{"image",running},{"version","26.1224.11700-nightly"}}}}));
+  appimage::settle(state.path(),running,"26.1224.11668-nightly");
+  QVERIFY(QFileInfo::exists(older1));
+  // 9b. Kept backup note from a comparison failure.
+  const auto keptOther=dir.filePath(".putgd-update-backup-26.1224.11590-nightly.AppImage");write(keptOther,"user file");
+  QVERIFY(appimage::writeState(state.path(),{
+   {"backup",QJsonObject{{"path",keptOther},{"inode","999999"},{"size",1},{"mtime",1}}},
+   {"installed",QJsonObject{{"image",running},{"version","26.1224.11668-nightly"},{"settled",true}}}}));
+  appimage::settle(state.path(),running,"26.1224.11668-nightly");
+  QVERIFY(QFileInfo::exists(older1));QVERIFY(QFileInfo::exists(keptOther));
+  // 9c. Open staging folder that cannot be removed.
+  const auto openStaging=dir.filePath(".putgd-update-OpEn12");QVERIFY(QDir().mkpath(openStaging+"/nested"));
+  QVERIFY(appimage::writeState(state.path(),{{"staging",openStaging}}));
+  appimage::settle(state.path(),running,"26.1224.11668-nightly");
+  QVERIFY(QFileInfo::exists(older1));
+  QVERIFY(QDir(openStaging).removeRecursively());
+  // 9d. Open rollback (restored).
+  QVERIFY(appimage::writeState(state.path(),{{"restored",QJsonObject{{"image",running},{"version","26.1224.11700-nightly"},{"runningVersion","26.1224.11668-nightly"}}}}));
+  appimage::settle(state.path(),running,"26.1224.11668-nightly");
+  QVERIFY(QFileInfo::exists(older1));
+  // 9e. Unreadable / future-schema update-install.json.
+  QTemporaryDir badState;
+  write(appimage::statePath(badState.path()),R"({"schemaVersion":99})");
+  appimage::settle(badState.path(),running,"26.1224.11668-nightly");
+  QVERIFY(QFileInfo::exists(older1));
  }
  // #2334: once an in-app update settled, a later external update (upgrade or
  // downgrade at the same path) clears the stale record instead of looping on restart.
