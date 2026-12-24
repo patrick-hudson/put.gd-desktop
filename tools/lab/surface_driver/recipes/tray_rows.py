@@ -610,7 +610,7 @@ class _Tooltip:
 
 class _TitleTooltip(_Tooltip):
     """On Omarchy. Its bar takes the words when the pointer comes to the icon, so each look needs a pointer that comes anew. "Upload complete"
-    stands for 1.5 seconds: the icon is looked for before that, and what put.gd shows is asked as soon as the pointer is there."""
+    stands for 1.5 seconds: the icon is looked for before that, and what put.gd shows is asked once the bar had a moment to see the pointer."""
     ready, does = None, None
 
     def prepare(self):
@@ -623,6 +623,7 @@ class _TitleTooltip(_Tooltip):
 
     def rest(self):
         super().rest()
+        time.sleep(.2)
         self.does = tray._activity(self.ctx)
 
 
@@ -739,9 +740,10 @@ def tooltip(ctx):
 
     def idle_title():
         titles = [(item.get('tooltip') or {}).get('title') for item in ctx.tray()]
-        if len(titles) != 1 or not titles[0]:
-            ctx.blocked('put.gd publishes no single title for its tooltip')
-        ctx.expect(title_only('idle', lambda lines: _has_title(lines, titles[0])), says_idle)
+        if len(titles) != 1:
+            ctx.blocked('put.gd publishes no single icon to look for')
+        # Where the title is missing, the bar draws the name of the icon.
+        ctx.expect(title_only('idle', lambda lines: bool(titles[0]) and _has_title(lines, titles[0])), says_idle)
 
     def failed_title():
         right = title_only('failed', lambda lines: _titled(lines, 'Last action failed'))
@@ -750,19 +752,24 @@ def tooltip(ctx):
         ctx.expect(right, says_failed)
 
     def complete_title():
+        in_time = 0
         for number in (1, 2, 3):
             right = title_only('complete', lambda lines: _titled(lines, 'Upload complete'))
-            if ctx.broken or right or tip.does == 'complete':
+            if ctx.broken or right:
                 break
-            # The pointer came too late. That says nothing about the bar, unless put.gd wasn't at "complete" long enough for anyone.
+            # The pointer came too late, or the bar had not read the new title yet. A title that is wrong is wrong three times.
+            in_time += tip.does == 'complete'
+            tray._said(lambda: ctx.wait(lambda: tray._activity(ctx) != 'complete', 'put.gd has shown it long enough', timeout=5))
             stood = _complete_for([stage for stage in _stages(ctx) if stage not in earlier[0]])
-            ctx.note('upload %d: put.gd was at complete for %.2f seconds, and the pointer came after that' % (number, stood))
-            if stood < SEEN_SECONDS:
+            ctx.note('upload %d: put.gd was at complete for %.2f seconds, and the pointer came %s' % (
+                number, stood, 'in that time' if tip.does == 'complete' else 'after that'))
+            if stood < SEEN_SECONDS:        # too short for anyone, and that is put.gd's fault
                 break
-            if number == 3:
+            if number == 3 and not in_time:
                 ctx.blocked('the pointer never came to the icon while put.gd showed that the upload was complete')
-            upload()
-            let_go()
+            if number < 3:
+                upload()
+                let_go()
         ctx.expect(right, says_complete)
 
     def let_go():
@@ -771,6 +778,7 @@ def tooltip(ctx):
         server.control()
         # If put.gd never says it, the look at the bar does.
         tray._said(lambda: ctx.wait(lambda: tray._activity(ctx) in ('complete', 'idle'), 'the upload is over', timeout=30, interval=.05))
+        time.sleep(.2)      # the bar reads the new title and draws the icon in its new colours
     says_idle, says_uploading = "the tooltip has put.gd's name while it is idle", 'the title of the tooltip is Uploading'
     says_progress = 'the tooltip has the size of the upload and the 70 % that the server has of it'
     says_failed, says_complete = 'the tooltip says that the last action failed and what to do', 'the tooltip says Upload complete'
