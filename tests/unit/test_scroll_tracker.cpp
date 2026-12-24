@@ -5722,6 +5722,103 @@ void testJumpInNumberedFiles() {
   }
 }
 
+// #3510: on hand-scrolled steps in a numbered file list with a fixed header
+// and a lit row under the pointer, a wrong join that rests on a few look-alike
+// rows must be refused rather than placed hundreds of pixels off without
+// warning, while fast steps and down-then-up reversals on ordinary pages still
+// place accurately.
+void testFirstStepLookAlikeRows() {
+  constexpr int w = 1418, h = 905, headerH = 30;
+  // Numbered list with 52-px alternating rows and clear 4-digit numbers.
+  Buf files{w, 200 * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(200 * kFileRow) * 4, 255)};
+  const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
+    for (int i = 0; i < letters; ++i)
+      for (int part = 0; part < 12; ++part)
+        if (((seed + uint32_t(i) * 7u) * 2654435761u >> (part + 8)) & 1)
+          fillRect(files, x0 + i * 8 + part % 3 * 2, y0 + part / 3 * 3, x0 + i * 8 + part % 3 * 2 + 2,
+                   y0 + part / 3 * 3 + 3, 230, 230, 230);
+  };
+  const auto digit = [&](int x, int y, int value) {
+    constexpr int lit[] = {0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f};
+    constexpr int box[][4] = {{0, 0, 12, 3}, {0, 0, 3, 10}, {9, 0, 12, 10}, {0, 8, 12, 11},
+                              {0, 10, 3, 20}, {9, 10, 12, 20}, {0, 17, 12, 20}};
+    for (int k = 0; k < 7; ++k)
+      if ((lit[value] >> k) & 1)
+        fillRect(files, x + box[k][0], y + box[k][1], x + box[k][2], y + box[k][3], 230, 230, 230);
+  };
+  for (int r = 0; r < 200; ++r) {
+    const int y = r * kFileRow, shade = r % 2 ? 30 : 22;
+    fillRect(files, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
+    fillRect(files, 72, y + 4, 106, y + 48, 236, 236, 236);
+    for (int line = 0; line < 6; ++line)
+      fillRect(files, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
+    int n = r + 1;
+    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 16, y + 16, n % 10);
+    word(200, y + 20, 13, 5);
+    word(w - 300, y + 20, 6, 77);
+    word(w - 170, y + 20, 14, 901);
+  }
+  const auto paint = [&](int y, bool lit) {
+    Buf f = cropFrame(files, y, h);
+    fillRect(f, 0, 0, w, headerH, 48, 52, 58);
+    fillNoise(f, 16, 8, 220, 22, 77);
+    if (lit) {
+      const int top = (y + 465) / kFileRow * kFileRow - y;
+      for (int r = std::max(headerH, top); r < std::min(h, top + kFileRow); ++r)
+        for (int x = 0; x < w; ++x) {
+          uint8_t* p = &f.px[(size_t(r) * size_t(w) + size_t(x)) * 4];
+          p[0] = uint8_t(std::min(255, int(p[0]) + 64));
+          p[1] = uint8_t(std::min(255, int(p[1]) + 64));
+          p[2] = uint8_t(std::min(255, int(p[2]) + 20));
+        }
+    }
+    return f;
+  };
+  // Fails on nightly without #3510 (start=260, step=154 places at +466, 6 rows off).
+  int wrong = 0;
+  for (int start : {0, 260, 520}) {
+    for (int step : {154, 173, 230, 304, 548, 584, 668, 720, 780}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(paint(start, true).view());
+      const auto r = tracker.addFrame(paint(start + step, true).view());
+      if (r.status != TrackStatus::Skipped && std::abs(int(r.position) - step) > 2) ++wrong;
+    }
+  }
+  check("first step in a numbered list never joins look-alike rows wrongly", wrong == 0);
+  // Ordinary non-repeating page scrolled quickly (leaving ~225 px overlap): same height.
+  {
+    const Buf page = makePage(760, 3200);
+    MemoryCanvas canvas(760);
+    ScrollTracker tracker(canvas);
+    int placed = 0;
+    for (int y : {0, 680, 1360, 2040}) {
+      const auto r = tracker.addFrame(cropFrame(page, y, h).view());
+      if (r.status == TrackStatus::Placed && r.position == y) ++placed;
+    }
+    const auto totals = tracker.finish();
+    check("ordinary page scrolled quickly reaches full height", placed == 4 && totals.bottom - totals.top == 2040 + h);
+  }
+  // Down and straight back up in one capture on an ordinary page with a header.
+  {
+    const Buf page = makePage(760, 2400);
+    MemoryCanvas canvas(760);
+    ScrollTracker tracker(canvas);
+    int revWrong = 0, revPlaced = 0;
+    for (int y : {0, 180, 390, 620, 390, 180, 0}) {
+      Buf f = cropFrame(page, y, h);
+      fillRect(f, 0, 0, 760, headerH, 48, 52, 58);
+      fillNoise(f, 16, 8, 220, 22, 77);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status != TrackStatus::Skipped) {
+        if (std::abs(int(r.position) - y) > 2) ++revWrong;
+        else ++revPlaced;
+      }
+    }
+    check("scroll down and straight back up stays accurate", revWrong == 0 && revPlaced == 7);
+  }
+}
+
 // #3474: such a list looks the same again after two rows, one on each shade. A
 // step of that size leaves it at rest but for the numbers.
 void testNumberedFilesAtRest() {
@@ -9303,6 +9400,7 @@ void testSnapping() {
 
 void testAliases() {
   testJumpInNumberedFiles();
+  testFirstStepLookAlikeRows();
   testNumberedFilesAtRest();
   testNumberedFilesBehindWhatStays();
   testRepeatPageAliases();

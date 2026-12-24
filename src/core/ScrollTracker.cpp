@@ -2858,6 +2858,90 @@ bool ScrollTracker::movedByRows(const Signature& cur, const Signature& ref, cons
   return false;
 }
 
+// True when the frame has repeating rows (rowStep > 0) and `c`'s moving
+// overlap lacks enough agreeing distinctive (non-repeating) cells to prove
+// the offset (#3510). Repeating boilerplate that agrees proves nothing;
+// repeating cells that genuinely disagree (not a <=1 px vertical blend such as
+// subpixel-rounded icons, e.g. a tens digit on a 10-row shift) still count
+// against the placement.
+bool ScrollTracker::lacksDistinctiveRows(const Signature& cur, const Signature& ref, const Candidate& c) const {
+  const int H = cur.h, C = cur.cells, B = cur.bands;
+  if (std::abs(c.d) < kSamePlaceRows || std::abs(c.d) >= H) return false;
+  // Fast band-level prefilter so non-repeating pages never pay findRowStep().
+  bool maybeList = (rowStepOf_ == &cur && rowStep_ > 0);
+  if (!maybeList) {
+    std::vector<uint16_t> open(size_t(blockRowCount_) * size_t(B));
+    for (size_t i = 0; i < open.size(); ++i) open[i] = uint16_t(bandPinned16_[i] ? 0 : 1);
+    const unsigned btol = unsigned(bandTol_);
+    for (int s = kSamePlaceRows; 3 * s <= H && !maybeList; ++s) {
+      unsigned ag = 0, inf = 0;
+      for (size_t ai = 0; ai < anchors_.size(); ai += 2) {
+        const int y = anchors_[ai];
+        if (y + s >= H) continue;
+        const size_t ba = size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(B);
+        const size_t bb = size_t(std::min((y + s) / opts_.blockRows, blockRowCount_ - 1)) * size_t(B);
+        lanes(cur.bandRow(y), cur.bandRow(y + s), cur.bandTexRow(y), cur.bandTexRow(y + s), &open[ba], &open[bb], B,
+              btol, ag, inf);
+      }
+      if (inf >= unsigned(opts_.minEvidenceRows) && double(ag) >= kRowsAlike * double(inf)) maybeList = true;
+    }
+  }
+  if (!maybeList) return false;
+  const int step = rowStep(cur, closed16_.data());
+  if (step <= 0) return false;
+  const int y0 = std::max(0, -c.d), y1 = std::min(H, H - c.d);
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C); };
+  const auto refBlocked = [&](int y, int col) {
+    const size_t at = block(y) + size_t(col);
+    return (closed_[at] | ghost_[at] | exclRef_[at]) != 0;
+  };
+  const auto repeatsIn = [&](const Signature& sig, int yy, int col, int band, long long sigPos, bool isRef) {
+    int chk = 0, mat = 0;
+    for (int m : {1, 2})
+      for (int zz : {yy - m * step, yy + m * step}) {
+        if (zz < 0 || zz >= H) continue;
+        if (isRef ? refBlocked(zz, col) : (closed16_[block(zz) + size_t(col)] != 0)) continue;
+        if (hasDyn_ && store_->has(sigPos + zz) && store_->dynRow(sigPos + zz)[band]) continue;
+        ++chk;
+        mat += absDiff(sig.cellRow(yy)[col], sig.cellRow(zz)[col]) <= tol;
+      }
+    return chk > 0 && mat * 2 >= chk;
+  };
+  const auto between = [&](unsigned v, unsigned a, unsigned b) {
+    return v + tol >= std::min(a, b) && v <= std::max(a, b) + tol;
+  };
+  unsigned distAg = 0, distInf = 0;
+  for (int y = y0; y < y1; y += 2) {
+    const int yr = y + c.d;
+    const size_t tr = size_t(y / kTileRows) * size_t(B);
+    const uint16_t* pc = &closed16_[block(y)];
+    const uint16_t* ic = &cellIncl_[size_t(y) * size_t(C)];
+    const uint16_t* ir = &refCellIncl_[size_t(yr) * size_t(C)];
+    for (int k = 0; k < B; ++k) {
+      if (tr + size_t(k) >= c.moving.size() || c.moving[tr + size_t(k)] != 1) continue;
+      for (int col = cur.bandLo[size_t(k)]; col < cur.bandLo[size_t(k) + 1]; ++col) {
+        if (pc[col] || refBlocked(yr, col) || !ic[col] || !ir[col]) continue;
+        if (!(cur.cellTexRow(y)[col] | ref.cellTexRow(yr)[col])) continue;
+        const unsigned vCur = cur.cellRow(y)[col], vRef = ref.cellRow(yr)[col];
+        const bool ag = absDiff(vCur, vRef) <= tol;
+        if (repeatsIn(cur, y, col, k, lastPos_ + c.d, false) && repeatsIn(ref, yr, col, k, lastPos_, true)) {
+          if (ag) continue;
+          const bool subpixel =
+              (yr > 0 && between(vCur, vRef, ref.cellRow(yr - 1)[col])) ||
+              (yr + 1 < H && between(vCur, vRef, ref.cellRow(yr + 1)[col])) ||
+              (y > 0 && between(vRef, vCur, cur.cellRow(y - 1)[col])) ||
+              (y + 1 < H && between(vRef, vCur, cur.cellRow(y + 1)[col]));
+          if (subpixel) continue;
+        }
+        ++distInf;
+        distAg += ag;
+      }
+    }
+  }
+  return distAg < 4u || distAg * 4u < distInf * 3u;
+}
+
 // True when the entire overlap of `d` repeats verbatim elsewhere inside `cur`
 // or `ref` at an agreement matching the pair's own overlap: via a full-slice
 // shift within one frame, full-coverage internal periodicity (period <=
@@ -9495,6 +9579,14 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // cells, and one was joined thousands of rows short (#3473). There too
   // something doesn't fit in most rows: each row's number. A second place that
   // was ruled out since then for repeating counts as well: so does the first.
+  // A hand-scrolled step on a repeating list must rest on agreeing distinctive
+  // cells rather than repeating row boilerplate alone (#3510).
+  if (pick >= 0 && !hinted && !mark && !expMayStand() && lacksDistinctiveRows(cur, ref, cands[size_t(pick)])) {
+    pick = -1;
+    why = SkipReason::Ambiguous;
+    lookAlikeRefused = true;
+    if (refusedUnexplained) hasRefusedCand = false;
+  }
   const bool numbersDiffer = pick >= 0 && disagreesInMostRows(cands[size_t(pick)].rowVerdicts);
   if (pick >= 0 && !hinted && (cands[size_t(pick)].cells < opts_.recoverCells || numbersDiffer)) {
     const Candidate& p = cands[size_t(pick)];

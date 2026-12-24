@@ -546,6 +546,10 @@ class ScrollTracker {
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
   bool movedByRows(const Signature& cur, const Signature& ref, const std::vector<uint16_t>& curClosed,
                    const std::vector<uint16_t>& refClosed, int step) const;
+  // True when the frame has repeating rows (rowStep > 0) and the candidate's
+  // moving overlap rests on repeating boilerplate rather than distinctive cells
+  // that actually agree (#3510).
+  bool lacksDistinctiveRows(const Signature& cur, const Signature& ref, const Candidate& c) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,
