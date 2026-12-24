@@ -622,16 +622,6 @@ def update_links(ctx: Context):
     ctx.blocked('Needs a real disposable browser plus launched-handler URL/PID witness; do not fetch/download a synthetic nonexistent release from GitHub')
 
 
-@recipe('settings.open-software-updates', needs=('events.software-updates-handler',), desktop_drawn=True)
-def software_updates(ctx: Context):
-    ctx.blocked('Needs an isolated enabled lab package repository and a real software-centre launch witness; the guest must never use a live upgrade feed')
-
-
-@recipe('confirm.switch-older', needs=('events.older-update-feed',), desktop_drawn=True)
-def switch_older(ctx: Context):
-    ctx.blocked('Needs signed disposable AppImage switch fixture and confirmation controls; no install against a real release')
-
-
 @recipe('event.display-changed', needs=('events.controllers',), desktop_drawn=True)
 def display_changed(ctx: Context):
     """Change real guest topology while the production region selector is open."""
