@@ -4300,6 +4300,113 @@ bool ScrollTracker::veiledCells(int y, std::vector<uint64_t>& out) const {
   return any;
 }
 
+// A hide-on-scroll-down header returning at the top of the screen over page
+// rows already saved clean (#3942): wide disagreement against store_ starting
+// near the top edge, staying within the top quarter, with saved agreeing rows
+// below it. Returns the row count to hold back (0 for none).
+int ScrollTracker::returningTopBarRows(const Signature& cur, long long pos) const {
+  if (!hasFrame_ || !store_ || pos <= top_ || pageRows_.empty() || !pageRows_[0]) return 0;
+  const int H = cur.h, B = cur.bands, C = cells_, R = opts_.blockRows;
+  const int maxH = H / 4;
+  if (maxH < R || B < 4 || C <= 0) return 0;
+  const unsigned bTol = unsigned(bandTol_), cTol = unsigned(opts_.cellTolerance);
+  const auto checkRow = [&](int y, int& elig, int& pinned, int& saved, int& bad, int& leftBad, int& rightBad) {
+    elig = pinned = saved = bad = leftBad = rightBad = 0;
+    const long long p = pos + y;
+    if (!store_->has(p)) return;
+    const int brow = std::min(y / R, blockRowCount_ - 1);
+    const uint16_t* pin = &bandPinned16_[size_t(brow) * size_t(B)];
+    const uint8_t* dyn = store_->dynRow(p);
+    const uint16_t* valid = store_->validRow(p);
+    const uint16_t* sb = store_->bandRow(p);
+    const uint16_t* cb = cur.bandRow(y);
+    const uint16_t* cc = cur.cellRow(y);
+    const uint32_t* cs = cur.sampleRow(y);
+    const size_t pRow = size_t(p - store_->origin) * size_t(C);
+    const uint8_t* pVal = &store_->plainVal[pRow];
+    const uint32_t* pRgb = &store_->plainRgb[pRow];
+    for (int k = 0; k < B; ++k) {
+      if (pin[k]) {
+        ++pinned;
+        continue;
+      }
+      if (dyn[k]) continue;
+      ++elig;
+      const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1];
+      int sc = 0, plainSaved = 0, plainDiff = 0;
+      for (int c = c0; c < c1; ++c) {
+        const bool ver = store_->level(p, c) >= 2;
+        const bool pl = store_->lead(p, c) >= 2;
+        sc += ver || pl;
+        if (pl && !ver) {
+          ++plainSaved;
+          if (absDiff(cc[c], uint16_t(pVal[c] * 64 + 32)) > cTol || !nearRgb(cs[c], pRgb[c], 24)) ++plainDiff;
+        }
+      }
+      if (2 * sc < c1 - c0) continue;
+      ++saved;
+      const bool bandBad = (valid[k] && absDiff(cb[k], sb[k]) > bTol) || (plainSaved > 0 && 2 * plainDiff >= plainSaved);
+      if (bandBad) {
+        ++bad;
+        if (k * 2 < B) ++leftBad;
+        else ++rightBad;
+      }
+    }
+  };
+  bool topTrigger = false;
+  for (int y = 0; y < std::min(maxH, 24); y += 4) {
+    int elig = 0, pinned = 0, saved = 0, bad = 0, lb = 0, rb = 0;
+    checkRow(y, elig, pinned, saved, bad, lb, rb);
+    if (saved * 2 >= B && bad * 4 >= saved && lb > 0 && rb > 0) {
+      topTrigger = true;
+      break;
+    }
+  }
+  if (!topTrigger) return 0;
+  const int scanEnd = std::min(H, maxH + 48);
+  int topBad = 0, strongRows = 0, lastBad = -1, gap = 0;
+  for (int y = 0; y < maxH; ++y) {
+    int elig = 0, pinned = 0, saved = 0, bad = 0, lb = 0, rb = 0;
+    checkRow(y, elig, pinned, saved, bad, lb, rb);
+    const bool okSaved = elig >= 4 && saved * 2 >= elig && (saved + pinned) * 2 >= B;
+    const bool isStrong = okSaved && bad * 2 >= saved;
+    const bool isPart = okSaved && bad * 4 >= saved && lb >= 2 && rb >= 2;
+    if (isStrong || isPart) {
+      if (y < 24) ++topBad;
+      strongRows += isStrong;
+      lastBad = y;
+      gap = 0;
+    } else if (lastBad >= 0) {
+      if (++gap > 32) break;
+    }
+  }
+  if (lastBad < 0 || topBad < 2 || strongRows < 2) return 0;
+  // Include a narrow trailing edge of the same returning bar (e.g. a taller
+  // button or drop shadow on one side of a white header) while contiguous.
+  int tailGap = 0;
+  for (int y = lastBad + 1; y < maxH; ++y) {
+    int elig = 0, pinned = 0, saved = 0, bad = 0, lb = 0, rb = 0;
+    checkRow(y, elig, pinned, saved, bad, lb, rb);
+    const bool okSaved = elig >= 4 && saved * 2 >= elig && (saved + pinned) * 2 >= B;
+    if (okSaved && bad >= 2) {
+      lastBad = y;
+      tailGap = 0;
+    } else if (++tailGap > 4) {
+      break;
+    }
+  }
+  int cleanBelow = 0, strongBelow = 0;
+  for (int y = lastBad + 1; y < std::min(scanEnd, lastBad + 49); ++y) {
+    int elig = 0, pinned = 0, saved = 0, bad = 0, lb = 0, rb = 0;
+    checkRow(y, elig, pinned, saved, bad, lb, rb);
+    if (elig < 4 || saved * 2 < elig || (saved + pinned) * 2 < B) continue;
+    if (bad * 2 >= saved) ++strongBelow;
+    else if (bad * 4 <= saved) ++cleanBelow;
+  }
+  if (cleanBelow < 16 || strongBelow > 0) return 0;
+  return std::min(maxH, lastBad + 1);
+}
+
 // Records page bands that keep changing between consecutive frames while the
 // rest of the frame agrees (#1537: a playing video, an animated banner).
 // Returns true when at least one new page band becomes dynamic.
@@ -4506,6 +4613,7 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
   }
 
   watchVeils(rowChanged, curPos, dp);
+  const int retTop = std::max(returningTopBarRows(cur, curPos), returningTopBarRows(other, otherPos));
   bool anyMarked = false;
   std::vector<uint8_t> hitDone(size_t(H) * size_t(B), 0);
   const auto count = [&](long long p, int k, int step) {
@@ -4520,6 +4628,7 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     hitDone[idx] = 1;
     const long long p = curPos + y;
     if (!store_->has(p) || store_->isDyn(p, k)) return;
+    if (retTop > 0 && std::min(y, y + dp) < retTop && bandAlreadySaved(p, k)) return;
     const Veiled veiled = underVeil(k, std::min(y, y + dp), std::max(y, y + dp));
     if (veiled == Veiled::Yes && bandAlreadySaved(p, k)) return;
     const int brow = std::min(y / R, blockRowCount_ - 1);
@@ -4668,10 +4777,14 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
       // [p0, p1), so clearing an exclusion in an outer margin or widening the
       // dynamic region replaces an earlier partial snapshot without letting a
       // permanently pinned scrollbar zero out the score (#1537).
+      const int retBr = returningTopRows_ > 0
+                            ? std::min(blockRowCount_, (returningTopRows_ + opts_.blockRows - 1) / opts_.blockRows)
+                            : 0;
       long long frameCovered = 0;
       for (long long p = c0; p < c1; ++p) {
         const int y = int(p - pos);
         const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+        if (brow < retBr) continue;
         const uint64_t* blk = &blocked[size_t(brow) * size_t(words)];
         for (int c = writeLo; c < writeHi; ++c)
           if (!((blk[c >> 6] >> (c & 63)) & 1ull) && !chromeBlocked(brow, c)) ++frameCovered;
@@ -4834,7 +4947,7 @@ void ScrollTracker::snapshotDynamic(const FrameView& frame, long long pos, const
           const bool cellBlocked =
               chromeBlocked(brow, c) ||
               (chosenCopy ? (chosenCopy->tag[bi] != chosenCopy->serial || closed_[bi] || excl_[bi] || ghost_[bi])
-                          : ((blk[w] & bit) != 0));
+                          : (brow < retBr || (blk[w] & bit) != 0));
           const bool skip = cellBlocked || (!replace && (store_->prov[at + size_t(w)] & bit) != 0);
           if (skip) {
             flushSpan(c);
@@ -6965,6 +7078,8 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   const int words = store_->words;
   std::vector<uint64_t> blocked;
   blockedWords(blocked);
+  const int retBr =
+      returningTopRows_ > 0 ? std::min(blockRowCount_, (returningTopRows_ + opts_.blockRows - 1) / opts_.blockRows) : 0;
   // Where no frame proves anything: the excluded rectangle and a loose part.
   std::vector<uint64_t> veto(size_t(blockRowCount_) * size_t(words), 0);
   for (int br = 0; br < blockRowCount_; ++br)
@@ -7045,6 +7160,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       const long long p = pos + y;
       if (p < allowLo_ || p >= allowHi_) continue;
       const int brow = std::min(y / opts_.blockRows, blockRowCount_ - 1);
+      if (brow < retBr) continue;
       const int bref = std::min((y + d) / opts_.blockRows, blockRowCount_ - 1);
       const size_t at = size_t(p - store_->origin) * words;
       const uint64_t* vc = &veto[size_t(brow) * words];
@@ -7263,7 +7379,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
     const bool underBar = veiledCells(y, veiled);
     const uint16_t* tRow = cur.cellTexRow(y);
     for (int w = 0; w < words; ++w) {
-      const uint64_t blkW = blocked[size_t(brow) * words + size_t(w)];
+      const uint64_t blkW = brow < retBr ? full[size_t(w)] : blocked[size_t(brow) * words + size_t(w)];
       uint64_t m = ~(store_->prov[at + size_t(w)] | blkW) & full[size_t(w)];
       // Plain cells on an unverified provisional cell (e.g. a 1-frame transient
       // overlay edge flushed before a second plain frame arrived) still flow to
@@ -10000,6 +10116,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     totals_.orderUnsure += orderUnsure(cur, ref, recovered ? pairCands : cands, cands[size_t(pick)]);
   followPinned(cur, ref, d);
   learn(cur, ref, d);
+  returningTopRows_ = viewMoved_ ? 0 : returningTopBarRows(cur, pos);
   noteStatic(frame, d, shift_ ? &given : nullptr);
   placeFrame(frame, cur, &ref, d, pos, r);
   if (d != 0 && !viewMoved_ && !r.onHint) observeOnce(*last_, *work_, pos, prevLastPos, &cands, pick, false);

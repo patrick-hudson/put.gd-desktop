@@ -10013,7 +10013,181 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
   if (under == Under::Video) check((std::string(name) + ": one picture of the video").c_str(), film == 0);
 }
 
+// #3942: a hide-on-scroll-down top header that slides back into view during a
+// pause or slight upward nudge must not stamp itself over already-saved page
+// rows, whether it returns in place (observeDynamic/snapshotDynamic) or during
+// a small upward step (compose/flushPending). An in-page playing video or
+// late-loading picture must still be updated as before.
+void testReturningTopHeader() {
+  constexpr int W = 960, H = 720, kHdr = 80;
+  // Build a white prose page with a dark section in the middle (like Logitech)
+  // and blank white gaps between prose lines (like Headroom.js).
+  Buf page = makeProse(W, 2600, 3);
+  for (int y = 900; y < 1400; ++y)
+    for (int x = 0; x < W; ++x) {
+      uint8_t* p = &page.px[(size_t(y) * size_t(W) + size_t(x)) * 4];
+      // Invert into dark teal background with light text.
+      p[0] = uint8_t(p[0] > 200 ? 48 : 235);
+      p[1] = uint8_t(p[1] > 200 ? 52 : 240);
+      p[2] = uint8_t(p[2] > 200 ? 18 : 240);
+      p[3] = 255;
+    }
+  const auto drawLightHeader = [&](Buf& f, int visH) {
+    if (visH <= 0) return;
+    const int topBar = std::min(visH, 28);
+    fillBox(f, 0, 0, W, topBar, 0xD8F5ECu);
+    if (visH > 28) {
+      fillBox(f, 0, 28, W, visH, 0xFFFFFFu);
+      if (visH >= 64) {
+        drawLetters(f, 60, 42, "Brand", 0x111111u, 10, 14);
+        drawLetters(f, 240, 42, "Shop", 0x111111u, 10, 14);
+        drawLetters(f, 380, 42, "Deals", 0x111111u, 10, 14);
+        fillBox(f, 680, 38, 860, std::min(visH, 68), 0xE6ECF5u);
+      }
+      if (visH >= kHdr - 2) fillBox(f, 0, visH - 2, W, visH, 0xDCE0E4u);
+    }
+  };
+  const auto drawDarkHeader = [&](Buf& f, int visH) {
+    if (visH <= 0) return;
+    fillBox(f, 0, 0, W, visH, 0x292F36u);
+    if (visH >= 40) {
+      drawLetters(f, 180, 18, "Header", 0x4ECDC4u, 10, 14);
+      drawLetters(f, 540, 18, "Links", 0xE6E6E6u, 10, 14);
+    }
+  };
+
+  // Case 1: pause in place (d == 0) over an already-saved dark section while a
+  // light hide-on-scroll-down header slides back in and hides again.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    long long ts = 0;
+    const auto send = [&](int pos, int hdrVis) {
+      Buf f = cropFrame(page, pos, H);
+      drawLightHeader(f, hdrVis);
+      tracker.addFrame(f.view(), {}, ts);
+      ts += 33;
+    };
+    // Header visible at top of page, hides as we scroll down.
+    send(0, kHdr);
+    for (int pos = 60; pos <= 960; pos += 60) send(pos, pos <= 120 ? std::max(0, kHdr - pos) : 0);
+    // Pause at pos=960 (rows 960..1040 are already saved dark section):
+    // header slides back in during d == 0, sits while scrolling resumes a few
+    // pixels (triggering snapshotDynamic on nightly), then slides out.
+    for (int vis : {18, 38, 58, 72, kHdr, kHdr, kHdr, kHdr}) send(960, vis);
+    send(968, kHdr);
+    send(980, 52);
+    send(996, 20);
+    // Continue scrolling down.
+    for (int pos = 1020; pos <= 1560; pos += 60) send(pos, 0);
+    const TrackTotals t = tracker.finish();
+    const auto img = canvas.image(t.top, t.bottom);
+    int wrong = 0;
+    for (int y = 960; y < 960 + kHdr + 16; ++y)
+      for (int x = 0; x < W; ++x) {
+        const size_t o = (size_t(y - t.top) * size_t(W) + size_t(x)) * 4;
+        const size_t p = (size_t(y) * size_t(W) + size_t(x)) * 4;
+        wrong += std::abs(int(img[o]) - int(page.px[p])) > 24 ||
+                 std::abs(int(img[o + 1]) - int(page.px[p + 1])) > 24 ||
+                 std::abs(int(img[o + 2]) - int(page.px[p + 2])) > 24;
+      }
+    check("returning light header on pause does not stamp saved dark section",
+          t.bottom - t.top == 1560 + H && wrong == 0);
+  }
+
+  // Case 2: slight upward nudge (d < 0) over an already-saved white section
+  // while a dark header slides down and sits, then hides on scroll down.
+  {
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    long long ts = 0;
+    const auto send = [&](int pos, int hdrVis) {
+      Buf f = cropFrame(page, pos, H);
+      drawDarkHeader(f, hdrVis);
+      tracker.addFrame(f.view(), {}, ts);
+      ts += 33;
+    };
+    send(0, 64);
+    for (int pos = 60; pos <= 660; pos += 60) send(pos, pos <= 120 ? std::max(0, 64 - pos) : 0);
+    // Nudge slightly up while dark header slides in, pause, then scroll down.
+    send(644, 24);
+    send(632, 48);
+    for (int i = 0; i < 6; ++i) send(632, 64);
+    send(650, 32);
+    send(690, 0);
+    for (int pos = 750; pos <= 1050; pos += 60) send(pos, 0);
+    const TrackTotals t = tracker.finish();
+    const auto img = canvas.image(t.top, t.bottom);
+    int wrong = 0;
+    for (int y = 632; y < 632 + 72; ++y)
+      for (int x = 0; x < W; ++x) {
+        const size_t o = (size_t(y - t.top) * size_t(W) + size_t(x)) * 4;
+        const size_t p = (size_t(y) * size_t(W) + size_t(x)) * 4;
+        wrong += std::abs(int(img[o]) - int(page.px[p])) > 24 ||
+                 std::abs(int(img[o + 1]) - int(page.px[p + 1])) > 24 ||
+                 std::abs(int(img[o + 2]) - int(page.px[p + 2])) > 24;
+      }
+    check("returning dark header on upward nudge does not stamp saved white section",
+          t.bottom - t.top == 1050 + H && wrong == 0);
+  }
+
+  // Case 3: negative control — an in-page playing video (not a top-edge bar)
+  // paused in view still updates cleanly from one frame.
+  {
+    constexpr int vx0 = 240, vx1 = 720, vy0 = 700, vy1 = 880;
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    long long ts = 0;
+    const auto drawFrame = [&](int pos, int anim) {
+      Buf f = cropFrame(page, pos, H);
+      for (int py = vy0; py < vy1; ++py) {
+        const int y = py - pos;
+        if (y < 0 || y >= H) continue;
+        for (int x = vx0; x < vx1; ++x) {
+          const bool bar = ((py - vy0) / 8 + (x - vx0) / 8 + anim) % 3 == 0;
+          uint8_t* p = &f.px[(size_t(y) * size_t(W) + size_t(x)) * 4];
+          p[0] = uint8_t(bar ? 40 : 180);
+          p[1] = uint8_t(bar ? (60 + anim * 17) % 200 : 120);
+          p[2] = uint8_t(bar ? 200 : (80 + anim * 23) % 200);
+          p[3] = 255;
+        }
+      }
+      return f;
+    };
+    int anim = 0;
+    for (int pos = 0; pos <= 600; pos += 60) {
+      tracker.addFrame(drawFrame(pos, anim++).view(), {}, ts);
+      ts += 33;
+    }
+    for (int i = 0; i < 6; ++i) {
+      tracker.addFrame(drawFrame(600, anim++).view(), {}, ts);
+      ts += 33;
+    }
+    for (int pos = 660; pos <= 1080; pos += 60) {
+      tracker.addFrame(drawFrame(pos, anim++).view(), {}, ts);
+      ts += 33;
+    }
+    const TrackTotals t = tracker.finish();
+    const auto img = canvas.image(t.top, t.bottom);
+    int best = INT_MAX;
+    for (int k = 0; k < anim; ++k) {
+      Buf ref = drawFrame(vy0, k);
+      int bad = 0;
+      for (int y = vy0 + 8; y < vy1 - 8; ++y)
+        for (int x = vx0 + 8; x < vx1 - 8; ++x) {
+          const size_t o = (size_t(y - t.top) * size_t(W) + size_t(x)) * 4;
+          const size_t r = (size_t(y - vy0) * size_t(W) + size_t(x)) * 4;
+          bad += img[o] != ref.px[r] || img[o + 1] != ref.px[r + 1] || img[o + 2] != ref.px[r + 2];
+        }
+      best = std::min(best, bad);
+    }
+    check("in-page video during pause is still captured from one frame",
+          t.bottom - t.top == 1080 + H && best == 0);
+  }
+}
+
 void testSeeThroughBars() {
+  testReturningTopHeader();
   testSeeThroughBar("text under a see-through bar", true, false, false, 0, 1, Under::Text);
   testSeeThroughBar("text under a see-through bar, light", false, false, false, 0, 1, Under::Text);
   testSeeThroughBar("text under a see-through bar, quickly", true, false, false, 0, 3, Under::Text);
