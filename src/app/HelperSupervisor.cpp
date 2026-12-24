@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QUuid>
+#include <cmath>
 #include "putgd/strings/resident.h"
 
 namespace putgd {
@@ -44,10 +45,11 @@ HelperSupervisor::~HelperSupervisor() {
     if (probe_) { probe_->disconnect(this); probe_->kill(); probe_->waitForFinished(1000); }
     const auto closing = fault(HelperFault::Closed, putgd::strings::resident::failure::shutting_down());
     if (child_) {
+        for (auto& pending : child_->outstanding) if (pending.timer) pending.timer->stop();
         if (child_->control) child_->control->stop();
         // The helper's pipe closes with it: nothing more is captured or injected.
         if (child_->process) { child_->process->disconnect(this); child_->process->kill(); child_->process->waitForFinished(1000); }
-        for (auto& pending : child_->outstanding) pending(closing, {});
+        for (auto& pending : child_->outstanding) pending.reply(closing, {});
     }
     if (queued_) { auto reply = std::move(queued_->reply); queued_.reset(); reply(closing, {}); }
 }
@@ -195,7 +197,7 @@ void HelperSupervisor::prepare(const QString& id, const QJsonObject& params, int
     connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, [this, generation](int code, QProcess::ExitStatus status) { exited(generation, code, status); });
     child_ = std::move(child);
     // A sentinel request waits for `ready`; the helper's prepare result then answers the caller.
-    child_->outstanding.insert("prepare", [this, params, prepareMs, reply = std::move(reply)](Error error, QJsonObject) { if (error) { reply(error, {}); return; } send("prepare", params, prepareMs, reply); });
+    child_->outstanding.insert("prepare", Pending{"prepare", [this, params, prepareMs, reply = std::move(reply)](Error error, QJsonObject) { if (error) { reply(error, {}); return; } send("prepare", params, prepareMs, reply); }});
     startup_.start(startupMs_);
     process->start(helperPath_, {});
 }
@@ -208,11 +210,17 @@ void HelperSupervisor::setAppearance(const QString& scheme) {
     frame["scheme"] = scheme_;
     if (child_->control->send("appearance", frame).isEmpty()) failChild(child_->generation, fault(HelperFault::Protocol, text(HelperText::CannotSendAppearance)));
 }
-void HelperSupervisor::command(const QString& id, const QString& command, const QJsonObject& params, int timeoutMs, Reply reply) {
-    if (!child_ || child_->id != id) { reply(fault(HelperFault::Closed, text(HelperText::NoSession)), {}); return; }
-    send(command, params, timeoutMs, std::move(reply));
+void HelperSupervisor::stopTimer(Pending& pending) {
+    if (!pending.timer) return;
+    pending.timer->stop();
+    pending.timer->deleteLater();
+    pending.timer = nullptr;
 }
-void HelperSupervisor::send(const QString& command, const QJsonObject& params, int timeoutMs, Reply reply) {
+void HelperSupervisor::command(const QString& id, const QString& command, const QJsonObject& params, int timeoutMs, Reply reply, const QString& progressField) {
+    if (!child_ || child_->id != id) { reply(fault(HelperFault::Closed, text(HelperText::NoSession)), {}); return; }
+    send(command, params, timeoutMs, std::move(reply), progressField);
+}
+void HelperSupervisor::send(const QString& command, const QJsonObject& params, int timeoutMs, Reply reply, const QString& progressField) {
     if (!child_ || !child_->ready || child_->shuttingDown || child_->exited) { reply(fault(HelperFault::Closed, text(HelperText::NotRunning)), {}); return; }
     const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto frame = envelope();
@@ -220,23 +228,32 @@ void HelperSupervisor::send(const QString& command, const QJsonObject& params, i
     frame["command"] = command;
     frame["params"] = params;
     const auto generation = child_->generation;
-    child_->outstanding.insert(requestId, std::move(reply));
+    auto* timer = new QTimer(child_->process);
+    timer->setSingleShot(true);
+    child_->outstanding.insert(requestId, Pending{command, std::move(reply), timer, timeoutMs, progressField});
     if (child_->control->send("command", frame).isEmpty()) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::CannotSendCommand))); return; }
     QPointer<HelperSupervisor> guard(this);
-    QTimer::singleShot(timeoutMs, this, [guard, generation, requestId, command, timeoutMs] {
+    connect(timer, &QTimer::timeout, this, [guard, generation, requestId] {
         if (!guard || !guard->child_ || guard->child_->generation != generation) return;
         auto& child = *guard->child_;
         auto found = child.outstanding.find(requestId);
         if (found == child.outstanding.end()) return;
+        const auto command = found->command;
+        const int timeoutMs = found->timeoutMs;
         // The step that timed out, for the log and the operation's error (#250).
-        logging::warning(logRecording(), guard->policy_.noun.left(1).toUpper() + guard->policy_.noun.mid(1) + " command timed out", {{"operationId", child.id}, {"command", command}, {"timeoutMs", timeoutMs}});
+        QJsonObject fields{{"operationId", child.id}, {"command", command}, {"timeoutMs", timeoutMs}};
+        if (!found->progressField.isEmpty() && found->hasProgress) fields[found->progressField] = found->bestProgress;
+        logging::warning(logRecording(), guard->policy_.noun.left(1).toUpper() + guard->policy_.noun.mid(1) + " command timed out", fields);
         const auto error = guard->fault(HelperFault::CommandTimeout, guard->text(HelperText::CommandNoAnswer, command), {{"step", command}, {"timeoutMs", timeoutMs}});
         if (guard->policy_.timeoutEndsHelper) { guard->failChild(generation, error); return; }
-        auto reply = std::move(*found);
+        auto pending = std::move(*found);
         child.outstanding.erase(found);
+        stopTimer(pending);
         child.timedOut.insert(requestId, command);
-        reply(error, {});
+        pending.reply(error, {});
     });
+    // QTimer runs on CLOCK_MONOTONIC on Linux, so time spent suspended does not advance it.
+    timer->start(timeoutMs);
 }
 void HelperSupervisor::receive(quint64 generation, const QString& type, const QJsonObject& payload) {
     if (!child_ || child_->generation != generation) return;
@@ -247,7 +264,7 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
         child_->ready = true;
         startup_.stop();
         auto found = child_->outstanding.find("prepare");
-        if (found != child_->outstanding.end()) { auto reply = std::move(*found); child_->outstanding.erase(found); reply({}, {}); }
+        if (found != child_->outstanding.end()) { auto pending = std::move(*found); child_->outstanding.erase(found); stopTimer(pending); pending.reply({}, {}); }
         return;
     }
     if (!child_->ready) { failChild(generation, fault(HelperFault::Protocol, text(HelperText::SpokeBeforeReady))); return; }
@@ -272,14 +289,29 @@ void HelperSupervisor::receive(quint64 generation, const QString& type, const QJ
         const bool ok = payload["ok"].toBool();
         if (ok && (payload.size() != 6 || !payload["result"].isObject())) { failChild(generation, fault(HelperFault::Protocol, putgd::strings::resident::helper_supervisor::malformed_helper_result())); return; }
         if (!ok && (payload.size() != 8 || !payload["code"].isString() || !payload["message"].isString() || !payload["details"].isObject())) { failChild(generation, fault(HelperFault::Protocol, putgd::strings::resident::helper_supervisor::malformed_helper_error())); return; }
-        auto reply = std::move(*found);
+        auto pending = std::move(*found);
         child_->outstanding.erase(found);
-        if (ok) reply({}, payload["result"].toObject());
-        else reply({payload["code"].toString().left(64), payload["message"].toString().left(512), payload["details"].toObject()}, {});
+        stopTimer(pending);
+        if (ok) pending.reply({}, payload["result"].toObject());
+        else pending.reply({payload["code"].toString().left(64), payload["message"].toString().left(512), payload["details"].toObject()}, {});
         return;
     }
     if (type == "event") {
         if (!payload["event"].isString() || child_->shuttingDown) return;
+        if (payload["event"].toString() == "progress") {
+            for (auto it = child_->outstanding.begin(); it != child_->outstanding.end(); ++it) {
+                if (it->progressField.isEmpty()) continue;
+                const auto value = payload.value(it->progressField);
+                if (!value.isDouble()) continue;
+                const double fraction = value.toDouble();
+                if (!std::isfinite(fraction) || fraction < 0.0 || fraction > 1.0) continue;
+                if (!it->hasProgress || fraction > it->bestProgress) {
+                    it->hasProgress = true;
+                    it->bestProgress = fraction;
+                    if (it->timer) it->timer->start(it->timeoutMs);
+                }
+            }
+        }
         auto event = payload;
         for (const auto* key : {"role", "nonce", "generation"}) event.remove(key);
         event["id"] = child_->id;
@@ -293,6 +325,7 @@ void HelperSupervisor::failChild(quint64 generation, const Error& error) {
     startup_.stop();
     auto outstanding = std::move(child_->outstanding);
     child_->outstanding.clear();
+    for (auto& pending : outstanding) stopTimer(pending);
     const bool notify = !child_->shuttingDown;
     child_->shuttingDown = true;
     if (child_->control) child_->control->stop();
@@ -304,7 +337,7 @@ void HelperSupervisor::failChild(quint64 generation, const Error& error) {
     }
     const auto id = child_->id;
     QPointer<HelperSupervisor> guard(this);
-    for (auto& pending : outstanding) { if (!guard) return; pending(error, {}); }
+    for (auto& pending : outstanding) { if (!guard) return; pending.reply(error, {}); }
     if (guard && notify && sink_) sink_({{"id", id}, {"event", "failed"}, {"error", error.toJson()}});
 }
 void HelperSupervisor::exited(quint64 generation, int code, QProcess::ExitStatus status) {
@@ -321,11 +354,12 @@ void HelperSupervisor::exited(quint64 generation, int code, QProcess::ExitStatus
         const auto error = fault(status == QProcess::NormalExit ? HelperFault::Exited : HelperFault::Crashed, text(HelperText::Stopped));
         auto outstanding = std::move(child_->outstanding);
         child_->outstanding.clear();
+        for (auto& pending : outstanding) stopTimer(pending);
         const bool notify = !child_->shuttingDown;
         child_->shuttingDown = true;
         const auto id = child_->id;
         QPointer<HelperSupervisor> guard(this);
-        for (auto& pending : outstanding) { if (!guard) return; pending(error, {}); }
+        for (auto& pending : outstanding) { if (!guard) return; pending.reply(error, {}); }
         if (guard && notify && sink_) sink_({{"id", id}, {"event", "failed"}, {"error", error.toJson()}});
         if (!guard) return;
     }
@@ -349,8 +383,9 @@ void HelperSupervisor::discard(const QString& id) {
     startup_.stop();
     auto outstanding = std::move(child_->outstanding);
     child_->outstanding.clear();
+    for (auto& pending : outstanding) stopTimer(pending);
     QPointer<HelperSupervisor> guard(this);
-    for (auto& pending : outstanding) { if (!guard) return; pending(fault(HelperFault::Closed, policy_.discarded), {}); }
+    for (auto& pending : outstanding) { if (!guard) return; pending.reply(fault(HelperFault::Closed, policy_.discarded), {}); }
     if (!guard || !child_) return;
     if (child_->process && child_->process->state() != QProcess::NotRunning) {
         // The helper ends its capture or its worker before it leaves; nothing is injected after this frame is read.

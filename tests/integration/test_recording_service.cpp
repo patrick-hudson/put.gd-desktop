@@ -689,6 +689,192 @@ private slots:
    QVERIFY(QFile::exists(journal.operation(opId).items[0].local.path));
   }
  }
+ // #3981: an export that advances exportFraction is never cut off by the stall
+ // limit; an export with no or frozen progress times out, keeps the clip, holds
+ // new exports until lateResult arrives, cancel still works mid-export, and
+ // ordinary commands (stop) keep their fixed deadlines.
+ void exportStallLimitFollowsProgress(){
+  QCOMPARE(recording::helperExportMs,300000);
+  Harness h(true);PUTGD_TRY_VERIFY(h.operations->ready());
+  const QString script=h.dir.filePath("fake-export-helper.py");
+  const QString modeFile=h.dir.filePath("mode.txt");
+  const QString releaseFile=h.dir.filePath("release.txt");
+  const int stallMs=putgd::test::scaled(800);
+  const double stepSec=double(stallMs)/10000.0;
+  const QByteArray py=R"PY(#!/usr/bin/env python3
+import json, os, sys, threading, time
+MODE_FILE = sys.argv[1]
+RELEASE_FILE = sys.argv[2]
+STEP_SEC = float(sys.argv[3])
+if len(sys.argv) > 4 and sys.argv[4] == "--capabilities":
+    print(json.dumps({"available": True, "targets": ["region"], "formats": ["mp4"], "codecs": {"mp4": ["h264"]}, "audio": {"system": False, "microphone": False}, "overlayExclusion": {}}), flush=True)
+    sys.exit(0)
+seq = 0
+lock = threading.Lock()
+env = {}
+def send(kind, payload):
+    global seq
+    with lock:
+        seq += 1
+        frame = {"version": 1, "type": kind, "sequence": str(seq), "payload": payload}
+        sys.stdout.write(json.dumps(frame, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+def ok(req_id, res):
+    send("commandResult", {**env, "requestId": req_id, "ok": True, "result": res})
+def progress(frac):
+    send("event", {**env, "event": "progress", "exportFraction": frac})
+def read_mode():
+    try:
+        return open(MODE_FILE, "r", encoding="utf-8").read().strip()
+    except OSError:
+        return "progress"
+cancel_ev = threading.Event()
+def run_export(req_id, out_path):
+    mode = read_mode()
+    if mode == "progress":
+        for i in range(1, 16):
+            if cancel_ev.is_set():
+                return
+            time.sleep(STEP_SEC)
+            progress(i / 15.0)
+        with open(out_path, "wb") as f:
+            f.write(b"long-export-ok")
+        ok(req_id, {"bytes": 14, "durationUs": 6000000})
+    elif mode == "stall_silent":
+        while not cancel_ev.is_set() and not os.path.exists(RELEASE_FILE):
+            time.sleep(0.02)
+        if not cancel_ev.is_set():
+            ok(req_id, {"bytes": 0, "durationUs": 6000000})
+    elif mode == "stall_frozen":
+        progress(0.42)
+        toggle = False
+        while not cancel_ev.is_set() and not os.path.exists(RELEASE_FILE):
+            time.sleep(STEP_SEC)
+            progress(0.41 if toggle else 0.42)
+            toggle = not toggle
+        if not cancel_ev.is_set():
+            ok(req_id, {"bytes": 0, "durationUs": 6000000})
+    elif mode == "cancel_forever":
+        i = 1
+        while not cancel_ev.is_set():
+            time.sleep(STEP_SEC)
+            progress(min(0.99, i * 0.05))
+            i += 1
+for line in sys.stdin:
+    msg = json.loads(line)
+    kind = msg["type"]
+    p = msg["payload"]
+    if kind == "bootstrap":
+        env = {"role": p["role"], "nonce": p["nonce"], "generation": p["generation"]}
+        send("ready", {**env, "build": p["build"]})
+    elif kind == "shutdown":
+        cancel_ev.set()
+        sys.exit(0)
+    elif kind == "command":
+        cmd = p["command"]
+        rid = p["requestId"]
+        params = p["params"]
+        if cmd == "prepare":
+            ok(rid, {"canvas": [1280, 720]})
+        elif cmd == "start":
+            ok(rid, {"encoder": "fake", "audioEncoder": ""})
+        elif cmd == "stop":
+            if read_mode() == "stop_with_progress":
+                def spam():
+                    i = 1
+                    while not cancel_ev.is_set():
+                        time.sleep(STEP_SEC)
+                        progress(min(0.99, i * 0.05))
+                        i += 1
+                threading.Thread(target=spam, daemon=True).start()
+            else:
+                ok(rid, {"durationUs": 6000000, "canvas": [1280, 720], "audioSources": {"system": False, "microphone": False}})
+        elif cmd == "export":
+            threading.Thread(target=run_export, args=(rid, params["output"]), daemon=True).start()
+        elif cmd == "cancel":
+            cancel_ev.set()
+            ok(rid, {})
+        else:
+            ok(rid, {})
+)PY";
+  const QString wrapper=h.dir.filePath("fake-export-helper.sh");
+  {QFile f(script);QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::Truncate));QCOMPARE(f.write(py),py.size());}
+  const QByteArray sh="#!/bin/sh\nexec python3 '"+script.toUtf8()+"' '"+modeFile.toUtf8()+"' '"+releaseFile.toUtf8()+"' '"+QByteArray::number(stepSec,'f',4)+"' \"$@\"\n";
+  {QFile f(wrapper);QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::Truncate));QCOMPARE(f.write(sh),sh.size());QVERIFY(f.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));}
+  auto writeText=[](const QString& path,const QByteArray& text){QFile f(path);return f.open(QIODevice::WriteOnly|QIODevice::Truncate)&&f.write(text)==text.size();};
+
+  auto realBackend=std::make_unique<RecordingHelperBackend>(wrapper);
+  realBackend->setTimeouts(putgd::test::scaled(3000),stallMs,putgd::test::scaled(3000),stallMs);
+  realBackend->setProbeMs(putgd::test::scaled(3000));
+  h.operations->setRecordingBackend(std::move(realBackend));
+
+  // Prepare -> start -> stop into reviewing.
+  QVERIFY(writeText(modeFile,"progress"));
+  const auto id=h.prepareReady();QVERIFY(!id.isEmpty());
+  QVERIFY(!h.rec("start",{{"id",id}}).error);
+  QCOMPARE(h.rec("stop",{{"id",id}}).result["state"].toString(),QString("reviewing"));
+
+  // 1. Progress beyond stallMs (~1.5 * stallMs total) succeeds.
+  const QString okCopy=h.dir.filePath("long-ok.mp4");
+  QVERIFY2(!h.rec("saveCopy",{{"id",id},{"path",okCopy}}).error,"progressing export starts");
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(h.state(id),QString("reviewing"),10000);
+  {
+   const auto last=h.rec("inspect",{{"id",id}}).result["lastExport"].toObject();
+   QVERIFY2(last["status"].toString()=="saved",qPrintable(QJsonDocument(last).toJson(QJsonDocument::Compact)));
+  }
+  {QFile f(okCopy);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll(),QByteArray("long-export-ok"));}
+
+  // 2. No progress times out with recording_helper_timeout; second export refused until lateResult arrives.
+  QFile::remove(releaseFile);
+  QVERIFY(writeText(modeFile,"stall_silent"));
+  const QString stallCopy=h.dir.filePath("stall.mp4");
+  QVERIFY(!h.rec("saveCopy",{{"id",id},{"path",stallCopy}}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(h.state(id),QString("reviewing"),10000);
+  {
+   const auto last=h.rec("inspect",{{"id",id}}).result["lastExport"].toObject();
+   QCOMPARE(last["status"].toString(),QString("failed"));
+   QCOMPARE(last["error"].toObject()["code"].toString(),QString("recording_helper_timeout"));
+  }
+  QCOMPARE(h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("blocked.mp4")}}).error.code,QString("recording_state"));
+  // Let the helper emit its late commandResult; RecordingService clears helperExporting.
+  QVERIFY(writeText(releaseFile,"go"));
+  QVERIFY(writeText(modeFile,"progress"));
+  QVERIFY(putgd::test::waitFor([&]{return !h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("after-late.mp4")}}).error;},10000));
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(h.state(id),QString("reviewing"),10000);
+  {
+   const auto last=h.rec("inspect",{{"id",id}}).result["lastExport"].toObject();
+   QVERIFY2(last["status"].toString()=="saved",qPrintable(QJsonDocument(last).toJson(QJsonDocument::Compact)));
+  }
+
+  // 3. Frozen / non-increasing exportFraction (0.42, 0.41, 0.42...) still times out.
+  QFile::remove(releaseFile);
+  QVERIFY(writeText(modeFile,"stall_frozen"));
+  QVERIFY(!h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("frozen.mp4")}}).error);
+  PUTGD_TRY_COMPARE_WITH_TIMEOUT(h.state(id),QString("reviewing"),10000);
+  {
+   const auto last=h.rec("inspect",{{"id",id}}).result["lastExport"].toObject();
+   QCOMPARE(last["status"].toString(),QString("failed"));
+   QCOMPARE(last["error"].toObject()["code"].toString(),QString("recording_helper_timeout"));
+  }
+  QVERIFY(writeText(releaseFile,"go"));
+  QVERIFY(writeText(modeFile,"cancel_forever"));
+  QVERIFY(putgd::test::waitFor([&]{return !h.rec("saveCopy",{{"id",id},{"path",h.dir.filePath("cancel-me.mp4")}}).error;},10000));
+
+  // 4. Cancel works cleanly during a long progressing export past stallMs.
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(h.rec("inspect",{{"id",id}}).result["progress"].toObject()["exportFraction"].toDouble()>=0.60,10000);
+  const auto cancelled=h.rec("cancel",{{"id",id}});
+  QVERIFY2(!cancelled.error,qPrintable(cancelled.error.message));
+  QCOMPARE(cancelled.result["state"].toString(),QString("cancelled"));
+  PUTGD_TRY_COMPARE(h.operations->diagnostics()["activeOperations"].toInt(),0);
+
+  // 5. Ordinary commands (stop) keep their fixed deadline even if progress events arrive.
+  QVERIFY(writeText(modeFile,"stop_with_progress"));
+  const auto id2=h.prepareReady();QVERIFY(!id2.isEmpty());
+  QVERIFY(!h.rec("start",{{"id",id2}}).error);
+  const auto stopped=h.rec("stop",{{"id",id2}});
+  QCOMPARE(stopped.error.code,QString("recording_helper_timeout"));
+  PUTGD_TRY_COMPARE(h.operations->diagnostics()["activeOperations"].toInt(),0);
+ }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)

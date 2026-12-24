@@ -1584,7 +1584,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     exportLabel_->setObjectName("reviewExportLabel");
     exportProgress_ = new QProgressBar(exportBar_);
     exportProgress_->setObjectName("reviewExportProgress");
-    exportProgress_->setRange(0, 100);
+    exportProgress_->setRange(0, 1000);
     exportProgress_->setValue(0);
     exportProgress_->setTextVisible(false);
     exportProgress_->setFixedHeight(Ui::scaled(8));
@@ -3158,7 +3158,7 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
             exportProgress_->setRange(0, 0);
             inspectorStack_->setCurrentWidget(exportBar_);
         } else {
-            exportProgress_->setRange(0, 100);
+            exportProgress_->setRange(0, 1000);
             exportProgress_->setValue(0);
             inspectorStack_->setCurrentWidget(panel_->inspectorWidget());
         }
@@ -3173,8 +3173,8 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
 }
 void ReviewWindow::setExportProgress(double fraction) {
     if (!exportProgress_ || !exporting_) return;
-    if (exportProgress_->maximum() == 0) exportProgress_->setRange(0, 100);
-    exportProgress_->setValue(std::clamp(int(std::lround(fraction * 100.0)), 0, 100));
+    if (exportProgress_->maximum() == 0) exportProgress_->setRange(0, 1000);
+    exportProgress_->setValue(std::clamp(int(std::lround(fraction * 1000.0)), 0, 1000));
 }
 bool ReviewWindow::savedCurrent() const {
     auto saved = savedConfig_.toJson(), current = config_.toJson();

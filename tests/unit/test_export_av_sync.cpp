@@ -1307,6 +1307,93 @@ private slots:
         const double emojiDiff = meanDiff(previewEmoji, exportedEmoji, inspectRect);
         QVERIFY2(emojiDiff < 8.0, qPrintable(QStringLiteral("emoji label preview vs export diff=%1").arg(emojiDiff)));
     }
+
+    // #3981: exportClip reports strictly increasing progress through video, audio,
+    // GIF pass 1 and pass 2, and aborts cleanly as cancelled when cancelled.
+    void exportProgressCoversAllPassesAndCancelsCleanly() {
+        auto checkMonotonic = [](const QList<double>& values) {
+            QVERIFY(!values.isEmpty());
+            for (int i = 0; i < values.size(); ++i) {
+                QVERIFY(std::isfinite(values[i]) && values[i] >= 0.0 && values[i] <= 1.0);
+                if (i > 0) QVERIFY2(values[i] > values[i - 1], qPrintable(QStringLiteral("non-monotonic progress at %1: %2 <= %3").arg(i).arg(values[i]).arg(values[i - 1])));
+            }
+            QCOMPARE(values.last(), 1.0);
+        };
+
+        // 1. MP4 with audio: reports progress in both the video pass (<= 0.90) and audio pass (> 0.90, <= 0.98), ending at 1.0.
+        {
+            ExportRequest req;
+            req.input = cut_;
+            req.output = dir_.filePath("progress-audio.mp4");
+            req.durationUs = cutclip::durationUs;
+            req.canvas = {cutclip::width, cutclip::height};
+            req.edit.trimStart = 0;
+            req.edit.trimEnd = 2'000'000;
+            req.config.format = "mp4";
+            req.config.codec = "h264";
+            req.config.fps = cutclip::fps;
+            req.config.audio.system = true;
+            ExportResult res;
+            std::atomic_bool cancelled{false};
+            QList<double> seen;
+            const auto err = exportClip(req, res, cancelled, [&](double f) { seen.append(f); });
+            if (err.code == "recording_unsupported") QSKIP("no H.264 encoder in this FFmpeg");
+            QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+            checkMonotonic(seen);
+            bool sawVideo = false, sawAudio = false;
+            for (double f : seen) {
+                if (f > 0.0 && f <= 0.90) sawVideo = true;
+                if (f > 0.90 && f <= 0.98) sawAudio = true;
+            }
+            QVERIFY2(sawVideo, "missing video pass progress");
+            QVERIFY2(sawAudio, "missing audio pass progress");
+        }
+
+        // 2. GIF (two passes): reports progress in pass 1 (<= 0.48) and pass 2 (> 0.48, <= 0.98), ending at 1.0.
+        {
+            ExportRequest req;
+            req.input = cut_;
+            req.output = dir_.filePath("progress-passes.gif");
+            req.durationUs = cutclip::durationUs;
+            req.canvas = {cutclip::width, cutclip::height};
+            req.edit.trimStart = 0;
+            req.edit.trimEnd = 1'500'000;
+            req.config.format = "gif";
+            req.config.codec = {};
+            req.config.fps = 15;
+            ExportResult res;
+            std::atomic_bool cancelled{false};
+            QList<double> seen;
+            const auto err = exportClip(req, res, cancelled, [&](double f) { seen.append(f); });
+            QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+            checkMonotonic(seen);
+            bool sawPass1 = false, sawPass2 = false;
+            for (double f : seen) {
+                if (f > 0.0 && f <= 0.48) sawPass1 = true;
+                if (f > 0.48 && f <= 0.98) sawPass2 = true;
+            }
+            QVERIFY2(sawPass1, "missing GIF pass 1 progress");
+            QVERIFY2(sawPass2, "missing GIF pass 2 progress");
+        }
+
+        // 3. Cancel during export returns error code "cancelled".
+        {
+            ExportRequest req;
+            req.input = cut_;
+            req.output = dir_.filePath("progress-cancel.gif");
+            req.durationUs = cutclip::durationUs;
+            req.canvas = {cutclip::width, cutclip::height};
+            req.edit.trimStart = 0;
+            req.edit.trimEnd = 2'000'000;
+            req.config.format = "gif";
+            req.config.codec = {};
+            req.config.fps = 15;
+            ExportResult res;
+            std::atomic_bool cancelled{false};
+            const auto err = exportClip(req, res, cancelled, [&](double f) { if (f > 0.1) cancelled.store(true); });
+            QCOMPARE(err.code, QString("cancelled"));
+        }
+    }
 };
 QTEST_MAIN(ExportAvSync)
 #include "test_export_av_sync.moc"
