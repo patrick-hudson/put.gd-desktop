@@ -64,7 +64,7 @@ def by_itself(ctx):
 def pressed(ctx):
     """What a person notices: the hotkey starts a capture again. The capture is cancelled, so nothing is saved."""
     regions = lambda: {o['id']: o['state'] for o in ctx.call('operation.recent')['operations'] if o['action'] == 'region'}
-    known, new = set(regions()), {}
+    known, new, running = set(regions()), {}, ('accepted', 'acquiring')
 
     def started():
         new.update({name: state for name, state in regions().items() if name not in known})
@@ -72,8 +72,10 @@ def pressed(ctx):
     ctx.key_drawn(hotkeys.TAKEN, 0, lambda image: True)
     try:
         ctx.wait(started, 'the hotkey starts a capture', timeout=15)
+        time.sleep(1)       # the selector is drawn a moment after the capture began
         ctx.frame('the-capture-the-hotkey-started')
     finally:
         for name, state in regions().items():
-            if name not in known and state in ('accepted', 'acquiring'):
+            if name not in known and state in running:
                 ctx.call('operation.cancel', {'id': name})
+    ctx.wait(lambda: not any(state in running for name, state in regions().items() if name not in known), 'the capture is over once it is cancelled', timeout=15)

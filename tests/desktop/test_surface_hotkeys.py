@@ -4,6 +4,7 @@ import ast
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -67,12 +68,15 @@ class Held(unittest.TestCase):
             command = 'dbus-send --session org.putgd.App.Budgie.Trigger string:'
             Path(root, 'conf/rc.xml').write_text(
                 '<labwc_config xmlns="http://openbox.org/3.4/rc"><keyboard>'
-                f'<keybind key="C-S-1"><action name="Execute" command="{command}region"/></keybind>'
-                f'<keybind key="undefined"><action name="Execute" command="{command}window"/></keybind>'
-                '<keybind key="C-S-2"><action name="Execute" command="other"/></keybind></keyboard></labwc_config>')
+                f'<keybind key="C-S-1" bridge="customputgd-region"><action name="Execute" command="{command}region"/></keybind>'
+                f'<keybind key="undefined" bridge="customputgd-window"><action name="Execute" command="{command}window"/></keybind>'
+                '<keybind key="C-S-2" bridge="custom-putgd-lab"><action name="Execute" command="other"/></keybind></keyboard></labwc_config>')
             said = subprocess.run([sys.executable, '-c', hotkeys.LABWC.replace('/proc', root + '/proc')],
                                   capture_output=True, text=True, timeout=10)
+            named = subprocess.run([sys.executable, '-c', hotkeys.BRIDGE.replace('/proc', root + '/proc')],
+                                   capture_output=True, text=True, timeout=10)
         self.assertEqual((said.stdout, said.returncode), ('region\n', 0), said.stderr)
+        self.assertEqual((named.stdout.split(), named.returncode), (['customputgd-region', 'custom-putgd-lab'], 0), named.stderr)
         self.assertEqual(asked('labwc-bridge', said.stdout), {'region'})
 
 
@@ -85,6 +89,8 @@ class Desktop:
         Desktop.latest, self.late, self.checking, self.in_front = self, 0, 0, True
         self.channel, self.owner, self.asked, self.ran, self.finalizers = channel, None, '', [], []
         self.settings, self.entry, self.refused = saved, {}, False
+        self.path = None
+        self.coming = None      # Budgie's bridge rewrites labwc's file some time after the shortcuts changed
         self.watches = channel == 'labwc-bridge'      # put.gd reads Budgie's file whenever it changes
         self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland', 'compositor': {}}, placement='guest',
                                    fixture=self.fixture, shell=self.shell, call=self.call, wait=self.wait,
@@ -113,6 +119,11 @@ class Desktop:
             self.late -= 1
             if not self.late:
                 self.owner = None
+        if self.coming:
+            left, wants = self.coming
+            self.coming = (left - 1, wants) if left > 1 else None
+            if not self.coming:
+                self.other(wants)
         if self.watches and self.refused and not self.owner:
             self.check_again()
         if self.checking:
@@ -173,6 +184,15 @@ class Desktop:
             answer = 'ok'
         elif 'gsettings' in words:
             verb, schema, *rest = words[words.index('gsettings') + 1:]
+            budgie = self.channel == 'labwc-bridge'
+            own = 'org.%s.settings-daemon.plugins.media-keys' % ('buddiesofbudgie' if budgie else 'gnome')
+            base = '/' + own.replace('.', '/') + '/custom-keybindings/'
+            if ':' in schema or schema != own:
+                entry = re.fullmatch(re.escape(own + '.custom-keybinding:' + base) + '([^/]+)/', schema)
+                # The bridge clears away only what has "custom" in its name, and put.gd takes "customputgd" for its own.
+                if not entry or budgie and ('custom' not in entry[1] or entry[1].startswith('customputgd')):
+                    raise AssertionError('not a shortcut of the person\'s own here: ' + schema)
+                self.path = base + entry[1] + '/'
             if verb == 'get':
                 answer = self.settings
             elif verb == 'reset-recursively':
@@ -181,9 +201,15 @@ class Desktop:
                 self.entry[rest[0]] = ast.literal_eval(rest[1])
             else:
                 self.settings = rest[1]
-                self.other('putgd-lab/' in rest[1] and self.entry.get('binding') == '<Control><Shift>F12')
+                wants = self.path in rest[1] and self.entry.get('binding') == '<Control><Shift>F12'
+                if budgie:
+                    self.coming = 9, wants
+                else:
+                    self.other(wants)
         elif words[-1] == hotkeys.LABWC:
             answer = 'region' if self.owner == 'put.gd' else ''
+        elif words[-1] == hotkeys.BRIDGE:
+            answer = self.path.split('/')[-2] if self.owner == 'other' else ''
         return {'returncode': 0, 'stdout': answer + '\n', 'stderr': ''}
 
 
@@ -302,7 +328,7 @@ class AnotherProgram(unittest.TestCase):
 class BackByItself(unittest.TestCase):
     """Budgie: put.gd has a freed hotkey again before anyone can click."""
 
-    def run_check(self, seen, red=False, starts=True, saved=None):
+    def run_check(self, seen, red=False, starts=True, saved=None, ends=True):
         self.kept, self.frames, self.pressed, self.cancelled, captures = [], [], [], [], []
 
         def act(ctx, do, right, **words):
@@ -319,6 +345,8 @@ class BackByItself(unittest.TestCase):
                 return {'operations': [{'id': 'old', 'action': 'region', 'state': 'completed'}, *captures]}
             if name == 'operation.cancel':
                 self.cancelled.append(params['id'])
+                if ends:
+                    captures[0]['state'] = 'cancelled'
                 return {}
             return ordinary(name, params)
 
@@ -365,6 +393,27 @@ class BackByItself(unittest.TestCase):
             self.run_check(Desktop('labwc-bridge'), starts=False)
         with self.assertRaisesRegex(RecipeFailed, 'the saved hotkeys are unchanged'):
             self.run_check(Desktop('labwc-bridge'), saved=['one', 'another'])
+
+    def test_a_cancelled_capture_that_goes_on_fails(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the capture is over once it is cancelled'):
+            self.run_check(Desktop('labwc-bridge'), ends=False)
+
+    def test_the_other_programs_shortcut_is_budgies_own_and_not_putgds(self):
+        gnome = hotkeys._gnome
+        for wrong in (lambda ctx: gnome(ctx), lambda ctx: gnome(ctx, 'buddiesofbudgie'), lambda ctx: gnome(ctx, 'buddiesofbudgie', 'customputgd-lab')):
+            with mock.patch.object(hotkeys, '_budgie', wrong), self.assertRaisesRegex(AssertionError, "not a shortcut of the person's own"):
+                self.run_check(Desktop('labwc-bridge'))
+
+    def test_it_waits_for_labwcs_file_and_gives_up_when_that_never_changes(self):
+        seen = Desktop('labwc-bridge')
+        take, give_back = hotkeys.another_program(seen.ctx)
+        take()
+        self.assertEqual((seen.owner, seen.coming), ('other', None))
+        give_back()
+        self.assertEqual((seen.owner, seen.coming), (None, None))
+        seen.passes = lambda: None      # the bridge is not running
+        with self.assertRaisesRegex(RecipeBlocked, 'Budgie did not give'):
+            take()
 
     def test_putgds_own_hotkeys_in_budgies_list_stay(self):
         seen = Desktop('labwc-bridge')
