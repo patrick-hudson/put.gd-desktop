@@ -850,6 +850,27 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.assertFalse(tip.ours(image))
         self.assertEqual(tip.strange, 0, 'a bar that draws the icon again')
 
+    def test_soft_edges_that_stand_out_more_in_another_colour_are_no_other_icon(self):
+        from PIL import Image, ImageDraw
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.rest()
+        large = Image.new('L', (160, 160))
+        for top, half in ((0, 24), (40, 44), (88, 72)):        # a tree
+            ImageDraw.Draw(large).polygon([(80, top), (80 - half, top + 64), (80 + half, top + 64)], fill=255)
+        edges = large.resize((20, 20), Image.BILINEAR)
+
+        def drawn(colour):
+            image = Image.new('RGB', (1280, 800), self.PAPER)
+            image.paste(self.BAR, (0, 0, 1280, 26))
+            image.paste(colour, (self.at, 3), edges)
+            return image
+        tip.before = drawn((90, 110, 150))
+        self.assertTrue(tip.ours(drawn((150, 235, 200))))
+        self.assertEqual(tip.strange, 0)
+        self.guest = True
+        self.assertFalse(tip.ours(self.screen()))
+        self.assertEqual(tip.strange, 1, 'another icon')
+
     def test_the_whole_bar_is_left_out_also_where_only_the_icons_place_is_known(self):
         self.tree = {'icon': {}}
         tip = tray_rows._Tooltip(self.ctx)
