@@ -75,7 +75,7 @@ MAX_ROWS = 2  # Per builder, run in turn; each row is about half an hour.
 HOST_TIMEOUT = 18000
 WORKER_SECONDS = HOST_TIMEOUT - 900
 TERMINATE_GRACE = 300
-OWN_DESKTOP_TIMEOUT = 2400  # nightly_own_desktop.py ends by itself before this: its SECONDS and its GRACE
+OWN_DESKTOP_TIMEOUT = 2700  # nightly_own_desktop.py ends by itself before this; past it, it hangs and is ended
 ATTEMPT_TIMEOUT = 1800  # Recipes allow 300–720s, plus fixture/live setup/cleanup.
 
 
@@ -2156,11 +2156,15 @@ def own_desktop_result(ssh, own_command, result, log, local_workers):
 
 def own_desktop_row(host, identity, found, evidence):
     """The row of a builder's own desktop. FOUND: what nightly_own_desktop.py wrote, or the reason that it wrote nothing."""
-    from tools.lab.map_suite.round import MACHINES
+    try:
+        from tools.lab.map_suite.round import MACHINES
+        name = MACHINES[host]
+    except Exception as error:   # whatever is wrong here must not cost the rows of the virtual machines
+        name, found = host, 'the check on the own desktop could not be reported: '+type(error).__name__
     if not isinstance(found, dict) or found.get('status') not in ('green', 'red', 'not_run'):
         found = dict(status='not_run', assertion=found if isinstance(found, str) else 'the check on the own desktop left no result')
     seconds = found.get('seconds', 0)
-    return dict(desktop=MACHINES[host]+OWN_DESKTOP, host=host, evidence=found.get('run') or evidence, seconds=seconds,
+    return dict(desktop=name+OWN_DESKTOP, host=host, evidence=found.get('run') or evidence, seconds=seconds,
                 build=identity['gitCommit'], driver=identity['driver'],
                 cells=dict(long_recording=cell(found['status'], str(found.get('assertion', '')), seconds=seconds)))
 
@@ -2208,18 +2212,22 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
         remote = ['timeout', '--foreground', '--signal=TERM', f'--kill-after={TERMINATE_GRACE}',
                   str(HOST_TIMEOUT), *args]
         env = dict(os.environ, PUTGD_NIGHTLY_CONTROLLER=json.dumps(controller)) if controller and not ssh else None
+        if ssh:   # d69's desktop lock would take a client with a display for something the check there left behind
+            env = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY')}
         worker_error = None
         # On a remote builder the same shell removes the unpacked packages once its worker has exited,
         # however the SSH connection fares; the worker's own status is kept.
         # The check on the own desktop comes before that: it reads the string catalog. It is not under nice, because put.gd
         # runs in it as it does for a person, and it ends by itself if the connection is lost.
         own_command = ['python3', root+'/tools/lab/nightly_own_desktop.py', tag, host, own_result]
+        own_remote = ['timeout', '--foreground', '--signal=TERM', f'--kill-after={TERMINATE_GRACE}',
+                      str(OWN_DESKTOP_TIMEOUT), *own_command]
         remote_line = (shlex.join(remote)+'; status=$?; '
-                       + (shlex.join(own_command)+' >/dev/null 2>&1; ' if own_desktop else '')
+                       + (shlex.join(own_remote)+' >/dev/null 2>&1; ' if own_desktop else '')
                        + removal_command(inputs)+'; exit $status') if ssh else None
         try:
             command([*ssh, remote_line] if ssh else args, log=out/(host+'.log'), env=env,
-                    timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 + own_desktop*OWN_DESKTOP_TIMEOUT if ssh else HOST_TIMEOUT,
+                    timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 + own_desktop*(OWN_DESKTOP_TIMEOUT + TERMINATE_GRACE) if ssh else HOST_TIMEOUT,
                     terminate_grace=TERMINATE_GRACE, local_workers=local_workers if not ssh else None)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             if not builder.get('rows'):

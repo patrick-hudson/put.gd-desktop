@@ -31,6 +31,8 @@ class Reading(unittest.TestCase):
 
     def test_a_run_without_a_result_says_why(self):
         self.assertEqual(self.read(json.dumps(dict(result='couldnt-run', reason='the desktop is in use'))), ('not_run', 'the desktop is in use'))
+        self.assertEqual(self.read(json.dumps(dict(reason='the desktop is in use: k72 is already locked by map-suite'))),
+                         ('not_run', 'the desktop is in use: this machine is already locked by map-suite'))
         self.assertEqual(self.read('stopped with 1 recipes left: the load is 9'), ('not_run', 'stopped with 1 recipes left: the load is 9'))
         self.assertEqual(self.read('stopped; carry on with --resume'), ('not_run', 'it was stopped before it ended'))
         self.assertEqual(self.read(), ('not_run', 'the check ended without a result'))
@@ -57,7 +59,7 @@ class Starting(unittest.TestCase):
             own.main([TAG, host, str(written)])
             self.assertEqual({p.name for p in (Path(tmp)/'base/builds').iterdir()}, {'v26.1223.1-nightly', TAG})
             command, environment, seconds, _stop = finish.call_args.args
-            self.assertLessEqual(own.SECONDS+2*own.GRACE, nightly_desktops.OWN_DESKTOP_TIMEOUT)
+            self.assertLess(seconds+30+own.GRACE+10, nightly_desktops.OWN_DESKTOP_TIMEOUT)   # with the stop and the last look
             return command, environment, json.loads(written.read_text())
 
     def test_every_builder_runs_the_one_check_of_the_appimage_once(self):

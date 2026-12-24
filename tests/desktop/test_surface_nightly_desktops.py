@@ -1177,6 +1177,7 @@ class NightlyTests(unittest.TestCase):
                     raise RuntimeError('cat failed (exit 1); private log retained')
                 return json.dumps(own)
         with patch.object(nightly, 'command', side_effect=command), \
+                patch.dict(os.environ, DISPLAY=':0', WAYLAND_DISPLAY='wayland-0'), \
                 patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
             rows = nightly.run_host(host, dict(ssh=list(ssh), root=str(root/'repo'), config='/private',
                                                rows=[dict(name='guest', desktop='kubuntu-kde-wayland')]),
@@ -1193,7 +1194,10 @@ class NightlyTests(unittest.TestCase):
             self.assertLess(line.index('status=$?'), own)
             self.assertLess(own, removal)
             self.assertTrue(line.endswith('; exit $status'))
-            self.assertGreaterEqual(options['timeout'], nightly.HOST_TIMEOUT+nightly.TERMINATE_GRACE+nightly.OWN_DESKTOP_TIMEOUT)
+            self.assertIn(f'timeout --foreground --signal=TERM --kill-after=300 {nightly.OWN_DESKTOP_TIMEOUT} python3 ', line[len(worker):own])
+            self.assertGreater(options['timeout'], nightly.HOST_TIMEOUT+nightly.OWN_DESKTOP_TIMEOUT+2*nightly.TERMINATE_GRACE)
+            self.assertFalse({'DISPLAY', 'WAYLAND_DISPLAY'} & options['env'].keys())   # d69's desktop lock counts those that have one
+            self.assertIn('PATH', options['env'])
             self.assertEqual([r['desktop'] for r in rows], ['guest', 'kubuntu-kde-wayland (own desktop)'])
             self.assertEqual((rows[1]['evidence'], rows[1]['build'], rows[1]['driver']), ('/runs/1', BUILD, BUILD))
             self.assertEqual(list(rows[1]['cells']), ['long_recording'])
@@ -1205,6 +1209,12 @@ class NightlyTests(unittest.TestCase):
                 rows, _ = self.own_desktop_run(Path(tmp), own=own)
                 self.assertEqual([next(iter(r['cells'].values()))['status'] for r in rows], ['green', 'not_run'])
                 self.assertIn('left no result', rows[1]['cells']['long_recording']['assertion'])
+
+    def test_a_mistake_in_the_own_desktops_row_costs_no_other_row(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {'tools.lab.map_suite.round': None}):
+            rows, _ = self.own_desktop_run(Path(tmp), own=dict(status='green', assertion='it goes on'))
+            self.assertEqual([next(iter(r['cells'].values()))['status'] for r in rows], ['green', 'not_run'])
+            self.assertEqual(rows[1]['cells']['long_recording']['assertion'], 'the check on the own desktop could not be reported: ModuleNotFoundError')
 
     def test_a_builder_that_is_not_reached_has_a_row_for_its_own_desktop_too(self):
         with tempfile.TemporaryDirectory() as tmp:

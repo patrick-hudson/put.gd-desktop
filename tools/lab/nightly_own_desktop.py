@@ -16,6 +16,7 @@ It works in BASE, where nobody else writes, and clears that up as a round of the
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from tools.lab import desktop_lock  # noqa: E402
 from tools.lab.map_suite import guard  # noqa: E402
 
 RECIPE = 'recording_long.whole_monitor'
@@ -73,7 +75,10 @@ def finish(command, environment, seconds, stop):
             output = process.communicate(timeout=GRACE)[0]
         except subprocess.TimeoutExpired:
             process.kill()
-            output = process.communicate()[0]
+            try:
+                output = process.communicate(timeout=10)[0]
+            except subprocess.TimeoutExpired:   # something it started still holds its output
+                output = ''
         if isinstance(error, subprocess.TimeoutExpired):
             return output
         raise
@@ -101,7 +106,8 @@ def reading(output):
             pass
         if str(said).startswith('stopped; carry on'):
             said = 'it was stopped before it ended'
-    said = str(said or '')
+    # The desktop lock names its machine in every refusal. The row names it too, but the word alone counts as private.
+    said = re.sub(r'\b(%s)\b' % '|'.join(desktop_lock.HOSTS), 'this machine', str(said or ''))
     if automated.private_text({'reason': said}):     # it goes into a public issue
         said = 'the reason looks private; it is in the run folder'
     return dict(status=status, assertion=said, run=run)
@@ -110,6 +116,7 @@ def reading(output):
 def main(argv=None):
     tag, host, result = argv or sys.argv[1:]
     result, started = Path(result), time.monotonic()
+    os.umask(0o077)
     result.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     def told(*_):

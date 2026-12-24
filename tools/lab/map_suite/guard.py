@@ -476,10 +476,12 @@ def refusal(seen, disk, ram, timeout, guest):
     disk_floor, ram_floor = floors()
     slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS.get(seen['host'], 4)
     places = MAX_GUESTS.get(seen['host'], 1)
-    tier1s = TIER1_VARIABLE in os.environ
+    if TIER1_VARIABLE in os.environ:
+        nightly = 'the nightly desktop check still holds a lock here' if seen['nightly_locked'] else None
+    else:
+        nightly = nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
     return (
-        nightly_refusal(seen['now'], timeout, seen['nightly_running'] and not tier1s, seen['nightly_ended'] or tier1s,
-                        seen['nightly_locked'], seen['until'], seen['note'])
+        nightly
         or ('another session is timing something here (quiet lease)' if seen['quiet'] else None)
         or (f'jobs running here: {seen["jobs"]}, the limit is {slots}'
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)

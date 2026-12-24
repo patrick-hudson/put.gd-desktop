@@ -187,6 +187,7 @@ class Nightly(unittest.TestCase):
         with mock.patch.dict(guard.os.environ, {guard.TIER1_VARIABLE: '1'}):
             self.assertIsNone(why())
             self.assertIsNone(why(nightly_running=False))
+            self.assertIsNone(why(now=at(12, 10)), 'a run by hand may be here before the hours of Tier 1')
             self.assertIn('still holds a lock here', why(nightly_locked=True))
             self.assertIn('the load is', why(load=9))
 
