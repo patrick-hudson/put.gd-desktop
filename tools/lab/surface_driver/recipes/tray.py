@@ -2862,6 +2862,18 @@ def _server_answers(ctx):
     ctx._server_answers = True
 
 
+def _uploads_are_taken(ctx, path):
+    """put.gd refuses every upload with "initializing" until it has read its saved credentials. ctx.call waits for that; putgd-cli
+    does not. The upload asked for here names a destination that does not exist, so it leaves no notice and nothing in History."""
+    try:
+        ctx.call('upload.files', {'paths': [path], 'profileId': 'no-such-destination'})
+    except DriverFailed as error:
+        if str(error).endswith(': profile_not_found'):
+            return
+        raise
+    ctx.expect(False, 'put.gd refuses an upload to a destination that does not exist')
+
+
 @recipe('notification.in-flight-limit', desktop_drawn=True, timeout=300, red=_server_answers)
 def in_flight_limit(ctx):
     """The desktop's own notification server hangs while twelve uploads fail at once: put.gd sends it eight notices and waits. Once it
@@ -2877,6 +2889,7 @@ def in_flight_limit(ctx):
     failed = 'Finished with errors'
     sent = lambda: [n for n in ctx.notifications() if n.get('summary') == failed]
     ctx._fixture_manager.scope.defer('the banners', lambda: _all_banners_away(ctx), priority=-1)
+    _uploads_are_taken(ctx, paths[0])
     server.control(failWrites=True)
     try:
         ctx.break_here()
