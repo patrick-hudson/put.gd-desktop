@@ -169,7 +169,12 @@ class Checks(unittest.TestCase):
         ctx.call = call
         ctx.click = lambda control, window: app.update(encrypt=not app['encrypt'])
         ctx._fixture_manager = SimpleNamespace(scope=SimpleNamespace(restart=lambda environment, before: before()))
-        lane = contextlib.nullcontext(SimpleNamespace(root='/r', write=lambda *_: None))
+        written = []
+
+        def write(path, data):
+            self.assertNotIn(path, written)     # the real one writes no file twice (Aurora, 2026-12-24)
+            written.append(path)
+        lane = contextlib.nullcontext(SimpleNamespace(root='/r', write=write))
         with mock.patch.object(albums.text, 'lane', lambda ctx: lane), mock.patch.object(albums.time, 'sleep'), \
                 mock.patch.multiple(albums, server=mock.Mock(), tested=mock.Mock(), in_history=uploaded, open_album=mock.Mock(), throw_away=mock.Mock(),
                                     composer=lambda ctx: {'rows': app['rows'], 'encrypt': {'checked': app['encrypt']}},

@@ -1701,7 +1701,7 @@ def private_elsewhere(ctx):
         tested(ctx, service)
 
         def upload(name, number, encrypt=False):
-            path = scope.root + '/album/' + name
+            path = '%s/album/%d/%s' % (scope.root, number, name)      # a run that breaks things has each name twice
             scope.write(path, picture(number))
             return in_history(ctx, [dict(path=path, name=name)], service, encrypt)[0]
         secret, drive = upload('secret.png', 1, encrypt=True), upload('drive.png', 2)
