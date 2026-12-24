@@ -43370,7 +43370,7 @@
  {
   "recipe": "keyring.asked_at_startup",
   "desktop": "omarchy-hyprland-wayland",
-  "notHere": "Omarchy makes its keyring without a password, so it never asks for one.",
+  "notHere": "Omarchy makes its keyring without a password by default, so nothing asks for one at login.",
   "by": "the agent that wrote the check, from a look in a fresh Omarchy guest, with the Sr Manager's yes, 2026-12-24"
  }
 ]

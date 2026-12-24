@@ -7,6 +7,7 @@
  {"recipe": "tray.locked_session", "modes": ["physical"], "reason": "the check locks the screen, so it only starts in a virtual machine"},
  {"recipe": "tray.in_flight_limit", "modes": ["physical"], "reason": "the check stops the desktop's notification server for a moment, so it only starts in a virtual machine"},
  {"recipe": "keyring.asked_at_startup", "modes": ["physical"], "reason": "the check locks the desktop's keyring, so it only starts in a virtual machine"},
+ {"recipe": "keyring.asked_at_startup", "desktops": ["omarchy-hyprland-wayland"], "reason": "Omarchy makes its keyring without a password by default, so nothing asks for one at login"},
  {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
  {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
  {"recipe": "editor.ctrl_cursor", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
