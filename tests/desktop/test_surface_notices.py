@@ -1,12 +1,11 @@
 """Where the checks of the notifications select the text on the test's page."""
-from types import SimpleNamespace
-
 import os
 import re
 import signal
 import subprocess
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 

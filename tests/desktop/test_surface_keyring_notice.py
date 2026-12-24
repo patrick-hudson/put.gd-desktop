@@ -50,11 +50,11 @@ class PasswordWindow(unittest.TestCase):
         return image
 
     def test_a_blinking_cursor_is_no_letter(self):
+        field = lambda *letters, cursor: self.picture(*letters, cursor=cursor).crop((104, 104, 296, 128))
         for before in (True, False):
             for after in (True, False):
-                empty = self.picture(cursor=before)
-                self.assertFalse(keyring._dot(empty, self.picture(cursor=after)))
-                self.assertTrue(keyring._dot(empty, self.picture(1, cursor=after)))
+                self.assertFalse(keyring._dot(field(cursor=before), field(cursor=after)))
+                self.assertTrue(keyring._dot(field(cursor=before), field(1, cursor=after)))
 
     def answered(self, arrives, plain=''):
         typed, state = [], {'letters': 0}
