@@ -63,6 +63,17 @@ def _identity(path):
             'allocatedBytes': info.st_blocks * 512}
 
 
+def _written_out(path):
+    """Write PATH's data to the disk. The file system may count the space of a file only then: a guest's overlay grew by one
+    4 KiB block after its receipt, so its identity had changed and every later cleanup refused it (Mint, 2026-12-24)."""
+    _regular(path)
+    stream = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(stream)
+    finally:
+        os.close(stream)
+
+
 def _read_json(path):
     _regular(path)
     value = json.loads(path.read_text())
@@ -594,6 +605,7 @@ def cleanup(run, *, evidence_manifest=None, dry_run=False, images_root=None):
                 raise CleanupError('Overlay is absent without a matching cleanup receipt')
             if old and old.get('status') == 'completed':
                 raise CleanupError('A disk appeared after completed cleanup; refusing replacement')
+            _written_out(disk)
             identity = _identity(disk)
             with _image_lock(disk) as lock_process:
                 _check_processes(run, disk, lock_process=lock_process)

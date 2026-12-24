@@ -316,6 +316,35 @@ class OverlayCleanup(unittest.TestCase):
         self.assertEqual(nvram.read_bytes(), before)
         self.assertTrue(self.base.exists())
 
+    def test_the_disk_is_written_out_before_its_identity_goes_into_the_receipt(self):
+        done, fsync, identity = [], os.fsync, cleanup._identity
+        inode = (self.run / 'disk.qcow2').stat().st_ino
+
+        def written(stream):
+            if os.fstat(stream).st_ino == inode:
+                done.append('written out')
+            fsync(stream)
+
+        def taken(path):
+            if Path(path) == self.run / 'disk.qcow2':
+                done.append('identity')
+            return identity(path)
+        with patch.object(cleanup.os, 'fsync', written), patch.object(cleanup, '_identity', taken):
+            cleanup.cleanup(self.run)
+        self.assertEqual(done[:2], ['written out', 'identity'])
+        self.assertEqual(done.count('written out'), 1)
+
+    def test_a_disk_that_changed_after_its_receipt_stays(self):
+        # Also when only its allocated space differs: the comparison is as strict as it was.
+        identity = cleanup._identity
+        with patch.object(cleanup, '_check_processes', side_effect=[None, cleanup.CleanupError('stopped after the receipt')]):
+            self.assertRaises(cleanup.CleanupError, cleanup.cleanup, self.run)
+        self.assertEqual(json.loads((self.run / 'overlay-cleanup.json').read_text())['status'], 'prepared')
+        with patch.object(cleanup, '_identity', lambda path: dict(identity(path), allocatedBytes=identity(path)['allocatedBytes'] + 4096)):
+            with self.assertRaisesRegex(cleanup.CleanupError, 'identity changed since the prepared receipt'):
+                cleanup.cleanup(self.run)
+        self.assertTrue((self.run / 'disk.qcow2').exists())
+
     def test_dry_run_does_not_write_or_delete(self):
         before = set(self.run.rglob('*'))
         self.assertEqual(cleanup.cleanup(self.run, dry_run=True)['status'], 'dry-run')
