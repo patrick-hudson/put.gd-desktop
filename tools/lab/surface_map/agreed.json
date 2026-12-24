@@ -43366,5 +43366,11 @@
   "desktop": "omarchy-hyprland-wayland",
   "shows": "Omarchy's bar shows only the title, never the text.",
   "by": "the agent that wrote this part of the check, from the bar's code and pictures of put.gd's icon and another one, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "keyring.asked_at_startup",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Omarchy makes its keyring without a password by default, so nothing asks for one at login.",
+  "by": "the agent that wrote the check, from a look in a fresh Omarchy guest, with the Sr Manager's yes, 2026-12-24"
  }
 ]
