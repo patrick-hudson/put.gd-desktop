@@ -1465,7 +1465,7 @@ def test_in_a_loan_only_what_is_over_the_button_is_kept_as_a_picture(monkeypatch
     g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v26.1222.9658-nightly', tmp_path, proton.Watched(tmp_path))
     g.check_out = tmp_path / 'proton.history-link'
     g.check_out.mkdir()
-    (tmp_path / proton.LOAN).write_text(json.dumps(dict(screen=[1280, 800])))
+    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='x', screen=[1280, 800])))
     screen = Image.new('RGB', (1280, 800), 'red')
     screen.paste('blue', (912, 605, 1244, 704))
     monkeypatch.setattr(guest.Guest, 'screen', lambda self: screen)
