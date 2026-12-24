@@ -99,6 +99,11 @@ LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-o
     'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout',
                     'systemctl restart sddm.service 2>/dev/null || systemctl restart plasmalogin.service'),
     'cinnamon': ('cinnamon', 'DISPLAY=:0 cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
+    'budgie': ('labwc', 'systemd-run --user --quiet --collect budgie-session-quit --logout --no-prompt --force', 'systemctl restart sddm.service'),
+    # Its power menu's own command. greetd signs in by itself only once after a start of the system, and notes that in this file.
+    'omarchy': ('Hyprland', '''systemd-run --user --quiet --collect sh -c 'PATH="${OMARCHY_PATH:-/usr/share/omarchy}/bin:$PATH" exec omarchy-system logout' ''',
+                'rm -f /run/greetd.run; systemctl restart greetd.service'),
+    'nixos': ("'[.]?Hyprland.*'", "hyprctl -i 0 dispatch 'hl.dsp.exit()'", 'systemctl restart display-manager.service'),
 }
 
 

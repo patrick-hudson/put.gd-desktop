@@ -121,6 +121,11 @@ def test_every_desktop_but_cinnamon_has_it():
     assert sorted({*guest.ASSETS} - {*next_login.ELSEWHERE}) == ['mint-cinnamon-x11']
 
 
+def test_there_is_a_way_to_log_out_of_every_desktop():
+    for desktop in guest.ASSETS:
+        assert len([kind for kind in guest.LOG_OUT if kind in desktop]) == 1, desktop
+
+
 def test_the_look_counts_put_gd_itself_and_not_its_helpers(tmp_path):
     started = []
     try:
