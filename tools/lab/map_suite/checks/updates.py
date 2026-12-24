@@ -910,9 +910,9 @@ def updater_ended(g):
     g.ssh("pkill -f -- '[%s]%s'; sleep 3" % (g.updater[0], g.updater[1:]), check=False)
 
 
-# Ubuntu has no updater that put.gd can open. On Mint's X11 nothing in the guest says yet which windows are open.
-@guest_check('update.open-updater', packages=NATIVE, desktops=('fedora-gnome-wayland', 'kubuntu-kde-wayland'), timeout=1200,
-             red=updater_ended, interactions=('settings.open-software-updates',), checks=())
+# On Mint's X11 nothing in the guest says yet which windows are open.
+@guest_check('update.open-updater', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
+             timeout=1200, red=updater_ended, interactions=('settings.open-software-updates',), checks=())
 def open_updater(g):
     """The button of this build, which hears of a newer version from the test's own feed."""
     ready_to_use(g)
