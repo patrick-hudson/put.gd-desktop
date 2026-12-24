@@ -1189,6 +1189,7 @@ def tab_between(ctx):
         _spoilt(ctx, look, *_shifts(ctx, wall, ways))
 
 
+PAGE = (255, 190, 210)     # no color of what the monitors show otherwise
 CLICKS = """import gi, sys
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -1196,6 +1197,9 @@ from gi.repository import Gdk, Gtk
 seen, label = [0], Gtk.Label(label='no click yet')
 w = Gtk.Window(title='putgd clicks', decorated=False, default_width=900, default_height=600)
 w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+style = Gtk.CssProvider()
+style.load_from_data(b'window { background: rgb%s; }')
+w.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 def pressed(w, event):
     if event.type == Gdk.EventType.BUTTON_PRESS:
         seen[0] += 1
@@ -1207,30 +1211,59 @@ w.move(190, 110)
 w.set_keep_above(True)
 w.show_all()
 Gtk.main()
-"""
+""".replace('%s', str(PAGE))
 
 
 @contextmanager
 def _page_below(ctx):
-    """A page of the lab's own on monitor 1. Gives a function that clicks there and tells whether the page noticed it."""
+    """A page of the lab's own on monitor 1. Gives a function that clicks there and tells whether the page noticed it. Its in_front() brings
+    the page back where the desktop put another window of the lab's over it."""
     page = Scope(ctx)
-    counted = page.root + '/clicks'
+    counted, opened, at = page.root + '/clicks', [], [640]
+
+    def in_sight():
+        """Whether the page is there, in the middle or, on a desktop that puts windows side by side, in one half: click() goes there from now on."""
+        shown = ctx.target.capture_image(0).convert('RGB')
+        for x in (640, 400, 880):
+            around = shown.crop((x - 60, 360, x + 60, 480))
+            like = sum(all(abs(a - b) <= 8 for a, b in zip(pixel, PAGE)) for pixel in around.getdata())
+            if like >= .7 * around.width * around.height:       # the rest may be the pointer and the page's own words
+                at[0] = x
+                return True
+        return False
+
+    def launch():
+        count_in = counted + '-%d' % (len(opened) + 1)
+        opened.append((count_in, page.launch(['python3', '-c', CLICKS, count_in], name='clicks-%d' % (len(opened) + 1),
+                                             environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})))
+        time.sleep(2)
+
+    def in_front():
+        """GNOME puts the picture of monitor 2 over the page on monitor 1 when the monitors move. A click there says nothing about put.gd."""
+        if in_sight():
+            return
+        if ctx.profile['session'] != 'x11':     # there a new window could come above a selector that is left over, or end it
+            page.stop(opened[-1][1])
+            launch()
+            if in_sight():
+                return
+        ctx.blocked("the lab's own page is not in front after the monitors moved")
 
     def count():
-        return ctx.shell('cat ' + counted + ' 2>/dev/null || true')['stdout']
+        return ctx.shell('cat ' + opened[-1][0] + ' 2>/dev/null || true')['stdout']
 
     def click():
         before = count()
-        ctx.click_drawn(640, 420, 0, lambda image: True)
+        ctx.click_drawn(at[0], 420, 0, lambda image: True)
         time.sleep(1)
         return count() != before
     _wall(ctx).move(0, 600, 560)   # some desktops open a window where the pointer is
     try:
-        page.launch(['python3', '-c', CLICKS, counted], name='clicks',
-                    environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
-        time.sleep(2)
+        launch()
+        in_sight()
         if not click():
             ctx.blocked("the lab's own page did not notice a click before anything was selected")
+        click.in_front = in_front
         yield click
     finally:
         page.close()
@@ -1287,6 +1320,7 @@ def display_changed(ctx):
             def away():
                 if _op(ctx, wall['open'])['state'] not in tray.TERMINAL:   # the click may have ended that selection
                     ctx.call('operation.cancel', {'id': wall['open']['id']})
+            click.in_front()
             _behaves(ctx, lets_go, 'a click reaches the page below', select, away)
             _behaves(ctx, gone, 'Return takes no picture', select)
         _all_caught(ctx)
