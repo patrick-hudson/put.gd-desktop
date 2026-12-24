@@ -359,7 +359,7 @@ def places_without(recipes, not_here):
 def say_with(model, rows):
     """The rows, whose passes also say what people have to install themselves for them. A failure says enough without it."""
     plan, surface = automated.read('automation.json'), {i['id']: i['surface'] for i in model['interactions']}
-    surfaces = {recipe: {surface.get(name) for name in names} for recipe, names in automated.claims().items()}
+    surfaces = {recipe: {surface[name] for name in names if name in surface} for recipe, names in automated.claims().items()}
 
     def said(row):
         # The result of a check that several recipes prove together names none of them.
