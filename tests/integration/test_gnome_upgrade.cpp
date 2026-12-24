@@ -288,21 +288,7 @@ private slots:
         QVERIFY(result.message.contains(error));
         QCOMPARE(gnome::supportedShellMajor(shell.split('.').first().toInt()), expected != "unsupported_shell");
     }
-    void missing() {
-        QVERIFY(QDBusConnection::sessionBus().unregisterService("org.gnome.Shell"));
-        GnomeAdapter adapter;
-        const auto region = adapter.capabilities()["capture"].toObject()["region"].toObject();
-        QVERIFY(!region["available"].toBool());
-        Error result;
-        adapter.acquire("region", {}, [&](PayloadResult value) { result = value.error; });
-        QCOMPARE(result.code, QString("helper_unavailable"));
-        QCOMPARE(result.toJson(), region["error"].toObject());
-    }
     void bannerDismissCapabilityAndOwnNotificationIds() {
-        auto bus = QDBusConnection::sessionBus();
-        QVERIFY(bus.registerService("org.gnome.Shell"));
-        const auto unreg = qScopeGuard([&bus] { bus.unregisterService("org.gnome.Shell"); });
-
         // Older extension (no bannerDismissVersion): hidesOwnBanners is false and ownNotificationIds is not sent.
         shell.hello = {{"version", 1}, {"shellMajor", 50}, {"extensionVersion", 31},
                        {"captureVersion", 2}, {"previewVersion", 1}, {"recordingVersion", 3}, {"uiProcessVersion", 1}};
@@ -310,6 +296,9 @@ private slots:
             GnomeAdapter adapter;
             adapter.setOwnNotificationIdsProvider([] { return QList<uint>{42u, 99u}; });
             PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+            // Let the background setup probe finish before ~GnomeAdapter() joins its worker thread:
+            // that probe calls org.gnome.Shell on this process's main thread.
+            PUTGD_TRY_COMPARE(adapter.desktopSetup()["state"].toString(), QString("login_required"));
             QVERIFY(!adapter.hidesOwnBanners());
             QCOMPARE(adapter.capabilities()["helper"].toObject()["bannerDismissVersion"].toInt(), 0);
             shell.preview = shell.acquisition = {};
@@ -328,6 +317,7 @@ private slots:
             GnomeAdapter adapter;
             adapter.setOwnNotificationIdsProvider([] { return QList<uint>{42u, 99u}; });
             PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+            PUTGD_TRY_COMPARE(adapter.desktopSetup()["state"].toString(), QString("ready"));
             QVERIFY(adapter.hidesOwnBanners());
             QCOMPARE(adapter.capabilities()["helper"].toObject()["bannerDismissVersion"].toInt(), 1);
             shell.preview = shell.acquisition = {};
@@ -349,6 +339,16 @@ private slots:
             PUTGD_TRY_COMPARE(err.code, QString("cancelled"));
             QVERIFY(!shell.acquisition.contains("ownNotificationIds"));
         }
+    }
+    void missing() {
+        QVERIFY(QDBusConnection::sessionBus().unregisterService("org.gnome.Shell"));
+        GnomeAdapter adapter;
+        const auto region = adapter.capabilities()["capture"].toObject()["region"].toObject();
+        QVERIFY(!region["available"].toBool());
+        Error result;
+        adapter.acquire("region", {}, [&](PayloadResult value) { result = value.error; });
+        QCOMPARE(result.code, QString("helper_unavailable"));
+        QCOMPARE(result.toJson(), region["error"].toObject());
     }
 };
 QTEST_GUILESS_MAIN(UpgradeTest)
