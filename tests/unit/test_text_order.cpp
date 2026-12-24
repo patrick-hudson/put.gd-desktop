@@ -256,6 +256,7 @@ private slots:
   QTest::newRow("a window with lines beside another")<<"window"<<false;
   QTest::newRow("windows with lines and a gap between them")<<"windows"<<false;
   QTest::newRow("touching windows with shaded headings")<<"touching windows"<<false;
+  QTest::newRow("borderless tiled windows with shaded headings")<<"borderless windows"<<false;
   QTest::newRow("a slow change of shade")<<"gradient"<<false;
  }
  void aRuledTableIsReadAcross() {
@@ -293,6 +294,7 @@ private slots:
   if(look=="booktabs"){fill({40,9,1900,1},180);fill({40,9+pitch,1900,1},180);fill({40,end,1900,1},180);}
   if(look=="header")fill({40,9,1900,pitch},235);
   if(look=="touching windows"){fill({0,9,980,pitch},235);fill({981,9,1019,pitch},235);fill({980,0,1,2000},180);}
+  if(look=="borderless windows")fill({0,9,2000,pitch},235);
   if(look=="window")fill({980,0,1,2000},180);
   if(look=="windows")fill({980,0,60,2000},120);
   if(look=="picture")for(int y=0;y<2000;++y)for(int x=600;x<1000;++x)page.scanLine(y)[x]=uchar((x*7+y*13)%200);
@@ -305,10 +307,81 @@ private slots:
   for(const bool left:{true,false})for(const auto& cell:cells)if((cell.x==60)==left)columns.append(cell.text);
   const bool rowBanded=look.startsWith("lines")||look=="grid"||look.startsWith("shaded");
   QCOMPARE(lines,across?(rowBanded?cellOrder:rows):columns);
+  // Row-banded tables measure gaps between bands consistently (no spurious blank lines after shorter right cells).
+  if(across&&rowBanded)QCOMPARE(now.result.text,cellOrder.join('\n'));
   // Quick redact reads the same candidates, whatever the copied order is.
   QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
   QCOMPARE(now.marks,before.marks);
   QCOMPARE(now.marks,(QStringList{"email: jane.doe@example.com","phone: 555-010-0199"}));
+ }
+ // #3020: shaded section rows or midrules over unruled single-line rows keep row-by-row order inside each group,
+ // for both narrow key/value property lists and wide multi-word tables.
+ void groupedRowsUnderSectionHeadersStayRowByRow_data() {
+  QTest::addColumn<bool>("wide");
+  QTest::newRow("narrow key-value property list")<<false;
+  QTest::newRow("wide multi-word grouped table")<<true;
+ }
+ void groupedRowsUnderSectionHeadersStayRowByRow() {
+  QFETCH(bool,wide);
+  const int pitch=43;
+  QList<Cell> cells;QStringList expected;
+  QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  int row=0;
+  for(int group=0;group<6;++group){
+   const int hy=20+row*pitch;
+   fill({40,hy-10,1900,pitch},235);
+   const QString hl=QStringLiteral("Section %1 heading").arg(group),hr=wide?QStringLiteral("Summary of group %1").arg(group):QStringLiteral("Status");
+   cells.append({60,hy,hl});cells.append({1060,hy,hr});
+   expected.append(hl);expected.append(hr);
+   ++row;
+   for(int item=0;item<3;++item){
+    const int y=20+row*pitch;
+    const QString l=wide?QStringLiteral("the left label of item %1 %2").arg(group).arg(item):QStringLiteral("Property %1 %2").arg(group).arg(item);
+    const QString r=wide?QStringLiteral("what the right column holds %1 %2").arg(group).arg(item):QStringLiteral("Val%1").arg(group*10+item);
+    cells.append({60,y,l});cells.append({1060,y,r});
+    expected.append(l);expected.append(r);
+    ++row;
+   }
+  }
+  const auto now=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page);
+  QCOMPARE(now.result.text.split('\n',Qt::SkipEmptyParts),expected);
+ }
+ // #3020: a row-spanning merged cell in column 1 (whose adjacent gap has no rule across its middle) stays whole,
+ // even when rules between columns 2 and 3 divide the rows beside it.
+ void mergedCellSpanningRowsStaysWhole() {
+  const int pitch=55,count=8;
+  QList<Cell> cells;QStringList expected;
+  QImage page(2100,600,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  for(int i=0;i<=count;++i){
+   const int y=10+i*pitch;
+   // Rows 2..4 are merged in column 1: no horizontal rule across gap 1 at dividers 3 and 4, only across gap 2.
+   if(i==3||i==4)fill({700,y,1360,1},200);
+   else fill({40,y,2020,1},200);
+  }
+  for(const int x:{40,700,1400,2060})fill({x,10,1,count*pitch},200);
+  for(int i=0;i<count;++i){
+   const int y=22+i*pitch;
+   if(i!=3&&i!=4){
+    const QString c0=QStringLiteral("col one row %1 text").arg(i);
+    cells.append({60,y,c0});
+    expected.append(c0);
+    if(i==2){
+     const QString m1=QStringLiteral("merged cell line two"),m2=QStringLiteral("merged cell line three");
+     cells.append({60,y+pitch,m1});cells.append({60,y+2*pitch,m2});
+     expected.append(m1);expected.append(m2);
+    }
+   }
+   const QString c1=QStringLiteral("col two row %1 text").arg(i),c2=QStringLiteral("col three row %1 text").arg(i);
+   cells.append({760,y,c1});cells.append({1460,y,c2});
+   expected.append(c1);expected.append(c2);
+  }
+  std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
+  const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;
+  const QList<QRect> panels{QRect(50,15,630,count*pitch),QRect(750,15,630,count*pitch),QRect(1450,15,600,count*pitch)};
+  const auto lines=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())})).split('\n',Qt::SkipEmptyParts);
+  QCOMPARE(lines,expected);
  }
  // One long cell in each column, on rows far apart, and no upright strip of the table is empty.
  void longCellsDoNotHideTheLinesOfATable() {
@@ -326,7 +399,7 @@ private slots:
  }
  // #3020: on a 3-column grid table, a short header's vertical rule can split columns 2 and 3 horizontally into
  // stacked sub-panels (header, top rows, bottom rows) while column 1 stays whole. The whole table still copies
- // row by row, cell by cell.
+ // row by row, cell by cell, while an unrelated panel below the table stays apart.
  void stackedSubPanelsInAGridTableStayInRowOrder() {
   const int pitch=70,count=10;
   QList<Cell> cells;QStringList expected;
@@ -345,21 +418,28 @@ private slots:
    expected.append(c2a);if(i>0)expected.append(c2b);
   };
   for(int i=0;i<count;++i)addRow(i);
+  const QString footnote=QStringLiteral("Footnote below column two stays separate");
+  cells.append({760,count*pitch+80,footnote});
+  expected.append(footnote);
   std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
-  QImage page(2100,800,QImage::Format_Grayscale8);page.fill(24);
+  QImage page(2100,900,QImage::Format_Grayscale8);page.fill(24);
   const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
   for(int i=0;i<=count;++i)fill({40,10+i*pitch,2020,1},90);
   for(const int x:{40,700,1400,2060})fill({x,10,1,count*pitch},90);
   const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;
-  // Column 1 is one panel; columns 2 and 3 are each split into header (row 0), top (rows 1..6) and bottom (rows 7..9).
+  // Column 1 is one panel; columns 2 and 3 are each split into header (row 0), top (rows 1..6) and bottom (rows 7..9),
+  // plus an unrelated footnote panel below column 2 outside the table's vertical range.
   const QList<QRect> panels{
    QRect(50,15,630,720),
    QRect(750,15,630,50),QRect(1450,15,600,50),
    QRect(750,85,630,415),QRect(1450,85,600,415),
    QRect(750,505,630,225),QRect(1450,505,600,225),
+   QRect(750,count*pitch+75,630,40),
   };
-  const auto lines=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())})).split('\n',Qt::SkipEmptyParts);
-  QCOMPARE(lines,expected);
+  const auto text=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}));
+  QCOMPARE(text.split('\n',Qt::SkipEmptyParts),expected);
+  // The footnote stayed a separate panel (preceded by a blank line after the table).
+  QVERIFY(text.endsWith(QStringLiteral("\n\n")+footnote));
  }
  // #3098: the two are nearly the same shape. In a number, an O that the model found hardly likelier than a 0 is a 0.
  void anUncertainOInANumberIsAZero_data() {
