@@ -98,21 +98,26 @@ class TheSizeOfTheReviewWindow(unittest.TestCase):
 
 
 class TheEditsListInAWideWindow(unittest.TestCase):
-    def sizes(self, kind, size):
+    def sizes(self, kind, size, *monitors):
         """The sizes the check gives the review window that opens with SIZE."""
         given, rows = [], iter([[], ['the cover'], []] * 2)
-        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, keys=Mock(), expect=self.assertTrue, wait=lambda test, words: self.assertTrue(test(), words))
+        shell = lambda command: {'returncode': 0, 'stdout': json.dumps([{'width': 1920, 'height': 1080, 'scale': 1, 'transform': 0, 'reserved': [0, 30, 0, 0], **m} for m in monitors or ({},)])}
+        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, shell=shell, keys=Mock(), expect=self.assertTrue, wait=lambda test, words: self.assertTrue(test(), words))
         with patch.multiple(review, _open=lambda ctx: 'one', _add=Mock(), _state=lambda ctx, rid: {'size': size}, _sized=lambda ctx, rid, size, words: given.append(size),
                             _rows=lambda ctx: next(rows), _press_button=Mock(), _frame=Mock(), _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
             review.edits_panel(ctx)
-        return given
+        self.assertEqual(given[0], [1100, 700])
+        return given[1]
 
-    def test_on_hyprland_all_of_it_is_on_the_screen(self):
-        self.assertEqual(self.sizes('hyprctl', [1920, 1080]), [[1100, 700], [1600, 900]])
-        self.assertEqual(self.sizes('hyprctl', [1300, 1000]), [[1100, 700], [1300, 900]])
+    def test_on_hyprland_it_has_room_beside_the_panel(self):
+        self.assertEqual(self.sizes('hyprctl', [1920, 1080]), [1600, 900])
+        self.assertEqual(self.sizes('hyprctl', [1300, 1000]), [1300, 900])
+        self.assertEqual(self.sizes('hyprctl', [1600, 900], {'width': 1600, 'height': 900}), [1600, 870])
+        self.assertEqual(self.sizes('hyprctl', [1536, 864], {'scale': 1.25}), [1536, 834])
+        self.assertEqual(self.sizes('hyprctl', [1920, 1080], {}, {'width': 1280, 'height': 800, 'reserved': [40, 0, 0, 0]}), [1240, 800])      # whichever monitor it is on
 
     def test_elsewhere_it_gets_its_own_size_back(self):
-        self.assertEqual(self.sizes('kwin-script', [1920, 1080]), [[1100, 700], [1920, 1080]])
+        self.assertEqual(self.sizes('kwin-script', [1920, 1080]), [1920, 1080])
 
 
 class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
