@@ -9,8 +9,10 @@ import time
 
 from tools.lab.surface_driver import updater_processes
 from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.fixtures import privileges
 from . import history, in_turn, settings, settings_input, tray
-from .settings_updates import NEEDS, _feed, _offered, _status
+from .breaks import write_clipboard
+from .settings_updates import NEEDS, _feed, _offered, _status, _text
 
 PROCESSES = Path(updater_processes.__file__)
 
@@ -36,13 +38,76 @@ def _windows(ctx, updater):
     return [(int(row['pid']), row.get('name') or '') for row in rows if row.get('pid') and int(row['pid']) in pids]
 
 
+# A normal desktop of these has no program that put.gd could open: desktop -> what a person types in a terminal instead.
+IN_A_TERMINAL = {'omarchy-hyprland-wayland': 'sudo pacman -Syu'}
+# Every button under Updates that installs or opens something. None of them could do anything there.
+NOT_THERE = ('openSoftwareUpdates', 'installUpdate', 'downloadUpdate', 'restartAfterUpdate')
+STAND_IN = '/usr/local/bin/gnome-software'      # only in a red run in the virtual machine, for a moment
+
+
+def _there(ctx, names):
+    """Those of the buttons NAMES that the page shows, also below its visible part."""
+    pid = ctx.geometry('settings')['pid']
+    return [name for name in names if ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'pid': pid, 'objectName': name})]
+
+
+def _as_root(ctx, command):
+    if ctx.shell(privileges.WITH_PASSWORD + 'sh -c ' + shlex.quote(command) + ' 2>/dev/null')['returncode']:
+        ctx.blocked('the red run could not change the programs of this virtual machine')
+
+
+def _in_a_terminal(ctx, feed, command):
+    """The page names COMMAND, has no button that could do nothing here, and Copy puts exactly COMMAND on the clipboard."""
+    def check_now():
+        asked = len(feed.ledger())
+        settings.live_click(ctx, 'checkForUpdatesNow')
+        ctx.wait(lambda: len(feed.ledger()) > asked and not _status(ctx)['checking'], 'the check finishes', timeout=60)
+        time.sleep(1)       # the page follows
+
+    def server_has(version):
+        feed.publish({'schema': 1, 'channel': feed.channel, 'release': {'version': version, 'tag': 'v' + version, 'assets': {}}})
+    named, bare = 'the page names the command for the terminal', 'the page has no button that installs or opens something'
+
+    def names_it():
+        check_now()
+        text = _text(ctx, 'updateCommand')
+        drawn = history._drawn_words(ctx, 'settings', 'updateCommand', 7) if text else ''
+        in_turn.found(ctx, the_page_names=text, as_it_is_drawn=drawn)
+        ctx.frame('command', window='settings')
+        ctx.expect(text == command and ''.join(drawn.split()) == ''.join(command.split()), named)
+    # Red: nothing is newer, so there is nothing to type.
+    in_turn.look(ctx, lambda: server_has(_status(ctx)['build']['version']), names_it, lambda: server_has(feed.version), shows=named)
+
+    def no_button():
+        check_now()
+        known, others = _there(ctx, ('checkForUpdatesNow', 'updateReleaseNotes', 'copyUpdateCommand')), _there(ctx, NOT_THERE)
+        in_turn.found(ctx, the_page_has=known, that_install_or_open=others)
+        if len(known) != 3:
+            ctx.blocked("the page's buttons could not be told apart")
+        ctx.expect(not others, bare)
+    # Red: a program with the name of an updater is there, and put.gd offers it.
+    in_turn.look(ctx, lambda: _as_root(ctx, "printf '#!/bin/sh\\n' > %s && chmod 755 %s" % (STAND_IN, STAND_IN)), no_button,
+                 lambda: _as_root(ctx, 'rm -- ' + STAND_IN), shows=bare)
+    write_clipboard(ctx, 'text from before')
+    copies = 'Copy puts exactly this command on the clipboard'
+
+    def copied():
+        try:
+            in_turn.stays(ctx, lambda: ctx.clipboard_text() == command, copies)
+        finally:
+            in_turn.found(ctx, the_clipboard_has=ctx.clipboard_text())
+    in_turn.act(ctx, lambda: settings.live_click(ctx, 'copyUpdateCommand'), copied, shows=copies)
+    in_turn.end(ctx)
+
+
 # Without NEEDS: that would start the server and put.gd anew before the check can refuse a real desktop.
-@recipe('settings.open-software-updates', timeout=300, red=in_turn.red)
+@recipe('settings.open-software-updates', timeout=600, red=in_turn.red)
 @in_turn.check
 def open_updater(ctx):
     """With put.gd from its package repository, Open software updates opens the program that this desktop updates itself with.
 
-    Only in a disposable virtual machine: it needs put.gd's package and its package source, which no real machine gets from a test."""
+    Only in a disposable virtual machine: it needs put.gd's package and its package source, which no real machine gets from a test.
+    A normal Omarchy has no such program: there the page names the command for the terminal, with Copy, and has no such button."""
     if ctx.placement != 'guest':
         ctx.blocked("this needs put.gd's package source and opens the system's updater, so it runs only in a disposable virtual machine")
     settings.opened(ctx, 0, fixture='settings-update-feed')
@@ -53,6 +118,8 @@ def open_updater(ctx):
     ctx.frame('settings', window='settings')
     updater = action.get('updater')
     in_turn.found(ctx, put_gd_is_updated_by=action['kind'], repository=action.get('repository'), updater=updater and updater['name'])
+    if not updater and action['kind'] == 'software-updates' and ctx.desktop in IN_A_TERMINAL:
+        return _in_a_terminal(ctx, feed, IN_A_TERMINAL[ctx.desktop])
     if not updater:
         asked = len(feed.ledger())
         settings.live_click(ctx, 'checkForUpdatesNow')      # as a person would: it brings the place of the button into view
