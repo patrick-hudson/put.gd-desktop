@@ -188,6 +188,19 @@ def _loops(ctx, processors):
     return processors + 1 if ctx.target.physical else min(processors + 1, IN_A_GUEST)
 
 
+@contextmanager
+def _ending(ctx):
+    """A list for programs that were started. All in it are stopped at the end, by their exact PIDs; one that can't be stopped is tried again
+    at the end of the check, and doesn't keep the others going."""
+    started = []
+    try:
+        yield started
+    finally:
+        for one in started:
+            with beside_the_failure(ctx, 'whether a program of this check has ended', seconds=15):
+                ctx._fixture_manager.scope.stop(one)
+
+
 def _runs_on(ctx):
     reply = ctx.shell('nice python3 -c ' + shlex.quote(RUNS_ON), timeout=30)
     return {'a real desktop': bool(ctx.target.physical), **(json.loads(reply['stdout']) if not reply['returncode'] else {'unknown': (reply['stderr'] or '').strip()[-160:]})}
@@ -237,12 +250,12 @@ def _read(ctx, path, crop, sound=True, outside=None):
 def _picture(seen, pressed, stopped, showed, still=LOAD / 1000):
     """(problems, how often the screen itself stood still) of a file. PRESSED and STOPPED are [earliest, latest] seconds after the
     pattern's number 0 at which the recording began and ended. SHOWED(a, b): how many different pictures the screen had between them.
-    A picture has stopped when it stays the same for more than STILL seconds."""
+    A picture that goes on has stopped before that if it was the same for more than STILL seconds; at the end of the file a second is enough."""
     if 'broken' in seen:
         return ['the file does not decode: ' + seen['broken']], []
     if seen['unread']:
         return ['%d of %d pictures have no readable number' % (seen['unread'], seen['pictures'])], []
-    allowed, problems, excused = LOAD / 1000, [], []
+    allowed, problems, excused, told = LOAD / 1000, [], [], []
     began = pressed[0] - allowed + (seen['first'] / RATE - pressed[0] + allowed) % ROUND
     if began > pressed[1] + allowed:
         return ['it begins with a picture that was not on the screen when it was started'], []
@@ -250,6 +263,7 @@ def _picture(seen, pressed, stopped, showed, still=LOAD / 1000):
     def stood(at, until, since, to, words):
         """Nothing new from AT to UNTIL seconds of the file, which are SINCE and TO on the pattern's clock."""
         there = showed(since, to)
+        told.append((at, until))
         words += ', while the screen showed %d new pictures' % there
         # One or two a second are a machine that is very slow, not a picture that stopped.
         (problems if there > 2 * (to - since) else excused).append(words % (at, until))
@@ -259,18 +273,20 @@ def _picture(seen, pressed, stopped, showed, still=LOAD / 1000):
         if to - since - (until - at) > allowed:
             problems.append('%.1f s of the picture are missing at %.1f s' % (to - since - (until - at), until))
     at, since = seen['last']
-    waits = max(stopped[0] - began - since, seen['ends'] - at)
-    if waits > still:
-        stood(at, at + waits, began + since, began + since + waits, 'the picture stopped at %.1f s and did not go on until the recording was stopped at %.1f s')
+    waits = stopped[0] - began - since
+    if waits > allowed:
+        stood(at, at + waits, began + since, stopped[0], 'the picture stopped at %.1f s and did not go on until the recording was stopped at %.1f s')
+    elif seen['ends'] - at > allowed:       # after the stop the pattern stands still too, and can't be asked
+        problems.append('the picture stands still from %.1f s to the end of the file at %.1f s' % (at, seen['ends']))
     elif began + since > stopped[1] + allowed:
         problems.append('it ends with a picture that was not on the screen before it was stopped')
     if abs(since - (at - seen['began'])) > allowed:
         problems.append('%.1f s of the screen last %.1f s in the file' % (since, at - seen['began']))
-    if not problems and not excused:        # a stop explains such seconds, and is told already
-        for i, new in enumerate(seen['each_ten_seconds'][:int(seen['ends'] / 10)]):
-            if new < FEW:
-                there = showed(began - seen['began'] + 10 * i, began - seen['began'] + 10 * i + 10)
-                (problems if there >= MANY else excused).append('only %d new pictures came from %d to %d s, while the screen showed %d' % (new, 10 * i, 10 * i + 10, there))
+    for i, new in enumerate(seen['each_ten_seconds'][:int(seen['ends'] / 10)]):
+        start = 10 * i
+        if new < FEW and not any(at < start + 10 and until > start for at, until in told):      # a pause explains such seconds, and is told already
+            there = showed(began - seen['began'] + start, began - seen['began'] + start + 10)
+            (problems if there >= MANY else excused).append('only %d new pictures came from %d to %d s, while the screen showed %d' % (new, start, start + 10, there))
     return problems, excused
 
 
@@ -300,82 +316,67 @@ def _two_minutes(ctx, target, by_hand, busy=False):
     with _bands():
         scene = ctx.fixture('counter-desktop')
     sound, scope = ctx.fixture('private-sound'), ctx._fixture_manager.scope
-    long, seen, player, still = scope.root + '/long-tone.s16', {}, None, STUTTER if busy else LOAD / 1000
+    long, seen, still = scope.root + '/long-tone.s16', {}, STUTTER if busy else LOAD / 1000
     outside = scope.root + '/heard-outside.s16' if busy else None
     # The length of the tone, and no second tone in it.
     grade(ctx, 'tone', long, str(TONE), str(TONE), str(TONE))
 
     def record():
-        work = []
-        try:
-            recorded(work)
-        finally:        # by their exact PIDs; what could not be stopped here is tried again at the end of the check, and ends by itself
-            for one in work:
-                scope.stop(one)
+        with _ending(ctx) as started:
+            rid = _controls(ctx, target(ctx))
+            ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
+            time.sleep(1)       # a click on controls that had only just come was lost on a busy machine (Kubuntu, 2026-12-24)
+            ctx.frame('controls')
+            started.append(scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
+                                        environment={'PULSE_SERVER': sound.server}, name='long-tone'))
+            if outside:
+                time.sleep(1)
+                started.append(scope.launch(['parec', '--device=' + sound.sink + '.monitor', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=100', '--raw', outside],
+                                            environment={'PULSE_SERVER': sound.server}, name='listener'))
+                seen['listens'] = since_zero(ctx)
+            viewer_away(ctx)
+            load, before = _processor(ctx)[0], since_zero(ctx)
+            _bar_click(ctx, 'record', window='bar-ready') if by_hand else _call(ctx, 'recording.start', {'id': rid})
+            _state(ctx, rid, 'recording')
+            pressed, began, counted = [before, since_zero(ctx)], time.monotonic(), []
+            machine = {'start': _machine(ctx)}
+            for number in range(_loops(ctx, machine['start']['processors']) if busy else 0):
+                started.append(scope.launch(['nice', '-n', '19', 'python3', '-c', WORK, str(LASTS + 80)], name='work-%d' % number))
+            loops = started[2:]     # the tone and its listener were first
+            told = {}
 
-    def recorded(work):
-        nonlocal player
-        rid = _controls(ctx, target(ctx))
-        ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
-        time.sleep(1)       # a click on controls that had only just come was lost on a busy machine (Kubuntu, 2026-12-24)
-        ctx.frame('controls')
-        player = scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
-                              environment={'PULSE_SERVER': sound.server}, name='long-tone')
-        if outside:
-            time.sleep(1)
-            listener = scope.launch(['parec', '--device=' + sound.sink + '.monitor', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=100', '--raw', outside],
-                                    environment={'PULSE_SERVER': sound.server}, name='listener')
-            listens = since_zero(ctx)
-        viewer_away(ctx)
-        load, before = _processor(ctx)[0], since_zero(ctx)
-        _bar_click(ctx, 'record', window='bar-ready') if by_hand else _call(ctx, 'recording.start', {'id': rid})
-        _state(ctx, rid, 'recording')
-        pressed, began, counted = [before, since_zero(ctx)], time.monotonic(), []
-        machine = {'start': _machine(ctx)}
-        for number in range(_loops(ctx, machine['start']['processors']) if busy else 0):
-            work.append(scope.launch(['nice', '-n', '19', 'python3', '-c', WORK, str(LASTS + 80)], name='work-%d' % number))
-        told = {}
+            def plays():
+                return _machine(ctx, started[:1])['work'][0] is not None
 
-        def plays():
-            return _machine(ctx, [player])['work'][0] is not None
+            def hush():
+                if not plays():
+                    ctx.blocked('the test tone had ended before it was stopped')
+                scope.stop(started[0])
+            broken = {FREEZES: lambda: scene.command('freeze'), HUSHED: hush} if ctx.red else {}
 
-        def hush():
-            if not plays():
-                ctx.blocked('the test tone had ended before it was stopped')
-            scope.stop(player)
-        broken = {FREEZES: lambda: scene.command('freeze'), HUSHED: hush} if ctx.red else {}
-
-        def over():
-            """No picture of the screen is taken here: in a virtual machine each can hold it up (#3084)."""
-            now = time.monotonic() - began
-            for at in [at for at in broken if at <= now]:
-                broken.pop(at)()
-            state = _inspect(ctx, rid)
-            told.update(state.get('progress') or {})
-            counted.append([round(now, 1), *(told.get(key) for key in COUNTED[:2])])
-            if len(counted) == 2:
-                told['on'] = _runs_on(ctx)
-            if now >= LASTS / 2 and 'middle' not in machine:
-                machine['middle'] = _machine(ctx, work)
-            ctx.expect(state['state'] == 'recording', 'put.gd goes on recording; it is %s: %s' % (state['state'], state.get('stopReason')))
-            return now >= LASTS
-        ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
-        machine['end'] = _machine(ctx, work)
-        placed = _inspect(ctx, rid).get('overlayPlacement')
-        before = since_zero(ctx)
-        _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
-        info = _state(ctx, rid, 'reviewing')
-        stopped = [before, since_zero(ctx)]
-        scene.command('freeze')     # it remembers a limited number of its pictures, and those of the recording are asked for later
-        while work:
-            scope.stop(work[-1])
-            work.pop()
-        if outside:
-            seen['listened'] = since_zero(ctx) - listens
-            scope.stop(listener)
-        if not ctx.red:
+            def over():
+                """No picture of the screen is taken here: in a virtual machine each can hold it up (#3084)."""
+                now = time.monotonic() - began
+                for at in [at for at in broken if at <= now]:
+                    broken.pop(at)()
+                state = _inspect(ctx, rid)
+                told.update(state.get('progress') or {})
+                counted.append([round(now, 1), *(told.get(key) for key in COUNTED[:2])])
+                if len(counted) == 2:
+                    told['on'] = _runs_on(ctx)
+                if now >= LASTS / 2 and 'middle' not in machine:
+                    machine['middle'] = _machine(ctx, loops)
+                ctx.expect(state['state'] == 'recording', 'put.gd goes on recording; it is %s: %s' % (state['state'], state.get('stopReason')))
+                return now >= LASTS
+            ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
+            machine['end'] = _machine(ctx, loops)
+            placed = _inspect(ctx, rid).get('overlayPlacement')
+            before = since_zero(ctx)
+            _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
+            info = _state(ctx, rid, 'reviewing')
+            stopped = [before, since_zero(ctx)]
+            scene.command('freeze')     # it remembers a limited number of its pictures, and those of the recording are asked for later
             seen['played'] = plays()
-            scope.stop(player)
         path = _env(ctx)['output_dir'] + '/two-minutes.mp4'
         since = time.monotonic()
         _call(ctx, 'recording.saveCopy', {'id': rid, 'path': path})
@@ -420,7 +421,9 @@ def _two_minutes(ctx, target, by_hand, busy=False):
         # Another program listened to the same output. What it did not hear either was not played, and says nothing about put.gd.
         unplayed = []
         if problems and not ctx.broken:
-            unplayed = (['it ended by itself'] if not seen['played'] else []) + (_sound({'sound': seen['file'].get('outside')}, seen['listened'])[0] if outside else [])
+            since, to = (at - seen.get('listens', 0) for at in (seen['pressed'][1], seen['stopped'][0]))
+            unplayed = ['it ended by itself'] * (not seen['played']) + ['nothing was heard outside put.gd either from %.1f to %.1f s' % (a, b)
+                                                                        for a, b in seen['file'].get('outside', {}).get('silent', []) if min(b, to) - max(a, since) > LOAD / 1000]
         in_turn.found(ctx, sound=problems or 'goes on to the end', last_heard=heard, heard_outside=seen['file'].get('outside'))
         if unplayed:
             ctx.blocked('the test tone itself was not played without a gap: ' + '; '.join(unplayed))

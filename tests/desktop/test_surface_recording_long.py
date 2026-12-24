@@ -39,8 +39,13 @@ def file(shown, sound=(), seconds=120.6, fps=30):
 
 class ThePicture(unittest.TestCase):
     def judged(self, shown, screen=60):
-        """SCREEN: how many new pictures a second the pattern itself had on the screen."""
-        return recording_long._picture(file(shown), PRESSED, STOPPED, lambda since, until: round((until - since) * screen))
+        """SCREEN: how many new pictures a second the pattern itself had on the screen, or a function of the seconds asked for."""
+        return self.of(file(shown), screen)
+
+    def of(self, seen, screen=60, still=1):
+        """The pattern is stopped with the recording and draws nothing new after that."""
+        showed = screen if callable(screen) else lambda since, until: round(max(0, min(until, STOPPED[0]) - since) * screen)
+        return recording_long._picture(seen, PRESSED, STOPPED, showed, still)
 
     def test_a_picture_that_goes_on_to_the_end_is_right(self):
         self.assertEqual(self.judged(lambda at: at), ([], []))
@@ -66,7 +71,7 @@ class ThePicture(unittest.TestCase):
         for goes_on, stopped in ((34, 0), (36, 1)):
             with self.subTest(goes_on=goes_on):
                 seen = file(lambda at: 30 if 30 < at < goes_on else at)
-                problems, excused = recording_long._picture(seen, PRESSED, STOPPED, lambda since, until: 600, recording_long.STUTTER)
+                problems, excused = self.of(seen, still=recording_long.STUTTER)
                 self.assertEqual((len(problems), excused, len(recording_long._stutters(seen, recording_long.STUTTER))), (stopped, [], 1 - stopped))
 
     def test_a_screen_that_stood_still_itself_is_not_put_gds_fault(self):
@@ -89,10 +94,19 @@ class ThePicture(unittest.TestCase):
 
     def test_a_file_shorter_than_what_it_shows_and_one_that_stands_still_after_the_stop_are_told(self):
         many = file(lambda at: at + .9 * int(at), seconds=63.5)      # no single jump is a whole second
-        self.assertEqual((many['far'], recording_long._picture(many, PRESSED, STOPPED, lambda since, until: 600)[0]), ([], ['120.2 s of the screen last 63.5 s in the file']))
-        late = recording_long._picture(file(lambda at: min(at, 120), seconds=123), PRESSED, STOPPED, lambda since, until: 600)[0]
-        self.assertEqual(len(late), 1)
-        self.assertRegex(late[0], r'^the picture stopped at 120\.\d s')
+        self.assertEqual((many['far'], self.of(many)[0]), ([], ['120.2 s of the screen last 63.5 s in the file']))
+        self.assertEqual(self.of(file(lambda at: min(at, 120.2), seconds=123)), (['the picture stands still from 120.2 s to the end of the file at 123.0 s'], []))
+
+    def test_a_picture_that_stops_shortly_before_the_end_is_no_stutter(self):
+        problems, excused = self.of(file(lambda at: min(at, 117)), still=recording_long.STUTTER)
+        self.assertEqual((len(problems), excused), (1, []))
+        self.assertRegex(problems[0], r'^the picture stopped at 117\.0 s')
+
+    def test_a_pause_of_the_screen_does_not_excuse_few_pictures_elsewhere(self):
+        shown = lambda at: 25 if 25 < at < 35 else at if at < 60 else int(at * 1.2) / 1.2
+        problems, excused = self.judged(shown, lambda since, until: 0 if since < BEGAN + 30 else round((until - since) * 60))
+        self.assertEqual((len(problems), len(excused)), (6, 1))
+        self.assertRegex(problems[0], r'^only 1\d new pictures came from 60 to 70 s')
 
     def test_a_file_without_a_picture_is_a_fault_of_the_file(self):
         self.assertIn('the file does not decode', recording_long._picture(file(lambda at: at, seconds=0), PRESSED, STOPPED, None)[0][0])
