@@ -912,6 +912,8 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_the_title_is_a_line_of_its_own(self):
         self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))
         self.assertFalse(tray_rows._titled(['Uploading: 18 MB of 60 MB (30%)', 'put.gd'], 'Uploading'))
+        self.assertTrue(tray_rows._titled(['Last action Failed', 'put.gd'], 'Last action failed'))
+        self.assertFalse(tray_rows._titled(['The last action failed'], 'Last action failed'))
         self.assertTrue(tray_rows._named(['P put. gd - Happy Holidays!']))
         self.assertTrue(tray_rows._named(['put.gd - Happy', 'Holidays!']))
         self.assertTrue(tray_rows._named(['put.gd']))

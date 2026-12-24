@@ -383,8 +383,9 @@ def _lines(ctx, image, fits):
 
 
 def _titled(lines, title):
-    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it."""
-    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title), line) for line in lines)
+    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it, and a small letter as its capital:
+    "Last action failed" was read as "Last action Failed" (Mint, 2026-12-24)."""
+    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title), line, re.I) for line in lines)
 
 
 def _named(lines):
