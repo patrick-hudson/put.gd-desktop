@@ -1736,6 +1736,92 @@ private slots:
   QCOMPARE(quickRedact::codeSecret("https://example.com/menu"),QString());
   QCOMPARE(quickRedact::codeSecret("Table 12, ask for the wine list"),QString());
  }
+ // #3777: contact (vCard, MECARD, mailto:, tel:) and SEPA payment (GiroCode / EPC) QR codes match
+ // the user's selected categories, while ordinary URLs (including numeric paths/IDs), open Wi-Fi,
+ // calendar events and plain text stay uncovered.
+ void codesMatchSelectedCategories() {
+  const QStringList everything=quickRedact::categories();
+  const auto match=[](const QString& content,const QStringList& cats,const quickRedact::Sources& src={}){
+   const auto res=quickRedact::matchCodes({content},cats,src);
+   return res.codeMatches.isEmpty()?quickRedact::CodeMatch{}:res.codeMatches.first();
+  };
+  // vCard with phone and email.
+  const QString vcard=QStringLiteral("BEGIN:VCARD\nVERSION:3.0\nFN:Maren Lindqvist\nN:Lindqvist;Maren;;;\nTEL;TYPE=CELL:+14155550192\nEMAIL;TYPE=INTERNET:maren.lindqvist@northwind.example\nUID:urn:uuid:12345678-1234-1234-1234-123456789012\nREV:20260415T120000Z\nEND:VCARD");
+  QCOMPARE(match(vcard,{"email"}),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(match(vcard,{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  QCOMPARE(match(vcard,{"email","phone"}),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(match(vcard,{"ip","card","key"}),quickRedact::CodeMatch{});
+  QCOMPARE(match(vcard,{"name"},quickRedact::Sources{"mlindqvist","Maren Lindqvist",{},{}}),(quickRedact::CodeMatch{0,"name","name"}));
+  QCOMPARE(match(vcard,{"list"},quickRedact::Sources{{},{},{"northwind"},{}}),(quickRedact::CodeMatch{0,"list","list"}));
+  QCOMPARE(match(vcard,{"list"},quickRedact::Sources{{},{},{},{R"(Maren\s+Lindqvist)"}}),(quickRedact::CodeMatch{0,"list","list"}));
+  // vCard with folded lines and URI-typed TEL.
+  const QString foldedVcard=QStringLiteral("BEGIN:VCARD\r\nVERSION:4.0\r\nitem1.EMAIL:\r\n maren.lindqvist@northwind.example\r\nTEL;VALUE=URI:tel:+1-415-555-0192;ext=42\r\nEND:VCARD");
+  QCOMPARE(match(foldedVcard,{"email"}),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(match(foldedVcard,{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  // vCard with only a name and URL (numeric path ID, no TEL/EMAIL) stays uncovered by email/phone/card/ip/key.
+  const QString plainVcard=QStringLiteral("BEGIN:VCARD\nVERSION:3.0\nFN:Northwind Cafe\nURL:https://northwind.example/locations/12345678\nEND:VCARD");
+  QCOMPARE(match(plainVcard,{"email","phone","ip","card","key"}),quickRedact::CodeMatch{});
+  // MECARD.
+  const QString mecard=QStringLiteral("MECARD:N:Lindqvist,Maren;TEL:+14155550192;EMAIL:maren.lindqvist@northwind.example;URL:https\\://northwind.example;;");
+  QCOMPARE(match(mecard,{"email"}),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(match(mecard,{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  QCOMPARE(match(mecard,{"ip","card","key"}),quickRedact::CodeMatch{});
+  QCOMPARE(match(mecard,{"name"},quickRedact::Sources{"mlindqvist","Maren Lindqvist",{},{}}),(quickRedact::CodeMatch{0,"name","name"}));
+  QCOMPARE(match("MECARD:N:Northwind Cafe;URL:https\\://northwind.example;;",{"email","phone","ip","card","key"}),quickRedact::CodeMatch{});
+  // mailto: and tel:.
+  QCOMPARE(match("mailto:maren.lindqvist@northwind.example?subject=Hello",{"email"}),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(match("mailto:maren.lindqvist@northwind.example",{"phone","ip","card","key"}),quickRedact::CodeMatch{});
+  QCOMPARE(match("tel:+14155550192",{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  QCOMPARE(match("tel:+1-415-555-0192;ext=101",{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  QCOMPARE(match("tel:+14155550192",{"email","ip","card","key"}),quickRedact::CodeMatch{});
+  // SEPA payment QR code (GiroCode / EPC).
+  const QString giro=QStringLiteral("BCD\n002\n1\nSCT\nCOBADEFFXXX\nLukas Weber\nDE89370400440532013000\nEUR42.50");
+  QCOMPARE(match(giro,{"card"}),(quickRedact::CodeMatch{0,"card","payment"}));
+  QCOMPARE(match(giro,everything),(quickRedact::CodeMatch{0,"card","payment"}));
+  QCOMPARE(match(giro,{"email","phone","ip","key"}),quickRedact::CodeMatch{});
+  QCOMPARE(match(giro,{"name"},quickRedact::Sources{"lweber","Lukas Weber",{},{}}),(quickRedact::CodeMatch{0,"name","name"}));
+  // SEPA Instant with empty BIC (v002 allows omitted BIC).
+  QCOMPARE(match("BCD\n002\n1\nINST\n\nLukas Weber\nDE89370400440532013000",{"card"}),(quickRedact::CodeMatch{0,"card","payment"}));
+  // IP host URL and phone/email URLs.
+  QCOMPARE(match("http://192.168.10.25:8080/admin",{"ip"}),(quickRedact::CodeMatch{0,"ip","ip"}));
+  QCOMPARE(match("http://[2001:db8::1]/status",{"ip"}),(quickRedact::CodeMatch{0,"ip","ip"}));
+  QCOMPARE(match("https://wa.me/14155550192",{"phone"}),(quickRedact::CodeMatch{0,"phone","phone"}));
+  QCOMPARE(match("https://example.com/invite?email=maren.lindqvist%40northwind.example",{"email"}),(quickRedact::CodeMatch{0,"email","email"}));
+  // Existing 2FA and Wi-Fi secrets keep their kinds under key, winning over email on otpauth.
+  const auto seed=QString("JBSWY3DP")+"EHPK3PXP";
+  QCOMPARE(match("otpauth://totp/Example:maren@northwind.example?secret="+seed,everything),(quickRedact::CodeMatch{0,"key","otp"}));
+  QCOMPARE(match("WIFI:T:WPA;S:HomeNet;P:"+QString("orchard")+"-lantern;;",everything),(quickRedact::CodeMatch{0,"key","wifi"}));
+  // Ordinary QR codes MUST stay uncovered even with all categories enabled.
+  for(const QString& ordinary:{
+   QStringLiteral("https://example.com/menu"),
+   QStringLiteral("https://put.gd/docs/guide"),
+   QStringLiteral("https://github.com/org/repo/actions/runs/1714797062"),
+   QStringLiteral("https://example.com/products/12345678?id=4155550192"),
+   QStringLiteral("https://example.com/order?id=4111111111111111"),
+   QStringLiteral("https://example.com/releases/1.2.3.4/notes"),
+   QStringLiteral("https://mastodon.social/@northwind"),
+   QStringLiteral("WIFI:T:nopass;S:Cafe12345678;P:;;"),
+   QStringLiteral("Table 12, ask for the wine list"),
+   QStringLiteral("geo:37.7749,-122.4194"),
+   QStringLiteral("BEGIN:VEVENT\nSUMMARY:Team Lunch\nDTSTART:20260415T120000Z\nDTEND:20260415T130000Z\nUID:12345678@calendar.example.com\nLOCATION:Northwind Cafe\nEND:VEVENT"),
+  }){
+   QCOMPARE(match(ordinary,everything),quickRedact::CodeMatch{});
+  }
+  // Batch matchCodes shares one PatternMatcher call for remaining unmatched codes.
+  int matcherCalls=0;
+  const quickRedact::PatternMatcher counter=[&](const QStringList& subjects,const quickRedact::Breaks& breaks,const QStringList& pats){
+   ++matcherCalls;
+   QList<quickRedact::PatternOutcome> outcomes;
+   quickRedact::matchPatterns(subjects,pats,[&](quickRedact::PatternOutcome o){outcomes.append(std::move(o));},breaks);
+   return outcomes;
+  };
+  const auto batch=quickRedact::matchCodes({vcard,"https://example.com/menu","TICKET-9988"},
+   {"email","list"},quickRedact::Sources{{},{},{},{R"(TICKET-\d+)"}},2000,nullptr,counter);
+  QCOMPARE(matcherCalls,1);
+  QCOMPARE(batch.codeMatches.size(),2);
+  QCOMPARE(batch.codeMatches.at(0),(quickRedact::CodeMatch{0,"email","email"}));
+  QCOMPARE(batch.codeMatches.at(1),(quickRedact::CodeMatch{2,"list","list"}));
+ }
  // #1618, decision 3: the account's names and the user's own list. Words
  // are literal, never a regex, compared ignoring case and accents.
  // Sol on #1826 (S17): two 8-digit phone numbers in table columns read as 4-4-4-4; the wide gap between the

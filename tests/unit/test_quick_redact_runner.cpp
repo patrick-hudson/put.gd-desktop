@@ -258,6 +258,46 @@ private slots:
   QVERIFY(result->matches.isEmpty());QCOMPARE(result->skippedPatterns,QList<int>{0});
   PUTGD_TRY_VERIFY_WITH_TIMEOUT(!ui::quickRedactAccountLookupRunning(),5000);
  }
+ // #3777 (Opus S1): a 2FA, Wi-Fi or contact QR code is classified before account lookup and slow
+ // matching start, so a runaway pattern or delivery timeout never leaves those QR codes uncovered.
+ void qrCodesSurviveRunawayPatternAndTimeout() {
+  Restore restore;
+  const QString otp=QStringLiteral("otpauth://totp/Example:maren?secret=")+QStringLiteral("JBSWY3DP")+QStringLiteral("EHPK3PXP");
+  const QString vcard=QStringLiteral("BEGIN:VCARD\nVERSION:3.0\nEMAIL:maren@northwind.example\nEND:VCARD");
+  // 1. Runaway pattern killed at deadline still delivers QR code matches.
+  {std::optional<quickRedact::Result> result;
+   ui::runQuickRedact(this,words(longLine()+" 7"),{"key","email","list"},
+    quickRedact::Sources{{},{},{},runaways},
+    [&](quickRedact::Result r){result=std::move(r);},
+    test::scaled(250),{otp,vcard});
+   PUTGD_TRY_VERIFY_WITH_TIMEOUT(result.has_value(),5000);
+   QCOMPARE(result->codeMatches.size(),2);
+   QCOMPARE(result->codeMatches.at(0),(quickRedact::CodeMatch{0,"key","otp"}));
+   QCOMPARE(result->codeMatches.at(1),(quickRedact::CodeMatch{1,"email","email"}));
+   QVERIFY(!result->skippedPatterns.isEmpty());}
+  // 2. Delivery timer firing before the worker finishes (result.unfinished == true) still carries
+  // the early QR code matches rather than dropping them.
+  {struct Stall {std::atomic_bool release{false};};
+   const auto stall=std::make_shared<Stall>();
+   struct Release {std::shared_ptr<Stall> stall;~Release(){
+    stall->release=true;
+    const bool stopped=ui::stopQuickRedactWorkers(QDeadlineTimer(test::scaled(5000)));
+    const bool idle=test::waitFor([]{return !ui::quickRedactAccountLookupRunning();});
+    if(!stopped||!idle)QTest::qFail("the stalled lookup or a worker did not end",__FILE__,__LINE__);
+   }} releaseAtEnd{stall};
+   ui::setQuickRedactAccountLookup([stall](const std::function<bool()>&){while(!stall->release.load())QThread::msleep(5);return ui::Account{QStringLiteral("someone"),{}};});
+   std::optional<quickRedact::Result> result;
+   ui::runQuickRedact(this,words("plain text"),{"key","email","name"},{},
+    [&](quickRedact::Result r){result=std::move(r);},
+    -500,{otp,vcard});
+   PUTGD_TRY_VERIFY_WITH_TIMEOUT(result.has_value(),5000);
+   QVERIFY(result->unfinished);
+   QCOMPARE(result->codeMatches.size(),2);
+   QCOMPARE(result->codeMatches.at(0),(quickRedact::CodeMatch{0,"key","otp"}));
+   QCOMPARE(result->codeMatches.at(1),(quickRedact::CodeMatch{1,"email","email"}));
+   stall->release=true;
+   PUTGD_TRY_VERIFY_WITH_TIMEOUT(!ui::quickRedactAccountLookupRunning(),5000);}
+ }
  // M20: a real exit. A child process starts a run whose account lookup does
  // not return, then quits; QApplication's destructor must cancel the worker
  // and the process must end within quickRedactExitWaitMs + 500 ms, with exit

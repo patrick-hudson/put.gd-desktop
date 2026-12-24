@@ -10,6 +10,8 @@
 #include <QPair>
 #include <QRegularExpression>
 #include <QSet>
+#include <QUrl>
+#include <QUrlQuery>
 #include <algorithm>
 #include <array>
 #include <functional>
@@ -5033,25 +5035,259 @@ QJsonArray withholdSecretCodes(QJsonArray codes) {
  }
  return codes;
 }
+namespace {
+QList<RecognizedWord> codeWords(const QString& text) {
+ QList<RecognizedWord> words;int line=0;
+ QString normalized=text;normalized.replace(QLatin1String("\r\n"),QLatin1String("\n"));normalized.replace('\r','\n');
+ for(const auto& row:normalized.split('\n')){
+  int x=0;
+  for(const auto& word:row.split(QRegularExpression(QStringLiteral("[ \t]+")),Qt::SkipEmptyParts)){
+   words.append({word,QRect(x,line*30,int(word.size())*8,20),100,line});
+   x+=int(word.size())*8+8;
+  }
+  ++line;
+ }
+ return words;
+}
+// Semicolon-delimited K:value; fields with \ escaping ; , : and \ (WIFI:, MECARD:).
+QList<QPair<QString,QString>> parseTaggedFields(QStringView body) {
+ QList<QPair<QString,QString>> fields;QString field;bool escaped=false;
+ const auto flush=[&]{
+  const auto at=field.indexOf(':');
+  if(at>0)fields.append({field.left(at).toUpper(),field.mid(at+1)});
+  field.clear();
+ };
+ for(const auto c:body){
+  if(escaped){field+=c;escaped=false;continue;}
+  if(c=='\\'){escaped=true;continue;}
+  if(c==';'){flush();continue;}
+  field+=c;
+ }
+ flush();
+ return fields;
+}
+bool ibanShape(QString value) {
+ value.remove(' ');value.remove('\t');
+ static const QRegularExpression pattern(QStringLiteral("^[A-Za-z]{2}\\d{2}[A-Za-z0-9]{11,30}$"));
+ return pattern.match(value).hasMatch();
+}
+// SEPA EPC QR / GiroCode (EPC069-12): BCD / 001|002 / 1..8 / SCT|INST / BIC / Name / IBAN.
+bool isSepaPayment(const QString& text) {
+ QString norm=text;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
+ const QStringList lines=norm.split('\n');
+ if(lines.size()<7||lines.at(0)!=QLatin1String("BCD")||(lines.at(1)!=QLatin1String("001")&&lines.at(1)!=QLatin1String("002"))
+    ||lines.at(2).size()!=1||lines.at(2).at(0)<'1'||lines.at(2).at(0)>'8'
+    ||(lines.at(3)!=QLatin1String("SCT")&&lines.at(3)!=QLatin1String("INST")))return false;
+ static const QRegularExpression bic(QStringLiteral("^[A-Za-z]{6}[A-Za-z0-9]{2}(?:[A-Za-z0-9]{3})?$"));
+ const QString lineBic=lines.at(4).trimmed();
+ return (lineBic.isEmpty()||bic.match(lineBic).hasMatch())&&!lines.at(5).trimmed().isEmpty()&&ibanShape(lines.at(6).trimmed());
+}
+// For explicitly tagged contact email fields (vCard EMAIL, MECARD EMAIL, mailto:).
+bool hasContactEmail(QString value) {
+ value=value.trimmed();
+ if(value.startsWith(QLatin1String("mailto:"),Qt::CaseInsensitive))value=value.mid(7).trimmed();
+ if(!value.contains('@'))return false;
+ for(const auto& part:value.split(QRegularExpression(QStringLiteral("[,;]+")),Qt::SkipEmptyParts))
+  if(!find(codeWords(part.trimmed()),{QStringLiteral("email")}).isEmpty())return true;
+ return false;
+}
+// For explicitly tagged phone fields (vCard TEL, MECARD TEL, tel:, explicit ?phone=).
+bool hasContactPhone(QString value,int minDigits=5) {
+ value=value.trimmed();
+ if(value.startsWith(QLatin1String("tel:"),Qt::CaseInsensitive))value=value.mid(4).trimmed();
+ // RFC 3966 parameters (;ext=..., ;phone-context=...) follow the dialled number.
+ if(const auto semi=value.indexOf(';');semi>=0)value=value.left(semi).trimmed();
+ // Optional trailing extension (x123, ext. 123).
+ static const QRegularExpression ext(QStringLiteral("(?:\\s*(?:ext\\.?|x)\\s*\\d+)$"),QRegularExpression::CaseInsensitiveOption);
+ value.remove(ext);
+ int count=0;
+ for(const auto c:value){
+  if(c>='0'&&c<='9')++count;
+  else if(!QStringLiteral("+-(). /").contains(c))return false;
+ }
+ return count>=minDigits&&count<=15;
+}
+QString unescapeVCard(QString value) {
+ QString out;out.reserve(value.size());
+ for(qsizetype i=0;i<value.size();++i){
+  if(value.at(i)=='\\'&&i+1<value.size()){
+   const QChar next=value.at(++i);
+   if(next=='n'||next=='N')out+='\n';
+   else out+=next;
+  }else out+=value.at(i);
+ }
+ return out;
+}
+// Highest-specificity category present in `matches` (key > email > card > ip > phone > name > list).
+QString bestMatchCategory(const QList<Match>& matches) {
+ static const QStringList order{QStringLiteral("key"),QStringLiteral("email"),QStringLiteral("card"),QStringLiteral("ip"),QStringLiteral("phone"),QStringLiteral("name"),QStringLiteral("list")};
+ int best=int(order.size());
+ for(const auto& m:matches){const int rank=int(order.indexOf(m.category));if(rank>=0&&rank<best)best=rank;}
+ return best<order.size()?order.at(best):QString();
+}
+// Extracts the text lines of a decoded code that Quick redact's rules should see for each category,
+// plus explicit contact/payment signals. Structural metadata (vCard REV/UID, VEVENT timestamps,
+// open Wi-Fi fields, URL path IDs) is kept out of rules that would over-cover it.
+struct CodeView {
+ bool payment=false;
+ bool contactEmail=false;
+ bool contactPhone=false;
+ bool allowEmailText=true;
+ bool allowCardText=true;
+ bool allowIpText=true;
+ bool allowPhoneText=true;
+ QStringList generalLines; // text for email/card/ip/name/list (and phone when allowPhoneText)
+ QStringList phoneLines;   // optional narrower text for phone (e.g. vCard without URL field)
+ QStringList ipLines;      // optional narrower text for ip (e.g. HTTP(S) URL host only)
+};
+CodeView inspectCode(const QString& trimmed) {
+ CodeView view;
+ // 1. Wi-Fi QR: password case is already handled by codeSecret() under `key`.
+ // Open Wi-Fi (or when `key` isn't chosen): only SSID/fields for name/list, never email/phone/card/ip.
+ if(trimmed.startsWith(QLatin1String("WIFI:"),Qt::CaseInsensitive)){
+  view.allowEmailText=view.allowCardText=view.allowIpText=view.allowPhoneText=false;
+  for(const auto& [k,v]:parseTaggedFields(QStringView(trimmed).mid(5)))if(k==QLatin1String("S")&&!v.isEmpty())view.generalLines.append(v);
+  return view;
+ }
+ // 2. 2FA enrolment URI when `key` was not chosen: check label (path) for email/name/list only.
+ if(trimmed.startsWith(QLatin1String("otpauth://"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("otpauth-migration://"),Qt::CaseInsensitive)){
+  view.allowCardText=view.allowIpText=view.allowPhoneText=false;
+  const QUrl url(trimmed);
+  const QString path=QUrl::fromPercentEncoding(url.path().toUtf8());
+  if(!path.isEmpty())view.generalLines.append(path);
+  const QUrlQuery query(url);
+  for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded))if(k.compare(QLatin1String("issuer"),Qt::CaseInsensitive)==0&&!v.isEmpty())view.generalLines.append(v);
+  return view;
+ }
+ // 3. SEPA EPC / GiroCode payment QR code.
+ if(isSepaPayment(trimmed)){
+  view.payment=true;
+  view.allowCardText=view.allowIpText=view.allowPhoneText=false;
+  QString norm=trimmed;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
+  const QStringList lines=norm.split('\n');
+  // Skip the fixed header lines (BCD/002/1/SCT); keep BIC, beneficiary name, IBAN and remittance for name/list/email.
+  for(qsizetype i=4;i<lines.size();++i)if(!lines.at(i).trimmed().isEmpty())view.generalLines.append(lines.at(i).trimmed());
+  return view;
+ }
+ // 4. vCard (BEGIN:VCARD ... END:VCARD).
+ if(trimmed.startsWith(QLatin1String("BEGIN:VCARD"),Qt::CaseInsensitive)){
+  QString unfolded=trimmed;
+  unfolded.replace(QLatin1String("\r\n "),QString());unfolded.replace(QLatin1String("\r\n\t"),QString());
+  unfolded.replace(QLatin1String("\n "),QString());unfolded.replace(QLatin1String("\n\t"),QString());
+  unfolded.replace(QLatin1String("\r\n"),QLatin1String("\n"));unfolded.replace('\r','\n');
+  static const QSet<QString> structural{QStringLiteral("BEGIN"),QStringLiteral("END"),QStringLiteral("VERSION"),QStringLiteral("REV"),QStringLiteral("UID"),QStringLiteral("PRODID"),QStringLiteral("PHOTO"),QStringLiteral("LOGO"),QStringLiteral("SOUND"),QStringLiteral("TZ"),QStringLiteral("GEO"),QStringLiteral("CLASS"),QStringLiteral("SORT-STRING"),QStringLiteral("X-ABUID"),QStringLiteral("KEY")};
+  for(const auto& rawLine:unfolded.split('\n')){
+   const auto colon=rawLine.indexOf(':');if(colon<=0)continue;
+   QString prop=rawLine.left(colon).section(';',0,0);
+   if(const auto dot=prop.indexOf('.');dot>=0)prop=prop.mid(dot+1);
+   prop=prop.trimmed().toUpper();
+   if(structural.contains(prop))continue;
+   QString val=unescapeVCard(rawLine.mid(colon+1).trimmed());
+   if(val.isEmpty())continue;
+   if(prop==QLatin1String("EMAIL")){if(hasContactEmail(val))view.contactEmail=true;}
+   else if(prop==QLatin1String("TEL")){if(hasContactPhone(val))view.contactPhone=true;}
+   if(prop==QLatin1String("N")||prop==QLatin1String("ADR"))val.replace(';',QLatin1Char(' '));
+   view.generalLines.append(val);
+   if(prop!=QLatin1String("URL"))view.phoneLines.append(val);
+  }
+  return view;
+ }
+ // 5. MECARD:
+ if(trimmed.startsWith(QLatin1String("MECARD:"),Qt::CaseInsensitive)){
+  for(const auto& [k,rawVal]:parseTaggedFields(QStringView(trimmed).mid(7))){
+   QString val=rawVal.trimmed();if(val.isEmpty())continue;
+   if(k==QLatin1String("EMAIL")){if(hasContactEmail(val))view.contactEmail=true;}
+   else if(k==QLatin1String("TEL")||k==QLatin1String("TEL-AV")){if(hasContactPhone(val))view.contactPhone=true;}
+   if(k==QLatin1String("N"))val.replace(',',QLatin1Char(' '));
+   view.generalLines.append(val);
+   if(k!=QLatin1String("URL"))view.phoneLines.append(val);
+  }
+  return view;
+ }
+ // 6. Contact URI schemes: mailto:, tel:.
+ if(trimmed.startsWith(QLatin1String("mailto:"),Qt::CaseInsensitive)){
+  const QString body=trimmed.mid(7);
+  const auto q=body.indexOf('?');
+  const QString recipients=QUrl::fromPercentEncoding((q>=0?body.left(q):body).toUtf8());
+  if(hasContactEmail(recipients))view.contactEmail=true;
+  if(!recipients.isEmpty())view.generalLines.append(recipients);
+  if(q>=0){
+   const QUrlQuery query(body.mid(q+1));
+   for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded)){
+    const QString low=k.toLower();
+    if((low==QLatin1String("to")||low==QLatin1String("cc")||low==QLatin1String("bcc"))&&hasContactEmail(v))view.contactEmail=true;
+    if(!v.trimmed().isEmpty())view.generalLines.append(v);
+   }
+  }
+  view.phoneLines=view.generalLines;
+  return view;
+ }
+ if(trimmed.startsWith(QLatin1String("tel:"),Qt::CaseInsensitive)){
+  const QString target=QUrl::fromPercentEncoding(trimmed.mid(4).section('?',0,0).toUtf8());
+  if(hasContactPhone(target))view.contactPhone=true;
+  view.allowEmailText=view.allowCardText=view.allowIpText=view.allowPhoneText=false;
+  view.generalLines.append(target);
+  return view;
+ }
+ // 7. Calendar events (BEGIN:VEVENT / BEGIN:VCALENDAR): strip structural metadata and timestamps.
+ if(trimmed.startsWith(QLatin1String("BEGIN:VEVENT"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("BEGIN:VCALENDAR"),Qt::CaseInsensitive)){
+  QString unfolded=trimmed;
+  unfolded.replace(QLatin1String("\r\n "),QString());unfolded.replace(QLatin1String("\r\n\t"),QString());
+  unfolded.replace(QLatin1String("\n "),QString());unfolded.replace(QLatin1String("\n\t"),QString());
+  unfolded.replace(QLatin1String("\r\n"),QLatin1String("\n"));unfolded.replace('\r','\n');
+  static const QSet<QString> skip{QStringLiteral("BEGIN"),QStringLiteral("END"),QStringLiteral("VERSION"),QStringLiteral("PRODID"),QStringLiteral("CALSCALE"),QStringLiteral("METHOD"),QStringLiteral("UID"),QStringLiteral("DTSTAMP"),QStringLiteral("DTSTART"),QStringLiteral("DTEND"),QStringLiteral("CREATED"),QStringLiteral("LAST-MODIFIED"),QStringLiteral("SEQUENCE"),QStringLiteral("STATUS"),QStringLiteral("TRANSP"),QStringLiteral("RRULE"),QStringLiteral("EXDATE"),QStringLiteral("RECURRENCE-ID"),QStringLiteral("TZID"),QStringLiteral("TZOFFSETFROM"),QStringLiteral("TZOFFSETTO"),QStringLiteral("GEO")};
+  for(const auto& rawLine:unfolded.split('\n')){
+   const auto colon=rawLine.indexOf(':');if(colon<=0)continue;
+   const QString prop=rawLine.left(colon).section(';',0,0).trimmed().toUpper();
+   if(skip.contains(prop))continue;
+   const QString val=unescapeVCard(rawLine.mid(colon+1).trimmed());
+   if(val.isEmpty())continue;
+   if((prop==QLatin1String("ORGANIZER")||prop==QLatin1String("ATTENDEE"))&&hasContactEmail(val))view.contactEmail=true;
+   view.generalLines.append(val);
+   if(prop!=QLatin1String("URL"))view.phoneLines.append(val);
+  }
+  return view;
+ }
+ // 8. Ordinary HTTP(S) web links: never false-positive on path/query numeric IDs or version paths.
+ if((trimmed.startsWith(QLatin1String("http://"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("https://"),Qt::CaseInsensitive))
+    &&!trimmed.contains('\n')&&!trimmed.contains('\r')&&!trimmed.contains(' ')&&!trimmed.contains('\t')){
+  const QUrl url(trimmed);
+  view.allowPhoneText=false;
+  view.allowIpText=!url.host().isEmpty();
+  if(!url.host().isEmpty())view.ipLines.append(url.host());
+  // Check WhatsApp direct phone links (wa.me/<digits>) and explicit phone query parameters (?phone=..., ?tel=...).
+  if(url.host().compare(QLatin1String("wa.me"),Qt::CaseInsensitive)==0){
+   const QString path=url.path().mid(1).section('/',0,0);
+   if(hasContactPhone(path,7))view.contactPhone=true;
+  }
+  const QUrlQuery query(url);
+  QStringList emailParts;
+  if(!url.userInfo().isEmpty())emailParts.append(QUrl::fromPercentEncoding(url.userInfo().toUtf8()));
+  const QString decodedPath=QUrl::fromPercentEncoding(url.path().toUtf8());
+  if(decodedPath.contains('@'))emailParts.append(decodedPath);
+  for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded)){
+   if(namesPhone(k)&&hasContactPhone(v,7))view.contactPhone=true;
+   if(v.contains('@'))emailParts.append(v);
+  }
+  if(!emailParts.isEmpty()&&!find(codeWords(emailParts.join('\n')),{QStringLiteral("email")}).isEmpty())view.contactEmail=true;
+  view.allowEmailText=false;
+  view.allowCardText=false;
+  view.generalLines.append(QUrl::fromPercentEncoding(trimmed.toUtf8()));
+  return view;
+ }
+ // 9. Generic plain-text QR code.
+ view.generalLines.append(trimmed);
+ view.phoneLines=view.generalLines;
+ return view;
+}
+}
 QString codeSecret(const QString& content) {
  const auto text=content.trimmed();
  if(text.startsWith(QLatin1String("otpauth://"),Qt::CaseInsensitive)||text.startsWith(QLatin1String("otpauth-migration://"),Qt::CaseInsensitive))return QStringLiteral("otp");
  if(text.startsWith(QLatin1String("WIFI:"),Qt::CaseInsensitive)){
-  // Fields are K:value; with \ escaping ; , : and \ (the ZXing and Android form). A network with a
-  // password (P) that is not open (T:nopass) shares that password.
-  QHash<QString,QString> fields;QString field;bool escaped=false;
   // Any password field with a value counts, whatever T says or a later empty P: readers take the first
   // value they find (Sol on #1952).
-  bool sawPassword=false;
-  const auto flush=[&]{const auto at=field.indexOf(':');if(at>0){fields.insert(field.left(at).toUpper(),field.mid(at+1));sawPassword=sawPassword||(field.left(at).toUpper()==QLatin1String("P")&&at+1<field.size());}field.clear();};
-  for(const auto c:text.mid(5)){
-   if(escaped){field+=c;escaped=false;continue;}
-   if(c=='\\'){escaped=true;continue;}
-   if(c==';'){flush();continue;}
-   field+=c;
-  }
-  flush();
-  if(sawPassword)return QStringLiteral("wifi");
+  for(const auto& [k,v]:parseTaggedFields(QStringView(text).mid(5)))if(k==QLatin1String("P")&&!v.isEmpty())return QStringLiteral("wifi");
  }
  // Anything else Keys and tokens finds in it, read as recognized lines of words.
  QList<RecognizedWord> words;int line=0;
@@ -5061,6 +5297,97 @@ QString codeSecret(const QString& content) {
   ++line;
  }
  return find(words,{QStringLiteral("key")}).isEmpty()?QString():QStringLiteral("key");
+}
+Result matchCodes(const QStringList& contents,const QStringList& chosen,const Sources& sources,int budgetMs,const std::atomic_bool* cancel,const PatternMatcher& matcher) {
+ Result out;
+ if(contents.isEmpty()||chosen.isEmpty())return out;
+ QElapsedTimer clock;clock.start();
+ const bool wantKey=chosen.contains(QStringLiteral("key"));
+ const bool wantEmail=chosen.contains(QStringLiteral("email"));
+ const bool wantCard=chosen.contains(QStringLiteral("card"));
+ const bool wantIp=chosen.contains(QStringLiteral("ip"));
+ const bool wantPhone=chosen.contains(QStringLiteral("phone"));
+ const bool wantName=chosen.contains(QStringLiteral("name"));
+ const bool wantList=chosen.contains(QStringLiteral("list"));
+ QStringList nameTermCats;
+ if(wantName)nameTermCats.append(QStringLiteral("name"));
+ if(wantList&&!sources.terms.isEmpty())nameTermCats.append(QStringLiteral("list"));
+ Sources termOnly=sources;termOnly.patterns.clear();
+ // Phase 1: check built-in categories, name and list terms in specificity order (key > email > card > ip > phone > name > list).
+ // Unmatched codes that still need list regex patterns are collected for a single shared PatternMatcher call below.
+ struct PatternCode {int codeIndex;QStringList lines;};
+ QList<PatternCode> pendingPatterns;
+ for(int i=0;i<contents.size();++i){
+  if(cancel&&cancel->load()){out.unfinished=true;return out;}
+  const QString trimmed=contents.at(i).trimmed();
+  if(trimmed.isEmpty())continue;
+  if(wantKey){
+   if(const auto secret=codeSecret(trimmed);!secret.isEmpty()){out.codeMatches.append({i,QStringLiteral("key"),secret});continue;}
+  }
+  const CodeView view=inspectCode(trimmed);
+  if(wantCard&&view.payment){out.codeMatches.append({i,QStringLiteral("card"),QStringLiteral("payment")});continue;}
+  const QString generalText=view.generalLines.join('\n');
+  const QList<RecognizedWord> generalWords=generalText.isEmpty()?QList<RecognizedWord>{}:codeWords(generalText);
+  if(wantEmail&&(view.contactEmail||(view.allowEmailText&&!generalWords.isEmpty()&&!find(generalWords,{QStringLiteral("email")}).isEmpty()))){
+   out.codeMatches.append({i,QStringLiteral("email"),QStringLiteral("email")});continue;
+  }
+  if(wantCard&&view.allowCardText&&!generalWords.isEmpty()&&!find(generalWords,{QStringLiteral("card")}).isEmpty()){
+   out.codeMatches.append({i,QStringLiteral("card"),QStringLiteral("card")});continue;
+  }
+  if(wantIp&&view.allowIpText){
+   const QList<RecognizedWord>& ipWords=view.ipLines.isEmpty()?generalWords:codeWords(view.ipLines.join('\n'));
+   if(!ipWords.isEmpty()&&!find(ipWords,{QStringLiteral("ip")}).isEmpty()){out.codeMatches.append({i,QStringLiteral("ip"),QStringLiteral("ip")});continue;}
+  }
+  if(wantPhone){
+   if(view.contactPhone){out.codeMatches.append({i,QStringLiteral("phone"),QStringLiteral("phone")});continue;}
+   if(view.allowPhoneText){
+    const QList<RecognizedWord> phoneWords=view.phoneLines.isEmpty()?QList<RecognizedWord>{}:codeWords(view.phoneLines.join('\n'));
+    if(!phoneWords.isEmpty()&&!find(phoneWords,{QStringLiteral("phone")}).isEmpty()){out.codeMatches.append({i,QStringLiteral("phone"),QStringLiteral("phone")});continue;}
+   }
+  }
+  if(!nameTermCats.isEmpty()&&!generalWords.isEmpty()){
+   const auto found=find(generalWords,nameTermCats,termOnly,0);
+   if(const auto best=bestMatchCategory(found.matches);!best.isEmpty()){out.codeMatches.append({i,best,best});continue;}
+  }
+  if(wantList&&!sources.patterns.isEmpty()&&!view.generalLines.isEmpty())pendingPatterns.append({i,view.generalLines});
+ }
+ // Phase 2: list regex patterns across all still-unmatched codes in one PatternMatcher call.
+ if(wantList&&!sources.patterns.isEmpty()&&!pendingPatterns.isEmpty()){
+  if(budgetMs<=0){
+   for(int p=0;p<sources.patterns.size();++p)out.skippedPatterns.append(p);
+   return out;
+  }
+  QStringList subjects;Breaks breaks;QList<int> ownerCode;
+  for(const auto& item:std::as_const(pendingPatterns)){
+   QStringList lines;
+   for(const auto& block:item.lines){
+    QString norm=block;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
+    for(const auto& line:norm.split('\n'))if(!line.trimmed().isEmpty())lines.append(line.trimmed());
+   }
+   for(const auto& line:std::as_const(lines)){subjects.append(line);breaks.append(QList<qsizetype>{});ownerCode.append(item.codeIndex);}
+   for(qsizetype k=0;k+1<lines.size();++k){subjects.append(lines.at(k)+'\n'+lines.at(k+1));breaks.append(QList<qsizetype>{lines.at(k).size()});ownerCode.append(item.codeIndex);}
+  }
+  if(!subjects.isEmpty()){
+   QSet<int> finished,matchedCodes;
+   const auto take=[&](const PatternOutcome& outcome){
+    if(!outcome.finished||outcome.pattern<0||outcome.pattern>=sources.patterns.size())return;
+    finished.insert(outcome.pattern);
+    for(const auto& hit:outcome.hits)if(hit.subject>=0&&hit.subject<ownerCode.size())matchedCodes.insert(ownerCode.at(hit.subject));
+   };
+   if(matcher){
+    for(const auto& outcome:matcher(subjects,breaks,sources.patterns))take(outcome);
+   }else{
+    for(int p=0;p<sources.patterns.size();++p){
+     if(cancel&&cancel->load()){out.unfinished=true;break;}
+     if(clock.elapsed()>=budgetMs)break;
+     matchPatterns(subjects,{sources.patterns.at(p)},[&](PatternOutcome outcome){outcome.pattern=p;take(outcome);},breaks);
+    }
+   }
+   for(int p=0;p<sources.patterns.size();++p)if(!finished.contains(p))out.skippedPatterns.append(p);
+   for(const auto& item:std::as_const(pendingPatterns))if(matchedCodes.contains(item.codeIndex))out.codeMatches.append({item.codeIndex,QStringLiteral("list"),QStringLiteral("list")});
+  }
+ }
+ return out;
 }
 Result find(const QList<RecognizedWord>& candidates,const QStringList& chosen,const Sources& sources,int budgetMs) {return find(candidates,chosen,sources,budgetMs,{});}
 namespace {

@@ -75,7 +75,7 @@ void EditorTextRecognition::documentChanged() {
  // nothing of the old result is shown, selected, copied or returned.
  signature_=signature;++revision_;
  if(cancel_)cancel_->store(true);
- layer_.clear();candidates_.clear();secretCodes_.clear();text_.clear();lineTops_.clear();lineSides_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
+ layer_.clear();candidates_.clear();decodedCodes_.clear();text_.clear();lineTops_.clear();lineSides_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
  for(auto& done:std::exchange(waiting_,{}))done({"edit_stale",putgd::strings::editor::editor_text::a_redact_mark_the_crop(),{}});
  if(active_)start();
  emit changed();
@@ -144,8 +144,11 @@ void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_pt
  auto found=words(result->words,offset);giveLines(found,result->text);auto every=words(result->candidates,offset);
  QList<editor::RecognizedCode> codes;
  for(const auto& code:result->codes)codes.append({code.format,code.binary,code.binary?QString():code.text,code.length,polygon(code.quad,offset)});
- secretCodes_.clear();
- for(qsizetype i=0;i<codes.size()&&i<kinds.size();++i){codes[i].secret=kinds.at(i);if(!kinds.at(i).isEmpty()&&!codes.at(i).quad.isEmpty())secretCodes_.append({kinds.at(i),codes.at(i).quad});}
+ decodedCodes_.clear();
+ for(qsizetype i=0;i<codes.size();++i){
+  if(i<kinds.size())codes[i].secret=kinds.at(i);
+  if(!codes.at(i).binary&&!codes.at(i).text.isEmpty()&&!codes.at(i).quad.isEmpty())decodedCodes_.append({codes.at(i).text,codes.at(i).quad});
+ }
  QList<editor::RecognizedCode> none;
  editor::TextLayer::exclude(found,codes,redactions);editor::TextLayer::exclude(every,none,redactions);
  // The result's own text only while the words left are exactly the ones it holds: never one a Redact mark dropped,

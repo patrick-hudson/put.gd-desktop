@@ -408,6 +408,20 @@ private slots:
    const auto fallbackReport=FalseAlarmReports::compose(unknownHelper,{},err);
    QVERIFY2(!err,qPrintable(err.message));
    QCOMPARE(fallbackReport["recognition"].toObject()["engine"].toObject()["name"].toString(),QStringLiteral("tesseract"));
+   // #3777: FalseAlarmReports::compose preserves contact and payment QR code kinds alongside otp/wifi/key.
+   auto qrHelper=paddleHelper;
+   qrHelper["check"]=QJsonObject{{"codes",QJsonObject{{"payment",1},{"email",1},{"phone",1},{"unknown",2}}}};
+   qrHelper["codes"]=QJsonArray{
+    QJsonObject{{"kind","payment"},{"box",QJsonArray{1,2,30,30}}},
+    QJsonObject{{"kind","email"},{"box",QJsonArray{40,2,30,30}}},
+    QJsonObject{{"kind","unknown"},{"box",QJsonArray{80,2,30,30}}},
+   };
+   const auto qrReport=FalseAlarmReports::compose(qrHelper,{},err);
+   QVERIFY2(!err,qPrintable(err.message));
+   QCOMPARE(qrReport["check"].toObject()["codes"].toObject(),(QJsonObject{{"payment",1},{"email",1},{"phone",1}}));
+   QCOMPARE(qrReport["codes"].toArray().size(),2);
+   QCOMPARE(qrReport["codes"].toArray().at(0).toObject()["kind"].toString(),QStringLiteral("payment"));
+   QCOMPARE(qrReport["codes"].toArray().at(1).toObject()["kind"].toString(),QStringLiteral("email"));
   }
  }
  void requestsAreValidated() {

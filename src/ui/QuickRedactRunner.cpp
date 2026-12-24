@@ -214,7 +214,7 @@ bool stopQuickRedactWorkers(QDeadlineTimer limit) {
  for(auto it=live().cbegin();it!=live().cend();++it)all=it.key()->wait(limit)&&all;
  return all;
 }
-void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs) {
+void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs,QStringList codes) {
  auto progress=std::make_shared<Progress>();
  const bool patterns=categories.contains(QStringLiteral("list"))&&!sources.patterns.isEmpty();
  // Given up on before anything was found: every pattern is reported skipped,
@@ -223,23 +223,72 @@ void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QS
  AccountLookup read;{QMutexLocker lock(&settingsMutex());read=lookup();}
  // The deadline counts from here: the account lookup, matching and the child.
  const QDeadlineTimer deadline(budgetMs);
- auto* thread=QThread::create([candidates=std::move(candidates),categories=std::move(categories),sources=std::move(sources),progress,budgetMs,read=std::move(read),deadline]() mutable {
+ auto* thread=QThread::create([candidates=std::move(candidates),categories=std::move(categories),sources=std::move(sources),codes=std::move(codes),allPatterns,progress,budgetMs,read=std::move(read),deadline]() mutable {
   const auto stopped=[&progress]{return progress->cancel.load();};
+  // #1941, #3777: classify QR codes for all non-pattern, non-account categories up front and record
+  // them in `progress->result` immediately, so a slow account lookup or long-running find() that
+  // hits the delivery grace timer never leaves a 2FA, Wi-Fi, contact or payment QR code uncovered.
+  QList<editor::quickRedact::CodeMatch> earlyCodes;
+  auto publishEarly=[&](bool nameUnchecked){
+   QMutexLocker lock(&progress->mutex);
+   if(!progress->result){
+    editor::quickRedact::Result init;init.skippedPatterns=allPatterns;init.nameUnchecked=nameUnchecked;
+    progress->result=std::move(init);
+   }
+   progress->result->codeMatches=earlyCodes;
+   progress->result->nameUnchecked=nameUnchecked;
+  };
+  auto unmatchedCodes=[&](){
+   QSet<int> matched;for(const auto& cm:std::as_const(earlyCodes))matched.insert(cm.index);
+   QStringList remaining=codes;
+   for(const int idx:matched)if(idx>=0&&idx<remaining.size())remaining[idx].clear();
+   return remaining;
+  };
+  if(!codes.isEmpty()&&!stopped()){
+   QStringList immediate=categories;
+   if(immediate.contains(QStringLiteral("name"))&&sources.login.isEmpty())immediate.removeAll(QStringLiteral("name"));
+   editor::quickRedact::Sources noPatterns=sources;noPatterns.patterns.clear();
+   if(!immediate.isEmpty()){
+    earlyCodes=editor::quickRedact::matchCodes(codes,immediate,noPatterns,0,&progress->cancel).codeMatches;
+    if(!earlyCodes.isEmpty())publishEarly(false);
+   }
+  }
   // The account is read off the interface thread: getpwuid_r can wait on a
   // directory service and the AccountsService fallback on the system bus. The
   // other categories never wait longer than quickRedactAccountWaitMs for it:
   // without an answer by then they run on, and the name is reported unchecked.
   bool nameUnchecked=false;
   if(categories.contains(QStringLiteral("name"))&&sources.login.isEmpty()){
-   if(const auto account=accountWithin(read,progress->cancel)){sources.login=account->login;sources.realName=account->realName;}
-   else{categories.removeAll(QStringLiteral("name"));nameUnchecked=true;}
+   if(const auto account=accountWithin(read,progress->cancel)){
+    sources.login=account->login;sources.realName=account->realName;
+    if(!codes.isEmpty()&&!stopped()){
+     const auto remaining=unmatchedCodes();
+     if(std::any_of(remaining.cbegin(),remaining.cend(),[](const QString& s){return !s.isEmpty();})){
+      editor::quickRedact::Sources nameOnly=sources;nameOnly.patterns.clear();
+      const auto byName=editor::quickRedact::matchCodes(remaining,{QStringLiteral("name")},nameOnly,0,&progress->cancel);
+      if(!byName.codeMatches.isEmpty()){earlyCodes+=byName.codeMatches;publishEarly(false);}
+     }
+    }
+   }else{categories.removeAll(QStringLiteral("name"));nameUnchecked=true;if(!earlyCodes.isEmpty())publishEarly(true);}
   }
   // The editor may have closed meanwhile.
   if(stopped())return;
   const editor::quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const editor::quickRedact::Breaks& breaks,const QStringList& patterns){return matchInChild(subjects,breaks,patterns,deadline,progress->cancel);};
-  auto result=editor::quickRedact::find(candidates,categories,sources,budgetMs,[&progress,nameUnchecked](const editor::quickRedact::Result& partial){
-   QMutexLocker lock(&progress->mutex);progress->result=partial;progress->result->nameUnchecked=nameUnchecked;
+  auto result=editor::quickRedact::find(candidates,categories,sources,budgetMs,[&progress,&earlyCodes,nameUnchecked](const editor::quickRedact::Result& partial){
+   QMutexLocker lock(&progress->mutex);progress->result=partial;progress->result->codeMatches=earlyCodes;progress->result->nameUnchecked=nameUnchecked;
   },&progress->cancel,matcher);
+  result.codeMatches=earlyCodes;
+  if(!codes.isEmpty()&&!stopped()&&categories.contains(QStringLiteral("list"))&&!sources.patterns.isEmpty()){
+   const auto remaining=unmatchedCodes();
+   if(std::any_of(remaining.cbegin(),remaining.cend(),[](const QString& s){return !s.isEmpty();})){
+    const int left=int(qBound(qint64(0),deadline.remainingTime(),qint64(qMax(0,budgetMs))));
+    const auto codeResult=editor::quickRedact::matchCodes(remaining,{QStringLiteral("list")},sources,left,&progress->cancel,matcher);
+    result.codeMatches+=codeResult.codeMatches;
+    for(const int p:codeResult.skippedPatterns)if(!result.skippedPatterns.contains(p))result.skippedPatterns.append(p);
+    std::sort(result.skippedPatterns.begin(),result.skippedPatterns.end());
+    result.unfinished=result.unfinished||codeResult.unfinished;
+   }
+  }
   result.nameUnchecked=nameUnchecked;
   QMutexLocker lock(&progress->mutex);progress->result=std::move(result);progress->finished=true;
  });
