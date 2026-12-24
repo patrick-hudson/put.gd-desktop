@@ -15,6 +15,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRawFont>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -446,6 +447,16 @@ private slots:
   const int titleColor=colorPixels(title),captionColor=colorPixels(caption);
   QVERIFY2(titleColor>20,qPrintable(QString("title emoji not color: %1").arg(titleColor)));
   QVERIFY2(captionColor>20,qPrintable(QString("caption emoji not color: %1").arg(captionColor)));
+  // Open text fields that had no font of their own still follow font size and app family changes.
+  const auto restoreAppFont=qScopeGuard([baseFont]{QApplication::setFont(baseFont);});
+  QFont changed(QStringLiteral("DejaVu Serif"));changed.setPixelSize(baseFont.pixelSize()+6);
+  h.composer.setFont(changed);QCoreApplication::processEvents();
+  QCOMPARE(title->font().pixelSize(),changed.pixelSize());
+  QCOMPARE(caption->font().pixelSize(),changed.pixelSize());
+  QLineEdit standalone;standalone.ensurePolished();
+  QApplication::setFont(changed);QCoreApplication::processEvents();
+  QCOMPARE(standalone.font().pixelSize(),changed.pixelSize());
+  QVERIFY2(standalone.font().families().first()==QStringLiteral("DejaVu Serif")&&standalone.font().families().contains(emojiFamily),qPrintable(standalone.font().families().join(",")));
  }
 };
 QTEST_MAIN(PageComposerGui)

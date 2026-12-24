@@ -656,6 +656,13 @@ void setMono(QWidget* widget, int pixels) {
 void Style::polish(QPalette& palette) { palette = Ui::palette(); }
 
 bool Style::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::ApplicationFontChange) {
+        if (auto* widget = qobject_cast<QWidget*>(watched); widget && widget->property("uiEmojiFont").toBool()) {
+            widget->setFont(QFont());
+            widget->setProperty("uiEmojiFont", {});
+            polish(widget);
+        }
+    }
     if (event->type() == QEvent::DynamicPropertyChange
         && (static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "uiDensity"
             || static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "uiTight")) {
@@ -781,11 +788,22 @@ void Style::polish(QWidget* widget) {
         if (textInput) f = withColorEmoji(f);
         widget->setFont(f);
         widget->setProperty("uiFont", true);
+        widget->setProperty("uiEmojiFont", {});
         widget->updateGeometry();
     } else if (textInput) {
         const auto current = widget->font();
         const auto updated = withColorEmoji(current);
-        if (updated.families() != current.families()) widget->setFont(updated);
+        if (updated.families() != current.families()) {
+            if (widget->testAttribute(Qt::WA_SetFont)) {
+                widget->setFont(updated);
+            } else {
+                QFont familiesOnly;
+                familiesOnly.setFamilies(updated.families());
+                widget->setFont(familiesOnly);
+                widget->setProperty("uiEmojiFont", true);
+                widget->installEventFilter(this);
+            }
+        }
     }
     if (auto* label = qobject_cast<QLabel*>(widget); label && setFont && (name == "caption" || name == "body" || name == "label" || name == "section" || name == "page")) {
         const bool section = name == "section" || name == "sectionTitle";
@@ -838,7 +856,11 @@ void Style::polish(QWidget* widget) {
 }
 
 void Style::unpolish(QWidget* widget) {
-    if (widget->property("uiFont").toBool()) { widget->setFont(QFont()); widget->setProperty("uiFont", {}); }
+    if (widget->property("uiFont").toBool() || widget->property("uiEmojiFont").toBool()) {
+        widget->setFont(QFont());
+        widget->setProperty("uiFont", {});
+        widget->setProperty("uiEmojiFont", {});
+    }
     if (widget->property("uiPalette").toBool()) { widget->setPalette(QPalette()); widget->setProperty("uiPalette", {}); }
     if (widget->property("uiMargin").toBool()) {
         if (auto* text = qobject_cast<QLabel*>(widget)) { text->setMargin(0); text->setMinimumSize(0, 0); }
