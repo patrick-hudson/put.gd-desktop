@@ -338,7 +338,7 @@ def _open_region(ctx, edit=False, accessible=True, at_once=None):
         if accessible:
             ctx.wait(lambda: ctx.accessible({"name": "Capture region"}), "screenshot selector opened")
         else:
-            ctx.wait(lambda: _op(ctx, oid)["state"] == "acquiring", "capture selector acquiring")
+            ctx.wait(lambda: acquiring(_op(ctx, oid)), "capture selector acquiring")
         # view(action.invoke) has no shell-window role. Select the actual overlay
         # through the public focus contract before guarded keyboard/pointer input.
         _focus_selector(ctx, "region")
@@ -357,6 +357,12 @@ def _open_region(ctx, edit=False, accessible=True, at_once=None):
 
 def _op(ctx, oid):
     return _call(ctx, "operation.inspect", {"id": oid})
+
+
+def acquiring(operation):
+    """put.gd is at taking the picture of OPERATION, as operation.inspect tells it: from then on its selector can be open.
+    Since 26.1223.11065 it no longer saves this step (#3685): the state stays "accepted", and the phase tells."""
+    return operation["state"] == "acquiring" or operation["state"] == "accepted" and operation.get("phase") == "acquiring"
 
 
 def _png_dimensions(ctx, path, width, height):
@@ -1163,7 +1169,7 @@ def region_hint(ctx):
             _cancel_region(ctx, ctx._selecting)
             _tell(ctx)
         finally:
-            if ctx._selecting and _op(ctx, ctx._selecting)["state"] == "acquiring":
+            if ctx._selecting and acquiring(_op(ctx, ctx._selecting)):
                 _call(ctx, "operation.cancel", {"id": ctx._selecting})
 
 

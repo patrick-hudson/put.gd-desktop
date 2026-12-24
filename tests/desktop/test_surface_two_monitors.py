@@ -162,6 +162,26 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaises(RecipeFailed):
                 monitors._cancel(ctx('unknown'), {'id': 'a'})
 
+    def test_a_selector_can_be_open_once_the_phase_or_an_older_build_s_state_says_acquiring(self):
+        for state, phase, can in (('accepted', 'acquiring', True), ('acquiring', 'acquiring', True), ('accepted', 'accepted', False),
+                                  ('accepted', 'preparing', False), ('accepted', None, False), ('cancelled', 'acquiring', False), ('completed', '', False)):
+            document = {'state': state, **({'phase': phase} if phase is not None else {})}
+            self.assertEqual(monitors.selectors.acquiring(document), can, document)
+
+    def test_a_selector_that_never_opens_leaves_a_note_of_what_became_of_the_capture(self):
+        notes, asked = [], []
+
+        def wait(right, words, **_how):
+            asked.append(right())
+            raise RecipeFailed(words)
+        ctx = SimpleNamespace(wait=wait, note=notes.append)
+        failed = {'state': 'failed', 'phase': 'failed', 'error': {'code': 'capture_timeout'}}
+        with mock.patch.object(monitors, '_op', lambda _ctx, _operation: failed), self.assertRaisesRegex(RecipeFailed, 'the region selector opened'):
+            monitors._selecting(ctx, None, {'id': 'a'})
+        self.assertEqual(asked, [False])
+        self.assertIn('failed', notes[0])
+        self.assertIn('capture_timeout', notes[0])
+
     def test_the_password_is_typed_only_into_a_screen_that_is_still_locked(self):
         for still in (True, False):
             keys = []
