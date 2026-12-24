@@ -3940,37 +3940,42 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
   // as a sticky slideshow: never mark its page rows dynamic so it cannot paint
   // over already-saved rows (#3658).
   std::vector<uint8_t> skipBand(size_t(B), 0), pinSideBand(size_t(B), 0);
+  std::vector<uint8_t> stillBand, wandBand;
   if (dp != 0 && blockRowCount_ > 0) {
+    stillBand.assign(size_t(blockRowCount_) * size_t(B), 0);
+    wandBand.assign(size_t(blockRowCount_) * size_t(B), 0);
     std::vector<uint8_t> wideBarRow(size_t(blockRowCount_), 0);
     for (int rr = 0; rr < blockRowCount_; ++rr) {
       int pinC = 0;
       for (int c = 0; c < C; ++c) pinC += pinned_[size_t(rr) * size_t(C) + size_t(c)] != 0;
       if (pinC * 3 >= 2 * C) wideBarRow[size_t(rr)] = 1;
     }
+    const bool hasStill = !stillNow_.empty();
+    const bool hasWand = !wandering_.empty();
     for (int k = 0; k < B; ++k) {
-      const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1];
+      const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1], bw = c1 - c0;
       int moved = 0, sidePin = 0, sideWand = 0;
       for (int rr = 0; rr < blockRowCount_; ++rr) {
+        const size_t rbase = size_t(rr) * size_t(C);
+        int stillC = 0;
+        bool wandC = false;
         for (int c = c0; c < c1; ++c) {
-          const size_t bi = size_t(rr) * size_t(C) + size_t(c);
+          const size_t bi = rbase + size_t(c);
           moved += pageMoved_[bi] != 0;
           if (!wideBarRow[size_t(rr)]) {
             sidePin += pinned_[bi] != 0;
             sideWand += wandering_[bi] != 0 || everWandering_[bi] != 0;
           }
+          if (hasStill) stillC += stillNow_[bi] != 0;
+          if (hasWand && wandering_[bi] != 0) wandC = true;
         }
+        if (2 * stillC >= bw) stillBand[size_t(rr) * size_t(B) + size_t(k)] = 1;
+        if (wandC) wandBand[size_t(rr) * size_t(B) + size_t(k)] = 1;
       }
-      if (sidePin >= c1 - c0) pinSideBand[size_t(k)] = 1;
-      if (moved <= 1 && sidePin >= 2 * (c1 - c0) && sideWand >= (c1 - c0)) skipBand[size_t(k)] = 1;
+      if (sidePin >= bw) pinSideBand[size_t(k)] = 1;
+      if (moved <= 1 && sidePin >= 2 * bw && sideWand >= bw) skipBand[size_t(k)] = 1;
     }
   }
-  const auto bandHas = [&](const std::vector<uint8_t>& mask, int br, int k) {
-    if (mask.empty() || br < 0 || br >= blockRowCount_) return false;
-    const uint8_t* row = &mask[size_t(br) * size_t(C)];
-    for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c)
-      if (row[c]) return true;
-    return false;
-  };
   const auto bandAlreadySaved = [&](long long p, int k) {
     if (!store_->has(p)) return false;
     const int c0 = cur.bandLo[size_t(k)], c1 = cur.bandLo[size_t(k) + 1];
@@ -4026,11 +4031,14 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     int rowAg = 0;
     for (int k = 0; k < B; ++k) {
       if (pa[k] || pb[k] || skipBand[size_t(k)] || (sd && sd[k])) continue;
-      if (dp != 0 && (bandHas(stillNow_, brow, k) || bandHas(stillNow_, boref, k)) && bandAlreadySaved(p, k)) continue;
       const bool tex = (ta[k] | tb[k]) != 0;
       const bool bandOk = absDiff(ba[k], bb[k]) <= bTol;
       if (!tex && bandOk) continue;
       if (dp != 0 && absDiff(ba[k], bs[k]) <= bTol) continue;
+      if (!stillBand.empty() &&
+          (stillBand[size_t(brow) * size_t(B) + size_t(k)] || stillBand[size_t(boref) * size_t(B) + size_t(k)]) &&
+          bandAlreadySaved(p, k))
+        continue;
       const size_t t = tileBase + size_t(k);
       if (tex && bandOk && !verifyAgreement) {
         ++tileInf[t];
@@ -4107,7 +4115,9 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     if (!store_->has(p) || store_->isDyn(p, k)) return;
     const int brow = std::min(y / R, blockRowCount_ - 1);
     const int boref = std::min((y + dp) / R, blockRowCount_ - 1);
-    const bool wandHere = dp != 0 && pinSideBand[size_t(k)] && (bandHas(wandering_, brow, k) || bandHas(wandering_, boref, k));
+    const bool wandHere = !wandBand.empty() && pinSideBand[size_t(k)] &&
+                          (wandBand[size_t(brow) * size_t(B) + size_t(k)] ||
+                           wandBand[size_t(boref) * size_t(B) + size_t(k)]);
     const bool storeDiff = allowFastStoreDiff && !wandHere && store_->validRow(p)[k] &&
                            absDiff(cur.bandRow(y)[k], store_->bandRow(p)[k]) > bTol &&
                            absDiff(other.bandRow(y + dp)[k], store_->bandRow(p)[k]) > bTol;
@@ -4728,6 +4738,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   for (size_t i = 0; i < stay.size(); ++i) {
     if (excl_[i] || ghost_[i]) {  // the excluded rectangle and a loose part learn nothing
       stayed_[i] = wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = 0;
+      if (excl_[i]) everWandering_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
       continue;
     }
@@ -5926,7 +5937,7 @@ void ScrollTracker::applyExcluded() {
   }
   for (size_t i = 0; i < excl_.size(); ++i)
     if (excl_[i]) {
-      pinned_[i] = stayed_[i] = wandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = stillNow_[i] = 0;
+      pinned_[i] = stayed_[i] = wandering_[i] = everWandering_[i] = wanderingPage_[i] = wanderingEdge_[i] = stillNow_[i] = 0;
       wanderingMinPos_[i] = wanderingMaxPos_[i] = wanderingEdgePos_[i] = 0;
       if (i < picAt_.size()) picAt_[i] = 0;
     }

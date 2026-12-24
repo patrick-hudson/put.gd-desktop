@@ -7249,6 +7249,75 @@ void testInPageVideoNotBrokenBySideColumnGuard() {
     bestMismatch = std::min(bestMismatch, bad);
   }
   check("in-page side video: rendered cleanly from one frame", bestMismatch == 0);
+
+  // Second scenario (R1-2 / R1-3): an in-page main-column video sharing a
+  // band with a narrow 16 px sticky strip while a sticky changing slideshow
+  // occupies the left rail (so skipBand, pinSideBand, wandBand, and stillBand
+  // are all active on moving steps).
+  {
+    constexpr int W2 = 1040, svx0 = 560, svx1 = 768;
+    Buf page2 = makePage(W2, pageH);
+    const auto paintVideo2 = [](Buf& dst, int pos, int frameIdx) {
+      const uint8_t r = uint8_t(40 + (frameIdx * 37) % 180);
+      const uint8_t g = uint8_t(60 + (frameIdx * 73) % 160);
+      const uint8_t b = uint8_t(90 + (frameIdx * 53) % 140);
+      for (int py = vy0; py < vy1; ++py) {
+        const int y = py - pos;
+        if (y < 0 || y >= dst.h) continue;
+        for (int x = svx0; x < svx1; ++x) {
+          const bool bar = ((py - vy0) / 8 + (x - svx0) / 8 + frameIdx) % 3 == 0;
+          uint8_t* p = &dst.px[(size_t(y) * size_t(dst.w) + size_t(x)) * 4];
+          p[0] = bar ? uint8_t(b / 2) : b;
+          p[1] = bar ? uint8_t(g / 2) : g;
+          p[2] = bar ? uint8_t(r / 2) : r;
+          p[3] = 255;
+        }
+      }
+    };
+    MemoryCanvas canvas2(W2);
+    ScrollTracker tracker2(canvas2);
+    bool followed2 = true;
+    for (int k = 0; k < kFrames; ++k) {
+      const int pos = k * kStep;
+      Buf f = cropFrame(page2, pos, H);
+      paintVideo2(f, pos, k);
+      // Sticky changing slideshow in left rail [0, 224) (pins over k=0..3, then alternates).
+      const bool bright = (k < 4 ? 1 : k) & 1;
+      for (int y = 0; y < H; ++y)
+        for (int x = 0; x < 224; ++x) {
+          const bool stripe = (((x / 8) + y) & 1) != 0;
+          const uint32_t col = bright ? (stripe ? 0xF0D050u : 0xD88030u) : (stripe ? 0x182858u : 0x285848u);
+          uint8_t* p = &f.px[(size_t(y) * size_t(W2) + size_t(x)) * 4];
+          p[0] = uint8_t(col & 0xFFu);
+          p[1] = uint8_t((col >> 8) & 0xFFu);
+          p[2] = uint8_t((col >> 16) & 0xFFu);
+          p[3] = 255;
+        }
+      // Narrow 16 px sticky strip adjacent to the video inside the same voting band.
+      fillBox(f, svx0 - 16, 120, svx0, 440, 0x334455u);
+      const TrackResult r = tracker2.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      followed2 &= r.status == TrackStatus::Placed && r.position == pos;
+    }
+    const TrackTotals t2 = tracker2.finish();
+    check("in-page video beside sticky slideshow and narrow strip: followed",
+          followed2 && t2.top == 0 && t2.bottom == pageH);
+    if (t2.bottom - t2.top == pageH) {
+      const auto img2 = canvas2.image(t2.top, t2.bottom);
+      int best2 = INT_MAX;
+      for (int k = 0; k < kFrames; ++k) {
+        Buf ref2 = page2;
+        paintVideo2(ref2, 0, k);
+        int bad = 0;
+        for (int y = vy0 + 8; y < vy1 - 8; ++y)
+          for (int x = svx0 + 8; x < svx1 - 8; ++x) {
+            const size_t o = (size_t(y) * W2 + size_t(x)) * 4;
+            bad += img2[o] != ref2.px[o] || img2[o + 1] != ref2.px[o + 1] || img2[o + 2] != ref2.px[o + 2];
+          }
+        best2 = std::min(best2, bad);
+      }
+      check("in-page video beside sticky slideshow and narrow strip: rendered cleanly from one frame", best2 == 0);
+    }
+  }
 }
 
 // #3658 regression guard: dark and coloured UI sidebars keep their uniform
@@ -7284,6 +7353,22 @@ void testDarkAndColouredSidebarsKeepBackground() {
       const int top = std::min(0, barEnd - H - pos);
       for (int y = std::max(0, top); y < std::min(H, top + H); ++y)
         std::memcpy(&f.px[size_t(y) * W * 4], &bar.px[size_t(y - top) * kBarW * 4], size_t(kBarW) * 4);
+      // Small animated status badge (>= 4 blocks tall, < 10% of the sidebar) so
+      // changingCol is active in those columns and isUniformSidebarGroup() must
+      // recognize the uniform sidebar background rather than falling back to pageBg.
+      if (top == 0) {
+        const bool bright = (k < 4 ? 1 : k) & 1;
+        for (int y = 8; y < 56; ++y)
+          for (int x = 24; x < 56; ++x) {
+            const bool stripe = (((x / 8) + y) & 1) != 0;
+            const uint32_t col = bright ? (stripe ? 0xF0D050u : 0xD88030u) : (stripe ? 0x182858u : 0x285848u);
+            uint8_t* p = &f.px[(size_t(y) * size_t(W) + size_t(x)) * 4];
+            p[0] = uint8_t(col & 0xFFu);
+            p[1] = uint8_t((col >> 8) & 0xFFu);
+            p[2] = uint8_t((col >> 16) & 0xFFu);
+            p[3] = 255;
+          }
+      }
       const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
       followed &= r.status == TrackStatus::Placed && r.position == pos;
     }
