@@ -24,7 +24,7 @@ from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFail
 from tools.lab.surface_driver.browser import default_browser
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
-from tools.lab.surface_driver.target import input_release
+from tools.lab.surface_driver.target import input_release, qcodes
 from . import in_turn
 
 
@@ -2721,14 +2721,20 @@ def recording_stopped(ctx):
 def incomplete_uploads(ctx):
     _banners_on(ctx)
     fixture = ctx.fixture('upload-incomplete')
-    notice = _notice(ctx, 'Incomplete uploads left')
+    incomplete_notice(ctx)
+    state = ctx.call('operation.inspect', {'id': fixture.operationId})
+    ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
+    _frame(ctx, 'after')
+
+
+def incomplete_notice(ctx, body=None):
+    """The desktop shows put.gd's notice about uploads that it could not take back."""
+    notice = _notice(ctx, 'Incomplete uploads left', body=body)
     if ctx.profile.get('notification_server') == 'cinnamon':    # the banner of the failed upload stays, and this one waits behind it
         _close_warning(ctx, {'*' + glob.escape(n['summary']) + '*' for n in ctx.notifications()
                              if n['summary'] != notice['summary'] and n.get('timeout') == 0 and not n.get('closed')})
     _drawn_notice(ctx, notice)
-    state = ctx.call('operation.inspect', {'id': fixture.operationId})
-    ctx.expect(state['state'] in ('failed', 'partial'), 'multipart failure retained its exact operation')
-    _frame(ctx, 'after')
+    return notice
 
 
 def _left_click(ctx):
@@ -4161,11 +4167,84 @@ def failed_uploads_row(ctx):
     in_turn.end(ctx)
 
 
+@recipe('shortcut.locked-session', desktop_drawn=True, timeout=240, red=in_turn.red)
+@in_turn.check
+def locked_session(ctx):
+    """While the screen is locked, put.gd's hotkey starts nothing and no picture is saved. Once it is unlocked, the same key takes one.
+
+    On Mint, with X11, put.gd itself gets the key and has to drop it, and it says that it did. On Wayland the desktop keeps the keys to
+    itself while the screen is locked: there this shows only that nothing is captured, not that put.gd refused anything.
+    """
+    if ctx.placement != 'guest':
+        ctx.blocked('the check locks the screen, so it only runs in a virtual machine')
+    from . import monitors
+    chord = next((keys for name, keys in monitors.LOCK.items() if name in ctx.environment['desktop']), None)
+    with _local(ctx) as root:
+        ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']['desktop'].get('bound'), 'the hotkey is registered')
+        _frame(ctx, 'before')
+        box = ctx.geometry('settings')
+        place = [round(box[k]) for k in ('x', 'y', 'width', 'height')]
+        part = lambda: ctx.target.capture_image(0).convert('RGB').crop((place[0], place[1], place[0] + place[2], place[1] + place[3]))
+        window = part()
+
+        def lock():
+            ctx.target.key(qcodes(chord))
+            try:
+                ctx.wait(lambda: monitors._locked(ctx), 'the screen locked', timeout=8)
+            except DriverFailed:
+                raise
+            except RecipeFailed:
+                monitors._no_lock(ctx, chord)
+            # The session says so a moment before the lock screen covers everything.
+            ctx.wait(lambda: seen.alike(window, part()) < .5, "the lock screen covers put.gd's window", timeout=10)
+            time.sleep(1)
+
+        def unlock():
+            if monitors._locked(ctx):
+                monitors._unlock(ctx)
+                time.sleep(2)
+
+        def pictures():
+            return int(_shell(ctx, 'find ' + shlex.quote(root + '/out') + " -name '*.png' -size +0 | wc -l"))
+
+        def press():
+            """What the hotkey does within three seconds: the captures it started, and how many pictures came into the folder."""
+            before = pictures()
+            known = {o['id'] for o in _recent(ctx)}
+            ctx.target.key(qcodes(CHORDS['desktop']))
+            time.sleep(3)
+            started = [_settled(ctx, o) for o in _recent(ctx) if o['id'] not in known]
+            return started, pictures() - before
+
+        def nothing():
+            locked = monitors._locked(ctx)
+            _frame(ctx, 'locked' if locked else 'not-locked')
+            started, files = press()
+            if locked and not monitors._locked(ctx):
+                ctx.blocked('the screen did not stay locked')
+            last = ctx.call('ui.snapshot')['diagnostics']['shortcuts'].get('keyPaths', {}).get('lastActivation')
+            in_turn.found(ctx, screen_locked=locked, captures_started=len(started), new_files=files, put_gd_about_the_key=last)
+            ctx.expect(not started and not files, 'the hotkey takes no picture while the screen is locked')
+            if ctx.profile['session'] == 'x11':
+                ctx.expect((last or {}).get('suppressed') == 'session_locked', 'put.gd got the key and dropped it because the screen is locked')
+
+        def one():
+            started, files = press()
+            in_turn.found(ctx, screen_locked=monitors._locked(ctx), captures_started=len(started), new_files=files)
+            ctx.expect([o['state'] for o in started] == ['completed'] and files == 1, 'once the screen is unlocked the same key takes a picture')
+        with monitors._put_back(ctx, 'lock screen', unlock):
+            lock()
+            # Red: the screen isn't locked any more; then, the key is pressed before it is unlocked.
+            in_turn.look(ctx, unlock, nothing, lock, shows='the hotkey takes no picture while the screen is locked')
+            in_turn.act(ctx, unlock, one, shows='once the screen is unlocked the same key takes a picture')
+        _frame(ctx, 'after')
+    in_turn.end(ctx)
+
+
 # Explicit declarations are independent rows, so unavailable scenarios never
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
 BLOCKED = {
-    'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
     'shortcut.closes-tray-menu': 'Needs a deliberate failure in which the menu stays open: taking the selector away says nothing about the menu',
     'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
     'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
