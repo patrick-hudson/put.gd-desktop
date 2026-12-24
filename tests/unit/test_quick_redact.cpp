@@ -1530,7 +1530,7 @@ private slots:
   QCOMPARE(found(splitOpenAi,{"key"}),texts(splitOpenAi));
   const QList<RecognizedWord> splitAktaLong{at(QString("AK")+"T",20,21),at("AKADDA6CN",42,64),at("7NVUU6BR2",107,57)};
   QCOMPARE(found(splitAktaLong,{"key"}),texts(splitAktaLong));
-  // Guards: ordinary words, em-dash prose, non-digit Alza, table labels past a sk-proj key, and dash noise after a JWT stay readable.
+  // Guards: ordinary words, em-dash prose, non-random Alza prose (English & Spanish), table labels past a sk-proj key, and dash noise after a JWT stay readable.
   for(const auto& text:QStringList{
    "XOXD-2026-report-Draft",
    "alpat-installation-guide-2026",
@@ -1538,6 +1538,11 @@ private slots:
    "AlzaAbcdefghijklmnopqrstuvwxyzABCDEFG",
    "something\u2014else\u2014entirely",
   })QCOMPARE(one(text),QStringList{});
+  QCOMPARE(found(words("Alza Corporation reported 2023 earnings and strong growth"),{"key"}),QStringList{});
+  QCOMPARE(found(words("Alza del 15% en los precios de la gasolina esta semana"),{"key"}),QStringList{});
+  // An em-dash misread inside a non-dashed prefix body (AKIA) still matches through the default bodies view.
+  const auto dashInAws=QString("AK")+"IAJFE3\u2014MJA2BDBFDONL";
+  QCOMPARE(one(dashInAws),QStringList{"key: "+dashInAws});
   const auto skFull=QString("sk")+"-proj-uPDvzHh1mA9vNhLx3_q48loDnz8hRBiDSNyBe2rGuhyeUaAGn1NLFlz-";
   QCOMPARE(found({at(skFull,10,420),at("S3",520,20),at("URI",548,28)},{"key"}),QStringList{"key: "+skFull});
   const auto jwt=QString("eyJ")+"hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.xgu_7r14tel";

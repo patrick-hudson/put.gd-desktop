@@ -756,7 +756,7 @@ bool tokenPiece(const QString& word,bool loose=false) {
  if(loose)while(to>from+1&&closers.contains(word.at(to-1)))--to;
  // #2825: in monospace fonts Tesseract can read a hyphen in a dashed token prefix as an em-dash, en-dash or minus
  // ("sk—proj—…", "sk—ant—ap103-…", "alpat—…"). Don't count those dashes as noise in words opening with such a prefix.
- static const QRegularExpression dashedPrefix(QStringLiteral("^(?:sk[\u2013\u2014\u2212-]{1,2}(?:proj|svcacct|admin|ant[\u2013\u2014\u2212-])|(?:[gad][lLiI1|]{0,2}pat|[xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:[abposr]|b?[ABDPOSR])|xapp|tskey|AGE|PMAK|NRAK)[\u2013\u2014\u2212-])"));
+ static const QRegularExpression dashedPrefix(QStringLiteral("^(?:sk[\u2013\u2014\u2212-]{1,2}(?:proj|svcacct|admin|ant[\u2013\u2014\u2212-])|(?:[ga][lLiI1|]{1,2}pat|[xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:[abposr]|b?[ABDPOSR]))[\u2013\u2014\u2212-])"));
  const bool hasDashedPrefix=dashedPrefix.match(word,from,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption).hasMatch();
  const bool isSkPrefix=hasDashedPrefix&&word.mid(from,2)==QLatin1String("sk");
  int noise=0;
@@ -1120,7 +1120,8 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
     int lacks=missing(plain.at(index));
     if(known.dashed)lacks=plain.at(index).size()>=6?qMin(lacks,12):0;
     // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
-    return gap<=qMax(unfinishedKey(left),lacks)*qMax(glyph(previous),glyph(index))||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
+    const double unit=known.dashed?qMax(glyph(previous),glyph(index)):glyph(previous);
+    return gap<=qMax(unfinishedKey(left),lacks)*unit||(plain.at(index).size()>=10&&gap<=5*qMax(candidates.at(previous).rect.height(),candidates.at(index).rect.height())&&secondBegun());};
    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn()){close();if(!piece)continue;}
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
@@ -1130,13 +1131,21 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   }
   {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|([ga][lLiI1|]{1,2}pat[\u2013\u2014\u2212-]{1,2})|([xX]{1,2}[o0O]{1,2}[xX]{1,2}(?:[abposr]|b?[ABDPOSR])[\u2013\u2014\u2212-]{1,2})|([sr]k_(?:[lLI1|]{0,2}ive|test)_)|(sk[\u2013\u2014\u2212-]{1,2}(?:proj|svcacct|admin|ant[\u2013\u2014\u2212-]{1,2}(?:ap[i1lI|]{1,2}(?:d\\d{1,2}|\\d\\d)|admin\\d\\d))[\u2013\u2014\u2212-]{0,2})|(A[Il1|]{1,2}za)|(hf_))"));
    static const std::array<int,8> lengths{20,40,26,56,32,164,39,37};
-   const auto checkKnown=[&](const QString& probe,int offset){
-    if(const auto m=start.match(probe);m.hasMatch()){const int kind=m.lastCapturedIndex();known={offset+int(m.capturedStart(kind)),offset+int(m.capturedEnd(kind)),lengths.at(size_t(kind-1)),kind==6};return true;}
+   const auto checkKnown=[&](const QString& probe,int offset,int reachPast){
+    if(const auto m=start.match(probe);m.hasMatch()){
+     const int kind=m.lastCapturedIndex();
+     if(offset+int(m.capturedEnd(kind))<=reachPast)return false;
+     const int len=lengths.at(size_t(kind-1))+(kind==7?qMax(0,int(m.capturedLength(kind))-4):0);
+     known={offset+int(m.capturedStart(kind)),offset+int(m.capturedEnd(kind)),len,kind==6};
+     return true;
+    }
     return false;
    };
-   if(!checkKnown(plain.at(index),int(current.text.size()))&&known.from<0&&!current.words.isEmpty()){
-    const int keep=qMin(16,int(current.text.size()));
-    checkKnown(current.text.right(keep)+plain.at(index),int(current.text.size())-keep);
+   if(!checkKnown(plain.at(index),int(current.text.size()),int(current.text.size()))&&known.from<0&&!current.words.isEmpty()){
+    int p=int(current.starts.size())-1;
+    while(p>0&&int(current.text.size())-current.starts.at(p-1)<=16)--p;
+    const int from=current.starts.at(p);
+    checkKnown(current.text.mid(from)+plain.at(index),from,int(current.text.size()));
    }}
   if(web.from>=0){
    const auto& box=candidates.at(index).rect;const auto& word=plain.at(index);
@@ -1177,9 +1186,10 @@ QString wholeText(QString text) {
  return text;
 }
 constexpr auto unchecked=QRegularExpression::DontCheckSubjectStringMatchOption;
+bool isDashLike(QChar c) {return c==QChar(0x2013)||c==QChar(0x2014)||c==QChar(0x2212);}
 // The segment's text as the prefix bodies read it: a "|" as l, any other misread character as x, and a slash between two
-// letters or digits (#1839).
-QString bodiesOf(const QString& text) {
+// letters or digits (#1839). When `dashes` is true (#2825), en-dash, em-dash and minus read as "-" for dashed prefixes.
+QString bodiesOf(const QString& text,bool dashes=false) {
  QString bodies=text;
  // #2825: or right after a key's own beginning ("glpat-/kEHW…").
  const auto beginning=[&](qsizetype i){
@@ -1190,9 +1200,9 @@ QString bodiesOf(const QString& text) {
  };
  for(qsizetype i=0;i<bodies.size();++i){
   auto& c=bodies[i];
-  // An l is read as "|" in large text ("g|pat-…"), and a monospace hyphen as an em-dash, en-dash or minus ("sk—ant—…").
+  // An l is read as "|" in large text ("g|pat-…").
   if(c=='|')c='l';
-  else if(c==QChar(0x2013)||c==QChar(0x2014)||c==QChar(0x2212))c='-';
+  else if(dashes&&isDashLike(c))c='-';
   else if(!tokenCharacter(c))c='x';
   else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i+1).isLetterOrNumber()&&(text.at(i-1).isLetterOrNumber()||beginning(i)))c='x';
  }
@@ -1232,7 +1242,9 @@ void findHeads(const Segment& segment) {
  // two heads start together (glcbt and glc), the first alternative must not hide the other.
  static const QList<QRegularExpression> each=[&]{QList<QRegularExpression> out;for(const auto& prefix:list)out.append(QRegularExpression(headOf(prefix.pattern.pattern())));return out;}();
  const auto text=wholeText(segment.text);const auto bodies=wholeText(bodiesOf(segment.text));
- for(const QString* subject:{&text,&bodies}){
+ QList<const QString*> subjects{&text,&bodies};QString dashedBodies;
+ if(std::any_of(segment.text.cbegin(),segment.text.cend(),isDashLike)){dashedBodies=wholeText(bodiesOf(segment.text,true));subjects.append(&dashedBodies);}
+ for(const QString* subject:subjects){
   // Every start, overlapping heads too: a match moves the search on by one character.
   for(qsizetype at=0;at<subject->size();){
    const auto m=combined.match(*subject,at,QRegularExpression::NormalMatch,unchecked);if(!m.hasMatch())break;
@@ -1254,7 +1266,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  const int base=segment.starts.at(first);
  findHeads(segment);
  // Built only once a prefix's head is in range: most parts of a long line have none.
- QString checkedText,bodies;bool views=false;
+ QString checkedText,bodies,dashedBodies;bool views=false;bool hasDash=false;
  for(int index=0;index<prefixes().size();++index){
   const auto& prefix=prefixes().at(index);
   // #1897: only a prefix whose head occurs in this part of the segment is searched for.
@@ -1263,7 +1275,12 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    const auto it=std::lower_bound(at.cbegin(),at.cend(),base);
    if(it==at.cend()||*it>=base+text.size())continue;
   }
-  if(!views){checkedText=wholeText(text);bodies=wholeText(bodiesOf(text));views=true;}
+  if(!views){
+   checkedText=wholeText(text);bodies=wholeText(bodiesOf(text));
+   hasDash=std::any_of(text.cbegin(),text.cend(),isDashLike);
+   if(hasDash)dashedBodies=wholeText(bodiesOf(text,true));
+   views=true;
+  }
   // Each start is tried in turn: a rejected candidate ("gho" in "ghost…") must not swallow a real
   // prefix inside its body, so the search resumes one character after it.
   static const QRegularExpression second(QStringLiteral("[.,]ey[JjIl1)\\]}|\\[]"));
@@ -1363,8 +1380,8 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // #2825: "alpat-" / "aLpat-" (monospace g read as a) is gated the same way.
    const bool looseGitlab=candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat")||(candidate.captured(1).startsWith(QLatin1Char('a'))&&candidate.captured(1).endsWith(QLatin1String("pat")));
    if(looseGitlab&&((candidate.captured(2)!=QLatin1String("-")&&candidate.captured(2)!=QLatin1String("--"))||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
-   // #2825: Google API key with I read as l/1/|/lI ("Alza…", "AlIza…") needs a digit in its body.
-   if(candidate.captured(1).endsWith(QLatin1String("za"))&&candidate.captured(1)!=QLatin1String("AIza")&&!hasDigit(candidate.captured(3)))continue;
+   // #2825: Google API key with I read as l/1/|/lI ("Alza…", "AlIza…") needs a random body (keeps "Alza Corporation reported 2023 earnings" readable).
+   if(candidate.captured(1).endsWith(QLatin1String("za"))&&candidate.captured(1)!=QLatin1String("AIza")&&!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence))continue;
    // #2825: a dot read into a Stripe key's body stands inside a word or before a random one, not at a sentence's end
    // ("sk_live_test. Otherwise").
    if(candidate.captured(1).endsWith(QLatin1String("ive"))&&candidate.captured(3).contains('.')){
@@ -1412,6 +1429,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   return QRegularExpressionMatch();
   };
   auto match=search(prefix.dotted?checkedText:bodies,false);
+  // #2825: monospace fonts can read a dashed token's hyphen as an em-dash, en-dash or minus ("sk—ant—…", "g Lpat—…").
+  // Tried alongside the default bodies view so a dash inside a non-dashed key's body (AKIA…) never loses its match.
+  if(!prefix.dotted&&hasDash){
+   if(const auto other=search(dashedBodies,false);other.hasMatch()&&(!match.hasMatch()||other.capturedStart()<match.capturedStart()))match=other;
+  }
   // #3329: a web token with other characters read into it ("InR5θ.", "Jub251In®.") is known by its second part's own "eyJ".
   if(prefix.dotted&&(!match.hasMatch()||match.capturedStart()>0)&&second.match(checkedText,0,QRegularExpression::NormalMatch,unchecked).hasMatch()){
    auto read=checkedText;for(qsizetype i=0;i<read.size();++i)if(auto& c=read[i];!tokenCharacter(c)&&!QStringLiteral("|!]})").contains(c)&&!((c=='{'||c=='[')&&QStringView(read).mid(i+1,3)==QLatin1String("eyJ")))c=c=='['&&i>1&&read.at(i-1)=='y'&&read.at(i-2)=='e'?']':'x';
@@ -1428,10 +1450,11 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // its end is not the token's; pieces after the core are kept or left out as words at a
    // segment's end.
    const int from=base+int(match.capturedStart());
+   const int exactLength=prefix.length+(match.captured(1).endsWith(QLatin1String("za"))?qMax(0,int(match.capturedLength(1))-4):0);
    const auto size=[&](int piece){return (piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size()))-segment.starts.at(piece);};
    while(end<last){
     const int offset=segment.starts.at(end+1)-from;
-    if(offset<prefix.length||(offset<prefix.length+2&&size(end+1)<=2))++end;else break;
+    if(offset<exactLength||(offset<exactLength+2&&size(end+1)<=2))++end;else break;
    }
   }else{
    // Otherwise the pieces up to half again its usual length, and all the body pattern took.
