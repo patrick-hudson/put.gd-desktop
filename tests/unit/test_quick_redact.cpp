@@ -3185,6 +3185,46 @@ private slots:
   };
   QCOMPARE(found(csvPhone,QStringList{"phone"}),QStringList{"phone: Haddad,020 7946 0321,alice@example.com"});
  }
+ // #3791: a prefixed token wrapped inside an HTTPS/git URL before "@host/path" covers the wrapped
+ // tail on the next line as one key match without covering a wrapped path after "@host" or a
+ // following shell prompt or unrelated email address.
+ void wrappedUrlTokenBeforeHost() {
+  const auto pat=QStringLiteral("github")+QStringLiteral("_pat_")+QStringLiteral("11")+hexOf("pat3791a",20)+QLatin1Char('_')+base64Of("pat3791b",59).replace('+','A').replace('/','B');
+  const auto head1=QStringLiteral("https://ci:")+pat.left(63);
+  const auto tail1=pat.mid(63)+QStringLiteral("@github.com/northwind/payments.git");
+  // 1. 30-char wrapped tail with (push) separate or glued by OCR: covered under both key-only and all.
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+" (push)"),QStringList{"key"}),QStringList{"key: "+head1+" "+tail1});
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+" (push)"),all),QStringList{"key: "+head1+" "+tail1});
+  QCOMPARE(found(words("origin "+head1+" | "+tail1+"(push)"),all),QStringList{"key: "+head1+" "+tail1+"(push)"});
+  // 2. 17-char wrapped tail with long repository path exceeding 1.5x token length if path were counted.
+  const auto head2=QStringLiteral("https://bot:")+pat.left(76);
+  const auto tail2=pat.mid(76)+QStringLiteral("@github.com/acme-labs-organization/very-long-billing-worker-repository.git(fetch)");
+  QCOMPARE(found(words("origin "+head2+" | "+tail2),all),QStringList{"key: "+head2+" "+tail2});
+  // 3. Short wrapped tail (5 chars) before @host/path.
+  const auto head3=QStringLiteral("https://ci:")+pat.left(88);
+  const auto tail3=pat.mid(88)+QStringLiteral("@github.com/acme/app.git");
+  QCOMPARE(found(words("origin "+head3+" | "+tail3+" (push)"),QStringList{"key"}),QStringList{"key: "+head3+" "+tail3});
+  // 4. Three-line wrap inside an open URL authority.
+  const auto mid=pat.mid(45,30);
+  const auto tail4=pat.mid(75)+QStringLiteral("@github.com/northwind/payments.git");
+  QCOMPARE(found(words("origin https://ci:"+pat.left(45)+" | "+mid+" | "+tail4+" (fetch)"),QStringList{"key"}),
+           QStringList{"key: https://ci:"+pat.left(45)+" "+mid+" "+tail4});
+  // 5. Negative guards:
+  // a) Wrapped repository path AFTER "@host" already closed the token stays visible.
+  const auto ghp=QStringLiteral("gh")+QStringLiteral("p_")+hexOf("ghp3791",36);
+  const auto closed=QStringLiteral("https://ci-runner:")+ghp+QStringLiteral("@gitlab.acme-labs.example/plat");
+  QCOMPARE(found(words("upstream "+closed+" | form/billing-worker.git (fetch)"),all),QStringList{"key: "+closed});
+  // b) Wrap right before "@github.com" has no secret tail on line 2.
+  QCOMPARE(found(words("origin https://ci:"+pat+" | @github.com/northwind/payments.git"),QStringList{"key"}),QStringList{"key: https://ci:"+pat});
+  // c) Shell prompt on the next line stays visible.
+  QCOMPARE(found(words("origin "+head1+" | patrick@nixos66:~/src/payments$ ls"),QStringList{"key"}),QStringList{"key: "+head1});
+  // d) Unrelated lowercase email address on the next line is not swallowed into the key match.
+  QCOMPARE(found(words("origin "+head1+" | alice.smith@example.com"),QStringList{"key"}),QStringList{"key: "+head1});
+  // e) Separate prefixed token on the next line stays its own match.
+  const auto ghp2=QStringLiteral("gh")+QStringLiteral("p_")+hexOf("ghp3791b",36);
+  QCOMPARE(found(words("origin "+head1+" | "+ghp2+"@github.com/a/b.git"),QStringList{"key"}),
+           (QStringList{"key: "+head1,"key: "+ghp2+"@github.com/a/b.git"}));
+ }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {
   const auto candidates=words("Write to jane.doe@example.co.uk or call +44 20 7946 0958 | Patrick Hudson");

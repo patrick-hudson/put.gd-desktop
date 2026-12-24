@@ -3417,6 +3417,25 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     // next line is another one (Sol on #1883). Counted from its prefix, so a dotted label before it
     // ("auth.session.jwt=") does not count, plus the header's dot of a token found by its payload.
     int dots=0;if(last.dotted){const auto token=segment.text.mid(last.prefix);dots=int(token.count('.')+token.count(','))+(last.payload?1:0);}
+    // #3791: a token inside an open URL authority ("https://ci:github_pat_…") has not yet reached
+    // "@host" on this line, so a wrapped continuation on the next line may end at "@host[/path]".
+    bool urlOpen=false;
+    if(!ownLine){
+     const int tokenAt=last.prefix>=0?last.prefix:segment.starts.at(last.from);
+     static const QRegularExpression scheme(QStringLiteral("(?i)(?:https?|git|ssh|ftps?|sftp|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|svn|socks5h?|proxy):/{1,2}"));
+     static const QString separators=QStringLiteral("=:,\"'`(<[\u201C\u2018");
+     qsizetype authority=-1;
+     for(auto it=scheme.globalMatch(segment.text);it.hasNext();){
+      const auto m=it.next();
+      if(m.capturedEnd()>tokenAt)break;
+      const int at=int(m.capturedStart());
+      if(pieceStart(segment,at)||(at>0&&separators.contains(segment.text.at(at-1))))authority=m.capturedEnd();
+     }
+     if(authority>=0){
+      const auto span=QStringView(segment.text).mid(authority);
+      urlOpen=!span.contains('@')&&!span.contains('/')&&!span.contains('?')&&!span.contains('#');
+     }
+    }
     for(int follow=k+1;follow<keys.size()&&words.last()==lines[keys.at(follow-1)].last();++follow){
      const auto& nextLine=lines[keys.at(follow)];
      {const auto [above,character]=box(lines[keys.at(follow-1)]);const auto below=box(nextLine).first;
@@ -3430,6 +3449,38 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
       qsizetype at=-1;for(qsizetype i=0;i<tailWord.size()&&at<0;++i)if(closing.contains(tailWord.at(i)))at=i;
       static const QRegularExpression alphabet(QStringLiteral("^[A-Za-z0-9+/=_-]{1,7}$")),after(QStringLiteral("^[)\\]};,]*$"));
       if(at>0&&alphabet.match(tailWord.left(at)).hasMatch()&&after.match(tailWord.mid(at+1)).hasMatch()){words.append(nextLine.first());break;}
+     }
+     // #3791: a wrapped token inside an open URL authority may end on this line at "@host[/path]".
+     // Judge only the token tail before "@" so the host and path neither trip the lowercase-prose
+     // and length caps nor reject the wrap via the email rule on "<tail>@host".
+     if(urlOpen&&!nextFacts.pem&&!nextFacts.statement){
+      static const QRegularExpression number(QStringLiteral("^\\d{1,5}$"));
+      const bool fromSegment=!next.isEmpty()&&next.first().words.first()==nextLine.first();
+      if(!(nextFacts.numbered&&number.match(plain.at(line.first())).hasMatch())&&(fromSegment||!shown.contains(nextLine.first()))){
+       const QString& candidate=fromSegment?next.first().text:plain.at(nextLine.first());
+       const qsizetype at=candidate.indexOf('@');
+       if(at>0){
+        const auto tokenTail=candidate.left(at);
+        const int hostPiece=fromSegment?pieceAt(next.first(),qMin(int(candidate.size())-1,int(at+1))):0;
+        const int hostEnd=fromSegment&&hostPiece+1<next.first().starts.size()?next.first().starts.at(hostPiece+1):int(candidate.size());
+        const auto hostRest=candidate.mid(at+1,qMax<qsizetype>(0,hostEnd-(at+1)));
+        static const QRegularExpression urlHost(QStringLiteral("^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+|localhost)(?::\\d{1,5})?(?:[/?#].*|[)\"'`\\]};,\u201D\u2019\u00BB]*)$"),QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression tailChars(QStringLiteral("^[A-Za-z0-9+/=_-]+$"));
+        bool tailDigit=false,tailUpper=false;
+        for(const auto c:tokenTail){tailDigit=tailDigit||c.isDigit();tailUpper=tailUpper||c.isUpper();}
+        const auto shape=wordShape(tokenTail);
+        const bool shortUrlTail=tokenTail.size()>=1&&tokenTail.size()<8&&last.length>0&&!last.dotted&&used<last.length&&used+tokenTail.size()<=last.length+4&&tailChars.match(tokenTail).hasMatch()&&(hostRest.contains('/')||hostRest.contains(':'));
+        const bool longUrlTail=tokenTail.size()>=8&&(tailDigit||tailUpper)&&shape.odd>shape.ordinary&&!shape.spoken&&tokenTail.size()<=qMax(8,int(segment.text.size()))+2&&tokenPiece(tokenTail);
+        const bool withinLength=last.length==0||last.dotted||used+tokenTail.size()<=last.length*3/2;
+        const int endPiece=fromSegment?pieceAt(next.first(),at-1):0;
+        const bool ownPrefix=fromSegment&&std::any_of(ownOf(nextFacts).cbegin(),ownOf(nextFacts).cend(),[&](const Found& f){return f.length>0&&f.from<=endPiece;});
+        if(!ownPrefix&&urlHost.match(hostRest).hasMatch()&&withinLength&&(longUrlTail||shortUrlTail)){
+         if(fromSegment)for(int p=0;p<=endPiece;++p)words.append(next.first().words.at(p));
+         else words.append(nextLine.first());
+         break;
+        }
+       }
+      }
      }
      if(next.isEmpty()||next.first().words.first()!=nextLine.first()||nextFacts.pem)break;
      // A new statement, or beside a line number on the token's own line another numbered line.
@@ -3459,6 +3510,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
       const bool part=last.dotted&&(ending.endsWith('.')||ending.endsWith(','));
       if(std::any_of(own.cbegin(),own.cend(),[&](const Found& f){return f.length>0&&!(((part&&dots<=2)||((last.length==0||(last.dotted&&dots<2))&&f.payload))&&f.dotted);}))break;}
      used+=int(tail.size());ending=tail;
+     if(urlOpen&&(tail.contains('@')||tail.contains('/')||tail.contains('?')||tail.contains('#')))urlOpen=false;
      // A remainder ends at the quote that closes the token ("…==”" "// note" stays out).
      {bool closed=false;
       for(const int w:next.first().words){words.append(w);const auto& t=plain.at(w);if(!closing.isEmpty()&&!t.isEmpty()&&(closing.contains(t.back())||(t.size()>1&&closing.contains(t.at(t.size()-2))&&QStringLiteral(",;)]}").contains(t.back())))){closed=true;break;}}
