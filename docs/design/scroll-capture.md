@@ -402,12 +402,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page too; until a first such pair is found, no row is ruled out. In those rows, and in
   the span's own first or last block where such rows lie beyond it (a bar's first or
   last rows can share that block with the page's), every vote must pass a colour test:
-  most of the cell's pixels are the first screen's commonest colour, or a colour behind
-  an eighth or more of the text that moved (counted once 256 such samples were taken),
-  within two levels a channel. Outside the part of the screen that shows the page it
-  must pass the brightness test for the page's background too, as before. The rows that
-  only the last frame showed when the capture ends are the page's and take neither
-  test. The side margins are left out of the rule: a scroll bar's
+  before a page colour switch, most of the cell's pixels are the first screen's commonest
+  colour, or a colour behind an eighth or more of the text that moved (counted once 256
+  such samples were taken), within two levels a channel; once the active page colour has
+  switched (below), within 12 levels a channel of the active page colour. Outside the
+  part of the screen that shows the page, out-of-area plain votes must also pass the
+  page-background test (brightness before a switch, colour within 12 levels a channel of
+  the active colour after one). The rows that only the last frame showed when the capture
+  ends are the page's and take neither test. The side margins are left out of the rule: a scroll bar's
   track is not the page's colour, and its votes from the rows under a header that stays
   are what outweighs the thumb, which passes each row of the page once. The rows above
   the span are also kept whole from the topmost frame, and the span's first block with
@@ -440,6 +442,41 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- **Pages that change background colour**
+  ([#3657](https://github.com/putgd/put.gd-desktop/issues/3657),
+  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793)): the active page colour
+  starts at the first screen's commonest colour. On each moving step (not a whole-view
+  move) with at least 16 plain background samples immediately above and below moving
+  text, the active colour stays while any of these hold within 12 levels per channel: at
+  least 1/16 of those moving-text background samples, at least 1/8 of plain cells on
+  moving rows (when at least 32 were sampled), or at least 1/4 of moving rows whose two
+  outer edges match each other (when at least 4 such rows were seen). A moving row's
+  outer edges are checked only when unblocked columns span at least
+  `max(8, (cellHi - cellLo) / 2)` cells (`minEdgeSpan`), taking the outermost plain cell
+  within three cells of each edge and counting the row only when both edges are plain and
+  within 12 levels per channel of each other. While the active colour is absent, the
+  tracker accumulates scrolled rows, moving-text background colours (`missBg_`) and
+  matching edge colours (`missEdge_`, tracking the majority exact shade within each
+  near-colour bucket). Once scrolled distance reaches at least `H / 6` (at least 1 row)
+  with at least 32 moving-text samples and 8 matching-edge rows, the active colour
+  switches to a new colour (more than 12 levels off in at least one channel from the
+  current one) that accounts for at least half of the matching-edge rows and at least a
+  quarter of the moving-text background samples, picking the highest edge count (ties
+  broken by text count). Requiring both edges and moving-text support prevents centered
+  coloured cards, split-colour heroes and scrolling side gutters around a boxed column
+  from replacing the page's background. Once switched, `pageSwitched_` stays set even if
+  the page later returns to the opening colour (so earlier sections kept in `behindSeen_`
+  and `behindColours_` do not bleed back in): `pageLike()`, `pageBackground()`,
+  `flatRaw()` and flood fill judge against the active colour within 12 levels per channel
+  and brightness within `max(cellTolerance, 768)` (`cellTolerance` on a bin when no RGB
+  is known); `pageBackgroundBin()` and `votes()` judge by brightness within
+  `cellTolerance`; `pageBackgroundColour()` (and so `flushPending()`) judges within 12
+  levels per channel; flood fill also matches a stationary part's background colour
+  within 12 levels per channel; `bars()` can extend a closed bar 1–2 block rows across a
+  gap free of moving or astray text to a contiguous stationary horizontal border line
+  touching `[c0, c1]` (at least 16 cells and a quarter of `[c0, c1]`); and `finish()`
+  judges the bottommost screen copy against the background active when that copy was kept
+  (the topmost copy keeps the first screen's colour).
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
@@ -1559,7 +1596,7 @@ helper exit until the resident has admitted them.
 | `note` | Why, for `lost_track`, `top_not_reached`, the idle bound and auto-scroll stopped at a blank stretch |
 | `hiddenCells`, `hiddenRows` | Cells of the page that only the bar inside the region ever covered (filled with their column's plain colour), and the rows that hold them. `hiddenRows` also counts rows that no placed frame covered (since a frame is placed on the hint only where it overlaps the image, none should occur). Absent when there are none |
 | `foundAgain` | Times the tracker lost the page while the user scrolled and found it again; included in the helper result, `scroll.inspect`, `putgd-cli` and MCP `get_scroll_capture` |
-| `mismatched` | Frames that did not show what the image holds at their place, or that may be joined at the wrong one ([below](#comparing-the-image-with-the-screen)); 0 when there are none. Reported in the same places as `foundAgain` |
+| `mismatched` | Frames that did not show what the image holds at their place or that may be joined at the wrong one, or 1 when `finish()` finds contrasting wrong-colour fills in a section whose background changed colour and no frame mismatch was counted ([below](#comparing-the-image-with-the-screen)); 0 when there are none. Reported in the same places as `foundAgain` |
 | `orderUnsure` | Frames that may belong on the other side of the one before ([below](#screens-that-may-be-in-the-wrong-order)); 0 when there are none. Reported in the same places as `foundAgain` |
 | `stats` | `steps`, `pixelsPerNotch` (auto-scroll's), `lowConfidenceSteps` (frames placed by expectation or on the hint), `elapsedMs`, `frames`, `recovered`, `pinnedRegions`, `framesPerSecond`, `rowsAtDone` (rows that Done's fresh frame added), and for X11 `sourceRate`: `asked` and `atEnd` (frames a second), `delivered` (the source's average frames a second while the session read, over both rates when it fell back; frames the tracker took are `framesPerSecond`), `fallback` (why it went down to 30, only when it did) and `atAsked` (while it ran at the rate asked for: `ms` and `framesTaken`, and `loopCpuMsPerFrame`, `loopWaitedMs`, `grabCpuMsPerFrame`, `grabWaitedMs`, `copyCpuMsPerFrame` and `copyWaitedMs`, the waits being time ready to run without a CPU) and `fallbackWindows` (the same fields over the two pace windows that made it go down, only when it did and both windows were measured). Either is absent when no time was measured. Their six thread-time fields are absent unless every read of the threads' times succeeded, the loop took at least one frame, and at least two grabs and two copies were measured (in `fallbackWindows`, each window needs a measurable grab interval and copy interval: one new grab and one new copy in the window when that thread had a frame before it began, or two when it had none) |
 
@@ -1652,6 +1689,27 @@ first two, one shorter than 40% of the screen, one as long as the step before, o
 `verifiedRedraw` proved, one that moves by at least a full screen (which has no overlap to compare),
 and one placed on the wheel's hint. Pinned cells and the bar's own area are left out here too, in
 both frames.
+
+When no frame mismatch or doubtful step was counted (`mismatched == 0`), `finish()` also checks
+the finished image for contrasting wrong-colour fills left in a section whose background changed
+colour (`wrongColourFill`, [#3719](https://github.com/putgd/put.gd-desktop/issues/3719),
+[#3727](https://github.com/putgd/put.gd-desktop/pull/3727)). Over interior rows
+`[height / 2, totalHeight - height / 2)` outside static columns, a row has a switched background
+when at least 8 in-area plain cells (`kMinRowBgCells`) have at least half within `binTol`
+(`clamp(cellTolerance / 64, 1, 64)`) of a modal brightness that differs from the opening
+background `pageCell_ / 64` by at least 56 levels (`kSwitchContrast`). An unwritten non-static
+cell on such a row — either an out-of-area plain vote or a hole filled in `finish()` (excluding
+bar-hidden cells) — counts as wrong-colour when its brightness differs from the row's switched
+background by at least 56 levels and the cell lies within 128 rows (`kNearColRows`) of either
+end of its column's contiguous span without in-area plain cells, where the 128-row window
+immediately outside that end holds at least 4 sampled in-area plain cells (sampled every 4 rows,
+modal within `2 * binTol` with at least half agreeing) matching the row's switched background
+within `2 * binTol`, so permanent sidebars and contrasting panels stay quiet. When at least 8
+interior rows (`kMinWrongRows`) each hold at least 4 such wrong-colour cells
+(`kMinRowWrongCells`), `mismatched` is incremented to 1. The check runs on every capture where
+`mismatched == 0`; after [#3793](https://github.com/putgd/put.gd-desktop/pull/3793) repairs
+full-width colour switches, it matters mainly for colour switches that do not reach both edges
+(such as a dark body inside light outer margins under fixed light bars).
 
 Nothing is refused or drawn differently for it. A positive `mismatched` adds the History note "Parts
 of this image may be missing or repeated, so check it against the page." and, when there is no
