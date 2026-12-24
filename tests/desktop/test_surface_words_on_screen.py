@@ -29,12 +29,15 @@ class WordsOffTheScreen(unittest.TestCase):
         self.assertFalse(history._has_words('secret.png was uploaded encrypted.', 'drive.png was uploaded encrypted.'))
 
     def test_a_label_that_is_not_there_says_nothing(self):
-        shown = []
-        ctx = SimpleNamespace(geometry=lambda window: {'pid': 7}, accessible=lambda query: shown)
+        shown, moved = [], mock.Mock()
+        ctx = SimpleNamespace(geometry=lambda window: {'pid': 7, 'x': 100, 'y': 50, 'width': 400, 'height': 300, 'screen_x': 60}, accessible=lambda query: shown,
+                              wait=lambda look, what: look(), profile={}, focus=mock.Mock(), hover=moved)
         with mock.patch.object(history, '_drawn_words', return_value='as drawn') as drawn:
             self.assertEqual(history._label_drawn(ctx, 'album', 'Encrypted*'), '')
+            moved.assert_not_called()
             shown.append({})
             self.assertEqual(history._label_drawn(ctx, 'album', 'Encrypted*'), 'as drawn')
+            moved.assert_called_once_with(52, 338, head=0)      # the corner of the window: the pointer would lie on the words
             drawn.assert_called_once_with(ctx, 'album', {'name': 'Encrypted*', 'role': 'label'}, 6)
 
 

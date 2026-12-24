@@ -472,6 +472,10 @@ def _label_drawn(ctx, window, name):
     query = {'name': name, 'role': 'label'}
     if not ctx.accessible(dict(query, owned=True, visible=True, showing=True, pid=ctx.geometry(window)['pid'])):
         return ''
+    # The pointer still lies where the last click was: on Aurora that was on a word of this very text (2026-12-24).
+    box = _wait_window(ctx, window)
+    ctx.focus(window, raise_window=False)
+    ctx.hover(*_node_point(ctx, box, {'rect': [box['x'] + 8, box['y'] + box['height'] - 16, 8, 8]}), head=box.get('head', 0))
     return _drawn_words(ctx, window, query, 6)
 
 
