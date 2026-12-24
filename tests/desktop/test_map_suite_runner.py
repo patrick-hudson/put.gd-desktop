@@ -879,6 +879,19 @@ raise SystemExit(suite.main(['run', '--resume', sys.argv[1]]))
         self.assertEqual(process.returncode, 75)
 
 
+class MediaPrograms(unittest.TestCase):
+    def test_only_a_debian_kind_of_system_without_them_borrows_its_own(self):
+        def lent(*there):
+            with mock.patch.object(suite.shutil, 'which', side_effect=lambda name: name in there), \
+                    mock.patch.object(suite, 'borrowed', return_value=Path('/b')) as borrowed:
+                return suite.media_programs(), borrowed.call_args
+        self.assertEqual(lent('apt-get', 'ffmpeg', 'ffprobe'), ({}, None))
+        self.assertEqual(lent(), ({}, None))
+        programs, asked = lent('apt-get')
+        self.assertEqual((sorted(programs), asked), (['ffmpeg', 'ffprobe'], mock.call('ffmpeg', ['ffmpeg'])))
+        self.assertIn('exec /b/usr/bin/ffprobe "$@"', programs['ffprobe'])
+
+
 class Clipboard(unittest.TestCase):
     def test_only_gnome_gets_a_text_first_because_it_brings_a_picture_back(self):
         for desktop, wanted in (('GNOME', [['wl-copy', 'put.gd'], ['wl-copy', '--clear']]), ('Hyprland', [['wl-copy', '--clear']])):

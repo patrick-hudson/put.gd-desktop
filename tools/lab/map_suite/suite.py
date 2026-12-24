@@ -171,6 +171,15 @@ def keyring():
                                     % (root, libraries, root)}
 
 
+def media_programs():
+    """The programs that read a finished recording, for a desktop without them: Mint has only their libraries."""
+    missing = [name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
+    if not missing or not shutil.which('apt-get'):
+        return {}
+    root = borrowed('ffmpeg', ['ffmpeg']) / 'usr/bin'
+    return {name: '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(root / name)) for name in missing}
+
+
 def wheel_for(package, version):
     """The wheel of a uv.lock package that this Linux x86_64 Python (312 for 3.12) can load."""
     def fits(name):
@@ -368,6 +377,7 @@ def programs(tag, asset, package):
         shims['python3'] = '#!/usr/bin/env bash\n%sexec -a python3 %s "$@"\n' % (''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
     shims.update(keyring())
+    shims.update(media_programs())
     shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
