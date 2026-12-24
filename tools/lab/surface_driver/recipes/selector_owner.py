@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import shlex
 
+from tools.lab.surface_driver import seen
+
 from .selectors import NEEDS, _call, _each, _env, _half, _hold_still, _in_turn, _local, _op, _open_region, _picture_is, _proof, _screen, _selector_closed, _tell, _turning, _without, recipe
 
 NAME = 'region.backends'
@@ -29,7 +31,7 @@ def owner(ctx, box):
         return 'gnome-shell'
     path = ctx.shell("tr '\\0' '\\n' < /proc/%d/cmdline | head -n 1" % int(box['pid']))['stdout'].strip()
     program = path.rsplit('/', 1)[-1] or 'nobody'
-    if program == 'putgd-capture':
+    if program == 'putgd-capture' and ctx.profile.get('session') == 'x11':
         # Its other selector is a window of Qt's, and Qt gives every window a class. The cover has none.
         said = ctx.shell('xprop -id %s WM_CLASS' % shlex.quote(str(box['window_id'])))
         if said['returncode']:
@@ -37,7 +39,7 @@ def owner(ctx, box):
         return COVER if 'not found' in said['stdout'] else 'a window of putgd-capture'
     if program == 'putgd-region' and 'kde' in ctx.desktop:
         windows = ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
-        layer = any(w['pid'] == box['pid'] and w.get('surface_class') == 'KWin::LayerShellV1Window' for w in windows)
+        layer = any((w['pid'], w['id']) == (box['pid'], box['window_id']) and w.get('surface_class') == 'KWin::LayerShellV1Window' for w in windows)
         return LAYER if layer else 'a window of putgd-region'
     return program
 
@@ -49,19 +51,19 @@ def selector_of_this_desktop(ctx):
     On Plasma KWin says that it is a layer, and on X11 the window says that it is put.gd's own cover. Budgie tells nobody what kind of
     surface it is: there the check shows which program draws it and that it covers the screen, not that it is a layer."""
     program, words = expected(ctx) or ctx.blocked('which selector belongs to this desktop is not written down in this check')
-    screens = ctx.profile.get('screens') or [{}]
-    if len(_env(ctx)['screens']) != 1 or screens[0].get('scale', ctx.profile.get('scale', 1)) != 1:
+    screen, opened = list(map(round, _screen(ctx))), []
+    # At another scale the desktop's own size of the screen is not that of a picture of it.
+    if len(_env(ctx)['screens']) != 1 or list(seen.screen(ctx).size) != screen[2:]:
         ctx.blocked('this check knows one screen at 100 percent only')
     words = 'the selector over the whole screen is ' + words
-    screen, opened = list(map(round, _screen(ctx))), []
 
     def belongs(program=program, screen=screen):
         # A selector that isn't there within the driver's time is a failure. A probe that can't look, and the end of the time, stay what they are.
         box = ctx.geometry('region')
-        seen, covers = owner(ctx, box), [round(box[k]) for k in ('x', 'y', 'width', 'height')]
-        ctx.note('the selector is drawn by %s, at %s' % (seen, covers))
-        right = seen == program and covers == screen
-        ctx.expect(right, words if right else 'it is %s, at %s' % (seen, covers))
+        who, covers = owner(ctx, box), [round(box[k]) for k in ('x', 'y', 'width', 'height')]
+        ctx.note('the selector is drawn by %s, at %s' % (who, covers))
+        right = who == program and covers == screen
+        ctx.expect(right, words if right else 'it is %s, at %s' % (who, covers))
     with _local(ctx):
         _hold_still(ctx)
         area = _half(_screen(ctx))
@@ -77,6 +79,8 @@ def selector_of_this_desktop(ctx):
                 # Another area is dragged than the one that is compared: a smaller one, and one beside it.
                 for other in ((x, y, w - 40, h), (x + 60, y + 40, w, h)):
                     drag(*other)
+                    # Outside the break: a capture that is slow or never ends must not pass for a wrong area that was noticed.
+                    ctx.wait(lambda: _op(ctx, opened[-1])['state'] == 'completed', 'the capture of another area is finished')
                     _without(ctx, taken, 'the drag of that area')
                     _selector_closed(ctx)
                     opened.append(_open_region(ctx))
