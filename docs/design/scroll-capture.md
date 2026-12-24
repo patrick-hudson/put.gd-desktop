@@ -934,6 +934,25 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   ([#3068](https://github.com/putgd/put.gd-desktop/issues/3068)). It takes nothing from the
   screen at the end: a tooltip or a link's address that comes up at rest changes in place
   too. A video can still be put together from more than one of its pictures.
+- A see-through bar that stays on the screen, such as a page's blurred header, also changes
+  the page in place: text looks different while it is under it. It is told from a video by
+  where the change ends (`watchVeils()`,
+  [#3842](https://github.com/putgd/put.gd-desktop/issues/3842)). A video's edge moves with the
+  page, the bar's stays on one row of the screen. Each pair of frames gives the rows between
+  which the edge lies. It is a bar when at least three neighbouring bands agree on one place,
+  in the top or bottom quarter of the screen, over at least three pairs and 24 rows of
+  scrolling. Then:
+  - What was saved clearly stays. Changes under the bar count only where nothing was saved.
+    While the bar isn't certain, they wait (`heldHits_`).
+  - What is first seen under the bar is saved, and a clear look replaces it. So are the rows
+    that the capture's first frames showed under it.
+  - The rows just beside the bar go under it with the first steps, so only the capture's
+    first frame shows them clear. Once the bar is certain, they are written from that frame
+    again (`restoreStart()`). It is used only where the page next to them still looks the same
+    (`startFits()`), and never over something a later frame showed clear.
+  - A change that goes on past the bar's edge is the page's own, so a video that passes under
+    the bar is still taken from one frame.
+  The contract group `scroll_tracker_contract_veil` checks this.
 - Once the tracker has lost the page, a frame matched at a guessed
   place marks no rows as changing in place: over look-alike rows (a pull request's tables)
   the guess is often wrong, and its marks let a sticky header be written over text the image
