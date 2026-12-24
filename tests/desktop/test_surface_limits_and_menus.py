@@ -142,6 +142,7 @@ class Desktop(Context):
 
     def __init__(self, out, red, stays=False, always=False):
         super().__init__(out, red, names=('shortcut.closes-tray-menu',))
+        self.fixture = lambda name: SimpleNamespace(output_dir='/pictures')
         self.menu, self.stays, self.always, self.saved, self.operations = False, stays, always, None, []
         self.review, self.banner = None, 1      # put.gd's own, from before the check
         self.target = SimpleNamespace(key=self.key)
@@ -181,6 +182,7 @@ class OverTheMenu(unittest.TestCase):
     def run_check(self, diagnostics=None, **how):
         def menu(ctx): ctx.menu = True
         def away(ctx, keys): ctx.menu = False
+        shown = []
         bound = diagnostics or {'shortcuts': {'available': True, 'bindings': {name: {'bound': True} for name in ('region', 'desktop')}}}
         with (tempfile.TemporaryDirectory() as folder,
               patch.object(in_turn, 'write_json', lambda path, value, redactor: path.write_text(str(value))),
@@ -189,13 +191,15 @@ class OverTheMenu(unittest.TestCase):
               patch.object(menu_shortcut, 'input_release', lambda *_, **__: nullcontext()),
               patch.multiple(menu_shortcut.seen, screen=lambda ctx: ctx.looks(), picture=lambda ctx, path: ctx.saved),
               patch.multiple(menu_shortcut.tray, _by_pixels=lambda ctx: False, _profile=lambda ctx: {},
-                             _local=lambda ctx, **_: nullcontext(), _bound=lambda ctx, action: bound, _menu=menu, _dismiss_menu=away,
+                             _begin=lambda ctx, *, show_ui: shown.append(show_ui), _patch=lambda ctx, patch: None,
+                             _bound=lambda ctx, action: bound, _menu=menu, _dismiss_menu=away,
                              _menu_frame=lambda ctx, label: ctx.frame(label), _recent=lambda ctx: list(ctx.operations), _selector=lambda ctx: True,
                              _new_operation=lambda ctx, previous, action: ctx.operations[-1], _recent_state=lambda ctx, identity: 'accepted',
                              _settled=lambda ctx, operation: {'state': 'completed'}, _saved_paths=lambda ctx, settled: ['one']),
               patch.object(Desktop, 'call', lambda *_, **__: {}, create=True)):
             ctx = Desktop(Path(folder) / 'out', **how)
             menu_shortcut.closes_tray_menu(ctx)
+        self.assertEqual(shown, [False])        # put.gd's window stays closed
         return ctx
 
     def test_a_menu_that_closes_first_and_one_that_is_captured(self):
@@ -232,6 +236,18 @@ class OverTheMenu(unittest.TestCase):
         for menu in (below, above):
             self.assertEqual(menu_shortcut.place(before, after(window, menu)), menu)
         self.assertIsNone(menu_shortcut.place(before, after(window)))
+
+    def test_the_border_of_a_window_that_lost_the_keyboard_is_no_menu(self):
+        """NixOS: Hyprland draws put.gd's window below the bar with a border of two pixels, in another colour once the menu has the keyboard."""
+        before = Image.new('RGB', (1920, 1080))
+        def after(menu):
+            screen = before.copy()
+            screen.paste((89, 89, 89), (20, 50, 1900, 1060))
+            screen.paste((0, 0, 0), (22, 52, 1898, 1058))
+            screen.paste((250, 250, 250), menu)
+            return screen
+        for menu in ((1500, 32, 1760, 400), (1500, 68, 1760, 400)):      # over the border, or inside it
+            self.assertIsNone(menu_shortcut.place(before, after(menu)))
 
     def test_a_picture_that_is_a_pixel_larger_is_still_compared(self):
         def larger(self, start, end, head, still_drawn): self.saved = self.looks().crop((*start, end[0] + 1, end[1] - 2))
