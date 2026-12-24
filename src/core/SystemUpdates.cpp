@@ -14,7 +14,8 @@ const QList<Updater>& updaters() {
  static const QList<Updater> value{
  {"mintupdate","Update Manager","mintupdate",{}},
  {"plasma-discover","Discover","plasma-discover",{"--mode","update"}},
- {"gnome-software","GNOME Software","gnome-software",{"--mode=updates"}}};
+ {"gnome-software","GNOME Software","gnome-software",{"--mode=updates"}},
+ {"update-manager","Software Updater","update-manager",{}}};
  return value;
 }
 QString readSmall(const QString& path,bool& exists) {
@@ -135,7 +136,7 @@ QJsonObject systemAction(const QString& target) {
 bool openSoftwareUpdates(const QJsonObject& action) {
  const auto updater=action["updater"].toObject();
  if(action["kind"]!="software-updates"||updater.isEmpty())return false;
- // Only the three updaters this file knows, at the path it found.
+ // Only the updaters this file knows, at the path it found.
  const auto id=updater["id"].toString();
  const auto known=std::find_if(updaters().cbegin(),updaters().cend(),[&](const Updater& u){return u.id==id;});
  if(known==updaters().cend())return false;

@@ -108,7 +108,7 @@ channel*, which named the channel it resolved to since
 - **Open software updates:** replaces **Download** on a DEB or RPM install whose
   repository file from [pkg.put.gd](../release/package-repositories.md) is present and enabled. It
   opens Update Manager on Cinnamon, Discover on Plasma or GNOME Software on GNOME (else
-  whichever is installed). Below it, **Or in a terminal** shows `sudo apt update && sudo apt upgrade`
+  whichever is installed, including Software Updater on Ubuntu). Below it, **Or in a terminal** shows `sudo apt update && sudo apt upgrade`
   or `sudo dnf upgrade --refresh` with **Copy**. Delete or disable the repository file
   and, from the next check (or **Check now**), Settings offers **Download** again. The
   check child reads the repository file and starts the updater, so the resident's code

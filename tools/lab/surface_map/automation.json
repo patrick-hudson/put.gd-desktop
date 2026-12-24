@@ -123,5 +123,10 @@
   "confirm.in-app-notices": {"state": "lab", "why": "Needs a way to hold up put.gd's window while it saves and closes."},
   "bar.drag": {"state": "lab", "why": "Needs the pointer held down and moved on X11 while a recording runs."},
   "shortcuts-page.unsupported-desktop": {"state": "script"}
- }
+ },
+ "with": [
+  {"surface": "tray", "recipes": ["menu_shortcut.closes_tray_menu", "monitors.before_login", "monitors.after_login", "monitors.gnome_outdated", "monitors.gnome_update_waiting", "update.notifications"],
+   "desktop": "fedora-gnome-wayland", "with": "with the AppIndicator extension, which Fedora users install themselves"},
+  {"recipes": ["text.accuracy"], "with": "with Tesseract's German data, which people install themselves"}
+ ]
 }

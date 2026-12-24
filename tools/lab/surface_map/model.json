@@ -67,7 +67,7 @@
   {"id": "shortcut.locked-session", "surface": "shortcuts", "kind": "shortcut", "label": "Ignored while the session is locked", "visual": false, "source": "src/platform/x11/X11RawKeyMatcher.h"},
   {"id": "shortcut.layout-change", "surface": "shortcuts", "kind": "shortcut", "label": "Rebinds after a keyboard mapping or layout change (KDE normalises to the layout)", "visual": false, "source": "src/platform/kde/KdeShortcutNormalization.cpp"},
   {"id": "shortcut.paused-while-settings-records", "surface": "shortcuts", "kind": "shortcut", "label": "Grabs released while a shortcut is being recorded, restored after", "visual": false, "source": "src/platform/x11/X11Shortcuts.cpp"},
-  {"id": "shortcut.closes-tray-menu", "surface": "shortcuts", "kind": "shortcut", "label": "A shortcut closes the open tray menu first (not for window/desktop)", "source": "src/ui/TrayController.cpp"},
+  {"id": "shortcut.closes-tray-menu", "surface": "shortcuts", "kind": "shortcut", "label": "A shortcut closes the open tray menu first (not for window/desktop); on Mint, which lets no app close it, put.gd asks to close it and the shortcut works then", "titleSince": "2026-12-24", "source": "src/ui/TrayController.cpp"},
 
   {"id": "cli.launcher-history", "surface": "cli", "kind": "cli", "label": "putgd --history / --activity opens History", "method": "ui.show", "to": "history", "visual": true, "source": "src/main.cpp"},
   {"id": "cli.launcher-background", "surface": "cli", "kind": "cli", "label": "putgd --background starts the resident; Settings opens after 10 s without a tray", "visual": true, "source": "src/main.cpp"},
@@ -316,7 +316,7 @@
   {"id": "settings.update-status", "surface": "settings-general", "kind": "button", "label": "Update status and Check now", "control": "updateStatus", "method": "update.check", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.update-install", "surface": "settings-general", "kind": "button", "label": "Download and install / Switch to CHANNEL VERSION (older asks first); progress and status", "to": "confirm", "method": "update.install", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.update-restart", "surface": "settings-general", "kind": "button", "label": "Restart put.gd after an installed update", "method": "update.restart", "source": "src/ui/SettingsWindow.cpp"},
-  {"id": "settings.open-software-updates", "surface": "settings-general", "kind": "button", "label": "Open software updates (Update Manager / Discover / GNOME Software)", "method": "update.openSoftwareUpdates", "source": "src/ui/SettingsWindow.cpp"},
+  {"id": "settings.open-software-updates", "surface": "settings-general", "kind": "button", "label": "Open software updates (Update Manager / Discover / GNOME Software / Software Updater)", "method": "update.openSoftwareUpdates", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.update-links", "surface": "settings-general", "kind": "button", "label": "Release notes / Download <version>, both in the browser (browser feedback on failure)", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.update-commands", "surface": "settings-general", "kind": "button", "label": "Terminal command + Copy; other channel commands + Copy; How switching channels works", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "settings.footer", "surface": "settings-general", "kind": "state", "label": "Status footer; conflict banner Reload from file…; Retry saving", "to": "confirm", "source": "src/ui/SettingsWindow.cpp"},

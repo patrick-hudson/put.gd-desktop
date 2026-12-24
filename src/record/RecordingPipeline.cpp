@@ -190,11 +190,18 @@ GstPadProbeReturn RecordingPipeline::probe(GstPad* pad, GstPadProbeInfo* info, g
     if (rebase->firstPassed.load() < 0) rebase->firstPassed.store(shifted);
     rebase->lastPassed.store(shifted);
     // After the adaptive rate stepped down, videorate's repeats (its GAP-flagged
-    // duplicates of the last kept frame) stay out of the encoder (#1045). While a
-    // click's ring is opening they are frames of its animation and are kept (#1364).
+    // duplicates of the last kept frame) stay out of the encoder (#1045). At
+    // start, also skip videorate's initial GAP backfill burst between frame 0
+    // (at t=0, preserving early audio) and the first live change (#3519). While
+    // a click's ring is opening they are frames of its animation and are kept (#1364).
     auto* repeats = static_cast<RepeatSkip*>(context->repeats);
     const bool ring = context->pipeline && context->pipeline->clicks_.active(pts);
-    if (repeats && repeats->dropping.load() && !ring && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_GAP)) { repeats->skipped.fetch_add(1); return GST_PAD_PROBE_DROP; }
+    const bool startupSkip = repeats && repeats->startupGap.load() && rebase->passed.load() == 1;
+    if (repeats && (repeats->dropping.load() || startupSkip) && !ring && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_GAP)) {
+        if (startupSkip) repeats->stepped.store(true);
+        repeats->skipped.fetch_add(1);
+        return GST_PAD_PROBE_DROP;
+    }
     buffer = gst_buffer_make_writable(buffer);
     GST_PAD_PROBE_INFO_DATA(info) = buffer;
     if (!buffer) return GST_PAD_PROBE_DROP;
@@ -205,7 +212,7 @@ GstPadProbeReturn RecordingPipeline::probe(GstPad* pad, GstPadProbeInfo* info, g
     }
     GST_BUFFER_PTS(buffer) = GstClockTime(shifted);
     if (GST_BUFFER_DTS_IS_VALID(buffer)) GST_BUFFER_DTS(buffer) = GstClockTime(std::max<gint64>(0, gint64(GST_BUFFER_DTS(buffer)) - offset));
-    rebase->passed.fetch_add(1);
+    if (rebase->passed.fetch_add(1) >= 1 && repeats) repeats->startupGap.store(false);
     if (repeats && repeats->restamps) { std::lock_guard lock(repeats->mutex); repeats->inEncoder.push_back(shifted); }
     return GST_PAD_PROBE_OK;
 }
@@ -663,7 +670,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Lab A/B: PUTGD_RECORD_ENCODE_REPEATS=on keeps encoding videorate's repeats after a step.
     encodeRepeats_ = qEnvironmentVariable("PUTGD_RECORD_ENCODE_REPEATS") == "on";
     repeatSkip_.restamps = encoderRestamps(encoder);
-    repeatSkip_.dropping = false; repeatSkip_.stepped = false; repeatSkip_.skipped = 0; repeatSkip_.encoderOffset = 0; repeatSkip_.offsetKnown = false;
+    repeatSkip_.dropping = false; repeatSkip_.stepped = false; repeatSkip_.startupGap = !encodeRepeats_; repeatSkip_.skipped = 0; repeatSkip_.encoderOffset = 0; repeatSkip_.offsetKnown = false;
     { std::lock_guard lock(repeatSkip_.mutex); repeatSkip_.inEncoder.clear(); }
     // Lab A/B: PUTGD_RECORD_ADAPTIVE_RATE=off keeps the configured rate whatever the load.
     rate_ = AdaptiveRate(options.fps, options.adaptive && qEnvironmentVariable("PUTGD_RECORD_ADAPTIVE_RATE") != "off", !options.pipewireNode && !options.imageCopy);
@@ -963,6 +970,7 @@ void RecordingPipeline::stop(std::function<void(Error, qint64)> done) {
     // What is still in flight is encoded with its repeats, so the clip ends at
     // the last slot it reached rather than at the last kept frame (#1045).
     repeatSkip_.dropping.store(false);
+    repeatSkip_.startupGap.store(false);
     // Stop ends the clip now: nothing captured after it is kept, however long the
     // drain takes (a recording stopped while paused already keeps nothing after the pause).
     timeline_.pause(std::max<gint64>(0, runningTime()));
