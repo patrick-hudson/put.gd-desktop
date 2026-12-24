@@ -8206,7 +8206,177 @@ void testGreyCodeBlockAndSidebarKeepBackground() {
   }
 }
 
+// #3862: a sticky side column whose cards have 1-px horizontal borders over
+// plain padding must leave no stray horizontal lines in the empty space below
+// it, while keeping the column whole once and never dropping real scrolling
+// 1-px rules (repeating or not), paused scrolls, reversals or slow scrolls.
+void testStickySideColumnThinBorders() {
+  constexpr int W = 960, H = 640;
+  constexpr int kSideX0 = 608, kSideX1 = 912;
+
+  const auto runSticky = [&](const char* label, uint32_t bg, uint32_t border, uint32_t text,
+                             const std::vector<int>& stops, int stickAt) {
+    int maxPos = 0;
+    for (int s : stops) maxPos = std::max(maxPos, s);
+    const int pageH = maxPos + H;
+    Buf page = makeProse(W, pageH);
+    // Repaint background/text for dark mode; clear the right side column.
+    if (bg == 0x000000u) {
+      for (size_t i = 0; i < page.px.size(); i += 4) {
+        const bool isBg = page.px[i] > 200 && page.px[i + 1] > 200 && page.px[i + 2] > 200;
+        const uint32_t col = isBg ? bg : text;
+        page.px[i] = uint8_t(col & 0xFFu);
+        page.px[i + 1] = uint8_t((col >> 8) & 0xFFu);
+        page.px[i + 2] = uint8_t((col >> 16) & 0xFFu);
+      }
+    }
+    fillBox(page, kSideX0 - 16, 0, W, pageH, bg);
+    const auto drawCard = [&](Buf& dst, int y0, int y1, const char* title) {
+      fillBox(dst, kSideX0, y0, kSideX1, y1, bg);
+      // 1-px top and bottom borders separated from card text by >= 20 px plain padding.
+      fillBox(dst, kSideX0, y0, kSideX1, y0 + 1, border);
+      fillBox(dst, kSideX0, y1 - 1, kSideX1, y1, border);
+      drawLetters(dst, kSideX0 + 20, y0 + 24, title, text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + 64, "Ada Quill", text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + 104, "Juno Blythe", text, 8, 12);
+    };
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      const int pos = stops[k];
+      Buf f = cropFrame(page, pos, H);
+      const int shift = std::min(pos, stickAt);
+      drawCard(f, 200 - shift, 390 - shift, "Card One");
+      drawCard(f, 420 - shift, 610 - shift, "Who to follow");
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      if (k > 0 && stops[k] == stops[k - 1])
+        followed &= r.status == TrackStatus::NoMovement || r.status == TrackStatus::Placed;
+      else
+        followed &= r.status == TrackStatus::Placed && r.position == pos;
+    }
+    const TrackTotals t = tracker.finish();
+    check((std::string(label) + ": followed every frame").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) return;
+    const auto image = canvas.image(t.top, t.bottom);
+    // Main column text stays intact.
+    int mainBad = 0;
+    for (int y = 24; y < pageH - 24; ++y)
+      for (int x = 16; x < kSideX0 - 32; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+      }
+    check((std::string(label) + ": main prose intact").c_str(), mainBad == 0);
+    // Sticky cards are present once at the top.
+    int cardInk = 0;
+    for (int y = 200; y < 610; ++y)
+      for (int x = kSideX0 + 16; x < kSideX1 - 16; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        const int diff = std::abs(int(image[o]) - int(bg & 0xFFu)) +
+                         std::abs(int(image[o + 1]) - int((bg >> 8) & 0xFFu)) +
+                         std::abs(int(image[o + 2]) - int((bg >> 16) & 0xFFu));
+        cardInk += diff > 30;
+      }
+    check((std::string(label) + ": sticky column kept whole").c_str(), cardInk > 1000);
+    // No loose horizontal border lines anywhere below the sticky column (including the last frame).
+    int looseLines = 0;
+    for (int y = 640; y < pageH; ++y) {
+      int nonBg = 0;
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        const int diff = std::abs(int(image[o]) - int(bg & 0xFFu)) +
+                         std::abs(int(image[o + 1]) - int((bg >> 8) & 0xFFu)) +
+                         std::abs(int(image[o + 2]) - int((bg >> 16) & 0xFFu));
+        nonBg += diff > 24;
+      }
+      if (nonBg >= 8) ++looseLines;
+    }
+    check((std::string(label) + ": zero loose lines below sticky column").c_str(), looseLines == 0);
+  };
+
+  // 1. Dark sticky feed column (models #3862), scrolling 160 px then sticking.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 18; ++k) stops.push_back(k * 160);
+    runSticky("sticky thin borders dark", 0x000000u, 0x2F3336u, 0xE7E9EAu, stops, 160);
+  }
+  // 2. Light sticky docs/news column, scrolling 160 px then sticking.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 18; ++k) stops.push_back(k * 160);
+    runSticky("sticky thin borders light", 0xFFFFFFu, 0xCFD9DEu, 0x1A1E24u, stops, 160);
+  }
+  // 3. Down, pause, and straight back up to the top in one capture.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 12; ++k) stops.push_back(k * 140);
+    stops.push_back(11 * 140);
+    stops.push_back(11 * 140);
+    for (int k = 10; k >= 0; --k) stops.push_back(k * 140);
+    runSticky("sticky thin borders down-pause-up", 0x000000u, 0x2F3336u, 0xE7E9EAu, stops, 140);
+  }
+  // 4. Real scrolling side column with 1-px card borders + real 1-px table row
+  //    rules in an otherwise empty side area: tested with normal steps,
+  //    repeating-pitch steps, pause-and-resume, and slow 2-px steps.
+  const auto runScrollingRules = [&](const char* label, const std::vector<int>& stops) {
+    int maxPos = 0;
+    for (int s : stops) maxPos = std::max(maxPos, s);
+    const int pageH = maxPos + H;
+    Buf page = makeProse(W, pageH);
+    fillBox(page, kSideX0 - 16, 0, W, pageH, 0xFFFFFFu);
+    // 1-px table rules every 40 px across the empty side area.
+    for (int y = 40; y < pageH - 20; y += 40) fillBox(page, kSideX0, y, kSideX1, y + 1, 0xB8C2CCu);
+    // Also a real scrolling bordered card in the side column.
+    fillBox(page, kSideX0, 200, kSideX1, 201, 0x606870u);
+    fillBox(page, kSideX0, 420, kSideX1, 421, 0x606870u);
+    drawLetters(page, kSideX0 + 20, 260, "Scrolling Card", 0x1A1E24u, 8, 12);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      Buf f = cropFrame(page, stops[k], H);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      if (k > 0 && stops[k] == stops[k - 1])
+        followed &= r.status == TrackStatus::NoMovement || r.status == TrackStatus::Placed;
+      else
+        followed &= r.status == TrackStatus::Placed && r.position == stops[k];
+    }
+    const TrackTotals t = tracker.finish();
+    check((std::string(label) + ": followed").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) return;
+    const auto image = canvas.image(t.top, t.bottom);
+    int ruleBad = 0;
+    for (int y = 40; y < pageH - 20; y += 40)
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        ruleBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+      }
+    check((std::string(label) + ": all 1-px table rules kept").c_str(), ruleBad == 0);
+  };
+  {
+    std::vector<int> nonRepeat;
+    for (int k = 0; k < 16; ++k) nonRepeat.push_back(k * 100);
+    runScrollingRules("scrolling 1-px rules non-repeating", nonRepeat);
+  }
+  {
+    // Exact multiple of 40-px rule pitch (d = 120), plus a mid-capture pause.
+    std::vector<int> repeatPause;
+    for (int k = 0; k < 8; ++k) repeatPause.push_back(k * 120);
+    repeatPause.push_back(7 * 120);
+    repeatPause.push_back(7 * 120);
+    for (int k = 8; k < 16; ++k) repeatPause.push_back(k * 120);
+    runScrollingRules("scrolling 1-px rules repeating pitch + pause", repeatPause);
+  }
+  {
+    // Slow scrolling of 2 px per frame.
+    std::vector<int> slow;
+    for (int k = 0; k < 80; ++k) slow.push_back(k * 2);
+    runScrollingRules("scrolling 1-px rules slow 2px/frame", slow);
+  }
+}
+
 void testSidebars() {
+  testStickySideColumnThinBorders();
   testSideSlideshowDoesNotOverwriteSavedRows();
   testStickyAdvertDoesNotSmearStripes();
   testInPageVideoNotBrokenBySideColumnGuard();

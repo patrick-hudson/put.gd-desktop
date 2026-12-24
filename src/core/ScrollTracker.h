@@ -942,6 +942,8 @@ class ScrollTracker {
   // What a placed frame does not offer the image: pinned or stood still in
   // the last pair, closed and widened.
   std::vector<uint8_t> blocked_;
+  std::vector<uint8_t> thinStayed_;
+  std::vector<uint8_t> weakHold_;
   // Band boundaries in cells; and per row of the frame, the bands and cells
   // that vote (not pinned, not standing still since the last placed frame).
   std::vector<int> bandLo_;
