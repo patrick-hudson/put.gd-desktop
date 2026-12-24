@@ -14,7 +14,8 @@ Proton gives out a new token at every refresh, so while the loan lasts the guest
 - What the guard runs at the end of every job, also of a stopped or killed one, waits for `lend`, and asks its receipt whether the
   session is home, by Tier 1's rule. Only then is the guest retired. The guard gives that only minutes, so this program then waits
   itself, without any limit; if it was killed, another process does. Nothing here ever ends proton_lab.py. If the session does not come
-  home, the guest stays up, and RUNFOLDER/GUEST-KEPT.txt says where. One process at a time works on a loan; another says who does. The Proton lock is freed only when nothing of the run uses the session.
+  home, the guest stays up, and RUNFOLDER/GUEST-KEPT.txt says where. The Proton lock is freed only when nothing of the run uses the session.
+  One process at a time works on a loan: a second one changes nothing and says who does.
 - The guest can't outgrow its place: its whole disk is taken from the free space at the start, and QEMU can't write past it.
 - It is the only guest on this builder, and no other may start while it runs. It has 45 minutes from its start. The check is ended wherever
   it is while there is still time to take its links back in, and with too little time left nothing new starts.
@@ -308,17 +309,17 @@ def go_home(out, name):
             return 1
         print('%s %s, PID %d, brings the session home. If it ends without a word on the guest and the lock: %s bring-home %s' % (
             utc(), name, os.getpid(), ME, out), flush=True)
-        if not note(out)[1].get('home'):
-            keep(out, '%s, PID %d, is bringing the session home' % (name, os.getpid()))
-        bring_home(out, again=name == 'bring-home')
+        bring_home(out, name, again=name == 'bring-home')
         return finish(out, Path(note(out)[1]['red']))
 
 
 WAY_BACK = {'wait': wait_for_lend, 'recover': recover, 'look-after': look_after, 'free-lock': free_lock, 'retire': retire}
 
 
-def bring_home(out, again=False):
-    """Every step once more, now for as long as each takes."""
+def bring_home(out, name, again=False):
+    """Every step once more, now for as long as each takes. Should this process die, the file says already where the guest is."""
+    if not note(out)[1].get('home'):
+        keep(out, '%s, PID %d, is bringing the session home' % (name, os.getpid()))
     with holding(out / 'step'):     # a step of a runner that was killed has its own end
         for do in WAY_BACK.values():
             try:
@@ -668,7 +669,7 @@ def main(argv=None):
                 (out / 'error.txt').write_text(guest.whereabouts(error))
         if out and (out / LOAN).exists() and not complete(note(out)[1]):
             print('%s the way back takes longer than the guard waits; now without a limit. Do not stop this.' % utc(), flush=True)
-            bring_home(out)
+            bring_home(out, 'the runner')
         return finish(out, red)
 
 

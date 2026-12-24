@@ -313,10 +313,12 @@ def test_a_loan_with_too_little_time_is_not_begun(start, tmp_path):
 
 def test_what_two_processes_note_is_kept(tmp_path):
     guest.nightly.save(tmp_path / proton.LOAN, dict(run='r'))
-    words = 'import sys\nfrom pathlib import Path\nfrom tools.lab.map_suite import proton\nfor n in range(100): proton.note(Path(sys.argv[1]), **{sys.argv[2] + str(n): n})'
+    words = 'import sys\nfrom pathlib import Path\nfrom tools.lab.map_suite import proton\nproton.until((Path(sys.argv[1]) / "go").exists, 40)\nfor n in range(400): proton.note(Path(sys.argv[1]), **{sys.argv[2] + str(n): n})'
     both = [subprocess.Popen([sys.executable, '-c', words, str(tmp_path), name], cwd=guest.ROOT) for name in 'ab']
+    time.sleep(2)       # both have begun, and go within half a second of each other
+    (tmp_path / 'go').touch()
     assert [process.wait(timeout=50) for process in both] == [0, 0]
-    assert len(proton.note(tmp_path)[1]) == 201 and not list(tmp_path.glob('*.new'))
+    assert len(proton.note(tmp_path)[1]) == 801 and not list(tmp_path.glob('*.new'))
 
 
 def test_a_tool_that_nobody_noted_is_waited_for_and_not_started_twice(tmp_path, monkeypatch):
@@ -344,6 +346,7 @@ def goes_on(home, process):
         time.sleep(.05)
     time.sleep(1)
     assert process.poll() is None and state(home)[:2] == (True, True)
+    assert 'the runner, PID %d' % process.pid in (out / proton.KEPT).read_text()       # should it die now
     (home / 'go on').touch()
     return process.communicate(timeout=50)[0], process.returncode
 
@@ -623,13 +626,13 @@ def test_a_sweep_that_hangs_keeps_our_lock_and_nothing_else(tmp_path, lock, ours
     with runs('-c', SLEEP % 60) as sweep:
         for lock['blocked'] in (says(sweep), proton_lab.SWEEP_RUNNING + ': nobody knows which'):
             began = time.monotonic()
-            assert proton.bring_home(tmp_path) == 0 and time.monotonic() - began < 5
+            assert proton.bring_home(tmp_path, 'go-home') == 0 and time.monotonic() - began < 5
             loan = proton.note(tmp_path)[1]
             assert not lock['released'] and loan['home'] and loan['lock'] == ('a sweep of old links still runs' if ours else 'free')
             assert proton.finish(tmp_path, tmp_path / 'red') == (1 if ours else 75)
             assert ('a sweep of old links still runs' in capsys.readouterr().out) == ours
         lock['blocked'] = says(sweep)
-    proton.bring_home(tmp_path)     # the sweep has ended
+    proton.bring_home(tmp_path, 'go-home')     # the sweep has ended
     assert lock['released'] == ['map-suite-1'] * ours and proton.note(tmp_path)[1]['lock'] == 'free'
 
 
