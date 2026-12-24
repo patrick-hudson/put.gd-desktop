@@ -46,7 +46,7 @@ def open_updater(ctx):
     if ctx.placement != 'guest':
         ctx.blocked("this needs put.gd's package source and opens the system's updater, so it runs only in a disposable virtual machine")
     settings.opened(ctx, 0, fixture='settings-update-feed')
-    _feed(ctx)
+    feed = _feed(ctx)
     settings.call(ctx, 'update.check')
     action = ctx.wait(lambda: _status(ctx).get('action'), 'the update says how to install it')
     _offered(ctx)
@@ -54,8 +54,9 @@ def open_updater(ctx):
     updater = action.get('updater')
     in_turn.found(ctx, put_gd_is_updated_by=action['kind'], repository=action.get('repository'), updater=updater and updater['name'])
     if not updater:
+        asked = len(feed.ledger())
         settings.live_click(ctx, 'checkForUpdatesNow')      # as a person would: it brings the place of the button into view
-        ctx.wait(lambda: not _status(ctx)['checking'], 'the check finishes', timeout=60)
+        ctx.wait(lambda: len(feed.ledger()) > asked and not _status(ctx)['checking'], 'the check finishes', timeout=60)
         _offered(ctx)
         ctx.frame('no-button', window='settings')
         shown = ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'name': 'Open software updates'})
