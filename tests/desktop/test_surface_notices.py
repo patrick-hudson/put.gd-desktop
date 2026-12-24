@@ -24,3 +24,85 @@ def test_the_selection_lies_over_the_text_wherever_the_panel_is(monkeypatch, ser
             place()
     else:
         assert place() == [200, top, 600, 90]
+
+
+@pytest.mark.parametrize('answers, right', [(['ok', 'ok'], True), (['ok', 'no such window'], False), (['', 'ok'], False)])
+def test_the_page_covers_the_question_in_full_screen_on_omarchy(answers, right):
+    sent = []
+
+    def shell(command):
+        sent.append(command)
+        return {'stdout': answers[len(sent) - 1] + '\n'}
+
+    def blocked(words):
+        raise RecipeBlocked(words)
+    ctx = SimpleNamespace(shell=shell, blocked=blocked, geometry=lambda role: {'window_id': '0x5'})
+    if not right:
+        with pytest.raises(RecipeBlocked, match='did not put the page over the question'):
+            notices._cover_full_screen(ctx, SimpleNamespace(role='page'))
+        return
+    notices._cover_full_screen(ctx, SimpleNamespace(role='page'))
+    assert [('focus' in c, 'fullscreen' in c, 'address:0x5' in c) for c in sent] == [(True, False, True), (False, True, True)]
+
+
+@pytest.mark.parametrize('dark, found', [
+    ([(1535, 31, 1914, 129)], [1535, 31, 380, 99]),                     # Omarchy, run 6670
+    ([(1535, 31, 1914, 129), (1535, 140, 1914, 238)], None),            # two cards
+    ([(0, 0, 1919, 25), (1535, 31, 1914, 129)], None),                  # the bar is there: the page isn't in full screen yet
+    ([], None)])
+def test_omarchys_card_is_found_on_the_white_page(dark, found):
+    from PIL import Image, ImageDraw
+    image = Image.new('RGB', (1920, 1080), 'white')
+    for box in dark:
+        ImageDraw.Draw(image).rectangle(box, fill=(26, 27, 38), outline=(122, 162, 247))
+    ImageDraw.Draw(image).text((745, 200), 'the page', fill='black')
+    assert notices._card(image) == found
+
+
+def on_hyprland(*windows, layers=()):
+    """What _over_the_middle asks for: the windows from the lowest to the highest, each with its place."""
+    rows = [{'id': name, 'title': name, 'rect': list(rect), 'stack': stack, 'minimized': False, 'layer': None} for stack, (name, rect) in enumerate(windows)]
+    rows += [{'id': name, 'title': '', 'rect': [0, 0, 1920, 1080], 'stack': 50, 'minimized': False, 'layer': 'overlay'} for name in layers]
+    return SimpleNamespace(_layout=lambda: rows, geometry=lambda role: {'window_id': '0x7', 'x': 700, 'y': 400, 'width': 500, 'height': 300})
+
+
+QUESTION, PAGE = ('0x7', (700, 400, 500, 300)), ('the page', (0, 0, 1920, 1080))
+
+
+@pytest.mark.parametrize('windows, over', [
+    ([QUESTION, PAGE], 'the page'),
+    ([PAGE, QUESTION], None),
+    ([PAGE, QUESTION, ('beside', (0, 0, 800, 1080))], None)])       # over its edge, but not over its middle
+def test_a_question_is_covered_by_the_window_drawn_over_its_middle(windows, over):
+    assert notices._over_the_middle(on_hyprland(*windows, layers=['omarchy-notifications']), 'sensitive') == over
+
+
+def test_a_question_that_hyprland_does_not_show_is_not_in_front():
+    assert notices._over_the_middle(on_hyprland(PAGE), 'sensitive') == notices.NOWHERE
+
+
+def test_a_card_that_omarchy_closed_itself_is_not_waited_for(monkeypatch):
+    def closed(ctx, notice):
+        raise RecipeBlocked('the banner closed or was replaced before the click')
+    monkeypatch.setattr(notices.tray, '_banner_open', closed)
+    monkeypatch.setattr(notices.seen, 'screen', lambda ctx: pytest.fail('looked for a card that is gone'))
+    with pytest.raises(RecipeBlocked, match='the banner closed'):
+        notices._on_the_card(SimpleNamespace(wait=lambda look, *_, **__: look()), {'id': 1})
+
+
+@pytest.mark.parametrize('moves', [True, False])
+def test_the_card_is_closed_also_when_the_pointer_does_not_move(monkeypatch, moves):
+    did = []
+
+    def away(ctx):
+        did.append('away')
+        if not moves:
+            raise RecipeBlocked('no input')
+    monkeypatch.setattr(notices.tray, '_pointer_away', away)
+    ctx = SimpleNamespace(clear_screen=lambda: did.append('cleared'))
+    if moves:
+        notices._off_the_card(ctx)
+    else:
+        with pytest.raises(RecipeBlocked):
+            notices._off_the_card(ctx)
+    assert did == ['away', 'cleared']
