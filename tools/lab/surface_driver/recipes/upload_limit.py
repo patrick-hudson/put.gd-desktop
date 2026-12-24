@@ -220,6 +220,11 @@ def upload_limit(ctx):
     ctx.wait(lambda: ctx.call('recording.capabilities').get('active') != rid, 'the first recording is gone', timeout=20)
 
     rid = _recorded(ctx, scope, IMAGES)
-    in_turn.look(ctx, lambda: review._choose_format(ctx, rid, 'gif'), lambda: _refused(ctx, rid, says_type, TYPE, 'not-this-type', 'destination_type_unsupported'),
+
+    def a_type_it_takes():
+        # The line about the type comes a moment after the window; on Mint a list of formats opened before it did not stay open.
+        ctx.wait(lambda: review._state(ctx, rid)['upload'].get('warning'), 'the window is done with its first look at the type')
+        review._choose_format(ctx, rid, 'gif')
+    in_turn.look(ctx, a_type_it_takes, lambda: _refused(ctx, rid, says_type, TYPE, 'not-this-type', 'destination_type_unsupported'),
                  other_format, shows=TYPE, kept='not-this-type')
     in_turn.end(ctx)
