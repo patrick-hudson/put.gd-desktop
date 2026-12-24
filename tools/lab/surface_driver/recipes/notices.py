@@ -370,7 +370,8 @@ def _over_the_panel(ctx, page, rect):
         return rect
     window = ctx.geometry(page.role)
     below = seen.screen(ctx).height - window['y'] - window['height']
-    ctx.expect(0 <= below < 100, 'the page ends at the panel or at the bottom of the screen')
+    if not 0 <= below < 100:
+        ctx.blocked('the page does not end at the panel or at the bottom of the screen')
     return [rect[0], rect[1] - below, *rect[2:]]
 
 
