@@ -26,8 +26,10 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QToolButton>
+#include <QStandardItemModel>
 #include "Announcements.h"
 #include "ui/HistoryDrag.h"
+#include "ui/HistoryFilmstrip.h"
 #include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
 #include "core/Recovery.h"
@@ -238,6 +240,62 @@ private slots:
   QVERIFY(!strip->isVisible()&&!stage->isVisible());
   view.command({{"action","retryLoading"}},[](Error e,QJsonObject){QVERIFY(!e);});
   PUTGD_TRY_VERIFY(strip->isVisible()&&stage->isVisible());
+ }
+
+ // #3754: Filmstrip uses the same fallback icon as Grid/List for every kind without a thumbnail.
+ void filmstripFallbackIconMatchesGridForEveryKind(){
+  auto makeAlbum=[](const QString& firstType){
+   QJsonArray items;
+   if(!firstType.isEmpty())items.append(QJsonObject{{"name","first"},{"type",firstType},{"size",10}});
+   return QJsonObject{{"mime",HistoryModel::pageMime},{"category","other"},{"name","Album"},{"page",QJsonObject{{"manifest",QJsonObject{{"items",items}}}}}};
+  };
+  struct Case { QString label; QJsonObject record; bool failed; QString expectedIcon; };
+  const QList<Case> cases{
+   {"image",  QJsonObject{{"category","images"},{"name","shot.png"}}, false, "images"},
+   {"video",  QJsonObject{{"category","videos"},{"name","clip.mp4"}}, false, "record"},
+   {"text",   QJsonObject{{"category","text"},{"name","note.txt"}},   false, "clipboard"},
+   {"file",   QJsonObject{{"category","other"},{"name","doc.pdf"}},   false, "document"},
+   {"link",   QJsonObject{{"category","links"},{"name","Short link"}},false, "open-external"},
+   {"album-image", makeAlbum("image/png"),  false, "images"},
+   {"album-video", makeAlbum("video/mp4"),  false, "record"},
+   {"album-text",  makeAlbum("text/plain"), false, "clipboard"},
+   {"album-other", makeAlbum("application/pdf"), false, "document"},
+   {"album-empty", makeAlbum({}),           false, "document"},
+   {"failed-edit", QJsonObject{{"operation",QJsonObject{{"action","edit"},{"state","failed"}}},{"name","Region & edit capture"},{"records",QJsonArray{}}}, true, "document"},
+  };
+
+  HistoryFrame delegate;
+  const QSize size=HistoryFrame::cell();
+  const QRect box(4,3,size.width()-8,Ui::scaled(73));
+  const QRect picture=box.adjusted(4,4,-4,-4);
+  const int side=Ui::scaled(28);
+  const QRect iconRect(picture.center()-QPoint(side/2,side/2),QSize(side,side));
+  auto renderIconOnWell=[&](const QString& iconName){
+   QImage img(size,QImage::Format_ARGB32_Premultiplied);
+   img.fill(Theme::current().well);
+   QPainter p(&img);
+   Ui::icon(iconName).paint(&p,iconRect);
+   return img.copy(iconRect);
+  };
+  const QImage textGlyph=renderIconOnWell("text");
+
+  for(const auto& c:cases){
+   QCOMPARE(historyFallbackIcon(c.record),c.expectedIcon);
+   QStandardItemModel model(1,1);
+   model.setData(model.index(0,0),c.record,HistoryModel::RecordRole);
+   model.setData(model.index(0,0),c.failed,HistoryModel::FailedRole);
+   QImage rendered(size,QImage::Format_ARGB32_Premultiplied);
+   rendered.fill(Qt::transparent);
+   QPainter painter(&rendered);
+   QStyleOptionViewItem opt;
+   opt.rect=QRect(QPoint(0,0),size);
+   delegate.paint(&painter,opt,model.index(0,0));
+   painter.end();
+   const QImage actualCenter=rendered.copy(iconRect);
+   const QImage expectedCenter=renderIconOnWell(c.expectedIcon);
+   QVERIFY2(actualCenter==expectedCenter,qPrintable(c.label+": filmstrip center icon does not match "+c.expectedIcon));
+   QVERIFY2(actualCenter!=textGlyph,qPrintable(c.label+": filmstrip unexpectedly painted the text T icon"));
+  }
  }
 
  // #3237: the wide list's choice to keep details closed is handed out to be kept, and a new window can start with it.

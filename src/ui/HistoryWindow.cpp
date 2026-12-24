@@ -266,13 +266,6 @@ void paintVideoBadge(QPainter& p,const QRect& picture,const QString& length){
  }
  p.restore();
 }
-// #2179: a page's thumbnail badge, the page-stack glyph on the media scrim, fixed in its corner.
-void paintPageBadge(QPainter& p,const QRect& picture,bool large){
- const int side=qMin(Ui::scaled(large?26:20),qMin(picture.width(),picture.height())),inset=large?space(Space::s):space(Space::xs);if(side<12)return;
- const QRect box(picture.right()-inset-side+1,picture.bottom()-inset-side+1,side,side);
- p.save();p.setRenderHint(QPainter::Antialiasing);Ui::paintRoundedBox(&p,box,Theme::mediaScrim(),{},4);
- const int glyph=side*3/4;Ui::icon("page-stack",Theme::onMedia()).paint(&p,QRect(box.center()-QPoint(glyph/2,glyph/2),QSize(glyph,glyph)));p.restore();
-}
 // Keep source pixels so resizing an inspector or its dialog refits the image.
 class HistoryPreview final:public QLabel {
 public:
@@ -998,13 +991,12 @@ public:
   if(!image.isNull()){const auto target=grid()?image.size()*qMin(1.0,qMax(double(thumb.width())/image.width(),double(thumb.height())/image.height())):thumb.size();const auto scaled=scaledThumbnail(image,target);const QPoint origin(thumb.center().x()-scaled.width()/2,thumb.center().y()-scaled.height()/2);p->drawImage(origin,scaled);if(!grid())picture=QRect(origin,scaled.size()).intersected(thumb);if(video(record)&&!page)paintVideoBadge(*p,grid()?thumb:QRect(origin,scaled.size()),HistoryModel::duration(image.text(HistoryModel::durationKey).toLongLong()));}
   else{
    // No preview: an honest file-type glyph, never a fabricated picture. A page shows its first item's type.
-   auto category=record["category"].toString();const int side=grid()?36:24;
-   if(page){const auto items=HistoryModel::pageItems(record);const auto type=items.isEmpty()?QString():items.first().toObject().value("type").toString();category=type.startsWith("image/")?"images":type.startsWith("video/")?"videos":type.startsWith("text/")?"text":"other";}
-   Ui::icon(category=="images"?"images":category=="videos"?"record":category=="text"?"clipboard":category=="links"?"open-external":"document").paint(p,QRect(thumb.center()-QPoint(side/2,side/2),QSize(side,side)));
+   const int side=grid()?36:24;
+   Ui::icon(historyFallbackIcon(record)).paint(p,QRect(thumb.center()-QPoint(side/2,side/2),QSize(side,side)));
   }
   p->restore();
   // #2179: a page carries the page-stack badge at its picture's lower right (a gallery's recovery action is lower left).
-  if(page)paintPageBadge(*p,picture,grid());
+  if(page)paintHistoryPageBadge(*p,picture,grid());
 
   // The primary action uses its own measured width; hover icons keep a fixed slot.
   const auto action=i.data(HistoryModel::PrimaryActionRole).toString();const bool showPrimary=primaryShown(i);const bool routineActionsShown=inlineActions(i)&&(hover||chosen||(grid()&&(i==view_->currentIndex()||i==actionIndex_))||((option.state&QStyle::State_HasFocus)&&view_->hasFocus()));const bool actionsShown=routineActionsShown||(inlineActions(i)&&(recovery(i)||(grid()&&failed)));
