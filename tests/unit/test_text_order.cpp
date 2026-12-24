@@ -235,53 +235,188 @@ private slots:
   Code code;code.text=true;code.content="code";code.length=4;code.quad={QPoint(10,120),QPoint(40,120),QPoint(40,150),QPoint(10,150)};job.recognition.codes={code};
   QCOMPARE(toTextResult(job,{}).lineSides,sides);
  }
- // #3020: every column of this table has three or more words, like text set in columns. Its lines or its shaded rows
- // show that it is read across. Two windows with a picture between them have neither.
+ // #3020: every column of this table has three or more words, like text set in columns. Its lines, its shaded rows
+ // or its framed heading show that it is read across, and wrapped cells inside ruled or shaded rows stay whole.
+ // Two windows with a picture, a border or a gap between them have none of those.
  void aRuledTableIsReadAcross_data() {
   QTest::addColumn<QString>("look");QTest::addColumn<bool>("across");
   QTest::newRow("lines between the rows")<<"lines"<<true;
   QTest::newRow("lines around every cell")<<"grid"<<true;
   QTest::newRow("every other row shaded")<<"shaded"<<true;
   QTest::newRow("two lines in the left cells")<<"lines wrapped"<<true;
-  QTest::newRow("two lines in every cell but the heading")<<"lines wrapped both"<<false;
+  QTest::newRow("two lines in every cell but the heading")<<"lines wrapped both"<<true;
+  QTest::newRow("every other row shaded, two lines in every cell")<<"shaded wrapped both"<<true;
+  QTest::newRow("vertically centred cells with lines")<<"lines valign"<<true;
+  QTest::newRow("booktabs rules around the heading and foot")<<"booktabs"<<true;
+  QTest::newRow("shaded heading with no lines in the body")<<"header"<<true;
   QTest::newRow("nothing between the columns")<<"plain"<<false;
   QTest::newRow("two lines on the left and nothing between")<<"plain wrapped"<<false;
   QTest::newRow("a few lines on the page")<<"few"<<false;
   QTest::newRow("a picture between two windows")<<"picture"<<false;
   QTest::newRow("a window with lines beside another")<<"window"<<false;
   QTest::newRow("windows with lines and a gap between them")<<"windows"<<false;
+  QTest::newRow("touching windows with shaded headings")<<"touching windows"<<false;
+  QTest::newRow("borderless tiled windows with shaded headings")<<"borderless windows"<<false;
   QTest::newRow("a slow change of shade")<<"gradient"<<false;
  }
  void aRuledTableIsReadAcross() {
   QFETCH(QString,look);QFETCH(bool,across);
-  const bool wrapped=look.contains("wrapped");const int pitch=wrapped?70:43,count=wrapped?26:40,end=9+count*pitch;
-  QList<Cell> cells;
+  const bool wrapped=look.contains("wrapped")||look.contains("valign");
+  const int pitch=wrapped?70:43,count=wrapped?26:40,end=9+count*pitch;
+  QList<Cell> cells;QStringList cellOrder;
   for(int i=0;i<count;++i){
    const int y=20+i*pitch;
-   cells.append({60,y,QStringLiteral("the left cell of row %1").arg(i)});
-   cells.append({1060,y,QStringLiteral("what the right one says %1").arg(i)});
-   if(wrapped)cells.append({60,y+26,QStringLiteral("and more of the cell %1").arg(i)});
-   if(look.contains("both")&&i>0)cells.append({1060,y+26,QStringLiteral("and more on the right %1").arg(i)});
+   const QString l1=i==5?QStringLiteral("write to jane.doe@example.com row %1").arg(i):QStringLiteral("the left cell of row %1").arg(i);
+   const QString l2=QStringLiteral("and more of the cell %1").arg(i);
+   const QString r1=i==10?QStringLiteral("call 555-010-0199 on row %1").arg(i):QStringLiteral("what the right one says %1").arg(i);
+   const QString r2=QStringLiteral("and more on the right %1").arg(i);
+   const int ry=look.contains("valign")?y+13:y;
+   cells.append({60,y,l1});
+   cells.append({1060,ry,r1});
+   if(wrapped)cells.append({60,y+26,l2});
+   if(look.contains("both")&&i>0)cells.append({1060,y+26,r2});
+   cellOrder.append(l1);
+   if(wrapped)cellOrder.append(l2);
+   cellOrder.append(r1);
+   if(look.contains("both")&&i>0)cellOrder.append(r2);
   }
+  std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
   QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
   const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
   for(int i=0;i<count;++i){
    const int line=9+(i+1)*pitch;
    if(look.startsWith("lines")||look=="grid"||(look=="few"&&i%10==0))fill({40,line,1900,1},220);
-   if(look=="shaded"&&i%2)fill({40,line-pitch,1900,pitch},246);
+   if(look.startsWith("shaded")&&i%2)fill({40,line-pitch,1900,pitch},246);
    if(look=="window"||look=="windows")fill({0,line,980,1},220);
    if(look=="windows")fill({1040,line,960,1},220);
   }
   if(look=="grid")for(const int x:{40,780,1940})fill({x,9,1,end-9},220);
+  if(look=="booktabs"){fill({40,9,1900,1},180);fill({40,9+pitch,1900,1},180);fill({40,end,1900,1},180);}
+  if(look=="header")fill({40,9,1900,pitch},235);
+  if(look=="touching windows"){fill({0,9,980,pitch},235);fill({981,9,1019,pitch},235);fill({980,0,1,2000},180);}
+  if(look=="borderless windows")fill({0,9,2000,pitch},235);
   if(look=="window")fill({980,0,1,2000},180);
   if(look=="windows")fill({980,0,60,2000},120);
   if(look=="picture")for(int y=0;y<2000;++y)for(int x=600;x<1000;++x)page.scanLine(y)[x]=uchar((x*7+y*13)%200);
   if(look=="gradient")for(int y=0;y<2000;++y)fill({0,y,2000,1},255-y/8);
-  const auto lines=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page).result.text.split('\n',Qt::SkipEmptyParts);
+  const auto now=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page);
+  const auto before=read(page.size(),cells,false,-1,QStringLiteral("paddle"),page);
+  const auto lines=now.result.text.split('\n',Qt::SkipEmptyParts);
   QStringList rows,columns;
   for(const auto& cell:cells)rows.append(cell.text);
   for(const bool left:{true,false})for(const auto& cell:cells)if((cell.x==60)==left)columns.append(cell.text);
-  QCOMPARE(lines,across?rows:columns);
+  const bool rowBanded=look.startsWith("lines")||look=="grid"||look.startsWith("shaded");
+  QCOMPARE(lines,across?(rowBanded?cellOrder:rows):columns);
+  // Row-banded tables measure gaps between bands consistently (no spurious blank lines after shorter right cells).
+  if(across&&rowBanded)QCOMPARE(now.result.text,cellOrder.join('\n'));
+  // Quick redact reads the same candidates, whatever the copied order is.
+  QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+  QCOMPARE(now.marks,before.marks);
+  QCOMPARE(now.marks,(QStringList{"email: jane.doe@example.com","phone: 555-010-0199"}));
+ }
+ // #3020: shaded section rows or midrules over unruled single-line rows keep row-by-row order inside each group,
+ // for both narrow key/value property lists and wide multi-word tables.
+ void groupedRowsUnderSectionHeadersStayRowByRow_data() {
+  QTest::addColumn<bool>("wide");
+  QTest::newRow("narrow key-value property list")<<false;
+  QTest::newRow("wide multi-word grouped table")<<true;
+ }
+ void groupedRowsUnderSectionHeadersStayRowByRow() {
+  QFETCH(bool,wide);
+  const int pitch=43;
+  QList<Cell> cells;QStringList expected;
+  QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  int row=0;
+  for(int group=0;group<6;++group){
+   const int hy=20+row*pitch;
+   fill({40,hy-10,1900,pitch},235);
+   const QString hl=QStringLiteral("Section %1 heading").arg(group),hr=wide?QStringLiteral("Summary of group %1").arg(group):QStringLiteral("Status");
+   cells.append({60,hy,hl});cells.append({1060,hy,hr});
+   expected.append(hl);expected.append(hr);
+   ++row;
+   for(int item=0;item<3;++item){
+    const int y=20+row*pitch;
+    const QString l=wide?QStringLiteral("the left label of item %1 %2").arg(group).arg(item):QStringLiteral("Property %1 %2").arg(group).arg(item);
+    const QString r=wide?QStringLiteral("what the right column holds %1 %2").arg(group).arg(item):QStringLiteral("Val%1").arg(group*10+item);
+    cells.append({60,y,l});cells.append({1060,y,r});
+    expected.append(l);expected.append(r);
+    ++row;
+   }
+  }
+  const auto now=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page);
+  QCOMPARE(now.result.text.split('\n',Qt::SkipEmptyParts),expected);
+ }
+ // #3020 (R2-1): two-line wrapped cells with airy line spacing (pitch ~1.7x box height, as tight word boxes or
+ // wide leading produce) still copy cell by cell because their inner gap is smaller than the cross-divider gap.
+ void airyWrappedCellsStayWhole() {
+  const int boxH=16,linePitch=27,rowPitch=76,count=12;
+  QImage page(2000,1000,QImage::Format_Grayscale8);page.fill(255);
+  for(int i=0;i<=count;++i){
+   const int y=10+i*rowPitch;
+   for(int x=40;x<1940;++x)page.scanLine(y)[x]=210;
+  }
+  Recognition job;QStringList expected;
+  const auto addLine=[&](int x,int y,const QString& text){
+   const int lineIdx=int(job.lines.size());
+   const auto parts=text.split(' ');
+   int cx=x;
+   for(const auto& p:parts){
+    Word w;w.text=p;w.rect=QRect(cx,y,int(p.size())*9,boxH);w.confidence=95;w.line=lineIdx;w.lineHeight=boxH;w.kept=true;
+    job.words.append(w);cx+=w.rect.width()+8;
+   }
+   job.lines.append({QRect(x,y,cx-x,boxH),0});
+  };
+  for(int i=0;i<count;++i){
+   const int y=24+i*rowPitch;
+   const QString l1=QStringLiteral("left cell row %1 line one").arg(i);
+   const QString l2=QStringLiteral("left cell row %1 line two").arg(i);
+   const QString r1=QStringLiteral("right cell row %1 line one").arg(i);
+   const QString r2=QStringLiteral("right cell row %1 line two").arg(i);
+   // Engine row order interleaves left and right lines at the same y.
+   addLine(60,y,l1);addLine(1060,y,r1);
+   addLine(60,y+linePitch,l2);addLine(1060,y+linePitch,r2);
+   expected<<l1<<l2<<r1<<r2;
+  }
+  const QList<QRect> panels{QRect(40,0,900,count*rowPitch+20),QRect(1040,0,900,count*rowPitch+20)};
+  const auto text=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}));
+  QCOMPARE(text.split('\n',Qt::SkipEmptyParts),expected);
+ }
+ // #3020: a row-spanning merged cell in column 1 (whose adjacent gap has no rule across its middle) stays whole,
+ // even when rules between columns 2 and 3 divide the rows beside it.
+ void mergedCellSpanningRowsStaysWhole() {
+  const int pitch=55,count=8;
+  QList<Cell> cells;QStringList expected;
+  QImage page(2100,600,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  for(int i=0;i<=count;++i){
+   const int y=10+i*pitch;
+   // Rows 2..4 are merged in column 1: no horizontal rule across gap 1 at dividers 3 and 4, only across gap 2.
+   if(i==3||i==4)fill({700,y,1360,1},200);
+   else fill({40,y,2020,1},200);
+  }
+  for(const int x:{40,700,1400,2060})fill({x,10,1,count*pitch},200);
+  for(int i=0;i<count;++i){
+   const int y=22+i*pitch;
+   if(i!=3&&i!=4){
+    const QString c0=QStringLiteral("col one row %1 text").arg(i);
+    cells.append({60,y,c0});
+    expected.append(c0);
+    if(i==2){
+     const QString m1=QStringLiteral("merged cell line two"),m2=QStringLiteral("merged cell line three");
+     cells.append({60,y+pitch,m1});cells.append({60,y+2*pitch,m2});
+     expected.append(m1);expected.append(m2);
+    }
+   }
+   const QString c1=QStringLiteral("col two row %1 text").arg(i),c2=QStringLiteral("col three row %1 text").arg(i);
+   cells.append({760,y,c1});cells.append({1460,y,c2});
+   expected.append(c1);expected.append(c2);
+  }
+  std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
+  const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;
+  const QList<QRect> panels{QRect(50,15,630,count*pitch),QRect(750,15,630,count*pitch),QRect(1450,15,600,count*pitch)};
+  const auto lines=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())})).split('\n',Qt::SkipEmptyParts);
+  QCOMPARE(lines,expected);
  }
  // One long cell in each column, on rows far apart, and no upright strip of the table is empty.
  void longCellsDoNotHideTheLinesOfATable() {
@@ -296,6 +431,50 @@ private slots:
   const auto lines=[&](const GreyView& image){return copiedText(inPanelOrder(job,panels,image)).split('\n',Qt::SkipEmptyParts);};
   for(const auto& cell:cells)rows.append(cell.text);
   QCOMPARE(lines({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}),rows);QVERIFY(lines({})!=rows);
+ }
+ // #3020: on a 3-column grid table, a short header's vertical rule can split columns 2 and 3 horizontally into
+ // stacked sub-panels (header, top rows, bottom rows) while column 1 stays whole. The whole table still copies
+ // row by row, cell by cell, while an unrelated panel below the table stays apart.
+ void stackedSubPanelsInAGridTableStayInRowOrder() {
+  const int pitch=70,count=10;
+  QList<Cell> cells;QStringList expected;
+  const auto addRow=[&](int i){
+   const int y=20+i*pitch;
+   const QString c0a=i==0?QStringLiteral("Column One Heading"):QStringLiteral("row %1 col one first line").arg(i);
+   const QString c0b=QStringLiteral("row %1 col one second line").arg(i);
+   const QString c1a=i==0?QStringLiteral("Column Two Heading"):QStringLiteral("row %1 col two first line").arg(i);
+   const QString c1b=QStringLiteral("row %1 col two second line").arg(i);
+   const QString c2a=i==0?QStringLiteral("Column Three Heading"):QStringLiteral("row %1 col three first line").arg(i);
+   const QString c2b=QStringLiteral("row %1 col three second line").arg(i);
+   cells.append({60,y,c0a});cells.append({760,y,c1a});cells.append({1460,y,c2a});
+   if(i>0){cells.append({60,y+26,c0b});cells.append({760,y+26,c1b});cells.append({1460,y+26,c2b});}
+   expected.append(c0a);if(i>0)expected.append(c0b);
+   expected.append(c1a);if(i>0)expected.append(c1b);
+   expected.append(c2a);if(i>0)expected.append(c2b);
+  };
+  for(int i=0;i<count;++i)addRow(i);
+  const QString footnote=QStringLiteral("Footnote below column two stays separate");
+  cells.append({760,count*pitch+80,footnote});
+  expected.append(footnote);
+  std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
+  QImage page(2100,900,QImage::Format_Grayscale8);page.fill(24);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  for(int i=0;i<=count;++i)fill({40,10+i*pitch,2020,1},90);
+  for(const int x:{40,700,1400,2060})fill({x,10,1,count*pitch},90);
+  const auto job=RowEngine(cells,QFontMetrics(font())).recognize({}).recognition;
+  // Column 1 is one panel; columns 2 and 3 are each split into header (row 0), top (rows 1..6) and bottom (rows 7..9),
+  // plus an unrelated footnote panel below column 2 outside the table's vertical range.
+  const QList<QRect> panels{
+   QRect(50,15,630,720),
+   QRect(750,15,630,50),QRect(1450,15,600,50),
+   QRect(750,85,630,415),QRect(1450,85,600,415),
+   QRect(750,505,630,225),QRect(1450,505,600,225),
+   QRect(750,count*pitch+75,630,40),
+  };
+  const auto text=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}));
+  QCOMPARE(text.split('\n',Qt::SkipEmptyParts),expected);
+  // The footnote stayed a separate panel (preceded by a blank line after the table).
+  QVERIFY(text.endsWith(QStringLiteral("\n\n")+footnote));
  }
  // #3098: the two are nearly the same shape. In a number, an O that the model found hardly likelier than a 0 is a 0.
  void anUncertainOInANumberIsAZero_data() {

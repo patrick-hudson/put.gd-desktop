@@ -325,22 +325,58 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   }
   parts[panel].append(i);
  }
- // A table with wide gaps looks like columns too, and is read across: two panels stay together, in the engine's
- // order, when three in four lines of the shorter one share a row with the other and one of them typically holds
- // one or two words a line (a size, a date, a name). With more words in every column the words alone look like text set
- // in columns, but the picture can tell: a table's lines and its shaded rows run on between its columns (#3020).
+ // A table with wide gaps looks like columns too, and is read across: two panels stay together when three in four
+ // lines of the shorter one share a row with the other and one of them typically holds one or two words a line
+ // (a size, a date, a name). With more words in every column the words alone look like text set in columns, but the
+ // picture can tell (#3020): horizontal lines or shaded rows between the rows (including multi-line cells, which are
+ // then ordered row by row, cell by cell so a cell's lines stay together), or a shaded or booktabs-ruled header
+ // framing aligned body rows across an unbroken gap.
  struct Row { int top=0,bottom=0,words=0; };
  QList<QList<Row>> rows(panels.size());QList<int> typical(panels.size(),0),whole(panels.size());
+ QList<int> minLeft(panels.size(),std::numeric_limits<int>::max()),maxRight(panels.size(),0);
  for(int p=0;p<panels.size();++p){
   whole[p]=p;int line=-1;
   for(const int i:std::as_const(parts[p])){
    const auto& w=job.words[i];if(!w.kept)continue;
    if(w.line!=line)rows[p].append({w.rect.top(),w.rect.bottom(),0});
    auto& row=rows[p].last();row.top=std::min(row.top,w.rect.top());row.bottom=std::max(row.bottom,w.rect.bottom());++row.words;line=w.line;
+   minLeft[p]=std::min(minLeft[p],w.rect.left());maxRight[p]=std::max(maxRight[p],w.rect.right()+1);
   }
   QList<int> counts;for(const auto& row:std::as_const(rows[p]))counts.append(row.words);
   if(!counts.isEmpty()){std::nth_element(counts.begin(),counts.begin()+counts.size()/2,counts.end());typical[p]=counts[counts.size()/2];}
  }
+ // Two close columns in one panel are two entries of the same visual row.
+ const auto visualRows=[](QList<Row> list){
+  std::sort(list.begin(),list.end(),[](const Row& x,const Row& y){return x.top<y.top;});
+  QList<Row> out;
+  for(const auto& row:std::as_const(list)){
+   if(!out.isEmpty()&&row.top+row.bottom<=2*out.last().bottom){
+    out.last().bottom=std::max(out.last().bottom,row.bottom);
+    out.last().words+=row.words;
+   }else out.append(row);
+  }
+  return out;
+ };
+ // Horizontal and vertical kept-word spans of one panel or a group of panels.
+ const auto xSpan=[&](int p)->std::pair<int,int>{
+  return minLeft[p]<maxRight[p]?std::pair(minLeft[p],maxRight[p]):std::pair(panels[p].left(),panels[p].right()+1);
+ };
+ const auto ySpan=[&](int p)->std::pair<int,int>{
+  if(rows[p].isEmpty())return {panels[p].top(),panels[p].bottom()};
+  int top=rows[p].first().top,bottom=rows[p].first().bottom;
+  for(const auto& r:std::as_const(rows[p])){top=std::min(top,r.top);bottom=std::max(bottom,r.bottom);}
+  return {top,bottom};
+ };
+ const auto groupXSpan=[&](const QList<int>& group)->std::pair<int,int>{
+  int lo=image.width,hi=0;
+  for(const int p:group){lo=std::min(lo,minLeft[p]);hi=std::max(hi,maxRight[p]);}
+  return {lo,hi};
+ };
+ const auto groupYSpan=[&](const QList<int>& group)->std::pair<int,int>{
+  int lo=std::numeric_limits<int>::max(),hi=0;
+  for(const int p:group){const auto s=ySpan(p);lo=std::min(lo,s.first);hi=std::max(hi,s.second);}
+  return {lo,hi};
+ };
  // The rows of the panel with fewer that stand beside one of the other's.
  const auto sharedRows=[&](int a,int b){
   const auto& few=rows[rows[a].size()<=rows[b].size()?a:b];const auto& many=rows[rows[a].size()<=rows[b].size()?b:a];
@@ -364,65 +400,489 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   }
   return false;
  };
- // Whether the empty space between two panels has a line, or another shade, between two in three of the rows they share.
- // With two lines in every cell it is only half: read across, those would be mixed up. It has to reach from the words on
- // one side to those on the other, but for the few pixels of an upright line: a window's own lines end at its border. And
- // it has to begin sharply, which the slow change of a wallpaper or a gradient does not.
- const auto ruled=[&](int a,int b){
-  if(!image.valid())return false;
-  const int l=panels[a].center().x()<=panels[b].center().x()?a:b,r=l==a?b:a;
-  auto shared=sharedRows(a,b);std::sort(shared.begin(),shared.end(),[](const Row& x,const Row& y){return x.top<y.top;});
-  // Two close columns in one panel are two entries of the same row.
-  QList<Row> beside;
-  for(const auto& row:std::as_const(shared)){
-   if(!beside.isEmpty()&&row.top+row.bottom<=2*beside.last().bottom)beside.last().bottom=std::max(beside.last().bottom,row.bottom);
-   else beside.append(row);
+ // True when another kept-word panel sits horizontally between l and r in their vertical overlap.
+ // Pixel-scanning checks run only on direct horizontal neighbours so multi-panel pages stay O(P).
+ const auto hasPanelBetween=[&](int l,int r){
+  const auto lx=xSpan(l),rx=xSpan(r),ly=ySpan(l),ry=ySpan(r);
+  const int lc=(lx.first+lx.second)/2,rc=(rx.first+rx.second)/2;
+  const int from=std::max(ly.first,ry.first),to=std::min(ly.second,ry.second);
+  if(to<=from||rc<=lc)return false;
+  for(int m=0;m<panels.size();++m){
+   if(m==l||m==r||rows[m].isEmpty())continue;
+   const auto mx=xSpan(m);const int mc=(mx.first+mx.second)/2;
+   if(mc<=lc||mc>=rc)continue;
+   if(std::count_if(rows[m].cbegin(),rows[m].cend(),[&](const Row& row){return row.top<=to&&row.bottom>=from;})>=2)return true;
   }
-  int pairs=0,parted=0;
-  for(qsizetype i=1;i<beside.size();++i){
-   const int top=std::max(0,(beside[i-1].top+beside[i-1].bottom)/2),bottom=std::min((beside[i].top+beside[i].bottom)/2,image.height-1);
-   // Only the words here: a heading or one wide cell elsewhere doesn't narrow the space.
-   int from=std::max(0,panels[l].left()),to=std::min(image.width,panels[r].right()+1);
-   const auto here=[&](const Word& w){return w.kept&&w.rect.top()<=bottom&&w.rect.bottom()>=top;};
-   for(const int w:std::as_const(parts[l]))if(here(job.words[w]))from=std::max(from,job.words[w].rect.right()+1);
-   for(const int w:std::as_const(parts[r]))if(here(job.words[w]))to=std::min(to,job.words[w].rect.left());
-   if(bottom<=top||to-from<16)continue;
-   // The shade of a row of pixels, or -1 when it isn't the same all the way.
-   const auto shade=[&](int y){
-    const auto* row=image.row(y);const int first=row[from],middle=row[(from+to)/2],last=row[to-1];
-    const int level=std::max(std::min(first,middle),std::min(std::max(first,middle),last));int other=0;
-    for(int x=from;x<to;++x)if(std::abs(row[x]-level)>2&&++other>4)return -1;
-    return level;
-   };
-   ++pairs;std::array<int,3> recent{-1,-1,-1};
-   for(int y=top;y<=bottom;++y){
-    const int next=shade(y);
-    if(next>=0&&std::any_of(recent.cbegin(),recent.cend(),[&](int before){return before>=0&&std::abs(next-before)>=5;})){++parted;break;}
-    recent[size_t(y%3)]=next;
+  return false;
+ };
+ // The empty horizontal span [from, to) between words of left panels and right panels overlapping [top, bottom].
+ // Falls back to each side's kept-word span (inside any outer table border).
+ const auto gapSpanGroups=[&](const QList<int>& ls,const QList<int>& rs,int top,int bottom)->std::pair<int,int>{
+  if(!image.valid()||ls.isEmpty()||rs.isEmpty())return {0,0};
+  const auto [lMin,lMax]=groupXSpan(ls);const auto [rMin,rMax]=groupXSpan(rs);
+  if(lMin>=lMax||rMin>=rMax)return {0,0};
+  int from=std::clamp(lMin,0,image.width),to=std::clamp(rMax,0,image.width);
+  const auto here=[&](const Word& w){return w.kept&&w.rect.top()<=bottom&&w.rect.bottom()>=top;};
+  for(const int l:ls)for(const int w:std::as_const(parts[l]))if(here(job.words[w]))from=std::max(from,job.words[w].rect.right()+1);
+  for(const int r:rs)for(const int w:std::as_const(parts[r]))if(here(job.words[w]))to=std::min(to,job.words[w].rect.left());
+  return {std::clamp(from,0,image.width),std::clamp(to,0,image.width)};
+ };
+ // When maxOutliers==0 (which rejects even a 1 px vertical border in the gutter), inset up to 8 px from word edges
+ // so PaddleOCR's 2-5 px box jitter stays clear of anti-aliased letters while leaving at least 16 px to check.
+ const auto trimInset=[](int from,int to,int maxOutliers)->std::pair<int,int>{
+  if(maxOutliers!=0)return {from,to};
+  const int inset=std::min(8,std::max(0,(to-from-16)/2));
+  return {from+inset,to-inset};
+ };
+ // The shade of a row of pixels across [from, to), or -1 when it isn't the same all the way.
+ const auto rowShade=[&](int from,int to,int y,int maxOutliers)->int{
+  if(y<0||y>=image.height||to-from<16)return -1;
+  const auto* row=image.row(y);const int first=row[from],middle=row[(from+to)/2],last=row[to-1];
+  const int level=std::max(std::min(first,middle),std::min(std::max(first,middle),last));int other=0;
+  for(int x=from;x<to;++x)if(std::abs(row[x]-level)>2&&++other>maxOutliers)return -1;
+  return level;
+ };
+ // First y in [top, bottom] where the gap shade steps sharply (>= 5 within 3 rows); -1 when none.
+ // When a long cell in [top, bottom] bridges the gap (width < 16), measure each row y between the sides' centres,
+ // trimmed only by words overlapping [y-1, y+1], so one long cell never hides a horizontal rule beside it.
+ const auto findDividerGroups=[&](const QList<int>& ls,const QList<int>& rs,int top,int bottom,int maxOutliers,int* dividerShade=nullptr)->int{
+  top=std::max(0,top);bottom=std::min(bottom,image.height-1);
+  if(bottom<=top)return -1;
+  auto [rawFrom,rawTo]=gapSpanGroups(ls,rs,top,bottom);
+  auto [from,to]=trimInset(rawFrom,rawTo,maxOutliers);
+  const bool perRow=to-from<16;
+  const auto [lMin,lMax]=groupXSpan(ls);const auto [rMin,rMax]=groupXSpan(rs);
+  const int fallbackFrom=std::clamp((lMin+lMax)/2,0,image.width);
+  const int fallbackTo=std::clamp((rMin+rMax)/2,0,image.width);
+  if(perRow&&fallbackTo-fallbackFrom<16)return -1;
+  std::array<int,3> recent{-1,-1,-1};
+  for(int y=top;y<=bottom;++y){
+   int rowFrom=from,rowTo=to;
+   if(perRow){
+    rowFrom=fallbackFrom;rowTo=fallbackTo;
+    const auto touches=[&](const Word& w){return w.kept&&w.rect.top()<=y+1&&w.rect.bottom()>=y-1;};
+    for(const int l:ls)for(const int w:std::as_const(parts[l]))if(touches(job.words[w]))rowFrom=std::max(rowFrom,job.words[w].rect.right()+1);
+    for(const int r:rs)for(const int w:std::as_const(parts[r]))if(touches(job.words[w]))rowTo=std::min(rowTo,job.words[w].rect.left());
+    std::tie(rowFrom,rowTo)=trimInset(rowFrom,rowTo,maxOutliers);
+   }
+   const int next=rowShade(rowFrom,rowTo,y,maxOutliers);
+   if(next>=0&&std::any_of(recent.cbegin(),recent.cend(),[&](int before){return before>=0&&std::abs(next-before)>=5;})){
+    if(dividerShade)*dividerShade=next;
+    return y;
+   }
+   recent[size_t(y%3)]=next;
+  }
+  return -1;
+ };
+ const auto findDivider=[&](int l,int r,int top,int bottom,int maxOutliers,int* dividerShade=nullptr)->int{
+  return findDividerGroups({l},{r},top,bottom,maxOutliers,dividerShade);
+ };
+ // Scan horizontal row dividers between two panel groups across their overlapping rows.
+ const auto scanGroupDividers=[&](const QList<int>& ls,const QList<int>& rs,int overlapTop,int overlapBottom)->QList<int>{
+  struct Span { int top=0,bottom=0; };
+  QList<Span> cores;
+  const auto addCores=[&](const QList<int>& group){
+   for(const int p:group)for(const auto& row:std::as_const(rows[p])){
+    const int mid=(row.top+row.bottom)/2;
+    if(mid<overlapTop||mid>overlapBottom)continue;
+    const int h=std::max(1,row.bottom-row.top+1),pad=h/4;
+    cores.append({row.top+pad,std::max(row.top+pad,row.bottom-pad)});
+   }
+  };
+  addCores(ls);addCores(rs);
+  if(cores.size()<2)return {};
+  std::sort(cores.begin(),cores.end(),[](const Span& a,const Span& b){return a.top<b.top;});
+  QList<Span> merged;
+  for(const auto& c:std::as_const(cores)){
+   if(!merged.isEmpty()&&c.top<=merged.last().bottom)merged.last().bottom=std::max(merged.last().bottom,c.bottom);
+   else merged.append(c);
+  }
+  QList<int> dividers;
+  for(qsizetype i=1;i<merged.size();++i){
+   const int y=findDividerGroups(ls,rs,merged[i-1].bottom,merged[i].top,4);
+   if(y>=0)dividers.append(y);
+  }
+  return dividers;
+ };
+ // Horizontal row dividers (lines or sharp shade transitions across the gap) between adjacent panels l and r.
+ // Works for both single-line and multi-line cells (including vertically centred cells), while rejecting
+ // sparse horizontal rules across two columns of an article (few) and side-by-side windows.
+ const auto ruledDividers=[&](int l,int r)->QList<int>{
+  if(!image.valid()||rows[l].isEmpty()||rows[r].isEmpty())return {};
+  const int overlapTop=std::max(panels[l].top(),panels[r].top()),overlapBottom=std::min(panels[l].bottom(),panels[r].bottom());
+  if(overlapBottom<=overlapTop)return {};
+  const auto dividers=scanGroupDividers({l},{r},overlapTop,overlapBottom);
+  if(dividers.size()<3)return {};
+  const int bandCount=int(dividers.size())+1;
+  const auto countBands=[&](const QList<Row>& list){
+   QList<QList<Row>> grouped(bandCount);
+   for(const auto& row:list){
+    const int mid=(row.top+row.bottom)/2;
+    const int b=int(std::upper_bound(dividers.cbegin(),dividers.cend(),mid)-dividers.cbegin());
+    grouped[b].append(row);
+   }
+   QList<int> counts(bandCount,0);
+   for(int b=0;b<bandCount;++b)counts[b]=int(visualRows(grouped[b]).size());
+   return counts;
+  };
+  const auto visL=countBands(rows[l]),visR=countBands(rows[r]);
+  int bandsL=0,bandsR=0,bothBands=0,compactBands=0,linesCompactL=0,linesCompactR=0,totalL=0,totalR=0;
+  for(int b=0;b<bandCount;++b){
+   totalL+=visL[b];totalR+=visR[b];
+   if(visL[b]>0)++bandsL;
+   if(visR[b]>0)++bandsR;
+   if(visL[b]>0&&visR[b]>0){
+    ++bothBands;
+    if(std::min(visL[b],visR[b])<=5){++compactBands;linesCompactL+=visL[b];linesCompactR+=visR[b];}
    }
   }
-  return pairs>=3&&3*parted>=2*pairs;
+  if(bothBands<3||4*bothBands<3*std::min(bandsL,bandsR)||4*compactBands<3*bothBands)return {};
+  if(3*linesCompactL<2*totalL||3*linesCompactR<2*totalR)return {};
+  return dividers;
  };
+ // A booktabs or header-shaded table: aligned single-line rows with no rules inside the body, framed by either
+ // a shaded header band on row 0 or top, header and bottom rules across a completely unbroken gap (maxOutliers==0,
+ // so even touching tiled windows with a 1 px border between them stay apart) that stops before at least one
+ // outer image edge (so borderless edge-to-edge tiled windows with matching tab bars stay apart too).
+ const auto headerFramed=[&](int l,int r)->bool{
+  if(!image.valid()||image.width<1)return false;
+  const auto visL=visualRows(rows[l]),visR=visualRows(rows[r]);
+  if(std::min(visL.size(),visR.size())*4<std::max(visL.size(),visR.size())*3)return false;
+  const auto beside=visualRows(sharedRows(l,r));
+  if(beside.size()<4)return false;
+  const int mid0=(beside[0].top+beside[0].bottom)/2,mid1=(beside[1].top+beside[1].bottom)/2;
+  int midRuleShade=-1;
+  const int midRuleY=findDivider(l,r,mid0,mid1,0,&midRuleShade);
+  if(midRuleY<0)return false;
+  for(qsizetype i=2;i<beside.size();++i){
+   const int a=(beside[i-1].top+beside[i-1].bottom)/2,b=(beside[i].top+beside[i].bottom)/2;
+   if(findDivider(l,r,a,b,4)>=0)return false;
+  }
+  const auto unbrokenShade=[&](const Row& row)->int{
+   auto [rawFrom,rawTo]=gapSpanGroups({l},{r},row.top,row.bottom);
+   auto [from,to]=trimInset(rawFrom,rawTo,0);
+   return rowShade(from,to,(row.top+row.bottom)/2,0);
+  };
+  const auto stopsBeforeEdge=[&](int y,int shade){
+   if(y<0||y>=image.height||shade<0)return false;
+   const auto* row=image.row(y);
+   return std::abs(int(row[0])-shade)>=5||std::abs(int(row[image.width-1])-shade)>=5;
+  };
+  const int body1=unbrokenShade(beside[1]),bodyMid=unbrokenShade(beside[beside.size()/2]),bodyLast=unbrokenShade(beside.last());
+  if(body1<0||bodyMid<0||bodyLast<0||std::abs(body1-bodyMid)>2||std::abs(body1-bodyLast)>2)return false;
+  const int h0=std::max(8,beside[0].bottom-beside[0].top+1);
+  const int topSpan=std::max(24,h0*3/2);
+  const bool topStep=findDivider(l,r,std::max(0,beside[0].top-topSpan),mid0,0)>=0;
+  const int hdrShade=unbrokenShade(beside[0]);
+  if(hdrShade>=0&&std::abs(hdrShade-body1)>=5&&(topStep||beside[0].top<h0)&&stopsBeforeEdge(mid0,hdrShade))return true;
+  const int hLast=std::max(8,beside.last().bottom-beside.last().top+1);
+  const int bottomSpan=std::max(24,hLast*3/2);
+  const int midLast=(beside.last().top+beside.last().bottom)/2;
+  return topStep&&stopsBeforeEdge(midRuleY,midRuleShade)&&findDivider(l,r,midLast,std::min(image.height-1,beside.last().bottom+bottomSpan),0)>=0;
+ };
+ struct Pair { int l=0,r=0,dx=0; };
+ QList<Pair> pairs;
  for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
-  if(whole[a]==whole[b]||!shareRows(a,b)||apart(a,b)||(std::min(typical[a],typical[b])>2&&!ruled(a,b)))continue;
+  const int l=panels[a].center().x()<=panels[b].center().x()?a:b,r=l==a?b:a;
+  pairs.append({l,r,panels[r].center().x()-panels[l].center().x()});
+ }
+ std::stable_sort(pairs.begin(),pairs.end(),[](const Pair& x,const Pair& y){return x.dx<y.dx;});
+ struct PairDividers { int l=0,r=0;QList<int> ys; };
+ QList<PairDividers> allDividers;
+ const auto unite=[&](int a,int b){
+  if(whole[a]==whole[b])return;
   const int from=std::max(whole[a],whole[b]),to=std::min(whole[a],whole[b]);
   for(auto& w:whole)if(w==from)w=to;
+ };
+ for(const auto& pair:std::as_const(pairs)){
+  const int a=pair.l,b=pair.r;
+  if(whole[a]==whole[b]||apart(a,b))continue;
+  const bool neighbour=!hasPanelBetween(a,b);
+  if(neighbour){
+   if(const auto divs=ruledDividers(a,b);!divs.isEmpty()){
+    allDividers.append({a,b,divs});
+    unite(a,b);
+    continue;
+   }
+  }
+  if(!shareRows(a,b))continue;
+  if(std::min(typical[a],typical[b])<=2||(neighbour&&headerFramed(a,b)))unite(a,b);
  }
- for(int p=0;p<panels.size();++p)if(whole[p]!=p){parts[whole[p]]+=parts[p];parts[p].clear();}
- if(std::count_if(parts.cbegin(),parts.cend(),[](const QList<int>& part){return !part.isEmpty();})<2)return job;
- for(auto& part:parts)std::sort(part.begin(),part.end());
+ const auto sameColumn=[](std::pair<int,int> a,std::pair<int,int> b){
+  const int ov=std::min(a.second,b.second)-std::max(a.first,b.first);
+  const int narrow=std::min(a.second-a.first,b.second-b.first);
+  return ov>0&&narrow>0&&2*ov>=narrow;
+ };
+ struct Column { int left=0,right=0;QList<int> memberPanels; };
+ const auto groupColumns=[&](const QList<int>& comp){
+  QList<int> byX=comp;
+  std::sort(byX.begin(),byX.end(),[&](int a,int b){return xSpan(a).first<xSpan(b).first;});
+  QList<Column> cols;
+  for(const int p:std::as_const(byX)){
+   const auto xs=xSpan(p);
+   int match=-1;
+   for(int c=0;c<cols.size();++c)if(sameColumn({cols[c].left,cols[c].right},xs)){match=c;break;}
+   if(match>=0){cols[match].left=std::min(cols[match].left,xs.first);cols[match].right=std::max(cols[match].right,xs.second);cols[match].memberPanels.append(p);}
+   else cols.append({xs.first,xs.second,{p}});
+  }
+  return cols;
+ };
+ const auto isRuledRoot=[&](int root){
+  return std::any_of(allDividers.cbegin(),allDividers.cend(),[&](const PairDividers& pd){return whole[pd.l]==root&&whole[pd.r]==root;});
+ };
+ // On a 3+ column grid table, a short header's vertical gridline can cause panels() to split one column
+ // horizontally into stacked sub-panels (e.g. header, top rows, bottom rows) while another column stays whole.
+ // Absorb any standalone sub-panel that lies horizontally inside one column of an already-ruled table, sits
+ // vertically beside that table's rows, and is separated from its column mate by a horizontal divider across
+ // the table gap.
+ if(!allDividers.isEmpty()){
+  for(bool changed=true;changed;){
+   changed=false;
+   QList<QList<int>> comps(panels.size());
+   for(int p=0;p<panels.size();++p)comps[whole[p]].append(p);
+   for(int root=0;root<panels.size();++root){
+    const auto& comp=comps[root];
+    if(comp.size()<2||!isRuledRoot(root))continue;
+    const auto [compTop,compBottom]=groupYSpan(comp);
+    const auto cols=groupColumns(comp);
+    if(cols.size()<2)continue;
+    for(int q=0;q<panels.size();++q){
+     if(whole[q]==root||comps[whole[q]].size()!=1||rows[q].isEmpty())continue;
+     const auto qy=ySpan(q);
+     if(qy.second<compTop||qy.first>compBottom)continue;
+     const auto qx=xSpan(q);
+     int colIdx=-1,matches=0;
+     for(int c=0;c<cols.size();++c)if(sameColumn({cols[c].left,cols[c].right},qx)){colIdx=c;++matches;}
+     if(matches!=1)continue;
+     // Nearest column mate vertically above or below q.
+     int mate=-1,bestGap=std::numeric_limits<int>::max();
+     for(const int p:cols[colIdx].memberPanels){
+      const auto py=ySpan(p);
+      const int gap=std::max(qy.first-py.second,py.first-qy.second);
+      if(gap<bestGap){bestGap=gap;mate=p;}
+     }
+     if(mate<0)continue;
+     const auto my=ySpan(mate);
+     const int bandTop=qy.second<my.first?qy.second:my.second;
+     const int bandBot=qy.second<my.first?my.first:qy.first;
+     if(bandBot<=bandTop)continue;
+     // Verify a horizontal divider between q and mate across the gap to an adjacent column in this table.
+     bool dividerFound=false;
+     for(const int nc:{colIdx-1,colIdx+1}){
+      if(nc<0||nc>=cols.size())continue;
+      const QList<int> sideQ{q,mate};
+      const auto& sideN=cols[nc].memberPanels;
+      const auto& leftSide=nc<colIdx?sideN:sideQ;
+      const auto& rightSide=nc<colIdx?sideQ:sideN;
+      if(findDividerGroups(leftSide,rightSide,bandTop-6,bandBot+6,4)>=0){dividerFound=true;break;}
+     }
+     if(dividerFound){unite(root,q);changed=true;break;}
+    }
+    if(changed)break;
+   }
+  }
+ }
+ // Group panels by connected component (ordered by each component's earliest panel index).
+ QList<QList<int>> components(panels.size());
+ for(int p=0;p<panels.size();++p)components[whole[p]].append(p);
+ struct OrderedEntry { int index=0,band=-1,col=-1,bandTop=0,bandBottom=0,bandMaxH=0;bool rowOrder=false; };
+ QList<QList<OrderedEntry>> orderedParts(panels.size());
+ bool anyRowBanded=false;
+ for(int root=0;root<panels.size();++root){
+  auto& comp=components[root];
+  if(comp.isEmpty())continue;
+  const bool hasRuled=comp.size()>=2&&isRuledRoot(root);
+  QList<int> ys;
+  QList<Column> cols;
+  QList<QList<int>> gapDivs;
+  if(hasRuled){
+   cols=groupColumns(comp);
+   gapDivs.resize(std::max<qsizetype>(0,cols.size()-1));
+   for(int c=0;c+1<cols.size();++c){
+    const auto [lTop,lBot]=groupYSpan(cols[c].memberPanels);
+    const auto [rTop,rBot]=groupYSpan(cols[c+1].memberPanels);
+    const int oTop=std::max(lTop,rTop),oBot=std::min(lBot,rBot);
+    if(oBot>oTop){
+     gapDivs[c]=scanGroupDividers(cols[c].memberPanels,cols[c+1].memberPanels,oTop,oBot);
+     ys+=gapDivs[c];
+    }
+   }
+   if(ys.isEmpty()){
+    for(const auto& pd:std::as_const(allDividers))if(whole[pd.l]==root&&whole[pd.r]==root)ys+=pd.ys;
+   }
+  }
+  if(!ys.isEmpty()){
+   // Cluster divider y coordinates from adjacent column gaps into one shared row grid.
+   std::sort(ys.begin(),ys.end());
+   QList<int> grid;
+   for(qsizetype i=0;i<ys.size();){
+    qsizetype j=i+1;while(j<ys.size()&&ys[j]-ys[i]<=6)++j;
+    grid.append(ys[(i+j)/2]);i=j;
+   }
+   // Map each column to the grid dividers found on its adjacent gap(s) so a row-spanning merged cell whose
+   // adjacent gap has no rule across its middle stays whole in the band where it begins.
+   QList<QList<int>> colGrid(cols.size());
+   const auto addGapToCol=[&](int col,const QList<int>& divs){
+    for(const int y:divs){
+     int best=-1,bestDist=7;
+     for(int g=0;g<grid.size();++g){const int d=std::abs(grid[g]-y);if(d<bestDist){bestDist=d;best=g;}}
+     if(best>=0)colGrid[col].append(best);
+    }
+   };
+   for(int c=0;c<cols.size();++c){
+    if(c>0&&c-1<gapDivs.size())addGapToCol(c,gapDivs[c-1]);
+    if(c<gapDivs.size())addGapToCol(c,gapDivs[c]);
+    std::sort(colGrid[c].begin(),colGrid[c].end());
+    colGrid[c].erase(std::unique(colGrid[c].begin(),colGrid[c].end()),colGrid[c].end());
+    if(colGrid[c].isEmpty()){for(int g=0;g<grid.size();++g)colGrid[c].append(g);}
+   }
+   // Keep every word of a single engine line together in one (band, col) so a long cell reaching across a
+   // panel boundary stays whole. Measure each line's vertical span from its kept words (falling back to all
+   // words only when none are kept) so a large dropped box cannot shift a line into another band.
+   struct LineSlot { int top=0,bottom=0,allTop=0,allBottom=0,col=0,firstIndex=0,keptWords=0; };
+   QHash<int,LineSlot> lineSlots;
+   QList<int> compWords;
+   for(int col=0;col<cols.size();++col){
+    for(const int p:cols[col].memberPanels)for(const int i:std::as_const(parts[p])){
+     compWords.append(i);
+     const auto& w=job.words[i];
+     auto it=lineSlots.find(w.line);
+     if(it==lineSlots.end()){
+      LineSlot s;s.allTop=w.rect.top();s.allBottom=w.rect.bottom();s.col=col;s.firstIndex=i;
+      if(w.kept){s.top=w.rect.top();s.bottom=w.rect.bottom();s.keptWords=1;}
+      lineSlots.insert(w.line,s);
+     }else{
+      it->allTop=std::min(it->allTop,w.rect.top());it->allBottom=std::max(it->allBottom,w.rect.bottom());
+      if(w.kept){
+       if(it->keptWords==0){it->top=w.rect.top();it->bottom=w.rect.bottom();}
+       else{it->top=std::min(it->top,w.rect.top());it->bottom=std::max(it->bottom,w.rect.bottom());}
+       ++it->keptWords;
+      }
+      if(i<it->firstIndex){it->firstIndex=i;it->col=col;}
+     }
+    }
+   }
+   const qsizetype bandCount=grid.size()+1;
+   QHash<int,int> lineBand;
+   QList<QList<QList<Row>>> bandColRows(bandCount,QList<QList<Row>>(cols.size()));
+   QList<int> bandTop(bandCount,std::numeric_limits<int>::max()),bandBottom(bandCount,0),bandMaxH(bandCount,0);
+   QList<bool> bandHasKept(bandCount,false);
+   for(auto it=lineSlots.cbegin();it!=lineSlots.cend();++it){
+    const auto& s=it.value();
+    const int top=s.keptWords>0?s.top:s.allTop,bot=s.keptWords>0?s.bottom:s.allBottom;
+    const int mid=(top+bot)/2;
+    int band=0;
+    for(const int gIdx:std::as_const(colGrid[s.col])){if(grid[gIdx]<=mid)band=gIdx+1;else break;}
+    lineBand.insert(it.key(),band);
+    if(s.keptWords>0){
+     bandColRows[band][s.col].append({top,bot,s.keptWords});
+     if(!bandHasKept[band]){bandTop[band]=top;bandBottom[band]=bot;bandMaxH[band]=bot-top+1;bandHasKept[band]=true;}
+     else{bandTop[band]=std::min(bandTop[band],top);bandBottom[band]=std::max(bandBottom[band],bot);bandMaxH[band]=std::max(bandMaxH[band],bot-top+1);}
+    }else if(!bandHasKept[band]){
+     bandTop[band]=std::min(bandTop[band],top);bandBottom[band]=std::max(bandBottom[band],bot);bandMaxH[band]=std::max(bandMaxH[band],bot-top+1);
+    }
+   }
+   // Inside a band separated by section headers or midrules, several separate 1-line rows have 1-to-1 aligned
+   // visual rows across active columns with either inner row gaps comparable to the table's own cross-divider
+   // gaps (at least 0.6 of the median gap between consecutive bands and at least a third of line height, so airy
+   // wrapped cells whose inner gap is smaller than the padded cross-divider gap stay cell by cell) or narrow
+   // (<= 2 word) entries on every line of a column. Keep engine row order in such bands; copy cell by cell otherwise.
+   QList<int> dividerGaps;
+   int prevBandBot=-1;
+   for(qsizetype b=0;b<bandCount;++b){
+    if(!bandHasKept[b]){prevBandBot=-1;continue;}
+    if(prevBandBot>=0&&bandTop[b]>prevBandBot)dividerGaps.append(bandTop[b]-prevBandBot-1);
+    prevBandBot=bandBottom[b];
+   }
+   int refGap=-1;
+   if(!dividerGaps.isEmpty()){
+    std::nth_element(dividerGaps.begin(),dividerGaps.begin()+dividerGaps.size()/2,dividerGaps.end());
+    refGap=dividerGaps[dividerGaps.size()/2];
+   }
+   QList<bool> bandRowOrder(bandCount,false);
+   for(qsizetype b=0;b<bandCount;++b){
+    QList<QList<Row>> active;
+    for(int c=0;c<cols.size();++c)if(!bandColRows[b][c].isEmpty())active.append(visualRows(bandColRows[b][c]));
+    if(active.size()<2)continue;
+    const qsizetype k=active.first().size();
+    if(k<2)continue;
+    bool paired=true;
+    for(qsizetype c=1;c<active.size()&&paired;++c){
+     if(active[c].size()!=k){paired=false;break;}
+     for(qsizetype r=0;r<k;++r){
+      const auto& a=active[0][r];const auto& d=active[c][r];
+      if(2*std::abs(a.top+a.bottom-d.top-d.bottom)>std::min(a.bottom-a.top,d.bottom-d.top)+1){paired=false;break;}
+     }
+    }
+    if(!paired)continue;
+    bool narrowCol=false;
+    QList<int> innerGaps,pitches,heights;
+    for(const auto& colRows:std::as_const(active)){
+     if(std::all_of(colRows.cbegin(),colRows.cend(),[](const Row& r){return r.words<=2;}))narrowCol=true;
+     for(qsizetype r=0;r<colRows.size();++r){
+      heights.append(std::max(1,colRows[r].bottom-colRows[r].top+1));
+      if(r>0){
+       innerGaps.append(std::max(0,colRows[r].top-colRows[r-1].bottom-1));
+       pitches.append((colRows[r].top+colRows[r].bottom-colRows[r-1].top-colRows[r-1].bottom)/2);
+      }
+     }
+    }
+    bool separateRows=false;
+    if(!innerGaps.isEmpty()&&!heights.isEmpty()){
+     std::nth_element(innerGaps.begin(),innerGaps.begin()+innerGaps.size()/2,innerGaps.end());
+     std::nth_element(pitches.begin(),pitches.begin()+pitches.size()/2,pitches.end());
+     std::nth_element(heights.begin(),heights.begin()+heights.size()/2,heights.end());
+     const int medGap=innerGaps[innerGaps.size()/2],medPitch=pitches[pitches.size()/2],medH=heights[heights.size()/2];
+     if(refGap>0)separateRows=5*medGap>=3*refGap&&3*medGap>=medH;
+     else separateRows=k>=3&&2*medPitch>3*medH;
+    }
+    if(narrowCol||separateRows)bandRowOrder[b]=true;
+   }
+   struct Item { int band=0,col=0,index=0; };
+   QList<Item> items;items.reserve(compWords.size());
+   for(const int i:std::as_const(compWords)){
+    const int lineId=job.words[i].line;
+    items.append({lineBand.value(lineId),lineSlots.value(lineId).col,i});
+   }
+   std::sort(items.begin(),items.end(),[&](const Item& a,const Item& b){
+    if(a.band!=b.band)return a.band<b.band;
+    if(!bandRowOrder[a.band]&&a.col!=b.col)return a.col<b.col;
+    return a.index<b.index;
+   });
+   for(const auto& item:std::as_const(items)){
+    orderedParts[root].append({item.index,item.band,item.col,bandTop[item.band],bandBottom[item.band],bandMaxH[item.band],bandRowOrder[item.band]});
+   }
+   anyRowBanded=true;
+  }else{
+   QList<int> merged;
+   for(const int p:std::as_const(comp))merged+=parts[p];
+   std::sort(merged.begin(),merged.end());
+   for(const int i:std::as_const(merged))orderedParts[root].append(OrderedEntry{i});
+  }
+ }
+ if(!anyRowBanded&&std::count_if(orderedParts.cbegin(),orderedParts.cend(),[](const QList<OrderedEntry>& part){return !part.isEmpty();})<2)return job;
  Recognition out;int block=-1;
- for(const auto& part:std::as_const(parts)){
-  int before=-1;
-  for(const int i:part){
-   Word word=job.words[i];
+ for(const auto& part:std::as_const(orderedParts)){
+  int before=-1,beforeBand=-1,beforeCol=-1,beforeBandBottom=0,beforeBandMaxH=0;
+  for(const auto& entry:part){
+   const int i=entry.index;Word word=job.words[i];
    if(before<0||job.words[before].line!=word.line){
     Line line=job.lines.value(word.line);
     // The engine's own rule for a paragraph gap, whose blocks counted the other columns' lines too.
-    if(before<0||5*(line.rect.top()-out.lines.last().rect.bottom()-1)>6*std::max(line.rect.height(),out.lines.last().rect.height()))++block;
+    // In a row-banded table, measure gaps between rows from the bottom of the whole previous band to the top
+    // of the next band so blank lines never depend on whether the last cell of a row was shorter.
+    if(before<0)++block;
+    else if(entry.band>=0){
+     if(entry.band!=beforeBand){
+      if(5*(entry.bandTop-beforeBandBottom-1)>6*std::max(entry.bandMaxH,beforeBandMaxH))++block;
+     }else if(entry.rowOrder||entry.col==beforeCol){
+      if(5*(line.rect.top()-out.lines.last().rect.bottom()-1)>6*std::max(line.rect.height(),out.lines.last().rect.height()))++block;
+     }
+    }else if(5*(line.rect.top()-out.lines.last().rect.bottom()-1)>6*std::max(line.rect.height(),out.lines.last().rect.height()))++block;
     line.block=block;out.lines.append(line);
    }else if(before!=i-1)word.attach=false;  // the word it joined went to another panel
-   word.line=int(out.lines.size())-1;out.words.append(std::move(word));before=i;
+   word.line=int(out.lines.size())-1;out.words.append(std::move(word));
+   before=i;beforeBand=entry.band;beforeCol=entry.col;beforeBandBottom=entry.bandBottom;beforeBandMaxH=entry.bandMaxH;
   }
  }
  return out;
