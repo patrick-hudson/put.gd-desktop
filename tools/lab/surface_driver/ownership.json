@@ -241,6 +241,7 @@
   "notification.completed-with-problem": "tray",
   "notification.diagnostics-not-saved": "tray",
   "notification.diagnostics-saved": "tray",
+  "notification.image-copied": "notices",
   "notification.in-flight-limit": "tray",
   "notification.incomplete-uploads": "tray",
   "notification.link-copy-result": "links",

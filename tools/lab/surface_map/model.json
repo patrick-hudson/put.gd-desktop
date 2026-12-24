@@ -173,6 +173,7 @@
   {"id": "notification.upload-failed", "surface": "notifications", "kind": "state", "label": "Upload failed: reason / Upload interrupted (+ A local copy was saved.)", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.save-diagnostics", "surface": "notifications", "kind": "button", "label": "Save diagnostics for this upload", "method": "diagnostics.bundle", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.link-copy-result", "surface": "notifications", "kind": "state", "label": "Link copied to clipboard. / Album link copied to clipboard. / Encrypted album link copied to clipboard. / Couldn't copy the link. / Link not copied because your clipboard changed. Copy it from History.", "source": "src/ui/TrayController.cpp"},
+  {"id": "notification.image-copied", "surface": "notifications", "kind": "state", "label": "Image copied to the clipboard (W \u00d7 H px), after Copy image from region", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.action-rejected", "surface": "notifications", "kind": "state", "label": "Action rejected toast (error message, no buttons)", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.recording-stopped", "surface": "notifications", "kind": "state", "label": "Recording stopped (largest file limit)", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.incomplete-uploads", "surface": "notifications", "kind": "state", "label": "Incomplete uploads left", "source": "src/ui/TrayController.cpp"},
