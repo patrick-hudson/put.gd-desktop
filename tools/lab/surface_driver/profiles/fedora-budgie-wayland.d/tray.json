@@ -6,7 +6,7 @@
       "application": "budgie-panel*"
     },
     "notification_server": "Budgie Notification Server",
-    "resident_notifications": false,
+    "resident_notifications": true,
     "full_screen_covers_panel": true,
     "shortcut_channel": "labwc-bridge",
     "fixture_issue": 670,
