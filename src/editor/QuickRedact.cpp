@@ -2529,7 +2529,7 @@ TranslatedLabel translatedLabelKind(const QStringList& words) {
    if(w.startsWith(q)&&w.size()>q.size()){
     const auto rest=w.mid(q.size());
     if(rest.front()==QLatin1Char('-')&&isPasswordOrKey({rest.mid(1)}))return TranslatedLabel::Wifi;
-    if(rest.front().unicode()>=0x0400&&isPassword({rest}))return TranslatedLabel::Wifi;
+    if(rest.front().isLetter()&&rest.front().script()!=QChar::Script_Latin&&isPassword({rest}))return TranslatedLabel::Wifi;
    }
    if(w.endsWith(QLatin1Char('-')+q)&&isPasswordOrKey({w.left(w.size()-q.size()-1)}))return TranslatedLabel::Wifi;
   }
@@ -2555,7 +2555,8 @@ const QSet<QString>& codeLabels() {
 // What a label names: a secret, a password (its value may be digits alone), a Wi-Fi passphrase (its value
 // may be several words) or a 2FA code (digits alone too).
 enum class Label {None,Secret,Password,Passphrase,Code};
-Label labelKind(QStringList words) {
+Label labelKind(QStringList words,bool* isTranslated=nullptr) {
+ if(isTranslated)*isTranslated=false;
  static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
  QStringList kept;
  for(auto word:words){
@@ -2575,6 +2576,7 @@ Label labelKind(QStringList words) {
  const auto phrase=lower.join(' ');
  if(kept.size()<=4&&codeLabels().contains(phrase))return Label::Code;
  if(translated==TranslatedLabel::None&&(kept.size()>4||!secretName(kept.join('_'))))return Label::None;
+ if(isTranslated)*isTranslated=translated!=TranslatedLabel::None;
  if(translated==TranslatedLabel::Wifi)return Label::Passphrase;
  static const QRegularExpression wifi(QStringLiteral("passphrase|psk|pre-?shared|\\bwpa|wi-?fi|wlan|wireless|network key|security key"));
  // A Wi-Fi setting about the key, not the key (802-11-wireless-security.key-mgmt: wpa-psk; Sol on #1952 kept
@@ -2681,18 +2683,19 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
     int ext=j,chars=int(text(j).size());while(ext+1<n&&chars+text(ext+1).size()<=80&&gap(ext,ext+1)<=2.5&&plainWord(text(ext+1)))chars+=int(text(++ext).size())+1;
     if(ext==n-1){QList<int> words;for(int w=j;w<=ext;++w)words.append(line.at(w));out.append(words);}
     continue;}}
-  const bool gluedColon=!ending(text(j))&&j+1<n&&text(j+1).size()>1&&(text(j+1).front()==':'||text(j+1).front()==QChar(0xFF1A))&&text(j+1).at(1)!=':';
-  const bool colon=ending(text(j))||(j+1<n&&lone(j+1))||gluedColon;
   // The longest label first, so "Wi-Fi Password" starts its row; the words before the last never end
   // with a colon of their own ("User: bob Password:" is two labels).
   // A label's words are one phrase: a word space apart, never a column (a tiled window beside it).
   int lowest=j;while(lowest>qMax(0,j-4)&&!ending(text(lowest-1))&&!lone(lowest-1)&&gap(lowest-1,lowest)<=2.5)--lowest;
-  int start=-1;Label kind=Label::None;
+  int start=-1;Label kind=Label::None;bool isTranslated=false;
   for(int i=lowest;i<=j&&start<0;++i){
    QStringList words;for(int w=i;w<=j;++w)words.append(text(w));
-   if((kind=labelKind(words))!=Label::None)start=i;
+   if((kind=labelKind(words,&isTranslated))!=Label::None)start=i;
   }
   if(start<0)continue;
+  // French puts a space before ":", which OCR can glue to the value ("Mot de passe du Wi-Fi :N1ce!Box26").
+  const bool gluedColon=isTranslated&&!ending(text(j))&&j+1<n&&text(j+1).size()>1&&(text(j+1).front()==':'||text(j+1).front()==QChar(0xFF1A))&&text(j+1).at(1)!=':';
+  const bool colon=ending(text(j))||(j+1<n&&lone(j+1))||gluedColon;
   int k=j+1+(j+1<n&&lone(j+1)?1:0);
   bool connector=false;
   if(!colon&&k<n&&(text(k).compare(QLatin1String("is"),Qt::CaseInsensitive)==0||text(k).compare(QLatin1String("was"),Qt::CaseInsensitive)==0)){connector=true;++k;}
@@ -2708,7 +2711,7 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
     bool natural=true;for(int w=start;w<n;++w)natural=natural&&(word.match(text(w)).hasMatch()||lone(w));
     // A translated label is a field's label too (Hasło:, Mật khẩu, Contraseña Wi-Fi:), in either order.
     {static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
-     QStringList words;for(int w=start;w<n;++w)if(!lone(w)){auto t=text(w);while(!t.isEmpty()&&lead.contains(t.front()))t.remove(0,1);while(!t.isEmpty()&&trail.contains(t.back()))t.chop(1);words.append(t.toLower());}
+     QStringList words;for(int w=start;w<n;++w)if(!lone(w)){auto t=text(w);while(!t.isEmpty()&&colons.contains(t.back()))t.chop(1);while(!t.isEmpty()&&colons.contains(t.front()))t.remove(0,1);qsizetype a=0,b=t.size();while(a<b&&lead.contains(t.at(a)))++a;while(b>a&&trail.contains(t.at(b-1)))--b;t=t.mid(a,b-a);if(!t.isEmpty())words.append(t.toLower());}
      natural=natural||translatedLabelKind(words)!=TranslatedLabel::None;}
     // ...or a setting with nothing after its "=" or ":", its value on the next row (POSTMARK_SERVER_TOKEN=).
     static const QRegularExpression setting(QStringLiteral("^[+-]?[\"']?[A-Za-z_][A-Za-z0-9_.-]*[\"']?[=:]$"));
@@ -2772,8 +2775,10 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    const bool declared=(text(j).endsWith(':')||(j+1<n&&text(j+1)==QLatin1String(":"))||gluedColon)&&!quotedValue(firstVal);
    if(space<=16||row)ok=secretValue(value,numeric,name,declared)&&(connector?strongValue(firstVal):(ends||strongValue(firstVal)||quotedSpan));
   }else if(start==0&&ends&&space>=3&&space<=80){
-   bool siblingLabel=false;
-   for(int p=1;p<=qMin<int>(5,words.size())&&!siblingLabel;++p)siblingLabel=labelKind(words.mid(0,p))!=Label::None;
+   static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
+   QStringList cleaned;
+   for(const auto& w:words){qsizetype a=0,b=w.size();while(a<b&&lead.contains(w.at(a)))++a;while(b>a&&trail.contains(w.at(b-1)))--b;if(b>a)cleaned.append(w.mid(a,b-a).toLower());}
+   const bool siblingLabel=translatedLabelKind(cleaned)!=TranslatedLabel::None;
    ok=!siblingLabel&&secretValue(value,numeric)&&(hasDigit(value)||strongValue(value)||(kind==Label::Passphrase&&value.size()>=8));
   }else if(space<3&&(kind==Label::Password||kind==Label::Passphrase)){
    // Only a password word itself (password, passwd, Passwort…), not a key or token named in prose.

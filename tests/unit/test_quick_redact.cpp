@@ -1047,8 +1047,12 @@ private slots:
    QTest::newRow("a Tesseract misread Spanish Wi-Fi label")<<"Contrasefia Wi-Fi: "+esPw<<key<<QStringList{"key: "+esPw};
    QTest::newRow("a Tesseract misread German WLAN-Schlüssel label")<<"WLAN-Schlissel: "+dePw<<key<<QStringList{"key: "+dePw};
    QTest::newRow("a CJK Wi-Fi password label")<<QString::fromUtf8("Wi-Fi密码：")+pw<<key<<QStringList{QString::fromUtf8("key: Wi-Fi密码：")+pw};
+   QTest::newRow("a Greek Wi-Fi password label glued without space")<<QString::fromUtf8("Wi-Fiκωδικός: ")+pw<<key<<QStringList{"key: "+pw};
    QTest::newRow("a German Wi-Fi passphrase of words")<<"WLAN Passwort: "+QString("blauer berg fluss stein")<<key<<QStringList{"key: blauer berg fluss stein"};
-   // #3788 guards: ordinary German, French and Spanish text mentioning Wi-Fi or a password stays visible.
+   // #3788 guards: ordinary German, French and Spanish text mentioning Wi-Fi or a password, and Ruby/Elixir symbols, stay visible.
+   QTest::newRow("Ruby has_secure_token symbol stays visible")<<"has_secure_token :auth_token"<<key<<QStringList{};
+   QTest::newRow("Ruby has_secure_password symbol stays visible")<<"has_secure_password :recovery_password"<<key<<QStringList{};
+   QTest::newRow("Elixir field symbol stays visible")<<"field :token, :binary"<<key<<QStringList{};
    QTest::newRow("German Wi-Fi prose stays visible")<<QString::fromUtf8("Das WLAN Passwort finden Sie auf der Rückseite des Routers.")<<key<<QStringList{};
    QTest::newRow("German WLAN name stays visible")<<"WLAN Name: Buero-Nord"<<key<<QStringList{};
    QTest::newRow("German password policy stays visible")<<"Passwort: muss mindestens 8 Zeichen lang sein"<<key<<QStringList{};
@@ -1633,6 +1637,12 @@ private slots:
   QCOMPARE(found(placed({{"Password",28}},0)+placed({{"Forgot",38},{"password?",94}},1),QStringList{"key"}),QStringList{});
   // A label ending a tiled window's row: the other window's word is not its value.
   QCOMPARE(found(placed({{"git",10},{"log",42},{"token:",74},{"expired",800}},0),QStringList{"key"}),QStringList{});
+  // #3788: an adjacent card's translated Wi-Fi label is no value, while passphrases/passwords containing "secret" stay covered.
+  QCOMPARE(found(placed({{"WLAN",24},{"Passwort",64},{"WLAN",280},{QString::fromUtf8("Schlüssel"),320}},0),QStringList{"key"}),QStringList{});
+  const auto garden=QString("my secret ")+"garden 42";
+  QCOMPARE(found(placed({{"WPA",24},{"Pre-Shared",56},{QString("Ke")+"y",144},{"my",280},{"secret",304},{"garden",360},{"42",416}},0),QStringList{"key"}),QStringList{"key: "+garden});
+  const auto secVal=QString("secret_")+"9f3a2b7c";
+  QCOMPARE(found(placed({{"Password",24},{secVal,280}},0),QStringList{"key"}),QStringList{"key: "+secVal});
  }
  // #1941 (Sol on #1952): a wallet's seed phrase beside a numbered list in another window that starts higher up:
  // the wallet's own label, below the list's start, still takes its column; the list stays visible.
