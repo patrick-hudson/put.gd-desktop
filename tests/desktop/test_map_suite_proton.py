@@ -1422,3 +1422,28 @@ def test_a_control_is_clicked_only_where_the_page_shows_it(monkeypatch, page, sc
     except CouldntRun:
         assert not clicked
     assert len(clicks) == clicked and all(112 <= y <= 700 for y in clicks)
+
+
+@pytest.mark.parametrize('answers, first, turned', [
+    ([True], (1152, 640), True),                    # nothing is there: the wheel turns at once
+    ([False, True], (384, 400), True),              # the mouse goes away first, so that a notification can go
+    ([False, False], (384, 400), False),            # it stays: no wheel, and the reason
+])
+def test_the_wheel_turns_only_over_putgd(monkeypatch, answers, first, turned):
+    from tools.lab.map_suite.checks import proton as checks
+    did, asked = [], []
+
+    def ask(command, **more):
+        asked.append(more)
+        return dict(reached=answers[len(asked) - 1])
+
+    def expect_lab(right, why):
+        if not right:
+            raise CouldntRun(why)
+    monkeypatch.setattr(checks.lab, 'pointer', lambda run, *place, **more: did.append((place[:2], more.get('button'))))
+    monkeypatch.setattr(checks.time, 'sleep', lambda _: None)
+    g = SimpleNamespace(run=None, screen=lambda: SimpleNamespace(size=(1280, 800)), ask=ask, expect_lab=expect_lab)
+    with contextlib.nullcontext() if turned else pytest.raises(CouldntRun, match='stays over the place'):
+        checks.wheel(g, 'down', down_to=80)
+    assert did[0] == (first, None) and [place for place, button in did if button] == [(1152, 640)] * 4 * turned
+    assert [more.get('seconds', 0) for more in asked] == [0, 30][:len(answers)]

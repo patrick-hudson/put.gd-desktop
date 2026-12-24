@@ -353,7 +353,7 @@ class Lent(guest.Guest):
 
     def ask(self, command, timeout=120, script='in_guest.py', **arguments):
         """Every answer goes into the log, so only those are asked for that can't have a link in them, or anything of the account."""
-        if script == 'in_guest.py' and command not in ('spot', 'start', 'processes', 'seed') and (
+        if script == 'in_guest.py' and command not in ('spot', 'reached', 'start', 'processes', 'seed') and (
                 command != 'call' or arguments['method'] not in ('ui.show', 'ui.page')):
             self._never()
         if script == 'proton_guest.py' and command == 'upload':

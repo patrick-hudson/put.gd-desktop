@@ -889,12 +889,35 @@ def no_free_place(name, x, y, frame, visible, under):
         name, 'a window of ' + (program or 'a program that is not known') if under else "no window, so the desktop's own", list((under or {}).get('frame') or []), words))
 
 
+def desktop_witness():
+    return lab_witness if os.environ.get('WAYLAND_DISPLAY') or any(RUNTIME.glob('wayland-*')) else x11_witness
+
+
+def placed_window(witness, title):
+    """(all that the desktop says of its windows, put.gd's only window with this TITLE there)."""
+    ours, seen = {p['pid'] for p in processes()}, witness('Windows')
+    placed = [w for w in seen['windows'] if w['pid'] in ours and w['title'] == title and not w['minimized']]
+    if len(placed) != 1:
+        raise CannotLook('%d windows are called %r' % (len(placed), title))
+    return seen, placed[0]
+
+
+def reached(title, x, y, seconds=0):
+    """Whether the mouse at X, Y would be over put.gd's window TITLE, waited for that long."""
+    witness = desktop_witness()
+    window, end = placed_window(witness, title)[1], time.monotonic() + seconds
+    while (witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != window['id']:
+        if time.monotonic() > end:
+            return dict(reached=False)
+        time.sleep(.5)
+    return dict(reached=True)
+
+
 def spot(title, name, roles=('push button', 'button'), seconds=20):
     """Where to point the mouse for a control of put.gd, when it is really there: {x, y, width, height}, the last two of the screen.
 
     Only where the desktop itself has put.gd's window at that place: GNOME's shell, KWin or an X server."""
-    found = None
-    witness = lab_witness if os.environ.get('WAYLAND_DISPLAY') or any(RUNTIME.glob('wayland-*')) else x11_witness
+    found, witness = None, desktop_witness()
 
     def look():
         nonlocal found
@@ -904,16 +927,13 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
         return found
     wait(look, '%r in %r' % (name, title), seconds)
     left, up, width, height = found.box()
-    ours, seen = {p['pid'] for p in processes()}, witness('Windows')
-    placed = [w for w in seen['windows'] if w['pid'] in ours and w['title'] == title and not w['minimized']]
-    if len(placed) != 1:
-        raise CannotLook('%d windows are called %r' % (len(placed), title))
+    seen, placed = placed_window(witness, title)
     top_x, top_y, top_width, top_height = our_windows()[title].box()
-    frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top_width) // 2
+    frame, side = placed['frame'], (placed['frame'][2] - top_width) // 2
     x = frame[0] + side + left - top_x + width // 2
     y = frame[1] + (frame[3] - top_height - side) + up - top_y + height // 2
     under, screen = witness('Pick', 'ii', str(x), str(y))['window'], seen['monitors'][0]['rect']
-    if not under or under['id'] != placed[0]['id']:
+    if not under or under['id'] != placed['id']:
         under = under and next((w for w in seen['windows'] if w['id'] == under['id']), under)      # an X server names only its number
         across, down = frame[0] + side - top_x, frame[1] + frame[3] - top_height - side - top_y
         raise no_free_place(name, x, y, frame, visible_part(found, frame, screen, across, down), under)
@@ -1259,7 +1279,7 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, comes_up=comes_up, freeze=freeze, go_on=go_on, logged=logged, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
+COMMANDS = dict(reached=reached, upload=upload, newest=newest, clipboard=clipboard, remains=remains, comes_up=comes_up, freeze=freeze, go_on=go_on, logged=logged, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
                 menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, updater_rows=updater_rows, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,

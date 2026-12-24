@@ -168,6 +168,21 @@ class Windows(unittest.TestCase):
         self.assertIn('no window', str(in_guest.no_free_place('Inspect link', 900, 400, frame, visible, None)))
         self.assertEqual(in_guest.overlap([0, 0, 10, 10], [20, 0, 5, 5])[2:], [0, 5])
 
+    def test_it_waits_until_putgds_window_is_under_the_mouse(self):
+        window, over = dict(id=5, pid=7, title='put.gd', minimized=False), [dict(id=9), None, dict(id=5)]
+        looks = []
+
+        def witness(method, *where):
+            if method == 'Windows':
+                return dict(windows=[window])
+            looks.append(where)
+            return dict(window=over[min(len(looks), len(over)) - 1])
+        with mock.patch.multiple(in_guest, desktop_witness=lambda: witness, processes=lambda: [dict(pid=7)]), mock.patch.object(in_guest.time, 'sleep'):
+            self.assertEqual(in_guest.reached('put.gd', 1152, 640), dict(reached=False))
+            looks.clear()
+            self.assertEqual(in_guest.reached('put.gd', 1152, 640, seconds=5), dict(reached=True))
+            self.assertEqual(looks, [('ii', '1152', '640')] * 3)
+
 
 class Logged(unittest.TestCase):
     def test_a_line_that_is_still_being_written_is_left_for_the_next_look(self):

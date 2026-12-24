@@ -38,9 +38,14 @@ def type_in(g, text):
 
 
 def wheel(g, way, turns=2, down_to=50):
-    """Over the right edge of the window, where nothing takes the wheel for itself; DOWN_TO per cent of the screen's height."""
+    """Over the right edge of the window, where nothing takes the wheel for itself; DOWN_TO per cent of the screen's height.
+
+    Plasma shows its notifications there, such as the one of a finished upload, and none of them goes while the mouse is on it."""
     width, height = g.screen().size
     place = width * 9 // 10, height * down_to // 100
+    if not g.ask('reached', title=SETTINGS, x=place[0], y=place[1])['reached']:
+        lab.pointer(g.run, width * 3 // 10, height // 2, width, height)
+        g.expect_lab(g.ask('reached', title=SETTINGS, x=place[0], y=place[1], seconds=30)['reached'], 'something stays over the place where the wheel turns the page')
     lab.pointer(g.run, *place, width, height)
     for down in (True, False) * turns:
         lab.pointer(g.run, *place, width, height, down=down, button='wheel-' + way)
