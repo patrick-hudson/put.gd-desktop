@@ -71,7 +71,6 @@ inline QPoint stepCentre(const QRect& square){return square.topLeft()+QPoint(squ
 constexpr int maximumPenPoints=2000;
 // The step label's outline, centred on the circle, in image pixels.
 QPainterPath stepLabelPath(const Shape&);
-QPainterPath textPath(const Shape&);
 // Light smoothing for a hand-drawn stroke: a moving average, then points
 // closer than half a pixel to the simplified line are dropped.
 QList<QPoint> smoothStroke(const QList<QPoint>&);
@@ -183,7 +182,6 @@ public:
  // the average of its pixels inside `area`; pixels outside `area` are untouched.
  static void pixelateInPlace(QImage&,const QRect& area,const QPoint& origin,int block);
  static void paintAnnotation(class QPainter&,const Shape&,const TextGraphic* frozenText=nullptr);
- static void paintAnnotation(class QPainter&,const Shape&,const QPainterPath* textPath);
 private:
  struct Dismissed {QRect at;QString category;bool operator==(const Dismissed&) const=default;};
  struct State {QList<Shape> shapes;QRect crop;QList<Dismissed> dismissed;CaptureStyle style;bool operator==(const State&) const=default;};

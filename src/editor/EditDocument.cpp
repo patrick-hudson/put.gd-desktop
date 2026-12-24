@@ -203,15 +203,6 @@ TextGraphic textGraphic(const Shape& shape){
  if(!cached.picture.isNull())cached.pictureAt+=shift;
  return cached;
 }
-QPainterPath textPath(const Shape& shape){
- // Outline-only path kept for recording labels so preview and export stay in
- // sync until recording freezes TextGraphic as well.
- QFont font;if(!shape.fontFamily.isEmpty())font.setFamily(shape.fontFamily);
- font.setPixelSize(std::max(4,shape.fontPixels));font.setBold(true);
- QPainterPath path;
- path.addText(QPointF(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent()),font,shape.text);
- return path;
-}
 
 QRect Shape::bounds() const {
  if(kind==Kind::Arrow){const int pad=std::max(12,width*5);return normalizedBox(from,to).adjusted(-pad,-pad,pad,pad);}
@@ -493,16 +484,6 @@ void EditDocument::applyRedactions(QImage& image,const QRect& within) const {
   const auto area=clampRect(shape.rect,within);if(area.isEmpty())continue;
   painter.fillRect(area.translated(-within.topLeft()),QColor(0,0,0,255));
  }
-}
-
-void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const QPainterPath* frozenPath){
- if(shape.kind==Shape::Kind::Text||shape.kind==Shape::Kind::Step){
-  const QPainterPath path=frozenPath?*frozenPath:(shape.kind==Shape::Kind::Step?stepLabelPath(shape):textPath(shape));
-  const TextGraphic graphic{path,{},{}};
-  paintAnnotation(painter,shape,&graphic);
-  return;
- }
- paintAnnotation(painter,shape,static_cast<const TextGraphic*>(nullptr));
 }
 
 void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const TextGraphic* frozenText){
