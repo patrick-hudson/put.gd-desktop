@@ -43,3 +43,17 @@ def test_the_page_covers_the_question_in_full_screen_on_omarchy(answers, right):
         return
     notices._cover_full_screen(ctx, SimpleNamespace(role='page'))
     assert [('focus' in c, 'fullscreen' in c, 'address:0x5' in c) for c in sent] == [(True, False, True), (False, True, True)]
+
+
+@pytest.mark.parametrize('dark, found', [
+    ([(1535, 31, 1914, 129)], [1535, 31, 380, 99]),                     # Omarchy, run 6670
+    ([(1535, 31, 1914, 129), (1535, 140, 1914, 238)], None),            # two cards
+    ([(0, 0, 1919, 25), (1535, 31, 1914, 129)], None),                  # the bar is there: the page isn't in full screen yet
+    ([], None)])
+def test_omarchys_card_is_found_on_the_white_page(dark, found):
+    from PIL import Image, ImageDraw
+    image = Image.new('RGB', (1920, 1080), 'white')
+    for box in dark:
+        ImageDraw.Draw(image).rectangle(box, fill=(26, 27, 38), outline=(122, 162, 247))
+    ImageDraw.Draw(image).text((745, 200), 'the page', fill='black')
+    assert notices._card(image) == found

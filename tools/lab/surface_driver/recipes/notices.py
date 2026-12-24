@@ -346,7 +346,7 @@ def show_sensitive(ctx):
         omarchy = tray._cut_short(ctx)
         if omarchy:     # it keeps a card for eight seconds, and longer only while the pointer rests on it
             _cover_full_screen(ctx, page)
-            title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            title = _on_the_card(ctx, notice)
         else:
             _cover(ctx, page)
         if tray._gnome_shell(ctx):
@@ -407,6 +407,29 @@ def _show_below(ctx, notice, title):
     ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice))
     ctx.wait(lambda: any(event['action'] == 'show-sensitive' for n in ctx.notifications() if n['id'] == notice['id']
                          for event in n.get('action_events', [])), 'the desktop reports the click on Show', timeout=5)
+
+
+def _card(image):
+    """[x, y, width, height] of Omarchy's one card in IMAGE, or None. Over the white page it is all there is in that corner. Its title couldn't
+    be read there in six seconds, with the card on the screen all the time (2026-12-24)."""
+    left = image.width - 400
+    dark = image.crop((left, 0, image.width, image.height // 2)).convert('L').point(lambda value: 255 * (value < 200)).getbbox()
+    if not dark or not (300 < dark[2] - dark[0] < 400 and 80 < dark[3] - dark[1] < 160):
+        return None     # still the desktop beside the page, or not one card
+    return [left + dark[0], dark[1], dark[2] - dark[0], dark[3] - dark[1]]
+
+
+def _on_the_card(ctx, notice):
+    """Rest the pointer on Omarchy's card, just below its title: the place."""
+    places = []
+
+    def settled():
+        places.append(_card(seen.screen(ctx)))
+        return len(places) > 1 and places[-1] == places[-2] and places[-1]
+    x, y, width, _ = ctx.wait(settled, 'the notification is on the screen', timeout=5)
+    place = x + width // 2, y + 32
+    ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice), button=None)
+    return place
 
 
 def _cover_full_screen(ctx, page):
