@@ -528,14 +528,15 @@ def _ready(ctx, entire=False, covered=False, fps=30):
     return rid
 
 
-def _recorded(ctx, rid, pauses=(), sound=False, file=None, area=None, timed=True):
+def _recorded(ctx, rid, pauses=(), sound=False, file=None, area=None, timed=True, fps=30):
     """The stopped recording, decoded: the numbered pattern runs in real time and only PAUSES are missing. FILE: another one in its place.
-    AREA: what was chosen by hand, when put.gd's word for it is not enough. TIMED: False where our own pictures held the recording up; such a check is no proof that a clip runs smoothly, and says so."""
+    AREA: what was chosen by hand, when put.gd's word for it is not enough. TIMED: False where our own pictures held the recording up; such a check is no proof that a clip runs smoothly, and says so.
+    FPS: the pictures a second that were asked for."""
     info, scene = _inspect(ctx, rid), _env(ctx)["rect"]
     area = area or info["target"]["rect"]
     scale = info["canvas"][0] / area[2]
     crop = [round(v * scale) for v in (scene[0] - area[0], scene[1] - area[1], scene[2], scene[3])]
-    problems, _ = grade_source(ctx, rid, file or keep_source(ctx, rid), area, its_own=not file, timed=timed, pauses=list(pauses), sound=sound,
+    problems, _ = grade_source(ctx, rid, file or keep_source(ctx, rid), area, its_own=not file, timed=timed, pauses=list(pauses), sound=sound, fps=fps,
                                    crop=None if crop == [0, 0, *info["canvas"]] else crop)
     ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, " + ("in real time" if timed else "but how smoothly was not judged"))
     _new(ctx, rid)
@@ -2313,7 +2314,7 @@ def bar_handle(ctx):
     if len(_env(ctx)["screens"]) != 1:
         ctx.blocked("Handle requires a single-head full-screen target; another head may fit the full bar (#664)", issue=664)
     with _local(ctx):
-        # The handle is what counts here, not how smoothly it records: a virtual machine with Hyprland draws only 22 pictures a second meanwhile.
+        # 15 pictures a second are enough for the handle: a virtual machine with Hyprland draws only 22 while it records.
         rid = _ready(ctx, entire=True, fps=15)
         try:
             _frame(ctx, "before", window="bar", reference=BAR)
@@ -2327,6 +2328,7 @@ def bar_handle(ctx):
             began = time.monotonic()
             handle = ctx.geometry("bar")
             ctx.expect(handle["width"] < full["width"], "recording collapses the ready bar")     # its picture is taken in the pause
+            ctx.shell("sleep 1")        # so that several pictures lie before the pause
             # The handle has no Pause: a shortcut or an agent pauses, and the handle offers Resume.
             pause = time.monotonic()
             _call(ctx, "recording.pause", {"id": rid})
@@ -2348,7 +2350,7 @@ def bar_handle(ctx):
             ctx.shell("sleep 2")
             with while_shown(ctx, rid, "last"):
                 _each(ctx, lambda: _bar_click(ctx, "stop", window="bar-handle"), lambda: _state(ctx, rid, "reviewing"))
-            _recorded(ctx, rid, [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]], timed=False)
+            _recorded(ctx, rid, [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]], fps=15)
             _frame(ctx, "after", window="review", reference="30-review")
         finally:
             _cancel_record(ctx, rid)

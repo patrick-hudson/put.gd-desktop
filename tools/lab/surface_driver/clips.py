@@ -49,6 +49,7 @@ FIRST = 200                         # ms the very first picture may be off the c
 OFF = 150                           # ms any later picture may be off that clock
 LOAD = 1000                         # ms: what a busy machine may explain. More than this is a fault, whatever the load was
 PER_SECOND = 14                     # different pictures: 30 are asked for, 26 or more come, and put.gd never goes below 15
+SHARE = .7                          # of the pictures are different ones, however many were asked for
 ANIMATION_FPS = 15
 SOUND = 48000
 WINDOW = SOUND // 10                # 100 ms: whole periods of both tones
@@ -254,7 +255,7 @@ def check_source(plan):
     """The recording itself is a fair witness: it moves, runs in real time and leaves the pause out.
 
     size: what the recorded area has on this screen. sound: whether it was asked for; marker: [earliest, latest] ms at
-    which the 880 Hz of the test tone begin. each: facts['each'] is [ms, number] of every frame. facts['slow']: those of the problems that a busy machine may explain; facts['few']: the one about too few pictures."""
+    which the 880 Hz of the test tone begin. each: facts['each'] is [ms, number] of every frame. fps: what was asked for, 30 if it isn't said. facts['slow']: those of the problems that a busy machine may explain; facts['few']: the one about too few pictures."""
     _, _, width, height, tracks = container(plan['path'])
     problems = wrong_size([width, height], plan['size'], off=2) if plan.get('size') else []
     if problems:
@@ -273,14 +274,15 @@ def check_source(plan):
         return problems, facts
     if plan.get('each'):
         facts['each'] = [[row[0], row[2]] for row in rows]
-    if len(set(counters)) < len(rows) * .7:
+    enough = min(PER_SECOND, plan.get('fps', 30) * SHARE)
+    if len(set(counters)) < len(rows) * SHARE:
         problems.append('the recorded pattern does not move: %d different pictures in %d frames' % (len(set(counters)), len(rows)))
         if len(set(counters)) < 2:
             return problems, facts
         facts['few'] = problems[-1:]
-    elif len(set(counters)) < facts['seconds'] * PER_SECOND:
+    elif len(set(counters)) < facts['seconds'] * enough:
         late('only %.1f different pictures a second' % (len(set(counters)) / facts['seconds']),
-             (facts['seconds'] - len(set(counters)) / PER_SECOND) * 1000)
+             (facts['seconds'] - len(set(counters)) / enough) * 1000)
     if plan.get('crop') and (sides := misplaced(rows)):
         problems.append('the recorded area does not lie where it was chosen: what is around the pattern shows on its ' + ' and '.join(sides))
     painted = [i for i, (_, _, counter, picture) in enumerate(rows) if picture.strange(counter) >= STRANGE_PLACES]
