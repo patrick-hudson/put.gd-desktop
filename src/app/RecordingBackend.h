@@ -11,7 +11,7 @@ namespace recording {
 // The production helper's reply deadlines (RecordingHelperBackend). A session
 // client waits past them (LocalServer::replyDeadlineMs), so the resident's own
 // answer, recording_helper_timeout included, always reaches the caller.
-inline constexpr int helperStartupMs = 10000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs, helperPrepareMs = 600000, helperExportMs = 600000;
+inline constexpr int helperStartupMs = 10000, helperProbeMs = 30000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs, helperPrepareMs = 600000, helperExportMs = 600000;
 }
 // The resident's view of a recording backend. The production backend
 // supervises the transient putgd-record helper; tests inject a fake. Replies
@@ -33,7 +33,7 @@ public:
         reply({}, {{"available", false}, {"reason", "microphone_unsupported"}, {"message", putgd::strings::resident::recording_backend::microphone_recording_is_not_available()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}});
     }
     // Makes capabilities() current (a lazy helper probe); never starts capture.
-    virtual void refreshCapabilities(std::function<void()> done) { done(); }
+    virtual void refreshCapabilities(std::function<void()> done, bool retryProbeError = true) { Q_UNUSED(retryProbeError); done(); }
     // Unsolicited events: {"id", "event": "stopped"|"failed"|"progress", ...}; from
     // the helper backend also "lateResult" {command, ok}: a command answered after
     // its deadline, whose caller already had recording_helper_timeout (#1443).

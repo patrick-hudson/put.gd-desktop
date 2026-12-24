@@ -7,8 +7,12 @@
 namespace putgd {
 namespace {
 QJsonObject unavailable(const QString& reason) {
-    return {{"available", false}, {"reason", reason}, {"targets", QJsonArray{}}, {"formats", QJsonArray{}}, {"codecs", QJsonObject{}},
+    QJsonObject out{{"available", false}, {"reason", reason}, {"targets", QJsonArray{}}, {"formats", QJsonArray{}}, {"codecs", QJsonObject{}},
         {"audio", QJsonObject{{"system", false}, {"microphone", false}}}, {"overlayExclusion", QJsonObject{}}};
+    // Probe timeouts and failures are not proof that this installation lacks recording (#3607).
+    if (reason == "recording_probe_timeout") out["message"] = putgd::strings::resident::recording_helper_backend::probe_timed_out();
+    else if (reason == "recording_probe_failed" || reason == "recording_probe_invalid") out["message"] = putgd::strings::resident::recording_helper_backend::probe_failed();
+    return out;
 }
 bool validCapabilities(const QJsonObject& o) {
     return o["available"].isBool() && o["targets"].isArray() && o["formats"].isArray() && o["codecs"].isObject() && o["audio"].isObject() && (o["available"].toBool() || o["reason"].isString());
@@ -57,7 +61,10 @@ HelperPolicy policy() {
 QString defaultPath(QString path) { return path.isEmpty() ? QCoreApplication::applicationDirPath() + "/putgd-record" : path; }
 }
 
-RecordingHelperBackend::RecordingHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {}
+RecordingHelperBackend::RecordingHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {
+    helper_.setStartupMs(recording::helperStartupMs);
+    helper_.setProbeMs(recording::helperProbeMs);
+}
 void RecordingHelperBackend::setTimeouts(int startupMs, int commandMs, int prepareMs, int exportMs) { helper_.setStartupMs(startupMs); commandMs_ = commandMs; prepareMs_ = prepareMs; exportMs_ = exportMs; }
 void RecordingHelperBackend::microphones(const QString& device, Reply reply) {
     const QJsonObject none{{"available", false}, {"reason", "microphone_probe_failed"}, {"message", putgd::strings::resident::recording_helper_backend::the_microphone_list_could_not()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}};

@@ -10,7 +10,7 @@ namespace scroll {
 // The production helper's reply deadlines (ScrollHelperBackend). A session
 // client waits past them (LocalServer::replyDeadlineMs), so the resident's own
 // answer always reaches the caller.
-inline constexpr int helperStartupMs = 10000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs;
+inline constexpr int helperStartupMs = 10000, helperProbeMs = 30000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs;
 // A capture has no time limit of its own: one that nobody touches (no frame
 // placed with movement, no command) for this long ends as Done, the image kept.
 inline constexpr int idleLimitMs = 600000;
@@ -31,12 +31,12 @@ public:
     // frame_source_unavailable, region_unavailable. The helper backend adds
     // message? (why, for details) and selection: "helper"|"shell"|"none" (who
     // selects the region here), and before its first probe has answered the
-    // reasons scroll_not_probed, scroll_probe_pending and scroll_probe_failed.
-    // These probe states are transient: refresh before deciding availability
-    // and do not present them as a permanent desktop failure.
+    // reasons scroll_not_probed, scroll_probe_pending, scroll_probe_failed and
+    // scroll_probe_timeout. These probe states are transient: refresh before
+    // deciding availability and do not present them as a permanent desktop failure.
     virtual QJsonObject capabilities() const = 0;
     // Makes capabilities() current (a lazy helper probe); never starts capture.
-    virtual void refreshCapabilities(std::function<void()> done) { done(); }
+    virtual void refreshCapabilities(std::function<void()> done, bool retryProbeError = true) { Q_UNUSED(retryProbeError); done(); }
     // Unsolicited events, each {"id", "event", ...}:
     //   selected  {rect: [x, y, w, h]}                    the user finished the drag
     //   progress  {state: "waiting"|"following"|"lost"|"scrollingToTop"|"autoScrolling"|"paused"|"resuming",

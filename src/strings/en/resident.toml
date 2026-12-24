@@ -1910,6 +1910,14 @@ context = "User feedback and command results for screen recording and review req
 text = "Screen recording is not available on this installation"
 context = "Shared response from the running app to users and agents during capture or upload."
 
+[resident.recording_helper_backend.probe_failed]
+text = "Couldn't check whether screen recording is available. Try again."
+context = "Error returned when the recording helper's capability probe fails to start, exits abnormally or returns unreadable output."
+
+[resident.recording_helper_backend.probe_timed_out]
+text = "Checking whether screen recording is available took too long. Try again."
+context = "Error returned when the recording helper's capability probe times out before answering."
+
 [resident.recording_helper_backend.screen_recording_is_unavailable]
 text = "Screen recording is unavailable"
 context = "User feedback and command results for screen recording and review requests."
@@ -2279,6 +2287,14 @@ context = "User feedback and command results for scrolling capture requests."
 [resident.scroll_capture_service.the_capture_is_stopping]
 text = "The capture is stopping"
 context = "User feedback and command results for scrolling capture requests."
+
+[resident.scroll_helper_backend.probe_failed]
+text = "Couldn't check whether scrolling capture is available. Try again."
+context = "Error returned when the scrolling capture helper's capability probe fails to start, exits abnormally or returns unreadable output."
+
+[resident.scroll_helper_backend.probe_timed_out]
+text = "Checking whether scrolling capture is available took too long. Try again."
+context = "Error returned when the scrolling capture helper's capability probe times out before answering."
 
 [resident.scroll_helper_backend.scrolling_capture_isnt_available_because]
 text = "Scrolling capture isn't available because putgd-record is missing. Reinstall put.gd."

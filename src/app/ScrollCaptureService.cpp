@@ -25,7 +25,7 @@ ScrollCaptureService::~ScrollCaptureService(){shutdown();}
 void ScrollCaptureService::setBackend(std::unique_ptr<ScrollBackend> backend){if(active())return;backend_=std::move(backend);QPointer<ScrollCaptureService> g(this);backend_->setEventSink([g](QJsonObject e){if(g)QMetaObject::invokeMethod(g,[g,e]{if(g)g->event(e);},Qt::QueuedConnection);});}
 QJsonObject ScrollCaptureService::capabilities()const{
  auto c=backend_->capabilities();
- if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed")backend_->refreshCapabilities([]{});
+ if(c["reason"]=="scroll_not_probed"||c["reason"]=="scroll_probe_pending"||c["reason"]=="scroll_probe_failed"||c["reason"]=="scroll_probe_timeout")backend_->refreshCapabilities([]{},false);
  if(c["available"].toBool()&&shell_&&!shell_->selectsRegions()){
   const auto error=shell_->regionError();
   c["available"]=false;c["reason"]=error.code;c["message"]=error.message;c["error"]=error.toJson();
@@ -74,7 +74,7 @@ void ScrollCaptureService::prepareProbed(QJsonObject p,bool edit,bool autoStart,
  const auto snapshot=host_.settings();const auto route=snapshot.actions.value(edit?"edit":"scroll");
  if(!(route.destination=="upload"&&!route.profileId.isEmpty())&&!snapshot.archive.keepUploads){reply({"output_required",putgd::strings::resident::failure::output_disabled(),{}},{});return;}
  const auto backend=backend_->capabilities();
- if(!backend["available"].toBool()){reply({"scroll_unavailable",putgd::strings::resident::failure::scroll_unavailable(),{{"reason",backend["reason"]}}},{});return;}
+ if(!backend["available"].toBool()){const auto message=backend["message"].toString();reply({"scroll_unavailable",message.isEmpty()?putgd::strings::resident::failure::scroll_unavailable():message,{{"reason",backend["reason"]}}},{});return;}
  // No selector in this build: no capture, for a caller that names the rectangle either (see probeScroll).
  if(!shell_&&backend["selection"]=="none"){reply({"scroll_unavailable",putgd::strings::resident::scroll_capture_service::desktop_doesnt_have_a_region(),{{"reason","region_unavailable"}}},{});return;}
  if(shell_&&!shell_->selectsRegions()){reply(shell_->regionError(),{});return;}
