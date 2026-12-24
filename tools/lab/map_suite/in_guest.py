@@ -1042,7 +1042,7 @@ def own_script(program, arguments):
     if os.path.basename(program) not in SHELLS:
         return None
     for before, argument in zip(arguments, arguments[1:]):
-        if not re.fullmatch(r'-\w*c', before) and OURS.search(argument.replace(str(WORK), '')):
+        if not re.fullmatch(r'-\w*c', before) and not argument.startswith(str(WORK)) and OURS.search(argument):
             return argument
     return None
 
