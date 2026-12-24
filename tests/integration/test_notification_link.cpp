@@ -370,6 +370,14 @@ private slots:
             QCOMPARE(tray.closeRecentBanners({}, 11000), 0);
             QVERIFY(desktop.closedIds.isEmpty());
 
+            // A scroll capture's closeNotifications() also skips a Plasma resident entry once its
+            // popup has already left the screen, keeping the entry and button clickable in the list.
+            int goneCount = 0;
+            QCOMPARE(tray.closeNotifications([&] { ++goneCount; }, 0), 0);
+            QVERIFY(desktop.closedIds.isEmpty());
+            QCOMPARE(goneCount, 0);
+            QCOMPARE(tray.openNotificationIds(), QList<uint>{7u});
+
             // Clicking the button later from Plasma's list invokes the action and closes the resident entry.
             const auto sendSignal = [&](const char* name, uint id, const QString& value) {
                 auto msg = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", name);
@@ -381,6 +389,16 @@ private slots:
             QCOMPARE(invokedValue, QString("op-3960"));
             QCOMPARE(invokedToken, QString("list-token"));
             PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{7u});
+            PUTGD_TRY_VERIFY(tray.openNotificationIds().isEmpty());
+
+            // While a Plasma resident notice's popup is still on screen (< 11 s), closeNotifications() closes it.
+            desktop.closedIds.clear();
+            tray.notify("Local save failed", "Still on screen.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-onscreen"}});
+            PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{8u});
+            QCOMPARE(tray.closeNotifications([&] { ++goneCount; }), 1);
+            PUTGD_TRY_COMPARE(goneCount, 1);
+            QCOMPARE(desktop.closedIds, QList<uint>{8u});
             PUTGD_TRY_VERIFY(tray.openNotificationIds().isEmpty());
 
             // Notifications without buttons on Plasma stay non-resident with a 10 s timeout.
@@ -401,9 +419,25 @@ private slots:
             desktop.closedIds.clear();
             tray.notify("Local save failed", "Left open until quit.", true, {},
                         {{"save-diagnostics", "Save diagnostics for this upload", "op-quit"}});
-            PUTGD_TRY_VERIFY(tray.openNotificationIds().contains(11u));
+            PUTGD_TRY_VERIFY(tray.openNotificationIds().contains(12u));
         }
-        PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{11u});
+        PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{12u});
+
+        // If the Plasma notification server restarts, stale resident ids are cleared so quit never
+        // closes another app's renumbered notification on the new server.
+        desktop.closedIds.clear();
+        {
+            NativeTray tray(QDBusConnection::sessionBus());
+            PUTGD_TRY_COMPARE(tray.notificationServer(), QString("Plasma"));
+            tray.notify("Local save failed", "Before server restart.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-restart"}});
+            PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{13u});
+            QVERIFY(bus.unregisterService("org.freedesktop.Notifications"));
+            PUTGD_TRY_VERIFY(tray.openNotificationIds().isEmpty());
+            QVERIFY(bus.registerService("org.freedesktop.Notifications"));
+            PUTGD_TRY_COMPARE(tray.notificationServer(), QString("Plasma"));
+        }
+        PUTGD_COMPARE_STEADY(desktop.closedIds.size(), 0, 150);
 
         // GNOME Shell keeps its non-resident 10 s behavior for notifications with buttons.
         desktop.server = "gnome-shell";
@@ -418,8 +452,9 @@ private slots:
             QVERIFY(!desktop.hints.contains("resident"));
         }
 
-        // Cinnamon keeps timeout 0 + resident for notifications with buttons.
+        // Cinnamon keeps timeout 0 + resident, and NativeTray exit leaves non-Plasma servers unchanged.
         desktop.server = "Cinnamon";
+        desktop.closedIds.clear();
         {
             NativeTray tray(QDBusConnection::sessionBus());
             PUTGD_TRY_COMPARE(tray.notificationServer(), QString("Cinnamon"));
@@ -427,9 +462,11 @@ private slots:
             tray.notify("Local save failed", "Could not save locally.", true, {},
                         {{"save-diagnostics", "Save diagnostics for this upload", "op-cinnamon"}});
             PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{15u});
             QCOMPARE(desktop.timeout, 0);
             QVERIFY(desktop.hints.value("resident").toBool());
         }
+        PUTGD_COMPARE_STEADY(desktop.closedIds.size(), 0, 150);
     }
 };
 QTEST_MAIN(NotificationLinkTest)
