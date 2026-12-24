@@ -29,12 +29,14 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QJsonDocument>
+#include <QPixelFormat>
 #include <QRegularExpression>
 #include <QTimer>
 #include <QThread>
 #include <QPointer>
 #include <QUuid>
 #include <atomic>
+#include <climits>
 #include <cstdio>
 #include <memory>
 #include <algorithm>
@@ -744,8 +746,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(format.isEmpty()){refuse("source_unsupported");return;}
    QImageReader reader(&files.input,format);reader.setAutoDetectImageFormat(false);reader.setAutoTransform(true);
    const auto size=reader.size();
-   if((!size.isValid()||reader.supportsAnimation()||reader.imageCount()>1)&&checkMode){deadline.stop();findings.complete=false;findings.reason="recognition_failed";checkRedact=false;checked();return;}
-   if(!size.isValid()||reader.supportsAnimation()||reader.imageCount()>1){refuse("source_unsupported");return;}
+   if((!size.isValid()||size.isEmpty()||reader.supportsAnimation()||reader.imageCount()>1)&&checkMode){deadline.stop();findings.complete=false;findings.reason="recognition_failed";checkRedact=false;checked();return;}
+   if(!size.isValid()||size.isEmpty()||reader.supportsAnimation()||reader.imageCount()>1){refuse("source_unsupported");return;}
    const auto pixels=qint64(size.width())*size.height();
    // #1804: an image too large to read can't be checked, and that is said, never passed over.
    if(pixels>maxPixels&&checkMode){deadline.stop();findings.complete=false;findings.reason="too_large";checkRedact=false;checked();return;}
@@ -766,13 +768,33 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
     return;
    }
    if(pixels>maxPixels){refuse("input_excessive");return;}
-   // A check also opens 16-bit PNG files from a file manager: 8 bytes a pixel, inside the same pixel admission.
-   reader.setAllocationLimit(int(std::min<qint64>(pixels*(checkMode?8:4)/(1024*1024)+2,INT_MAX)));
+   // #3746: size Qt's allocation limit from the real decoded memory (Qt pre-checks at least 4 bytes/pixel before
+   // reading, and 16-bit RGB/RGBA/grey+alpha PNGs allocate 8 bytes/pixel), while keeping protection against giant images.
+   const auto decodedFormat=reader.imageFormat();
+   const int bits=decodedFormat==QImage::Format_Invalid?0:QImage::toPixelFormat(decodedFormat).bitsPerPixel();
+   const qint64 bytesPerPixel=bits>0?std::max<qint64>(4,(bits+7)/8):8;
+   const auto alignedBytes=[bytesPerPixel](int width,int height)->qint64{return ((qint64(width)*bytesPerPixel+3)/4)*4*height;};
+   const qint64 decodedBytes=std::max(alignedBytes(size.width(),size.height()),alignedBytes(size.height(),size.width()));
+   const qint64 maxDecodedBytes=maxPixels*8;
+   if(decodedBytes>maxDecodedBytes){
+    if(checkMode){deadline.stop();findings.complete=false;findings.reason="too_large";checkRedact=false;checked();return;}
+    refuse("input_excessive");return;
+   }
+   const qint64 allocationMiB=(decodedBytes+1024*1024-1)/(1024*1024)+2;
+   reader.setAllocationLimit(int(std::min<qint64>(allocationMiB,INT_MAX)));
    const auto image=reader.read();
    if(image.isNull()&&checkMode){deadline.stop();findings.complete=false;findings.reason="recognition_failed";checkRedact=false;checked();return;}
    if(image.isNull()){refuse("source_unsupported");return;}
+   if(qint64(image.width())*image.height()>maxPixels||image.sizeInBytes()>maxDecodedBytes){
+    if(checkMode){deadline.stop();findings.complete=false;findings.reason="too_large";checkRedact=false;checked();return;}
+    refuse("input_excessive");return;
+   }
    // Keep the pinned input descriptor open: final identity checks use it.
    document=std::make_unique<editor::EditDocument>(image);
+   if(document->base().isNull()){
+    if(checkMode){deadline.stop();findings.complete=false;findings.reason="too_large";checkRedact=false;checked();return;}
+    refuse("input_excessive");return;
+   }
    window=std::make_unique<EditorWindow>(*document);window->setAnnotationDefaults(photoDefaults);window->setRecentColors(recentColors);window->setDestination(destination,destinationLabel,sharingMode,links);window->setEncrypt(encrypt);window->setUploadChoices(upload);
    // The destination switcher's choice goes to the resident, which applies it when the upload starts.
    QObject::connect(window.get(),&EditorWindow::destinationChosen,&app,[&](const QString& profileId){auto frame=envelope(nonce);frame["profileId"]=profileId;if(control.send("destination",frame).isEmpty())fail();});
