@@ -6314,6 +6314,135 @@ void testImageMismatch() {
   }
 }
 
+// #3719 / #3657: pages whose background changes colour on the way down.
+// When fixed bars or floating controls in the opening colour cause finish() to
+// paint wrong-colour blocks or holes in the switched section, totals.mismatched
+// warns; clean colour switches, contrasting cards, dark footers and sidebars do
+// not.
+void testColourSwitchWarning() {
+  constexpr int W = 800, H = 600, kTurn = 2200, kEnd = 5200;
+  constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kTeal = 0x1a6b70;
+  constexpr uint32_t kLight = 0xebebeb, kDark = 0x191919;
+  const auto paintBox = [](Buf& b, int x0, int y0, int x1, int y1, uint32_t rgb) {
+    fillRect(b, x0, y0, x1, y1, uint8_t(rgb & 0xff), uint8_t((rgb >> 8) & 0xff), uint8_t((rgb >> 16) & 0xff));
+  };
+  const auto drawLetters = [&](Buf& b, int x0, int y0, const std::string& s, uint32_t rgb, int w, int h) {
+    int x = x0;
+    for (unsigned char ch : s) {
+      if (ch != ' ') {
+        const uint32_t seed = ch * 2654435761u;
+        for (int dy = 0; dy < h; ++dy)
+          for (int dx = 0; dx < w - 1; ++dx)
+            if (((seed >> ((dy * 5 + dx) % 29)) & 3) == 0 || dx == 0 || dy == 0 || dy == h - 1)
+              paintBox(b, x + dx, y0 + dy, x + dx + 1, y0 + dy + 1, rgb);
+      }
+      x += w + 2;
+    }
+  };
+  const auto ink = [&](uint32_t on) { return (on & 0xff) > 0x80 ? kDark : kLight; };
+
+  struct Case {
+    const char* name;
+    uint32_t first, second, card, header, foot, button;
+    bool lateFoot = false;
+    int turnAt = kTurn;
+    int sidebarW = 0;
+    uint32_t sidebarCol = 0;
+    std::vector<int> steps;
+    bool expectWarn = false;
+  };
+  const auto run = [&](const Case& tc) {
+    static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                        "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+    std::mt19937 any(3657);
+    const auto prose = [&](Buf& b, int x, int y, int count, uint32_t on, int letter) {
+      std::string text = std::to_string(100 + any() % 900) + " ";
+      for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+      drawLetters(b, x, y, text, ink(on), letter, letter + letter / 2);
+    };
+    const int xStart = std::max(80, tc.sidebarW + 24);
+    Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * kEnd * 4, 255)};
+    paintBox(page, 0, 0, W, tc.turnAt, tc.first);
+    paintBox(page, 0, tc.turnAt, W, kEnd, tc.second);
+    for (int y = 40, k = 0; y < kEnd - 60; ++k) {
+      const uint32_t on = y < tc.turnAt ? tc.first : tc.second;
+      if (tc.first != tc.second && y < tc.turnAt && y > tc.turnAt - 120) {
+        y = tc.turnAt + 24;
+        continue;
+      }
+      prose(page, xStart, y, 2 + k % 2, on, 16);
+      y += 50;
+      for (int n = 2 + k * 3 % 5; n > 0 && y < kEnd - 40; --n, y += 24) prose(page, xStart, y, 6 + n % 3, on, 8);
+      y += 30 + k * 37 % 90;
+      if (tc.card && tc.card != on && y < kEnd - 560 && (y >= tc.turnAt || y + 280 < tc.turnAt)) {
+        paintBox(page, xStart, y, 720, y + 240, tc.card);
+        prose(page, xStart + 20, y + 20, 3, tc.card, 16);
+        for (int n = 0; n < 6; ++n) prose(page, xStart + 20, y + 60 + 26 * n, 8, tc.card, 8);
+        y += 280;
+      }
+    }
+    const auto makeBar = [&](int h, uint32_t on, bool top) {
+      Buf b{W, h, std::vector<uint8_t>(size_t(W) * size_t(h) * 4, 255)};
+      paintBox(b, 0, 0, W, h, on);
+      if (h > 90)
+        for (int n = 0; n < 3; ++n) prose(b, 60, 20 + 34 * n, 6, on, 8);
+      else
+        prose(b, 60, h / 2 - 6, 4, on, 8);
+      paintBox(b, 620, h / 2 - 16, 740, h / 2 + 16, 0x3366cc);
+      paintBox(b, 0, top ? h - 1 : 0, W, top ? h : 1, (on & 0xff) > 0x80 ? 0xd7d7d7 : 0x3c3c3c);
+      return b;
+    };
+    const Buf header = tc.header ? makeBar(60, tc.header, true) : Buf{};
+    const Buf foot = tc.foot ? makeBar(130, tc.foot, false) : Buf{};
+    Buf sidebar;
+    if (tc.sidebarW > 0) {
+      sidebar = Buf{tc.sidebarW, H, std::vector<uint8_t>(size_t(tc.sidebarW) * H * 4, 255)};
+      paintBox(sidebar, 0, 0, tc.sidebarW, H, tc.sidebarCol);
+      for (int y = 40; y < H - 40; y += 36) prose(sidebar, 16, y, 2, tc.sidebarCol, 8);
+    }
+    std::vector<Buf> frames;
+    for (int y = 0, n = 0;; ++n) {
+      Buf f = cropFrame(page, y, H);
+      if (tc.sidebarW > 0)
+        for (int r = 0; r < H; ++r)
+          std::memcpy(&f.px[size_t(r) * W * 4], &sidebar.px[size_t(r) * size_t(tc.sidebarW) * 4], size_t(tc.sidebarW) * 4);
+      if (tc.header) std::memcpy(f.px.data(), header.px.data(), header.px.size());
+      if (tc.foot && (!tc.lateFoot || y >= kEnd * 2 / 5))
+        std::memcpy(&f.px[size_t(H - 130) * W * 4], foot.px.data(), foot.px.size());
+      if (tc.button) {
+        paintBox(f, 670, 546, 780, 580, tc.button);
+        drawLetters(f, 690, 556, "Ask us", ink(tc.button), 12, 14);
+      }
+      frames.push_back(std::move(f));
+      if (y == kEnd - H) break;
+      y = std::min(kEnd - H, y + tc.steps[size_t(n) % tc.steps.size()]);
+    }
+    const Captured c = captureAll(frames, {}, {}, false);
+    if (tc.expectWarn) {
+      check(tc.name, c.totals.mismatched >= 1);
+      if (c.totals.mismatched == 0) std::fprintf(stderr, "  expected mismatched >= 1 for %s\n", tc.name);
+    } else {
+      checkNoMismatch(tc.name, c, int(frames.size()) / 2);
+    }
+  };
+
+  const std::vector<int> slow{23, 31, 27, 36}, mid{90, 71, 104, 83};
+  // Damaged colour-switch captures must warn while #3657 leaves wrong-colour
+  // fills in the switched section (update once #3657 fixes the rendering).
+  run({"colour switch: white to black with fixed white bars warns", kWhite, kBlack, 0, kWhite, kWhite, 0, false, kTurn, 0, 0, mid, true});
+  run({"colour switch: black to white with fixed black bars warns", kBlack, kWhite, 0, kBlack, kBlack, 0, false, kTurn, 0, 0, mid, true});
+  run({"colour switch: white to black with late white banner warns", kWhite, kBlack, 0, 0, kWhite, 0, true, kTurn, 0, 0, mid, true});
+  run({"colour switch: white to black with white bar and dark button warns", kWhite, kBlack, 0, kWhite, 0, kBlack, false, kTurn, 0, 0, slow, true});
+
+  // Clean captures must stay quiet.
+  run({"colour switch: white to black with no fixed bars stays quiet", kWhite, kBlack, 0, 0, 0, 0, false, kTurn, 0, 0, mid, false});
+  run({"colour switch: white to black with white bars at slow steps stays quiet", kWhite, kBlack, 0, kWhite, kWhite, 0, false, kTurn, 0, 0, slow, false});
+  run({"colour switch: white page with contrasting cards and late banner stays quiet", kWhite, kWhite, kTeal, 0, kTeal, 0, true, kTurn, 0, 0, mid, false});
+  run({"colour switch: white page with dark footer in last half-screen stays quiet", kWhite, kBlack, 0, kWhite, kWhite, 0, false, kEnd - 240, 0, 0, mid, false});
+  run({"colour switch: white to black beside a static light sidebar stays quiet", kWhite, kBlack, 0, 0, 0, 0, false, kTurn, 180, kWhite, mid, false});
+  run({"colour switch: dark hero to white body with dark cards and white header stays quiet", kBlack, kWhite, kBlack, kWhite, 0, 0, false, 1200, 0, 0, mid, false});
+}
+
 // #2708: repeat.html in Firefox at 100% on Fedora 44 GNOME. Each case is a
 // recorded stretch of a live capture (true page rows, hints and times), its
 // frames composed from the recorded rows. Page rows 80 pixels apart differ
@@ -7607,6 +7736,7 @@ void testAliases() {
   testJumpToLookAlikeRows();
   testRepeatedStrip();
   testImageMismatch();
+  testColourSwitchWarning();
 }
 
 // #3229: a Qt view that is busy while the pointer comes, turns the wheel and
