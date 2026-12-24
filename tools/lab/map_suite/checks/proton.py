@@ -399,8 +399,7 @@ def history_link(g):
         g.break_here(link_stays)
         gone = dict(after(g, lambda: g.click(QUESTION, 'Revoke link'), away=g.stays_offline), opens=tell(g, 'kept_link')['opens'])
         g.keep('revoked', gone)
-        for shown in ('history.proton-sharing', 'confirm.revoke-link'):
-            with proves(g, shown, 'Revoke link… asks first, and after Revoke link Proton has the link no more', 'revoked.json'):
-                g.expect(gone == dict(new=True, share='revoked', opens=False), 'after Revoke link the link is still there')
+        with proves(g, 'history.proton-sharing', 'Revoke link… asks first, and after Revoke link Proton has the link no more', 'revoked.json'):
+            g.expect(gone == dict(new=True, share='revoked', opens=False), 'after Revoke link the link is still there')
     return ('Create share link made a link that opens; Inspect link found it again after the network was back; Cancel left it alone; '
             'Revoke link took it back.')

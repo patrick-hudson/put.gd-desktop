@@ -204,6 +204,7 @@ def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, 
         said, code = process.communicate(timeout=50)[0], process.returncode
         if end == 'killed':     # on a builder the guard's own watcher does this
             assert start('reap', **more)[1] == 0
+            homeward(tmp_path)
     up, disk, asked, out = state(tmp_path)
     lost = 'recover' in bad or bad == 'receipt'
     assert (up, disk) == (lost, lost), said
@@ -212,10 +213,34 @@ def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, 
     assert asked.count('recover') == (bad in ('stop', 'stop recover', 'return recover'))
     assert asked[-1] == ('check' if not lost else 'lend' if bad == 'receipt' else 'recover')      # never a look with the session away
     assert (out / proton.KEPT).exists() == lost
+    assert end != 'killed' or 'the guest is gone' in (out / 'way-home.txt').read_text() or lost
     if lost:
         words = (out / proton.KEPT).read_text()
         assert 'VNC 71' in words and 'disk.qcow2' in words and not (out / 'results.json').exists()
         assert end == 'killed' or code == 1 and 'THE GUEST STAYS UP' in said
+
+
+def homeward(home):
+    """Wait for the process that brings the session home after its runner was killed."""
+    end, out = time.monotonic() + 40, next(p.parent for p in home.glob('runs/*/loan.json'))
+    while guard.alive(*json.loads((out / proton.LOAN).read_text())['alone']):
+        assert time.monotonic() < end
+        time.sleep(.05)
+
+
+def test_a_killed_runner_keeps_no_other_job_waiting(start, tmp_path):
+    process = start(wait=False, BAD='slow', CHECK='40')
+    process.kill()
+    process.communicate(timeout=50)
+    began = time.monotonic()
+    assert start('reap', BAD='slow')[1] == 0
+    out = state(tmp_path)[3]
+    loan = json.loads((out / proton.LOAN).read_text())
+    # `lend` is not back yet: the guard is done, and the way home goes on by itself. Without it each of the five steps would wait 3 seconds.
+    assert guard.alive(*loan['alone']) and state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12
+    (tmp_path / 'go on').touch()
+    homeward(tmp_path)
+    assert state(tmp_path)[:3] == (False, False, ['check', 'lend', 'check']) and 'lock is free' in (out / 'way-home.txt').read_text()
 
 
 def goes_on(home, process):
@@ -454,40 +479,97 @@ def test_only_a_check_that_sent_something_can_have_left_a_link(tmp_path, capsys)
     assert len(said) == 2 and 'proton.folder' in said[0] and 'proton.sharing-red1' in said[1]
 
 
-def test_the_lock_goes_only_when_nothing_uses_the_session_any_more(tmp_path, monkeypatch):
+@pytest.fixture
+def lock(tmp_path, monkeypatch):
+    """The Proton lock as this run holds it, and the run's note."""
     from tools.lab import desktop_lock
-    released, held = [], dict(lock=dict(session='map-suite-1'))
-    lock = SimpleNamespace(status=lambda: held, release=lambda session, verified_clean: released.append(session) or held.clear())
-    monkeypatch.setattr(desktop_lock, 'Desktop', lambda *_, **__: lock)
+    held = dict(lock=dict(session='map-suite-1'), blocked='', released=[])
+    monkeypatch.setattr(desktop_lock, 'Desktop', lambda *_, **__: SimpleNamespace(
+        status=lambda: held, release=lambda session, verified_clean: held['released'].append(session) or held.update(lock=None)))
     monkeypatch.setattr(guard, 'machine', lambda: 'd69')
     monkeypatch.setattr(proton, 'home', lambda *_: True)
-    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red='r', session='map-suite-1'))
-    script = tmp_path / proton.TOOL.name
-    script.write_text('import time; time.sleep(60)')
-    taken = held.pop('lock')
-    early = subprocess.Popen([sys.executable, str(script), 'check', '--session', 'map-suite-1'])
-    try:        # it has not taken the lock yet
-        proton.free_lock(tmp_path, .3)
-        assert proton.note(tmp_path)[1]['lock'] == 'held'
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567'), red=str(tmp_path / 'red'), session='map-suite-1'))
+    return held
+
+
+@contextlib.contextmanager
+def runs(*words):
+    process = subprocess.Popen([sys.executable, *words])
+    try:
+        yield process
     finally:
-        early.kill()
-        early.wait()
-    held['lock'] = taken
-    for words in ([str(script), 'check', '--session', 'map-suite-1'], ['-c', 'import time; time.sleep(60)']):
-        running = subprocess.Popen([sys.executable, *words])
-        try:
-            held.update(blocked='' if len(words) == 4 else '%s: The link sweep did not finish; its PID %d may' % (proton_lab.SWEEP_RUNNING, running.pid))
-            proton.free_lock(tmp_path, .3)
-            assert not released and proton.note(tmp_path)[1]['lock'] == 'held'
-        finally:
-            running.kill()
-            running.wait()
-    held['blocked'] = proton_lab.SWEEP_RUNNING + ': nobody knows which'
-    proton.free_lock(tmp_path, .3)
-    assert not released
-    held['blocked'] = ''
-    proton.free_lock(tmp_path, .3)
-    assert released == ['map-suite-1'] and proton.note(tmp_path)[1]['lock'] == 'free'
+        process.kill()
+        process.wait()
+
+
+def says(process):
+    return '%s: The link sweep did not finish; its PID %d may' % (proton_lab.SWEEP_RUNNING, process.pid)
+
+
+SLEEP = 'import time; time.sleep(%s)'
+
+
+@pytest.mark.parametrize('taken', [True, False])
+def test_the_lock_waits_for_every_tool_of_this_run(tmp_path, lock, taken):
+    script = tmp_path / proton.TOOL.name
+    script.write_text(SLEEP % 60)
+    if not taken:       # the tool has only just begun
+        lock['lock'] = None
+    with runs(str(script), 'check', '--session', 'map-suite-1'):
+        proton.free_lock(tmp_path, .3)
+        assert not lock['released'] and 'still works' in proton.note(tmp_path)[1]['lock']
+    script.write_text(SLEEP % 2)
+    with runs(str(script), 'check', '--session', 'map-suite-1') as tool:
+        proton.free_lock(tmp_path, None)        # however long that takes
+        assert tool.poll() is not None and lock['released'] == ['map-suite-1'] * taken and proton.note(tmp_path)[1]['lock'] == 'free'
+
+
+@pytest.mark.parametrize('ours', [True, False])
+def test_a_sweep_that_hangs_keeps_our_lock_and_nothing_else(tmp_path, lock, ours, capsys):
+    if not ours:
+        lock['lock'] = dict(session='proton-keepalive')
+    with runs('-c', SLEEP % 60) as sweep:
+        for lock['blocked'] in (says(sweep), proton_lab.SWEEP_RUNNING + ': nobody knows which'):
+            began = time.monotonic()
+            assert proton.bring_home(tmp_path) == 0 and time.monotonic() - began < 5
+            loan = proton.note(tmp_path)[1]
+            assert not lock['released'] and loan['home'] and loan['lock'] == ('a sweep of old links still runs' if ours else 'free')
+            assert proton.finish(tmp_path, tmp_path / 'red') == (1 if ours else 75)
+            assert ('a sweep of old links still runs' in capsys.readouterr().out) == ours
+        lock['blocked'] = says(sweep)
+    proton.bring_home(tmp_path)     # the sweep has ended
+    assert lock['released'] == ['map-suite-1'] * ours and proton.note(tmp_path)[1]['lock'] == 'free'
+
+
+def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red')))
+    (tmp_path / proton.OVER).touch()
+    (tmp_path / 'proton.sharing').mkdir()
+    (tmp_path / 'proton.sharing' / proton.SENT).touch()
+    monkeypatch.setattr(proton, 'planned', lambda out: (dict(tag='v26.1222.9658-nightly'), dict(desktop='kubuntu-kde-wayland', package='deb', asset='x')))
+    monkeypatch.setattr(guest.lab, 'ssh_args', lambda run: [])
+    scripts = []
+
+    def command(*_, input, **__):
+        scripts.append(input)
+        return SimpleNamespace(returncode=0, stderr='', stdout=json.dumps(dict(result=dict(taken=1, left=0) if ' tidy ' in input else [1])))
+    monkeypatch.setattr(guest.lab, 'command', command)
+    monkeypatch.setattr(guest.lab, 'ssh', lambda *_, **__: 'yes')
+    monkeypatch.setattr(proton, 'TIDYING', 5)
+    proton.take_back(tmp_path)
+    assert 'iptables' in scripts[0] and ' tidy ' in scripts[-1] and not proton.open_links(tmp_path)
+
+
+def test_no_check_starts_without_time_and_the_links_are_seen_to_all_the_same(tmp_path, monkeypatch):
+    began = []
+    monkeypatch.setattr(proton.subprocess, 'run', lambda words, **_: began.append(words))
+    monkeypatch.setattr(proton.signal, 'signal', lambda *_: None)
+    monkeypatch.setattr(proton, 'take_back', lambda out: began.append('taken back'))
+    for left, first in ((.5, None), (-5, None), (100, ['timeout', '--kill-after=20', '99'])):
+        began.clear()
+        guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red='r', job='j', until=time.time() + left))
+        proton.lent(tmp_path)
+        assert began[-1] == 'taken back' and (began[0][:3] == first if first else len(began) == 1)
 
 
 def test_a_guest_that_is_still_being_started_is_not_called_gone(tmp_path, monkeypatch):
@@ -677,6 +759,82 @@ def test_what_became_of_the_link_is_told_from_what_it_was_before(inside, monkeyp
     monkeypatch.setattr(inside, 'link_of', lambda id: LINK)
     monkeypatch.setattr(inside, 'asked', lambda url: dict(opens=url == LINK, password=False))
     assert inside.keep_link('x') == {} and inside.kept_link()['opens']
+
+
+def test_an_upload_is_selected_only_once_history_shows_its_rows(inside, monkeypatch):
+    pages, asked = [dict(rows=0, busy=True), dict(rows=1, busy=True), dict(rows=0, busy=False), dict(rows=1, busy=False)], []
+
+    def call(method, params=None):
+        asked.append(params.get('action'))
+        return pages.pop(0) if params.get('action') == 'inspect' else dict(selectedIds=['x'])
+    monkeypatch.setattr(inside, 'call', call)
+    monkeypatch.setattr(inside.in_guest.time, 'sleep', lambda _: None)
+    monkeypatch.setattr(inside, 'mark', lambda id: {})
+    inside.in_history('x')
+    assert not pages and asked == [None, *['inspect'] * 4, 'select', 'openDetails']
+
+
+class Drive:
+    """The guest, put.gd's History and Proton, as far as proton.history-link sees them."""
+
+    def __init__(self):
+        self.share, self.there, self.away, self.changes = 'private', False, False, 0
+
+    def change(self, share, there):
+        self.share, self.there, self.changes = share, there, self.changes + 1
+
+    def press(self, name):
+        if self.away:
+            self.change('unknown', self.there)
+        elif name == 'Create share link':
+            self.change('shared', True)
+        elif name == 'Inspect link':
+            self.change('shared' if self.there else 'private', self.there)
+        elif name == 'Revoke link':
+            self.change('revoked', False)
+
+    def tell(self, g, command, **_):
+        if command == 'upload':
+            (g.check_out / proton.SENT).touch()
+            self.__init__()
+        if command == 'revoke':
+            self.change('revoked', False)
+        return dict(upload=dict(id='x', share='private', link=False), outcome=dict(new=True, share=self.share), stranger=dict(opens=self.there),
+                    kept_link=dict(opens=self.there), tidy=dict(taken=1, left=0)).get(command, {})
+
+    @contextlib.contextmanager
+    def offline(self, g):
+        self.away = True
+        yield
+        self.away = False
+
+
+def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tmp_path, monkeypatch):
+    from tools.lab.map_suite import results
+    from tools.lab.map_suite.checks import proton as checks
+    from tools.lab.surface_map import proven
+    drive, sent = Drive(), dict(tag='v26.1224.11523-nightly', commit='a' * 40, desktop='kubuntu-kde-wayland', package='deb', check='proton.history-link', mode='guest', started='2026-12-24T18:00:00Z')
+    monkeypatch.setattr(guest.source, 'now', lambda: dict(files='f', commit='c' * 40, changed=[]))
+    monkeypatch.setattr(checks, 'start', lambda g: None)
+    monkeypatch.setattr(checks, 'tell', drive.tell)
+    monkeypatch.setattr(checks, 'offline', drive.offline)
+    monkeypatch.setattr(checks, 'under_history', lambda g, name: drive.press(name))
+    monkeypatch.setattr(checks.time, 'sleep', lambda _: None)
+    check, = proton.chosen('proton.history-link', 'kubuntu-kde-wayland', 'deb')
+    folders = [tmp_path / 'r', tmp_path / 'r-red']
+    for folder in folders:
+        folder.mkdir()
+        g = proton.Lent(tmp_path, dict(desktop='kubuntu-kde-wayland', package='deb', asset='x'), sent['tag'], folder, None)
+        g.go_back, g.tidying, g.ask, g.click = lambda name: None, lambda: None, lambda *_, **__: [1], lambda window, name, **_: drive.press(name)
+        done = guest.attempt(g, check) if folder == folders[0] else guest.every_break(g, check)
+        assert done['result'] == ('passed' if folder == folders[0] else 'failed'), done
+        guest.nightly.save(folder / 'run.json', dict(sent, red=folder == folders[1]))
+        guest.nightly.save(folder / 'results.json', dict(results=[done]))
+    rows = results.write(folders, tmp_path / 'coverage.json')
+    passed, = [row for row in rows if row['result'] == 'passed']
+    # Everything a pass needs is there, but for the second look, which a person or another agent gives.
+    assert 'second agent' in proven.unsigned(passed, rows, proven.ELSEWHERE, [], {})
+    assert {p['name'] for p in passed['proof']} == set(check.interactions)
 
 
 def test_only_another_command_of_the_same_script_is_waited_for(inside, tmp_path):

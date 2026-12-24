@@ -180,6 +180,7 @@ def sharing(method, id):
 def in_history(id):
     """Open History on this upload, with its details beside the list."""
     call('ui.show', dict(view='history'))
+    wait(lambda: (page := call('ui.history', dict(action='inspect')))['rows'] and not page['busy'], 'History showing its rows', 30)
     chosen = call('ui.history', dict(action='select', ids=[id]))['selectedIds']
     call('ui.history', dict(action='openDetails'))
     if chosen != [id]:
