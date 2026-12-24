@@ -241,7 +241,7 @@ def cli_upload(ctx):
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing is sent for a file that is not there')
 
         in_turn.look(ctx, lambda: _files(ctx, 'typed', n__txt=5), not_there, lambda: _script(ctx, 'import os; os.unlink(sys.argv[1])', folder + '/n.txt'), shows=refused)
-        in_turn.end(ctx)
+    in_turn.end(ctx)
 
 
 # --- Settings, Capture, Scrolling capture: Maximum height
@@ -347,7 +347,7 @@ def show_sensitive(ctx):
         in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
-        in_turn.end(ctx)
+    in_turn.end(ctx)
 
 
 def _moved_to(ctx, x, y):
