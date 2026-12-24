@@ -388,9 +388,41 @@ private slots:
         QVERIFY(tightMem.buffers > 3 && tightMem.buffers < 9);
         QVERIFY(tightMem.maxBytes - 3LL * 3840 * 2160 * 4 <= 200'000'000);
     }
+    // #3519: PipeWire startup widening reads real negotiated caps (so GNOME 4K at 200%
+    // scale still widens despite a 1920x1080 logical rect), applies once, and leaves small crops at 3.
+    void negotiatedCapsWidenPipeWireQueue() {
+        auto runCaps = [](const QSize& capsSize, const QSize& cropSize, guint& outBuffers, guint& outBytes) {
+            GstElement* cq = gst_element_factory_make("queue", "cq");
+            QVERIFY(cq);
+            g_object_set(cq, "max-size-buffers", guint(3), "max-size-bytes", guint(0), nullptr);
+            RecordingPipeline::CaptureQueueProbe state;
+            state.queue = cq;
+            state.cropSize = cropSize;
+            GstCaps* caps = gst_caps_new_simple("video/x-raw", "format", G_TYPE_STRING, "BGRA",
+                                                "width", G_TYPE_INT, capsSize.width(),
+                                                "height", G_TYPE_INT, capsSize.height(), nullptr);
+            GstEvent* event = gst_event_new_caps(caps);
+            GstPadProbeInfo info{};
+            info.type = GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM;
+            info.data = event;
+            RecordingPipeline::widenCaptureQueue(nullptr, &info, &state);
+            g_object_get(cq, "max-size-buffers", &outBuffers, "max-size-bytes", &outBytes, nullptr);
+            gst_event_unref(event);
+            gst_caps_unref(caps);
+            gst_object_unref(cq);
+        };
+        guint buffers = 0, bytes = 0;
+        runCaps(QSize(3840, 2160), QSize(), buffers, bytes);
+        QVERIFY2(buffers > 3 && buffers <= 9, qPrintable(QStringLiteral("expected 4K caps to widen cq, got %1").arg(buffers)));
+        QCOMPARE(qint64(bytes), qint64(buffers) * 3840 * 2160 * 4);
+        guint cropBuffers = 0, cropBytes = 0;
+        runCaps(QSize(3840, 2160), QSize(800, 600), cropBuffers, cropBytes);
+        QCOMPARE(cropBuffers, guint(3));
+        QCOMPARE(cropBytes, guint(0));
+    }
     // #3519: when the first frame arrives well after PLAYING (as on a slow PipeWire
-    // negotiation), videorate skip-to-first=true starts the clip at that frame instead
-    // of back-filling [0, first_pts) with a burst of duplicate frames.
+    // negotiation), frame 0 stays at t=0 (so early audio is never trimmed) while the
+    // initial GAP backfill burst between 0 and the first live change is skipped.
     void lateFirstFrameDoesNotBackfillDuplicates() {
         ImageCopySource source;
         source.d_->gateOpen = false;
@@ -400,8 +432,10 @@ private slots:
         QVERIFY2(pipeline.runningTime() >= 500'000'000, "pipeline did not wait past 500 ms before first frame");
         source.d_->gateOpen = true;
         PUTGD_TRY_VERIFY(pipeline.video_.passed > 10);
-        const qint64 firstPassed = pipeline.video_.firstPassed.load();
-        QVERIFY2(firstPassed >= 500'000'000, qPrintable(QStringLiteral("first frame was back-filled to %1 ms").arg(firstPassed / 1000000)));
+        QCOMPARE(pipeline.video_.firstPassed.load(), 0);
+        QVERIFY2(pipeline.repeatSkip_.skipped.load() >= 10,
+                 qPrintable(QStringLiteral("expected initial GAP backfill to be skipped, got %1").arg(pipeline.repeatSkip_.skipped.load())));
+        QVERIFY(!pipeline.repeatSkip_.startupGap.load());
         bool stopped = false;
         pipeline.stop([&](Error e, qint64) { stopped = !e; });
         PUTGD_TRY_VERIFY(stopped);

@@ -73,8 +73,8 @@ constexpr qint64 kLargeStreamPixels = 1920LL * 1080, kStartupQueueMaxExtraBytes 
 qint64 availableMemoryBytes() {
     QFile meminfo(QStringLiteral("/proc/meminfo"));
     if (!meminfo.open(QIODevice::ReadOnly)) return -1;
-    while (!meminfo.atEnd()) {
-        const QByteArray line = meminfo.readLine();
+    // /proc/meminfo reports size 0, so QFile::atEnd() is true before reading; readAll() drains it.
+    for (const QByteArray& line : meminfo.readAll().split('\n')) {
         if (!line.startsWith("MemAvailable:")) continue;
         const auto parts = line.simplified().split(' ');
         bool ok = false;
@@ -83,7 +83,7 @@ qint64 availableMemoryBytes() {
     }
     return -1;
 }
-QString captureQueue(const RecordingPipeline::CaptureQueueStartup& startup) { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=%1 max-size-bytes=%2 max-size-time=0").arg(startup.buffers).arg(startup.maxBytes); }
+QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=%1 max-size-bytes=0 max-size-time=0").arg(kCaptureQueueBuffers); }
 QString encodeQueue() { return QStringLiteral(" ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString convert(const QString& gpuConverter, bool allCores) {
     if (gpuConverter.isEmpty()) return QStringLiteral(" ! videoconvert name=vconv n-threads=%1").arg(cpuThreads(2, 4, allCores));
@@ -206,11 +206,18 @@ GstPadProbeReturn RecordingPipeline::probe(GstPad* pad, GstPadProbeInfo* info, g
     if (rebase->firstPassed.load() < 0) rebase->firstPassed.store(shifted);
     rebase->lastPassed.store(shifted);
     // After the adaptive rate stepped down, videorate's repeats (its GAP-flagged
-    // duplicates of the last kept frame) stay out of the encoder (#1045). While a
-    // click's ring is opening they are frames of its animation and are kept (#1364).
+    // duplicates of the last kept frame) stay out of the encoder (#1045). At
+    // start, also skip videorate's initial GAP backfill burst between frame 0
+    // (at t=0, preserving early audio) and the first live change (#3519). While
+    // a click's ring is opening they are frames of its animation and are kept (#1364).
     auto* repeats = static_cast<RepeatSkip*>(context->repeats);
     const bool ring = context->pipeline && context->pipeline->clicks_.active(pts);
-    if (repeats && repeats->dropping.load() && !ring && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_GAP)) { repeats->skipped.fetch_add(1); return GST_PAD_PROBE_DROP; }
+    const bool startupSkip = repeats && repeats->startupGap.load() && rebase->passed.load() == 1;
+    if (repeats && (repeats->dropping.load() || startupSkip) && !ring && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_GAP)) {
+        if (startupSkip) repeats->stepped.store(true);
+        repeats->skipped.fetch_add(1);
+        return GST_PAD_PROBE_DROP;
+    }
     buffer = gst_buffer_make_writable(buffer);
     GST_PAD_PROBE_INFO_DATA(info) = buffer;
     if (!buffer) return GST_PAD_PROBE_DROP;
@@ -221,7 +228,7 @@ GstPadProbeReturn RecordingPipeline::probe(GstPad* pad, GstPadProbeInfo* info, g
     }
     GST_BUFFER_PTS(buffer) = GstClockTime(shifted);
     if (GST_BUFFER_DTS_IS_VALID(buffer)) GST_BUFFER_DTS(buffer) = GstClockTime(std::max<gint64>(0, gint64(GST_BUFFER_DTS(buffer)) - offset));
-    rebase->passed.fetch_add(1);
+    if (rebase->passed.fetch_add(1) >= 1 && repeats) repeats->startupGap.store(false);
     if (repeats && repeats->restamps) { std::lock_guard lock(repeats->mutex); repeats->inEncoder.push_back(shifted); }
     return GST_PAD_PROBE_OK;
 }
@@ -383,6 +390,30 @@ GstPadProbeReturn RecordingPipeline::tagRgbColorimetry(GstPad*, GstPadProbeInfo*
     gst_caps_unref(tagged);
     gst_event_unref(event);
     GST_PAD_PROBE_INFO_DATA(info) = replaced;
+    return GST_PAD_PROBE_OK;
+}
+
+GstPadProbeReturn RecordingPipeline::widenCaptureQueue(GstPad*, GstPadProbeInfo* info, gpointer user) {
+    auto* state = static_cast<CaptureQueueProbe*>(user);
+    if (state->applied.load()) return GST_PAD_PROBE_OK;
+    GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
+    if (!event || GST_EVENT_TYPE(event) != GST_EVENT_CAPS) return GST_PAD_PROBE_OK;
+    GstCaps* caps = nullptr;
+    gst_event_parse_caps(event, &caps);
+    if (!caps || !gst_caps_is_fixed(caps)) return GST_PAD_PROBE_OK;
+    GstVideoInfo video;
+    if (!gst_video_info_from_caps(&video, caps)) return GST_PAD_PROBE_OK;
+    if (state->applied.exchange(true)) return GST_PAD_PROBE_OK;
+    const QSize stream(GST_VIDEO_INFO_WIDTH(&video), GST_VIDEO_INFO_HEIGHT(&video));
+    const QSize encoded = state->cropSize.isValid() ? state->cropSize : stream;
+    const auto startup = startupCaptureQueue(encoded, stream, availableMemoryBytes());
+    if (startup.buffers > kCaptureQueueBuffers && state->queue) {
+        g_object_set(state->queue, "max-size-buffers", guint(startup.buffers), "max-size-bytes", guint(startup.maxBytes), nullptr);
+        state->widenedAtNs.store(monotonicNow());
+        state->widened.store(true);
+        debugLog(QStringLiteral("capture queue: widened to %1 buffers (%2 MB cap) for %3x%4 startup")
+                     .arg(startup.buffers).arg(double(startup.maxBytes) / 1e6, 0, 'f', 1).arg(stream.width()).arg(stream.height()));
+    }
     return GST_PAD_PROBE_OK;
 }
 
@@ -564,8 +595,6 @@ QString RecordingPipeline::resolveGpuConverter(const QString& encoder) const {
 
 bool RecordingPipeline::launch(const Options& options, const QString& encoder, const QString& audioEncoder, bool unthrottled, const QString& gpuConverter, QString& failure, QString* failedElement) {
     const QSize encoded = options.canvas.isValid() ? options.canvas : options.crop.isValid() ? options.crop.size() : options.rect.size();
-    const QSize streamSize = options.expectedStreamSize.isValid() ? options.expectedStreamSize : options.rect.size();
-    const auto cqStartup = startupCaptureQueue(encoded, streamSize, availableMemoryBytes());
     const int kbps = bitrateKbps(encoded, options.fps);
     QString description;
     // Lab A/B runs: PUTGD_RECORD_PIPEWIRE_TIMESTAMPS=legacy restores the
@@ -590,7 +619,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // The stream's caps follow the source; a window that changes size is
         // scaled, borders added, into the size it started at.
         description = imageCopySourceDescription(options.imageCopy->caps()) + QStringLiteral(" ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1")
-            .arg(options.rect.width()).arg(options.rect.height()) + captureQueue(cqStartup);
+            .arg(options.rect.width()).arg(options.rect.height()) + captureQueue();
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
         description += convert(gpuConverter, options.allCores);
     } else if (options.pipewireNode) {
@@ -599,7 +628,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // out of the shared monitor (crop values are stream-relative) before
         // the colour conversion, so only the recorded pixels are converted.
         description = pipewireSourceDescription(frameSource.isEmpty() ? QStringLiteral("pipewiresrc") : frameSource, options.pipewireNode, pipewireFd, frameSource.isEmpty(), true)
-            + (unthrottled ? pipewireUnthrottledCaps() : QString()) + captureQueue(cqStartup);
+            + (unthrottled ? pipewireUnthrottledCaps() : QString()) + captureQueue();
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
         // A window stream: square pixels, the window's place in each frame
         // (Mutter), then its frames, whatever their size after a resize,
@@ -626,16 +655,14 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // skipped frame (a 10 s capture played in 7 s on a three-monitor X11
         // desktop). videorate fills the gaps with repeats, as on Wayland.
         // Recordings draw the cursor in; the scroll capture's frame tap does not.
-        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue(cqStartup) + convert(gpuConverter, options.allCores);
+        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue() + convert(gpuConverter, options.allCores);
     }
     // The pause probes sit on the encoders' sink pads (raw frames and samples):
     // dropping encoded buffers would leave P-frames whose references are gone,
     // which strict decoders (OpenH264 on Fedora) refuse while FFmpeg's conceals.
-    // videorate after the conversion holds the configured rate for both sources;
-    // skip-to-first=true avoids back-filling [0, first_frame_pts) with a burst
-    // of duplicate frames when the source delivers its first frame late (#3519).
+    // videorate after the conversion holds the configured rate for both sources.
     const QString colorimetry = useGpuConvert ? gpuOutputColorimetry() : QString();
-    description += QStringLiteral(" ! videorate skip-to-first=true ! video/x-raw,format=%1%2,framerate=%3/1")
+    description += QStringLiteral(" ! videorate ! video/x-raw,format=%1%2,framerate=%3/1")
                        .arg(encoderFormat(encoder),
                             colorimetry.isEmpty() ? QString() : QStringLiteral(",colorimetry=") + colorimetry,
                             QString::number(options.fps))
@@ -696,7 +723,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Lab A/B: PUTGD_RECORD_ENCODE_REPEATS=on keeps encoding videorate's repeats after a step.
     encodeRepeats_ = qEnvironmentVariable("PUTGD_RECORD_ENCODE_REPEATS") == "on";
     repeatSkip_.restamps = encoderRestamps(encoder);
-    repeatSkip_.dropping = false; repeatSkip_.stepped = false; repeatSkip_.skipped = 0; repeatSkip_.encoderOffset = 0; repeatSkip_.offsetKnown = false;
+    repeatSkip_.dropping = false; repeatSkip_.stepped = false; repeatSkip_.startupGap = !encodeRepeats_; repeatSkip_.skipped = 0; repeatSkip_.encoderOffset = 0; repeatSkip_.offsetKnown = false;
     { std::lock_guard lock(repeatSkip_.mutex); repeatSkip_.inEncoder.clear(); }
     // Lab A/B: PUTGD_RECORD_ADAPTIVE_RATE=off keeps the configured rate whatever the load.
     rate_ = AdaptiveRate(options.fps, options.adaptive && qEnvironmentVariable("PUTGD_RECORD_ADAPTIVE_RATE") != "off", !options.pipewireNode && !options.imageCopy);
@@ -755,8 +782,23 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Frames the capture queue had to leak: the stages behind it were slower
     // than the frame rate, and the clip repeats frames there (lab statistic).
     dropped_.store(0);
+    gst_clear_object(&captureQueueProbe_.queue);
+    captureQueueProbe_.cropSize = options.crop.isValid() ? options.crop.size() : QSize();
+    captureQueueProbe_.applied.store(false);
+    captureQueueProbe_.widened.store(false);
+    captureQueueProbe_.widenedAtNs.store(0);
     if (GstElement* capture = gst_bin_get_by_name(GST_BIN(pipeline), "cq")) {
         g_signal_connect(capture, "overrun", G_CALLBACK(+[](GstElement*, gpointer user) { static_cast<std::atomic<gint64>*>(user)->fetch_add(1); }), &dropped_);
+        if (options.pipewireNode) {
+            captureQueueProbe_.queue = GST_ELEMENT(gst_object_ref(capture));
+            if (GstElement* source = gst_bin_get_by_name(GST_BIN(pipeline), "src")) {
+                if (GstPad* pad = gst_element_get_static_pad(source, "src")) {
+                    gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, &RecordingPipeline::widenCaptureQueue, &captureQueueProbe_, nullptr);
+                    gst_object_unref(pad);
+                }
+                gst_object_unref(source);
+            }
+        }
         gst_object_unref(capture);
     }
     // A failed attempt's source error, and whether it says the stream is gone
@@ -781,6 +823,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // Its thread pushes into this pipeline; the next encoder's attempt attaches it again.
         if (options.imageCopy) options.imageCopy->stop();
         gst_element_set_state(pipeline, GST_STATE_NULL);
+        gst_clear_object(&captureQueueProbe_.queue);
+        captureQueueProbe_.widened.store(false);
         // The last frame it let through is a copy of its own, which nothing else would free.
         gst_buffer_replace(&frameClock_.lastKept, nullptr);
         gst_object_unref(pipeline);
@@ -861,9 +905,6 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     converter_ = converterName;
     unthrottled_ = options.pipewireNode && unthrottled;
     gpuConvert_ = useGpuConvert;
-    captureQueueWidened_ = cqStartup.buffers > kCaptureQueueBuffers;
-    if (captureQueueWidened_) captureQueueClock_.start();
-    else captureQueueClock_.invalidate();
     return true;
 }
 
@@ -999,6 +1040,7 @@ void RecordingPipeline::stop(std::function<void(Error, qint64)> done) {
     // What is still in flight is encoded with its repeats, so the clip ends at
     // the last slot it reached rather than at the last kept frame (#1045).
     repeatSkip_.dropping.store(false);
+    repeatSkip_.startupGap.store(false);
     // Stop ends the clip now: nothing captured after it is kept, however long the
     // drain takes (a recording stopped while paused already keeps nothing after the pause).
     timeline_.pause(std::max<gint64>(0, runningTime()));
@@ -1156,18 +1198,16 @@ void RecordingPipeline::poll() {
         else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     }
     if (budgetSignalled_ || stopping_) return;
-    if (captureQueueWidened_) {
-        if (const qint64 elapsed = captureQueueClock_.elapsed(); elapsed >= kStartupQueueMinMs) {
-            if (GstElement* capture = gst_bin_get_by_name(GST_BIN(pipeline_), "cq")) {
-                guint level = 0;
-                g_object_get(capture, "current-level-buffers", &level, nullptr);
-                if (level <= guint(kCaptureQueueBuffers) || elapsed >= kStartupQueueMaxMs) {
-                    g_object_set(capture, "max-size-buffers", guint(kCaptureQueueBuffers), "max-size-bytes", guint(0), nullptr);
-                    captureQueueWidened_ = false;
-                    debugLog(QStringLiteral("capture queue: restored to %1 buffers after %2 ms (level %3)").arg(kCaptureQueueBuffers).arg(elapsed).arg(level));
-                }
-                gst_object_unref(capture);
-            } else { captureQueueWidened_ = false; }
+    if (captureQueueProbe_.widened.load() && captureQueueProbe_.queue) {
+        const qint64 elapsedMs = (monotonicNow() - captureQueueProbe_.widenedAtNs.load()) / 1'000'000;
+        if (elapsedMs >= kStartupQueueMinMs) {
+            guint level = 0;
+            g_object_get(captureQueueProbe_.queue, "current-level-buffers", &level, nullptr);
+            if (level <= guint(kCaptureQueueBuffers) || elapsedMs >= kStartupQueueMaxMs) {
+                g_object_set(captureQueueProbe_.queue, "max-size-buffers", guint(kCaptureQueueBuffers), "max-size-bytes", guint(0), nullptr);
+                captureQueueProbe_.widened.store(false);
+                debugLog(QStringLiteral("capture queue: restored to %1 buffers after %2 ms (level %3)").arg(kCaptureQueueBuffers).arg(elapsedMs).arg(level));
+            }
         }
     }
     observeRate();
@@ -1311,15 +1351,16 @@ void RecordingPipeline::tearDown() {
     bus_.stop();
     unthrottled_ = false;
     gpuConvert_ = false;
-    captureQueueWidened_ = false;
-    captureQueueClock_.invalidate();
-    if (!pipeline_) return;
+    captureQueueProbe_.widened.store(false);
+    captureQueueProbe_.applied.store(false);
+    if (!pipeline_) { gst_clear_object(&captureQueueProbe_.queue); return; }
     // The capture thread pushes into appsrc; it stops before the pipeline does.
     if (options_.imageCopy) options_.imageCopy->stop();
     gst_element_set_state(pipeline_, GST_STATE_NULL);
     // Flushing in NULL ends any EOS send still waiting on a branch.
     for (auto& drain : drains_) if (drain.joinable()) drain.join();
     drains_.clear();
+    gst_clear_object(&captureQueueProbe_.queue);
     gst_object_unref(pipeline_);
     pipeline_ = nullptr;
     gst_buffer_replace(&frameClock_.lastKept, nullptr);
