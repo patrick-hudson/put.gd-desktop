@@ -754,6 +754,24 @@ guest and sshd's restart cost the row its guest.
 | Live Proton (live rows) | An upload; the recipient's download matches the saved bytes; after revoking, the link no longer resolves. A row with `"proton": false` leaves it out (—) until a Proton lend is proven on its golden |
 | Live Imgur (Mint on m74, Kubuntu on k72) | Check browser shows Imgur's file input and the guest's own Firefox (native on Mint, the Snap on Kubuntu); an anonymous region upload; the builder fetches the link (200, an image, the saved pixels); History's delete leaves the link answering Imgur's removed sign. A changed page is red; a person check, a rate limit or an unreachable Imgur is ⚪ with that reason, and a check is never answered ([imgur-canary.md](../testing/imgur-canary.md)) |
 
+When a builder's guests are done and gone, one more check runs on the builder's own desktop, because a real
+desktop's recording has stopped where a guest's never did (#3745). It has a row of its own in the table, such as
+"kubuntu-kde-wayland (own desktop)", with one cell:
+
+| Cell | Green when |
+| --- | --- |
+| Two-minute recording | The picture and the sound of a two-minute recording of the whole monitor go on to its end, beside background work and a second window that draws all the time |
+
+- It is the map suite's `recording_long.whole_monitor`, run once with the release's AppImage under the desktop's
+  lock. It isn't repeated, because the picture stops by chance and a second try would hide it.
+- It takes about five minutes on each builder, and the builders work at the same time. On a busy machine it
+  waits for up to 20 minutes, and after 30 it is stopped.
+- Red means that the picture or the sound stopped. Whatever keeps the check from running is ⚪ with the reason: a
+  desktop in use, a reset of the graphics chip, a guest that was kept.
+- A stable draft and a recheck with `--desktops` leave it out.
+- The run folder named in the row's receipt is on that builder and has the clip's pictures and logs.
+  `tools/lab/nightly_own_desktop.py` starts it.
+
 A Live Proton attempt first lends the builder's session to the guest. Sometimes the attempt's
 own lend stops before the test and leaves nothing in the guest's keychain. That is: the Proton
 source check after it passed; the attempt started exactly one new lend for this run; that
