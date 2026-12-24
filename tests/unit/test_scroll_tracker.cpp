@@ -8231,24 +8231,27 @@ void testStickySideColumnThinBorders() {
       }
     }
     fillBox(page, kSideX0 - 16, 0, W, pageH, bg);
-    const auto drawCard = [&](Buf& dst, int y0, int y1, const char* title) {
+    const auto drawCard = [&](Buf& dst, int y0, int y1, const char* title, int padTop = 24, bool rounded = false) {
       fillBox(dst, kSideX0, y0, kSideX1, y1, bg);
-      // 1-px top and bottom borders separated from card text by >= 20 px plain padding.
-      fillBox(dst, kSideX0, y0, kSideX1, y0 + 1, border);
-      fillBox(dst, kSideX0, y1 - 1, kSideX1, y1, border);
-      drawLetters(dst, kSideX0 + 20, y0 + 24, title, text, 8, 12);
-      drawLetters(dst, kSideX0 + 20, y0 + 64, "Ada Quill", text, 8, 12);
-      drawLetters(dst, kSideX0 + 20, y0 + 104, "Juno Blythe", text, 8, 12);
+      // 1-px top and bottom borders separated from card text by padTop px plain padding.
+      const int inset = rounded ? 4 : 0;
+      fillBox(dst, kSideX0 + inset, y0, kSideX1 - inset, y0 + 1, border);
+      fillBox(dst, kSideX0 + inset, y1 - 1, kSideX1 - inset, y1, border);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop, title, text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop + 40, "Ada Quill", text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop + 80, "Juno Blythe", text, 8, 12);
     };
     MemoryCanvas canvas(W);
     ScrollTracker tracker(canvas);
     bool followed = true;
+    Buf firstFrame;
     for (size_t k = 0; k < stops.size(); ++k) {
       const int pos = stops[k];
       Buf f = cropFrame(page, pos, H);
       const int shift = std::min(pos, stickAt);
-      drawCard(f, 200 - shift, 390 - shift, "Card One");
-      drawCard(f, 420 - shift, 610 - shift, "Who to follow");
+      drawCard(f, 200 - shift, 390 - shift, "Card One", 24, true);
+      drawCard(f, 420 - shift, 610 - shift, "Who to follow", 24, true);
+      if (k == 0) firstFrame = f;
       const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
       if (k > 0 && stops[k] == stops[k - 1])
         followed &= r.status == TrackStatus::NoMovement || r.status == TrackStatus::Placed;
@@ -8267,8 +8270,8 @@ void testStickySideColumnThinBorders() {
         mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
       }
     check((std::string(label) + ": main prose intact").c_str(), mainBad == 0);
-    // Sticky cards are present once at the top.
-    int cardInk = 0;
+    // Sticky cards and their 1-px top/bottom borders are present once at the top.
+    int cardInk = 0, borderHits = 0;
     for (int y = 200; y < 610; ++y)
       for (int x = kSideX0 + 16; x < kSideX1 - 16; ++x) {
         const size_t o = (size_t(y) * W + size_t(x)) * 4;
@@ -8277,7 +8280,16 @@ void testStickySideColumnThinBorders() {
                          std::abs(int(image[o + 2]) - int((bg >> 16) & 0xFFu));
         cardInk += diff > 30;
       }
-    check((std::string(label) + ": sticky column kept whole").c_str(), cardInk > 1000);
+    for (int y : {200, 389, 420, 609}) {
+      int matched = 0;
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        matched += image[o] == firstFrame.px[o] && image[o + 1] == firstFrame.px[o + 1] &&
+                   image[o + 2] == firstFrame.px[o + 2];
+      }
+      borderHits += matched >= (kSideX1 - kSideX0 - 24);
+    }
+    check((std::string(label) + ": sticky column kept whole").c_str(), cardInk > 1000 && borderHits == 4);
     // No loose horizontal border lines anywhere below the sticky column (including the last frame).
     int looseLines = 0;
     for (int y = 640; y < pageH; ++y) {
@@ -8368,10 +8380,62 @@ void testStickySideColumnThinBorders() {
     runScrollingRules("scrolling 1-px rules repeating pitch + pause", repeatPause);
   }
   {
-    // Slow scrolling of 2 px per frame.
-    std::vector<int> slow;
-    for (int k = 0; k < 80; ++k) slow.push_back(k * 2);
-    runScrollingRules("scrolling 1-px rules slow 2px/frame", slow);
+    // Slow scrolling: both 2 px/frame (< learnMinStep) and 5 px/frame (>= learnMinStep
+    // so learn() and thinStayed_ actually execute on every step).
+    std::vector<int> slow2;
+    for (int k = 0; k < 80; ++k) slow2.push_back(k * 2);
+    runScrollingRules("scrolling 1-px rules slow 2px/frame", slow2);
+    std::vector<int> slow5;
+    for (int k = 0; k < 60; ++k) slow5.push_back(k * 5);
+    runScrollingRules("scrolling 1-px rules slow 5px/frame", slow5);
+  }
+  // 5. Page-coloured bottom composer with a 1-px top border (both >= 8 px and
+  //    < 8 px padding above its text, with plain middle between left label and
+  //    right button): border must stay intact at the image's end with no stray
+  //    lines in the body above it (Opus 5.5 review B1 & N4).
+  for (int pad : {12, 4}) {
+    constexpr int kCompH = 72;
+    std::vector<int> stops;
+    for (int k = 0; k < 16; ++k) stops.push_back(k * 140);
+    const int pageH = stops.back() + H;
+    Buf page = makeProse(W, pageH);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      Buf f = cropFrame(page, stops[k], H);
+      const int cy = H - kCompH;
+      fillBox(f, 0, cy, W, H, 0xFFFFFFu);
+      fillBox(f, 0, cy, W, cy + 1, 0xB8C2CCu);
+      drawLetters(f, 24, cy + pad, "Write a reply...", 0x20262Eu, 8, 12);
+      drawLetters(f, W - 96, cy + pad, "Send", 0x20262Eu, 8, 12);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      followed &= r.status == TrackStatus::Placed && r.position == stops[k];
+    }
+    const TrackTotals t = tracker.finish();
+    const std::string tag = "bottom composer 1-px border pad=" + std::to_string(pad);
+    check((tag + ": followed").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) continue;
+    const auto image = canvas.image(t.top, t.bottom);
+    const int endBorderY = pageH - kCompH;
+    int borderPx = 0;
+    for (int x = 32; x < W - 32; ++x) {
+      const size_t o = (size_t(endBorderY) * W + size_t(x)) * 4;
+      borderPx += image[o] == 0xCCu && image[o + 1] == 0xC2u && image[o + 2] == 0xB8u;
+    }
+    // Check no stray composer border stamped into the body above the composer.
+    int strayInBody = 0;
+    for (int k = 1; k + 1 < int(stops.size()); ++k) {
+      const int sy = stops[size_t(k)] + (H - kCompH);
+      int match = 0;
+      for (int x = 32; x < W - 32; ++x) {
+        const size_t o = (size_t(sy) * W + size_t(x)) * 4;
+        match += image[o] == 0xCCu && image[o + 1] == 0xC2u && image[o + 2] == 0xB8u;
+      }
+      if (match > W / 2) ++strayInBody;
+    }
+    check((tag + ": end border preserved").c_str(), borderPx >= W - 96);
+    check((tag + ": no stray lines in body").c_str(), strayInBody == 0);
   }
 }
 
