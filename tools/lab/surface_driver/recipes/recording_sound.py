@@ -358,6 +358,11 @@ def _written(ctx, path):
     return asked - (now - finished), time.monotonic() - (now - finished)
 
 
+def _load(ctx):
+    """How busy the computer was in the last minute."""
+    return float(ctx.shell('cat /proc/loadavg')['stdout'].split()[0])
+
+
 def _around(picture, place):
     """The button at PLACE, without the pixels beside it."""
     x, y, _ = place
@@ -373,7 +378,7 @@ def _same(one, other):
 
 def _uncancelled(ctx, rid, path):
     """An export that nobody cancels: how many seconds it takes at least, where Cancel is meanwhile and how that looks."""
-    older = _inspect(ctx, rid).get('lastExport') or {}
+    older, busy = _inspect(ctx, rid).get('lastExport') or {}, _load(ctx)
     pointer_beside(ctx)
     began = _start(ctx, rid, path)
     try:
@@ -393,7 +398,7 @@ def _uncancelled(ctx, rid, path):
     ctx.note('an export that nobody cancels takes %.1f s' % takes)
     if takes < ENOUGH:
         ctx.blocked('the whole export takes only %.1f seconds, too few to cancel it for certain' % takes)
-    return {'takes': takes, 'place': place, 'looks': looks}
+    return {'takes': takes, 'place': place, 'looks': looks, 'load': busy}
 
 
 def _cancel_export(ctx, rid, path, known):
@@ -417,11 +422,11 @@ def _cancel_export(ctx, rid, path, known):
                 _does_not_run(ctx, rid, path, older)
             if time.monotonic() - began[1] > ENOUGH:
                 ctx.blocked('Cancel is not drawn where it was during the export before')
-    down = ctx.pressed
+    down, busy = ctx.pressed, _load(ctx)
     # What was on the screen right before the button went down.
     in_turn.picture(ctx, 'exporting', last[0].convert('RGB').crop((max(0, x - 420), max(0, y - 60), min(last[0].width, x + 420), min(last[0].height, y + 60))))
     ctx.note('Cancel was pressed at most %.1f s after the export began' % (down[1] - began[0]))
-    return {'began': began, 'down': down, 'takes': known['takes']}
+    return {'began': began, 'down': down, 'takes': known['takes'], 'load': [known['load'], busy]}
 
 
 def _stopped(ctx, rid, path, before, click=None):
@@ -431,7 +436,8 @@ def _stopped(ctx, rid, path, before, click=None):
     left = [name for name in _files(ctx, rid) if name not in before and not re.fullmatch('where-[0-9a-f]{8}/', name)]
     facts, went_on = {}, None
     if click:
-        facts = {'seconds_the_export_takes': round(click['takes'], 1), 'cancel_pressed_after_seconds': round(click['down'][1] - click['began'][0], 2)}
+        facts = {'seconds_the_export_takes': round(click['takes'], 1), 'cancel_pressed_after_seconds': round(click['down'][1] - click['began'][0], 2),
+                 'load_at_the_start_and_at_the_click': click['load']}
         if ended['status'] == 'saved':
             went_on = _written(ctx, path)[0] - click['down'][1]
             facts['seconds_it_was_written_after_the_press'] = round(went_on, 2)
