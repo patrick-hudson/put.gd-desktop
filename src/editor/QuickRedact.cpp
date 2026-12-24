@@ -1778,6 +1778,25 @@ bool secretValue(QString value,bool numeric=false,const QString& name={},bool de
 //    joined to it (recognition splits a value with no word space), "name:" or "name =" then a value
 //    piece covers the value alone, and only when it ends the segment (so "Password: must be at least
 //    8 characters" stays visible). Authorization's scheme word (Bearer, Basic…) stays visible.
+const QList<QRegularExpression>& webhookPatterns() {
+ static const QList<QRegularExpression> patterns{
+  // The credential-bearing path whole: team, hook and secret (Sol on #1903).
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
+  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
+  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
+  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
+ };
+ return patterns;
+}
+bool webhookCredentialsMasked(const QString& url) {
+ static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
+ QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
+ if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
+ static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
+ return std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();});
+}
 QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
  QList<QList<int>> out;
  const int pieces=int(segment.words.size());
@@ -1790,22 +1809,19 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
  const auto from=[&](int first,int last){QList<int> words;for(int i=first;i<=last;++i)words.append(segment.words.at(i));return words;};
  const auto pieceEnd=[&](int piece){return piece+1<pieces?segment.starts.at(piece+1):int(segment.text.size());};
  // URLs with a password, webhooks and bot tokens.
- static const QList<QRegularExpression> urls{
-  QRegularExpression(QStringLiteral("(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|mssql|sqlserver|oracle|db2|cockroachdb|clickhouse|cassandra|couchdb|neo4j(?:\\+s)?|bolt|nats|kafka|mqtts?|memcached|elasticsearch|snowflake|ftps?|sftp|smtps?|imaps?|pop3s?|ldaps?|https?|wss?|ssh|git|svn|socks5h?|proxy):/{1,2}[^\\s/:@\\[\\]]{0,64}:(?!(?=[0-9]{1,5}(?:[/?#,;\"'`)\\]>\u201D\u2019]|$))(?![^\\s/?#@]*@))[^\\s/@]*")),
-  // The credential-bearing path whole: team, hook and secret (Sol on #1903).
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
-  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
-  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
+ static const QList<QRegularExpression> urls=[]{
+  QList<QRegularExpression> list{
+   QRegularExpression(QStringLiteral("(?i)(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\\+srv)?|rediss?|amqps?|mssql|sqlserver|oracle|db2|cockroachdb|clickhouse|cassandra|couchdb|neo4j(?:\\+s)?|bolt|nats|kafka|mqtts?|memcached|elasticsearch|snowflake|ftps?|sftp|smtps?|imaps?|pop3s?|ldaps?|https?|wss?|ssh|git|svn|socks5h?|proxy):/{1,2}[^\\s/:@\\[\\]]{0,64}:(?!(?=[0-9]{1,5}(?:[/?#,;\"'`)\\]>\u201D\u2019]|$))(?![^\\s/?#@]*@))[^\\s/@]*")),
+  };
+  list+=webhookPatterns();
   // A Sentry DSN: its key is the URL's userinfo (https://<key>@o1.ingest.sentry.io/<project>). Kept at
   // this place in the list: sentry below names it.
-  QRegularExpression(QStringLiteral("(?i)https?:/{1,2}[0-9a-f]{12,}(?::[0-9a-f]+)?@(?:[A-Za-z0-9.-]{0,100}[.])?sentry[.,]io/[0-9]+")),
+  list.append(QRegularExpression(QStringLiteral("(?i)https?:/{1,2}[0-9a-f]{12,}(?::[0-9a-f]+)?@(?:[A-Za-z0-9.-]{0,100}[.])?sentry[.,]io/[0-9]+")));
   // A Telegram bot token: the bot's id, a colon and 35 characters (core.telegram.org/bots/api).
   // #1940: a bot's id has no leading zero; an xxd row's offset ("00000010:" and its groups) does.
-  QRegularExpression(QStringLiteral("(?<![0-9])[1-9][0-9]{5,11}:[A-Za-z0-9_-]{30,}")),
- };
+  list.append(QRegularExpression(QStringLiteral("(?<![0-9])[1-9][0-9]{5,11}:[A-Za-z0-9_-]{30,}")));
+  return list;
+ }();
  // The Sentry DSN pattern: its scheme starts a word as a password URL's does, its key is judged on its
  // own (not on any query after it), and one match a segment is enough (Sol on #1903).
  const QRegularExpression* sentry=nullptr;for(const auto& pattern:urls)if(pattern.pattern().contains(QLatin1String("sentry")))sentry=&pattern;
@@ -1865,12 +1881,7 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
    if(&pattern!=&urls.first()){
     const int endPiece=pieceAt(segment,int(m.capturedEnd()-1));
     const int urlEnd=endPiece+1<segment.starts.size()?segment.starts.at(endPiece+1):int(segment.text.size());
-    const auto url=segment.text.mid(m.capturedStart(),urlEnd-m.capturedStart());
-    static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
-    QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
-    if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
-    static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
-    if(std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();}))continue;
+    if(webhookCredentialsMasked(segment.text.mid(m.capturedStart(),urlEnd-m.capturedStart())))continue;
    }
    out.append(from(pieceAt(segment,m.capturedStart()),pieces-1));
   }
@@ -3132,25 +3143,13 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
 // #3776: webhook URLs (Slack, Discord, Teams, Zapier, Google Chat, Azure Logic) wrapped across
 // two or more lines in a narrow browser card, console panel, or word-wrapped editor.
 bool webhookMatched(const QString& text) {
- static const QList<QRegularExpression> patterns{
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/(?:services|workflows|triggers)/[A-Za-z0-9]{6,}/[A-Za-z0-9]{6,}/(?:[0-9]{6,}/)?[A-Za-z0-9]{12,}")),
-  QRegularExpression(QStringLiteral("(?i)discord(?:app)?[.,]?com/api/webhooks/[0-9]{6,}/[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)webhook[.,]?office[.,]?com/webhookb2/[A-Za-z0-9@-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)hooks[.,]?zapier[.,]?com/hooks/catch/[A-Za-z0-9]{3,}/[A-Za-z0-9]{3,}")),
-  QRegularExpression(QStringLiteral("(?i)chat[.,]?googleapis[.,]?com/[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}(?:key|token)=[A-Za-z0-9_-]{8,}")),
-  QRegularExpression(QStringLiteral("(?i)logic[.,]?azure[.,]?com[^\\s?&]{0,200}[?&](?:[^\\s&]{0,100}&){0,16}sig=[A-Za-z0-9_%-]{8,}")),
- };
  static const QString closers=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
- static const QRegularExpression param(QStringLiteral("[?&](?:key|token|sig)=([^&\\s]+)"),QRegularExpression::CaseInsensitiveOption);
- static const QRegularExpression stars(QStringLiteral("[*\u2022]{4,}"));
- for(const auto& pattern:patterns){
+ for(const auto& pattern:webhookPatterns()){
   const auto m=pattern.match(text);
   if(!m.hasMatch())continue;
   auto url=text.mid(m.capturedStart());
   while(!url.isEmpty()&&closers.contains(url.back()))url.chop(1);
-  QStringList credentials;for(auto p=param.globalMatch(url);p.hasNext();)credentials.append(p.next().captured(1));
-  if(credentials.isEmpty()){const auto path=url.left(url.indexOf('?')<0?url.size():url.indexOf('?'));credentials.append(path.mid(path.lastIndexOf('/')+1));}
-  if(std::all_of(credentials.cbegin(),credentials.cend(),[](const QString& c){return masked(c)||stars.match(c).hasMatch();}))continue;
+  if(webhookCredentialsMasked(url))continue;
   return true;
  }
  return false;
@@ -3160,7 +3159,7 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
  const auto& line=lines[keys.at(k)];
  const auto looseSegs=segments(line,plain,candidates,true);
  if(looseSegs.isEmpty())return out;
- static const QRegularExpression webhookStart(QStringLiteral("(?i)(?:hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/|discord(?:app)?[.,]?com/api(?:/webhooks)?|webhook[.,]?office[.,]?com/webhookb2|hooks[.,]?zapier[.,]?com/hooks/catch|chat[.,]?googleapis[.,]?com/|logic[.,]?azure[.,]?com)"));
+ static const QRegularExpression webhookStart(QStringLiteral("(?i)(?:hooks[.,]?s[a-z1|]{1,3}ck[.,]?com/|discord(?:app)?[.,]?com/|webhook[.,]?office[.,]?com/|hooks[.,]?zapier[.,]?com/|chat[.,]?googleapis[.,]?com/|logic[.,]?azure[.,]?com)"));
  static const QString terminators=QStringLiteral("\"'`)]};,\u201D\u2019\u00BB");
  const auto glyphOf=[&](int w){return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
  const auto chunksOf=[&](const QList<int>& row){
@@ -3198,8 +3197,8 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
   return end;
  };
  const auto rowChunks=chunksOf(line);
- static const QRegularExpression pem(QStringLiteral("[-—–~_=.]{2,} ?(?:BEGIN|END)\\b"));
- static const QRegularExpression newStmt(QStringLiteral("^(?:[A-Za-z_][A-Za-z0-9_.-]*[=:](?![=:\"'`)\\]};,\u201D\u2019]*$)|[+-](?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)[=:][^=\\s\"'`\u201C\u201D\u2018\u2019]|[$#%>]|[\\w.-]+@[\\w.-]+:\\S*[$#%]|https?://)"),QRegularExpression::CaseInsensitiveOption);
+ static const QRegularExpression assignStmt(QStringLiteral("^[A-Za-z_][A-Za-z0-9_.-]*[=:](?![=:\"'`)\\]};,\u201D\u2019]*$)"));
+ static const QRegularExpression otherStmt(QStringLiteral("^(?:[+-](?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)[=:][^=\\s\"'`\u201C\u201D\u2018\u2019]|[$#%>]|[\\w.-]+@[\\w.-]+:\\S*[$#%]|https?://)"),QRegularExpression::CaseInsensitiveOption);
  static const QRegularExpression lineNum(QStringLiteral("^\\d{1,5}$"));
  static const QRegularExpression urlChars(QStringLiteral("^[A-Za-z0-9_@%&=/?.,+-]+$"));
  for(const auto& seg:looseSegs){
@@ -3226,7 +3225,7 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
   const int minLeft=qMin(chunkLeft,segLeft),maxLeft=qMax(chunkLeft,segLeft);
   const bool lineNumbered=home->size()>1&&lineNum.match(plain.at(home->first())).hasMatch();
   QList<int> best;int addedLines=0;
-  for(int follow=k+1;follow<keys.size()&&addedLines<4;++follow){
+  for(int follow=k+1;follow<keys.size()&&addedLines<8;++follow){
    const auto& nextLine=lines[keys.at(follow)];
    const auto nextBox=boxOf(nextLine).first;
    if(nextBox.top()<=prevBox.top())continue;
@@ -3244,8 +3243,8 @@ QList<QList<int>> wrappedWebhookMatches(const QList<int>& keys,int k,const QMap<
    const auto [uBox,uChar]=boxOf(u);
    if(uBox.top()<=prevBox.top()||uBox.top()-prevBox.top()>3*qMax(prevBox.height(),uBox.height()))break;
    if(lineNumbered&&u.size()>1&&lineNum.match(plain.at(u.first())).hasMatch())break;
-   QString uLine;for(const int w:u){if(!uLine.isEmpty())uLine+=' ';uLine+=plain.at(w);}
-   if(pem.match(uLine).hasMatch()||newStmt.match(plain.at(u.first())).hasMatch()||digestLine(u,plain))break;
+   const bool inQuery=combined.endsWith('?')||combined.endsWith('&');
+   if(otherStmt.match(plain.at(u.first())).hasMatch()||(!inQuery&&assignStmt.match(plain.at(u.first())).hasMatch())||digestLine(u,plain))break;
    if(u.size()>=2&&(plain.at(u.at(1))==QLatin1String("=")||plain.at(u.at(1))==QLatin1String(":")))break;
    const int runEnd=gluedEnd(u,0);
    QList<int> runWords;QString cont;bool hasShown=false;

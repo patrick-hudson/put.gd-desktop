@@ -3272,6 +3272,15 @@ private slots:
   };
   QCOMPARE(found(tessSplit,QStringList{"key"}),
            QStringList{"key: https://discord. com/api/webhooks /1234567890123456789/xYz "+dMid.left(20)+" "+dMid.mid(20)+" KlMnOpQr"});
+  // 6c. Wrapped right after bare host (Discord, Teams) and wrapped after query "&" (Azure Logic).
+  QCOMPARE(found(words("https://discord.com/ | api/webhooks/1234567890123456789/"+dMid.left(20)),QStringList{"key"}),
+           QStringList{"key: https://discord.com/ api/webhooks/1234567890123456789/"+dMid.left(20)});
+  const auto teamsTail=QStringLiteral("webhookb2/")+hexOf("teams3776a",8)+"-1111-2222-3333-"+hexOf("teams3776b",12)+"@"+hexOf("teams3776c",8);
+  QCOMPARE(found(words("https://webhook.office.com/ | "+teamsTail),QStringList{"key"}),
+           QStringList{"key: https://webhook.office.com/ "+teamsTail});
+  const auto azSig=base64Of("az3776",24).replace('+','A').replace('/','B');
+  QCOMPARE(found(words("https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& | sv=1.0&sig="+azSig),QStringList{"key"}),
+           QStringList{"key: https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& sv=1.0&sig="+azSig});
   // 7. Negative guards: masked webhook, incomplete host + prose, and prose after slash stay visible.
   QCOMPARE(found(words("https://hooks.slack.com/services/T00000000/B00000000/ | "+QString(24,'X')),QStringList{"key"}),QStringList{});
   QCOMPARE(found(words("https://hooks.slack.com/ | Click here for docs"),QStringList{"key"}),QStringList{});
