@@ -3190,6 +3190,9 @@ private slots:
   QCOMPARE(found(threePart,QStringList{"card","phone"}),QStringList{"card: 9999993961 601 945"});
   const QList<RecognizedWord> mixedHeight{box("37",562,12,8),box("2856928693378",575,77,15)};
   QCOMPARE(found(mixedHeight,QStringList{"card","phone"}),QStringList{"card: 37 2856928693378"});
+  // A hyphenated card cut inside a group at <= 0.10*minH stays covered (#3240).
+  const QList<RecognizedWord> dashedCut{at("4111-1111-11",10,80),at("11-1111",91,50)};
+  QCOMPARE(found(dashedCut,QStringList{"card"}),QStringList{"card: 4111-1111-11 11-1111"});
   // Dashed timestamps, international phone numbers with '+', real-spaced IMEIs (0.25*h), and a freak tall box stay excluded.
   const QList<RecognizedWord> stamp{box("2026-06-23",10,70,16),box("23-28-20.png",82,80,16)};
   QCOMPARE(found(stamp,QStringList{"card"}),QStringList{});
