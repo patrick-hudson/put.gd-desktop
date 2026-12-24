@@ -141,7 +141,7 @@ private:
  quint64 selected_=0;
  QHash<quint64,Tile> tiles_;qint64 cacheBytes_=0;quint64 tick_=0;
  QWidget* textWarning_=nullptr;
- QPointer<QLineEdit> textEditor_;QPointF textAnchor_;quint64 textShape_=0;
+ QPointer<QLineEdit> textEditor_;QFont textEditorFont_;QPointF textAnchor_;quint64 textShape_=0;
  int nextStep_=1,stepStart_=1;
  TextLayer* textLayer_=nullptr;bool selectingText_=false;
  bool textPress(QMouseEvent*);bool textKey(QKeyEvent*);
