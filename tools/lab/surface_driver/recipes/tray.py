@@ -2353,17 +2353,17 @@ def _click_unreported(ctx, notice, place, clicked):
         _frame(ctx, 'click-not-reported')
 
 
-def _card_clicked(ctx, notice):
+def _card_clicked(ctx, notice, desktop='Omarchy'):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
     place, clicked = _click_title(ctx, ' '.join(notice['summary'].split()), still=lambda: _banner_open(ctx, notice)), time.time()
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
-                             for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
+                             for e in n.get('action_events', [])), desktop + ' reports the click', timeout=5)
     except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
         _click_unreported(ctx, notice, place, clicked)
-        ctx.blocked('Omarchy did not report a click on this card')
+        ctx.blocked(desktop + ' did not report a click on this card')
 
 
 def _banner_open(ctx, notice):
@@ -3158,7 +3158,7 @@ def upload_complete(ctx):
         ctx.call('page.share', {'items': pair, 'title': 'Synthetic album', 'profileId': server.profile_id})
 
     def banner(begins, frame, ends=('copied to clipboard.', CLICK), title='Upload complete', send=lambda: ctx.call('upload.files', {'paths': [image], 'profileId': server.profile_id})):
-        notice = []
+        notice, place = [], []
 
         def comes():
             try:    # as long as an upload may take: three files or an album are not up in ten seconds on every guest
@@ -3171,11 +3171,14 @@ def upload_complete(ctx):
 
         def drawn():
             missing = None
-            if _plasma(ctx):    # reading its words and asking the server took all of its ten seconds (Debian and Aurora, 2026-12-23)
+            if _plasma(ctx) and not _aurora(ctx):    # reading its words and asking the server took all of its ten seconds (Debian and Aurora, 2026-12-23)
                 _pointer_on_banner(ctx, notice[0])
             try:
-                _drawn_notice(ctx, notice[0])
-                _words_drawn(ctx, begins, *ends)
+                if _aurora(ctx):
+                    place[:] = _seen_as_it_came(ctx, notice[0])
+                else:
+                    _drawn_notice(ctx, notice[0])
+                    _words_drawn(ctx, begins, *ends)
             except RecipeFailed as error:
                 missing = str(error)
             in_turn.found(ctx, banner_of=frame, the_card=_how_long(ctx, notice[0]), on_the_screen=missing or ('as much as this desktop shows of a message' if _cut_short(ctx) else 'all of it'))
@@ -3187,6 +3190,9 @@ def upload_complete(ctx):
             send()
             comes()
         comes()
+        if _aurora(ctx) and time.time() - notice[0]['at'] > 3:      # the pictures begin when the banner does
+            ctx.clear_screen()      # the older one has the same title
+            another()
         if frame == 'one':
             # Red: the desktop never shows it, as in its do-not-disturb mode.
             in_turn.look(ctx, lambda: _banners_gone(ctx), drawn, another, shows=shown)
@@ -3202,8 +3208,8 @@ def upload_complete(ctx):
 
         def fresh():
             """Omarchy and NixOS show a banner for ten seconds, and reading it took most of them: the click gets a banner of its own, with a link of its own.
-            On NixOS it was gone when the click came (#3403), and on Mint too (2026-12-23)."""
-            if _soon_gone(ctx):
+            On NixOS it was gone when the click came (#3403), and on Mint too (2026-12-23). Aurora's guest reads slower still (#3161)."""
+            if _soon_gone(ctx) or _aurora(ctx):
                 ctx.clear_screen()
                 another()
                 links[:] = ctx.clipboard_text().split()
@@ -3211,10 +3217,16 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _soon_gone(ctx) and ctx.red:     # the red run waited before this click
+            if (_soon_gone(ctx) or _aurora(ctx)) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
-            _action(ctx, notice[0], 'default')
+            if _aurora(ctx):
+                # The one before lay at the same place. Under the pointer Plasma leaves it there while its words are read once more.
+                x, y, w, h = place
+                ctx.click_drawn(x + w / 2, y - 1.7 * h, 0, lambda image: True, button=None)
+                _card_clicked(ctx, notice[0], 'Plasma')
+            else:
+                _action(ctx, notice[0], 'default')
 
         def fetched():
             try:
@@ -3235,8 +3247,9 @@ def upload_complete(ctx):
         names = [folder + 'n%d.png' % i for i in range(3)]
         _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
             shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(image)))
-        ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
-        banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',))
+        three = lambda: ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
+        three()
+        banner('3 files uploaded.', 'three', ends=('3 links copied to clipboard.',), send=three)
         album()
         banner('Album uploaded.', 'album', title='Album link copied', send=album)
     in_turn.end(ctx)
@@ -3341,6 +3354,32 @@ def _quiet_under_a_full_screen(ctx):
     """Plasma holds banners back while a full-screen window has the focus. Omarchy never shows one that came while a full-screen window
     was on the monitor (quietReason in its shell/plugins/notifications/Delivery.js, read 2026-12-23); a maximized window doesn't count."""
     return _plasma(ctx) or _cut_short(ctx)
+
+
+def _aurora(ctx):
+    return getattr(ctx, 'desktop', None) == 'aurora-kde-wayland'
+
+
+def _seen_as_it_came(ctx, notice):
+    """Where the title of this banner of Plasma's lies. The pictures are taken first, while it is there, and read afterwards.
+
+    In Aurora's guest the banner was read while it was on the screen, and its ten seconds were over before the first reading was
+    done; the first picture that was kept came 36 seconds after it (2026-12-23, #3161)."""
+    summary, pictures, began = ' '.join(notice['summary'].split()), [], time.monotonic()
+    while not pictures or len(pictures) < 6 and time.monotonic() - began < 6:
+        pictures.append((time.monotonic() - began, ctx.target.capture_image(0).convert('RGB')))
+        time.sleep(.7)
+    for _, image in reversed(pictures):     # it slides in: the last ones have it at its place
+        left, top = image.width - 500, image.height // 2
+        corner = image.crop((left, top, image.width, image.height))
+        for how in {}, {'layout': 11}, {'layout': 11, 'uneven': True}:      # as before a click, see _click_title
+            if found := _place_of(_ocr(ctx, corner, **how), summary, alone=True):
+                in_turn.picture(ctx, 'banner', corner)
+                return [found[0] + left, found[1] + top, *found[2:]]
+    for after, image in pictures:
+        in_turn.picture(ctx, 'screen-%d-ms-after-the-first-look' % (after * 1000), image)
+    in_turn.found(ctx, not_on_the_screen=summary, first_picture_after_the_banner_was_sent_s=round(time.time() - (time.monotonic() - began) - notice['at'], 1))
+    raise RecipeFailed('drawn shell popup: ' + summary)
 
 
 def _soon_gone(ctx):
