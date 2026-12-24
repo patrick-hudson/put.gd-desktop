@@ -184,15 +184,15 @@ private slots:
   NativeRegionOverlay selector(baseline.layout);
   bool ready=false;
   selector.setCursorObserver([&](int,int,int,int,const uint32_t*){ready=true;});
+  auto samplePixel=[&]{
+   Error err;const auto snap=capture.freeze("desktop",err);
+   return err?QColor{}:capture.frames(snap,err).first().pixels.pixelColor(sample);
+  };
   selector.start();
-  putgd::test::settle(100);
-  QVERIFY(!ready);
+  PUTGD_VERIFY_STEADY(!ready,100);
   releaseGate();
   if(fonts.joinable())fonts.join();
-  putgd::test::settle(150);
-  QVERIFY(!ready);
-  const auto waiting=capture.freeze("desktop",error);QVERIFY(!error);
-  QCOMPARE(capture.frames(waiting,error).first().pixels.pixelColor(sample),beforePixel);
+  PUTGD_VERIFY_STEADY(!ready&&samplePixel()==beforePixel,150);
 
   menu.release();
   PUTGD_TRY_VERIFY(ready);
