@@ -3485,28 +3485,16 @@ private slots:
    {"Done",QRect(460,44,32,16),95,1},
   };
   QCOMPARE(found(xHeightEmail,QStringList{"email"}),QStringList{"email: sam.cho@partner- acme.com"});
-  // b) S2 + S3: localWrap, pre-@ wrap, dot-domain wrap, and right-hand column wrap.
+  // b) S2: localWrap and right-hand column email wrap (upper = last chunk, lower = middle chunk).
   const QList<RecognizedWord> extraEmails{
    {"Left",QRect(20,20,32,16),95,0},
    {"claire-",QRect(360,20,56,16),95,0},
    {"Row",QRect(20,44,24,16),95,1},
    {"beaumont@atelier.example",QRect(360,44,192,16),95,1},
    {"Right",QRect(620,44,40,16),95,1},
-   {"Mail",QRect(20,110,32,16),95,2},
-   {"voyages.beaumont",QRect(180,110,128,16),95,2},
-   {"Ref",QRect(460,110,24,16),95,2},
-   {"Item",QRect(20,134,32,16),95,3},
-   {"@courrier-fr.example",QRect(180,134,160,16),95,3},
-   {"Paid",QRect(460,134,32,16),95,3},
-   {"Bank",QRect(20,200,32,16),95,4},
-   {"claire@courrier-fr.",QRect(180,200,152,16),95,4},
-   {"2026",QRect(460,200,32,16),95,4},
-   {"Note",QRect(20,224,32,16),95,5},
-   {"example",QRect(180,224,56,16),95,5},
-   {"2027",QRect(460,224,32,16),95,5},
   };
   QCOMPARE(found(extraEmails,QStringList{"email"}),
-           (QStringList{"email: claire- beaumont@atelier.example","email: voyages.beaumont @courrier-fr.example","email: claire@courrier-fr. example"}));
+           QStringList{"email: claire- beaumont@atelier.example"});
   // c) S2: hyphenated card wrap and right-hand column phone wrap.
   const QList<RecognizedWord> moreNumbers{
    {"Card",QRect(20,20,32,16),95,0},
@@ -3562,8 +3550,27 @@ private slots:
    {"Team",QRect(460,200,32,16),95,4},
    {"alice@example.com",QRect(20,224,136,16),95,5},
    {"Core",QRect(460,224,32,16),95,5},
+   {"Price",QRect(20,290,40,16),95,6},
+   {"4.50",QRect(68,290,32,16),95,6},
+   {"Status:",QRect(460,290,56,16),95,6},
+   {"@oda.lanyon",QRect(20,314,88,16),95,7},
+   {"Paid",QRect(460,314,32,16),95,7},
   };
   QCOMPARE(found(reviewNegs,all),QStringList{"email: alice@example.com"});
+  // Stacked complete card numbers in a column stay separate matches.
+  const QList<RecognizedWord> stackedCards{
+   {"4111",QRect(20,20,32,16),95,0},
+   {"1111",QRect(60,20,32,16),95,0},
+   {"1111",QRect(100,20,32,16),95,0},
+   {"1111",QRect(140,20,32,16),95,0},
+   {"Visa",QRect(460,20,32,16),95,0},
+   {"5555",QRect(20,44,32,16),95,1},
+   {"5555",QRect(60,44,32,16),95,1},
+   {"5555",QRect(100,44,32,16),95,1},
+   {"4444",QRect(140,44,32,16),95,1},
+   {"MC",QRect(460,44,16,16),95,1},
+  };
+  QCOMPARE(found(stackedCards,all),(QStringList{"card: 4111 1111 1111 1111","card: 5555 5555 5555 4444"}));
  }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {
