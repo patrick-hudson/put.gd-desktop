@@ -140,8 +140,8 @@ def _recorded(ctx, scope):
         while _bytes(ctx, path) < ENOUGH:
             if (now := review._inspect(ctx, rid))['state'] != 'recording':
                 ctx.blocked('the recording ended by itself at %s MB: %s, %s' % (amount(_bytes(ctx, path)), now['state'], now.get('stopReason')))
-            if time.monotonic() - began > 420:
-                ctx.blocked('after seven minutes the recording has only %s MB' % amount(_bytes(ctx, path)))
+            if time.monotonic() - began > 600:   # a virtual machine records about 25 MB a minute
+                ctx.blocked('after ten minutes the recording has only %s MB' % amount(_bytes(ctx, path)))
             time.sleep(3)
         ctx.call('recording.stop', {'id': rid})
     ctx.wait(lambda: review._inspect(ctx, rid)['state'] == 'reviewing', 'the recording is in review', timeout=60)
