@@ -36,6 +36,15 @@ xcb_connection_t* x11Connection()
 }
 #endif
 
+bool runningOnX11()
+{
+#ifdef PUTGD_X11_ACTIVATION
+    return x11Connection() != nullptr;
+#else
+    return false;
+#endif
+}
+
 // Qt asks an X11 window manager with the time of the last event this process saw. The hotkey went to another process,
 // and its Ctrl and Shift to the window in use, so that request is the older one and is refused (#3536).
 bool askedWithItsTime(QWidget* window, const QString& token)
@@ -123,7 +132,9 @@ void activateWindow(QWidget* window, const QString& token)
 {
     if (!window) return;
     const bool withToken = validActivationToken(token);
-    const bool xdgToken = withToken && !isHyprlandActivationToken(token) && !x11ActivationTime(token);
+    // GNOME on Wayland with Xwayland running issues xdg-activation tokens ending in _TIME<number>;
+    // treat _TIME as an X11 timestamp only when this process runs on X11 (#3822).
+    const bool xdgToken = withToken && !isHyprlandActivationToken(token) && !(runningOnX11() && x11ActivationTime(token));
     // Never pass on a stale token from the environment this process started with.
     qunsetenv(tokenVariable);
     if (xdgToken) qputenv(tokenVariable, token.toLatin1());

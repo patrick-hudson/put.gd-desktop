@@ -30,6 +30,10 @@
     "-DTEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/Testing/version-contract-$<CONFIG>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/version_contract.cmake")
   set_tests_properties(version_contract PROPERTIES TIMEOUT 90)
+  add_executable(test_window_activation tests/unit/test_window_activation.cpp)
+  target_link_libraries(test_window_activation PRIVATE putgd_visual Qt6::Test)
+  add_test(NAME window_activation_contract COMMAND test_window_activation)
+  set_tests_properties(window_activation_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   if(TARGET putgd_hyprland_ipc)
     add_executable(test_hyprland_activation tests/unit/test_hyprland_activation.cpp)
     target_link_libraries(test_hyprland_activation PRIVATE putgd_visual Qt6::Test)
