@@ -896,12 +896,39 @@ keep the engine's order, which is why the change is not made in `PaddleEngine`: 
 check before uploading work from `candidates`, as before.
 
 A table with wide gaps whose every column holds three or more words a line looks, by the positions of
-its words, the same as text set in columns. The picture decides (#3020): the panels stay together when
-a line or another shade runs from the words of one column to those of the other between at least two in
-three of the rows they share. A window's own lines end at its border, so two windows stay apart. A table
-with two or more lines of text in every cell stays column by column, or the lines of its cells would be
-mixed up. A table with neither lines nor shaded rows is still copied column by column on such a picture: two
-terminals side by side look just like it, and those have to stay apart.
+its words, the same as text set in columns. The picture decides (#3020, #3715):
+
+- **Ruled, grid and shaded-row tables.** Adjacent panels join when lines or sharp shade steps run
+  across the gap between them on at least three row dividers and most bands hold compact cells on
+  both sides. Stacked sub-panels inside one column of a grid table are absorbed back into that
+  column. Words are then ordered band by band and column by column inside each band, keeping wrapped
+  cells (including vertically centred cells and row-spanning merged cells whose own adjacent gap has
+  no rule across their middle) whole instead of interleaving lines across columns. Inside a band of
+  unruled rows under a section header or midrule, rows that pair one to one keep row-by-row order
+  when a column holds one or two words per line or when the gaps between lines match the table's own
+  cross-divider gaps.
+- **Booktabs and shaded-header tables.** Aligned single-line panels with no rules inside the body
+  still join when either a shaded header band or top, header and bottom rules run unbroken across the
+  gap (zero outlier pixels, so a 1 px window border keeps touching windows apart) and stop before at
+  least one outer image edge (so borderless tiled windows with matching tab bars stay apart too).
+- **Plain unruled tables.** A table with no rules, row shading or framed header stays column by
+  column on a picture of 4 megapixels or more: two terminals or newspaper columns side by side look
+  the same, and those have to stay apart.
+
+Known limits of this picture check:
+
+- **Edge-cropped tables and screen-edge docks.** If a capture is cropped so tightly that a booktabs
+  rule or shaded header runs all the way to both outer image edges, it falls back to column order.
+  Conversely, a dock or panel at a screen edge can make the edge pixels differ and let borderless
+  tiled windows beside it pass the edge guard (though window controls in the bars still block most
+  real cases).
+- **Mixed wrapped items inside an unruled section.** Inside a band of unruled rows under a section
+  header or midrule, if one item wraps while its neighbour stays one line, the band no longer pairs
+  one to one and falls back to cell-by-cell order for that band.
+- **Heavily padded section headers.** On a wide grouped table (three or more words in every column)
+  whose section headers carry much more vertical padding than the unruled item rows between them,
+  the cross-divider gap can dwarf the gap between item rows and flip the band to cell-by-cell order.
+  Lists with one or two words in a column stay row by row.
 
 ### What the copy keeps
 
