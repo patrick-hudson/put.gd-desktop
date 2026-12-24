@@ -2772,7 +2772,7 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  // Paragraphs, one per line.
  QStringList consequence{proton?strings::history::deletion::proton():onePage?strings::history::deletion::one_album():!pageCount?strings::history::deletion::each_file():pageCount==targets.size()?strings::history::deletion::each_album():strings::history::deletion::each_item()};
  if(!removed.isEmpty()){
-  consequence={strings::history::deletion::removed(removed.size())};
+  consequence={forgettable.isEmpty()?strings::history::deletion::removed_kept(removed.size()):strings::history::deletion::removed(removed.size())};
   if(removed.size()<targets.size())consequence<<strings::history::deletion::others_separately(targets.size()-removed.size());
   // Each record kept says why: an earlier deletion that may have reached the destination, or a link change not settled yet.
   if(removed.size()-forgettable.size()-sharing>0)consequence<<strings::history::deletion::kept_earlier(removed.size()-forgettable.size()-sharing);
