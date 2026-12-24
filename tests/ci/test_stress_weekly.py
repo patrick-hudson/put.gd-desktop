@@ -3,6 +3,7 @@
 All tests are offline and never call gh, ssh, or the real network.
 """
 import fcntl
+import http.client
 import io
 import json
 import os
@@ -136,11 +137,12 @@ class SdkProvisioning(unittest.TestCase):
                 return 0
 
             with patch.object(stress_weekly, 'sdk_cache_key', return_value='putgd-sdk-v1-new'), \
-                    patch.object(stress_weekly, 'ensure_disk'), \
+                    patch.object(stress_weekly, 'ensure_disk') as mock_disk, \
                     patch.object(stress_weekly, 'run', side_effect=fake_run):
                 err = stress_weekly.ensure_sdk(tree, root / 'state', 3, out, logs.append)
 
             self.assertIsNone(err)
+            mock_disk.assert_called_once_with(tree, root / 'state', logs.append, False, extra=stress_weekly.SDK_BUILD)
             # Legacy symlink targets must remain untouched.
             self.assertEqual((shared / 'sdk/keep.txt').read_text(), 'shared sdk')
             self.assertEqual((shared / 'dependencies/keep.txt').read_text(), 'shared deps')
@@ -186,8 +188,8 @@ class StatusReporting(unittest.TestCase):
         path.chmod(mode)
         return path
 
-    def test_post_issue_comment_sends_bearer_request_without_real_network(self):
-        seen = {}
+    def test_post_issue_comment_reopens_and_posts_without_real_network(self):
+        seen = []
 
         class FakeResponse(io.BytesIO):
             def __enter__(self):
@@ -197,21 +199,45 @@ class StatusReporting(unittest.TestCase):
                 return False
 
         def fake_urlopen(request, timeout=None):
-            seen['url'] = request.full_url
-            seen['method'] = request.get_method()
-            seen['auth'] = request.get_header('Authorization')
-            seen['body'] = json.loads(request.data.decode())
-            seen['timeout'] = timeout
-            return FakeResponse(json.dumps({'html_url': 'https://example.invalid/issues/3279#issuecomment-1'}).encode())
+            seen.append({
+                'url': request.full_url,
+                'method': request.get_method(),
+                'auth': request.get_header('Authorization'),
+                'body': json.loads(request.data.decode()),
+                'timeout': timeout,
+            })
+            payload = {'html_url': 'https://example.invalid/issues/3279#issuecomment-1'} if request.get_method() == 'POST' else {'state': 'open'}
+            return FakeResponse(json.dumps(payload).encode())
 
         with patch.object(stress_weekly.urllib.request, 'urlopen', side_effect=fake_urlopen):
             res = stress_weekly.post_issue_comment(
                 'putgd/put.gd-desktop', 3279, 'hello', 'tok-123', api_url='https://api.example.invalid')
-        self.assertEqual(seen['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/3279/comments')
-        self.assertEqual(seen['method'], 'POST')
-        self.assertEqual(seen['auth'], 'Bearer tok-123')
-        self.assertEqual(seen['body'], {'body': 'hello'})
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0]['method'], 'PATCH')
+        self.assertEqual(seen[0]['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/3279')
+        self.assertEqual(seen[0]['body'], {'state': 'open'})
+        self.assertEqual(seen[0]['auth'], 'Bearer tok-123')
+        self.assertEqual(seen[1]['method'], 'POST')
+        self.assertEqual(seen[1]['url'], 'https://api.example.invalid/repos/putgd/put.gd-desktop/issues/3279/comments')
+        self.assertEqual(seen[1]['auth'], 'Bearer tok-123')
+        self.assertEqual(seen[1]['body'], {'body': 'hello'})
         self.assertEqual(res['html_url'], 'https://example.invalid/issues/3279#issuecomment-1')
+
+    def test_report_problem_catches_http_exception_without_breaking_cleanup(self):
+        with tempfile.TemporaryDirectory(prefix='pgsw-http-') as tmp:
+            root = Path(tmp)
+            token_file = self._token_file(root, 'secret-http-tok')
+            status = {'status': 'skipped', 'host': 'k72', 'ref': 'nightly', 'reason': 'busy'}
+            logs = []
+
+            def broken_http(*args):
+                raise http.client.BadStatusLine('bad secret-http-tok')
+
+            outcome = stress_weekly.report_problem(
+                status, token_file, 'putgd/put.gd-desktop', 3279, logs.append, poster=broken_http)
+            self.assertTrue(outcome.startswith('failed: '))
+            self.assertNotIn('secret-http-tok', outcome)
+            self.assertTrue(all('secret-http-tok' not in line for line in logs))
 
     def test_report_problem_scrubs_token_and_handles_missing_or_disabled(self):
         with tempfile.TemporaryDirectory(prefix='pgsw-rep-') as tmp:

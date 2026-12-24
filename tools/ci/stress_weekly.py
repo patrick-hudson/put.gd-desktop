@@ -66,7 +66,6 @@ import stat
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 
 HOME = Path.home()
@@ -81,6 +80,7 @@ GIB = 1 << 30
 RESERVE = 10 * GIB  # docs/lab/lab-storage.md host reserve
 INCREMENTAL = 2 * GIB  # headroom for rebuilding over an existing build/dev
 DEFAULT_BUILD = 4 * GIB  # until a build has been measured
+SDK_BUILD = 2 * GIB  # temporary headroom for build/dependencies, build/aws, and build/sdk
 MIN_INODES = 1024
 STALE_SUITE_SECONDS = 24 * 3600  # a ctest or stress_suite.py older than a day is hung, not an active run
 STOP_GRACE_SECONDS = 30  # how long a stopped run's child group gets after SIGTERM before SIGKILL
@@ -308,8 +308,8 @@ def gib(value):
     return f'{value / GIB:.1f} GiB'
 
 
-def ensure_disk(tree, state_dir, log, dry_run, measure=free_space):
-    """Room for the build: 10 GiB reserve plus the build, removing the previous build/dev if needed."""
+def ensure_disk(tree, state_dir, log, dry_run, measure=free_space, extra=0):
+    """Room for the build: 10 GiB reserve plus the build (and any extra SDK headroom), removing build/dev if needed."""
     build = tree / 'build/dev'
     try:
         estimate = int(json.loads((state_dir / 'build-size.json').read_text())['bytes'])
@@ -320,19 +320,20 @@ def ensure_disk(tree, state_dir, log, dry_run, measure=free_space):
     if inodes is not None and inodes <= MIN_INODES:
         raise Skip(f'only {inodes} free inodes on {anchor}')
     if build.is_dir() and not build.is_symlink():
-        if free >= RESERVE + INCREMENTAL:
+        if free >= RESERVE + INCREMENTAL + extra:
             log(f'disk: {gib(free)} free, keeping the previous build/dev for an incremental build')
             return
         if dry_run:
             log(f'disk: {gib(free)} free; would remove the previous {build} ({gib(estimate)} measured)')
             free += estimate
         else:
-            log(f'disk: {gib(free)} free, under {gib(RESERVE + INCREMENTAL)}; removing the previous {build}')
+            log(f'disk: {gib(free)} free, under {gib(RESERVE + INCREMENTAL + extra)}; removing the previous {build}')
             shutil.rmtree(build)
             free, inodes = measure(anchor)
-    if free < RESERVE + estimate:
-        raise Skip(f'disk: {gib(free)} free on {anchor}, needs {gib(RESERVE)} reserve plus a {gib(estimate)} build')
-    log(f'disk: {gib(free)} free, enough for a {gib(estimate)} build plus the {gib(RESERVE)} reserve')
+    needed = estimate + extra
+    if free < RESERVE + needed:
+        raise Skip(f'disk: {gib(free)} free on {anchor}, needs {gib(RESERVE)} reserve plus a {gib(needed)} build')
+    log(f'disk: {gib(free)} free, enough for a {gib(needed)} build plus the {gib(RESERVE)} reserve')
 
 
 def headless_environment(source=None):
@@ -445,7 +446,7 @@ def ensure_sdk(tree, state_dir, jobs, out, log):
     # Unlink any legacy symlinks without touching their targets, and clear build/dev for a clean rebuild.
     for path in (sdk, tree / 'build/dependencies', tree / 'build/aws', manifest, tree / 'build/dev'):
         remove_path(path)
-    ensure_disk(tree, state_dir, log, False)
+    ensure_disk(tree, state_dir, log, False, extra=SDK_BUILD)
     env = dict(headless_environment(), PUTGD_SDK_JOBS=str(jobs))
     try:
         if run([*NICE, 'bash', str(tree / 'tools/ci/provision-linux-sdk.sh')], log, out / 'build.log',
@@ -496,12 +497,11 @@ def format_problem_comment(status, detail=''):
     return '\n'.join(lines) + '\n'
 
 
-def post_issue_comment(repo, issue_number, body, token, api_url=None):
-    api = (api_url or os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
+def github_request(api, method, path, payload, token):
     request = urllib.request.Request(
-        f'{api}/repos/{repo}/issues/{issue_number}/comments',
-        method='POST',
-        data=json.dumps({'body': body}).encode(),
+        f'{api}{path}',
+        method=method,
+        data=json.dumps(payload).encode(),
     )
     request.add_header('Authorization', 'Bearer ' + token)
     request.add_header('Accept', 'application/vnd.github+json')
@@ -510,6 +510,13 @@ def post_issue_comment(repo, issue_number, body, token, api_url=None):
     with urllib.request.urlopen(request, timeout=15) as response:
         data = response.read()
     return json.loads(data) if data else {}
+
+
+def post_issue_comment(repo, issue_number, body, token, api_url=None):
+    """Post one status comment on an existing issue and reopen it if closed so the failure stays visible."""
+    api = (api_url or os.environ.get('GITHUB_API_URL') or 'https://api.github.com').rstrip('/')
+    github_request(api, 'PATCH', f'/repos/{repo}/issues/{issue_number}', {'state': 'open'}, token)
+    return github_request(api, 'POST', f'/repos/{repo}/issues/{issue_number}/comments', {'body': body}, token)
 
 
 def report_problem(status, token_file, repo, issue_number, log, detail='', poster=post_issue_comment):
@@ -523,7 +530,7 @@ def report_problem(status, token_file, repo, issue_number, log, detail='', poste
     body = format_problem_comment(status, detail=detail).replace(token, '[token]')
     try:
         posted = poster(repo, issue_number, body, token)
-    except (urllib.error.URLError, OSError, ValueError) as error:
+    except Exception as error:  # includes http.client.HTTPException, URLError, OSError, ValueError
         safe = str(error).replace(token, '[token]')
         log(f'failed to comment on {repo}#{issue_number}: {safe}')
         return f'failed: {safe}'
