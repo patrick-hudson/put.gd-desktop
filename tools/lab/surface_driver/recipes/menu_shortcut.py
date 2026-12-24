@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 
 from tools.lab.surface_driver import seen, tray_pixels
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.target import input_release, qcodes
 
 from . import in_turn, tray
@@ -123,6 +124,19 @@ def closes_tray_menu(ctx):
         off_the_icon(ctx)       # a tooltip would pass for the menu below, and the click that closes it opens it again
         ctx.wait(lambda: not is_open(before, box), 'the menu is closed by hand')
 
+    @contextmanager
+    def tidy(before, box):
+        """Puts away what a try leaves. After a failure, trouble with that is only noted: the failure is what the check has to tell."""
+        try:
+            yield
+        except BaseException:
+            try:
+                put_away(before, box)
+            except (RecipeFailed, RecipeBlocked) as error:
+                ctx.note('not all was put away after the failure: %s' % error)
+            raise
+        put_away(before, box)
+
     def put_away(before, box):
         """After a try: no selection is left, and no menu. A banner of put.gd may lie over the place of the menu."""
         if ctx._operation and tray._recent_state(ctx, ctx._operation) not in tray.TERMINAL:
@@ -140,7 +154,7 @@ def closes_tray_menu(ctx):
         for a selection that doesn't start."""
         before, opened, box = opened_menu()
         behind, over = before.crop(box), opened.crop(box)
-        try:
+        with tidy(before, box):
             if not menu:
                 close(before, box)
             else:
@@ -163,8 +177,6 @@ def closes_tray_menu(ctx):
             if action == 'desktop':
                 saved = saved.crop(box)
             ctx.expect(all(abs(a - b) <= 2 for a, b in zip(saved.size, behind.size)), 'the picture has the size of what was chosen')
-        finally:
-            put_away(before, box)
         return saved, behind, over
 
     # The deliberate failure presses the shortcut that leaves the menu open.
@@ -179,7 +191,7 @@ def closes_tray_menu(ctx):
 
     def asked():
         before, _, box = opened_menu()
-        try:
+        with tidy(before, box):
             if not pressed['menu']:
                 close(before, box)
             known = [n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)]
@@ -194,8 +206,6 @@ def closes_tray_menu(ctx):
             in_turn.picture(ctx, 'put-gd-asks', seen.screen(ctx))
             in_turn.found(ctx, message=notice['body'], menu_open=is_open(before, box))
             ctx.expect(is_open(before, box), ASKS)
-        finally:
-            put_away(before, box)
 
     def works_again():
         saved, behind, _ = picture('region', menu=not pressed['closed'], says=AGAIN)

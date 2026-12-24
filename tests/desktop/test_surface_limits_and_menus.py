@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tests.desktop.test_surface_in_turn import Context  # noqa: E402
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import area_to_bar, in_turn, menu_shortcut, upload_limit  # noqa: E402
 
 SIZE = 35_777_216       # 34.12 MB
@@ -287,6 +287,20 @@ class OverTheMenu(unittest.TestCase):
             with self.assertRaisesRegex(RecipeFailed, '^operation settled'):
                 self.run_check(kind=Endless, red=False)
         self.assertEqual((kept[0].asked, kept[0].menu), (['operation.cancel'], False))
+        self.assertIn('still-selecting', [frame.label for frame in kept[0].frames])
+
+    def test_trouble_with_the_putting_away_never_hides_the_failure(self):
+        for trouble in (DriverFailed('resident operation.cancel: operation_inactive'), RecipeBlocked('no picture of the screen')):
+            class Endless(Desktop):
+                def settled(self):
+                    self.expect(False, 'operation settled')
+
+                def call(self, method, params):
+                    raise trouble
+            with self.subTest(str(trouble)), self.assertRaisesRegex(RecipeFailed, '^operation settled'):
+                self.run_check(kind=Endless, red=False)
+            with self.subTest(str(trouble), after='a good try'), self.assertRaisesRegex(type(trouble), str(trouble)):
+                self.run_check(kind=type('Good', (Endless,), {'settled': Desktop.settled}), red=False)
 
     def test_a_desktop_shortcut_that_closes_it_is_noticed(self):
         with self.assertRaisesRegex(RecipeFailed, '^' + menu_shortcut.KEPT):
