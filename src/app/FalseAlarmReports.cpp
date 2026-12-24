@@ -151,6 +151,7 @@ QJsonValue box(const QJsonValue& value){
  return out;
 }
 const QStringList& kinds(){static const QStringList list{"email","phone","ip","card","key","name","list"};return list;}
+const QStringList& codeKinds(){static const QStringList list{"otp","wifi","key","payment","card","email","phone","ip","name","list"};return list;}
 QJsonObject counts(const QJsonValue& value,const QStringList& names){
  QJsonObject out;const auto object=value.toObject();
  for(const auto& name:names)if(whole(object.value(name),1,1000000))out[name]=object.value(name);
@@ -165,7 +166,7 @@ void put(QJsonObject& into,const char* key,const QJsonValue& value){if(!value.is
 QJsonObject cleanCheck(const QJsonObject& in){
  QJsonObject out;
  out["categories"]=kindList(in.value("categories"));out["automatic"]=kindList(in.value("automatic"));
- if(const auto codes=counts(in.value("codes"),{"otp","wifi","key"});!codes.isEmpty())out["codes"]=codes;
+ if(const auto codes=counts(in.value("codes"),codeKinds());!codes.isEmpty())out["codes"]=codes;
  return out;
 }
 QJsonObject cleanRecognition(const QJsonObject& in){
@@ -240,7 +241,7 @@ QJsonObject FalseAlarmReports::compose(const QJsonObject& helper,const QJsonObje
  if(!shaped){error={"edit_output_invalid",putgd::strings::resident::false_alarm_reports::the_editors_report_is_not(),{}};return {};}
  QList<int> remap;const auto words=cleanWords(helper.value("words").toObject(),remap);
  QJsonArray codes;
- for(const auto& value:helper.value("codes").toArray()){if(codes.size()>=64)break;const auto c=value.toObject();const auto b=box(c.value("box"));if(QStringList{"otp","wifi","key"}.contains(c.value("kind").toString())&&!b.isUndefined())codes.append(QJsonObject{{"kind",c.value("kind")},{"box",b}});}
+ for(const auto& value:helper.value("codes").toArray()){if(codes.size()>=64)break;const auto c=value.toObject();const auto b=box(c.value("box"));if(codeKinds().contains(c.value("kind").toString())&&!b.isUndefined())codes.append(QJsonObject{{"kind",c.value("kind")},{"box",b}});}
  QJsonObject report{{"reportedFrom",helper.value("reportedFrom")},{"image",QJsonObject{{"width",image.value("width")},{"height",image.value("height")}}},
   {"check",cleanCheck(helper.value("check").toObject())},{"recognition",cleanRecognition(helper.value("recognition").toObject())},
   {"findings",cleanFindings(helper.value("findings").toArray(),remap)},{"words",words},{"codes",codes}};

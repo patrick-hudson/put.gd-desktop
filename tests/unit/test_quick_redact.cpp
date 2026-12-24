@@ -1688,7 +1688,8 @@ private slots:
  void codesMatchSelectedCategories() {
   const QStringList everything=quickRedact::categories();
   const auto match=[](const QString& content,const QStringList& cats,const quickRedact::Sources& src={}){
-   return quickRedact::matchCode(content,cats,src);
+   const auto res=quickRedact::matchCodes({content},cats,src);
+   return res.codeMatches.isEmpty()?quickRedact::CodeMatch{}:res.codeMatches.first();
   };
   // vCard with phone and email.
   const QString vcard=QStringLiteral("BEGIN:VCARD\nVERSION:3.0\nFN:Maren Lindqvist\nN:Lindqvist;Maren;;;\nTEL;TYPE=CELL:+14155550192\nEMAIL;TYPE=INTERNET:maren.lindqvist@northwind.example\nUID:urn:uuid:12345678-1234-1234-1234-123456789012\nREV:20260415T120000Z\nEND:VCARD");
@@ -1742,6 +1743,7 @@ private slots:
    QStringLiteral("https://put.gd/docs/guide"),
    QStringLiteral("https://github.com/org/repo/actions/runs/1714797062"),
    QStringLiteral("https://example.com/products/12345678?id=4155550192"),
+   QStringLiteral("https://example.com/order?id=4111111111111111"),
    QStringLiteral("https://example.com/releases/1.2.3.4/notes"),
    QStringLiteral("https://mastodon.social/@northwind"),
    QStringLiteral("WIFI:T:nopass;S:Cafe12345678;P:;;"),

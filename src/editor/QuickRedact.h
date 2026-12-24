@@ -138,13 +138,10 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match&,co
 // "key" (anything the key rules find in it, read as lines of words), or empty. The content is read
 // only to decide; nothing of it is kept or returned.
 QString codeSecret(const QString& content);
-// #3777: classifies one decoded code's content against the chosen categories (in specificity
-// order: key, email, card, ip, phone, name, list) and optional name/list sources. Returns an
-// empty CodeMatch (category empty) when nothing matches. Content is read only to decide;
-// nothing of it is kept or returned.
-CodeMatch matchCode(const QString& content,const QStringList& categories,const Sources& sources={},int budgetMs=2000,const PatternMatcher& matcher={});
-// Classifies a list of decoded code contents together, sharing one PatternMatcher call when
-// list patterns run. Matched entries carry their 0-based index into `contents`.
+// #3777: classifies decoded code contents against the chosen categories (in specificity
+// order: key, email, card, ip, phone, name, list) and optional name/list sources, sharing one
+// PatternMatcher call when list patterns run. Matched entries carry their 0-based index into
+// `contents`. Content is read only to decide; nothing of it is kept or returned.
 Result matchCodes(const QStringList& contents,const QStringList& categories,const Sources& sources={},int budgetMs=2000,const std::atomic_bool* cancel=nullptr,const PatternMatcher& matcher={});
 // #1941: codes as text.inspect and editor.inspect return them (textjob::codesJson), with each one whose content
 // holds a secret withheld: its "kind" becomes "withheld", "withheld" names the secret's kind (otp, wifi, key) and

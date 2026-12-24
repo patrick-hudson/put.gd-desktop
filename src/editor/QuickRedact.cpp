@@ -4440,7 +4440,6 @@ struct CodeView {
  QStringList generalLines; // text for email/card/ip/name/list (and phone when allowPhoneText)
  QStringList phoneLines;   // optional narrower text for phone (e.g. vCard without URL field)
  QStringList ipLines;      // optional narrower text for ip (e.g. HTTP(S) URL host only)
- QStringList cardLines;    // optional narrower text for card (e.g. HTTP(S) query values only)
 };
 CodeView inspectCode(const QString& trimmed) {
  CodeView view;
@@ -4570,11 +4569,10 @@ CodeView inspectCode(const QString& trimmed) {
   for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded)){
    if(namesPhone(k)&&hasContactPhone(v,7))view.contactPhone=true;
    if(v.contains('@'))emailParts.append(v);
-   if(hasDigit(v))view.cardLines.append(v);
   }
   if(!emailParts.isEmpty()&&!find(codeWords(emailParts.join('\n')),{QStringLiteral("email")}).isEmpty())view.contactEmail=true;
   view.allowEmailText=false;
-  view.allowCardText=!view.cardLines.isEmpty();
+  view.allowCardText=false;
   view.generalLines.append(QUrl::fromPercentEncoding(trimmed.toUtf8()));
   return view;
  }
@@ -4593,7 +4591,13 @@ QString codeSecret(const QString& content) {
   for(const auto& [k,v]:parseTaggedFields(QStringView(text).mid(5)))if(k==QLatin1String("P")&&!v.isEmpty())return QStringLiteral("wifi");
  }
  // Anything else Keys and tokens finds in it, read as recognized lines of words.
- return find(codeWords(text),{QStringLiteral("key")}).isEmpty()?QString():QStringLiteral("key");
+ QList<RecognizedWord> words;int line=0;
+ for(const auto& row:text.split('\n')){
+  int x=0;
+  for(const auto& word:row.split(QRegularExpression(QStringLiteral("[ \t\r]+")),Qt::SkipEmptyParts)){words.append({word,QRect(x,line*30,int(word.size())*8,20),100,line});x+=int(word.size())*8+8;}
+  ++line;
+ }
+ return find(words,{QStringLiteral("key")}).isEmpty()?QString():QStringLiteral("key");
 }
 Result matchCodes(const QStringList& contents,const QStringList& chosen,const Sources& sources,int budgetMs,const std::atomic_bool* cancel,const PatternMatcher& matcher) {
  Result out;
@@ -4628,9 +4632,8 @@ Result matchCodes(const QStringList& contents,const QStringList& chosen,const So
   if(wantEmail&&(view.contactEmail||(view.allowEmailText&&!generalWords.isEmpty()&&!find(generalWords,{QStringLiteral("email")}).isEmpty()))){
    out.codeMatches.append({i,QStringLiteral("email"),QStringLiteral("email")});continue;
   }
-  if(wantCard&&view.allowCardText){
-   const QList<RecognizedWord>& cardWords=view.cardLines.isEmpty()?generalWords:codeWords(view.cardLines.join('\n'));
-   if(!cardWords.isEmpty()&&!find(cardWords,{QStringLiteral("card")}).isEmpty()){out.codeMatches.append({i,QStringLiteral("card"),QStringLiteral("card")});continue;}
+  if(wantCard&&view.allowCardText&&!generalWords.isEmpty()&&!find(generalWords,{QStringLiteral("card")}).isEmpty()){
+   out.codeMatches.append({i,QStringLiteral("card"),QStringLiteral("card")});continue;
   }
   if(wantIp&&view.allowIpText){
    const QList<RecognizedWord>& ipWords=view.ipLines.isEmpty()?generalWords:codeWords(view.ipLines.join('\n'));
@@ -4686,10 +4689,6 @@ Result matchCodes(const QStringList& contents,const QStringList& chosen,const So
   }
  }
  return out;
-}
-CodeMatch matchCode(const QString& content,const QStringList& chosen,const Sources& sources,int budgetMs,const PatternMatcher& matcher) {
- const auto res=matchCodes({content},chosen,sources,budgetMs,nullptr,matcher);
- return res.codeMatches.isEmpty()?CodeMatch{}:res.codeMatches.first();
 }
 Result find(const QList<RecognizedWord>& candidates,const QStringList& chosen,const Sources& sources,int budgetMs) {return find(candidates,chosen,sources,budgetMs,{});}
 namespace {
