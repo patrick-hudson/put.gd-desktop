@@ -212,6 +212,7 @@ class Scroll:
             self.scaled = True
         self._display("set", str(wanted))
         time.sleep(2)   # the panel and the windows settle
+        self.ctx.target.screen_resized()
 
     @staticmethod
     def _scaler(*words):

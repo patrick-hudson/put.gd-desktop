@@ -9,6 +9,7 @@ from functools import wraps
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import selectors
 import stat
@@ -888,6 +889,19 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
         if self._rfb is None:
             self._rfb = rfb.RFB(self.physical.config['vnc_port'])
         return self._rfb
+
+    def screen_resized(self):
+        """A check has just given the screen another size. A server that hung up over it gets a new connection for the next input.
+
+        TigerVNC does so with a client that can't be told a new size (Mint, 2026-12-24, #3673). A connection that is still
+        open stays as it is, and one that breaks at any other time still ends the check."""
+        if self._rfb is None:
+            return
+        line = select.poll()
+        line.register(self._rfb.sock, select.POLLRDHUP)
+        if line.poll(0):
+            self._rfb.close()
+            self._rfb = None
 
     def close(self):
         """Clean up; return the error messages. ``guest_local_cleanup`` lists those that only the guest holds.
