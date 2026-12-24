@@ -18,6 +18,7 @@
 #include <QAbstractScrollArea>
 #include <QInputDialog>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QTimer>
@@ -808,6 +809,74 @@ private slots:
   PUTGD_TRY_VERIFY(drive({{"action","inspect"}})["signInText"].toString()=="Signed in");
   state=drive({{"action","set"},{"field","account"},{"value","anonymous"}});
   QVERIFY(!state.contains("checkResult"));
+ }
+ // #3770: adding a destination or switching to another starts at the top with its name and
+ // first required field visible; going back to Destinations or saving the shown one stays put.
+ void destinationScrollResetsOnAddAndSwitch(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);
+  SettingsService service(dir.filePath("config.json"),[&](const QString& provider,const QJsonObject& value){
+   if(provider=="backblaze-b2")return b2::validateSettings(value);
+   return s3.validateSettings(value);
+  });
+  QVERIFY(service.save(threeDestinations(),{}));
+  UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.resize(1100,620);window.navigate("destinations");window.show();
+  QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* scroll=window.findChild<QScrollArea*>("destinationScroll");
+  auto* list=window.findChild<QListWidget*>("destinationList");
+  auto* label=window.findChild<QLineEdit*>("destinationLabel");
+  auto* bucket=window.findChild<QLineEdit*>("s3Bucket");
+  auto* prefix=window.findChild<QLineEdit*>("s3ObjectPrefix");
+  auto* addB2=window.findChild<QAction*>("addBackblazeB2");
+  QVERIFY(scroll&&list&&label&&bucket&&prefix&&addB2);
+  auto* bar=scroll->verticalScrollBar();
+  PUTGD_TRY_VERIFY(bar->maximum()>0);
+  const auto inViewport=[scroll](QWidget* w){
+   if(!w||!w->isVisible())return false;
+   const QRect box(w->mapTo(scroll->viewport(),QPoint()),w->size());
+   return scroll->viewport()->rect().contains(box);
+  };
+  // Scroll down on the first destination so its heading and Bucket field are off-screen.
+  PUTGD_TRY_VERIFY(bar->maximum()>0);
+  const int target=qMax(1,bar->maximum()/2);
+  bar->setValue(target);
+  const int scrolled=bar->value();
+  QVERIFY(scrolled>0);
+  QVERIFY(!inViewport(label));
+  QVERIFY(!inViewport(bucket));
+  // Saving an edit on the destination you're on does not jump.
+  prefix->setText("captures/");QMetaObject::invokeMethod(prefix,"editingFinished");
+  PUTGD_TRY_VERIFY(service.document()["profiles"].toArray()[0].toObject()["settings"].toObject()["objectPrefix"]=="captures/"&&window.settings()->flushAutosave());
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,50);
+  // An external config refresh keeping the same destination does not jump either.
+  {auto doc=service.document();auto prefs=doc["preferences"].toObject();prefs["notifications"]=!prefs["notifications"].toBool();doc["preferences"]=prefs;QVERIFY(service.save(doc,service.revision()));}
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,50);
+  // Leaving Destinations and going back keeps the scroll position on the shown destination.
+  window.navigate("history");
+  PUTGD_TRY_VERIFY(!scroll->isVisible());
+  window.navigate("destinations");
+  PUTGD_TRY_VERIFY(scroll->isVisible());
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,50);
+  // Cancelling Add destination does not jump.
+  QTimer::singleShot(0,[]{for(auto* w:QApplication::topLevelWidgets())if(auto* d=qobject_cast<QInputDialog*>(w))d->reject();});
+  addB2->trigger();
+  PUTGD_COMPARE_STEADY(bar->value(),scrolled,50);
+  // Adding a new destination opens at the top with its name and Bucket field visible.
+  QTimer::singleShot(0,[]{for(auto* w:QApplication::topLevelWidgets())if(auto* d=qobject_cast<QInputDialog*>(w)){d->setTextValue("Backup B2");d->accept();}});
+  addB2->trigger();
+  PUTGD_TRY_COMPARE(label->text(),QString("Backup B2"));
+  PUTGD_COMPARE_STEADY(bar->value(),0,50);
+  QVERIFY(inViewport(label));
+  QVERIFY(inViewport(bucket));
+  // Switching to another destination while scrolled down also starts at the top.
+  PUTGD_TRY_VERIFY(bar->maximum()>0);
+  bar->setValue(bar->maximum());
+  QVERIFY(bar->value()>0);
+  list->setCurrentRow(1);
+  PUTGD_TRY_COMPARE(window.findChild<QLineEdit*>("destinationId")->text(),QString("synthetic-alternate"));
+  PUTGD_COMPARE_STEADY(bar->value(),0,50);
+  QVERIFY(inViewport(label));
+  QVERIFY(inViewport(bucket));
  }
 };
 QTEST_MAIN(SettingsGui)
