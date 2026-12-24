@@ -1865,7 +1865,7 @@ other tool active it does not. The user's side is in the
       `AKIA` read as `AKITA` counts the same way, and without a digit only when four different letters at most
       follow it, since long names in capitals begin with `AKITA`.
       Tesseract can also cut such a key ID into several words (#3328). They count when together they have
-      exactly the key ID's length, hold only capitals and digits (punctuation may follow the last one) with at
+      the key ID's length within one character (#2825), hold only capitals and digits (punctuation may follow the last one) with at
       least one digit, and each gap is at most half as wide as the lower of its two words is tall. At least one of
       the words has to hold a part that is no word or number, so `AKTA 14B 2026 PLANERING` is no key ID however
       close its words stand.
@@ -1893,11 +1893,16 @@ other tool active it does not. The user's side is in the
       capital, a small letter and a digit among them, and change between those at least six times. And at least
       twice as many of them stand in parts that are no word or number as in parts that are. Without a digit it
       takes eight changes and a word with a confidence below 60 among them, since a `5` can be read as `S`.
-    - More beginnings that small type spoils (#2825). Each needs something after it that ordinary text doesn't have:
+    - More beginnings that small type and monospace fonts spoil (#2825). Each needs something after it that ordinary text doesn't have:
       - an `AKIA` or `ASIA` key ID with a dot read into it (`AKIA.JFE3…`): a word of the key ID's length and that dot,
         with a digit and at least four different letters or digits after the beginning;
-      - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice, or whose second `x` is read as
-        `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`): a number of nine digits or more and another hyphen have to follow;
+      - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice (`X0Oxb-`), whose second `x` is read as
+        `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`), or whose type letter is read in upper case, with or without `b` before it (`X0XD-`,
+        `XOXD-`, `XOXbD-`, `xX0XbD-`): a hyphen (or `--`), a number of nine digits or more and another hyphen have to follow;
+      - a GitLab `glpat-` token whose `g` is read as `a` (`alpat-`, `aLpat-`, with `-` or `--`): gated on the same random-body check as `gpat-` and `dpat-`;
+      - an OpenAI or Anthropic `sk-…` token whose `api03` is read with `1`, `l`, `I`, `|` or a doubled letter for `i` (`ap103`, `api103`), or with `d` for `0` (`apid3`, `apid03`), or with doubled hyphens (`--`);
+      - a Google `AIza` key whose `I` is read as `l`, `1`, `|` or two of them (`Alza…`, `AlIza…`): gated on the same random-body check as `gpat-`, so prose such as "Alza Corporation reported 2023 earnings" stays readable; a five-character head (`AlIza…`) grows the key's nominal length from 39 to 40;
+      - an en-dash (`–`), em-dash (`—`) or minus (`−`) read for `-` in a dashed prefix (`sk—ant—…`, `sk—proj—…`, `g Lpat—…`, `alpat—…`, `XOXD—…`): searched alongside the default body view so a dash read inside a non-dashed key's body (`AKIAJFE3—MJA2BDBFDONL`) stays covered, and not counted as noise in words opening with a `sk-…`, GitLab (`glpat`/`alpat`) or Slack prefix (`sk-…` prefix words also allow up to a third misread characters rounded up, for dotted-zero readings such as `sk—proj—SKV8®@x`);
       - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body, unless it
         ends a word and an ordinary word follows (`sk_live_test. Otherwise`);
       - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
@@ -1928,11 +1933,18 @@ other tool active it does not. The user's side is in the
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
-    - an AWS key ID, or a GitHub, GitLab, Slack or Stripe token with its separator as read, that has begun (ten
-      characters, with a digit or with both a capital and a small letter after the beginning) is followed the same way.
-      The next piece may also hold characters that no token has, a third of it rounded up, when it is at most two
-      characters longer than what the token still misses, stands no farther than the taller of the two words is tall
-      and looks more random than like a word;
+    - an AWS key ID, or a GitHub, GitLab (`glpat-`/`alpat-`), Slack (including the uppercase misreads), Stripe,
+      OpenAI/Anthropic (`sk-proj`, `sk-ant-…`), Google (`AIza`/`Alza`) or Hugging Face (`hf_`) token with its separator
+      as read, that has begun (ten characters, with a digit or with both a capital and a small letter after the
+      beginning; a prefix split across words within 16 characters such as `sk` `-proj-…` counts too) is followed the same
+      way. The next piece may also hold characters that no token has, a third of it rounded up (not counting en-dash,
+      em-dash or minus when the piece holds a letter or digit, so pure dash noise `=——-———` stays out), when it is at
+      most two characters longer than what the token still misses, stands no farther than the taller of the two words is
+      tall and looks more random than like a word. Right after a standalone `sk-proj` or `sk-ant-…` prefix word, a
+      dash-starting next piece (`-usOm@7wx@WC`) needs only an odd part and no five-letter spoken word. For
+      variable-length `sk-proj`/`sk-ant-…` keys, a hole across missing characters is capped at 12 characters (measured by
+      the wider of the two pieces' glyph widths) and requires a next piece of at least six characters so short column
+      labels (`S3`) stay readable;
     - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
       at most five times as wide as the taller word beside it is tall, to a piece of ten characters or more that
       doesn't look like a word;
