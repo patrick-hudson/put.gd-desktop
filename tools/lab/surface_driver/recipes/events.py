@@ -603,25 +603,6 @@ def mcp_updates(ctx: Context):
     in_turn.end(ctx)
 
 
-@recipe('notification.update-available', needs=('events.update-notification',), desktop_drawn=True, timeout=1000)
-def update_notification(ctx: Context):
-    _feed(ctx, 'events.update-notification')
-    status = _result(ctx, 'update.status')
-    ctx.expect(status['notifies'], 'fresh stable build is eligible for notification')
-    ctx.frame('before')
-    # No manual check: that marks a version seen and suppresses the daily toast.
-    _notice_timeout = 960
-    ctx.wait(lambda: any('update' in n.get('summary', '').casefold() for n in ctx.notifications()),
-             'real scheduled update notification', timeout=_notice_timeout)
-    ctx.frame('after')
-    ctx.blocked('Scheduled notification observed; opening its release-notes action needs the notification-action/real browser handler fixture')
-
-
-@recipe('settings.update-links', needs=('events.update-feed', 'events.browser-handler'), desktop_drawn=True)
-def update_links(ctx: Context):
-    ctx.blocked('Needs a real disposable browser plus launched-handler URL/PID witness; do not fetch/download a synthetic nonexistent release from GitHub')
-
-
 @recipe('event.display-changed', needs=('events.controllers',), desktop_drawn=True)
 def display_changed(ctx: Context):
     """Change real guest topology while the production region selector is open."""

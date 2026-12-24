@@ -31,6 +31,7 @@ restored keeps its backup for the next setup without blocking the others.
 from __future__ import annotations
 
 import base64
+import contextlib
 from dataclasses import asdict
 import hashlib
 import json
@@ -263,7 +264,8 @@ def open_and_verify(ctx, trigger, expect):
     """Exercise an entry point and inspect the page in the real default browser.
 
     ``expect`` is {kind: s3|proton|local, name: filename, preview: bool}.
-    Optional ``url_host`` and ``text`` tighten local fixture checks. Receipts
+    Optional ``url_host``, ``url_path`` and ``text`` tighten local fixture checks;
+    ``missing``: the site has no such page (404), only the address counts. Receipts
     retain only the hostname, a bounded title, booleans and full-desktop frames.
     A new blank tab before each trigger prevents a stale page proving a click.
     """
@@ -313,6 +315,23 @@ def open_and_verify(ctx, trigger, expect):
         # still runs in default_browser.
         _failure_frame(ctx, state, timeouts, frames)
         raise
+
+
+def download_arrives(ctx, trigger, name, what, enough=1 << 20):
+    """TRIGGER makes the default browser download the file NAME: {file: bytes} in its private folder, once ENOUGH of it is there.
+
+    The folder and what is in it go with the browser; the download is not waited for."""
+    if id(ctx) not in _ACTIVE:
+        raise RuntimeError('download_arrives requires default_browser')
+    state, timeouts = _ACTIVE[id(ctx)]['state'], _ACTIVE[id(ctx)]['timeouts']
+    ready = _remote(ctx, 'blank', state, timeout=timeouts['helper'])
+    ctx.expect(ready.get('safe'), 'private blank Firefox kiosk owns the foreground before input')
+    trigger()
+
+    def look():
+        files = _remote(ctx, 'downloads', dict(state, name=name), timeout=timeouts['helper'])['files']
+        return files if sum(files.values()) >= enough else None
+    return ctx.wait(look, what, timeout=timeouts['page'])
 
 
 # Live-evidence declaration for these full-desktop frames: the private
@@ -542,7 +561,8 @@ const hostOK = e.url_host ? u.hostname===e.url_host :
 const matched = ['http:','https:'].includes(u.protocol) && hostOK && (named || (e.kind==='proton' && protonMedia)) &&
   title.length>0 && document.visibilityState==='visible' && document.hasFocus() &&
   innerWidth>=screen.width && innerHeight>=screen.height &&
-  document.readyState==='complete' && status<400 && !error &&
+  document.readyState==='complete' && (e.missing ? status===404 : status<400 && !error) &&
+  (!e.url_path || u.pathname===e.url_path) &&
   content && (!e.preview || e.kind==='proton' || media || text.trim().length>0) &&
   (!e.text || text.includes(e.text));
 // Keep only a title we can prove contains no URL path, fragment, or arbitrary
@@ -1283,6 +1303,17 @@ const done=arguments[arguments.length-1];
     return value
 
 
+def _arriving(folder, name):
+    """The file NAME in FOLDER and the part of it that Firefox writes first, which has its name with some letters in it: {file: bytes}."""
+    stem, end = os.path.splitext(name)
+    sizes = {}
+    for file in folder.iterdir():
+        with contextlib.suppress(FileNotFoundError):     # the part gets its last name at the end
+            if file.name == name or file.name.startswith(stem + '.') and file.name.endswith(end + '.part'):
+                sizes[file.name] = file.stat().st_size
+    return sizes
+
+
 def _recipient_preview_pixels(client, original):
     """Compare decoded PNG pixels, never claim an original-file hash."""
     import struct
@@ -1433,6 +1464,8 @@ def _target(action, values):
         return _restore(values)
     stored = Path(values['directory']) / 'transaction.json'
     transaction = json.loads(stored.read_text())
+    if action == 'downloads':
+        return {'files': _arriving(Path(transaction['directory'])/'downloads', values['name'])}
     timeout = transaction.get('timeouts', _TIMEOUTS)['protocol']
     try:
         client = _Marionette(values['port'], timeout)

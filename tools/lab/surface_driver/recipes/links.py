@@ -57,6 +57,15 @@ def _history(ctx, upload, details=True):
         ctx.view('ui.history', {'action': 'closeDetails'})
 
 
+def _desktop_forward(ctx):
+    """Firefox fills the screen, and GNOME holds an ordinary banner back until nothing does.
+
+    The key goes to the desktop itself: no put.gd window is in front that ctx.keys could ask for."""
+    with input_release(ctx.review, label='a key chord'):
+        # Fedora's GNOME has no key for the desktop itself; this one puts the window in front away.
+        ctx.target.key(qcodes('Meta+H' if ctx.desktop.startswith('fedora-gnome') else 'Meta+D'))
+
+
 def _firefox_forward(ctx):
     """The browser is in front again, the way a person does it on this desktop."""
     if not ctx.desktop.startswith('nixos-hyprland'):
@@ -129,11 +138,7 @@ def notification_open(ctx):
 
             def click():
                 if clicking:
-                    # Firefox fills the screen, and GNOME holds an ordinary banner back until nothing does.
-                    # The key goes to the desktop itself: no put.gd window is in front that ctx.keys could ask for.
-                    with input_release(ctx.review, label='a key chord'):
-                        # Fedora's GNOME has no key for the desktop itself; this one puts the window in front away.
-                        ctx.target.key(qcodes('Meta+H' if ctx.desktop.startswith('fedora-gnome') else 'Meta+D'))
+                    _desktop_forward(ctx)
                     if 'gnome' not in ctx.desktop:
                         # The others show a banner for a few seconds only, and Firefox needed them for its new tab: the file goes up again.
                         known.update(n['id'] for n in ctx.notifications())
