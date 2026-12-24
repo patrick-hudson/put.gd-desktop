@@ -1749,6 +1749,14 @@ class TheIconsNameInTheHolidays(unittest.TestCase):
             ctx.accessible.side_effect = lambda query: [self.node(query["role"], query["role"] == "button")]
             self.assertEqual(([n["role"] for n in tray._icon_rows(ctx, selector)], selector["role"]), ([role], role))
 
+    def test_plasma_names_it_after_the_title_of_the_tooltip(self):
+        for title in ("Uploading", "Last action failed"):
+            selector, ctx = {"name": "put.gd", "role": "label", "application": "plasmashell*"}, Mock()
+            ctx.recipe.name = "tray.tooltip"
+            ctx.tray.return_value = [{"title": "put.gd", "tooltip": {"title": title}}]
+            ctx.accessible.side_effect = lambda query: [self.node("button")] if (query["name"], query["role"]) == (title, "button") else []
+            self.assertEqual(([n["role"] for n in tray._icon_rows(ctx, selector)], selector["name"]), (["button"], title))
+
     def test_the_title_that_putgd_publishes_is_looked_for_too(self):
         self.assertEqual(self.rows(), (["button"], "put.gd - Happy Holidays!"))
         self.assertEqual(self.rows("outcomes.tray"), ([], "put.gd"))

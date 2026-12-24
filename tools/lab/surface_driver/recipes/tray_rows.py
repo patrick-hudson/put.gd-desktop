@@ -309,6 +309,7 @@ def attention(ctx):
 
 # Desktops on whose bar a tooltip of put.gd's icon has been seen. Of the others it isn't known, and nothing drawn is no failure there.
 DRAWS_TOOLTIPS = ('nixos',)
+HELD_SECONDS = 600          # as long as the storage server of the checks holds an upload
 COMPLETE_SECONDS = 1.5      # put.gd says "Upload complete" no longer than that
 
 
@@ -350,21 +351,21 @@ def _titled(lines, title):
 
 
 def _named(lines):
-    """The tooltip has put.gd's name, perhaps with the season's greeting, and nothing that put.gd does."""
-    named = any(re.fullmatch(r'\S{0,2}put\.gd.*', ''.join(line.lower().split())) for line in lines)
-    return named and not any(title in ' '.join(lines) for title in tray.TRAY_TITLES)
+    """The tooltip has put.gd's name, perhaps with the season's greeting, and nothing under that. The picture beside it can be read as a
+    letter or two before it, and an exclamation mark as a letter."""
+    return bool(re.fullmatch('[a-z0-9]{0,2}putgd(happyholidays[li1]?)?', re.sub('[^a-z0-9]', '', ' '.join(lines).lower())))
 
 
 def _progress(lines):
-    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing or they don't agree."""
-    found = re.search(r'([\d.]+) ?MB of ([\d.]+) ?MB ?\((\d+) ?%', ' '.join(lines))
+    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree."""
+    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?\((\d+) ?%', ' '.join(lines))
     if not found:
         return None
     try:
         sent, total, percent = map(float, found.groups())
     except ValueError:
         return None
-    return percent / 100 if total and abs(sent / total - percent / 100) <= .03 else None
+    return percent / 100 if total == tray.BIG / 1024 ** 2 and abs(sent / total - percent / 100) <= .03 else None
 
 
 class _Tooltip:
@@ -375,6 +376,8 @@ class _Tooltip:
 
     def __init__(self, ctx):
         self.ctx, self.resting, self.point, self.strange = ctx, False, None, 0
+        self.withheld = getattr(ctx, '_frames_withheld', None)
+        ctx._tray_tip = self        # for _pointer_away
         tray._by_pixels(ctx)        # takes five seconds where no accessibility tree has the icon; the answer is kept
         if any(screen.get('scale', 1) != 1 for screen in ctx.profile.get('screens', ())):
             ctx.blocked('where the tooltip is drawn is known only for a screen at 100 %')
@@ -383,8 +386,8 @@ class _Tooltip:
     def away(self):
         width, height = seen.screen(self.ctx).size
         self.ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
-        self.resting = False
         time.sleep(1)
+        self.resting, self.ctx._frames_withheld = False, self.withheld
 
     def find(self):
         """The place [x, y, w, h] of put.gd's icon as it is published and drawn at this moment, its box, and the picture of the screen."""
@@ -398,7 +401,7 @@ class _Tooltip:
             return tray_pixels.locate(image, panel if tray._by_pixels(ctx) else box, glyphs)['rect'], box, image
         except (DriverFailed, RecipeBlocked):
             raise
-        except RecipeFailed as error:
+        except (RecipeFailed, tray_pixels.NoMatch) as error:
             raise RecipeBlocked("put.gd's icon was not found on the bar, so the pointer has no place to rest: " + str(error)) from error
 
     def rest(self):
@@ -409,7 +412,8 @@ class _Tooltip:
         x, y, w, h = self.place
         self.box, self.panel, self.point, self.strange = box, _whole_bar(self.ctx, self.before, box), (x + w // 2, y + h // 2), 0
         same = lambda image: seen.alike(image.convert('RGB').crop(box), self.before.crop(box)) >= .98
-        self.resting = True
+        # Until it is known that the pointer has left, the driver takes no picture of the whole screen either.
+        self.resting, self.ctx._frames_withheld = True, "the pointer may still rest on the bar, and another program's tooltip may be drawn there"
         self.ctx.click_drawn(*self.point, 0, same, button=None)
 
     def leave(self):
@@ -524,6 +528,9 @@ def tooltip(ctx):
     server = ctx.fixture('loopback-s3')
     tray._patch(ctx, {'limits': {'maxFileBytes': 2 * big, 'maxBatchBytes': 2 * big}, 'preferences': {'notifications': False}})
     tray._earlier_banners_away(ctx)
+    # An upload is held here for longer than the 25 and 30 seconds after which this profile gives up.
+    patient = {**server.profile['settings'], 'requestTimeoutMs': HELD_SECONDS * 1000, 'lowSpeedTimeSeconds': HELD_SECONDS}
+    tray._patch(ctx, {'profiles': [{**server.profile, 'settings': patient}]})
     path = ctx.target.root + '/files/big.bin'
     ctx._tray_uploads, before = [], [0]
 
@@ -576,7 +583,7 @@ def tooltip(ctx):
 
     def failed():
         lines = tip.read('failed')
-        right = _titled(lines, 'Last action failed') and 'Open the tray menu to review' in ' '.join(lines)
+        right = _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
         if not right and not ctx.broken and _activity(ctx) != 'failed':
             ctx.blocked('put.gd shows a failure for eight seconds, and they were over before the tooltip was read')
         ctx.expect(right, says_failed)
@@ -590,17 +597,23 @@ def tooltip(ctx):
         tip.hold()      # first, while the upload waits: these words don't stand long enough for a pointer to come
         server.control()
     says_idle, says_uploading = "the tooltip has put.gd's name while it is idle", 'the title of the tooltip is Uploading'
-    says_progress = 'the tooltip has the 70 % that the server has of the upload'
+    says_progress = 'the tooltip has the size of the upload and the 70 % that the server has of it'
     says_failed, says_complete = 'the tooltip says that the last action failed and what to do', 'the tooltip says Upload complete'
-    try:
-        in_turn.look(ctx, upload, idle, cancelled, shows=says_idle, kept='idle')
-        in_turn.act(ctx, upload, uploading, shows=says_uploading, kept='uploading')
-        in_turn.act(ctx, lambda: server_has(.7), progress, shows=says_progress, kept='progress')
-        cancelled()
-        in_turn.act(ctx, refused, failed, shows=says_failed, kept='failed')
-        upload()
-        in_turn.act(ctx, release, complete, shows=says_complete, kept='complete')
-    finally:
-        if tip.resting:     # whatever went wrong, the pointer doesn't stay on the bar
-            tip.away()
+    in_turn.look(ctx, upload, idle, cancelled, shows=says_idle, kept='idle')
+    in_turn.act(ctx, upload, uploading, shows=says_uploading, kept='uploading')
+    in_turn.act(ctx, lambda: server_has(.7), progress, shows=says_progress, kept='progress')
+    cancelled()
+    in_turn.act(ctx, refused, failed, shows=says_failed, kept='failed')
+    upload()
+    in_turn.act(ctx, release, complete, shows=says_complete, kept='complete')
     in_turn.end(ctx)
+
+
+def _pointer_away(ctx):
+    """Whatever ended the check, also its time: the driver gives this some of its own, before it takes its last picture."""
+    tip = getattr(ctx, '_tray_tip', None)
+    if tip and tip.resting:
+        tip.away()
+
+
+tooltip.cleanup = _pointer_away

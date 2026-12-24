@@ -19,9 +19,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
-from tools.lab.surface_driver.api import REGISTRY, DriverFailed, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.fixtures.s3_server import Server  # noqa: E402
 from tools.lab.surface_driver.recipes import breaks, history, in_turn, tray, tray_rows  # noqa: E402
+
+PROFILE = {'id': 's3', 'provider': 's3', 'settings': {'bucket': 'lab', 'requestTimeoutMs': 30000, 'lowSpeedTimeSeconds': 25}}
+
+
+def clean_up(ctx):
+    """What the driver runs after a check, however that ended, with time of its own."""
+    if hook := getattr(tray_rows.tooltip, 'cleanup', None):
+        hook(ctx)
 
 
 class Context:
@@ -379,7 +387,7 @@ class WordsBesideTheIcon(unittest.TestCase):
     BIG = 4 * 1024 * 1024
 
     def run_it(self, red, desktop='nixos-hyprland-wayland', **wrong):
-        app, held = {'does': 'idle'}, []
+        app, held, self.patches = {'does': 'idle'}, [], []
         folder, away, real = tempfile.TemporaryDirectory(), [], time
         self.addCleanup(folder.cleanup)
         ctx = Context(Path(folder.name) / 'run', red, names=('tray.tooltip',))
@@ -418,13 +426,13 @@ class WordsBesideTheIcon(unittest.TestCase):
         def words():
             percent = round(100 * (server.received - app['before']) / self.BIG)
             says = {'idle': 'put.gd - Happy Holidays!',
-                    'uploading': 'P Uploading|Uploading: %d MB of 60 MB (%d%%)|put.gd - Happy Holidays!' % (round(percent * .6), percent),
+                    'uploading': 'P Uploading|Uploading: %.2f MB of 4 MB (%d%%)|put.gd - Happy Holidays!' % (percent * .04, percent),
                     'failed': 'Last action failed|Failed uploads. Open the tray|menu to review.|put.gd - Happy Holidays!', 'complete': 'Upload complete|put.gd', 'failing': 'Uploading'}
             return wrong.get(app['does'], says[app['does']])
 
         class Tip(tray_rows._Tooltip):
             def __init__(self, ctx):
-                self.ctx = ctx
+                self.ctx, ctx._tray_tip = ctx, self
 
             resting = False
 
@@ -461,7 +469,7 @@ class WordsBesideTheIcon(unittest.TestCase):
             error.expected = True
             raise error
         ctx.wait = wait
-        ctx.fixture = lambda name: SimpleNamespace(control=control, profile_id='s3')
+        ctx.fixture = lambda name: SimpleNamespace(control=control, profile_id='s3', profile=PROFILE)
         ctx.target = SimpleNamespace(root='/run')
 
         def call(method, options=None):
@@ -473,13 +481,14 @@ class WordsBesideTheIcon(unittest.TestCase):
                     app.update(does='failed', asked=0)
             return {'diagnostics': {'trayIcon': {'activity': app['does']}}, 'id': 'one'}
         ctx.call = call
-        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
+        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=lambda ctx, what: self.patches.append(what), _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
                                  _uploads_over=over, _sent=lambda *args, **more: app.update(does='failing'), BIG=self.BIG,
                                  _clipboard=mock.DEFAULT, _received=lambda ctx, _server: server.received, _frame=lambda ctx, label: ctx.frame(label)), \
                 mock.patch.object(tray_rows, '_Tooltip', Tip), mock.patch.object(tray_rows, 'time', SimpleNamespace(sleep=lambda seconds: None)):
             try:
                 tray_rows.tooltip(ctx)
             finally:
+                clean_up(ctx)
                 self.assertEqual(set(held) - {'uploading'}, set(), 'the pointer is there before the upload goes on')
                 self.assertEqual(bool(away), bool(wrong.get('driver')))
 
@@ -487,7 +496,10 @@ class WordsBesideTheIcon(unittest.TestCase):
         self.run_it(False)
         for wrong, words in (({'idle': 'Uploading'}, "put.gd's name"), ({'uploading': 'put.gd'}, 'title of the tooltip is Uploading'),
                              ({'uploading': 'Uploading: 18 MB of 60 MB (30%)'}, 'title of the tooltip is Uploading'),
-                             ({'uploading': 'Uploading|Uploading: 18 MB of 60 MB (30%)'}, 'has the 70 %'), ({'uploading': 'Uploading'}, 'has the 70 %'),
+                             ({'uploading': 'Uploading|Uploading: 1.2 MB of 4 MB (30%)'}, 'the 70 %'), ({'uploading': 'Uploading'}, 'the 70 %'),
+                             ({'uploading': 'Uploading|Uploading: 28 MB of 40 MB (70%)'}, 'the size of the upload'), ({'uploading': 'Uploading|2.8 MB of 4 MB (70%)'}, 'the 70 %'),
+                             ({'idle': 'put.gd|Failed uploads. Open the tray menu to review.'}, "put.gd's name"),
+                             ({'failed': 'Last action failed|Action failed. Open the tray menu to review.'}, 'what to do'),
                              ({'failed': 'Last action failed'}, 'what to do'), ({'failed': 'Failed uploads. Open the tray menu to review.'}, 'what to do'), ({'complete': 'Uploading'}, 'says Upload complete'),
                              ({'nothing': True}, 'a tooltip is drawn')):
             with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
@@ -515,10 +527,17 @@ class WordsBesideTheIcon(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked, 'not known whether this desktop'):
                 self.run_it(red, desktop='ubuntu-gnome-wayland', nothing=True)
 
+    def test_the_storage_waits_as_long_as_the_upload_is_held(self):
+        self.run_it(False)
+        changed = [what['profiles'] for what in self.patches if 'profiles' in what]
+        self.assertEqual(changed, [[{**PROFILE, 'settings': {'bucket': 'lab', 'requestTimeoutMs': 600000, 'lowSpeedTimeSeconds': 600}}]])
+        self.assertEqual(PROFILE['settings']['lowSpeedTimeSeconds'], 25)
+
     def test_the_progress_has_to_agree_with_itself(self):
         self.assertEqual(tray_rows._progress(['Uploading', 'Uploading: 18 MB of', '60 MB (30%)', 'put.gd - Happy Holidays!']), .3)
         self.assertEqual(tray_rows._progress(['Uploading: 41.9MB of 60MB (70 %)']), .7)
-        for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', ''):
+        for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', '', '42 MB of 60 MB (70%)',
+                     'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)'):
             self.assertIsNone(tray_rows._progress([text]), text)
 
     def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
@@ -708,6 +727,39 @@ class ThePointerOnTheIcon(unittest.TestCase):
             tip.read('idle')
         self.assertEqual(self.moves, [(640, 400)])
 
+    def test_an_icon_that_is_missing_stops_the_check(self):
+        self.tree = {'icon': {}}
+        with mock.patch.object(self, 'node', return_value=None), self.assertRaisesRegex(RecipeBlocked, 'has no icon of put.gd'):
+            tray_rows._Tooltip(self.ctx).read('idle')
+        self.tree = {'icon': {}, 'pixels': {'edge': 'top', 'thickness': 26}}
+        tip, locate, looks = tray_rows._Tooltip(self.ctx), tray_rows.tray_pixels.locate, []
+
+        def once(*args):
+            looks.append(True)
+            if len(looks) == 2:
+                raise tray_rows.tray_pixels.NoMatch('two of them')
+            return locate(*args)
+        with mock.patch.object(tray_rows.tray_pixels, 'locate', once), self.assertRaisesRegex(RecipeBlocked, 'no place to rest: two of them'):
+            tip.read('idle')
+
+    def test_after_the_checks_time_the_pointer_leaves_or_no_picture_is_taken(self):
+        for refused in (False, True):
+            with self.subTest(refused=refused):
+                self.pointer = 640, 400
+                tip = tray_rows._Tooltip(self.ctx)
+                tip.hold()
+                self.assertTrue(getattr(self.ctx, '_frames_withheld', None))
+                with mock.patch.object(self.ctx, 'click_drawn', side_effect=Stopped('recipe deadline exceeded')):
+                    with self.assertRaises(Stopped):
+                        tip.leave()
+                    if refused:
+                        with self.assertRaises(Stopped):
+                            clean_up(self.ctx)
+                if not refused:
+                    clean_up(self.ctx)
+                on_the_bar = self.pointer[1] < 26
+                self.assertEqual((on_the_bar, bool(self.ctx._frames_withheld)), (refused, refused))
+
     def test_nothing_drawn(self):
         self.says = None
         with self.assertRaisesRegex(RecipeFailed, 'a tooltip is drawn'):
@@ -742,7 +794,11 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))
         self.assertFalse(tray_rows._titled(['Uploading: 18 MB of 60 MB (30%)', 'put.gd'], 'Uploading'))
         self.assertTrue(tray_rows._named(['P put. gd - Happy Holidays!']))
+        self.assertTrue(tray_rows._named(['put.gd - Happy', 'Holidays!']))
+        self.assertTrue(tray_rows._named(['put.gd']))
         self.assertFalse(tray_rows._named(['Uploading', 'put.gd - Happy Holidays!']))
+        for under in 'Failed uploads. Open the tray menu to review.', '42 MB of 60 MB (70%)', 'Finalizing', 'Checking destination':
+            self.assertFalse(tray_rows._named(['put.gd', under]), under)
 
 
 if __name__ == '__main__':

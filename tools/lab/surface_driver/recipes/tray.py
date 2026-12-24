@@ -258,7 +258,10 @@ def _icon_rows(ctx, selector):
             found = buttons
     if not there(found) and not tier1:
         # In some weeks put.gd's title is a greeting while it is idle ("put.gd - Happy Holidays!"), and a desktop may give that as the name.
-        for title in ({item.get('title') for item in ctx.tray()} | {'put.gd'}) - {selector.get('name'), None, ''}:
+        # Plasma gives the title of the tooltip, which says what put.gd does ("Uploading").
+        items = ctx.tray()
+        titles = [*(item.get('title') for item in items), 'put.gd', *((item.get('tooltip') or {}).get('title') for item in items)]
+        for title in dict.fromkeys(title for title in titles if title and title != selector.get('name')):
             for role in ('label', 'button'):
                 named = {**selector, 'name': title, 'role': role, **({'objectName': ''} if role == 'button' else {})}
                 if there(others := ctx.accessible(named)):
@@ -505,6 +508,8 @@ def _on_bar(ctx, glyphs, item=None):
     # Where it is known already that no accessibility tree has the icon, ten more seconds of looking there are left out.
     node, last, misses = None if getattr(ctx, '_tray_by_pixels', False) else _icon_node(ctx), [], []
     if not node:
+        if not _profile(ctx).get('pixels'):
+            ctx.blocked("the accessibility tree has no icon of put.gd, and the profile doesn't say where the bar is", 670)
         with _tray_shown(ctx, item or _published_glyphs(ctx, busy=True)[1]):
             pass        # it stays on the bar until the check is over
     def attempt():
