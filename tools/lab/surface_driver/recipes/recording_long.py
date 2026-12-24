@@ -1,7 +1,8 @@
 """A recording that lasts: two minutes of the whole screen, with sound, looked at from its beginning to its end.
 
 The other checks record for 18 seconds at most. On a real Plasma desktop the picture of a recording stood still after 4 to 17 seconds
-while its sound went on (#3745), and nothing noticed.
+while its sound went on (#3745), and nothing noticed. That was a recording of the monitor itself, which put.gd-cli and the MCP helper ask
+for; a region of the same size is another stream of the desktop, and that one did not stop. So there is a check for each.
 
 A slow machine is no fault here. It shows few pictures a second, but they go on: how many there were is written down and not judged.
 The picture has stopped when it stays the same for longer than a busy machine explains (clips.LOAD) while the screen went on showing new ones.
@@ -18,7 +19,7 @@ from tools.lab.surface_driver.clips import BITS, LOAD, RATE
 from tools.lab.surface_driver.fixtures import consent, counter_pattern
 from tools.lab.surface_driver.fixtures.recordings import COUNTED, _processor, _share, drawn, grade, keep_source, since_zero, viewer_away, whole_again
 from . import in_turn
-from .selectors import _bar_click, _call, _cancel_record, _env, _inspect, _local, _result, _state
+from .selectors import _bar_click, _call, _cancel_record, _env, _inspect, _local, _result, _screen, _state
 
 LASTS = 120                         # seconds
 TONE = 240                          # it begins before the recording and has to last longer
@@ -109,14 +110,22 @@ print(json.dumps(facts))
 """
 
 
-def _controls(ctx):
-    """The recording controls for the first monitor. It has to be the monitor itself: a region of the same size is another stream of
-    the desktop, and that one did not stop (#3745)."""
-    whole_again(ctx)
+def _monitor(ctx):
+    """The first monitor itself."""
     outputs = ctx.shell('python3 ' + shlex.quote(ctx._fixture_manager.scope.root + '/cover_player.py') + ' outputs')
     if outputs['returncode']:
         ctx.blocked('the name of the monitor cannot be read')
-    target = {'kind': 'monitor', 'identity': json.loads(outputs['stdout'])['logical'][0]['names'][0]}
+    return {'kind': 'monitor', 'identity': json.loads(outputs['stdout'])['logical'][0]['names'][0]}
+
+
+def _region(ctx):
+    """A region over the whole screen: what Record in put.gd's own windows makes."""
+    return {'kind': 'region', 'rect': _screen(ctx)}
+
+
+def _controls(ctx, target):
+    """The recording controls for TARGET."""
+    whole_again(ctx)
     offered, portal, watch = _call(ctx, 'recording.capabilities'), getattr(ctx, '_selectors_consent', None), None
     if portal:
         portal[0].initialize()
@@ -125,7 +134,7 @@ def _controls(ctx):
     if portal:
         portal[1][rid] = watch
     ready = _state(ctx, rid, 'ready')
-    ctx.expect(ready['target']['kind'] == 'monitor', 'put.gd is going to record the monitor')
+    ctx.expect(ready['target']['kind'] == target['kind'], 'put.gd is going to record the ' + target['kind'])
     ctx.note('recording %s by %s' % (json.dumps(ready['target']), consent.acquisition(offered, target)))
     return rid
 
@@ -188,10 +197,8 @@ def _sound(seen, lasted):
     return problems, end
 
 
-@recipe('bar.long-recording', timeout=1200, red=in_turn.red)
-@in_turn.check
-def whole_screen(ctx):
-    """Two minutes of the whole screen with its sound, started and stopped on the controls. The saved copy moves and sounds to its end."""
+def _two_minutes(ctx, target):
+    """Two minutes of TARGET with its sound, started and stopped on the controls. The saved copy moves and sounds to its end."""
     with _bands():
         scene = ctx.fixture('counter-desktop')
     sound, scope = ctx.fixture('private-sound'), ctx._fixture_manager.scope
@@ -201,7 +208,7 @@ def whole_screen(ctx):
 
     def record():
         nonlocal player
-        rid = _controls(ctx)
+        rid = _controls(ctx, target(ctx))
         ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
         time.sleep(1)       # a click on controls that had only just come was lost on a busy machine (Kubuntu, 2026-12-24)
         ctx.frame('controls')
@@ -283,3 +290,17 @@ def whole_screen(ctx):
             if active := _call(ctx, 'recording.capabilities', cleanup=True).get('active'):
                 _cancel_record(ctx, active)
     in_turn.end(ctx)
+
+
+@recipe('bar.long-recording', timeout=1200, red=in_turn.red)
+@in_turn.check
+def whole_screen(ctx):
+    """What a person records who takes the whole screen."""
+    _two_minutes(ctx, _region)
+
+
+@recipe('bar.long-monitor-recording', timeout=1200, red=in_turn.red)
+@in_turn.check
+def whole_monitor(ctx):
+    """The same for the monitor itself."""
+    _two_minutes(ctx, _monitor)
