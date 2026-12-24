@@ -31,6 +31,22 @@ class NameThatDidNotArrive(unittest.TestCase):
             dialogs._type_review_filename(ctx, '/private/output', 'Save a copy')
         self.assertEqual(ctx.note.call_count, 2)
 
+    def test_a_sign_that_was_not_taken_away_is_said(self):
+        """The real NixOS desktop, 2026-12-24: the folder was typed with a "!" in front, and without it the field never had the right text."""
+        for has, said in (('!/private/out', ['the filename field has 13 characters; 12 should be left without the "!", and the first 0 are the same', 'it begins with "!"']),
+                          ('/private/ou', ['the filename field has 11 characters; 12 should be left without the "!", and the first 11 are the same']),
+                          (None, ['no focused filename field'])):
+            ctx = mock.Mock(evidence=None)
+            ctx.shell.return_value = {'returncode': 0}
+            ctx.wait.side_effect = [True, True, RecipeFailed('timeout: the folder')]
+            with self.subTest(has=has), mock.patch.object(dialogs, '_review_filename', return_value=has and {'text': has}), \
+                    mock.patch.object(dialogs, '_frame') as frame, self.assertRaisesRegex(RecipeFailed, 'timeout: the folder'):
+                dialogs._enter_review_path(ctx, Path('/private/out/clip.mp4'), 'Save a copy')
+            self.assertEqual([call.args[0] for call in ctx.note.call_args_list], said)
+            frame.assert_called_once_with(ctx, 'filename-differs', 'fallback')
+            self.assertEqual(ctx.keys.call_args_list, [mock.call('Ctrl+A'), mock.call('Home', 'Delete')])   # pressed once only
+            ctx.click.assert_not_called()
+
     def test_a_deadline_is_no_verdict_on_the_desktops_dialog(self):
         for step in (lambda ctx: dialogs._left_the_path_field(ctx, 'folder'), dialogs._click_name_field):
             for error, ends in ((RecipeFailed('timeout'), RecipeBlocked), (DriverFailed('recipe deadline exceeded'), DriverFailed)):
