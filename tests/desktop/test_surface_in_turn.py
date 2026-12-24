@@ -731,6 +731,8 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.tree = {'icon': {}}
         with mock.patch.object(self, 'node', return_value=None), self.assertRaisesRegex(RecipeBlocked, 'has no icon of put.gd'):
             tray_rows._Tooltip(self.ctx).read('idle')
+
+    def test_an_icon_that_is_gone_at_the_second_look_stops_the_check(self):
         self.tree = {'icon': {}, 'pixels': {'edge': 'top', 'thickness': 26}}
         tip, locate, looks = tray_rows._Tooltip(self.ctx), tray_rows.tray_pixels.locate, []
 
