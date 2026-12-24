@@ -165,6 +165,72 @@ private slots:
   QVERIFY(doc.remove(mark->id));
   const auto again=run(window,{"key"});QCOMPARE(again["created"].toArray().size(),0);
  }
+ // #3777: contact (vCard, MECARD, mailto:, tel:) and payment (SEPA GiroCode) QR codes are covered
+ // when the matching category is selected, while ordinary URL and open Wi-Fi QR codes stay readable.
+ // Pre-upload redact-before-warn (`first`) covers a matched QR once without also warning under another kind.
+ void contactAndPaymentCodesAreCoveredBySelectedCategory() {
+  const QString vcard=QStringLiteral("BEGIN:VCARD\nVERSION:3.0\nFN:Maren Lindqvist\nTEL:+14155550192\nEMAIL:maren.lindqvist@northwind.example\nEND:VCARD");
+  const QString giro=QStringLiteral("BCD\n002\n1\nSCT\nCOBADEFFXXX\nLukas Weber\nDE89370400440532013000\nEUR42.50");
+  const QString menu=QStringLiteral("https://example.com/menu");
+  const QString openWifi=QStringLiteral("WIFI:T:nopass;S:Cafe;P:;;");
+  auto setup=[&](EditorWindow& window){
+   window.text().setRunner([=](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){
+    auto result=found();
+    auto makeCode=[](const QString& text,int x,int y){
+     TextCode c;c.format="QRCode";c.text=text;c.length=text.size();
+     c.quad={QPoint(x,y),QPoint(x+50,y),QPoint(x+50,y+50),QPoint(x,y+50)};return c;
+    };
+    result.codes={makeCode(vcard,20,20),makeCode(giro,120,20),makeCode(menu,220,20),makeCode(openWifi,320,20)};
+    result.candidates={};return result;
+   });
+  };
+  // Email covers only the vCard QR; GiroCode, menu and open Wi-Fi stay untouched.
+  {editor::EditDocument doc(capture());EditorWindow window(doc);setup(window);
+   const auto res=run(window,{"email"});
+   QCOMPARE(res["created"].toArray().size(),1);
+   QCOMPARE(res["counts"].toObject()["email"].toInt(),1);
+   QCOMPARE(res["codes"].toObject(),(QJsonObject{{"email",1}}));
+   const auto* mark=doc.find(quint64(res["created"].toArray().first().toDouble()));QVERIFY(mark);
+   QCOMPARE(mark->suggested,QString("email"));
+   QVERIFY(mark->rect.contains(QRect(10,10,70,70)));
+   // Payload text never leaks into result or document state.
+   for(const auto& blob:{QString::fromUtf8(QJsonDocument(res).toJson()),QString::fromUtf8(QJsonDocument(editor::Commands::state(doc)).toJson())})
+    QVERIFY2(!blob.contains("maren.lindqvist")&&!blob.contains("4155550192"),qPrintable(blob));
+   // Deleting the suggestion remembers dismissal for email, while phone still suggests it.
+   QVERIFY(doc.remove(mark->id));
+   QCOMPARE(run(window,{"email"})["created"].toArray().size(),0);
+   const auto byPhone=run(window,{"phone"});
+   QCOMPARE(byPhone["created"].toArray().size(),1);
+   QCOMPARE(byPhone["counts"].toObject()["phone"].toInt(),1);}
+  // Card covers only the GiroCode payment QR; vCard, menu and open Wi-Fi stay untouched.
+  {editor::EditDocument doc(capture());EditorWindow window(doc);setup(window);
+   const auto res=run(window,{"card"});
+   QCOMPARE(res["created"].toArray().size(),1);
+   QCOMPARE(res["counts"].toObject()["card"].toInt(),1);
+   QCOMPARE(res["codes"].toObject(),(QJsonObject{{"payment",1}}));
+   const auto* mark=doc.find(quint64(res["created"].toArray().first().toDouble()));QVERIFY(mark);
+   QCOMPARE(mark->suggested,QString("card"));
+   QVERIFY(mark->rect.contains(QRect(110,10,70,70)));}
+  // All categories cover vCard once (email) and GiroCode once (card/payment), leaving menu and open Wi-Fi readable.
+  {editor::EditDocument doc(capture());EditorWindow window(doc);setup(window);
+   const auto res=run(window,{"email","phone","ip","card","key"});
+   QCOMPARE(res["created"].toArray().size(),2);
+   QCOMPARE(res["counts"].toObject()["email"].toInt(),1);
+   QCOMPARE(res["counts"].toObject()["card"].toInt(),1);
+   QCOMPARE(res["counts"].toObject()["phone"].toInt(),0);
+   QCOMPARE(res["codes"].toObject(),(QJsonObject{{"email",1},{"payment",1}}));}
+  // Redact-before-warn (`first = {"email"}`, `rest = {"phone", "card"}`): vCard is covered once by email
+  // and does not also count as a phone warning; GiroCode is warned under card.
+  {editor::EditDocument doc(capture());EditorWindow window(doc);setup(window);
+   QJsonObject res;Error err;bool done=false;
+   window.quickRedact({"email","phone","card"},[&](Error e,QJsonObject r){err=e;res=r;done=true;},{},{},{"email"});
+   QVERIFY(QTest::qWaitFor([&]{return done;},5000));QVERIFY(!err);
+   QCOMPARE(res["created"].toArray().size(),2);
+   QCOMPARE(res["counts"].toObject()["email"].toInt(),1);
+   QCOMPARE(res["counts"].toObject()["phone"].toInt(),0);
+   QCOMPARE(res["counts"].toObject()["card"].toInt(),1);
+   QCOMPARE(res["codes"].toObject(),(QJsonObject{{"email",1},{"payment",1}}));}
+ }
  // Lab finding F1: a later run reads the page with the other marks blacked out, so the
  // recognized boxes move a few pixels and shrink a little. A deleted suggestion is still
  // skipped then, and it is the same only for the same category.

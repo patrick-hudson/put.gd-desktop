@@ -2172,6 +2172,20 @@ count = "count"
 params = {count = "int"}
 context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
 
+[core.sensitive_text.qr_payment]
+one = "a payment QR code"
+other = "%{count} payment QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text found in a capture, in a list joined with \"and\" (\"Found an email address and 2 phone numbers\"). one has no number: it reads as a single item."
+
+[core.sensitive_text.qr_payment_counted]
+one = "%{count} payment QR code"
+other = "%{count} payment QR codes"
+count = "count"
+params = {count = "int"}
+context = "One kind of sensitive text covered in a capture, always with its number, in a list joined with \"and\" (\"Covered 1 email address and 2 phone numbers.\")."
+
 [core.sensitive_text.name]
 text = "your username or name"
 context = "Sensitive text found in a capture: the user's own username or real name, in a list joined with \"and\"."

@@ -16,6 +16,7 @@ QString describeSensitive(const QList<QPair<QString,int>>& found,bool counted){
   if(category=="qr_otp")return counted?strings::core::sensitive_text::qr_otp_counted(count):strings::core::sensitive_text::qr_otp(count);
   if(category=="qr_wifi")return counted?strings::core::sensitive_text::qr_wifi_counted(count):strings::core::sensitive_text::qr_wifi(count);
   if(category=="qr_key")return counted?strings::core::sensitive_text::qr_key_counted(count):strings::core::sensitive_text::qr_key(count);
+  if(category=="qr_payment")return counted?strings::core::sensitive_text::qr_payment_counted(count):strings::core::sensitive_text::qr_payment(count);
   return {};
  };
  QStringList parts;
@@ -27,13 +28,17 @@ QString describeSensitive(const QList<QPair<QString,int>>& found,bool counted){
  return strings::list(parts,strings::Conjunction::And);
 }
 QList<QPair<QString,int>> withCodes(QList<QPair<QString,int>> found,const QJsonObject& codes){
- int total=0;for(const auto* kind:{"otp","wifi","key"})total+=qMax(0,codes[kind].toInt());
- if(total<1)return found;
- for(auto& [category,count]:found)if(category=="key"&&count>=total){
-  count-=total;
-  for(const auto* kind:{"otp","wifi","key"})if(codes[kind].toInt()>0)found.append({QStringLiteral("qr_")+QLatin1String(kind),codes[kind].toInt()});
-  break;
- }
+ const auto split=[&](const char* category,std::initializer_list<const char*> kinds){
+  int total=0;for(const auto* kind:kinds)total+=qMax(0,codes[kind].toInt());
+  if(total<1)return;
+  for(auto& [name,count]:found)if(name==QLatin1String(category)&&count>=total){
+   count-=total;
+   for(const auto* kind:kinds)if(codes[kind].toInt()>0)found.append({QStringLiteral("qr_")+QLatin1String(kind),codes[kind].toInt()});
+   break;
+  }
+ };
+ split("key",{"otp","wifi","key"});
+ split("card",{"payment"});
  return found;
 }
 QString coveredSentence(const QJsonObject& covered){

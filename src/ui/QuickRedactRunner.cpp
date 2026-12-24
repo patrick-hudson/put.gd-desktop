@@ -214,7 +214,7 @@ bool stopQuickRedactWorkers(QDeadlineTimer limit) {
  for(auto it=live().cbegin();it!=live().cend();++it)all=it.key()->wait(limit)&&all;
  return all;
 }
-void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs) {
+void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs,QStringList codes) {
  auto progress=std::make_shared<Progress>();
  const bool patterns=categories.contains(QStringLiteral("list"))&&!sources.patterns.isEmpty();
  // Given up on before anything was found: every pattern is reported skipped,
@@ -223,7 +223,7 @@ void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QS
  AccountLookup read;{QMutexLocker lock(&settingsMutex());read=lookup();}
  // The deadline counts from here: the account lookup, matching and the child.
  const QDeadlineTimer deadline(budgetMs);
- auto* thread=QThread::create([candidates=std::move(candidates),categories=std::move(categories),sources=std::move(sources),progress,budgetMs,read=std::move(read),deadline]() mutable {
+ auto* thread=QThread::create([candidates=std::move(candidates),categories=std::move(categories),sources=std::move(sources),codes=std::move(codes),progress,budgetMs,read=std::move(read),deadline]() mutable {
   const auto stopped=[&progress]{return progress->cancel.load();};
   // The account is read off the interface thread: getpwuid_r can wait on a
   // directory service and the AccountsService fallback on the system bus. The
@@ -240,6 +240,14 @@ void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QS
   auto result=editor::quickRedact::find(candidates,categories,sources,budgetMs,[&progress,nameUnchecked](const editor::quickRedact::Result& partial){
    QMutexLocker lock(&progress->mutex);progress->result=partial;progress->result->nameUnchecked=nameUnchecked;
   },&progress->cancel,matcher);
+  if(!codes.isEmpty()&&!stopped()){
+   const int left=int(qBound(qint64(0),deadline.remainingTime(),qint64(qMax(0,budgetMs))));
+   const auto codeResult=editor::quickRedact::matchCodes(codes,categories,sources,left,&progress->cancel,matcher);
+   result.codeMatches=codeResult.codeMatches;
+   for(const int p:codeResult.skippedPatterns)if(!result.skippedPatterns.contains(p))result.skippedPatterns.append(p);
+   std::sort(result.skippedPatterns.begin(),result.skippedPatterns.end());
+   result.unfinished=result.unfinished||codeResult.unfinished;
+  }
   result.nameUnchecked=nameUnchecked;
   QMutexLocker lock(&progress->mutex);progress->result=std::move(result);progress->finished=true;
  });

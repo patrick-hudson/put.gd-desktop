@@ -61,11 +61,11 @@ public:
  const editor::TextLayer& layer() const {return layer_;}
  // Every recognized word, unfiltered, with what touches a Redact mark dropped (Quick redact).
  const QList<editor::RecognizedWord>& candidates() const {return candidates_;}
- // #1941: the decoded codes whose content holds a secret (quickRedact::codeSecret), by kind and corners only,
- // read from the whole result before codes under a Redact mark are dropped from it: such a code can still
- // decode through its error correction. For Quick redact; the content itself is not kept here.
- struct SecretCode {QString kind;QPolygon quad;};
- const QList<SecretCode>& secretCodes() const {return secretCodes_;}
+ // #1941, #3777: all non-binary decoded codes from the current recognition result, read before codes
+ // under a Redact mark are dropped from the Copy text layer: such a code can still decode through its
+ // error correction. Kept in memory for Quick redact only; never saved, logged or sent to inspect().
+ struct DecodedCode {QString text;QPolygon quad;};
+ const QList<DecodedCode>& decodedCodes() const {return decodedCodes_;}
  bool truncated() const {return truncated_;}
  // Languages asked for that had no data (#1804: the sensitive text check reads that as unfinished).
  QStringList languagesSkipped() const {return languagesSkipped_;}
@@ -110,7 +110,7 @@ private:
  bool allCores_=false;
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;
- QList<SecretCode> secretCodes_;
+ QList<DecodedCode> decodedCodes_;
  QString text_;QList<int> lineTops_;QList<TextResult::Sides> lineSides_;  // text_: the result's own text, empty when the words left no longer make it up
  bool truncated_=false,active_=false,restart_=false;QStringList languagesSkipped_;
  QJsonValue detection_;  // #1981: the result's script check, null when it did not run

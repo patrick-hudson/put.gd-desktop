@@ -415,6 +415,13 @@ private slots:
   auto covered=model;covered.findings.found={};covered.covered={{"key",1}};covered.codes={{"key",1}};covered.findings.complete=true;
   SensitivePrompt automatic(covered);
   QVERIFY2(automatic.findChild<QLabel*>("sensitiveSummary")->text().contains("put.gd already covered a QR code with a key."),qPrintable(automatic.findChild<QLabel*>("sensitiveSummary")->text()));
+  // #3777: a payment QR code matched under card is named as a payment QR code rather than a card number.
+  SensitivePrompt::Model payModel;payModel.findings.found={{"card",1}};payModel.codes={{"payment",1}};
+  SensitivePrompt payPrompt(payModel);
+  QCOMPARE(payPrompt.findChild<QLabel*>("sensitiveSummary")->text(),QString("This capture shows a payment QR code. It hasn't been uploaded."));
+  SensitivePrompt::Model bothCards;bothCards.findings.found={{"card",2}};bothCards.codes={{"payment",1}};
+  SensitivePrompt bothPrompt(bothCards);
+  QCOMPARE(bothPrompt.findChild<QLabel*>("sensitiveSummary")->text(),QString("This capture shows a card number and a payment QR code. It hasn't been uploaded."));
  }
  // The upload bar names the destination and its sharing from the route's data, never from the summary's words: a
  // reworded summary still shows the destination's name and the right sharing, and a route that doesn't upload

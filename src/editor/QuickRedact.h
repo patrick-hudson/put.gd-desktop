@@ -52,8 +52,19 @@ struct Sources {
  // #3220: the words were read with red spelling lines taken out (TextJob, PaddleOCR), so an address rarely lost its whole ending.
  bool spellingLinesOut=false;
 };
+// #3777: a decoded code matched by Quick redact against the chosen categories.
+// `index` is the code's 0-based position in the input list; `category` is one of
+// categories(); `kind` names what matched for reporting (otp, wifi, key under key;
+// payment or card under card; or the category name for the rest). Never holds content.
+struct CodeMatch {
+ int index=0;
+ QString category;
+ QString kind;
+ bool operator==(const CodeMatch&) const = default;
+};
 struct Result {
  QList<Match> matches;
+ QList<CodeMatch> codeMatches;
  QList<int> skippedPatterns; // indexes into Sources::patterns that did not finish (time, limits, not compiling)
  bool nameUnchecked=false; // `name` was chosen but the account lookup did not answer in time
  bool unfinished=false; // the run was cut at its deadline: categories may not all have been matched
@@ -127,6 +138,14 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match&,co
 // "key" (anything the key rules find in it, read as lines of words), or empty. The content is read
 // only to decide; nothing of it is kept or returned.
 QString codeSecret(const QString& content);
+// #3777: classifies one decoded code's content against the chosen categories (in specificity
+// order: key, email, card, ip, phone, name, list) and optional name/list sources. Returns an
+// empty CodeMatch (category empty) when nothing matches. Content is read only to decide;
+// nothing of it is kept or returned.
+CodeMatch matchCode(const QString& content,const QStringList& categories,const Sources& sources={},int budgetMs=2000,const PatternMatcher& matcher={});
+// Classifies a list of decoded code contents together, sharing one PatternMatcher call when
+// list patterns run. Matched entries carry their 0-based index into `contents`.
+Result matchCodes(const QStringList& contents,const QStringList& categories,const Sources& sources={},int budgetMs=2000,const std::atomic_bool* cancel=nullptr,const PatternMatcher& matcher={});
 // #1941: codes as text.inspect and editor.inspect return them (textjob::codesJson), with each one whose content
 // holds a secret withheld: its "kind" becomes "withheld", "withheld" names the secret's kind (otp, wifi, key) and
 // it has no "text". What a person shows or copies on screen is not this; agent replies are.

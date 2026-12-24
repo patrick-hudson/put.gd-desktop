@@ -41,7 +41,7 @@ inline constexpr int quickRedactExitWaitMs=1000;
 // then goes on in the background, and Result::nameUnchecked says the name was
 // not checked. One lookup at a time for the whole process.
 inline constexpr int quickRedactAccountWaitMs=1000;
-void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs=2000);
+void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QStringList categories,editor::quickRedact::Sources sources,std::function<void(editor::quickRedact::Result)> done,int budgetMs=2000,QStringList codes={});
 // Cancels every running worker and waits, on the interface thread, until all
 // have ended or `limit` passes. Whether all ended. QApplication's destructor
 // calls it with quickRedactExitWaitMs; tests call it too.

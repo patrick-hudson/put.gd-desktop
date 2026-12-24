@@ -1557,15 +1557,19 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
   // Matching runs off the UI thread: a pattern can be slow. The document may change meanwhile.
   const auto revision=g->text_->revision();
   const auto candidates=g->text_->candidates();
-  // #1941: the codes recognition decoded on the same page; one whose content holds a 2FA secret, a Wi-Fi
-  // password or a key is covered with Keys and tokens. Its content is read only to decide, here.
-  const auto codes=g->text_->secretCodes();
-  const std::function<void(editor::quickRedact::Result)> applyFound=[g=QPointer<EditorWindow>(g),candidates,codes,categories,revision,done,dragWait](editor::quickRedact::Result found){
+  // #1941, #3777: the codes recognition decoded on the same page; one whose content matches a chosen
+  // category is covered with a solid Redact mark over the whole symbol. Its content is read only on the
+  // worker thread to decide, never kept in applyFound, the document, or logs.
+  const auto decoded=g->text_->decodedCodes();
+  QStringList codeTexts;QList<QPolygon> codeQuads;
+  codeTexts.reserve(decoded.size());codeQuads.reserve(decoded.size());
+  for(const auto& code:decoded){codeTexts.append(code.text);codeQuads.append(code.quad);}
+  const std::function<void(editor::quickRedact::Result)> applyFound=[g=QPointer<EditorWindow>(g),candidates,codeQuads,categories,revision,done,dragWait](editor::quickRedact::Result found){
    if(!g)return;
    // The marks join the document as one undo step of their own, so they wait for a drag in progress to end.
    // The revision is checked then, not now: a drag can add a Redact mark, and an edit that was undone is still a new revision.
    auto apply=std::make_shared<std::function<void()>>();
-   *apply=[g,candidates,codes,categories,revision,done,dragWait,found,self=std::weak_ptr<std::function<void()>>(apply)]{
+   *apply=[g,candidates,codeQuads,categories,revision,done,dragWait,found,self=std::weak_ptr<std::function<void()>>(apply)]{
     if(!g)return;
     // A drag that outlasts the wait ends it: the agent supervisor has answered editor_timeout by then, and marks added later
     // would be ones nobody asked for.
@@ -1589,24 +1593,26 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
      }
      if(any)counts[match.category]=counts[match.category].toInt()+1;
     }
-    // #1941: a code holding a secret gets one solid mark over the whole symbol, finder patterns and all,
+    // #1941, #3777: a matched code gets one solid mark over the whole symbol, finder patterns and all,
     // and a fifth of its size around it (at least 4 px), so what is shared cannot be scanned: a code
     // decodes through damage to part of it. Only its kind is reported, never its content.
     QJsonObject codeKinds;
-    if(categories.contains(QLatin1String("key")))for(const auto& code:codes){
-     const auto& kind=code.kind;
-     const auto symbol=code.quad.boundingRect();
+    QList<QPair<QString,QRect>> appliedCodes;
+    for(const auto& cm:found.codeMatches){
+     if(cm.index<0||cm.index>=codeQuads.size())continue;
+     const auto symbol=codeQuads.at(cm.index).boundingRect();
      const int margin=qMax(4,qMax(symbol.width(),symbol.height())/5);
      const auto rect=symbol.adjusted(-margin,-margin,margin,margin).intersected(g->doc_.imageRect());
-     if(rect.isEmpty()||g->doc_.dismissed(symbol,QStringLiteral("key")))continue;
-     editor::Shape shape;shape.kind=editor::Shape::Kind::Redact;shape.rect=rect;shape.suggested=QStringLiteral("key");shape.suggestedAt=symbol;created.append(double(g->doc_.add(shape)));
-     counts["key"]=counts["key"].toInt()+1;codeKinds[kind]=codeKinds[kind].toInt()+1;
+     if(rect.isEmpty()||g->doc_.dismissed(symbol,cm.category))continue;
+     editor::Shape shape;shape.kind=editor::Shape::Kind::Redact;shape.rect=rect;shape.suggested=cm.category;shape.suggestedAt=symbol;created.append(double(g->doc_.add(shape)));
+     counts[cm.category]=counts[cm.category].toInt()+1;codeKinds[cm.kind]=codeKinds[cm.kind].toInt()+1;
+     appliedCodes.append({cm.kind,symbol});
     }
     g->doc_.commitGesture();
     // #2134: what this run matched and covered, kept for a false-alarm report.
     {QuickRedactRun run;run.candidates=candidates;run.matches=found.matches;run.categories=categories;run.recognition=g->text_->details();run.valid=true;
      run.marks=std::move(placedByMatch);
-     if(categories.contains(QLatin1String("key")))for(const auto& code:codes)run.codes.append({code.kind,code.quad.boundingRect()});
+     run.codes=std::move(appliedCodes);
      g->lastQuickRedact_=std::move(run);}
     const auto added=created.size();
     // #2880: reading or matching that stopped at its limit is said, whatever was found. Wide lines are read first, so
@@ -1629,25 +1635,33 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
   // no kind drops another's overlapping match. A later match whose words `first` took entirely is covered
   // already and is not added; one it took only part of stays, overlap and all.
   QStringList head,rest;for(const auto& category:categories)(first.contains(category)?head:rest).append(category);
-  if(head.isEmpty()||rest.isEmpty()){ui::runQuickRedact(g,candidates,categories,sources,applyFound,g->quickRedactBudgetMs_);return;}
-  ui::runQuickRedact(g,candidates,head,sources,[g=QPointer<EditorWindow>(g),candidates,rest,sources,applyFound](editor::quickRedact::Result before){
+  if(head.isEmpty()||rest.isEmpty()){ui::runQuickRedact(g,candidates,categories,sources,applyFound,g->quickRedactBudgetMs_,std::move(codeTexts));return;}
+  // Order `rest` in specificity order so a QR code matched by multiple warn categories gets a deterministic one.
+  static const QStringList specificity{QStringLiteral("key"),QStringLiteral("email"),QStringLiteral("card"),QStringLiteral("ip"),QStringLiteral("phone"),QStringLiteral("name"),QStringLiteral("list")};
+  std::stable_sort(rest.begin(),rest.end(),[](const QString& a,const QString& b){return specificity.indexOf(a)<specificity.indexOf(b);});
+  ui::runQuickRedact(g,candidates,head,sources,[g=QPointer<EditorWindow>(g),candidates,rest,sources,codeTexts,applyFound](editor::quickRedact::Result before){
    if(!g)return;
    QSet<int> taken;for(const auto& match:std::as_const(before.matches))for(const int word:match.words)taken.insert(word);
+   auto takenCodes=std::make_shared<QSet<int>>();
+   for(const auto& cm:std::as_const(before.codeMatches))takenCodes->insert(cm.index);
    auto merged=std::make_shared<editor::quickRedact::Result>(std::move(before));
    auto next=std::make_shared<std::function<void(int)>>();
-   *next=[g,candidates,rest,sources,applyFound,taken,merged,weak=std::weak_ptr<std::function<void(int)>>(next)](int index){
+   *next=[g,candidates,rest,sources,codeTexts,applyFound,taken,takenCodes,merged,weak=std::weak_ptr<std::function<void(int)>>(next)](int index){
     if(!g)return;
     if(index>=rest.size()){applyFound(*merged);return;}
     auto keep=weak.lock();
-    ui::runQuickRedact(g,candidates,{rest[index]},sources,[keep,index,taken,merged](editor::quickRedact::Result after){
+    QStringList remainingCodes=codeTexts;
+    for(const int ci:*takenCodes)if(ci>=0&&ci<remainingCodes.size())remainingCodes[ci].clear();
+    ui::runQuickRedact(g,candidates,{rest[index]},sources,[keep,index,taken,takenCodes,merged](editor::quickRedact::Result after){
      for(const auto& match:std::as_const(after.matches))if(!std::all_of(match.words.cbegin(),match.words.cend(),[&](int word){return taken.contains(word);}))merged->matches.append(match);
+     for(const auto& cm:std::as_const(after.codeMatches))if(!takenCodes->contains(cm.index)){takenCodes->insert(cm.index);merged->codeMatches.append(cm);}
      for(const int pattern:std::as_const(after.skippedPatterns))if(!merged->skippedPatterns.contains(pattern))merged->skippedPatterns.append(pattern);
      merged->nameUnchecked=merged->nameUnchecked||after.nameUnchecked;merged->unfinished=merged->unfinished||after.unfinished;
      if(keep)(*keep)(index+1);
-    });
+    },g->quickRedactBudgetMs_,std::move(remainingCodes));
    };
    (*next)(0);
-  });
+  },g->quickRedactBudgetMs_,codeTexts);
  });
 }
 }
