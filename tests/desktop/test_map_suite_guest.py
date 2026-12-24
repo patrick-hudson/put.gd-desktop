@@ -105,19 +105,20 @@ def test_a_desktop_that_signs_in_again_by_itself_is_no_logout(tmp_path, monkeypa
 
 
 class Listing(FakeGuest):
-    """A desktop whose systemd lists the start-up programs once; its manager ends when nobody was connected for STAYS seconds."""
-    stays, left = 15, ()
+    """A desktop whose systemd lists the start-up programs once. When nobody was connected for STAYS seconds the manager of the ended
+    login goes, and with it every program that it had started: LEFT is a put.gd that wrongly outlived the logout."""
+    stays = 15
 
-    def __init__(self, out, monkeypatch, desktop='omarchy-hyprland-wayland'):
+    def __init__(self, out, monkeypatch, desktop='omarchy-hyprland-wayland', left=()):
         super().__init__(out)
-        self.desktop, self.only_virtual = desktop, lambda: None
-        self.manager, self.away, self.shells = 'old', [], ['41', '']
+        self.desktop, self.only_virtual, self.left = desktop, lambda: None, list(left)
+        self.manager, self.shared, self.away, self.shells, self.found = 'old', False, [], ['41', ''], None
         monkeypatch.setattr(guest.time, 'sleep', self.sleep)
 
     def sleep(self, seconds):
         self.away.append(seconds)
-        if seconds > self.stays:
-            self.manager = 'new'
+        if seconds > self.stays and not self.shared:
+            self.manager, self.left = 'new', []
 
     def ssh(self, script, **_):
         if 'pgrep' in script:
@@ -128,6 +129,12 @@ class Listing(FakeGuest):
         assert command == 'processes'
         return list(self.left)
 
+    def root(self, script, **_):
+        self.found = (self.manager, list(self.left))        # what the next login meets
+
+    def wait_for_desktop(self):
+        pass
+
 
 @pytest.mark.parametrize('desktop', ['omarchy-hyprland-wayland', 'nixos-hyprland-wayland'])
 @pytest.mark.parametrize('stays, away', [(15, [20]), (30, [20, 40]), (50, [20, 40, 60])])
@@ -135,27 +142,44 @@ def test_nobody_is_connected_until_the_ended_login_is_gone(tmp_path, monkeypatch
     g = Listing(tmp_path, monkeypatch, desktop)
     g.stays = stays
     g.sign_out()
-    assert (g.manager, g.away) == ('new', [3, *away])
+    assert (g.manager, g.away) == ('old', [3])      # a check looks now, before anything can end what is left
+    g.sign_in()
+    assert (g.found, g.away) == (('new', []), [3, *away])
 
 
 def test_a_login_that_never_goes_away_shows_nothing_about_put_gd(tmp_path, monkeypatch):
     g = Listing(tmp_path, monkeypatch)
     g.stays = 1000
-    with pytest.raises(CouldntRun, match='did not go away'):
-        g.sign_out()
-
-
-def test_a_put_gd_that_outlives_the_logout_is_left_to_the_check(tmp_path, monkeypatch):
-    g = Listing(tmp_path, monkeypatch)
-    g.stays, g.left = 1000, [{'pid': 7}]
     g.sign_out()
-    assert (g.manager, g.away) == ('old', [3, 20])
+    with pytest.raises(CouldntRun, match='did not go away'):
+        g.sign_in()
+    assert g.found is None
+
+
+def test_a_put_gd_that_outlives_the_logout_is_seen_and_still_there_at_the_next_login(tmp_path, monkeypatch):
+    g = Listing(tmp_path, monkeypatch, left=[{'pid': 7}])
+    assert g.sign_in_again() == [{'pid': 7}]
+    assert (g.found, g.away) == (('old', [{'pid': 7}]), [3])
+
+
+def test_a_shared_connection_does_not_hold_the_ended_login(tmp_path, monkeypatch):
+    g = Listing(tmp_path, monkeypatch)
+    g.run, g.shared = tmp_path, True
+    (tmp_path / 'ssh.sock').touch()
+    monkeypatch.setattr(guest.lab, 'ssh_args', lambda run: ['ssh', 'guest'])
+
+    def close(words, **_):
+        assert words == ['ssh', 'guest', '-O', 'exit', '-S', str(tmp_path / 'ssh.sock')]
+        g.shared = False
+    monkeypatch.setattr(guest.lab, 'command', close)
+    g.sign_in_again()
+    assert g.found == ('new', [])
 
 
 def test_on_other_desktops_nobody_waits_for_that(tmp_path, monkeypatch):
     g = Listing(tmp_path, monkeypatch, 'ubuntu-gnome-wayland')
-    g.sign_out()
-    assert (g.manager, g.away) == ('old', [3])
+    g.sign_in_again()
+    assert (g.found, g.away) == (('old', []), [3])
 
 
 def test_budgie_is_told_not_to_sign_in_again_before_it_logs_out(tmp_path):

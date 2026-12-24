@@ -371,7 +371,6 @@ exit "$code"''' % script, timeout, check=False)
         self.signed_in = running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         before = set(self.ssh(running).split())
         self.expect_lab(before, 'nobody is signed in')
-        manager = self.ssh(MANAGER).strip() if kind in LISTED_ONCE else None
         self.ssh(leave)
         end = time.monotonic() + 60
         while before & set(self.ssh(running).split()):
@@ -379,21 +378,6 @@ exit "$code"''' % script, timeout, check=False)
             time.sleep(1)
         time.sleep(3)
         self.still_out()
-        if manager is not None:
-            self.stay_away(manager)
-            self.still_out()
-
-    def stay_away(self, manager):
-        """Nobody stays connected until the MANAGER of the ended login is gone, as after a person's logout. It waits 10 s for them to return,
-        and each look brings it back or starts the next one, so the looks are far apart."""
-        self.expect_lab(manager, 'the guest did not name the manager of its login')
-        for away in (20, 40, 60):
-            time.sleep(away)
-            if self.ssh(MANAGER).strip() != manager:
-                return
-            if self.ask('processes'):       # a put.gd that outlived the logout keeps it, and that is for the check to judge
-                return
-        raise CouldntRun('the ended login did not go away, although nobody was connected')
 
     def still_out(self):
         self.expect_lab(not self.ssh(self.signed_in).strip(), 'the desktop signed in again before anybody asked it to')
@@ -402,8 +386,26 @@ exit "$code"''' % script, timeout, check=False)
         """After sign_out(): let the desktop sign in by itself, as it does on this image."""
         self.only_virtual()
         self.still_out()
+        if any(name in self.desktop for name in LISTED_ONCE) and not self.ask('processes'):
+            self.stay_away()
+            self.still_out()
         self.root(self.login_screen)
         self.wait_for_desktop()
+
+    def stay_away(self):
+        """Nobody connects until the manager of the ended login is gone, as after a person's logout. It waits 10 s for them to return, and
+        each look brings it back or starts the next one, so the looks are far apart. It takes along every program that it started, a
+        put.gd that wrongly outlived the logout too. So this comes only after the check's own look, and only if none runs any more."""
+        manager = self.ssh(MANAGER).strip()
+        self.expect_lab(manager, 'the guest did not name the manager of its login')
+        shared = Path(self.run) / 'ssh.sock'
+        for away in (20, 40, 60):
+            if shared.exists():
+                lab.command([*lab.ssh_args(self.run), '-O', 'exit', '-S', str(shared)], timeout=20, check=False)
+            time.sleep(away)
+            if self.ssh(MANAGER).strip() != manager:
+                return
+        raise CouldntRun('the ended login did not go away, although nobody was connected')
 
     def sign_in_again(self):
         """Log out of the desktop and let it sign in again. What put.gd still ran in between."""
