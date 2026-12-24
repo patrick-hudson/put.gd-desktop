@@ -307,9 +307,23 @@ rules hold at every text size.
   returns the four named Hotkeys cards (`Screen capture`, `Copy to clipboard`,
   `Upload`, and `Albums`) with their rows, and `ui.hotkeys` inspects and drives
   the page directly.
+- **Minimum size fits half-tiled laptop screens.** The main window's minimum
+  size is 620 × 560 (#3819), so half-tiling on 1280×800, 1366×768 and 1920×1080
+  displays keeps the toolbar and window controls inside the tile. When a wrapped
+  command row still needs room after secondary labels collapse, the lead capture
+  button shrinks down to `scaled(176)` px.
+- **Appearance cards wrap when narrow.** On Settings → General, **Match the
+  desktop**, **Dark** and **Light** stay on one row while their full labels fit;
+  when narrower, **Match the desktop** takes a full top row above **Dark** and
+  **Light**, or all three stack one per row at high text scale (#3819).
 - **Destinations stays one column.** Its forms and credentials widen with the
   window up to the readable column; it keeps one column at every width, so its
-  right edge doesn't line up with a two-column Settings page.
+  right edge doesn't line up with a two-column Settings page. Below `scaled(800)`
+  px, the destination rail stays at the standard rail width instead of widening
+  for long names. In the destination header, wide keeps the name, status (state
+  and **Add credentials…**) and actions on one row; when narrow, actions or
+  status move onto their own row—or name, status and actions stack on three
+  rows—so the destination name stays readable (#3819).
 - **History's details pane takes its share in the list.** Beside the list it
   takes 30% of the page, at least what its buttons need (380 px or more) and
   at most `scaled(560)` unless the buttons need more; the cap on its preview's
@@ -319,7 +333,11 @@ rules hold at every text size.
   keeps its narrow width, so the gallery keeps its columns of tiles; there it
   leaves out the preview while the selected tile is in view. The width at which details open over the list
   instead is unchanged.
-- **Error log fits the minimum window.** When its table is too narrow for every
+- **Error log fits the minimum window.** Its filter bar keeps the action filter,
+  search box and **Open problems only** on one row while search has at least
+  `scaled(180)` px; when narrower, search takes a full top row above the action
+  filter and **Open problems only**, or all three stack vertically (#3819). When
+  its table is too narrow for every
   column, Item, then Destination, then Action give way so the message keeps
   room (the selected entry's details still show them all), and a selected
   entry's next steps go under each other, in order, when they don't fit side by
@@ -335,12 +353,12 @@ screen; for another page, or the Error log, which isn't a form, it leaves them
 out rather than give a stale width.
 
 ```
-1060 (minimum)            1440 (default)                  1920 and wider
-+----+--------------+     +----+------------------+       +----+-----------------+-----------------+
-|rail| Heading      |     |rail| Heading          |       |rail| Heading                           |
-|    | [section   ] |     |    | [section (880) ] |       |    | [section A    ] | [section C    ] |
-|    | [section   ] |     |    | [section       ] |       |    | [section B    ] | [section D    ] |
-+----+--------------+     +----+------------------+       +----+-----------------+-----------------+
+620 (min) / 1060 (compact) 1440 (default)                  1920 and wider
++----+--------------+      +----+------------------+       +----+-----------------+-----------------+
+|rail| Heading      |      |rail| Heading          |       |rail| Heading                           |
+|    | [section   ] |      |    | [section (880) ] |       |    | [section A    ] | [section C    ] |
+|    | [section   ] |      |    | [section       ] |       |    | [section B    ] | [section D    ] |
++----+--------------+      +----+------------------+       +----+-----------------+-----------------+
 Hotkeys, from 1440:  [Screen capture]  |  [Copy to clipboard] [Upload] [Albums]
 History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
 ```
@@ -360,7 +378,7 @@ The breakpoints were measured, not estimated, on catalog renders: a one-off run
 of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
 (1.5x text) windows showed every Settings card keeping its rows inline in two
 columns, and the regular renders show the same at 1920 px with 1.5x text. The catalog's `widths` part renders every page at
-the minimum, default and two wide sizes at both text sizes
+compact (1060 × 680), default and two wide sizes at both text sizes
 ([UI catalog](ui-catalog.md#window-widths)), and `responsiveLayoutFollowsTheWindow`
 in `tests/gui/test_settings_general.cpp` checks these rules at four window sizes,
 at 1.0x and (as `gui_settings_responsive_large_text`) 1.5x text: content width,
@@ -661,6 +679,14 @@ inside the list's edge: `Items 51–100 of 236`, Previous and Next (Alt+Left and
 Alt+Right). It never says `Page 2 of 5`, which would read like a shared
 [page](share-as-one-page.md). It is absent on a single page, blank and disabled while
 a page loads, and a deletion that empties the last page steps back to it.
+
+After **Save a copy…**, the saved-copy bar (`historySavedCopy`: the saved file
+name, **Show in folder**, **Copy path** and dismiss `×`) sits in History's bottom
+footer bar with a top hairline instead of floating over inspector controls (#3818).
+It dismisses on its own after 10 seconds when idle, pauses while hovered or while
+keyboard focus is inside the bar or its buttons (restarting once pointer and focus
+leave), and dismisses when History is hidden, such as switching tabs. Dismissing
+the bar leaves the saved file on disk.
 
 The details pane always has a title row with the file name (or `3 selected
 files`) and a close button; Esc closes it. In the wide list it shows whenever

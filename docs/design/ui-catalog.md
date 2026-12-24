@@ -157,7 +157,8 @@ holder line).
 ## Window widths
 
 The `widths` part renders every main-window page at four window sizes, 1060 × 680
-(the minimum), 1440 × 880 (the default), 1920 × 1080 and 2560 × 1440: History's
+(compact; the main window's minimum is 620 × 560, #3819), 1440 × 880 (the default),
+1920 × 1080 and 2560 × 1440: History's
 list, gallery and gallery with details, Destinations (Proton Drive, and the
 longer S3 form as `destinations-s3-*`), and each Settings page
 (`settings-hotkeys-1920` and the like). It runs the catalog twice more as child
@@ -213,10 +214,10 @@ the command band pair at 1,440 and 1,060 px (`82-command-band-large-text`,
 `83-command-band-large-text-narrow`, measured in `command-band-measurements-large-text.json`;
 whole groups wrap to three rows at 1,060 px), the sensitive text prompt
 (`70e-sensitive-prompt-large-text`), the Capture, Save & share and Text pages at
-the default and the minimum window size (`settings-capture-large-text`,
+the default and compact (1060 × 680) window sizes (`settings-capture-large-text`,
 `settings-save-share-large-text`, `settings-text-redaction-large-text`, each also
-with `-compact`), the sensitive text kinds and the no-output warning at the minimum
-(`settings-sensitive-kinds-large-text-compact`,
+with `-compact`), the sensitive text kinds and the no-output warning at the compact
+size (`settings-sensitive-kinds-large-text-compact`,
 `settings-no-output-large-text-compact`), and
 `01a-history-preview-focus-large-text`. The default window is compact at
 enlarged text, so History details open over the list.
