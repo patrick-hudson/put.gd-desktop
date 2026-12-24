@@ -1206,12 +1206,32 @@ Gtk.main()
 
 @contextmanager
 def _page_below(ctx):
-    """A page of the lab's own on monitor 1. Gives a function that clicks there and tells whether the page noticed it."""
+    """A page of the lab's own on monitor 1. Gives a function that clicks there and tells whether the page noticed it. Its in_front() brings
+    the page back where the desktop put another window of the lab's over it."""
     page = Scope(ctx)
-    counted = page.root + '/clicks'
+    counted, opened = page.root + '/clicks', []
+
+    def in_sight():
+        # The page is one color there. What the monitors show otherwise has squares smaller than this.
+        part = ctx.target.capture_image(0).convert('RGB').crop((500, 460, 780, 600))
+        return all(high - low <= 8 for low, high in part.getextrema())
+
+    def launch():
+        opened.append(counted + '-%d' % (len(opened) + 1))
+        page.launch(['python3', '-c', CLICKS, opened[-1]], name='clicks-%d' % len(opened),
+                    environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+        time.sleep(2)
+
+    def in_front():
+        """GNOME puts the picture of monitor 2 over the page on monitor 1 when the monitors move. A click there says nothing about put.gd."""
+        if in_sight():
+            return
+        launch()
+        if not in_sight():
+            ctx.blocked("the lab's own page did not come back in front after the monitors moved")
 
     def count():
-        return ctx.shell('cat ' + counted + ' 2>/dev/null || true')['stdout']
+        return ctx.shell('cat ' + opened[-1] + ' 2>/dev/null || true')['stdout']
 
     def click():
         before = count()
@@ -1220,11 +1240,10 @@ def _page_below(ctx):
         return count() != before
     _wall(ctx).move(0, 600, 560)   # some desktops open a window where the pointer is
     try:
-        page.launch(['python3', '-c', CLICKS, counted], name='clicks',
-                    environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
-        time.sleep(2)
+        launch()
         if not click():
             ctx.blocked("the lab's own page did not notice a click before anything was selected")
+        click.in_front = in_front
         yield click
     finally:
         page.close()
@@ -1281,6 +1300,7 @@ def display_changed(ctx):
             def away():
                 if _op(ctx, wall['open'])['state'] not in tray.TERMINAL:   # the click may have ended that selection
                     ctx.call('operation.cancel', {'id': wall['open']['id']})
+            click.in_front()
             _behaves(ctx, lets_go, 'a click reaches the page below', select, away)
             _behaves(ctx, gone, 'Return takes no picture', select)
         _all_caught(ctx)
