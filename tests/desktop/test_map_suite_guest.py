@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -66,15 +67,34 @@ def test_only_a_virtual_machine_is_ever_logged_out(tmp_path):
     assert not said
 
 
-def test_a_desktop_that_signs_in_again_by_itself_is_no_logout(tmp_path, monkeypatch):
-    """Its session is gone for a moment and back before the login screen's turn: then nobody has seen a login."""
+@pytest.mark.parametrize('looks', [['41', '', '57'], ['41', '57', '57'], ['41', '41', '', '', '57']])
+def test_a_desktop_that_signs_in_again_by_itself_is_no_logout(tmp_path, monkeypatch, looks):
+    """Its session is gone for a moment, or too short for anybody to see, and back before the login screen's turn."""
     monkeypatch.setattr(guest.time, 'sleep', lambda seconds: None)
-    g, looks, asked = FakeGuest(tmp_path), ['41', '', '57'], []
+    g, looks, asked = FakeGuest(tmp_path), list(looks), []
     g.desktop, g.only_virtual, g.root = 'ubuntu-gnome-wayland', lambda: None, asked.append
     g.ssh = lambda script, **_: looks.pop(0) if 'pgrep' in script else ''
     done = attempt(tmp_path, lambda _: (g.sign_out(), g.sign_in()))
     assert (done['result'], done['reason']) == (COULDNT_RUN, 'the desktop signed in again before anybody asked it to')
     assert not asked and not looks
+
+
+def test_budgie_is_told_not_to_sign_in_again_before_it_logs_out(tmp_path):
+    """The words as a shell takes them: the settings of the login screen first, and no logout where they can't be written."""
+    bin, etc = tmp_path / 'bin', tmp_path / 'sddm.conf.d'
+    for folder in (bin, etc):
+        folder.mkdir()
+    for name, body in (('sudo', 'shift; exec "$@"'), ('systemd-run', 'cat %s/* > %s/seen; echo "$*" >> %s/seen' % (etc, tmp_path, tmp_path))):
+        (bin / name).write_text('#!/bin/sh\n%s\n' % body)
+        (bin / name).chmod(0o755)
+    leave = guest.LOG_OUT['budgie'][1].replace('/etc/sddm.conf.d', str(etc))
+    run = lambda: subprocess.run(['sh', '-c', leave], env=dict(os.environ, PATH='%s:%s' % (bin, os.environ['PATH']))).returncode
+    assert run() == 0
+    assert (tmp_path / 'seen').read_text().splitlines() == ['[Autologin]', 'Relogin=false',
+                                                            '--user --quiet --collect budgie-session-quit --logout --no-prompt --force']
+    (tmp_path / 'seen').unlink()
+    (bin / 'sudo').write_text('#!/bin/sh\nexit 1\n')
+    assert run() and not (tmp_path / 'seen').exists()
 
 
 class LoggedOut(FakeGuest):
