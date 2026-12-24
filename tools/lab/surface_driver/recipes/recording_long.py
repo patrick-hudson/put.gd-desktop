@@ -1,0 +1,218 @@
+"""A recording that lasts: two minutes of the whole screen, with sound, looked at from its beginning to its end.
+
+The other checks record for 18 seconds at most. On a real Plasma desktop the picture of a recording stood still after 4 to 17 seconds
+while its sound went on (#3745), and nothing noticed.
+
+A slow machine is no fault here. It shows few pictures a second, but they go on: how many there were is written down and not judged.
+The picture has stopped when it stays the same for longer than a busy machine explains (clips.LOAD) while the screen went on showing new ones.
+"""
+from __future__ import annotations
+
+import json
+import shlex
+import time
+
+from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.clips import BITS, LOAD, RATE
+from tools.lab.surface_driver.fixtures.recordings import COUNTED, _processor, _share, actual_working, drawn, grade, since_zero, viewer_away
+from . import in_turn
+from .selectors import RECORDS, _bar_click, _call, _cancel_record, _env, _inspect, _local, _ready, _state
+
+LASTS = 120                         # seconds
+TONE = 240                          # it begins before the recording and has to last longer
+ROUND = 2 ** BITS / RATE            # seconds after which the pattern's number begins again
+FREEZES, HUSHED = 40, 80            # a red run: the pattern stops at the first of these seconds, the tone at the second
+GOES_ON = 'the picture of a two-minute recording goes on to its end'
+SOUNDS = 'the sound of a two-minute recording goes on to its end'
+
+# The numbers of a whole file and the level of its tone, by the functions of clips.py. Only the strip with the number is decoded: two
+# minutes of the whole pattern would take 1.5 GB of memory. All times are seconds of the file.
+READ = r"""
+import json,sys
+sys.path.insert(0,sys.argv[1])
+import clips
+plan=json.loads(sys.argv[2])
+x,y,wide,high=plan['crop']
+rows=[]
+try:
+    for start,length,picture in clips.video_frames(plan['path'],[x,y,wide,high*48//clips.HEIGHT]):
+        picture.sy=picture.sx       # it takes the strip for the whole pattern
+        rows.append((start/1000,length/1000,picture.counter()))
+    sound=clips.sound(plan['path']) if plan['sound'] and clips.container(plan['path'])[4] else None
+except clips.Unjudged as reason:
+    print(json.dumps({'unjudged':str(reason)}));raise SystemExit
+except (ValueError,clips.subprocess.CalledProcessError) as error:
+    print(json.dumps({'broken':str(error)[:200]}));raise SystemExit
+readable=[row for row in rows if row[2] is not None]
+facts={'pictures':len(rows),'unread':len(rows)-len(readable),'ends':rows[-1][0]+rows[-1][1]}
+if readable:
+    new=[(readable[0][0],0.0)]      # when each new number comes, and how many seconds after the first one it was on the screen
+    last=readable[0][2]
+    for at,_,number in readable[1:]:
+        if number!=last:
+            new.append((at,new[-1][1]+(number-last)%2**clips.BITS/clips.RATE));last=number
+    parts=[0]*(int(facts['ends']/10)+1)
+    for at,_ in new:parts[int(at/10)]+=1
+    facts.update(first=readable[0][2],new=len(new),each_ten_seconds=parts,last=new[-1],
+                 far=[[*a,*b] for a,b in zip(new,new[1:]) if max(b[0]-a[0],b[1]-a[1])>plan['still']])
+if sound:
+    heard=[level>.01 for level in sound['kept']]
+    silent,since=[],None
+    for i,one in enumerate(heard+[True]):
+        if one and since is not None:silent.append([since/10,i/10]);since=None
+        elif not one and since is None:since=i
+    facts['sound']={'seconds':round(sound['seconds'],2),'heard':sum(heard)/10,'silent':silent}
+print(json.dumps(facts))
+"""
+
+
+def _read(ctx, path, crop, sound=True):
+    """What is in the file at PATH."""
+    plan = json.dumps({'path': path, 'crop': crop, 'sound': sound, 'still': LOAD / 1000})
+    reply = ctx.shell('nice python3 -c ' + ' '.join(map(shlex.quote, (READ, ctx._fixture_manager.scope.root, plan))), timeout=400)
+    if reply['returncode']:
+        ctx.blocked('the recording could not be read: ' + (reply['stderr'] or '').strip()[-160:])
+    seen = json.loads(reply['stdout'])
+    if 'unjudged' in seen:
+        ctx.blocked('the recording could not be judged here: ' + seen['unjudged'])
+    return seen
+
+
+def _picture(seen, pressed, stopped, showed):
+    """(problems, how often the screen itself stood still) of a file. PRESSED and STOPPED are [earliest, latest] seconds after the
+    pattern's number 0 at which the recording began and ended. SHOWED(a, b): how many different pictures the screen had between them."""
+    if 'broken' in seen:
+        return ['the file does not decode: ' + seen['broken']], []
+    if seen['unread']:
+        return ['%d of %d pictures have no readable number' % (seen['unread'], seen['pictures'])], []
+    allowed, problems, excused = LOAD / 1000, [], []
+    began = pressed[0] - allowed + (seen['first'] / RATE - pressed[0] + allowed) % ROUND
+    if began > pressed[1] + allowed:
+        return ['it begins with a picture that was not on the screen when it was started'], []
+
+    def stood(at, until, since, to, words):
+        """Nothing new from AT to UNTIL seconds of the file, which are SINCE and TO on the pattern's clock."""
+        there = showed(since, to)
+        words += ', while the screen showed %d new pictures' % there
+        # One or two a second are a machine that is very slow, not a picture that stopped.
+        (problems if there > 2 * (to - since) else excused).append(words % (at, until))
+    for at, since, until, to in seen['far']:
+        if until - at > allowed:
+            stood(at, until, began + since, began + since + until - at, 'the picture stood still from %.1f to %.1f s')
+        if to - since - (until - at) > allowed:
+            problems.append('%.1f s of the picture are missing at %.1f s' % (to - since - (until - at), until))
+    at, since = seen['last']
+    if stopped[0] - began - since > allowed:
+        stood(at, at + stopped[0] - began - since, began + since, stopped[0], 'the picture stopped at %.1f s and did not go on until the recording was stopped at %.1f s')
+    elif began + since > stopped[1] + allowed:
+        problems.append('it ends with a picture that was not on the screen before it was stopped')
+    return problems, excused
+
+
+def _sound(seen, lasted):
+    """What is wrong with the sound of a file that was recorded for LASTED seconds, and when it was last heard."""
+    if 'broken' in seen:
+        return ['the file does not decode: ' + seen['broken']], 0
+    if not seen.get('sound'):
+        return ['the file has no sound'], 0
+    allowed, seconds = LOAD / 1000, seen['sound']['seconds']
+    silent = [list(part) for part in seen['sound']['silent']]
+    end = silent[-1][0] if silent and silent[-1][1] >= seconds - .2 else seconds       # what is left after whole tenths is not looked at
+    problems = ['nothing is heard from %.1f to %.1f s' % (a, b) for a, b in silent if b - a > allowed and a != end]
+    if lasted - end > allowed:
+        problems.append('the sound stopped at %.1f s, the recording at %.1f s' % (end, lasted))
+    return problems, end
+
+
+@recipe('bar.long-recording', needs=RECORDS + ('private-sound',), timeout=1200, red=in_turn.red)
+@in_turn.check
+def whole_screen(ctx):
+    """Two minutes of the whole screen with its sound, started and stopped on the controls. The saved copy moves and sounds to its end."""
+    sound, scene, scope = ctx.fixture('private-sound'), ctx.fixture('counter-desktop'), ctx._fixture_manager.scope
+    long, seen, player = scope.root + '/long-tone.s16', {}, None
+    # The length of the tone, and no second tone in it.
+    grade(ctx, 'tone', long, str(TONE), str(TONE), str(TONE))
+
+    def record():
+        nonlocal player
+        rid = _ready(ctx, entire=True)
+        if not _inspect(ctx, rid)['config']['audio']['system']:
+            _bar_click(ctx, 'text:System audio', window='bar-ready')
+        ctx.wait(lambda: _inspect(ctx, rid)['config']['audio']['system'], 'the box turns the sound of the computer on')
+        player = scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
+                              environment={'PULSE_SERVER': sound.server}, name='long-tone')
+        viewer_away(ctx)
+        load, before = _processor(ctx)[0], since_zero(ctx)
+        _bar_click(ctx, 'record', window='bar-ready')
+        _state(ctx, rid, 'recording')
+        pressed, began, counted = [before, since_zero(ctx)], time.monotonic(), []
+        told = {}
+        broken = {FREEZES: lambda: scene.command('freeze'), HUSHED: lambda: scope.stop(player)} if ctx.red else {}
+
+        def over():
+            """No picture of the screen is taken here: in a virtual machine each can hold it up (#3084)."""
+            now = time.monotonic() - began
+            for at in [at for at in broken if at <= now]:
+                broken.pop(at)()
+            state = _inspect(ctx, rid)
+            told.update(state.get('progress') or {})
+            counted.append([round(now, 1), *(told.get(key) for key in COUNTED[:2])])
+            ctx.expect(state['state'] == 'recording', 'put.gd goes on recording; it is %s: %s' % (state['state'], state.get('stopReason')))
+            return now >= LASTS
+        ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
+        placed = _inspect(ctx, rid).get('overlayPlacement')
+        before = since_zero(ctx)
+        _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording')
+        info = _state(ctx, rid, 'reviewing')
+        stopped = [before, since_zero(ctx)]
+        if not ctx.red:
+            scope.stop(player)
+        path = _env(ctx)['output_dir'] + '/two-minutes.mp4'
+        since = time.monotonic()
+        _call(ctx, 'recording.saveCopy', {'id': rid, 'path': path})
+        ended = ctx.wait(lambda: e if (e := _inspect(ctx, rid).get('lastExport')) and e.get('path') == path and e['status'] != 'exporting' else None,
+                         'the copy is written', timeout=400)
+        ctx.expect(ended['status'] == 'saved', 'the copy is saved')
+        saved = time.monotonic() - since
+        x, y, wide, _ = info['target']['rect']
+        scale = info['canvas'][0] / wide
+        crop = [round(v * scale) for v in (scene.rect[0] - x, scene.rect[1] - y, *scene.rect[2:])]
+        since = time.monotonic()
+        file = _read(ctx, path, crop)
+        seen.update(file=file, pressed=pressed, stopped=stopped, crop=crop, own=actual_working(scope, rid))
+        in_turn.found(ctx, recorded=info['canvas'], encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
+                      the_screen_drew_a_second=drawn(ctx, pressed[1], stopped[0]), put_gd_counted=counted,
+                      processor_time_missing=_share(load, _processor(ctx)[0])['stolen'],
+                      seconds={'saving': round(saved), 'reading': round(time.monotonic() - since)})
+
+    def moves():
+        showed = lambda since, until: round(drawn(ctx, since, until) * (until - since))
+        problems, excused = _picture(seen['file'], seen['pressed'], seen['stopped'], showed)
+        if ctx.broken:      # there it was the pattern that stopped, and no excuse
+            problems, excused = problems + excused, []
+        heard = _sound(seen['file'], seen['stopped'][0] - seen['pressed'][1])[1]
+        if problems:
+            problems.append('the sound went on to %.1f s' % heard)
+            own = _read(ctx, seen['own'], seen['crop'], sound=False)
+            problems.append('the recording that the copy was made from has %s' % ('the same' if own.get('far') == seen['file'].get('far') and own.get('new') == seen['file'].get('new')
+                                                                               else '%s new pictures, the copy %s' % (own.get('new'), seen['file'].get('new'))))
+        in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused)
+        ctx.expect(not problems, GOES_ON + ('; ' + '; '.join(problems) if problems else ''))
+        if excused:
+            ctx.blocked('the screen itself stood still: ' + '; '.join(excused))
+
+    def sounds():
+        problems, heard = _sound(seen['file'], seen['stopped'][0] - seen['pressed'][1])
+        in_turn.found(ctx, sound=problems or 'goes on to the end', last_heard=heard)
+        ctx.expect(not problems, SOUNDS + ('; ' + '; '.join(problems) if problems else ''))
+    with _local(ctx):
+        try:
+            if not ctx.red:
+                record()
+            # In a red run the pattern stops partway, and later the tone. One recording has both.
+            in_turn.look(ctx, record, moves, shows=GOES_ON)
+            in_turn.look(ctx, lambda: None, sounds, shows=SOUNDS)
+        finally:
+            if active := _call(ctx, 'recording.capabilities', cleanup=True).get('active'):
+                _cancel_record(ctx, active)
+    in_turn.end(ctx)

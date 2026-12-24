@@ -1,0 +1,88 @@
+"""What the check of a two-minute recording makes of the file: a picture that stopped is told from a slow machine."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.surface_driver import clips  # noqa: E402
+from tools.lab.surface_driver.recipes import recording_long  # noqa: E402
+
+PRESSED, STOPPED = [500, 501], [621, 622]       # the pattern's number begins again at 546 s, in the middle of this
+BEGAN = 500.4
+
+
+def file(shown, sound=(), seconds=120.6, fps=30):
+    """What READ says of a file. SHOWN(second) is the time of the picture that it shows then; SOUND: its silent parts."""
+    rows = []
+    for i in range(round(seconds * fps)):
+        number = shown(i / fps)
+        rows.append((i * 1000 / fps, 1000 / fps, SimpleNamespace(counter=lambda number=number: None if number is None else int((BEGAN + number) * clips.RATE) % 2 ** clips.BITS, sx=1)))
+    levels = [0 if any(a <= i / 10 < b for a, b in sound) else .05 for i in range(int(seconds * 10))]
+    plan = {'path': 'two-minutes.mp4', 'crop': [640, 380, 640, 320], 'sound': True, 'still': 1}
+    said = io.StringIO()
+    with mock.patch.dict(sys.modules, clips=clips), mock.patch.object(sys, 'argv', ['-c', '/nowhere', json.dumps(plan)]), mock.patch.object(sys, 'path', [*sys.path]), \
+            mock.patch.multiple(clips, video_frames=lambda path, crop: iter(rows), container=lambda path: ('mp4', 'h264', 1920, 1080, 1),
+                                sound=lambda path: {'seconds': seconds, 'kept': levels}), contextlib.redirect_stdout(said):
+        exec(recording_long.READ, {})
+    return json.loads(said.getvalue())
+
+
+class ThePicture(unittest.TestCase):
+    def judged(self, shown, screen=60):
+        """SCREEN: how many new pictures a second the pattern itself had on the screen."""
+        return recording_long._picture(file(shown), PRESSED, STOPPED, lambda since, until: round((until - since) * screen))
+
+    def test_a_picture_that_goes_on_to_the_end_is_right(self):
+        self.assertEqual(self.judged(lambda at: at), ([], []))
+
+    def test_a_slow_machine_is_no_stop(self):
+        for rate in (15, 5, 1.5):
+            with self.subTest(rate=rate):
+                self.assertEqual(self.judged(lambda at: int(at * rate) / rate, screen=rate), ([], []))
+
+    def test_a_picture_that_stopped_is_told_with_its_second(self):
+        for stop in (4, 17, 100):
+            with self.subTest(stop=stop):
+                problems, excused = self.judged(lambda at: min(at, stop))
+                self.assertEqual((len(problems), excused), (1, []))
+                self.assertRegex(problems[0], r'^the picture stopped at %d\.\d s and did not go on until the recording was stopped at 120\.\d s, while the screen showed \d+ new' % stop)
+
+    def test_a_picture_that_stopped_and_went_on_is_told_too(self):
+        problems, _ = self.judged(lambda at: 30 if 30 < at < 34 else at)
+        self.assertEqual(len(problems), 1)
+        self.assertRegex(problems[0], r'^the picture stood still from 30\.\d to 34\.\d s')
+
+    def test_a_screen_that_stood_still_itself_is_not_put_gds_fault(self):
+        problems, excused = self.judged(lambda at: min(at, 60), screen=0)
+        self.assertEqual((problems, len(excused)), ([], 1))
+
+    def test_a_missing_part_an_older_recording_and_a_hidden_number_are_told(self):
+        for shown, words in ((lambda at: at + 5 * (at > 50), '5.0 s of the picture are missing at 50.'), (lambda at: at - 30, 'it begins with a picture that was not on the screen'),
+                             (lambda at: at * 1.1, 'it ends with a picture that was not on the screen'), (lambda at: None if 3 < at < 4 else at, 'have no readable number')):
+            with self.subTest(words=words):
+                self.assertIn(words, self.judged(shown)[0][0])
+
+
+class TheSound(unittest.TestCase):
+    def judged(self, *silent):
+        return recording_long._sound(file(lambda at: at, silent), 120)
+
+    def test_a_short_gap_is_only_written_down(self):
+        self.assertEqual(self.judged(), ([], 120.6))
+        self.assertEqual(self.judged((0, .6), (.7, 1.5))[0], [])
+
+    def test_a_sound_that_stopped_or_was_away_is_told(self):
+        self.assertEqual(self.judged((80, 121)), (['the sound stopped at 80.0 s, the recording at 120.0 s'], 80))
+        self.assertEqual(self.judged((40, 43)), (['nothing is heard from 40.0 to 43.0 s'], 120.6))
+        self.assertEqual(recording_long._sound({}, 120)[0], ['the file has no sound'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -487,6 +487,7 @@
   {"id": "bar.handle", "surface": "bar", "kind": "state", "label": "Collapsed handle: dot plus Stop / Resume", "source": "src/record/Overlays.cpp"},
   {"id": "bar.state-text", "surface": "bar", "kind": "state", "label": "State dot, Ready to record / Recording / Paused / Stopping…, time, target", "source": "src/record/Overlays.cpp"},
   {"id": "bar.hidden-overlay", "surface": "bar", "kind": "state", "label": "Hidden bar stays out of a full-screen clip until raised", "method": "recording.overlay", "source": "src/record/RecordSession.cpp"},
+  {"id": "bar.long-recording", "surface": "bar", "kind": "state", "label": "A recording of the whole screen goes on for minutes: its picture and its sound last to the end", "method": "recording.start", "source": "src/record/RecordingPipeline.cpp"},
   {"id": "scrollbar.auto-scroll", "surface": "scrollbar", "kind": "button", "label": "Auto-scroll: put.gd turns the page, or hands it back (a toggle; on waits until the mouse is still)", "control": "autoScroll", "method": "scroll.autoScroll", "source": "src/record/ScrollBar.cpp"},
   {"id": "scrollbar.done", "surface": "scrollbar", "kind": "button", "label": "Done: finish and keep the image (enabled from the first frame on)", "control": "done", "method": "scroll.stop", "source": "src/record/ScrollBar.cpp"},
   {"id": "scrollbar.cancel", "surface": "scrollbar", "kind": "button", "label": "Cancel: discard the capture", "control": "cancel", "method": "scroll.cancel", "source": "src/record/ScrollBar.cpp"},
