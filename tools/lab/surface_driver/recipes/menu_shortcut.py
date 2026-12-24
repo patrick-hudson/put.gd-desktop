@@ -11,6 +11,10 @@ from . import in_turn, tray
 
 GONE = 'the shortcut for an area closes the menu first: the picture shows what lay behind it'
 KEPT = 'the shortcut for the desktop leaves the menu open: it is in the picture'
+# Cinnamon gives no program a way to close its open tray menu (#3884): there put.gd says what to do, and that has to work.
+ASKS = "the menu stays open, and put.gd's message on the screen asks to close it and try again"
+AGAIN = 'with the menu closed, the same shortcut selects an area: the picture shows what lies there'
+MESSAGE = 'Close it, then try again.'
 
 
 def place(before, opened):
@@ -46,6 +50,11 @@ def needs_shortcut(ctx, action):
     ctx.expect(bound, 'the shortcut is bound: ' + action)
 
 
+def stays_open(ctx):
+    """No program can close the tray menu on this desktop."""
+    return 'cinnamon' in ctx.desktop
+
+
 def _begin(ctx):
     """Both shortcuts save on this machine. put.gd's window stays closed: it would change behind the menu when that takes the keyboard."""
     tray._begin(ctx, show_ui=False)
@@ -54,7 +63,7 @@ def _begin(ctx):
                       'captureDefaults': {**local, 'publicationMode': 'default'},
                       'archive': {'root': ctx.fixture('app-profile').output_dir, 'keepUploads': True,
                                   'folders': {kind: None for kind in ('images', 'videos', 'text', 'other')}},
-                      'preferences': {'notifications': False}})
+                      'preferences': {'notifications': stays_open(ctx)}})
 
 
 def off_the_icon(ctx):
@@ -83,10 +92,11 @@ def _press(ctx, action):
         ctx.target.key(qcodes(tray.CHORDS[action]))
 
 
-@recipe('shortcut.closes-tray-menu', desktop_drawn=True, timeout=300, red=in_turn.red)
+@recipe('shortcut.closes-tray-menu', desktop_drawn=True, timeout=420, red=in_turn.red)
 @in_turn.check
 def closes_tray_menu(ctx):
-    """Over the open menu the area shortcut starts a selection without it, and the desktop shortcut takes a picture with it."""
+    """Over the open menu the area shortcut starts a selection without it, and the desktop shortcut takes a picture with it.
+    Cinnamon keeps its menu open: there put.gd asks to close it, and the area shortcut works after that."""
     _begin(ctx)
     for action in ('region', 'desktop'):
         needs_shortcut(ctx, action)
@@ -95,8 +105,8 @@ def closes_tray_menu(ctx):
     def is_open(before, box):
         return seen.alike(seen.screen(ctx).crop(box), before.crop(box)) < seen.SHARE
 
-    def picture(action, menu=True):
-        """What the shortcut for ACTION saved of the place of the menu, that place without the menu, and with it."""
+    def opened_menu():
+        """The screen before put.gd's menu was opened, the screen with it, and the place of the menu."""
         before = quiet_screen(ctx)
         in_turn.picture(ctx, 'without-the-menu', before)
         tray._menu(ctx)
@@ -106,18 +116,42 @@ def closes_tray_menu(ctx):
         box = inner(ctx._tray_drawn.box() if tray._by_pixels(ctx) else place(before, opened))
         if not box or not is_open(before, box):
             ctx.blocked('the place of the menu could not be told from the screen')
+        return before, opened, box
+
+    def close(before, box):
+        tray._dismiss_menu(ctx, keys=False)
+        off_the_icon(ctx)       # a tooltip would pass for the menu below, and the click that closes it opens it again
+        ctx.wait(lambda: not is_open(before, box), 'the menu is closed by hand')
+
+    def put_away(before, box):
+        """After a try: no selection is left, and no menu. A banner of put.gd may lie over the place of the menu."""
+        if ctx._operation and tray._recent_state(ctx, ctx._operation) not in tray.TERMINAL:
+            ctx.call('operation.cancel', {'id': ctx._operation}, cleanup=True)
+            time.sleep(1)
+        if stays_open(ctx):
+            ctx._try_clear_screen()
+        if is_open(before, box):
+            tray._dismiss_menu(ctx, keys=False)
+            time.sleep(1)
+
+    def picture(action, menu=True, says=None):
+        """What the shortcut for ACTION saved of the place of the menu, that place without the menu, and with it. SAYS are the words
+        for a selection that doesn't start."""
+        before, opened, box = opened_menu()
         behind, over = before.crop(box), opened.crop(box)
         try:
             if not menu:
-                tray._dismiss_menu(ctx, keys=False)
-                off_the_icon(ctx)       # a tooltip would pass for the menu below, and the click that closes it opens it again
-                ctx.wait(lambda: not is_open(before, box), 'the menu is closed by hand')
+                close(before, box)
             else:
                 tray._menu_frame(ctx, 'menu-open')
             previous = {o['id'] for o in tray._recent(ctx)}
             _press(ctx, action)
             operation = tray._new_operation(ctx, previous, action)
             ctx._operation = operation['id']
+            if says:
+                # With a menu open put.gd tries for three seconds, and its cover can be there meanwhile. A drag would go to the menu.
+                time.sleep(5)
+                ctx.expect(tray._recent_state(ctx, operation['id']) not in tray.TERMINAL, says)
             if action == 'region':
                 ctx.wait(lambda: tray._recent_state(ctx, operation['id']) not in tray.TERMINAL and tray._selector(ctx), 'the selector is on the screen', timeout=8)
                 ctx.frame('selector')
@@ -129,12 +163,7 @@ def closes_tray_menu(ctx):
                 saved = saved.crop(box)
             ctx.expect(all(abs(a - b) <= 2 for a, b in zip(saved.size, behind.size)), 'the picture has the size of what was chosen')
         finally:
-            if ctx._operation and tray._recent_state(ctx, ctx._operation) not in tray.TERMINAL:
-                ctx.call('operation.cancel', {'id': ctx._operation}, cleanup=True)
-                time.sleep(1)
-            if is_open(before, box):
-                tray._dismiss_menu(ctx, keys=False)
-                time.sleep(1)
+            put_away(before, box)
         return saved, behind, over
 
     # The deliberate failure presses the shortcut that leaves the menu open.
@@ -146,7 +175,39 @@ def closes_tray_menu(ctx):
         alike = seen.alike(*shared(saved, behind))
         in_turn.found(ctx, shortcut=pressed['action'], like_the_screen_without_the_menu=round(alike, 3))
         ctx.expect(alike >= seen.SHARE, GONE)
-    in_turn.look(ctx, lambda: pressed.update(action='desktop'), closed, lambda: pressed.update(action='region'), shows=GONE, kept='place-of-the-menu')
+
+    def asked():
+        before, _, box = opened_menu()
+        try:
+            if not pressed['menu']:
+                close(before, box)
+            known = [n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)]
+            previous = {o['id'] for o in tray._recent(ctx)}
+            _press(ctx, 'region')
+            ctx._operation = tray._new_operation(ctx, previous, 'region')['id']
+
+            def message():
+                return next((n for n in ctx.notifications() if n.get('id') not in known and MESSAGE in n.get('body', '')), None)
+            notice = ctx.wait(message, ASKS, timeout=10)
+            tray._drawn_notice(ctx, notice)
+            in_turn.picture(ctx, 'put-gd-asks', seen.screen(ctx))
+            in_turn.found(ctx, message=notice['body'], menu_open=is_open(before, box))
+            ctx.expect(is_open(before, box), ASKS)
+        finally:
+            put_away(before, box)
+
+    def works_again():
+        saved, behind, _ = picture('region', menu=not pressed['closed'], says=AGAIN)
+        in_turn.picture(ctx, 'after-the-menu-is-closed', saved)
+        alike = seen.alike(*shared(saved, behind))
+        in_turn.found(ctx, shortcut='region', menu_closed_by_hand=pressed['closed'], like_the_screen_without_the_menu=round(alike, 3))
+        ctx.expect(alike >= seen.SHARE, AGAIN)
+    if stays_open(ctx):
+        pressed['closed'] = True
+        in_turn.look(ctx, lambda: pressed.update(menu=False), asked, lambda: pressed.update(menu=True), shows=ASKS, kept='put-gd-asks')
+        in_turn.look(ctx, lambda: pressed.update(closed=False), works_again, lambda: pressed.update(closed=True), shows=AGAIN, kept='after-the-menu-is-closed')
+    else:
+        in_turn.look(ctx, lambda: pressed.update(action='desktop'), closed, lambda: pressed.update(action='region'), shows=GONE, kept='place-of-the-menu')
 
     def left_open():
         saved, _, over = picture('desktop', pressed['menu'])

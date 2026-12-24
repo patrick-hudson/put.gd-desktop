@@ -1,8 +1,9 @@
 """The bar after a chosen area, the limit above Upload, and a shortcut over the open tray menu: what these checks accept, and what they don't."""
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -163,6 +164,13 @@ class Desktop(Context):
         self.review, self.banner = None, 1      # put.gd's own, from before the check
         self.pointed, self.rested = False, 0    # the pointer is on the tray icon, and for how many looks without a menu
         self.target = SimpleNamespace(key=self.key)
+        self.desktop = 'fedora-gnome-wayland'
+
+    def notifications(self):
+        return []
+
+    def state(self, identity):
+        return 'accepted'
 
     def looks(self):
         screen = Image.new('RGB', (400, 300), (30, 60, 90))
@@ -204,8 +212,34 @@ class Desktop(Context):
         super().frame(label)
 
 
+class Mint(Desktop):
+    """Cinnamon keeps the menu open, so put.gd can't select an area and says so. SILENT: it doesn't. DEAF: the shortcut never works."""
+
+    def __init__(self, out, red, silent=False, deaf=False, closes=False):
+        super().__init__(out, red, stays=not closes)
+        self.desktop, self.silent, self.deaf, self.failed, self.notices = 'mint-cinnamon-x11', silent, deaf, set(), [{'id': 1, 'body': 'Hello'}]
+
+    def key(self, codes):
+        held = self.menu
+        super().key(codes)
+        if self.operations[-1]['action'] == 'region' and (held or self.deaf):
+            self.failed.add(self.operations[-1]['id'])
+            if held and not self.silent:
+                self.notices.append({'id': len(self.notices) + 1, 'body': said('platform', 'native_region_overlay.region_selection_couldnt_start_because')})
+
+    def drag_drawn(self, *how):
+        assert not self.menu, 'the drag went to the menu'
+        super().drag_drawn(*how)
+
+    def notifications(self):
+        return self.notices
+
+    def state(self, identity):
+        return 'failed' if identity in self.failed else 'accepted'
+
+
 class OverTheMenu(unittest.TestCase):
-    def run_check(self, diagnostics=None, **how):
+    def run_check(self, diagnostics=None, kind=Desktop, **how):
         def click(ctx): ctx.menu, ctx.pointed, ctx.rested = not ctx.menu, True, 0       # one on the icon opens the menu or closes it
         def menu(ctx):
             click(ctx)
@@ -223,10 +257,12 @@ class OverTheMenu(unittest.TestCase):
                              _begin=lambda ctx, *, show_ui: shown.append(show_ui), _patch=lambda ctx, patch: None,
                              _bound=lambda ctx, action: bound, _menu=menu, _dismiss_menu=away,
                              _menu_frame=lambda ctx, label: ctx.frame(label), _recent=lambda ctx: list(ctx.operations), _selector=lambda ctx: True,
-                             _new_operation=lambda ctx, previous, action: ctx.operations[-1], _recent_state=lambda ctx, identity: 'accepted',
+                             _new_operation=lambda ctx, previous, action: ctx.operations[-1], _recent_state=lambda ctx, identity: ctx.state(identity),
+                             _drawn_notice=lambda ctx, notice: ctx.drawn.append(notice['body']),
                              _settled=lambda ctx, operation: {'state': 'completed'}, _saved_paths=lambda ctx, settled: ['one']),
               patch.object(Desktop, 'call', lambda *_, **__: {}, create=True)):
-            ctx = Desktop(Path(folder) / 'out', **how)
+            ctx = kind(Path(folder) / 'out', **how)
+            ctx.drawn = []
             menu_shortcut.closes_tray_menu(ctx)
         self.assertEqual(shown, [False])        # put.gd's window stays closed
         return ctx
@@ -245,6 +281,27 @@ class OverTheMenu(unittest.TestCase):
     def test_the_failure_on_purpose_misses_both(self):
         with self.assertRaisesRegex(RecipeFailed, '^2 broken in turn') as failure:
             self.run_check(red=True)
+        self.assertTrue(failure.exception.every_break)
+
+    def test_mint_asks_to_close_the_menu_and_then_the_shortcut_works(self):
+        ctx = self.run_check(kind=Mint, red=False)
+        self.assertFalse(ctx.menu)
+        self.assertEqual([menu_shortcut.MESSAGE in text for text in ctx.drawn], [True])
+
+    def test_mint_is_never_said_to_close_the_menu(self):
+        for red in (False, True):
+            with patch.object(in_turn, 'look', wraps=in_turn.look) as look, suppress(RecipeFailed):
+                self.run_check(kind=Mint, red=red)
+            self.assertEqual([call.kwargs['shows'] for call in look.call_args_list], [menu_shortcut.ASKS, menu_shortcut.AGAIN, menu_shortcut.KEPT])
+
+    def test_mint_without_a_message_or_with_a_shortcut_that_stays_dead_is_noticed(self):
+        for how, words in (({'silent': True}, menu_shortcut.ASKS), ({'deaf': True}, menu_shortcut.AGAIN)):
+            with self.subTest(how), self.assertRaisesRegex(RecipeFailed, '^' + re.escape(words)):
+                self.run_check(kind=Mint, red=False, **how)
+
+    def test_the_failure_on_purpose_misses_all_three_on_mint(self):
+        with self.assertRaisesRegex(RecipeFailed, '^3 broken in turn') as failure:
+            self.run_check(kind=Mint, red=True)
         self.assertTrue(failure.exception.every_break)
 
     def test_a_desktop_without_the_shortcut(self):
