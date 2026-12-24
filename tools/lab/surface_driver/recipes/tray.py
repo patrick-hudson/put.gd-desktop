@@ -918,6 +918,7 @@ def _menu_by_pixels(ctx):
         ctx.blocked('three right-clicks on the icon drew no menu beside it', 670)
     # Off the icon, whose tooltip can cover the first row, and over no row.
     ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
+    menu.open = seen.screen(ctx).crop(box)
     return {'name': 'the menu', 'rect': [box[0], box[1], box[2] - box[0], box[3] - box[1]], 'by_pixels': True}
 
 
@@ -975,21 +976,30 @@ def _rows_by_pixels(ctx, name):
     return rows
 
 
-def _dismiss_by_pixels(ctx):
+def _dismiss_by_pixels(ctx, beside=None):
+    """Close the open menu. BESIDE clicks where the caller knows a harmless place, instead of at the bottom of the screen."""
     menu = getattr(ctx, '_tray_drawn', None)
     if menu is None:
         return
-    place = getattr(menu, 'place', None)
+    place, hyprland = getattr(menu, 'place', None), (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
     bare = getattr(menu, 'bare', None) or getattr(menu, 'before', None)     # once a row was pressed, BEFORE has the menu in it
     bare = bare.crop(place) if place and bare else None
-    for how in ('esc', 'esc', 'beside', 'icon'):    # Omarchy keeps its card on Escape
+    # Omarchy keeps its card on Escape and on another right-click on the icon, which opens it again if it was closed (2026-12-24, #3733).
+    for how in ('esc', 'esc', 'beside', None if hyprland else 'icon'):
         if menu.box() is None:
             return
         # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
-        # focus gives a window another border on Omarchy, and the click on the icon that followed opened the menu again (#3733).
-        same = seen.alike(bare, seen.screen(ctx).crop(place)) if bare else None
+        # focus gives a window another border on Omarchy.
+        now = seen.screen(ctx).crop(place) if place else None
+        same = seen.alike(bare, now) if bare else None
         if bare and same >= .95:
             ctx.note('the menu is closed; what else changed on the screen is no menu')
+            return
+        if how is None:
+            opened = getattr(menu, 'open', None)
+            if opened and seen.alike(opened, now) >= .9:
+                ctx.blocked('the tray menu is still open after Escape and a click beside it')
+            ctx.note('the place of the menu shows neither the menu nor what was there before it')
             return
         if bare and how == 'icon':
             ctx.note("%.0f%% of the menu's place is as it was before the menu, so it counts as open and the icon is clicked" % (same * 100))
@@ -997,7 +1007,7 @@ def _dismiss_by_pixels(ctx):
             with input_release(ctx.review, label='a key'):
                 ctx.target.key(['esc'])
         elif how == 'beside':
-            _click_beside(ctx)
+            (beside or _click_beside)(ctx)
         else:
             _icon_input(ctx, 'right')
         time.sleep(.7)
@@ -1021,10 +1031,10 @@ def _click_beside(ctx):
     ctx.shell('sleep .5')
 
 
-def _dismiss_menu(ctx, *, depth=1, keys=True):
-    """Close the open menu. KEYS=False: put.gd's window may be covered, so it can't be asked for the keyboard."""
+def _dismiss_menu(ctx, *, depth=1, keys=True, beside=None):
+    """Close the open menu. KEYS=False: put.gd's window may be covered, so it can't be asked for the keyboard. BESIDE: see _dismiss_by_pixels."""
     if _by_pixels(ctx):
-        _dismiss_by_pixels(ctx)
+        _dismiss_by_pixels(ctx, beside)
     elif _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
     elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' or (
