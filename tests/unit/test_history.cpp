@@ -469,7 +469,17 @@ private slots:
   auto failedEdit=makeOp("failed-edit","edit",OperationState::Failed,"2026-12-24T01:00:00.000Z");
   failedEdit.error={"image_too_large","Too large",{}};
   auto cancelledCapture=makeOp("cancelled-capture","region",OperationState::Cancelled,"2026-12-24T01:01:00.000Z");
-  auto interruptedCapture=makeOp("interrupted-capture","region",OperationState::Interrupted,"2026-12-24T01:02:00.000Z");
+  // Interrupted itemless op with a UUID and stray spool files under artifacts/<id>/ (N3).
+  const auto interruptedId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  auto interruptedCapture=makeOp(interruptedId,"region",OperationState::Interrupted,"2026-12-24T01:02:00.000Z");
+  interruptedCapture.error={"artifact_recovery_failed","Manifest unreadable",{}};
+  const auto spoolDir=d.filePath("artifacts/"+interruptedId);
+  QVERIFY(QDir().mkpath(spoolDir));
+  const auto spoolFile=spoolDir+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
+  {QFile f(spoolFile);QVERIFY(f.open(QIODevice::WriteOnly));f.write("synthetic-capture");}
+  {QFile f(spoolDir+"/_manifest.json");QVERIFY(f.open(QIODevice::WriteOnly));f.write("{broken");}
+  // Itemless operation in a finished state that is still listed in activeOperations (N1).
+  auto activeItemlessFinish=makeOp("active-itemless-finish","edit",OperationState::Failed,"2026-12-24T01:02:30.000Z");
   // Finished row with a stored item (must leave history, keep operations row for remote state).
   auto doneUpload=makeOp("done-upload","region",OperationState::Completed,"2026-12-24T01:03:00.000Z");
   OperationItem doneItem;doneItem.artifact.id="done-item";doneItem.artifact.name="done.png";doneItem.uploadStatus="uploaded";doneUpload.items={doneItem};
@@ -482,23 +492,49 @@ private slots:
   // Active retry (item failed in DB, but caller marks operation ID active): must stay in history.
   auto retryingUpload=makeOp("retrying-upload","region",OperationState::Failed,"2026-12-24T01:07:00.000Z");
   OperationItem retryItem;retryItem.artifact.id="retry-item";retryItem.artifact.name="retry.png";retryItem.uploadStatus="failed";retryingUpload.items={retryItem};
-  for(const auto& op:{failedEdit,cancelledCapture,interruptedCapture,doneUpload,activeCapture,activeEdit,activeUpload,retryingUpload})
+  for(const auto& op:{failedEdit,cancelledCapture,interruptedCapture,activeItemlessFinish,doneUpload,activeCapture,activeEdit,activeUpload,retryingUpload})
    QVERIFY(!store.saveOperation(op));
+  // Error-log entries pointing to (a) a cleared itemless edit and (b) a surviving item-bearing operation (S1).
+  QVERIFY(!store.saveError({
+   {"id","err-failed-edit"},{"time","2026-12-24T01:00:01.000Z"},{"kind","upload"},{"code","image_too_large"},
+   {"subject","edit:failed-edit"},{"resolved",false},{"operationId","failed-edit"},
+   {"nextSteps",QJsonArray{"open_destination","retry","save_diagnostics"}}
+  },100,{}));
+  QVERIFY(!store.saveError({
+   {"id","err-done-upload"},{"time","2026-12-24T01:03:01.000Z"},{"kind","upload"},{"code","network_error"},
+   {"subject","upload:done-upload"},{"resolved",false},{"operationId","done-upload"},
+   {"nextSteps",QJsonArray{"retry","save_diagnostics"}}
+  },100,{}));
+  QCOMPARE(store.errorEntry("err-failed-edit")["nextSteps"].toArray(),QJsonArray({"open_destination","retry","save_diagnostics"}));
   QCOMPARE(store.list({}).total,3);
-  QCOMPARE(store.recent(20).size(),8);
+  QCOMPARE(store.recent(20).size(),9);
 
-  QVERIFY(!store.clear({QStringLiteral("retrying-upload")}));
+  QVERIFY(!store.clear({QStringLiteral("retrying-upload"),QStringLiteral("active-itemless-finish")}));
   // Finished itemless rows must be gone from recent(); active itemless rows and item-bearing operations stay.
   QSet<QString> recentIds;
   for(const auto& v:store.recent(20))recentIds.insert(v.toObject()["id"].toString());
   QVERIFY2(!recentIds.contains("failed-edit"),"failed itemless edit survived clear()");
   QVERIFY2(!recentIds.contains("cancelled-capture"),"cancelled itemless capture survived clear()");
-  QVERIFY2(!recentIds.contains("interrupted-capture"),"interrupted itemless capture survived clear()");
+  QVERIFY2(!recentIds.contains(interruptedId),"interrupted itemless capture survived clear()");
+  QVERIFY2(recentIds.contains("active-itemless-finish"),"active itemless operation was deleted by clear()");
   QVERIFY(recentIds.contains("active-capture"));
   QVERIFY(recentIds.contains("active-edit"));
   QVERIFY(recentIds.contains("active-upload"));
   QVERIFY(recentIds.contains("retrying-upload"));
   QVERIFY(recentIds.contains("done-upload"));
+  // Orphaned spool files for the cleared interrupted operation must also be removed (N3).
+  QVERIFY2(!QFile::exists(spoolFile),"orphaned spool file survived clear()");
+  QVERIFY2(!QDir(spoolDir).exists(),"orphaned artifact folder survived clear()");
+  // Error-log entry for the cleared itemless operation stays, but drops operation-dependent steps (S1).
+  const auto clearedEntry=store.errorEntry("err-failed-edit");
+  QCOMPARE(clearedEntry["nextSteps"].toArray(),QJsonArray({"open_destination"}));
+  const auto listedErrors=store.listErrors({}).value("entries").toArray();
+  QCOMPARE(listedErrors.size(),2);
+  for(const auto& value:listedErrors){
+   const auto entry=value.toObject();
+   if(entry["id"]=="err-failed-edit")QCOMPARE(entry["nextSteps"].toArray(),QJsonArray({"open_destination"}));
+   else if(entry["id"]=="err-done-upload")QCOMPARE(entry["nextSteps"].toArray(),QJsonArray({"retry","save_diagnostics"}));
+  }
   // Finished item left history, while the running upload and active retry stayed in history.
   QVERIFY(store.detail("done-item").isEmpty());
   QVERIFY2(!store.detail("live-item").isEmpty(),"running upload was removed from history by clear()");
