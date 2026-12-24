@@ -3,6 +3,8 @@
 The other checks record for 18 seconds at most. On a real Plasma desktop the picture of a recording stood still after 4 to 17 seconds
 while its sound went on (#3745), and nothing noticed. That was a recording of the monitor itself, which put.gd-cli and the MCP helper ask
 for; a region of the same size is another stream of the desktop, and that one did not stop. So there is a check for each.
+It mostly stopped on a machine that was busy with something else. So the monitor is recorded beside background work, and the region on a machine
+that is left alone.
 
 A slow machine is no fault here. It shows few pictures a second, but they go on: how many there were is written down and not judged.
 The picture has stopped when it stays the same for longer than a busy machine explains (clips.LOAD) while the screen went on showing new ones.
@@ -25,6 +27,8 @@ LASTS = 120                         # seconds
 TONE = 240                          # it begins before the recording and has to last longer
 ROUND = 2 ** BITS / RATE            # seconds after which the pattern's number begins again
 FREEZES, HUSHED = 40, 80            # a red run: the pattern stops at the first of these seconds, the tone at the second
+STUTTER = 5                         # beside background work a picture that goes on within so many seconds only stutters; that is written down
+IN_A_GUEST = 4                      # no more loops than this in a virtual machine: its host has other work
 GOES_ON = 'the picture of a two-minute recording goes on to its end'
 SOUNDS = 'the sound of a two-minute recording goes on to its end'
 
@@ -99,13 +103,22 @@ if readable:
     for at,_ in new:parts[int(at/10)]+=1
     facts.update(first=readable[0][2],new=len(new),each_ten_seconds=parts,last=new[-1],
                  far=[[*a,*b] for a,b in zip(new,new[1:]) if max(b[0]-a[0],b[1]-a[1])>plan['still']])
-if sound:
+def told(sound):
     heard=[level>.01 for level in sound['kept']]
     silent,since=[],None
     for i,one in enumerate(heard+[True]):
         if one and since is not None:silent.append([since/10,i/10]);since=None
         elif not one and since is None:since=i
-    facts['sound']={'seconds':round(sound['seconds'],2),'heard':sum(heard)/10,'silent':silent}
+    return {'seconds':round(sound['seconds'],2),'heard':sum(heard)/10,'silent':silent}
+if sound:facts['sound']=told(sound)
+if plan['outside']:
+    import wave
+    try:
+        with wave.open(plan['outside']+'.wav','wb') as out,open(plan['outside'],'rb') as raw:
+            out.setnchannels(1);out.setsampwidth(2);out.setframerate(48000)
+            while part:=raw.read(1<<20):out.writeframes(part[:len(part)//2*2])
+        facts['outside']=told(clips.sound(plan['outside']+'.wav'))
+    except (OSError,ValueError,clips.subprocess.CalledProcessError):pass      # nothing was heard there, which is no word about the recording
 print(json.dumps(facts))
 """
 
@@ -144,6 +157,34 @@ print(json.dumps(facts))
 """
 
 
+# Background work: one program that keeps one processor busy, at the lowest priority. It ends by itself, also when the check was killed.
+WORK = """import sys,time
+until=time.monotonic()+float(sys.argv[1])
+while time.monotonic()<until:pass
+"""
+# The load of the machine, its processors, and the processor seconds that each of those programs has had; none for one that is gone.
+MACHINE = r"""
+import json,os,sys
+def used(one):
+    try:fields=open('/proc/%d/stat'%one['pid']).read().rsplit(') ',1)[1].split()
+    except OSError:return None
+    return (int(fields[11])+int(fields[12]))/os.sysconf('SC_CLK_TCK') if fields[19]==one['start'] and fields[0]!='Z' else None
+print(json.dumps({'load':[round(one,1) for one in os.getloadavg()],'processors':len(os.sched_getaffinity(0)),'work':[used(one) for one in json.loads(sys.argv[1])]}))
+"""
+
+
+def _machine(ctx, work=()):
+    reply = ctx.shell('python3 -c ' + shlex.quote(MACHINE) + ' ' + shlex.quote(json.dumps(list(work))))
+    if reply['returncode']:
+        ctx.blocked('the load of this machine cannot be read')
+    return json.loads(reply['stdout'])
+
+
+def _loops(ctx, processors):
+    """How many of them: one more than there are processors, so that something always has to wait."""
+    return processors + 1 if ctx.target.physical else min(processors + 1, IN_A_GUEST)
+
+
 def _runs_on(ctx):
     reply = ctx.shell('nice python3 -c ' + shlex.quote(RUNS_ON), timeout=30)
     return {'a real desktop': bool(ctx.target.physical), **(json.loads(reply['stdout']) if not reply['returncode'] else {'unknown': (reply['stderr'] or '').strip()[-160:]})}
@@ -178,9 +219,9 @@ def _controls(ctx, target):
     return rid
 
 
-def _read(ctx, path, crop, sound=True):
-    """What is in the file at PATH."""
-    plan = json.dumps({'path': path, 'crop': crop, 'sound': sound, 'still': LOAD / 1000})
+def _read(ctx, path, crop, sound=True, outside=None):
+    """What is in the file at PATH. OUTSIDE is the tone as another program heard it meanwhile."""
+    plan = json.dumps({'path': path, 'crop': crop, 'sound': sound, 'outside': outside, 'still': LOAD / 1000})
     reply = ctx.shell('nice python3 -c ' + ' '.join(map(shlex.quote, (READ, ctx._fixture_manager.scope.root, plan))), timeout=400)
     if reply['returncode']:
         ctx.blocked('the recording could not be read: ' + (reply['stderr'] or '').strip()[-160:])
@@ -190,9 +231,10 @@ def _read(ctx, path, crop, sound=True):
     return seen
 
 
-def _picture(seen, pressed, stopped, showed):
+def _picture(seen, pressed, stopped, showed, still=LOAD / 1000):
     """(problems, how often the screen itself stood still) of a file. PRESSED and STOPPED are [earliest, latest] seconds after the
-    pattern's number 0 at which the recording began and ended. SHOWED(a, b): how many different pictures the screen had between them."""
+    pattern's number 0 at which the recording began and ended. SHOWED(a, b): how many different pictures the screen had between them.
+    A picture has stopped when it stays the same for more than STILL seconds."""
     if 'broken' in seen:
         return ['the file does not decode: ' + seen['broken']], []
     if seen['unread']:
@@ -209,12 +251,12 @@ def _picture(seen, pressed, stopped, showed):
         # One or two a second are a machine that is very slow, not a picture that stopped.
         (problems if there > 2 * (to - since) else excused).append(words % (at, until))
     for at, since, until, to in seen['far']:
-        if until - at > allowed:
+        if until - at > still:
             stood(at, until, began + since, began + since + until - at, 'the picture stood still from %.1f to %.1f s')
         if to - since - (until - at) > allowed:
             problems.append('%.1f s of the picture are missing at %.1f s' % (to - since - (until - at), until))
     at, since = seen['last']
-    if stopped[0] - began - since > allowed:
+    if stopped[0] - began - since > still:
         stood(at, at + stopped[0] - began - since, began + since, stopped[0], 'the picture stopped at %.1f s and did not go on until the recording was stopped at %.1f s')
     elif began + since > stopped[1] + allowed:
         problems.append('it ends with a picture that was not on the screen before it was stopped')
@@ -236,17 +278,31 @@ def _sound(seen, lasted):
     return problems, end
 
 
-def _two_minutes(ctx, target, by_hand):
+def _stutters(seen, still):
+    """The pauses of a picture that went on again soon enough."""
+    return ['%.1f to %.1f s' % (at, until) for at, _, until, _ in seen.get('far', []) if LOAD / 1000 < until - at <= still]
+
+
+def _two_minutes(ctx, target, by_hand, busy=False):
     """Two minutes of TARGET with its sound. The saved copy moves and sounds to its end. BY_HAND: started and stopped on the
-    controls; otherwise by put.gd's commands."""
+    controls; otherwise by put.gd's commands. BUSY: beside background work."""
     with _bands():
         scene = ctx.fixture('counter-desktop')
     sound, scope = ctx.fixture('private-sound'), ctx._fixture_manager.scope
-    long, seen, player = scope.root + '/long-tone.s16', {}, None
+    long, seen, player, still = scope.root + '/long-tone.s16', {}, None, STUTTER if busy else LOAD / 1000
+    outside = scope.root + '/heard-outside.s16' if busy else None
     # The length of the tone, and no second tone in it.
     grade(ctx, 'tone', long, str(TONE), str(TONE), str(TONE))
 
     def record():
+        work = []
+        try:
+            recorded(work)
+        finally:        # by their exact PIDs; what could not be stopped here is tried again at the end of the check, and ends by itself
+            for one in work:
+                scope.stop(one)
+
+    def recorded(work):
         nonlocal player
         rid = _controls(ctx, target(ctx))
         ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
@@ -254,11 +310,19 @@ def _two_minutes(ctx, target, by_hand):
         ctx.frame('controls')
         player = scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
                               environment={'PULSE_SERVER': sound.server}, name='long-tone')
+        if outside:
+            time.sleep(1)
+            listener = scope.launch(['parec', '--device=' + sound.sink + '.monitor', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=100', '--raw', outside],
+                                    environment={'PULSE_SERVER': sound.server}, name='listener')
+            listens = since_zero(ctx)
         viewer_away(ctx)
         load, before = _processor(ctx)[0], since_zero(ctx)
         _bar_click(ctx, 'record', window='bar-ready') if by_hand else _call(ctx, 'recording.start', {'id': rid})
         _state(ctx, rid, 'recording')
         pressed, began, counted = [before, since_zero(ctx)], time.monotonic(), []
+        machine = {'start': _machine(ctx)}
+        for number in range(_loops(ctx, machine['start']['processors']) if busy else 0):
+            work.append(scope.launch(['nice', '-n', '19', 'python3', '-c', WORK, str(LASTS + 80)], name='work-%d' % number))
         told = {}
         broken = {FREEZES: lambda: scene.command('freeze'), HUSHED: lambda: scope.stop(player)} if ctx.red else {}
 
@@ -272,14 +336,23 @@ def _two_minutes(ctx, target, by_hand):
             counted.append([round(now, 1), *(told.get(key) for key in COUNTED[:2])])
             if len(counted) == 2:
                 told['on'] = _runs_on(ctx)
+            if now >= LASTS / 2 and 'middle' not in machine:
+                machine['middle'] = _machine(ctx, work)
             ctx.expect(state['state'] == 'recording', 'put.gd goes on recording; it is %s: %s' % (state['state'], state.get('stopReason')))
             return now >= LASTS
         ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
+        machine['end'] = _machine(ctx, work)
         placed = _inspect(ctx, rid).get('overlayPlacement')
         before = since_zero(ctx)
         _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
         info = _state(ctx, rid, 'reviewing')
         stopped = [before, since_zero(ctx)]
+        while work:
+            scope.stop(work[-1])
+            work.pop()
+        if outside:
+            seen['listened'] = since_zero(ctx) - listens
+            scope.stop(listener)
         if not ctx.red:
             scope.stop(player)
         path = _env(ctx)['output_dir'] + '/two-minutes.mp4'
@@ -293,17 +366,18 @@ def _two_minutes(ctx, target, by_hand):
         scale = info['canvas'][0] / wide
         crop = [round(v * scale) for v in (scene.rect[0] - x, scene.rect[1] - y, *scene.rect[2:])]
         since = time.monotonic()
-        file = _read(ctx, path, crop)
-        seen.update(file=file, pressed=pressed, stopped=stopped, crop=crop, rid=rid)
+        file = _read(ctx, path, crop, outside=outside)
+        seen.update(file=file, worked=None not in machine['end']['work'], pressed=pressed, stopped=stopped, crop=crop, rid=rid)
         in_turn.found(ctx, put_gd_runs='from the AppImage, with the libraries that it brings' if ctx.package == 'appimage' else 'from its %s package, with the libraries of this system' % ctx.package,
                       runs_on=told.get('on'), recorded={'target': info['target'], 'size': info['canvas']}, encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
                       the_screen_drew_a_second={'before': drawn(ctx, pressed[0] - 3, pressed[0]), 'meanwhile': drawn(ctx, pressed[1], stopped[0])}, put_gd_counted=counted,
+                      background_work='%d endless loops at the lowest priority' % len(machine['end']['work']) if busy else 'none', machine=machine,
                       processor_time_missing=_share(load, _processor(ctx)[0])['stolen'],
                       seconds={'saving': round(saved), 'reading': round(time.monotonic() - since)})
 
     def moves():
         showed = lambda since, until: round(drawn(ctx, since, until) * (until - since))
-        problems, excused = _picture(seen['file'], seen['pressed'], seen['stopped'], showed)
+        problems, excused = _picture(seen['file'], seen['pressed'], seen['stopped'], showed, still)
         if ctx.broken:      # there it was the pattern that stopped, and no excuse
             problems, excused = problems + excused, []
         heard = _sound(seen['file'], seen['stopped'][0] - seen['pressed'][1])[1]
@@ -312,14 +386,20 @@ def _two_minutes(ctx, target, by_hand):
             own = _read(ctx, keep_source(ctx, seen['rid']), seen['crop'], sound=False)      # that copy is kept with the run
             problems.append('the recording that the copy was made from has %s' % ('the same' if own.get('far') == seen['file'].get('far') and own.get('new') == seen['file'].get('new')
                                                                                else '%s new pictures, the copy %s' % (own.get('new'), seen['file'].get('new'))))
-        in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused)
+        in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused, stutters=_stutters(seen['file'], still))
         ctx.expect(not problems, GOES_ON + ('; ' + '; '.join(problems) if problems else ''))
         if excused:
             ctx.blocked('the screen itself stood still: ' + '; '.join(excused))
+        if not seen['worked']:
+            ctx.blocked('the background work ended before the recording did')
 
     def sounds():
         problems, heard = _sound(seen['file'], seen['stopped'][0] - seen['pressed'][1])
-        in_turn.found(ctx, sound=problems or 'goes on to the end', last_heard=heard)
+        # Another program listened to the same output. What it did not hear either was not played, and says nothing about put.gd.
+        unplayed = _sound({'sound': seen['file'].get('outside')}, seen['listened'])[0] if outside and problems and not ctx.broken else []
+        in_turn.found(ctx, sound=problems or 'goes on to the end', last_heard=heard, heard_outside=seen['file'].get('outside'))
+        if unplayed:
+            ctx.blocked('the test tone itself was not played without a gap: ' + '; '.join(unplayed))
         ctx.expect(not problems, SOUNDS + ('; ' + '; '.join(problems) if problems else ''))
     with _local(ctx):
         try:
@@ -345,6 +425,6 @@ def whole_screen(ctx):
 @in_turn.check
 def whole_monitor(ctx):
     """The same for the monitor itself. A person can't ask for that, only put.gd-cli, the MCP helper or another program: so it is also
-    started and stopped by command, and it runs on GNOME's real desktop, where the driver cannot click."""
-    _two_minutes(ctx, _monitor, by_hand=False)
+    started and stopped by command, and it runs on GNOME's real desktop, where the driver cannot click. The machine is busy meanwhile."""
+    _two_minutes(ctx, _monitor, by_hand=False, busy=True)
     in_turn.end(ctx)

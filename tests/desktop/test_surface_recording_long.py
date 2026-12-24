@@ -3,8 +3,10 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -26,7 +28,7 @@ def file(shown, sound=(), seconds=120.6, fps=30):
         number = shown(i / fps)
         rows.append((i * 1000 / fps, 1000 / fps, SimpleNamespace(counter=lambda number=number: None if number is None else int((BEGAN + number) * clips.RATE) % 2 ** clips.BITS, sx=1)))
     levels = [0 if any(a <= i / 10 < b for a, b in sound) else .05 for i in range(int(seconds * 10))]
-    plan = {'path': 'two-minutes.mp4', 'crop': [640, 380, 640, 320], 'sound': True, 'still': 1}
+    plan = {'path': 'two-minutes.mp4', 'crop': [640, 380, 640, 320], 'sound': True, 'outside': None, 'still': 1}
     said = io.StringIO()
     with mock.patch.dict(sys.modules, clips=clips), mock.patch.object(sys, 'argv', ['-c', '/nowhere', json.dumps(plan)]), mock.patch.object(sys, 'path', [*sys.path]), \
             mock.patch.multiple(clips, video_frames=lambda path, crop: iter(rows), container=lambda path: ('mp4', 'h264', 1920, 1080, 1),
@@ -59,6 +61,13 @@ class ThePicture(unittest.TestCase):
         problems, _ = self.judged(lambda at: 30 if 30 < at < 34 else at)
         self.assertEqual(len(problems), 1)
         self.assertRegex(problems[0], r'^the picture stood still from 30\.\d to 34\.\d s')
+
+    def test_beside_background_work_a_short_pause_is_a_stutter_and_a_long_one_is_a_stop(self):
+        for goes_on, stopped in ((34, 0), (36, 1)):
+            with self.subTest(goes_on=goes_on):
+                seen = file(lambda at: 30 if 30 < at < goes_on else at)
+                problems, excused = recording_long._picture(seen, PRESSED, STOPPED, lambda since, until: 600, recording_long.STUTTER)
+                self.assertEqual((len(problems), excused, len(recording_long._stutters(seen, recording_long.STUTTER))), (stopped, [], 1 - stopped))
 
     def test_a_screen_that_stood_still_itself_is_not_put_gds_fault(self):
         problems, excused = self.judged(lambda at: min(at, 60), screen=0)
@@ -110,6 +119,24 @@ class TheLibraries(unittest.TestCase):
                 'PipeWire': {'version': '1.6.2', 'file': '/usr/lib/libpipewire-0.3.so.0.1602.0'},
                 'GStreamer': {'version': '1.26.2', 'file': 'the AppImage/usr/lib/libgstreamer-1.0.so.0.2602.0'},
                 "PipeWire's GStreamer plugin": {'version': ['1.6.2'], 'file': str(plugin)}})
+
+
+class TheBackgroundWork(unittest.TestCase):
+    def test_it_ends_by_itself_and_its_processor_time_is_read(self):
+        with subprocess.Popen([sys.executable, '-c', recording_long.WORK, '1.5']) as work:
+            one = {'pid': work.pid, 'start': Path('/proc/%d/stat' % work.pid).read_text().rsplit(') ', 1)[1].split()[19]}
+            time.sleep(1)
+            during = self.machine(one)
+            self.assertEqual(work.wait(20), 0)
+        self.assertGreater(during['work'][0], 0)
+        self.assertEqual((len(during['load']), self.machine(one)['work']), (3, [None]))
+
+    def machine(self, one):
+        return json.loads(subprocess.run([sys.executable, '-c', recording_long.MACHINE, json.dumps([one])], capture_output=True, text=True, check=True).stdout)
+
+    def test_a_guest_gets_four_at_most(self):
+        loops = lambda physical, processors: recording_long._loops(SimpleNamespace(target=SimpleNamespace(physical=physical)), processors)
+        self.assertEqual((loops(True, 4), loops(True, 16), loops(False, 2), loops(False, 8)), (5, 17, 3, 4))
 
 
 class TheSound(unittest.TestCase):
