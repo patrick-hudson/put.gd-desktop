@@ -32,7 +32,7 @@ def file(shown, sound=(), seconds=120.6, fps=30):
     said = io.StringIO()
     with mock.patch.dict(sys.modules, clips=clips), mock.patch.object(sys, 'argv', ['-c', '/nowhere', json.dumps(plan)]), mock.patch.object(sys, 'path', [*sys.path]), \
             mock.patch.multiple(clips, video_frames=lambda path, crop: iter(rows), container=lambda path: ('mp4', 'h264', 1920, 1080, 1),
-                                sound=lambda path: {'seconds': seconds, 'kept': levels}), contextlib.redirect_stdout(said):
+                                sound=lambda path: {'seconds': seconds, 'kept': levels}), contextlib.redirect_stdout(said), contextlib.suppress(SystemExit):
         exec(recording_long.READ, {})
     return json.loads(said.getvalue())
 
@@ -78,6 +78,17 @@ class ThePicture(unittest.TestCase):
                              (lambda at: at * 1.1, 'it ends with a picture that was not on the screen'), (lambda at: None if 3 < at < 4 else at, 'have no readable number')):
             with self.subTest(words=words):
                 self.assertIn(words, self.judged(shown)[0][0])
+
+
+    def test_a_file_shorter_than_what_it_shows_and_one_that_stands_still_after_the_stop_are_told(self):
+        many = file(lambda at: at + .9 * int(at), seconds=63.5)      # no single jump is a whole second
+        self.assertEqual((many['far'], recording_long._picture(many, PRESSED, STOPPED, lambda since, until: 600)[0]), ([], ['120.2 s of the screen last 63.5 s in the file']))
+        late = recording_long._picture(file(lambda at: min(at, 120), seconds=123), PRESSED, STOPPED, lambda since, until: 600)[0]
+        self.assertEqual(len(late), 1)
+        self.assertRegex(late[0], r'^the picture stopped at 120\.\d s')
+
+    def test_a_file_without_a_picture_is_a_fault_of_the_file(self):
+        self.assertIn('the file does not decode', recording_long._picture(file(lambda at: at, seconds=0), PRESSED, STOPPED, None)[0][0])
 
 
 class TheBands(unittest.TestCase):
@@ -148,8 +159,9 @@ class TheSound(unittest.TestCase):
         self.assertEqual(self.judged((0, .6), (.7, 1.5))[0], [])
 
     def test_a_sound_that_stopped_or_was_away_is_told(self):
-        self.assertEqual(self.judged((80, 121)), (['the sound stopped at 80.0 s, the recording at 120.0 s'], 80))
+        self.assertEqual(self.judged((80, 121)), (['the sound stopped at 80.0 s, the recording at 120.6 s'], 80))
         self.assertEqual(self.judged((40, 43)), (['nothing is heard from 40.0 to 43.0 s'], 120.6))
+        self.assertEqual(recording_long._sound(file(lambda at: at, [(119.5, 125)], seconds=125), 120), (['the sound stopped at 119.5 s, the recording at 125.0 s'], 119.5))
         self.assertEqual(recording_long._sound({}, 120)[0], ['the file has no sound'])
 
 
