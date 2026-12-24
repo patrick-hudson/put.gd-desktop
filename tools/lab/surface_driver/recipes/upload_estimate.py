@@ -101,7 +101,8 @@ def _noisy(ctx):
         ctx.frame('noisy-picture')
         yield
     finally:
-        ctx.shell('kill %d; true' % pid, cleanup=True)
+        # It calls itself to the front now and then, so what follows waits until it is gone.
+        ctx.shell('kill %d; for i in $(seq 50); do kill -0 %d 2>/dev/null || break; sleep .1; done; true' % (pid, pid), cleanup=True)
 
 
 def _recorded(ctx, scope):
