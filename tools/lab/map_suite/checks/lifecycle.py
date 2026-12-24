@@ -13,6 +13,28 @@ def hidden_entry(g):
     g.ssh('printf "Hidden=true\\n" >> "$HOME/.config/autostart/putgd.desktop"')
 
 
+def all_gone(g, **who):
+    """What of put.gd still runs: it has 20 s to end, and nothing may start it again in the 4 s after that."""
+    end = time.monotonic() + 20
+    while (after := g.ask('remains', **who)) and time.monotonic() < end:
+        time.sleep(1)
+    if not after:
+        time.sleep(4)
+        after = g.ask('remains', **who)
+    return after
+
+
+def named(left):
+    return ', '.join(sorted({name.rpartition('/')[2] for name, _ in left}))
+
+
+def came_up(g):
+    """The put.gd that a login started has to answer: one that ends or hangs before that is put.gd's own failure."""
+    said = g.ask('comes_up')
+    g.expect('trouble' not in said, 'the put.gd that the login started does not answer: %s' % said.get('trouble'))
+    return said
+
+
 @guest_check('lifecycle.login', packages=EVERY, red=hidden_entry, interactions=('event.autostart-login',))
 def login(g):
     ready_to_use(g)
@@ -32,7 +54,7 @@ def login(g):
     g.keep('login', dict(startup=made, processes=running))
     with proves(g, ['event.autostart-login', 'lifecycle.login'], 'after a logout and a login put.gd runs by itself', 'login.json'):
         g.expect(running, 'put.gd did not start at login')
-    said = g.ask('ready')
+        said = came_up(g)
     g.keep('session', g.ask('call', method='ui.snapshot')['diagnostics']['loginSession'])
     main = running[0]
     path = main['appimage'] or main['program']
@@ -63,15 +85,14 @@ def logout(g):
     g.break_here()
     before = g.ask('remains')
     g.sign_out()
-    g.ask('processes', gone=15)
-    left = g.ask('remains')
+    left = all_gone(g, as_root=True, everyone=True)     # one on the login screen would be another user's
     g.frame('signed-out')
     g.keep('logout', dict(session=session, before=before, after=left))
     with proves(g, 'event.session-logout', 'after the logout nothing of put.gd runs any more', 'logout.json'):
-        g.expect(not left, 'after the logout this still runs: ' + ', '.join(sorted({name.rpartition('/')[2] for name, _ in left})))
+        g.expect(not left, 'after the logout this still runs: ' + named(left))
     g.sign_in()
     g.expect(g.ask('processes', wait=30), 'put.gd did not start at the next login')
-    g.ask('ready')
+    came_up(g)
     ended = g.keep('ended', g.ask('call', method='diagnostics')['uncleanExit'])
     how = (ended.get('last') or {}).get('cause') if ended.get('detected') else 'in order'
     g.expect(how in ('in order', 'signal'), 'put.gd says that it did not end in order at the logout: %s' % how)
@@ -113,7 +134,7 @@ def left_over(g):
     with proves(g, 'event.resident-retired', 'the next login replaced the put.gd that was left over', 'left-over.json'):
         g.expect([line.get('pid') for line in said] == old, 'put.gd did not replace the one that was left over')
     g.expect(now and not set(old) & {p['pid'] for p in now}, 'the left-over put.gd still runs')
-    g.ask('ready')
+    came_up(g)
     now = g.ask('call', method='ui.snapshot')['diagnostics']['loginSession']
     g.expect(now['watched'] and now['id'] != session['id'], 'the new put.gd does not belong to the new login')
     g.frame('next-login')
@@ -149,14 +170,9 @@ def quit_from_the_tray(g):
     g.expect_lab(len(g.ask('processes')) >= 2, 'only one process of put.gd was running')
     g.break_here()
     choose_in_tray(g, 'Quit put.gd')
-    end = time.monotonic() + 20
-    while (after := g.ask('remains')) and time.monotonic() < end:
-        time.sleep(1)
-    if not after:
-        time.sleep(4)
-        after = g.ask('remains')
+    after = all_gone(g)
     g.keep('quit', dict(before=before, after=after))
-    g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({name.rpartition('/')[2] for name, _ in after})))
+    g.expect(not after, 'after Quit this still runs: ' + named(after))
     return 'Quit put.gd, clicked in the menu of its icon in the panel, ended all %d processes of put.gd.' % len([1 for _, number in before if number])
 
 
