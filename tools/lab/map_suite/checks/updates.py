@@ -911,14 +911,15 @@ def updater_ended(g):
 
 
 def no_reminder(g):
-    """Ubuntu's own reminder opens Software Updater by itself a minute after the login. Without it, only put.gd's button can."""
-    g.ssh('gsettings set com.ubuntu.update-notifier auto-launch false')
-    g.expect_lab(g.ssh('gsettings get com.ubuntu.update-notifier auto-launch').strip() == 'false', "Ubuntu's own reminder can't be switched off")
+    """Ubuntu's own reminder opens Software Updater by itself, from a minute after the login. Without it, only put.gd's button can."""
+    g.root('chmod a-x /usr/bin/update-notifier')     # however the session starts it, also later
+    g.ssh('pkill -x update-notifier; sleep 1', check=False)
+    g.expect_lab(not running(g, '-x update-notifier'), "Ubuntu's own reminder still runs")
 
 
-def updaters(g):
-    """How each running Software Updater was started. Its window can still be on its way."""
-    return g.ssh("pgrep -a -u \"$(id -u)\" -f '[u]pdate-manager'", check=False)[1].strip().splitlines()
+def running(g, which):
+    """The person's own processes, with how each was started. A window of theirs can still be on its way."""
+    return g.ssh('pgrep -a -u "$(id -u)" ' + which, check=False)[1].strip().splitlines()
 
 
 # On Mint's X11 nothing in the guest says yet which windows are open.
@@ -942,7 +943,7 @@ def open_updater(g):
     updates_page(g)
     g.scroll_to('put.gd', 'Open software updates')
     g.frame('settings')
-    g.expect_lab(not (ubuntu and updaters(g)), "the system's updater was running already")
+    g.expect_lab(not (ubuntu and running(g, "-f '[u]pdate-manager'")), "the system's updater was running already")
     g.click('put.gd', 'Open software updates')
     time.sleep(8)
     g.break_here()
@@ -950,9 +951,8 @@ def open_updater(g):
     while not (opened := g.ask('shown', program=g.updater)) and time.monotonic() < end:
         time.sleep(2)
     g.frame('updater')
-    started = updaters(g) if ubuntu else []
+    started = running(g, "-f '[u]pdate-manager'") if ubuntu else []
     g.keep('opened', dict(program=g.updater, shows=opened, offered=status['result']['latest'], started=started))
-    g.expect_lab(not any('--no-focus-on-map' in line for line in started), "Ubuntu's own reminder opened the updater")
     with proves(g, 'settings.open-software-updates', "a click on the button opens the system's updater", 'updater.png'):
         g.expect(opened, 'Open software updates opened nothing')
     return "Open software updates in put.gd's Settings opened %s." % updater['name']

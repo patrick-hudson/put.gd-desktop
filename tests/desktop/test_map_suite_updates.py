@@ -116,7 +116,7 @@ def test_nothing_downloaded_is_said_so():
     assert updates.browser_saves(SimpleNamespace(ssh=lambda script, check=True: '' if 'sha256sum' in script else (0, '')), 0) == {}
 
 
-BUTTON, REMINDER = '7 /usr/bin/python3 /usr/bin/update-manager', '7 /usr/bin/python3 /usr/bin/update-manager --no-focus-on-map'
+UPDATER = '7 /usr/bin/python3 /usr/bin/update-manager'
 
 
 @pytest.mark.parametrize('desktop, package, there', [('ubuntu-gnome-wayland', 'deb', True), ('fedora-gnome-wayland', 'rpm', True), ('kubuntu-kde-wayland', 'deb', True),
@@ -125,13 +125,13 @@ def test_where_the_button_for_updates_is_checked(desktop, package, there):
     assert [check.name for check in guest.choose('update.open-updater', desktop, package)] == ['update.open-updater'] * there
 
 
-@pytest.mark.parametrize('latest, opened, error, desktop, before, after', [
+@pytest.mark.parametrize('latest, opened, error, desktop, reminder, before', [
     ('99.101.1-nightly', ['Updates'], None, 'fedora-gnome-wayland', '', ''), ('99.101.1-nightly', [], pytest.fail.Exception, 'fedora-gnome-wayland', '', ''),
     ('26.1222.9898-nightly', ['Updates'], CouldntRun, 'fedora-gnome-wayland', '', ''),
-    ('99.101.1-nightly', ['Updates'], None, 'ubuntu-gnome-wayland', '', BUTTON), ('99.101.1-nightly', [], pytest.fail.Exception, 'ubuntu-gnome-wayland', '', ''),
-    # What Ubuntu's own reminder opened says nothing about the button.
-    ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', '', REMINDER), ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', REMINDER, REMINDER)])
-def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, opened, error, desktop, before, after):
+    ('99.101.1-nightly', ['Updates'], None, 'ubuntu-gnome-wayland', '', ''), ('99.101.1-nightly', [], pytest.fail.Exception, 'ubuntu-gnome-wayland', '', ''),
+    # What Ubuntu's own reminder opens, or could open, says nothing about the button.
+    ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', '5 update-notifier', ''), ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', '', UPDATER)])
+def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, opened, error, desktop, reminder, before):
     """Not from an older one that the build under test is offered to."""
     clock, did = iter(range(0, 10_000, 10)), []
     monkeypatch.setattr(updates, 'time', SimpleNamespace(sleep=lambda seconds: None, monotonic=lambda: next(clock)))
@@ -158,14 +158,14 @@ def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, op
             raise CouldntRun(words)
     def ssh(script, check=True):
         if 'pgrep' in script:
-            return 0, after if 'click' in did else before
+            return 0, reminder if 'update-notifier' in script else UPDATER if 'click' in did else before
         did.append(script)
-        return 'false\n'
-    g = SimpleNamespace(desktop=desktop, ssh=ssh, ask=ask, expect=expect, expect_lab=expect_lab, click=lambda *_: did.append('click'), scroll_to=lambda *_: None,
+        return 0, ''
+    g = SimpleNamespace(desktop=desktop, ssh=ssh, root=ssh, ask=ask, expect=expect, expect_lab=expect_lab, click=lambda *_: did.append('click'), scroll_to=lambda *_: None,
                         frame=lambda name: None, keep=lambda *_: None, break_here=lambda: None)
     with pytest.raises(error) if error else contextlib.nullcontext():
         assert updates.open_updater(g) == "Open software updates in put.gd's Settings opened Software."
     # Ubuntu's own reminder is off before put.gd starts, and stays as it is elsewhere.
-    reminder = [step for step in did if isinstance(step, str) and 'auto-launch false' in step]
-    assert len(reminder) == (desktop == 'ubuntu-gnome-wayland')
+    off = [step for step in did if isinstance(step, str) and 'update-notifier' in step]
+    assert len(off) == 2 * (desktop == 'ubuntu-gnome-wayland') and did[1:1 + len(off)] == off
     assert [step for step in did if not isinstance(step, str) or step == 'click'][:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}]
