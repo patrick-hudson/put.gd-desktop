@@ -566,6 +566,71 @@ private slots:
   }
   opaqueWindow.allowClose();opaqueWindow.close();
  }
+ // #3750: on a local-only route the primary button says "Keep in archive" (matching Too large to edit),
+ // with its icon, tooltip and accessible name in agreement, and updates when the destination changes live.
+ void primaryButtonFollowsLocalOnlyAndDestinationChanges(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* primary=window.findChild<QPushButton*>("editorUpload");QVERIFY(primary);
+  auto accessibleName=[&]{auto* iface=QAccessible::queryAccessibleInterface(primary);return iface?iface->text(QAccessible::Name):QString();};
+  // Upload route: Upload label, icon, accessible name and upload tooltip.
+  window.setDestination("Upload to Project archive · Shared link","Project archive","share",true);
+  QCOMPARE(primary->text(),QString("Upload"));
+  QCOMPARE(primary->accessibleName(),QString("Upload"));
+  QCOMPARE(accessibleName(),QString("Upload"));
+  QCOMPARE(primary->toolTip(),QString("Upload edited image to Project archive with a shared link (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  QCOMPARE(window.viewState()["uploadLabel"].toString(),QString("Upload"));
+  const QImage uploadIcon=primary->icon().pixmap(20,20).toImage();
+  // Switch to Local only while the editor is open.
+  window.setDestination("Save to the local archive","local","local",false);
+  QCOMPARE(primary->text(),QString("Keep in archive"));
+  QCOMPARE(primary->accessibleName(),QString("Keep in archive"));
+  QCOMPARE(accessibleName(),QString("Keep in archive"));
+  QCOMPARE(primary->toolTip(),QString("Save to the local archive (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  QCOMPARE(window.viewState()["uploadLabel"].toString(),QString("Keep in archive"));
+  QVERIFY(!primary->toolTip().contains("Upload",Qt::CaseInsensitive));
+  QVERIFY(primary->icon().pixmap(20,20).toImage()!=uploadIcon);
+  PUTGD_TRY_VERIFY(primary->width()>=primary->sizeHint().width());
+  // Local only with an empty summary still gives a local-only tooltip.
+  window.setDestination("","local","local",false);
+  QCOMPARE(primary->text(),QString("Keep in archive"));
+  QCOMPARE(primary->accessibleName(),QString("Keep in archive"));
+  QCOMPARE(primary->toolTip(),QString("Keep edited image in the local archive (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  // Switch back to an upload destination (private upload).
+  window.setDestination("Upload to Backup · Private upload","Backup","private",false);
+  QCOMPARE(primary->text(),QString("Upload"));
+  QCOMPARE(primary->accessibleName(),QString("Upload"));
+  QCOMPARE(accessibleName(),QString("Upload"));
+  QCOMPARE(primary->toolTip(),QString("Upload edited image to Backup as a private upload (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  QCOMPARE(window.viewState()["uploadLabel"].toString(),QString("Upload"));
+  QCOMPARE(primary->icon().pixmap(20,20).toImage(),uploadIcon);
+  // Changing destination via the switcher also updates button text, tooltip and accessible name.
+  window.setDestination("Save to the local archive","local","local",false);
+  window.setUploadChoices({{"profileId","local"},{"label","local"},{"fileRules",QJsonObject{}},{"alternatives",QJsonArray{
+   QJsonObject{{"profileId","cat"},{"label","Catbox"},{"fileRules",QJsonObject{}},{"summary","Upload to Catbox · Shared link"},{"sharingMode","share"},{"links",true}}}}});
+  QString refusal;
+  QVERIFY(window.chooseDestination("cat",&refusal));
+  QCOMPARE(primary->text(),QString("Upload"));
+  QCOMPARE(primary->accessibleName(),QString("Upload"));
+  QCOMPARE(accessibleName(),QString("Upload"));
+  QCOMPARE(primary->toolTip(),QString("Upload edited image to Catbox with a shared link (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  QVERIFY(window.chooseDestination({},&refusal));
+  QCOMPARE(primary->text(),QString("Keep in archive"));
+  QCOMPARE(primary->accessibleName(),QString("Keep in archive"));
+  QCOMPARE(accessibleName(),QString("Keep in archive"));
+  QCOMPARE(primary->toolTip(),QString("Save to the local archive (Ctrl+Enter)"));
+  QCOMPARE(primary->accessibleDescription(),primary->toolTip());
+  // Legacy empty sharingMode keeps Upload.
+  window.setDestination("Upload to synthetic destination","","",false);
+  QCOMPARE(primary->text(),QString("Upload"));
+  QCOMPARE(primary->accessibleName(),QString("Upload"));
+  QCOMPARE(primary->toolTip(),QString("Upload to synthetic destination (Ctrl+Enter)"));
+  window.allowClose();window.close();
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"

@@ -2321,3 +2321,28 @@ context = "The editor's tool heading, read by a screen reader; title is the tool
 text = "Couldn't save the report. %{reason}"
 params = {reason = "string"}
 context = "Not sensitive report. The editor or resident gives a separate reason."
+
+[editor.editor_window.keep_in_archive]
+text = "Keep in archive"
+context = "Primary button label in the image editor when the route saves to the local archive only."
+
+[editor.editor_window.keep_edited_image_in_archive_ctrl_enter]
+text = "Keep edited image in the local archive (Ctrl+Enter)"
+context = "Tooltip and accessible description of the editor's primary button on a local-only route when no route summary is given."
+
+[editor.editor_window.save_failed]
+text = "Save failed"
+context = "Accessible name for the preparation failure banner in the image editor on a local-only route."
+
+[editor.image_editor.keeping_in_archive]
+text = "Keeping in archive…"
+context = "Short busy status while handing off an edited image on a local-only route."
+
+[editor.image_editor.couldnt_encode_the_edited_image_local]
+text = "Couldn't encode the edited image as PNG. Select Keep in archive again, or select Save a copy… instead."
+context = "Status or error for users when encoding fails on a local-only route."
+
+[editor.image_editor.edited_image_is_size_over_local]
+text = "Edited image is %{size}, over the %{output_bytes} limit. Crop it and select Keep in archive again, or select Save a copy… instead."
+params = {size = "string", output_bytes = "string"}
+context = "Status or error for users when the edited PNG exceeds the size limit on a local-only route."
