@@ -775,7 +775,8 @@ def _budgie_styles(ctx: Context):
     if _shell(ctx, settings + 'get com.solus-project.budgie-panel builtin-theme', "read whether Budgie's own style is on").strip() != 'true':
         ctx.blocked("Budgie's own style is off here, and this check knows only that one's light panel")
     program = lambda what, *names: ['sh', '-c', settings + what + ' org.gnome.desktop.interface gtk-theme' + ''.join(names), 'sh']
-    return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'), 'prove_light': True}
+    return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'),
+            'prove_light': True, 'sessionDconf': '.config/dconf', 'dconfSource': 'budgie-theme'}
 
 
 # What the page Plasma Style does. A changed file takes the old one's place in ~/.config, and put.gd watches that folder. In a check it
@@ -944,8 +945,9 @@ def _panel_theme_event(ctx: Context, spec, read, write):
     # A newly shared dconf database is observed by the resident's periodic
     # gsettings read. Do not choose the opposite tint from its stale baseline.
     if spec.get('sessionDconf'):
-        expected = 'dark' if 'dark' in values[0].casefold() else 'light'
-        before = ctx.wait(lambda: (t if (t := _result(ctx, 'ui.snapshot')['diagnostics']['trayTint'])['source'] == 'cinnamon-theme'
+        source = spec.get('dconfSource', 'cinnamon-theme')
+        expected = ('light' if values[0] == spec['light'] else 'dark') if source == 'budgie-theme' else ('dark' if 'dark' in values[0].casefold() else 'light')
+        before = ctx.wait(lambda: (t if (t := _result(ctx, 'ui.snapshot')['diagnostics']['trayTint'])['source'] == source
                                   and t['panel'] == expected else None),
                           'resident re-reads the shared native theme before baseline', timeout=15)
     else:

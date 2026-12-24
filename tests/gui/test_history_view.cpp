@@ -988,5 +988,29 @@ private slots:
   PUTGD_TRY_COMPARE(model->rowCount(),1);
   PUTGD_TRY_COMPARE(count->text(),strings::history::window::count_of_total(QLocale().toString(1),strings::history::window::items(2)));
  }
+ // #3845: when no removed-destination target is forgettable, the dialog has only a Close
+ // button and must not tell the user to select Remove from History only.
+ void removedDestinationDialogMatchesOfferedRemoveButton(){
+  const auto makeTarget=[](const QString& id,bool forgettable,const QString& retainedBy){
+   QJsonObject receipt{{"destination",QJsonObject{{"profileId","gone"},{"providerId","s3"},{"settings",QJsonObject{{"bucket","b"}}}}},{"objectReference",QJsonObject{{"key",id+".png"}}}};
+   return QJsonObject{{"historyId",id},{"receipt",receipt},{"destinationRemoved",true},{"forgettable",forgettable},{"retainedBy",retainedBy}};
+  };
+  {
+   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(nullptr,{{"targets",QJsonArray{makeTarget("kept-1",false,"deletion")}}},{{"kept-1","kept.png"}},{}));
+   QVERIFY(!dialog->findChild<QPushButton*>("forgetHistoryRecords"));
+   QVERIFY(dialog->findChild<QPushButton*>("confirmCancel"));
+   auto* text=dialog->findChild<QLabel*>("deleteConfirmationText");QVERIFY(text);
+   QVERIFY2(!text->text().contains("Select Remove from History only"),qPrintable(text->text()));
+   QVERIFY2(text->text().contains("Add a destination for the same place again to delete it."),qPrintable(text->text()));
+   QVERIFY2(text->text().contains("can't be removed from History yet"),qPrintable(text->text()));
+  }
+  {
+   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(nullptr,{{"targets",QJsonArray{makeTarget("free-1",true,"")}}},{{"free-1","free.png"}},{}));
+   auto* forget=dialog->findChild<QPushButton*>("forgetHistoryRecords");QVERIFY(forget);
+   auto* text=dialog->findChild<QLabel*>("deleteConfirmationText");QVERIFY(text);
+   QVERIFY2(text->text().contains("Select Remove from History only"),qPrintable(text->text()));
+   QCOMPARE(dialog->property("forgetIds").toJsonArray(),QJsonArray{"free-1"});
+  }
+ }
 };QTEST_MAIN(HistoryGui)
 #include "test_history_view.moc"

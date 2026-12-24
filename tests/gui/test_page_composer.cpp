@@ -3,6 +3,7 @@
 // agents unable to drive what a person can. The resident's own page rules (bytes, pins, building) are tested with it.
 #include <QApplication>
 #include <QFocusEvent>
+#include <QFontInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
@@ -13,12 +14,16 @@
 #include <QUrl>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRawFont>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTextEdit>
 #include <QTimer>
 #include <QToolButton>
+#include "ui/Fonts.h"
 #include "ui/PageComposer.h"
 #include "ui/Ui.h"
 #include "fixtures/Waits.h"
@@ -394,6 +399,65 @@ private slots:
  // #2288: on a 1080p screen the window opens as tall as its rows need (six show whole, one isn't a big empty window),
  // twenty take 85% of the height and scroll, rows added while it's open make it taller, and a size the person gave it
  // stays the next time it opens.
+ // #3801: text inputs keep the primary font's metrics while placing the system
+ // color emoji family ahead of Fontconfig symbol fonts.
+ void emojiFieldsKeepMetricsAndRenderColorEmoji(){
+  Fonts::load();Ui::apply(*qApp);
+  const QFont emojiProbe(QStringLiteral("emoji"));
+  const auto emojiFamily=QFontInfo(emojiProbe).family();
+  const auto emojiRaw=QRawFont::fromFont(emojiProbe);
+  const bool systemEmojiIsPicture=!emojiFamily.isEmpty()&&emojiRaw.isValid()&&
+   (!emojiRaw.fontTable("CBLC").isEmpty()||!emojiRaw.fontTable("CPAL").isEmpty()||!emojiRaw.fontTable("sbix").isEmpty()||!emojiRaw.fontTable("SVG ").isEmpty());
+  const auto sample=QString::fromUtf8("ÄÖÜ \xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7\xE2\x80\x8D\xF0\x9F\x91\xA6 \xF0\x9F\x87\xA9\xF0\x9F\x87\xAA \xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD \xF0\x9F\x9A\x80");
+  Harness h({"a.png"});
+  h.resident.draft["title"]=sample;
+  auto rows=h.resident.draft.value("rows").toArray();auto row0=rows[0].toObject();row0["caption"]=sample;rows[0]=row0;h.resident.draft["rows"]=rows;
+  QVERIFY(h.open());
+  auto* title=h.composer.findChild<QLineEdit*>("pageTitle");
+  const auto caps=h.captions();QVERIFY(title&&caps.size()==1);
+  auto* caption=caps.front();
+  const auto baseFont=QApplication::font();
+  QCOMPARE(title->font().pixelSize(),baseFont.pixelSize());
+  QCOMPARE(title->font().weight(),baseFont.weight());
+  QCOMPARE(title->fontMetrics().lineSpacing(),QFontMetrics(baseFont).lineSpacing());
+  QCOMPARE(caption->font().pixelSize(),baseFont.pixelSize());
+  QCOMPARE(caption->font().weight(),baseFont.weight());
+  QCOMPARE(caption->fontMetrics().lineSpacing(),QFontMetrics(baseFont).lineSpacing());
+  if(!systemEmojiIsPicture)return;
+  const auto titleFamilies=title->font().families();
+  const auto captionFamilies=caption->font().families();
+  QVERIFY2(titleFamilies.size()>=2&&titleFamilies.first()!=emojiFamily&&titleFamilies.contains(emojiFamily),qPrintable(titleFamilies.join(",")));
+  QVERIFY2(captionFamilies.size()>=2&&captionFamilies.first()!=emojiFamily&&captionFamilies.contains(emojiFamily),qPrintable(captionFamilies.join(",")));
+  QLineEdit roled;Ui::role(&roled,"editableTitle");roled.ensurePolished();
+  const auto roledFamilies=roled.font().families();
+  QVERIFY2(roledFamilies.size()>=2&&roledFamilies.first()!=emojiFamily&&roledFamilies.contains(emojiFamily),qPrintable(roledFamilies.join(",")));
+  QTextEdit rich;rich.ensurePolished();
+  const auto richFamilies=rich.font().families();
+  QVERIFY2(richFamilies.size()>=2&&richFamilies.first()!=emojiFamily&&richFamilies.contains(emojiFamily),qPrintable(richFamilies.join(",")));
+  title->clearFocus();caption->clearFocus();QCoreApplication::processEvents();
+  auto colorPixels=[](QWidget* w){
+   const QImage img=w->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+   int count=0;
+   for(int y=4;y<img.height()-4;++y)for(int x=4;x<img.width()-4;++x){
+    const QRgb p=img.pixel(x,y);
+    if(std::max({qRed(p),qGreen(p),qBlue(p)})-std::min({qRed(p),qGreen(p),qBlue(p)})>40)++count;
+   }
+   return count;
+  };
+  const int titleColor=colorPixels(title),captionColor=colorPixels(caption);
+  QVERIFY2(titleColor>20,qPrintable(QString("title emoji not color: %1").arg(titleColor)));
+  QVERIFY2(captionColor>20,qPrintable(QString("caption emoji not color: %1").arg(captionColor)));
+  // Open text fields that had no font of their own still follow font size and app family changes.
+  const auto restoreAppFont=qScopeGuard([baseFont]{QApplication::setFont(baseFont);});
+  QFont changed(QStringLiteral("DejaVu Serif"));changed.setPixelSize(baseFont.pixelSize()+6);
+  h.composer.setFont(changed);QCoreApplication::processEvents();
+  QCOMPARE(title->font().pixelSize(),changed.pixelSize());
+  QCOMPARE(caption->font().pixelSize(),changed.pixelSize());
+  QLineEdit standalone;standalone.ensurePolished();
+  QApplication::setFont(changed);QCoreApplication::processEvents();
+  QCOMPARE(standalone.font().pixelSize(),changed.pixelSize());
+  QVERIFY2(standalone.font().families().first()==QStringLiteral("DejaVu Serif")&&standalone.font().families().contains(emojiFamily),qPrintable(standalone.font().families().join(",")));
+ }
 };
 QTEST_MAIN(PageComposerGui)
 #include "test_page_composer.moc"

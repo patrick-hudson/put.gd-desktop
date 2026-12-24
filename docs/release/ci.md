@@ -911,9 +911,10 @@ up. Each run does this:
      video, perf, latency, benchmark, memory, timing or profiling);
    - another session holds k72's quiet lease (`--resource quiet`);
    - another weekly run holds `~/.local/state/putgd-stress/weekly.lock`;
-   - a `ctest` or `stress_suite.py` process (any owner, matched by its exact
-     name) is still running, or the load is still above the CPU count, after
-     an hour of waiting. It never stops those processes.
+   - a `ctest` or `stress_suite.py` process younger than 24 hours (any owner,
+     matched by its exact name) is still running, or the load is still above
+     the CPU count, after an hour of waiting. Processes older than 24 hours are
+     logged as stale and ignored; it never stops processes it did not start.
 
    It never takes the quiet lease, which is for timing runs only
    ([quiet leases](../lab/remote-builders.md#quiet-leases-for-timing-runs)):
@@ -926,10 +927,16 @@ up. Each run does this:
    the other suites and the load again, and the locks once more after that
    wait.
 2. **It fetches `origin/nightly`** into its own tree, `~/work/put.gd-stress`,
-   with `build/sdk` and `build/dependencies` linked to `~/work/put.gd/build/`.
-   It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and builds with `-j3`.
-   It removes the previous `build/dev` first only when the disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
-   the build.
+   and verifies or provisions the locked AWS SDK in `build/sdk` with
+   `tools/ci/sdk_cache.py` and `tools/ci/provision-linux-sdk.sh`
+   (`PUTGD_SDK_JOBS=3`), unlinking any legacy symlinks without touching their
+   targets and removing temporary `build/aws` and `build/dependencies` after
+   sealing. It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and
+   `-DPUTGD_AWS_SOURCE_DIR=<tree>/build/sdk/share/putgd-ci/aws-sdk-source-licenses`
+   and builds with `-j3`. It removes the previous `build/dev` when the SDK is
+   reprovisioned or when the disk lacks the reserve from
+   [lab-storage.md](../lab/lab-storage.md): 10 GiB plus the build (plus 2 GiB
+   of headroom while provisioning the SDK).
 3. **It runs the tests:** `stress_suite.py --iterations 10 --hogs 4
    --hog-nice 19 --time-scale 3 -- --preset dev -L integration --parallel 4
    --resource-spec-file tools/ci/ctest-resources.json`.
@@ -941,9 +948,14 @@ up. Each run does this:
 5. **It reports to the tracker:** `flake_ledger.py issues` adds a comment to
    the `flaky-test` issue of every test that failed a run, opening or
    reopening the issue as CI does. The comment gives the failure count, the
-   commit and the first failure line. This uses a fine-grained token at
-   `~/.config/putgd-stress/github-token` (see
-   [remote-builders.md](../lab/remote-builders.md#weekly-stress-lane-on-k72)).
+   commit and the first failure line. When a week is skipped or does not finish
+   (`skipped`, `build-failed`, `stress-failed`, `interrupted`, `error`, or
+   `weekly.lock` contention), `stress_weekly.py` posts one short comment on
+   `--status-issue` (default `#1003`, "Nightly desktop results") with a
+   sanitized reason, date, status and commit, keeping host names, paths, user
+   names, build output and other sessions' lock details only in local logs.
+   Both use the fine-grained token at `~/.config/putgd-stress/github-token`
+   (see [remote-builders.md](../lab/remote-builders.md#weekly-stress-lane-on-k72)).
    Without the token, the run logs why and keeps its local results.
 
 To see a week's result, read `summary.md` in the newest `weekly-*` directory,

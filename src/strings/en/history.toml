@@ -2727,6 +2727,13 @@ count = "count"
 params = {count = "int"}
 context = "What happens when the files' destinations were removed."
 
+[history.deletion.removed_kept]
+one = "The destination for this file was removed from Destinations, so put.gd can't delete it remotely. Add a destination for the same place again to delete it."
+other = "The destination for these files was removed from Destinations, so put.gd can't delete them remotely. Add a destination for the same place again to delete them."
+count = "count"
+params = {count = "int"}
+context = "What happens when the files' destinations were removed and none can be removed from History yet."
+
 [history.deletion.others_separately]
 one = "1 other selected file can be deleted separately."
 other = "%{count} other selected files can be deleted separately."

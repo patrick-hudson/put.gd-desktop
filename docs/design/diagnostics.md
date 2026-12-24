@@ -915,14 +915,15 @@ operation, item, deletion, link change or setup IDs, and its next steps as butto
 | Unlock saved credentials | For a failed upload, `setup.unlockCredentials` for the destination, which Retry uses too. The same for an entry about a destination only, such as a failed test. For an item already uploaded, `history.unlockCredentials` for the destination its receipt names. The keyring may prompt. Offered only when the credentials aren't loaded (`credential_setup_required`, or the keyring didn't answer or refused access), never for a key the destination refused (`s3_permission_denied`, `credential_invalid` …), which offers Open destination settings |
 | Open destination settings | opens Destinations on that destination |
 | Retry deletion, Retry upload, Retry local copy, Copy again, Test connection again | `delete.retry`, `operation.retry`, `operation.retryLocalSave`, `operation.copy` or `setup.testDestination`; offered only for a failed outcome, never for a refused call, whose repeat could do something else (a refused share-only retry is not an upload retry) |
-| Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Destinations again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
+| Remove from History only | offered for `destination_removed` while the item is in History and can be forgotten (no unsettled deletion that may have reached the destination and no unfinished share-link change; offered again once a hold clears). Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same if a hold appears or the destination is in Destinations again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |
 | Show in History | opens History with the item selected |
 | Save diagnostics for this operation | a local package for that operation |
 
 A resolved entry keeps Show in History and Save diagnostics, not the steps that would
 fix it. An entry whose destination was removed from Destinations (`destination_removed`)
 offers neither Unlock, Open destination settings nor Retry, and offers Remove from
-History only. **Technical details** shows the entry as recorded, with **Copy details**.
+History only while the record is not retained. **Technical details** shows the entry as
+recorded, with **Copy details**.
 
 ### History
 

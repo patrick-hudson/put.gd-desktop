@@ -879,5 +879,37 @@ raise SystemExit(suite.main(['run', '--resume', sys.argv[1]]))
         self.assertEqual(process.returncode, 75)
 
 
+class Catalog(unittest.TestCase):
+    def test_a_named_one_is_the_only_one_and_must_be_of_this_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            (place / 'manifest.json').write_text(json.dumps({'build': {'gitCommit': 'a' * 40, 'dirty': False}}))
+            self.assertEqual(suite.catalog('v1', 'a' * 40, place), place)
+            with self.assertRaises(suite.CouldntRun):
+                suite.catalog('v1', 'b' * 40, place)
+
+
+class MediaPrograms(unittest.TestCase):
+    def test_only_a_debian_kind_of_system_without_them_borrows_its_own(self):
+        def lent(*there):
+            with mock.patch.object(suite.shutil, 'which', side_effect=lambda name: name in there), \
+                    mock.patch.object(suite, 'borrowed', return_value=Path('/b')) as borrowed:
+                return suite.media_programs(), borrowed.call_args
+        self.assertEqual(lent('apt-get', 'ffmpeg', 'ffprobe'), ({}, None))
+        self.assertEqual(lent(), ({}, None))
+        programs, asked = lent('apt-get')
+        self.assertEqual((sorted(programs), asked), (['ffmpeg', 'ffprobe'], mock.call('ffmpeg', ['ffmpeg'])))
+        self.assertIn('exec /b/usr/bin/ffprobe "$@"', programs['ffprobe'])
+
+
+class Clipboard(unittest.TestCase):
+    def test_only_gnome_gets_a_text_first_because_it_brings_a_picture_back(self):
+        for desktop, wanted in (('GNOME', [['wl-copy', 'put.gd'], ['wl-copy', '--clear']]), ('Hyprland', [['wl-copy', '--clear']])):
+            with self.subTest(desktop), mock.patch.object(suite.time, 'sleep'), mock.patch.object(suite.subprocess, 'run') as run, \
+                    mock.patch.object(suite, 'desktop_environment', return_value=({'XDG_CURRENT_DESKTOP': desktop, 'XDG_SESSION_TYPE': 'wayland'}, None)):
+                suite.clear_clipboard()
+                self.assertEqual([c.args[0] for c in run.call_args_list if c.args[0][0] == 'wl-copy'], wanted)
+
+
 if __name__ == '__main__':
     unittest.main()

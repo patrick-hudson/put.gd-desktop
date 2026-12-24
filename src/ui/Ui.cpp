@@ -14,7 +14,9 @@
 #include <QDynamicPropertyChangeEvent>
 #include <QFocusEvent>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QFontMetricsF>
+#include <QRawFont>
 #include <QtMath>
 #include <QHash>
 #include <QIconEngine>
@@ -383,6 +385,33 @@ QFont monoFont(int pixels) {
     f.setPixelSize(scaled(pixels));
     return f;
 }
+namespace {
+QString colorEmojiFamily() {
+    static const QString cached = []() -> QString {
+        const QFont probe(QStringLiteral("emoji"));
+        const auto family = QFontInfo(probe).family();
+        if (family.isEmpty()) return {};
+        const auto raw = QRawFont::fromFont(probe);
+        if (!raw.isValid()) return {};
+        const bool picture = !raw.fontTable("CBLC").isEmpty() || !raw.fontTable("CPAL").isEmpty()
+            || !raw.fontTable("sbix").isEmpty() || !raw.fontTable("SVG ").isEmpty()
+            || (raw.fontTable("loca").isEmpty() && raw.fontTable("CFF ").isEmpty() && raw.fontTable("CFF2").isEmpty());
+        return picture ? family : QString();
+    }();
+    return cached;
+}
+}
+QFont withColorEmoji(QFont font) {
+    const auto emoji = colorEmojiFamily();
+    if (emoji.isEmpty()) return font;
+    const auto primary = QFontInfo(font).family();
+    auto families = font.families();
+    if (families.isEmpty() && !font.family().isEmpty()) families.append(font.family());
+    if (!primary.isEmpty() && !families.contains(primary)) families.append(primary);
+    if (!families.contains(emoji)) families.append(emoji);
+    if (!families.isEmpty()) font.setFamilies(families);
+    return font;
+}
 QColor mix(const QColor& a, const QColor& b, qreal amount) {
     return QColor::fromRgbF(a.redF() + (b.redF() - a.redF()) * amount, a.greenF() + (b.greenF() - a.greenF()) * amount,
                             a.blueF() + (b.blueF() - a.blueF()) * amount, a.alphaF() + (b.alphaF() - a.alphaF()) * amount);
@@ -627,6 +656,13 @@ void setMono(QWidget* widget, int pixels) {
 void Style::polish(QPalette& palette) { palette = Ui::palette(); }
 
 bool Style::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::ApplicationFontChange) {
+        if (auto* widget = qobject_cast<QWidget*>(watched); widget && widget->property("uiEmojiFont").toBool()) {
+            widget->setFont(QFont());
+            widget->setProperty("uiEmojiFont", {});
+            polish(widget);
+        }
+    }
     if (event->type() == QEvent::DynamicPropertyChange
         && (static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "uiDensity"
             || static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName() == "uiTight")) {
@@ -694,9 +730,10 @@ void Style::polish(QWidget* widget) {
     const bool locked = isLocked(widget);
     const bool buttonControl = qobject_cast<QAbstractButton*>(widget);
     const bool bodyControl = qobject_cast<QComboBox*>(widget) || buttonControl;
+    const bool textInput = qobject_cast<QLineEdit*>(widget) || qobject_cast<QPlainTextEdit*>(widget) || qobject_cast<QTextEdit*>(widget);
     const int monoPixels = widget->property("uiMonoPixels").toInt();
     const bool bannerMessage = widget->property("uiBannerMessage").toBool();
-    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !bannerMessage) return;
+    if (name.isEmpty() && tone.isEmpty() && binding.isEmpty() && !locked && !bodyControl && !monoPixels && !bannerMessage && !textInput) return;
     const auto& c = t();
     QColor colour;
     QFont f;
@@ -748,9 +785,25 @@ void Style::polish(QWidget* widget) {
     else if (name == "notice") colour = c.text;
     if (bannerMessage) colour = c.text;
     if (setFont) {
+        if (textInput) f = withColorEmoji(f);
         widget->setFont(f);
         widget->setProperty("uiFont", true);
+        widget->setProperty("uiEmojiFont", {});
         widget->updateGeometry();
+    } else if (textInput) {
+        const auto current = widget->font();
+        const auto updated = withColorEmoji(current);
+        if (updated.families() != current.families()) {
+            if (widget->testAttribute(Qt::WA_SetFont)) {
+                widget->setFont(updated);
+            } else {
+                QFont familiesOnly;
+                familiesOnly.setFamilies(updated.families());
+                widget->setFont(familiesOnly);
+                widget->setProperty("uiEmojiFont", true);
+                widget->installEventFilter(this);
+            }
+        }
     }
     if (auto* label = qobject_cast<QLabel*>(widget); label && setFont && (name == "caption" || name == "body" || name == "label" || name == "section" || name == "page")) {
         const bool section = name == "section" || name == "sectionTitle";
@@ -803,7 +856,11 @@ void Style::polish(QWidget* widget) {
 }
 
 void Style::unpolish(QWidget* widget) {
-    if (widget->property("uiFont").toBool()) { widget->setFont(QFont()); widget->setProperty("uiFont", {}); }
+    if (widget->property("uiFont").toBool() || widget->property("uiEmojiFont").toBool()) {
+        widget->setFont(QFont());
+        widget->setProperty("uiFont", {});
+        widget->setProperty("uiEmojiFont", {});
+    }
     if (widget->property("uiPalette").toBool()) { widget->setPalette(QPalette()); widget->setProperty("uiPalette", {}); }
     if (widget->property("uiMargin").toBool()) {
         if (auto* text = qobject_cast<QLabel*>(widget)) { text->setMargin(0); text->setMinimumSize(0, 0); }

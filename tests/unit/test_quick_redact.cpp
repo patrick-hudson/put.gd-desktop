@@ -3996,6 +3996,70 @@ private slots:
    // Structural covers the word whole because pass=sunshine was not covered by a sub-word span.
    QVERIFY(m.first().spans.isEmpty());}
  }
+ // #3780: labelled license, licence, product and activation keys are covered whole inline, in
+ // settings-page row layouts, and stacked, under both Keys and tokens and All of these, while
+ // ordinary prose, placeholders, tables with a Key column, and software license text stay visible.
+ void labelledLicenseKeys() {
+  const QString k1=QStringList{"ACME","9R4T2","7W5K8","3M6N1","8P2V5"}.join('-');
+  const QString k2=QStringList{"NWPRO","8K4M9","7P2Q6","5R3T8","9V1W4"}.join('-');
+  const QString k3=QStringList{"ACTV","4H7J2","9K3L6","8M5N1","2P4Q7"}.join('-');
+  const auto placed=[](const QList<QPair<QString,int>>& row,int line){
+   QList<RecognizedWord> out;
+   for(const auto& [text,x]:row)out.append({text,QRect(x,line*40,int(text.size())*8,20),90,line});
+   return out;
+  };
+  // 1. Same line with colon (Keys and tokens and All of these).
+  for(const QStringList& cats:{QStringList{"key"},all}){
+   QCOMPARE(found(words("Product License Key: "+k1),cats),QStringList{"key: "+k1});
+   QCOMPARE(found(words("License Key: "+k1),cats),QStringList{"key: "+k1});
+   QCOMPARE(found(words("Licence Key: "+k1),cats),QStringList{"key: "+k1});
+   QCOMPARE(found(words("Product Key: "+k2),cats),QStringList{"key: "+k2});
+   QCOMPARE(found(words("Activation Key: "+k3),cats),QStringList{"key: "+k3});
+   QCOMPARE(found(words("Product License Key: "+k1+" (Active)"),cats),QStringList{"key: "+k1});
+   // Settings-page row layout (no colon, value in right column).
+   QCOMPARE(found(placed({{"Product",24},{"License",88},{"Key",152},{k2,320}},0),cats),QStringList{"key: "+k2});
+   QCOMPARE(found(placed({{"Licence",24},{"Key",88},{k1,320}},0),cats),QStringList{"key: "+k1});
+   QCOMPARE(found(placed({{"Product",24},{"Key",88},{k2,320}},0),cats),QStringList{"key: "+k2});
+   QCOMPARE(found(placed({{"Activation",24},{"Key",112},{k3,320}},0),cats),QStringList{"key: "+k3});
+  }
+  // Env/config assignments, stacked layout, and hyphen-wrapped key.
+  for(const auto& [var,val]:{std::pair{"LICENSE_KEY",k1},{"PRODUCT_KEY",k2},{"ACTIVATION_KEY",k3}}){
+   const QString pair=QString(var)+'='+val;
+   QCOMPARE(found(words(pair),QStringList{"key"}),QStringList{"key: "+pair});
+  }
+  QCOMPARE(found(placed({{"Product",28},{"License",92},{"Key",156}},0)+placed({{k1,28}},1),QStringList{"key"}),QStringList{"key: "+k1});
+  QCOMPARE(found(words("Product License Key: "+k1.left(11)+" | "+k1.mid(11)),all),QStringList{"key: "+k1.left(11)+" "+k1.mid(11)});
+  // 2. Ordinary pages stay untouched under both Keys and tokens and All of these.
+  for(const QStringList& cats:{QStringList{"key"},all}){
+   QCOMPARE(found(words("Product key features"),cats),QStringList{});
+   QCOMPARE(found(words("Product key features: Offline"),cats),QStringList{});
+   QCOMPARE(found(placed({{"Product",24},{"key",88},{"features",120}},0)+placed({{"256-bit",24},{"AES",88}},1),cats),QStringList{});
+   QCOMPARE(found(words("License key: not set"),cats),QStringList{});
+   QCOMPARE(found(words("License key: not-set"),cats),QStringList{});
+   QCOMPARE(found(words("License key: unset"),cats),QStringList{});
+   QCOMPARE(found(placed({{"License",24},{"key:",88},{"not",128},{"set",154}},0),cats),QStringList{});
+   QCOMPARE(found(placed({{"License",24},{"Key",88},{"Not",320},{"set",352}},0),cats),QStringList{});
+   QCOMPARE(found(words("Activation key required"),cats),QStringList{});
+   QCOMPARE(found(words("Activation key: required"),cats),QStringList{});
+   QCOMPARE(found(words("Activation key required: yes"),cats),QStringList{});
+   QCOMPARE(found(placed({{"Activation",24},{"key",112},{"required",144}},0)+placed({{"Step",24},{"1",64}},1),cats),QStringList{});
+   // Product table with a Key column.
+   const auto table=placed({{"Product",24},{"Key",220},{"Price",380}},0)
+    +placed({{"Widget",24},{"WDG-1042",220},{"$19",380}},1)
+    +placed({{"Router",24},{"RTR-9034",220},{"$89",380}},2);
+   QCOMPARE(found(table,cats),QStringList{});
+   const auto twoCol=placed({{"Product",24},{"Key",220}},0)
+    +placed({{"Widget",24},{"WDG-1042",220}},1)
+    +placed({{"Router",24},{"RTR-9034",220}},2);
+   QCOMPARE(found(twoCol,cats),QStringList{});
+   // Software license text and placeholders.
+   QCOMPARE(found(words("MIT License | Permission is hereby granted, free of charge, to any person obtaining a copy"),cats),QStringList{});
+   QCOMPARE(found(words("License: Apache-2.0 | SPDX-License-Identifier: MIT"),cats),QStringList{});
+   QCOMPARE(found(words("Without a valid license key, the software runs in evaluation mode. | You may not share your product key or activation key with third parties."),cats),QStringList{});
+   QCOMPARE(found(words("Section 4. License Key: You are granted a non-exclusive license to use this software."),cats),QStringList{});
+   QCOMPARE(found(words("License key: your-license-key-here | Product key: sample-product-key"),cats),QStringList{});
+  }
+ }
 };
 QTEST_APPLESS_MAIN(QuickRedactTest)
 #include "test_quick_redact.moc"

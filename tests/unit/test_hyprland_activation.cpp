@@ -2,6 +2,7 @@
 // putgd::activateWindow() asks Hyprland over its IPC socket to focus this process's own window,
 // only when a click or hotkey carried a token, and never by itself.
 #include "core/ActivationToken.h"
+#include "core/HostEnvironment.h"
 #include "ui/WindowActivation.h"
 
 #include <QApplication>
@@ -114,9 +115,9 @@ private:
 };
 
 QByteArray clientsJson(const QJsonArray& array) { return QJsonDocument(array).toJson(QJsonDocument::Compact); }
-QJsonObject clientEntry(const QString& address, qint64 pid, const QString& title, bool mapped = true)
+QJsonObject clientEntry(const QString& address, qint64 pid, const QString& title, bool mapped = true, bool floating = false)
 {
-    return {{"address", address}, {"pid", double(pid)}, {"title", title}, {"mapped", mapped}};
+    return {{"address", address}, {"pid", double(pid)}, {"title", title}, {"mapped", mapped}, {"floating", floating}};
 }
 }
 
@@ -270,6 +271,52 @@ private slots:
         window.reset();
         server_->releaseHeld();
         PUTGD_COMPARE_STEADY(server_->received.size(), 1, 200);
+    }
+
+    // #3828: focusing a floating prompt also brings it above covering floating windows.
+    void raisesFloatingWindowToTopOnHyprland()
+    {
+        const qint64 self = QCoreApplication::applicationPid();
+        server_->respond = [self](const QString& req) -> QByteArray {
+            if (req == "j/clients") return clientsJson({clientEntry("0xfeed", self, "Sensitive text found — put.gd", true, true)});
+            return "ok";
+        };
+        QWidget window;
+        window.setWindowTitle("Sensitive text found — put.gd");
+        activateWindow(&window, "mako-token");
+        PUTGD_TRY_COMPARE(server_->received.size(), 3);
+        QCOMPARE(server_->received.at(0), QString("j/clients"));
+        QCOMPARE(server_->received.at(1), QString("dispatch hl.dsp.focus({ window = \"address:0xfeed\" })"));
+        QCOMPARE(server_->received.at(2), QString("dispatch hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:0xfeed\" })"));
+
+        server_->received.clear();
+        server_->respond = [self](const QString& req) -> QByteArray {
+            if (req == "j/clients") return clientsJson({clientEntry("0xf00d", self, "Sensitive text found — put.gd", true, true)});
+            if (req.startsWith("dispatch hl.dsp.focus")) return "Invalid dispatcher";
+            return "ok";
+        };
+        activateWindow(&window, "mako-token");
+        PUTGD_TRY_COMPARE(server_->received.size(), 4);
+        QCOMPARE(server_->received.at(2), QString("dispatch focuswindow address:0xf00d"));
+        QCOMPARE(server_->received.at(3), QString("dispatch alterzorder top,address:0xf00d"));
+    }
+
+    // #3828: putgd-ui --edit-image clears XDG_CURRENT_DESKTOP after host::keep(); Hyprland activation still runs.
+    void focusesOwnWindowWhenCurrentDesktopWasClearedAndKept()
+    {
+        const qint64 self = QCoreApplication::applicationPid();
+        server_->respond = [self](const QString& req) -> QByteArray {
+            if (req == "j/clients") return clientsJson({clientEntry("0xabcd", self, "Sensitive text found — put.gd", true, true)});
+            return "ok";
+        };
+        host::keep("XDG_CURRENT_DESKTOP");
+        qunsetenv("XDG_CURRENT_DESKTOP");
+        QWidget window;
+        window.setWindowTitle("Sensitive text found — put.gd");
+        activateWindow(&window, "mako-token");
+        PUTGD_TRY_COMPARE(server_->received.size(), 3);
+        QCOMPARE(server_->received.at(1), QString("dispatch hl.dsp.focus({ window = \"address:0xabcd\" })"));
+        QCOMPARE(server_->received.at(2), QString("dispatch hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:0xabcd\" })"));
     }
 };
 

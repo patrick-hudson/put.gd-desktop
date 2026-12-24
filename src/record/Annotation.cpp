@@ -43,15 +43,15 @@ editor::Shape annotationShape(const RecordingMask& mask) {
     return shape;
 }
 LabelPaths freezeLabels(const QList<RecordingMask>& masks) {
-    LabelPaths paths;
+    LabelPaths labels;
     for (qsizetype i = 0; i < masks.size(); ++i) {
         const auto& m = masks[i];
-        if (m.kind == "text") paths.insert(i, editor::textPath(annotationShape(m)));
-        if (m.kind == "step") paths.insert(i, editor::stepLabelPath(annotationShape(m)));
+        if (m.kind == "text") labels.insert(i, editor::textGraphic(annotationShape(m)));
+        if (m.kind == "step") labels.insert(i, {editor::stepLabelPath(annotationShape(m)), {}, {}});
     }
-    return paths;
+    return labels;
 }
-void paintAnnotation(QPainter& painter, const RecordingMask& mask, const QPainterPath* label) {
+void paintAnnotation(QPainter& painter, const RecordingMask& mask, const editor::TextGraphic* label) {
     auto shape = annotationShape(mask);
     // A video highlighter is a constant translucent wash. Never sample the source.
     if (shape.kind == editor::Shape::Kind::Highlight) {
@@ -83,8 +83,8 @@ void paintAnnotations(QImage& image, const QList<RecordingMask>& masks, const QS
             painter.begin(&image);
             painter.scale(double(image.width()) / canvas.width(), double(image.height()) / canvas.height());
         }
-        const auto path = labels.constFind(i);
-        paintAnnotation(painter, mask, path == labels.cend() ? nullptr : &path.value());
+        const auto label = labels.constFind(i);
+        paintAnnotation(painter, mask, label == labels.cend() ? nullptr : &label.value());
     }
 }
 void fitText(RecordingMask& mask, const QSize& canvas) {
