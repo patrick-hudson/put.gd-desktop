@@ -287,7 +287,7 @@ class TheRowsOfFailedActions(unittest.TestCase):
 
     def run_it(self, red, **wrong):
         late = list(wrong.get('late', ()))      # one number for each failure
-        app = {'row': None, 'page': 'Settings', 'banner': False, 'badge': False, 'clipboard': 'text', 'kind': 'files', 'late': 0, 'asked': False}
+        app = {'row': None, 'page': 'Settings', 'banner': False, 'badge': False, 'clipboard': 'text', 'kind': 'files', 'late': 0, 'asked': False, 'saved': []}
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         ctx = Context(Path(folder.name) / 'run', red, names=('tray.icon-attention', 'tray.menu-attention'))
@@ -306,6 +306,10 @@ class TheRowsOfFailedActions(unittest.TestCase):
             return value
 
         def keys(chord):
+            if app['kind'] == wrong.get('saves'):
+                app['saved'].append({'id': 'op1'})
+            if app['kind'] in (wrong.get('saves'), wrong.get('sleeps')):
+                return
             app['badge'], app['late'] = True, late.pop(0) if late else 0
             app['row'] = None if wrong.get('no_row') == app['kind'] else self.ROWS[app['kind']]
 
@@ -346,7 +350,9 @@ class TheRowsOfFailedActions(unittest.TestCase):
             return SimpleNamespace(output_dir='/run/out', profile_id='s3')
         ctx.wait, ctx.keys, ctx.view, ctx.fixture = wait, keys, view, fixture
         ctx._fixture_manager, ctx.target = SimpleNamespace(scope=None), SimpleNamespace(root='/run')
-        ctx.call = lambda method: {'diagnostics': {'trayIcon': {'activity': 'failed' if app['badge'] else 'idle'}}}
+        answers = {'ui.snapshot': lambda: {'diagnostics': {'trayIcon': {'activity': 'failed' if app['badge'] else 'idle'}}}, 'operation.recent': lambda: {'operations': list(app['saved'])},
+                   'operation.inspect': lambda: {'action': 'clipboard', 'state': 'completed', 'phase': 'completed', 'items': [{'local': {'status': 'saved'}}]}}
+        ctx.call = lambda method, options=None: answers[method]()
         with mock.patch.multiple(tray, _begin=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _menu=mock.DEFAULT, _dismiss_menu=mock.DEFAULT,
                                  _shell=mock.DEFAULT, _clipboard=mock.DEFAULT, _bound=mock.DEFAULT, _published_glyphs=mock.DEFAULT,
                                  _on_bar=mock.Mock(return_value=([0, 0, 20, 20], None, None)), _moved=lambda ctx, box: box, _patch=patch, _press=press, _page=page, _row_read=read, _look=look,
@@ -371,6 +377,12 @@ class TheRowsOfFailedActions(unittest.TestCase):
             self.run_it(True, late=(2, 2))
         with self.assertRaisesRegex(RecipeBlocked, 'did not draw the icon of the failure in time'):
             self.run_it(True, late=(0, 30))
+
+    def test_a_press_that_ends_in_no_failure_says_what_putgd_did(self):
+        with self.assertRaisesRegex(RecipeBlocked, r"with no folder for local copies; put.gd shows idle; clipboard is completed, completed, local copies: \['saved'\]$"):
+            self.run_it(False, saves='blocked')
+        with self.assertRaisesRegex(RecipeBlocked, 'with nowhere to save or upload to; put.gd shows idle and started nothing$'):
+            self.run_it(False, sleeps='nowhere')
 
     def test_a_badge_too_small_to_read_is_no_missing_one(self):
         with self.assertRaisesRegex(RecipeBlocked, 'the badge is 4 pixels wide'):
