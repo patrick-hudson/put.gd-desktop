@@ -686,8 +686,10 @@ def alone(run):
 
 def execute(plan, out, red):
     row = dict(guest.rows().get(plan['desktop']) or {})
-    if not row or guard.machine() != BUILDER:
-        raise CouldntRun('these checks run only on %s, with an image of that desktop' % BUILDER)
+    if not row:
+        raise CouldntRun('this builder has no image of that desktop')
+    if guard.machine() != BUILDER and not plan.get('rehearsal'):
+        raise CouldntRun('the session is only on %s; elsewhere only `rehearse` works' % BUILDER)
     row.update(package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
     run, session = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7]), '%s-%s' % (OWNER, uuid.uuid4().hex[:12])
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):

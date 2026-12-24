@@ -33,7 +33,7 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     sys.argv[1:2] = []
     home = Path(os.environ['HOME'])
     from tools.lab.map_suite import guest, proton, source
-    guard.machine, guard.EVERY = lambda: 'd69', .1
+    guard.machine, guard.EVERY = lambda: os.environ.get('BUILDER', 'd69'), .1
     proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 3
     proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, float(os.environ.get('SHORTEST', 0))
     proton.alone = proton.online = lambda *_: None
@@ -582,9 +582,17 @@ def test_nothing_is_lent_to_a_guest_that_lacks_something(start, tmp_path, bad, w
     assert code == 75 and why in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
 
 
-def test_a_rehearsal_lends_nothing(start, tmp_path):
+def test_no_other_builder_lends(start, tmp_path):
+    for name in ('asked', 'pid'):
+        (tmp_path / name).touch()
+    said, code = start(BUILDER='k72')
+    assert code == 75 and 'the session is only on d69' in said and not (tmp_path / 'asked').read_text() and not (tmp_path / 'pid').read_text()
+
+
+@pytest.mark.parametrize('builder', ['d69', 'k72'])
+def test_a_rehearsal_lends_nothing(start, tmp_path, builder):
     (tmp_path / 'asked').touch()
-    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short')
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BUILDER=builder)
     assert code == 0 and 'nothing was lent' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
 
 
