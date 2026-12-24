@@ -303,7 +303,7 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
      record["backupRemoved"]=removed;
      record["settled"]=true;
      const QJsonValue nextBackup=stillThere?QJsonValue(backup):QJsonValue();
-     if(state["installed"]!=record||state["backup"]!=nextBackup||!state["restored"].isNull()) {
+     if(state.value("installed")!=QJsonValue(record)||state.value("backup")!=nextBackup||!state.value("restored").isNull()) {
       state["installed"]=record;state["backup"]=nextBackup;state["restored"]=QJsonValue();changed=true;
      }
     } else if(!isSettled(state)) {
@@ -318,7 +318,7 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
   }
   QJsonArray keptArray;for(const auto& item:keptList)keptArray.append(item);
   if(keptArray.isEmpty()){if(state.contains("keptBackups")){state.remove("keptBackups");changed=true;}}
-  else if(state["keptBackups"]!=keptArray){state["keptBackups"]=keptArray;changed=true;}
+  else if(state.value("keptBackups")!=QJsonValue(keptArray)){state["keptBackups"]=keptArray;changed=true;}
   if(changed)writeState(stateRoot,state);
  }
  const bool openUpdate=unreadableState||
