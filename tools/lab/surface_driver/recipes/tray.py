@@ -984,6 +984,7 @@ def _dismiss_by_pixels(ctx, beside=None):
     place, hyprland = getattr(menu, 'place', None), (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
     bare = getattr(menu, 'bare', None) or getattr(menu, 'before', None)     # once a row was pressed, BEFORE has the menu in it
     bare = bare.crop(place) if place and bare else None
+    first = None        # the menu's place before the first key: a submenu or a scrolled menu looks different from MENU.OPEN
     # Omarchy keeps its card on Escape and on another right-click on the icon, which opens it again if it was closed (2026-12-24, #3733).
     for how in ('esc', 'esc', 'beside', None if hyprland else 'icon'):
         if menu.box() is None:
@@ -991,6 +992,7 @@ def _dismiss_by_pixels(ctx, beside=None):
         # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
         # focus gives a window another border on Omarchy.
         now = seen.screen(ctx).crop(place) if place else None
+        first = first or now
         same = seen.alike(bare, now) if bare else None
         if bare and same >= .95:
             ctx.note('the menu is closed; what else changed on the screen is no menu')
@@ -999,6 +1001,8 @@ def _dismiss_by_pixels(ctx, beside=None):
             opened = getattr(menu, 'open', None)
             if opened and seen.alike(opened, now) >= .9:
                 ctx.blocked('the tray menu is still open after Escape and a click beside it')
+            if first and seen.alike(first, now) >= .9:
+                ctx.blocked("Escape and a click beside the tray menu changed nothing in the menu's place, so a submenu or a scrolled menu can still be open")
             ctx.note('the place of the menu shows neither the menu nor what was there before it')
             return
         if bare and how == 'icon':

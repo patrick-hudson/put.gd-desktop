@@ -1961,9 +1961,10 @@ class TheClickInTheChecksOwnWindow(unittest.TestCase):
 class AMenuThatIsClosed(unittest.TestCase):
     """On Omarchy the click beside the menu took the focus from the review window, whose border changed: as large as a menu (#3733)."""
 
-    def steps(self, closes, border=True, submenu=False, known=True, kind="hyprctl", beside=None):
+    def steps(self, closes, border=True, submenu=False, known=True, kind="hyprctl", beside=None, stuck=False):
         """What is done until the menu counts as closed, on a screen where the step CLOSES closes it. The icon opens a closed one again.
-        SUBMENU: one is open over the menu's end, and the first Escape closes only that. KNOWN: there is a picture from before the menu."""
+        SUBMENU: one is open over the menu's end, and the first Escape closes only that. KNOWN: there is a picture from before the menu.
+        STUCK: neither the submenu nor the menu goes, whatever is done."""
         from PIL import Image, ImageDraw
         from tools.lab.surface_driver import tray_pixels
         did, state = [], {"menu": True, "focus": True, "submenu": False}
@@ -1997,7 +1998,9 @@ class AMenuThatIsClosed(unittest.TestCase):
 
         def step(name):
             did.append(name)
-            if state["submenu"]:
+            if stuck:
+                pass
+            elif state["submenu"]:
                 state["submenu"] = False
             elif name == "icon":
                 state["menu"] = not state["menu"]
@@ -2017,6 +2020,12 @@ class AMenuThatIsClosed(unittest.TestCase):
         for more in ({}, {"submenu": True}, {"known": False}):
             with self.subTest(more), self.assertRaisesRegex(RecipeBlocked, "still open after Escape and a click beside it"):
                 self.steps(None, **more)
+            self.assertEqual(self.did, ["esc", "esc", "beside"])
+
+    def test_a_submenu_that_stays_open_stops_the_check_too(self):
+        for more in ({}, {"known": False}):
+            with self.subTest(more), self.assertRaisesRegex(RecipeBlocked, "changed nothing in the menu's place, so a submenu"):
+                self.steps(None, submenu=True, stuck=True, **more)
             self.assertEqual(self.did, ["esc", "esc", "beside"])
 
     def test_on_other_desktops_the_icon_closes_a_menu_that_stays(self):
