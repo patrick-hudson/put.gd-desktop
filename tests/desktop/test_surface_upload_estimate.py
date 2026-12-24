@@ -169,7 +169,7 @@ class TheClick(unittest.TestCase):
 
     def test_anything_else_is_noticed(self):
         for how in ({}, {'arrived': {'bytes': 1000, 'mp4': False}}, {'arrived': {'bytes': upload_estimate.LIMIT + 1, 'mp4': True}},
-                    {'failed': {'status': 'failed', 'error': {'code': 'disk_space'}}, 'says': words(how='subject_is')},
+                    {'failed': {'status': 'failed', 'error': {'code': 'disk_space'}}, 'says': words(how='subject_is'), 'exported': None},
                     {'failed': self.refused, 'says': words()}, {'failed': self.refused, 'says': words(size='1 MB', how='subject_is'), 'exported': 1 << 20}):
             with self.subTest(how), self.assertRaisesRegex(RecipeFailed, '^' + upload_estimate.CLICKED):
                 self.click(**how)

@@ -200,6 +200,10 @@ def _clicked(ctx, scope, rid):
         in_turn.found(ctx, after_the_click=seen)
         ctx.expect('arrived' in seen and seen['arrived']['mp4'] and 0 < seen['arrived']['bytes'] <= LIMIT, CLICKED)
         return
+    if seen['refused'] != 'destination_object_too_large':
+        # Any other failed export leaves no file behind, and is put.gd's own fault.
+        in_turn.found(ctx, put_gd_says=seen['refused'])
+        ctx.expect(False, CLICKED)
     listed = ctx.shell('find ' + shlex.quote(ctx.target.root) + " -name 'export-*.mp4' -printf '%s\\n'")['stdout'].split()
     if len(listed) != 1:
         ctx.blocked('%d exported videos are there and not one' % len(listed))
@@ -213,7 +217,7 @@ def _clicked(ctx, scope, rid):
     ctx.hover(*review._video(ctx, rid))
     said, read = upload_limit.above_upload(_read(ctx, rid, 'the-exact-limit'), lambda words: says_exactly(words, size))
     in_turn.found(ctx, read_in_the_window=read, exported_bytes=size, put_gd_says=seen['refused'])
-    ctx.expect(said and exact() and size > LIMIT and seen['refused'] == 'destination_object_too_large', CLICKED)
+    ctx.expect(said and exact() and size > LIMIT, CLICKED)
 
 
 @recipe(NAME, needs=('selector-desktop',), timeout=1800, red=in_turn.red)
