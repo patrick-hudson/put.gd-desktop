@@ -3962,6 +3962,264 @@ QList<QList<int>> issuedCards(const QList<QString>& plain,const QList<Recognized
  }
  return cards;
 }
+// #3786: IBAN bank account numbers across all ISO 13616 countries, matched by exact country length
+// and ISO 7064 mod-97-10 checksum. Handles compact, space-grouped, 4-char hyphen-grouped, one line
+// wrap (within the same column), and O/0 or I/l/1 recognition slips only where the checksum proves it.
+QList<QList<int>> ibanMatches(const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
+ static const auto lengths=[]{
+  std::array<int,26*26> t{};
+  constexpr struct {char a,b;int n;} table[]={
+   {'A','D',24},{'A','E',23},{'A','L',28},{'A','T',20},{'A','Z',28},
+   {'B','A',20},{'B','E',16},{'B','G',22},{'B','H',22},{'B','I',27},{'B','R',29},{'B','Y',28},
+   {'C','H',21},{'C','R',22},{'C','Y',28},{'C','Z',24},
+   {'D','E',22},{'D','J',27},{'D','K',18},{'D','O',28},
+   {'E','E',20},{'E','G',29},{'E','S',24},
+   {'F','I',18},{'F','K',18},{'F','O',18},{'F','R',27},
+   {'G','B',22},{'G','E',22},{'G','I',23},{'G','L',18},{'G','R',27},{'G','T',28},
+   {'H','N',28},{'H','R',21},{'H','U',28},
+   {'I','E',22},{'I','L',23},{'I','Q',23},{'I','S',26},{'I','T',27},
+   {'J','O',30},
+   {'K','W',30},{'K','Z',20},
+   {'L','B',28},{'L','C',32},{'L','I',21},{'L','T',20},{'L','U',20},{'L','V',21},{'L','Y',25},
+   {'M','C',27},{'M','D',24},{'M','E',22},{'M','K',19},{'M','N',20},{'M','R',27},{'M','T',31},{'M','U',30},
+   {'N','I',28},{'N','L',18},{'N','O',15},
+   {'O','M',23},
+   {'P','K',24},{'P','L',28},{'P','S',29},{'P','T',25},
+   {'Q','A',29},
+   {'R','O',24},{'R','S',22},{'R','U',33},
+   {'S','A',24},{'S','C',31},{'S','D',18},{'S','E',24},{'S','I',19},{'S','K',24},{'S','M',27},{'S','O',23},{'S','T',25},{'S','V',28},
+   {'T','L',23},{'T','N',24},{'T','R',26},
+   {'U','A',29},
+   {'V','A',22},{'V','G',24},
+   {'X','K',20},
+   {'Y','E',30},
+  };
+  for(const auto& e:table)t[(e.a-'A')*26+(e.b-'A')]=e.n;
+  return t;
+ }();
+ const auto countryLength=[&](QChar a,QChar b){
+  if(a<'A'||a>'Z'||b<'A'||b>'Z')return 0;
+  return lengths[(a.unicode()-'A')*26+(b.unicode()-'A')];
+ };
+ const auto isIbanChar=[](QChar c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='l';};
+ const auto isDash=[](QChar c){const auto u=c.unicode();return u=='-'||u==0x2010||u==0x2011||u==0x2012||u==0x2013||u==0x2212;};
+ const auto isBorder=[](const QString& w){return w.size()==1&&QStringLiteral("|\u00A6\u2502\u2503\u2551").contains(w.at(0));};
+ const auto mod97Ok=[](const QString& s){
+  int d=0;bool nonZeroBban=false;
+  for(qsizetype i=0;i<s.size();++i){
+   const QChar c=s.at(i);
+   if(c>='0'&&c<='9')++d;
+   if(i>=4&&c!='0')nonZeroBban=true;
+  }
+  if(d<6||d*3<s.size()||!nonZeroBban)return false;
+  int rem=0;
+  for(qsizetype k=0;k<s.size();++k){
+   const QChar c=s.at((k+4)%s.size());
+   if(c>='0'&&c<='9')rem=(rem*10+(c.unicode()-'0'))%97;
+   else if(c>='A'&&c<='Z')rem=(rem*100+(c.unicode()-'A'+10))%97;
+   else return false;
+  }
+  return rem==1;
+ };
+ const auto validIban=[&](const QString& raw,int target){
+  if(raw.size()!=target||countryLength(raw.at(0),raw.at(1))!=target)return false;
+  QString base=raw;
+  for(int i:{2,3}){
+   QChar& c=base[i];
+   if(c=='O')c='0';else if(c=='I'||c=='l')c='1';
+   if(c<'0'||c>'9')return false;
+  }
+  const int check=(base.at(2).unicode()-'0')*10+(base.at(3).unicode()-'0');
+  if(check<2||check>98)return false;
+  for(qsizetype i=4;i<base.size();++i){
+   QChar& c=base[i];
+   if(c=='l')c='1';
+   if(!((c>='A'&&c<='Z')||(c>='0'&&c<='9')))return false;
+  }
+  if(mod97Ok(base))return true;
+  // OCR digit slips (O->0, I->1) in BBAN: first keep O/I next to another uppercase letter (bank codes like INGB, BOFS).
+  const auto otherUpper=[](QChar c){return c>='A'&&c<='Z'&&c!='O'&&c!='I';};
+  QString contextual=base;
+  for(qsizetype i=4;i<contextual.size();++i){
+   const QChar c=contextual.at(i);
+   if(c!='O'&&c!='I')continue;
+   const bool besideLetter=(i>4&&otherUpper(base.at(i-1)))||(i+1<base.size()&&otherUpper(base.at(i+1)));
+   if(!besideLetter)contextual[i]=c=='O'?QChar('0'):QChar('1');
+  }
+  if(contextual!=base&&mod97Ok(contextual))return true;
+  QString allDigits=base;
+  for(qsizetype i=4;i<allDigits.size();++i){
+   if(allDigits.at(i)=='O')allDigits[i]='0';
+   else if(allDigits.at(i)=='I')allDigits[i]='1';
+  }
+  if(allDigits!=base&&allDigits!=contextual&&mod97Ok(allDigits))return true;
+  // Bank-code letter slip (0->O, 1->I) in positions 4..7 when at least two other uppercase letters stand there.
+  int bankLetters=0;
+  for(qsizetype i=4;i<8&&i<contextual.size();++i)if(contextual.at(i)>='A'&&contextual.at(i)<='Z')++bankLetters;
+  if(bankLetters>=2){
+   for(qsizetype i=4;i<8&&i<contextual.size();++i){
+    const QChar c=contextual.at(i);
+    if(c!='0'&&c!='1')continue;
+    QString flipped=contextual;flipped[i]=c=='0'?QChar('O'):QChar('I');
+    if(mod97Ok(flipped))return true;
+   }
+  }
+  return false;
+ };
+ // Extract IBAN chars from a slice, allowing either no dashes or 4-char hyphenated groups (plus optional trailing wrap dash).
+ const auto extractPiece=[&](QStringView view,bool allowWrapDash,bool allowShortLast,QString& out,bool& wrapDash){
+  out.clear();wrapDash=false;
+  if(view.isEmpty())return false;
+  if(allowWrapDash&&isDash(view.back())){
+   view.chop(1);wrapDash=true;
+   if(view.isEmpty()||isDash(view.back()))return false;
+  }
+  bool sawDash=false;int groupLen=0;
+  for(qsizetype i=0;i<view.size();++i){
+   const QChar c=view.at(i);
+   if(isDash(c)){
+    if(groupLen!=4)return false;
+    sawDash=true;groupLen=0;
+   }else if(isIbanChar(c)){
+    out+=c;++groupLen;
+   }else return false;
+  }
+  if(sawDash){
+   if(groupLen==0)return false;
+   if(allowShortLast?(groupLen>4):(groupLen!=4))return false;
+  }
+  return !out.isEmpty();
+ };
+ struct LineSpan {int from=0,to=0,top=0,bottom=0,height=0;};
+ QList<LineSpan> lines;
+ for(int i=0;i<candidates.size();++i){
+  const auto& r=candidates.at(i).rect;
+  if(lines.isEmpty()||candidates.at(i).line!=candidates.at(lines.last().from).line)
+   lines.append({i,i+1,r.top(),r.bottom(),r.height()});
+  else{
+   auto& l=lines.last();l.to=i+1;
+   l.top=qMin(l.top,r.top());l.bottom=qMax(l.bottom,r.bottom());l.height=qMax(l.height,r.height());
+  }
+ }
+ QList<int> wordLine(candidates.size(),0);
+ for(int li=0;li<lines.size();++li)for(int w=lines.at(li).from;w<lines.at(li).to;++w)wordLine[w]=li;
+
+ QList<QList<int>> out;
+ QSet<int> used;
+ // Consume words on `lineIdx` starting at `startIdx`, appending to `acc` and `matched` until reaching `target`.
+ // Returns 1 if matched `target` and valid, 0 if partial (hit chunk end with < target), -1 if dead end.
+ const auto consumeLine=[&](int lineIdx,int startIdx,int target,QString& acc,QList<int>& matched,bool& endedWithDash){
+  const int endOfLine=lines.at(lineIdx).to;
+  for(int k=startIdx;k<endOfLine;++k){
+   if(used.contains(k))return -1;
+   if(k>startIdx&&(columnGap(plain,candidates,k)||isBorder(plain.at(k))))return 0;
+   if(endedWithDash)return -1;
+   const auto& w=plain.at(k);
+   // Find leading IBAN-or-dash span in word k.
+   qsizetype stop=0;
+   while(stop<w.size()){
+    const QChar c=w.at(stop);
+    if(isIbanChar(c))++stop;
+    else if(isDash(c)&&stop>0&&stop+1<w.size()&&isIbanChar(w.at(stop+1)))++stop;
+    else break;
+   }
+   const bool atChunkEnd=(k+1==endOfLine)||columnGap(plain,candidates,k+1)||isBorder(plain.at(k+1));
+   const bool trailingWrapDash=atChunkEnd&&stop>0&&stop+1==w.size()&&isDash(w.at(stop));
+   const bool wholeWord=(stop==w.size())||trailingWrapDash;
+   // Check if stopping at `stop` hits exact target length with a clean trailing boundary.
+   const bool cleanTrail=stop<w.size()?!w.at(stop).isLetterOrNumber()&&!(isDash(w.at(stop))&&stop+1<w.size()&&w.at(stop+1).isLetterOrNumber()):true;
+   if(stop>0&&cleanTrail){
+    QString piece;bool wd=false;
+    if(extractPiece(QStringView(w).left(stop),false,true,piece,wd)&&acc.size()+piece.size()==target){
+     if(validIban(acc+piece,target)){acc+=piece;matched.append(k);return 1;}
+     return -1;
+    }
+   }
+   if(!wholeWord)return -1;
+   QString piece;bool wd=false;
+   if(!extractPiece(QStringView(w),atChunkEnd,false,piece,wd))return -1;
+   if(acc.size()+piece.size()>=target)return -1;
+   acc+=piece;matched.append(k);endedWithDash=wd;
+  }
+  return 0;
+ };
+
+ for(int w=0;w<plain.size();++w){
+  if(used.contains(w))continue;
+  const auto& word=plain.at(w);
+  const int li=wordLine.at(w);
+  const int lineFrom=lines.at(li).from,lineTo=lines.at(li).to;
+  for(qsizetype p=0;p+1<word.size();++p){
+   if(p>0&&word.at(p-1).isLetterOrNumber())continue;
+   if(p>=2&&isDash(word.at(p-1))&&word.at(p-2).isLetterOrNumber())continue;
+   const int target=countryLength(word.at(p),word.at(p+1));
+   if(target==0)continue;
+   // Case 1: single-word IBAN starting at p.
+   qsizetype stop=p;
+   while(stop<word.size()){
+    const QChar c=word.at(stop);
+    if(isIbanChar(c))++stop;
+    else if(isDash(c)&&stop>p&&stop+1<word.size()&&isIbanChar(word.at(stop+1)))++stop;
+    else break;
+   }
+   const bool cleanTrail=stop==word.size()||(!word.at(stop).isLetterOrNumber()&&!(isDash(word.at(stop))&&stop+1<word.size()&&word.at(stop+1).isLetterOrNumber()));
+   if(cleanTrail){
+    QString single;bool wd=false;
+    if(extractPiece(QStringView(word).mid(p,stop-p),false,true,single,wd)&&single.size()==target&&validIban(single,target)){
+     out.append(QList<int>{w});used.insert(w);break;
+    }
+   }
+   // Case 2: multi-word IBAN starting at p and reaching the end of word w.
+   const bool atChunkEnd=(w+1==lineTo)||columnGap(plain,candidates,w+1)||isBorder(plain.at(w+1));
+   const bool trailingWrapDash=atChunkEnd&&stop>p&&stop+1==word.size()&&isDash(word.at(stop));
+   if(stop!=word.size()&&!trailingWrapDash)continue;
+   QString acc;bool endedWithDash=false;
+   if(!extractPiece(QStringView(word).mid(p),atChunkEnd,false,acc,endedWithDash)||acc.size()>=target)continue;
+   if(acc.size()<4){
+    // Only allow a 2-letter country code split from check digits across a tight sub-space OCR gap.
+    if(acc.size()!=2||endedWithDash||w+1>=lineTo)continue;
+    const auto& a=candidates.at(w).rect;const auto& b=candidates.at(w+1).rect;
+    if(b.left()<a.left()||(b.left()-a.right()-1)*4>qMax(a.height(),b.height()))continue;
+   }
+   QList<int> matched{w};
+   int status=0;
+   if(w+1<lineTo&&!columnGap(plain,candidates,w+1)&&!isBorder(plain.at(w+1))){
+    status=consumeLine(li,w+1,target,acc,matched,endedWithDash);
+    if(status==1){
+     out.append(matched);for(const int idx:matched)used.insert(idx);break;
+    }
+   }
+   // Try wrapping once onto the next visual line within the same column chunk.
+   if(status==0&&acc.size()>=4&&acc.size()<target&&li+1<lines.size()){
+    const int lastOn0=matched.last();
+    const bool endsChunk=(lastOn0+1==lineTo)||columnGap(plain,candidates,lastOn0+1)||isBorder(plain.at(lastOn0+1));
+    if(!endsChunk)continue;
+    QRect r0;int totalW=0,totalChars=0;
+    for(const int idx:matched){r0|=candidates.at(idx).rect;totalW+=candidates.at(idx).rect.width();totalChars+=int(plain.at(idx).size());}
+    const auto& nextLine=lines.at(li+1);
+    const int h=qMax(r0.height(),nextLine.height);
+    if(nextLine.top<=r0.top()||nextLine.top-r0.bottom()>int(1.8*h)+2)continue;
+    int chunkFirst=w;
+    while(chunkFirst>lineFrom&&!columnGap(plain,candidates,chunkFirst)&&!isBorder(plain.at(chunkFirst-1)))--chunkFirst;
+    const int chunkLeft=candidates.at(chunkFirst).rect.left();
+    const int chunkRight=r0.right();
+    const double glyph=qMax(double(h)*0.5,double(totalW)/qMax(1,totalChars));
+    bool foundWrap=false;
+    for(int c=nextLine.from;c<nextLine.to;++c){
+     if(c>nextLine.from&&!columnGap(plain,candidates,c)&&!isBorder(plain.at(c-1)))continue;
+     const int cLeft=candidates.at(c).rect.left();
+     if(cLeft<chunkLeft-int(2.5*glyph)-4||cLeft>chunkRight)continue;
+     QString acc2=acc;QList<int> matched2=matched;bool dash2=false;
+     if(consumeLine(li+1,c,target,acc2,matched2,dash2)==1){
+      out.append(matched2);for(const int idx:matched2)used.insert(idx);foundWrap=true;break;
+     }
+    }
+    if(foundWrap)break;
+   }
+  }
+ }
+ return out;
+}
 // #2076: a UPS tracking number is 1Z and 16 characters; recognition reads its "1Z" as "12", and one in ten
 // of those 18-digit runs passes Luhn (128505239413052898). No card is numbered 12 with 18 digits. Only
 // the card kind's own check leaves it out: a card label still takes it (cardValid), and the key rule's
@@ -5409,6 +5667,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    for(const auto& item:std::as_const(pending))foundWords.append(item.words);
    for(const auto& words:issuedCards(plain,candidates,foundWords,rule.category=="ip"?rule.view:0))merge({words,{}});
   }
+  if(rule.category=="card")for(const auto& words:ibanMatches(plain,candidates))merge({words,{}});
   // Last, so a word that an address holds already stays its own.
   if(rule.category=="email"){
    // An address in pieces takes the place of a part of it that the email rule took for one (emil@papermoon example, of "emil@papermoon example org").
