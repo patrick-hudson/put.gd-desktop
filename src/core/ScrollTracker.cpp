@@ -6388,6 +6388,41 @@ void ScrollTracker::followPinned(const Signature& cur, const Signature& ref, int
       loose_.erase(loose_.begin() + std::ptrdiff_t(k));
       continue;
     }
+    // A loose part that stops moving while the page keeps scrolling has stuck
+    // again at a new row (a header whose top banner scrolled off). Re-pin only
+    // the shifted blocks whose textured cells still match there and let go of
+    // the rest of its old footprint so ghost_ never stays frozen over the page.
+    if (d != 0) {
+      if (std::abs(s - part.stillAnchor) <= 1) {
+        ++part.stillSteps;
+        part.stillScroll += d;
+      } else {
+        part.stillAnchor = s;
+        part.stillSteps = 0;
+        part.stillScroll = 0;
+      }
+      if (part.stillSteps >= opts_.pinAfterSteps && std::abs(part.stillScroll) >= 2 * R) {
+        const unsigned tol = unsigned(opts_.cellTolerance);
+        const int Rb = blockRowCount_;
+        std::vector<int> blkTotal(size_t(Rb) * size_t(C), 0), blkAgree(size_t(Rb) * size_t(C), 0);
+        for (size_t q = 0; q < part.ys.size(); ++q) {
+          const int y = part.ys[q] + s;
+          if (y < 0 || y >= H) continue;
+          const size_t bi = size_t(std::min(y / R, Rb - 1)) * size_t(C) + size_t(part.cs[q]);
+          ++blkTotal[bi];
+          if (absDiff(cur.cellRow(y)[part.cs[q]], part.values[q]) <= tol) ++blkAgree[bi];
+        }
+        for (size_t i = 0; i < blkTotal.size(); ++i) {
+          if (blkTotal[i] == 0 || excl_[i] || blkAgree[i] * 10 < blkTotal[i] * 8) continue;
+          pinned_[i] = 1;
+          stayed_[i] = uint8_t(opts_.pinAfterSteps);
+          picAt_[i] = 0;
+        }
+        maskChanged = true;
+        loose_.erase(loose_.begin() + std::ptrdiff_t(k));
+        continue;
+      }
+    }
     part.shift = s;
     markLoose(part);
     ++k;
@@ -6601,6 +6636,7 @@ void ScrollTracker::followPinned(const Signature& cur, const Signature& ref, int
       const bool topSticky = part.r0 * R * 2 < H;
       if (topSticky ? s > 0 : s < 0) continue;
       part.shift = s;
+      part.stillAnchor = s;
       markLoose(part);
       // Its picture, for finish() to find where the first or the last screen shows it.
       if (releasedPics_.size() >= kKeptPictures) releasedPics_.erase(releasedPics_.begin());

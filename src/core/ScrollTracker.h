@@ -730,6 +730,9 @@ class ScrollTracker {
     std::vector<int> ys, cs;             // its textured cells: frame row and cell where it was pinned
     std::vector<uint16_t> values;        // and their values
     int shift = 0;                       // rows it lies below its pinned place now; negative above
+    int stillAnchor = 0;                 // shift where it last stayed put while the page scrolled
+    int stillSteps = 0;                  // consecutive moving steps within 1 row of stillAnchor
+    int stillScroll = 0;                 // net page rows scrolled while it stood at stillAnchor
   };
   void followPinned(const Signature& cur, const Signature& ref, int d);
   bool hiddenAt(const Loose& part, int y, int c) const;

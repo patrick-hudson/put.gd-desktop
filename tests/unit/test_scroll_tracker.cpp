@@ -7319,6 +7319,107 @@ void testSideMenuComesLoose() {
   check(("side menu that comes loose: its text is drawn once, " + std::to_string(again) + " pixels of it again").c_str(), again == 0);
 }
 
+// #3937: a narrow sticky header segment merged with lower right-aligned sticky
+// pieces comes loose when a top banner scrolls off, then the header re-sticks
+// at a non-zero shift (s = -32) while the lower pieces scroll off. Without
+// releasing the stopped loose part, ghost_ stays frozen across its entire old
+// r0..r1 column rectangle and silently erases later page content (including a
+// section that updates during a pause) under a solid background block.
+void testLoosePartReSticksAtNewRow() {
+  constexpr int W = 960, H = 900;
+  constexpr int kBannerH = 32;
+  constexpr int kNavX0 = 320, kNavX1 = 512;   // 24 cells wide (< W/8 / 3 = 40)
+  constexpr int kReleaseAt = 320;
+  constexpr int kPageH = 3400;
+  constexpr int kReviewY0 = 1900, kReviewY1 = 2064;
+
+  Buf page{W, kPageH, std::vector<uint8_t>(size_t(W) * size_t(kPageH) * 4, 255)};
+  fillBox(page, 0, 0, W, kPageH, 0xffffff);
+  // Unique dark prose across the full width, including the x=320..560 column.
+  for (int y = 96; y < kPageH - 40; y += 22) {
+    if (y >= kReviewY0 - 10 && y < kReviewY1 + 10) continue;
+    char line[120];
+    std::snprintf(line, sizeof line, "row %04d alpha %04x beta %04x gamma %04x delta %04x",
+                  y, (y * 37) & 0xffff, (y * 91 + 7) & 0xffff, (y * 131 + 19) & 0xffff, (y * 211 + 3) & 0xffff);
+    drawLetters(page, 40, y, line, 0x222222, 8, 12);
+  }
+  // Distinct dark "Customer Reviews" heading + rating bars inside x=320..560,
+  // with flanking review metadata so the viewport bottom is never blank.
+  drawLetters(page, 220, kReviewY0 + 10, "Customer Reviews", 0x111111, 14, 20);
+  for (int b = 0; b < 5; ++b) {
+    const int by = kReviewY0 + 48 + b * 24;
+    drawLetters(page, 40, by, "Review score", 0x222222, 8, 12);
+    fillBox(page, kNavX0 + 8, by, kNavX1 - 12, by + 14, 0x2266aa);
+    drawLetters(page, 600, by, "Write review", 0x222222, 8, 12);
+  }
+
+  auto drawFrame = [&](int pos) {
+    Buf f = cropFrame(page, pos, H);
+    // Sticky white navbar segment at x=320..560: starts at y=56..88 under a
+    // 32 px top banner, slides up with the scroll at pos=kReleaseAt..kReleaseAt+32,
+    // and stays pinned at y=24..56 (s = -32) for the rest of the page.
+    const int slide = std::clamp(pos - kReleaseAt, 0, kBannerH);
+    const int navY = 56 - slide;
+    fillBox(f, kNavX0, navY, kNavX1, navY + 44, 0xf8f8f8);
+    drawLetters(f, kNavX0 + 4, navY + 4, "Keyboards Slim Mice", 0x111111, 10, 14);
+    drawLetters(f, kNavX0 + 4, navY + 24, "Accessories Deals", 0x111111, 10, 14);
+    // Small lower sticky badge aligned to the same right edge (x=560) that
+    // comes loose at kReleaseAt and scrolls off, representing < 10% of the
+    // merged group's textured cells so the re-stuck navbar still exceeds kLooseShare.
+    const int badgeY = 840 - std::max(0, pos - kReleaseAt);
+    if (badgeY + 20 > 0 && badgeY < H) {
+      fillBox(f, kNavX1 - 24, std::max(0, badgeY), kNavX1, std::min(H, badgeY + 20), 0xeeeeee);
+      if (badgeY >= 0 && badgeY + 16 < H) drawLetters(f, kNavX1 - 20, badgeY + 3, ">", 0x111111, 8, 12);
+    }
+    return f;
+  };
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  std::vector<int> seq;
+  // Scroll smoothly down past kReleaseAt so the group pins, comes loose, and
+  // the navbar re-sticks at s = -32 while the lower badges scroll away.
+  for (int p = 0; p <= kReleaseAt; p += 40) seq.push_back(p);
+  for (const int step : {6, 10, 13, 14, 14, 14, 14, 24, 36, 48})
+    seq.push_back(seq.back() + step);
+  // Continue down past the reviews section in realistic wheel steps (72 px)
+  // larger than the bottom un-ghosted keyhole (H - (864 - 32) = 68 px).
+  while (seq.back() < kPageH - H - 80) seq.push_back(seq.back() + 72);
+
+  for (const int pos : seq) {
+    const TrackResult r = tracker.addFrame(drawFrame(pos).view(), {}, at += 50);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+  }
+  const TrackTotals end = tracker.finish();
+  const auto image = canvas.image(end.top, end.bottom);
+
+  // Every rating bar inside x=320..480 must be present (not erased under white).
+  int barPixels = 0, barExpected = 0;
+  for (int b = 0; b < 5; ++b) {
+    const int y = kReviewY0 + 54 + b * 24;
+    for (int x = kNavX0 + 16; x < kNavX1 - 20; ++x) {
+      ++barExpected;
+      const uint8_t* p = &image[(size_t(y - end.top) * W + size_t(x)) * 4];
+      barPixels += (p[0] > 120 && p[2] < 80);  // BGRx blue bar (0x2266aa)
+    }
+  }
+  // And prose lines below the release point must not be wiped out in x=320..480.
+  int proseInk = 0;
+  for (int y = 900; y < 1600; ++y)
+    for (int x = kNavX0 + 8; x < kNavX1 - 8; ++x) {
+      const uint8_t* p = &image[(size_t(y - end.top) * W + size_t(x)) * 4];
+      proseInk += (p[0] < 100 && p[1] < 100 && p[2] < 100);
+    }
+  check("re-stuck loose part: every frame placed", followed);
+  check(("re-stuck loose part: rating bars intact (" + std::to_string(barPixels) + "/" +
+         std::to_string(barExpected) + ")").c_str(),
+        barPixels * 10 >= barExpected * 9);
+  check(("re-stuck loose part: mid-page prose in column intact (ink=" + std::to_string(proseInk) + ")").c_str(),
+        proseInk > 500);
+}
+
 // #3657: a shop's white page turns black on the way down, or the other way
 // round, under bars that stay. put.gd went on taking the first colour for the
 // page's: white areas came where the page is black, and with a dark button or
@@ -8546,6 +8647,7 @@ void testSidebars() {
   testGreyCodeBlockAndSidebarKeepBackground();
   testEditorWindows();
   testSideMenuComesLoose();
+  testLoosePartReSticksAtNewRow();
   testBarsReachTheirPlace();
   for (const Beside beside : {Beside::Nothing, Beside::List, Beside::Bar}) testPicturesSeenOnce(beside);
   testBoxScrollsOnInAMovingPage(150);
