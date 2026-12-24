@@ -1,0 +1,110 @@
+"""The check of the desktop's own notification list, against a small model of a desktop that has one."""
+import contextlib
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tests.desktop.test_surface_in_turn import Context  # noqa: E402
+from tools.lab.map_suite import suite  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.recipes import in_turn, notice_list, tray  # noqa: E402
+
+TITLE, BUTTON, SAVED = notice_list.TITLE, notice_list.BUTTON, notice_list.SAVED
+
+
+class Desktop:
+    """Its popup goes after some looks. The list keeps the notification unless it is told otherwise."""
+
+    def __init__(self, test, red, server='plasmashell', **wrong):
+        self.wrong, self.popup, self.list, self.open, self.answer, self.package, self.id = wrong, 0, None, False, False, None, 0
+        folder = tempfile.TemporaryDirectory()
+        test.addCleanup(folder.cleanup)
+        self.ctx = ctx = Context(Path(folder.name) / 'run', red, names=('notification.kept-in-list',))
+        ctx.profile = {'notification_server': server}
+        ctx.wait, ctx.click_drawn, ctx.shell = self.wait, self.click, self.shell
+        ctx.target = SimpleNamespace(key=lambda codes: setattr(self, 'open', False), capture_image=lambda head: None)
+        ctx.notifications = lambda: [{'id': self.id, 'closed': None, 'timeout': 10000}] if self.id else []
+
+    def wait(self, right, what, **more):
+        for _ in range(3 if self.ctx.broken else 30):
+            if value := right():
+                return value
+        error = RecipeFailed('timeout: ' + what)
+        error.expected = True
+        raise error
+
+    def send(self, ctx):
+        self.id += 1
+        ctx._notice, ctx._failed = {'id': self.id}, lambda: 'operation-%d' % self.id
+        self.popup = 0 if self.wrong.get('no_popup') else 9
+        self.list = None if self.wrong.get('not_kept') else [TITLE] if self.wrong.get('no_button') else [TITLE, BUTTON]
+
+    def on_screen(self, ctx, *words, listed=False):
+        shown = [TITLE] if self.popup else []
+        if listed:
+            shown = list(self.list or []) if self.open else []
+        if self.answer:
+            shown.append(SAVED)
+        return {word: [10, 100 + 60 * at, 50, 12] for at, word in enumerate([TITLE, BUTTON, SAVED]) if word in words and word in shown}
+
+    def popup_there(self, ctx):
+        if self.popup and not self.ctx.broken and not self.wrong.get('stays'):
+            self.popup -= 1
+        return bool(self.popup)
+
+    def click(self, x, y, head, still, button='left'):
+        if button and not self.wrong.get('dead_button'):
+            self.answer, self.package = True, None if self.wrong.get('no_package') else 'here'
+
+    def shell(self, script):
+        if 'CloseNotification' in script and not self.wrong.get('only_the_sender'):
+            self.list = None
+        if script.startswith('mv '):
+            self.package = self.package and ('here' if script.endswith('/run/diagnostics') else 'away')
+        return {'returncode': 0, 'stdout': '1 a.zip' if 'zipfile' in script and self.package == 'here' else '0'}
+
+    def run(self):
+        local = mock.Mock(side_effect=lambda *a, **k: contextlib.nullcontext('/run'))
+        opened = lambda ctx: vars(self).update(open=True) or vars(ctx).update(_list_open=True)
+        with mock.patch.multiple(tray, _earlier_banners_away=mock.DEFAULT, _local=local, _patch=mock.DEFAULT, _clipboard=mock.DEFAULT,
+                                 _shell=lambda ctx, script: self.shell(script), _frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch.multiple(notice_list, _send=self.send, _on_screen=self.on_screen, _popup=self.popup_there, _open_list=opened,
+                                    _pointer_rests=mock.DEFAULT), \
+                mock.patch.object(notice_list, 'time'), mock.patch.object(in_turn, 'write_json', lambda path, value, redactor: path.write_text(str(value))):
+            notice_list.kept_in_the_list(self.ctx)
+
+
+class TheList(unittest.TestCase):
+    def test_it_passes_when_the_list_keeps_it_and_says_what_is_wrong_when_not(self):
+        Desktop(self, False).run()
+        for wrong, words in (({'no_popup': True}, 'comes up on the screen'), ({'stays': True}, 'goes by itself'), ({'not_kept': True}, 'the list has the notification with its button'),
+                             ({'no_button': True}, 'has the notification with its button'), ({'dead_button': True}, 'put.gd says Diagnostics saved'),
+                             ({'no_package': True}, 'the package about this upload')):
+            words = words.replace('the list has', "the desktop's list has")
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                Desktop(self, False, **wrong).run()
+
+    def test_on_purpose_each_of_the_five_is_missed(self):
+        for server in 'plasmashell', 'gnome-shell':
+            with self.assertRaisesRegex(RecipeFailed, '^5 broken in turn'):
+                Desktop(self, True, server).run()
+
+    def test_on_purpose_it_stops_where_the_notification_cannot_be_closed(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'nobody but put.gd'):
+            Desktop(self, True, only_the_sender=True).run()
+
+    def test_a_desktop_whose_popup_stays_is_left_alone(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'stays until it is used'):
+            Desktop(self, False, 'cinnamon').run()
+        self.assertTrue(suite.parked('notice_list.kept_in_the_list', 'mint-cinnamon-x11', 'physical'))
+        self.assertIsNone(suite.parked('notice_list.kept_in_the_list', 'debian-kde-wayland', 'guest'))
+
+
+if __name__ == '__main__':
+    unittest.main()
