@@ -412,6 +412,12 @@ def open_links(out):
     return found
 
 
+def open_words(out):
+    """Those folders, and what the result of each has to say first."""
+    return {folder: 'A SHARE LINK MAY STILL BE OPEN, of an upload at %s' % (' or '.join((folder / SENT).read_text().split()) or 'a time nobody noted')
+            for folder in open_links(out)}
+
+
 def planned(out):
     plan = json.loads((out / 'run.json').read_text())
     return plan, dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
@@ -557,8 +563,21 @@ def clean_up(g, links):
     return next(iter(wrong.values()), None)
 
 
+def programs(desktop):
+    """What these checks call in a guest as its user; root's are tried by try_the_cut()."""
+    return ['python3', 'systemctl', 'systemd-run', 'busctl', 'pgrep', *(
+        ['xclip', 'xdotool', 'xwininfo', 'xprop', 'xrandr'] if desktop.endswith('x11') else ['wl-copy', 'wl-paste'])]
+
+
+def ready(g):
+    """Before the session goes out: whether this guest has all that the checks and their clean-up need."""
+    if missing := g.ssh('for p in %s; do command -v $p >/dev/null || echo $p; done' % ' '.join(programs(g.desktop))).split():
+        raise CouldntRun('this guest has no ' + ', '.join(missing))
+    try_the_cut(g)
+
+
 def try_the_cut(g):
-    """Before the session goes out: whether this guest's network can be cut and mended, as the checks and their failures need it."""
+    """Whether this guest's network can be cut and mended, as the checks and their failures need it."""
     found = [look_outside(g)]
     with offline(g):
         found.append(look_outside(g))
@@ -676,7 +695,11 @@ def execute(plan, out, red):
         for name in ('in_guest.py', 'proton_guest.py'):
             g.put(Path(__file__).with_name(name))
         note(out, screen=g.screen().size)
-        try_the_cut(g)
+        ready(g)
+        if plan.get('rehearsal'):
+            from tools.lab.map_suite import proton_rehearsal
+            note(out, rehearsal=proton_rehearsal.run(g, out) if plan['rehearsal'] == 'full' else {})
+            return
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
         while (works := look(out, 'before', 5)) is None:      # also when the job was stopped meanwhile
@@ -707,6 +730,11 @@ def main(argv=None):
     running.add_argument('--check', required=True)
     running.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     running.add_argument('--package', required=True)
+    rehearsing = actions.add_parser('rehearse', help='a guest without a session: whether it has what the checks need, and the clean-up with failures on purpose')
+    rehearsing.add_argument('tag')
+    rehearsing.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
+    rehearsing.add_argument('--package', required=True)
+    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need')
     for name in ('bring-home', 'go-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
@@ -719,14 +747,18 @@ def main(argv=None):
     out = red = None
     with contextlib.ExitStack() as life:       # what the runner holds until its end
         try:
-            chosen(args.check, args.desktop, args.package)
+            rehearsal = {'rehearsal': 'short' if args.short else 'full'} if args.action == 'rehearse' else {}
+            if args.package not in guest.ASSETS[args.desktop]:
+                raise CouldntRun('put.gd has no such package for this desktop')
+            if not rehearsal:
+                chosen(args.check, args.desktop, args.package)
             _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
             out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
             red = out.with_name(out.name + '-red')
             for folder in (out, red):
                 folder.mkdir(parents=True, mode=0o700)
-                nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=args.check,
-                                                       mode='guest', red=folder == red, started=utc()))
+                nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=getattr(args, 'check', ''),
+                                                       mode='guest', red=folder == red, started=utc(), **rehearsal))
             print(out, flush=True)
             life.enter_context(working(out, 'the runner'))
             execute(json.loads((out / 'run.json').read_text()), out, red)
@@ -765,11 +797,11 @@ def finish(out, red):
     held = loan.get('lock') != 'free'
     print('THE PROTON LOCK MAY STILL BELONG TO THIS RUN: %s. Once that is over: %s bring-home %s' % (loan.get('lock', 'nobody could look'), ME, out) if held
           else 'the Proton lock is free of this run', flush=True)
-    left = {folder: 'A SHARE LINK MAY STILL BE OPEN, of an upload at %s' % (' or '.join((folder / SENT).read_text().split()) or 'a time nobody noted')
-            for folder in open_links(out)}
+    left = open_words(out)
     (out / OPEN).unlink(missing_ok=True)
     for tried, words in left.items():
-        words = '%s, from %s. `proton_lab.py sweep-links` takes it back, by hand or in a check of Tier 1, and only once it is 12 hours old.' % (words, tried)
+        words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
+            words, tried, proton_lab.LINK_AGE_HOURS)
         print(words, flush=True)
         with (out / OPEN).open('a') as place:
             place.write(words + '\n')
@@ -779,6 +811,10 @@ def finish(out, red):
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
         print('%4d in %s' % (number, path), flush=True)
+    if 'rehearsal' in loan:
+        wrong = any(loan['rehearsal'].values())
+        print('THE REHEARSAL FAILED' if wrong else 'this guest has what the checks need, and nothing was lent', flush=True)
+        return 1 if wrong or held or left or found else 0
     if not loan.get('works'):
         return 75 if not loan.get('began') and not held else 1
     if found:

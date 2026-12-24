@@ -42,6 +42,7 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
         if 'uncut' in os.environ.get('BAD', ''):
             raise proton.CouldntRun('the network of this guest can not be cut and mended')
     proton.try_the_cut = try_the_cut
+    guest.Guest.ssh = lambda self, script, *_, **__: 'busctl' if 'less' in os.environ.get('BAD', '') and 'command -v' in script else ''
     guest.Guest.ask = lambda self, command, *_, **__: [1]
 
     def tell(g, command, **_):
@@ -573,10 +574,17 @@ def test_the_cut_is_tried_before_the_session_goes_out(answers, fine):
     assert done == ['look', 'cut', 'look', 'mend', 'look']
 
 
-def test_nothing_is_lent_to_a_guest_whose_network_can_not_be_cut(start, tmp_path):
+@pytest.mark.parametrize('bad, why', [('uncut', 'can not be cut'), ('less', 'this guest has no busctl')])
+def test_nothing_is_lent_to_a_guest_that_lacks_something(start, tmp_path, bad, why):
     (tmp_path / 'asked').touch()
-    said, code = start(BAD='uncut')
-    assert code == 75 and 'can not be cut' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
+    said, code = start(BAD=bad)
+    assert code == 75 and why in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
+
+
+def test_a_rehearsal_lends_nothing(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short')
+    assert code == 0 and 'nothing was lent' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
 
 
 @pytest.mark.parametrize('when', ['cutting', 'inside'])
