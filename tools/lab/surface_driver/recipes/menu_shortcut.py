@@ -23,6 +23,19 @@ def place(before, opened):
     return x0 + 16, y0 + 16, x1 - 16, y1 - 16
 
 
+def quiet_screen(ctx):
+    """The screen once put.gd's banners are gone and nothing comes or goes. At its first start put.gd tells about the file manager's menu,
+    right where its own menu opens (Kubuntu, 2026-12-24)."""
+    ctx._try_clear_screen()
+
+    def still():
+        first = seen.screen(ctx)
+        time.sleep(1)
+        second = seen.screen(ctx)
+        return second if seen.alike(first, second) > .9995 else None     # the clock may go on
+    return ctx.wait(still, 'nothing moves on the screen', timeout=20)
+
+
 def _press(ctx, action):
     # Not ctx.keys: that wants one of put.gd's windows in front, and here the desktop's menu is.
     with input_release(ctx.review, label='a key chord'):
@@ -44,7 +57,8 @@ def closes_tray_menu(ctx):
 
         def picture(action, menu=True):
             """What the shortcut for ACTION saved of the place of the menu, that place without the menu, and with it."""
-            before = seen.screen(ctx)
+            before = quiet_screen(ctx)
+            in_turn.picture(ctx, 'without-the-menu', before)
             tray._menu(ctx)
             time.sleep(.5)
             opened = seen.screen(ctx)

@@ -77,11 +77,13 @@ class Desktop(Context):
     def __init__(self, out, red, stays=False, always=False):
         super().__init__(out, red, names=('shortcut.closes-tray-menu',))
         self.menu, self.stays, self.always, self.saved, self.operations = False, stays, always, None, []
-        self.review = None
+        self.review, self.banner = None, 1      # put.gd's own, from before the check
         self.target = SimpleNamespace(key=self.key)
 
     def looks(self):
         screen = Image.new('RGB', (400, 300), (30, 60, 90))
+        if self.banner:
+            screen.paste((20, 20, 20), (240, 200, 390, 290))
         if self.menu:
             screen.paste((250, 250, 250), (260, 100, 380, 280))
         return screen
@@ -98,6 +100,9 @@ class Desktop(Context):
     def wait(self, right, what, timeout=0):
         self.expect(right(), what)
         return right()
+
+    def _try_clear_screen(self):
+        self.banner = 0
 
     def frame(self, label, **_):
         super().frame(label)
