@@ -166,6 +166,16 @@ class TheBackgroundWork(unittest.TestCase):
     def machine(self, one):
         return json.loads(subprocess.run([sys.executable, '-c', recording_long.MACHINE, json.dumps([one])], capture_output=True, text=True, check=True).stdout)
 
+    def test_the_second_window_says_what_drew_it_and_how_often(self):
+        def told(log):
+            return recording_long._beside(SimpleNamespace(shell=lambda _: {'stdout': log}), '/log')
+        counts = ''.join('%d %.2f\n' % (60 * n, 100 + 1.5 * n) for n in range(1, 30))
+        self.assertEqual(told('drawn by Mesa Intel\n' + counts), '40.0, drawn by Mesa Intel')
+        self.assertEqual(told('drawn by the processor: no GL\n' + counts), '40.0, drawn by the processor: no GL')
+        self.assertEqual(told('there is no X11 here\n'), 'not drawn: there is no X11 here')
+        self.assertEqual(told(''), 'not drawn: it said nothing')
+        compile(recording_long.BESIDE, 'beside', 'exec')
+
     def test_a_guest_gets_four_at_most(self):
         loops = lambda physical, processors: recording_long._loops(SimpleNamespace(target=SimpleNamespace(physical=physical)), processors)
         self.assertEqual((loops(True, 4), loops(True, 16), loops(False, 2), loops(False, 8)), (5, 17, 3, 4))

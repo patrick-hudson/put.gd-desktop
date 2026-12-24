@@ -160,6 +160,70 @@ print(json.dumps(facts))
 """
 
 
+# A second program with a window of its own, over the lower bands, that draws as often as the screen lets it. With another window that moved, the
+# picture of a monitor stopped on the desktop of #3745 (2026-12-24). It uses X11 also on Wayland, where a window can't choose its place.
+# The graphics chip draws it, as it draws a browser's; where GTK can't have that, the processor does, and its first line says so.
+BESIDE = r"""
+import ctypes,sys,time
+import gi
+gi.require_version('Gtk','3.0');gi.require_version('Gdk','3.0')
+from gi.repository import Gdk,GLib,Gtk
+if Gdk.Display.get_default() is None:raise SystemExit('there is no X11 here')
+import cairo
+screen=Gdk.Display.get_default().get_monitor(0).get_geometry()
+window=Gtk.Window(type=Gtk.WindowType.POPUP)
+window.set_accept_focus(False)
+wide,high=min(1280,screen.width),160
+window.move(screen.x+(screen.width-wide)//2,screen.y+screen.height//2+190)      # the numbered pattern and its edge end before that
+window.set_default_size(wide,high)
+count=0
+def bands():        # (colour, x) of what moves in the next picture
+    global count
+    count+=1
+    if count%60==0:print(count,round(time.monotonic(),2),flush=True)
+    return [((0,1,.5) if (count+one)%2 else (1,.2,.4),(count*17+one*320)%(wide-140)) for one in range(3)]
+def plain(why):
+    print('drawn by the processor:',why,flush=True)
+    area=Gtk.DrawingArea()
+    def draw(_area,paint):
+        paint.set_source_rgb(.06,.1,.14);paint.paint()
+        for colour,x in bands():
+            paint.set_source_rgb(*colour);paint.rectangle(x,16,128,128);paint.fill()
+    area.connect('draw',draw)
+    return area
+def by_chip():      # None if there is no OpenGL here
+    try:gl=ctypes.CDLL('libGL.so.1')
+    except OSError:return None
+    gl.glClearColor.argtypes=[ctypes.c_float]*4;gl.glGetString.restype=ctypes.c_char_p
+    area=Gtk.GLArea()
+    def realize(_area):
+        area.make_current()
+        if area.get_error() is None:print('drawn by',(gl.glGetString(0x1F01) or b'?').decode(),flush=True)     # GL_RENDERER
+    def render(_area,_context):
+        scale=area.get_scale_factor()
+        gl.glDisable(0x0C11);gl.glClearColor(.06,.1,.14,1);gl.glClear(0x4000)       # GL_SCISSOR_TEST, GL_COLOR_BUFFER_BIT
+        gl.glEnable(0x0C11)
+        for colour,x in bands():
+            gl.glScissor(x*scale,16*scale,128*scale,128*scale);gl.glClearColor(*colour,1);gl.glClear(0x4000)
+        gl.glDisable(0x0C11)
+        return True
+    area.connect('realize',realize);area.connect('render',render)
+    return area
+area=by_chip()
+if area:
+    window.add(area);area.show();area.realize()
+    if error:=area.get_error():
+        window.remove(area);area=plain(error.message);window.add(area)
+else:
+    area=plain('there is no libGL here');window.add(area)
+area.add_tick_callback(lambda *_:area.queue_draw() or True)
+GLib.timeout_add_seconds(int(sys.argv[1]),Gtk.main_quit)
+window.show_all()
+window.get_window().input_shape_combine_region(cairo.Region(),0,0)      # a click goes through it
+Gtk.main()
+"""
+
+
 # Background work: one program that keeps one processor busy, at the lowest priority. It ends by itself, also when the check was killed.
 WORK = """import sys,time
 until=time.monotonic()+float(sys.argv[1])
@@ -181,6 +245,15 @@ def _machine(ctx, work=()):
     if reply['returncode']:
         ctx.blocked('the load of this machine cannot be read')
     return json.loads(reply['stdout'])
+
+
+def _beside(ctx, log):
+    """What drew the second window and how often a second lately, from its LOG; or why there is none."""
+    said = ctx.shell('cat ' + shlex.quote(log))['stdout'].strip().splitlines()
+    rows = [[float(word) for word in line.split()] for line in said if line.replace('.', '').replace(' ', '').isdigit()][-10:]
+    if len(rows) < 2:
+        return 'not drawn: ' + (said[-1][-160:] if said else 'it said nothing')
+    return '%.1f, %s' % ((rows[-1][0] - rows[0][0]) / (rows[-1][1] - rows[0][1]), next((line for line in said if line.startswith('drawn by')), '')[:160])
 
 
 def _loops(ctx, processors):
@@ -323,12 +396,17 @@ def _two_minutes(ctx, target, by_hand, busy=False):
 
     def record():
         with _ending(ctx) as started:
+            if busy:
+                started.append(scope.launch(['python3', '-c', BESIDE, str(TONE)], environment={'GDK_BACKEND': 'x11'}, name='beside'))
+                time.sleep(3)
+                ctx.frame('beside')
             rid = _controls(ctx, target(ctx))
             ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
             time.sleep(1)       # a click on controls that had only just come was lost on a busy machine (Kubuntu, 2026-12-24)
             ctx.frame('controls')
-            started.append(scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
-                                        environment={'PULSE_SERVER': sound.server}, name='long-tone'))
+            tone = scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
+                                        environment={'PULSE_SERVER': sound.server}, name='long-tone')
+            started.append(tone)
             if outside:
                 time.sleep(1)
                 started.append(scope.launch(['parec', '--device=' + sound.sink + '.monitor', '--rate=48000', '--channels=1', '--format=s16le', '--latency-msec=100', '--raw', outside],
@@ -342,16 +420,16 @@ def _two_minutes(ctx, target, by_hand, busy=False):
             machine = {'start': _machine(ctx)}
             for number in range(_loops(ctx, machine['start']['processors']) if busy else 0):
                 started.append(scope.launch(['nice', '-n', '19', 'python3', '-c', WORK, str(LASTS + 80)], name='work-%d' % number))
-            loops = started[2:]     # the tone and its listener were first
+            loops = started[-_loops(ctx, machine['start']['processors']):] if busy else []
             told = {}
 
             def plays():
-                return _machine(ctx, started[:1])['work'][0] is not None
+                return _machine(ctx, [tone])['work'][0] is not None
 
             def hush():
                 if not plays():
                     ctx.blocked('the test tone had ended before it was stopped')
-                scope.stop(started[0])
+                scope.stop(tone)
             broken = {FREEZES: lambda: scene.command('freeze'), HUSHED: hush} if ctx.red else {}
 
             def over():
@@ -370,6 +448,8 @@ def _two_minutes(ctx, target, by_hand, busy=False):
                 return now >= LASTS
             ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
             machine['end'] = _machine(ctx, loops)
+            if busy:
+                machine['the second window was drawn a second'] = _beside(ctx, scope.root + '/beside.log')
             placed = _inspect(ctx, rid).get('overlayPlacement')
             before = since_zero(ctx)
             _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
