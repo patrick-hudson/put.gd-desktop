@@ -2928,7 +2928,7 @@ def held_modifiers(ctx):
     _tell(ctx)
 
 
-# The pointer isn't in any picture of the guest's screen. X11 tells every program what it looks like now.
+# X11 tells every program what the pointer looks like now.
 POINTER = """python3 - <<'PUTGD_POINTER'
 import ctypes, json
 class Image(ctypes.Structure):
@@ -2970,25 +2970,34 @@ def _pointer(ctx, name):
 @recipe('editor.key-ctrl-cursor', needs=IMAGE, red=_in_turn)
 def ctrl_cursor(ctx):
     """Over a mark the pointer says that a drag moves it. With Ctrl held it is the one that draws, as beside the mark."""
-    if ctx.profile.get('session') != 'x11':
-        ctx.blocked('only X11 tells a program what the pointer looks like, and the pictures of the guest leave it out', issue=CORE_ISSUE)
     with _session(ctx) as op:
-        _draw(ctx, op)
-        on_the_mark = _point(ctx, op, 470, 80)
-        ctx.hover(*_point(ctx, op, 100, 240))
-        draws = _pointer(ctx, 'pointer-beside-the-mark.png')
+        _draw(ctx, op, 'highlight')     # it can be grabbed anywhere, and a black pointer with a white rim is whole on its colour
+        on_the_mark, beside = _point(ctx, op, 470, 80), _point(ctx, op, 100, 240)
+        if ctx.profile.get('session') == 'x11':
+            look, same = lambda name, at: _pointer(ctx, name), lambda one, other: one == other
+        else:
+            # Wayland tells no program. The screen of the virtual machine shows it, as to a person.
+            from tools.lab.surface_driver import pointer_shape
+            pointer, same = pointer_shape.Pointer(ctx, away=_point(ctx, op, 100, 40)), pointer_shape.same
+
+            def look(name, at):
+                found, picture = pointer.look(at)
+                _kept(ctx, name, picture)
+                return found
+        ctx.hover(*beside)
+        draws = look('pointer-beside-the-mark.png', beside)
         ctx.hover(*on_the_mark)
-        moves = _pointer(ctx, 'pointer-on-the-mark.png')
-        ctx.expect(moves != draws, 'on the mark the pointer looks different than beside it')
+        moves = look('pointer-on-the-mark.png', on_the_mark)
+        ctx.expect(not same(moves, draws), 'on the mark the pointer looks different than beside it')
 
         def drawing():
             with _claim(ctx, 'editor.key-ctrl-cursor', 'with Ctrl held on the mark the pointer looks as it does beside it', 'compared/pointer-with-ctrl.png'):
-                ctx.expect(_pointer(ctx, 'pointer-with-ctrl.png') == draws, 'with Ctrl held on the mark the pointer looks as it does beside it')
+                ctx.expect(same(look('pointer-with-ctrl.png', on_the_mark), draws), 'with Ctrl held on the mark the pointer looks as it does beside it')
         ctx.break_here()
         if _turning(ctx):
             _without(ctx, drawing, 'Ctrl')
         with ctx.held_keys('Ctrl'):
             drawing()
-        ctx.expect(_pointer(ctx, 'pointer-after-ctrl.png') == moves, 'without Ctrl it is the other one again')
+        ctx.expect(same(look('pointer-after-ctrl.png', on_the_mark), moves), 'without Ctrl it is the other one again')
         _frame(ctx, 'after')
     _tell(ctx)
