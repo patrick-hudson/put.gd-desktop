@@ -73,9 +73,11 @@ public:
     //             there); the service says so in the note and a notice, and
     //             the end reason stays.
     //             mismatched: frames that did not show what the image holds
-    //             at their place, a whole number, 0 when missing. Above 0
-    //             parts of the image may be missing or repeated (#2828,
-    //             #2819); said the same way, and the end reason stays.
+    //             at their place (or a wrong-colour fill where the page changed
+    //             background colour, #3719/#3657), a whole number, 0 when
+    //             missing. Above 0 parts of the image may be missing or
+    //             repeated (#2828, #2819); said the same way, and the end
+    //             reason stays.
     //             orderUnsure: frames that may belong on the other side of the
     //             one before, a whole number, 0 when missing. Above 0 parts of
     //             the image may be in the wrong order (#2804); said the same way.

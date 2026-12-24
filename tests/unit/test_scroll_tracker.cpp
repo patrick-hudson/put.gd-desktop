@@ -6417,11 +6417,32 @@ void testColourSwitchWarning() {
       if (y == kEnd - H) break;
       y = std::min(kEnd - H, y + tc.steps[size_t(n) % tc.steps.size()]);
     }
-    const Captured c = captureAll(frames, {}, {}, false);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    Captured c;
+    long long at = 0;
+    for (const Buf& f : frames) c.results.push_back(tracker.addFrame(f.view(), {}, at += 100));
+    c.totals = tracker.finish();
+    const auto image = canvas.image(0, kEnd);
+    const int cStart = (tc.sidebarW + 7) / 8;
+    int wrongCells = 0;
+    for (int y = H; y < kEnd - H; ++y)
+      for (int col = cStart; col < W / 8; ++col) {
+        bool same = true;
+        for (int x = col * 8; x < col * 8 + 8 && same; ++x)
+          for (size_t ch = 0; ch < 3; ++ch)
+            if (std::abs(int(image[(size_t(y) * W + size_t(x)) * 4 + ch]) - int(page.px[(size_t(y) * W + size_t(x)) * 4 + ch])) > 24)
+              same = false;
+        wrongCells += !same;
+      }
     if (tc.expectWarn) {
+      check((std::string(tc.name) + ": image damaged").c_str(), wrongCells >= 100);
       check(tc.name, c.totals.mismatched >= 1);
-      if (c.totals.mismatched == 0) std::fprintf(stderr, "  expected mismatched >= 1 for %s\n", tc.name);
+      if (c.totals.mismatched == 0 || wrongCells < 100)
+        std::fprintf(stderr, "  %s: wrongCells=%d mismatched=%d\n", tc.name, wrongCells, c.totals.mismatched);
     } else {
+      check((std::string(tc.name) + ": image clean").c_str(), wrongCells < 64);
+      if (wrongCells >= 64) std::fprintf(stderr, "  %s: unexpected wrongCells=%d\n", tc.name, wrongCells);
       checkNoMismatch(tc.name, c, int(frames.size()) / 2);
     }
   };

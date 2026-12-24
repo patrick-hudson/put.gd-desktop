@@ -9944,8 +9944,11 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
       }
       if (lost) continue;
     }
-    if (drawnCols && drawnCols->size() == size_t(C))
-      for (int c = c0; c < c1; ++c) (*drawnCols)[size_t(c)] = 1;
+    if (drawnCols && drawnCols->size() == size_t(C)) {
+      const int colLo = x1 > x0 ? std::min(c0, x0 / P) : c0;
+      const int colHi = x1 > x0 ? std::max(c1, std::min(C, (x1 + P - 1) / P)) : c1;
+      for (int c = colLo; c < colHi; ++c) (*drawnCols)[size_t(c)] = 1;
+    }
     // The cell at each side that the pane's edge falls in. (A pane that ends
     // on a cell's edge leaves the cell beside it whole to the page.) Not in
     // the side margins: what is static there is a scroll bar's track, and the
