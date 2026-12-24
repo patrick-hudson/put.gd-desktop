@@ -236,8 +236,9 @@ def _sound(seen, lasted):
     return problems, end
 
 
-def _two_minutes(ctx, target):
-    """Two minutes of TARGET with its sound, started and stopped on the controls. The saved copy moves and sounds to its end."""
+def _two_minutes(ctx, target, by_hand):
+    """Two minutes of TARGET with its sound. The saved copy moves and sounds to its end. BY_HAND: started and stopped on the
+    controls; otherwise by put.gd's commands."""
     with _bands():
         scene = ctx.fixture('counter-desktop')
     sound, scope = ctx.fixture('private-sound'), ctx._fixture_manager.scope
@@ -255,7 +256,7 @@ def _two_minutes(ctx, target):
                               environment={'PULSE_SERVER': sound.server}, name='long-tone')
         viewer_away(ctx)
         load, before = _processor(ctx)[0], since_zero(ctx)
-        _bar_click(ctx, 'record', window='bar-ready')
+        _bar_click(ctx, 'record', window='bar-ready') if by_hand else _call(ctx, 'recording.start', {'id': rid})
         _state(ctx, rid, 'recording')
         pressed, began, counted = [before, since_zero(ctx)], time.monotonic(), []
         told = {}
@@ -276,7 +277,7 @@ def _two_minutes(ctx, target):
         ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
         placed = _inspect(ctx, rid).get('overlayPlacement')
         before = since_zero(ctx)
-        _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording')
+        _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
         info = _state(ctx, rid, 'reviewing')
         stopped = [before, since_zero(ctx)]
         if not ctx.red:
@@ -337,11 +338,11 @@ def _two_minutes(ctx, target):
 @in_turn.check
 def whole_screen(ctx):
     """What a person records who takes the whole screen."""
-    _two_minutes(ctx, _region)
+    _two_minutes(ctx, _region, by_hand=True)
 
 
 @recipe('bar.long-monitor-recording', timeout=1200, red=in_turn.red)
 @in_turn.check
 def whole_monitor(ctx):
-    """The same for the monitor itself."""
-    _two_minutes(ctx, _monitor)
+    """The same for the monitor itself, which only a program can ask for: so it also starts and stops it."""
+    _two_minutes(ctx, _monitor, by_hand=False)
