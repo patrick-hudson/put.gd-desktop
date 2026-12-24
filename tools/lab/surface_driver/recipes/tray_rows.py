@@ -6,7 +6,7 @@ import time
 
 from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
-from tools.lab.surface_driver.recipes import tray
+from tools.lab.surface_driver.recipes import in_turn, tray
 
 
 def _open(ctx, *rows):
@@ -183,3 +183,122 @@ def update_row(ctx):
     ctx.call('update.check')
     ctx.wait(lambda: (ctx.call('update.status').get('result') or {}).get('latest') == version, 'the feed offers a newer version')
     tray._opens_updates(ctx, version)
+
+
+READABLE_BADGE = 6      # pixels: in a smaller one the exclamation mark is less than half a pixel wide
+
+
+@recipe('tray.icon-attention', 'tray.menu-attention', desktop_drawn=True, timeout=1800, red=in_turn.red)
+@in_turn.check
+def attention(ctx):
+    """Upload clipboard fails by its hotkey in three ways. Each leaves its row in the menu, which leads to what went wrong and is gone after
+    that. The icon is red and has a badge with an exclamation mark for the first seconds.
+
+    "Capture failed" is not tried: nothing a person can do makes a capture fail for certain on every desktop."""
+    from ..fixtures.uploads import clipboard_files
+    tray._begin(ctx)
+    scope, root = ctx._fixture_manager.scope, ctx.target.root
+    archive = ctx.fixture('app-profile').output_dir
+    tray._patch(ctx, {'actions': {'clipboard': {'destination': 'local', 'profileId': None, 'shortcut': tray.CHORDS['clipboard']}},
+                      'archive': {'root': archive, 'keepUploads': True}, 'preferences': {'notifications': False}})      # a banner can lie over the menu
+    tray._earlier_banners_away(ctx)
+
+    def deleted_file():
+        path = root + '/files/deleted.txt'
+        tray._shell(ctx, 'mkdir -p -m 700 -- %s && echo lantern > %s' % (shlex.quote(root + '/files'), shlex.quote(path)))
+        clipboard_files(scope, [path])
+        tray._shell(ctx, 'rm -f -- ' + shlex.quote(path))
+
+    def no_folder():
+        tray._clipboard(ctx)
+        blocked = root + '/files/a-file-and-no-folder'
+        tray._shell(ctx, 'echo lantern > ' + shlex.quote(blocked))
+        tray._patch(ctx, {'archive': {'root': blocked}})
+
+    def no_output():
+        """Only Upload clipboard has nowhere to go. If nothing had, Settings would say so beside the choice and show no banner (#2151)."""
+        server = ctx.fixture('loopback-s3')
+        # A new profile has no default output of its own yet, so put.gd wants the whole of it (Mint, 2026-12-24).
+        tray._patch(ctx, {'archive': {'root': archive, 'keepUploads': False},
+                          'captureDefaults': {'destination': 'upload', 'profileId': server.profile_id, 'publicationMode': 'default'}})
+
+    def fail():
+        """The hotkey is pressed, and put.gd has shown the failure. The window is on a page that no row leads to."""
+        ctx.wait(lambda: tray._activity(ctx) != 'failed', 'the badge of the last failure is over', timeout=15)
+        for view in ('history', 'settings'):        # the banner of the last failure goes with the change of the tab
+            ctx.view('ui.show', {'view': view})
+        tray._bound(ctx, 'clipboard')
+        time.sleep(2)       # put.gd takes the same failure within two seconds as one press
+        ctx.keys(tray.CHORDS['clipboard'])
+        try:
+            ctx.wait(lambda: tray._activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
+        except RecipeFailed:
+            ctx.blocked('pressing the hotkey did not end in a failure')
+
+    def press(row):
+        tray._menu(ctx)
+        tray._press(ctx, row, 'menu item')
+        time.sleep(1)
+
+    def icon_now(label=None):
+        """The icon where it is now: another program's new icon moves it along the bar."""
+        return tray._look(ctx, tray._moved(ctx, box), label)
+
+    def badge():
+        def drawn():
+            look = icon_now()
+            disc = look.badge()
+            if disc and disc[2] < READABLE_BADGE:
+                ctx.blocked('the badge is %d pixels wide on this bar, too small to tell what is in it' % disc[2])
+            return disc and look.bars(disc) == 1 and look.mark_is_red(disc)
+        right = tray._said(lambda: ctx.wait(drawn, 'a badge is drawn', timeout=5))
+        icon_now('failed' if right else 'without-badge')
+        tray._frame(ctx, 'with-the-badge')
+        ctx.expect(right, marked)
+
+    def fail_and_see():
+        """The bar shows the failed icon too, and not the plain one from before. It draws it a moment after put.gd has changed it."""
+        fail()
+        if not tray._said(lambda: ctx.wait(lambda: icon_now().badge(), 'the bar has the icon of the failure', timeout=3, interval=.2)):
+            ctx.blocked('the bar did not draw the icon of the failure in time')
+
+    def plain():
+        # The bar draws it a moment after put.gd has changed it. The badge stands for eight seconds, longer than this waits.
+        right = tray._said(lambda: ctx.wait(lambda: icon_now().share('plain') > .95, 'the icon is plain', timeout=4))
+        icon_now('later')
+        tray._frame(ctx, 'plain-again')
+        ctx.expect(right, bare)
+
+    def opened(row, page):
+        def look():
+            if page:
+                right = tray._said(lambda: tray._page(ctx, page))
+            else:
+                right = tray._said(lambda: ctx.wait(lambda: tray._nodes(ctx, 'Dismiss action error'), 'the banner is there', timeout=10))
+            tray._frame(ctx, 'opened-by-' + row.lower().replace(' ', '-'))
+            ctx.expect(right, leads(row, page))
+        return look
+    marked, bare = 'the icon is red and has a badge with an exclamation mark', 'the icon is plain again some seconds later'
+    leads = lambda row, page: 'the row %s opens %s' % (row, page or "put.gd's window with a banner about the failure")
+    icon, menu = ['tray.icon-attention'], ['tray.menu-attention']
+
+    deleted_file()      # before the icon is looked for: Plasma's own icon for the clipboard moves it along the bar
+    # Asked before a failure: the look for the icon in the accessibility tree takes five seconds where it isn't (Mint, Budgie), and the badge
+    # stands for eight. The answer is kept.
+    tray._by_pixels(ctx)
+    box, _, _ = tray._on_bar(ctx, tray._published_glyphs(ctx)[0])
+    in_turn.act(ctx, fail, badge, shows=marked, names=icon, kept='with-the-badge')
+    over = lambda: tray._badge_over(ctx)
+    over()
+    in_turn.look(ctx, fail_and_see, plain, over, shows=bare, names=icon, kept='plain-again')
+    press('Action failed')
+    for row, prepare, page in (('Action failed', None, 'History'), ('Local save failed', no_folder, None), ('Destination error', no_output, None)):
+        if prepare:
+            prepare()
+        label = row.lower().replace(' ', '-')
+        there, gone = 'the menu has the row ' + row, 'the row %s is gone once it was opened' % row
+        in_turn.act(ctx, fail, lambda: tray._in_menu(ctx, row, True, there, label), shows=there, names=menu, kept=label)
+        in_turn.act(ctx, lambda: press(row), opened(row, page), shows=leads(row, page), names=menu, kept='opened-by-' + label)
+        in_turn.look(ctx, fail, lambda: tray._in_menu(ctx, row, False, gone, 'after-' + label), lambda: press(row),
+                     shows=gone, names=menu, kept='after-' + label)
+    in_turn.end(ctx)

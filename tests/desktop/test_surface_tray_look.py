@@ -125,6 +125,73 @@ class Filled(unittest.TestCase):
         self.assertLess(look(*[row.replace("G", "o") for row in rows]).tinted(), .85)
 
 
+class TheBadgeOfAFailure(unittest.TestCase):
+    """A failed icon, drawn from the shapes of IconArt::liftTrayAtSize: the mark and the disc over it have one colour."""
+
+    def drawn(self, size, red, panel, *, disc=True, sign="!", compact=True, mark_in=None):
+        from PIL import ImageDraw
+        k = 16      # drawn large and scaled down, which gives the edges of a smooth drawing
+        place = (lambda x, y: ((.75 * x - .75) * k, (.75 * y + 6) * k)) if compact else (lambda x, y: (x * k, y * k))
+
+        def bend(start, by, end):
+            at = lambda n, a, b, c: (1 - n) ** 2 * a + 2 * n * (1 - n) * b + n * n * c
+            return [tuple(at(n / 12, *axis) for axis in zip(start, by, end)) for n in range(13)]
+        mark = [(3, 23), *bend((3, 9), (3, 2), (10, 2)), (21, 2), *bend((21, 12), (21, 19), (14, 19)), (11, 19), (11, 15), (14, 12), (14, 15), (17, 15), (17, 6), (8, 6),
+                (8, 9), (11, 9), (7.5, 12.5), (7.5, 18.5)]
+        shape = Image.new("L", (24 * k, 24 * k))
+        draw = ImageDraw.Draw(shape)
+        draw.polygon([place(*point) for point in mark], fill=255)
+        outline = Image.new("L", shape.size)
+        ImageDraw.Draw(outline).line([place(*point) for point in [*mark, mark[0]]], fill=255, width=round(.65 * k), joint="curve")
+        body = shape.copy()
+        circle = lambda box, fill: draw.ellipse([v * k for v in box], fill=fill)
+        if disc:
+            circle((12, -1.5, 25.5, 12), 0)
+            circle((13.5, 0, 24, 10.5), 255)
+            if sign == "!":
+                draw.rounded_rectangle([v * k for v in (18, 2, 19.5, 6)], .75 * k, fill=0)
+                circle((18, 7, 19.5, 8.5), 0)
+            elif sign == "||":
+                draw.rectangle([v * k for v in (16.5, 2.5, 18, 8)], fill=0)
+                draw.rectangle([v * k for v in (19.5, 2.5, 21, 8)], fill=0)
+        image = Image.new("RGB", (size + 12, size + 8), panel)
+        large = Image.new("RGB", shape.size, panel)
+        large.paste(red, (0, 0), shape)
+        if mark_in:
+            body.paste(0, (12 * k, 0, 24 * k, 12 * k))
+            large.paste(mark_in, (0, 0), body)
+        if disc:        # the ring around the disc takes the line away too
+            ImageDraw.Draw(outline).ellipse([v * k for v in (12, -1.5, 25.5, 12)], fill=0)
+        large.paste((24, 33, 38), (0, 0), outline)
+        image.paste(large.resize((size, size), Image.BOX), (6, 4))
+        return Look(image, (0, 0, *image.size))
+
+    def test_it_is_told_from_the_mark_below_it(self):
+        for red, panel in (((229, 155, 147), (26, 27, 38)), ((164, 65, 57), (250, 250, 250))):
+            for size in (16, 22, 24, 32, 48):
+                with self.subTest(size=size, panel=panel):
+                    look = self.drawn(size, red, panel)
+                    self.assertIsNone(look.dot(), "the whole icon is red")
+                    self.assertAlmostEqual(look.badge()[2], size * 10.5 / 24, delta=1)
+                    self.assertEqual(look.bars(look.badge()), 1)
+                    self.assertTrue(look.mark_is_red(look.badge()))
+                    grey = self.drawn(size, red, panel, mark_in=(214, 214, 210) if panel[0] < 99 else (60, 60, 60))
+                    self.assertEqual(grey.bars(grey.badge()), 1)
+                    self.assertFalse(grey.mark_is_red(grey.badge()))
+
+    def test_an_icon_without_it_or_with_another_sign_has_none(self):
+        for size in (16, 22, 24, 32, 48):
+            with self.subTest(size=size):
+                paint = lambda **more: self.drawn(size, (229, 155, 147), (26, 27, 38), **more)
+                self.assertIsNone(paint(disc=False).badge())
+                self.assertIsNone(paint(disc=False, compact=False).badge())
+                empty = paint(sign="")
+                self.assertEqual(empty.bars(empty.badge()), 0)
+                self.assertIsNone(self.drawn(size, (214, 214, 210), (26, 27, 38)).badge())
+        paused = self.drawn(24, (229, 155, 147), (26, 27, 38), sign="||")
+        self.assertEqual(paused.bars(paused.badge()), 2)
+
+
 class WordsOfABanner(unittest.TestCase):
     AREA, SAYS = {"width": 1, "height": 1}, ("Uploaded.", "copied to clipboard.")
 
