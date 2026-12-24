@@ -91,7 +91,9 @@ class AfterCancel(Seen):
 
     def test_a_file_that_is_left_or_an_export_that_went_on_is_noticed(self):
         self.stopped('cancelled', ['older.mp4'])
+        self.stopped('cancelled', ['older.mp4', 'where-0123abcd/'])         # a folder of the test's own, made while the name was typed
         for status, files, words in (('cancelled', ['cancelled.webp', 'older.mp4'], 'left behind: cancelled.webp'), ('cancelled', ['export-1.webp'], 'left behind: export-1.webp'),
+                                     ('cancelled', ['where-0123abcd'], 'left behind: where-0123abcd'),
                                      ('saved', ['older.mp4'], 'put.gd calls it saved')):
             with self.subTest(status=status, files=files), self.assertRaisesRegex(RecipeFailed, words):
                 self.stopped(status, files)

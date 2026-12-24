@@ -6,6 +6,7 @@ The test plays its tone into that. What is judged is the level as it is drawn on
 from __future__ import annotations
 
 import json
+import re
 import shlex
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
@@ -273,9 +274,9 @@ def _signature(info):
 
 
 def _files(ctx, rid):
-    """Everything in the folder the copy goes to, and the exports put.gd has in its own folder of this recording."""
+    """Everything in the folder the copy goes to, and the exports put.gd has in its own folder of this recording. A folder ends in a slash."""
     own = actual_working(ctx._fixture_manager.scope, rid).rsplit('/', 1)[0]
-    listed = ctx.shell('ls -A %s; ls -A %s | grep "^export-"; true' % (shlex.quote(_env(ctx)['output_dir']), shlex.quote(own)))
+    listed = ctx.shell('ls -Ap %s; ls -A %s | grep "^export-"; true' % (shlex.quote(_env(ctx)['output_dir']), shlex.quote(own)))
     return sorted(listed['stdout'].split('\n')[:-1])
 
 
@@ -313,7 +314,8 @@ def _cancel_export(ctx, rid):
 
 def _stopped(ctx, rid, path, before):
     ended = _ended(ctx, rid, path, STOPPED, 20)
-    left = [name for name in _files(ctx, rid) if name not in before]
+    # The helper that types the name into the file window makes a folder of this name, to see that the window has arrived there.
+    left = [name for name in _files(ctx, rid) if name not in before and not re.fullmatch('where-[0-9a-f]{8}/', name)]
     in_turn.found(ctx, the_export=ended['status'], files_left=left)
     wrong = ['put.gd calls it ' + ended['status']] * (ended['status'] != 'cancelled') + ['left behind: ' + ', '.join(left)] * bool(left)
     ctx.expect(not wrong, STOPPED + ('; ' + '; '.join(wrong) if wrong else ''))
