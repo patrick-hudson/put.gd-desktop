@@ -4,8 +4,10 @@ from __future__ import annotations
 import shlex
 
 from tools.lab.surface_driver import seen
+from tools.lab.surface_driver.api import RecipeFailed, beside_the_failure
 
-from .selectors import NEEDS, _call, _each, _env, _half, _hold_still, _in_turn, _local, _op, _open_region, _picture_is, _proof, _screen, _selector_closed, _tell, _turning, _without, recipe
+from .selectors import (NEEDS, _call, _each, _env, _focus_selector, _half, _hold_still, _in_turn, _local, _op, _picture_is, _proof, _result, _screen,
+                        _selector_closed, _tell, _turning, _without, acquiring, recipe)
 
 NAME = 'region.backends'
 COVER, LAYER = "putgd-capture's own X11 cover", "putgd-region's layer"
@@ -57,13 +59,33 @@ def selector_of_this_desktop(ctx):
         ctx.blocked('this check knows one screen at 100 percent only')
     words = 'the selector over the whole screen is ' + words
 
-    def belongs(program=program, screen=screen):
+    def opens():
+        # Not _open_region: it says "couldn't run" for every selector that it doesn't find, and here a missing or wrong one is the finding.
+        opened.append(_result(ctx.view('action.invoke', {'action': 'region'}))['operationId'])
+
+        def begun():
+            now = _op(ctx, opened[-1])
+            ctx.expect(now['state'] != 'failed', 'the capture does not fail before its selector is there')
+            return acquiring(now)
+        ctx.wait(begun, 'put.gd starts to take the picture')
+
+    def look():
         # A selector that isn't there within the driver's time is a failure. A probe that can't look, and the end of the time, stay what they are.
-        box = ctx.geometry('region')
-        who, covers = owner(ctx, box), [round(box[k]) for k in ('x', 'y', 'width', 'height')]
-        ctx.note('the selector is drawn by %s, at %s' % (who, covers))
-        right = who == program and covers == screen
-        ctx.expect(right, words if right else 'it is %s, at %s' % (who, covers))
+        try:
+            box = ctx.geometry('region')
+        except RecipeFailed:
+            if opened:
+                with beside_the_failure(ctx, 'what became of the capture'):
+                    now = _op(ctx, opened[-1])
+                    ctx.note('the capture by then: %s, %s' % (now['state'], (now.get('error') or {}).get('code')))
+            raise
+        found = owner(ctx, box), [round(box[k]) for k in ('x', 'y', 'width', 'height')]
+        ctx.note('the selector is drawn by %s, at %s' % found)
+        return found
+
+    def belongs(found, program=program, screen=screen):
+        right = found == (program, screen)
+        ctx.expect(right, words if right else 'it is %s, at %s' % found)
     with _local(ctx):
         _hold_still(ctx)
         area = _half(_screen(ctx))
@@ -71,11 +93,13 @@ def selector_of_this_desktop(ctx):
         drag = lambda x, y, w, h: ctx.drag((x, y), (x + w, y + h))
         taken = lambda: _proof(ctx, NAME, 'a drag on it takes exactly that area', lambda: _picture_is(ctx, opened[-1], area))
         try:
-            _each(ctx, lambda: opened.append(_open_region(ctx)), lambda: _proof(ctx, NAME, words, belongs))
+            _each(ctx, opens, lambda: _proof(ctx, NAME, words, lambda: belongs(look())))
+            _focus_selector(ctx, 'region')
             if _turning(ctx):
                 # With the selector there: it is not the one asked for, and it is not as large as the screen.
-                _without(ctx, lambda: belongs(program=COVER if program != COVER else LAYER), 'the right program')
-                _without(ctx, lambda: belongs(screen=[*screen[:3], screen[3] - 40]), 'the right size')
+                found = look()
+                _without(ctx, lambda: belongs(found, program=COVER if program != COVER else LAYER), 'the right program')
+                _without(ctx, lambda: belongs(found, screen=[*screen[:3], screen[3] - 40]), 'the right size')
                 # Another area is dragged than the one that is compared: a smaller one, and one beside it.
                 for other in ((x, y, w - 40, h), (x + 60, y + 40, w, h)):
                     drag(*other)
@@ -83,7 +107,8 @@ def selector_of_this_desktop(ctx):
                     ctx.wait(lambda: _op(ctx, opened[-1])['state'] == 'completed', 'the capture of another area is finished')
                     _without(ctx, taken, 'the drag of that area')
                     _selector_closed(ctx)
-                    opened.append(_open_region(ctx))
+                    opens()
+                    _focus_selector(ctx, 'region')
             drag(x, y, w, h)
             taken()
             _selector_closed(ctx)

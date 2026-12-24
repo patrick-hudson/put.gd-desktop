@@ -20,10 +20,10 @@ DESKTOPS = {'fedora-gnome-wayland': 'gnome-shell', 'ubuntu-gnome-wayland': 'gnom
 
 class Selector(unittest.TestCase):
     def run_check(self, desktop, program=None, screen=(0, 0, 1920, 1080), box=(0, 0, 1920, 1080), look=None, layer=True, qt=False, red=False, compares=True,
-                  screens=1, scale=1, state='completed', window=9):
-        """The recipe with a selector of PROGRAM at BOX. LOOK is raised instead where the driver looks for it. COMPARES: False says yes to every picture."""
+                  screens=1, scale=1, state='completed', window=9, before='acquiring'):
+        """The recipe with a selector of PROGRAM at BOX, opened as it does that. BEFORE: how far the capture is until the drag, STATE: what it is after it. LOOK is raised instead where the driver looks for it. COMPARES: False says yes to every picture."""
         program = program or DESKTOPS[desktop]
-        self.drags, drawn = [], []
+        self.drags, self.cancelled, drawn = [], [], []
 
         def expect(right, words, issue=None):
             if not right:
@@ -53,20 +53,30 @@ class Selector(unittest.TestCase):
             x, y, w, h = map(int, area)
             expect(self.drags and (not compares or self.drags[-1] == ((x, y), (x + w, y + h))), 'another area')
 
-        def opens(ctx):
+        def view(method, params):
+            self.assertEqual((method, params), ('action.invoke', {'action': 'region'}))
             drawn.append(True)
-            return 'one'
+            return {'operationId': 'one'}
 
-        def wait(predicate, about, timeout=10):
+        def call(method, params):
+            if method == 'operation.cancel':
+                self.cancelled.append(params['id'])
+                return {}
+            self.assertEqual((method, params), ('operation.inspect', {'id': 'one'}))
+            if not drawn:
+                return {'state': state}
+            return {'state': 'accepted', 'phase': 'acquiring'} if before == 'acquiring' else {'state': before}
+
+        def wait(predicate, about, timeout=10, interval=.2, known=None):
             expect(predicate(), 'timeout: ' + about)
         ctx = SimpleNamespace(red=red, broken=False, recipe=SimpleNamespace(red=selectors._in_turn), desktop=desktop, expect=expect, blocked=blocked, geometry=geometry,
                               profile={'session': 'x11' if 'x11' in desktop else 'wayland', **({} if 'x11' in desktop else {'compositor': {}})}, note=lambda _: None,
-                              drag=drag, shell=shell, frame=lambda *_, **__: None, wait=wait, _missed=None,
+                              drag=drag, shell=shell, frame=lambda *_, **__: None, wait=wait, view=view, call=call, focus=lambda *_, **__: None, _missed=None,
                               _probe=lambda name, query: {'windows': [{'pid': 7, 'id': window, 'surface_class': 'KWin::' + ('LayerShellV1Window' if layer else 'XdgToplevelWindow')}]})
         ctx.break_here = lambda: ctx.recipe.red(ctx) if red and ctx._missed is None else None
         picture_of = SimpleNamespace(size=tuple(round(v * scale) for v in screen[2:]))
         with patch.object(selector_owner.seen, 'screen', return_value=picture_of), patch.multiple(selector_owner, _local=lambda _: contextlib.nullcontext(), _screen=lambda _: list(screen), _hold_still=lambda _: None,
-                            _env=lambda _: {'screens': [list(screen)] * screens}, _open_region=opens, _op=lambda *_: {'state': state},
+                            _env=lambda _: {'screens': [list(screen)] * screens},
                             _proof=lambda _, name, words, test: test(), _picture_is=picture, _selector_closed=lambda _: None):
             selector_owner.selector_of_this_desktop.__wrapped__(ctx)
 
@@ -97,6 +107,17 @@ class Selector(unittest.TestCase):
             with self.subTest(type(error).__name__), self.assertRaises(type(error)) as caught:
                 self.run_check('neon-kde-wayland', look=error)
             self.assertIs(caught.exception, error)
+
+    def test_a_selector_that_never_comes_is_a_failure_and_its_capture_ends(self):
+        """Another program opened one that the driver doesn't take for the selector, or the capture never got that far."""
+        missing = RecipeFailed('timeout: region owned selector geometry')
+        for more, why, cancelled in (({'look': missing}, 'owned selector geometry', ['one']), ({'before': 'accepted'}, 'starts to take the picture', ['one']),
+                                     ({'before': 'failed'}, 'does not fail before', [])):
+            for desktop in ('ubuntu-gnome-wayland', 'mint-cinnamon-x11'):
+                with self.subTest(desktop, **more), self.assertRaisesRegex(RecipeFailed, why) as caught:
+                    self.run_check(desktop, **more)
+                self.assertNotIsInstance(caught.exception, RecipeBlocked)
+                self.assertEqual(self.cancelled, cancelled)
 
     def test_a_red_run_misses_each_thing_the_check_names(self):
         for desktop in DESKTOPS:
