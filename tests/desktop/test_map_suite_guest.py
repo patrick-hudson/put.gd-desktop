@@ -11,7 +11,7 @@ from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab, multi_output_checks
 from tools.lab.map_suite import feeds, guest, login, proof, results, suite
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
-from tools.lab.map_suite.checks import updates
+from tools.lab.map_suite.checks import lifecycle, updates
 
 TAG = 'v26.1221.9027'
 
@@ -51,6 +51,73 @@ def test_a_pass_needs_evidence(tmp_path):
     (tmp_path / 'other').mkdir()
     done = attempt(tmp_path / 'other', lambda g: 'Fine.')
     assert (done['result'], done['reason']) == (COULDNT_RUN, 'it left no evidence')
+
+
+def test_only_a_virtual_machine_is_ever_logged_out(tmp_path):
+    g = FakeGuest(tmp_path)
+    said = []
+    g.ssh = lambda script, **_: said.append(script) or ''
+    done = attempt(tmp_path, lambda _: g.sign_out())
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'only a virtual machine of the lab may be logged out or in')
+    g.login_screen = 'systemctl restart gdm.service'
+    (tmp_path / 'in').mkdir()
+    done = attempt(tmp_path / 'in', lambda _: g.sign_in())
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'only a virtual machine of the lab may be logged out or in')
+    assert not said
+
+
+class LoggedOut(FakeGuest):
+    """A guest of which only put.gd's part of a logout is told: what still runs at each look, and what the next put.gd says."""
+    looks, next_one = [[]], {'build': {}}
+
+    def ask(self, command, **more):
+        if command == 'remains' and more:
+            assert more == {'as_root': True, 'everyone': True}      # nobody is logged in then
+            self.asked = getattr(self, 'asked', 0) + 1
+            return self.looks[min(self.asked, len(self.looks)) - 1]
+        return {'processes': [{'pid': 7}], 'remains': [['putgd', 7]], 'comes_up': self.next_one,
+                'call': {'diagnostics': {'loginSession': {}}, 'uncleanExit': {}}}.get(command)
+
+    def sign_out(self):
+        pass
+
+    sign_in = sign_in_again = sign_out
+
+
+@pytest.mark.parametrize('looks, next_one, result, reason', [
+    ([[['.mount_put.gdab', 0], ['AppRun', 5]]] * 5 + [[]], {'build': {}}, PASSED, 'Logging out ended all 1 processes'),
+    ([[], [['putgd', 9]]], {'build': {}}, FAILED, 'after the logout this still runs: putgd'),
+    ([[['start.sh', 9]]], {'build': {}}, FAILED, 'after the logout this still runs: start.sh'),
+    ([[]], {'trouble': 'no answer in 60 s'}, FAILED, 'the put.gd that the login started does not answer: no answer in 60 s'),
+])
+def test_a_logout_gives_time_to_end_and_looks_again(tmp_path, monkeypatch, looks, next_one, result, reason):
+    now = [0]
+    clock = argparse.Namespace(monotonic=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0] + seconds))
+    monkeypatch.setattr(lifecycle, 'time', clock)
+    monkeypatch.setattr(lifecycle, 'ready_to_use', lambda g: None)
+    monkeypatch.setattr(lifecycle, 'start', lambda g: None)
+    g = LoggedOut(tmp_path)
+    g.looks, g.next_one = looks, next_one
+    done = guest.attempt(g, guest.CHECKS['lifecycle.logout'])
+    assert done['result'] == result and done['reason'].startswith(reason), done['reason']
+    assert now[0] < 30
+
+
+def test_a_putgd_that_never_answers_after_the_login_has_failed(tmp_path, monkeypatch):
+    monkeypatch.setattr(lifecycle, 'ready_to_use', lambda g: None)
+    monkeypatch.setattr(lifecycle, 'start', lambda g: None)
+    keys = {'X-putgd-Managed': 'true', 'X-putgd-StartupId': 'a', 'Exec': '/bin/sh start.sh --background'}
+
+    class Hanging(LoggedOut):
+        def ask(self, command, **more):
+            return {'entryKeys': keys, 'scriptKeys': keys} if command == 'launch_at_login' else super().ask(command, **more)
+
+        def sign_in_again(self):
+            return []
+    g = Hanging(tmp_path)
+    g.next_one = {'trouble': 'no answer in 60 s'}
+    done = guest.attempt(g, guest.CHECKS['lifecycle.login'])
+    assert (done['result'], done['reason']) == (FAILED, 'the put.gd that the login started does not answer: no answer in 60 s')
 
 
 def test_every_deliberate_failure_must_be_noticed(tmp_path):

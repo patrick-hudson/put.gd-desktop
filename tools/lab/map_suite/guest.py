@@ -188,10 +188,13 @@ exit "$code"''' % script, timeout, check=False)
             raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
         return output if check else (code, output)
 
-    def ask(self, command, timeout=120, **arguments):
+    def ask(self, command, timeout=120, as_root=False, **arguments):
         """One command of in_guest.py; its answer."""
         script = 'python3 "$HOME/map-check/in_guest.py" %s %s' % (command, shlex.quote(json.dumps(arguments)))
-        code, output = self.ssh(script, timeout, check=False)
+        if as_root:
+            code, output = self.root('HOME=%s; export HOME; %s' % (shlex.quote(self.home), script), timeout, check=False)
+        else:
+            code, output = self.ssh(script, timeout, check=False)
         try:
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
@@ -334,12 +337,16 @@ exit "$code"''' % script, timeout, check=False)
             qmp.execute('system_reset')
         self.wait_for_desktop(before)
 
-    def sign_in_again(self):
-        """Log out of the desktop and let it sign in again by itself, as it does on this image; the system stays up."""
+    def only_virtual(self):
+        self.expect_lab((Path(self.run) / 'qmp.sock').is_socket(), 'only a virtual machine of the lab may be logged out or in')
+
+    def sign_out(self):
+        """Log out of the desktop with its own log-out, and wait until its session has ended; the system stays up."""
+        self.only_virtual()
         kind = next((k for k in LOG_OUT if k in self.desktop), None)
         if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
-        shell, leave, manager = LOG_OUT[kind]
+        shell, leave, self.login_screen = LOG_OUT[kind]
         running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
         self.ssh(leave)
@@ -348,10 +355,19 @@ exit "$code"''' % script, timeout, check=False)
             self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
             time.sleep(1)
         time.sleep(3)
+
+    def sign_in(self):
+        """After sign_out(): let the desktop sign in by itself, as it does on this image."""
+        self.only_virtual()
+        self.root(self.login_screen)
+        self.wait_for_desktop()
+
+    def sign_in_again(self):
+        """Log out of the desktop and let it sign in again. What put.gd still ran in between."""
+        self.sign_out()
         left = self.ask('processes')
         self.frame('signed-out')
-        self.root(manager)
-        self.wait_for_desktop()
+        self.sign_in()
         return left
 
     def boot(self):
