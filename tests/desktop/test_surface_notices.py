@@ -1,4 +1,6 @@
 """Where the checks of the notifications select the text on the test's page."""
+import io
+import json
 import os
 import re
 import signal
@@ -10,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_driver.api import RecipeBlocked
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import notices, tray
 
 
@@ -141,3 +143,60 @@ def test_a_window_is_found_in_a_scaled_picture():
     window = {'x': 1930, 'y': 20, 'width': 400, 'height': 300}
     assert tray.picture_box(window) == (1930, 20, 2330, 320)
     assert tray.picture_box({**window, 'screen_x': 1920, 'screen_y': 0, 'scale': 1.5}) == (15, 30, 615, 480)
+
+
+def test_a_refused_upload_says_why():
+    names = {'json': json}
+    source = tray.BURST[tray.BURST.index('def why('):]
+    exec(source[:source.index('print(json')], names)
+    call = lambda text: SimpleNamespace(stdout=io.BytesIO(text))
+    assert names['why'](call(b'{"error": {"code": "queue_full", "message": "Too many.", "details": {}}}'), 1) == 'queue_full: Too many. {}'
+    for text in (b'', b'{"ok": true}', b'{"error": null}'):
+        assert names['why'](call(text), -11) == 'ended with -11'
+
+
+@pytest.mark.parametrize('answer, raises', [
+    ('resident upload.files: profile_not_found', None),
+    ('resident upload.files: initializing; put.gd had not finished starting 60 s after it was first asked', DriverFailed),
+    ('resident upload.files: queue_full', DriverFailed),
+    (None, RecipeFailed)])
+def test_the_burst_waits_until_put_gd_takes_uploads(answer, raises):
+    asked = []
+
+    def call(method, params):
+        asked.append((method, params))
+        if answer:
+            raise DriverFailed(answer)
+
+    def expect(right, words):
+        if not right:
+            raise RecipeFailed(words)
+    ctx = SimpleNamespace(call=call, expect=expect)
+    if raises:
+        with pytest.raises(raises):
+            tray._uploads_are_taken(ctx, '/f')
+    else:
+        tray._uploads_are_taken(ctx, '/f')
+    assert asked == [('upload.files', {'paths': ['/f'], 'profileId': 'no-such-destination'})]
+
+
+def test_the_check_asks_before_the_twelve_uploads(monkeypatch):
+    """The question comes after the settings are changed and before the server refuses and the burst starts."""
+    did = []
+
+    class Asked(Exception):
+        pass
+
+    def ask(ctx, path):
+        did.append(path)
+        raise Asked
+    monkeypatch.setattr(tray, '_begin', lambda ctx: None)
+    monkeypatch.setattr(tray, '_patch', lambda ctx, what: did.append('settings'))
+    monkeypatch.setattr(tray, '_shell', lambda ctx, command: did.append('burst' if 'python3' in command else 'files'))
+    monkeypatch.setattr(tray, '_uploads_are_taken', ask)
+    server = SimpleNamespace(profile_id='p', control=lambda **what: did.append(what))
+    ctx = SimpleNamespace(placement='guest', target=SimpleNamespace(root='/r', socket='/s'), fixture=lambda name: server,
+                          _fixture_manager=SimpleNamespace(scope=SimpleNamespace(defer=lambda *a, **k: None)))
+    with pytest.raises(Asked):
+        getattr(tray.in_flight_limit, '__wrapped__', tray.in_flight_limit)(ctx)
+    assert did == ['settings', 'files', '/r/files/refused-01.txt']

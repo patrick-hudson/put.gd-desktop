@@ -597,6 +597,23 @@ private slots:
   folder->setText(dir.filePath("captures"));emit folder->editingFinished();PUTGD_TRY_VERIFY(banner->isVisible());
   PUTGD_COMPARE_STEADY(Announcements::said().count(banner->accessibleName()),1,50);
  }
+ // #3009: the Settings and Destinations status labels stay visible with zero height when empty so Orca 46.1 does
+ // not cache them as invisible before an error appears, without leaving an empty footer strip.
+ void statusLinesStayShownAndCollapseWhenEmpty(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
+  auto* status=window.findChild<QLabel*>("settingsStatus");auto* row=window.findChild<QWidget*>("settingsStatusRow");
+  auto* destStatus=window.findChild<QLabel*>("destinationStatus");auto* destRow=window.findChild<QWidget*>("destinationStatusRow");
+  auto* folder=window.findChild<QLineEdit*>("archiveRoot");QVERIFY(status&&row&&destStatus&&destRow&&folder);
+  PUTGD_TRY_VERIFY(status->isVisible()&&status->text().isEmpty()&&row->height()==0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&destStatus->text().isEmpty()&&destRow->height()==0);
+  window.navigate("settings");folder->setText("not/a/full/path");emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty()&&row->height()>0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&!destStatus->text().isEmpty()&&destRow->height()>0);
+  window.navigate("settings");folder->setText(dir.filePath("captures"));emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&status->text().isEmpty()&&row->height()==0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&destStatus->text().isEmpty()&&destRow->height()==0);
+ }
  // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
  void checkNowSaysWhatItFound(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
@@ -796,6 +813,36 @@ private slots:
   caps=withCaptureCaps;
   fixture.session.refreshSnapshot();
   PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+ }
+ // #3921: Settings → General explains when the desktop has no tray icon, and hides once one appears.
+ void noTrayNoticeFollowsTrayAvailability(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  bool known=false,available=false;QString adapter="gnome-wayland";
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"trayAvailabilityKnown",known},{"trayAvailable",available},{"capabilities",QJsonObject{{"source",QJsonObject{{"adapter",adapter}}}}}};});
+  fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");window.resize(1280,800);window.show();
+  auto* notice=window.findChild<QLabel*>("noTrayNotice");QVERIFY(notice);
+  const auto inspectNote=[&]{
+   QString found;
+   window.settings()->settingsPageCommand({{"action","inspect"},{"page","General"}},[&](Error e,QJsonObject page){
+    QVERIFY(!e);
+    for(const auto& card:page["cards"].toArray())
+     for(const auto& row:card.toObject()["rows"].toArray())
+      for(const auto& note:row.toObject()["notes"].toArray())
+       if(note.toObject()["name"]=="noTrayNotice")found=note.toObject()["text"].toString();
+   });
+   return found;
+  };
+  PUTGD_TRY_VERIFY(notice->isHidden());QCOMPARE(inspectNote(),QString());
+  known=true;fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(notice->text(),putgd::strings::settings::settings_window::no_tray_gnome());
+  QVERIFY(!notice->isHidden());QCOMPARE(inspectNote(),putgd::strings::settings::settings_window::no_tray_gnome());
+  adapter="hyprland-wayland";fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(notice->text(),putgd::strings::settings::settings_window::no_tray());
+  QVERIFY(!notice->isHidden());QCOMPARE(inspectNote(),putgd::strings::settings::settings_window::no_tray());
+  available=true;fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(notice->isHidden());QCOMPARE(inspectNote(),QString());
  }
 };
 QTEST_MAIN(SettingsGui)

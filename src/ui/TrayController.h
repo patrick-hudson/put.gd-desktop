@@ -109,6 +109,8 @@ public:
  void notifyFileManagerMenu(const QStringList& restartable);
  // A desktop setup step the user has to take (GNOME: log out once, or the reason).
  void notifyDesktopSetup(const QString& code, const QString& message);
+ // First close of the main window on a desktop with no tray (#3921).
+ void notifyNoTrayRunning();
  // A problem setting the menu up, e.g. COSMIC's action list could not be read.
  void notifyFileManagerProblem(const QString& message);
  // AppImage handover deferred because work is in progress (#2976). Returns true when
@@ -150,6 +152,7 @@ public:
  static void openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done={},const QString& activationToken={});
 
 signals:
+ void availabilityChanged(bool available);
  void availabilityResolved();
 
 private:

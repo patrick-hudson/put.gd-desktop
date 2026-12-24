@@ -90,6 +90,14 @@ class PasswordWindow(unittest.TestCase):
         self.assertIn('instead of dots', why)
         self.assertTrue(ctx._frames_withheld)
 
+    def test_another_program_that_asks_for_a_password_never_gets_this_one(self):
+        # Kubuntu, 2026-12-24: a window that asked for the password for Synaptic was open before the check began.
+        def blocked(why):
+            raise RecipeBlocked(why)
+        ctx = SimpleNamespace(placement='guest', blocked=blocked)      # it has nothing else, so nothing was set up either
+        with mock.patch.object(keyring, '_field', return_value=self.BOX), self.assertRaisesRegex(RecipeBlocked, 'another window'):
+            keyring.asked_at_startup(ctx)
+
     def test_an_open_window_is_closed_before_the_next_check(self):
         for closes in (True, False):
             keys, asks = [], 'Authentication required. An application wants access to the keyring, but it is locked'

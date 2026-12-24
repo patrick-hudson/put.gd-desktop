@@ -157,7 +157,7 @@ private:
  QComboBox *captureProfile_=nullptr,*captureSharing_=nullptr;
  // History items uploaded to each destination, counted when it is selected (#1759).
  QHash<QString,int> uploadedCounts_;void refreshUploadedCount();QHash<QString,quint64> countRequests_;quint64 countSerial_=0;
- QHash<QString,bool> credentialAvailability_;QStringList outputRecoveryActions_;QGridLayout* captureExceptionRows_=nullptr;
+ QHash<QString,QString> credentialStates_;QStringList outputRecoveryActions_;QGridLayout* captureExceptionRows_=nullptr;
  QToolButton* captureExceptions_=nullptr;QHash<QString,QCheckBox*> useCaptureDefault_;QHash<QString,QWidget*> captureEditors_;
  bool captureDefaultsEnabled_=false,captureRoutingEdited_=false,recordingRoutingEdited_=false;
  QLabel* captureOutputNotice_=nullptr;QHash<QString,QLabel*> captureStatus_,captureSummary_;QHash<QString,QCheckBox*> captureOverride_;
@@ -339,7 +339,7 @@ private:
  // Another S3-compatible service's region and endpoint, kept while Amazon S3 is picked (#1699).
  QPair<QString,QString> s3OtherService_;
  QLabel *settingsReceipt_=nullptr,*destinationReceipt_=nullptr;
- QLabel *status_=nullptr,*metadata_=nullptr;QWidget* capabilities_=nullptr;
+ QLabel *status_=nullptr,*metadata_=nullptr;QWidget* capabilities_=nullptr;QFormLayout* preferencesForm_=nullptr;QLabel* trayNotice_=nullptr;
  ShortcutEditor* shortcuts_;QHash<QString,QComboBox*> actionProfiles_;QHash<QString,QLineEdit*> folders_,s3_,numbers_,templates_;
  QComboBox *providerType_=nullptr,*protonFolder_=nullptr;QSpinBox* protonExpiration_=nullptr;QDoubleSpinBox* protonTimeout_=nullptr;
  QComboBox* b2LinkMode_=nullptr;QSpinBox* b2LinkDays_=nullptr;

@@ -84,11 +84,15 @@ def grabbed_menu(scope):
     ctx.fixture('app-profile')
     title='putgd other program '+scope.token[:8]
     role='fixture-menu-'+scope.token[:8]
-    process=scope.launch(['python3','-c','''import gi
+    process=scope.launch(['python3','-c','''import gi,hashlib
 gi.require_version('Gtk','3.0')
 from gi.repository import Gtk
 window=Gtk.Window(title=TITLE);window.set_default_size(480,320)
-box=Gtk.EventBox();box.add(Gtk.Label(label='Right click here'));window.add(box)
+window.set_decorated(False)      # GTK counts its own shadow as part of the window and GNOME doesn't, so no window there had that size
+# Budgie tells nobody where a window is, so the driver looks for what it shows: lines that all differ, at the left where the menu doesn't cover them.
+lines=Gtk.Label(label='\\n'.join(hashlib.sha256(bytes([n])).hexdigest()[:20] for n in range(12)),valign=Gtk.Align.START,margin=8)
+page=Gtk.Box();page.pack_start(lines,False,False,0);page.pack_start(Gtk.Label(label='Right click here'),True,True,0)
+box=Gtk.EventBox();box.add(page);window.add(box)
 menu=Gtk.Menu()
 for name in ('First row','Second row'):menu.append(Gtk.MenuItem(label=name))
 menu.show_all()

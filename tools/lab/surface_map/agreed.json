@@ -42575,6 +42575,20 @@
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
  {
+  "recipe": "update_buttons.open_updater",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. That update passed here on 2026-12-24, in run 20261224T210239Z-aurora-kde-wayland-da0d.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "update_buttons.open_updater",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. That update passed here on 2026-12-24, in run 20261224T161732Z-nixos-hyprland-wayland-f505.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
   "recipe": "events.panel_theme_changed",
   "desktop": "ubuntu-gnome-wayland",
   "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #131313 with both), so there is no change to follow.",
@@ -43225,6 +43239,14 @@
  {
   "recipe": "selectors.bar_handle",
   "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:25:52Z",
+  "ours": "The check said that the recorded pattern does not move, and the recording had 148 different pictures in 402 frames. The host was overloaded: the check a minute earlier stopped because 10.7 % of the processor's time was missing. Since #3908 the check does not judge how smooth a recording is there. Run again on 26.1224.11523 on 2026-12-24, on a quiet host, it ended with the agreed reason: put.gd shows no handle here.",
+  "by": "the lead of the map tests, with the Sr Manager's word that a fresh run decides, 2026-12-24"
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "desktop": "kubuntu-kde-wayland",
   "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
  },
@@ -43240,6 +43262,14 @@
   "by": "the agent that traces the failures, from the clips and the code, 2026-12-23"
   },
   {
+  "recipe": "history.maximize",
+  "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1223.10437-nightly",
+  "at": "2026-12-23T13:28:00Z",
+  "ours": "Omarchy's own rule for Hyprland ignores Maximize from every app, and the check expected a larger window. Since then the check first looks whether Maximize works there for any app, and stops if it doesn't.",
+  "by": "the lead of the map tests, 2026-12-24"
+ },
+ {
   "recipe": "history.maximize",
   "desktop": "omarchy-hyprland-wayland",
   "notHere": "Omarchy's own rule for Hyprland ignores Maximize from every app.",
@@ -43260,5 +43290,101 @@
   "recipe": "notices.show_sensitive",
   "fault": 3822,
   "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "debian-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "editor.ctrl_cursor",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has no pointer theme, so Hyprland shows its own pointer, which looks the same over everything. The same check passes on Omarchy, which has Hyprland with a theme.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "tray_rows.tooltip",
+  "desktop": "omarchy-hyprland-wayland",
+  "shows": "Omarchy's bar shows only the title, never the text.",
+  "by": "the agent that wrote this part of the check, from the bar's code and pictures of put.gd's icon and another one, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "keyring.asked_at_startup",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Omarchy makes its keyring without a password by default, so nothing asks for one at login.",
+  "by": "the agent that wrote the check, from a look in a fresh Omarchy guest, with the Sr Manager's yes, 2026-12-24"
  }
 ]

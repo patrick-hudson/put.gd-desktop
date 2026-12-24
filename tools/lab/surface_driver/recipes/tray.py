@@ -323,6 +323,19 @@ def _icon_node(ctx, timeout=10):
 TRAY_TITLES = ('Capturing', 'Processing', 'Uploading', 'Upload complete', 'Saved', 'Last action failed')
 
 
+def _glyphs_of(ctx, item):
+    """The shapes in which ITEM, put.gd's StatusNotifierItem as it was just read, publishes its icon."""
+    import base64
+    glyphs = [tray_pixels.glyph(tray_pixels.pixmap_image(p['width'], p['height'], base64.b64decode(p['argb'])))
+              for p in item['icon_pixmaps']]
+    if item.get('icon_name'):
+        read_png = ctx.shell('base64 -w0 -- ' + shlex.quote(item['icon_name']))
+        if read_png.get('returncode') != 0:
+            ctx.blocked('the resident names a tray icon file it does not have', 670)
+        glyphs.append(tray_pixels.glyph(tray_pixels.png_image(base64.b64decode(read_png['stdout'].strip()))))
+    return glyphs
+
+
 def _published_glyphs(ctx, busy=False):
     """put.gd's tray glyph exactly as the running resident publishes it now, read when it is settled.
 
@@ -352,13 +365,7 @@ def _published_glyphs(ctx, busy=False):
     title = item.get('tooltip', {}).get('title', '')
     if title.startswith(TRAY_TITLES) and not busy:
         ctx.blocked('put.gd\'s tray icon is busy (' + title + '); it must be idle to match', 670)
-    glyphs = [tray_pixels.glyph(tray_pixels.pixmap_image(p['width'], p['height'], base64.b64decode(p['argb'])))
-              for p in item['icon_pixmaps']]
-    if item.get('icon_name'):
-        read_png = ctx.shell('base64 -w0 -- ' + shlex.quote(item['icon_name']))
-        if read_png.get('returncode') != 0:
-            ctx.blocked('the resident names a tray icon file it does not have', 670)
-        glyphs.append(tray_pixels.glyph(tray_pixels.png_image(base64.b64decode(read_png['stdout'].strip()))))
+    glyphs = _glyphs_of(ctx, item)
     state = ctx.call('ui.snapshot')['diagnostics'].get('trayIcon', {})
     ctx.note('tray_icon_published=' + json.dumps(dict(glyph=state.get('glyph'), shown=state.get('shown'),
              calendarOverride=state.get('calendarOverride'), title=title,
@@ -492,13 +499,19 @@ def _plasma_colours(ctx):
         time.sleep(2)       # put.gd sees the new file and draws its icon again
 
 
-def _on_bar(ctx, glyphs):
-    """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot)."""
-    if ctx.recipe.name.startswith('tray.'):     # the check that changes the bar's theme sees to the colours itself
+def _on_bar(ctx, glyphs, item=None, node=None):
+    """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot). ITEM: what put.gd
+    publishes, if the caller has just read it. NODE: the icon in the accessibility tree, if the caller has found it there."""
+    if ctx.recipe.name.startswith(('tray.', 'tray_rows.')):     # the check that changes the bar's theme sees to the colours itself
         _plasma_colours(ctx)
-    node, last, misses = _icon_node(ctx), [], []
+    # Where it is known already that no accessibility tree has the icon, ten more seconds of looking there are left out.
+    last, misses = [], []
+    if not node and not getattr(ctx, '_tray_by_pixels', False):
+        node = _icon_node(ctx)
     if not node:
-        with _tray_shown(ctx, _published_glyphs(ctx, busy=True)[1]):
+        if not _profile(ctx).get('pixels'):
+            ctx.blocked("the accessibility tree has no icon of put.gd, and the profile doesn't say where the bar is")
+        with _tray_shown(ctx, item or _published_glyphs(ctx, busy=True)[1]):
             pass        # it stays on the bar until the check is over
     def attempt():
         image = seen.screen(ctx)
@@ -748,6 +761,21 @@ def _ocr(ctx, image, layout=4, gap=None, uneven=False):
     return lines
 
 
+def _dark_on_light(image, turned=False):
+    """IMAGE as a reader likes it: dark words on a light ground, with an empty margin. The ground is what most of IMAGE itself is. TURNED: the other
+    way round, for light words on a ground that is light too."""
+    from PIL import ImageOps
+    grey = image.convert('L')
+    half, seen, ground = grey.width * grey.height / 2, 0, 0
+    for ground, count in enumerate(grey.histogram()):
+        seen += count
+        if seen >= half:
+            break
+    if (ground < 128) != turned:
+        grey, ground = ImageOps.invert(grey), 255 - ground
+    return ImageOps.autocontrast(ImageOps.expand(grey, 12, fill=ground))
+
+
 def _scrolled_to(ctx, opened, label):
     """The drawn row LABEL of a menu that was read further down (Omarchy's card shows only part of it), after the wheel has brought it there."""
     if not opened.get('read', {}).get(label):
@@ -899,7 +927,17 @@ def _watch_for_menu(ctx):
         menu = ctx._tray_drawn = Menu(ctx)
         before, (panel, _) = menu.before, icon['by_pixels']
         menu.box = lambda: tray_pixels.menu_box(before, ctx.target.capture_image(0), panel, icon['rect'])
+        menu.panel = panel
     return icon
+
+
+def _pointer_beside(ctx, menu, box):
+    """Move the pointer off the open MENU in BOX, and over none of its rows. Hyprland gives the window under the pointer the focus and draws other
+    outlines then, which counted as part of the menu: it seemed as wide as the screen (Omarchy, 2026-12-24). On the bar no window gets it."""
+    x, y, panel = box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, getattr(menu, 'panel', None)
+    if panel and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' and panel[2] - panel[0] > panel[3] - panel[1]:
+        y = (panel[1] + panel[3]) // 2
+    ctx.click_drawn(x, y, 0, lambda image: True, button=None)
 
 
 def _menu_by_pixels(ctx):
@@ -919,7 +957,8 @@ def _menu_by_pixels(ctx):
         _frame(ctx, 'tray-menu-not-seen')
         ctx.blocked('three right-clicks on the icon drew no menu beside it', 670)
     # Off the icon, whose tooltip can cover the first row, and over no row.
-    ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
+    _pointer_beside(ctx, menu, box)
+    menu.open = seen.screen(ctx).crop(box)
     return {'name': 'the menu', 'rect': [box[0], box[1], box[2] - box[0], box[3] - box[1]], 'by_pixels': True}
 
 
@@ -949,7 +988,7 @@ def _rows_by_pixels(ctx, name):
         box = menu.box()
         if wheel and box:       # Omarchy's card shows part of a long menu
             ctx.click_drawn((box[0] + box[2]) // 2, (box[1] + box[3]) // 2, 0, lambda image: True, wheel=wheel)
-            ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
+            _pointer_beside(ctx, menu, box)
         try:
             found = [line for line in menu._lines()[1] if says(line)]
             # Plasma draws a submenu over the end of the menu's own rows: "Capture r|Capture window" stand 13 pixels apart (Debian,
@@ -977,26 +1016,42 @@ def _rows_by_pixels(ctx, name):
     return rows
 
 
-def _dismiss_by_pixels(ctx):
+def _dismiss_by_pixels(ctx, beside=None):
+    """Close the open menu. BESIDE clicks where the caller knows a harmless place, instead of at the bottom of the screen."""
     menu = getattr(ctx, '_tray_drawn', None)
     if menu is None:
         return
-    place = getattr(menu, 'place', None)
+    place, hyprland = getattr(menu, 'place', None), (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
     bare = getattr(menu, 'bare', None) or getattr(menu, 'before', None)     # once a row was pressed, BEFORE has the menu in it
     bare = bare.crop(place) if place and bare else None
-    for how in ('esc', 'esc', 'beside', 'icon'):    # Omarchy keeps its card on Escape
+    first = None        # the menu's place before the first key: a submenu or a scrolled menu looks different from MENU.OPEN
+    # Omarchy keeps its card on Escape and on another right-click on the icon, which opens it again if it was closed (2026-12-24, #3733).
+    for how in ('esc', 'esc', 'beside', None if hyprland else 'icon'):
         if menu.box() is None:
             return
         # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
-        # focus gives a window another border on Omarchy, and the click on the icon that followed opened the menu again (#3733).
-        if bare and seen.alike(bare, seen.screen(ctx).crop(place)) >= .95:
+        # focus gives a window another border on Omarchy.
+        now = seen.screen(ctx).crop(place) if place else None
+        first = first or now
+        same = seen.alike(bare, now) if bare else None
+        if bare and same >= .95:
             ctx.note('the menu is closed; what else changed on the screen is no menu')
             return
+        if how is None:
+            opened = getattr(menu, 'open', None)
+            if opened and seen.alike(opened, now) >= .9:
+                ctx.blocked('the tray menu is still open after Escape and a click beside it')
+            if first and seen.alike(first, now) >= .9:
+                ctx.blocked("Escape and a click beside the tray menu changed nothing in the menu's place, so a submenu or a scrolled menu can still be open")
+            ctx.note('the place of the menu shows neither the menu nor what was there before it')
+            return
+        if bare and how == 'icon':
+            ctx.note("%.0f%% of the menu's place is as it was before the menu, so it counts as open and the icon is clicked" % (same * 100))
         if how == 'esc':
             with input_release(ctx.review, label='a key'):
                 ctx.target.key(['esc'])
         elif how == 'beside':
-            _click_beside(ctx)
+            (beside or _click_beside)(ctx)
         else:
             _icon_input(ctx, 'right')
         time.sleep(.7)
@@ -1020,10 +1075,10 @@ def _click_beside(ctx):
     ctx.shell('sleep .5')
 
 
-def _dismiss_menu(ctx, *, depth=1, keys=True):
-    """Close the open menu. KEYS=False: put.gd's window may be covered, so it can't be asked for the keyboard."""
+def _dismiss_menu(ctx, *, depth=1, keys=True, beside=None):
+    """Close the open menu. KEYS=False: put.gd's window may be covered, so it can't be asked for the keyboard. BESIDE: see _dismiss_by_pixels."""
     if _by_pixels(ctx):
-        _dismiss_by_pixels(ctx)
+        _dismiss_by_pixels(ctx, beside)
     elif _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
     elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' or (
@@ -2765,7 +2820,7 @@ if still:
 try:
     calls = []
     for path in files:
-        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         call.stdin.write(json.dumps(dict(paths=[path], profileId=profile)).encode())
         call.stdin.close()
         calls.append(call)
@@ -2778,12 +2833,21 @@ finally:
         go_on()
         helper.kill()
         helper.wait()
-said = []
+said, last, ended = [], [], [call.poll() for call in calls]
 for path, had in ((p, before.get(p, 0)) for p in sorted(size())):
     with open(path, 'rb') as log:
         log.seek(had)
-        said += [line for line in map(json.loads, log) if line.get('message') == 'Notification shown']
-print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said)))
+        lines = list(map(json.loads, log))
+        said += [line for line in lines if line.get('message') == 'Notification shown']
+        last += ['%s %s' % (line.get('time', '')[17:23], line.get('message')) for line in lines[-6:]]
+def why(call, code):
+    try:
+        error = json.loads(call.stdout.read())['error']
+        return '%s: %s %s' % (error['code'], error['message'], error.get('details'))
+    except (KeyError, TypeError, ValueError):
+        return 'ended with %s' % code
+print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said, last=last, taken=ended.count(0),
+                      refused=[why(call, code) for call, code in zip(calls, ended) if code], unanswered=ended.count(None))))
 """
 
 
@@ -2796,6 +2860,18 @@ def _all_banners_away(ctx):
 def _server_answers(ctx):
     """Red run: the notification server goes on answering, so put.gd has no reason to hold anything back."""
     ctx._server_answers = True
+
+
+def _uploads_are_taken(ctx, path):
+    """put.gd refuses every upload with "initializing" until it has read its saved credentials. ctx.call waits for that; putgd-cli
+    does not. The upload asked for here names a destination that does not exist, so it leaves no notice and nothing in History."""
+    try:
+        ctx.call('upload.files', {'paths': [path], 'profileId': 'no-such-destination'})
+    except DriverFailed as error:
+        if str(error).endswith(': profile_not_found'):
+            return
+        raise
+    ctx.expect(False, 'put.gd refuses an upload to a destination that does not exist')
 
 
 @recipe('notification.in-flight-limit', desktop_drawn=True, timeout=300, red=_server_answers)
@@ -2813,6 +2889,7 @@ def in_flight_limit(ctx):
     failed = 'Finished with errors'
     sent = lambda: [n for n in ctx.notifications() if n.get('summary') == failed]
     ctx._fixture_manager.scope.defer('the banners', lambda: _all_banners_away(ctx), priority=-1)
+    _uploads_are_taken(ctx, paths[0])
     server.control(failWrites=True)
     try:
         ctx.break_here()
@@ -2824,7 +2901,8 @@ def in_flight_limit(ctx):
         times = [datetime.fromisoformat(line['time'].replace('Z', '+00:00')).timestamp() for line in done['said'] if line.get('fields', {}).get('title') == failed]
         took = round(max(times) - min(times), 2) if times else None
         in_turn.found(ctx, notification_server=done['server'], stood_still=done['state'] == 'T', notices_put_gd_had=len(times),
-                      seconds_from_the_first_to_the_last=took, notices_sent=len(sent()))
+                      seconds_from_the_first_to_the_last=took, notices_sent=len(sent()),
+                      uploads_put_gd_took=done['taken'], uploads_it_refused=done['refused'], uploads_without_an_answer=done['unanswered'], last_lines_of_its_log=done['last'])
         # put.gd gives up on an unanswered notice after 1.5 seconds and then may send another.
         if (done['state'] == 'T') is not still or len(times) != len(paths) or still and took > 1.3:
             ctx.blocked('the twelve uploads did not all fail within 1.3 seconds' if (done['state'] == 'T') is still else 'the notification server did not stand still')
@@ -3032,6 +3110,12 @@ def shortcut_suffix(ctx):
 BIG = 60 * 1024 * 1024       # above 64 MiB put.gd sends it in parts
 
 
+def _received(ctx, server):
+    """How many bytes of the upload the storage server has."""
+    return int(_shell(ctx, 'python3 -c ' + shlex.quote(
+        'import urllib.request;print(urllib.request.urlopen("http://127.0.0.1:%d/__received",timeout=5).read().decode())' % server['port'])))
+
+
 @recipe('tray.icon-uploading', desktop_drawn=True, timeout=240, red=_uploads_over)
 def uploading_icon(ctx):
     """While a file uploads the icon fills with green from the bottom, as far as the server has got; then it is plain again."""
@@ -3042,8 +3126,7 @@ def uploading_icon(ctx):
     _patch(ctx, {'limits': {'maxFileBytes': 2 * BIG, 'maxBatchBytes': 2 * BIG}})
     path = ctx.target.root + '/files/big.bin'
     _shell(ctx, 'head -c %d /dev/urandom > %s' % (BIG, shlex.quote(path)))
-    has = lambda: int(_shell(ctx, 'python3 -c ' + shlex.quote(
-        'import urllib.request;print(urllib.request.urlopen("http://127.0.0.1:%d/__received",timeout=5).read().decode())' % server['port'])))
+    has = lambda: _received(ctx, server)
     server.control(holdBytes=int(.3 * BIG))
     sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
     ctx._tray_uploads = [sent.get('operationId') or sent['id']]
@@ -4049,8 +4132,14 @@ def _over_grabbed_menu(ctx):
 
 @recipe('shortcut.over-open-menu', desktop_drawn=True, red=_undone)
 def other_client_menu(ctx):
-    if ctx.profile.get('session') == 'wayland':
-        return _over_grabbed_menu(ctx)
+    # Not blocked() here: a check whose own last word that is counts as never finished, and is started nowhere (suite.never_passes).
+    (_over_grabbed_menu if ctx.profile.get('session') == 'wayland' else _over_x11_popup)(ctx)
+
+
+other_client_menu.made_for = lambda desktop, having: not desktop.endswith('-x11')   # suite.py asks. There it can only stop: see below
+
+
+def _over_x11_popup(ctx):
     popup = ctx.fixture('shortcut-other-menu')
     ctx.expect(bool(popup.observe()), 'separate owned popup is visible')
     _frame(ctx, 'other-client-menu')
@@ -4213,6 +4302,42 @@ def _sent(ctx, server, name, *, refused):
         ctx.blocked('the upload of %s did not end as the check needs it' % name)
 
 
+def _said(look):
+    """Whether LOOK said yes. Only a wait that ran out says no. Everything else that goes wrong ends the run."""
+    try:
+        look()
+    except RecipeFailed as error:
+        if not error.expected:
+            raise
+        return False
+    return True
+
+
+def _activity(ctx):
+    return ctx.call('ui.snapshot')['diagnostics']['trayIcon']['activity']
+
+
+def _badge_over(ctx):
+    ctx.wait(lambda: _activity(ctx) != 'failed', 'put.gd says that the failure was shown long enough', timeout=15)
+
+
+def _in_menu(ctx, name, right, words, label):
+    """The menu is opened, and it has the row NAME, or hasn't it if RIGHT is False."""
+    # The badge of a failure goes after eight seconds, also between the look at put.gd's icon and the search for it on the bar. Then put.gd's
+    # button in the window list was the nearest to it and got the click (Mint, 2026-12-24). The row stays longer than the badge.
+    _badge_over(ctx)
+    _menu(ctx)
+    try:
+        # The second row stands at the top too: Omarchy's menu isn't scrolled for it, and the picture has both.
+        row, whole = _said(lambda: _row_read(ctx, name)), _said(lambda: _row_read(ctx, 'Capture region'))
+        _menu_frame(ctx, label)
+    finally:
+        _dismiss_menu(ctx)
+    if not whole:
+        ctx.blocked('the menu closed while it was read')
+    ctx.expect(row is right, words)
+
+
 @recipe('tray.menu-failed-uploads', desktop_drawn=True, timeout=900, red=in_turn.red)
 @in_turn.check
 def failed_uploads_row(ctx):
@@ -4223,29 +4348,13 @@ def failed_uploads_row(ctx):
     _patch(ctx, {'preferences': {'notifications': False}})      # a banner can lie over the menu
     _earlier_banners_away(ctx)
     _sent(ctx, server, 'taken.txt', refused=False)
-    refuse = lambda: _sent(ctx, server, 'refused.txt', refused=True)
 
-    def yes(look):
-        """Only a wait that ran out says no. Everything else that goes wrong ends the run."""
-        try:
-            look()
-        except RecipeFailed as error:
-            if not error.expected:
-                raise
-            return False
-        return True
-
-    def in_menu(name, right, words, label):
-        _menu(ctx)
-        try:
-            # The second row stands at the top too: Omarchy's menu isn't scrolled for it, and the picture has both.
-            row, whole = yes(lambda: _row_read(ctx, name)), yes(lambda: _row_read(ctx, 'Capture region'))
-            _menu_frame(ctx, label)
-        finally:
-            _dismiss_menu(ctx)
-        if not whole:
-            ctx.blocked('the menu closed while it was read')
-        ctx.expect(row is right, words)
+    def refuse():
+        _sent(ctx, server, 'refused.txt', refused=True)
+        try:        # the icon can still say for a moment that it uploads
+            ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
+        except RecipeFailed:
+            ctx.blocked('put.gd did not show the failed upload on its icon')
 
     def press():
         _menu(ctx)
@@ -4253,7 +4362,7 @@ def failed_uploads_row(ctx):
         time.sleep(1)
 
     def opened():
-        right = yes(lambda: _page(ctx, 'History'))
+        right = _said(lambda: _page(ctx, 'History'))
         _frame(ctx, 'history')
         ctx.expect(right, 'the row opens History')
 
@@ -4268,13 +4377,13 @@ def failed_uploads_row(ctx):
         ctx.view('ui.history', {'action': 'showCategory', 'category': 'all'})
         time.sleep(1)   # the list follows a moment later, and the check must see the changed one
     there, gone = 'the menu has the row ' + FAILED_ROW, 'the row is gone once it was opened'
-    in_turn.act(ctx, refuse, lambda: in_menu(FAILED_ROW, True, there, 'with-the-row'), shows=there, kept='with-the-row')
+    in_turn.act(ctx, refuse, lambda: _in_menu(ctx, FAILED_ROW, True, there, 'with-the-row'), shows=there, kept='with-the-row')
     ctx.view('ui.show', {'view': 'settings'})
     in_turn.act(ctx, press, opened, shows='the row opens History', kept='history')
     in_turn.look(ctx, every_upload, listed, lambda: ctx.view('ui.history', {'action': 'showCategory', 'category': 'failed'}),
                  shows='the list has the failed upload and no other', kept='failed-uploads')
     # With any number behind it, it is still the row.
-    in_turn.look(ctx, refuse, lambda: in_menu('Failed uploads*', False, gone, 'without-the-row'), press, shows=gone, kept='without-the-row')
+    in_turn.look(ctx, refuse, lambda: _in_menu(ctx, 'Failed uploads*', False, gone, 'without-the-row'), press, shows=gone, kept='without-the-row')
     in_turn.end(ctx)
 
 
@@ -4368,11 +4477,7 @@ def locked_session(ctx):
 # Explicit declarations are independent rows, so unavailable scenarios never
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
-BLOCKED = {
-    'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
-    'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
-    'tray.tooltip': 'Needs a check that reads each title and the progress in the drawn tooltip; one look at the idle title is not that',
-}
+BLOCKED = {}
 
 
 def _blocked_recipe(interaction, reason):

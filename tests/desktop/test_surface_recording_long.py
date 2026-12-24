@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import clips  # noqa: E402
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import recording_long  # noqa: E402
 
 PRESSED, STOPPED = [500, 501], [621, 622]       # the pattern's number begins again at 546 s, in the middle of this
@@ -221,6 +221,35 @@ class TheSound(unittest.TestCase):
         self.assertEqual(self.judged((40, 43)), (['nothing is heard from 40.0 to 43.0 s'], 120.6))
         self.assertEqual(recording_long._sound(file(lambda at: at, [(119.5, 125)], seconds=125), 120), (['the sound stopped at 119.5 s, the recording at 125.0 s'], 119.5))
         self.assertEqual(recording_long._sound({}, 120)[0], ['the file has no sound'])
+
+
+class TheMonitor(unittest.TestCase):
+    def named(self, *names):
+        def blocked(why):
+            raise RecipeBlocked(why)
+        said = {'returncode': 0, 'stdout': json.dumps({'logical': [{'names': list(names)}]})}
+        ctx = SimpleNamespace(shell=lambda script: said, blocked=blocked, _fixture_manager=SimpleNamespace(scope=SimpleNamespace(root='/r')))
+        return recording_long._monitor(ctx)
+
+    def test_a_monitor_without_a_name_is_never_asked_for(self):
+        """On NixOS a python3 without GTK 4 said "?", and put.gd was asked to record that (2026-12-24)."""
+        self.assertEqual(self.named('HDMI-A-2'), {'kind': 'monitor', 'identity': 'HDMI-A-2'})
+        with self.assertRaisesRegex(RecipeBlocked, 'what the monitor is called'):
+            self.named('?')
+
+    def test_a_recording_that_ended_before_it_was_ready_says_why(self):
+        def state(ctx, rid, wanted):
+            raise DriverFailed('resident recording.inspect: ' + code)
+        ctx = SimpleNamespace(view=lambda *args: {'recordingId': 'one'})
+        ended = {'state': 'failed', 'error': {'code': 'recording_target', 'message': 'No monitor is called Secret.'}}
+        with mock.patch.multiple(recording_long, whole_again=lambda ctx: None, _call=lambda *args: {}, _state=state, _op=lambda ctx, rid: ended):
+            code = 'recording_unavailable'
+            with self.assertRaises(DriverFailed) as raised:
+                recording_long._controls(ctx, {'kind': 'monitor'})
+            self.assertEqual(str(raised.exception), 'put.gd ended the recording before it was ready: failed, recording_target')
+            code = 'timeout'
+            with self.assertRaisesRegex(DriverFailed, 'inspect: timeout$'):
+                recording_long._controls(ctx, {'kind': 'monitor'})
 
 
 if __name__ == '__main__':

@@ -23,6 +23,9 @@ class MenuRows(unittest.TestCase):
     def test_without_a_gap_one_line_stays_one_line(self):
         self.assertEqual([line['text'] for line in ocr_lines(self.ROW)], ['Upload clipboard 3 seconds'])
         self.assertEqual([word for word, _ in ocr_lines(self.ROW)[0]['words']], ['Upload', 'clipboard', '3', 'seconds'])
+        self.assertGreater(ocr_lines(self.ROW)[0]['sure'], 0)
+        doubtful = '\n'.join('\t'.join([*row.split('\t')[:10], '20', row.split('\t')[11]]) if row.startswith('5\t') else row for row in self.ROW.splitlines())
+        self.assertLess(ocr_lines(doubtful)[0]['sure'], 0)
         self.assertTrue(all(len(rect) == 4 for _, rect in ocr_lines(self.ROW)[0]['words']))
 
 

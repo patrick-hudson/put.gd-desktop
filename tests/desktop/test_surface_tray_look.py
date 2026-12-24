@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -125,6 +125,73 @@ class Filled(unittest.TestCase):
         self.assertLess(look(*[row.replace("G", "o") for row in rows]).tinted(), .85)
 
 
+class TheBadgeOfAFailure(unittest.TestCase):
+    """A failed icon, drawn from the shapes of IconArt::liftTrayAtSize: the mark and the disc over it have one colour."""
+
+    def drawn(self, size, red, panel, *, disc=True, sign="!", compact=True, mark_in=None):
+        from PIL import ImageDraw
+        k = 16      # drawn large and scaled down, which gives the edges of a smooth drawing
+        place = (lambda x, y: ((.75 * x - .75) * k, (.75 * y + 6) * k)) if compact else (lambda x, y: (x * k, y * k))
+
+        def bend(start, by, end):
+            at = lambda n, a, b, c: (1 - n) ** 2 * a + 2 * n * (1 - n) * b + n * n * c
+            return [tuple(at(n / 12, *axis) for axis in zip(start, by, end)) for n in range(13)]
+        mark = [(3, 23), *bend((3, 9), (3, 2), (10, 2)), (21, 2), *bend((21, 12), (21, 19), (14, 19)), (11, 19), (11, 15), (14, 12), (14, 15), (17, 15), (17, 6), (8, 6),
+                (8, 9), (11, 9), (7.5, 12.5), (7.5, 18.5)]
+        shape = Image.new("L", (24 * k, 24 * k))
+        draw = ImageDraw.Draw(shape)
+        draw.polygon([place(*point) for point in mark], fill=255)
+        outline = Image.new("L", shape.size)
+        ImageDraw.Draw(outline).line([place(*point) for point in [*mark, mark[0]]], fill=255, width=round(.65 * k), joint="curve")
+        body = shape.copy()
+        circle = lambda box, fill: draw.ellipse([v * k for v in box], fill=fill)
+        if disc:
+            circle((12, -1.5, 25.5, 12), 0)
+            circle((13.5, 0, 24, 10.5), 255)
+            if sign == "!":
+                draw.rounded_rectangle([v * k for v in (18, 2, 19.5, 6)], .75 * k, fill=0)
+                circle((18, 7, 19.5, 8.5), 0)
+            elif sign == "||":
+                draw.rectangle([v * k for v in (16.5, 2.5, 18, 8)], fill=0)
+                draw.rectangle([v * k for v in (19.5, 2.5, 21, 8)], fill=0)
+        image = Image.new("RGB", (size + 12, size + 8), panel)
+        large = Image.new("RGB", shape.size, panel)
+        large.paste(red, (0, 0), shape)
+        if mark_in:
+            body.paste(0, (12 * k, 0, 24 * k, 12 * k))
+            large.paste(mark_in, (0, 0), body)
+        if disc:        # the ring around the disc takes the line away too
+            ImageDraw.Draw(outline).ellipse([v * k for v in (12, -1.5, 25.5, 12)], fill=0)
+        large.paste((24, 33, 38), (0, 0), outline)
+        image.paste(large.resize((size, size), Image.BOX), (6, 4))
+        return Look(image, (0, 0, *image.size))
+
+    def test_it_is_told_from_the_mark_below_it(self):
+        for red, panel in (((229, 155, 147), (26, 27, 38)), ((164, 65, 57), (250, 250, 250))):
+            for size in (16, 22, 24, 32, 48):
+                with self.subTest(size=size, panel=panel):
+                    look = self.drawn(size, red, panel)
+                    self.assertIsNone(look.dot(), "the whole icon is red")
+                    self.assertAlmostEqual(look.badge()[2], size * 10.5 / 24, delta=1)
+                    self.assertEqual(look.bars(look.badge()), 1)
+                    self.assertTrue(look.mark_is_red(look.badge()))
+                    grey = self.drawn(size, red, panel, mark_in=(214, 214, 210) if panel[0] < 99 else (60, 60, 60))
+                    self.assertEqual(grey.bars(grey.badge()), 1)
+                    self.assertFalse(grey.mark_is_red(grey.badge()))
+
+    def test_an_icon_without_it_or_with_another_sign_has_none(self):
+        for size in (16, 22, 24, 32, 48):
+            with self.subTest(size=size):
+                paint = lambda **more: self.drawn(size, (229, 155, 147), (26, 27, 38), **more)
+                self.assertIsNone(paint(disc=False).badge())
+                self.assertIsNone(paint(disc=False, compact=False).badge())
+                empty = paint(sign="")
+                self.assertEqual(empty.bars(empty.badge()), 0)
+                self.assertIsNone(self.drawn(size, (214, 214, 210), (26, 27, 38)).badge())
+        paused = self.drawn(24, (229, 155, 147), (26, 27, 38), sign="||")
+        self.assertEqual(paused.bars(paused.badge()), 2)
+
+
 class WordsOfABanner(unittest.TestCase):
     AREA, SAYS = {"width": 1, "height": 1}, ("Uploaded.", "copied to clipboard.")
 
@@ -173,6 +240,15 @@ class MenuThatStandsStill(unittest.TestCase):
         self.assertFalse(monitors._still(first, row, menu))
         self.assertFalse(monitors._still(first, faded, menu))      # a submenu comes up beside it
         self.assertTrue(monitors._still(first, first.copy(), None))
+
+    def test_the_cursor_of_an_open_field_may_blink(self):
+        first = Image.new("RGB", (1920, 1080))
+        cursor, letter = first.copy(), first.copy()
+        cursor.paste(BLUE, (300, 280, 301, 298))
+        letter.paste(BLUE, (300, 280, 308, 298))
+        self.assertTrue(monitors._still(first, cursor, None, cursor=True))
+        self.assertFalse(monitors._still(first, cursor, None))
+        self.assertFalse(monitors._still(first, letter, None, cursor=True))
 
 
 class PanelBehindAFullScreenWindow(unittest.TestCase):
@@ -1444,6 +1520,44 @@ class IconMovesAlongTheBar(unittest.TestCase):
             self.assertEqual(tray._moved(ctx, [1, 2, 3, 4]), [1, 2, 3, 4])
 
 
+class ThePointerBesideTheMenu(unittest.TestCase):
+    """Omarchy, 2026-12-24: the window under the pointer got the focus, and the changed outlines were taken for part of the menu."""
+    PANEL, ICON = (0, 0, 1920, 26), [1786, 7, 11, 11]
+
+    def opened(self, kind):
+        """What the check takes for the menu once the pointer is beside it, and where the pointer is."""
+        at, shown = [], []
+
+        def screen(head=0):
+            image = Image.new("RGB", (1920, 1080), (15, 15, 22))
+            draw = ImageDraw.Draw(image)
+            focused = 1 if at and at[-1][1] > 26 and at[-1][0] > 960 else 0
+            for number, box in enumerate(((10, 36, 955, 1069), (965, 36, 1909, 1069))):
+                draw.rectangle(box, outline=(120, 160, 240) if number == focused else (70, 70, 80), width=2)
+            if shown:
+                draw.rectangle((1675, 30, 1906, 450), fill=(60, 60, 90))
+            return image
+
+        def click(x, y, head, still, button="left"):
+            self.assertTrue(0 <= x < 1920 and 0 <= y < 1080, "input point outside selected head")
+            at.append((x, y))
+            shown.extend([True] * (button == "right"))
+        at.append((400, 500))
+        ctx = SimpleNamespace(profile={"compositor": {"kind": kind}, "tray": {"pixels": {}}}, target=SimpleNamespace(capture_image=screen), click_drawn=click,
+                              wait=lambda ready, words, timeout: ready(), note=Mock())
+        icon = {"by_pixels": (self.PANEL, None), "rect": self.ICON}
+        with patch.object(tray, "_by_pixels", return_value=False), patch.object(tray, "_icon", return_value=icon), patch.object(tray.seen, "screen", screen):
+            tray._menu_by_pixels(ctx)
+        return ctx._tray_drawn.box(), at[-1]
+
+    def test_on_hyprland_it_rests_on_the_bar_so_the_menu_stays_as_wide_as_it_is(self):
+        box, at = self.opened("hyprctl")
+        self.assertEqual((box[0] >= 1670, box[2] <= 1912, at[1]), (True, True, 13))
+        box, at = self.opened("kwin-script")        # elsewhere as before: halfway down beside the menu
+        self.assertGreater(at[1], 200)
+        self.assertTrue(box[0] < 60 and box[2] + 40 > 1920, box)        # what the check saw on Omarchy
+
+
 class ARowThatIsCutShort(unittest.TestCase):
     """Omarchy, 2026-12-22: its card ends a long row with …, and the check waited for the whole of it."""
     WHOLE = 'Capture region & edit · Record screen: Save when you choose'
@@ -1483,8 +1597,8 @@ class SelectorOnTheScreen(unittest.TestCase):
 class ShowRecording(unittest.TestCase):
     """The tray menu's "Show recording" brings the review window to the front, on a desktop whose profile raises a window before input."""
 
-    def checked(self, answers=True):
-        front, phases = ['review'], iter(('recording', 'paused', 'reviewing', 'reviewing'))
+    def checked(self, answers=True, omarchy=False):
+        opened, front, phases = [], ['review'], iter(('recording', 'paused', 'reviewing', 'reviewing'))
         rows = iter([['Show recording (%s)' % said] for said in ('live', 'paused', 'review')])
 
         def focus(role, raise_window=False, looks_only=False):
@@ -1503,18 +1617,66 @@ class ShowRecording(unittest.TestCase):
         def press(*_):
             if answers:
                 front[0] = 'review'
-        other = SimpleNamespace(focus=lambda: front.__setitem__(0, 'other'))
+        other = SimpleNamespace(role='own', focus=lambda: front.__setitem__(0, 'other'))
+
+        def fixture(name):
+            if name == 'settings-focus-loss':
+                opened.append('own window')
+                return other
+            return active
+
+        def dismiss(ctx, keys, beside):
+            opened.append('menu closed' + (' in the own window' if beside else ''))
+            if beside:
+                beside(ctx)
         active = SimpleNamespace(id='r', pause=lambda: None, stop=lambda: None, uncover=None)
-        ctx = SimpleNamespace(profile={}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None, frame=lambda *_, **__: None, break_here=lambda: None,
-                              fixture=lambda name: other if name == 'settings-focus-loss' else active)
-        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=Mock(), _menu_frame=Mock(), _dismiss_menu=Mock(), _panel_in_sight=Mock(),
+        ctx = SimpleNamespace(profile={'window_titles': {'review': 'Review*'}, 'compositor': {'kind': 'hyprctl' if omarchy else 'kwin-script'}}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None,
+                              frame=lambda *_, **__: None, break_here=lambda: None, windows=lambda query: [query], fixture=fixture)
+        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=lambda ctx: setattr(ctx, '_tray_drawn', SimpleNamespace(before='the screen without a menu')),
+                            _menu_frame=Mock(), _dismiss_menu=dismiss, _panel_in_sight=Mock(), _by_pixels=lambda _: omarchy,
                             _row_names=lambda *_: next(rows), _press=press), \
-                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
+                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock(), _review_drawn=Mock(),
+                               _click_own_window=lambda ctx, role: front.__setitem__(0, 'other')), \
+                patch.object(recording.in_turn, 'picture') as kept:
             recording.tray_menu_status(ctx)
+        self.assertEqual([call.args[1:] for call in kept.call_args_list],
+                         [(phase + '-before-the-menu', 'the screen without a menu') for phase in ('recording', 'paused', 'reviewing')])
+        return opened
+
+    def test_on_omarchy_the_review_phases_menu_is_closed_in_the_checks_own_window(self):
+        self.assertEqual(self.checked(omarchy=True), ['menu closed', 'menu closed', 'own window', 'menu closed in the own window', 'own window'])
+        self.assertEqual(self.checked(), ['menu closed'] * 3 + ['own window'])
+        with self.assertRaisesRegex(RecipeFailed, 'the click brings the review window to the front'):       # the own window alone does not
+            self.checked(answers=False, omarchy=True)
 
     @staticmethod
     def fail_as_the_driver(words):
         raise RecipeFailed('timeout: ' + words)
+
+    def test_the_menu_waits_until_the_review_window_is_drawn_and_at_rest(self):
+        from PIL import Image
+        screens = [Image.new("RGB", (40, 30), colour) for colour in ("black", "grey", "white", "white", "white")]
+        for pixels, looks in ((True, 4), (False, 0)):      # black, grey, white and white again: at rest
+            left, opened, notes = iter(screens), iter(([], [], ["the window"])), []
+
+            def wait(ready, words, timeout=10, known=None):
+                self.assertEqual(words, "the review window is open")
+                while not ready():
+                    pass
+            target = SimpleNamespace(capture_image=Mock(side_effect=lambda head: next(left)))
+            ctx = SimpleNamespace(profile={"window_titles": {"review": "Review*"}}, windows=lambda query: next(opened), wait=wait, target=target, note=notes.append)
+            with patch.object(tray, "_by_pixels", return_value=pixels), patch.object(recording.time, "sleep"):
+                recording._review_drawn(ctx)
+            self.assertEqual((target.capture_image.call_count, notes), (looks, []))
+
+    def test_a_screen_that_never_rests_is_said_and_stops_nothing(self):
+        from PIL import Image
+        colours, notes = iter(range(200)), []
+        ctx = SimpleNamespace(profile={"window_titles": {"review": "Review*"}}, windows=lambda query: ["the window"], wait=lambda ready, words, timeout=10: ready(),
+                              target=SimpleNamespace(capture_image=lambda head: Image.new("RGB", (40, 30), (next(colours), 0, 0))), note=notes.append)
+        with patch.object(tray, "_by_pixels", return_value=True), patch.object(recording.time, "sleep"):
+            recording._review_drawn(ctx)
+        self.assertEqual(notes, ["the screen with the review window did not come to rest within 6 s"])
 
     def test_only_the_click_brings_the_review_window_to_the_front(self):
         self.checked()
@@ -1932,12 +2094,44 @@ class WhatABudgieRunKeeps(unittest.TestCase):
 
 
 
+def stopped(reason):
+    raise RecipeBlocked(reason)
+
+
+class TheClickInTheChecksOwnWindow(unittest.TestCase):
+    """recording._click_own_window, with the window as Omarchy laid it out on 2026-12-24 (#3733)."""
+
+    def click(self, box, screens=({"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1, "head": 0},), covered=None):
+        self.ctx = ctx = SimpleNamespace(profile={"screens": list(screens)}, geometry=lambda role: box, click_drawn=Mock(), _guard=Mock(side_effect=covered),
+                                         blocked=stopped)
+        ctx._map_geometry = lambda result: DriverContext._map_geometry(ctx, result)
+        recording._click_own_window(ctx, "own")
+        self.assertTrue(ctx._guard.call_args.kwargs["looks_only"])
+        return ctx._guard.call_args.kwargs["point"], ctx.click_drawn.call_args.args[:3]
+
+    def test_it_goes_below_the_button_in_the_middle(self):
+        self.assertEqual(self.click({"x": 967, "y": 560, "width": 941, "height": 508}), ((1437.5, 1004.5), (1438, 1004, 0)))
+
+    def test_the_picture_is_counted_in_its_own_pixels(self):
+        screens = ({"x": 1280, "y": 100, "width": 1280, "height": 720, "scale": 1.5, "head": 0}, {"x": 0, "y": 0, "width": 1280, "height": 720, "scale": 1, "head": 1})
+        self.assertEqual(self.click({"x": 1900, "y": 500, "width": 600, "height": 200}, screens), ((2200, 675), (1380, 862, 0)))
+        with self.assertRaisesRegex(RecipeBlocked, "not on the monitor with the tray menu"):
+            self.click({"x": 100, "y": 100, "width": 600, "height": 200}, screens)
+        self.ctx.click_drawn.assert_not_called()
+
+    def test_nothing_is_clicked_where_another_window_lies(self):
+        with self.assertRaisesRegex(RecipeBlocked, "not on top where the click would close the menu: input target .* a launcher"):
+            self.click({"x": 967, "y": 560, "width": 941, "height": 508}, covered=DriverFailed("input target 'own' is obscured by a launcher"))
+        self.ctx.click_drawn.assert_not_called()
+
+
 class AMenuThatIsClosed(unittest.TestCase):
     """On Omarchy the click beside the menu took the focus from the review window, whose border changed: as large as a menu (#3733)."""
 
-    def steps(self, closes, border=True, submenu=False, known=True):
+    def steps(self, closes, border=True, submenu=False, known=True, kind="hyprctl", beside=None, stuck=False):
         """What is done until the menu counts as closed, on a screen where the step CLOSES closes it. The icon opens a closed one again.
-        SUBMENU: one is open over the menu's end, and the first Escape closes only that. KNOWN: there is a picture from before the menu."""
+        SUBMENU: one is open over the menu's end, and the first Escape closes only that. KNOWN: there is a picture from before the menu.
+        STUCK: neither the submenu nor the menu goes, whatever is done."""
         from PIL import Image, ImageDraw
         from tools.lab.surface_driver import tray_pixels
         did, state = [], {"menu": True, "focus": True, "submenu": False}
@@ -1959,16 +2153,21 @@ class AMenuThatIsClosed(unittest.TestCase):
         before = screen()
         state["menu"] = True
         opened = screen()
-        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=screen, key=lambda _keys: step("esc")), review=None, note=Mock())
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=screen, key=lambda _keys: step("esc")), review=None, note=Mock(),
+                              profile={"compositor": {"kind": kind}}, blocked=stopped)
         menu = ctx._tray_drawn = SimpleNamespace(box=lambda: tray_pixels.menu_box(before, screen(), (0, 0, 1920, 26), [1787, 8, 8, 11]))
         menu.place = menu.box()
+        menu.open = opened.crop(menu.place)
         menu.before = before if known else None
+        self.did = did
         if submenu:     # its row was pressed: from then on BEFORE is the picture with the menu
             menu.bare, menu.before, state["submenu"] = before, opened, True
 
         def step(name):
             did.append(name)
-            if state["submenu"]:
+            if stuck:
+                pass
+            elif state["submenu"]:
                 state["submenu"] = False
             elif name == "icon":
                 state["menu"] = not state["menu"]
@@ -1978,25 +2177,45 @@ class AMenuThatIsClosed(unittest.TestCase):
                 state["focus"] = False
         with patch.multiple(tray, _click_beside=lambda _ctx: step("beside"), _icon_input=lambda *_: step("icon"), input_release=lambda *_, **__: contextlib.nullcontext()), \
                 patch.object(tray.time, "sleep"):
-            tray._dismiss_by_pixels(ctx)
+            tray._dismiss_by_pixels(ctx, beside and (lambda _ctx: step(beside)))
         return did, state["menu"]
 
     def test_the_border_of_a_window_is_no_menu(self):
         self.assertEqual(self.steps("beside"), (["esc", "esc", "beside"], False))
 
-    def test_a_menu_that_stays_is_still_closed_with_the_icon(self):
-        self.assertEqual(self.steps(None), (["esc", "esc", "beside", "icon"], False))
+    def test_a_menu_that_stays_open_on_hyprland_stops_the_check_and_the_icon_is_not_clicked(self):
+        for more in ({}, {"submenu": True}, {"known": False}):
+            with self.subTest(more), self.assertRaisesRegex(RecipeBlocked, "still open after Escape and a click beside it"):
+                self.steps(None, **more)
+            self.assertEqual(self.did, ["esc", "esc", "beside"])
+
+    def test_a_submenu_that_stays_open_stops_the_check_too(self):
+        for more in ({}, {"known": False}):
+            with self.subTest(more), self.assertRaisesRegex(RecipeBlocked, "changed nothing in the menu's place, so a submenu"):
+                self.steps(None, submenu=True, stuck=True, **more)
+            self.assertEqual(self.did, ["esc", "esc", "beside"])
+
+    def test_on_other_desktops_the_icon_closes_a_menu_that_stays(self):
+        for more in ({}, {"submenu": True}, {"known": False}):
+            self.assertEqual(self.steps(None, kind="x11", **more), (["esc", "esc", "beside", "icon"], False))
+        self.assertEqual(self.steps("beside", known=False, kind="x11"), (["esc", "esc", "beside", "icon"], True))      # as before #3733
 
     def test_a_menu_whose_submenu_closed_is_still_open(self):
         self.assertEqual(self.steps("esc", submenu=True), (["esc", "esc"], False))
-        self.assertEqual(self.steps(None, submenu=True), (["esc", "esc", "beside", "icon"], False))
 
     def test_the_border_is_no_menu_after_a_submenu_either(self):
         self.assertEqual(self.steps("beside", submenu=True), (["esc", "esc", "beside"], False))
 
-    def test_without_a_picture_from_before_every_step_is_tried(self):
-        self.assertEqual(self.steps(None, known=False), (["esc", "esc", "beside", "icon"], False))
-        self.assertEqual(self.steps("beside", known=False), (["esc", "esc", "beside", "icon"], True))      # as before #3733
+    def test_without_a_picture_from_before_a_closed_menu_is_not_opened_again(self):
+        self.assertEqual(self.steps("beside", known=False), (["esc", "esc", "beside"], False))
+
+    def test_the_caller_can_name_a_place_for_the_click(self):
+        self.assertEqual(self.steps("own window", beside="own window"), (["esc", "esc", "own window"], False))
+        self.assertEqual(self.steps("esc", beside="own window"), (["esc"], False))
+
+    def test_a_menu_that_is_closed_already_gets_nothing(self):
+        ctx = SimpleNamespace(profile={"compositor": {"kind": "hyprctl"}}, _tray_drawn=SimpleNamespace(box=lambda: None))
+        tray._dismiss_by_pixels(ctx, beside=self.fail)
 
     def test_one_that_closes_on_escape_gets_no_click(self):
         self.assertEqual(self.steps("esc"), (["esc"], False))
