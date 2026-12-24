@@ -463,7 +463,7 @@ class WordsBesideTheIcon(unittest.TestCase):
                 self.resting = False
                 away.append(True)
 
-            def read(self, label, fits):
+            def read(self, label):
                 if wrong.get('nothing'):
                     self.nothing()
                 ctx.frame(label)
@@ -596,7 +596,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
 
         def ocr(ctx, image, layout):
             self.read.append(image)
-            return [{'text': ' put.gd '}]
+            return [{'text': ' put.gd ', 'sure': 200}]
         clock = SimpleNamespace(sleep=self.sleep, monotonic=time.monotonic)
         for patch in (mock.patch.multiple(tray, _glyphs_of=lambda ctx, item: [self.icon()], _profile=lambda ctx: self.tree, _icon_node=lambda ctx, timeout=10: self.node(), _ocr=ocr,
                                           _frame=lambda ctx, label: ctx.frame(label)), mock.patch.object(tray_rows, 'time', clock),
@@ -878,36 +878,64 @@ class ThePointerOnTheIcon(unittest.TestCase):
             self.assertEqual((clean.size, clean.getpixel((2, 2)), clean.getpixel((12 + 60, 12 + 10))), ((144, 52), 255, 0))
 
     @staticmethod
-    def tooltip(ground, words, border=None):
-        """A tooltip with a round border and one line in the middle, as a bar where words would be."""
+    def tooltip(ground, words, border=None, beside=None):
+        """A tooltip with a round border and one line in the middle, as a bar where words would be. BESIDE: an icon before the words."""
         from PIL import Image, ImageDraw
         image = Image.new('RGB', (172, 44), border or ground)
         draw = ImageDraw.Draw(image)
         draw.rounded_rectangle((1, 1, 169, 40), 4, fill=ground)
-        draw.rectangle((20, 16, 140, 26), fill=words)
+        draw.rectangle((40, 16, 140, 26), fill=words)
+        if beside:
+            draw.rectangle((8, 8, 34, 34), fill=beside)
         return image
 
-    def reads(self, image, *drawn, fits=tray_rows._named):
-        """The answer for IMAGE from a reader that sees DRAWN only as black on white with nothing brighter or darker around it."""
-        def ocr(ctx, clean, layout):
-            ground = clean.getpixel((14, clean.height // 2))
-            return [{'text': text} for text in (drawn if ground == 255 and clean.getpixel((clean.width // 2, clean.height // 2)) == 0 else ['ee)'])]
-        with mock.patch.object(tray, '_ocr', ocr):
-            return tray_rows._lines(self.ctx, image, fits)
+    def reads(self, *readings):
+        """The answer where tesseract says these READINGS in turn, each as (how sure, lines)."""
+        left = iter(readings)
+        with mock.patch.object(tray, '_ocr', lambda *_: [{'text': text, 'sure': sure / len(lines)} for sure, lines in [next(left)] for text in lines]):
+            answer = tray_rows._lines(self.ctx, self.tooltip((20, 20, 20), (240, 240, 240)))
+        self.assertEqual(list(left), [], 'read in all three ways, whatever the first one says')
+        return answer
 
-    def test_words_are_read_whatever_the_colours_and_the_border_are(self):
-        for ground, words, border in (((29, 144, 203), (255, 255, 255), (37, 38, 40)),      # Mint's
-                                      ((120, 170, 215), (255, 255, 255), None), ((120, 170, 215), (255, 255, 255), (20, 20, 20)),
-                                      ((110, 110, 110), (0, 0, 0), None), ((110, 110, 110), (0, 0, 0), (250, 250, 250)), ((20, 20, 20), (240, 240, 240), None)):
-            with self.subTest(ground=ground, words=words, border=border):
-                self.assertEqual(self.reads(self.tooltip(ground, words, border), 'put.gd'), ['put.gd'])
+    def test_the_surest_reading_counts_whether_it_is_right_or_not(self):
+        stale = ['put.gd', '42 MB of 60 MB (70%)']
+        self.assertEqual(self.reads((900, stale), (230, ['put.gd']), (235, ['put.gd'])), stale)
+        self.assertEqual(self.reads((-40, ['ee)']), (230, ['put.gd']), (900, stale)), stale)
+        self.assertFalse(tray_rows._named(stale))
+        self.assertEqual(self.reads((120, ['Up1oading']), (420, ['Uploading']), (410, ['Uploading'])), ['Uploading'])
+        self.assertEqual(self.reads((-40, ['ee)']), (-9, ['x']), (0, [])), [])
 
-    def test_a_line_that_only_one_reading_has_is_not_dropped(self):
-        for readings, answer in (([['put.gd', 'Finalizing'], ['put.gd'], ['put.gd']], ['put.gd', 'Finalizing']), ([['ee)'], ['put.gd', 'Finalizing'], ['put.gd']], ['put.gd', 'Finalizing']),
-                                 ([['ee)'], ['put.gd']], ['put.gd']), ([['no'], [], ['x']], ['no'])):
-            left = iter(readings)
-            with self.subTest(readings), mock.patch.object(tray, '_ocr', lambda *_: [{'text': text} for text in next(left)]):
-                self.assertEqual(tray_rows._lines(self.ctx, self.tooltip((20, 20, 20), (240, 240, 240)), tray_rows._named), answer)
+    def test_words_that_cannot_be_read_are_no_wrong_words(self):
+        with mock.patch.object(tray, '_ocr', lambda *_: [{'text': 'ee)', 'sure': -40}]):
+            with self.assertRaisesRegex(RecipeBlocked, 'could not be read for certain'):
+                tray_rows._Tooltip(self.ctx).read('idle')
+            tip = tray_rows._Tooltip(self.ctx)
+            tip.hold()
+            with self.assertRaisesRegex(RecipeBlocked, 'could not be read for certain'):
+                tip.watch('complete', 'Upload complete', seconds=.2)
+
+    def test_nothing_in_a_tooltip_is_cut_away_or_erased_because_of_its_colour(self):
+        from PIL import Image
+        half = self.tooltip((40, 40, 48), (250, 250, 250))       # what is behind shows through one half
+        half.paste(Image.blend(half, Image.new('RGB', half.size, (255, 255, 255)), .25).crop((86, 0, 172, 44)), (86, 0))
+        for image in (half, self.tooltip((29, 144, 203), (255, 255, 255), (37, 38, 40), beside=(10, 10, 10)), self.tooltip((239, 240, 241), (35, 38, 41), beside=(200, 60, 60))):
+            seen, colours = [], len(image.convert('L').getcolors())
+            with mock.patch.object(tray, '_ocr', lambda ctx, clean, layout: seen.append(clean) or []):
+                tray_rows._lines(self.ctx, image)
+            edge = 2 * tray_rows.BORDER
+            self.assertEqual([clean.size for clean in seen], [(172 + 24, 44 + 24)] + [(172 - edge + 24, 44 - edge + 24)] * 2)
+            self.assertEqual(len(seen[0].getcolors()), colours)
+            inside = len(image.crop((5, 5, 167, 39)).convert('L').getcolors())
+            self.assertEqual([len(clean.getcolors()) for clean in seen[1:]], [inside] * 2)
+            words, ground = [[clean.getpixel(at) for clean in seen[1:]] for at in ((60 + 7, 20 + 7), (60 + 7, 32 + 7))]
+            self.assertNotEqual(words[0] < ground[0], words[1] < ground[1], 'dark words in one of the two')
+
+    def test_mints_white_words_on_blue_are_dark_on_light_once_the_border_is_gone(self):
+        image, seen = self.tooltip((29, 144, 203), (255, 255, 255), (37, 38, 40)), []
+        with mock.patch.object(tray, '_ocr', lambda ctx, clean, layout: seen.append((clean.getpixel((67, 39)), clean.getpixel((67, 27)))) or []):
+            tray_rows._lines(self.ctx, image)
+        self.assertEqual(seen[1], (255, 0))
+        self.assertLess(seen[0][0], 200)        # as it is: grey, because the border is lighter then
 
     def test_the_title_is_a_line_of_its_own(self):
         self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))

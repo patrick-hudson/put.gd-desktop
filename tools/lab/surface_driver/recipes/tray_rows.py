@@ -377,8 +377,9 @@ def _readings(ctx, image):
 def _lines(ctx, image):
     """The lines of words in a tooltip, from the top. Cinnamon's dark border around white words on a middling blue left nothing to read (Mint,
     2026-12-24), so it is read as it is, without the border, and then the other way round. The reading that tesseract is surest of counts,
-    whatever it says; the first of them if two are the same."""
-    return max(_readings(ctx, image), key=lambda reading: reading[0])[1]
+    whatever it says; the first of them if two are the same. Nothing if every reading is more doubtful than not."""
+    sure, lines = max(_readings(ctx, image), key=lambda reading: reading[0])
+    return lines if sure > 0 else []
 
 
 def _titled(lines, title):
@@ -540,6 +541,8 @@ class _Tooltip:
         in_turn.picture(self.ctx, label, shown)
         lines = _lines(self.ctx, shown)
         in_turn.found(self.ctx, **{label.replace('-', '_'): lines})
+        if not lines:
+            self.ctx.blocked('the words in the tooltip could not be read for certain; its picture is kept')
         return lines
 
     def hold(self):
@@ -577,6 +580,8 @@ class _Tooltip:
         slowest = max((b - a for a, b in zip(times, times[1:])), default=seconds)
         in_turn.picture(ctx, label, shown)
         in_turn.found(ctx, **{label.replace('-', '_'): lines, 'different_pictures': len(pictures), 'seconds_between_two_looks': round(slowest, 2)})
+        if not right and not lines:
+            ctx.blocked('the words in the tooltip could not be read for certain; its picture is kept')
         if not right and not over:
             ctx.blocked('the upload was not over %d seconds after the server let it go on' % seconds)
         if not right and not ctx.broken:
