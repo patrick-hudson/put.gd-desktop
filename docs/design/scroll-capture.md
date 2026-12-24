@@ -408,9 +408,8 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   switched (below), within 12 levels a channel of the active page colour. Outside the
   part of the screen that shows the page, out-of-area plain votes must also pass the
   page-background test (brightness before a switch, colour within 12 levels a channel of
-  the active colour after one). The rows that
-  only the last frame showed when the capture ends are the page's and take neither
-  test. The side margins are left out of the rule: a scroll bar's
+  the active colour after one). The rows that only the last frame showed when the capture
+  ends are the page's and take neither test. The side margins are left out of the rule: a scroll bar's
   track is not the page's colour, and its votes from the rows under a header that stays
   are what outweighs the thumb, which passes each row of the page once. The rows above
   the span are also kept whole from the topmost frame, and the span's first block with
@@ -460,23 +459,24 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   matching edge colours (`missEdge_`, tracking the majority exact shade within each
   near-colour bucket). Once scrolled distance reaches at least `H / 6` (at least 1 row)
   with at least 32 moving-text samples and 8 matching-edge rows, the active colour
-  switches to a new colour (more than 12 levels per channel from the current one) that
-  accounts for at least half of the matching-edge rows and at least a quarter of the
-  moving-text background samples, picking the highest edge count (ties broken by text
-  count). Requiring both edges and moving-text support prevents centered coloured cards,
-  split-colour heroes and scrolling side gutters around a boxed column from replacing the
-  page's background. Once switched, `pageSwitched_` stays set even if the page later
-  returns to the opening colour (so earlier sections kept in `behindSeen_` and
-  `behindColours_` do not bleed back in): `votes()`, `pageLike()`, `pageBackground()`,
-  `flatRaw()`, `pageBackgroundBin()`, `pageBackgroundColour()`, `flushPending()` and
-  flood fill judge against the active colour (with RGB brightness tolerance
-  `max(cellTolerance, 768)` where RGB is available, and `cellTolerance` for bin-only
-  checks), flood fill matches a stationary part's background colour within 12 levels per
-  channel, `bars()` can extend a closed bar 1–2 block rows across a gap free of moving or
-  astray text to a contiguous stationary horizontal border line touching `[c0, c1]` (at
-  least 16 cells and a quarter of `[c0, c1]`), and `finish()` judges the bottommost
-  screen copy against the background active when that copy was kept (the topmost copy
-  keeps the first screen's colour).
+  switches to a new colour (more than 12 levels off in at least one channel from the
+  current one) that accounts for at least half of the matching-edge rows and at least a
+  quarter of the moving-text background samples, picking the highest edge count (ties
+  broken by text count). Requiring both edges and moving-text support prevents centered
+  coloured cards, split-colour heroes and scrolling side gutters around a boxed column
+  from replacing the page's background. Once switched, `pageSwitched_` stays set even if
+  the page later returns to the opening colour (so earlier sections kept in `behindSeen_`
+  and `behindColours_` do not bleed back in): `pageLike()`, `pageBackground()`,
+  `flatRaw()` and flood fill judge against the active colour within 12 levels per channel
+  and brightness within `max(cellTolerance, 768)` (`cellTolerance` on a bin when no RGB
+  is known); `pageBackgroundBin()` and `votes()` judge by brightness within
+  `cellTolerance`; `pageBackgroundColour()` (and so `flushPending()`) judges within 12
+  levels per channel; flood fill also matches a stationary part's background colour
+  within 12 levels per channel; `bars()` can extend a closed bar 1–2 block rows across a
+  gap free of moving or astray text to a contiguous stationary horizontal border line
+  touching `[c0, c1]` (at least 16 cells and a quarter of `[c0, c1]`); and `finish()`
+  judges the bottommost screen copy against the background active when that copy was kept
+  (the topmost copy keeps the first screen's colour).
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
@@ -1706,10 +1706,10 @@ immediately outside that end holds at least 4 sampled in-area plain cells (sampl
 modal within `2 * binTol` with at least half agreeing) matching the row's switched background
 within `2 * binTol`, so permanent sidebars and contrasting panels stay quiet. When at least 8
 interior rows (`kMinWrongRows`) each hold at least 4 such wrong-colour cells
-(`kMinRowWrongCells`), `mismatched` is incremented to 1. Even after
-[#3793](https://github.com/putgd/put.gd-desktop/pull/3793) repairs full-width colour switches,
-this check remains active for non-edge-to-edge colour switches (such as a dark body inside light
-outer margins under fixed light bars).
+(`kMinRowWrongCells`), `mismatched` is incremented to 1. The check runs on every capture where
+`mismatched == 0`; after [#3793](https://github.com/putgd/put.gd-desktop/pull/3793) repairs
+full-width colour switches, it matters mainly for colour switches that do not reach both edges
+(such as a dark body inside light outer margins under fixed light bars).
 
 Nothing is refused or drawn differently for it. A positive `mismatched` adds the History note "Parts
 of this image may be missing or repeated, so check it against the page." and, when there is no
