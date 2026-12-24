@@ -804,5 +804,131 @@ private slots:
   view.hide();
   QVERIFY(!view.historyState()["savedCopyVisible"].toBool());
  }
+
+ // #3771: searching History for a failed capture (which stored no file) keeps the header count,
+ // total, day section headings, and ui.history state in agreement across List, Grid and Filmstrip views.
+ void searchCountsIncludeFailedCapturesAcrossViews() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  const auto today=QDate::currentDate();
+  const auto stamp=[](const QDate& day,const QTime& time){return QDateTime(day,time).toUTC().toString(Qt::ISODateWithMs);};
+  {
+   HistoryStore ledger(operations.databasePath());
+   auto addUpload=[&](const QString& id,const QString& name,const QString& when){
+    Operation op;op.id=id;op.action="region";op.created=when;op.restore(OperationState::Completed);op.settings=settings.snapshot();
+    OperationItem item;item.artifact.id=id+"-item";item.artifact.name=name;item.artifact.mime="image/png";item.artifact.category="images";item.artifact.bytes=128;
+    item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/"+name;
+    op.items.append(item);QVERIFY(!ledger.saveOperation(op));
+   };
+   addUpload("ok-today","alpha.png",stamp(today,QTime(11,0)));
+   addUpload("ok-yesterday","beta.png",stamp(today.addDays(-1),QTime(15,0)));
+   Operation failed;failed.id="failed-region";failed.action="region";failed.created=stamp(today,QTime(12,0));
+   failed.restore(OperationState::Failed);failed.error={"capture_failed","Log out and back in to enable region capture.",{}};failed.settings=settings.snapshot();
+   QVERIFY(!ledger.saveOperation(failed));
+   Operation cancelled;cancelled.id="cancelled-window";cancelled.action="window";cancelled.created=stamp(today,QTime(11,30));
+   cancelled.restore(OperationState::Cancelled);cancelled.cancelled=true;cancelled.settings=settings.snapshot();
+   QVERIFY(!ledger.saveOperation(cancelled));
+  }
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,720);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* count=view.findChild<QLabel*>("historyCount");
+  auto* search=view.findChild<QLineEdit*>("historySearch");
+  auto* model=qobject_cast<HistoryModel*>(list->model());QVERIFY(model);
+  auto inspect=[&]() -> QJsonObject {
+   bool done=false;Error err;QJsonObject state;
+   view.command({{"action","inspect"}},[&](Error e,QJsonObject s){err=e;state=s;done=true;});
+   return done&&!err?state:QJsonObject{};
+  };
+  auto applySearch=[&](const QString& text){
+   search->setText(text);QTest::keyClick(search,Qt::Key_Return);
+   PUTGD_TRY_VERIFY(!model->busy()&&model->query().search==text);
+  };
+
+  // Unfiltered: 2 stored captures + 1 failed Region capture = 3 items across List, Grid and Filmstrip.
+  PUTGD_TRY_COMPARE(model->rowCount(),3);
+  PUTGD_TRY_COMPARE(count->text(),strings::history::window::items(3));
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(2));
+  PUTGD_TRY_COMPARE(inspect()["categoryTotals"].toObject()["all"].toInt(),3);
+  for(const QString& mode:{QString("list"),QString("gallery"),QString("filmstrip")}){
+   view.chooseView(mode);
+   const auto state=inspect();
+   QCOMPARE(state["view"].toString(),mode);
+   QCOMPARE(state["rows"].toInt(),3);
+   QCOMPARE(state["total"].toInt(),3);
+   QCOMPARE(state["countLabel"].toString(),strings::history::window::items(3));
+   QCOMPARE(state["categoryTotals"].toObject()["all"].toInt(),3);
+   QCOMPARE(state["categoryTotals"].toObject()["images"].toInt(),2);
+   QCOMPARE(state["page"].toObject()["total"].toInt(),3);
+   QCOMPARE(state["page"].toObject()["firstItem"].toInt(),1);
+   QCOMPARE(state["page"].toObject()["lastItem"].toInt(),3);
+   QCOMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(2));
+   QCOMPARE(model->index(2).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+   const auto days=state["days"].toArray();QCOMPARE(days.size(),2);
+   QCOMPARE(days[0].toObject()["files"].toInt(),2);
+   QCOMPARE(days[1].toObject()["files"].toInt(),1);
+  }
+
+  // Search matching only the failed Region capture: "1 of 3 items" and "Today · 1 item" in all views.
+  const auto oneOfThree=strings::history::window::count_of_total(QLocale().toString(1),strings::history::window::items(3));
+  applySearch("region capture");
+  PUTGD_TRY_COMPARE(model->rowCount(),1);
+  PUTGD_TRY_COMPARE(count->text(),oneOfThree);
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+  for(const QString& mode:{QString("list"),QString("gallery"),QString("filmstrip")}){
+   view.chooseView(mode);
+   const auto state=inspect();
+   QCOMPARE(state["view"].toString(),mode);
+   QCOMPARE(state["rows"].toInt(),1);
+   QCOMPARE(state["total"].toInt(),1);
+   QCOMPARE(state["countLabel"].toString(),oneOfThree);
+   QCOMPARE(state["categoryTotals"].toObject()["all"].toInt(),3);
+   QCOMPARE(state["page"].toObject()["pageCount"].toInt(),1);
+   QCOMPARE(state["page"].toObject()["firstItem"].toInt(),1);
+   QCOMPARE(state["page"].toObject()["lastItem"].toInt(),1);
+   QCOMPARE(state["page"].toObject()["total"].toInt(),1);
+   QCOMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+   const auto days=state["days"].toArray();QCOMPARE(days.size(),1);
+   QCOMPARE(days[0].toObject()["files"].toInt(),1);
+  }
+
+  // Search matching only a stored capture still keeps the failed capture in the total ("1 of 3 items").
+  applySearch("alpha");
+  PUTGD_TRY_COMPARE(model->rowCount(),1);
+  PUTGD_TRY_COMPARE(count->text(),oneOfThree);
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+  QCOMPARE(inspect()["categoryTotals"].toObject()["all"].toInt(),3);
+  QCOMPARE(inspect()["days"].toArray()[0].toObject()["files"].toInt(),1);
+
+  // Search matching nothing keeps the total at 3 ("0 of 3 items").
+  applySearch("no-such-capture");
+  PUTGD_TRY_COMPARE(model->rowCount(),0);
+  PUTGD_TRY_COMPARE(count->text(),strings::history::window::count_of_total(QLocale().toString(0),strings::history::window::items(3)));
+
+  // Include cancelled updates both numerator, denominator and day heading while searching.
+  applySearch("capture");
+  PUTGD_TRY_COMPARE(model->rowCount(),1);
+  PUTGD_TRY_COMPARE(count->text(),oneOfThree);
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+  view.command({{"action","setFilter"},{"key","includeCanceled"},{"value","true"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  const auto twoOfFour=strings::history::window::count_of_total(QLocale().toString(2),strings::history::window::items(4));
+  PUTGD_TRY_COMPARE(model->rowCount(),2);
+  PUTGD_TRY_COMPARE(count->text(),twoOfFour);
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(2));
+  QCOMPARE(inspect()["categoryTotals"].toObject()["all"].toInt(),4);
+  QCOMPARE(inspect()["total"].toInt(),2);
+  QCOMPARE(inspect()["days"].toArray()[0].toObject()["files"].toInt(),2);
+  view.command({{"action","removeFilter"},{"key","includeCanceled"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  PUTGD_TRY_COMPARE(model->rowCount(),1);
+  PUTGD_TRY_COMPARE(count->text(),oneOfThree);
+  PUTGD_TRY_COMPARE(model->index(0).data(HistoryModel::DayCountRole).toString(),strings::history::model::items(1));
+
+  // Images category excludes no-file rows from both match and category totals.
+  view.command({{"action","showCategory"},{"category","images"}},[](Error e,QJsonObject){QVERIFY(!e);});
+  applySearch("alpha");
+  PUTGD_TRY_COMPARE(model->rowCount(),1);
+  PUTGD_TRY_COMPARE(count->text(),strings::history::window::count_of_total(QLocale().toString(1),strings::history::window::items(2)));
+ }
 };QTEST_MAIN(HistoryGui)
 #include "test_history_view.moc"
