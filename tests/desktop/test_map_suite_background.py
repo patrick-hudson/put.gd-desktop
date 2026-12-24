@@ -175,13 +175,11 @@ else echo "$*" >> "$HOME/set"; fi
     assert run(tmp_path, background.GNOME) == ['disable ubuntu-appindicators@ubuntu.com']
 
 
-def test_plasma_loses_its_tray_and_the_service_behind_it(tmp_path):
-    """Either of the two alone leaves Plasma saying that it shows icons."""
-    for name in ('busctl', 'kwriteconfig6', 'sleep'):
+def test_plasma_loses_the_tray_in_its_panel(tmp_path):
+    for name in ('busctl', 'sleep'):
         tool(tmp_path, name, 'printf \'%s\\n\' "$0 $*" >> "$HOME/set"')
-    panel, service, wait = run(tmp_path, background.PLASMA)
+    panel, wait = run(tmp_path, background.PLASMA)
     assert "widgets('org.kde.plasma.systemtray')" in panel and 'w.remove()' in panel
-    assert service.endswith('--file kded6rc --group Module-statusnotifierwatcher --key autoload --type bool false')
     assert int(wait.split()[-1]) > 10
 
 

@@ -46,13 +46,11 @@ subprocess.check_call(['gsettings', 'set', *key, repr([*now, 'appindicatorsuppor
 MAP_SET'''
 # Ubuntu's is on without standing in enabled-extensions, so only the desktop itself can switch it off.
 GNOME = 'set -e; for one in $(gnome-extensions list --enabled | grep indicator); do gnome-extensions disable "$one"; done'
-# Plasma tells every program that it shows icons, also with the tray taken out of its panel (Kubuntu 26.04, 2026-12-24). With only
-# Status Notifier Manager off, under Background Services in its settings, the tray starts it again (Aurora, the same day). So both go.
-PLASMA = '''set -e
-busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s \\
- "panels().forEach(p => p.widgets('org.kde.plasma.systemtray').forEach(w => w.remove()))"
-kwriteconfig6 --file kded6rc --group Module-statusnotifierwatcher --key autoload --type bool false
-sleep 12'''     # it saves its panel only after ten seconds
+# Plasma goes on telling every program that it shows icons, so there the second half can't run (Kubuntu 26.04, 2026-12-24). It says so
+# with the tray taken out of its panel, with Status Notifier Manager switched off in its settings as well, and after that service started
+# anew with no program having told it that it shows icons. Should a later Plasma tell the truth, this is what a person does there.
+PLASMA = '''busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s \\
+ "panels().forEach(p => p.widgets('org.kde.plasma.systemtray').forEach(w => w.remove()))" && sleep 12'''     # it saves its panel only after ten seconds
 CINNAMON = r'''python3 - <<'MAP_SET'
 import ast, subprocess
 key = ['org.cinnamon', 'enabled-applets']
