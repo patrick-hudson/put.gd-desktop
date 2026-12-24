@@ -43260,5 +43260,11 @@
   "recipe": "notices.show_sensitive",
   "fault": 3822,
   "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
+ },
+ {
+  "recipe": "tray_rows.tooltip",
+  "desktop": "omarchy-hyprland-wayland",
+  "shows": "Omarchy's bar shows only the title, never the text.",
+  "by": "the agent that wrote this part of the check, from the bar's code and pictures of put.gd's icon and another one, with the Sr Manager's yes, 2026-12-24"
  }
 ]
