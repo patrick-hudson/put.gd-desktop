@@ -1,4 +1,5 @@
-"""What the update's browser checks ask of the browser: exactly one release's address, and the file that arrives."""
+"""What the update's browser checks ask of the browser: exactly the addresses that put.gd builds, on the test's own server."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,22 +21,25 @@ class RealDesktop(unittest.TestCase):
 
 
 class Address(unittest.TestCase):
-    def test_the_page_is_that_of_the_release_that_the_server_named(self):
-        named = links.release('stable', '26.1221.9027', 'putgd.AppImage')['release']
-        page = links.page_of('26.1221.9027')
-        self.assertEqual(named['notesUrl'], 'https://' + page['url_host'] + page['url_path'])
-        self.assertFalse(page['missing'])
-
-    def test_a_made_up_release_has_no_file(self):
-        self.assertEqual(links.release('stable', '99.1231.999')['release']['assets'], {})
+    def test_the_two_pages_are_where_put_gd_itself_would_look_for_them(self):
+        named = links.release('stable', '99.1231.999')['release']
+        for address, pages in ((named['notesUrl'], links.notes), (named['assets']['appimage']['url'], links.download)):
+            self.assertEqual(address, links.GITHUB + pages('99.1231.999'))
+            shown = links.page('99.1231.999', pages('99.1231.999'))
+            self.assertEqual((shown['url_host'], shown['url_path']), ('127.0.0.1', '/' + address.removeprefix('https://')))
 
 
-class Arriving(unittest.TestCase):
-    def test_only_the_file_and_its_part_count(self):
+class StandIn(unittest.TestCase):
+    def test_the_add_on_sees_only_the_site_and_sends_it_to_the_tests_server(self):
         with tempfile.TemporaryDirectory() as folder:
-            for name, size in (('put-1.AppImage', 0), ('put-1.x7Ab.AppImage.part', 5), ('put-12.AppImage', 9), ('other.AppImage.part', 9)):
-                (Path(folder) / name).write_bytes(b'x' * size)
-            self.assertEqual(browser._arriving(Path(folder), 'put-1.AppImage'), {'put-1.AppImage': 0, 'put-1.x7Ab.AppImage.part': 5})
+            browser._stand_in(Path(folder) / 'on', {'https://github.com/': 'http://127.0.0.1:1/github.com/'})
+            manifest = json.loads((Path(folder) / 'on/manifest.json').read_text())
+            self.assertEqual(manifest['permissions'], ['webRequest', 'webRequestBlocking', 'https://github.com/*'])
+            self.assertIn('const sites = {"https://github.com/": "http://127.0.0.1:1/github.com/"};', (Path(folder) / 'on/pages.js').read_text())
+
+    def test_it_needs_the_firefox_that_is_started_here(self):
+        with self.assertRaises(ValueError):
+            browser.default_browser(None, on_click=True, stand_in={'https://github.com/': 'http://127.0.0.1:1/'})
 
 
 if __name__ == '__main__':
