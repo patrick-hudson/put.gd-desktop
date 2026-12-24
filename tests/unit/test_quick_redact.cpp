@@ -3664,6 +3664,42 @@ private slots:
   const auto result=quickRedact::find(candidates,all,quickRedact::Sources{"phudson","Patrick Hudson",{"Patrick Hudson"},{"Patrick"}});
   QCOMPARE(result.matches,quickRedact::find(candidates,all));
  }
+ // #3786: IBAN bank account numbers covered whole under the card category by country length
+ // and ISO 7064 mod-97-10 checksum, including grouped, compact, wrapped once, and O/0 or I/l/1
+ // OCR slips when the checksum still proves it; invalid checksums and non-IBAN IDs stay readable.
+ void ibanNumbers() {
+  // German (grouped, compact, and Luhn-overlapping trailing digits covered from DE44 to 31).
+  QCOMPARE(found(words("IBAN: DE89 3704 0044 0532 0130 00"),all),QStringList{"card: DE89 3704 0044 0532 0130 00"});
+  QCOMPARE(found(words("IBAN: DE89370400440532013000"),all),QStringList{"card: DE89370400440532013000"});
+  QCOMPARE(found(words("Konto DE44 5001 0517 5407 3249 31."),all),QStringList{"card: DE44 5001 0517 5407 3249 31."});
+  // French (grouped and compact).
+  QCOMPARE(found(words("RIB FR76 3000 6000 0112 3456 7890 189"),all),QStringList{"card: FR76 3000 6000 0112 3456 7890 189"});
+  QCOMPARE(found(words("RIB FR7630006000011234567890189"),all),QStringList{"card: FR7630006000011234567890189"});
+  // British (grouped and compact, with alphabetic bank code).
+  QCOMPARE(found(words("Account GB29 NWBK 6016 1331 9268 19"),all),QStringList{"card: GB29 NWBK 6016 1331 9268 19"});
+  QCOMPARE(found(words("Account GB29NWBK60161331926819"),all),QStringList{"card: GB29NWBK60161331926819"});
+  // Glued punctuation and 4-char hyphenated grouping.
+  QCOMPARE(found(words("IBAN:DE89 3704 0044 0532 0130 00"),QStringList{"card"}),QStringList{"card: IBAN:DE89 3704 0044 0532 0130 00"});
+  QCOMPARE(found(words("DE89-3704-0044-0532-0130-00"),QStringList{"card"}),QStringList{"card: DE89-3704-0044-0532-0130-00"});
+  // Wrapped once (single-column, multi-column, and bordered table cell).
+  QCOMPARE(found(words("IBAN: DE89 3704 0044 | 0532 0130 00"),all),QStringList{"card: DE89 3704 0044 0532 0130 00"});
+  QCOMPARE(found(words("DE89 3704 0044 ~~~~ Paid | 0532 0130 00 ~~~~ EUR"),all),QStringList{"card: DE89 3704 0044 0532 0130 00"});
+  QCOMPARE(found(words("DE89 3704 0044 0532 0130 │ Status: Paid | 00 │ Amount: 149.00"),all),QStringList{"card: DE89 3704 0044 0532 0130 00"});
+  // OCR slips (O/0, I/1, l/1) accepted only when mod-97 proves it.
+  QCOMPARE(found(words("DE89 37O4 OO44 0532 0I30 00"),all),QStringList{"card: DE89 37O4 OO44 0532 0I30 00"});
+  QCOMPARE(found(words("GB29 NWBK 6O16 l331 9268 I9"),all),QStringList{"card: GB29 NWBK 6O16 l331 9268 I9"});
+  QCOMPARE(found(words("DE88 37O4 OO44 0532 0I30 00"),all),QStringList{});
+  // Wrong checksums stay readable.
+  QCOMPARE(found(words("DE88 3704 0044 0532 0130 00"),all),QStringList{});
+  QCOMPARE(found(words("DE88370400440532013000"),all),QStringList{});
+  QCOMPARE(found(words("FR75 3000 6000 0112 3456 7890 189"),all),QStringList{});
+  QCOMPARE(found(words("GB28 NWBK 6016 1331 9268 19"),QStringList{"card"}),QStringList{});
+  QCOMPARE(found(words("GB28NWBK60161331926819"),all),QStringList{});
+  // Wrong length and non-IBAN identifiers (order/serial/tracking/UUID/hash) stay readable.
+  QCOMPARE(found(words("DE89 3704 0044 0532 0130"),QStringList{"card"}),QStringList{});
+  QCOMPARE(found(words("Order ORD-2026-00440532013000 | Track 1Z999AA10123456784 | UUID 550e8400-e29b-41d4-a716-446655440000"),QStringList{"card"}),QStringList{});
+  QCOMPARE(found(words("sha256 "+hexOf("iban3786",64)),QStringList{"card"}),QStringList{});
+ }
 };
 QTEST_APPLESS_MAIN(QuickRedactTest)
 #include "test_quick_redact.moc"
