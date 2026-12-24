@@ -328,7 +328,7 @@ def attention(ctx):
 
 
 # Desktops on whose bar a tooltip of put.gd's icon has been seen. Of the others it isn't known, and nothing drawn is no failure there.
-DRAWS_TOOLTIPS = ('nixos',)
+DRAWS_TOOLTIPS = ('nixos', 'omarchy')
 HELD_SECONDS = 600          # as long as the storage server of the checks holds an upload
 COMPLETE_SECONDS = 1.5      # put.gd says "Upload complete" no longer than that
 SEEN_SECONDS = 1    # words that stand shorter than this can't be asked of the bar
@@ -608,14 +608,40 @@ class _Tooltip:
         return right
 
 
+class _TitleTooltip(_Tooltip):
+    """On Omarchy. Its bar takes the words when the pointer comes to the icon, so each look needs a pointer that comes anew. "Upload complete"
+    stands for 1.5 seconds: the icon is looked for before that, and what put.gd shows is asked as soon as the pointer is there."""
+    ready, does = None, None
+
+    def prepare(self):
+        self.away()
+        self.ready = self.find()[:2]
+
+    def find(self):
+        ready, self.ready = self.ready, None
+        return (*ready, seen.screen(self.ctx)) if ready else super().find()
+
+    def rest(self):
+        super().rest()
+        self.does = tray._activity(self.ctx)
+
+
+def _has_title(lines, title):
+    """LINES are put.gd's name with all of the TITLE that put.gd gives its tooltip, such as the season's greeting: the name of the icon alone,
+    which a bar can draw in place of a title, is not enough."""
+    letters = lambda text: re.sub('[^a-z0-9]', '', text.lower())
+    return _named(lines) and letters(title) in letters(' '.join(lines))
+
+
 @recipe('tray.tooltip', desktop_drawn=True, timeout=900, red=in_turn.red)
 @in_turn.check
 def tooltip(ctx):
     """The pointer rests on the icon. The words that the desktop draws beside it say what put.gd does: its name while it is idle, an upload with
-    how far it has got, a failure with what to do about it, and an upload that is complete."""
-    if ctx.desktop.startswith('omarchy'):
-        # "put.gd" stood there alone while put.gd's tooltip had the title "put.gd - Happy Holidays!" (2026-12-24): that is the item's name.
-        ctx.blocked("Omarchy's bar draws put.gd's name there and not the title and the text of its tooltip")
+    how far it has got, a failure with what to do about it, and an upload that is complete.
+    Omarchy's bar shows only a tooltip's title, for every program, so the words of the text are not judged there."""
+    only_title = ctx.desktop.startswith('omarchy')      # seen with put.gd's icon and another one, 2026-12-24
+    if only_title:
+        ctx.note("Omarchy's bar shows only a tooltip's title, for every program, so the words of the text are not judged here")
     big = tray.BIG
     tray._begin(ctx, show_ui=False)
     server = ctx.fixture('loopback-s3')
@@ -655,7 +681,7 @@ def tooltip(ctx):
 
     # The link of the last upload is copied. Plasma's own icon for the clipboard is there before that then, and moves nothing.
     tray._clipboard(ctx)
-    tip = _Tooltip(ctx)
+    tip = (_TitleTooltip if only_title else _Tooltip)(ctx)
 
     def refused():
         tray._sent(ctx, server, 'refused.txt', refused=True)
@@ -702,9 +728,64 @@ def tooltip(ctx):
         tip.hold()      # first, while the upload waits: these words don't stand long enough for a pointer to come
         earlier[0] = _stages(ctx)
         server.control()
+
+    def title_only(label, right):
+        """The bar shows a title for which RIGHT is true, and nothing with it."""
+        lines = tip.read(label)
+        good = right(lines)
+        if good and not ctx.broken and len([line for line in lines if re.search(r'\w', line)]) > 1:
+            ctx.blocked("Omarchy's bar shows more than the title now, so this check has to judge the text too")
+        return good
+
+    def idle_title():
+        titles = [(item.get('tooltip') or {}).get('title') for item in ctx.tray()]
+        if len(titles) != 1 or not titles[0]:
+            ctx.blocked('put.gd publishes no single title for its tooltip')
+        ctx.expect(title_only('idle', lambda lines: _has_title(lines, titles[0])), says_idle)
+
+    def failed_title():
+        right = title_only('failed', lambda lines: _titled(lines, 'Last action failed'))
+        if not right and not ctx.broken and tip.does != 'failed':
+            ctx.blocked('put.gd shows a failure for eight seconds, and they were over before the pointer came')
+        ctx.expect(right, says_failed)
+
+    def complete_title():
+        for number in (1, 2, 3):
+            right = title_only('complete', lambda lines: _titled(lines, 'Upload complete'))
+            if ctx.broken or right or tip.does == 'complete':
+                break
+            # The pointer came too late. That says nothing about the bar, unless put.gd wasn't at "complete" long enough for anyone.
+            stood = _complete_for([stage for stage in _stages(ctx) if stage not in earlier[0]])
+            ctx.note('upload %d: put.gd was at complete for %.2f seconds, and the pointer came after that' % (number, stood))
+            if stood < SEEN_SECONDS:
+                break
+            if number == 3:
+                ctx.blocked('the pointer never came to the icon while put.gd showed that the upload was complete')
+            upload()
+            let_go()
+        ctx.expect(right, says_complete)
+
+    def let_go():
+        tip.prepare()       # while the upload waits
+        earlier[0] = _stages(ctx)
+        server.control()
+        # If put.gd never says it, the look at the bar does.
+        tray._said(lambda: ctx.wait(lambda: tray._activity(ctx) in ('complete', 'idle'), 'the upload is over', timeout=30, interval=.05))
     says_idle, says_uploading = "the tooltip has put.gd's name while it is idle", 'the title of the tooltip is Uploading'
     says_progress = 'the tooltip has the size of the upload and the 70 % that the server has of it'
     says_failed, says_complete = 'the tooltip says that the last action failed and what to do', 'the tooltip says Upload complete'
+    if only_title:
+        says_idle, says_failed = "the title of the tooltip is put.gd's own while it is idle", 'the title of the tooltip is Last action failed'
+        says_complete = 'the title of the tooltip is Upload complete'
+        in_turn.look(ctx, upload, idle_title, cancelled, shows=says_idle, kept='idle')
+        in_turn.act(ctx, upload, lambda: ctx.expect(title_only('uploading', lambda lines: _titled(lines, 'Uploading')), says_uploading),
+                    shows=says_uploading, kept='uploading')
+        cancelled()
+        in_turn.act(ctx, refused, failed_title, shows=says_failed, kept='failed')
+        upload()
+        in_turn.act(ctx, let_go, complete_title, shows=says_complete, kept='complete')
+        in_turn.end(ctx)
+        return
     in_turn.look(ctx, upload, idle, cancelled, shows=says_idle, kept='idle')
     in_turn.act(ctx, upload, uploading, shows=says_uploading, kept='uploading')
     in_turn.act(ctx, lambda: server_has(.7), progress, shows=says_progress, kept='progress')
