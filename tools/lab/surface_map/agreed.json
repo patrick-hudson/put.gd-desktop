@@ -43337,6 +43337,12 @@
  },
  {
   "recipe": "scroll.esc",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
   "desktop": "nixos-hyprland-wayland",
   "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
