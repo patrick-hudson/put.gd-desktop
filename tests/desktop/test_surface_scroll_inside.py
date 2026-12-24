@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The bar inside a captured area that fills the screen: what the check for scrollbar.inside accepts, and what it doesn't."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -30,13 +31,16 @@ def page(rows=range(ROWS)):
     return picture
 
 
-def bar(screen, places=PLACES, colour=(246, 246, 246)):
+DARK, INK = (0x18, 0x18, 0x1B), (0xED, 0xED, 0xEF)      # Theme.cpp
+
+
+def bar(screen, places=PLACES, colour=(246, 246, 246), ink=(20, 20, 20)):
     draw = ImageDraw.Draw(screen)
     x, y, w, h = places["bar"]
     draw.rounded_rectangle((x, y, x + w - 1, y + h - 1), 6, fill=colour)
     for name in inside.BUTTONS:
         x, y, w, h = places[name]
-        draw.rectangle((x + 8, y + 8, x + w - 9, y + h - 9), outline=(20, 20, 20), width=2)
+        draw.rectangle((x + 8, y + 8, x + w - 9, y + h - 9), outline=ink, width=2)
     return screen
 
 
@@ -60,15 +64,27 @@ class TheBarOnTheScreen(unittest.TestCase):
 
     def test_a_whole_bar_in_a_corner_passes_light_or_dark(self):
         self.assertEqual(self.wrong(), "")
-        self.assertEqual(self.wrong(colour=(120, 122, 126)), "")
+        self.assertEqual(self.wrong(colour=DARK, ink=INK), "")
 
     def moved(self, dx, dy):
         return {name: (x + dx, y + dy, w, h) for name, (x, y, w, h) in PLACES.items()}
 
+    def test_something_of_many_colours_there_is_not_the_bar(self):
+        plain, screen = last_screen(paint(LAYOUT, range(ROWS))), bar(last_screen(page()), colour=DARK, ink=INK)
+        for x in range(1317, 1910, 8):      # as large as the bar and with its buttons, but with stripes behind them
+            screen.paste((x % 251, 40, 200), (x, 1018, x + 5, 1070))
+        self.assertEqual(inside.bar_wrong(PLACES, screen, plain), "its place does not have the one flat colour of the bar")
+
+    def test_only_the_lower_right_corner_is_the_right_one(self):
+        for dx, dy in ((-1307, 0), (0, -1008), (-1307, -1008)):
+            for look in ({}, {"colour": DARK, "ink": INK}):
+                self.assertIn("not in the lower right corner", self.wrong(self.moved(dx, dy), **look), (dx, dy))
+        self.assertEqual(self.wrong(self.moved(0, -44)), "")      # above a panel
+
     def test_one_that_is_cut_off_or_in_no_corner_fails(self):
         self.assertIn("and the screen has 1920 by 1080", self.wrong(self.moved(20, 0)))
-        self.assertIn("in no corner", self.wrong(self.moved(-300, 0)))
-        self.assertIn("in no corner", self.wrong(self.moved(0, -300)))
+        self.assertIn("not in the lower right corner", self.wrong(self.moved(-300, 0)))
+        self.assertIn("not in the lower right corner", self.wrong(self.moved(0, -300)))
 
     def test_one_that_is_not_there_or_half_covered_fails(self):
         plain, rows = last_screen(paint(LAYOUT, range(ROWS))), last_screen(page())
@@ -101,6 +117,14 @@ class TheSavedPicture(unittest.TestCase):
         self.assertEqual(wrong, "")
         self.assertGreater(stripe, 1000)
 
+    def test_a_desktop_that_shows_colours_a_little_differently_passes_with_the_stripe_too(self):
+        picture = saved()
+        picture.paste(cell(42, 73), (STRIPE, 1720, STRIPE + 16, 2168))
+        for by in (6, -6):      # Debian's Plasma
+            wrong, stripe = self.judge(picture.point(lambda v: max(0, min(255, v + by))))
+            self.assertEqual(wrong, "")
+            self.assertGreater(stripe, 1000)
+
     def test_any_other_colour_in_that_column_and_a_stripe_elsewhere_fail(self):
         for colour, x in (((246, 246, 246), STRIPE), ((20, 20, 20), STRIPE), (cell(42, 70), STRIPE - 48), (cell(95, 9), 672)):
             picture = saved()
@@ -131,9 +155,9 @@ class TheSavedPicture(unittest.TestCase):
 class TheCheck(unittest.TestCase):
     """The recipe itself, with a put.gd that does right or wrong."""
 
-    def run_check(self, red=False, on_screen=None, picture=None, scale=1):
-        self.proved, notes, s = [], [], Scroll.__new__(Scroll)
-        screens = iter([on_screen or bar(last_screen(page()))])
+    def run_check(self, red=False, on_screen=None, picture=None, scale=1, told=True, screens=1):
+        self.proved, self.opened, notes, s = [], [], [], Scroll.__new__(Scroll)
+        pictures = iter([on_screen or bar(last_screen(page()))])
 
         def expect(right, words):
             if not right:
@@ -143,17 +167,27 @@ class TheCheck(unittest.TestCase):
         def blocked(words, issue=None):
             raise RecipeBlocked(words)
 
+        def shell(script, cleanup=False):      # display_scale.py read, by the driver's own way there
+            self.assertIn("base64", script)
+            said = {"displays": [{"name": "one", "scale": scale}] * screens} if told else {"cannot": "this check knows no way to set the display's scale on this desktop"}
+            return {"returncode": 0, "stdout": json.dumps(said)}
+
+        def opens(**spec):      # a page as large as the picture of a scaled screen never fits, and the real one ends like this
+            self.opened.append(spec)
+            if scale != 1 and told:
+                raise RecipeBlocked("the page never showed")
+
         def break_here():
             if red:
                 ctx.recipe.red(ctx)
                 ctx.broken = True
-        ctx = SimpleNamespace(red=red, broken=False, expect=expect, blocked=blocked, break_here=break_here, note=notes.append, notes=notes,
+        ctx = SimpleNamespace(red=red, shell=shell, broken=False, expect=expect, blocked=blocked, break_here=break_here, note=notes.append, notes=notes,
                               fixture=lambda name: s, wait=lambda good, *_a, **_k: self.assertTrue(good()),
-                              target=SimpleNamespace(capture_image=lambda: next(screens, last_screen(page()))),
+                              target=SimpleNamespace(capture_image=lambda: next(pictures, last_screen(page()))),
                               recipe=next(one for one in inside.scroll.api.REGISTRY if one.name == "scroll_inside.no_room"))
         s.ctx, s.app, s.missed, s.called, s.view, s.origin, rows_left = ctx, "firefox", None, "saved", {}, (0, 0), list(range(ROWS))
         s.spec = {"left": 0, "top": 0, "width": WIDTH, "height": HEIGHT, "header": 0, "footer": 0, "rows": ROWS}
-        doing = dict(screen=lambda: (WIDTH, HEIGHT), open=lambda **_: None, hand=lambda *_: None, begin=lambda _: None, again=lambda: None,
+        doing = dict(screen=lambda: (WIDTH, HEIGHT), open=opens, hand=lambda *_: None, begin=lambda _: None, again=lambda: None,
                      state=lambda: {"dpr": scale, "still": True, "y": 2920, "max": 2920}, buttons=lambda: PLACES, picture=lambda _: None,
                      keep=lambda *_: None, finish=lambda _: None, expect_end=lambda **_: None, lines=lambda *_: [],
                      page=lambda do, rows: [rows_left.remove(row) for row in rows], saved=lambda: picture or saved(rows_left))
@@ -164,7 +198,7 @@ class TheCheck(unittest.TestCase):
 
     def test_a_right_bar_and_a_right_picture_pass(self):
         self.run_check()
-        self.assertEqual(self.proved, ["the bar lies whole inside the corner of the captured area",
+        self.assertEqual(self.proved, ["the bar lies whole inside the lower right corner of the captured area",
                                        "the picture has every row of the page and nothing of the bar"])
 
     def test_the_stripe_is_only_noted(self):
@@ -173,7 +207,7 @@ class TheCheck(unittest.TestCase):
         self.assertTrue(any("#2821" in note for note in self.run_check(picture=picture)))
 
     def test_a_bar_that_is_not_there_or_got_into_the_picture_fails(self):
-        with self.assertRaisesRegex(RecipeFailed, "the bar lies whole inside the corner"):
+        with self.assertRaisesRegex(RecipeFailed, "the bar lies whole inside the lower right corner"):
             self.run_check(on_screen=last_screen(page()))
         picture = saved()
         picture.paste((246, 246, 246), (1317, 2000, 1910, 2052))
@@ -190,8 +224,17 @@ class TheCheck(unittest.TestCase):
         self.assertNotIn("broken in turn", str(caught.exception))
 
     def test_a_scaled_screen_is_not_judged(self):
-        with self.assertRaisesRegex(RecipeBlocked, "scaled"):
+        with self.assertRaisesRegex(RecipeBlocked, "this one is at 125%"):
             self.run_check(scale=1.25)
+        self.assertEqual(self.opened, [])
+        with self.assertRaisesRegex(RecipeBlocked, "there are 2"):
+            self.run_check(screens=2)
+        with self.assertRaisesRegex(RecipeBlocked, "scaled"):      # a desktop that tells nobody: the page does
+            self.run_check(scale=1.25, told=False)
+
+    def test_a_desktop_that_does_not_tell_its_scale_is_judged_by_the_page(self):
+        self.run_check(told=False)
+        self.assertEqual(len(self.proved), 2)
 
 
 if __name__ == "__main__":

@@ -4,13 +4,15 @@ A file of its own: scroll.full_screen says no to every picture with the stripe o
 own pixels. Here the stripe is told in a note, and everything else in the picture has to be the page's."""
 from __future__ import annotations
 
+from tools.lab.surface_driver.api import RecipeBlocked
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
 from tools.lab.surface_driver.fixtures.scroll_ruler import cell, paint, score
 from tools.lab.surface_driver.recipes import scroll
 
 ROUND = 48      # px round the bar that put.gd may leave out with it: its shadow on X11 (24), and the cells it compares pictures by
 SHADOW = 28     # farther from the bar than this nothing of it is drawn
-CORNER = 64     # the bar is no farther than this from two edges of the screen
+CORNER = 64     # the bar is no farther than this from the right and the lower edge of the screen, a panel there included
+SHIFT = 12      # by how much a desktop may show a colour otherwise than the page has it: Debian's Plasma does by 6
 BUTTONS = ("autoScroll", "done", "cancel")
 
 
@@ -32,13 +34,14 @@ def around(place, by, size):
 
 
 def bar_wrong(places, screen, page):
-    """What is wrong with the bar on SCREEN, a picture of the whole screen with PAGE under it; empty when it lies whole in a corner."""
+    """What is wrong with the bar on SCREEN, a picture of the whole screen with PAGE under it; empty when it lies whole in the lower
+    right corner, where put.gd puts it (user-guide.md)."""
     from PIL import Image
     x, y, w, h = place = places["bar"]
     if x < 0 or y < 0 or x + w > screen.width or y + h > screen.height:
         return f"it is at {x},{y}, {w} by {h} px, and the screen has {screen.width} by {screen.height}"
-    if min(x, screen.width - x - w) > CORNER or min(y, screen.height - y - h) > CORNER:
-        return f"it is at {x},{y}, {w} by {h} px, in no corner"
+    if screen.width - x - w > CORNER or screen.height - y - h > CORNER:
+        return f"it is at {x},{y}, {w} by {h} px, and not in the lower right corner"
     over, inner = off(screen, page), around(place, -8, screen.size)      # its own corners may be round
     if (seen := share(over.crop(inner))) < .97:
         return f"only {seen:.0%} of its place is covered"
@@ -80,7 +83,7 @@ def without_stripe(picture, page, layout, place, rows):
 
         def of_page(one):
             if one not in known:
-                known[one] = any(max(abs(a - b) for a, b in zip(one, colour)) <= 3 for colour in colours)
+                known[one] = any(max(abs(a - b) for a, b in zip(one, colour)) <= SHIFT for colour in colours)
             return known[one]
         pixels = [right if one != right and of_page(one) else one for one, right in zip(have.getdata(), want.getdata())]
         mended = Image.new("RGB", have.size)
@@ -104,7 +107,7 @@ def picture_wrong(picture, layout, place, rows, tall):
         # All the page's colours here are a red and a green that make 255 together, with the same little blue. The bar, its words and
         # its shadow are not.
         corner = mended.crop((max(left, round(layout.cells_x)), top, right, bottom))
-        strange = sum(abs(b - 79) > 12 or abs(r + g - 255) > 12 for r, g, b in corner.getdata())
+        strange = sum(abs(b - 79) > SHIFT or abs(r + g - 255) > SHIFT for r, g, b in corner.getdata())
         if strange > 40:
             wrong.append(f"{strange} px in the last corner are not the page's colours: the bar is in the picture")
     return "; ".join(wrong), stripe
@@ -122,10 +125,26 @@ def at_the_end(s):
     return screen, page
 
 
+def at_100(s):
+    """Stops the check on a scaled screen before the page is opened: a page as large as the picture of such a screen never fits on it."""
+    words = "this check reads one screen at 100 %, and "
+    try:
+        displays = s._display("read")["displays"]
+    except RecipeBlocked as error:
+        if "knows no way" not in str(error):
+            raise
+        return      # Budgie tells nobody. There the page is asked once it is open.
+    if len(displays) != 1:
+        s.ctx.blocked(words + f"there are {len(displays)}")
+    if abs(displays[0]["scale"] - 1) > .001:
+        s.ctx.blocked(words + f"this one is at {displays[0]['scale']:.0%}")
+
+
 @scroll.recipe("scrollbar.inside", needs=("scroll",), red=scroll.in_turn, timeout=300)
 def no_room(ctx):
     """The captured area is the whole screen, as with a window that fills it."""
     s = ctx.fixture("scroll")
+    at_100(s)
     width, height = s.screen()
     s.open(left=0, top=0, width=width, height=height, bare=True)
     if s.state()["dpr"] != 1:
@@ -138,7 +157,7 @@ def no_room(ctx):
 
     def shown(screen):
         wrong = bar_wrong(places, screen, page)
-        s.expect(not wrong, "the bar lies whole inside the corner of the captured area", wrong)
+        s.expect(not wrong, "the bar lies whole inside the lower right corner of the captured area", wrong)
 
     def clean(picture):
         wrong, stripe = picture_wrong(picture, s.layout(), places["bar"], s.spec["rows"], height)
