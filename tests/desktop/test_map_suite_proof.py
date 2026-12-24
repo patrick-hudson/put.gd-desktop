@@ -1198,7 +1198,7 @@ class GateTests(unittest.TestCase):
         for entry in proven.agreed():
             self.assertTrue('builds' in entry or 'fixed' not in entry, entry)
             self.assertTrue('fixed' in entry or 'builds' not in entry or 'No repair is known' in entry['by'], entry)
-            self.assertTrue('fault' in entry or {'notHere', 'desktop'} <= set(entry) or 'ours' in entry and {'desktop', 'build', 'at'} <= set(entry)
+            self.assertTrue('fault' in entry or {'notHere', 'desktop'} <= set(entry) or {'shows', 'desktop'} <= set(entry) and 'tests' not in entry or 'ours' in entry and {'desktop', 'build', 'at'} <= set(entry)
                             or {*proven.SUBJECT, 'tests', 'at'} - {'scale'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
             self.assertTrue('files' not in entry or {'code', 'run', 'sha256', 'missedBy'} <= set(entry), 'proven.py agree writes it')
             self.assertFalse(entry.get('pictures') is False and 'marker' in entry.get('tests', {}), 'the check does test that its picture is new')

@@ -378,7 +378,7 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
         evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
     not_here, rows = proven.not_here(rows, open_)
-    rows = say_with(model, rows)
+    rows = say_with(model, proven.with_limits(rows))
     summary, runs = summarise(model, rows), automation(model, releases, rows)
     of_actions, of_checks = automated.recipes() if not_here else ({}, {})
     of_guests = {}      # an action that only checks in guests show
