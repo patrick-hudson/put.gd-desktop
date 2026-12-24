@@ -275,8 +275,11 @@ and nothing in CI could see it, since the runners have PipeWire 1.0.5. The job r
 - links the image's `pipewiresrc`, with those properties, to `run_buffers.sh`'s
   KWin-like (2-4 buffers) and Mutter-like sources on a private daemon with no
   session manager, devices or D-Bus, and requires frames at the sink;
+- requires that the plugin holds none of the source's buffers half a second after the last
+  frame. A held buffer can be sent again and lost, which froze recordings on Plasma (#3745);
 - requires a control with `min-buffers=8` to be refused, so a daemon that doesn't
-  enforce the rule can't pass silently.
+  enforce the rule can't pass silently, and a control with only `min-buffers=1`, so without
+  `always-copy`, to report a held buffer, so the check above can't pass without looking.
 
 It takes the AppImage from this run's `packages` job when that ran. Otherwise only
 `src/record` or the check changed, so it downloads the latest nightly's AppImage and
