@@ -86,8 +86,8 @@ def update_links(ctx):
 def update_notification(ctx):
     """put.gd's own daily check finds a newer version, and a notification names it. A click on the banner opens that release's page."""
     links._guest(ctx)
-    outcomes._show_banners(ctx, ctx._fixture_manager.scope)
     settings.opened(ctx, 0, fixture='settings-update-feed')
+    outcomes._show_banners(ctx, ctx._fixture_manager.scope)
     feed = _feed(ctx)
     version = feed.version.removesuffix('-nightly')
     # Only stable versions are announced, and one that was shown in Settings is not. A new put.gd never looked.

@@ -3,6 +3,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import suite
@@ -18,6 +20,20 @@ class RealDesktop(unittest.TestCase):
             self.assertEqual(recipe.needs, ())      # the driver sets these up before the check itself can say no
             self.assertTrue(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'physical'))
             self.assertIsNone(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'guest'))
+
+
+class Banners(unittest.TestCase):
+    def test_they_are_turned_on_once_the_checks_own_setup_is_there(self):
+        class Reached(Exception):
+            pass
+        ctx, setup = SimpleNamespace(red=False), object()       # like a real one, it has no setup before the first fixture
+
+        def opened(ctx, *_, **__):
+            ctx._fixture_manager = SimpleNamespace(scope=setup)
+        with mock.patch.object(links.links, '_guest'), mock.patch.object(links.settings, 'opened', opened), \
+                mock.patch.object(links.outcomes, '_show_banners', side_effect=Reached) as shown, self.assertRaises(Reached):
+            links.update_notification.__wrapped__(ctx)
+        shown.assert_called_once_with(ctx, setup)
 
 
 class Address(unittest.TestCase):
