@@ -56,9 +56,9 @@ struct ImageCopySource::Impl {
  ext_foreign_toplevel_image_capture_source_manager_v1* windowSources=nullptr;ext_foreign_toplevel_list_v1* extList=nullptr;zwlr_foreign_toplevel_manager_v1* wlrList=nullptr;
  QMap<QString,int> versions;QList<Output> outputs;QList<Window*> extWindows,wlrWindows;
  ext_image_capture_source_v1* source=nullptr;ext_image_copy_capture_session_v1* session=nullptr;ext_image_copy_capture_frame_v1* frame=nullptr;
- QSize size,pendingSize;QList<uint32_t> formats,pendingFormats;uint32_t format=0;bool constraints=false,reallocate=false;
- // How the compositor turned the buffer (the output's transform, then each frame's own event), and the
- // upright size the stream's caps announce (review #1275: a rotated output recorded sideways).
+ QSize size,pendingSize;QList<uint32_t> formats,pendingFormats;uint32_t format=0;bool constraints=false,reallocate=false;quint64 constraintBatches=0;
+ // How the compositor turned the capture buffer (learned from each frame's transform event, and probed at
+ // open() when wl_output is rotated), and the upright size the stream's caps announce (#1275, #3686).
  uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL,frameTransform=WL_OUTPUT_TRANSFORM_NORMAL;QSize declared;
  QString capsFor(QSize upright)const{return QStringLiteral("video/x-raw,format=%1,width=%2,height=%3,framerate=0/1").arg(QString::fromLatin1(gstFormat(format))).arg(upright.width()).arg(upright.height());}
  void setCaps(QSize upright){declared=upright;if(GstCaps* caps=gst_caps_from_string(capsFor(upright).toUtf8().constData())){gst_app_src_set_caps(GST_APP_SRC(appsrc),caps);gst_caps_unref(caps);}}
@@ -215,7 +215,7 @@ struct ImageCopySource::Impl {
   const bool changed=(s->constraints||!s->ring.empty())&&(s->pendingSize!=s->size||chosen!=s->format);
   s->size=s->pendingSize;s->format=chosen;s->formats=offered;
   if(changed){s->reallocate=true;s->constraintChanges.fetch_add(1);}
-  s->constraints=true;
+  s->constraints=true;++s->constraintBatches;
  }
  static void sessionStopped(void* d,ext_image_copy_capture_session_v1*){static_cast<Impl*>(d)->sourceClosed();}
  void fail(Error error){if(!failure)failure=std::move(error);}
@@ -321,7 +321,7 @@ struct ImageCopySource::Impl {
  }
  void capture(Slot* slot){
   if(!area.isEmpty()){inFlight=slot;presentation=-1;frameTransform=WL_OUTPUT_TRANSFORM_NORMAL;askArea();return;}
-  inFlight=slot;presentation=-1;frameTransform=transform;
+  inFlight=slot;presentation=-1;frameTransform=WL_OUTPUT_TRANSFORM_NORMAL;
   frame=ext_image_copy_capture_session_v1_create_frame(session);
   static const ext_image_copy_capture_frame_v1_listener listener={
    [](void* d,ext_image_copy_capture_frame_v1*,uint32_t value){static_cast<Impl*>(d)->frameTransform=value<=WL_OUTPUT_TRANSFORM_FLIPPED_270?value:WL_OUTPUT_TRANSFORM_NORMAL;},
@@ -377,6 +377,66 @@ struct ImageCopySource::Impl {
   if(failure)return failure;
   if(!constraints)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_compositor_did_not_describe(),{{"protocol","ext-image-copy-capture-v1"}}};
   return {};
+ }
+ // Captures one frame of a rotated output before open() returns so `transform` and `declared` come from
+ // the frame's own transform event rather than assuming wl_output.transform: wlroots/labwc and Hyprland <= 0.56
+ // deliver raw panel buffers with frame.transform = output.transform, while Hyprland >= 0.57 already delivers
+ // upright buffers with frame.transform = NORMAL (#3686). Reopens the session afterwards so the first streaming
+ // frame after attach() is delivered immediately even on a still desktop.
+ Error probeFrame(){
+  struct Probe {bool done=false,ready=false;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL,failReason=0;};
+  static const ext_image_copy_capture_frame_v1_listener listener={
+   [](void* d,ext_image_copy_capture_frame_v1*,uint32_t value){static_cast<Probe*>(d)->transform=value<=WL_OUTPUT_TRANSFORM_FLIPPED_270?value:WL_OUTPUT_TRANSFORM_NORMAL;},
+   [](void*,ext_image_copy_capture_frame_v1*,int32_t,int32_t,int32_t,int32_t){},
+   [](void*,ext_image_copy_capture_frame_v1*,uint32_t,uint32_t,uint32_t){},
+   [](void* d,ext_image_copy_capture_frame_v1*){auto* p=static_cast<Probe*>(d);p->ready=true;p->done=true;},
+   [](void* d,ext_image_copy_capture_frame_v1*,uint32_t reason){auto* p=static_cast<Probe*>(d);p->failReason=reason;p->done=true;}};
+  QElapsedTimer clock;clock.start();
+  auto pumpUntil=[&](auto stop,int limitMs){
+   QElapsedTimer wait;wait.start();
+   while(!stop()&&!ended&&!failure&&clock.elapsed()<openTimeoutMs&&(limitMs<0||wait.elapsed()<limitMs)){
+    bool pending=false;
+    if(!wayland::flush(display,pending))return false;
+    pollfd fd={wl_display_get_fd(display),short(POLLIN|(pending?POLLOUT:0)),0};
+    qint64 remaining=openTimeoutMs-clock.elapsed();
+    if(limitMs>=0)remaining=std::min(remaining,limitMs-wait.elapsed());
+    if(!wayland::pump(display,&fd,1,int(std::clamp<qint64>(remaining,1,100))))return false;
+   }
+   return true;
+  };
+  for(int attempt=0;attempt<8&&!ended&&!failure&&clock.elapsed()<openTimeoutMs;++attempt){
+   if(reallocate&&!allocate())return {"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}};
+   const quint64 batchBefore=constraintBatches;
+   const QSize probeDims=ring.front()->dims;
+   Probe probe;
+   auto* probeObject=ext_image_copy_capture_session_v1_create_frame(session);
+   ext_image_copy_capture_frame_v1_add_listener(probeObject,&listener,&probe);
+   ext_image_copy_capture_frame_v1_attach_buffer(probeObject,ring.front()->buffer);
+   ext_image_copy_capture_frame_v1_damage_buffer(probeObject,0,0,probeDims.width(),probeDims.height());
+   ext_image_copy_capture_frame_v1_capture(probeObject);
+   const bool ok=pumpUntil([&]{return probe.done;},-1);
+   ext_image_copy_capture_frame_v1_destroy(probeObject);
+   if(!ok)return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
+   if(failure)return failure;
+   if(ended)return {"recording_target",putgd::strings::record::image_copy_source::the_recorded_window_output_closed(),{}};
+   if(probe.ready){
+    const bool stale=reallocate;
+    transform=probe.transform;
+    if(auto e=startSession())return e;
+    if(stale||size!=probeDims)continue;
+    if(reallocate&&!allocate())return {"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}};
+    return {};
+   }
+   if(!probe.done)break;
+   if(probe.failReason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_STOPPED){sourceClosed();return failure;}
+   if(probe.failReason==EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS){
+    if(!pumpUntil([&]{return constraintBatches!=batchBefore;},-1))return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
+   }else{
+    if(!pumpUntil([]{return false;},50))return {"recording_unavailable",putgd::strings::record::image_copy_source::the_wayland_connection_failed(),{}};
+   }
+  }
+  if(failure)return failure;
+  return {"recording_unavailable",putgd::strings::record::image_copy_source::the_compositor_did_not_describe(),{{"protocol","ext-image-copy-capture-v1"}}};
  }
  // Own cursor ------------------------------------------------------------------
  void closeCursor(){
@@ -621,6 +681,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
  reason=target.window?d_->windowReason():d_->outputReason();
  if(!reason.isEmpty())return {target.window?"recording_unsupported":"recording_unavailable",reason,{{"protocol","ext-image-copy-capture-v1"}}};
  wl_output* recorded=nullptr;
+ uint32_t outputTransform=WL_OUTPUT_TRANSFORM_NORMAL;
  if(target.window){
   QList<WaylandToplevel> ext,wlr;for(auto* w:std::as_const(d_->extWindows))if(w->done)ext.append(w->current);for(auto* w:std::as_const(d_->wlrWindows))if(w->done)wlr.append(w->current);
   WaylandToplevel chosen;
@@ -635,14 +696,14 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   for(const auto& o:std::as_const(d_->outputs))if(o.name==name)output=o.native;
   if(!output)return {"recording_target",putgd::strings::record::image_copy_source::no_monitor_has_name(),{{"identity",target.identity}}};
   d_->source=ext_output_image_capture_source_manager_v1_create_source(d_->outputSources,output);
-  for(const auto& o:std::as_const(d_->outputs))if(o.native==output)d_->transform=o.transform;
+  for(const auto& o:std::as_const(d_->outputs))if(o.native==output)outputTransform=o.transform;
   recorded=output;
   if(identity)*identity=name;
  }
  if(!d_->source)return {"recording_target",putgd::strings::record::image_copy_source::the_recording_source_could_not(),{}};
  // The cursor is this source's to draw only for an upright output on a seat with a pointer:
  // a window source has no cursor session in wlroots, and a turned output's is not handled here.
- d_->ownCursor=pointer&&!target.window&&d_->seat&&d_->seatPointer&&d_->transform==WL_OUTPUT_TRANSFORM_NORMAL;
+ d_->ownCursor=pointer&&!target.window&&d_->seat&&d_->seatPointer&&outputTransform==WL_OUTPUT_TRANSFORM_NORMAL;
  // Hyprland copies a whole monitor through memory for each picture, which slows everything it draws. An area
  // is copied alone where it offers that (#3505); a cursor drawn here needs the output's session.
  bool alone=false;
@@ -674,6 +735,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
   }
  }
  if(!alone&&!d_->allocate())return {"recording_io",putgd::strings::record::image_copy_source::cannot_allocate_capture_buffers(),{}};
+ if(!alone&&outputTransform!=WL_OUTPUT_TRANSFORM_NORMAL)if(auto e=d_->probeFrame())return e;
  {std::lock_guard guard(d_->shared->lock);d_->shared->wake=eventfd(0,EFD_CLOEXEC|EFD_NONBLOCK);}
  d_->declared=waylandUprightSize(d_->size,d_->transform);
  if(size)*size=d_->declared;

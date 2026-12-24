@@ -5,9 +5,12 @@
 #include "record/SourceDescription.h"
 #include "fixtures/Waits.h"
 #include <QElapsedTimer>
+#include <QImage>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTransform>
 #include <atomic>
+#include <cstring>
 #include <functional>
 #include <gst/app/gstappsink.h>
 #include <mutex>
@@ -36,10 +39,34 @@ struct Setup {
     int outputScale = 1;
     uint32_t format = WL_SHM_FORMAT_ARGB8888;
     QSize forcedAreaSize; // if valid, overrides the requested area size in buffer offer
+    QSize wholeBufferSize; // if valid, overrides screen in ext-image-copy-capture buffer_size
+    std::optional<int> wholeFrameTransform; // if set, overrides transform sent on whole frames (-1 omits the event)
+    bool holdAfterFirstFrame = false; // in one session, wait for draw() after delivering its first whole frame
+    int failWholeConstraints = 0; // fail this many whole frames with BUFFER_CONSTRAINTS and switch to resizedWholeSize
+    QSize resizedWholeSize;
     bool failAreaOpen = false; // send failed instead of buffer_done
     bool failAreaCopy = false; // send failed when copy() is called
     bool yInvert = false;      // send Y_INVERT flag and fill rows bottom-to-top
 };
+
+// Inverse of waylandUpright(): encodes upright (ux, uy) pixel coordinates into the raw buffer orientation
+// so that waylandUpright(raw, transform) reconstructs pixelAt(ux, uy) at every pixel.
+QImage encodeRawBuffer(QSize uprightSize, int transform) {
+    QImage upright(uprightSize, QImage::Format_ARGB32);
+    for (int y = 0; y < uprightSize.height(); ++y) {
+        auto* row = reinterpret_cast<uint32_t*>(upright.scanLine(y));
+        for (int x = 0; x < uprightSize.width(); ++x) row[x] = pixelAt(x, y);
+    }
+    if (transform == WL_OUTPUT_TRANSFORM_NORMAL || transform > WL_OUTPUT_TRANSFORM_FLIPPED_270) return upright;
+    QImage raw = transform >= WL_OUTPUT_TRANSFORM_FLIPPED ? upright.mirrored(true, false) : upright;
+    const int inverseQuarter = (4 - (transform % 4)) % 4;
+    if (inverseQuarter) {
+        QTransform turn;
+        turn.rotate(90.0 * inverseQuarter);
+        raw = raw.transformed(turn);
+    }
+    return raw.convertToFormat(QImage::Format_ARGB32);
+}
 
 // Runs in its own thread; everything but the atomics belongs to it.
 class Compositor {
@@ -97,7 +124,7 @@ public:
     }
     bool ready() const { return ready_; }
     // The screen changed: a copy that waits for that is made now.
-    void draw() { later([this] { if (waits_) copied(); }); }
+    void draw() { later([this] { if (waits_) copied(); if (wholeWaitingFrame_) deliverWhole(wholeWaitingFrame_); }); }
     void resize(QSize size) { later([this, size] { size_ = size; if (waits_) failed(); }); }
     void loseMonitor() { later([this] { if (waits_) failed(); wl_global_remove(output_); }); }
 
@@ -110,11 +137,43 @@ private:
         static const struct ext_image_copy_capture_session_v1_interface calls = {openWholeFrame, destroyed};
         auto* self = of(manager);
         ++self->wholeSessions;
+        self->wholeSessionFrames_ = 0;
+        self->wholeWaitingFrame_ = nullptr;
         auto* session = wl_resource_create(client, &ext_image_copy_capture_session_v1_interface, 1, id);
-        wl_resource_set_implementation(session, &calls, self, nullptr);
-        ext_image_copy_capture_session_v1_send_buffer_size(session, uint32_t(screen.width()), uint32_t(screen.height()));
+        self->wholeSession_ = session;
+        wl_resource_set_implementation(session, &calls, self, [](wl_resource* resource) {
+            auto* self = of(resource);
+            if (self->wholeSession_ == resource) self->wholeSession_ = nullptr;
+        });
+        const QSize bufferSize = self->wholeSize_.isValid() ? self->wholeSize_
+            : (self->setup_.wholeBufferSize.isValid() ? self->setup_.wholeBufferSize : screen);
+        self->wholeSize_ = bufferSize;
+        ext_image_copy_capture_session_v1_send_buffer_size(session, uint32_t(bufferSize.width()), uint32_t(bufferSize.height()));
         ext_image_copy_capture_session_v1_send_shm_format(session, WL_SHM_FORMAT_XRGB8888);
         ext_image_copy_capture_session_v1_send_done(session);
+    }
+    void deliverWhole(wl_resource* frame) {
+        wholeWaitingFrame_ = nullptr;
+        auto* shm = wl_shm_buffer_get(wholeBuffer_);
+        if (!shm) { ext_image_copy_capture_frame_v1_send_failed(frame, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN); return; }
+        const int w = wl_shm_buffer_get_width(shm), h = wl_shm_buffer_get_height(shm);
+        if (w != wholeSize_.width() || h != wholeSize_.height()) {
+            ext_image_copy_capture_frame_v1_send_failed(frame, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS);
+            return;
+        }
+        const int sentTransform = setup_.wholeFrameTransform.value_or(setup_.transform);
+        const int effectiveTransform = sentTransform >= 0 ? sentTransform : WL_OUTPUT_TRANSFORM_NORMAL;
+        const QSize uprightSize = (effectiveTransform % 2) ? QSize(h, w) : QSize(w, h);
+        const QImage raw = encodeRawBuffer(uprightSize, effectiveTransform);
+        wl_shm_buffer_begin_access(shm);
+        auto* pixels = static_cast<uint32_t*>(wl_shm_buffer_get_data(shm));
+        for (int y = 0; y < h; ++y) std::memcpy(pixels + size_t(y) * size_t(w), raw.constScanLine(y), size_t(w) * 4);
+        wl_shm_buffer_end_access(shm);
+        ++wholeFrames;
+        ++wholeSessionFrames_;
+        if (sentTransform >= 0) ext_image_copy_capture_frame_v1_send_transform(frame, uint32_t(sentTransform));
+        ext_image_copy_capture_frame_v1_send_presentation_time(frame, 0, 1, 0);
+        ext_image_copy_capture_frame_v1_send_ready(frame);
     }
     static void openWholeFrame(wl_client* client, wl_resource* session, uint32_t id) {
         static const struct ext_image_copy_capture_frame_v1_interface calls = {
@@ -123,21 +182,29 @@ private:
             [](wl_client*, wl_resource*, int32_t, int32_t, int32_t, int32_t) {},
             [](wl_client*, wl_resource* frame) {
                 auto* self = of(frame);
-                auto* shm = wl_shm_buffer_get(self->wholeBuffer_);
-                if (!shm) { ext_image_copy_capture_frame_v1_send_failed(frame, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN); return; }
-                wl_shm_buffer_begin_access(shm);
-                auto* pixels = static_cast<uint32_t*>(wl_shm_buffer_get_data(shm));
-                const int w = wl_shm_buffer_get_width(shm), h = wl_shm_buffer_get_height(shm);
-                for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) *pixels++ = pixelAt(x, y);
-                wl_shm_buffer_end_access(shm);
-                ++self->wholeFrames;
-                ext_image_copy_capture_frame_v1_send_transform(frame, uint32_t(self->setup_.transform));
-                ext_image_copy_capture_frame_v1_send_presentation_time(frame, 0, 1, 0);
-                ext_image_copy_capture_frame_v1_send_ready(frame);
+                if (self->wholeConstraintsToFail_ > 0) {
+                    --self->wholeConstraintsToFail_;
+                    if (self->setup_.resizedWholeSize.isValid()) self->wholeSize_ = self->setup_.resizedWholeSize;
+                    ext_image_copy_capture_frame_v1_send_failed(frame, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_BUFFER_CONSTRAINTS);
+                    if (self->wholeSession_) {
+                        ext_image_copy_capture_session_v1_send_buffer_size(self->wholeSession_, uint32_t(self->wholeSize_.width()), uint32_t(self->wholeSize_.height()));
+                        ext_image_copy_capture_session_v1_send_shm_format(self->wholeSession_, WL_SHM_FORMAT_XRGB8888);
+                        ext_image_copy_capture_session_v1_send_done(self->wholeSession_);
+                    }
+                    return;
+                }
+                if (self->setup_.holdAfterFirstFrame && self->wholeSessionFrames_ >= 1) {
+                    self->wholeWaitingFrame_ = frame;
+                    return;
+                }
+                self->deliverWhole(frame);
             }};
         auto* self = of(session);
         auto* frame = wl_resource_create(client, &ext_image_copy_capture_frame_v1_interface, 1, id);
-        wl_resource_set_implementation(frame, &calls, self, nullptr);
+        wl_resource_set_implementation(frame, &calls, self, [](wl_resource* resource) {
+            auto* self = of(resource);
+            if (self->wholeWaitingFrame_ == resource) self->wholeWaitingFrame_ = nullptr;
+        });
     }
     static void openArea(wl_client* client, wl_resource* manager, uint32_t id, int32_t cursor, wl_resource*, int32_t x, int32_t y, int32_t width, int32_t height) {
         static const struct zwlr_screencopy_frame_v1_interface calls = {
@@ -180,12 +247,14 @@ private:
     void failed() { waits_ = false; zwlr_screencopy_frame_v1_send_failed(frame_); }
 
     const Setup setup_;
-    QSize size_;
+    QSize size_, wholeSize_;
     QPoint from_;
+    int wholeSessionFrames_ = 0;
+    int wholeConstraintsToFail_ = setup_.failWholeConstraints;
     bool waits_ = false, ready_ = false;
     wl_display* display_ = nullptr;
     wl_global* output_ = nullptr;
-    wl_resource *frame_ = nullptr, *buffer_ = nullptr, *wholeBuffer_ = nullptr;
+    wl_resource *frame_ = nullptr, *buffer_ = nullptr, *wholeBuffer_ = nullptr, *wholeSession_ = nullptr, *wholeWaitingFrame_ = nullptr;
     std::atomic_bool stop_{false};
     std::mutex lock_;
     std::vector<std::function<void()>> todo_;
@@ -379,7 +448,8 @@ private slots:
         QVERIFY2(!error, qPrintable(error.message));
         QVERIFY(!source.copiesArea());
         QCOMPARE(size, transform % 2 ? screen.transposed() : screen);
-        QCOMPARE(int(compositor.wholeSessions), 1);
+        // Rotated outputs probe one frame on the initial session and reopen a fresh session for streaming.
+        QCOMPARE(int(compositor.wholeSessions), transform == WL_OUTPUT_TRANSFORM_NORMAL ? 1 : 2);
         QCOMPARE(int(compositor.areaFrames), asked ? 1 : 0);
         // Confirm the fallback stream actually delivers whole-output frames without error.
         Stream stream(source);
@@ -388,6 +458,93 @@ private slots:
         QCOMPARE(picture->image.size(), size);
         QCOMPARE(stream.ended(), QString());
         QVERIFY(compositor.wholeFrames >= 1);
+    }
+    // #3686: rotated outputs report upright size and orientation from the compositor's actual frame,
+    // whether the compositor delivers upright buffers (Hyprland >= 0.57, frame.transform = NORMAL) or
+    // raw panel buffers (labwc / Hyprland <= 0.56, frame.transform = wl_output.transform), for both
+    // full-monitor and region targets, and still deliver immediately on a still desktop.
+    void rotatedOutputUsesActualFrameTransform_data() {
+        QTest::addColumn<int>("outputTransform");
+        QTest::addColumn<QSize>("bufferSize");
+        QTest::addColumn<int>("frameTransform");
+        QTest::addColumn<bool>("areaTarget");
+        QTest::addColumn<QSize>("expectedUpright");
+        const QSize portrait = screen.transposed(); // 400x640
+        // Upright-delivering compositor (Hyprland 0.57): buffer_size is already upright, frame.transform = 0.
+        QTest::newRow("upright 0 full")     << int(WL_OUTPUT_TRANSFORM_NORMAL) << screen   << int(WL_OUTPUT_TRANSFORM_NORMAL) << false << screen;
+        QTest::newRow("upright 90 full")    << int(WL_OUTPUT_TRANSFORM_90)     << portrait << int(WL_OUTPUT_TRANSFORM_NORMAL) << false << portrait;
+        QTest::newRow("upright 90 area")    << int(WL_OUTPUT_TRANSFORM_90)     << portrait << int(WL_OUTPUT_TRANSFORM_NORMAL) << true  << portrait;
+        QTest::newRow("upright 180 full")   << int(WL_OUTPUT_TRANSFORM_180)    << screen   << int(WL_OUTPUT_TRANSFORM_NORMAL) << false << screen;
+        QTest::newRow("upright 180 area")   << int(WL_OUTPUT_TRANSFORM_180)    << screen   << int(WL_OUTPUT_TRANSFORM_NORMAL) << true  << screen;
+        QTest::newRow("upright 270 full")   << int(WL_OUTPUT_TRANSFORM_270)    << portrait << int(WL_OUTPUT_TRANSFORM_NORMAL) << false << portrait;
+        QTest::newRow("upright 270 area")   << int(WL_OUTPUT_TRANSFORM_270)    << portrait << int(WL_OUTPUT_TRANSFORM_NORMAL) << true  << portrait;
+        // Compositor omitting frame.transform when NORMAL must not fall back to wl_output.transform.
+        QTest::newRow("omitted 90 full")    << int(WL_OUTPUT_TRANSFORM_90)     << portrait << -1                                << false << portrait;
+        QTest::newRow("omitted 180 full")   << int(WL_OUTPUT_TRANSFORM_180)    << screen   << -1                                << false << screen;
+        // Raw-buffer compositor (labwc / older Hyprland): buffer_size is raw panel, frame.transform = outputTransform.
+        QTest::newRow("raw 90 full")        << int(WL_OUTPUT_TRANSFORM_90)         << screen << int(WL_OUTPUT_TRANSFORM_90)         << false << portrait;
+        QTest::newRow("raw 90 area")        << int(WL_OUTPUT_TRANSFORM_90)         << screen << int(WL_OUTPUT_TRANSFORM_90)         << true  << portrait;
+        QTest::newRow("raw 180 full")       << int(WL_OUTPUT_TRANSFORM_180)        << screen << int(WL_OUTPUT_TRANSFORM_180)        << false << screen;
+        QTest::newRow("raw 270 full")       << int(WL_OUTPUT_TRANSFORM_270)        << screen << int(WL_OUTPUT_TRANSFORM_270)        << false << portrait;
+        QTest::newRow("raw flipped-90")     << int(WL_OUTPUT_TRANSFORM_FLIPPED_90) << screen << int(WL_OUTPUT_TRANSFORM_FLIPPED_90) << false << portrait;
+    }
+    void rotatedOutputUsesActualFrameTransform() {
+        QFETCH(int, outputTransform);
+        QFETCH(QSize, bufferSize);
+        QFETCH(int, frameTransform);
+        QFETCH(bool, areaTarget);
+        QFETCH(QSize, expectedUpright);
+        Setup setup;
+        setup.transform = outputTransform;
+        setup.wholeBufferSize = bufferSize;
+        setup.wholeFrameTransform = frameTransform;
+        setup.holdAfterFirstFrame = true;
+        Compositor compositor(setup);
+        QVERIFY(compositor.ready());
+        ImageCopySource source;
+        QSize size;
+        const QRect area = areaTarget ? QRect(40, 40, 200, 120) : QRect();
+        const auto error = source.open(target(area, expectedUpright), &size, nullptr);
+        QVERIFY2(!error, qPrintable(error.message));
+        QVERIFY(!source.copiesArea());
+        QCOMPARE(size, expectedUpright);
+        QVERIFY2(source.caps().contains(QStringLiteral("width=%1,height=%2").arg(expectedUpright.width()).arg(expectedUpright.height())),
+                 qPrintable(source.caps()));
+        QCOMPARE(int(compositor.wholeSessions), outputTransform == WL_OUTPUT_TRANSFORM_NORMAL ? 1 : 2);
+        // Even on a still desktop (holdAfterFirstFrame = true), the fresh session delivers frame 1 at once.
+        Stream stream(source);
+        auto picture = stream.next(3000);
+        QVERIFY2(picture.has_value(), "first streaming frame did not arrive on a still desktop");
+        QCOMPARE(picture->image.size(), expectedUpright);
+        const int w = expectedUpright.width(), h = expectedUpright.height();
+        QCOMPARE(picture->image.pixel(0, 0), QRgb(pixelAt(0, 0)));
+        QCOMPARE(picture->image.pixel(w - 1, 0), QRgb(pixelAt(w - 1, 0)));
+        QCOMPARE(picture->image.pixel(0, h - 1), QRgb(pixelAt(0, h - 1)));
+        QCOMPARE(picture->image.pixel(w - 1, h - 1), QRgb(pixelAt(w - 1, h - 1)));
+        QCOMPARE(stream.ended(), QString());
+    }
+    void rotatedProbeRecoversFromBufferConstraints() {
+        Setup setup;
+        setup.transform = WL_OUTPUT_TRANSFORM_90;
+        setup.wholeBufferSize = screen;
+        setup.resizedWholeSize = screen.transposed();
+        setup.wholeFrameTransform = WL_OUTPUT_TRANSFORM_NORMAL;
+        setup.failWholeConstraints = 1;
+        setup.holdAfterFirstFrame = true;
+        Compositor compositor(setup);
+        QVERIFY(compositor.ready());
+        ImageCopySource source;
+        QSize size;
+        const auto error = source.open(target(QRect(), screen.transposed()), &size, nullptr);
+        QVERIFY2(!error, qPrintable(error.message));
+        QCOMPARE(size, screen.transposed());
+        Stream stream(source);
+        auto picture = stream.next(3000);
+        QVERIFY(picture);
+        QCOMPARE(picture->image.size(), screen.transposed());
+        QCOMPARE(picture->image.pixel(0, 0), QRgb(pixelAt(0, 0)));
+        QCOMPARE(picture->image.pixel(screen.height() - 1, screen.width() - 1), QRgb(pixelAt(screen.height() - 1, screen.width() - 1)));
+        QCOMPARE(stream.ended(), QString());
     }
     void aCopyThatFailsIsTriedAgain() {
         Compositor compositor({});
