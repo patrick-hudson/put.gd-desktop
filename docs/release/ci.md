@@ -278,8 +278,8 @@ and nothing in CI could see it, since the runners have PipeWire 1.0.5. The job r
 - requires that the plugin holds none of the source's buffers half a second after the last
   frame. A held buffer can be sent again and lost, which froze recordings on Plasma (#3745);
 - requires a control with `min-buffers=8` to be refused, so a daemon that doesn't
-  enforce the rule can't pass silently, and a control without `always-copy` to report a held
-  buffer, so the check above can't pass without looking.
+  enforce the rule can't pass silently, and a control with only `min-buffers=1`, so without
+  `always-copy`, to report a held buffer, so the check above can't pass without looking.
 
 It takes the AppImage from this run's `packages` job when that ran. Otherwise only
 `src/record` or the check changed, so it downloads the latest nightly's AppImage and

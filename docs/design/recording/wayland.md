@@ -304,19 +304,19 @@ lateness of video and audio at their encoders, the age of the compositor
 frame times (min/mean/max), and `frames: N reached the video encoder, M
 leaked at the capture queue`.
 
-The stamping probe copies each PipeWire frame out on the source thread, so the
-compositor's stream buffers (KWin offers 2–4) return at once instead of
-waiting in the capture queue and the converter; a compositor skips a frame
-whenever none is free (#6).
+A compositor has only a few stream buffers (KWin offers 2–4) and skips a frame
+whenever none is free (#6). So a recording's `pipewiresrc` has
+`always-copy=true` (#3745): it copies each frame, and the buffer goes back
+before the next one is read. The stamping probe copies the frame once more on
+the source thread, because the element shares its own copy with its keepalive.
 
-A recording's `pipewiresrc` also has `always-copy=true` (#3745). Without it the
-element holds the compositor's last buffer until the next frame, for its
-keepalive. On a busy computer KWin can send that buffer a second time while it
-is held; `pipewiresrc` then drops the delivery ("buffer was not recycled")
-without giving the buffer back, and PipeWire's shared busy count for it never
-returns to zero, so KWin can't use it again. After two of KWin's three buffers
-were lost this way the picture stopped for good while the sound went on. A
-copied frame's buffer goes back before the next one is read. CI checks that the
+Without `always-copy` the element holds the compositor's last buffer until the
+next frame, for that keepalive. On a busy computer KWin can send the buffer a
+second time while it is held; `pipewiresrc` then drops the delivery ("buffer
+was not recycled") without giving the buffer back, and PipeWire's shared busy
+count for it never returns to zero, so KWin can't use it again. The stream that
+showed this had three buffers. After two were lost this way and the third was
+held, the picture stopped for good while the sound went on. CI checks that the
 plugin holds no buffer once the source rests
 (`tests/desktop/pipewire/run_buffers.sh`).
 
