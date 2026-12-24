@@ -508,6 +508,11 @@ class ScrollTracker {
   static bool disagreesInMostRows(const std::vector<uint8_t>& rows);
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
+  void watchVeils(const std::vector<uint8_t>& rows, long long curPos, int dp);
+  void doubt(long long p, int k);
+  enum class Veiled { No, Perhaps, Yes };
+  Veiled underVeil(int k, int from, int to) const;
+  bool veiledCells(int y, std::vector<uint64_t>& out) const;
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);
   const Signature* prevSig() const;
   // The frame with its lines on the rows they have in the last placed one, where
@@ -890,6 +895,34 @@ class ScrollTracker {
     std::vector<uint16_t> bands;  // saved band values over [p0, p1) x [k0, k1]
   };
   bool hasDyn_ = false;
+  // Where on the screen the edge of a see-through bar lies that changes the page
+  // under it, for each band at the top and at the bottom (watchVeils()): after
+  // row lo - 1 and up to row hi. It is sure once it stayed there while the page
+  // went on.
+  struct Veil {
+    int lo = 0, hi = 0;
+    long long minPos = 0, maxPos = 0;
+    int fits = 0;
+    bool moved = false;
+    // The rows of the screen where the change's end was in the last two frames.
+    int innerFrom = -1, innerTo = 1 << 30;
+    bool sure() const { return fits >= 3 && maxPos - minPos >= 24; }
+  };
+  std::vector<Veil> veils_;
+  // The bars those bands make up, for each band at the top and at the bottom:
+  // the place all of them allow, hi 0 for none.
+  struct Bar {
+    int lo = 0, hi = 0;
+    bool sure = false;
+  };
+  std::vector<Bar> bars_;
+  std::vector<uint8_t> barKnown_;  // that there was a sure one
+  // Changes of the page that wait until it is known whether a bar made them.
+  struct HeldHit {
+    long long p = 0;
+    int k = 0, step = 0;
+  };
+  std::vector<HeldHit> heldHits_;
   std::vector<DynSnap> dynSnaps_;
   // Colours behind the text that moved with the page, by bin, over every pair learned from.
   std::array<uint64_t, 256> behindSeen_{};

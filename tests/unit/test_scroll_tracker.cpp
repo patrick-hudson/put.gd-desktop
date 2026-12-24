@@ -5614,7 +5614,8 @@ Buf makeStripedRows(int w, int rows) {
 }
 
 // Prose: lines of 22 pixels, every ninth one empty.
-Buf makeProse(int w, int h) {
+// dotRows: how many rows each dot of a letter is tall.
+Buf makeProse(int w, int h, int dotRows = 2) {
   Buf page{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
   for (int n = 0; n * 22 < h; ++n) {
     if (n % 9 == 8) continue;
@@ -5623,7 +5624,7 @@ Buf makeProse(int w, int h) {
       for (int x = 32; x < w - 32; ++x) {
         const uint32_t which = (uint32_t(n) * 2654435761u ^ uint32_t(x / 9) * 2246822519u) * 3266489917u;
         if (x % 9 >= 7 || (which >> 28) < 3) continue;  // between letters and words
-        const uint32_t dots = ((which >> 5) % 26 * 2654435761u) ^ (uint32_t((y - top) / 2) * 2246822519u);
+        const uint32_t dots = ((which >> 5) % 26 * 2654435761u) ^ (uint32_t((y - top) / dotRows) * 2246822519u);
         if (((dots * 3266489917u) >> (12 + x % 9 / 2)) & 1u)
           for (int c = 0; c < 3; ++c) page.px[(size_t(y) * size_t(w) + size_t(x)) * 4 + size_t(c)] = 40;
       }
@@ -9288,6 +9289,113 @@ void testOpeningVideoFastScroll() {
   }
 }
 
+// #3842: a bar that stays on the screen while the page passes under it, blurred
+// and see-through as on X: only its labels and its line are pinned. The page
+// between them changes there, but is not a video, and no blurred copy of a line
+// may take the place of the clear one, whichever of the two came first.
+enum class Under { Text, Video };
+void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int fromFrame, int slow, Under under) {
+  constexpr int W = 800, H = 900, kBar = 54, kSpread = 9;
+  constexpr int vx0 = 240, vx1 = 560, vy0 = 1100, vy1 = 1300;
+  Buf page = makeProse(W, 2800, 3);
+  if (dark)
+    for (size_t i = 0; i < page.px.size(); ++i)
+      if (i % 4 != 3) page.px[i] = uint8_t(255 - page.px[i]);
+  const int ground = dark ? 0 : 255;
+  const auto shown = [&](int picture) {
+    Buf p = page;
+    if (under == Under::Video) fillFilm(p, vx0, vy0, vx1, vy1, picture);
+    return p;
+  };
+  const auto draw = [&](int pos, int picture) {
+    Buf f = cropFrame(shown(picture), pos, H);
+    if (picture < fromFrame) return f;
+    const int y0 = foot ? H - kBar : 0, y1 = y0 + kBar;
+    // The mean of the pixels around each, only of those under the bar, then a
+    // third of it on the page's own ground.
+    std::vector<std::array<int, 3>> across(size_t(W) * kBar);
+    for (int y = 0; y < kBar; ++y)
+      for (int x = 0; x < W; ++x)
+        for (int c = 0; c < 3; ++c) {
+          int sum = 0;
+          for (int k = -kSpread; k <= kSpread; ++k)
+            sum += f.px[(size_t(y0 + y) * W + size_t(std::clamp(x + k, 0, W - 1))) * 4 + size_t(c)];
+          across[size_t(y) * W + size_t(x)][size_t(c)] = sum;
+        }
+    for (int y = 0; y < kBar; ++y)
+      for (int x = 0; x < W; ++x)
+        for (int c = 0; c < 3; ++c) {
+          int sum = 0;
+          for (int k = -kSpread; k <= kSpread; ++k)
+            sum += across[size_t(std::clamp(y + k, 0, kBar - 1)) * W + size_t(x)][size_t(c)];
+          const int mean = sum / ((2 * kSpread + 1) * (2 * kSpread + 1));
+          f.px[(size_t(y0 + y) * W + size_t(x)) * 4 + size_t(c)] = uint8_t((mean * 35 + ground * 65) / 100);
+        }
+    const uint32_t ink = dark ? 0xE7E9EAu : 0x0F1419u;
+    drawLetters(f, 100, y0 + 20, "First", ink, 10, 14);
+    drawLetters(f, 370, y0 + 20, "Second", ink, 10, 14);
+    drawLetters(f, 640, y0 + 20, "Third", ink, 10, 14);
+    fillBox(f, 0, foot ? y0 : y1 - 1, W, foot ? y0 + 1 : y1, dark ? 0x2F3336u : 0xCFD9DEu);
+    return f;
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  std::vector<int> stops;
+  constexpr std::array<int, 8> eased = {12, 22, 26, 23, 17, 11, 5, 4};
+  for (int pos = up ? 1700 : 0, k = 0; k < 14 * 8 / slow; ++k) {
+    stops.push_back(pos);
+    int step = 0;
+    for (int j = 0; j < slow; ++j) step += eased[size_t(k * slow + j) % eased.size()];
+    pos += up ? -step : step;
+  }
+  bool followed = true;
+  for (size_t k = 0; k < stops.size(); ++k) {
+    const TrackResult r = tracker.addFrame(draw(stops[k], int(k)).view(), {}, 40LL * int(k));
+    followed &= r.status == TrackStatus::Placed && r.position == stops[k] - stops[0];
+  }
+  const TrackTotals t = tracker.finish();
+  check((std::string(name) + ": every frame placed").c_str(), followed);
+  const int lo = std::min(stops.front(), stops.back()), hi = std::max(stops.front(), stops.back()) + H;
+  if (t.bottom - t.top != hi - lo) return check(name, false);
+  const auto image = canvas.image(t.top, t.bottom);
+  // Not the bar's own place in the picture, nor what no frame showed without it.
+  const int y0 = lo + (foot ? 0 : 2 * kBar), y1 = hi - (foot ? 2 * kBar : 0);
+  int film = INT_MAX;
+  std::vector<int> off(size_t(W / 8) * size_t((y1 - y0) / 8 + 1), 0);
+  for (int y = y0; y < y1; ++y)
+    for (int x = 0; x < W; ++x) {
+      if (under == Under::Video && y >= vy0 - 8 && y < vy1 + 8 && x >= vx0 - 48 && x < vx1 + 48) continue;
+      const uint8_t *a = &image[(size_t(y - lo) * W + size_t(x)) * 4], *b = &page.px[(size_t(y) * W + size_t(x)) * 4];
+      off[size_t((y - y0) / 8) * (W / 8) + size_t(x / 8)] += std::abs(a[0] - b[0]) > 24;
+    }
+  // Pieces of letters, 8 pixels each way; not a line a row high at the bar's edge.
+  const auto bad = std::count_if(off.begin(), off.end(), [](int n) { return n >= 12; });
+  for (size_t k = 0; under == Under::Video && k < stops.size(); ++k) {
+    const Buf p = shown(int(k));
+    int other = 0;
+    for (int y = vy0 + 8; y < vy1 - 8; ++y)
+      for (int x = vx0 + 8; x < vx1 - 8; ++x)
+        other += std::memcmp(&image[(size_t(y - lo) * W + size_t(x)) * 4], &p.px[(size_t(y) * W + size_t(x)) * 4], 3) != 0;
+    film = std::min(film, other);
+  }
+  if (bad) std::fprintf(stderr, "  %s: %d pieces of text off\n", name, int(bad));
+  // A few are left where the first frames showed the bar's place only through it.
+  check(name, bad <= 12);
+  if (under == Under::Video) check((std::string(name) + ": one picture of the video").c_str(), film == 0);
+}
+
+void testSeeThroughBars() {
+  testSeeThroughBar("text under a see-through bar", true, false, false, 0, 1, Under::Text);
+  testSeeThroughBar("text under a see-through bar, light", false, false, false, 0, 1, Under::Text);
+  testSeeThroughBar("text under a see-through bar, quickly", true, false, false, 0, 3, Under::Text);
+  testSeeThroughBar("text under a see-through bar at the foot", true, true, false, 0, 1, Under::Text);
+  testSeeThroughBar("text that comes out from under a see-through bar", true, false, true, 0, 1, Under::Text);
+  testSeeThroughBar("a see-through bar that comes later", true, false, false, 24, 1, Under::Text);
+  testSeeThroughBar("a video that passes under a see-through bar", true, false, false, 0, 1, Under::Video);
+  testSeeThroughBar("a video that passes under one quickly", true, false, false, 0, 3, Under::Video);
+  testSeeThroughBar("a video that comes out from under one", true, false, true, 0, 1, Under::Video);
+}
+
 struct Group {
   const char* name;
   void (*run)();
@@ -9312,6 +9420,7 @@ constexpr Group groups[] = {
     {"tables", testFollowingRepeatingTable},
     {"kwin", testKwinWatchRestAndFallbackVisits},
     {"controls", testWideStripedControls},
+    {"veil", testSeeThroughBars},
 };
 }  // namespace
 
