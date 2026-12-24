@@ -705,6 +705,7 @@ private:
  struct ImageCopy {Operation op;std::shared_ptr<std::atomic_bool> cancel;bool delivered=false,nativeCopy=false;};
  std::optional<ImageCopy> imageCopy_;QHash<QString,QJsonObject> imageCopyRecords_;QStringList imageCopyOrder_;
  Error imageCopySourceError() const;
+ Error desktopLoginRefusal() const;
  void imageCopyAcquired(const QString& id,PayloadResult result);
  void endImageCopy(const QString& id,const QString& state,Error error,const QString& copyStatus,QJsonObject facts={});
  QSet<QString> preparedOwners_,finishedPrepared_;

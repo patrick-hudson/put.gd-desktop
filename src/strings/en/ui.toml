@@ -195,6 +195,10 @@ context = "Short label in the main window."
 text = "Dismiss action error"
 context = "Short label in the main window."
 
+[ui.main_window.dismiss_desktop_setup_notice]
+text = "Dismiss desktop setup notice"
+context = "Accessible name for a control in the main window."
+
 [ui.main_window.dismiss_release_link_notification]
 text = "Dismiss release link notification"
 context = "Accessible name for a control in the main window."

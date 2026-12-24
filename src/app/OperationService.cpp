@@ -472,12 +472,13 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
  // Screen recording is its own session: the tray opens or raises it, a global
  // shortcut toggles it (prepare, start, stop) so the keyboard can end a recording.
  // Capture scrolling region & edit (#2183): its own hotkey and menu entry, the same capture as edit with source scroll.
- if(action==Settings::scrollEditActionName()){if(!options.isEmpty()){reply({"invalid_request",putgd::strings::resident::operation_service::capture_scrolling_region_edit_takes(),{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode;scroll_->invoke(true,reply);return;}
- if(action=="scroll"||(action=="edit"&&options["source"]=="scroll")){if((action=="scroll"&&!options.isEmpty())||(action=="edit"&&options.size()!=1)){reply({"invalid_request",putgd::strings::resident::operation_service::invalid_scroll_action_parameters(),{}},{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode; /* a running capture keeps the mode it started with */scroll_->invoke(action=="edit",reply);return;}
+ if(action==Settings::scrollEditActionName()){if(!options.isEmpty()){reply({"invalid_request",putgd::strings::resident::operation_service::capture_scrolling_region_edit_takes(),{}},{});return;}if(const auto refusal=desktopLoginRefusal()){reply(refusal,{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode;scroll_->invoke(true,reply);return;}
+ if(action=="scroll"||(action=="edit"&&options["source"]=="scroll")){if((action=="scroll"&&!options.isEmpty())||(action=="edit"&&options.size()!=1)){reply({"invalid_request",putgd::strings::resident::operation_service::invalid_scroll_action_parameters(),{}},{});return;}if(const auto refusal=desktopLoginRefusal()){reply(refusal,{});return;}if(!scroll_->active())scrollSensitiveMode_=sensitiveMode; /* a running capture keeps the mode it started with */scroll_->invoke(action=="edit",reply);return;}
  if(scroll_->active()){reply({"scroll_active",putgd::strings::resident::failure::scroll_active(),{{"operationId",scroll_->activeId()}}},{});return;}
  if(action==Settings::recordingActionName()) {
   const auto mode=options["mode"].toString("open");
   if((!options.isEmpty()&&!(options.size()==1&&options.contains("mode")))||(mode!="open"&&mode!="toggle")){reply({"invalid_request",putgd::strings::resident::operation_service::the_record_action_takes_mode(),{}},{});return;}
+  if(const auto refusal=desktopLoginRefusal()){reply(refusal,{});return;}
   if(editor_){reply({"editor_active",putgd::strings::resident::operation_service::an_image_edit_is_already(),{{"operationId",editingId_}}},{});return;}
   recording_->invoke(mode,reply,activationToken);return;
  }
@@ -528,6 +529,9 @@ void OperationService::invokeCapture(const QString& requestedAction,JsonReply re
  // once the request is otherwise valid.
  if(encryptValue.toBool())if(auto refusal=encryptRefusal(action)){reply(refusal,{});return;}
  const bool interactive=source!="clipboard"&&source!="file";
+ // #3767: on GNOME before the first post-install re-login, screen capture cannot start yet; refuse
+ // synchronously so the UI restores its window instead of closing it onto an empty desktop.
+ if(interactive)if(const auto refusal=desktopLoginRefusal()){reply(refusal,{});return;}
  auto snapshot=settings_.snapshot();if(active_.size()>=snapshot.limits.pendingOperations+snapshot.limits.concurrentUploads) {reply({"queue_full",putgd::strings::resident::failure::action_limit(),{}},{});return;}
  if(interactive&&!selectingId_.isEmpty()) {reply({"busy_selecting",putgd::strings::resident::failure::selection_active(),{}},{});return;}
  const auto route=snapshot.actions.value(action);
@@ -1880,6 +1884,16 @@ Error adapterSourceError(const QJsonObject& entry) {
  const auto message=reported.isString()?reported.toString():object["message"].toString();
  return {code,message.isEmpty()?putgd::strings::resident::operation_service::desktop_cannot_read_source():message,{}};
 }
+}
+Error OperationService::desktopLoginRefusal() const {
+ const auto helper=source_.capabilities().value(QLatin1String("helper")).toObject();
+ if(helper.value(QLatin1String("available")).toBool(true))return {};
+ const auto setup=source_.desktopSetup();
+ if(setup.value(QLatin1String("state")).toString()!=QLatin1String("login_required"))return {};
+ const auto code=setup.value(QLatin1String("code")).toString();
+ const auto message=setup.value(QLatin1String("message")).toString();
+ return {code.isEmpty()?QStringLiteral("gnome_login_required"):code,
+         message.isEmpty()?putgd::strings::resident::failure::desktop_login_required():message,{}};
 }
 QHash<QString,Error> OperationService::textSourceErrors() const {
  QHash<QString,Error> errors;const auto report=source_.capabilities();
