@@ -663,11 +663,8 @@ def _review_drawn(ctx):
     """Wait for the review window. put.gd says reviewing a moment before it is there. Where the menu is told from the screen as it was before,
     a window that is drawn later counts as an open menu: the check then clicked the icon to close it, which opened it again (Omarchy, 2026-12-24)."""
     ctx.wait(lambda: ctx.windows({'title': ctx.profile['window_titles']['review']}), 'the review window is open', timeout=20)
-    if tray._by_pixels(ctx):
-        _at_rest(ctx)
-
-
-def _at_rest(ctx):
+    if not tray._by_pixels(ctx):
+        return
     before = ctx.target.capture_image(0)
     for _ in range(12):
         time.sleep(.5)
@@ -676,20 +673,6 @@ def _at_rest(ctx):
             return
         before = now
     ctx.note('the screen with the review window did not come to rest within 6 s')
-
-
-def _pointer_ready(ctx):
-    """Put the pointer where the tray menu's check puts it, and wait until the windows are at rest. On Omarchy the window under the pointer
-    gets the focus and the windows' outlines fade to other colours. That counted as part of the menu, which then seemed to reach from one side
-    of the screen to the other (2026-12-24)."""
-    if not tray._by_pixels(ctx):
-        return
-    width, height = ctx.target.capture_image(0).size
-    ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
-    first = ctx.target.capture_image(0)
-    _at_rest(ctx)
-    if moved := tray.tray_pixels.changed(first, ctx.target.capture_image(0), (0, 0, 0, 0)):
-        ctx.note('the screen still changed after the pointer had moved, at %s' % moved)
 
 
 def _click_own_window(ctx, role):
@@ -738,7 +721,6 @@ def tray_menu_status(ctx):
                     other = ctx.fixture('settings-focus-loss')
                     own = lambda ctx: _click_own_window(ctx, other.role)
                     _review_drawn(ctx)
-                    _pointer_ready(ctx)
             right = lambda rows: ctx.expect(rows == ['Show recording (%s)' % said], 'the menu says Show recording (%s) in the place of Record screen' % said)
             if turning:      # the menu as it was before this happened
                 _without(ctx, lambda: right(had), 'what happened to the recording')
@@ -761,7 +743,6 @@ def tray_menu_status(ctx):
         ctx.frame('covered')
 
         def show():
-            _pointer_ready(ctx)
             tray._menu(ctx)
             tray._press(ctx, 'Show recording (review)', 'menu item')
         _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front',

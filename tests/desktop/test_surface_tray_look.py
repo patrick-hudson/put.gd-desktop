@@ -1470,7 +1470,7 @@ class ShowRecording(unittest.TestCase):
         with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=lambda ctx: setattr(ctx, '_tray_drawn', SimpleNamespace(before='the screen without a menu')),
                             _menu_frame=Mock(), _dismiss_menu=dismiss, _panel_in_sight=Mock(), _by_pixels=lambda _: omarchy,
                             _row_names=lambda *_: next(rows), _press=press), \
-                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock(), _review_drawn=Mock(), _pointer_ready=lambda _: opened.append('pointer ready'),
+                patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock(), _review_drawn=Mock(),
                                _click_own_window=lambda ctx, role: front.__setitem__(0, 'other')), \
                 patch.object(recording.in_turn, 'picture') as kept:
             recording.tray_menu_status(ctx)
@@ -1479,8 +1479,8 @@ class ShowRecording(unittest.TestCase):
         return opened
 
     def test_on_omarchy_the_review_phases_menu_is_closed_in_the_checks_own_window(self):
-        self.assertEqual(self.checked(omarchy=True), ['menu closed', 'menu closed', 'own window', 'pointer ready', 'menu closed in the own window', 'own window', 'pointer ready'])
-        self.assertEqual(self.checked(), ['menu closed'] * 3 + ['own window', 'pointer ready'])
+        self.assertEqual(self.checked(omarchy=True), ['menu closed', 'menu closed', 'own window', 'menu closed in the own window', 'own window'])
+        self.assertEqual(self.checked(), ['menu closed'] * 3 + ['own window'])
         with self.assertRaisesRegex(RecipeFailed, 'the click brings the review window to the front'):       # the own window alone does not
             self.checked(answers=False, omarchy=True)
 
@@ -1512,33 +1512,6 @@ class ShowRecording(unittest.TestCase):
         with patch.object(tray, "_by_pixels", return_value=True), patch.object(recording.time, "sleep"):
             recording._review_drawn(ctx)
         self.assertEqual(notes, ["the screen with the review window did not come to rest within 6 s"])
-
-    def test_outlines_that_fade_after_the_pointer_moved_are_not_taken_for_the_menu(self):
-        from PIL import Image, ImageDraw
-        from tools.lab.surface_driver import tray_pixels
-        panel, icon = (0, 0, 1920, 26), [1786, 7, 11, 11]
-
-        def screen(outline, menu=False):
-            image = Image.new("RGB", (1920, 1080), (15, 15, 22))
-            draw = ImageDraw.Draw(image)
-            for x0, x1 in ((10, 955), (965, 1909)):
-                draw.rectangle((x0, 36, x1, 1069), outline=outline, width=2)
-            if menu:
-                draw.rectangle((1600, 30, 1900, 500), fill=(60, 60, 70))
-            return image
-        fading, still, shown, notes = [screen((shade, 0, 0)) for shade in (40, 90, 150)], screen((220, 0, 0)), [], []
-
-        def capture(head):
-            return shown.pop(0) if shown else still
-        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=capture), note=notes.append,
-                              click_drawn=lambda x, y, head, look, button: self.assertEqual((x, y, button), (960, 540, None)) or shown.extend(fading))
-        with patch.object(tray, "_by_pixels", return_value=True), patch.object(recording.time, "sleep"):
-            recording._pointer_ready(ctx)
-        self.assertIn("still changed after the pointer had moved", notes[0])
-        menu = screen((220, 0, 0), menu=True)
-        self.assertGreater(tray_pixels.menu_box(ctx.target.capture_image(0), menu, panel, icon)[0], 1500)
-        wide = tray_pixels.menu_box(fading[0], menu, panel, icon)       # without the wait: the point beside it is off the screen
-        self.assertTrue(wide[0] < 60 and wide[2] + 40 > 1920, wide)
 
     def test_only_the_click_brings_the_review_window_to_the_front(self):
         self.checked()
