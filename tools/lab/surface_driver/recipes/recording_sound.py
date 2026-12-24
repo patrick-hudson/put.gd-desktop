@@ -8,8 +8,9 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import time
 
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.recordings import STOLEN, TAKE, TAKE_PROGRAM, _processor, _share, actual_working, grade, keep_source, pointer_beside
 from . import in_turn
 from .dialogs import choose_review_copy
@@ -296,7 +297,9 @@ def microphone(ctx):
     in_turn.end(ctx)
 
 
-LONG = 45                       # seconds: an animated WebP of it takes a fast computer over ten to write
+LONG = 52                       # seconds of recording. put.gd makes an animated WebP of 60 at most, and the cut takes two away
+ENOUGH = 5                      # so many seconds must an export take that is to be cancelled in its first one
+SURE = 1                        # if it was still written so many seconds after the button went down, the click did not come too late
 CUT = (2_000_000, 4_000_000)
 RUNS = 'the copy is exported after its name was chosen'
 STOPPED = 'Cancel stops the export and leaves no file where it was to go'
@@ -341,34 +344,103 @@ def _does_not_run(ctx, rid, path, older):
     ctx.expect(False, RUNS + '; put.gd ' + ('calls it ' + str(last.get('status')) if new else 'began none'))
 
 
-def _cancel_export(ctx, rid, path, older):
-    """The real click, while the export to PATH runs. OLDER: the last export before it."""
-    def begun():
-        last = _inspect(ctx, rid).get('lastExport') or {}
-        return _progress(ctx, rid) is not None or last != older and last.get('path') == path and last.get('status') != 'exporting'
+def _start(ctx, rid, path):
+    """Begin an export to PATH by command, which takes no time as the file window does. When that was: (earliest, latest) of our clock."""
+    asked = time.monotonic()
+    _call(ctx, 'recording.saveCopy', {'id': rid, 'path': path})
+    return asked, time.monotonic()
+
+
+def _written(ctx, path):
+    """When the copy at PATH was finished: (earliest, latest) of our clock. The file has the time of the computer it is on."""
+    asked = time.monotonic()
+    now, finished = map(float, ctx.shell('date +%s.%N; stat -c %.9Y -- ' + shlex.quote(path))['stdout'].split())
+    return asked - (now - finished), time.monotonic() - (now - finished)
+
+
+def _around(picture, place):
+    """The button at PLACE, without the pixels beside it."""
+    x, y, _ = place
+    return picture.convert('RGB').crop((x - 24, y - 9, x + 24, y + 9))
+
+
+def _same(one, other):
+    """Two pictures of the button: what is drawn is the same, whatever a shade more or less."""
+    from PIL import ImageChops
+    changed = ImageChops.difference(one, other).convert('L').histogram()
+    return sum(changed[40:]) <= .02 * one.width * one.height
+
+
+def _uncancelled(ctx, rid, path):
+    """An export that nobody cancels: how many seconds it takes at least, where Cancel is meanwhile and how that looks."""
+    older = _inspect(ctx, rid).get('lastExport') or {}
+    pointer_beside(ctx)
+    began = _start(ctx, rid, path)
     try:
-        ctx.wait(begun, RUNS, timeout=10)
-    except RecipeFailed:
-        _does_not_run(ctx, rid, path, older)
-    had = _progress(ctx, rid)
-    if had is None:
-        _does_not_run(ctx, rid, path, older)
-    ctx.note('clicked at %d %% of the export; files then: %s' % (round(had * 100), _files(ctx, rid)))
-    ctx.frame('exporting')
-    try:
-        ctx.click(_by_words(ctx, 'reviewExportCancel', 'Cancel'), window='review')
-    except Exception:
+        ctx.wait(lambda: _progress(ctx, rid) is not None, RUNS, timeout=10)
+        place = ctx.place_of(_by_words(ctx, 'reviewExportCancel', 'Cancel'), window='review')
+        looks = _around(ctx.target.capture_image(place[2]), place)
+        running = _progress(ctx, rid) is not None
+    except (RecipeBlocked, RecipeFailed):
         if _progress(ctx, rid) is None:
             _does_not_run(ctx, rid, path, older)
         raise
+    if not running:
+        _does_not_run(ctx, rid, path, older)
+    ctx.expect(_ended(ctx, rid, path, 'the export that nobody cancels ends', 300)['status'] == 'saved', 'the export that nobody cancels is saved')
+    takes = _written(ctx, path)[0] - began[1]
+    ctx.shell('rm -- ' + shlex.quote(path))
+    ctx.note('an export that nobody cancels takes %.1f s' % takes)
+    if takes < ENOUGH:
+        ctx.blocked('the whole export takes only %.1f seconds, too few to cancel it for certain' % takes)
+    return {'takes': takes, 'place': place, 'looks': looks}
 
 
-def _stopped(ctx, rid, path, before):
+def _cancel_export(ctx, rid, path, known):
+    """The real click on Cancel, as soon as it is drawn where KNOWN has it. When the export began and when the button went down."""
+    older = _inspect(ctx, rid).get('lastExport') or {}
+    x, y, head = known['place']
+    pointer_beside(ctx)
+    began, last = _start(ctx, rid, path), []
+
+    def drawn(picture):
+        last[:] = [picture]
+        return _same(_around(picture, known['place']), known['looks'])
+    while True:
+        try:
+            ctx.click_drawn(x, y, head, drawn)
+            break
+        except RecipeBlocked:
+            if last and drawn(last[0]):
+                raise       # it was drawn, so something else kept the click back
+            if _progress(ctx, rid) is None:
+                _does_not_run(ctx, rid, path, older)
+            if time.monotonic() - began[1] > ENOUGH:
+                ctx.blocked('Cancel is not drawn where it was during the export before')
+    down = ctx.pressed
+    # What was on the screen right before the button went down.
+    in_turn.picture(ctx, 'exporting', last[0].convert('RGB').crop((max(0, x - 420), max(0, y - 60), min(last[0].width, x + 420), min(last[0].height, y + 60))))
+    ctx.note('Cancel was pressed at most %.1f s after the export began' % (down[1] - began[0]))
+    return {'began': began, 'down': down, 'takes': known['takes']}
+
+
+def _stopped(ctx, rid, path, before, click=None):
+    """CLICK is what _cancel_export() told, if Cancel was clicked."""
     ended = _ended(ctx, rid, path, STOPPED, 20)
     # The helper that types the name into the file window makes a folder of this name, to see that the window has arrived there.
     left = [name for name in _files(ctx, rid) if name not in before and not re.fullmatch('where-[0-9a-f]{8}/', name)]
-    in_turn.found(ctx, the_export=ended['status'], files_left=left)
+    facts, went_on = {}, None
+    if click:
+        facts = {'seconds_the_export_takes': round(click['takes'], 1), 'cancel_pressed_after_seconds': round(click['down'][1] - click['began'][0], 2)}
+        if ended['status'] == 'saved':
+            went_on = _written(ctx, path)[0] - click['down'][1]
+            facts['seconds_it_was_written_after_the_press'] = round(went_on, 2)
+    in_turn.found(ctx, the_export=ended['status'], files_left=left, **facts)
+    if went_on is not None and went_on < SURE:
+        ctx.blocked('the click on Cancel came too late to tell: the copy was finished %.1f seconds after it' % went_on)
     wrong = ['put.gd calls it ' + ended['status']] * (ended['status'] != 'cancelled') + ['left behind: ' + ', '.join(left)] * bool(left)
+    if went_on is not None:
+        wrong.append('it was still written %.1f seconds after Cancel was pressed' % went_on)
     ctx.expect(not wrong, STOPPED + ('; ' + '; '.join(wrong) if wrong else ''))
 
 
@@ -422,10 +494,10 @@ def cancel_export(ctx):
             folder = _env(ctx)['output_dir']
             path, second = folder + '/cancelled.webp', folder + '/without-the-cut.webp'
 
+            known, click = _uncancelled(ctx, rid, folder + '/nobody-cancels.webp'), {}
+
             def cancelled():
-                older = _inspect(ctx, rid).get('lastExport') or {}
-                _save(ctx, rid, path)
-                _cancel_export(ctx, rid, path, older)
+                click.update(_cancel_export(ctx, rid, path, known))
 
             def left_alone():
                 _save(ctx, rid, path)
@@ -442,7 +514,7 @@ def cancel_export(ctx):
             made = []
             if not ctx.red:
                 cancelled()
-            in_turn.look(ctx, left_alone, lambda: _stopped(ctx, rid, path, before), once_more, shows=STOPPED)
+            in_turn.look(ctx, left_alone, lambda: _stopped(ctx, rid, path, before, click), once_more, shows=STOPPED)
             in_turn.look(ctx, lambda: undone(ctx), lambda: _still_there(ctx, rid, edits), lambda: edit_now(ctx, {'op': 'redo'}), shows=KEPT)
             ctx.frame('after-cancel', window='review')
             if not ctx.red:

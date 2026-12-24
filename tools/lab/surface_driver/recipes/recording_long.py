@@ -18,12 +18,12 @@ import re
 import shlex
 import time
 
-from tools.lab.surface_driver.api import RecipeBlocked, beside_the_failure, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, beside_the_failure, recipe
 from tools.lab.surface_driver.clips import BITS, LOAD, RATE
 from tools.lab.surface_driver.fixtures import consent, counter_pattern
 from tools.lab.surface_driver.fixtures.recordings import COUNTED, _processor, _share, drawn, grade, keep_source, since_zero, viewer_away, whole_again
 from . import in_turn
-from .selectors import _bar_click, _call, _cancel_record, _env, _inspect, _local, _result, _screen, _state
+from .selectors import _bar_click, _call, _cancel_record, _env, _inspect, _local, _op, _result, _screen, _state
 
 LASTS = 120                         # seconds
 TONE = 240                          # it begins before the recording and has to last longer
@@ -297,7 +297,10 @@ def _monitor(ctx):
     outputs = ctx.shell('python3 ' + shlex.quote(ctx._fixture_manager.scope.root + '/cover_player.py') + ' outputs')
     if outputs['returncode']:
         ctx.blocked('the name of the monitor cannot be read')
-    return {'kind': 'monitor', 'identity': json.loads(outputs['stdout'])['logical'][0]['names'][0]}
+    name = json.loads(outputs['stdout'])['logical'][0]['names'][0]
+    if name == '?':     # cover_player.py's word for it. On Wayland only GTK 4 knows the name that put.gd goes by.
+        ctx.blocked("nothing here says what the monitor is called; python3 needs GTK 4 for that")
+    return {'kind': 'monitor', 'identity': name}
 
 
 def _region(ctx):
@@ -315,7 +318,14 @@ def _controls(ctx, target):
     rid = _result(ctx.view('recording.prepare', {'target': target, 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'audio': {'system': True}}))['recordingId']
     if portal:
         portal[1][rid] = watch
-    ready = _state(ctx, rid, 'ready')
+    try:
+        ready = _state(ctx, rid, 'ready')
+    except DriverFailed as error:
+        if not str(error).endswith(': recording_unavailable'):
+            raise
+        # The recording has ended, and its operation keeps why. The words can name what is on the screen; the code can't.
+        ended = _op(ctx, rid)
+        raise DriverFailed('put.gd ended the recording before it was ready: %s, %s' % (ended['state'], (ended.get('error') or {}).get('code'))) from error
     ctx.expect(ready['target']['kind'] == target['kind'], 'put.gd is going to record the ' + target['kind'])
     ctx.note('recording %s by %s' % (json.dumps(ready['target']), consent.acquisition(offered, target)))
     return rid

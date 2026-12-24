@@ -759,36 +759,44 @@ class DriverContext(Context):
             time.sleep(1)
 
     def click(self, control, window, button='left', offset=None):
+        owner, geometry, point, (px, py, head), popup = self._place_of(control, window, offset)
+        self._popup = popup
+        try:
+            self._guard(window=owner, point=point, geometry=geometry, popup=self._popup)
+            self._pointer_click(px,py,button,head, guarded=True)
+        finally:
+            self._popup = None
+
+    def _place_of(self, control, window, offset=None):
+        """(window that has it, its geometry, the point in it, the same as pixels (x, y, head), popup) of a control that is on the screen."""
         # Resolve semantics from every state, then resolve geometry from the
         # current tree. Dynamic menus need no catalog dump or stale rectangle.
         candidates = self.catalog.candidates(control, window, self._captures.get(window))
         owner = self.profile.get('windows', {}).get(window, {}).get('owner', window)
         geometry = self.geometry(owner)
         self._current_window = owner
-        if self.profile.get('at_spi', {}).get('available'):
-            find = self._scrolled_control if self.profile.get('scroll_into_view') else self._live_control
-            row = self._soon(find, control, window, geometry, candidates)
-            x,y,w,h = row['rect']
-            if offset is None:
-                dx,dy = w/2,h/2
-            else:
-                sizes = {tuple(c['rect'][2:]) for c in candidates if not c.get('elsewhere')}
-                if len(sizes) != 1:
-                    raise RecipeBlocked('offset requires an unambiguous catalog control size')
-                cw,ch = next(iter(sizes))
-                dx,dy = offset[0]*w/cw,offset[1]*h/ch
-            point = (x+dx,y+dy)
-            mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
-            scale = mapped.get('scale', 1)
-            px,py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*scale) for i in (0,1))
-            self._popup = row.get('popup')
-            try:
-                self._guard(window=owner, point=point, geometry=geometry, popup=self._popup)
-                self._pointer_click(px,py,button,mapped['head'], guarded=True)
-            finally:
-                self._popup = None
-        else:
+        if not self.profile.get('at_spi', {}).get('available'):
             raise RecipeBlocked('live AT-SPI control geometry: '+self.profile.get('at_spi',{}).get('reason','unavailable'))
+        find = self._scrolled_control if self.profile.get('scroll_into_view') else self._live_control
+        row = self._soon(find, control, window, geometry, candidates)
+        x,y,w,h = row['rect']
+        if offset is None:
+            dx,dy = w/2,h/2
+        else:
+            sizes = {tuple(c['rect'][2:]) for c in candidates if not c.get('elsewhere')}
+            if len(sizes) != 1:
+                raise RecipeBlocked('offset requires an unambiguous catalog control size')
+            cw,ch = next(iter(sizes))
+            dx,dy = offset[0]*w/cw,offset[1]*h/ch
+        point = (x+dx,y+dy)
+        mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
+        scale = mapped.get('scale', 1)
+        px,py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*scale) for i in (0,1))
+        return owner, geometry, point, (px, py, mapped['head']), row.get('popup')
+
+    def place_of(self, control, window):
+        """The middle of a control as pixels (x, y, head), for a click that comes later: click_drawn() makes sure that it is still drawn there."""
+        return self._place_of(control, window)[3]
 
     def _global_point(self, x, y, head):
         for screen in self.profile.get('screens', []):
@@ -854,8 +862,10 @@ class DriverContext(Context):
         """
         with input_release(self.review, label='a pointer press'):
             self._press_open = True
+            sent = time.monotonic()
             try:
                 self.target.pointer(x,y,w,h,True,button,head)
+                self.pressed = (sent, time.monotonic())     # the button went down between these two
             except BaseException:
                 if self.target.physical:
                     self._press_open = False
