@@ -215,8 +215,8 @@ class Desktop(Context):
 class Mint(Desktop):
     """Cinnamon keeps the menu open, so put.gd can't select an area and says so. SILENT: it doesn't. DEAF: the shortcut never works."""
 
-    def __init__(self, out, red, silent=False, deaf=False, closes=False):
-        super().__init__(out, red, stays=not closes)
+    def __init__(self, out, red, silent=False, deaf=False):
+        super().__init__(out, red, stays=True)
         self.desktop, self.silent, self.deaf, self.failed, self.notices = 'mint-cinnamon-x11', silent, deaf, set(), [{'id': 1, 'body': 'Hello'}]
 
     def key(self, codes):
@@ -225,7 +225,7 @@ class Mint(Desktop):
         if self.operations[-1]['action'] == 'region' and (held or self.deaf):
             self.failed.add(self.operations[-1]['id'])
             if held and not self.silent:
-                self.notices.append({'id': len(self.notices) + 1, 'body': said('platform', 'native_region_overlay.region_selection_couldnt_start_because')})
+                self.notices.append({'id': len(self.notices) + 1, 'body': said('platform', 'platform.native_region_overlay.region_selection_couldnt_start_because')})
 
     def drag_drawn(self, *how):
         assert not self.menu, 'the drag went to the menu'
