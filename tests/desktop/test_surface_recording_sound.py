@@ -1,7 +1,12 @@
 """What the checks of Microphone and of Cancel during an export make of what they see."""
+import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -84,7 +89,120 @@ class TheSoundOfTheFile(Seen):
             self.judged(recording_sound._has_none, tracks=1, tone=0)
 
 
+class TheSimulatedMicrophoneGoes(Seen):
+    """Whatever went wrong before, and only once put.gd's recorder has ended: its controls would open the real input that is the default then."""
+
+    def removed(self, recorders='0', active=None, cancel=None, quiet=None, left=()):
+        """What was asked of the desktop in turn, and the error."""
+        asked, self.notes = [], []
+
+        def shell(script, timeout=60, cleanup=False):
+            self.assertTrue(cleanup, script)
+            what = next(name for name, words in (('state', 'test -e'), ('recorders', 'putgd-record'), ('remove', ' remove --state ')) if words in script)
+            asked.append(what)
+            if what == 'recorders' and isinstance(recorders, Exception):
+                raise recorders
+            return {'returncode': 0, 'stdout': {'state': '', 'recorders': recorders, 'remove': json.dumps({'left': left})}[what]}
+
+        def call(ctx, method, params=None, cleanup=False):
+            self.assertTrue(cleanup)
+            asked.append(method)
+            if isinstance(active, Exception):
+                raise active
+            return {'active': active}
+
+        def cancelled(ctx, rid):
+            asked.append('cancel ' + rid)
+            if cancel:
+                raise cancel
+        microphone = object.__new__(recording_sound.Microphone)
+        microphone.ctx = SimpleNamespace(shell=shell, note=self.notes.append)
+        microphone.program, microphone.state = '/s/virtual_mic.py', '/s/microphone.json'
+        microphone.quiet = mock.Mock(side_effect=quiet)
+        error = None
+        with mock.patch.multiple(recording_sound, _call=call, _cancel_record=cancelled):
+            try:
+                microphone._remove()
+            except Exception as raised:
+                error = raised
+        return asked, error
+
+    def test_the_recording_goes_first_then_the_recorder_and_then_the_microphone(self):
+        self.assertEqual(self.removed(active='one'), (['state', 'recording.capabilities', 'cancel one', 'recorders', 'remove'], None))
+        self.assertEqual(self.notes, [])
+
+    def test_it_goes_whatever_fails_before(self):
+        trouble = RuntimeError('no answer')
+        for how in dict(quiet=trouble), dict(active=trouble), dict(active='one', cancel=trouble), dict(recorders=trouble):
+            with self.subTest(how):
+                asked, error = self.removed(**how)
+                self.assertEqual(asked[-2:], ['recorders', 'remove'])
+                self.assertIs(error, trouble)
+
+    def test_a_recorder_that_does_not_end_is_told_and_does_not_keep_it(self):
+        for recorders in '1', '':
+            asked, error = self.removed(recorders=recorders)
+            self.assertEqual((asked[-1], str(error), self.notes), ('remove', recording_sound.LATE, [recording_sound.LATE]))
+
+    def test_one_that_is_left_is_a_failure(self):
+        self.assertIn('is still there', str(self.removed(left=['putgd_mic_1'])[1]))
+
+    def recorders(self, seconds):
+        """The number from the real program, beside a stand-in for put.gd's recorder that runs for so long, waiting one second in place of ten."""
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copy(shutil.which('sleep'), folder + '/putgd-record')
+            environment = dict(os.environ, XDG_RUNTIME_DIR=folder)
+            stand_in = subprocess.Popen(['sleep', str(seconds)], executable=folder + '/putgd-record', env=environment)
+            threading.Thread(target=stand_in.wait, daemon=True).start()
+            try:
+                program = recording_sound.RECORDERS.replace('+10\n', '+1\n')
+                return subprocess.run([sys.executable, '-c', program], env=environment, capture_output=True, text=True, check=True).stdout.strip()
+            finally:
+                stand_in.terminate()
+                stand_in.wait()
+
+    def test_the_recorder_is_waited_for(self):
+        self.assertEqual(self.recorders(.4), '0')
+        self.assertEqual(self.recorders(30), '1')
+
+
 class AfterCancel(Seen):
+    def cancel(self, *states, click=None):
+        """The click on Cancel. STATES: what put.gd says of the export in turn, the last one from then on."""
+        states = [dict(state='exporting' if last == 'exporting' else 'reviewing', lastExport=last and {'path': '/out/cancelled.webp', 'status': last})
+                  if last != 'older' else dict(state='reviewing', lastExport=self.OLDER) for last in states]
+        clicked = mock.Mock(side_effect=click)
+
+        def wait(seen, what, timeout):
+            if not any(seen() for _ in range(5)):
+                raise RecipeFailed('timeout: ' + what)
+        ctx = SimpleNamespace(expect=self.expect, blocked=self.blocked, wait=wait, note=lambda what: None, frame=lambda label: None, click=clicked)
+        with mock.patch.multiple(recording_sound, _inspect=lambda ctx, rid: states.pop(0) if len(states) > 1 else states[0], _files=lambda ctx, rid: [],
+                                 _by_words=lambda *args: 'cancel'):
+            recording_sound._cancel_export(ctx, 'id', '/out/cancelled.webp', self.OLDER)
+        return clicked.call_count
+
+    OLDER = {'path': '/out/cancelled.webp', 'status': 'saved', 'bytes': 7}
+
+    def test_a_running_export_is_clicked_also_one_that_begins_late(self):
+        self.assertEqual(self.cancel('exporting'), 1)
+        self.assertEqual(self.cancel('older', 'older', 'older', 'exporting'), 1)
+
+    def test_only_a_copy_that_is_saved_already_was_too_quick(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'over before Cancel'):
+            self.cancel('saved')
+        with self.assertRaisesRegex(RecipeBlocked, 'over before Cancel'):
+            self.cancel('exporting', 'exporting', 'exporting', 'saved', click=RuntimeError('no such button'))
+
+    def test_an_export_that_failed_or_never_began_is_a_failure(self):
+        for states, words in ((['failed'], 'calls it failed'), ([None], 'began none'), (['older'], 'began none')):
+            with self.subTest(states), self.assertRaisesRegex(RecipeFailed, '^' + recording_sound.RUNS + '; put.gd ' + words):
+                self.cancel(*states)
+
+    def test_a_click_that_fails_beside_a_running_export_keeps_its_own_error(self):
+        with self.assertRaisesRegex(RuntimeError, 'no such button'):
+            self.cancel('exporting', click=RuntimeError('no such button'))
+
     def stopped(self, status, files):
         with mock.patch.multiple(recording_sound, _ended=lambda *args: {'status': status}, _files=lambda ctx, rid: files):
             recording_sound._stopped(self.ctx, 'id', '/out/cancelled.webp', ['older.mp4'])

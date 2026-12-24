@@ -10,7 +10,7 @@ import re
 import shlex
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
-from tools.lab.surface_driver.fixtures.recordings import STOLEN, TAKE, TAKE_PROGRAM, _processor, _share, actual_working, grade, keep_source
+from tools.lab.surface_driver.fixtures.recordings import STOLEN, TAKE, TAKE_PROGRAM, _processor, _share, actual_working, grade, keep_source, pointer_beside
 from . import in_turn
 from .dialogs import choose_review_copy
 from .recording import COVER, _cover, edit_now, uncut, undone
@@ -35,6 +35,23 @@ if tracks:
     problems=clips.recorded_sound(dict(plan,path=path),facts)
 print(json.dumps({'facts':facts,'problems':problems}))
 """
+
+# Waits until no recorder of this session's put.gd runs any more, and says how many still do. It takes up to two seconds after a cancel.
+RECORDERS = r"""
+import os,time
+from pathlib import Path
+mine=b'XDG_RUNTIME_DIR='+os.fsencode(os.environ['XDG_RUNTIME_DIR'])
+def running():
+    found=0
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:found+=os.path.basename(os.readlink(proc/'exe')).split(' ')[0] in ('putgd-record','.putgd-record-wrapped') and mine in (proc/'environ').read_bytes().split(b'\0')
+        except OSError:pass
+    return found
+until=time.monotonic()+10
+while (left:=running()) and time.monotonic()<until:time.sleep(.2)
+print(left)
+"""
+LATE = "the simulated microphone was removed while put.gd's recorder may still have run, which could then have opened another input"
 
 
 class Microphone:
@@ -62,19 +79,33 @@ class Microphone:
             self.ctx.blocked('the test sound could not be prepared')
         return done['stdout']
 
-    def _run(self, words):
-        return self.ctx.shell(OUTSIDE + shlex.quote(self.program) + ' ' + words + ' --state ' + shlex.quote(self.state))
+    def _run(self, words, **how):
+        return self.ctx.shell(OUTSIDE + shlex.quote(self.program) + ' ' + words + ' --state ' + shlex.quote(self.state), **how)
 
     def _remove(self):
-        self.quiet()
-        if self.ctx.shell('test -e ' + shlex.quote(self.state))['returncode']:
+        """Whatever goes wrong before: the desktop gets its own default input back, and the simulated microphone goes."""
+        if self.ctx.shell('test -e ' + shlex.quote(self.state), cleanup=True)['returncode']:
             return
-        # put.gd lets go of it first, or the sound server would hand it another input.
-        if active := _call(self.ctx, 'recording.capabilities', cleanup=True).get('active'):
-            _cancel_record(self.ctx, active)
-        gone = self._run('remove')
-        if gone['returncode'] or json.loads(gone['stdout'])['left']:
-            raise RecipeFailed('the simulated microphone is still there')
+        ended = False
+        try:
+            try:
+                self.quiet()
+            finally:
+                if active := _call(self.ctx, 'recording.capabilities', cleanup=True).get('active'):
+                    _cancel_record(self.ctx, active)
+        finally:
+            try:
+                # The controls follow the default input while they are open: they have to be gone before it is the real one again.
+                left = self.ctx.shell('python3 -c ' + shlex.quote(RECORDERS), timeout=20, cleanup=True)
+                ended = not left['returncode'] and left['stdout'].strip() == '0'
+            finally:
+                if not ended:
+                    self.ctx.note(LATE)
+                gone = self._run('remove', cleanup=True)
+                if gone['returncode'] or json.loads(gone['stdout'])['left']:
+                    raise RecipeFailed('the simulated microphone is still there')
+        if not ended:
+            raise RecipeFailed(LATE)
 
     def play(self):
         """The tone, until quiet()."""
@@ -243,9 +274,12 @@ def microphone(ctx):
             rid = _bar(ctx, False)
             ticked, emptied = 'a click on the box turns the microphone on', 'another click turns it off'
             in_turn.act(ctx, lambda: _click(ctx), lambda: ctx.wait(lambda: _on(ctx, rid), ticked), shows=ticked, kept=in_turn.SCREEN)
-            microphone.play()
+            # A red run looks in silence first: a tone just before would still be on its way, and the level falls slowly.
+            if not ctx.red:
+                microphone.play()
             in_turn.look(ctx, microphone.quiet, lambda: _rises(ctx), microphone.play, shows=RISES, kept='level-with-the-tone')
-            microphone.quiet()
+            if not ctx.red:
+                microphone.quiet()
             in_turn.look(ctx, microphone.play, lambda: _empty(ctx), microphone.quiet, shows=EMPTY, kept='level-in-silence')
             in_turn.act(ctx, lambda: _click(ctx), lambda: ctx.wait(lambda: _off(ctx, rid), emptied), shows=emptied, kept=in_turn.SCREEN)
             if not ctx.red:
@@ -264,6 +298,7 @@ def microphone(ctx):
 
 LONG = 45                       # seconds: an animated WebP of it takes a fast computer over ten to write
 CUT = (2_000_000, 4_000_000)
+RUNS = 'the copy is exported after its name was chosen'
 STOPPED = 'Cancel stops the export and leaves no file where it was to go'
 KEPT = 'the review still has the recording with its edits'
 RIGHT = 'a second export makes the right file'
@@ -297,18 +332,34 @@ def _ended(ctx, rid, path, what, seconds):
     return ctx.wait(lambda: e if (e := _inspect(ctx, rid).get('lastExport')) and e.get('path') == path and e['status'] != 'exporting' else None, what, timeout=seconds)
 
 
-def _cancel_export(ctx, rid):
-    """The real click, while the export runs. Not put.gd's fault where the export was too quick for it."""
+def _does_not_run(ctx, rid, path, older):
+    """There is nothing to cancel. Only a copy that is saved already was too quick for this check; anything else is put.gd's fault."""
+    last = _inspect(ctx, rid).get('lastExport') or {}
+    new = last != older and last.get('path') == path
+    if new and last.get('status') == 'saved':
+        ctx.blocked('the export was over before Cancel could be clicked')
+    ctx.expect(False, RUNS + '; put.gd ' + ('calls it ' + str(last.get('status')) if new else 'began none'))
+
+
+def _cancel_export(ctx, rid, path, older):
+    """The real click, while the export to PATH runs. OLDER: the last export before it."""
+    def begun():
+        last = _inspect(ctx, rid).get('lastExport') or {}
+        return _progress(ctx, rid) is not None or last != older and last.get('path') == path and last.get('status') != 'exporting'
+    try:
+        ctx.wait(begun, RUNS, timeout=10)
+    except RecipeFailed:
+        _does_not_run(ctx, rid, path, older)
     had = _progress(ctx, rid)
     if had is None:
-        ctx.blocked('the export was over before anything could be clicked')
+        _does_not_run(ctx, rid, path, older)
     ctx.note('clicked at %d %% of the export; files then: %s' % (round(had * 100), _files(ctx, rid)))
     ctx.frame('exporting')
     try:
         ctx.click(_by_words(ctx, 'reviewExportCancel', 'Cancel'), window='review')
     except Exception:
         if _progress(ctx, rid) is None:
-            ctx.blocked('the export was over before Cancel could be clicked')
+            _does_not_run(ctx, rid, path, older)
         raise
 
 
@@ -355,6 +406,7 @@ def cancel_export(ctx):
     with _local(ctx):
         rid = _ready(ctx)
         try:
+            pointer_beside(ctx)     # a recording has the pointer in it, over the pattern's numbers
             _call(ctx, 'recording.start', {'id': rid})
             ctx.wait(lambda: _inspect(ctx, rid)['durationUs'] >= LONG * 1_000_000, 'the recording is long enough', timeout=LONG * 3, interval=2)
             _call(ctx, 'recording.stop', {'id': rid})
@@ -371,8 +423,9 @@ def cancel_export(ctx):
             path, second = folder + '/cancelled.webp', folder + '/without-the-cut.webp'
 
             def cancelled():
+                older = _inspect(ctx, rid).get('lastExport') or {}
                 _save(ctx, rid, path)
-                _cancel_export(ctx, rid)
+                _cancel_export(ctx, rid, path, older)
 
             def left_alone():
                 _save(ctx, rid, path)
