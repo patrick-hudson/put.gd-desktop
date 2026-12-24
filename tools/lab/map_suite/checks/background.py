@@ -11,10 +11,12 @@ ACTION, WINDOW, SHOWN = 'cli.launcher-background', 'put.gd', 'login.json'
 # All in seconds after put.gd was ready, as its log says: only then does it begin to wait ten seconds for a tray.
 QUIET = 25              # what it gets for a window that must not come
 SOON, LATE = 8, 20      # what still is "after about ten seconds" in a virtual machine
+PROMPT = 10             # it is ready at most so long after its start; anything else is a clock that was set in between
 LONG = 120              # after its start: by then it was ready, or its log never says so
 
 # Whether the desktop has a place for icons, whether put.gd's is in it, put.gd's programs: [name, seconds since the system started], and
 # when the one that runs was ready, by the same clock. SILENT names the questions that got no answer: that is neither yes nor no.
+# CLOCK is the time of day less the time since the system started: it stays the same unless somebody sets the clock.
 LOOK = r'''python3 - <<'MAP_LOOK'
 import datetime, json, os, re, subprocess, time
 from pathlib import Path
@@ -37,16 +39,20 @@ for entry in Path('/proc').glob('[0-9]*'):
 watcher = ['org.kde.StatusNotifierWatcher', '/StatusNotifierWatcher', 'org.kde.StatusNotifierWatcher']
 there = desk('NameHasOwner', watcher[0])
 icons = there and bus('get-property', *watcher, 'RegisteredStatusNotifierItems') or []
-owners = [desk('GetConnectionUnixProcessID', name) for name in (re.split('[/@]', icon)[0] for icon in icons) if desk('NameHasOwner', name)]
-now, clock, ready = float(open('/proc/uptime').read().split()[0]), time.time(), None
+owners = [desk('GetConnectionUnixProcessID', name) for name in (re.split('[/@]', icon)[0] for icon in icons) if name and desk('NameHasOwner', name)]
+uptime = lambda: float(open('/proc/uptime').read().split()[0])
+clock, ready = min(-uptime() + time.time() for _ in range(5)), None
+now = uptime()
 for log in sorted(Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state', 'putgd/logs').glob('putgd-*.jsonl')):
     for line in log.read_text(errors='replace').splitlines():
         if '"Resident started"' in line and line.endswith('}'):
             said = json.loads(line)
-            if ours.get(said['pid'], [''])[0] == 'putgd':
-                ready = now - clock + datetime.datetime.fromisoformat(said['time'].replace('Z', '+00:00')).timestamp()
+            name, start = ours.get(said['pid'], ['', 0])
+            at = datetime.datetime.fromisoformat(said['time'].replace('Z', '+00:00')).timestamp() - clock
+            if said['message'] == 'Resident started' and name == 'putgd' and start - .5 <= at <= now + .5:     # not of an earlier one with its number
+                ready = at
 print(json.dumps(dict(tray=bool(there and bus('get-property', *watcher, 'IsStatusNotifierHostRegistered')), icon=any(one in ours for one in owners),
-                      silent=silent, now=now, ready=ready, programs=sorted(ours.values(), key=lambda p: p[1]))))
+                      silent=silent, now=now, clock=clock, ready=ready, programs=sorted(ours.values(), key=lambda p: p[1]))))
 MAP_LOOK'''
 
 # When put.gd's two start-up files were written (y) and got their names (z), by the guest's clock.
@@ -151,7 +157,7 @@ def looked(g, before=None):
 
     The windows first: one that is there has its program running. A window that opened before anybody asked for windows may be
     missing in their list (Mint, 2026-12-24); its program never is."""
-    ever, window_at = set(before['ever'] if before else ()), before and before['window_at']
+    ever, window_at, ready = (set(before['ever']), before['window_at'], before['ready_at']) if before else (set(), None, None)
     for _ in range(3):
         windows, seen = g.ask('titles'), g.json(LOOK)
         ever |= set(windows)
@@ -159,10 +165,11 @@ def looked(g, before=None):
         if not seen['silent']:
             break
         time.sleep(2)
-    now, ready, first = seen.pop('now'), seen.pop('ready'), next((at for name, at in seen['programs'] if name == 'putgd'), None)
-    if first is None or ready is None or not first - 1 <= ready <= now + 1:      # a line of an earlier put.gd with the same number
-        ready = None
-    return dict(seen, windows=windows, ever=sorted(ever), window_at=window_at, runs=None if first is None else round(now - first, 1),
+    now, found, first = seen.pop('now'), seen.pop('ready'), next((at for name, at in seen['programs'] if name == 'putgd'), None)
+    ready = found if ready is None else ready       # the first look that has it counts: a clock that is set later would move it
+    clocks = [*(before['clocks'] if before else ()), seen.pop('clock')]
+    return dict(seen, windows=windows, ever=sorted(ever), window_at=window_at, ready_at=ready, clocks=[min(clocks), max(clocks)],
+                runs=None if first is None else round(now - first, 1), prompt=None if None in (ready, first) else ready - first <= PROMPT,
                 ready=None if ready is None else round(now - ready, 1),
                 window_after=None if None in (ready, window_at) else round(window_at - ready, 1))
 
@@ -183,6 +190,7 @@ def watched(g, enough):
 def can_tell(g, seen):
     g.expect_lab(not seen['silent'], 'the desktop did not answer: %s' % '; '.join(seen['silent']))
     g.expect_lab(seen['ready'] is not None, 'the log of put.gd does not say when it was ready')
+    g.expect_lab(seen['prompt'] and seen['clocks'][1] - seen['clocks'][0] <= .5, "the guest's clock was set while put.gd started or was watched")
 
 
 @guest_check('background.start', packages=EVERY, timeout=1500, red=(hidden_entry, without_its_icon, with_a_window, stays_silent),
@@ -225,7 +233,7 @@ def after_login(g):
     g.expect_lab(not seen['tray'], 'the desktop still shows icons')
     with proves(g, ACTION, 'where the desktop shows no icons its window comes up by itself after about ten seconds', 'no-tray.png'):
         g.expect(not seen['ui']['lastExit'], 'a window of put.gd came and went')
-        g.expect_lab(WINDOW in seen['windows'] or seen['window_at'] is None, "the program of put.gd's window runs, and nothing tells whether the window is there")
+        g.expect_lab(seen['windows'] or seen['window_at'] is None, "the program of put.gd's window runs, and nothing tells whether the window is there")
         g.expect(WINDOW in seen['windows'], 'the desktop shows no icons, and no window of put.gd came up')
         g.expect(seen['window_after'] is not None and SOON <= seen['window_after'] <= LATE, 'its window came %s s after put.gd was ready' % seen['window_after'])
     return ('After a login put.gd ran with its icon in the bar and no window; without a place for icons its window came up by itself, %.0f s after put.gd was ready.'
