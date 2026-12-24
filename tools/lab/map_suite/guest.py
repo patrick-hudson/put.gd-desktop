@@ -117,6 +117,10 @@ systemd-run --user --quiet --collect budgie-session-quit --logout --no-prompt --
                 'rm -f /run/greetd.run; systemctl restart greetd.service'),
     'nixos': ("'[.]?Hyprland.*'", "hyprctl -i 0 dispatch 'hl.dsp.exit()'", 'systemctl restart display-manager.service'),
 }
+# There systemd starts the programs of a login. It lists them when the person's own manager starts, and that one goes on while anybody
+# is connected: after a logout during our connection, "Launch at login" switched on since then does nothing (Omarchy, 2026-12-24).
+LISTED_ONCE = ('omarchy', 'nixos')
+MANAGER = 'systemctl show -P InvocationID "user@$(id -u).service"'
 
 
 class Guest:
@@ -367,6 +371,7 @@ exit "$code"''' % script, timeout, check=False)
         self.signed_in = running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         before = set(self.ssh(running).split())
         self.expect_lab(before, 'nobody is signed in')
+        manager = self.ssh(MANAGER).strip() if kind in LISTED_ONCE else None
         self.ssh(leave)
         end = time.monotonic() + 60
         while before & set(self.ssh(running).split()):
@@ -374,6 +379,21 @@ exit "$code"''' % script, timeout, check=False)
             time.sleep(1)
         time.sleep(3)
         self.still_out()
+        if manager is not None:
+            self.stay_away(manager)
+            self.still_out()
+
+    def stay_away(self, manager):
+        """Nobody stays connected until the MANAGER of the ended login is gone, as after a person's logout. It waits 10 s for them to return,
+        and each look brings it back or starts the next one, so the looks are far apart."""
+        self.expect_lab(manager, 'the guest did not name the manager of its login')
+        for away in (20, 40, 60):
+            time.sleep(away)
+            if self.ssh(MANAGER).strip() != manager:
+                return
+            if self.ask('processes'):       # a put.gd that outlived the logout keeps it, and that is for the check to judge
+                return
+        raise CouldntRun('the ended login did not go away, although nobody was connected')
 
     def still_out(self):
         self.expect_lab(not self.ssh(self.signed_in).strip(), 'the desktop signed in again before anybody asked it to')

@@ -104,6 +104,60 @@ def test_a_desktop_that_signs_in_again_by_itself_is_no_logout(tmp_path, monkeypa
     assert not asked and not looks
 
 
+class Listing(FakeGuest):
+    """A desktop whose systemd lists the start-up programs once; its manager ends when nobody was connected for STAYS seconds."""
+    stays, left = 15, ()
+
+    def __init__(self, out, monkeypatch, desktop='omarchy-hyprland-wayland'):
+        super().__init__(out)
+        self.desktop, self.only_virtual = desktop, lambda: None
+        self.manager, self.away, self.shells = 'old', [], ['41', '']
+        monkeypatch.setattr(guest.time, 'sleep', self.sleep)
+
+    def sleep(self, seconds):
+        self.away.append(seconds)
+        if seconds > self.stays:
+            self.manager = 'new'
+
+    def ssh(self, script, **_):
+        if 'pgrep' in script:
+            return self.shells.pop(0) if self.shells else ''
+        return self.manager + '\n' if script == guest.MANAGER else ''
+
+    def ask(self, command, **more):
+        assert command == 'processes'
+        return list(self.left)
+
+
+@pytest.mark.parametrize('desktop', ['omarchy-hyprland-wayland', 'nixos-hyprland-wayland'])
+@pytest.mark.parametrize('stays, away', [(15, [20]), (30, [20, 40]), (50, [20, 40, 60])])
+def test_nobody_is_connected_until_the_ended_login_is_gone(tmp_path, monkeypatch, desktop, stays, away):
+    g = Listing(tmp_path, monkeypatch, desktop)
+    g.stays = stays
+    g.sign_out()
+    assert (g.manager, g.away) == ('new', [3, *away])
+
+
+def test_a_login_that_never_goes_away_shows_nothing_about_put_gd(tmp_path, monkeypatch):
+    g = Listing(tmp_path, monkeypatch)
+    g.stays = 1000
+    with pytest.raises(CouldntRun, match='did not go away'):
+        g.sign_out()
+
+
+def test_a_put_gd_that_outlives_the_logout_is_left_to_the_check(tmp_path, monkeypatch):
+    g = Listing(tmp_path, monkeypatch)
+    g.stays, g.left = 1000, [{'pid': 7}]
+    g.sign_out()
+    assert (g.manager, g.away) == ('old', [3, 20])
+
+
+def test_on_other_desktops_nobody_waits_for_that(tmp_path, monkeypatch):
+    g = Listing(tmp_path, monkeypatch, 'ubuntu-gnome-wayland')
+    g.sign_out()
+    assert (g.manager, g.away) == ('old', [3])
+
+
 def test_budgie_is_told_not_to_sign_in_again_before_it_logs_out(tmp_path):
     """The words as a shell takes them: the settings of the login screen first, and no logout where they can't be written."""
     bin, etc = tmp_path / 'bin', tmp_path / 'sddm.conf.d'
