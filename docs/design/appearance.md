@@ -58,27 +58,36 @@ when it builds a rule, so they keep the old colours after a palette change.
 
 ## Following the desktop
 
-For `system`, `putgd-ui` (`src/ui/Appearance.*`) reads the desktop's
-preference from, in order:
+For `system`, `putgd-ui` and the resident (`src/ui/Appearance.*`) read the
+desktop's preference from, in order:
 
-1. Qt's style hints (`QStyleHints::colorScheme`, Qt 6.5 and later), when they
-   know the scheme.
-2. The XDG desktop portal's `org.freedesktop.appearance` `color-scheme`
-   (1 dark, 2 light). This is the path on Qt 6.4.2 (Mint 22.3), where Qt has no
-   style hint. Plasma's portal reports it.
-3. The portal's `org.gnome.desktop.interface` settings, which GNOME and
-   Cinnamon's XApp portal both serve: `color-scheme` (`prefer-dark`,
-   `prefer-light`), then the GTK theme's name (a name containing "dark" is
-   dark). GNOME's "default" and Cinnamon's portal (which reports no
-   preference) are decided here: on f44 `Adwaita` is light, on m74
-   `Mint-Y-Aqua` is light and `Mint-Y-Dark-Aqua` dark.
-4. Plasma's `kdeglobals` window colour (first in KDE's configuration cascade),
-   when the portal is missing.
+1. The XDG desktop portal's `org.freedesktop.appearance` `color-scheme`
+   (1 dark, 2 light). GNOME Dark Style, Plasma and Hyprland's portal report it,
+   ahead of Qt's style hint so `libqgtk3` reading GNOME's light `Adwaita` GTK
+   theme cannot override dark mode (#3761, #3821).
+2. The portal's `org.gnome.desktop.interface` `color-scheme` (`prefer-dark`,
+   `prefer-light`).
+3. Plasma's `kdeglobals` window colour (first in KDE's configuration cascade)
+   when running on KDE without a portal preference.
+4. On GNOME and Cinnamon (`XDG_CURRENT_DESKTOP` naming `GNOME`, `X-Cinnamon` or
+   `Cinnamon`, not `KDE`), the portal's `org.gnome.desktop.interface`
+   `gtk-theme` name (a name containing "dark" is dark). GNOME's `default` and
+   Cinnamon's XApp portal (which reports no preference) are decided here: on
+   f44 `Adwaita` is light, on m74 `Mint-Y-Aqua` is light and
+   `Mint-Y-Dark-Aqua` dark.
+5. Qt's style hints (`QStyleHints::colorScheme`, Qt 6.5 and later), when they
+   know the scheme. On Hyprland and other plain desktops, `qt6ct` or Kvantum
+   dark/light hints win here over an untouched `Adwaita` GTK theme when the
+   portal reports no preference.
+6. The portal's `org.gnome.desktop.interface` `gtk-theme` name as a final
+   fallback on other desktops when Qt has no hint (such as Qt 6.4.2 or a
+   non-GUI resident).
 
 When nothing says, put.gd stays dark. The portal is read once at start (at
 most 300 ms, so the first window has the right colours) and then through its
-`SettingChanged` signal; Qt's `colorSchemeChanged` and changes to
-`kdeglobals` are followed too.
+`SettingChanged` signal (received as `QDBusMessage` so Qt 6.4.2 delivers live
+updates too); Qt's `colorSchemeChanged` and changes to `kdeglobals` are
+followed too.
 
 ## Tokens
 
