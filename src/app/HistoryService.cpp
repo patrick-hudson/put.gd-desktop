@@ -200,7 +200,13 @@ void HistoryService::detail(const QString& id,JsonReply reply) {
   return forClients(data);},reply);
 }
 void HistoryService::preview(const QString& id,JsonReply reply,bool retry) {operations_.makePreview(id,std::move(reply),retry);}
-void HistoryService::clear(JsonReply reply) {if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}const auto path=operations_.databasePath();operations_.background([path](Error& e) {HistoryStore store(path);e=store.clear();return QJsonObject{{"cleared",!e},{"pendingDeletionTargetsRetained",true}};},[this,reply=std::move(reply)](Error e,QJsonObject result){if(!e)notifyChanged();reply(e,result);});}
+void HistoryService::clear(JsonReply reply) {
+ if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
+ const auto path=operations_.databasePath();
+ const auto activeList=operations_.activeOperationIds();
+ const QSet<QString> active(activeList.cbegin(),activeList.cend());
+ operations_.background([path,active](Error& e) {HistoryStore store(path);e=store.clear(active);return QJsonObject{{"cleared",!e},{"pendingDeletionTargetsRetained",true}};},[this,reply=std::move(reply)](Error e,QJsonObject result){if(!e)notifyChanged();reply(e,result);});
+}
 // Remove from History only (#1759): the local records go; the files stay where they were uploaded.
 void HistoryService::forget(const QStringList& ids,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}

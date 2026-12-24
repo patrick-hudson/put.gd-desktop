@@ -693,19 +693,50 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
  return err;
 }
 
-Error HistoryStore::clear() {
+Error HistoryStore::clear(const QSet<QString>& activeOperations) {
  QStringList removed;
  const auto err=runWrite([&]() -> Error {
   removed.clear();
   // Wait for a concurrent deletion journal write before reading which records to clear (#839).
   if(!beginWrite())return sqlError();
   Query q(db_);
-  const auto retained=QStringLiteral(" WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
+  QStringList activeIds;activeIds.reserve(activeOperations.size());
+  for(const auto& id:activeOperations)if(!id.isEmpty())activeIds.append(id);
+  QString activePlaceholders;
+  if(!activeIds.isEmpty()){
+   QStringList marks;marks.reserve(activeIds.size());
+   for(qsizetype i=0;i<activeIds.size();++i)marks.append(QStringLiteral("?"));
+   activePlaceholders=marks.join(QLatin1Char(','));
+  }
+  auto bindActive=[&](Query& query){for(const auto& id:std::as_const(activeIds))query.addBindValue(id);};
+  // Keep records held by an active remote deletion, an unsettled share-link
+  // update, or a running upload/capture operation (#3749).
+  QString retained=QStringLiteral(
+   " WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1)"
+   " AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))"
+   " AND NOT EXISTS (SELECT 1 FROM operations WHERE operations.id=history.operation_id"
+   "  AND json_extract(operations.data,'$.state') IN ('acquiring','editing','recording','recognizing','stored','running'))");
+  if(!activeIds.isEmpty())retained+=QStringLiteral(" AND operation_id NOT IN (")+activePlaceholders+QStringLiteral(")");
   q.prepare("SELECT id FROM history"+retained);
+  bindActive(q);
   if(!q.exec()){db_.rollback();return sqlError();}
   while(q.next())removed.append(q.value(0).toString());
   q.finish();
-  if(!q.exec("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained)||!q.exec("DELETE FROM history"+retained)||!db_.commit()) {db_.rollback();return sqlError();}
+  bool ok=true;
+  q.prepare("INSERT OR IGNORE INTO cleared_history SELECT id FROM history"+retained);bindActive(q);ok=q.exec();
+  if(ok){q.prepare("DELETE FROM history"+retained);bindActive(q);ok=q.exec();}
+  // Remove finished itemless operations (such as failed or cancelled captures
+  // and edits) that HistoryModel shows as activity-only rows, while keeping
+  // active work and item-bearing operations whose remote/deletion state must
+  // outlive a clear (#3749).
+  if(ok){
+   QString deleteOps=QStringLiteral(
+    "DELETE FROM operations WHERE COALESCE(json_array_length(data,'$.items'),0)=0"
+    " AND json_extract(data,'$.state') NOT IN ('accepted','acquiring','editing','recording','recognizing','stored','running')");
+   if(!activeIds.isEmpty())deleteOps+=QStringLiteral(" AND id NOT IN (")+activePlaceholders+QStringLiteral(")");
+   q.prepare(deleteOps);bindActive(q);ok=q.exec();
+  }
+  if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
   return {};
  });
  if(!err)ArtifactStore::removePreviews(root_,removed);

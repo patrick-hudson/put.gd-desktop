@@ -456,6 +456,57 @@ private slots:
   }
   QVERIFY2(roClock.elapsed()<1000,qPrintable(QStringLiteral("Read-only write took %1 ms instead of failing immediately").arg(roClock.elapsed())));
  }
+ // #3749: Clear history removes finished itemless operations (such as failed
+ // captures or edits) along with finished history rows, while preserving
+ // running captures/uploads and operations with stored items' remote state.
+ void clearRemovesFinishedItemlessOperationsAndKeepsActiveWork() {
+  QTemporaryDir d;HistoryStore store(d.filePath("history.sqlite"));
+  const auto baseSettings=Settings::fromValidated(Settings::defaults());
+  auto makeOp=[&](const QString& id,const QString& action,OperationState state,const QString& created){
+   Operation op;op.id=id;op.action=action;op.created=created;op.restore(state);op.settings=baseSettings;return op;
+  };
+  // Finished itemless rows that HistoryModel shows as activity-only rows.
+  auto failedEdit=makeOp("failed-edit","edit",OperationState::Failed,"2026-12-24T01:00:00.000Z");
+  failedEdit.error={"image_too_large","Too large",{}};
+  auto cancelledCapture=makeOp("cancelled-capture","region",OperationState::Cancelled,"2026-12-24T01:01:00.000Z");
+  auto interruptedCapture=makeOp("interrupted-capture","region",OperationState::Interrupted,"2026-12-24T01:02:00.000Z");
+  // Finished row with a stored item (must leave history, keep operations row for remote state).
+  auto doneUpload=makeOp("done-upload","region",OperationState::Completed,"2026-12-24T01:03:00.000Z");
+  OperationItem doneItem;doneItem.artifact.id="done-item";doneItem.artifact.name="done.png";doneItem.uploadStatus="uploaded";doneUpload.items={doneItem};
+  // Active capture (itemless) and active edit (itemless): must stay in operations.
+  auto activeCapture=makeOp("active-capture","region",OperationState::Acquiring,"2026-12-24T01:04:00.000Z");
+  auto activeEdit=makeOp("active-edit","edit",OperationState::Editing,"2026-12-24T01:05:00.000Z");
+  // Active upload (has stored item, state=Running): must stay in both history and operations.
+  auto activeUpload=makeOp("active-upload","region",OperationState::Running,"2026-12-24T01:06:00.000Z");
+  OperationItem liveItem;liveItem.artifact.id="live-item";liveItem.artifact.name="live.png";liveItem.uploadStatus="pending";activeUpload.items={liveItem};
+  // Active retry (item failed in DB, but caller marks operation ID active): must stay in history.
+  auto retryingUpload=makeOp("retrying-upload","region",OperationState::Failed,"2026-12-24T01:07:00.000Z");
+  OperationItem retryItem;retryItem.artifact.id="retry-item";retryItem.artifact.name="retry.png";retryItem.uploadStatus="failed";retryingUpload.items={retryItem};
+  for(const auto& op:{failedEdit,cancelledCapture,interruptedCapture,doneUpload,activeCapture,activeEdit,activeUpload,retryingUpload})
+   QVERIFY(!store.saveOperation(op));
+  QCOMPARE(store.list({}).total,3);
+  QCOMPARE(store.recent(20).size(),8);
+
+  QVERIFY(!store.clear({QStringLiteral("retrying-upload")}));
+  // Finished itemless rows must be gone from recent(); active itemless rows and item-bearing operations stay.
+  QSet<QString> recentIds;
+  for(const auto& v:store.recent(20))recentIds.insert(v.toObject()["id"].toString());
+  QVERIFY2(!recentIds.contains("failed-edit"),"failed itemless edit survived clear()");
+  QVERIFY2(!recentIds.contains("cancelled-capture"),"cancelled itemless capture survived clear()");
+  QVERIFY2(!recentIds.contains("interrupted-capture"),"interrupted itemless capture survived clear()");
+  QVERIFY(recentIds.contains("active-capture"));
+  QVERIFY(recentIds.contains("active-edit"));
+  QVERIFY(recentIds.contains("active-upload"));
+  QVERIFY(recentIds.contains("retrying-upload"));
+  QVERIFY(recentIds.contains("done-upload"));
+  // Finished item left history, while the running upload and active retry stayed in history.
+  QVERIFY(store.detail("done-item").isEmpty());
+  QVERIFY2(!store.detail("live-item").isEmpty(),"running upload was removed from history by clear()");
+  QVERIFY2(!store.detail("retry-item").isEmpty(),"active retry was removed from history by clear()");
+  activeUpload.restore(OperationState::Completed);activeUpload.items[0].uploadStatus="uploaded";
+  QVERIFY(!store.saveOperation(activeUpload));
+  QVERIFY(!store.detail("live-item").isEmpty());
+ }
 };
 QTEST_GUILESS_MAIN(HistoryTest)
 #include "test_history.moc"
