@@ -712,6 +712,7 @@ print('PASS helper PID rejection and unauthorized caller refusal');
 {
     const makeNotice = (source, extra = {}) => ({source, acknowledged: false, destroyed: false, ...extra});
     const ownAppSource = {app: {get_id: () => 'putgd.desktop'}};
+    const ownUiAppSource = {app: {get_id: () => 'putgd-ui.desktop'}};
     const ownPidSource = {app: null};
     const otherAppSource = {app: {get_id: () => 'firefox.desktop'}};
     const otherPidSource = {app: null};
@@ -768,9 +769,10 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     const ownById = makeNotice({app: null});
     context.Main.notificationDaemon._fdoNotificationDaemon._notifications.set(42, ownById);
     const queuedOwn = makeNotice(ownAppSource);
+    const queuedOwnUi = makeNotice(ownUiAppSource);
     const queuedOther = makeNotice(otherAppSource);
     context.Main.messageTray = makeTray(ownById);
-    context.Main.messageTray._notificationQueue = [queuedOwn, queuedOther];
+    context.Main.messageTray._notificationQueue = [queuedOwn, queuedOwnUi, queuedOther];
     assert.equal(extension._dismissOwnBanners(resident, [42]), true);
     assert.deepEqual(context.Main.messageTray.timeoutCalls, [0]);
     assert.deepEqual(context.Main.messageTray.hideCalls, [false]);
@@ -779,6 +781,7 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     assert.equal(context.Main.messageTray._bannerBlocked, false);
     assert.equal(ownById.destroyed, false);
     assert.equal(queuedOwn.acknowledged, true);
+    assert.equal(queuedOwnUi.acknowledged, true);
     assert.equal(queuedOther.acknowledged, false);
     assert.deepEqual(context.Main.messageTray._notificationQueue, [queuedOther]);
 

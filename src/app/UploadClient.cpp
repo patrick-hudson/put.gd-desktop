@@ -149,7 +149,7 @@ void notify(const QString& title,const QString& body,const QString& unrecorded){
  const auto icon=QDir::isAbsolutePath(iconFile)&&QFileInfo(iconFile).isFile()?iconFile:QStringLiteral("putgd");
  auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
  // Resident: Cinnamon otherwise removes put.gd's notices at once while a put.gd window has focus.
- auto hints=putgd::notifications::noticeHints(true);hints.insert("desktop-entry","putgd");hints.insert("resident",true);
+ auto hints=putgd::notifications::noticeHints(true);hints.insert("desktop-entry",putgd::notifications::desktopEntry());hints.insert("resident",true);
  // A default action: clicking the notice then reports ActionInvoked, which ends the client's wait.
  call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{"default",putgd::strings::resident::upload_client::dismiss()},hints,10000});
  // Subscribed before Notify: a close that comes at once is delivered once the loop runs.

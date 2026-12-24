@@ -518,7 +518,7 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
  auto hints = putgd::notifications::noticeHints(warning);
- hints.insert("desktop-entry", "putgd");
+ hints.insert("desktop-entry", putgd::notifications::desktopEntry());
  QStringList names=link.isEmpty()?QStringList{}:QStringList{"default",putgd::strings::tray::native_tray::open_in_browser()};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}

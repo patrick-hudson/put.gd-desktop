@@ -1,10 +1,42 @@
 #pragma once
+#include "core/HostEnvironment.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
 
 // Notification servers, by the name GetServerInformation returns.
 namespace putgd::notifications {
+// Whether <name>.desktop exists in XDG_DATA_HOME/applications or
+// XDG_DATA_DIRS/*/applications, matching AppRun's host_has_entry.
+inline bool hasDesktopEntry(const QString& name, const QProcessEnvironment& environment) {
+    QStringList dirs;
+    const auto dataHome = environment.value(QStringLiteral("XDG_DATA_HOME"));
+    if (QDir::isAbsolutePath(dataHome)) dirs.append(dataHome);
+    else if (const auto home = environment.value(QStringLiteral("HOME")); QDir::isAbsolutePath(home))
+        dirs.append(home + QStringLiteral("/.local/share"));
+    const auto dataDirs = environment.value(QStringLiteral("XDG_DATA_DIRS"));
+    const auto systemDirs = dataDirs.isEmpty()
+        ? QStringList{QStringLiteral("/usr/local/share"), QStringLiteral("/usr/share")}
+        : dataDirs.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    for (const auto& dir : systemDirs) if (QDir::isAbsolutePath(dir)) dirs.append(dir);
+    const auto relative = QStringLiteral("/applications/") + name + QStringLiteral(".desktop");
+    for (const auto& dir : dirs) if (QFileInfo(dir + relative).isFile()) return true;
+    return false;
+}
+// Desktop entry id for Notify's desktop-entry hint (#3941): putgd-ui when
+// running from an AppImage with putgd-ui.desktop present, else putgd.
+inline QString desktopEntry(const QProcessEnvironment& environment, const QString& executable) {
+    if (host::insideAppDir(environment, executable) && hasDesktopEntry(QStringLiteral("putgd-ui"), environment))
+        return QStringLiteral("putgd-ui");
+    return QStringLiteral("putgd");
+}
+inline QString desktopEntry() {
+    return desktopEntry(QProcessEnvironment::systemEnvironment(),
+                        QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath());
+}
 // The hints every notice of put.gd's carries. A warning has the same urgency as
 // the rest: it says what already happened, and the error log keeps it. Critical
 // means "until the person closes it": Cinnamon shows one banner at a time and

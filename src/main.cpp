@@ -123,7 +123,7 @@ void notifyLauncherNotice(const QString& title,const QString& body,bool urgent) 
   const auto icon=QFileInfo(cachedIcon).isFile()?cachedIcon:QStringLiteral("putgd");
   auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
   auto hints=putgd::notifications::noticeHints(urgent);
-  hints.insert("desktop-entry","putgd");
+  hints.insert("desktop-entry",putgd::notifications::desktopEntry());
   call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{},hints,10000});
   const auto reply=bus.call(call,QDBus::Block,5000);
   sent=reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty();
