@@ -878,6 +878,34 @@ def test_a_program_that_a_guest_lacks_is_named(tmp_path, monkeypatch, desktop):
         (tmp_path / 'away').rename(tmp_path / name)
 
 
+# The package that has each program, on the systems with apt.
+PACKAGES = dict(xclip='xclip', xdotool='xdotool', xwininfo='x11-utils', xprop='x11-utils', xrandr='x11-xserver-utils')
+
+
+@pytest.mark.parametrize('works', [True, False])
+@pytest.mark.parametrize('lacks', PACKAGES)
+def test_a_program_that_an_x11_image_lacks_is_installed_before_anything_is_lent(tmp_path, monkeypatch, lacks, works):
+    monkeypatch.setattr(proton, 'try_the_cut', lambda g: None)
+
+    def program(name, text=''):
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o700)
+    for name in {'python3', 'systemctl', 'systemd-run', 'busctl', 'pgrep', *PACKAGES} - {lacks}:
+        program(name)
+    program('sudo', '#!/bin/sh\necho "$*" >> %s/asked\n' % tmp_path)
+
+    def ssh(script, timeout=60, check=True):
+        said = subprocess.run(['/bin/sh', '-c', script], env=dict(PATH=str(tmp_path)), capture_output=True, text=True).stdout
+        asked = (tmp_path / 'asked').read_text() if (tmp_path / 'asked').exists() else ''
+        if works and 'install' in asked and PACKAGES[lacks] in asked.split():
+            program(lacks)
+        return said
+    g = SimpleNamespace(desktop='mint-cinnamon-x11', package_manager='apt', ssh=ssh)
+    guest.add_programs(g)
+    with contextlib.nullcontext() if works else pytest.raises(CouldntRun, match='^this guest has no %s$' % lacks):
+        proton.ready(g)
+
+
 def test_an_open_link_is_told_also_when_the_session_is_not_home(tmp_path, monkeypatch, capsys):
     guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red'), home=False))
     (tmp_path / 'proton.sharing').mkdir()
@@ -1137,7 +1165,21 @@ def test_an_upload_gets_no_time_beyond_its_end(inside, monkeypatch):
     monkeypatch.setattr(inside, 'ended', ended)
     monkeypatch.setattr(inside, 'call', lambda *_: {})
     now = time.monotonic()
-    assert not inside.settled('x', now + 6, now + 9) and not inside.settled('x', now - 5, now - 1) and given == [6, 9, 1, 1]
+    assert not inside.settled('x', now + 6, now + 9) and not inside.settled('x', now - 5, now - 1) and given == [6, 9, 0, 0]
+
+
+def test_a_link_for_which_no_time_is_left_counts_as_open(inside, monkeypatch):
+    clock, tried = [0.], []
+
+    def taken_back(row, seconds):
+        tried.append((row['id'], seconds))
+        clock[0] += 150
+        return True
+    monkeypatch.setattr(inside, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda _: None))
+    for name, stand_in in dict(others=lambda: {}, call=lambda method: dict(operations=[]), taken_back=taken_back,
+                               rows=lambda: [dict(id=id, operationId=id, profileId=inside.MINE) for id in ('one', 'two', 'three')]).items():
+        monkeypatch.setattr(inside, name, stand_in)
+    assert inside.tidy(300) == dict(taken=2, left=1) and tried == [('one', 90), ('two', 75)]
 
 
 def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, monkeypatch):

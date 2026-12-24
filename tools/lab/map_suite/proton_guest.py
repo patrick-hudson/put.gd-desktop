@@ -281,7 +281,7 @@ def settled(operation, natural, last):
             with contextlib.suppress(CannotLook, OSError, ValueError):      # refused when it has ended just now, so look once more
                 call('operation.cancel', dict(id=operation))
         with contextlib.suppress(CannotLook, OSError, ValueError, KeyError):
-            return bool(ended(operation, 'the upload ending', max(1, end - time.monotonic())))
+            return bool(ended(operation, 'the upload ending', max(0, end - time.monotonic())))
     return False
 
 
@@ -356,7 +356,8 @@ def tidy(seconds=300):
         mine = [row for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost]
     found = []
     for left in range(len(mine), 0, -1):
-        found.append(taken_back(mine[-left], max(1, min(LINK_SECONDS, (last - time.monotonic()) / left))))
+        share = min(LINK_SECONDS, (last - time.monotonic()) / left)
+        found.append(share > 0 and taken_back(mine[-left], share))      # without time for it, it may still be open
     return dict(taken=found.count(True), left=len(lost) + found.count(False) + unsure)
 
 
