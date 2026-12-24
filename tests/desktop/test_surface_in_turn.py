@@ -1,11 +1,16 @@
 """Checks that break several things in turn: each miss is the proof of the test that showed it, and of no other."""
+import contextlib
 import importlib
 import inspect
+import json
 from pathlib import Path
 import pkgutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -15,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY, DriverFailed, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.fixtures.s3_server import Server  # noqa: E402
 from tools.lab.surface_driver.recipes import breaks, history, in_turn, tray, tray_rows  # noqa: E402
 
 
@@ -365,6 +371,378 @@ class TheRowsOfFailedActions(unittest.TestCase):
     def test_each_of_the_eleven_is_broken_and_missed(self):
         with self.assertRaisesRegex(RecipeFailed, '^11 broken in turn, each one missed: the icon is red and has a badge .*; the icon is plain again .*the row Destination error is gone'):
             self.run_it(True)
+
+
+class WordsBesideTheIcon(unittest.TestCase):
+    """tray_rows.tooltip, against a small model of what put.gd does and the real storage server of the checks, which counts over all uploads.
+    Where the words are drawn is looked for in a picture."""
+    BIG = 4 * 1024 * 1024
+
+    def run_it(self, red, desktop='nixos-hyprland-wayland', **wrong):
+        app, held = {'does': 'idle'}, []
+        folder, away, real = tempfile.TemporaryDirectory(), [], time
+        self.addCleanup(folder.cleanup)
+        ctx = Context(Path(folder.name) / 'run', red, names=('tray.tooltip',))
+        ctx.desktop = desktop
+
+        Path(folder.name, 'control.json').write_text('{}')
+        server = Server(folder.name)
+        threading.Thread(target=server.serve_forever, args=(.02,), daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(lambda: app['sent'] and app['sent'].close())
+        app.update(sent=None, before=0)
+
+        def control(**what):
+            part = Path(folder.name, 'control.part')
+            part.write_text(json.dumps(what))
+            part.replace(Path(folder.name, 'control.json'))
+
+        def upload():
+            """A new file on its way, in a connection of its own."""
+            sent = app['sent'] = socket.create_connection(server.server_address)
+            sent.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
+            app.update(does='uploading', before=server.received)
+
+            def send():
+                with contextlib.suppress(OSError):
+                    sent.sendall(b'PUT /bucket/big.bin HTTP/1.1\r\nHost: lab\r\nContent-Length: %d\r\n\r\n' % self.BIG + bytes(self.BIG))
+                    if sent.recv(99) and app['sent'] is sent and not wrong.get('slow'):
+                        app['does'] = 'complete'
+            threading.Thread(target=send, daemon=True).start()
+
+        def over(ctx=None):
+            app['sent'].shutdown(socket.SHUT_RDWR)
+            app['does'] = 'idle'
+
+        def words():
+            percent = round(100 * (server.received - app['before']) / self.BIG)
+            says = {'idle': 'put.gd - Happy Holidays!',
+                    'uploading': 'P Uploading|Uploading: %d MB of 60 MB (%d%%)|put.gd - Happy Holidays!' % (round(percent * .6), percent),
+                    'failed': 'Last action failed|Failed uploads. Open the tray|menu to review.|put.gd - Happy Holidays!', 'complete': 'Upload complete|put.gd', 'failing': 'Uploading'}
+            return wrong.get(app['does'], says[app['does']])
+
+        class Tip(tray_rows._Tooltip):
+            def __init__(self, ctx):
+                self.ctx = ctx
+
+            resting = False
+
+            def hold(self):
+                held.append(app['does'])
+                self.resting = True
+
+            def away(self):
+                self.resting = False
+                away.append(True)
+
+            def read(self, label):
+                if wrong.get('nothing'):
+                    self.nothing()
+                ctx.frame(label)
+                return words().split('|')
+
+            def watch(self, label, title):
+                self.ctx.frame(label)
+                for _ in range(300 if not self.ctx.broken and app['does'] == 'uploading' else 0):
+                    if app['does'] == 'complete':
+                        break
+                    real.sleep(.01)
+                if wrong.get('driver'):
+                    raise DriverFailed('the deadline')
+                self.resting = False
+                return tray_rows._titled(words().split('|'), title)
+        def wait(look, what, **more):
+            for _ in range(200):
+                if value := look():
+                    return value
+                real.sleep(.01)
+            error = RecipeFailed('timeout: ' + what)
+            error.expected = True
+            raise error
+        ctx.wait = wait
+        ctx.fixture = lambda name: SimpleNamespace(control=control, profile_id='s3')
+        ctx.target = SimpleNamespace(root='/run')
+
+        def call(method, options=None):
+            if method == 'upload.files':
+                upload()
+            if app['does'] == 'failing' and not wrong.get('never_shown'):
+                app['asked'] = app.get('asked', 0) + 1
+                if app['asked'] > 3:        # the tray follows a moment after the operation
+                    app.update(does='failed', asked=0)
+            return {'diagnostics': {'trayIcon': {'activity': app['does']}}, 'id': 'one'}
+        ctx.call = call
+        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
+                                 _uploads_over=over, _sent=lambda *args, **more: app.update(does='failing'), BIG=self.BIG,
+                                 _clipboard=mock.DEFAULT, _received=lambda ctx, _server: server.received, _frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch.object(tray_rows, '_Tooltip', Tip), mock.patch.object(tray_rows, 'time', SimpleNamespace(sleep=lambda seconds: None)):
+            try:
+                tray_rows.tooltip(ctx)
+            finally:
+                self.assertEqual(set(held) - {'uploading'}, set(), 'the pointer is there before the upload goes on')
+                self.assertEqual(bool(away), bool(wrong.get('driver')))
+
+    def test_it_passes_when_the_words_are_right_and_says_which_are_not(self):
+        self.run_it(False)
+        for wrong, words in (({'idle': 'Uploading'}, "put.gd's name"), ({'uploading': 'put.gd'}, 'title of the tooltip is Uploading'),
+                             ({'uploading': 'Uploading: 18 MB of 60 MB (30%)'}, 'title of the tooltip is Uploading'),
+                             ({'uploading': 'Uploading|Uploading: 18 MB of 60 MB (30%)'}, 'has the 70 %'), ({'uploading': 'Uploading'}, 'has the 70 %'),
+                             ({'failed': 'Last action failed'}, 'what to do'), ({'failed': 'Failed uploads. Open the tray menu to review.'}, 'what to do'), ({'complete': 'Uploading'}, 'says Upload complete'),
+                             ({'nothing': True}, 'a tooltip is drawn')):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **wrong)
+
+    def test_each_of_the_five_is_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, "^5 broken in turn, each one missed: the tooltip has put.gd's name .*says Upload complete$"):
+            self.run_it(True)
+
+    def test_where_only_the_name_is_drawn_it_neither_passes_nor_fails(self):
+        for red in (False, True):
+            with self.assertRaisesRegex(RecipeBlocked, "Omarchy's bar draws put.gd's name"):
+                self.run_it(red, desktop='omarchy-hyprland-wayland')
+
+    def test_the_pointer_leaves_the_bar_when_the_check_breaks_off(self):
+        with self.assertRaisesRegex(DriverFailed, 'the deadline'):
+            self.run_it(False, driver=True)
+
+    def test_a_failure_that_the_tray_never_shows_stops_the_check(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'did not show the failure'):
+            self.run_it(False, never_shown=True)
+
+    def test_nothing_drawn_is_no_failure_where_nobody_has_seen_a_tooltip(self):
+        for red in (False, True):
+            with self.assertRaisesRegex(RecipeBlocked, 'not known whether this desktop'):
+                self.run_it(red, desktop='ubuntu-gnome-wayland', nothing=True)
+
+    def test_the_progress_has_to_agree_with_itself(self):
+        self.assertEqual(tray_rows._progress(['Uploading', 'Uploading: 18 MB of', '60 MB (30%)', 'put.gd - Happy Holidays!']), .3)
+        self.assertEqual(tray_rows._progress(['Uploading: 41.9MB of 60MB (70 %)']), .7)
+        for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', ''):
+            self.assertIsNone(tray_rows._progress([text]), text)
+
+    def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
+        from PIL import Image
+        for panel, icon, near, far in (((0, 0, 1280, 26), [1100, 3, 1120, 23], (1040, 34, 1200, 60), (300, 300, 500, 400)),
+                                       ((0, 760, 1280, 800), [1100, 768, 1124, 792], (1040, 720, 1200, 750), (1040, 300, 1200, 400))):
+            before = Image.new('RGB', (1280, 800), (40, 60, 90))
+            now = before.copy()
+            now.paste((255, 255, 255), far)         # something else on the screen
+            now.paste((255, 255, 255), (600, panel[1] + 4, 660, panel[1] + 20))      # the clock on the bar
+            self.assertIsNone(tray_rows._tooltip_box(before, now, panel, icon))
+            now.paste((20, 20, 20), near)
+            x0, y0, x1, y1 = tray_rows._tooltip_box(before, now, panel, icon)
+            self.assertTrue(x0 <= near[0] and y0 <= near[1] and x1 >= near[2] and y1 >= near[3] and x1 - x0 < 200 and y1 - y0 < 50, (x0, y0, x1, y1))
+
+
+class ThePointerOnTheIcon(unittest.TestCase):
+    """tray_rows._Tooltip on a drawn screen: put.gd's icon and another program's on a bar, each with its own tooltip under a resting pointer."""
+    PAPER, BAR = (230, 235, 240), (30, 30, 36)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.at, self.pointer, self.read, self.moves, self.says, self.sleeps, self.guest = 1000, (640, 400), [], [], (20, 20, 20), [], False
+        ctx = self.ctx = Context(Path(folder.name) / 'run', False)
+        ctx.desktop, ctx.profile = 'nixos-hyprland-wayland', {'screens': [{'scale': 1}]}
+        ctx.tray = lambda pixels: [{'icon_pixmaps': [1]}]
+        ctx.wait, ctx.click_drawn = self.wait, self.click
+        ctx.target = SimpleNamespace(capture_image=lambda head: self.screen())
+        ctx._fixture_manager = SimpleNamespace(scope=None)
+        ctx.evidence.frame = lambda image, path: path.write_bytes(b'')
+        self.activity = 'idle'
+        ctx.call = lambda method: {'diagnostics': {'trayIcon': {'activity': self.activity}}}
+        self.tree = {'pixels': {'edge': 'top', 'thickness': 26}}
+
+        def ocr(ctx, image, layout):
+            self.read.append(image)
+            return [{'text': ' put.gd '}]
+        clock = SimpleNamespace(sleep=self.sleep, monotonic=time.monotonic)
+        for patch in (mock.patch.multiple(tray, _glyphs_of=lambda ctx, item: [self.icon()], _profile=lambda ctx: self.tree, _icon_node=lambda ctx, timeout=10: self.node(), _ocr=ocr,
+                                          _frame=lambda ctx, label: ctx.frame(label)), mock.patch.object(tray_rows, 'time', clock),
+                      mock.patch.object(in_turn, 'write_json')):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    @staticmethod
+    def icon(other=False):
+        """put.gd's mark, roughly, or another program's icon."""
+        from PIL import Image, ImageDraw
+        image = Image.new('RGBA', (20, 20))
+        draw = ImageDraw.Draw(image)
+        if other:
+            draw.ellipse((0, 0, 19, 19), fill=(200, 60, 200, 255))
+            draw.ellipse((5, 5, 14, 14), fill=(0, 0, 0, 0))
+        else:
+            draw.polygon([(0, 19), (0, 6), (6, 0), (19, 0), (19, 10), (12, 15), (8, 15), (8, 11), (14, 9), (14, 4), (5, 4), (5, 16)], fill=(220, 220, 220, 255))
+        return image
+
+    def node(self):
+        return None if 'pixels' in self.tree else {'rect': [self.at - 2, 1, 24, 24]}
+
+    def wait(self, look, what, **more):
+        if not (value := look()):
+            error = RecipeFailed('timeout: ' + what)
+            error.expected = True
+            raise error
+        return value
+
+    def click(self, x, y, head, still, button):
+        if not still(self.screen()):
+            raise RecipeBlocked('the drawn target moved')
+        self.pointer = x, y
+        self.guest = self.guest and y < 26
+        self.moves.append((x, y))
+
+    def sleep(self, seconds):
+        """SLEEPS: what happens on the bar during the next pauses that the pointer rests on it."""
+        if self.pointer[1] < 26 and self.sleeps:
+            self.sleeps.pop(0)()
+
+    def moves_by(self, pixels):
+        self.at += pixels
+
+    def screen(self):
+        from PIL import Image
+        image = Image.new('RGB', (1280, 800), self.PAPER)
+        image.paste(self.BAR, (0, 0, 1280, 26))
+        for icon, at in ((self.icon(), self.at), (self.icon(other=True), self.at + 24)):
+            image.paste(icon, (at, 3), icon)
+        if self.guest:      # another program's icon stands there for a moment
+            image.paste(self.BAR, (self.at, 0, self.at + 20, 26))
+            image.paste(self.icon(other=True), (self.at, 3), self.icon(other=True))
+        if self.pointer[1] < 26:
+            x, y = self.pointer
+            image.paste((90, 90, 110), (x - 14, 23, x + 14, 26))      # the bar lights up around the icon
+            if self.says:
+                image.paste(self.says, (x - 60, 36, x + 60, 64))
+                image.paste((240, 240, 240), (x - 20, 44, x + 20, 50))
+            image.paste((255, 255, 255), (x, y, x + 9, y + 9))        # the arrow
+        return image
+
+    def test_it_reads_what_comes_up_beside_its_own_icon(self):
+        self.assertEqual(tray_rows._Tooltip(self.ctx).read('idle'), ['put.gd'])
+        self.assertEqual(self.moves, [(640, 400), (1010, 13), (640, 400)])
+        self.assertEqual([frame.label for frame in self.ctx.frames], ['idle'])
+
+    def test_an_icon_that_moved_before_is_found_where_it_is(self):
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.read('idle')
+        self.at = 940
+        tip.read('uploading')
+        self.assertEqual(self.moves[-2], (950, 13))
+
+    def test_the_slow_question_about_the_accessibility_tree_is_asked_once(self):
+        asked = []
+        with mock.patch.object(tray, '_icon_node', lambda ctx, timeout=10: asked.append(timeout)):
+            tip = tray_rows._Tooltip(self.ctx)
+            tip.read('idle')
+            tip.read('failed')
+        self.assertEqual(asked, [5])
+
+    def test_what_another_program_may_have_shown_is_neither_kept_nor_read(self):
+        # Moved for good, by a whole place or by half an icon, so that the point lies in the icon's padding; or there only while the pointer is.
+        for sleeps in ([lambda: self.moves_by(-24)], [lambda: self.moves_by(-12)], [lambda: setattr(self, 'guest', True)]):
+            for look in (lambda tip: tip.read('idle'), lambda tip: tip.hold()):
+                with self.subTest():
+                    self.at, self.guest, self.sleeps = 1000, False, []
+                    tip, self.sleeps = tray_rows._Tooltip(self.ctx), list(sleeps)
+                    with self.assertRaisesRegex(RecipeBlocked, "can be another program's"):
+                        look(tip)
+                        tip.leave()
+                    self.assertEqual((self.read, self.ctx.frames, self.pointer), ([], [], (640, 400)))
+
+    def test_an_icon_that_comes_and_goes_while_the_upload_ends_is_noticed(self):
+        tip, looks, screen = tray_rows._Tooltip(self.ctx), [], self.screen
+        tip.hold()
+
+        def pictures(head):
+            looks.append(True)
+            self.guest = len(looks) == 3
+            return screen()
+        self.ctx.target.capture_image = pictures
+        with self.assertRaisesRegex(RecipeBlocked, "can be another program's"):
+            tip.watch('complete', 'Upload complete', seconds=.5)
+        self.assertGreater(len(looks), 4)
+        self.assertEqual((self.read, self.ctx.frames), ([], []))
+
+    def test_the_icon_is_known_again_in_other_colours_and_with_a_badge(self):
+        from PIL import Image
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.rest()
+        image = self.screen()
+        green = Image.new('RGB', (20, 20), (98, 214, 155))
+        image.paste(green, (self.at, 3), self.icon())
+        image.paste((98, 214, 155), (self.at + 11, 14, self.at + 20, 23))
+        self.assertTrue(tip.ours(image))
+        image.paste(self.BAR, (self.at, 0, self.at + 20, 26))
+        self.assertFalse(tip.ours(image))
+        self.assertEqual(tip.strange, 0, 'a bar that draws the icon again')
+
+    def test_the_whole_bar_is_left_out_also_where_only_the_icons_place_is_known(self):
+        self.tree = {'icon': {}}
+        tip = tray_rows._Tooltip(self.ctx)
+        self.assertEqual(tip.read('idle'), ['put.gd'])
+        self.assertEqual(tip.panel, (0, 0, 1280, 26))
+        self.assertEqual(self.read[0].height, 52)       # without the light on the bar
+        self.PAPER = self.BAR
+        with self.assertRaisesRegex(RecipeBlocked, 'where the bar ends'):
+            tip.read('idle')
+
+    def test_a_bar_at_the_bottom(self):
+        from PIL import Image
+        image = Image.new('RGB', (1280, 800), self.PAPER)
+        image.paste(self.BAR, (0, 760, 1280, 800))
+        self.tree = {'icon': {}}
+        self.assertEqual(tray_rows._whole_bar(self.ctx, image, [1000, 770, 1020, 790]), (0, 760, 1280, 800))
+
+    def test_an_upload_that_is_not_over_is_no_wrong_word(self):
+        tip, self.activity = tray_rows._Tooltip(self.ctx), 'uploading'
+        tip.hold()
+        with self.assertRaisesRegex(RecipeBlocked, 'the upload was not over'):
+            tip.watch('complete', 'Upload complete', seconds=.2)
+
+    def test_an_icon_that_is_not_found_gets_no_pointer(self):
+        tip = tray_rows._Tooltip(self.ctx)
+        with mock.patch.object(self, 'icon', return_value=self.icon(other=True).rotate(90).resize((9, 20))), self.assertRaisesRegex(RecipeBlocked, 'no place to rest'):
+            tip.read('idle')
+        self.assertEqual(self.moves, [(640, 400)])
+
+    def test_nothing_drawn(self):
+        self.says = None
+        with self.assertRaisesRegex(RecipeFailed, 'a tooltip is drawn'):
+            tray_rows._Tooltip(self.ctx).read('idle')
+        self.ctx.desktop = 'ubuntu-gnome-wayland'
+        with self.assertRaisesRegex(RecipeBlocked, 'not known whether'):
+            tray_rows._Tooltip(self.ctx).hold()
+
+    def test_a_tooltip_that_never_changes_is_no_wrong_word(self):
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.hold()
+        with self.assertRaisesRegex(RecipeBlocked, 'may not change one that is already open'):
+            tip.watch('complete', 'Upload complete', seconds=.2)
+        self.ctx.broken = True
+        tip.hold()
+        self.assertFalse(tip.watch('complete', 'Upload complete', seconds=.2))
+
+    def test_a_larger_screen_stops(self):
+        self.ctx.profile = {'screens': [{'scale': 1.5}]}
+        with self.assertRaisesRegex(RecipeBlocked, '100 %'):
+            tray_rows._Tooltip(self.ctx)
+
+    def test_the_reader_gets_dark_words_on_a_light_ground_whatever_is_around_it(self):
+        from PIL import Image
+        for ground, words in (((20, 20, 20), (240, 240, 240)), ((245, 245, 245), (30, 30, 30))):
+            image = Image.new('RGB', (120, 28), ground)
+            image.paste(words, (40, 8, 80, 14))
+            clean = tray._dark_on_light(image)
+            self.assertEqual((clean.size, clean.getpixel((2, 2)), clean.getpixel((12 + 60, 12 + 10))), ((144, 52), 255, 0))
+
+    def test_the_title_is_a_line_of_its_own(self):
+        self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))
+        self.assertFalse(tray_rows._titled(['Uploading: 18 MB of 60 MB (30%)', 'put.gd'], 'Uploading'))
+        self.assertTrue(tray_rows._named(['P put. gd - Happy Holidays!']))
+        self.assertFalse(tray_rows._named(['Uploading', 'put.gd - Happy Holidays!']))
 
 
 if __name__ == '__main__':
