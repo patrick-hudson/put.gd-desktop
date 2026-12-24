@@ -63,6 +63,8 @@ public:
  // them. ui.snapshot carries it so an open Destinations page asks for its key
  // hint again when the startup unlock ends after the page opened (#600).
  quint64 credentialGeneration() const {return credentialGeneration_;}
+ // Whether any destination test, sign-in or credential setup job is running (#2976).
+ bool busy() const {return !active_.isEmpty();}
 signals:
  void changed(const QString& setupId);
 private:

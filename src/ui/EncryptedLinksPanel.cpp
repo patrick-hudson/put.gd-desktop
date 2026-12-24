@@ -84,6 +84,7 @@ void EncryptedLinksPanel::load(const QJsonObject& profile,const QJsonObject& sta
 }
 void EncryptedLinksPanel::setProviderCapabilities(const QJsonObject& providers) {providers_=providers;}
 void EncryptedLinksPanel::clearPassphrase() {if(passphrase_)passphrase_->clear();}
+bool EncryptedLinksPanel::hasTypedPassphrase() const {return passphrase_&&!passphrase_->text().isEmpty();}
 void EncryptedLinksPanel::setPassphraseLoaded(bool loaded) {loaded_=loaded;hintFor_=profileId_;refresh();}
 void EncryptedLinksPanel::setTesting(bool running,bool startable) {if(testing_==running&&testStartable_==startable)return;testing_=running;testStartable_=startable;refresh();}
 bool EncryptedLinksPanel::available() const {return typeReason_.isEmpty()&&checkState_=="passed";}

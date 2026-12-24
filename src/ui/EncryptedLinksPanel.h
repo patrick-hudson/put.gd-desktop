@@ -30,6 +30,7 @@ public:
  void setTesting(bool running,bool startable);
  // Clears the typed passphrase once a store of it is accepted; a refused one keeps it.
  void clearPassphrase();
+ bool hasTypedPassphrase() const;
  // The profile with this panel's choice written into `encrypt`.
  QJsonObject apply(QJsonObject profile) const;
  QJsonObject viewState() const;

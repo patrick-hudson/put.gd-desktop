@@ -275,16 +275,58 @@ if [ -n "$kde" ]; then
         fi
     fi
 fi
-# Without host entries to remove, avoid a supervisor.
-if [ -z "$permission_entry$ui_icon_entry$record_icon_entry" ]; then
+entry_is_appimage_owned() {
+    [ -f "$applications/$1.desktop" ] && [ -n "$(entry_owner "$applications/$1.desktop")" ]
+}
+refresh_icons() {
+    remove_stale_entries
+    added=
+    if [ -z "$ui_icon_entry" ]; then
+        ui_icon_entry=$(icon_entry putgd-ui put.gd)
+        added=$added$ui_icon_entry
+    fi
+    if [ -z "$record_icon_entry" ]; then
+        record_icon_entry=$(icon_entry putgd-record "$(putgd_str packaging.app_run.screen_recorder)")
+        added=$added$record_icon_entry
+    fi
+    if [ -n "$kde" ] && [ -n "$added" ]; then
+        host_cache || :
+    fi
+}
+keep_supervisor=
+if [ -n "$graphical" ] && [ -n "$owner" ]; then
+    if entry_is_appimage_owned putgd-ui || entry_is_appimage_owned putgd-record; then
+        keep_supervisor=1
+    fi
+fi
+# Without host entries to remove (and no running AppImage icon entries we may
+# take over via handover), avoid a supervisor.
+if [ -z "$permission_entry$ui_icon_entry$record_icon_entry$keep_supervisor" ]; then
     exec "$appdir/usr/bin/putgd-launcher" "$@"
+fi
+if [ -n "$owner" ]; then
+    export PUTGD_APPRUN_PID="$$"
+    export PUTGD_APPRUN_START="${owner#* }"
 fi
 # Waiting keeps the mount and its host entries alive; forward termination
 # to this exact child, then remove only the entries created by this launch.
+refresh_needed=0
+trap 'refresh_needed=1' USR1
 "$appdir/usr/bin/putgd-launcher" "$@" &
 child=$!
 trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" || :; exit 143' TERM HUP
 trap 'kill -TERM "$child" 2>/dev/null || :; wait "$child" || :; exit 130' INT
 status=0
-wait "$child" || status=$?
+while :; do
+    status=0
+    wait "$child" || status=$?
+    if [ "$refresh_needed" = 1 ]; then
+        refresh_needed=0
+        refresh_icons
+        if [ "$status" -ge 128 ] && kill -0 "$child" 2>/dev/null; then
+            continue
+        fi
+    fi
+    break
+done
 exit "$status"

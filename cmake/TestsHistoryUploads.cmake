@@ -47,6 +47,11 @@ if(BUILD_TESTING)
  target_include_directories(test_resident_session PRIVATE tests)
  target_link_libraries(test_resident_session PRIVATE putgd_app Qt6::Test)
  add_test(NAME resident_session_contract COMMAND test_resident_session)
+ # #2976: AppImage handover eligibility, central busy guard per part, and legacy 9027 warning.
+ add_executable(test_appimage_handover tests/unit/test_appimage_handover.cpp)
+ target_include_directories(test_appimage_handover PRIVATE tests)
+ target_link_libraries(test_appimage_handover PRIVATE putgd_app putgd_ui_supervisor Qt6::Test)
+ add_test(NAME appimage_handover_contract COMMAND test_appimage_handover)
 endif()
 
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

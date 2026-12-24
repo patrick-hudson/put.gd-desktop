@@ -1519,6 +1519,16 @@ void TrayController::notifyDesktopSetup(const QString& code, const QString& mess
  if(code != "gnome_login_required" && code != "gnome_extension_updated")logError("desktop_setup",{code,message,{}},"desktop:"+code);
  notifyMessage(code, strings::tray::notice::desktop_setup(), message, code != "gnome_login_required" && code != "gnome_extension_updated");
 }
+bool TrayController::notifyHandoverDeferred(const QString& title, const QString& message) {
+#ifdef Q_OS_LINUX
+ const bool deliverable=bool(native_)||bool(tray_);
+#else
+ const bool deliverable=bool(tray_);
+#endif
+ if(!deliverable)return false;
+ notifyMessage("appimage_handover_deferred",title,message,false);
+ return true;
+}
 void TrayController::logError(const QString& kind,const Error& error,const QString& subject,const QString& action) {
  if(!errorLog_||!ErrorLog::userFacing(error))return;
  ErrorLog::Entry context;context.subject=subject;context.action=action;

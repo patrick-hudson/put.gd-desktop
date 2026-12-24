@@ -30,6 +30,14 @@ public:
  void shutdown(std::function<void()> finished={});
  QJsonObject status()const;
  QJsonObject viewState()const;
+ // Handover busy probes (#2976).
+ bool shortcutRecording()const{return shortcutRecording_||recordingRequestActive_||!recordingRequests_.isEmpty();}
+ bool busyTransitionOrCommand()const{return phase_==Phase::Starting||phase_==Phase::Closing||phase_==Phase::Stopping||!commands_.isEmpty()||!pending_.isEmpty()||!activations_.isEmpty();}
+ bool hasUnsavedCheckpoint()const;
+ bool helperReady()const{return !stopping_&&phase_==Phase::Ready&&control_!=nullptr;}
+ // Asks the live UI helper whether Settings/Album have unsaved edits or a modal/file dialog is open.
+ // Calls reply({}) when idle, or reply(part) when busy or unreachable (fail-closed).
+ void checkHandoverBusy(std::function<void(QString part)> reply,int timeoutMs=2500);
 signals:
  void failure(putgd::Error error);
  void helperPidChanged(qint64 pid);

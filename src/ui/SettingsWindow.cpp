@@ -5222,6 +5222,13 @@ bool SettingsWindow::hasRetainedDrafts()const{
  for(const auto& editor:profileEditors_)if(editor.toObject()["providers"].toObject().size()>1)return true;
  return false;
 }
+bool SettingsWindow::hasUnsavedEdits()const{
+ if(dirty_||conflict_||autosaveBlocked_||savePending()||!notSaved_.isEmpty()||typingControl_!=nullptr||
+    hasRetainedDrafts()||setupAccepting_>0||!setupJobs_.isEmpty()||
+    (encryptPanel_&&encryptPanel_->hasTypedPassphrase()))return true;
+ const auto baseline=settings_.document().isEmpty()?baseDocument_:settings_.document();
+ return !baseline.isEmpty()&&candidate()!=baseline;
+}
 void SettingsWindow::configurationChanged(){
  if(baseRevision_!=settings_.revision()||observed_!=settings_.metadata()["observedRevision"].toString())resetCredentialSecretDisplay();
  // #1871: a saved SFTP address may resolve to another host, user or key.
