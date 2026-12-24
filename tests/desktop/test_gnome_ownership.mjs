@@ -858,3 +858,79 @@ print('PASS helper PID rejection and unauthorized caller refusal');
 
     print('PASS own banner dismissal hides only put.gd banners, preserves notifications, and waits only when visible');
 }
+
+// 9. Hotkeys are allowed in NORMAL, POPUP and OVERVIEW, never on lock/unlock/login/system-modal, and Esc stops at RegionSelector (#3765).
+{
+    context.Shell.ActionMode = {
+        NONE: 0,
+        NORMAL: 1 << 0,
+        OVERVIEW: 1 << 1,
+        LOCK_SCREEN: 1 << 2,
+        UNLOCK_SCREEN: 1 << 3,
+        LOGIN_SCREEN: 1 << 4,
+        SYSTEM_MODAL: 1 << 5,
+        LOOKING_GLASS: 1 << 6,
+        POPUP: 1 << 7,
+    };
+    context.Meta.KeyBindingFlags = {IGNORE_AUTOREPEAT: 1};
+    context.Meta.KeyBindingAction = {NONE: 0};
+    context.Meta.external_binding_name_for_action = actionId => `external-grab-${actionId}`;
+    let nextGrabId = 100;
+    const grabbed = new Map();
+    const allowed = new Map();
+    context.global.display.grab_accelerator = accel => {
+        const gid = ++nextGrabId;
+        grabbed.set(gid, accel);
+        return gid;
+    };
+    context.global.display.ungrab_accelerator = gid => grabbed.delete(gid);
+    context.Main.wm = {allowKeybinding: (name, mode) => allowed.set(name, mode)};
+
+    const {extension} = fixture();
+    extension._bindings = new Map();
+    const res = await bridge(extension, 'BindAsync', [JSON.stringify({
+        desktop: {requested: 'Ctrl+Shift+3', accelerator: '<Control><Shift>3'},
+        region: {requested: 'Ctrl+Shift+1', accelerator: '<Control><Shift>1'},
+        window: {requested: 'Ctrl+Shift+2', accelerator: '<Control><Shift>2'},
+    })]);
+    assert.equal(res.bindings.desktop.bound, true);
+    assert.equal(res.bindings.region.bound, true);
+    assert.equal(res.bindings.window.bound, true);
+    assert.equal(extension._bindings.size, 3);
+
+    const expectedMode = Shell.ActionMode.NORMAL | Shell.ActionMode.POPUP | Shell.ActionMode.OVERVIEW;
+    const forbiddenMask = Shell.ActionMode.LOCK_SCREEN | Shell.ActionMode.UNLOCK_SCREEN |
+        Shell.ActionMode.LOGIN_SCREEN | Shell.ActionMode.SYSTEM_MODAL | Shell.ActionMode.LOOKING_GLASS;
+    for (const gid of extension._bindings.keys()) {
+        const mode = allowed.get(`external-grab-${gid}`);
+        assert.equal(mode, expectedMode);
+        assert.equal(mode & forbiddenMask, 0);
+    }
+
+    extension._unbind();
+    assert.equal(extension._bindings.size, 0);
+    assert.equal(grabbed.size, 0);
+    for (const mode of allowed.values())
+        assert.equal(mode, Shell.ActionMode.NONE);
+
+    // Esc in RegionSelector stops the key event and pops only the selector's own grab.
+    context.Clutter.EVENT_STOP = 1;
+    context.Clutter.EventType.KEY_PRESS = 3;
+    context.Clutter.KEY_Escape = 0xff1b;
+    const popped = [];
+    const selectorGrab = {id: 'selector-grab', is_revoked: () => false};
+    context.Main.pushModal = () => selectorGrab;
+    context.Main.popModal = grab => popped.push(grab);
+    const hint = {opacity: 255, ease() {}, remove_all_transitions() {}};
+    const selector = Object.assign(Object.create(globalThis.RegionSelector.prototype), {
+        _hint: hint, _closed: false, _grab: null, _finish: null, _hintTimer: 0,
+        show() {}, hide() {}, destroy() {},
+    });
+    const pending = selector.selectAsync();
+    const handled = selector._input({type: () => Clutter.EventType.KEY_PRESS, get_key_symbol: () => Clutter.KEY_Escape});
+    assert.equal(handled, Clutter.EVENT_STOP);
+    assert.equal(await pending, null);
+    assert.deepEqual(popped, [selectorGrab]);
+
+    print('PASS hotkeys allow OVERVIEW without lock/modal modes and Esc stops at RegionSelector');
+}
