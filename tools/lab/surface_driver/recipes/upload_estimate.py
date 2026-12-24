@@ -140,8 +140,8 @@ def _recorded(ctx, scope):
         while _bytes(ctx, path) < ENOUGH:
             if (now := review._inspect(ctx, rid))['state'] != 'recording':
                 ctx.blocked('the recording ended by itself at %s MB: %s, %s' % (amount(_bytes(ctx, path)), now['state'], now.get('stopReason')))
-            if time.monotonic() - began > 600:   # a virtual machine records about 25 MB a minute
-                ctx.blocked('after ten minutes the recording has only %s MB' % amount(_bytes(ctx, path)))
+            if time.monotonic() - began > 900:   # a virtual machine records 18 to 25 MB a minute
+                ctx.blocked('after a quarter of an hour the recording has only %s MB' % amount(_bytes(ctx, path)))
             time.sleep(3)
         ctx.call('recording.stop', {'id': rid})
     ctx.wait(lambda: review._inspect(ctx, rid)['state'] == 'reviewing', 'the recording is in review', timeout=60)
@@ -230,7 +230,7 @@ def _clicked(ctx, scope, rid):
     ctx.expect(said and exact() and size > LIMIT, CLICKED)
 
 
-@recipe(NAME, needs=('selector-desktop',), timeout=1800, red=in_turn.red)
+@recipe(NAME, needs=('selector-desktop',), timeout=2400, red=in_turn.red)
 @in_turn.check
 def upload_estimate(ctx):
     """A clip that may be over 200 MB is said above Upload, an eighth of it is not, and Upload can be clicked all the same."""
