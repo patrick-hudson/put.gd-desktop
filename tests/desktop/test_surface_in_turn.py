@@ -39,6 +39,7 @@ class Context:
         out.mkdir()
         plain = SimpleNamespace(text=str, value=lambda value: value)
         self.out, self.red, self.broken, self.proved, self.frames = out, red, False, [], []
+        self.notes = []
         self.recipe = SimpleNamespace(name='page.lamp', interactions=names, checks=(), red=in_turn.red)
         self.evidence = SimpleNamespace(out=out, redactor=plain)
 
@@ -59,7 +60,7 @@ class Context:
         self.frames.append(Frame(label, label + '.png'))
 
     def note(self, text):
-        pass
+        self.notes.append(text)
 
     def blocked(self, reason):
         raise RecipeBlocked(reason)
@@ -449,9 +450,10 @@ class WordsBesideTheIcon(unittest.TestCase):
                 with contextlib.suppress(OSError):
                     sent.sendall(b'PUT /bucket/big.bin HTTP/1.1\r\nHost: lab\r\nContent-Length: %d\r\n\r\n' % self.BIG + bytes(self.BIG))
                     if sent.recv(99) and app['sent'] is sent and not wrong.get('slow'):
-                        app['does'] = 'complete'
                         if not wrong.get('never_complete'):
-                            app['history'].append({'activity': 'complete', 'at': str(app['uploads'])})
+                            app['history'] += [{'activity': 'complete', 'at': '2026-12-24T16:0%d:01.000Z' % app['uploads']},
+                                               {'activity': 'idle', 'at': '2026-12-24T16:0%d:0%sZ' % (app['uploads'], wrong.get('until', '2.500'))}]
+                        app['does'] = 'complete'
             threading.Thread(target=send, daemon=True).start()
 
         def over(ctx=None):
@@ -529,7 +531,7 @@ class WordsBesideTheIcon(unittest.TestCase):
                 clean_up(ctx)
                 self.assertEqual(set(held) - {'uploading'}, set(), 'the pointer is there before the upload goes on')
                 self.assertEqual(bool(away), bool(wrong.get('driver')))
-                self.uploads = app['uploads']
+                self.uploads, self.notes = app['uploads'], ctx.notes
 
     def test_it_passes_when_the_words_are_right_and_says_which_are_not(self):
         self.run_it(False)
@@ -554,6 +556,8 @@ class WordsBesideTheIcon(unittest.TestCase):
         for misses, uploads in ((1, 1), (2, 2)):
             self.run_it(False, bar_misses=misses)
             self.assertEqual(self.uploads, once + uploads)
+            self.assertEqual([note for note in self.notes if note.startswith('upload ')], ['upload %d: put.gd was at complete for 1.50 seconds, and the bar %s it'
+                             % (number + 1, 'did not draw' if number < misses else 'drew') for number in range(misses + 1)])
         with self.assertRaisesRegex(RecipeFailed, 'says Upload complete'):
             self.run_it(False, bar_misses=3)
         self.assertEqual(self.uploads, once + 2)
@@ -561,6 +565,9 @@ class WordsBesideTheIcon(unittest.TestCase):
             self.run_it(True, bar_misses=1)
         with self.assertRaisesRegex(RecipeFailed, 'says Upload complete'):      # put.gd itself never got there
             self.run_it(False, bar_misses=1, never_complete=True)
+        self.assertEqual(self.uploads, once)
+        with self.assertRaisesRegex(RecipeFailed, 'says Upload complete'):      # or it rushed past
+            self.run_it(False, bar_misses=1, until='1.900')
         self.assertEqual(self.uploads, once)
 
     def test_where_only_the_name_is_drawn_it_neither_passes_nor_fails(self):

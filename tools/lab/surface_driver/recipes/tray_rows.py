@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import shlex
 import time
+from datetime import datetime
 
 from tools.lab.surface_driver import seen, tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
@@ -330,6 +331,7 @@ def attention(ctx):
 DRAWS_TOOLTIPS = ('nixos',)
 HELD_SECONDS = 600          # as long as the storage server of the checks holds an upload
 COMPLETE_SECONDS = 1.5      # put.gd says "Upload complete" no longer than that
+SEEN_SECONDS = 1    # words that stand shorter than this can't be asked of the bar
 
 
 def _tooltip_box(before, now, panel, box):
@@ -405,6 +407,12 @@ def _progress(lines):
 def _stages(ctx):
     """What put.gd itself has shown on its icon lately, and when."""
     return [(stage['activity'], stage['at']) for stage in ctx.call('ui.snapshot')['diagnostics']['trayIcon'].get('history', [])]
+
+
+def _complete_for(stages):
+    """For how many seconds put.gd was at "complete", by its own record STAGES. 0 if it never was, or if it still is."""
+    when = lambda at: datetime.fromisoformat(at.replace('Z', '+00:00'))
+    return max(((when(after[1]) - when(stage[1])).total_seconds() for stage, after in zip(stages, stages[1:]) if stage[0] == 'complete'), default=0)
 
 
 class _Tooltip:
@@ -676,13 +684,16 @@ def tooltip(ctx):
     def complete():
         if ctx.broken:
             tip.hold()      # as release() does it
-        for again in (True, True, False):
+        for number in (1, 2, 3):
             right = tip.watch('complete', 'Upload complete')
-            # Mint's bar leaves words out when put.gd changes them twice at nearly the same moment: "Finalizing" stood there for all of the 1.5
-            # seconds, once in 12 uploads (2026-12-24). Only if put.gd itself was at "complete" is there another upload, at most three in all.
-            if right or ctx.broken or not again or not any(stage[0] == 'complete' for stage in _stages(ctx) if stage not in earlier[0]):
+            if ctx.broken or right and number == 1:
                 break
-            ctx.note('put.gd was at complete, and the bar did not draw it; another upload')
+            # On Mint "Finalizing" once stood there for all of the 1.5 seconds, in one of 12 uploads, while put.gd's own record said "complete"
+            # (2026-12-24). So there is another upload, at most three in all, but only if put.gd was at "complete" long enough to be seen.
+            stood = _complete_for([stage for stage in _stages(ctx) if stage not in earlier[0]])
+            ctx.note('upload %d: put.gd was at complete for %.2f seconds, and the bar %s it' % (number, stood, 'drew' if right else 'did not draw'))
+            if right or number == 3 or stood < SEEN_SECONDS:
+                break
             upload()
             release()
         ctx.expect(right, says_complete)
