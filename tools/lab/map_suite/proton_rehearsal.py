@@ -198,18 +198,21 @@ def clicks(g, out):
         start(g)
         row = g.ask('upload', 240, script='made_up.py')
         proton.tell(g, 'in_history', id=row['id'])
-        for name in ('Create share link', 'Inspect link'):
-            if name == 'Inspect link':
+        for name in ('Create share link', 'Inspect link', 'Revoke link…'):
+            if name != 'Create share link':
                 g.ask('share', script='made_up.py')
-            guest.Guest.frame(g, 'before-' + name.replace(' ', '-').lower())
+            picture = name.replace(' ', '-').strip('…').lower()
+            guest.Guest.frame(g, 'before-' + picture)
             with proton.offline(g):
                 try:
                     checks.under_history(g, name)
+                    if name == 'Revoke link…':
+                        g.click(checks.QUESTION, 'Revoke link')
                     if not proton.tell(g, 'outcome', id=row['id'])['new']:
                         wrong.append('a click on %s did nothing' % name)
                 except guest.CouldntRun as error:
                     wrong.append(str(error))
-                    guest.Guest.frame(g, name.replace(' ', '-').lower())      # nothing of an account is on this screen
+                    guest.Guest.frame(g, picture)      # nothing of an account is on this screen
     finally:
         g.check_out = before
     guest.nightly.save(folder / 'clicks.json', dict(wrong=wrong))
