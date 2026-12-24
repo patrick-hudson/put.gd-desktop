@@ -34,7 +34,7 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     from tools.lab.map_suite import guest, proton, source
     guard.machine, guard.EVERY = lambda: 'd69', .1
     proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 3
-    proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, 0
+    proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, float(os.environ.get('SHORTEST', 0))
     proton.alone = proton.online = lambda _: None
     guest.Guest.ask = lambda self, command, *_, **__: [1]
 
@@ -81,6 +81,10 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
         return dict(recipe=check.name, result='failed' if more else 'passed', seconds=1, at='now', reason='it says so of putgd-lab-map-20261223T010203Z')
     guest.attempt = attempt
     guest.every_break = lambda g, check: attempt(g, check, 'red')
+    if sys.argv[1] == 'go-home':
+        (home / 'went').open('a').write('x')
+        if 'gone' in os.environ.get('BAD', ''):
+            raise SystemExit(1)
     if sys.argv[1] == 'reap':
         print(guard.reap())
     else:
@@ -223,24 +227,112 @@ def test_the_guest_stays_as_it_is_unless_the_session_came_back(start, tmp_path, 
 def homeward(home):
     """Wait for the process that brings the session home after its runner was killed."""
     end, out = time.monotonic() + 40, next(p.parent for p in home.glob('runs/*/loan.json'))
-    while guard.alive(*json.loads((out / proton.LOAN).read_text())['alone']):
+    while any(b'go-home' in guard.read_proc(pid, 'cmdline') for pid in guard.using(out)):
         assert time.monotonic() < end
         time.sleep(.05)
 
 
-def test_a_killed_runner_keeps_no_other_job_waiting(start, tmp_path):
-    process = start(wait=False, BAD='slow', CHECK='40')
+def killed(start, check='40'):
+    """A run whose runner was killed during the check. `lend` goes on until there is a file `go on`."""
+    process = start(wait=False, BAD='slow', CHECK=check)
     process.kill()
-    process.communicate(timeout=50)
+    process.wait()
+
+
+def test_a_killed_runner_keeps_no_other_job_waiting_and_one_process_goes_home(start, tmp_path):
+    killed(start)
     began = time.monotonic()
     assert start('reap', BAD='slow')[1] == 0
     out = state(tmp_path)[3]
-    loan = json.loads((out / proton.LOAN).read_text())
     # `lend` is not back yet: the guard is done, and the way home goes on by itself. Without it each of the five steps would wait 3 seconds.
-    assert guard.alive(*loan['alone']) and state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12
+    assert state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12 and (tmp_path / 'went').read_text() == 'x'
+    end = time.monotonic() + 20
+    while 'bring-home' not in (out / 'way-home.txt').read_text() or 'go-home, PID' not in (out / proton.KEPT).read_text():
+        assert time.monotonic() < end
+        time.sleep(.05)
+    before = (out / proton.LOAN).read_bytes()
+    for other in ('bring-home', 'go-home'):
+        said, code = start(other, str(out))
+        assert code == 1 and 'Nothing was changed: go-home, PID' in said and (out / proton.LOAN).read_bytes() == before
     (tmp_path / 'go on').touch()
     homeward(tmp_path)
     assert state(tmp_path)[:3] == (False, False, ['check', 'lend', 'check']) and 'lock is free' in (out / 'way-home.txt').read_text()
+    assert not (out / proton.KEPT).exists()
+
+
+def test_two_that_go_home_at_once_are_one(start, tmp_path):
+    killed(start, check='3')
+    out = state(tmp_path)[3]
+    two = [start('go-home', str(out), wait=False, until='pid', BAD='slow') for _ in range(2)]
+    end = time.monotonic() + 20
+    while all(process.poll() is None for process in two):
+        assert time.monotonic() < end, 'both work on the loan'
+        time.sleep(.05)
+    (tmp_path / 'go on').touch()
+    said = sorted(process.communicate(timeout=50)[0].count('Nothing was changed') for process in two)
+    assert said == [0, 1] and state(tmp_path)[:3] == (False, False, ['check', 'lend', 'check'])
+
+
+def test_nobody_brings_home_what_a_living_runner_has(start, tmp_path):
+    process = start(wait=False, CHECK='15')
+    out = state(tmp_path)[3]
+    before = (out / proton.LOAN).read_bytes()
+    said, code = start('bring-home', str(out))
+    assert code == 1 and 'Nothing was changed: the runner, PID %d' % process.pid in said
+    assert process.poll() is None and state(tmp_path)[:3] == (True, True, ['check', 'lend']) and (out / proton.LOAN).read_bytes() == before
+    assert not (out / proton.KEPT).exists() and not (out / proton.OVER).exists()
+    process.terminate()
+    process.communicate(timeout=50)
+    assert state(tmp_path)[:2] == (False, False)
+
+
+@pytest.mark.parametrize('bad', ['gone', 'slow'])
+def test_when_the_process_that_goes_home_dies_a_person_is_told(start, tmp_path, bad):
+    killed(start)
+    assert start('reap', BAD=bad)[1] == 0
+    out = state(tmp_path)[3]
+    if bad == 'slow':
+        end = time.monotonic() + 20
+        while 'go-home, PID' not in (out / proton.KEPT).read_text():
+            assert time.monotonic() < end
+            time.sleep(.05)
+        os.kill(int(re.search(r'go-home, PID (\d+)', (out / proton.KEPT).read_text())[1]), signal.SIGKILL)
+    homeward(tmp_path)
+    assert (tmp_path / 'went').read_text() == 'x', 'one for all five steps'
+    assert state(tmp_path)[:2] == (True, True) and 'bring-home %s' % out in (out / proton.KEPT).read_text()
+    (tmp_path / 'go on').touch()
+    said, code = start('bring-home', str(out))
+    assert code == 0 and 'lock is free' in said and state(tmp_path)[:3] == (False, False, ['check', 'lend', 'check']) and not (out / proton.KEPT).exists()
+
+
+def test_a_loan_with_too_little_time_is_not_begun(start, tmp_path):
+    said, code = start(SHORTEST='100')
+    assert code == 75 and 'too little time was left for a loan' in said and 'lock is free' in said
+    assert state(tmp_path)[:3] == (False, False, ['check'])
+
+
+def test_what_two_processes_note_is_kept(tmp_path):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r'))
+    words = 'import sys\nfrom pathlib import Path\nfrom tools.lab.map_suite import proton\nfor n in range(100): proton.note(Path(sys.argv[1]), **{sys.argv[2] + str(n): n})'
+    both = [subprocess.Popen([sys.executable, '-c', words, str(tmp_path), name], cwd=guest.ROOT) for name in 'ab']
+    assert [process.wait(timeout=50) for process in both] == [0, 0]
+    assert len(proton.note(tmp_path)[1]) == 201 and not list(tmp_path.glob('*.new'))
+
+
+def test_a_tool_that_nobody_noted_is_waited_for_and_not_started_twice(tmp_path, monkeypatch):
+    """Whoever started it died before it could write that down."""
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567'), session='map-suite-1'))
+    script = tmp_path / proton.TOOL.name
+    script.write_text(SLEEP % 2)
+    begun = []
+    monkeypatch.setattr(proton, 'lending', lambda *_: False)
+    for action, do in (('check', lambda: proton.look(tmp_path, 'after', None)), ('recover', lambda: proton.recover(tmp_path, None))):
+        with runs(str(script), action, '--session', 'map-suite-1') as tool, monkeypatch.context() as patch:
+            (tmp_path / 'looked-after').write_text('0')
+            patch.setattr(proton, 'home', lambda *_: tool.poll() is not None)
+            patch.setattr(proton.subprocess, 'Popen', lambda *_, **__: begun.append(action))
+            answer = do()
+            assert tool.poll() is not None and not begun and answer in (True, None)
 
 
 def goes_on(home, process):
@@ -821,6 +913,7 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
     monkeypatch.setattr(checks, 'under_history', lambda g, name: drive.press(name))
     monkeypatch.setattr(checks.time, 'sleep', lambda _: None)
     check, = proton.chosen('proton.history-link', 'kubuntu-kde-wayland', 'deb')
+    monkeypatch.setenv('PUTGD_MAP_KEPT', str(tmp_path / 'kept'))
     folders = [tmp_path / 'r', tmp_path / 'r-red']
     for folder in folders:
         folder.mkdir()

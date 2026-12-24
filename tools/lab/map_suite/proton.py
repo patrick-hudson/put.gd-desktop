@@ -14,7 +14,7 @@ Proton gives out a new token at every refresh, so while the loan lasts the guest
 - What the guard runs at the end of every job, also of a stopped or killed one, waits for `lend`, and asks its receipt whether the
   session is home, by Tier 1's rule. Only then is the guest retired. The guard gives that only minutes, so this program then waits
   itself, without any limit; if it was killed, another process does. Nothing here ever ends proton_lab.py. If the session does not come
-  home, the guest stays up, and RUNFOLDER/GUEST-KEPT.txt says where. The Proton lock is freed only when nothing of the run uses the session.
+  home, the guest stays up, and RUNFOLDER/GUEST-KEPT.txt says where. One process at a time works on a loan; another says who does. The Proton lock is freed only when nothing of the run uses the session.
 - The guest can't outgrow its place: its whole disk is taken from the free space at the start, and QEMU can't write past it.
 - It is the only guest on this builder, and no other may start while it runs. It has 45 minutes from its start. The check is ended wherever
   it is while there is still time to take its links back in, and with too little time left nothing new starts.
@@ -127,12 +127,37 @@ def until(done, seconds):
     return True
 
 
+@contextlib.contextmanager
+def holding(path, wait=True):
+    """A lock that the kernel frees when its holder dies. True, or False when somebody else has it and nobody wants to WAIT."""
+    with path.open('a') as place:
+        try:
+            fcntl.flock(place, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+
+
 def note(out, **more):
     """What the run keeps about its loan: yes, no and the guest's place, nothing of the session."""
-    loan = dict(json.loads((out / LOAN).read_text()), **more)
-    if more:
-        nightly.save(out / LOAN, loan)
+    if not more:
+        loan = json.loads((out / LOAN).read_text())
+        return Path(loan['run']), loan
+    with holding(out / 'note.lock'):
+        loan, new = dict(note(out)[1], **more), out / ('loan.%d.new' % os.getpid())
+        nightly.save(new, loan)
+        os.replace(new, out / LOAN)
     return Path(loan['run']), loan
+
+
+@contextlib.contextmanager
+def working(out, who):
+    """One at a time works on a loan: its runner for its whole life, or else one go-home or bring-home. None, or who does."""
+    with holding(out / 'working', wait=False) as mine:
+        if mine:
+            (out / 'working').write_text('%s, PID %d, since %s' % (who, os.getpid(), utc()))
+        yield None if mine else (out / 'working').read_text() or 'another process'
 
 
 def unmarked():
@@ -149,11 +174,14 @@ def look(out, when, seconds):
     With its sweep of old links it may take 900 s, and nobody ends it: that would leave the lab's own put.gd open and the Proton lock taken."""
     _, loan = note(out)
     answer = out / ('looked-' + when)
-    if when not in loan:
+    if when not in loan:    # or whoever started one died before it could note that
+        if not until(lambda: not tool(loan['session'], 'check'), seconds):
+            return None
+    if when not in loan and not answer.exists():
         words = [sys.executable, str(TOOL), 'check', '--session', loan['session'], '--owner', OWNER]
         process = subprocess.Popen(['sh', '-c', '"$@"; echo $? > "$0.part"; mv "$0.part" "$0"', str(answer), *words], cwd=ROOT, env=unmarked(), **ALONE)
         _, loan = note(out, **{when: [process.pid, guard.processes()[process.pid][0]]})
-    ended = until(lambda: not guard.alive(*loan[when]), seconds)
+    ended = when not in loan or until(lambda: not guard.alive(*loan[when]), seconds)
     return answer.read_text().strip() == '0' if answer.exists() else False if ended else None
 
 
@@ -169,13 +197,12 @@ def recover(out, seconds, again=False):
     """Tier 1's one try when `lend` ended with the session still in the guest. It may be carrying the session at any moment, so it is
     waited for and never ended. AGAIN: a person wants another try."""
     run, loan = note(out)
-    if not lending(run, loan['session']) and not home(run, loan['session']) and (again or not loan.get('recover_tried')):
+    ended = lambda: not tool(loan['session'], 'recover')
+    if until(ended, seconds) and not lending(run, loan['session']) and not home(run, loan['session']) and (again or not loan.get('recover_tried')):
         note(out, recover_tried=utc())
         words = [sys.executable, str(TOOL), 'recover', str(newest_receipt(run, loan['session'])[0]), '--session', loan['session'], '--owner', OWNER]
-        process = subprocess.Popen(words, cwd=ROOT, env=unmarked(), **ALONE)
-        note(out, recovering=[process.pid, guard.processes()[process.pid][0]])
-    if recovering := note(out)[1].get('recovering'):
-        until(lambda: not guard.alive(*recovering), seconds)
+        subprocess.Popen(words, cwd=ROOT, env=unmarked(), **ALONE)
+        until(ended, seconds)
 
 
 def look_after(out, seconds):
@@ -250,17 +277,41 @@ def keep(out, why):
     print(words, flush=True)
 
 
+def step(out, name):
+    """One step of the way back, as the guard's command."""
+    with holding(out / 'step', wait=False) as mine:     # the last runner's own step may still end
+        if mine and guard.alive(*note(out)[1]['runner']):
+            return WAY_BACK[name](out, WAITING) or 0
+    return go_on_alone(out)
+
+
 def go_on_alone(out):
     """When the runner was killed, the guard runs the way back while it keeps every other job here from starting. So that takes no time then:
-    a process of its own brings the session home, however long it takes. True when there is one."""
-    _, loan = note(out)
-    if guard.alive(*loan['runner']):
-        return False
-    if not guard.alive(*loan.get('alone', (0, ''))):
-        with (out / 'way-home.txt').open('a') as said:
-            process = subprocess.Popen([sys.executable, str(ME), 'go-home', str(out)], cwd=ROOT, env=unmarked(), **dict(ALONE, stdout=said, stderr=said))
-        note(out, alone=[process.pid, guard.processes()[process.pid][0]])
-    return True
+    one process of its own brings the session home, however long it takes. Never a second one: if it dies too, a person has to look."""
+    with working(out, 'the start of go-home') as other:
+        loan = note(out)[1]
+        if other or 'alone' in loan or complete(loan):
+            return 0
+        note(out, alone=utc())
+        if not loan.get('home'):
+            keep(out, 'its runner was killed, and go-home has to bring the session home. way-home.txt says how far that is')
+    with (out / 'way-home.txt').open('a') as said:
+        subprocess.Popen([sys.executable, str(ME), 'go-home', str(out)], cwd=ROOT, env=unmarked(), **dict(ALONE, stdout=said, stderr=said))
+    return 0
+
+
+def go_home(out, name):
+    """The whole way back without its runner: go-home by itself, or bring-home for a person, who may also try `recover` again."""
+    with working(out, name) as other:
+        if other:
+            print('Nothing was changed: %s works on this loan' % other, flush=True)
+            return 1
+        print('%s %s, PID %d, brings the session home. If it ends without a word on the guest and the lock: %s bring-home %s' % (
+            utc(), name, os.getpid(), ME, out), flush=True)
+        if not note(out)[1].get('home'):
+            keep(out, '%s, PID %d, is bringing the session home' % (name, os.getpid()))
+        bring_home(out, again=name == 'bring-home')
+        return finish(out, Path(note(out)[1]['red']))
 
 
 WAY_BACK = {'wait': wait_for_lend, 'recover': recover, 'look-after': look_after, 'free-lock': free_lock, 'retire': retire}
@@ -268,12 +319,13 @@ WAY_BACK = {'wait': wait_for_lend, 'recover': recover, 'look-after': look_after,
 
 def bring_home(out, again=False):
     """Every step once more, now for as long as each takes."""
-    for step in WAY_BACK.values():
-        try:
-            code = step(out, None, **(dict(again=True) if again and step is recover else {}))
-        except Exception as error:      # the last step looks for itself, and keeps the guest unless the session is home
-            print('%s: %s' % (step.__name__, type(error).__name__), flush=True)
-            code = 1
+    with holding(out / 'step'):     # a step of a runner that was killed has its own end
+        for do in WAY_BACK.values():
+            try:
+                code = do(out, None, **(dict(again=True) if again and do is recover else {}))
+            except Exception as error:      # the last step looks for itself, and keeps the guest unless the session is home
+                print('%s: %s' % (do.__name__, type(error).__name__), flush=True)
+                code = 1
     return code
 
 
@@ -591,32 +643,33 @@ def main(argv=None):
     if args.action in ('lent', 'checks'):
         return dict(lent=lent, checks=checks)[args.action](args.out)
     if args.action in ('bring-home', 'go-home'):
-        bring_home(args.out, again=args.action == 'bring-home')
-        return finish(args.out, Path(note(args.out)[1]['red']))
+        return go_home(args.out, args.action)
     if args.action in WAY_BACK:
-        return 0 if go_on_alone(args.out) else WAY_BACK[args.action](args.out, WAITING) or 0
+        return step(args.out, args.action)
     out = red = None
-    try:
-        chosen(args.check, args.desktop, args.package)
-        _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
-        out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
-        red = out.with_name(out.name + '-red')
-        for folder in (out, red):
-            folder.mkdir(parents=True, mode=0o700)
-            nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=args.check,
-                                                   mode='guest', red=folder == red, started=utc()))
-        print(out, flush=True)
-        execute(json.loads((out / 'run.json').read_text()), out, red)
-    except (CouldntRun, guard.CouldntRun) as error:
-        print(json.dumps({'result': guest.COULDNT_RUN, 'reason': clean(str(error))}), flush=True)
-    except (Exception, SystemExit) as error:      # also told to stop: the guard's commands have run by now
-        print(json.dumps({'result': guest.COULDNT_RUN, 'reason': 'the runner ended: ' + type(error).__name__}), flush=True)
-        if out:
-            (out / 'error.txt').write_text(guest.whereabouts(error))
-    if out and (out / LOAN).exists() and not complete(note(out)[1]):
-        print('%s the way back takes longer than the guard waits; now without a limit. Do not stop this.' % utc(), flush=True)
-        bring_home(out)
-    return finish(out, red)
+    with contextlib.ExitStack() as life:       # what the runner holds until its end
+        try:
+            chosen(args.check, args.desktop, args.package)
+            _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
+            out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
+            red = out.with_name(out.name + '-red')
+            for folder in (out, red):
+                folder.mkdir(parents=True, mode=0o700)
+                nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=args.check,
+                                                       mode='guest', red=folder == red, started=utc()))
+            print(out, flush=True)
+            life.enter_context(working(out, 'the runner'))
+            execute(json.loads((out / 'run.json').read_text()), out, red)
+        except (CouldntRun, guard.CouldntRun) as error:
+            print(json.dumps({'result': guest.COULDNT_RUN, 'reason': clean(str(error))}), flush=True)
+        except (Exception, SystemExit) as error:      # also told to stop: the guard's commands have run by now
+            print(json.dumps({'result': guest.COULDNT_RUN, 'reason': 'the runner ended: ' + type(error).__name__}), flush=True)
+            if out:
+                (out / 'error.txt').write_text(guest.whereabouts(error))
+        if out and (out / LOAN).exists() and not complete(note(out)[1]):
+            print('%s the way back takes longer than the guard waits; now without a limit. Do not stop this.' % utc(), flush=True)
+            bring_home(out)
+        return finish(out, red)
 
 
 def complete(loan):
