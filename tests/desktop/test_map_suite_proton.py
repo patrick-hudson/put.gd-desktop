@@ -811,10 +811,12 @@ def test_the_clean_up_ends_in_its_time_although_everything_hangs(tmp_path, monke
     def command(*_, input, timeout, **__):
         kind = 'mend' if 'iptables' in input else 'look' if 'socket' in input else 'tidy' if ' tidy ' in input else 'ask'
         done.append((kind, clock[0]))
+        if kind == 'tidy':      # it answers 10 seconds before it is cut, and leaves time for the network
+            assert '"seconds": %d' % (timeout - 10) in input and clock[0] + timeout <= 1000 + proton.TIDYING - 30
         if kind == 'mend' or kind == 'tidy' and taking == 'hangs':
             spend(timeout)
             raise subprocess.TimeoutExpired('ssh', timeout)
-        spend({'look': 19, 'tidy': timeout - 10}.get(kind, 0))      # `tidy` was told to answer 10 seconds before it is cut
+        spend({'look': 19, 'tidy': timeout - 10}.get(kind, 0))
         return SimpleNamespace(returncode=0, stderr='', stdout={'look': network, 'tidy': '{"result": {"taken": 1, "left": 1}}'}.get(kind, '{"result": [1]}'))
     monkeypatch.setattr(guest.lab, 'command', command)
     monkeypatch.setattr(proton, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=spend, time=time.time))
@@ -869,7 +871,7 @@ def test_a_program_that_a_guest_lacks_is_named(tmp_path, monkeypatch, desktop):
 
 
 def test_an_open_link_is_told_also_when_the_session_is_not_home(tmp_path, monkeypatch, capsys):
-    proton.note(tmp_path, red=str(tmp_path / 'red'), home=False)
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red'), home=False))
     (tmp_path / 'proton.sharing').mkdir()
     (tmp_path / 'proton.sharing' / proton.SENT).write_text('2026-12-24T19:55:59Z\n')
     assert proton.finish(tmp_path, tmp_path / 'red') == 1
@@ -914,7 +916,7 @@ def test_an_open_link_is_in_the_result_with_its_time(tmp_path, lock, monkeypatch
     words = 'A SHARE LINK MAY STILL BE OPEN, of an upload at ' + at
     folder, sharing = json.loads((tmp_path / 'results.json').read_text())['results']
     assert folder['reason'] == 'a step failed' and sharing['reason'] == words + '. a step failed'
-    truth = ', from proton.sharing. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is 12 hours old.'
+    truth = ', from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is 12 hours old.' % g.check_out
     assert words + truth in capsys.readouterr().out and (tmp_path / proton.OPEN).read_text() == words + truth + '\n' and 'SHARE LINK' not in (red / 'results.json').read_text()
 
 
