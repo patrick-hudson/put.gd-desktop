@@ -573,12 +573,15 @@ private slots:
  // #3921: closing the main window marks closeRequested with mainClosed, whereas a screen capture closing it does not.
  void mainWindowCloseMarksUserCloseButNotScreenCapture(){
   QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
-  QVERIFY(settings.save(Settings::developmentTemplate(),{}));
+  auto doc=Settings::defaults();auto archive=doc["archive"].toObject();archive["keepUploads"]=true;doc["archive"]=archive;
+  QVERIFY(settings.save(doc,{}));
   CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  PUTGD_TRY_VERIFY(fixture.operations().ready());
   {
    ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});
    device.send("activate",{{"view","settings"}});
    MainWindow* window=mainWindow();QVERIFY(window);
+   PUTGD_TRY_VERIFY(window->isVisible());
    window->close();
    PUTGD_TRY_VERIFY(!device.last("closeRequested").isEmpty());
    QVERIFY(device.last("closeRequested")["payload"].toObject()["mainClosed"].toBool());
@@ -588,6 +591,7 @@ private slots:
    ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});
    device.send("activate",{{"view","settings"}});
    MainWindow* window=mainWindow();QVERIFY(window);
+   PUTGD_TRY_VERIFY(window->isVisible());
    emit window->actionRequested("region");
    PUTGD_TRY_VERIFY(!device.last("closeRequested").isEmpty());
    QVERIFY(!device.last("closeRequested")["payload"].toObject()["mainClosed"].toBool());
