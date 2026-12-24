@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import recording_sound  # noqa: E402
 
 SOURCE = {'path': '/source.mkv', 'seconds': 45.0}
@@ -24,12 +24,16 @@ class Seen(unittest.TestCase):
         patcher = mock.patch.object(recording_sound.in_turn, 'found', lambda ctx, **what: self.found.update(what))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.ctx = SimpleNamespace(expect=self.expect)
+        self.ctx = SimpleNamespace(expect=self.expect, blocked=self.blocked, broken=False)
 
     @staticmethod
     def expect(right, what):
         if not right:
             raise RecipeFailed(what)
+
+    @staticmethod
+    def blocked(why):
+        raise RecipeBlocked(why)
 
 
 class TheLevelBar(unittest.TestCase):
@@ -56,15 +60,23 @@ class TheLevelBar(unittest.TestCase):
 
 
 class TheSoundOfTheFile(Seen):
-    def judged(self, look, **facts):
+    def judged(self, look, stolen=0, **facts):
         with mock.patch.object(recording_sound, '_heard', lambda ctx, saved: {'facts': facts, 'problems': []}):
-            look(self.ctx, None)
+            look(self.ctx, ('/out/with.mp4', [2500, 2700], stolen))
 
     def test_the_tone_has_to_be_there_nearly_all_the_time(self):
         self.judged(recording_sound._has_the_tone, tracks=1, tone=.99)
         for facts in ({'tracks': 0}, {'tracks': 1, 'tone': 0}, {'tracks': 1, 'tone': .6}):
             with self.subTest(facts), self.assertRaisesRegex(RecipeFailed, '^' + recording_sound.HAS + '; '):
                 self.judged(recording_sound._has_the_tone, **facts)
+
+    def test_a_busy_host_is_blamed_only_for_what_went_wrong(self):
+        self.judged(recording_sound._has_the_tone, stolen=30, tracks=1, tone=1)
+        with self.assertRaisesRegex(RecipeBlocked, 'the host was busy'):
+            self.judged(recording_sound._has_the_tone, stolen=30, tracks=1, tone=.6)
+        self.ctx.broken = True      # a red run still has to miss it
+        with self.assertRaisesRegex(RecipeFailed, 'the tone is heard in 0 %'):
+            self.judged(recording_sound._has_the_tone, stolen=30, tracks=1, tone=0)
 
     def test_with_the_box_off_there_is_no_sound_track_at_all(self):
         self.judged(recording_sound._has_none, tracks=0)

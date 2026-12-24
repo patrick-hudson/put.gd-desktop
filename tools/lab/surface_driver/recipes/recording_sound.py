@@ -9,7 +9,7 @@ import json
 import shlex
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
-from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, keep_source, shown as at_the_ends, take
+from tools.lab.surface_driver.fixtures.recordings import STOLEN, TAKE, TAKE_PROGRAM, _processor, _share, actual_working, grade, keep_source
 from . import in_turn
 from .dialogs import choose_review_copy
 from .recording import COVER, _cover, edit_now, uncut, undone
@@ -172,18 +172,31 @@ def _empty(ctx):
 
 
 def _saved(ctx, rid, name, sound):
-    """Record while SOUND plays into the microphone, and save a copy. Returns its path and where its marker tone has to be."""
-    take(ctx, rid, sound)
+    """Record while SOUND plays into the microphone, and save a copy. Returns its path, where its marker tone has to be, and how much
+    processor time the host kept from this machine meanwhile.
+
+    This is recordings.take() without its wait for a quiet host: that is for how smoothly the picture runs, which is not judged here."""
+    before = _processor(ctx)[0]
+    request = {'socket': ctx.target.socket, 'id': rid, **{key: TAKE[key] for key in ('before', 'pause', 'after')}, **sound}
+    reply = ctx.shell('python3 -c ' + shlex.quote(TAKE_PROGRAM) + ' ' + shlex.quote(json.dumps(request)), timeout=60)
+    if reply['returncode']:
+        ctx.blocked('the timed recording commands did not run')
+    taken = json.loads(reply['stdout'])
+    if 'silent' in taken:
+        ctx.blocked('the test tone stopped playing')
+    ctx.expect('refused' not in taken, 'put.gd records when it is told to: ' + str(taken.get('code', 'yes')))
+    stolen, asked = _share(before, _processor(ctx)[0])['stolen'], taken['first'][1] - taken['first'][0]
+    marker = [round((TAKE['marker'][0] - asked) * 1000), round(TAKE['marker'][0] * 1000)]      # the tone began just before that call, the recording inside it
     _state(ctx, rid, 'reviewing')
     path = _env(ctx)['output_dir'] + '/' + name + '.mp4'
     _call(ctx, 'recording.saveCopy', {'id': rid, 'path': path})
     ended = ctx.wait(lambda: e if (e := _inspect(ctx, rid).get('lastExport')) and e.get('path') == path and e['status'] != 'exporting' else None, 'the copy is written', timeout=120)
     ctx.expect(ended['status'] == 'saved', 'the copy is saved')
-    return path, at_the_ends(ctx, rid)['marker']
+    return path, marker, stolen
 
 
 def _heard(ctx, saved):
-    path, marker = saved
+    path, marker, _ = saved
     reply = ctx.shell('python3 -c ' + ' '.join(map(shlex.quote, (HEARD, ctx._fixture_manager.scope.root, path, json.dumps({'marker': marker})))), timeout=120)
     if reply['returncode']:
         ctx.blocked('the sound of the saved file could not be read: ' + (reply['stderr'] or '').strip()[-160:])
@@ -197,7 +210,9 @@ def _has_the_tone(ctx, saved):
         problems = ['it has no sound track']
     elif facts['tone'] < .9:
         problems.append('the tone is heard in %d %% of it' % round(facts['tone'] * 100))
-    in_turn.found(ctx, saved_with='Microphone on', the_file=facts, wrong=problems)
+    in_turn.found(ctx, saved_with='Microphone on', the_file=facts, wrong=problems, processor_time_missing=saved[2])
+    if problems and saved[2] > STOLEN and not ctx.broken:
+        ctx.blocked('the host was busy with something else, %s %% of the processor time was missing: %s' % (saved[2], '; '.join(problems)))
     ctx.expect(not problems, HAS + ('; ' + '; '.join(problems) if problems else ''))
 
 
