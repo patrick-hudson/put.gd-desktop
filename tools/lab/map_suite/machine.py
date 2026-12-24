@@ -127,7 +127,7 @@ def asset(desktop, package=None):
 
 
 def monitor(run, command):
-    with lab.QMP(run / 'qmp.sock', timeout=240) as qmp:
+    with lab.QMP(run / 'qmp.sock', timeout=guest.STATE_SECONDS) as qmp:
         said = qmp.execute('human-monitor-command', {'command-line': command})
     if said.strip():
         raise CouldntRun('the virtual machine refused a command: ' + said.strip().splitlines()[0])
