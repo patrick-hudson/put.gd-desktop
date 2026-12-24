@@ -1213,13 +1213,12 @@ def incomplete_uploads_kept(ctx: Context):
     upload = ctx.fixture('events.expired-multipart')
     ctx.break_here()
     upload.automatic_cleanup(allowed=getattr(ctx, 'abort_allowed', False))
-    left = upload.listing()
-    in_turn.found(ctx, uploads_left_at_the_storage=len(left))
     shows = 'the desktop shows how many uploads are left and in which bucket'
     with proves(ctx, 'event.incomplete-uploads-kept', shows, 'notice'):
         try:
             notice = tray.incomplete_notice(ctx, body='an incomplete upload in bucket surface-fixture')
         finally:
             ctx.frame('notice')
-    in_turn.found(ctx, notice=notice['summary'] + ': ' + notice.get('body', ''))
+    left = upload.listing()     # afterwards: Plasma shows the notice for five seconds only
+    in_turn.found(ctx, uploads_left_at_the_storage=len(left), notice=notice['summary'] + ': ' + notice.get('body', ''))
     ctx.expect(left == upload.initial_uploads, 'the upload the notice tells about is still at the storage')

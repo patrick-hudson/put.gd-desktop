@@ -1008,11 +1008,12 @@ def _locked(ctx):
                      'do loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() in ('yes', 'true')
 
 
-def _type_login(ctx):
+def _type_login(ctx, letters='putgd-lab', enter=True):
     """The guest's published password and Return, on the keyboard."""
-    for letter in 'putgd-lab':
+    for letter in letters:
         ctx.target.key(['minus' if letter == '-' else letter])
-    ctx.target.key(['ret'])
+    if enter:
+        ctx.target.key(['ret'])
 
 
 def _unlock(ctx):

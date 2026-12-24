@@ -1090,7 +1090,13 @@ def logged(message, wait=0):
         found = []
         for log in sorted((STATE / 'logs').glob('*.jsonl')):
             for line in log.read_text(errors='replace').splitlines():
-                if message in line and (said := json.loads(line)).get('message') == message:
+                if message not in line:
+                    continue
+                try:
+                    said = json.loads(line)
+                except ValueError:
+                    continue        # put.gd is still writing it: the next look has it whole
+                if said.get('message') == message:
                     found.append(said.get('fields', {}))
         if found or time.monotonic() > end:
             return found

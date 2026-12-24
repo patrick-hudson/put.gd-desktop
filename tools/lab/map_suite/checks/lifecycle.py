@@ -122,13 +122,14 @@ def left_over(g):
     replaced = 'Replaced a resident from an ended login session'
     g.expect_lab(not g.ask('logged', message=replaced), 'put.gd had replaced one before')
     old = [p['pid'] for p in g.ask('processes') if p['program'].endswith('/putgd')]
+    g.expect_lab(len(old) == 1, '%d processes of put.gd itself were running, not one' % len(old))
     g.ask('freeze')
     g.break_here()
     g.sign_out()
     if not g.broken:
         g.expect_lab(set(old) & {number for _, number in g.ask('remains')}, 'the hanging put.gd did not stay behind')
     g.sign_in()
-    said = g.ask('logged', message=replaced, wait=45)
+    said = g.ask('logged', message=replaced, wait=90)     # put.gd gives the old one up to 28 s, and a slow guest starts it late
     now = g.ask('processes', wait=30)
     g.keep('left-over', dict(hanging=old, replaced=said, now=now))
     with proves(g, 'event.resident-retired', 'the next login replaced the put.gd that was left over', 'left-over.json'):
