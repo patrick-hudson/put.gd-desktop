@@ -1,10 +1,12 @@
 """Which program puts the area selector on the screen, on every desktop but Hyprland (that one is in selectors.py)."""
 from __future__ import annotations
 
+import re
 import shlex
+import time
 
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import RecipeFailed, beside_the_failure
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, beside_the_failure
 
 from .selectors import (NEEDS, _call, _each, _env, _focus_selector, _half, _hold_still, _in_turn, _local, _op, _picture_is, _proof, _result, _screen,
                         _selector_closed, _tell, _turning, _without, acquiring, recipe)
@@ -69,10 +71,24 @@ def selector_of_this_desktop(ctx):
             return acquiring(now)
         ctx.wait(begun, 'put.gd starts to take the picture')
 
+    def place():
+        # labwc tells no place of a selector. The driver takes it from the output of the same size, so a smaller selector has none, and
+        # that is no lab trouble. It gets a moment, since it may still be growing.
+        end = time.monotonic() + 5
+        while True:
+            try:
+                return ctx.geometry('region')
+            except RecipeBlocked as error:
+                small = re.search(r'Capture region: selector (\d+x\d+) matches 0 outputs', str(error))
+                if not small:
+                    raise
+            ctx.expect(time.monotonic() < end, 'the selector is as large as the screen and not ' + small[1])
+            time.sleep(.3)
+
     def look():
         # A selector that isn't there within the driver's time is a failure. A probe that can't look, and the end of the time, stay what they are.
         try:
-            box = ctx.geometry('region')
+            box = place()
         except RecipeFailed:
             if opened:
                 with beside_the_failure(ctx, 'what became of the capture'):

@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import suite  # noqa: E402
+from tools.lab.surface_driver import probe  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.recipes import selector_owner, selectors  # noqa: E402
 
@@ -118,6 +119,31 @@ class Selector(unittest.TestCase):
                     self.run_check(desktop, **more)
                 self.assertNotIsInstance(caught.exception, RecipeBlocked)
                 self.assertEqual(self.cancelled, cancelled)
+
+    def budgie_says(self, *selector):
+        """The driver's own words on labwc for a selector of this size on a screen of 1920x1080."""
+        placement = probe.WaylandPlacement({'kind': 'toplevel-pixels'})
+        with patch.multiple(probe, owned=lambda pid: True, selector_process=lambda pid: True, wlr_outputs=lambda: [[0, 0, 1920, 1080]]):
+            try:
+                return placement._pixel_toplevel(7, 'Capture region', [0, 0, *selector])
+            except RuntimeError as error:
+                row = {'role': 'frame', 'name': 'Capture region', 'visible': True, 'showing': True, 'rect': None, 'coordinate_error': str(error)}
+        with patch.object(probe, 'accessible', return_value=[row]), patch.dict(probe.os.environ, XDG_SESSION_TYPE='wayland'), \
+                self.assertRaises(RuntimeError) as said:
+            probe.geometry({'title': 'Capture region', 'selector': True, 'compositor': {'kind': 'toplevel-pixels'}})
+        return RecipeBlocked('geometry: RuntimeError: ' + str(said.exception))
+
+    def test_one_that_is_too_small_on_budgie_is_a_failure(self):
+        self.assertEqual(self.budgie_says(1920, 1080)['frame'], [0, 0, 1920, 1080])
+        clock = iter(range(100))
+        with patch.object(selector_owner.time, 'monotonic', lambda: next(clock)), patch.object(selector_owner.time, 'sleep'), \
+                self.assertRaisesRegex(RecipeFailed, 'as large as the screen and not 1920x1044'):
+            self.run_check('fedora-budgie-wayland', look=self.budgie_says(1920, 1044))
+        self.assertEqual(self.cancelled, ['one'])
+
+    def test_two_screens_of_its_size_are_no_finding(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'matches 2 outputs'):
+            self.run_check('fedora-budgie-wayland', look=RecipeBlocked('geometry: Capture region: selector 1920x1080 matches 2 outputs'))
 
     def test_a_red_run_misses_each_thing_the_check_names(self):
         for desktop in DESKTOPS:
