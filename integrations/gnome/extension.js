@@ -390,11 +390,11 @@ const RegionSelection = {
         return b ? Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
             Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)) : 0;
     },
-    // Top centre of the monitor, or its bottom when the selection covers the top.
-    hintPosition(monitor, width, height, region) {
-        const x = monitor.x + Math.floor((monitor.width - width) / 2);
-        const top = {x, y: monitor.y + 16, width, height};
-        const bottom = {x, y: monitor.y + monitor.height - 16 - height, width, height};
+    // Top centre of the work area, or its bottom when the selection covers the top.
+    hintPosition(area, width, height, region) {
+        const x = area.x + Math.floor((area.width - width) / 2);
+        const top = {x, y: area.y + 16, width, height};
+        const bottom = {x, y: area.y + area.height - 16 - height, width, height};
         return this.overlap(top, region) > 0 && this.overlap(bottom, region) === 0 ? [x, bottom.y] : [x, top.y];
     },
     // Just outside the bottom-left corner; above the top-left without room
@@ -684,7 +684,10 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
             this._contrast.hide();
         }
         const hintMonitor = this._hintMonitor || monitor;
-        this._hint.set_position(...RegionSelection.hintPosition(hintMonitor, this._hint.get_preferred_width(-1)[1],
+        const hintIndex = Main.layoutManager.monitors.indexOf(hintMonitor);
+        const workArea = hintIndex >= 0 ? Main.layoutManager.getWorkAreaForMonitor?.(hintIndex) : null;
+        const hintArea = workArea?.width > 0 && workArea?.height > 0 ? workArea : hintMonitor;
+        this._hint.set_position(...RegionSelection.hintPosition(hintArea, this._hint.get_preferred_width(-1)[1],
             this._hint.get_preferred_height(-1)[1], selected ? this._region : null));
         const labelMonitor = selected ? RegionSelection.labelMonitor(Main.layoutManager.monitors, this._region) : null;
         if (!labelMonitor) {
