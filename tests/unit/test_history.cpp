@@ -469,11 +469,14 @@ private slots:
   auto failedEdit=makeOp("failed-edit","edit",OperationState::Failed,"2026-12-24T01:00:00.000Z");
   failedEdit.error={"image_too_large","Too large",{}};
   auto cancelledCapture=makeOp("cancelled-capture","region",OperationState::Cancelled,"2026-12-24T01:01:00.000Z");
-  // Interrupted itemless op with a UUID and stray spool files under artifacts/<id>/ (N3).
-  const auto interruptedId=QUuid::createUuid().toString(QUuid::WithoutBraces);
-  auto interruptedCapture=makeOp(interruptedId,"region",OperationState::Interrupted,"2026-12-24T01:02:00.000Z");
-  interruptedCapture.error={"artifact_recovery_failed","Manifest unreadable",{}};
-  const auto spoolDir=d.filePath("artifacts/"+interruptedId);
+  auto interruptedCapture=makeOp("interrupted-capture","region",OperationState::Interrupted,"2026-12-24T01:01:30.000Z");
+  // Interrupted itemless op that STILL has a spool file on disk under artifacts/<id>/
+  // (e.g. artifact_recovery_failed): Clear history deletes records only, never spool files,
+  // so both the file and the row survive until Clear temporary files / expiry.
+  const auto interruptedWithSpoolId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+  auto interruptedWithSpool=makeOp(interruptedWithSpoolId,"region",OperationState::Interrupted,"2026-12-24T01:02:00.000Z");
+  interruptedWithSpool.error={"artifact_recovery_failed","Manifest unreadable",{}};
+  const auto spoolDir=d.filePath("artifacts/"+interruptedWithSpoolId);
   QVERIFY(QDir().mkpath(spoolDir));
   const auto spoolFile=spoolDir+"/"+QUuid::createUuid().toString(QUuid::WithoutBraces);
   {QFile f(spoolFile);QVERIFY(f.open(QIODevice::WriteOnly));f.write("synthetic-capture");}
@@ -492,7 +495,7 @@ private slots:
   // Active retry (item failed in DB, but caller marks operation ID active): must stay in history.
   auto retryingUpload=makeOp("retrying-upload","region",OperationState::Failed,"2026-12-24T01:07:00.000Z");
   OperationItem retryItem;retryItem.artifact.id="retry-item";retryItem.artifact.name="retry.png";retryItem.uploadStatus="failed";retryingUpload.items={retryItem};
-  for(const auto& op:{failedEdit,cancelledCapture,interruptedCapture,activeItemlessFinish,doneUpload,activeCapture,activeEdit,activeUpload,retryingUpload})
+  for(const auto& op:{failedEdit,cancelledCapture,interruptedCapture,interruptedWithSpool,activeItemlessFinish,doneUpload,activeCapture,activeEdit,activeUpload,retryingUpload})
    QVERIFY(!store.saveOperation(op));
   // Error-log entries pointing to (a) a cleared itemless edit and (b) a surviving item-bearing operation (S1).
   QVERIFY(!store.saveError({
@@ -507,24 +510,26 @@ private slots:
   },100,{}));
   QCOMPARE(store.errorEntry("err-failed-edit")["nextSteps"].toArray(),QJsonArray({"open_destination","retry","save_diagnostics"}));
   QCOMPARE(store.list({}).total,3);
-  QCOMPARE(store.recent(20).size(),9);
+  QCOMPARE(store.recent(20).size(),10);
 
   QVERIFY(!store.clear({QStringLiteral("retrying-upload"),QStringLiteral("active-itemless-finish")}));
-  // Finished itemless rows must be gone from recent(); active itemless rows and item-bearing operations stay.
+  // Finished itemless rows without spool files must be gone from recent(); active rows,
+  // item-bearing operations, and any operation with files still on disk stay.
   QSet<QString> recentIds;
   for(const auto& v:store.recent(20))recentIds.insert(v.toObject()["id"].toString());
   QVERIFY2(!recentIds.contains("failed-edit"),"failed itemless edit survived clear()");
   QVERIFY2(!recentIds.contains("cancelled-capture"),"cancelled itemless capture survived clear()");
-  QVERIFY2(!recentIds.contains(interruptedId),"interrupted itemless capture survived clear()");
+  QVERIFY2(!recentIds.contains("interrupted-capture"),"interrupted itemless capture survived clear()");
+  QVERIFY2(recentIds.contains(interruptedWithSpoolId),"interrupted operation with spool file on disk was deleted by clear()");
   QVERIFY2(recentIds.contains("active-itemless-finish"),"active itemless operation was deleted by clear()");
   QVERIFY(recentIds.contains("active-capture"));
   QVERIFY(recentIds.contains("active-edit"));
   QVERIFY(recentIds.contains("active-upload"));
   QVERIFY(recentIds.contains("retrying-upload"));
   QVERIFY(recentIds.contains("done-upload"));
-  // Orphaned spool files for the cleared interrupted operation must also be removed (N3).
-  QVERIFY2(!QFile::exists(spoolFile),"orphaned spool file survived clear()");
-  QVERIFY2(!QDir(spoolDir).exists(),"orphaned artifact folder survived clear()");
+  // Spool file and folder on disk must never be deleted by Clear history.
+  QVERIFY2(QFile::exists(spoolFile),"spool file was deleted by clear()");
+  QVERIFY2(QDir(spoolDir).exists(),"artifact folder was deleted by clear()");
   // Error-log entry for the cleared itemless operation stays, but drops operation-dependent steps (S1).
   const auto clearedEntry=store.errorEntry("err-failed-edit");
   QCOMPARE(clearedEntry["nextSteps"].toArray(),QJsonArray({"open_destination"}));

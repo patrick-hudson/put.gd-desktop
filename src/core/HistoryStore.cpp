@@ -694,9 +694,9 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
 }
 
 Error HistoryStore::clear(const QSet<QString>& activeOperations) {
- QStringList removed,removedOps;
+ QStringList removed;
  const auto err=runWrite([&]() -> Error {
-  removed.clear();removedOps.clear();
+  removed.clear();
   // Wait for a concurrent deletion journal write before reading which records to clear (#839).
   if(!beginWrite())return sqlError();
   Query q(db_);
@@ -730,8 +730,10 @@ Error HistoryStore::clear(const QSet<QString>& activeOperations) {
   if(ok){q.prepare("DELETE FROM history"+retained);bindActive(q);ok=q.exec();}
   // Remove finished itemless operations (such as failed or cancelled captures
   // and edits) that HistoryModel shows as activity-only rows, while keeping
-  // active work and item-bearing operations whose remote/deletion state must
-  // outlive a clear (#3749).
+  // active work, item-bearing operations whose remote/deletion state must
+  // outlive a clear, and any operation that still has files on disk under
+  // artifacts/<id>/ (for example an interrupted capture whose manifest failed
+  // recovery). Clear history deletes records only, never spool files (#3749).
   if(ok){
    QString removableOps=QStringLiteral(
     " WHERE COALESCE(json_array_length(data,'$.items'),0)=0"
@@ -739,23 +741,25 @@ Error HistoryStore::clear(const QSet<QString>& activeOperations) {
    if(!activeIds.isEmpty())removableOps+=QStringLiteral(" AND id NOT IN (")+activePlaceholders+QStringLiteral(")");
    q.prepare("SELECT id FROM operations"+removableOps);bindActive(q);
    if(!(ok=q.exec())){db_.rollback();return sqlError();}
-   while(q.next())removedOps.append(q.value(0).toString());
+   QStringList toDelete;
+   const QString artifactsRoot=root_+QStringLiteral("/artifacts/");
+   while(q.next()){
+    const auto opId=q.value(0).toString();
+    const QFileInfo spool(artifactsRoot+opId);
+    if(spool.exists()||spool.isSymLink())continue;
+    toDelete.append(opId);
+   }
    q.finish();
-   q.prepare("DELETE FROM operations"+removableOps);bindActive(q);ok=q.exec();
+   for(const auto& opId:std::as_const(toDelete)){
+    q.prepare("DELETE FROM operations WHERE id=?");
+    q.addBindValue(opId);
+    if(!(ok=q.exec()))break;
+   }
   }
   if(!ok||!db_.commit()) {db_.rollback();return sqlError();}
   return {};
  });
- if(!err){
-  ArtifactStore::removePreviews(root_,removed);
-  if(!removedOps.isEmpty()){
-   const QString artifactsRoot=root_+"/artifacts";
-   if(QDir(artifactsRoot).exists()&&!QFileInfo(artifactsRoot).isSymLink()){
-    ArtifactStore artifacts(artifactsRoot);
-    for(const auto& opId:std::as_const(removedOps))artifacts.remove(opId);
-   }
-  }
- }
+ if(!err)ArtifactStore::removePreviews(root_,removed);
  return err;
 }
 // Which deletions hold a record in History (#1759), and whether each of them may let it go: not running
