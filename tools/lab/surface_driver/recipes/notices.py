@@ -327,8 +327,12 @@ def show_sensitive(ctx):
                 return False
             return True
 
-        ctx.wait(in_front, 'the question comes up in front')
+        # At once: a banner stays for some seconds only. GNOME keeps it while the pointer rests on it (Fedora, 2026-12-24).
         _cover(ctx, page)
+        if tray._gnome_shell(ctx):
+            title = {**ctx.profile['notifications']['accessible'], 'name': FOUND_TEXT, 'visible': True, 'showing': True}
+            drawn = ctx.wait(lambda: [n for n in ctx.accessible(title) if n.get('rect') and min(n['rect'][2:]) > 0], 'the notification is on the screen', timeout=4)
+            ctx._accessible_pointer(None, None, node=drawn[0])      # with the node it leaves the banners alone, as before a click on one
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
