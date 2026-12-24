@@ -144,10 +144,11 @@ LARGER = '1.4'      # at the usual text size the details fit beside the filmstri
 
 
 def _button(ctx, name, window='history'):
-    """Press this button. One that put.gd doesn't show, or shows disabled, is a failure of put.gd's."""
-    buttons = lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'enabled': True, 'pid': ctx.geometry(window)['pid'], 'name': name, 'role': 'push button'})
+    """Press this button of this window. One that the window doesn't show, or shows disabled, is a failure of put.gd's."""
+    query = {'name': name, 'role': 'push button', 'window': glob.escape(ctx.geometry(window)['name'])}   # one behind it may have the same button
+    buttons = lambda: ctx.accessible({**query, 'owned': True, 'visible': True, 'showing': True, 'enabled': True, 'pid': ctx.geometry(window)['pid']})
     ctx.wait(lambda: len(buttons()) == 1, 'there is one button to press: ' + name)
-    history._click_window_node(ctx, window, {'name': name, 'role': 'push button'})
+    history._click_window_node(ctx, window, query)
 
 
 @contextlib.contextmanager
