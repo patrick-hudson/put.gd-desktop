@@ -184,9 +184,9 @@ def _taken_out(ctx):
         ctx.blocked('this desktop lets nobody but put.gd take the notification out of its list')
 
 
-def _wait(ctx, right, shows, timeout):
+def _wait(ctx, right, shows, timeout, known=None):
     """RIGHT comes true. The red run looks at something broken only for a moment, while it still is."""
-    return ctx.wait(right, shows, timeout=2 if getattr(ctx, 'broken', False) else timeout)
+    return ctx.wait(right, shows, timeout=2 if getattr(ctx, 'broken', False) else timeout, known=known)
 
 
 @recipe('notification.kept-in-list', desktop_drawn=True, timeout=420, red=in_turn.red)
@@ -238,7 +238,7 @@ def _steps(ctx, folder):
             read.update(_on_screen(ctx, TITLE, BUTTON, listed=True))
             return len(read) == 2 and 0 < read[BUTTON][1] - read[TITLE][1] < 260
         try:
-            _wait(ctx, there, listed, 10)
+            _wait(ctx, there, listed, 10, known=lambda: 3941 if tray._plasma(ctx) and ctx.package == 'appimage' and not read else None)
         finally:
             in_turn.found(ctx, read_in_the_list=dict(read), between_putgd_and_the_desktop=_record(ctx))
             tray._frame(ctx, 'list')

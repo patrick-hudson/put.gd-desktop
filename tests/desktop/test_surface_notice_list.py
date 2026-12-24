@@ -31,13 +31,13 @@ class Desktop:
         ctx.target = SimpleNamespace(key=lambda codes: setattr(self, 'open', False), capture_image=lambda head: None)
         ctx.notifications = lambda: [{'id': self.id, 'closed': None, 'timeout': 10000}] if self.id else []
 
-    def wait(self, right, what, **more):
+    def wait(self, right, what, known=None, **more):
         for _ in range(3 if self.ctx.broken else 30):
             if value := right():
                 self.ctx.proved.append(what)
                 return value
         error = RecipeFailed('timeout: ' + what)
-        error.expected = True
+        error.expected, error.issue = True, known() if known else None
         raise error
 
     def send(self, ctx):
@@ -90,6 +90,15 @@ class TheList(unittest.TestCase):
             words = words.replace('the list has', "the desktop's list has")
             with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
                 Desktop(self, False, **wrong).run()
+
+    def test_only_the_appimage_on_plasma_has_the_known_fault(self):
+        for server, package, wrong, issue in (('plasmashell', 'appimage', 'not_kept', 3941), ('plasmashell', 'deb', 'not_kept', None),
+                                              ('gnome-shell', 'appimage', 'not_kept', None), ('plasmashell', 'appimage', 'no_button', None)):
+            with self.subTest(server=server, package=package, wrong=wrong), self.assertRaises(RecipeFailed) as failed:
+                desk = Desktop(self, False, server, **{wrong: True})
+                desk.ctx.package = package
+                desk.run()
+            self.assertEqual(failed.exception.issue, issue)
 
     def test_on_purpose_each_of_the_five_is_missed(self):
         for server in 'plasmashell', 'gnome-shell':
