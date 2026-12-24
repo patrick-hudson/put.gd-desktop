@@ -537,6 +537,7 @@ public:
    if(c=='/'||(run==16&&nextHex)){shown+=QChar(0x200B);inserted_.append(true);if(run==16)run=0;}}
   setText(shown);setAccessibleName(original);setToolTip(original);
  }
+ const QString& exact()const{return original_;}
  QString exactSelection()const{
   const int start=selectionStart();if(start<0)return {};const int length=selectedText().size();QString out;
   for(int i=start;i<start+length&&i<inserted_.size();++i)if(!inserted_[i])out+=text().at(i);
@@ -1357,16 +1358,17 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  updateCommandRow_=commandRow;updatesForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::in_a_terminal(),settingHelp({},"updateCommand"),updateCommand_,this),commandRow);updatesForm->setRowVisible(commandRow,false);
  // Moving a repository install to the other channel (#386): the commands to
  // run in a terminal. put.gd never runs a privileged command itself.
- otherChannelRow_=new QWidget;auto* otherLayout=new QVBoxLayout(otherChannelRow_);otherLayout->setContentsMargins(0,0,0,0);otherLayout->setSpacing(space(Space::s));
- otherChannelText_=new QLabel;otherChannelText_->setObjectName("otherChannelText");otherChannelText_->setWordWrap(true);otherLayout->addWidget(otherChannelText_);
- auto* commandsLine=new QHBoxLayout;commandsLine->setContentsMargins(0,0,0,0);commandsLine->setSpacing(space(Space::s));
- otherChannelCommands_=new QLabel;otherChannelCommands_->setObjectName("otherChannelCommands");otherChannelCommands_->setTextFormat(Qt::PlainText);otherChannelCommands_->setWordWrap(true);
+ otherChannelRow_=new FormRow;auto* otherLayout=new QVBoxLayout(otherChannelRow_);otherLayout->setContentsMargins(0,0,0,0);otherLayout->setSpacing(space(Space::s));
+ otherChannelText_=Ui::label({},"secondary");otherChannelText_->setObjectName("otherChannelText");otherChannelText_->setWordWrap(true);otherChannelText_->setProperty("preferenceNote",true);otherLayout->addWidget(otherChannelText_);
+ auto* commandsBlock=new FormRow;auto* commandsLine=new QBoxLayout(QBoxLayout::LeftToRight,commandsBlock);commandsLine->setContentsMargins(0,0,0,0);commandsLine->setSpacing(space(Space::s));
+ otherChannelCommands_=new MetadataLabel;otherChannelCommands_->setObjectName("otherChannelCommands");otherChannelCommands_->setTextFormat(Qt::PlainText);otherChannelCommands_->setWordWrap(true);otherChannelCommands_->setProperty("preferenceNote",true);
  otherChannelCommands_->setTextInteractionFlags(Qt::TextSelectableByMouse);Ui::role(otherChannelCommands_,"technical");commandsLine->addWidget(otherChannelCommands_,1);
- auto* copyOther=new QPushButton(putgd::strings::settings::settings_window::copy());copyOther->setObjectName("copyOtherChannelCommands");copyOther->setAccessibleName(putgd::strings::settings::settings_window::copy_the_commands_that_move());commandsLine->addWidget(copyOther,0,Qt::AlignTop);
- otherLayout->addLayout(commandsLine);
- auto* channelDocs=new QPushButton(putgd::strings::settings::settings_window::how_switching_channels_works());channelDocs->setObjectName("otherChannelDocs");Ui::role(channelDocs,"link");otherLayout->addWidget(channelDocs,0,Qt::AlignLeft);
+ auto* copyOther=new QPushButton(putgd::strings::settings::settings_window::copy());copyOther->setObjectName("copyOtherChannelCommands");copyOther->setAccessibleName(putgd::strings::settings::settings_window::copy_the_commands_that_move());commandsLine->addWidget(copyOther,0,Qt::AlignLeft|Qt::AlignTop);
+ Ui::responsiveColumns(commandsLine,commandsBlock,440);
+ otherLayout->addWidget(commandsBlock);
+ auto* channelDocs=new QPushButton(putgd::strings::settings::settings_window::how_switching_channels_works());channelDocs->setObjectName("otherChannelDocs");Ui::role(channelDocs,"link");channelDocs->setProperty("uiFlush",true);channelDocs->setToolTip(channelDocs->text());channelDocs->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);otherLayout->addWidget(channelDocs);
  updatesForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::other_channel(),settingHelp({},"otherChannel"),otherChannelText_,this),otherChannelRow_);updatesForm->setRowVisible(otherChannelRow_,false);
- connect(copyOther,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(otherChannelCommands_->text());});
+ connect(copyOther,&QPushButton::clicked,this,[this]{qApp->clipboard()->setText(static_cast<MetadataLabel*>(otherChannelCommands_)->exact());});
  auto* channelBrowser=new Ui::BrowserFeedback;channelBrowser->setObjectName("channelBrowserFeedback");otherLayout->addWidget(channelBrowser);
  connect(channelDocs,&QPushButton::clicked,this,[this,channelBrowser]{const QUrl url(settings_.diagnostics()["update"].toObject()["action"].toObject()["otherChannel"].toObject()["docs"].toString());if(url.scheme()=="https")Ui::openLink(url,channelBrowser->opening(url));});
  connect(openUpdates_,&QPushButton::clicked,this,[this]{
@@ -3473,7 +3475,7 @@ void SettingsWindow::refreshUpdateStatus(){
   const auto to=other["channel"].toString();
   otherChannelText_->setText(to=="stable"?putgd::strings::settings::settings_window::switch_to_stable_commands():putgd::strings::settings::settings_window::switch_to_nightly_commands());
   QStringList commands;for(const auto& command:other["commands"].toArray())commands.append(command.toString());
-  otherChannelCommands_->setText(commands.join(" &&\n"));
+  static_cast<MetadataLabel*>(otherChannelCommands_)->setExact(commands.join(" &&\n"));
  }
  if(update.isEmpty()){Ui::feedback(updateStatus_,settings_.build()["version"].toString().contains("-dev")?putgd::strings::settings::settings_window::update_checks_arent_available_development():putgd::strings::settings::settings_window::update_status_isnt_available_yet());return;}
  if(!supported){
