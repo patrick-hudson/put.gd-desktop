@@ -2221,6 +2221,25 @@ def _place_of(lines, words, *, alone):
     return None
 
 
+def _banner_frames(ctx, image):
+    """Where KWin has Plasma's banners in IMAGE, the topmost first; none if it can't be asked. Aurora's wallpaper has black lines right
+    beside the banner. In the corner of the screen they were read with its title, and one look took up to four seconds of the ten that
+    it stays; inside the frame every way of reading had the title, in a quarter of a second (three pictures of 2026-12-23, #3695)."""
+    if not ctx.profile.get('compositor'):
+        return []
+    try:
+        windows = ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+    except Stopped:
+        raise
+    except RecipeBlocked as error:
+        ctx.note('KWin did not say where the banners are: ' + str(error)[:160])
+        return []
+    scale = next((s.get('scale', 1) for s in ctx.profile.get('screens', []) if s.get('head', 0) == 0), 1)
+    frames = [[round(v * scale) for v in w['frame']] for w in windows if w.get('notification') and not w.get('hidden')]
+    return sorted((f for f in frames if min(f[2:]) > 0 and f[0] >= 0 and f[1] >= 0 and f[0] + f[2] <= image.width and f[1] + f[3] <= image.height),
+                  key=lambda f: f[1])
+
+
 def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True, rest=0):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
@@ -2238,6 +2257,13 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
     def banner(image):
         if _budgie(ctx):
             return _words_on_card(ctx, image, summary)
+        frames = _banner_frames(ctx, image) if _plasma(ctx) else []
+        for x, y, w, h in frames:
+            for how in ways:
+                if found := _place_of(_ocr(ctx, image.crop((x, y, x + w, y + h)), **how), summary, alone=True):
+                    return [found[0] + x, found[1] + y, *found[2:]]
+        if frames:
+            return None
         width = (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
         for how in list(ways):

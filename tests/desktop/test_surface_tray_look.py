@@ -733,6 +733,52 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
             tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
 
+    def test_only_the_banner_is_read_where_kwin_says_that_it_is(self):
+        """Aurora, 2026-12-23: black lines of the wallpaper beside the banner were read with its title, and each look took most of its time (#3695)."""
+        image, read, clicked, notes = Image.new('RGB', (1920, 1080)), [], [], []
+        window = lambda *frame, **more: {'frame': list(frame), 'notification': True, **more}
+        ours, other = window(1552, 883, 332, 99), window(1552, 736, 332, 129)
+        title = {'text': 'Upload complete', 'rect': [5, 38, 123, 16], 'words': [('Upload', [5, 38, 53, 16]), ('complete', [62, 38, 66, 16])]}
+
+        def click(windows, lines):
+            def ocr(_ctx, part, **_how):
+                read.append(part.size)
+                return lines.get(part.size, [])
+
+            def probe(name, query):
+                self.assertEqual((name, query), ('compositor_windows', {'compositor': {'kind': 'kwin-script'}}))
+                if isinstance(windows, Exception):
+                    raise windows
+                return {'windows': windows}
+
+            def wait(ready, what, timeout):
+                found = ready()
+                if not found:
+                    raise RecipeFailed('timeout: ' + what)
+                return found
+
+            def click_drawn(x, y, _head, still_drawn, button='left'):
+                self.assertTrue(still_drawn(image))
+                clicked.append((x, y))
+            del read[:], clicked[:], notes[:]
+            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'notifications': {}, 'compositor': {'kind': 'kwin-script'}}, _probe=probe, wait=wait,
+                                  click_drawn=click_drawn, note=notes.append, target=SimpleNamespace(capture_image=lambda _head: image))
+            with patch.object(tray, '_ocr', ocr), patch.object(tray.in_turn, 'picture', lambda *_: None):
+                tray._click_title(ctx, 'Upload complete')
+            return clicked
+        plain = {'frame': [0, 0, 1920, 1080], 'notification': False}
+        self.assertEqual(click([plain, ours, other], {(332, 99): [title]}), [(1618.5, 929)])
+        self.assertEqual(set(read), {(332, 99), (332, 129)})        # the topmost first, and never the corner of the screen
+        # A banner without the words is no reason to look for them on the wallpaper.
+        with self.assertRaisesRegex(RecipeFailed, 'the banner is on the screen'):
+            click([other], {(500, 540): [title]})
+        # Without a frame the corner is read as before: KWin names no banner, or doesn't answer.
+        for windows in [plain, window(1552, 883, 0, 0), window(1552, 1070, 332, 99), window(1552, 883, 332, 99, hidden=True)], RecipeBlocked('no answer'):
+            self.assertEqual(click(windows, {(500, 540): [title]}), [(1486.5, 586)])
+        self.assertIn('no answer', notes[0])
+        with self.assertRaises(Stopped):
+            click(Stopped('over'), {})
+
     def test_on_nixos_wallpaper_too(self):
         # Of two greys, 2026-12-23: read as rows it gave no word at all, and the check said that the banner wasn't on the screen.
         found = dict(rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
