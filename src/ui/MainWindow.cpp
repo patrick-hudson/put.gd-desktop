@@ -100,11 +100,14 @@ public:using QToolButton::QToolButton;
   const auto label=property("inlineOutput").toString();
   const int required=qMax(fontMetrics().horizontalAdvance(text()),QFontMetrics(Ui::font(Ui::Type::technical)).horizontalAdvance(label))+
    space(Space::m)+iconSize().width()+space(Space::s)+Ui::scaled(Ui::Metric::splitArrow)+space(Space::s);
-  return {qBound(Ui::scaled(206),required+space(Space::xs),Ui::scaled(316)),fontMetrics().height()+QFontMetrics(Ui::font(Ui::Type::technical)).height()+space(Space::m)};
+  const int cap=property("captureMaxWidth").toInt();
+  const int upper=cap>0?qBound(Ui::scaled(176),cap,Ui::scaled(316)):Ui::scaled(316);
+  const int lower=qMin(Ui::scaled(206),upper);
+  return {qBound(lower,required+space(Space::xs),upper),fontMetrics().height()+QFontMetrics(Ui::font(Ui::Type::technical)).height()+space(Space::m)};
  }
  // Compact toolbar targets retain the supported History row count.
  QSize sizeHint()const override{if(property("inlineOutput").isValid())return captureSize();auto size=QToolButton::sizeHint();if(window()->height()<Ui::scaled(720))size.setHeight(qMax(Ui::Metric::iconTarget,qMax(iconSize().height(),fontMetrics().height()+space(Space::s))));return size;}
- QSize minimumSizeHint()const override{return sizeHint();}
+ QSize minimumSizeHint()const override{const auto hint=sizeHint();return property("inlineOutput").isValid()?QSize(Ui::scaled(176),hint.height()):hint;}
  void openMenu(const QPoint& at,bool keyboard){if(!menu())return;menu()->popup(at);if(keyboard&&!menu()->actions().isEmpty())for(auto* row:menu()->actions())if(row->isVisible()&&row->isEnabled()&&!row->isSeparator()){menu()->setActiveAction(row);break;}}
 protected:
  void paintEvent(QPaintEvent* event)override{
@@ -194,7 +197,8 @@ QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
 MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),session_(session){
  chooser_=new FileDialog(this);uploadChooser_=new FileDialog(this);albumChooser_=new FileDialog(this);
  setObjectName("putgdMainWindow");setWindowTitle("put.gd");setWindowIcon(Ui::icon("brand"));
- resize(1440,880);setMinimumSize(1060,680);Ui::fitToScreen(this);
+ // #3768: allow half-tiling on 1280x800 through 1920x1080 laptop displays without overflowing.
+ resize(1440,880);setMinimumSize(620,560);Ui::fitToScreen(this);
  const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"},{"album","page-stack"}};
  // Keep help, updates, the release link, About and Quit in the application menu.
  auto* menu=new QMenu(this);menu->setObjectName("applicationMenuPopup");
@@ -506,12 +510,21 @@ void MainWindow::fitBand(){
     }
     return total;
    };
+   QToolButton* lead=nullptr;
+   for(auto* button:buttons)if(!button->isHidden()&&button->property("inlineOutput").isValid()){lead=button;break;}
+   if(lead&&lead->property("captureMaxWidth").isValid()){lead->setProperty("captureMaxWidth",QVariant());lead->updateGeometry();}
    const bool wrap=fit(1)+nav+controls>width();
    const int inset=space(Space::l);
    const int budget=width()-(wrap?2*inset:nav+controls);
    // Keep Edit and Record together, then collapse the remaining secondary labels as a group.
    const int kept=editButton_->property("inlineOutput").isValid()?2:3;
-   if(fit(int(buttons.size()))>budget&&fit(kept)>budget)fit(1);
+   if(fit(int(buttons.size()))>budget&&fit(kept)>budget){
+    const int compact=fit(1);
+    if(lead&&compact>budget){
+     lead->setProperty("captureMaxWidth",qMax(Ui::scaled(176),lead->sizeHint().width()-(compact-budget)));
+     lead->updateGeometry();
+    }
+   }
    if(!row->property("stacked").isValid()||row->property("stacked").toBool()!=wrap){
     row->setProperty("stacked",wrap);
     header->setProperty("separateWindowButtons",!wrap);

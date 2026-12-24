@@ -255,6 +255,8 @@ public:
  }
  QSize sizeHint()const override{return {Ui::scaled(168),Ui::scaled(70)+fontMetrics().height()};}
  QSize minimumSizeHint()const override{return {Ui::scaled(90),sizeHint().height()};}
+ // Minimum card width that paints the full label beside the check mark without elision.
+ int fullLabelWidth()const{return fontMetrics().horizontalAdvance(text())+2*space(Space::s)+2+Ui::scaled(15)+6;}
 protected:
  bool hitButton(const QPoint& p)const override{return rect().contains(p);}
  void paintEvent(QPaintEvent*)override{
@@ -1228,8 +1230,46 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   auto* cards=new QWidget;
   cards->setObjectName("appearanceChoices");
   cards->setAccessibleName(strings::settings::settings_window::theme());
-  auto* row=new QHBoxLayout(cards);row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::m));
-  for(int i=0;i<appearance_->count();++i)row->addWidget(new SchemeCard(appearance_,i,cards),1);
+  auto* grid=new QGridLayout(cards);grid->setContentsMargins(0,0,0,0);grid->setSpacing(space(Space::m));
+  QList<SchemeCard*> list;
+  for(int i=0;i<appearance_->count();++i){auto* card=new SchemeCard(appearance_,i,cards);list.append(card);grid->addWidget(card,0,i);grid->setColumnStretch(i,1);}
+  // Keep all three theme cards on one row while their full labels fit; at narrow half-tile widths,
+  // give "Match the desktop" its own top row above Dark and Light (or stack 1-per-row at high scale).
+  class AppearanceCardsFit final:public QObject{
+  public:
+   AppearanceCardsFit(QWidget* host,QGridLayout* grid,QList<SchemeCard*> cards):QObject(host),host_(host),grid_(grid),cards_(std::move(cards)){host->installEventFilter(this);}
+  protected:
+   bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange)fit();return false;}
+  private:
+   void fit(){
+    if(cards_.size()!=3)return;
+    const int room=host_->width(),gap=grid_->horizontalSpacing();
+    if(room<=0)return;
+    const int widest=std::max({cards_[0]->fullLabelWidth(),cards_[1]->fullLabelWidth(),cards_[2]->fullLabelWidth()});
+    const int pairWidest=std::max(cards_[1]->fullLabelWidth(),cards_[2]->fullLabelWidth());
+    const int mode=3*widest+2*gap<=room?3:2*pairWidest+gap<=room?2:1;
+    if(mode==mode_)return;
+    mode_=mode;
+    for(auto* card:cards_)grid_->removeWidget(card);
+    for(int c=0;c<3;++c)grid_->setColumnStretch(c,0);
+    if(mode==3){
+     for(int i=0;i<3;++i){grid_->addWidget(cards_[i],0,i);grid_->setColumnStretch(i,1);}
+    }else if(mode==2){
+     grid_->addWidget(cards_[0],0,0,1,2);
+     grid_->addWidget(cards_[1],1,0);
+     grid_->addWidget(cards_[2],1,1);
+     grid_->setColumnStretch(0,1);grid_->setColumnStretch(1,1);
+    }else{
+     for(int i=0;i<3;++i)grid_->addWidget(cards_[i],i,0);
+     grid_->setColumnStretch(0,1);
+    }
+    host_->setProperty("cardColumns",mode);
+    host_->updateGeometry();
+    if(auto* parent=host_->parentWidget())parent->updateGeometry();
+   }
+   QWidget* host_;QGridLayout* grid_;QList<SchemeCard*> cards_;int mode_=3;
+  };
+  new AppearanceCardsFit(cards,grid,list);
   look->addRow(cards);
  }
  // "Upload with put.gd" in file managers (#1105). DEB and RPM install system-wide
@@ -1850,29 +1890,96 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  }
 
  profile_=choices(this,"destinationProfile",{});profile_->hide();profileId_=input(this,"destinationId");profileId_->hide();providerJson_=new QPlainTextEdit(this);providerJson_->setObjectName("providerSettingsJson");providerJson_->hide();
- auto* destinationHeader=new QWidget;destinationHeader->setObjectName("destinationHeader");auto* headerLayout=new QGridLayout(destinationHeader);headerLayout->setContentsMargins(0,0,0,0);headerLayout->setHorizontalSpacing(space(Space::m));headerLayout->setVerticalSpacing(0);headerLayout->setColumnStretch(0,1);headerLayout->setRowMinimumHeight(0,Ui::scaled(Ui::Metric::control));pageLayout->addWidget(destinationHeader);auto* titleLine=new QHBoxLayout;titleLine->setContentsMargins(0,0,0,0);titleLine->setSpacing(space(Space::s));headerLayout->addLayout(titleLine,0,0);
- auto* titleActions=new QHBoxLayout;titleActions->setSpacing(space(Space::s));
- profileLabel_=new DestinationTitle(this);profileLabel_->setFixedHeight(Ui::scaled(Ui::Metric::control));profileLabel_->setObjectName("destinationLabel");profileLabel_->setProperty("visualRole","editableTitle");Ui::showTextStartWhenUnfocused(profileLabel_);profileLabel_->setPlaceholderText(putgd::strings::settings::settings_window::destination_name());profileLabel_->setAccessibleName(putgd::strings::settings::settings_window::destination_name());bind(profileLabel_,"/profiles/{profile}/label");titleLine->addWidget(profileLabel_,0,Qt::AlignVCenter);profileLabel_->setAccessibleDescription(putgd::strings::settings::settings_window::local_label_shown_in_menus());profileLabel_->setProperty("settingDescription",profileLabel_->accessibleDescription());auto* providerState=PreferenceRows::caption({});providerState->setObjectName("destinationProviderState");providerState->setProperty("uiStatus",false);Ui::role(providerState,"secondary");providerState->setWordWrap(false);providerState->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);titleLine->addWidget(providerState,0,Qt::AlignVCenter);auto* addCredentials=new QPushButton(putgd::strings::settings::settings_window::add_credentials());addCredentials->setObjectName("addDestinationCredentials");Ui::role(addCredentials,"textAction");addCredentials->setProperty("uiFlush",true);addCredentials->hide();titleLine->addWidget(addCredentials,0,Qt::AlignVCenter);titleLine->addStretch(1);connect(addCredentials,&QPushButton::clicked,this,[this,destinationScroll]{QTimer::singleShot(0,this,[this,destinationScroll]{QWidget* field=access_->text().isEmpty()?access_:secret_;
+ auto* destinationHeader=new QWidget;destinationHeader->setObjectName("destinationHeader");auto* headerLayout=new QGridLayout(destinationHeader);headerLayout->setContentsMargins(0,0,0,0);headerLayout->setHorizontalSpacing(space(Space::s));headerLayout->setVerticalSpacing(0);headerLayout->setColumnStretch(1,1);headerLayout->setRowMinimumHeight(0,Ui::scaled(Ui::Metric::control));pageLayout->addWidget(destinationHeader);
+ auto* statusHolder=new QWidget(destinationHeader);statusHolder->setObjectName("destinationHeaderStatus");auto* statusLine=new QBoxLayout(QBoxLayout::LeftToRight,statusHolder);statusLine->setContentsMargins(0,0,0,0);statusLine->setSpacing(space(Space::s));
+ auto* actionsHolder=new QWidget(destinationHeader);actionsHolder->setObjectName("destinationHeaderActions");auto* titleActions=new QHBoxLayout(actionsHolder);titleActions->setContentsMargins(space(Space::m)-space(Space::s),0,0,0);titleActions->setSpacing(space(Space::s));
+ profileLabel_=new DestinationTitle(destinationHeader);profileLabel_->setFixedHeight(Ui::scaled(Ui::Metric::control));profileLabel_->setObjectName("destinationLabel");profileLabel_->setProperty("visualRole","editableTitle");Ui::showTextStartWhenUnfocused(profileLabel_);profileLabel_->setPlaceholderText(putgd::strings::settings::settings_window::destination_name());profileLabel_->setAccessibleName(putgd::strings::settings::settings_window::destination_name());bind(profileLabel_,"/profiles/{profile}/label");profileLabel_->setAccessibleDescription(putgd::strings::settings::settings_window::local_label_shown_in_menus());profileLabel_->setProperty("settingDescription",profileLabel_->accessibleDescription());auto* providerState=PreferenceRows::caption({});providerState->setParent(statusHolder);providerState->setObjectName("destinationProviderState");providerState->setProperty("uiStatus",false);Ui::role(providerState,"secondary");providerState->setWordWrap(false);providerState->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);statusLine->addWidget(providerState,0,Qt::AlignVCenter);auto* addCredentials=new QPushButton(putgd::strings::settings::settings_window::add_credentials(),statusHolder);addCredentials->setObjectName("addDestinationCredentials");Ui::role(addCredentials,"textAction");addCredentials->setProperty("uiFlush",true);addCredentials->hide();statusLine->addWidget(addCredentials,0,Qt::AlignVCenter);statusLine->addStretch(1);connect(addCredentials,&QPushButton::clicked,this,[this,destinationScroll]{QTimer::singleShot(0,this,[this,destinationScroll]{QWidget* field=access_->text().isEmpty()?access_:secret_;
    // A custom uploader has no key pair: go to its first secret value that still needs one, or to Store when all are typed.
    if(providerType_->currentData()==CustomUploaderPanel::provider()){field=uploader_?uploader_->credentialField():nullptr;if(!field)field=findControl<QPushButton*>("storeCredentials");}
    destinationScroll->widget()->layout()->activate();field->setFocus(Qt::TabFocusReason);destinationScroll->ensureWidgetVisible(field,space(Space::xl),space(Space::xl));const auto centre=field->mapTo(destinationScroll->widget(),field->rect().center());destinationScroll->ensureVisible(centre.x(),centre.y(),field->width()/2+space(Space::xl),field->height()/2+space(Space::xl));});});
- auto* testScope=new QLabel;testScope->setObjectName("destinationTestScope");testScope->setWordWrap(true);testScope->setTextFormat(Qt::PlainText);testScope->setProperty("uiStatus",true);Ui::role(testScope,"secondary");auto* test=new QPushButton(putgd::strings::settings::settings_window::test_upload_link());test->setObjectName("testDestination");test->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);defaultButton_=new QPushButton(putgd::strings::settings::settings_window::make());defaultButton_->setObjectName("makeDefaultDestination");titleActions->addWidget(defaultButton_);auto* more=new QPushButton;more->setIcon(Ui::chromeIcon("more"));more->setToolTip(putgd::strings::settings::settings_window::destination_actions());more->setProperty("noChevron",true);more->setAccessibleName(putgd::strings::settings::settings_window::destination_actions());more->setObjectName("destinationActions");more->setFixedSize(Ui::scaled(36),Ui::scaled(36));titleActions->addWidget(more);
- headerLayout->addLayout(titleActions,0,1,Qt::AlignRight|Qt::AlignVCenter);
- auto* description=new QLabel(putgd::strings::settings::settings_window::amazon_s3_compatible_storage());description->setWordWrap(true);description->setObjectName("destinationProviderDescription");Ui::role(description,"bodySecondary");description->setContentsMargins(0,space(Space::s),0,0);headerLayout->addWidget(description,1,0,1,2);
- // The name stays readable (#2258): when the name, its state and the actions don't fit one row, the
- // actions go under the name, left-aligned, and the description under them (visual-language.md).
- class HeaderFit final:public QObject{public:HeaderFit(QWidget* header,QGridLayout* grid,QBoxLayout* title,QBoxLayout* actions,QWidget* description):QObject(header),header_(header),grid_(grid),title_(title),actions_(actions),description_(description){header->installEventFilter(this);for(auto* box:{title,actions})for(int i=0;i<box->count();++i)if(auto* w=box->itemAt(i)->widget())w->installEventFilter(this);}
- protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange||event->type()==QEvent::LayoutRequest)QTimer::singleShot(0,this,[this]{fit();});return false;}
+ auto* testScope=new QLabel;testScope->setObjectName("destinationTestScope");testScope->setWordWrap(true);testScope->setTextFormat(Qt::PlainText);testScope->setProperty("uiStatus",true);Ui::role(testScope,"secondary");auto* test=new QPushButton(putgd::strings::settings::settings_window::test_upload_link());test->setObjectName("testDestination");test->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);defaultButton_=new QPushButton(putgd::strings::settings::settings_window::make(),actionsHolder);defaultButton_->setObjectName("makeDefaultDestination");titleActions->addWidget(defaultButton_);auto* more=new QPushButton(actionsHolder);more->setIcon(Ui::chromeIcon("more"));more->setToolTip(putgd::strings::settings::settings_window::destination_actions());more->setProperty("noChevron",true);more->setAccessibleName(putgd::strings::settings::settings_window::destination_actions());more->setObjectName("destinationActions");more->setFixedSize(Ui::scaled(36),Ui::scaled(36));titleActions->addWidget(more);
+ headerLayout->addWidget(profileLabel_,0,0,Qt::AlignLeft|Qt::AlignVCenter);
+ headerLayout->addWidget(statusHolder,0,1,Qt::AlignVCenter);
+ headerLayout->addWidget(actionsHolder,0,2,Qt::AlignRight|Qt::AlignVCenter);
+ auto* description=new QLabel(putgd::strings::settings::settings_window::amazon_s3_compatible_storage(),destinationHeader);description->setWordWrap(true);description->setObjectName("destinationProviderDescription");Ui::role(description,"bodySecondary");description->setContentsMargins(0,space(Space::s),0,0);headerLayout->addWidget(description,1,0,1,3);
+ // The name stays readable (#2258, #3768): wide keeps name, state and actions on one row; medium wraps
+ // actions under the name; narrow moves state (and Add credentials...) onto its own row so the title is
+ // never squeezed to an ellipsis while actions stay beside the name when they fit or wrap below state.
+ class HeaderFit final:public QObject{public:HeaderFit(QWidget* header,QGridLayout* grid,QLineEdit* title,QWidget* statusHolder,QBoxLayout* statusLine,QLabel* state,QPushButton* addCreds,QWidget* actionsHolder,QBoxLayout* actionsLine,QWidget* description):QObject(header),header_(header),grid_(grid),title_(title),statusHolder_(statusHolder),statusLine_(statusLine),state_(state),addCreds_(addCreds),actionsHolder_(actionsHolder),actionsLine_(actionsLine),description_(description){header->installEventFilter(this);for(QWidget* w:{static_cast<QWidget*>(title),statusHolder,static_cast<QWidget*>(state),static_cast<QWidget*>(addCreds),actionsHolder})w->installEventFilter(this);for(int i=0;i<actionsLine->count();++i)if(auto* w=actionsLine->itemAt(i)->widget())w->installEventFilter(this);connect(title,&QLineEdit::textChanged,this,[this]{schedule();});}
+ protected:bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent||event->type()==QEvent::FontChange||event->type()==QEvent::LayoutRequest)schedule();return false;}
  private:
-  // The rows' own size hints: they skip hidden widgets and respect fixed sizes (the ⋯ button's is not its hint).
-  static int needed(QBoxLayout* box){return box->sizeHint().width();}
-  void fit(){const bool wrap=needed(title_)+grid_->horizontalSpacing()+needed(actions_)>header_->width();if(wrap==wrapped_)return;wrapped_=wrap;
-   grid_->removeItem(title_);grid_->removeItem(actions_);grid_->removeWidget(description_);
-   // Wrapped, the name's row spans both columns: an empty second column would still take its spacing.
-   if(wrap){grid_->addLayout(title_,0,0,1,2);grid_->addLayout(actions_,1,0,1,2,Qt::AlignLeft|Qt::AlignVCenter);grid_->addWidget(description_,2,0,1,2);}else{grid_->addLayout(title_,0,0);grid_->addLayout(actions_,0,1,Qt::AlignRight|Qt::AlignVCenter);grid_->addWidget(description_,1,0,1,2);}
-   header_->setProperty("actionsWrapped",wrap);}
-  QWidget* header_;QGridLayout* grid_;QBoxLayout* title_;QBoxLayout* actions_;QWidget* description_;bool wrapped_=false;};
- new HeaderFit(destinationHeader,headerLayout,titleLine,titleActions,description);
+  void schedule(){if(scheduled_)return;scheduled_=true;QTimer::singleShot(0,this,[this]{scheduled_=false;fit();});}
+  void fit(){
+   const int room=header_->width();if(room<=0)return;
+   const int gap=space(Space::s),actionGap=space(Space::m);
+   const int titleW=title_->sizeHint().width();
+   const bool stateShown=!state_->text().isEmpty();
+   const bool addShown=!addCreds_->isHidden();
+   const bool hasStatus=stateShown||addShown;
+   const int stateW=stateShown?state_->fontMetrics().horizontalAdvance(state_->text()):0;
+   const int addW=addShown?addCreds_->sizeHint().width():0;
+   const int statusW=(stateShown?stateW:0)+(addShown?addW:0)+(stateShown&&addShown?gap:0);
+   int actionsW=0,shownActions=0;
+   for(int i=0;i<actionsLine_->count();++i)if(auto* w=actionsLine_->itemAt(i)->widget();w&&!w->isHidden()){actionsW+=(shownActions++?actionsLine_->spacing():0)+qMax(w->minimumWidth(),w->sizeHint().width());}
+   // Mode 0: [title] [status] ... [actions]
+   // Mode 1: [title] [status] / [actions]
+   // Mode 2: [title] ... [actions] / [status]
+   // Mode 3: [title] / [status] / [actions]
+   int mode=0;
+   if(titleW+(hasStatus?gap+statusW:0)+(shownActions?actionGap+actionsW:0)<=room)mode=0;
+   else if(titleW+(hasStatus?gap+statusW:0)<=room)mode=1;
+   else if(!hasStatus||titleW+(shownActions?actionGap+actionsW:0)<=room)mode=hasStatus?2:(titleW+(shownActions?actionGap+actionsW:0)<=room?0:1);
+   else mode=3;
+   const bool statusWrapped=mode>=2&&hasStatus;
+   const bool actionsWrapped=mode==1||mode==3;
+   const bool wrapState=statusWrapped&&stateShown&&((addShown&&statusW>room)||stateW>room);
+   const bool stackStatus=statusWrapped&&stateShown&&addShown&&statusW>room;
+   if(mode!=mode_||hasStatus!=hasStatus_||stackStatus!=stackStatus_||wrapState!=wrapState_){
+    mode_=mode;hasStatus_=hasStatus;stackStatus_=stackStatus;wrapState_=wrapState;
+    grid_->removeWidget(title_);grid_->removeWidget(statusHolder_);grid_->removeWidget(actionsHolder_);grid_->removeWidget(description_);
+    for(int c=0;c<3;++c)grid_->setColumnStretch(c,0);
+    statusHolder_->setVisible(hasStatus);
+    state_->setWordWrap(wrapState);
+    statusLine_->setDirection(stackStatus?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);
+    statusLine_->setContentsMargins(0,statusWrapped?space(Space::xs):0,0,0);
+    actionsLine_->setContentsMargins(actionsWrapped?0:actionGap-gap,actionsWrapped?space(Space::xs):0,0,0);
+    if(mode==0){
+     grid_->setColumnStretch(1,1);
+     grid_->addWidget(title_,0,0,Qt::AlignLeft|Qt::AlignVCenter);
+     grid_->addWidget(statusHolder_,0,1,Qt::AlignVCenter);
+     grid_->addWidget(actionsHolder_,0,2,Qt::AlignRight|Qt::AlignVCenter);
+     grid_->addWidget(description_,1,0,1,3);
+    }else if(mode==1){
+     if(hasStatus){
+      grid_->setColumnStretch(1,1);
+      grid_->addWidget(title_,0,0,Qt::AlignLeft|Qt::AlignVCenter);
+      grid_->addWidget(statusHolder_,0,1,1,2,Qt::AlignVCenter);
+     }else{
+      grid_->setColumnStretch(0,1);
+      grid_->addWidget(title_,0,0,1,3,Qt::AlignVCenter);
+     }
+     grid_->addWidget(actionsHolder_,1,0,1,3,Qt::AlignLeft|Qt::AlignVCenter);
+     grid_->addWidget(description_,2,0,1,3);
+    }else if(mode==2){
+     grid_->setColumnStretch(0,1);
+     grid_->addWidget(title_,0,0,1,2,Qt::AlignVCenter);
+     grid_->addWidget(actionsHolder_,0,2,Qt::AlignRight|Qt::AlignVCenter);
+     grid_->addWidget(statusHolder_,1,0,1,3,Qt::AlignVCenter);
+     grid_->addWidget(description_,2,0,1,3);
+    }else{
+     grid_->setColumnStretch(0,1);
+     grid_->addWidget(title_,0,0,1,3,Qt::AlignVCenter);
+     grid_->addWidget(statusHolder_,1,0,1,3,Qt::AlignVCenter);
+     grid_->addWidget(actionsHolder_,2,0,1,3,Qt::AlignLeft|Qt::AlignVCenter);
+     grid_->addWidget(description_,3,0,1,3);
+    }
+    header_->setProperty("actionsWrapped",actionsWrapped);
+    header_->setProperty("statusWrapped",statusWrapped);
+    header_->updateGeometry();
+   }
+  }
+  QWidget* header_;QGridLayout* grid_;QLineEdit* title_;QWidget* statusHolder_;QBoxLayout* statusLine_;QLabel* state_;QPushButton* addCreds_;QWidget* actionsHolder_;QBoxLayout* actionsLine_;QWidget* description_;int mode_=0;bool hasStatus_=true,stackStatus_=false,wrapState_=false,scheduled_=false;};
+ new HeaderFit(destinationHeader,headerLayout,profileLabel_,statusHolder,statusLine,providerState,addCredentials,actionsHolder,titleActions,description);
  {
   auto* overview=new QWidget;
   auto* row=new QHBoxLayout(overview);
@@ -2470,6 +2577,7 @@ bool SettingsWindow::eventFilter(QObject* watched,QEvent* event){
  // #2118: Encrypted links asked for before the page was on screen is scrolled to now, once laid out.
  if(watched==destinationPage_&&event->type()==QEvent::Show){revealEncryptedLinks();revealOtherUploads();}
  if(watched==destinationPage_&&event->type()==QEvent::Hide)s3_["endpoint"]->setProperty("revealedFor",{});
+ if(watched==destinationPage_&&(event->type()==QEvent::Resize||event->type()==QEvent::Show))fitRails();
  if(revealUpdates_&&(event->type()==QEvent::Move||event->type()==QEvent::Resize)&&watched==updatesCard_)revealUpdates();
  if(event->type()==QEvent::Hide&&watched==generalPage_&&!event->spontaneous())revealUpdates_=false;
  return RetainedWindow::eventFilter(watched,event);
@@ -6047,7 +6155,18 @@ void SettingsWindow::reloadFromFile(){
 void SettingsWindow::fitRails(){
  const int width=Ui::railWidth();
  // Row heights depend on whether a name wraps at the rail's width: measure them again once it is set.
- if(settingsRail_){settingsRail_->setFixedWidth(width);if(settingsNavigation_)QTimer::singleShot(0,settingsNavigation_,[nav=settingsNavigation_]{nav->doItemsLayout();});}if(destinationRail_){int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;destinationRail_->setFixedWidth(qBound(width,natural,width+2*space(Space::xl)));}
+ if(settingsRail_){if(settingsRail_->width()!=width||settingsRail_->minimumWidth()!=width){settingsRail_->setFixedWidth(width);if(settingsNavigation_)QTimer::singleShot(0,settingsNavigation_,[nav=settingsNavigation_]{nav->doItemsLayout();});}}
+ if(destinationRail_){
+  const bool narrow=destinationPage_&&destinationPage_->width()>0&&destinationPage_->width()<Ui::scaled(800);
+  int target=width;
+  if(!narrow){
+   int widest=0;const QFontMetrics name(Ui::labelFont(true)),state(Ui::font(Ui::Type::metadata));
+   for(int row=0;row<destinationList_->count();++row){const auto lines=destinationList_->item(row)->text().split('\n');widest=qMax(widest,qMax(name.horizontalAdvance(lines.value(0)),state.horizontalAdvance(lines.value(1))));}
+   const int natural=widest+2*space(Space::l)+28+Ui::scaled(Ui::Metric::icon)+10;
+   target=qBound(width,natural,width+2*space(Space::xl));
+  }
+  if(destinationRail_->width()!=target||destinationRail_->minimumWidth()!=target)destinationRail_->setFixedWidth(target);
+ }
 }
 // How many History items went to the destination shown, for Remove destination's confirmation (#1759).
 void SettingsWindow::refreshUploadedCount(){
