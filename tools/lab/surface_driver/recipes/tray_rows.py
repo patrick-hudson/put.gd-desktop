@@ -194,14 +194,15 @@ def _activity(ctx):
 
 
 def _last_operation(ctx, before):
-    """What put.gd has done since, in words, where a failure was expected: the operations that aren't in BEFORE."""
-    said = ['put.gd shows ' + str(_activity(ctx))]
+    """What put.gd has done since, in words, where a failure was expected: the operations that aren't in BEFORE. And whether one of them failed."""
+    said, failed = ['put.gd shows ' + str(_activity(ctx))], False
     for row in tray._recent(ctx):
         if row['id'] not in before:
             state = ctx.call('operation.inspect', {'id': row['id']})
+            failed = failed or state.get('state') == 'failed'
             copies = [(item.get('local') or {}).get('status') for item in state.get('items') or ()]
             said.append('%s is %s, %s, local copies: %s' % (state.get('action'), state.get('state'), state.get('phase'), copies))
-    return '; '.join(said) if len(said) > 1 else said[0] + ' and started nothing'
+    return '; '.join(said) if len(said) > 1 else said[0] + ' and started nothing', failed
 
 
 @recipe('tray.icon-attention', 'tray.menu-attention', desktop_drawn=True, timeout=1800, red=in_turn.red)
@@ -255,7 +256,10 @@ def attention(ctx):
             ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
         except RecipeFailed:
             tray._frame(ctx, 'no-failure')
-            ctx.blocked('pressing the hotkey did not end in a failure %s; %s' % (case[0], _last_operation(ctx, before)))
+            said, failed = _last_operation(ctx, before)
+            if failed and not ctx.broken:
+                ctx.expect(False, 'the icon shows the failure %s; %s' % (case[0], said))
+            ctx.blocked('pressing the hotkey did not end in a failure %s; %s' % (case[0], said))
 
     def press(row):
         tray._menu(ctx)
@@ -359,9 +363,23 @@ def _whole_bar(ctx, image, box):
     ctx.blocked('where the bar ends could not be told from what lies beside it')
 
 
-def _lines(ctx, image):
-    """The lines of words in a tooltip, from the top."""
-    return [line['text'].strip() for line in tray._ocr(ctx, tray._dark_on_light(image), 6)]
+BORDER = 5      # pixels: more than the border of a tooltip with its round corners, less than the space around the words
+
+
+def _lines(ctx, image, fits):
+    """The lines of words in a tooltip, from the top. Where they don't FIT, they are read again without the border and then the other way round:
+    Cinnamon's dark border around white words on a middling blue left nothing to read (Mint, 2026-12-24). A word that only an earlier reading
+    has is never dropped: the lines of that reading are the answer then."""
+    inside = image.crop((BORDER, BORDER, image.width - BORDER, image.height - BORDER))
+    plain, earlier = lambda text: re.sub('[^a-z0-9]', '', text.lower()), []
+    for picture, turned in ((image, False), (inside, False), (inside, True)):
+        lines = [line['text'].strip() for line in tray._ocr(ctx, tray._dark_on_light(picture, turned), 6)]
+        if fits(lines):
+            lost = next((before for before in earlier for word in ' '.join(before).split()
+                         if len(plain(word)) >= 4 and plain(word) not in plain(' '.join(lines))), None)
+            return lines if lost is None else lost
+        earlier.append(lines)
+    return earlier[0]
 
 
 def _titled(lines, title):
@@ -502,15 +520,15 @@ class _Tooltip:
             return shown
         return shown[0] if tray._said(lambda: self.ctx.wait(drawn, 'something is drawn beside the icon', timeout=5)) else None
 
-    def read(self, label):
-        """The lines that come up under a pointer that rests on the icon."""
+    def read(self, label, fits):
+        """The lines that come up under a pointer that rests on the icon. FITS says whether they are the right ones."""
         self.rest()
         shown = self.comes()
         self.leave()
         if shown is None:
             self.nothing()
         in_turn.picture(self.ctx, label, shown)
-        lines = _lines(self.ctx, shown)
+        lines = _lines(self.ctx, shown, fits)
         in_turn.found(self.ctx, **{label.replace('-', '_'): lines})
         return lines
 
@@ -543,7 +561,7 @@ class _Tooltip:
         if not pictures:
             ctx.blocked('the tooltip was there and went away before it could be read again')
         for shown in reversed(pictures[-25:]):
-            lines = _lines(ctx, shown)
+            lines = _lines(ctx, shown, lambda lines: _titled(lines, title))
             if right := _titled(lines, title):
                 break
         slowest = max((b - a for a, b in zip(times, times[1:])), default=seconds)
@@ -616,18 +634,21 @@ def tooltip(ctx):
         time.sleep(.5)
 
     def idle():
-        ctx.expect(_named(tip.read('idle')), says_idle)
+        ctx.expect(_named(tip.read('idle', _named)), says_idle)
 
     def uploading():
-        ctx.expect(_titled(tip.read('uploading'), 'Uploading'), says_uploading)
+        fits = lambda lines: _titled(lines, 'Uploading')
+        ctx.expect(fits(tip.read('uploading', fits)), says_uploading)
 
     def progress():
-        share = _progress(tip.read('progress'))
-        ctx.expect(share is not None and abs(share - .7) <= .1, says_progress)
+        def fits(lines):
+            share = _progress(lines)
+            return share is not None and abs(share - .7) <= .1
+        ctx.expect(fits(tip.read('progress', fits)), says_progress)
 
     def failed():
-        lines = tip.read('failed')
-        right = _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
+        fits = lambda lines: _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
+        right = fits(tip.read('failed', fits))
         if not right and not ctx.broken and _activity(ctx) != 'failed':
             ctx.blocked('put.gd shows a failure for eight seconds, and they were over before the tooltip was read')
         ctx.expect(right, says_failed)

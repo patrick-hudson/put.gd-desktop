@@ -287,10 +287,11 @@ class TheRowsOfFailedActions(unittest.TestCase):
 
     def run_it(self, red, **wrong):
         late = list(wrong.get('late', ()))      # one number for each failure
-        app = {'row': None, 'page': 'Settings', 'banner': False, 'badge': False, 'clipboard': 'text', 'kind': 'files', 'late': 0, 'asked': False, 'saved': []}
+        app = {'row': None, 'page': 'Settings', 'banner': False, 'badge': False, 'clipboard': 'text', 'kind': 'files', 'late': 0, 'asked': False, 'saved': [{'id': 'old'}]}
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         ctx = Context(Path(folder.name) / 'run', red, names=('tray.icon-attention', 'tray.menu-attention'))
+        self.ctx = ctx
 
         def timeout(what):
             error = RecipeFailed('timeout: ' + what)
@@ -351,7 +352,7 @@ class TheRowsOfFailedActions(unittest.TestCase):
         ctx.wait, ctx.keys, ctx.view, ctx.fixture = wait, keys, view, fixture
         ctx._fixture_manager, ctx.target = SimpleNamespace(scope=None), SimpleNamespace(root='/run')
         answers = {'ui.snapshot': lambda: {'diagnostics': {'trayIcon': {'activity': 'failed' if app['badge'] else 'idle'}}}, 'operation.recent': lambda: {'operations': list(app['saved'])},
-                   'operation.inspect': lambda: {'action': 'clipboard', 'state': 'completed', 'phase': 'completed', 'items': [{'local': {'status': 'saved'}}]}}
+                   'operation.inspect': lambda: {'action': 'clipboard', 'state': 'failed' if wrong.get('fails') else 'completed', 'phase': 'completed', 'items': [{'local': {'status': 'saved'}}]}}
         ctx.call = lambda method, options=None: answers[method]()
         with mock.patch.multiple(tray, _begin=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _menu=mock.DEFAULT, _dismiss_menu=mock.DEFAULT,
                                  _shell=mock.DEFAULT, _clipboard=mock.DEFAULT, _bound=mock.DEFAULT, _published_glyphs=mock.DEFAULT,
@@ -379,6 +380,12 @@ class TheRowsOfFailedActions(unittest.TestCase):
             self.run_it(True, late=(0, 30))
 
     def test_a_press_that_ends_in_no_failure_says_what_putgd_did(self):
+        for wrong in {'saves': 'blocked'}, {'sleeps': 'blocked'}, {'saves': 'blocked', 'fails': True}:
+            with self.subTest(wrong), self.assertRaises((RecipeBlocked, RecipeFailed)):
+                self.run_it(False, **wrong)
+            self.assertIn('no-failure', [frame.label for frame in self.ctx.frames])
+        with self.assertRaisesRegex(RecipeFailed, 'the icon shows the failure with no folder for local copies; put.gd shows idle; clipboard is failed'):
+            self.run_it(False, saves='blocked', fails=True)
         with self.assertRaisesRegex(RecipeBlocked, r"with no folder for local copies; put.gd shows idle; clipboard is completed, completed, local copies: \['saved'\]$"):
             self.run_it(False, saves='blocked')
         with self.assertRaisesRegex(RecipeBlocked, 'with nowhere to save or upload to; put.gd shows idle and started nothing$'):
@@ -456,7 +463,7 @@ class WordsBesideTheIcon(unittest.TestCase):
                 self.resting = False
                 away.append(True)
 
-            def read(self, label):
+            def read(self, label, fits):
                 if wrong.get('nothing'):
                     self.nothing()
                 ctx.frame(label)
@@ -654,29 +661,29 @@ class ThePointerOnTheIcon(unittest.TestCase):
         return image
 
     def test_it_reads_what_comes_up_beside_its_own_icon(self):
-        self.assertEqual(tray_rows._Tooltip(self.ctx).read('idle'), ['put.gd'])
+        self.assertEqual(tray_rows._Tooltip(self.ctx).read('idle', bool), ['put.gd'])
         self.assertEqual(self.moves, [(640, 400), (1010, 13), (640, 400)])
         self.assertEqual([frame.label for frame in self.ctx.frames], ['idle'])
 
     def test_an_icon_that_moved_before_is_found_where_it_is(self):
         tip = tray_rows._Tooltip(self.ctx)
-        tip.read('idle')
+        tip.read('idle', bool)
         self.at = 940
-        tip.read('uploading')
+        tip.read('uploading', bool)
         self.assertEqual(self.moves[-2], (950, 13))
 
     def test_the_slow_question_about_the_accessibility_tree_is_asked_once(self):
         asked = []
         with mock.patch.object(tray, '_icon_node', lambda ctx, timeout=10: asked.append(timeout)):
             tip = tray_rows._Tooltip(self.ctx)
-            tip.read('idle')
-            tip.read('failed')
+            tip.read('idle', bool)
+            tip.read('failed', bool)
         self.assertEqual(asked, [5])
 
     def test_what_another_program_may_have_shown_is_neither_kept_nor_read(self):
         # Moved for good, by a whole place or by half an icon, so that the point lies in the icon's padding; or there only while the pointer is.
         for sleeps in ([lambda: self.moves_by(-24)], [lambda: self.moves_by(-12)], [lambda: setattr(self, 'guest', True)]):
-            for look in (lambda tip: tip.read('idle'), lambda tip: tip.hold()):
+            for look in (lambda tip: tip.read('idle', bool), lambda tip: tip.hold()):
                 with self.subTest():
                     self.at, self.guest, self.sleeps = 1000, False, []
                     tip, self.sleeps = tray_rows._Tooltip(self.ctx), list(sleeps)
@@ -715,12 +722,12 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_the_whole_bar_is_left_out_also_where_only_the_icons_place_is_known(self):
         self.tree = {'icon': {}}
         tip = tray_rows._Tooltip(self.ctx)
-        self.assertEqual(tip.read('idle'), ['put.gd'])
+        self.assertEqual(tip.read('idle', bool), ['put.gd'])
         self.assertEqual(tip.panel, (0, 0, 1280, 26))
         self.assertEqual(self.read[0].height, 52)       # without the light on the bar
         self.PAPER = self.BAR
         with self.assertRaisesRegex(RecipeBlocked, 'where the bar ends'):
-            tip.read('idle')
+            tip.read('idle', bool)
 
     def test_a_bar_at_the_bottom(self):
         from PIL import Image
@@ -738,7 +745,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_an_icon_that_is_not_found_gets_no_pointer(self):
         tip = tray_rows._Tooltip(self.ctx)
         with mock.patch.object(self, 'icon', return_value=self.icon(other=True).rotate(90).resize((9, 20))), self.assertRaisesRegex(RecipeBlocked, 'no place to rest'):
-            tip.read('idle')
+            tip.read('idle', bool)
         self.assertEqual(self.moves, [(640, 400)])
 
     def in_the_tree(self, role, *others):
@@ -757,7 +764,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
         for self.title in titles:
             with self.subTest(self.title):
                 self.moves.clear()
-                self.assertEqual(tip.read('idle'), ['put.gd'])
+                self.assertEqual(tip.read('idle', bool), ['put.gd'])
                 self.assertEqual(self.moves, [(1010, 13), (640, 400)])
 
     def test_plasmas_icon_is_found_beside_a_notification_with_the_same_words(self):
@@ -780,12 +787,12 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.in_the_tree('button', ('Uploading', 'button'))
         self.title = 'Uploading'
         with self.assertRaisesRegex(RecipeBlocked, 'more than one thing'):
-            tray_rows._Tooltip(self.ctx).read('idle')
+            tray_rows._Tooltip(self.ctx).read('idle', bool)
 
     def test_an_icon_that_is_missing_stops_the_check(self):
         self.tree = {'icon': {}}
         with mock.patch.object(self, 'node', return_value=None), self.assertRaisesRegex(RecipeBlocked, 'has no icon of put.gd'):
-            tray_rows._Tooltip(self.ctx).read('idle')
+            tray_rows._Tooltip(self.ctx).read('idle', bool)
 
     def test_an_icon_that_is_gone_at_the_second_look_stops_the_check(self):
         self.tree = {'icon': {}, 'pixels': {'edge': 'top', 'thickness': 26}}
@@ -797,7 +804,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
                 raise tray_rows.tray_pixels.NoMatch('two of them')
             return locate(*args)
         with mock.patch.object(tray_rows.tray_pixels, 'locate', once), self.assertRaisesRegex(RecipeBlocked, 'no place to rest: two of them'):
-            tip.read('idle')
+            tip.read('idle', bool)
 
     def test_after_the_checks_time_the_pointer_leaves_or_no_picture_is_taken(self):
         for refused in (False, True):
@@ -820,7 +827,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_nothing_drawn(self):
         self.says = None
         with self.assertRaisesRegex(RecipeFailed, 'a tooltip is drawn'):
-            tray_rows._Tooltip(self.ctx).read('idle')
+            tray_rows._Tooltip(self.ctx).read('idle', bool)
         self.ctx.desktop = 'ubuntu-gnome-wayland'
         with self.assertRaisesRegex(RecipeBlocked, 'not known whether'):
             tray_rows._Tooltip(self.ctx).hold()
@@ -847,17 +854,37 @@ class ThePointerOnTheIcon(unittest.TestCase):
             clean = tray._dark_on_light(image)
             self.assertEqual((clean.size, clean.getpixel((2, 2)), clean.getpixel((12 + 60, 12 + 10))), ((144, 52), 255, 0))
 
-    def test_the_border_of_a_blue_tooltip_is_cut_off(self):
+    @staticmethod
+    def tooltip(ground, words, border=None):
+        """A tooltip with a round border and one line in the middle, as a bar where words would be."""
         from PIL import Image, ImageDraw
-        image = Image.new('RGB', (172, 44), (37, 38, 40))      # Mint's: white words on a middling blue
+        image = Image.new('RGB', (172, 44), border or ground)
         draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((1, 1, 169, 40), 4, fill=(29, 144, 203))
-        draw.rectangle((20, 16, 140, 26), fill=(255, 255, 255))
-        clean = tray._dark_on_light(image)
-        self.assertEqual(clean.size, (169 + 24, 40 + 24))
-        self.assertEqual({clean.getpixel(at) for at in ((2, 2), (12, 12), (12, 30), (30, 13), (180, 51))}, {255})
-        self.assertEqual({count_colour[1] for count_colour in clean.getcolors()}, {0, 255})
-        self.assertEqual(clean.getpixel((80, 31)), 0)
+        draw.rounded_rectangle((1, 1, 169, 40), 4, fill=ground)
+        draw.rectangle((20, 16, 140, 26), fill=words)
+        return image
+
+    def reads(self, image, *drawn, fits=tray_rows._named):
+        """The answer for IMAGE from a reader that sees DRAWN only as black on white with nothing brighter or darker around it."""
+        def ocr(ctx, clean, layout):
+            ground = clean.getpixel((14, clean.height // 2))
+            return [{'text': text} for text in (drawn if ground == 255 and clean.getpixel((clean.width // 2, clean.height // 2)) == 0 else ['ee)'])]
+        with mock.patch.object(tray, '_ocr', ocr):
+            return tray_rows._lines(self.ctx, image, fits)
+
+    def test_words_are_read_whatever_the_colours_and_the_border_are(self):
+        for ground, words, border in (((29, 144, 203), (255, 255, 255), (37, 38, 40)),      # Mint's
+                                      ((120, 170, 215), (255, 255, 255), None), ((120, 170, 215), (255, 255, 255), (20, 20, 20)),
+                                      ((110, 110, 110), (0, 0, 0), None), ((110, 110, 110), (0, 0, 0), (250, 250, 250)), ((20, 20, 20), (240, 240, 240), None)):
+            with self.subTest(ground=ground, words=words, border=border):
+                self.assertEqual(self.reads(self.tooltip(ground, words, border), 'put.gd'), ['put.gd'])
+
+    def test_a_line_that_only_one_reading_has_is_not_dropped(self):
+        for readings, answer in (([['put.gd', 'Finalizing'], ['put.gd'], ['put.gd']], ['put.gd', 'Finalizing']), ([['ee)'], ['put.gd', 'Finalizing'], ['put.gd']], ['put.gd', 'Finalizing']),
+                                 ([['ee)'], ['put.gd']], ['put.gd']), ([['no'], [], ['x']], ['no'])):
+            left = iter(readings)
+            with self.subTest(readings), mock.patch.object(tray, '_ocr', lambda *_: [{'text': text} for text in next(left)]):
+                self.assertEqual(tray_rows._lines(self.ctx, self.tooltip((20, 20, 20), (240, 240, 240)), tray_rows._named), answer)
 
     def test_the_title_is_a_line_of_its_own(self):
         self.assertTrue(tray_rows._titled(['P Uploading', 'Uploading: 18 MB of 60 MB (30%)'], 'Uploading'))
