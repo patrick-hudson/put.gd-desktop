@@ -417,7 +417,7 @@ void EditorCanvas::paintEvent(QPaintEvent*){
  const auto styleGeometry=styleMargin()>0?doc_.styleGeometry():CaptureStyle::Geometry{};
  const auto paintFrame=[&](QPainter& p){
   p.save();p.translate(target.topLeft()-QPointF(styleGeometry.padding,styleGeometry.padding)*scale_);p.scale(scale_,scale_);
-  style::paintBackdrop(p,doc_.captureStyle(),styleGeometry,bounds.size(),doc_.stylePicture());p.restore();
+  style::paintBackdrop(p,doc_.captureStyle(),styleGeometry,bounds.size(),doc_.stylePicture(),doc_.base().hasAlphaChannel());p.restore();
  };
  const auto restoreBackdrop=[&](QPainter& p,const QRectF& patch){
   p.fillRect(patch.adjusted(-1,-1,1,1),canvasBackground());

@@ -101,6 +101,16 @@ void paintShadow(QPainter& painter, const QRectF& box, double sigma, int radius)
         }
     painter.restore();
 }
+bool hasTransparentPixels(const QImage& image) {
+    if (!image.hasAlphaChannel()) return false;
+    const int width = image.width(), height = image.height();
+    for (int y = 0; y < height; ++y) {
+        const auto* row = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+        for (int x = 0; x < width; ++x)
+            if (qAlpha(row[x]) < 255) return true;
+    }
+    return false;
+}
 }
 
 CaptureStyle withoutPicture(const CaptureStyle& style) {
@@ -145,36 +155,62 @@ QImage loadPicture(const QString& path, const QSize& canvas) {
     return image.convertToFormat(QImage::Format_RGB32);
 }
 
-void paintBackdrop(QPainter& painter, const CaptureStyle& requested, const CaptureStyle::Geometry& geometry, const QSize& capture, const QImage& picture) {
+void paintBackdrop(QPainter& painter, const CaptureStyle& requested, const CaptureStyle::Geometry& geometry, const QSize& capture, const QImage& picture, bool clipShadowInterior) {
     const auto style = requested.backdrop == "picture" && picture.isNull() ? withoutPicture(requested) : requested;
     const QRectF canvas(QPointF(0, 0), QSizeF(geometry.canvas));
+    const auto fillBackdrop = [&](const QPainterPath* outline) {
+        if (style.backdrop == "color") {
+            const QColor fill(style.color);
+            if (outline) { painter.setPen(Qt::NoPen); painter.setBrush(fill); painter.drawPath(*outline); }
+            else painter.fillRect(canvas, fill);
+        } else if (style.backdrop == "gradient") {
+            // 135 degrees: from the top-left corner to the bottom-right one.
+            QLinearGradient gradient(canvas.topLeft(), canvas.bottomRight());
+            gradient.setColorAt(0, QColor(style.color));gradient.setColorAt(1, QColor(style.colorEnd));
+            if (outline) { painter.setPen(Qt::NoPen); painter.setBrush(gradient); painter.drawPath(*outline); }
+            else painter.fillRect(canvas, gradient);
+        } else if (style.backdrop == "picture") {
+            // Cover: fill the canvas, centred, cropped at the edges; never stretched.
+            const auto covered = QSizeF(picture.size()).scaled(canvas.size(), Qt::KeepAspectRatioByExpanding);
+            const QRectF target(QPointF((canvas.width() - covered.width()) / 2, (canvas.height() - covered.height()) / 2), covered);
+            painter.save();
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.setClipRect(canvas, Qt::IntersectClip);
+            if (outline) {
+                QBrush brush(picture);
+                brush.setTransform(QTransform::fromTranslate(target.left(), target.top()).scale(target.width() / picture.width(), target.height() / picture.height()));
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(brush);
+                painter.drawPath(*outline);
+            } else {
+                painter.fillRect(canvas, Qt::black);
+                painter.drawImage(target, picture);
+            }
+            painter.restore();
+        }
+    };
     painter.save();
-    if (style.backdrop == "color") painter.fillRect(canvas, QColor(style.color));
-    else if (style.backdrop == "gradient") {
-        // 135 degrees: from the top-left corner to the bottom-right one.
-        QLinearGradient gradient(canvas.topLeft(), canvas.bottomRight());
-        gradient.setColorAt(0, QColor(style.color));gradient.setColorAt(1, QColor(style.colorEnd));
-        painter.fillRect(canvas, gradient);
-    } else if (style.backdrop == "picture") {
-        painter.fillRect(canvas, Qt::black);
-        // Cover: fill the canvas, centred, cropped at the edges; never stretched.
-        const auto covered = QSizeF(picture.size()).scaled(canvas.size(), Qt::KeepAspectRatioByExpanding);
-        const QRectF target(QPointF((canvas.width() - covered.width()) / 2, (canvas.height() - covered.height()) / 2), covered);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.setClipRect(canvas, Qt::IntersectClip);
-        painter.drawImage(target, picture);
-    }
+    fillBackdrop(nullptr);
     if (geometry.sigma > 0) {
-        // Clip the shadow to the region outside the capture's outline so the
-        // filled shadow rectangle never shines through transparent pixels
-        // inside a transparent capture (#3751).
-        QPainterPath outside;
-        outside.addRect(canvas);
-        outside.addPath(captureOutline(geometry, capture));
-        outside.setFillRule(Qt::OddEvenFill);
-        painter.setClipPath(outside, Qt::IntersectClip);
+        if (clipShadowInterior && style.backdrop == "none") {
+            // EditorCanvas paints Clear over its own well and cannot DestinationOut,
+            // so clip the shadow outside the capture's outline (matching the canvas clip).
+            QPainterPath outside;
+            outside.addRect(canvas);
+            outside.addPath(captureOutline(geometry, capture));
+            outside.setFillRule(Qt::OddEvenFill);
+            painter.setClipPath(outside, Qt::IntersectClip);
+        }
         const QRectF box(QPointF(geometry.padding, geometry.padding + geometry.offsetY), QSizeF(capture));
         paintShadow(painter, box, geometry.sigma, geometry.radius);
+        if (clipShadowInterior && style.backdrop != "none") {
+            // Restore the bare backdrop inside the capture outline with antialiased
+            // coverage so the shadow never darkens transparent pixels and stays
+            // smooth around rounded corners (#3751).
+            const auto outline = captureOutline(geometry, capture);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            fillBackdrop(&outline);
+        }
     }
     painter.restore();
 }
@@ -197,7 +233,21 @@ QImage render(const QImage& source, const CaptureStyle& style, const CaptureStyl
                              ? source : source.convertToFormat(source.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32);
     {
         QPainter painter(&out);
-        paintBackdrop(painter, style, geometry, capture.size(), picture);
+        const bool transparentCapture = hasTransparentPixels(capture);
+        // Opaque captures (including reopened RGBA PNGs with all alpha=255) cover
+        // the shadow interior completely, so skip interior removal to keep their
+        // antialiased rounded corners byte-identical (#3751). For transparent
+        // captures on Clear, punch out the outline with antialiased DestinationOut.
+        paintBackdrop(painter, style, geometry, capture.size(), picture, transparentCapture && opaque);
+        if (transparentCapture && !opaque && geometry.sigma > 0) {
+            painter.save();
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(Qt::black);
+            painter.drawPath(captureOutline(geometry, capture.size()));
+            painter.restore();
+        }
         if (geometry.radius > 0) {
             // The capture as a texture filling its rounded outline: antialiased corners, and each
             // pixel inside copied at its own position (an integer offset, no scaling).
