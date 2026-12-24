@@ -156,8 +156,8 @@ public:
  // The output Upload uses, as the resident phrases it, shown in the footer.
  // `links`: whether the destination gives a link (commandtext::givesLinks); the mode comes from it.
  // The upload route as data: summary is what the bar says when nothing uploads; label is the destination's name and
- // sharingMode the route's ("private", another upload mode, or "local"/empty for no upload). Nothing is read from
- // the summary's words.
+ // sharingMode the route's ("private", another upload mode, "local" for the archive, "none" for no output enabled,
+ // or empty for a legacy upload route). Nothing is read from the summary's words.
  void setDestination(const QString& summary,const QString& label,const QString& sharingMode,bool links);
  bool isLocalOnly() const {return localOnly_;}
  // #2079: the Encrypt toggle beside Upload: {available, on, reason?}. Empty: no toggle (no upload route).
@@ -373,7 +373,7 @@ private:
  // and the document generation the saved copy holds.
  QJsonObject lastSave_,lastShowInFolder_;QString lastCopiedPath_;quint64 savedGeneration_=0,folderRequest_=0;
  QColor annotationColor_=QColor(220,38,38),highlightColor_=QColor(250,204,21);
- bool closing_=false,busy_=false,shown_=false,savingCopy_=false,copying_=false,localOnly_=false;
+ bool closing_=false,busy_=false,shown_=false,savingCopy_=false,copying_=false,localOnly_=false,outputEnabled_=true;
  // Copy text: state, Copy selection and Copy all text, the note, codes, the cut line.
  EditorTextRecognition* text_=nullptr;TextCopier textCopier_;
  QWidget *copyTextRow_=nullptr,*codeList_=nullptr;QVBoxLayout* codeLayout_=nullptr;quint64 codesShown_=~quint64(0);

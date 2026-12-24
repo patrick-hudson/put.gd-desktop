@@ -2,6 +2,7 @@
 #include "Announcements.h"
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
+#include "ui/TooLargePrompt.h"
 #include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
 #include "ui/ScreenFit.h"
@@ -760,6 +761,74 @@ private slots:
   selectButton->click();QCOMPARE(window.canvas().tool(),Tool::Select);QCOMPARE(window.canvas().selected(),quint64(0));
   window.canvas().select(id);verifyTextOnly();
   window.allowClose();window.close();
+ }
+ // #3823: when Local only has archiving turned off (sharingMode "none"), hide the primary submit button
+ // rather than offering "Keep in archive", and follow live output changes while the editor is open.
+ void primaryButtonHiddenWhenNoOutputEnabledAndFollowsChanges(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* primary=window.findChild<QPushButton*>("editorUpload");
+  auto* uploadGroup=window.findChild<QWidget*>("editorUploadGroup");
+  auto* destination=window.findChild<QLabel*>("editorDestination");
+  auto* saveCopy=window.findChild<QPushButton*>("editorSaveCopy");
+  auto* copyImage=window.findChild<QPushButton*>("editorCopyImage");
+  auto* cancel=window.findChild<QPushButton*>("editorCancel");
+  QVERIFY(primary&&uploadGroup&&destination&&saveCopy&&copyImage&&cancel);
+  const QString noOutput=QStringLiteral("No output enabled · Save a copy is available");
+  window.setDestination(noOutput,"local","none",false);
+  QCOMPARE(destination->text(),noOutput);
+  QVERIFY(!primary->isVisibleTo(&window));
+  QVERIFY(!uploadGroup->isVisibleTo(&window));
+  QVERIFY(saveCopy->isVisibleTo(&window)&&saveCopy->isEnabled());
+  QVERIFY(copyImage->isVisibleTo(&window)&&copyImage->isEnabled());
+  QVERIFY(cancel->isVisibleTo(&window)&&cancel->isEnabled());
+  QVERIFY(window.viewState()["uploadLabel"].isNull());
+  QSignalSpy uploads(&window,&EditorWindow::uploadRequested);
+  window.activateWindow();window.canvas().setFocus();QCoreApplication::processEvents();
+  QTest::keyClick(&window.canvas(),Qt::Key_Return,Qt::ControlModifier);
+  QCOMPARE(uploads.size(),0);
+  // Changing output to local archive shows Keep in archive.
+  window.setDestination("Save to the local archive","local","local",false);
+  QVERIFY(primary->isVisibleTo(&window));
+  QVERIFY(uploadGroup->isVisibleTo(&window));
+  QCOMPARE(primary->text(),QString("Keep in archive"));
+  QCOMPARE(window.viewState()["uploadLabel"].toString(),QString("Keep in archive"));
+  // Changing to an upload destination shows Upload.
+  window.setDestination("Upload to Project archive · Shared link","Project archive","share",true);
+  QVERIFY(primary->isVisibleTo(&window));
+  QCOMPARE(primary->text(),QString("Upload"));
+  QCOMPARE(window.viewState()["uploadLabel"].toString(),QString("Upload"));
+  // Returning to no output hides the primary button again.
+  window.setDestination(noOutput,"local","none",false);
+  QVERIFY(!primary->isVisibleTo(&window));
+  QVERIFY(!uploadGroup->isVisibleTo(&window));
+  QVERIFY(window.viewState()["uploadLabel"].isNull());
+  // Switching via upload choices from no-output to an upload destination and back.
+  window.setUploadChoices({{"profileId","local"},{"label","local"},{"fileRules",QJsonObject{}},{"alternatives",QJsonArray{
+   QJsonObject{{"profileId","cat"},{"label","Catbox"},{"fileRules",QJsonObject{}},{"summary","Upload to Catbox · Shared link"},{"sharingMode","share"},{"links",true}}}}});
+  QString refusal;
+  QVERIFY(window.chooseDestination("cat",&refusal));
+  QVERIFY(primary->isVisibleTo(&window));
+  QCOMPARE(primary->text(),QString("Upload"));
+  QVERIFY(window.chooseDestination({},&refusal));
+  QVERIFY(!primary->isVisibleTo(&window));
+  QVERIFY(window.viewState()["uploadLabel"].isNull());
+  window.allowClose();window.close();
+  // TooLargePrompt hides Keep in archive and refuses submit when no output is enabled.
+  TooLargePrompt::Model tooLargeModel;tooLargeModel.width=1600;tooLargeModel.height=22400;tooLargeModel.limitPixels=24000000;
+  tooLargeModel.destination=noOutput;tooLargeModel.uploads=false;tooLargeModel.canSubmit=false;
+  TooLargePrompt prompt(tooLargeModel);prompt.show();QVERIFY(putgd::test::waitForWindowExposed(&prompt));
+  auto* promptUpload=prompt.findChild<QPushButton*>("tooLargeUpload");
+  auto* promptSave=prompt.findChild<QPushButton*>("tooLargeSaveCopy");
+  auto* promptDiscard=prompt.findChild<QPushButton*>("tooLargeDiscard");
+  QVERIFY(promptUpload&&promptSave&&promptDiscard);
+  QVERIFY(!promptUpload->isVisibleTo(&prompt));
+  QVERIFY(promptSave->isVisibleTo(&prompt));
+  QVERIFY(promptDiscard->isVisibleTo(&prompt));
+  QVERIFY(!prompt.choose("upload"));
+  const auto promptState=prompt.state();
+  QVERIFY(promptState["uploadLabel"].isNull());
+  QCOMPARE(promptState["choices"].toArray(),QJsonArray({"saveCopy","cancel"}));
+  prompt.close();
  }
 };
 QTEST_MAIN(EditorWindowTest)
