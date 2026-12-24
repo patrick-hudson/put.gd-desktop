@@ -3411,7 +3411,7 @@ text = "Other S3-compatible"
 context = "Bucket configuration in Destinations."
 
 [settings.settings_window.overall_proton_request_timeout_in]
-text = "Overall Proton request timeout in seconds, with millisecond precision (default: 120 seconds). Allow enough time for large files. Check Proton Drive before retrying after a timeout."
+text = "Limit in seconds for Proton requests (default: 120 seconds). Uploads allow at least 5 minutes without progress and 5 minutes to finish. Check Proton Drive before retrying after a timeout."
 context = "Setting description and default in Settings."
 
 [settings.settings_window.package_contents]

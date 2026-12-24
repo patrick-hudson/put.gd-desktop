@@ -16,10 +16,69 @@ const SINGLE_REQUEST_BYTES = 120 * 1024;
 // The SDK's block size. A link is prepared beside an upload of one block at most: a longer
 // transfer outlasts it.
 const ONE_BLOCK_BYTES = 4 * 1024 * 1024;
+// Upload stall and finalizing floors (5 minutes). The pinned SDK uploads up to 5 4-MiB blocks
+// concurrently and reports whole blocks only (HTTPClient.fetchBlob does not stream upload
+// progress), so a 1 Mbit/s uplink can take ~170 s before a block finishes. After all blocks finish,
+// commitDraftRevision (3×30 s + 2 s) plus its isRevisionUploaded fallback (3×30 s + 2 s) can take
+// up to ~184 s. Both floors keep ordinary slow uploads and large-file commits from being cut off.
+export const UPLOAD_STALL_FLOOR_MS = 300000;
+export const UPLOAD_FINALIZE_FLOOR_MS = 300000;
+export interface RequestDeadline {
+    progress(bytes: number): boolean;
+    finalizing(): boolean;
+    clear(): void;
+    readonly expired: boolean;
+    readonly timeoutMs: number;
+    readonly phase: 'finalizing' | undefined;
+}
+// For `upload` only, the timer counts from the last strictly increasing byte count (high-water
+// mark: pinned SDK uploadBlock has unbounded retries on TimeoutError and 404, so rollbacks must
+// not reset the clock indefinitely), then switches once to the finalizing limit when the revision
+// commit starts. All other methods keep a single whole-request deadline.
+export function createRequestDeadline(method: string, configuredTimeoutMs: number, onExpire: () => void,
+    floors: { stallMs?: number; finalizeMs?: number } = {}): RequestDeadline {
+    const isUpload = method === 'upload';
+    const stallMs = isUpload ? Math.max(configuredTimeoutMs, floors.stallMs ?? UPLOAD_STALL_FLOOR_MS) : configuredTimeoutMs;
+    const finalizeMs = isUpload ? Math.max(configuredTimeoutMs, floors.finalizeMs ?? UPLOAD_FINALIZE_FLOOR_MS) : configuredTimeoutMs;
+    let activeTimeoutMs = stallMs, maxBytes = 0, inFinalizing = false, expired = false, cleared = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (ms: number) => {
+        clearTimeout(timer);
+        if (cleared || expired) return;
+        activeTimeoutMs = ms;
+        timer = setTimeout(() => {
+            timer = undefined;
+            if (cleared || expired) return;
+            expired = true;
+            onExpire();
+        }, ms);
+    };
+    arm(stallMs);
+    return {
+        progress(bytes: number): boolean {
+            if (!isUpload || inFinalizing || cleared || expired) return false;
+            if (!Number.isSafeInteger(bytes) || bytes <= maxBytes) return false;
+            maxBytes = bytes;
+            arm(stallMs);
+            return true;
+        },
+        finalizing(): boolean {
+            if (!isUpload || inFinalizing || cleared || expired) return false;
+            inFinalizing = true;
+            arm(finalizeMs);
+            return true;
+        },
+        clear() { cleared = true; clearTimeout(timer); timer = undefined; },
+        get expired() { return expired; },
+        get timeoutMs() { return activeTimeoutMs; },
+        get phase() { return inFinalizing ? 'finalizing' : undefined; },
+    };
+}
 let controller = new AbortController();
 let mutationStarted = false;
 let finalWrite: Promise<void> | undefined;
 let activeRequest: JsonObject | undefined;
+let activeDeadline: RequestDeadline | undefined;
 let deadlineExpired = false;
 let uploadProgress: ReturnType<typeof createProgressReporter> | undefined;
 let sessions = false;
@@ -230,14 +289,17 @@ function openTransferConnection(host: string) {
     void fetch(`https://${host}/`, { signal: AbortSignal.timeout(5000) })
         .then(response => response.arrayBuffer()).catch(() => {});
 }
-export async function upload(ctx: Context, request: JsonObject): Promise<JsonObject> {
+export async function upload(ctx: Context, request: JsonObject,
+    options: { signal?: AbortSignal; deadline?: RequestDeadline; progress?: ReturnType<typeof createProgressReporter> } = {}): Promise<JsonObject> {
     if (request.condition !== 'absent') throw new ProtocolError('unsupported_condition');
     const artifact = object(request.artifact);
     name(request.candidate); hash(artifact.sha256); text(request.publicationId);
     text(artifact.path, 8192); text(artifact.mime, 255);
     if (!artifact.path.startsWith('/') || !Number.isSafeInteger(artifact.bytes) || artifact.bytes < 0)
         throw new ProtocolError('invalid_request');
-    uploadProgress = createProgressReporter();
+    const signal = options.signal ?? controller.signal;
+    const deadline = options.deadline ?? activeDeadline;
+    uploadProgress = options.progress ?? createProgressReporter();
     await uploadProgress.phase('preparing');
     const checked = checkedDestination;
     checkedDestination = undefined;
@@ -263,20 +325,30 @@ export async function upload(ctx: Context, request: JsonObject): Promise<JsonObj
             if (host !== API_HOST) sentTo = host;
             if (prepare) { prepare = false; ctx.prepareLink(); }
         });
+        let committed = false;
+        ctx.watchCommit(() => {
+            if (committed) return;
+            committed = true;
+            deadline?.finalizing();
+            void uploadProgress?.phase('finalizing').catch(() => {});
+        });
         const hinted = artifact.bytes > SINGLE_REQUEST_BYTES && artifact.bytes <= ONE_BLOCK_BYTES ? transferHost(request.transferHostHint) : undefined;
         if (hinted) openTransferConnection(hinted);
         try {
             const uploader = await ctx.sdk.getFileUploader(folder.uid, request.candidate, {
                 mediaType: artifact.mime, expectedSize: artifact.bytes, expectedSha1: sha1.digest('hex'),
                 additionalMetadata: { putgd: { publicationId: request.publicationId, sha256: artifact.sha256 } },
-            }, controller.signal);
+            }, signal);
             // Node and Bun declare slightly different web-stream extensions; SDK needs standard ReadableStream only.
             const stream = Readable.toWeb(file.createReadStream({ autoClose: false, start: 0 })) as unknown as ReadableStream;
             await uploadProgress.phase('uploading');
             // The pinned SDK counts encrypted block/thumbnail traffic, may
             // roll back retries, and has no matching total. Do not divide by
             // plaintext artifact bytes or infer publication from its counter.
-            const pending = await uploader.uploadFromStream(stream, [], bytes => uploadProgress?.report(bytes));
+            const pending = await uploader.uploadFromStream(stream, [], bytes => {
+                deadline?.progress(bytes);
+                uploadProgress?.report(bytes);
+            });
             const completed = await pending.completion();
             const made = makeReceipt(request, completed.nodeUid, completed.nodeRevisionUid);
             uploadedHere = { key: destinationKey(request), nodeUid: completed.nodeUid, revisionUid: completed.nodeRevisionUid,
@@ -286,14 +358,14 @@ export async function upload(ctx: Context, request: JsonObject): Promise<JsonObj
         } catch (error) {
             ctx.linkUnused();
             if (error instanceof NodeWithSameNameExistsValidationError) return status('collision', { error: error.isUnfinishedUpload ? failure('upload_draft_conflict') : {} });
-            if (deadlineExpired) return status('unknown', { error: deadlineError() });
+            if (deadlineExpired || deadline?.expired) return status('unknown', { error: deadlineError(request, deadline) });
             const refused = serviceFailure(error, 'operation_unknown', ctx.auth.isLoggedIn());
             // A plan or quota refusal settles as failed only when the name is still free afterwards (#201).
             if (['destination_file_too_large_for_plan', 'quota_exceeded'].includes(refused.code) && await nameStillFree(ctx, folder.uid, request.candidate))
                 return status('failed', { error: refused });
             return status('unknown', { error: refused });
         }
-    } finally { ctx.watchTransfers(); try { await uploadProgress.finish(); } finally { await file.close(); } }
+    } finally { ctx.watchTransfers(); ctx.watchCommit(); try { await uploadProgress.finish(); } finally { await file.close(); } }
 }
 export async function share(ctx: Context, request: JsonObject, besideLinkWaitMs = BESIDE_LINK_WAIT_MS) {
     const proof = receipt(request), options = object(request.options);
@@ -536,10 +608,18 @@ async function run(request: JsonObject): Promise<JsonObject> {
     if (request.method === 'share') return share(ctx, request);
     throw new ProtocolError('unsupported_request');
 }
-function deadlineError(): JsonObject {
+export function deadlineError(request: JsonObject | undefined = activeRequest, deadline: RequestDeadline | undefined = activeDeadline): JsonObject {
+    const method = request?.method ?? 'request';
+    const finalizing = method === 'upload' && deadline?.phase === 'finalizing';
+    const timeoutMs = deadline?.timeoutMs ?? (request ? requestTimeout(request) : 120000);
     const error = failure('request_timeout');
-    error.details = { reason: 'deadline', timeoutMs: activeRequest ? requestTimeout(activeRequest) : 120000,
-        method: activeRequest?.method ?? 'request' };
+    if (method === 'upload') {
+        const seconds = timeoutMs / 1000;
+        error.message = finalizing
+            ? `Proton Drive didn't finish saving the file within ${seconds} seconds after the upload was sent.`
+            : `Proton Drive upload made no progress for ${seconds} seconds.`;
+    }
+    error.details = { reason: 'deadline', timeoutMs, method, ...(finalizing ? { phase: 'finalizing' } : {}) };
     return error;
 }
 async function timeout() {
@@ -564,18 +644,18 @@ export async function endSession(exit: (code: number) => void = code => process.
 // Reads, runs and answers one request. `wait` bounds the read; the request's own deadline
 // bounds the rest. A passed deadline answers and ends the process (see `timeout`).
 async function serve(read: () => Promise<JsonObject>, wait?: number) {
-    let timer = wait === undefined ? undefined : setTimeout(timeout, wait);
+    let readTimer = wait === undefined ? undefined : setTimeout(timeout, wait);
     try {
         activeRequest = await read();
-        clearTimeout(timer);
-        timer = setTimeout(timeout, requestTimeout(activeRequest));
+        clearTimeout(readTimer); readTimer = undefined;
+        activeDeadline = createRequestDeadline(activeRequest.method, requestTimeout(activeRequest), timeout);
         const result = await run(activeRequest);
-        clearTimeout(timer);
+        activeDeadline.clear();
         await writeFinal(success(result));
     } catch (error) {
-        clearTimeout(timer);
+        clearTimeout(readTimer); activeDeadline?.clear();
         await writeFinal({ ok: false, error: deadlineExpired ? deadlineError() : serviceFailure(error, mutationStarted ? 'operation_unknown' : 'operation_failed') });
-    } finally { clearTimeout(timer); controller.abort(); }
+    } finally { clearTimeout(readTimer); activeDeadline?.clear(); controller.abort(); }
 }
 if (import.meta.main) {
 if (process.argv.length === 3 && process.argv[2] === '--version') {
@@ -588,7 +668,7 @@ if (process.argv.length === 3 && process.argv[2] === '--version') {
     sessions = true;
     for await (const line of requestLines()) {
         controller = new AbortController(); mutationStarted = false; finalWrite = undefined;
-        activeRequest = undefined; deadlineExpired = false; uploadProgress = undefined;
+        activeRequest = undefined; activeDeadline = undefined; deadlineExpired = false; uploadProgress = undefined;
         await serve(async () => {
             const request = parseRequest(line);
             if (!SESSION_METHODS.has(request.method)) throw new ProtocolError('unsupported_request');

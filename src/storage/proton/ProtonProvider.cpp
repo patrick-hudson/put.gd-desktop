@@ -619,6 +619,12 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(!helper.lines)process.closeInput();
  bytes.fill('\0');bytes.clear();
  QByteArray pending;QJsonObject final;bool gotResult=false,gotAuth=false;ProtonOutputBudget outputBudget;
+ const bool isUpload=method=="upload";
+ const int stallLimit=isUpload?std::max(timeout,uploadStallFloorMs_.load()):timeout;
+ const int finalizeLimit=isUpload?std::max(timeout,uploadFinalizeFloorMs_.load()):timeout;
+ qint64 maxBytes=0,windowStart=0;
+ int activeLimit=stallLimit;
+ bool finalizing=false;
  const auto consume=[&]{
   // The first violation decides the outcome; output left after a kill is not parsed.
   if(error)return;
@@ -634,6 +640,15 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
    }else if(value["event"]=="progress"){
     auto fields=value;fields.remove("event");const auto report=UploadProgress::fromJson(fields);
     if(method!="upload"||gotResult||!report){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_invalid(),{}};return;}
+    if(isUpload&&!finalizing){
+     if(report->phase=="finalizing"){
+      finalizing=true;
+      if(report->bytesTransferred&&*report->bytesTransferred>maxBytes)maxBytes=*report->bytesTransferred;
+      windowStart=elapsed.elapsed();activeLimit=finalizeLimit;
+     }else if(report->bytesTransferred&&*report->bytesTransferred>maxBytes){
+      maxBytes=*report->bytesTransferred;windowStart=elapsed.elapsed();
+     }
+    }
     if(progress)progress(*report);
    }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::invalid_final_reply(),{}};return;}
    else{final=value;gotResult=true;}
@@ -647,10 +662,11 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  enum class Effect { File, ShareLink, Folder, Password, None };
  const Effect effect=method=="upload"?Effect::File:sharing?Effect::ShareLink:method=="createFolder"?Effect::Folder:method=="storeSharePassword"?Effect::Password:Effect::None;
  // The same words whether put.gd's clock or the helper's ran out.
- const auto deadlineMessage=[&]()->QString{
-  const auto seconds=QStringLiteral("%1").arg(timeout/1000.0);
+ const auto deadlineMessage=[&](int limitMs,bool inFinalizing)->QString{
+  const auto seconds=QStringLiteral("%1").arg(limitMs/1000.0);
   switch(effect){
-  case Effect::File:return putgd::strings::storage::proton_provider::deadline_file(seconds);
+  case Effect::File:return inFinalizing?putgd::strings::storage::proton_provider::deadline_file_finalizing(seconds)
+                                       :putgd::strings::storage::proton_provider::deadline_file(seconds);
   case Effect::ShareLink:return putgd::strings::storage::proton_provider::deadline_share_link(seconds);
   case Effect::Folder:return putgd::strings::storage::proton_provider::deadline_folder(seconds);
   case Effect::Password:return putgd::strings::storage::proton_provider::deadline_password(seconds);
@@ -658,6 +674,10 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
   }
   return method=="connect"?putgd::strings::storage::proton_provider::deadline_connect(seconds)
                           :putgd::strings::storage::proton_provider::deadline_other(seconds);
+ };
+ const auto deadlineText=[&](const QJsonObject& details){
+  const bool inFinalizing=isUpload&&(finalizing||details.value("phase").toString()=="finalizing");
+  return deadlineMessage(inFinalizing?finalizeLimit:activeLimit,inFinalizing);
  };
  const auto cancelledMessage=[&]()->QString{
   switch(effect){
@@ -684,7 +704,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
   // A helper that answers in turn has answered, and waits for its next request.
   if(helper.lines&&gotResult)break;
   if(stopping_.load()||(cancelled&&cancelled->load())){error={"proton_result_unknown",cancelledMessage(),{{"reason",stopping_.load()?"shutdown":"cancelled"}}};process.kill();break;}
-  if(elapsed.elapsed()>timeout){error={"proton_request_timeout",deadlineMessage(),{{"reason","deadline"},{"timeoutMs",timeout},{"method",method}}};process.kill();break;}
+  if(elapsed.elapsed()-windowStart>activeLimit){QJsonObject details{{"reason","deadline"},{"timeoutMs",activeLimit},{"method",method}};if(finalizing)details["phase"]="finalizing";error={"proton_request_timeout",deadlineMessage(activeLimit,finalizing),details};process.kill();break;}
  }
  const bool waiting=helper.lines&&!error&&gotResult&&process.running();
  // A name check, link request, stat or reconcile that took longer than KeptSlowMs from its write to
@@ -701,14 +721,14 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(!final["ok"].toBool()||!final["result"].toObject()["error"].toObject().isEmpty())end();
  if(!final["ok"].toBool()){
   error=parseError(final["error"].toObject());if(!error)error={"proton_failed",putgd::strings::storage::proton_provider::proton_drive_request_failed(),{}};
-  if(error.code=="proton_request_timeout")error.message=deadlineMessage();
+  if(error.code=="proton_request_timeout")error.message=deadlineText(error.details);
   // Only protocol-defined pre-mutation failures prove no remote side effect.
   if(outcomeUncertain&&QStringList{"invalid_request","authentication_required","session_unread","account_changed","artifact_changed","keychain_unavailable","invalid_destination","invalid_receipt","keychain_required","unsupported_request","unsupported_condition","unsupported_safe_removal","unsafe_data_directory","destination_unavailable"}.contains(error.code))*outcomeUncertain=false;
   return {};
  }
  // An upload or share the helper stopped at its own deadline reports it inside the result.
  auto result=final["result"].toObject();
- if(auto nested=result.value("error").toObject();nested.value("code")=="request_timeout"){nested["message"]=deadlineMessage();result["error"]=nested;}
+ if(auto nested=result.value("error").toObject();nested.value("code")=="request_timeout"){nested["message"]=deadlineText(nested.value("details").toObject());result["error"]=nested;}
  return result;
 }
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
