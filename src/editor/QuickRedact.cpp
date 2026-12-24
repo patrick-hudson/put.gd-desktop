@@ -2611,8 +2611,10 @@ Label labelKind(QStringList words,bool* isTranslated=nullptr) {
 //  - a label alone on its row, its value alone below it, starting under it (a password manager's
 //    field): the value reads as a password, or holds a digit and is eight characters or more;
 //  - the scheme after Authorization (Bearer, Basic…) stays visible, its credential is covered;
-//  - "密码：value" glued in one word, as recognition reads text with no word spaces.
-QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool whole=true) {
+//  - "密码：value" glued in one word, as recognition reads text with no word spaces;
+//  - a hyphen-wrapped inline value ("Mot de passe : Lumiere-" / "Lyon2026!") follows aligned
+//    password-shaped continuations onto the line(s) below within the same column (#3789).
+QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool whole=true,const QList<QList<int>>& following={}) {
  QList<QList<int>> out;
  const int n=int(line.size());
  // A row of windows side by side (tiled, or a form beside a terminal) is read whole, for a label and its
@@ -2628,15 +2630,35 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
   }
   return parts;
  };
+ const auto endsHyphen=[](const QString& s){
+  return s.size()>=2&&(s.endsWith('-')||s.endsWith(QChar(0x2010))||s.endsWith(QChar(0x2011)))&&!s.endsWith(QLatin1String("--"));
+ };
+ const auto boxOf=[&](const QList<int>& ws){QRect r;for(const int w:ws)r=r.united(candidates.at(w).rect);return r;};
+ const QList<QList<int>> nextRows=!following.isEmpty()?following:(!below.isEmpty()?QList<QList<int>>{below}:QList<QList<int>>{});
  if(whole){
   const auto parts=chunks(line);
   if(parts.size()>1){
    const auto under=chunks(below);
-   for(const auto& part:parts){
+   const bool anyHyphen=std::any_of(parts.cbegin(),parts.cend(),[&](const QList<int>& pt){return !pt.isEmpty()&&endsHyphen(plain.at(pt.last()));});
+   QList<QList<QList<int>>> nextChunks;
+   if(anyHyphen){nextChunks.reserve(nextRows.size());for(const auto& fLine:nextRows)nextChunks.append(chunks(fLine));}
+   for(int p=0;p<parts.size();++p){
+    const auto& part=parts.at(p);
     const auto& head=candidates.at(part.first()).rect;const double glyph=double(head.width())/qMax<qsizetype>(1,plain.at(part.first()).size());
+    const int leftLimit=p>0?boxOf(parts.at(p-1)).right():INT_MIN;
+    const int rightLimit=p+1<parts.size()?boxOf(parts.at(p+1)).left():INT_MAX;
     QList<int> beneath;
     for(const auto& u:under){const int left=candidates.at(u.first()).rect.left();if(left>=head.left()-3*glyph&&left<=head.left()+4*glyph){beneath=u;break;}}
-    out+=labelledMatches(part,beneath,plain,candidates,false);
+    QList<QList<int>> partFollowing;
+    if(anyHyphen&&!part.isEmpty()&&endsHyphen(plain.at(part.last()))){
+     for(const auto& fChunks:nextChunks){
+      for(const auto& u:fChunks){
+       const int left=candidates.at(u.first()).rect.left();
+       if((leftLimit==INT_MIN||left>leftLimit+glyph)&&(rightLimit==INT_MAX||left<rightLimit-glyph)){partFollowing.append(u);break;}
+      }
+     }
+    }
+    out+=labelledMatches(part,beneath,plain,candidates,false,partFollowing);
    }
   }
  }
@@ -2649,6 +2671,87 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
  const auto ending=[&](const QString& t){return !t.isEmpty()&&colons.contains(t.back());};
  // A passphrase's next word: anything that starts no setting or label of its own (no "=" or ":").
  const auto plainWord=[](const QString& t){return !t.isEmpty()&&!t.contains('=')&&!t.contains(':')&&!t.contains(QChar(0xFF1A));};
+ // #3789: when an inline labelled password/secret ends its column chunk with a hyphen ("Mot de passe :
+ // Lumiere-" / "Lyon2026!"), follow the hyphen-wrapped continuation onto the aligned line(s) below.
+ const auto hyphenTail=[&](int labelStart,int valueStart,int valueEnd,const QString& headValue,Label kind)->std::pair<QList<int>,QString>{
+  if(nextRows.isEmpty()||!endsHyphen(text(valueEnd)))return {{},headValue};
+  int chunkStart=labelStart;while(chunkStart>0&&gap(chunkStart-1,chunkStart)<=6)--chunkStart;
+  const int leftLimit=chunkStart>0?candidates.at(line.at(chunkStart-1)).rect.right():INT_MIN;
+  const int rightLimit=valueEnd+1<n?candidates.at(line.at(valueEnd+1)).rect.left():INT_MAX;
+  const int labelLeft=candidates.at(line.at(labelStart)).rect.left();
+  const int valueLeft=candidates.at(line.at(valueStart)).rect.left();
+  QRect prevBox;for(int w=valueStart;w<=valueEnd;++w)prevBox=prevBox.united(candidates.at(line.at(w)).rect);
+  int prevWord=line.at(valueEnd);
+  double prevGlyph=qMax(1.0,glyphOf(prevWord));
+  const QString openClosers=!headValue.isEmpty()&&quoteOpeners().contains(headValue.front())?closingQuotes(headValue.front()):QString();
+  QString combined=headValue;
+  QList<int> extra;
+  int rowIdx=0;
+  static const QRegularExpression isoDate(QStringLiteral("^(?:19|20)\\d\\d[-./]\\d{1,2}[-./]\\d{1,2}$")),
+   ipv4(QStringLiteral("^\\d{1,3}(?:\\.\\d{1,3}){3}$")),
+   punctYear(QStringLiteral("^(?:19|20)\\d\\d[.,;\\)]$")),
+   badLead(QStringLiteral("^[-+$#%>]"));
+  static const QString tailSymbols=QStringLiteral("!@#$%^&*_+-=?~`|\\");
+  for(int step=0;step<3&&combined.size()<120;++step){
+   QList<int> chosen;int chosenRow=-1;
+   for(int r=rowIdx;r<nextRows.size();++r){
+    const auto& fLine=nextRows.at(r);
+    if(fLine.isEmpty())continue;
+    const QRect rowBox=boxOf(fLine);
+    const int rowMaxH=qMax(prevBox.height(),rowBox.height());
+    if(rowBox.top()>prevBox.top()&&rowBox.top()-prevBox.top()>2.6*rowMaxH)break;
+    for(const auto& u:chunks(fLine)){
+     const QRect uBox=boxOf(u);
+     if(uBox.top()<=prevBox.top())continue;
+     const int maxH=qMax(prevBox.height(),uBox.height());
+     if(uBox.top()-prevBox.top()>2.6*maxH||uBox.top()-prevBox.bottom()>1.6*maxH)continue;
+     // Compare full row heights with room for ascender/descender differences in tight Tesseract ink boxes
+     // (e.g. "Soleil-" at 16 px above "Marseille2026!" at 25 px).
+     const int h1=qMax(prevBox.height(),boxOf(line).height()),h2=rowBox.height();
+     if(qMin(h1,h2)>0&&qMax(h1,h2)*100>qMin(h1,h2)*180)continue;
+     const int uLeft=candidates.at(u.first()).rect.left();
+     if(leftLimit!=INT_MIN&&uLeft<=leftLimit+int(prevGlyph))continue;
+     if(rightLimit!=INT_MAX&&uLeft>=rightLimit-int(prevGlyph))continue;
+     const bool underLabel=uLeft>=labelLeft-int(3*prevGlyph)&&uLeft<=labelLeft+int(4*prevGlyph);
+     const bool underValue=uLeft>=valueLeft-int(3*prevGlyph)&&uLeft<=valueLeft+int(4*prevGlyph);
+     if(!underLabel&&!underValue)continue;
+     chosen=u;chosenRow=r;break;
+    }
+    if(!chosen.isEmpty())break;
+   }
+   if(chosen.isEmpty())break;
+   int wEnd=0;while(wEnd+1<chosen.size()&&gapOf(chosen.at(wEnd),chosen.at(wEnd+1))<=0.6)++wEnd;
+   QString tailText;for(int i=0;i<=wEnd;++i)tailText+=plain.at(chosen.at(i));
+   if(tailText.isEmpty()||tailText.size()>80||badLead.match(tailText).hasMatch())break;
+   if(tailText.contains('=')||tailText.contains(':')||tailText.contains(QChar(0xFF1A))||tailText.contains('@')||tailText.contains('/'))break;
+   if(wEnd+1<chosen.size()&&plain.at(chosen.at(wEnd+1)).size()==1&&colons.contains(plain.at(chosen.at(wEnd+1)).front()))break;
+   if(labelKind({plain.at(chosen.first())})!=Label::None)break;
+   if(publicValue(tailText)||masked(tailText)||placeholder(tailText))break;
+   if(isoDate.match(tailText).hasMatch()||ipv4.match(tailText).hasMatch()||punctYear.match(tailText).hasMatch())break;
+   const QString nextCombined=combined+tailText;
+   if(publicValue(nextCombined)||placeholder(nextCombined)||masked(nextCombined))break;
+   const bool chunkEnds=wEnd==chosen.size()-1;
+   const bool strongTail=strongValue(tailText);
+   const bool digitTail=hasDigit(tailText);
+   bool hasSym=false,innerUpper=false;
+   for(qsizetype c=0;c<tailText.size();++c){
+    const QChar ch=tailText.at(c);
+    if(tailSymbols.contains(ch)||ch==QChar(0x2010)||ch==QChar(0x2011))hasSym=true;
+    if(c>0&&ch.isUpper())innerUpper=true;
+   }
+   const bool closesQuote=!openClosers.isEmpty()&&std::any_of(tailText.cbegin(),tailText.cend(),[&](QChar c){return openClosers.contains(c);});
+   const bool accept=strongTail||(chunkEnds&&(digitTail||strongValue(nextCombined)||hasSym||innerUpper||closesQuote||(kind==Label::Passphrase&&tailText.size()>=3)));
+   if(!accept)break;
+   for(int i=0;i<=wEnd;++i)extra.append(chosen.at(i));
+   combined=nextCombined;
+   prevBox=QRect();for(int i=0;i<=wEnd;++i)prevBox=prevBox.united(candidates.at(chosen.at(i)).rect);
+   prevWord=chosen.at(wEnd);
+   prevGlyph=qMax(1.0,glyphOf(prevWord));
+   rowIdx=chosenRow+1;
+   if(!endsHyphen(tailText)||closesQuote)break;
+  }
+  return {extra,combined};
+ };
  for(int j=0;j<n;++j){
   // A translated label glued to its value: 密码：Summer2024!, Пароль:Crane7Queue, WLAN-Passwort:B3rlin#Netz26.
   {const auto& t=text(j);qsizetype at=-1;for(qsizetype c=1;c+1<t.size()&&at<0;++c)if(t.at(c)==':'||t.at(c)==QChar(0xFF1A))at=c;
@@ -2775,6 +2878,9 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
   const double space=gap(k-1,k);
   // A value ends its row, or a window's part of it: the next word is a column away.
   const bool ends=last==n-1||gap(last,last+1)>6;
+  const bool canWrap=ends&&!quotedSpan&&(colon||connector||(start==0&&space>=3&&space<=80));
+  const auto [extra,fullValue]=canWrap?hyphenTail(start,k,last,value,kind):std::pair<QList<int>,QString>{{},value};
+  const QString& judged=extra.isEmpty()?value:fullValue;
   bool ok=false;
   if(colon||connector){
    // A value a column away belongs to the label only in a form's own row (the label starts it, the
@@ -2784,13 +2890,13 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    QStringList named;for(int w=start;w<=j;++w)named.append(text(w));
    auto name=named.join('_');while(!name.isEmpty()&&colons.contains(name.back()))name.chop(1);
    const bool declared=(text(j).endsWith(':')||(j+1<n&&text(j+1)==QLatin1String(":"))||gluedColon)&&!quotedValue(firstVal);
-   if(space<=16||row)ok=secretValue(value,numeric,name,declared)&&(connector?strongValue(firstVal):(ends||strongValue(firstVal)||quotedSpan));
+   if(space<=16||row)ok=secretValue(judged,numeric,name,declared)&&(connector?strongValue(extra.isEmpty()?firstVal:judged):(ends||strongValue(firstVal)||quotedSpan));
   }else if(start==0&&ends&&space>=3&&space<=80){
    static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
    QStringList cleaned;
    for(const auto& w:words){qsizetype a=0,b=w.size();while(a<b&&lead.contains(w.at(a)))++a;while(b>a&&trail.contains(w.at(b-1)))--b;if(b>a)cleaned.append(w.mid(a,b-a).toLower());}
    const bool siblingLabel=translatedLabelKind(cleaned)!=TranslatedLabel::None;
-   ok=!siblingLabel&&secretValue(value,numeric)&&(hasDigit(value)||strongValue(value)||(kind==Label::Passphrase&&value.size()>=8));
+   ok=!siblingLabel&&secretValue(judged,numeric)&&(hasDigit(judged)||strongValue(judged)||(kind==Label::Passphrase&&judged.size()>=8));
   }else if(space<3&&(kind==Label::Password||kind==Label::Passphrase)){
    // Only a password word itself (password, passwd, Passwort…), not a key or token named in prose.
    static const QSet<QString> inlineWords{"password","passwd","passphrase","psk"};
@@ -2800,8 +2906,9 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    if(ok&&!quotedSpan){last=k;while(last+1<n&&gap(last,last+1)<=0.6)++last;}
   }
   // The whole value, outer quotes and their spaces off, is checked too ("„12.3.4“", "« TODO »"; Sol on #1969).
-  if(!ok||publicValue(firstVal)||publicValue(bareValue(value)))continue;
+  if(!ok||publicValue(firstVal)||publicValue(bareValue(judged)))continue;
   QList<int> cover;for(int w=k;w<=last;++w)cover.append(line.at(w));
+  cover+=extra;
   out.append(cover);
  }
  return out;
@@ -3530,8 +3637,11 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
    }}
   for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates),QStringLiteral("structural"));
   add(wrappedWebhookMatches(keys,k,lines,plain,candidates,shown,hasConfidence),QStringLiteral("structural"));
-  // #1941: labelled values beside or below their label, command-line flags and cookies.
-  add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates),QStringLiteral("labelled"));
+  // #1941, #3789: labelled values beside or below their label (including hyphen-wrapped values),
+  // command-line flags and cookies.
+  {QList<QList<int>> following;
+   for(int f=k+1;f<keys.size()&&following.size()<4;++f)following.append(lines[keys.at(f)]);
+   add(labelledMatches(line,k+1<keys.size()?lines[keys.at(k+1)]:QList<int>{},plain,candidates,true,following),QStringLiteral("labelled"));}
   add(commandMatches(line,plain,candidates),QStringLiteral("command"));
   const auto lineSegments=segments(line,plain,candidates,false,&shown);
   // Whether the row names a digest at all, worked out once; where each word sits on it, for the label
@@ -4943,6 +5053,223 @@ QString cardAtRuns(const QString& word,int confidence) {
  }
  return {};
 }
+// #3784, #3785: when an email address, card number, or phone number wraps onto a second line
+// inside one column of a multi-column layout (inbox list, web table, bank statement, calendar),
+// OCR's full-width horizontal reading order places adjacent columns' words between line 1 and
+// line 2, so join() never sees the wrapped halves adjacent. Build a supplementary Joined view of
+// only those non-adjacent same-column wrapped spans that carry explicit wrap evidence.
+Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QString& category,const QList<QString>* columns) {
+ Joined joined;
+ if(words.size()<2)return joined;
+ const auto& widthView=columns?*columns:words;
+ struct Chunk {QList<int> words;QRect box;double glyph=8.0;};
+ struct Row {QList<Chunk> chunks;QRect box;};
+ QList<Row> rows;
+ bool multiColumn=false;
+ for(int i=0;i<words.size();){
+  const int line=candidates.at(i).line;
+  int j=i+1;while(j<words.size()&&candidates.at(j).line==line)++j;
+  Row row;
+  for(int w=i;w<j;++w){
+   const bool split=w>i&&columnGap(widthView,candidates,w);
+   if(row.chunks.isEmpty()||split)row.chunks.append(Chunk{});
+   auto& ch=row.chunks.last();
+   ch.words.append(w);
+   ch.box=ch.box.united(candidates.at(w).rect);
+   row.box=row.box.united(candidates.at(w).rect);
+  }
+  if(row.chunks.size()>1)multiColumn=true;
+  for(auto& ch:row.chunks){
+   int chars=0,inked=0;
+   for(const int w:ch.words){chars+=int(words.at(w).size());inked+=candidates.at(w).rect.width();}
+   ch.glyph=qMax(1.0,double(inked)/qMax(1,chars));
+  }
+  rows.append(std::move(row));
+  i=j;
+ }
+ if(!multiColumn)return joined;
+ const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
+ const auto pieces=category=="email"?domainJoins(words,candidates):QList<bool>(words.size(),false);
+ const auto appendWords=[&](const QList<int>& ws){
+  for(int p=0;p<ws.size();++p){
+   const int w=ws.at(p);
+   if(p>0){
+    const int prev=ws.at(p-1);
+    const bool adjacent=w==prev+1;
+    const bool noSpace=adjacent&&category=="email"&&(local.at(w)||pieces.at(w)||splitAddress(words.at(prev),words.at(w),candidates.at(prev).rect,candidates.at(w).rect));
+    if(!noSpace){joined.text+=' ';joined.owner.append(-1);}
+   }
+   joined.text+=words.at(w);
+   for(qsizetype c=0;c<words.at(w).size();++c)joined.owner.append(w);
+  }
+ };
+ static const QRegularExpression cardWord(QStringLiteral("^[(\"'\\[{]?[0-9][0-9-]*[.,;:)\\]\"']?$")),
+  plainCardWord(QStringLiteral("^[(\"'\\[{]?[0-9OIl][0-9OIl-]*[.,;:)\\]\"']?$")),
+  mergedCardShape(QStringLiteral("^(?:[1-9]\\d{7}([ -])\\d{4}\\1\\d{4}|[1-9]\\d{3}([ -])\\d{8}\\2\\d{4}|[1-9]\\d{3}([ -])\\d{4}\\3\\d{8})$")),
+  phoneWord(QStringLiteral("^[(\"'\\[{+]*[0-9][0-9()./-]*[.,;:)\\]\"']?$")),
+  plainLetterLead(QStringLiteral("^[(\"'\\[{]*[A-Za-z]")),
+  gluedAreaCode(QStringLiteral("[^\\w]\\(\\d{2,4}\\)$")),
+  parenAreaCode(QStringLiteral("^\\(\\d{2,4}\\)$")),
+  isoDate(QStringLiteral("^(?:19|20)\\d\\d[-./]\\d{1,2}[-./]\\d{1,2}$")),
+  yearWord(QStringLiteral("^[(\"'\\[{]?(?:19|20)\\d\\d[.,;:/\\)\\]\"'-]?$")),
+  domainTail(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z]{2,}[.,;:)>\"'\\]\u201D\u2019]*$")),
+  localHead(QStringLiteral("^[(\"'<\\[]?[A-Za-z0-9][A-Za-z0-9._-]{1,30}[-_]$"));
+ static const QString edgePunct=QStringLiteral(".,;:)\\]\"'([\\{");
+ const auto trimPunct=[&](QString s){
+  qsizetype a=0,b=s.size();
+  while(a<b&&edgePunct.contains(s.at(a)))++a;
+  while(b>a&&edgePunct.contains(s.at(b-1)))--b;
+  return s.mid(a,b-a);
+ };
+ const auto hasTallGlyph=[](const QString& s){
+  static const QString tall=QStringLiteral("bdfhijkltgpqy()@");
+  return std::any_of(s.cbegin(),s.cend(),[&](QChar c){return c.isUpper()||c.isDigit()||tall.contains(c);});
+ };
+ for(int r=0;r+1<rows.size();++r){
+  const auto& row=rows.at(r);
+  for(int c=0;c<row.chunks.size();++c){
+   const auto& upper=row.chunks.at(c);
+   const int leftLimit=c>0?row.chunks.at(c-1).box.right():INT_MIN;
+   const int rightLimit=c+1<row.chunks.size()?row.chunks.at(c+1).box.left():INT_MAX;
+   const double g=upper.glyph;
+   const Chunk* lower=nullptr;
+   for(int r2=r+1;r2<rows.size();++r2){
+    const auto& nextRow=rows.at(r2);
+    if(nextRow.box.top()<=upper.box.top())continue;
+    const int maxH=qMax(upper.box.height(),nextRow.box.height());
+    if(nextRow.box.top()-upper.box.top()>2.2*maxH)break;
+    const Chunk* best=nullptr;int bestScore=INT_MIN;
+    for(const auto& u:nextRow.chunks){
+     if(u.box.top()<=upper.box.top())continue;
+     const int h=qMax(upper.box.height(),u.box.height());
+     if(u.box.top()-upper.box.top()>2.2*h||u.box.top()-upper.box.bottom()>1.2*h)continue;
+     if(leftLimit!=INT_MIN&&u.box.left()<=leftLimit+int(g))continue;
+     if(rightLimit!=INT_MAX&&u.box.left()>=rightLimit-int(g))continue;
+     const int overlap=qMin(upper.box.right(),u.box.right())-qMax(upper.box.left(),u.box.left());
+     const int leftDiff=std::abs(u.box.left()-upper.box.left());
+     if(overlap<=0&&leftDiff>int(3*g))continue;
+     const int score=overlap-leftDiff;
+     if(score>bestScore){bestScore=score;best=&u;}
+    }
+    if(best){lower=best;break;}
+   }
+   if(!lower||lower->words.first()==upper.words.last()+1)continue;
+   const int uLast=upper.words.last(),lFirst=lower->words.first();
+   const auto& left=words.at(uLast);const auto& right=words.at(lFirst);
+   if(left.isEmpty()||right.isEmpty())continue;
+   // Compare local column chunk heights and skip when either word lacks tall/descender glyphs so an
+   // x-height-only Tesseract domain ("acme.com", ~0.5 em) under a tall upper word is not skipped.
+   const int h1=upper.box.height(),h2=lower->box.height();
+   if(hasTallGlyph(left)&&hasTallGlyph(right)&&qMin(h1,h2)>0&&qMax(h1,h2)*100>qMin(h1,h2)*135)continue;
+   bool joinNoSpace=false;
+   QList<int> uSpan,lSpan;
+   if(category=="email"){
+    if(lineEnd(words,candidates,uLast)!=LineEnd::Text)continue;
+    const qsizetype atPos=left.indexOf('@');
+    const bool domainWrap=atPos>=0&&!wholeAddress(left)&&!right.contains('@')&&(left.endsWith('-')||left.endsWith('@'))&&domainTail.match(right).hasMatch();
+    const bool localWrap=atPos<0&&right.contains('@')&&left.size()<=32&&localHead.match(left).hasMatch()&&domainTail.match(right.mid(right.indexOf('@')+1)).hasMatch();
+    if(!domainWrap&&!localWrap)continue;
+    int uStart=int(upper.words.size())-1;
+    while(uStart>0){
+     const int prev=upper.words.at(uStart-1),cur=upper.words.at(uStart);
+     if(cur==prev+1&&(local.at(cur)||pieces.at(cur)||splitAddress(words.at(prev),words.at(cur),candidates.at(prev).rect,candidates.at(cur).rect)))--uStart;
+     else break;
+    }
+    int lEnd=1;
+    while(lEnd<lower->words.size()){
+     const int prev=lower->words.at(lEnd-1),cur=lower->words.at(lEnd);
+     if(cur==prev+1&&(pieces.at(cur)||splitAddress(words.at(prev),words.at(cur),candidates.at(prev).rect,candidates.at(cur).rect)))++lEnd;
+     else break;
+    }
+    for(int p=uStart;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+    for(int p=0;p<lEnd;++p)lSpan.append(lower->words.at(p));
+    joinNoSpace=true;
+   }else if(category=="card"){
+    int upStart=int(upper.words.size());
+    while(upStart>0&&cardWord.match(words.at(upper.words.at(upStart-1))).hasMatch()&&plainCardWord.match(plain.at(upper.words.at(upStart-1))).hasMatch())--upStart;
+    int loEnd=0;
+    while(loEnd<lower->words.size()&&cardWord.match(words.at(lower->words.at(loEnd))).hasMatch()&&plainCardWord.match(plain.at(lower->words.at(loEnd))).hasMatch())++loEnd;
+    if(upStart==upper.words.size()||loEnd==0)continue;
+    // Never join halves of two already-complete stacked card numbers.
+    {QStringList uAll,lAll;
+     for(int p=upStart;p<upper.words.size();++p)uAll.append(words.at(upper.words.at(p)));
+     for(int p=0;p<loEnd;++p)lAll.append(words.at(lower->words.at(p)));
+     const QString uFull=trimPunct(uAll.join(' ')),lFull=trimPunct(lAll.join(' '));
+     if((digits(uFull)>=13&&cardNumber(uFull))||(digits(lFull)>=13&&cardNumber(lFull)))continue;}
+    const bool hyphen=left.endsWith('-');
+    // Try upper suffixes and lower prefixes so an unrelated reference number before the card or a
+    // trailing numeric cell after it does not push the digit count past 13 or break Luhn.
+    bool matched=false;
+    for(int s=int(upper.words.size())-1;s>=upStart&&!matched;--s){
+     QStringList uParts;for(int p=s;p<upper.words.size();++p)uParts.append(words.at(upper.words.at(p)));
+     const QString uText=trimPunct(uParts.join(' '));const int uDigits=digits(uText);
+     if(uDigits>=13)break;
+     for(int e=1;e<=loEnd&&!matched;++e){
+      QStringList lParts;for(int p=0;p<e;++p)lParts.append(words.at(lower->words.at(p)));
+      const QString lText=trimPunct(lParts.join(' '));const int lDigits=digits(lText);
+      if(lDigits>=13||uDigits+lDigits>19)break;
+      if(uDigits+lDigits<13)continue;
+      const QString combined=hyphen?(uText+lText):(uText+QLatin1Char(' ')+lText);
+      if((cardShaped(combined)||mergedCardShape.match(combined).hasMatch())&&cardNumber(combined)){
+       for(int p=s;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+       for(int p=0;p<e;++p)lSpan.append(lower->words.at(p));
+       joinNoSpace=hyphen;matched=true;
+      }
+     }
+    }
+    if(!matched)continue;
+   }else if(category=="phone"){
+    if(right.startsWith('+'))continue;
+    int upStart=int(upper.words.size());
+    while(upStart>0&&phoneWord.match(words.at(upper.words.at(upStart-1))).hasMatch()&&!plainLetterLead.match(plain.at(upper.words.at(upStart-1))).hasMatch())--upStart;
+    int loEnd=0;
+    while(loEnd<lower->words.size()&&!words.at(lower->words.at(loEnd)).startsWith('+')&&phoneWord.match(words.at(lower->words.at(loEnd))).hasMatch()&&!plainLetterLead.match(plain.at(lower->words.at(loEnd))).hasMatch())++loEnd;
+    if(loEnd==0)continue;
+    bool gluedArea=false;
+    if(upStart==upper.words.size()){
+     if(!gluedAreaCode.match(left).hasMatch())continue;
+     upStart=int(upper.words.size())-1;
+     gluedArea=true;
+    }
+    const bool hyphen=!gluedArea&&left.endsWith('-');
+    // Try upper suffixes (so an unrelated room/ref number before "+1 202 555" is skipped) and
+    // lower prefixes longest-first (so "(415)" + "555 0192" takes both lower groups).
+    bool matched=false;
+    for(int s=int(upper.words.size())-1;s>=upStart&&!matched;--s){
+     QStringList uParts;for(int p=s;p<upper.words.size();++p)uParts.append(words.at(upper.words.at(p)));
+     const QString uText=uParts.join(' ');
+     if(isoDate.match(uText).hasMatch())continue;
+     const int uDigits=digits(uText);
+     if(uDigits>9&&!hyphen)break;
+     const int uGroups=int(numberGroups(uText).size());
+     for(int e=loEnd;e>=1&&!matched;--e){
+      QStringList lParts;for(int p=0;p<e;++p)lParts.append(words.at(lower->words.at(p)));
+      const QString lText=lParts.join(' ');
+      if(isoDate.match(lText).hasMatch())continue;
+      const int lDigits=digits(lText);
+      const int lGroups=int(numberGroups(lText).size());
+      if(lDigits>7||uDigits+lDigits<7||uDigits+lDigits>15)continue;
+      if(uGroups==1&&lGroups==1&&uDigits==4&&lDigits==4&&yearWord.match(uText).hasMatch()&&yearWord.match(lText).hasMatch())continue;
+      const bool hasPlus=!gluedArea&&uParts.first().startsWith('+')&&uGroups>=2&&uDigits>=5&&lGroups==1&&lDigits>=3&&lDigits<=4;
+      const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(uParts.size()==1&&parenAreaCode.match(uParts.first()).hasMatch()&&lDigits>=6&&lDigits<=8);
+      if(hasPlus||hasParen||hyphen){
+       for(int p=s;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+       for(int p=0;p<e;++p)lSpan.append(lower->words.at(p));
+       joinNoSpace=hyphen;matched=true;
+      }
+     }
+    }
+    if(!matched)continue;
+   }
+   if(uSpan.isEmpty()||lSpan.isEmpty())continue;
+   if(!joined.text.isEmpty()){joined.text+='\n';joined.owner.append(-1);}
+   appendWords(uSpan);
+   if(!joinNoSpace){joined.text+=' ';joined.owner.append(-1);}
+   appendWords(lSpan);
+  }
+ }
+ return joined;
+}
 QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));if(const auto card=cardAtRuns(numbers.last(),word.confidence);!card.isEmpty())numbers.last()=card;}
@@ -5088,12 +5415,18 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   };
   // #1939: card and phone numbers stop at a column gap (columnGap). A card printed with wide, even gaps
   // between its groups is still one card: a last card pass joins across columns and takes only those.
+  // #3784, #3785: a columnWrap pass reassembles emails, cards, and phones wrapped inside one column
+  // when another column's words stand between line 1 and line 2 in horizontal reading order.
   const bool number=rule.category=="phone"||rule.category=="card";
-  struct Pass {bool wrapped;bool columns;};
-  const QList<Pass> passes=!number?QList<Pass>{{false,false},{true,false}}:rule.category=="card"?QList<Pass>{{false,true},{true,true},{false,false}}:QList<Pass>{{false,true},{true,true}};
-  for(const auto& [wrapped,columns]:passes){
+  struct Pass {bool wrapped;bool columns;bool columnWrap=false;};
+  const QList<Pass> passes=rule.category=="email"?QList<Pass>{{false,false},{true,false},{true,true,true}}
+                          :rule.category=="card"?QList<Pass>{{false,true},{true,true},{true,true,true},{false,false}}
+                          :rule.category=="phone"?QList<Pass>{{false,true},{true,true},{true,true,true}}
+                          :QList<Pass>{{false,false},{true,false}};
+  for(const auto& [wrapped,columns,columnWrap]:passes){
    const auto& view=rule.category=="phone"?phoneDigits:*views[rule.view];
-   const auto joined=join(view,candidates,wrapped,rule.category,full,true,!columns?nullptr:rule.category=="phone"?&phoneWidths:&view);
+   const auto joined=columnWrap?columnJoin(view,plain,candidates,rule.category,rule.category=="phone"?&phoneWidths:&view)
+                               :join(view,candidates,wrapped,rule.category,full,true,!columns?nullptr:rule.category=="phone"?&phoneWidths:&view);
    const bool spaced=number&&!columns;
    qsizetype offset=0;
    while(offset<joined.text.size()){
