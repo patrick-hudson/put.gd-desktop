@@ -484,6 +484,88 @@ private slots:
    QCOMPARE(labels[0].first->text(QAccessible::Name),QString(title));
   }
  }
+ // #3747: Blur, Pixelate and Highlight on a transparent PNG must replace the
+ // unblurred base pixels in the editor canvas instead of compositing over them.
+ void transparentBlurAndPixelateReplaceOriginalInCanvas(){
+  QImage source(240,160,QImage::Format_ARGB32);source.fill(Qt::transparent);
+  // Sharp 6 px opaque white stripe on transparency (left) and uniform translucent patch (right).
+  for(int y=44;y<116;++y)for(int x=57;x<63;++x)source.setPixel(x,y,qRgba(255,255,255,255));
+  for(int y=44;y<116;++y)for(int x=136;x<204;++x)source.setPixel(x,y,qRgba(0,180,220,120));
+  for(const bool pixelate:{false,true}){
+   for(const QString& preset:{QString(),QStringLiteral("paper"),QStringLiteral("amber"),QStringLiteral("clear")}){
+    EditDocument doc(source);
+    if(!preset.isEmpty())QVERIFY(doc.setCaptureStyle(CaptureStyle::preset(preset)));
+    Shape leftBlur;leftBlur.kind=Shape::Kind::Blur;leftBlur.pixelate=pixelate;leftBlur.strength=16;leftBlur.rect=QRect(24,36,72,88);doc.add(leftBlur);
+    Shape rightBlur=leftBlur;rightBlur.rect=QRect(144,52,52,56);doc.add(rightBlur);
+    EditorWindow window(doc);window.resize(900,640);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+    window.canvas().actualSize();
+    QImage shown(window.canvas().size(),QImage::Format_ARGB32);shown.fill(Qt::black);
+    window.canvas().render(&shown);
+    // Expected: exported image composited once over the canvas well.
+    const QImage exported=doc.render();
+    QImage expected(exported.size(),QImage::Format_ARGB32);expected.fill(Theme::current().well);
+    {QPainter p(&expected);p.drawImage(0,0,exported);}
+    const auto geometry=doc.styleGeometry();
+    const int pad=!preset.isEmpty()&&geometry.valid()?geometry.padding:0;
+    const QPoint origin(qRound((window.canvas().width()-source.width())/2.0),qRound((window.canvas().height()-source.height())/2.0));
+    // Over the sharp white stripe: blur/pixelate must not leave the unblurred stripe bleeding through.
+    const QRgb stripeShown=shown.pixel(origin+QPoint(60,80));
+    const QRgb stripeExpected=expected.pixel(pad+60,pad+80);
+    const int stripeDiff=std::max({std::abs(qRed(stripeShown)-qRed(stripeExpected)),std::abs(qGreen(stripeShown)-qGreen(stripeExpected)),std::abs(qBlue(stripeShown)-qBlue(stripeExpected))});
+    QVERIFY2(stripeDiff<=3,qPrintable(QString("pixelate=%1 preset=%2 stripe mismatch: shown=(%3,%4,%5) expected=(%6,%7,%8)")
+     .arg(pixelate).arg(preset).arg(qRed(stripeShown)).arg(qGreen(stripeShown)).arg(qBlue(stripeShown))
+     .arg(qRed(stripeExpected)).arg(qGreen(stripeExpected)).arg(qBlue(stripeExpected))));
+    // Inside the uniform translucent patch: must not double-composite over the original alpha.
+    const QRgb patchShown=shown.pixel(origin+QPoint(170,80));
+    const QRgb patchExpected=expected.pixel(pad+170,pad+80);
+    const int patchDiff=std::max({std::abs(qRed(patchShown)-qRed(patchExpected)),std::abs(qGreen(patchShown)-qGreen(patchExpected)),std::abs(qBlue(patchShown)-qBlue(patchExpected))});
+    QVERIFY2(patchDiff<=3,qPrintable(QString("pixelate=%1 preset=%2 translucent patch mismatch: shown=(%3,%4,%5) expected=(%6,%7,%8)")
+     .arg(pixelate).arg(preset).arg(qRed(patchShown)).arg(qGreen(patchShown)).arg(qBlue(patchShown))
+     .arg(qRed(patchExpected)).arg(qGreen(patchExpected)).arg(qBlue(patchExpected))));
+    window.allowClose();window.close();
+   }
+  }
+  // Highlight overlapping Blur over a translucent patch must match export without double-compositing.
+  EditDocument doc(source);
+  Shape underBlur;underBlur.kind=Shape::Kind::Blur;underBlur.strength=16;underBlur.rect=QRect(136,44,68,72);doc.add(underBlur);
+  Shape hl;hl.kind=Shape::Kind::Highlight;hl.color=QColor(250,204,21);hl.rect=QRect(144,52,52,56);doc.add(hl);
+  EditorWindow window(doc);window.resize(900,640);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.canvas().actualSize();
+  QImage shown(window.canvas().size(),QImage::Format_ARGB32);shown.fill(Qt::black);
+  window.canvas().render(&shown);
+  const QImage exported=doc.render();
+  QImage expected(exported.size(),QImage::Format_ARGB32);expected.fill(Theme::current().well);
+  {QPainter p(&expected);p.drawImage(0,0,exported);}
+  const QPoint origin(qRound((window.canvas().width()-source.width())/2.0),qRound((window.canvas().height()-source.height())/2.0));
+  const QRgb hlShown=shown.pixel(origin+QPoint(170,80)),hlExpected=expected.pixel(170,80);
+  const int hlDiff=std::max({std::abs(qRed(hlShown)-qRed(hlExpected)),std::abs(qGreen(hlShown)-qGreen(hlExpected)),std::abs(qBlue(hlShown)-qBlue(hlExpected))});
+  QVERIFY2(hlDiff<=3,qPrintable(QString("highlight+blur mismatch: shown=(%1,%2,%3) expected=(%4,%5,%6)")
+   .arg(qRed(hlShown)).arg(qGreen(hlShown)).arg(qBlue(hlShown)).arg(qRed(hlExpected)).arg(qGreen(hlExpected)).arg(qBlue(hlExpected))));
+  window.allowClose();window.close();
+  // Opaque ARGB32 image at fractional zoom and 1.5x DPR: opaque tiles skip clearing and leave no dark seam.
+  QImage opaqueWhite(240,160,QImage::Format_ARGB32);opaqueWhite.fill(Qt::white);
+  EditDocument opaqueDoc(opaqueWhite);
+  Shape opaqueBlur;opaqueBlur.kind=Shape::Kind::Blur;opaqueBlur.strength=16;opaqueBlur.rect=QRect(33,27,91,73);opaqueDoc.add(opaqueBlur);
+  EditorWindow opaqueWindow(opaqueDoc);opaqueWindow.resize(900,640);opaqueWindow.show();QVERIFY(putgd::test::waitForWindowExposed(&opaqueWindow));
+  for(const double dpr:{1.0,1.5}){
+   for(const double zoom:{0.5,0.67,0.75,1.33}){
+    opaqueWindow.canvas().setZoom(zoom);
+    QImage frame(QSize(qRound(opaqueWindow.canvas().width()*dpr),qRound(opaqueWindow.canvas().height()*dpr)),QImage::Format_ARGB32);
+    frame.setDevicePixelRatio(dpr);frame.fill(Qt::black);
+    opaqueWindow.canvas().render(&frame);
+    const int left=qRound(((opaqueWindow.canvas().width()-opaqueWhite.width()*zoom)/2.0)*dpr)+3;
+    const int top=qRound(((opaqueWindow.canvas().height()-opaqueWhite.height()*zoom)/2.0)*dpr)+3;
+    const int right=left+int(opaqueWhite.width()*zoom*dpr)-6;
+    const int bottom=top+int(opaqueWhite.height()*zoom*dpr)-6;
+    for(int y=top;y<bottom;++y)for(int x=left;x<right;++x){
+     const QRgb p=frame.pixel(x,y);
+     QVERIFY2(qRed(p)>=250&&qGreen(p)>=250&&qBlue(p)>=250,qPrintable(QString("dpr=%1 zoom=%2 dark seam at (%3,%4): (%5,%6,%7)")
+      .arg(dpr).arg(zoom).arg(x).arg(y).arg(qRed(p)).arg(qGreen(p)).arg(qBlue(p))));
+    }
+   }
+  }
+  opaqueWindow.allowClose();opaqueWindow.close();
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"
