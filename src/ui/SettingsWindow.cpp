@@ -148,13 +148,17 @@ QString numberText(const QLineEdit* edit){const auto* combo=qobject_cast<const Q
 // Give feedback the full row once its recovery actions would squeeze it.
 class SettingsStatusRow final:public Ui::Surface {
 public:
- explicit SettingsStatusRow(QWidget* message,bool destination=false):Ui::Surface("bg",Qt::TopEdge){line_=new QBoxLayout(QBoxLayout::LeftToRight,this);line_->setContentsMargins(space(destination?Space::xxl:Space::l),space(Space::s),space(Space::l),space(Space::s));setMinimumHeight(Ui::scaled(56));line_->setSpacing(space(Space::m));line_->addWidget(message,1);buttons_=new QWidget(this);actions_=new QHBoxLayout(buttons_);actions_->setContentsMargins(0,0,0,0);actions_->setSpacing(space(Space::s));line_->addWidget(buttons_,0,Qt::AlignTop|Qt::AlignRight);}
+ explicit SettingsStatusRow(QWidget* message,bool destination=false):Ui::Surface("bg",Qt::TopEdge),destination_(destination){line_=new QBoxLayout(QBoxLayout::LeftToRight,this);line_->setContentsMargins(margins());setMinimumHeight(Ui::scaled(56));line_->setSpacing(space(Space::m));line_->addWidget(message,1);buttons_=new QWidget(this);actions_=new QHBoxLayout(buttons_);actions_->setContentsMargins(0,0,0,0);actions_->setSpacing(space(Space::s));line_->addWidget(buttons_,0,Qt::AlignTop|Qt::AlignRight);}
  QHBoxLayout* actions()const{return actions_;}
  // A conflict takes the row as a warning banner that carries its own Reload action.
  void addBanner(QWidget* banner){line_->insertWidget(0,banner,1);}
+ // Collapse to zero height instead of hiding, so the status label never transitions hidden -> visible (#3009).
+ void setCollapsed(bool collapsed){if(collapsed_==collapsed)return;collapsed_=collapsed;setHairlines(collapsed?Qt::Edges{}:Qt::TopEdge);line_->setContentsMargins(collapsed?QMargins{}:margins());setMinimumHeight(collapsed?0:Ui::scaled(56));setMaximumHeight(collapsed?0:QWIDGETSIZE_MAX);updateGeometry();}
 protected:
- bool event(QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest){int visible=0;for(int i=0;i<actions_->count();++i)if(auto* widget=actions_->itemAt(i)->widget();widget&&!widget->isHidden())++visible;const bool stack=width()-2*space(Space::l)-buttons_->sizeHint().width()-space(Space::m)<Ui::scaled(visible>1?480:300);const auto direction=stack?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;if(line_->direction()!=direction)line_->setDirection(direction);setProperty("stacked",stack);}return Ui::Surface::event(event);}
-private:QBoxLayout* line_;QWidget* buttons_;QHBoxLayout* actions_;
+ bool event(QEvent* event)override{if(!collapsed_&&(event->type()==QEvent::Resize||event->type()==QEvent::LayoutRequest)){int visible=0;for(int i=0;i<actions_->count();++i)if(auto* widget=actions_->itemAt(i)->widget();widget&&!widget->isHidden())++visible;const bool stack=width()-2*space(Space::l)-buttons_->sizeHint().width()-space(Space::m)<Ui::scaled(visible>1?480:300);const auto direction=stack?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;if(line_->direction()!=direction)line_->setDirection(direction);setProperty("stacked",stack);}return Ui::Surface::event(event);}
+private:
+ QMargins margins()const{return {space(destination_?Space::xxl:Space::l),space(Space::s),space(Space::l),space(Space::s)};}
+ QBoxLayout* line_;QWidget* buttons_;QHBoxLayout* actions_;bool destination_=false,collapsed_=false;
 };
 class CompactPageHeading final:public QObject {
 public:
@@ -958,12 +962,12 @@ private:
 };
 class VisibleWithParts final:public QObject {
 public:
- VisibleWithParts(QWidget* row,QList<QWidget*> parts):QObject(row),row_(row),parts_(std::move(parts)){for(auto* part:std::as_const(parts_))part->installEventFilter(this);update();}
+ VisibleWithParts(SettingsStatusRow* row,QList<QWidget*> parts):QObject(row),row_(row),parts_(std::move(parts)){for(auto* part:std::as_const(parts_))part->installEventFilter(this);update();}
 protected:
- bool eventFilter(QObject* watched,QEvent* event)override{if(event->type()==QEvent::ShowToParent||event->type()==QEvent::HideToParent)update();return QObject::eventFilter(watched,event);}
+ bool eventFilter(QObject* watched,QEvent* event)override{const auto type=event->type();if(type==QEvent::ShowToParent||type==QEvent::HideToParent||type==QEvent::DynamicPropertyChange)update();return QObject::eventFilter(watched,event);}
 private:
- void update(){bool shown=false;for(auto* part:std::as_const(parts_))shown|=part->isVisibleTo(row_);row_->setVisible(shown);}
- QWidget* row_;QList<QWidget*> parts_;
+ void update(){bool shown=false,statusShown=false,fileShown=false;QVBoxLayout* textBox=nullptr;for(auto* part:std::as_const(parts_)){if(auto* label=qobject_cast<QLabel*>(part);label&&label->property("statusLine").toBool()){statusShown=!label->text().isEmpty()&&label->parentWidget()->maximumHeight()>0;shown|=statusShown;textBox=qobject_cast<QVBoxLayout*>(label->parentWidget()->parentWidget()->layout());}else{const bool visible=part->isVisibleTo(row_);shown|=visible;if(qobject_cast<QLabel*>(part))fileShown=visible;}}if(textBox)textBox->setSpacing(statusShown&&fileShown?space(Space::xs):0);row_->setCollapsed(!shown);}
+ SettingsStatusRow* row_;QList<QWidget*> parts_;
 };
 QString settingHelp(const QString& path,const QString& objectName){
  static const QHash<QString,QString> s3Help{
@@ -1211,9 +1215,11 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   },clipboardChoice->currentData().toString());
  });
  auto* preferences=section(general,putgd::strings::settings::settings_window::startup_notifications());
+ preferencesForm_=preferences;
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
  notifications_=new PreferenceCheck(putgd::strings::settings::settings_window::show_desktop_notifications());notifications_->setObjectName("notifications");setting(preferences,putgd::strings::settings::settings_window::notifications(),notifications_,"/preferences/notifications",{});
+ trayNotice_=new PreferenceCaption({});trayNotice_->setObjectName("noTrayNotice");trayNotice_->setTextFormat(Qt::PlainText);trayNotice_->setTextInteractionFlags(Qt::TextSelectableByMouse);preferences->addRow(trayNotice_);preferences->setRowVisible(trayNotice_,false);
  {
   auto* save=Ui::label(strings::settings::settings_window::changes_save_automatically_when_valid(),"muted",this);
   save->setObjectName("settingsAutosaveHint");
@@ -2442,7 +2448,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   destinationReceipt_=Ui::floatingFeedback(destinationContent);
  }
  status_=new QLabel;status_->setObjectName("settingsStatus");status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);Ui::role(destinationStatus_,"muted");
- for(auto* line:{status_,destinationStatus_})line->setProperty("statusLine",true);     // read aloud (#2977)
+ for(auto* line:{status_,destinationStatus_}){line->setProperty("statusLine",true);line->setMaximumHeight(0);}     // read aloud (#2977), always shown (#3009)
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationPane->addWidget(row);}else layout->addWidget(row);}
  // Council 22: a conflict is a warning, not a failure: a banner with Reload from file…, not red text.
@@ -3105,6 +3111,12 @@ void SettingsWindow::refreshDiagnostics(){
  const auto set=[this](const QString& key,const QString& value){capabilities_->findChild<QLabel*>("desktopSupport"+title(key))->setText(value);};
  const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland",putgd::strings::settings::settings_window::gnome_wayland()},{"kde-wayland",putgd::strings::settings::settings_window::kde_plasma_wayland()},{"budgie-wayland",putgd::strings::settings::settings_window::budgie_wayland()},{"wayland-data-control",putgd::strings::settings::settings_window::wayland_limited()},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"cinnamon-core-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"portal",putgd::strings::settings::settings_window::desktop_portal()}};set("integration",adapters.value(adapter,adapter.isEmpty()?putgd::strings::settings::settings_window::not_reported():adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState=putgd::strings::settings::settings_window::waiting_confirmation();break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setCommandReadiness(data["capabilities"].toObject());shortcuts_->setStatus(shortcuts);
  for(const auto& kind:QStringList{"window","desktop","monitor","delay"}){const auto reason=captureGap(capture.contains(kind)?capture[kind]:source[kind]);auto* label=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"GapLabel");auto* value=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"Gap");value->setText(reason.isEmpty()?QString{}:putgd::strings::settings::settings_window::unavailable_why(reason));label->setVisible(!reason.isEmpty());value->setVisible(!reason.isEmpty());}
+ if(trayNotice_&&preferencesForm_){
+  const bool noTray=data["trayAvailabilityKnown"].toBool()&&!data["trayAvailable"].toBool();
+  if(noTray)trayNotice_->setText(adapter==QLatin1String("gnome-wayland")?putgd::strings::settings::settings_window::no_tray_gnome():putgd::strings::settings::settings_window::no_tray());
+  preferencesForm_->setRowVisible(trayNotice_,noTray);
+  if(noTray)static_cast<PreferenceCaption*>(trayNotice_)->refreshHeight();
+ }
 }
 
 void SettingsWindow::refresh(bool preserveDrafts){
@@ -6102,7 +6114,7 @@ QString SettingsWindow::conflictMessage(){return putgd::strings::settings::setti
 void SettingsWindow::placeConflictBanners(){
  for(int i=0;i<conflictBanners_.size();++i){auto* label=i?destinationStatus_:status_;if(!label)continue;const bool reported=label->property("errorCode").toString()=="config_conflict"&&!label->text().isEmpty();
   // The line comes back before the banner goes: the row shows while either part does.
-  if(conflict_)conflictBanners_[i]->setText(reported?label->text():conflictMessage());label->parentWidget()->setVisible(!conflict_||!reported);reloadConflict_[i]->setVisible(conflict_);conflictBanners_[i]->setVisible(conflict_);if(conflict_)conflictBanners_[i]->announce();}
+  if(conflict_)conflictBanners_[i]->setText(reported?label->text():conflictMessage());label->parentWidget()->setMaximumSize(conflict_&&reported?QSize(0,0):QSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX));label->setProperty("statusSuppressed",conflict_&&reported);reloadConflict_[i]->setVisible(conflict_);conflictBanners_[i]->setVisible(conflict_);if(conflict_)conflictBanners_[i]->announce();}
 }
 // #2151: the one table of which Settings page shows each setting, by its configuration path.
 QString SettingsWindow::settingPage(const QString& path){

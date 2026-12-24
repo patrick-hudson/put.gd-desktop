@@ -41,6 +41,7 @@ public:
 signals:
  void failure(putgd::Error error);
  void helperPidChanged(qint64 pid);
+ void mainWindowClosed();
 private:
  enum class Phase {Stopped,Starting,Ready,Closing,Stopping,Failed};
  struct Activation {QString view;QList<Reply> replies;};
@@ -74,7 +75,7 @@ private:
  qsizetype stateBytes_=0;
  quint64 processGeneration_=0,invalidationGeneration_=0,sentInvalidation_=0;
  QString invalidationSequence_,closeSequence_;
- bool closeConfirmed_=false;
+ bool closeConfirmed_=false,closeMainWindow_=false;
  std::function<void()> stopped_;
  bool stopping_=false,finishing_=false;
 };

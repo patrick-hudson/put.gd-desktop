@@ -3004,7 +3004,13 @@ def ctrl_cursor(ctx):
         go()
         ctx.expect(becomes('on-the-mark', lambda now: not same(now, seen['that-draws'])), 'on the mark the pointer looks different than before the mark was there')
 
+        # Omarchy has Hyprland hide the pointer at every key until the mouse moves (cursor:hide_on_key_press). So the mouse moves there, as a
+        # person's would, or the last pointer that was sent is taken for the one that is there now.
+        hides = ctx.desktop.startswith('omarchy')
+
         def drawing():
+            if hides:
+                go()
             with _claim(ctx, 'editor.key-ctrl-cursor', 'with Ctrl held on the mark the pointer is the one that draws', 'compared/pointer-with-ctrl.png'):
                 ctx.expect(becomes('with-ctrl', lambda now: same(now, seen['that-draws'])), 'with Ctrl held on the mark the pointer is the one that draws')
         ctx.break_here()
@@ -3012,6 +3018,9 @@ def ctrl_cursor(ctx):
             _without(ctx, drawing, 'Ctrl')
         with ctx.held_keys('Ctrl'):
             drawing()
-        ctx.expect(becomes('after-ctrl', lambda now: same(now, seen['on-the-mark'])), 'without Ctrl it is the one that moves the mark again, before the mouse moves')
+        if hides:
+            go()
+        ctx.expect(becomes('after-ctrl', lambda now: same(now, seen['on-the-mark'])),
+                   'without Ctrl it is the one that moves the mark again' + ('' if hides else ', before the mouse moves'))
         _frame(ctx, 'after')
     _tell(ctx)

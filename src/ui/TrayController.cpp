@@ -321,6 +321,7 @@ TrayController::TrayController(OperationService& operations,
    }
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
+  connect(native_.get(), &NativeTray::availabilityChanged, this, &TrayController::availabilityChanged);
   connect(native_.get(), &NativeTray::availabilityResolved, this, &TrayController::availabilityResolved);
   connect(native_.get(), &NativeTray::actionActivated, this, [this](const QString& action, const QString& token) {
    // Views opened for this click carry the host's token, so Wayland activates them.
@@ -1591,6 +1592,9 @@ void TrayController::notifyUpdate(const QJsonObject& result) {
 void TrayController::notifyDesktopSetup(const QString& code, const QString& message) {
  if(code != "gnome_login_required" && code != "gnome_extension_updated")logError("desktop_setup",{code,message,{}},"desktop:"+code);
  notifyMessage(code, strings::tray::notice::desktop_setup(), message, code != "gnome_login_required" && code != "gnome_extension_updated");
+}
+void TrayController::notifyNoTrayRunning() {
+ notifyMessage("no_tray_running", strings::tray::notice::no_tray_running_title(), strings::tray::notice::no_tray_running_body(), false);
 }
 bool TrayController::notifyHandoverDeferred(const QString& title, const QString& message) {
 #ifdef Q_OS_LINUX

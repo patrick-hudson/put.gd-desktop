@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -315,6 +316,87 @@ class OverlayCleanup(unittest.TestCase):
         self.assertFalse((self.run / 'disk.qcow2').exists())
         self.assertEqual(nvram.read_bytes(), before)
         self.assertTrue(self.base.exists())
+
+    def steps(self, **options):
+        """What a cleanup of the run does with the disk, in order."""
+        done, disk = [], self.run / 'disk.qcow2'
+        inode, fsync = disk.stat().st_ino, os.fsync
+        lock, processes, chains, identity = cleanup._image_lock, cleanup._check_processes, cleanup._check_chains, cleanup._identity
+
+        def noted(name, call):
+            def noting(*args, **kwargs):
+                done.append(name)
+                return call(*args, **kwargs)
+            return noting
+
+        def written(stream):
+            if os.fstat(stream).st_ino == inode:
+                done.append('written out')
+            fsync(stream)
+        with patch.object(cleanup.os, 'fsync', written), patch.object(cleanup, '_image_lock', noted('lock', lock)), \
+                patch.object(cleanup, '_check_processes', noted('processes', processes)), \
+                patch.object(cleanup, '_check_chains', noted('chains', chains)), patch.object(cleanup, '_identity', noted('identity', identity)):
+            cleanup.cleanup(self.run, **options)
+        return done
+
+    def test_the_disk_is_written_out_once_nothing_uses_it_and_before_its_identity(self):
+        self.assertEqual(self.steps(), ['lock', 'processes', 'chains', 'written out', 'identity', 'processes', 'identity'])
+
+    def test_a_dry_run_does_not_write_the_disk_out(self):
+        self.assertEqual(self.steps(dry_run=True), ['lock', 'processes', 'chains', 'identity'])
+
+    def test_a_disk_in_use_is_not_written_out(self):
+        with patch.object(cleanup, '_check_processes', side_effect=cleanup.CleanupError('in use')), \
+                patch.object(cleanup, '_written_out') as written:
+            self.assertRaisesRegex(cleanup.CleanupError, 'in use', cleanup.cleanup, self.run)
+        written.assert_not_called()
+
+    def test_only_an_owned_single_file_is_written_out(self):
+        pipe, one, two = self.run / 'pipe', self.run / 'one', self.run / 'two'
+        os.mkfifo(pipe)
+        one.write_bytes(b'x')
+        os.link(one, two)
+        with patch.object(cleanup.os, 'fsync') as fsync:
+            for path in (pipe, one, self.run):
+                with self.subTest(path=path.name):
+                    self.assertRaisesRegex(cleanup.CleanupError, 'single-link regular file', cleanup._written_out, path)
+        fsync.assert_not_called()
+
+    def test_a_disk_replaced_during_the_checks_stays(self):
+        disk, chains = self.run / 'disk.qcow2', cleanup._check_chains
+
+        def replaced(*args):
+            chains(*args)
+            shutil.copyfile(disk, self.run / 'other')
+            os.replace(self.run / 'other', disk)
+        with patch.object(cleanup, '_check_chains', replaced):
+            self.assertRaisesRegex(cleanup.CleanupError, 'replaced during its checks', cleanup.cleanup, self.run)
+        self.assertTrue(disk.exists())
+
+    def one_more_block(self, when=lambda: True):
+        """The disk's stat result with one more 4 KiB block, and nothing else changed."""
+        disk, stat = self.run / 'disk.qcow2', Path.stat
+
+        def larger(path, *args, **kwargs):
+            info = stat(path, *args, **kwargs)
+            if path != disk or not when():
+                return info
+            fields = {name: getattr(info, name) for name in dir(info) if name.startswith('st_')}
+            return SimpleNamespace(**dict(fields, st_blocks=info.st_blocks + 8))
+        return patch.object(Path, 'stat', larger)
+
+    def test_a_disk_with_one_more_block_than_in_its_prepared_receipt_stays(self):
+        with patch.object(cleanup, '_check_processes', side_effect=[None, cleanup.CleanupError('stopped after the receipt')]):
+            self.assertRaises(cleanup.CleanupError, cleanup.cleanup, self.run)
+        self.assertEqual(json.loads((self.run / 'overlay-cleanup.json').read_text())['status'], 'prepared')
+        with self.one_more_block():
+            self.assertRaisesRegex(cleanup.CleanupError, 'identity changed since the prepared receipt', cleanup.cleanup, self.run)
+        self.assertTrue((self.run / 'disk.qcow2').exists())
+
+    def test_a_disk_that_got_one_more_block_right_before_the_unlink_stays(self):
+        with self.one_more_block(when=(self.run / 'overlay-cleanup.json').exists):
+            self.assertRaisesRegex(cleanup.CleanupError, 'changed before unlink', cleanup.cleanup, self.run)
+        self.assertTrue((self.run / 'disk.qcow2').exists())
 
     def test_dry_run_does_not_write_or_delete(self):
         before = set(self.run.rglob('*'))

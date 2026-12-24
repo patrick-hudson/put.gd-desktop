@@ -4,6 +4,7 @@ import contextlib
 import json
 from pathlib import Path
 import subprocess
+from unittest import mock
 
 import pytest
 
@@ -30,7 +31,7 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], checks=['some.check'], code='x@1')
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, lent=False, interactions=['cli.version'], checks=['some.check'], code='x@1')
     g = FakeGuest(tmp_path)
     return guest.every_break(g, check) if broken else guest.attempt(g, check)
 
@@ -217,7 +218,7 @@ def test_a_failure_with_several_obstacles_counts_only_what_it_broke(tmp_path, mo
     g.read = lambda name: g.shown
     g.artifact = lambda: Path('x.deb')
     g.ask = lambda command, **_: [] if command == 'requests' else dict(code='code', message='the reason is told')
-    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, interactions=[], checks=['update.refusals'], code='x@1')
+    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, lent=False, interactions=[], checks=['update.refusals'], code='x@1')
     done = guest.every_break(g, check)
     assert done['result'] == result, done['reason']
     assert [m['shown_by'].rpartition(' ')[2] for m in proof.read(tmp_path / done['evidence'])['missed']] == missed
@@ -289,6 +290,34 @@ def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path
     lines = ''.join(typed).split('\n')
     assert lines[0] == 'lab'
     assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
+
+
+@pytest.mark.parametrize('desktop, first', [('aurora-kde-wayland', 120), ('kubuntu-kde-wayland', 40), ('nixos-hyprland-wayland', 40), ('omarchy-hyprland-wayland', 40)])
+@pytest.mark.parametrize('refused', [False, True])
+def test_the_login_key_waits_for_the_desktop_and_a_picture_shows_what_was_there(monkeypatch, tmp_path, desktop, first, refused):
+    done = []
+
+    class Ended:
+        def wait(self, seconds):
+            done.append(seconds)
+            return done.count(30) == 2
+
+        def set(self):
+            pass
+
+    def picture(run, name):
+        done.append((run, name))
+        if refused:
+            raise lab.LabError('no picture')
+    (tmp_path / 'qmp.sock').touch()
+    (tmp_path / 'login.pub').write_text('ssh-ed25519 AAAA map-suite')
+    monkeypatch.setattr(login, 'threading', argparse.Namespace(Event=Ended, Thread=login.threading.Thread))
+    monkeypatch.setattr(login.lab, 'screenshot', picture)
+    for name in ('write', 'on_console'):
+        monkeypatch.setattr(login, name, lambda *_: done.append('typed'))
+    with login.typed_in(tmp_path, desktop, tmp_path / 'login'):
+        pass
+    assert done == [first, (tmp_path, 'before-typing'), 'typed', 30, 'typed', 30]
 
 
 def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
@@ -402,3 +431,12 @@ def test_the_driver_takes_every_package_that_a_guest_can_have():
     from tools.lab.surface_driver import run
     kinds = {kind for files in guest.ASSETS.values() for kind in files}
     assert 'arch' in kinds and kinds <= set(next(a for a in run.parser()._actions if a.dest == 'package').choices)
+
+
+@pytest.mark.parametrize('desktop, asks', [('aurora-kde-wayland', True), ('kubuntu-kde-wayland', True), ('omarchy-hyprland-wayland', False)])
+def test_plasmas_request_for_a_donation_is_gone_before_a_check_reads_the_screen(monkeypatch, desktop, asks):
+    """It stays on the screen in December, and it lay over what Settings says of an installed update."""
+    ran, g = [], mock.MagicMock(desktop=desktop, package_manager='dnf', row={'package': 'appimage'}, run='r')
+    monkeypatch.setattr(guest.lab, 'guest_session', lambda run, script, **_: ran.append((run, script)))
+    guest.clean(g)
+    assert ran == ([('r', guest.NO_DONATION)] if asks else [])

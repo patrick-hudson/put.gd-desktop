@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import REGISTRY, DriverFailed, RecipeBlocked  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import keyring, shorteners  # noqa: E402
 from tools.lab.surface_driver.recipes.keyring import tells_locked  # noqa: E402
 
@@ -33,6 +33,83 @@ class NoticeTests(unittest.TestCase):
                      'Upload failed: the keyring is unlocked now. Unlock it again later.',
                      'The screen is locked. Unlock it.'):
             self.assertFalse(tells_locked(text), text)
+
+
+class PasswordWindow(unittest.TestCase):
+    """The password goes into the desktop's own field or nowhere, and no picture shows it."""
+    BOX = (100, 100, 300, 132)
+
+    def picture(self, letters=0, cursor=True):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (400, 200), 'black')
+        draw = ImageDraw.Draw(image)
+        for n in range(letters):
+            draw.ellipse((110 + 12 * n, 112, 118 + 12 * n, 120), 'white')
+        if cursor:
+            draw.line((110 + 12 * letters, 108, 110 + 12 * letters, 124), 'white')
+        return image
+
+    def test_a_blinking_cursor_is_no_letter(self):
+        field = lambda *letters, cursor: self.picture(*letters, cursor=cursor).crop((104, 104, 296, 128))
+        for before in (True, False):
+            for after in (True, False):
+                self.assertFalse(keyring._dot(field(cursor=before), field(cursor=after)))
+                self.assertTrue(keyring._dot(field(cursor=before), field(1, cursor=after)))
+
+    def answered(self, arrives, plain=''):
+        typed, state = [], {'letters': 0}
+        def key(codes):
+            typed.append(codes[0])
+            state['letters'] += arrives and codes != ['ret']
+        def wait(look, what, timeout):
+            if not look():
+                raise RecipeFailed(what)
+        def blocked(why):
+            raise RecipeBlocked(why)
+        ctx = SimpleNamespace(target=SimpleNamespace(key=key, capture_image=lambda head: self.picture(state['letters'])), click_drawn=mock.Mock(), wait=wait, blocked=blocked,
+                              _frames_withheld=None)
+        with mock.patch.object(keyring, '_field', return_value=self.BOX), mock.patch.object(keyring.time, 'sleep'), \
+                mock.patch.object(keyring.tray, '_ocr', return_value=[{'text': plain}]):
+            try:
+                keyring._answer(ctx)
+            except RecipeBlocked as error:
+                return ''.join(typed), str(error), ctx
+        return ''.join(typed), None, ctx
+
+    def test_the_rest_follows_only_a_letter_that_came_in(self):
+        typed, why, ctx = self.answered(True)
+        self.assertEqual((typed, why), ('putgdminuslabret', None))
+        self.assertTrue(ctx._frames_withheld)       # until the window has gone
+        typed, why, ctx = self.answered(False)
+        self.assertEqual(typed, 'p')
+        self.assertIn('did not get the keyboard', why)
+
+    def test_a_field_that_shows_the_letters_is_no_password_field(self):
+        typed, why, ctx = self.answered(True, plain='putgd-lab')
+        self.assertNotIn('ret', typed)
+        self.assertIn('instead of dots', why)
+        self.assertTrue(ctx._frames_withheld)
+
+    def test_another_program_that_asks_for_a_password_never_gets_this_one(self):
+        # Kubuntu, 2026-12-24: a window that asked for the password for Synaptic was open before the check began.
+        def blocked(why):
+            raise RecipeBlocked(why)
+        ctx = SimpleNamespace(placement='guest', blocked=blocked)      # it has nothing else, so nothing was set up either
+        with mock.patch.object(keyring, '_field', return_value=self.BOX), self.assertRaisesRegex(RecipeBlocked, 'another window'):
+            keyring.asked_at_startup(ctx)
+
+    def test_an_open_window_is_closed_before_the_next_check(self):
+        for closes in (True, False):
+            keys, asks = [], 'Authentication required. An application wants access to the keyring, but it is locked'
+            ctx = SimpleNamespace(target=SimpleNamespace(key=keys.append), note=mock.Mock(), _frames_withheld='typing')
+            words = lambda _: (None, '' if closes and keys else asks)
+            with mock.patch.object(keyring, '_screen', words), mock.patch.object(keyring, '_field', return_value=None), mock.patch.object(keyring.time, 'sleep'):
+                if closes:
+                    keyring._close_question(ctx)
+                    self.assertEqual((keys, ctx._frames_withheld), ([['esc']], None))
+                else:
+                    self.assertRaises(RecipeBlocked, keyring._close_question, ctx)
+                    self.assertTrue(ctx._frames_withheld)
 
 
 class PutBack(unittest.TestCase):

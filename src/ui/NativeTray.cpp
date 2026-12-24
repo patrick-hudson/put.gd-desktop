@@ -247,6 +247,7 @@ private:
  quint64 notificationGeneration_ = 0;
  QString notificationServer_; // GetServerInformation's name, empty until it answers
  QSet<uint> residentNotifications_; // sent resident (#151): put.gd closes them once used
+ QSet<uint> plasmaResidentNotifications_; // Plasma action notices kept resident for its list (#3960)
  struct OpenNotification {
   QString summary;
   bool dismissible = false; // !warning && no action buttons: safe to close on fallback (#3763)
@@ -275,7 +276,7 @@ private:
  void closeNotification(uint id);
 public:
  void closeNotificationsWith(const QString& actionKey);
- int closeNotifications(std::function<void()> gone);
+ int closeNotifications(std::function<void()> gone, int plasmaPopupWindowMs);
  int closeRecentBanners(std::function<void()> gone, int maxAgeMs);
  QList<uint> openNotificationIds() const { return openNotifications_.keys(); }
  QString notificationServer() const { return notificationServer_; }
@@ -327,7 +328,7 @@ NativeTrayPrivate::NativeTrayPrivate(NativeTray* owner, QDBusConnection bus)
  connect(&notificationWatcher_,&QDBusServiceWatcher::serviceOwnerChanged,this,[this](const QString&,const QString& oldOwner,const QString&) {
   notificationServer_.clear();queryNotificationServer();
   if(oldOwner.isEmpty())return;
-  ++notificationGeneration_;notificationLinks_.clear();notificationActions_.clear();notificationTokens_.clear();openNotifications_.clear();inFlight_.clear();
+  ++notificationGeneration_;notificationLinks_.clear();notificationActions_.clear();notificationTokens_.clear();residentNotifications_.clear();plasmaResidentNotifications_.clear();openNotifications_.clear();inFlight_.clear();
   // The server that held them is gone, and what it showed with it.
   closing_.clear();closedCheck();
  });
@@ -368,6 +369,9 @@ NativeTrayPrivate::NativeTrayPrivate(NativeTray* owner, QDBusConnection bus)
 }
 NativeTrayPrivate::~NativeTrayPrivate() {
  retry_.stop();
+ // Plasma 6.3 keeps a resident notice's buttons after the app exits (#3960);
+ // close Plasma's open resident notices on exit so no dead button stays behind.
+ if (bus_.isConnected()) for (const uint id : std::as_const(plasmaResidentNotifications_)) sendClose(id);
  // The watcher tracks the named service, so disappearance removes the item even
  // when other app services keep the shared session-bus connection alive.
  if (registeredService_) bus_.unregisterService(service_);
@@ -505,9 +509,10 @@ void NativeTrayPrivate::queryNotificationServer() {
  });
 }
 int NativeTray::notificationTimeoutMs(const QString& server,bool actions) {
- // GNOME Shell and Plasma keep a notification, buttons and all, in their lists once
- // the popup goes. Elsewhere (Cinnamon, #151, and servers not yet known) a
- // notification with buttons stays until it is used or dismissed.
+ // GNOME Shell and Plasma keep a notification in their lists once the popup goes;
+ // Plasma 6.3 keeps its buttons there only when resident (#3960). Elsewhere
+ // (Cinnamon, #151, and servers not yet known) a notification with buttons stays
+ // until it is used or dismissed.
  if(!actions||server=="gnome-shell"||server=="Plasma")return 10000;
  return 0;
 }
@@ -518,25 +523,29 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
  auto hints = putgd::notifications::noticeHints(warning);
- hints.insert("desktop-entry", "putgd");
+ hints.insert("desktop-entry", putgd::notifications::desktopEntry());
  QStringList names=link.isEmpty()?QStringList{}:QStringList{"default",putgd::strings::tray::native_tray::open_in_browser()};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}
  // A click on a notification without a link does what its onClick button does.
  if(link.isEmpty())for(const auto& action:actions)if(action.onClick&&action.key!="default"){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
- const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,!values.isEmpty());
+ const bool hasActions=!values.isEmpty();
+ const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,hasActions);
  // Cinnamon removes an app's non-resident notifications as soon as one of its
  // windows takes focus, buttons and all; a resident one stays until used (#151).
- const bool resident=timeout==0;
+ // Plasma 6.3 strips an expired notification's buttons from its list unless it is
+ // resident (#3960); keeping the 10 s timeout still lets the popup close on time.
+ const bool plasmaResident=hasActions&&notificationServer_=="Plasma";
+ const bool resident=timeout==0||plasmaResident;
  if(resident)hints.insert("resident",true);
- call.setArguments({QString("put.gd"), uint(0), QString("putgd"), title.left(512), message.left(4096), names, hints, timeout});
+ call.setArguments({QString("put.gd"), uint(0), putgd::notifications::appIcon(), title.left(512), message.left(4096), names, hints, timeout});
  ++notificationsInFlight_;
  const auto generation=notificationGeneration_;
  const auto serial=++notifySerial_;const auto summary=title.left(512);
  const bool dismissible=!warning&&values.isEmpty();
  inFlight_.insert(serial,dismissible);
  auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(call, callTimeoutMs), this);
- connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,dismissible,link,values,resident,undelivered](QDBusPendingCallWatcher* p) {
+ connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,dismissible,link,values,resident,plasmaResident,undelivered](QDBusPendingCallWatcher* p) {
   const QDBusPendingReply<uint> result=*p;
   --notificationsInFlight_; p->deleteLater();
   if(generation==notificationGeneration_)inFlight_.remove(serial);
@@ -553,6 +562,7 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
   if(!link.isEmpty())notificationLinks_.insert(result.value(),link);
   if(!values.isEmpty())notificationActions_.insert(result.value(),values);
   if(resident)residentNotifications_.insert(result.value());
+  if(plasmaResident)plasmaResidentNotifications_.insert(result.value());
   // A server keeps what it showed in a list; the newest few are what can still be on screen.
   if(openNotifications_.size()>=64){
    uint oldestId=0;qint64 oldestAge=-1;
@@ -594,23 +604,29 @@ void NativeTrayPrivate::closeNotificationsWith(const QString& actionKey) {
  keyClosedThrough_.insert(actionKey,notifySerial_);
  QList<uint> ids;for(auto it=notificationActions_.cbegin();it!=notificationActions_.cend();++it)if(it->contains(actionKey))ids.append(it.key());
  for(const uint id:ids){
-  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
+  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);plasmaResidentNotifications_.remove(id);
   const auto entry=openNotifications_.take(id);
   sendClose(id);if(!entry.summary.isEmpty())dismissOnScreen({entry.summary});
  }
 }
-int NativeTrayPrivate::closeNotifications(std::function<void()> gone) {
- const auto open=std::exchange(openNotifications_,{});
- closeThrough_=notifySerial_;
+int NativeTrayPrivate::closeNotifications(std::function<void()> gone, int plasmaPopupWindowMs) {
+ QList<uint> matched;
  QStringList summaries;
- for(auto it=open.cbegin();it!=open.cend();++it){
-  const uint id=it.key();
-  notificationTokens_.remove(id);
-  notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
-  closing_.insert(id);sendClose(id);
-  if(!summaries.contains(it.value().summary))summaries.append(it.value().summary);
+ for(auto it=openNotifications_.cbegin();it!=openNotifications_.cend();++it){
+  // On Plasma a resident action notice's popup closes after 10 s while staying in the
+  // list (#3960); once off screen it no longer needs closing before a scroll capture.
+  if(plasmaResidentNotifications_.contains(it.key())&&it.value().shownAt.elapsed()>=plasmaPopupWindowMs)continue;
+  matched.append(it.key());
  }
- const int count=int(open.size())+int(inFlight_.size());
+ closeThrough_=notifySerial_;
+ for(const uint id:matched){
+  const auto entry=openNotifications_.take(id);
+  notificationTokens_.remove(id);
+  notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);plasmaResidentNotifications_.remove(id);
+  closing_.insert(id);sendClose(id);
+  if(!summaries.contains(entry.summary))summaries.append(entry.summary);
+ }
+ const int count=int(matched.size())+int(inFlight_.size());
  if(count&&gone){gone_.append(std::move(gone));closeDeadline_.start(NativeTray::closeConfirmMs);}
  dismissOnScreen(summaries);
  closedCheck();
@@ -630,7 +646,7 @@ int NativeTrayPrivate::closeRecentBanners(std::function<void()> gone, int maxAge
  if(inFlightDismissible>0)closeRecentThrough_=notifySerial_;
  for(const uint id:matched){
   const auto entry=openNotifications_.take(id);
-  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
+  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);plasmaResidentNotifications_.remove(id);
   closing_.insert(id);dismissBanner(id);
   if(!entry.summary.isEmpty()&&!summaries.contains(entry.summary))summaries.append(entry.summary);
  }
@@ -688,6 +704,7 @@ void NativeTrayPrivate::closedCheck(bool deadline) {
 }
 // A resident notification isn't removed by its server when used; put.gd closes it.
 void NativeTrayPrivate::closeNotification(uint id) {
+ plasmaResidentNotifications_.remove(id);
  if(!residentNotifications_.remove(id))return;
  auto call=QDBusMessage::createMethodCall(notificationService,notificationPath,notificationService,"CloseNotification");
  call<<id;bus_.asyncCall(call,callTimeoutMs);
@@ -712,7 +729,7 @@ void NativeTrayPrivate::notificationActivated(uint id,const QString& action) {
 }
 void NativeTrayPrivate::notificationClosed(uint id,uint) {
  notificationTokens_.remove(id);
- notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);openNotifications_.remove(id);
+ notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);plasmaResidentNotifications_.remove(id);openNotifications_.remove(id);
  if(closing_.remove(id))closedCheck();
 }
 void NativeTrayPrivate::setActivity(const QColor& color,const QString& description,int percent,int recording,const QString& title,IconArt::TrayGlyph glyph,bool done) {
@@ -935,7 +952,7 @@ void NativeTrayPrivate::setUpdateLabel(const QString& label) {
 }
 void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) { d_->notify(title, message, warning, link, actions, std::move(undelivered)); }
 void NativeTray::closeNotificationsWith(const QString& actionKey) { d_->closeNotificationsWith(actionKey); }
-int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
+int NativeTray::closeNotifications(std::function<void()> gone, int plasmaPopupWindowMs) { return d_->closeNotifications(std::move(gone), plasmaPopupWindowMs); }
 int NativeTray::closeRecentBanners(std::function<void()> gone, int maxAgeMs) { return d_->closeRecentBanners(std::move(gone), maxAgeMs); }
 QList<uint> NativeTray::openNotificationIds() const { return d_->openNotificationIds(); }
 QString NativeTray::notificationServer() const { return d_->notificationServer(); }

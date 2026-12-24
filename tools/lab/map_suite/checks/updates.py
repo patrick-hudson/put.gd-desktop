@@ -910,12 +910,27 @@ def updater_ended(g):
     g.ssh("pkill -f -- '[%s]%s'; sleep 3" % (g.updater[0], g.updater[1:]), check=False)
 
 
-# Ubuntu has no updater that put.gd can open. On Mint's X11 nothing in the guest says yet which windows are open.
-@guest_check('update.open-updater', packages=NATIVE, desktops=('fedora-gnome-wayland', 'kubuntu-kde-wayland'), timeout=1200,
-             red=updater_ended, interactions=('settings.open-software-updates',), checks=())
+def no_reminder(g):
+    """Ubuntu's own reminder opens Software Updater by itself, from a minute after the login. Without it, only put.gd's button can."""
+    g.root('chmod a-x /usr/bin/update-notifier')     # however the session starts it, also later
+    g.ssh('pkill -x update-notifier; sleep 1', check=False)
+    g.expect_lab(not running(g, '-x update-notifier'), "Ubuntu's own reminder still runs")
+
+
+def running(g, which):
+    """The person's own processes, with how each was started. A window of theirs can still be on its way."""
+    return g.ssh('pgrep -a -u "$(id -u)" ' + which, check=False)[1].strip().splitlines()
+
+
+# On Mint's X11 nothing in the guest says yet which windows are open.
+@guest_check('update.open-updater', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
+             timeout=1200, red=updater_ended, interactions=('settings.open-software-updates',), checks=())
 def open_updater(g):
     """The button of this build, which hears of a newer version from the test's own feed."""
     ready_to_use(g)
+    ubuntu = g.desktop == 'ubuntu-gnome-wayland'
+    if ubuntu:
+        no_reminder(g)
     if g.ask('processes'):
         g.ask('quit')
     start(g, environment={'PUTGD_UPDATE_FEED_URL': feed(g, NEXT)})
@@ -928,6 +943,7 @@ def open_updater(g):
     updates_page(g)
     g.scroll_to('put.gd', 'Open software updates')
     g.frame('settings')
+    g.expect_lab(not (ubuntu and running(g, "-f '[u]pdate-manager'")), "the system's updater was running already")
     g.click('put.gd', 'Open software updates')
     time.sleep(8)
     g.break_here()
@@ -935,7 +951,8 @@ def open_updater(g):
     while not (opened := g.ask('shown', program=g.updater)) and time.monotonic() < end:
         time.sleep(2)
     g.frame('updater')
-    g.keep('opened', dict(program=g.updater, shows=opened, offered=status['result']['latest']))
+    started = running(g, "-f '[u]pdate-manager'") if ubuntu else []
+    g.keep('opened', dict(program=g.updater, shows=opened, offered=status['result']['latest'], started=started))
     with proves(g, 'settings.open-software-updates', "a click on the button opens the system's updater", 'updater.png'):
         g.expect(opened, 'Open software updates opened nothing')
     return "Open software updates in put.gd's Settings opened %s." % updater['name']
