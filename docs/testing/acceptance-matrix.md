@@ -903,6 +903,11 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - For each case, compare settings and user data with their saved digests. The preference stays enabled. Record file observations and timing, the user journal, any failed user units, notifications and the desktop’s startup list after login. Check that the package scripts leave user homes alone.
   - After reinstalling, check that the first manual start recreates the managed files when the preference is still enabled. Remove only the test account’s entries during cleanup.
   - Record legacy entries separately. An account that never ran the updated app can still point straight to a missing executable. The #382 decision excluded those accounts from the first-release gate.
+- **R. No tray icon.** On Fedora GNOME as it is installed, without the AppIndicator extension, nothing shows put.gd's icon ([GNOME](../desktops/gnome.md)). Use a disposable VM; `start.no-tray` in `tools/lab/map_suite` does this by itself.
+  - Close put.gd's window. put.gd keeps running, and the hotkey for a region still starts a capture, which is kept.
+  - Open put.gd from the list of apps. Its window comes back. ☰ → **Quit put.gd** ends every process.
+  - Turn on **Launch at login**, quit, log out and log in again. After about 10 seconds the window opens by itself, because there's no icon.
+  - put.gd should also tell people that the icon is missing and how to get one. It doesn't yet: [#3921](https://github.com/putgd/put.gd-desktop/issues/3921). Add that to the check when it's repaired.
 
 **Cleanup:**
 - Remove put.gd, the repository files and keys the pass added, the private profiles and caches, the default-profile folders the run created, the keychain entry it stored (by its recorded name), the autostart entry, the temporary Firefox state and the recorder entry. Do this last, once nothing can open a link.
