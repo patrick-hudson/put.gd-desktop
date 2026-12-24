@@ -897,6 +897,7 @@ bool NativeTray::closeMenu() {return d_->closeMenu();}
 bool NativeTrayPrivate::closeMenu() {
  // xapp-sn-watcher listens to NewMenu and replaces its GtkMenu when the Menu
  // object path changes, closing the open popup and dropping its X11 grab (#3884).
+ // libdbusmenu-gtk sends no root opened/closed events, so this cannot gate on open state.
  if (!xappWatcher_ || registeredOwner_.isEmpty()) return false;
  menuPath_ = QStringLiteral("/Menu/%1").arg(++menuPathSerial_);
  bus_.send(QDBusMessage::createSignal("/StatusNotifierItem", itemInterface, "NewMenu"));
