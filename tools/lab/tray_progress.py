@@ -247,9 +247,8 @@ def panel_tone(inputs):
                 return True, 'budgie-theme'
             if dark == 'true':
                 return False, 'budgie-theme'
-            if dark == 'false':
-                low = theme.lower()
-                return ('dark' not in low and low != 'highcontrastinverse'), 'budgie-theme'
+            if dark == 'false' and theme.lower() == 'adwaita':
+                return True, 'budgie-theme'
         return False, 'default'
     if 'hyprland' in names and inputs.get('omarchyColors'):
         return light_omarchy_bar(inputs['omarchyShell'], inputs['omarchyColors']), 'omarchy-theme'
@@ -352,12 +351,9 @@ if 'x-cinnamon' in names or 'cinnamon' in names:
     except (OSError, subprocess.TimeoutExpired):
         pass
 elif 'budgie' in names and 'kde' not in names:
-    env = dict(os.environ)
-    if env.get('XDG_CONFIG_HOME') and not os.path.exists(env['XDG_CONFIG_HOME'] + '/dconf/user'):
-        env.pop('XDG_CONFIG_HOME', None)
     def gget(schema, key):
         try:
-            reply = subprocess.run(['gsettings', 'get', schema, key], capture_output=True, timeout=3, env=env)
+            reply = subprocess.run(['gsettings', 'get', schema, key], capture_output=True, timeout=3)
             return reply.stdout[:512].decode('utf-8', 'replace').strip().replace("'", '') if reply.returncode == 0 else ''
         except (OSError, subprocess.TimeoutExpired):
             return ''

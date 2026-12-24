@@ -176,13 +176,14 @@ std::pair<bool,QString> PanelTone::decide(const Inputs& in){
  }
  if(names.contains("budgie")){
   // Budgie's built-in theme draws #161616 except HighContrast (white); with it
-  // off, budgie-panel binds dark-theme to gtk-application-prefer-dark-theme.
+  // off, budgie-panel binds dark-theme to gtk-application-prefer-dark-theme,
+  // while third-party themes (even Pocillo-light) keep a dark panel.
   if(in.budgieBuiltin=="true")
    return in.gtkTheme.isEmpty()?std::pair<bool,QString>{false,"default"}:std::pair<bool,QString>{in.gtkTheme=="HighContrast","budgie-theme"};
   if(in.budgieBuiltin=="false"&&!in.gtkTheme.isEmpty()){
    if(in.gtkTheme=="HighContrast")return {true,"budgie-theme"};
    if(in.budgieDark=="true")return {false,"budgie-theme"};
-   if(in.budgieDark=="false"){const auto theme=in.gtkTheme.toLower();return {!theme.contains("dark")&&theme!="highcontrastinverse","budgie-theme"};}
+   if(in.budgieDark=="false"&&in.gtkTheme.compare("adwaita",Qt::CaseInsensitive)==0)return {true,"budgie-theme"};
   }
   return {false,"default"};
  }
@@ -254,8 +255,7 @@ void PanelTone::refresh(){
   return;
  }
  if(!names.contains("kde")&&names.contains("budgie")){
-  auto env=host::environment();
-  if(const auto cfg=env.value("XDG_CONFIG_HOME");!cfg.isEmpty()&&!QFile::exists(cfg+"/dconf/user"))env.remove("XDG_CONFIG_HOME");
+  const auto env=host::environment();
   auto state=std::make_shared<std::pair<Inputs,int>>(std::move(in),3);
   auto take=[this,state,gen](QString Inputs::* field){
    return [this,state,gen,field](QString value){if(gen==generation_){state->first.*field=std::move(value);if(--state->second==0)settle(state->first);}};

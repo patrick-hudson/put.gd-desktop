@@ -199,11 +199,12 @@ private slots:
   QTest::newRow("builtin Pocillo dark") << "Budgie:GNOME" << "true" << "true" << "Pocillo-dark" << false << "budgie-theme";
   QTest::newRow("builtin light gtk stays dark") << "Budgie:GNOME" << "true" << "false" << "Adwaita" << false << "budgie-theme";
   QTest::newRow("builtin missing gtk") << "Budgie:GNOME" << "true" << "true" << "" << false << "default";
-  QTest::newRow("custom light gtk") << "Budgie:GNOME" << "false" << "false" << "Adwaita" << true << "budgie-theme";
+  QTest::newRow("custom light Adwaita") << "Budgie:GNOME" << "false" << "false" << "Adwaita" << true << "budgie-theme";
   QTest::newRow("custom dark switch") << "Budgie:GNOME" << "false" << "true" << "Adwaita" << false << "budgie-theme";
-  QTest::newRow("custom dark gtk") << "Budgie:GNOME" << "false" << "false" << "Pocillo-dark" << false << "budgie-theme";
+  QTest::newRow("custom dark gtk") << "Budgie:GNOME" << "false" << "false" << "Pocillo-dark" << false << "default";
+  QTest::newRow("custom Pocillo-light stays dark") << "Budgie:GNOME" << "false" << "false" << "Pocillo-light" << false << "default";
   QTest::newRow("custom HighContrast with dark switch") << "Budgie" << "false" << "true" << "HighContrast" << true << "budgie-theme";
-  QTest::newRow("custom HighContrastInverse") << "Budgie" << "false" << "false" << "HighContrastInverse" << false << "budgie-theme";
+  QTest::newRow("custom HighContrastInverse") << "Budgie" << "false" << "false" << "HighContrastInverse" << false << "default";
   QTest::newRow("custom missing dark switch") << "Budgie:GNOME" << "false" << "" << "Adwaita" << false << "default";
   QTest::newRow("custom missing gtk") << "Budgie:GNOME" << "false" << "false" << "" << false << "default";
   QTest::newRow("missing builtin") << "Budgie:GNOME" << "" << "false" << "HighContrast" << false << "default";
