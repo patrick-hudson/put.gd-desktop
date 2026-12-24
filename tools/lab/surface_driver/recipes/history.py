@@ -458,18 +458,20 @@ def _drawn_words(ctx, window, name, layout):
     names. LAYOUT is that of tray._ocr."""
     from PIL import ImageOps
     from . import tray
-    _, node, point = _window_node(ctx, window, {'objectName': name} if isinstance(name, str) else name)
-    w, h = node['rect'][2:]
-    grey = ctx.target.capture_image(0).convert('L').crop((round(point[0] - w / 2), round(point[1] - h / 2), round(point[0] + w / 2), round(point[1] + h / 2)))
-    if sum(grey.histogram()[:128]) > w * h / 2:
+    box, node, point = _window_node(ctx, window, {'objectName': name} if isinstance(name, str) else name)
+    # The point is in pixels of the picture of the window's own screen, the size of the node is not (see _node_point).
+    w, h = (side * (1 if ctx.profile.get('session') == 'x11' else box.get('scale', 1)) for side in node['rect'][2:])
+    grey = ctx.target.capture_image(box.get('head', 0)).convert('L').crop(
+        (round(point[0] - w / 2), round(point[1] - h / 2), round(point[0] + w / 2), round(point[1] + h / 2)))
+    if sum(grey.histogram()[:128]) > grey.width * grey.height / 2:
         grey = ImageOps.invert(grey)
     page = ImageOps.expand(ImageOps.autocontrast(grey), 20, 255)
     return ' '.join(line['text'] for line in tray._ocr(ctx, page.resize((page.width * 2, page.height * 2)), layout))
 
 
-def _label_drawn(ctx, window, name):
-    """What the label of a window with this name (* stands for any words) says on the screen; '' while there is none."""
-    query = {'name': name, 'role': 'label'}
+def _label_drawn(ctx, window, name, role='label'):
+    """What the label of a window with this name (* stands for any words) says on the screen; '' while there is none. ROLE: for a button, or None for any."""
+    query = {'name': name, **({'role': role} if role else {})}
     if not ctx.accessible(dict(query, owned=True, visible=True, showing=True, pid=ctx.geometry(window)['pid'])):
         return ''
     # The pointer still lies where the last click was: on Aurora that was on a word of this very text (2026-12-24).

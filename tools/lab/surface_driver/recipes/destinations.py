@@ -700,10 +700,11 @@ def remove_question(ctx):
 @in_turn.check
 @_failure_frame
 def none_left(ctx):
-    """Once the last destination is removed the page asks where captures should go, and its Add destination opens the list of services."""
+    """Once the last destination is removed the page asks where captures should go. Add destination opens the list of services there, and
+    Local copy settings the part of Settings about local copies."""
     from . import history
     _open(ctx)
-    title, note = 'Where should captures go?', 'Connect storage to upload captures and share links, or keep files on this computer.'
+    title, local, note = 'Where should captures go?', 'Local copy settings', 'Connect storage to upload captures and share links, or keep files on this computer.'
     asks = 'without a destination the page asks where captures should go, and says what can be done'
 
     def remove_it():
@@ -714,7 +715,8 @@ def none_left(ctx):
         read = {}
 
         def drawn():
-            read.update({words: history._label_drawn(ctx, 'destinations', words) for words in (title, note)})
+            read.update({words: history._label_drawn(ctx, 'destinations', words, role)
+                         for words, role in ((title, 'label'), (note, 'label'), ('Add destination', None), (local, None))})
             return all(history._has_words(read[words], words) for words in read)
         try:
             ctx.wait(drawn, asks, timeout=20)
@@ -736,6 +738,17 @@ def none_left(ctx):
     in_turn.act(ctx, lambda: history._click_window_node(ctx, 'destinations', {'name': 'Add destination'}), offered, shows=offers)
     ctx.frame('services')
     ctx.keys('Esc')
+
+    opens = 'Local copy settings on this page opens the part of Settings about local copies'
+
+    def opened():
+        read = []
+        try:
+            ctx.wait(lambda: read.append(history._label_drawn(ctx, 'settings', 'Local copies')) or history._has_words(read[-1], 'Local copies'), opens, timeout=10)
+        finally:
+            in_turn.found(ctx, the_heading_on_the_screen=read[-1:])
+    in_turn.act(ctx, lambda: history._click_window_node(ctx, 'destinations', {'name': local}), opened, shows=opens)
+    ctx.frame('local-copies', window='settings')
     in_turn.end(ctx)
 
 

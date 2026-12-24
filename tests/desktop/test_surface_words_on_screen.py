@@ -10,12 +10,14 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+from PIL import Image, ImageDraw
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tests.desktop.test_surface_in_turn import Context  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import albums, destinations, history, in_turn, settings_effects  # noqa: E402
+from tools.lab.surface_driver.recipes import albums, destinations, history, in_turn, settings_effects, tray  # noqa: E402
 
 
 class WordsOffTheScreen(unittest.TestCase):
@@ -39,6 +41,30 @@ class WordsOffTheScreen(unittest.TestCase):
             self.assertEqual(history._label_drawn(ctx, 'album', 'Encrypted*'), 'as drawn')
             moved.assert_called_once_with(52, 338, head=0)      # the corner of the window: the pointer would lie on the words
             drawn.assert_called_once_with(ctx, 'album', {'name': 'Encrypted*', 'role': 'label'}, 6)
+
+
+    def test_the_whole_label_is_read_at_any_scale_and_on_any_screen(self):
+        """At 150 percent half of each word was cut off, and a window on the second screen was looked for on the first."""
+        for session, scale, head, edges in (('wayland', 1, 0, (100, 40, 300, 60)), ('wayland', 1.5, 0, (150, 60, 450, 90)),
+                                            ('wayland', 1.5, 1, (150, 60, 450, 90)), ('x11', 1.5, 0, (100, 40, 300, 60))):
+            for paper, ink in ((255, 0), (0, 255)):
+                # The label alone is filled with INK's stripes, so a crop that is too small, too large or beside it has another share of them.
+                screens = [Image.new('L', (1000, 600), 128) for _ in range(2)]
+                draw = ImageDraw.Draw(screens[head])
+                draw.rectangle((edges[0], edges[1], edges[2] - 1, edges[3] - 1), fill=paper)
+                draw.rectangle((edges[0], edges[1], edges[0] + 4, edges[3] - 1), fill=ink)
+                draw.rectangle((edges[2] - 5, edges[1], edges[2] - 1, edges[3] - 1), fill=ink)
+                left = 2000 * head
+                box = {'x': left, 'y': 0, 'width': 600, 'height': 380, 'screen_x': left, 'screen_y': 0, 'scale': scale, 'head': head}
+                ctx = SimpleNamespace(profile={'session': session}, target=SimpleNamespace(capture_image=lambda number: screens[number]))
+                node, seen = {'rect': [left + 100, 40, 200, 20]}, []
+                with mock.patch.object(history, '_window_node', lambda *_: (box, node, history._node_point(ctx, box, node))), \
+                        mock.patch.object(tray, '_ocr', lambda ctx, page, layout: seen.append(page) or []):
+                    history._drawn_words(ctx, 'album', 'any', 6)
+                wide, high = edges[2] - edges[0], edges[3] - edges[1]
+                self.assertEqual(seen[0].size, ((wide + 40) * 2, (high + 40) * 2), (session, scale, head))
+                inside = seen[0].resize((wide + 40, high + 40), Image.NEAREST).crop((20, 20, 20 + wide, 20 + high))
+                self.assertEqual([inside.getpixel((x, high // 2)) for x in (1, wide // 2, wide - 2)], [0, 255, 0], (session, scale, head, paper))
 
 
 class Checks(unittest.TestCase):
@@ -68,7 +94,7 @@ class Checks(unittest.TestCase):
 
     def destinations(self, check, red, name, **wrong):
         """A Destinations page with a question and a menu. WRONG says what this put.gd does badly."""
-        app = {'document': {'profiles': [], 'theme': 'dark'}, 'chosen': 0, 'question': None, 'menu': False}
+        app = {'document': {'profiles': [], 'theme': 'dark'}, 'chosen': 0, 'question': None, 'menu': False, 'page': None}
         profiles = lambda: app['document']['profiles']
 
         def opened(ctx, count=1):
@@ -88,12 +114,19 @@ class Checks(unittest.TestCase):
                 if wrong.get('changes_theme'):
                     app['document']['theme'] = 'light'
 
-        def drawn(ctx, window, words):
+        def drawn(ctx, window, words, role='label'):
+            if window == 'settings':
+                return app['page'] or ''
+            if words == wrong.get('lacks'):
+                return ''
             if app['question'] is not None and window == 'confirmDestinationRemove':
                 return 'Remove "%s" from Destinations?' % profiles()[app['question']]['label']
             return words if window == 'destinations' and not profiles() and not wrong.get('says_nothing') else ''
 
         def add(ctx, window, query):
+            if query == {'name': 'Local copy settings'}:
+                app['page'] = 'Local copies' if not wrong.get('stays_there') else None
+                return
             self.assertEqual(query, {'name': 'Add destination'})
             app['menu'] = not wrong.get('no_menu')
         ctx = self.context(red, name)
@@ -122,10 +155,11 @@ class Checks(unittest.TestCase):
     def test_the_page_without_a_destination(self):
         run = lambda red=False, **wrong: self.destinations(destinations.none_left, red, 'destinations.empty', **wrong)
         run()
-        for wrong, words in (({'says_nothing': True}, 'the page asks where'), ({'no_menu': True}, 'opens the list of services')):
+        for wrong, words in (({'says_nothing': True}, 'the page asks where'), ({'no_menu': True}, 'opens the list of services'),
+                             ({'lacks': 'Local copy settings'}, 'the page asks where'), ({'stays_there': True}, 'about local copies')):
             with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
                 run(**wrong)
-        with self.assertRaisesRegex(RecipeFailed, '^2 broken in turn, each one missed: without a destination .*; Add destination on this page'):
+        with self.assertRaisesRegex(RecipeFailed, '^3 broken in turn, each one missed: without a destination .*; Add destination on this page .*; Local copy settings'):
             run(True)
 
     def album(self, red, **wrong):
