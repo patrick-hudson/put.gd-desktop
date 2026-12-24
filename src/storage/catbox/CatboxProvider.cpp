@@ -77,17 +77,24 @@ Error CatboxProvider::readiness(const Destination& destination) const {
     if (auto e = catbox::validateSettings(id_, destination.settings)) return e;
     if (!catbox::usesUserhash(id_, destination.settings)) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
-    if (!cached)
-        return {"credential_setup_required", putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your(),
-                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
+    if (!cached) {
+        auto details = credentials_.notLoaded(destination.profileId, destination.credentialReference);
+        const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+        if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
+        return {"credential_setup_required",
+                locked ? putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your()
+                       : putgd::strings::storage::catbox_provider::userhash_not_entered(),
+                std::move(details)};
+    }
     if (!catbox::validUserhash(cached->values.value(catbox::userhashKey())))
-        return {"credential_setup_required", putgd::strings::storage::catbox_provider::missing_userhash(), {}};
+        return {"credential_setup_required", putgd::strings::storage::catbox_provider::missing_userhash(), {{"reason", "missing"}}};
     return {};
 }
 
 QJsonObject CatboxProvider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                                  std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
-                                 DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
+                                 DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill,
+                                 const Credentials* overrideCredentials) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (destination.providerId != id_) { error = {"catbox_protocol", putgd::strings::storage::common::request_is_another_destination_type(), {}}; return {}; }
@@ -96,7 +103,7 @@ QJsonObject CatboxProvider::call(const QString& method, const Destination& desti
     // A deletion always sends the userhash; an upload and a test only when the destination uses it.
     const bool needsUserhash = method == "remove" || catbox::usesUserhash(id_, destination.settings);
     if (needsUserhash) {
-        const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
+        const auto cached = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
         const auto userhash = cached ? cached->values.value(catbox::userhashKey()) : QString();
         if (method == "testDestination") {
             // The test reports a missing userhash instead of failing on it.
@@ -105,7 +112,7 @@ QJsonObject CatboxProvider::call(const QString& method, const Destination& desti
             error = method == "remove"
                 ? Error{"credential_setup_required", putgd::strings::storage::catbox_provider::deleting_catbox_file_needs_the(), {}}
                 : readiness(destination);
-            if (!error) error = {"credential_setup_required", putgd::strings::storage::catbox_provider::enter_your_catbox_userhash_in(), {}};
+            if (!error) error = {"credential_setup_required", putgd::strings::storage::catbox_provider::enter_your_catbox_userhash_in(), {{"reason", "missing"}}};
             return {};
         } else secrets[catbox::userhashKey()] = userhash;
     }
@@ -175,9 +182,16 @@ void CatboxProvider::remove(const DeleteRequest& request, DurableCheckpoint chec
     if (status.isEmpty()) status = uncertain ? "unknown" : "failed";
     reply({status, r["progress"].toObject(), e});
 }
-void CatboxProvider::testDestination(const Destination& destination, std::function<void(QJsonObject, Error)> reply) {
+void CatboxProvider::testDestination(const Destination& destination, std::function<void(QJsonObject, Error)> reply,
+                                     std::optional<Credentials> overrideCredentials) {
     Error e;
-    const auto r = call("testDestination", destination, {}, e);
+    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, {}, {},
+                        overrideCredentials ? &*overrideCredentials : nullptr);
+    if (e.code == QLatin1String("credential_setup_required") && e.details.isEmpty()) {
+        auto details = overrideCredentials ? QJsonObject{} : credentials_.notLoaded(destination.profileId, destination.credentialReference);
+        if (details.isEmpty()) details["reason"] = QStringLiteral("missing");
+        e.details = std::move(details);
+    }
     reply(r, e);
 }
 }

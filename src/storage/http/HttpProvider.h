@@ -32,15 +32,17 @@ public:
     void remove(const DeleteRequest&, DurableCheckpoint, std::function<void(DeleteResult)>) override;
     // Explicit setup: a synthetic upload, a fetch of the returned link, and deletion
     // when the reply carried a deletion URL. The result says which of these happened.
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     // Empty when every value the request needs is loaded; otherwise what is missing.
-    Error readiness(const Destination&) const;
+    Error readiness(const Destination&, const Credentials* overrideCredentials = nullptr) const;
     // The worker executable: the installed sibling, or the build tree's.
     static QString workerPath();
 private:
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
-                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {});
+                     DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
+                     const Credentials* overrideCredentials = nullptr);
     CredentialStore& credentials_;
     std::atomic_int active_{0};
     std::atomic_bool stopping_{false};

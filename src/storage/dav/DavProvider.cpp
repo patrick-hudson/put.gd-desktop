@@ -115,9 +115,14 @@ QJsonObject DavProvider::call(const QString& method, const Destination& destinat
         if (auto e = dav::validateSettings(id_, destination.settings)) { error = e; return {}; }
     const auto credential = given ? std::optional<Credentials>(*given) : credentials_.cached(destination.profileId, destination.credentialReference);
     if (needsCredentials && (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty())) {
+        auto details = given ? QJsonObject{{"reason", "incomplete"}} : credentials_.notLoaded(destination.profileId, destination.credentialReference);
+        const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+        if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
         error = {"credential_setup_required", id_ == dav::nextcloudId
-            ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination()
-            : putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing(), credentials_.notLoaded(destination.profileId, destination.credentialReference)};
+            ? (locked ? putgd::strings::storage::dav_provider::not_in_to_nextcloud_destination()
+                      : putgd::strings::storage::dav_provider::not_signed_in_nextcloud())
+            : (locked ? putgd::strings::storage::dav_provider::credentials_destination_are_locked_missing()
+                      : putgd::strings::storage::dav_provider::credentials_destination_missing()), std::move(details)};
         return {};
     }
     // Credentials go only to the place they were given for (#1872): the binding stored beside them
@@ -278,8 +283,26 @@ void DavProvider::abandonUpload(const Destination& destination, const QJsonObjec
     call("abandon", destination, {{"journal", journal}}, e);
     reply(e);
 }
-void DavProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply) {
+void DavProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply,
+                                  std::optional<Credentials> overrideCredentials) {
     Error e;
+    if (overrideCredentials) {
+        Credentials bound = std::move(*overrideCredentials);
+        bound.sessionToken = dav::binding(destination.settings, id_);
+        if (id_ == dav::nextcloudId) {
+            const auto account = call("inspectAccount", destination, {}, e, nullptr, {}, {}, {}, {}, {}, true, &bound);
+            if (e) { reply({}, e); return; }
+            const auto userId = account["userId"].toString();
+            if (userId.isEmpty()) {
+                reply({}, {"webdav_protocol", putgd::strings::storage::dav_provider::put_gd_hasnt_verified_which(), {}});
+                return;
+            }
+            bound.sessionToken = dav::binding(destination.settings, id_, userId);
+        }
+        const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint, {}, {}, true, &bound);
+        reply(r, e);
+        return;
+    }
     const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint);
     reply(r, e);
 }

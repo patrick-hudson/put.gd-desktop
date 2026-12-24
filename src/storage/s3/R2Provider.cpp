@@ -104,10 +104,11 @@ void R2Provider::abandonUpload(const Destination& destination, const QJsonObject
     if (auto error = refused(destination)) { reply(error); return; }
     s3_->abandonUpload(s3Destination(destination), journal, std::move(reply));
 }
-void R2Provider::testDestination(const Destination& destination, DurableCheckpoint save, std::function<void(QJsonObject, Error)> reply) {
+void R2Provider::testDestination(const Destination& destination, DurableCheckpoint save, std::function<void(QJsonObject, Error)> reply,
+                                 std::optional<Credentials> overrideCredentials) {
     if (auto error = refused(destination)) { reply({}, error); return; }
     if (auto error = validateSettings(destination.settings)) { reply({}, error); return; }
     if (auto error = publicLinkRefused(destination)) { reply({}, error); return; }
-    s3_->testDestination(s3Destination(destination), std::move(save), std::move(reply));
+    s3_->testDestination(s3Destination(destination), std::move(save), std::move(reply), std::move(overrideCredentials));
 }
 }

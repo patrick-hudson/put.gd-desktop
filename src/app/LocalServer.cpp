@@ -770,7 +770,11 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="setup.storeCredentials"||method=="setup.unlockCredentials"||method=="setup.testDestination") {
   const bool store=method=="setup.storeCredentials";
-  if(!fields(p,store?QStringList{"profileId","expectedRevision","credentials"}:QStringList{"profileId","expectedRevision"})||!string(p,"profileId")||!p["expectedRevision"].isString()||(store&&!p["credentials"].isObject())) {reply(invalid(),{});return;}
+  const bool test=method=="setup.testDestination";
+  const bool validFields=store?fields(p,{"profileId","expectedRevision","credentials"})
+   :test?fields(p,{"profileId","expectedRevision"},{"credentials"})
+   :fields(p,{"profileId","expectedRevision"});
+  if(!validFields||!string(p,"profileId")||!p["expectedRevision"].isString()||((store||p.contains("credentials"))&&!p["credentials"].isObject())) {reply(invalid(),{});return;}
   if(!setup_) {reply({"setup_unavailable",putgd::strings::resident::local_server::resident_has_no_setup_service(),{}},{});return;}
   setup_->start(method.mid(6),p["profileId"].toString(),p["expectedRevision"].toString(),p["credentials"].toObject(),std::move(reply));return;
  }

@@ -9,8 +9,11 @@
 namespace putgd {
 namespace {
 Error accessError(QJsonObject details) {
+    const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+    if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
     return {QStringLiteral("credential_setup_required"),
-            putgd::strings::storage::gcs_provider::credentials_destination_are_locked_missing(),
+            locked ? putgd::strings::storage::gcs_provider::credentials_destination_are_locked_missing()
+                   : putgd::strings::storage::gcs_provider::credentials_destination_missing(),
             std::move(details)};
 }
 Error parseError(const QJsonObject& value) {
@@ -87,16 +90,17 @@ Error GcsProvider::validateSettings(const QJsonObject& settings) const {
 
 QJsonObject GcsProvider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                               std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
-                              DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill) {
+                              DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill,
+                              const Credentials* overrideCredentials) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) {
         error = {QStringLiteral("operation_cancelled"), putgd::strings::storage::common::put_gd_is_closing_so(), {}};
         return {};
     }
     if (auto e = gcs::validateSettings(destination.settings)) { error = e; return {}; }
-    const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
+    const auto credential = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
     const auto serviceAccountJson = credential ? credential->values.value(gcs::serviceAccountKey()) : QString();
-    if (serviceAccountJson.isEmpty()) { error = accessError(credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
+    if (serviceAccountJson.isEmpty()) { error = accessError(overrideCredentials ? QJsonObject{{"reason", "incomplete"}} : credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
     params["destination"] = destination.toJson();
@@ -218,9 +222,11 @@ void GcsProvider::abandonUpload(const Destination& destination, const QJsonObjec
 
 void GcsProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint,
                                   std::function<void(QJsonObject, Error)> reply,
-                                  std::shared_ptr<std::atomic_bool> cancellation) {
+                                  std::shared_ptr<std::atomic_bool> cancellation,
+                                  std::optional<Credentials> overrideCredentials) {
     Error e;
-    const auto r = call(QStringLiteral("testDestination"), destination, {}, e, nullptr, std::move(cancellation), {}, checkpoint);
+    const auto r = call(QStringLiteral("testDestination"), destination, {}, e, nullptr, std::move(cancellation), {}, checkpoint, {},
+                        overrideCredentials ? &*overrideCredentials : nullptr);
     reply(r, e);
 }
 

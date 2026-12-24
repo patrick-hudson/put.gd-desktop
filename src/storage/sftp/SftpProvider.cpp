@@ -196,12 +196,12 @@ std::shared_ptr<void> SftpProvider::anticipate(const Destination& destination) {
 }
 QJsonObject SftpProvider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                                std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress, DurableCheckpoint checkpoint,
-                               std::shared_ptr<std::atomic_bool> kill, std::function<void(const QString&)> notice) {
+                               std::shared_ptr<std::atomic_bool> kill, std::function<void(const QString&)> notice, const Credentials* overrideCredentials) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = sftp::validate(destination.settings, false)) { error = e; return {}; }
     // A keychain destination whose secrets aren't loaded still signs in with the agent and key files.
-    const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
+    const auto credential = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
     const auto id = ++nextId_;
     params["schemaVersion"] = 1;
     params["id"] = double(id);
@@ -215,8 +215,8 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
     else if (method == QLatin1String("inspect")) params["passwordSet"] = credential && !credential->values.value(sftp::passwordKey()).isEmpty();
     ++active_;
     struct Release { std::atomic_int& count; ~Release() { --count; } } release{active_};
-    const auto key = sessionKey(destination);
-    auto session = take(key);
+    const auto key = overrideCredentials ? QString() : sessionKey(destination);
+    auto session = overrideCredentials ? std::unique_ptr<Session>{} : take(key);
     if (!session) {
         session = std::make_unique<Session>();
         if (!session->process.start(workerPath(), {"--session"}, QProcessEnvironment::systemEnvironment())) {
@@ -314,8 +314,8 @@ QJsonObject SftpProvider::call(const QString& method, const Destination& destina
         if (uncertain) *uncertain = mutation;
         return {};
     }
-    // The worker keeps its connection for the next request to this destination.
-    if (session->process.running() && !cancelSent) park(key, std::move(session));
+    // The worker keeps its connection for the next request to this destination, except for ephemeral test credentials.
+    if (!overrideCredentials && session->process.running() && !cancelSent) park(key, std::move(session));
     else retire(std::move(session));
     if (!final["ok"].toBool()) {
         error = parseError(final["error"].toObject());
@@ -377,10 +377,11 @@ void SftpProvider::remove(const DeleteRequest& request, DurableCheckpoint checkp
     reply({status, status == "unknown" ? saved : QJsonObject{}, e});
 }
 void SftpProvider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply,
-                                   std::function<void(const QString&)> notice) {
+                                   std::function<void(const QString&)> notice, std::optional<Credentials> overrideCredentials) {
     if (auto e = sftp::validate(destination.settings, true)) { reply({}, e); return; }
     Error e;
-    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, std::move(checkpoint), {}, std::move(notice));
+    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, std::move(checkpoint), {}, std::move(notice),
+                        overrideCredentials ? &*overrideCredentials : nullptr);
     reply(r, e);
 }
 QJsonObject SftpProvider::setup(const QString& kind, const Destination& destination, const QJsonObject& input, Error& error) {

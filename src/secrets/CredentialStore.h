@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QQueue>
 #include <QSet>
+#include <atomic>
 #include <functional>
 #include <optional>
 namespace putgd {
@@ -13,6 +14,13 @@ namespace putgd {
 // combined size in characters, names included. Setup and the store apply the same two.
 inline constexpr int maximumNamedValues = 160;
 inline constexpr qsizetype maximumNamedValueChars = 131072;
+// Ephemeral test credentials use generations in the top half of quint64 so they never collide with
+// CredentialStore generations and drivers skip retaining clients built with them.
+inline constexpr quint64 ephemeralCredentialGenerationBit = quint64(1) << 63;
+inline quint64 nextEphemeralCredentialGeneration() {
+    static std::atomic<quint64> counter{0};
+    return ephemeralCredentialGenerationBit | (++counter);
+}
 struct Credentials {
     QString accessKey, secretKey, sessionToken;
     quint64 generation = 0;
@@ -30,6 +38,9 @@ public:
     // Error details for a destination whose credentials aren't in cached(): {"reason":"unlock_required"} when
     // they are saved in the keychain and only have to be unlocked, empty when they have to be entered (again).
     QJsonObject notLoaded(const QString& profileId, const QJsonObject& reference) const;
+    // Optional predicate reporting whether put.gd has ever written to a keychain reference.
+    // When set, an entry put.gd never saved does not report unlock_required.
+    void setKeychainKnown(std::function<bool(const QString& reference)> known);
     virtual void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
     // Whether the keychain is locked now. It only asks for the state and never opens a password prompt.
     virtual bool keychainLocked() const;
@@ -77,5 +88,6 @@ private:
     // Per-key FIFO serialization for asynchronous QKeychain jobs on this object's thread.
     QHash<QString, QQueue<std::function<void(std::function<void()>)>>> keychainQueue_;
     QSet<QString> keychainBusy_;
+    std::function<bool(const QString&)> keychainKnown_;
 };
 }

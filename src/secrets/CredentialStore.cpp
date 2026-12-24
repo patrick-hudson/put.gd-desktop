@@ -125,10 +125,21 @@ std::optional<Credentials> CredentialStore::cached(const QString& profile, const
     if (it == cache_.cend()) return std::nullopt;
     return *it;
 }
-QJsonObject CredentialStore::notLoaded(const QString& profile, const QJsonObject& reference) const {
+void CredentialStore::setKeychainKnown(std::function<bool(const QString& reference)> known) {
     QMutexLocker lock(&mutex_);
-    const auto key = cacheKey(profile, reference);
-    if (!key.startsWith("keychain:") || cache_.contains(key) || missing_.contains(key) || pendingErases_.value(key) > 0) return {};
+    keychainKnown_ = std::move(known);
+}
+QJsonObject CredentialStore::notLoaded(const QString& profile, const QJsonObject& reference) const {
+    std::function<bool(const QString&)> known;
+    QString name;
+    {
+        QMutexLocker lock(&mutex_);
+        const auto key = cacheKey(profile, reference);
+        if (!key.startsWith("keychain:") || cache_.contains(key) || missing_.contains(key) || pendingErases_.value(key) > 0) return {};
+        known = keychainKnown_;
+        name = reference["reference"].toString();
+    }
+    if (known && !known(name)) return {};
     return {{"reason", "unlock_required"}};
 }
 void CredentialStore::enqueueKeychain(const QString& key, std::function<void(std::function<void()>)> work) {

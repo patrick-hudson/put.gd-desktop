@@ -4238,6 +4238,11 @@ context = "Text shown to users in General settings."
 text = "Unlocking saved credentials…"
 context = "Credential or sign-in control in Destinations."
 
+[settings.settings_window.test_credentials_not_saved]
+text = "%{result} Select %{action} to keep the credentials you entered."
+params = {result = "string", action = "string"}
+context = "Success feedback in Destinations after testing with typed credentials that have not been saved yet. result is the connection test summary. action is the exact credential save button label (Save to keychain or Use for this session)."
+
 [settings.settings_window.update_available_pack_name_size]
 text = "Update available (%{pack_name}, %{size_label})"
 params = {pack_name = "string", size_label = "string"}

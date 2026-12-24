@@ -265,6 +265,26 @@ context = "Command help and feedback for people using putgd-cli commands."
 text = "View credentials in Destinations."
 context = "Command help and feedback for people using putgd-cli commands."
 
+[cli.main.credentials_file_option]
+text = "setup.testDestination: JSON file holding temporary test credentials (owner-only, mode 0600)"
+context = "Command-line option description in putgd-cli --help."
+
+[cli.main.test_credentials_require_file]
+text = "Pass temporary test credentials with --credentials-file, never in command arguments."
+context = "Error printed by putgd-cli when setup.testDestination receives credentials directly in JSON parameters."
+
+[cli.main.credentials_file_private]
+text = "The credentials file must be an owner-only regular file (chmod 600)."
+context = "Error printed by putgd-cli when --credentials-file cannot be opened safely or is readable by other users."
+
+[cli.main.credentials_file_json]
+text = "The credentials file must hold one JSON object (at most 256 KB)."
+context = "Error printed by putgd-cli when --credentials-file is empty, too large, or not a JSON object."
+
+[cli.main.credentials_file_only_test]
+text = "--credentials-file is only for setup.testDestination."
+context = "Error printed by putgd-cli when --credentials-file is passed to a method other than setup.testDestination."
+
 [cli.minisign.build_cant_check_signatures]
 text = "This build can't check signatures"
 context = "Command help and feedback for people using putgd-cli verification of a release signature."

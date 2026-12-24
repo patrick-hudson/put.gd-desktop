@@ -8,7 +8,14 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error accessError(QJsonObject details) { return {"credential_setup_required", putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing(), std::move(details)}; }
+Error accessError(QJsonObject details) {
+    const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+    if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
+    return {"credential_setup_required",
+            locked ? putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing()
+                   : putgd::strings::storage::b2_provider::credentials_destination_missing(),
+            std::move(details)};
+}
 Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString(putgd::strings::storage::b2_provider::backblaze_b2_request_failed()), value["details"].toObject()}; }
 // Errors the worker reports before any request that could change B2.
 bool definite(const QString& code) {
@@ -65,12 +72,13 @@ Error B2Provider::validateSettings(const QJsonObject& settings) const { return b
 
 QJsonObject B2Provider::call(const QString& method, const Destination& destination, QJsonObject params, Error& error, bool* uncertain,
                              std::shared_ptr<std::atomic_bool> cancellation, std::function<void(const UploadProgress&)> progress,
-                             DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill, std::function<int()> lanes) {
+                             DurableCheckpoint checkpoint, std::shared_ptr<std::atomic_bool> kill, std::function<int()> lanes,
+                             const Credentials* overrideCredentials) {
     if (uncertain) *uncertain = false;
     if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = b2::validateSettings(destination.settings)) { error = e; return {}; }
-    const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
-    if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
+    const auto credential = overrideCredentials ? std::optional<Credentials>(*overrideCredentials) : credentials_.cached(destination.profileId, destination.credentialReference);
+    if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(overrideCredentials ? QJsonObject{{"reason", "incomplete"}} : credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
     params["destination"] = destination.toJson();
@@ -113,7 +121,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
                                       allowKeep, cancellation, progress, checkpoint, kill, std::move(lanes));
     auto result = final["result"].toObject();
     const auto session = result.take("session").toObject();
-    {
+    if (!overrideCredentials) {
         // Kept only after a request that worked: any failure, an authorization one included, drops it.
         std::lock_guard lock(sessionsMutex_);
         if (error || !final["ok"].toBool() || session.isEmpty()) sessions_.remove(sessionKey);
@@ -198,9 +206,10 @@ void B2Provider::abandonUpload(const Destination& destination, const QJsonObject
     call("abandon", destination, {{"journal", journal}}, e);
     reply(e);
 }
-void B2Provider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply) {
+void B2Provider::testDestination(const Destination& destination, DurableCheckpoint checkpoint, std::function<void(QJsonObject, Error)> reply,
+                                 std::optional<Credentials> overrideCredentials) {
     Error e;
-    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint);
+    const auto r = call("testDestination", destination, {}, e, nullptr, {}, {}, checkpoint, {}, {}, overrideCredentials ? &*overrideCredentials : nullptr);
     reply(r, e);
 }
 }

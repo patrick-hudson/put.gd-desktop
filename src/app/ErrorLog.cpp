@@ -123,7 +123,8 @@ void completeEntry(QJsonObject& entry,const QJsonObject& item,const QHash<QStrin
  const auto kind=entry.value("kind").toString(),code=entry.value("code").toString();
  const auto has=[&entry](const char* key){return !entry.value(QLatin1String(key)).toString().isEmpty();};
  const bool removed=destinationRemoved(code);
- if(credentialsNotLoaded(code)&&(has("historyId")||has("profileId")))add("unlock_credentials");
+ const auto reason=entry.value("details").toObject().value("reason").toString();
+ if(credentialsNotLoaded(code)&&reason!=QLatin1String("missing")&&reason!=QLatin1String("incomplete")&&(has("historyId")||has("profileId")))add("unlock_credentials");
  if(has("profileId")&&kind!="settings_save"&&!removed)add("open_destination");
  // Retry repeats a failed outcome. A refused session call (its details name the method) offers no
  // Retry: repeating a refused cancel or a share-only retry as an upload retry would change its effect.

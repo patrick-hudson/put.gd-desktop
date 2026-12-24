@@ -18,8 +18,11 @@
 namespace putgd {
 namespace {
 Error signInRequiredError(QJsonObject details = {}) {
+    const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+    if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
     return {QStringLiteral("credential_setup_required"),
-            putgd::strings::storage::dropbox_provider::not_in_to_dropbox_destination(),
+            locked ? putgd::strings::storage::dropbox_provider::not_in_to_dropbox_destination()
+                   : putgd::strings::storage::dropbox_provider::not_signed_in(),
             std::move(details)};
 }
 
@@ -188,9 +191,13 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     if (!boundNs.isEmpty() && dropbox::validAccountId(boundAccount)) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached) {
+        auto details = credentials_.notLoaded(destination.profileId, destination.credentialReference);
+        const bool locked = details.value("reason").toString() == QLatin1String("unlock_required");
+        if (!locked && !details.contains("reason")) details["reason"] = QStringLiteral("missing");
         return {QStringLiteral("credential_setup_required"),
-                putgd::strings::storage::dropbox_provider::unlock_saved_dropbox_credentials_sign(),
-                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
+                locked ? putgd::strings::storage::dropbox_provider::unlock_saved_dropbox_credentials_sign()
+                       : putgd::strings::storage::dropbox_provider::not_signed_in(),
+                std::move(details)};
     }
     const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
     if (!session) {

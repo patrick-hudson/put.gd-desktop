@@ -1,5 +1,10 @@
 #include "SettingsGuiFixture.h"
 #include "storage/s3/S3Provider.h"
+#include "storage/sftp/SftpCommon.h"
+#include "storage/gcs/GcsCommon.h"
+#include "storage/http/HttpImport.h"
+#include "storage/catbox/CatboxCommon.h"
+#include "storage/dav/DavCommon.h"
 #include "ui/ViewState.h"
 #include "ui/EncryptedLinksPanel.h"
 #include "app/DestinationStatus.h"
@@ -7,6 +12,7 @@
 #include "core/DestinationCheck.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QPushButton>
 // Secrets typed, stored or revealed in Settings never reach the configuration,
 // saved view state, a credential hint reply or another destination.
 class SettingsGui:public QObject {
@@ -161,6 +167,209 @@ private slots:
  void encryptedLinksModeAnswersOnlyOnceSaved_data(){
   QTest::addColumn<bool>("settle");QTest::addColumn<bool>("conflict");
   QTest::newRow("right after the outside changes")<<false<<false;QTest::newRow("once the window has them")<<true<<false;QTest::newRow("refused as a conflict")<<true<<true;
+ }
+ // #3769: a brand-new keychain destination has never saved credentials, so it never shows
+ // "Unlock saved credentials" or "Locked in the system keychain". Once credentials have been
+ // written to the keychain and aren't loaded yet, Unlock appears as before.
+ void newKeychainDestinationNeverShowsUnlockSavedCredentials(){
+  QTemporaryDir dir;CredentialStore secrets;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=Settings::defaults();
+  QVERIFY(service.save(doc,{}));
+  DestinationStatus checks(dir.filePath("destination-status.json"),service);
+  checks.load();
+  secrets.setKeychainKnown([&checks](const QString& ref){return checks.keychainSaved(ref);});
+  // Add a brand-new keychain S3 destination AFTER startup (as Add destination does).
+  auto profile=Settings::developmentTemplate()["profiles"].toArray().first().toObject();
+  profile["id"]="brand-new-s3";
+  profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","putgd/brand-new-s3"}};
+  doc["profiles"]=QJsonArray{profile};
+  QVERIFY(service.save(doc,service.revision()));
+
+  UiSessionFixture fixture(service,secrets);
+  fixture.server.setDestinationStatus(&checks);
+  fixture.setup.setDestinationStatus(&checks);
+  S3Provider s3(secrets);
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination& dest,const QJsonObject&,JsonReply reply,auto){
+   if(kind!="testDestination"){reply({"setup_unsupported","",{}},{});return;}
+   if(auto err=s3.readiness(dest)){reply(err,{});return;}
+   reply({},{{"publicReachable",true},{"cleanupStatus","removed"}});
+  });
+
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* unlock=window.findChild<QPushButton*>("unlockCredentials");
+  auto* hint=window.findChild<QLabel*>("storedCredentialHint");
+  QVERIFY(unlock&&hint);
+  PUTGD_TRY_VERIFY(hint->text()==QStringLiteral("None stored"));
+  QVERIFY(!unlock->isVisibleTo(&window));
+
+  // Testing with empty fields on a brand-new destination never mentions Unlock saved credentials.
+  window.findChild<QPushButton*>("testDestination")->click();
+  auto* status=window.findChild<QLabel*>("destinationStatus");
+  QVERIFY(status);
+  PUTGD_TRY_VERIFY(!status->text().isEmpty()&&status->text().contains("No credentials are entered"));
+  QVERIFY(!status->text().contains("Unlock saved credentials"));
+
+  // Once put.gd has recorded a saved keychain entry (and it isn't cached), Unlock IS offered.
+  checks.keychainWritten("putgd/brand-new-s3");
+  bool hinted=false;QJsonObject hintReply;
+  fixture.session.request("setup.credentialHint",{{"profileId","brand-new-s3"},{"expectedRevision",service.revision()}},this,[&](Error e,QJsonObject v){QVERIFY(!e);hintReply=v;hinted=true;});
+  PUTGD_TRY_VERIFY(hinted);
+  QCOMPARE(hintReply["locked"].toBool(),true);
+  emit fixture.session.credentialsChanged();
+  PUTGD_TRY_VERIFY(hint->text().contains("Locked in the system keychain"));
+  QVERIFY(unlock->isVisibleTo(&window));
+ }
+ // #3769: typing credentials into the form and clicking Test upload / Test upload and link
+ // tests those credentials in memory without saving them, falls back to saved values for empty
+ // fields, and gives the real error for partial credentials.
+ void testDestinationUsesTypedCredentialsInMemoryAndFallsBackToSaved(){
+  QTemporaryDir dir;CredentialStore secrets;
+  SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto s3Profile=Settings::developmentTemplate()["profiles"].toArray().first().toObject();
+  s3Profile["id"]="s3-new";
+  s3Profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","putgd/s3-new"}};
+  QJsonObject sftpProfile{
+   {"id","sftp-new"},{"label","My SFTP"},{"provider","sftp"},
+   {"settings",QJsonObject{{"server","127.0.0.1:2222"},{"user","demo"},{"folder","/uploads"},{"publicUrlBase",QJsonValue::Null},{"hostKeyFingerprint",QJsonValue::Null}}},
+   {"credentials",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}}}
+  };
+  QJsonObject webdavProfile{
+   {"id","dav-new"},{"label","My WebDAV"},{"provider","webdav"},
+   {"settings",QJsonObject{{"address","http://127.0.0.1:8080/dav/"},{"linkBase",QJsonValue::Null},{"allowInsecureHttp",true}}},
+   {"credentials",QJsonObject{{"mode","keychain"},{"reference","putgd/webdav/dav-new"}}}
+  };
+  auto catboxSettings=catbox::defaults(catbox::catboxId);
+  catboxSettings["useUserhash"]=true;
+  QJsonObject catboxProfile{
+   {"id","catbox-new"},{"label","My Catbox"},{"provider","catbox"},
+   {"settings",catboxSettings},
+   {"credentials",QJsonObject{{"mode","keychain"},{"reference","putgd/catbox/catbox-new"}}}
+  };
+  auto doc=Settings::defaults();
+  doc["profiles"]=QJsonArray{s3Profile,sftpProfile,webdavProfile,catboxProfile};
+  QVERIFY(service.save(doc,{}));
+  DestinationStatus checks(dir.filePath("destination-status.json"),service);
+  checks.load();
+  secrets.setKeychainKnown([&checks](const QString& ref){return checks.keychainSaved(ref);});
+  // Reset keychain entries so all four act like freshly added destinations.
+  checks.keychainErased("putgd/s3-new");
+  checks.keychainErased("putgd/webdav/dav-new");
+  checks.keychainErased("putgd/catbox/catbox-new");
+
+  UiSessionFixture fixture(service,secrets);
+  fixture.server.setDestinationStatus(&checks);
+  fixture.setup.setDestinationStatus(&checks);
+  fixture.setup.setNamedCredentials([](const QJsonObject& profile,const QMap<QString,QString>& values,QStringList* names){
+   if(profile["provider"]=="sftp")return sftp::namedCredentials(profile,values,names);
+   if(profile["provider"]=="gcs")return gcs::namedCredentials(profile,values,names);
+   if(catbox::isCatboxFamily(profile["provider"].toString()))return catbox::namedCredentials(profile,values,names);
+   return http::namedCredentials(profile,values,names);
+  });
+
+  QString lastProfile;QJsonObject lastInput;int testCalls=0;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination& dest,const QJsonObject& input,JsonReply reply,auto){
+   if(kind!="testDestination"){reply({},{});return;}
+   ++testCalls;lastProfile=dest.profileId;lastInput=input;
+   if(dest.providerId=="sftp")reply({},{{"summary","Connected to 127.0.0.1:2222 as demo. Upload and cleanup succeeded."}});
+   else if(dest.providerId=="catbox")reply({},{{"service","Catbox"},{"uploaded",false},{"reachable",true},{"userhash","format_ok"}});
+   else reply({},{{"publicReachable",true},{"cleanupStatus","removed"}});
+  });
+
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* list=window.findChild<QListWidget*>("destinationList");
+  auto* access=window.findChild<QLineEdit*>("credentialAccessKey");
+  auto* secret=window.findChild<QLineEdit*>("credentialSecretKey");
+  auto* testBtn=window.findChild<QPushButton*>("testDestination");
+  auto* status=window.findChild<QLabel*>("destinationStatus");
+  QVERIFY(list&&access&&secret&&testBtn&&status);
+
+  // 1. S3: type access + secret without clicking Save to keychain -> test uses them in memory, never saves.
+  access->setText("TYPED-S3-ACCESS");
+  secret->setText("TYPED-S3-SECRET-CANARY");
+  testBtn->click();
+  PUTGD_TRY_COMPARE(testCalls,1);
+  QCOMPARE(lastProfile,QStringLiteral("s3-new"));
+  QCOMPARE(lastInput["accessKey"].toString(),QStringLiteral("TYPED-S3-ACCESS"));
+  QCOMPARE(lastInput["secretKey"].toString(),QStringLiteral("TYPED-S3-SECRET-CANARY"));
+  PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
+  // Typed credentials stay in fields and were NEVER saved to CredentialStore, config, or DestinationStatus.
+  QCOMPARE(access->text(),QStringLiteral("TYPED-S3-ACCESS"));
+  QCOMPARE(secret->text(),QStringLiteral("TYPED-S3-SECRET-CANARY"));
+  QVERIFY(!secrets.cached("s3-new",s3Profile["credentials"].toObject()).has_value());
+  QVERIFY(!checks.keychainSaved("putgd/s3-new"));
+  QCOMPARE(checks.publicJson()["s3-new"].toObject()["state"].toString(),QStringLiteral("untested"));
+  QVERIFY(!QJsonDocument(service.document()).toJson().contains("TYPED-S3-SECRET-CANARY"));
+  QVERIFY(!QJsonDocument(window.settings()->saveViewState()).toJson().contains("TYPED-S3-SECRET-CANARY"));
+
+  // 2. S3 partial typed with NO saved credentials: real error naming the missing secret access key.
+  secret->clear();
+  testBtn->click();
+  PUTGD_TRY_VERIFY(status->text().contains("Enter the secret access key"));
+  QVERIFY(!status->text().contains("Unlock saved credentials"));
+  QCOMPARE(testCalls,1);
+
+  // 3. S3 partial typed WITH saved credentials: empty Access key ID falls back to saved one.
+  access->clear();
+  secrets.setSession("s3-new",{"SAVED-S3-ACCESS","SAVED-S3-SECRET","SAVED-S3-TOKEN"});
+  // Use session mode so cached() finds the session entry.
+  {
+   auto d=service.document();auto p=d["profiles"].toArray();auto o=p[0].toObject();
+   o["credentials"]=QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}};
+   p[0]=o;d["profiles"]=p;QVERIFY(service.save(d,service.revision()));
+  }
+  PUTGD_TRY_COMPARE(fixture.session.revision(),service.revision());
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave());
+  secret->setText("NEW-TYPED-SECRET");
+  testBtn->click();
+  PUTGD_TRY_COMPARE(testCalls,2);
+  QCOMPARE(lastInput["accessKey"].toString(),QStringLiteral("SAVED-S3-ACCESS"));
+  QCOMPARE(lastInput["secretKey"].toString(),QStringLiteral("NEW-TYPED-SECRET"));
+  QCOMPARE(lastInput["sessionToken"].toString(),QStringLiteral("SAVED-S3-TOKEN"));
+  PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
+  // Saved credential remains untouched!
+  QCOMPARE(secrets.cached("s3-new",QJsonObject{{"mode","session"},{"reference",QJsonValue::Null}})->secretKey,QStringLiteral("SAVED-S3-SECRET"));
+
+  // 4. SFTP: type password without saving, while a passphrase IS saved -> merges typed password + saved passphrase!
+  Credentials savedSftp;savedSftp.values.insert("passphrase","SAVED-SSH-PASSPHRASE");
+  secrets.setSession("sftp-new",savedSftp);
+  list->setCurrentRow(1);
+  auto* sftpPass=window.findChild<QLineEdit*>("sftpPassword");
+  QVERIFY(sftpPass);
+  sftpPass->setText("TYPED-SFTP-PASS-CANARY");
+  testBtn->click();
+  PUTGD_TRY_COMPARE(testCalls,3);
+  QCOMPARE(lastProfile,QStringLiteral("sftp-new"));
+  QCOMPARE(lastInput["values"].toObject()["password"].toString(),QStringLiteral("TYPED-SFTP-PASS-CANARY"));
+  QCOMPARE(lastInput["values"].toObject()["passphrase"].toString(),QStringLiteral("SAVED-SSH-PASSPHRASE"));
+  PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
+  // Saved SFTP store still has no password!
+  QVERIFY(secrets.cached("sftp-new",sftpProfile["credentials"].toObject())->values.value("password").isEmpty());
+  QVERIFY(!QJsonDocument(window.settings()->saveViewState()).toJson().contains("TYPED-SFTP-PASS-CANARY"));
+
+  // 5. WebDAV: typed user + password tested in memory without saving.
+  list->setCurrentRow(2);
+  access->setText("davuser");
+  secret->setText("TYPED-DAV-PASS");
+  testBtn->click();
+  PUTGD_TRY_COMPARE(testCalls,4);
+  QCOMPARE(lastProfile,QStringLiteral("dav-new"));
+  QCOMPARE(lastInput["accessKey"].toString(),QStringLiteral("davuser"));
+  QCOMPARE(lastInput["secretKey"].toString(),QStringLiteral("TYPED-DAV-PASS"));
+  PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
+  QVERIFY(!secrets.cached("dav-new",webdavProfile["credentials"].toObject()).has_value());
+
+  // 6. Catbox with userhash: typed userhash tested in memory without saving.
+  list->setCurrentRow(3);
+  auto* catboxHash=window.findChild<QLineEdit*>("catboxUserhash");
+  QVERIFY(catboxHash);
+  catboxHash->setText("abcdef1234567890");
+  testBtn->click();
+  PUTGD_TRY_COMPARE(testCalls,5);
+  QCOMPARE(lastProfile,QStringLiteral("catbox-new"));
+  QCOMPARE(lastInput["values"].toObject()["userhash"].toString(),QStringLiteral("abcdef1234567890"));
+  PUTGD_TRY_VERIFY(window.settings()->saveViewState()["setupJobs"].toArray().isEmpty());
+  QVERIFY(!secrets.cached("catbox-new",catboxProfile["credentials"].toObject()).has_value());
  }
 };
 QTEST_MAIN(SettingsGui)

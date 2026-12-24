@@ -36,7 +36,8 @@ public:
     std::shared_ptr<void> openSession(const Destination&) override;
     // Explicit setup: a synthetic upload, a fetch through the link put.gd would hand
     // out, guarded removal by version ID and a large-file start/cancel probe.
-    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>);
+    void testDestination(const Destination&, DurableCheckpoint, std::function<void(QJsonObject, Error)>,
+                         std::optional<Credentials> overrideCredentials = std::nullopt);
     // The worker executable: the installed sibling, or the build tree's.
     static QString workerPath();
 private:
@@ -44,7 +45,7 @@ private:
     QJsonObject call(const QString& method, const Destination&, QJsonObject params, Error&, bool* uncertain = nullptr,
                      std::shared_ptr<std::atomic_bool> cancellation = {}, std::function<void(const UploadProgress&)> progress = {},
                      DurableCheckpoint checkpoint = {}, std::shared_ptr<std::atomic_bool> kill = {},
-                     std::function<int()> lanes = {});
+                     std::function<int()> lanes = {}, const Credentials* overrideCredentials = nullptr);
     CredentialStore& credentials_;
     b2::UploadPolicy policy_;
     worker::SessionPool pool_{8};
