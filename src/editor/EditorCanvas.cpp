@@ -422,9 +422,21 @@ void EditorCanvas::paintEvent(QPaintEvent*){
  // Effects paint in the export's order, whatever order they were added in:
  // redactions, then blurs (whose tiles hold the redactions they cover,
  // blurred), then highlights (which tint the blurred result), then the drawn
- // annotations.
- for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Blur){const auto& tile=blurTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull())painter.drawImage(QRectF(area),tile);}
- for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Highlight){const auto& tile=highlightTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull())painter.drawImage(QRectF(area),tile);}
+ // annotations. On a transparent image, restore the backdrop behind each
+ // effect tile first so SourceOver replaces the unblurred base rather than
+ // blending over it.
+ const auto clearBehind=[&](const QRect& area){
+  if(!doc_.base().hasAlphaChannel())return;
+  const auto patch=toWidget(area);
+  painter.save();painter.setClipRect(QRectF(area),Qt::IntersectClip);
+  painter.fillRect(QRectF(area),canvasBackground());
+  painter.resetTransform();
+  if(styleGeometry.valid())paintFrame();
+  else if(!target.adjusted(4,4,-4,-4).contains(patch))Ui::paintImageShadow(painter,target);
+  painter.restore();
+ };
+ for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Blur){const auto& tile=blurTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull()&&!area.isEmpty()){clearBehind(area);painter.drawImage(QRectF(area),tile);}}
+ for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Highlight){const auto& tile=highlightTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull()&&!area.isEmpty()){clearBehind(area);painter.drawImage(QRectF(area),tile);}}
  for(const auto& shape:doc_.shapes())if(shape.kind!=Shape::Kind::Redact&&shape.kind!=Shape::Kind::Blur&&shape.kind!=Shape::Kind::Highlight&&!(textEditor_&&shape.id==textShape_))EditDocument::paintAnnotation(painter,shape);
  // The open field shows the text being typed; painting it here as well showed it twice.
  // Copy text: the selected words are tinted with the selection colour.
