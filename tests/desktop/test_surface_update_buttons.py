@@ -1,20 +1,92 @@
-"""What the two update buttons' checks read: the updater's process, and the versions in the question."""
+"""The two update buttons' checks: which process is the updater, how it is ended, and where the check refuses to start."""
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
+from tools.lab.map_suite import suite
+from tools.lab.surface_driver import updater_processes as processes
+from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked
 from tools.lab.surface_driver.recipes import update_buttons as buttons
 
 
-class Updaters(unittest.TestCase):
+class RealDesktop(unittest.TestCase):
+    def test_it_refuses_before_anything_is_started(self):
+        recipe = next(r for r in REGISTRY if r.function is buttons.open_updater)
+        self.assertEqual(recipe.needs, ())      # the driver sets these up before the check itself can say no
+        ctx = mock.Mock(spec=['placement', 'blocked', 'red', 'recipe'], placement='native', red=False)
+        ctx.blocked.side_effect = lambda reason: (_ for _ in ()).throw(RecipeBlocked(reason))
+        with self.assertRaisesRegex(RecipeBlocked, 'disposable virtual machine'):
+            buttons.open_updater(ctx)
+        self.assertEqual([call[0] for call in ctx.method_calls], ['blocked'])
+
+    def test_a_run_on_a_real_desktop_does_not_start_it(self):
+        self.assertTrue(suite.parked('update_buttons.open_updater', 'mint-cinnamon-x11', 'physical'))
+        self.assertIsNone(suite.parked('update_buttons.open_updater', 'mint-cinnamon-x11', 'guest'))
+
+
+class Windows(unittest.TestCase):
+    def test_a_window_that_nobody_sees_does_not_count(self):
+        rows = [dict(pid=7, name='Software', visible=False, showing=False), dict(pid=7, name='Updates', visible=True, showing=True),
+                dict(pid=8, name='Terminal', visible=True, showing=True)]
+        ctx = SimpleNamespace(shell=lambda script, **_: {'returncode': 0, 'stdout': '[7]'},
+                              windows=lambda query: [r for r in rows if all(r[k] == query[k] for k in ('visible', 'showing') if k in query)])
+        self.assertEqual(buttons._windows(ctx, 'gnome-software'), [(7, 'Updates')])
+
+
+class Processes(unittest.TestCase):
+    PROGRAM = 'putgd-test-updater'      # no real updater has this name, so the test can't meet one
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.script = Path(folder.name) / (self.PROGRAM + '.py')
+
+    def start(self, code='', *arguments):
+        self.script.write_text(code + '\nprint("ready", flush=True)\nimport time\ntime.sleep(60)\n')
+        child = subprocess.Popen([sys.executable, str(self.script), *arguments], stdout=subprocess.PIPE)
+        self.addCleanup(lambda: (child.poll() is None and child.kill(), child.wait(), child.stdout.close()))
+        child.stdout.readline()
+        return child
+
     def test_the_program_itself_is_the_updater(self):
-        for command, updater in (('/usr/bin/plasma-discover --mode update', 'plasma-discover'),
-                                 ('gnome-software --mode=updates', 'gnome-software'),
-                                 ('/usr/bin/python3 /usr/lib/linuxmint/mintUpdate/mintUpdate.py show', 'mintupdate'),
-                                 ('mintupdate', 'mintupdate')):
-            self.assertTrue(buttons.is_updater(command, updater), command)
+        for arguments, program in ((['/usr/bin/plasma-discover', '--mode', 'update'], 'plasma-discover'), (['gnome-software', '--mode=updates'], 'gnome-software'),
+                                   (['/usr/bin/python3', '/usr/lib/linuxmint/mintUpdate/mintUpdate.py', 'show'], 'mintupdate'), (['mintupdate'], 'mintupdate')):
+            self.assertTrue(processes.is_updater(arguments, program), arguments)
 
     def test_another_program_is_not(self):
-        for command in ('', 'nemo /home/lab/mintupdate-notes', 'xed --new-window /tmp/x mintupdate', '/usr/bin/gnome-software --mode=updates'):
-            self.assertFalse(buttons.is_updater(command, 'mintupdate'), command)
+        for arguments in ([], [''], ['python3'], ['man', 'mintupdate'], ['nemo', '/home/lab/mintupdate'], ['xed', 'a\nmintupdate'], ['gnome-software']):
+            self.assertFalse(processes.is_updater(arguments, 'mintupdate'), arguments)
+
+    def test_one_that_stays_after_term_is_killed(self):
+        child = self.start('import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)')
+        known = processes.running(self.PROGRAM)
+        self.assertEqual(list(known), [child.pid])
+        processes.end(child.pid, known[child.pid], patience=.2)
+        self.assertEqual(child.wait(5), -9)
+
+    def test_a_later_process_with_the_same_number_is_left_alone(self):
+        child = self.start()
+        processes.end(child.pid, (os.getuid(), 'another start'), patience=.2)
+        self.assertIsNone(child.poll())
+        processes.end(child.pid, (os.getuid() + 1, processes.identity(child.pid)[1]), patience=.2)
+        self.assertIsNone(child.poll())
+
+    def test_one_that_comes_up_during_the_cleanup_is_ended_too(self):
+        first, late = self.start(), []
+        real = processes.end
+
+        def end(pid, known):
+            real(pid, known)
+            if not late:
+                late.append(self.start())
+        with mock.patch.object(processes, 'end', end):
+            self.assertEqual(processes.stop(self.PROGRAM, quiet=.3), 2)
+        self.assertEqual((first.wait(5), late[0].wait(5)), (-15, -15))
 
 
 class Question(unittest.TestCase):

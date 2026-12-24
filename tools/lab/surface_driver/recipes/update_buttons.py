@@ -1,34 +1,37 @@
 """Settings > General > Updates: the button that opens the system's own updater, and the one that goes back to an older version."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import re
 import shlex
 import time
 
+from tools.lab.surface_driver import updater_processes
 from tools.lab.surface_driver.api import recipe
 from . import history, in_turn, settings, settings_input, tray
 from .settings_updates import NEEDS, _feed, _offered, _status
 
-# put.gd's id of each updater -> a word that only its command line has. Mint's is a Python program.
-UPDATERS = {'mintupdate': 'mintupdate', 'plasma-discover': 'plasma-discover', 'gnome-software': 'gnome-software'}
+PROCESSES = Path(updater_processes.__file__)
 
 
-def is_updater(command, updater):
-    """Whether COMMAND, a command line, is that of UPDATER itself: not of something that only has its name among its arguments."""
-    word = UPDATERS[updater]
-    return any(word == part.rsplit('/', 1)[-1].lower().removesuffix('.py') for part in command.split()[:2])
+def _processes(ctx, action, updater, **more):
+    """updater_processes.py on this desktop. UPDATER is put.gd's id of it, which is also the name of its program."""
+    said = ctx.shell("python3 - %s %s <<'UPDATER_PY'\n%s\nUPDATER_PY" % (action, shlex.quote(updater), PROCESSES.read_text()), **more)
+    if said['returncode']:
+        ctx.blocked("the processes of the system's updater could not be " + ('read' if action == 'list' else 'ended'))
+    return json.loads(said['stdout'])
 
 
 def _windows(ctx, updater):
-    """The updater's windows on this desktop: [(process, title)]."""
-    rows = [row for row in ctx.windows({'owned': False}) if row.get('pid')]
-    pids = sorted({int(row['pid']) for row in rows})
-    said = ctx.shell('for p in %s; do echo "$p $(tr "\\0" " " </proc/$p/cmdline 2>/dev/null)"; done' % ' '.join(map(str, pids)))['stdout'] if pids else ''
-    commands = {int(pid): command for pid, _, command in (line.partition(' ') for line in said.splitlines())}
-    return [(int(row['pid']), row.get('name') or '') for row in rows if is_updater(commands.get(int(row['pid']), ''), updater)]
+    """The updater's windows that a person can see on this desktop: [(process, title)]. It may also run without one."""
+    pids = _processes(ctx, 'list', updater)
+    rows = ctx.windows({'owned': False, 'visible': True, 'showing': True}) if pids else []
+    return [(int(row['pid']), row.get('name') or '') for row in rows if row.get('pid') and int(row['pid']) in pids]
 
 
-@recipe('settings.open-software-updates', needs=NEEDS, timeout=300, red=in_turn.red)
+# Without NEEDS: that would start the server and put.gd anew before the check can refuse a real desktop.
+@recipe('settings.open-software-updates', timeout=300, red=in_turn.red)
 @in_turn.check
 def open_updater(ctx):
     """With put.gd from its package repository, Open software updates opens the program that this desktop updates itself with.
@@ -51,24 +54,15 @@ def open_updater(ctx):
                                                   else 'this put.gd is not updated by the system'))
     if _windows(ctx, updater['id']):
         ctx.blocked("the system's updater was open already")
-    opened = set()
-
-    def close():
-        """Only a process that had no window before the click."""
-        if opened:
-            ctx.shell('kill %s; true' % ' '.join(map(str, sorted(opened))), cleanup=True)
-    ctx._fixture_manager.scope.defer("the system's updater is closed", close, guest_only=True)
+    # Every one of them, also one that comes up only now, or the next check finds its window.
+    ctx._fixture_manager.scope.defer("the system's updater is closed", lambda: _processes(ctx, 'stop', updater['id'], timeout=60, cleanup=True), guest_only=True)
     shows = "a click on the button opens the system's updater"
 
     def there():
-        def look():
-            rows = _windows(ctx, updater['id'])
-            opened.update(pid for pid, _ in rows)
-            return rows
         rows = []
         try:
             # The first start of an updater in a new virtual machine is slow. A red run looks for the same time.
-            rows = ctx.wait(look, shows, timeout=45)
+            rows = ctx.wait(lambda: _windows(ctx, updater['id']), shows, timeout=45)
             time.sleep(3)       # it draws its page
         finally:
             in_turn.found(ctx, updater=updater['name'], windows=[title for _, title in rows])
@@ -173,9 +167,13 @@ def switch_older(ctx):
         in_turn.act(ctx, lambda: asked('confirmDiscard'), started, shows=starts)
         ctx.expect(install()['state'] == 'failed' and not install()['restartRequired'], 'without the files of that version nothing is installed')
         settings_input.native_wheel(ctx, settings_input.live_geometry(ctx), -60)     # the line stands below the button, at the page's end
-        words = history._drawn_words(ctx, 'settings', 'updateInstallStatus', 6)
-        in_turn.found(ctx, the_page_says=words)
-        ctx.expect(re.search(r"update wasn.?.?t installed", words, re.I), 'the page says that nothing was installed')
+
+        def says():
+            """The line as it is drawn. For a moment it still says that the switch starts."""
+            words = history._drawn_words(ctx, 'settings', 'updateInstallStatus', 6)
+            in_turn.found(ctx, the_page_says=words)
+            return re.search(r"update wasn.?.?t installed", words, re.I)
+        ctx.wait(says, 'the page says that nothing was installed', interval=1)
         ctx.frame('refused', window='settings')
     finally:
         now = _digest(ctx, image)
