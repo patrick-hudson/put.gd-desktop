@@ -41,15 +41,20 @@ std::pair<QString,QString> Appearance::decide(const Inputs& in){
   if(parts.size()>=3){bool r=false,g=false,b=false;const QColor window(parts[0].toInt(&r),parts[1].toInt(&g),parts[2].toInt(&b));if(r&&g&&b&&window.isValid())return {lightColour(window)?"light":"dark","kdeglobals"};}
  }
  // GNOME's "default" and Cinnamon's portal leave it to the GTK theme's name.
- if(!in.gtkTheme.isEmpty())return {in.gtkTheme.contains("dark",Qt::CaseInsensitive)?"dark":"light","portal-gtk-theme"};
- // Qt's style hint is a fallback when no portal or desktop file answered:
- // libqgtk3 reports Light from GNOME's legacy Adwaita gtk-theme even in Dark Style (#3761).
+ // Let it beat Qt's style hint only on GNOME and Cinnamon: on Hyprland and
+ // other desktops, qt6ct or Kvantum can set Qt dark while gtk-theme stays Adwaita.
+ if(in.gtkDesktop&&!in.gtkTheme.isEmpty())return {in.gtkTheme.contains("dark",Qt::CaseInsensitive)?"dark":"light","portal-gtk-theme"};
+ // Qt's style hint runs before gtk-theme on other desktops, and after the portal
+ // everywhere so libqgtk3's light Adwaita hint cannot override Dark Style (#3761).
  if(in.qt==1)return {"light","qt"};
  if(in.qt==2)return {"dark","qt"};
+ if(!in.gtkTheme.isEmpty())return {in.gtkTheme.contains("dark",Qt::CaseInsensitive)?"dark":"light","portal-gtk-theme"};
  return {{},"unknown"};
 }
 Appearance::Appearance(QObject* parent,Role role):QObject(parent),role_(role){
- inputs_.kde=qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE",Qt::CaseInsensitive);
+ const auto desktops=qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':',Qt::SkipEmptyParts);
+ inputs_.kde=desktops.contains("KDE",Qt::CaseInsensitive);
+ inputs_.gtkDesktop=!inputs_.kde&&(desktops.contains("GNOME",Qt::CaseInsensitive)||desktops.contains("X-Cinnamon",Qt::CaseInsensitive)||desktops.contains("Cinnamon",Qt::CaseInsensitive));
  debounce_.setSingleShot(true);debounce_.setInterval(200);
  connect(&debounce_,&QTimer::timeout,this,[this]{readKde();evaluate();});
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)

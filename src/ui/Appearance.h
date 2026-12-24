@@ -11,10 +11,10 @@ namespace putgd {
 // "system" (the default), "dark" or "light", and "system" follows the desktop
 // live. The desktop's preference comes from, in order: the XDG portal's
 // org.freedesktop.appearance color-scheme; the portal's GNOME interface
-// color-scheme; Plasma's kdeglobals window colour; the portal's GTK theme
-// name (which GNOME's "default" and Cinnamon's XApp backend both serve); and
-// Qt 6.5+ style hints as a fallback when no portal answers. When nothing says,
-// it stays dark.
+// color-scheme; Plasma's kdeglobals window colour; on GNOME and Cinnamon, the
+// portal's GTK theme name; Qt 6.5+ style hints; and the portal's GTK theme
+// name as a final fallback when Qt has no hint. When nothing says, it stays
+// dark.
 class Appearance final:public QObject {
  Q_OBJECT
 public:
@@ -32,7 +32,7 @@ public:
  struct Inputs {
   int qt=0;      // 1 light, 2 dark (Qt::ColorScheme), 0 unknown
   int portal=0;  // org.freedesktop.appearance color-scheme: 1 dark, 2 light, 0 none
-  QString gnomeScheme,gtkTheme,kdeglobals;bool kde=false;
+  QString gnomeScheme,gtkTheme,kdeglobals;bool kde=false,gtkDesktop=false;
  };
  // The desktop's preference ("dark", "light" or "" when nothing says) and
  // which input decided it.
