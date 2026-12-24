@@ -293,9 +293,9 @@ def go_on_alone(out):
         loan = note(out)[1]
         if other or 'alone' in loan or complete(loan):
             return 0
-        note(out, alone=utc())
-        if not loan.get('home'):
+        if not loan.get('home'):    # first, so that whoever is killed after this has left word
             keep(out, 'its runner was killed, and go-home has to bring the session home. way-home.txt says how far that is')
+        note(out, alone=utc())
     with (out / 'way-home.txt').open('a') as said:
         subprocess.Popen([sys.executable, str(ME), 'go-home', str(out)], cwd=ROOT, env=unmarked(), **dict(ALONE, stdout=said, stderr=said))
     return 0

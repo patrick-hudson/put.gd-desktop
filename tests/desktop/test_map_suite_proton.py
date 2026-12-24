@@ -245,11 +245,12 @@ def test_a_killed_runner_keeps_no_other_job_waiting_and_one_process_goes_home(st
     assert start('reap', BAD='slow')[1] == 0
     out = state(tmp_path)[3]
     # `lend` is not back yet: the guard is done, and the way home goes on by itself. Without it each of the five steps would wait 3 seconds.
-    assert state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12 and (tmp_path / 'went').read_text() == 'x'
+    assert state(tmp_path)[:2] == (True, True) and time.monotonic() - began < 12
     end = time.monotonic() + 20
     while 'bring-home' not in (out / 'way-home.txt').read_text() or 'go-home, PID' not in (out / proton.KEPT).read_text():
         assert time.monotonic() < end
         time.sleep(.05)
+    assert (tmp_path / 'went').read_text() == 'x'
     before = (out / proton.LOAN).read_bytes()
     for other in ('bring-home', 'go-home'):
         said, code = start(other, str(out))
@@ -341,6 +342,20 @@ def test_a_step_of_a_killed_runner_ends_before_anybody_else_does_one(tmp_path, m
     assert proton.step(tmp_path, 'retire') == 0 and handed_on == [tmp_path] and not seen       # the guard's next command does not wait
     proton.bring_home(tmp_path, 'go-home')
     assert left.wait(timeout=20) == 0 and seen == [True]
+
+
+def test_word_is_left_before_go_home_is_noted(tmp_path, monkeypatch):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567')))
+    note = proton.note
+
+    def killed_there(out, **more):
+        if 'alone' in more:
+            raise KeyboardInterrupt
+        return note(out, **more)
+    monkeypatch.setattr(proton, 'note', killed_there)
+    with pytest.raises(KeyboardInterrupt):
+        proton.go_on_alone(tmp_path)
+    assert 'go-home has to bring the session home' in (tmp_path / proton.KEPT).read_text()
 
 
 def test_a_tool_that_nobody_noted_is_waited_for_and_not_started_twice(tmp_path, monkeypatch):
