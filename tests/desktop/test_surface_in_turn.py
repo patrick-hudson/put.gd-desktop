@@ -775,6 +775,29 @@ class ThePointerOnTheIcon(unittest.TestCase):
             self.reads_under('Uploading', 'Upload complete', 'Last action failed', 'put.gd', 'put.gd - Happy Holidays!')
             self.assertEqual(selector, before)
 
+    def test_plasmas_slow_tree_is_asked_again_only_when_the_icon_is_not_where_it_stood(self):
+        """Kubuntu, 2026-12-24: the eight seconds of a failure were over before the pointer had come and gone."""
+        self.tree = {'icon': {'name': 'put.gd', 'role': 'button', 'application': 'plasmashell*'}}
+        self.in_the_tree('button')
+        slow, asked = self.ctx.accessible, []
+        self.ctx.accessible = lambda query: asked.append(query['name']) or slow(query)
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.read('idle', bool)
+        first = len(asked)
+        self.assertGreater(first, 0)
+        tip.read('failed', bool)
+        self.assertEqual(len(asked), first)
+        self.at = 940
+        tip.read('uploading', bool)
+        self.assertGreater(len(asked), first)
+        self.assertEqual(self.moves[-2], (950, 13))
+
+    def test_a_badge_that_goes_is_no_icon_that_moved(self):
+        tip = tray_rows._Tooltip(self.ctx)
+        self.sleeps = [lambda: setattr(self, 'guest', True)]
+        with self.assertRaisesRegex(RecipeBlocked, 'lost the badge of its failure'):
+            tip.read('failed', bool)
+
     def test_gnomes_icon_is_found_whatever_putgd_does(self):
         self.tree = {'icon': {'name': 'put.gd', 'role': 'menu', 'application': 'gnome-shell*'}}
         selector = self.in_the_tree('menu', ('put.gd', 'label'), ('Upload complete', 'label'))

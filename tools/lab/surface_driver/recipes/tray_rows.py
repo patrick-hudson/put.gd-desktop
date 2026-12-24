@@ -412,7 +412,7 @@ class _Tooltip:
     and once more before a picture is kept or read. If anything else stood under the pointer, the check stops and the pictures are gone."""
 
     def __init__(self, ctx):
-        self.ctx, self.resting, self.point, self.strange = ctx, False, None, 0
+        self.ctx, self.resting, self.point, self.strange, self.box = ctx, False, None, 0, None
         self.withheld = getattr(ctx, '_frames_withheld', None)
         ctx._tray_tip = self        # for _pointer_away
         tray._by_pixels(ctx)        # takes five seconds where no accessibility tree has the icon; the answer is kept
@@ -457,6 +457,13 @@ class _Tooltip:
         if len(rows) != 1 or not rows[0].get('icon_pixmaps'):
             ctx.blocked('put.gd publishes no single icon to look for')
         glyphs = tray._glyphs_of(ctx, rows[0])
+        if self.box and not tray._by_pixels(ctx):
+            # Where it stood last. To ask Plasma's accessibility tree again takes longer than put.gd shows a failure (Kubuntu, 2026-12-24).
+            image = seen.screen(ctx)
+            try:
+                return tray_pixels.locate(image, self.box, glyphs)['rect'], self.box, image
+            except tray_pixels.NoMatch:
+                pass        # the bar draws it late, or it has moved: looked for as at first
         try:
             box, panel, image = tray._on_bar(ctx, glyphs, rows[0], self.node())
             # The same look at the same picture again: the box has room for a badge around the icon, and a neighbour can stand in that.
@@ -482,7 +489,10 @@ class _Tooltip:
         """The pointer goes, and it was on put.gd's icon until then."""
         self.away()
         (x, y, w, h), at = self.find()[0], self.point
-        if self.strange or not (x <= at[0] < x + w and y <= at[1] < y + h):
+        if self.strange and x <= at[0] < x + w and y <= at[1] < y + h:
+            self.ctx.blocked("the icon under the pointer had another shape for a while: put.gd's own lost the badge of its failure, or another program's "
+                             "stood there, so the tooltip can be another program's; it was not read or kept")
+        if not (x <= at[0] < x + w and y <= at[1] < y + h):
             self.ctx.blocked("put.gd's icon moved along the bar under the pointer, so the tooltip can be another program's; it was not read or kept")
 
     def _shape(self, image):
