@@ -56,7 +56,7 @@ class Starting(unittest.TestCase):
                 (Path(tmp)/'base/builds'/old).mkdir(parents=True)
                 os.utime(Path(tmp)/'base/builds'/old, (int(old[4:8]),)*2)
             written = Path(tmp)/'new/own-desktop.json'
-            own.main([TAG, host, str(written)])
+            own.main([TAG, host, '/somewhere/catalog', str(written)])
             self.assertEqual({p.name for p in (Path(tmp)/'base/builds').iterdir()}, {'v26.1223.1-nightly', TAG})
             command, environment, seconds, _stop = finish.call_args.args
             self.assertLess(seconds+30+own.GRACE+10, nightly_desktops.OWN_DESKTOP_TIMEOUT)   # with the stop and the last look
@@ -68,6 +68,7 @@ class Starting(unittest.TestCase):
             self.assertEqual(command[2:6], ['run', TAG, '--desktop', MACHINES[host]])
             self.assertEqual(command[command.index('--recipes')+1], 'recording_long.whole_monitor')
             self.assertEqual(command[command.index('--package')+1], 'appimage')
+            self.assertEqual(command[command.index('--catalog')+1], '/somewhere/catalog')
             self.assertEqual(environment[guard.TIER1_VARIABLE], '1')
             self.assertEqual(environment['PUTGD_MAP_SUITE_BASE'], str(own.BASE))
             self.assertEqual(environment['PATH'] == '/tools/bin', host == 'nixos66')

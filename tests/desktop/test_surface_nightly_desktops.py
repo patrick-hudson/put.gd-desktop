@@ -1199,6 +1199,11 @@ class NightlyTests(unittest.TestCase):
             self.assertGreater(options['timeout'], nightly.HOST_TIMEOUT+nightly.OWN_DESKTOP_TIMEOUT+2*nightly.TERMINATE_GRACE)
             self.assertFalse({'DISPLAY', 'WAYLAND_DISPLAY'} & options['env'].keys())   # d69's desktop lock counts those that have one
             self.assertIn('PATH', options['env'])
+            # The catalog is where this run unpacked it; the controller has it with its results, wherever those are.
+            self.assertIn(f' vtest k72 {tmp}/repo/inputs/{Path(tmp).name}/artifacts/catalog ', line)
+            _, calls = self.own_desktop_run(Path(tempfile.mkdtemp(dir=tmp)), own=None, host='d69', ssh=())
+            local = next(argv for argv, _ in calls if 'nightly_own_desktop.py' in argv[1])
+            self.assertRegex(local[4], '/stage/artifacts/catalog$')
             self.assertEqual([r['desktop'] for r in rows], ['guest', 'kubuntu-kde-wayland (own desktop)'])
             self.assertEqual((rows[1]['evidence'], rows[1]['build'], rows[1]['driver']), ('/runs/1', BUILD, BUILD))
             self.assertEqual(list(rows[1]['cells']), ['long_recording'])

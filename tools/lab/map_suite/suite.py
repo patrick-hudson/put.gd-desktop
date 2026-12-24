@@ -102,9 +102,8 @@ def published(tag, asset):
     return package, read(kept / 'release-builds.json')['release']['gitCommit']
 
 
-def catalog(tag, commit):
-    places = [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag),
-              *HOME.glob('putgd-lab/nightly/%s-*/artifacts/catalog' % tag)]     # Tier 1's: on its workers, on its controller
+def catalog(tag, commit, given=None):
+    places = [given] if given else [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag)]
     for place in places:
         try:
             build = read(place / 'manifest.json')['build']
@@ -1052,7 +1051,7 @@ def plan_run(args):
     if not recipes:
         raise CouldntRun('nothing to run')
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
-                package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
+                package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit, getattr(args, 'catalog', None))), red=args.red,
                 parked=args.parked, started=utc(), recipes=recipes)
 
 
@@ -1072,6 +1071,7 @@ def main(argv=None):
     running.add_argument('--package', choices=('appimage', 'deb', 'rpm', 'arch'),
                          help='the AppImage when left out; any other must already be installed on the machine. '
                               "In a virtual machine: the desktop's own kind, which is installed there")
+    running.add_argument('--catalog', type=Path, metavar='DIR', help="the build's UI catalog, where it isn't in one of the usual places")
     running.add_argument('--guest', action='store_true', help="in a virtual machine, not on this machine's desktop")
     running.add_argument('--missing-since', type=float, metavar='DAYS')
     running.add_argument('--resume', type=Path, metavar='RUN')

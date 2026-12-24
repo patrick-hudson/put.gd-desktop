@@ -2219,7 +2219,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
         # however the SSH connection fares; the worker's own status is kept.
         # The check on the own desktop comes before that: it reads the string catalog. It is not under nice, because put.gd
         # runs in it as it does for a person, and it ends by itself if the connection is lost.
-        own_command = ['python3', root+'/tools/lab/nightly_own_desktop.py', tag, host, own_result]
+        own_command = ['python3', root+'/tools/lab/nightly_own_desktop.py', tag, host, selected+'/catalog', own_result]
         own_remote = ['timeout', '--foreground', '--signal=TERM', f'--kill-after={TERMINATE_GRACE}',
                       str(OWN_DESKTOP_TIMEOUT), *own_command]
         remote_line = (shlex.join(remote)+'; status=$?; '

@@ -879,6 +879,16 @@ raise SystemExit(suite.main(['run', '--resume', sys.argv[1]]))
         self.assertEqual(process.returncode, 75)
 
 
+class Catalog(unittest.TestCase):
+    def test_a_named_one_is_the_only_one_and_must_be_of_this_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder)
+            (place / 'manifest.json').write_text(json.dumps({'build': {'gitCommit': 'a' * 40, 'dirty': False}}))
+            self.assertEqual(suite.catalog('v1', 'a' * 40, place), place)
+            with self.assertRaises(suite.CouldntRun):
+                suite.catalog('v1', 'b' * 40, place)
+
+
 class MediaPrograms(unittest.TestCase):
     def test_only_a_debian_kind_of_system_without_them_borrows_its_own(self):
         def lent(*there):

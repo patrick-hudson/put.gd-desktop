@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Tier 1's two-minute recording on a builder's own desktop.
 
-  nightly_own_desktop.py TAG HOST RESULT
+  nightly_own_desktop.py TAG HOST CATALOG RESULT
 
 Tier 1's other checks run in virtual machines and record for a few seconds. A real desktop's picture has stopped only after
 8 to 169 seconds, while the sound went on (#3745). So nightly_desktops.py starts this on every builder once its virtual
 machines are done: one run of the map suite's recording_long.whole_monitor, from the release's AppImage, under the
-desktop's lock. RESULT gets one JSON object: status (green, red or not_run), assertion, seconds and the suite's run folder.
+desktop's lock. CATALOG is the folder with the release's UI catalog that Tier 1 has fetched. RESULT gets one JSON object: status (green, red or not_run), assertion, seconds and the suite's run folder.
 
 It runs once. The picture stops by chance, so a second try would hide what the first one found. Only the check itself makes
 it red; whatever keeps it from running leaves it not run.
@@ -41,9 +41,9 @@ SESSION = ('DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_TYPE XDG_SESSION_DESK
            'SESSION_MANAGER ICEAUTHORITY')
 
 
-def suite_command(tag, desktop):
+def suite_command(tag, desktop, catalog):
     return [sys.executable, str(ROOT/'tools/lab/map_suite/suite.py'), 'run', tag, '--desktop', desktop,
-            '--package', 'appimage', '--recipes', RECIPE, '--wait-lock', str(WAIT_LOCK)]
+            '--package', 'appimage', '--recipes', RECIPE, '--catalog', catalog, '--wait-lock', str(WAIT_LOCK)]
 
 
 def at_normal_priority(command, unit, seconds):
@@ -114,7 +114,7 @@ def reading(output):
 
 
 def main(argv=None):
-    tag, host, result = argv or sys.argv[1:]
+    tag, host, catalog, result = argv or sys.argv[1:]
     result, started = Path(result), time.monotonic()
     os.umask(0o077)
     result.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -129,7 +129,7 @@ def main(argv=None):
     try:
         from tools.lab.map_suite.round import MACHINES, prune
         prune(BASE, tag)
-        command = suite_command(tag, MACHINES[host])
+        command = suite_command(tag, MACHINES[host], catalog)
         environment, stop = dict(os.environ, **OURS), subprocess.Popen.terminate
         if host == 'nixos66':
             environment = nixos_tools(environment, SECONDS/2)
