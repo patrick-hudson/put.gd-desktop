@@ -5901,39 +5901,54 @@ void testNumberedFilesBehindWhatStays() {
 // #3650: the row under a resting pointer is lit, so where it lies the list is not the
 // same in two pictures, nor where the pointer's row was before. The step the list moved
 // by then fitted worse than one that leaves both of them out, and was refused.
-void testListUnderRestingPointer() {
-  constexpr int w = 760, h = 860, rows = 140;
-  const Buf numbered = makeFileList(w, rows), alike = makeFileList(w, rows, false);
+struct RestingPointerList {
+  static constexpr int w = 760, h = 860, rows = 140;
+  Buf numbered = makeFileList(w, rows), alike = makeFileList(w, rows, false);
   // Names that differ in more than a digit, and a list in which four rows of five are
   // the same.
   Buf named = numbered, few = alike;
-  for (int r = 0; r < rows; ++r) {
-    fillNoise(named, 118, r * kFileRow + 20, 154, r * kFileRow + 33, uint32_t(r + 1));
-    const size_t row = size_t(w) * size_t(kFileRow) * 4;
-    if (r % 5 == 0) std::memcpy(&few.px[size_t(r) * row], &numbered.px[size_t(r) * row], row);
+  // A notch is three rows in a Qt list, and Dolphin takes some pictures for each.
+  std::vector<int> notches, back, smooth{0}, pairs;
+
+  RestingPointerList() {
+    for (int r = 0; r < rows; ++r) {
+      fillNoise(named, 118, r * kFileRow + 20, 154, r * kFileRow + 33, uint32_t(r + 1));
+      const size_t row = size_t(w) * size_t(kFileRow) * 4;
+      if (r % 5 == 0) std::memcpy(&few.px[size_t(r) * row], &numbered.px[size_t(r) * row], row);
+    }
+    for (int i = 0; i < 12; ++i) {
+      notches.push_back(i * 3 * kFileRow);
+      back.push_back((11 - i) * 3 * kFileRow);
+      pairs.push_back(i * 2 * kFileRow);
+      for (int part : {8, 32, 72, 116, 144, 156}) smooth.push_back(i * 156 + part);
+    }
   }
+
   // Every second row darker or lighter: on one shade, and on two that are far apart.
-  const auto shaded = [&](const Buf& list, int by) {
+  static Buf shaded(const Buf& list, int by) {
     Buf out = list;
     for (size_t p = 0; p < list.px.size(); p += 4)
       if (list.px[p + 2] == 30 && list.px[p + 1] == 31)
         for (int c = 0; c < 3; ++c) out.px[p + c] = uint8_t(list.px[p + c] + by);
     return out;
-  };
-  const auto light = [](Buf& f, int top) {
+  }
+
+  static void light(Buf& f, int top) {
     for (int y = std::max(0, top); y < std::min(f.h, top + kFileRow); ++y)
       for (int x = 0; x < f.w; ++x) {
         uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
         for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::min(255, px[c] + (c == 2 ? 20 : 48)));
       }
-  };
+  }
+
   struct Walk {
     int placed = 0, rested = 0, wrong = 0;
   };
+
   // The page at each place, with the row under a pointer at `at` lit, if any. With
   // `late`, auto-scroll turned the wheel and says how far, but for that many pixels.
-  const auto walk = [&](const Buf& page, const std::vector<int>& places, int at, std::optional<int> late = {},
-                        const std::function<void(Buf&, int)>& paint = {}) {
+  static Walk walk(const Buf& page, const std::vector<int>& places, int at, std::optional<int> late = {},
+                   const std::function<void(Buf&, int)>& paint = {}) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     Walk seen;
@@ -5951,58 +5966,68 @@ void testListUnderRestingPointer() {
       was = r.position;
     }
     return seen;
-  };
-  const auto all = [](const Walk& seen, const std::vector<int>& places) {
-    return seen.placed == int(places.size()) && !seen.rested && !seen.wrong;
-  };
-  // A notch is three rows in a Qt list, and Dolphin takes some pictures for each.
-  std::vector<int> notches, back, smooth{0}, pairs;
-  for (int i = 0; i < 12; ++i) {
-    notches.push_back(i * 3 * kFileRow);
-    back.push_back((11 - i) * 3 * kFileRow);
-    pairs.push_back(i * 2 * kFileRow);
-    for (int part : {8, 32, 72, 116, 144, 156}) smooth.push_back(i * 156 + part);
   }
+
+  static bool all(const Walk& seen, const std::vector<int>& places) {
+    return seen.placed == int(places.size()) && !seen.rested && !seen.wrong;
+  }
+};
+
+void testListUnderRestingPointerSmooth() {
+  const RestingPointerList list;
   for (int at : {20, 60, 430, 800, 840})
-    for (const auto* places : {&notches, &back, &smooth})
-      for (int by : {0, -8, 40})
-      {
-        const Walk seen = walk(shaded(named, by), *places, at);
+    for (int by : {0, -8, 40}) {
+      const RestingPointerList::Walk seen = RestingPointerList::walk(RestingPointerList::shaded(list.named, by), list.smooth, at);
+      check("a list is joined nowhere else with the pointer resting on a row", !seen.wrong && !seen.rested);
+      // Between two rows such a short name may look too much like the next one.
+      if (at < 430) check("and it is followed", RestingPointerList::all(seen, list.smooth));
+    }
+}
+
+void testListUnderRestingPointerSteps() {
+  const RestingPointerList list;
+  for (int at : {20, 60, 430, 800, 840})
+    for (const auto* places : {&list.notches, &list.back})
+      for (int by : {0, -8, 40}) {
+        const RestingPointerList::Walk seen = RestingPointerList::walk(RestingPointerList::shaded(list.named, by), *places, at);
         check("a list is joined nowhere else with the pointer resting on a row", !seen.wrong && !seen.rested);
-        // Between two rows such a short name may look too much like the next one.
-        if (places != &smooth || at < 430) check("and it is followed", all(seen, *places));
+        check("and it is followed", RestingPointerList::all(seen, *places));
       }
   // A digit that changes says less: put.gd may lose such a list, but joins it nowhere
   // else. Nor does a selected row, which is lit, too, and moves with the list.
-  Buf selected = named;
-  light(selected, 14 * kFileRow);
-  light(selected, 30 * kFileRow);
-  check("a selected row that moves with the list changes nothing", all(walk(selected, notches, -1), notches));
+  Buf selected = list.named;
+  RestingPointerList::light(selected, 14 * kFileRow);
+  RestingPointerList::light(selected, 30 * kFileRow);
+  check("a selected row that moves with the list changes nothing",
+        RestingPointerList::all(RestingPointerList::walk(selected, list.notches, -1), list.notches));
   // Also while a caret blinks beside it.
   const auto caret = [](Buf& f, int i) {
     if (i % 2) fillRect(f, 420, 300, 422, 318, 236, 236, 236);
   };
-  check("nor beside a caret that blinks", all(walk(selected, notches, -1, {}, caret), notches));
-  check("nor when it scrolls smoothly", !walk(selected, smooth, -1, {}, caret).wrong);
+  check("nor beside a caret that blinks",
+        RestingPointerList::all(RestingPointerList::walk(selected, list.notches, -1, {}, caret), list.notches));
+  check("nor when it scrolls smoothly", !RestingPointerList::walk(selected, list.smooth, -1, {}, caret).wrong);
   for (int at : {20, 430, 840})
     for (int late : {0, 30})
-      check("auto-scroll follows a list under a resting pointer", all(walk(named, notches, at, late), notches));
+      check("auto-scroll follows a list under a resting pointer",
+            RestingPointerList::all(RestingPointerList::walk(list.named, list.notches, at, late), list.notches));
   // The page is found again after a picture of something else.
   const auto hidden = [&](Buf& f, int i) {
-    if (i == 5) f = cropFrame(makeProse(w, h), 0, h);
+    if (i == 5) f = cropFrame(makeProse(RestingPointerList::w, RestingPointerList::h), 0, RestingPointerList::h);
   };
   for (int at : {20, 430, 840})
     for (int by : {0, -8, 40}) {
-      const Walk seen = walk(shaded(named, by), notches, at, {}, hidden);
+      const RestingPointerList::Walk seen =
+          RestingPointerList::walk(RestingPointerList::shaded(list.named, by), list.notches, at, {}, hidden);
       check("nor is it lost after a picture of something else",
-            seen.placed == int(notches.size()) - 1 && !seen.rested && !seen.wrong);
+            seen.placed == int(list.notches.size()) - 1 && !seen.rested && !seen.wrong);
     }
   for (int at : {20, 430, 840}) {
-    for (const auto* places : {&notches, &back, &smooth, &pairs}) {
-      const Walk digits = walk(numbered, *places, at);
+    for (const auto* places : {&list.notches, &list.back, &list.smooth, &list.pairs}) {
+      const RestingPointerList::Walk digits = RestingPointerList::walk(list.numbered, *places, at);
       check("nor is a list of numbers joined anywhere else", !digits.wrong && !digits.rested);
     }
-    check("nor is one with rows that are nearly all the same", !walk(few, notches, at).wrong);
+    check("nor is one with rows that are nearly all the same", !RestingPointerList::walk(list.few, list.notches, at).wrong);
   }
 }
 
@@ -8861,7 +8886,6 @@ void testAliases() {
   testJumpInNumberedFiles();
   testNumberedFilesAtRest();
   testNumberedFilesBehindWhatStays();
-  testListUnderRestingPointer();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
@@ -8871,9 +8895,8 @@ void testAliases() {
 
 // #3229: a Qt view that is busy while the pointer comes, turns the wheel and
 // leaves drops the wheel. Two such steps looked like the end of the page.
-void testLostWheelSteps() {
-  using namespace putgd::record;
-  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+struct LostWheelHarness {
+  struct Page : putgd::record::RunFrames, putgd::record::RunClock, putgd::record::RunInjector, putgd::record::SessionCanvas {
     Buf page = makePage(320, 1800), shot;
     MemoryCanvas canvas{320};
     int64_t time = 0, wheeled = -1000, grewAt = 0, firstUpAt = -1;
@@ -8886,7 +8909,7 @@ void testLostWheelSteps() {
     double glide = 120;                // how long a step takes, in ms
     std::vector<uint8_t> sent;
     int64_t answerAt = 0;              // when the desktop says whether the pointer is still there
-    std::shared_ptr<std::atomic<PointerCheck>> reply;
+    std::shared_ptr<std::atomic<putgd::record::PointerCheck>> reply;
     int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
     bool here = true, header = false, up = false;
     std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
@@ -8928,7 +8951,7 @@ void testLostWheelSteps() {
       to = std::clamp(to + by, 0, end() + slack);
       wheeled = time;
     }
-    RunFrame frame() {
+    putgd::record::RunFrame frame() {
       read();
       if (tick) tick();
       // More of the page loads once its end has been seen for a while.
@@ -8943,30 +8966,33 @@ void testLostWheelSteps() {
       if (glows && (here || time < litUntil)) fillRect(shot, 40, 200, 280, 240, 200, 220, 255);
       return {shot.view(), time};
     }
-    std::optional<RunFrame> nextFrame(int ms) override {
+    std::optional<putgd::record::RunFrame> nextFrame(int ms) override {
       time += std::min(ms, 30);
-      if (reply && time >= answerAt) std::exchange(reply, nullptr)->store(PointerCheck::Clear);
-      const RunFrame now = frame();
+      if (reply && time >= answerAt) std::exchange(reply, nullptr)->store(putgd::record::PointerCheck::Clear);
+      const putgd::record::RunFrame now = frame();
       if (onDamage && shot.px == sent) return {};
       sent = shot.px;
       return now;
     }
-    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    std::optional<putgd::record::RunFrame> freshFrame(int) override { time += 20; return frame(); }
     void clear() override { canvas = MemoryCanvas(320); }
     long long top() const override { return canvas.top(); }
     long long bottom() const override { return canvas.bottom(); }
     bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
     void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
   };
+
   struct Outcome {
-    SessionEnd end = SessionEnd::Finished;
-    HandBack by = HandBack::None;
+    putgd::record::SessionEnd end = putgd::record::SessionEnd::Finished;
+    putgd::record::HandBack by = putgd::record::HandBack::None;
     bool reached = false, whole = false, top = false;
     int64_t topMs = 0;
     int64_t endMs = 0;
     int ups = 0, steps = 0;
   };
-  const auto run = [](const char* name, const std::function<void(Page&, SessionOptions&)>& set) {
+
+  static Outcome run(const char* name, const std::function<void(Page&, putgd::record::SessionOptions&)>& set) {
+    using namespace putgd::record;
     Page page;
     std::atomic<bool> discard{false};
     SessionOptions opts;
@@ -8992,79 +9018,98 @@ void testLostWheelSteps() {
       std::printf("%-44s %s by '%s' reached %d whole %d, %lld ms after the last row, %d steps, %d up, %lld ms, top %d after %lld ms\n", name, toString(out.end), toString(out.by), out.reached, out.whole,
                   static_cast<long long>(out.endMs), out.steps, out.ups, static_cast<long long>(page.time), out.top, static_cast<long long>(out.topMs));
     return out;
-  };
-  const auto ended = [](const Outcome& o) { return o.end == SessionEnd::PageEnd && o.reached && o.by == HandBack::None; };
-  const auto handedBack = [](const Outcome& o) { return !o.reached && o.by == HandBack::NoMovement; };
+  }
+
+  static bool ended(const Outcome& o) {
+    return o.end == putgd::record::SessionEnd::PageEnd && o.reached && o.by == putgd::record::HandBack::None;
+  }
+
+  static bool handedBack(const Outcome& o) {
+    return !o.reached && o.by == putgd::record::HandBack::NoMovement;
+  }
+};
+
+void testLostWheelStepsBusy() {
+  using namespace putgd::record;
+  using Page = LostWheelHarness::Page;
+  using Outcome = LostWheelHarness::Outcome;
 
   // Where no step gets lost nothing is new: no step up, and no longer an end.
-  const Outcome plain = run("a page that takes every step", [](Page&, SessionOptions&) {});
-  check("a page's end is its end", ended(plain) && plain.whole);
+  const Outcome plain = LostWheelHarness::run("a page that takes every step", [](Page&, SessionOptions&) {});
+  check("a page's end is its end", LostWheelHarness::ended(plain) && plain.whole);
   check("without a step up, and in the same time", plain.ups == 0 && plain.endMs <= 4200);
-  const Outcome atEnd = run("already at its end", [](Page& p, SessionOptions&) { p.from = p.to = p.end(); });
-  check("a page at its end from the start is handed back as before", handedBack(atEnd) && atEnd.ups == 0 && atEnd.steps == 8);
-  const Outcome small = run("a page that fits", [](Page& p, SessionOptions&) { p.page = makePage(320, 480); });
-  check("so is one that fits the region", handedBack(small) && small.ups == 0 && small.steps == 8);
+  const Outcome atEnd = LostWheelHarness::run("already at its end", [](Page& p, SessionOptions&) { p.from = p.to = p.end(); });
+  check("a page at its end from the start is handed back as before", LostWheelHarness::handedBack(atEnd) && atEnd.ups == 0 && atEnd.steps == 8);
+  const Outcome small = LostWheelHarness::run("a page that fits", [](Page& p, SessionOptions&) { p.page = makePage(320, 480); });
+  check("so is one that fits the region", LostWheelHarness::handedBack(small) && small.ups == 0 && small.steps == 8);
 
   // The page reads a step only after it was busy, and has lost it if the pointer is gone by then.
   for (int busy : {60, 250, 700}) {
-    const Outcome two = run("busy at two steps", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step == 6 || step == 7 ? busy : 0; }; });
-    check("two steps a busy page lost are not its end", ended(two) && two.whole);
-    const Outcome often = run("busy at two steps of three", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 && step % 3 ? busy : 0; }; });
-    check("nor where most steps get lost", ended(often) && often.whole);
-    const Outcome always = run("always busy", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 ? busy : 0; }; });
-    check("nor where all do", ended(always) && always.whole);
+    const Outcome two = LostWheelHarness::run("busy at two steps", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step == 6 || step == 7 ? busy : 0; }; });
+    check("two steps a busy page lost are not its end", LostWheelHarness::ended(two) && two.whole);
+    const Outcome often = LostWheelHarness::run("busy at two steps of three", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 && step % 3 ? busy : 0; }; });
+    check("nor where most steps get lost", LostWheelHarness::ended(often) && often.whole);
+    const Outcome always = LostWheelHarness::run("always busy", [&](Page& p, SessionOptions&) { p.readAfter = [busy](int step) { return step > 1 ? busy : 0; }; });
+    check("nor where all do", LostWheelHarness::ended(always) && always.whole);
   }
+}
+
+void testLostWheelStepsAtEnd() {
+  using namespace putgd::record;
+  using Page = LostWheelHarness::Page;
+  using Outcome = LostWheelHarness::Outcome;
+
   // Steps that never reach the page at all, and a page that stops for good.
   const auto lose = [](Page& p, int from, int count) { p.readAfter = [=](int step) { return step == 4 || (step >= from && step < from + count) ? -1 : 0; }; };
   for (int count = 2; count <= 9; ++count) {
-    const Outcome o = run("loses one step, then some", [&](Page& p, SessionOptions&) { lose(p, 9, count); });
-    check("a page that lost a step before must answer at its end", ended(o) && o.whole);
+    const Outcome o = LostWheelHarness::run("loses one step, then some", [&](Page& p, SessionOptions&) { lose(p, 9, count); });
+    check("a page that lost a step before must answer at its end", LostWheelHarness::ended(o) && o.whole);
   }
   // The proof's step down is lost, and then two more: the answer before counts no longer.
-  const Outcome again = run("answers once, then loses three", [&](Page& p, SessionOptions&) {
+  const Outcome again = LostWheelHarness::run("answers once, then loses three", [&](Page& p, SessionOptions&) {
     p.readAfter = [](int step) { return step == 4 || (step >= 9 && step <= 12) || (step >= 14 && step <= 16) ? -1 : 0; };
   });
-  check("an earlier answer does not prove a later end", ended(again) && again.whole);
-  const Outcome dead = run("loses one step, then all", [&](Page& p, SessionOptions&) { lose(p, 9, 100000); });
-  check("one that stops answering is handed back, not called done", handedBack(dead) && !dead.whole);
+  check("an earlier answer does not prove a later end", LostWheelHarness::ended(again) && again.whole);
+  const Outcome dead = LostWheelHarness::run("loses one step, then all", [&](Page& p, SessionOptions&) { lose(p, 9, 100000); });
+  check("one that stops answering is handed back, not called done", LostWheelHarness::handedBack(dead) && !dead.whole);
   check("within twelve seconds", dead.endMs <= 12000);
-  const Outcome playing = run("loses one step, then all, beside a video", [&](Page& p, SessionOptions&) { p.plays = true; lose(p, 9, 100000); });
+  const Outcome playing = LostWheelHarness::run("loses one step, then all, beside a video", [&](Page& p, SessionOptions&) { p.plays = true; lose(p, 9, 100000); });
   check("a video that plays on is no answer", !playing.reached && !playing.whole);
-  const Outcome lit = run("loses one step, then all, and lights up", [&](Page& p, SessionOptions&) { p.glows = true; lose(p, 9, 100000); });
+  const Outcome lit = LostWheelHarness::run("loses one step, then all, and lights up", [&](Page& p, SessionOptions&) { p.glows = true; lose(p, 9, 100000); });
   check("nor is what lights up under the pointer", !lit.reached && !lit.whole);
   // A side bar that sticks once the page has moved takes the wheel at the first wheel point.
-  const Outcome bar = run("a side bar sticks", [](Page& p, SessionOptions&) { p.tick = [&p] { p.rail = p.offset() > 300 ? 80 : 0; }; });
-  check("a wheel point that stops scrolling lost no step", ended(bar) && bar.whole && bar.ups == 0);
+  const Outcome bar = LostWheelHarness::run("a side bar sticks", [](Page& p, SessionOptions&) { p.tick = [&p] { p.rail = p.offset() > 300 ? 80 : 0; }; });
+  check("a wheel point that stops scrolling lost no step", LostWheelHarness::ended(bar) && bar.whole && bar.ups == 0);
 
   // What a page may do on the way up and back down.
   for (int height : {200, 480}) {
-    const Outcome o = run("pulled past its end", [&](Page& p, SessionOptions&) { p.slack = 100; p.height = height; lose(p, 0, 0); });
-    check("a page pulled past its end answers", ended(o) && o.whole && o.ups > 0);
+    const Outcome o = LostWheelHarness::run("pulled past its end", [&](Page& p, SessionOptions&) { p.slack = 100; p.height = height; lose(p, 0, 0); });
+    check("a page pulled past its end answers", LostWheelHarness::ended(o) && o.whole && o.ups > 0);
   }
-  const Outcome header = run("a header comes back", [&](Page& p, SessionOptions&) { p.header = true; lose(p, 0, 0); });
-  check("a header that comes back on the way up is not in the image", ended(header) && header.whole && header.ups > 0);
-  const Outcome stays = run("a header comes back and stays", [&](Page& p, SessionOptions&) {
+  const Outcome header = LostWheelHarness::run("a header comes back", [&](Page& p, SessionOptions&) { p.header = true; lose(p, 0, 0); });
+  check("a header that comes back on the way up is not in the image", LostWheelHarness::ended(header) && header.whole && header.ups > 0);
+  const Outcome stays = LostWheelHarness::run("a header comes back and stays", [&](Page& p, SessionOptions&) {
     p.header = true;
     lose(p, 0, 0);
     p.tick = [&p] { p.up = p.ups > 0; };
   });
-  check("nor one that stays, and it is tried once", (ended(stays) || handedBack(stays)) && stays.whole && stays.ups == 1);
-  const Outcome more = run("more of the page loads", [&](Page& p, SessionOptions&) { p.more = 700; lose(p, 0, 0); });
-  check("what loads at the end is captured", ended(more) && more.whole && more.ups > 0);
-  const Outcome film = run("a video at the end", [&](Page& p, SessionOptions&) { p.film = 250; lose(p, 0, 0); });
-  check("a video at the end does not hold it up", (ended(film) || handedBack(film)) && film.ups >= 1 && film.ups <= 3 && film.endMs <= 12000);
+  check("nor one that stays, and it is tried once", (LostWheelHarness::ended(stays) || LostWheelHarness::handedBack(stays)) && stays.whole && stays.ups == 1);
+  const Outcome more = LostWheelHarness::run("more of the page loads", [&](Page& p, SessionOptions&) { p.more = 700; lose(p, 0, 0); });
+  check("what loads at the end is captured", LostWheelHarness::ended(more) && more.whole && more.ups > 0);
+  const Outcome film = LostWheelHarness::run("a video at the end", [&](Page& p, SessionOptions&) { p.film = 250; lose(p, 0, 0); });
+  check("a video at the end does not hold it up", (LostWheelHarness::ended(film) || LostWheelHarness::handedBack(film)) && film.ups >= 1 && film.ups <= 3 && film.endMs <= 12000);
 
   // The person wins at any time.
   for (int after : {10, 150, 400}) {
     bool paused = false;
-    const Outcome o = run("the mouse moves meanwhile", [&](Page& p, SessionOptions& opts) {
+    const Outcome o = LostWheelHarness::run("the mouse moves meanwhile", [&](Page& p, SessionOptions& opts) {
       lose(p, 0, 0);
       p.tick = [&p, &paused, after] { paused = p.firstUpAt >= 0 && p.time - p.firstUpAt >= after; };
       opts.paused = [&paused] { return paused; };
     });
     check("the mouse stops the check", o.by == HandBack::Pointer && !o.reached);
     bool pressed = false;
-    const Outcome key = run("Home is pressed meanwhile", [&](Page& p, SessionOptions&) {
+    const Outcome key = LostWheelHarness::run("Home is pressed meanwhile", [&](Page& p, SessionOptions&) {
       lose(p, 0, 0);
       p.tick = [&p, &pressed, after] {
         if (!pressed && p.firstUpAt >= 0 && p.time - p.firstUpAt >= after) { pressed = true; p.turn(-900); }
@@ -9072,6 +9117,12 @@ void testLostWheelSteps() {
     });
     check("so does a key that scrolls the page away", key.by == HandBack::Scrolled && !key.reached);
   }
+}
+
+void testLostWheelStepsToTop() {
+  using namespace putgd::record;
+  using Page = LostWheelHarness::Page;
+  using Outcome = LostWheelHarness::Outcome;
 
   // #2725: the way to the top, from the middle of a chat with a rail beside it that takes no wheel. The first two
   // steps go to the rail, and then each other wheel point gets one, which a busy page may lose.
@@ -9080,45 +9131,45 @@ void testLostWheelSteps() {
     p.rail = 80;
     p.from = p.to = 600;
   };
-  const Outcome calm = run("to the top", toTop);
-  check("the way to the top finds the pane that scrolls", calm.top && ended(calm) && calm.whole);
+  const Outcome calm = LostWheelHarness::run("to the top", toTop);
+  check("the way to the top finds the pane that scrolls", calm.top && LostWheelHarness::ended(calm) && calm.whole);
   check("with no step more than it needs", calm.ups == 6);
   for (int busy : {60, 250}) {
-    const Outcome lost = run("to the top, busy", [&](Page& p, SessionOptions& opts) {
+    const Outcome lost = LostWheelHarness::run("to the top, busy", [&](Page& p, SessionOptions& opts) {
       toTop(p, opts);
       p.readAfter = [busy](int step) { return step <= 5 ? busy : 0; };
     });
-    check("a step a busy page lost is not its top", lost.top && ended(lost) && lost.whole);
-    const Outcome way = run("to the top, busy on the way", [&](Page& p, SessionOptions& opts) {
+    check("a step a busy page lost is not its top", lost.top && LostWheelHarness::ended(lost) && lost.whole);
+    const Outcome way = LostWheelHarness::run("to the top, busy on the way", [&](Page& p, SessionOptions& opts) {
       toTop(p, opts);
       p.page = makePage(320, 7000);
       p.from = p.to = 6000;
       p.rail = 0;
       p.readAfter = [busy](int step) { return step % 3 ? busy : 0; };
     });
-    check("nor are two on the way", way.top && ended(way) && way.whole);
+    check("nor are two on the way", way.top && LostWheelHarness::ended(way) && way.whole);
   }
   // The first lost step is a plain one, or the larger one that follows a step that moved the page.
   for (int first : {1, 2}) {
-    const Outcome three = run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
+    const Outcome three = LostWheelHarness::run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
       toTop(p, opts);
       p.page = makePage(320, 7000);
       p.from = p.to = 6000;
       p.rail = 0;
       p.readAfter = [first](int step) { return step == first || (step >= first + 2 && step <= first + 5) ? -1 : 0; };
     });
-    check("nor are three in a row, once one was lost", three.top && ended(three) && three.whole);
+    check("nor are three in a row, once one was lost", three.top && LostWheelHarness::ended(three) && three.whole);
   }
   // What lights up under the pointer goes out only when it has left. That is no movement.
   for (int from : {0, 600}) {
-    const Outcome lit = run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; opts.toTopRestlessMs = 2500; });
-    check("a part that lights up is no movement on the way", lit.top && ended(lit) && lit.whole);
+    const Outcome lit = LostWheelHarness::run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; opts.toTopRestlessMs = 2500; });
+    check("a part that lights up is no movement on the way", lit.top && LostWheelHarness::ended(lit) && lit.whole);
     check("and holds up nothing", lit.ups <= (from ? 7 : 6) && lit.topMs <= 5500);
   }
   // Hyprland and Budgie: frames with the pointer in them are left out, and a page that jumps sends no other.
   for (int answer : {0, 100, 250}) for (double glide : {1.0, 120.0}) {
     int checks = 0;
-    const Outcome blind = run("to the top, frames left out", [&](Page& p, SessionOptions& opts) {
+    const Outcome blind = LostWheelHarness::run("to the top, frames left out", [&](Page& p, SessionOptions& opts) {
       toTop(p, opts);
       p.page = makePage(320, 7000);
       p.from = p.to = 6000;
@@ -9129,21 +9180,27 @@ void testLostWheelSteps() {
         p.reply = std::move(reply);
       };
     });
-    check("a step seen only in a frame left out counts on the way", blind.top && ended(blind) && blind.whole);
+    check("a step seen only in a frame left out counts on the way", blind.top && LostWheelHarness::ended(blind) && blind.whole);
     check("in as many steps", blind.ups == 8);
   }
-  const Outcome atTop = run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
-  check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && ended(atTop) && atTop.whole);
-  const Outcome gone = run("to the top, then never again", [&](Page& p, SessionOptions& opts) {
+  const Outcome atTop = LostWheelHarness::run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
+  check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && LostWheelHarness::ended(atTop) && atTop.whole);
+  const Outcome gone = LostWheelHarness::run("to the top, then never again", [&](Page& p, SessionOptions& opts) {
     toTop(p, opts);
     p.readAfter = [](int step) { return step > 3 ? -1 : 0; };
   });
-  check("a page that stops answering on the way is not called done", handedBack(gone));
+  check("a page that stops answering on the way is not called done", LostWheelHarness::handedBack(gone));
 }
 
 // #3674: a playing video that fills the first screen. Going back doesn't find
 // the page there, so the session says why it is lost. No other loss is called that.
-void testOpeningVideo() {
+struct OpeningVideoOutcome {
+  bool lost = false, ended = false;
+  int64_t saidAt = -1;
+  long long height = 0;
+};
+
+OpeningVideoOutcome runOpeningVideo(int film, bool autoScroll, std::function<int(int64_t)> hand, int sky = 0) {
   using namespace putgd::record;
   struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
     Buf page = makePage(480, 3600), shot, still, next;
@@ -9185,44 +9242,47 @@ void testOpeningVideo() {
     bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
     void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
   };
-  struct Outcome { bool lost = false, ended = false; int64_t saidAt = -1; long long height = 0; };
-  const auto run = [](int film, bool autoScroll, std::function<int(int64_t)> hand, int sky = 0) {
-    Page page;
-    page.film = film;
-    page.sky = sky;
-    page.hand = std::move(hand);
-    std::atomic<bool> stop{false}, discard{false};
-    SessionOptions opts;
-    opts.autoScroll = autoScroll;
-    Outcome out;
-    opts.onProgress = [&](const SessionProgress& p) {
-      if (p.lostToVideo && out.saidAt < 0) out.saidAt = page.time;
-      if (p.lostToVideo) check("only a lost page is lost to a video", p.state == SessionState::Lost);
-    };
-    opts.onFrame = [&](const TrackResult&, const TrackerHint&, int64_t t) { if (t > 20000) stop = true; };
-    ScrollSession session(page, page, page, page, opts);
-    session.run(stop, discard);
-    out.lost = session.stats().endedLost;
-    out.ended = session.stats().lostToVideo;
-    out.height = session.stats().bottom - session.stats().top;
-    return out;
+  Page page;
+  page.film = film;
+  page.sky = sky;
+  page.hand = std::move(hand);
+  std::atomic<bool> stop{false}, discard{false};
+  SessionOptions opts;
+  opts.autoScroll = autoScroll;
+  OpeningVideoOutcome out;
+  opts.onProgress = [&](const SessionProgress& p) {
+    if (p.lostToVideo && out.saidAt < 0) out.saidAt = page.time;
+    if (p.lostToVideo) check("only a lost page is lost to a video", p.state == SessionState::Lost);
   };
+  opts.onFrame = [&](const TrackResult&, const TrackerHint&, int64_t t) { if (t > 20000) stop = true; };
+  ScrollSession session(page, page, page, page, opts);
+  session.run(stop, discard);
+  out.lost = session.stats().endedLost;
+  out.ended = session.stats().lostToVideo;
+  out.height = session.stats().bottom - session.stats().top;
+  return out;
+}
+
+void testOpeningVideo() {
   // Two seconds at the top, then down in steps the tracker follows on any page.
   const auto slowly = [](int64_t t) { return int(std::clamp<int64_t>((t - 2000) / 33 * 20, 0, 1500)); };
-  const Outcome byHand = run(360, false, slowly);
+  const OpeningVideoOutcome byHand = runOpeningVideo(360, false, slowly);
   check("a video that fills the screen is said by hand", byHand.lost && byHand.ended && byHand.saidAt > 0 && byHand.saidAt < 1500);
   check("and the image is the first screen", byHand.height == 360);
-  const Outcome byItself = run(360, true, {});
+  const OpeningVideoOutcome byItself = runOpeningVideo(360, true, {});
   check("and with auto-scroll", byItself.lost && byItself.ended && byItself.saidAt > 0);
-  const Outcome lowerHalf = run(360, false, slowly, 190);
+  const OpeningVideoOutcome lowerHalf = runOpeningVideo(360, false, slowly, 190);
   check("and where only the lower half of the video moves", lowerHalf.lost && lowerHalf.ended && lowerHalf.saidAt > 0);
-  const Outcome below = run(360, false, [&](int64_t t) { return 360 + slowly(t); });
+  const OpeningVideoOutcome below = runOpeningVideo(360, false, [&](int64_t t) { return 360 + slowly(t); });
   check("a capture that starts below the video is whole", !below.lost && !below.ended && below.height == 360 + 1500);
+}
+
+void testOpeningVideoFastScroll() {
   // Lost for another reason: past more than a screen at once, and on like that.
   for (int start : {0, 2000}) {
     const auto jumps = [start](int64_t t) { return t < start + 50 ? 0 : 400 + int(t / 33 % 5) * 500; };
     for (int film : {0, 120, 160}) {
-      const Outcome fast = run(film, false, jumps);
+      const OpeningVideoOutcome fast = runOpeningVideo(film, false, jumps);
       check("a page scrolled too fast is not lost to a video", fast.lost && !fast.ended && fast.saidAt < 0);
     }
   }
@@ -9234,19 +9294,24 @@ struct Group {
 };
 
 constexpr Group groups[] = {
-    {"kwin", testKwinWatchRestAndFallbackVisits},
+    {"lostbusy", testLostWheelStepsBusy},
     {"redraw", testPointerAndRedraw},
+    {"lostend", testLostWheelStepsAtEnd},
+    {"losttop", testLostWheelStepsToTop},
+    {"aliases", testAliases},
+    {"videofast", testOpeningVideoFastScroll},
+    {"colour", testPagesThatChangeColour},
+    {"liststeps", testListUnderRestingPointerSteps},
+    {"listsmooth", testListUnderRestingPointerSmooth},
+    {"video", testOpeningVideo},
     {"sidebars", testSidebars},
+    {"snapping", testSnapping},
+    {"uneven", testUnevenLines},
+    {"stripes", testWideStripedPages},
     {"loss", testLoss},
     {"tables", testFollowingRepeatingTable},
-    {"snapping", testSnapping},
-    {"stripes", testWideStripedPages},
+    {"kwin", testKwinWatchRestAndFallbackVisits},
     {"controls", testWideStripedControls},
-    {"aliases", testAliases},
-    {"uneven", testUnevenLines},
-    {"lost", testLostWheelSteps},
-    {"video", testOpeningVideo},
-    {"colour", testPagesThatChangeColour},
 };
 }  // namespace
 
