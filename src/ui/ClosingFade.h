@@ -21,6 +21,7 @@ struct FadeInputs {
  std::optional<bool> gnomeAnimations;   // org.gnome.desktop.interface enable-animations
  std::optional<int> hyprlandMenuMs;     // Hyprland's own fade of a closed menu
  std::optional<int> hyprlandWindowMs;   // until a closed window is gone and its neighbours stand in its place
+ std::optional<int> hyprlandLayerMs;    // Hyprland's closing animation for a notification layer surface (#3857)
 };
 // One frame at 30 Hz: the compositor's next frame after the popup's last one.
 constexpr int frameMarginMs = 34;
@@ -28,9 +29,15 @@ constexpr int frameMarginMs = 34;
 constexpr int unknownFadeMs = 250;
 // No capture waits longer, whatever the settings say: a menu at Plasma's slowest speed takes 3.8 s.
 constexpr int longestFadeMs = 3900;
+// Firm upper limit for waiting on a closed notification banner's fade-out (#3856, #3857).
+constexpr int maxBannerFadeMs = 600;
+// Plasma's plasmashell QML NotificationPopup teardown latency after emitting NotificationClosed (#3856).
+constexpr int plasmaPopupCloseMs = 50;
 Fade fade(const FadeInputs&);
 // The same for a closed window, where the desktop's closing animation can outlast the wait every desktop gets anyway.
 Fade windowFade(const FadeInputs&);
+// How long a closed notification banner stays visibly on screen before a screen capture (#3856, #3857).
+Fade notificationFade(const FadeInputs&, const QString& notificationServer = {});
 // What is left of the fade `sinceCloseMs` after the menu closed (never negative).
 int remainingMs(const Fade&, qint64 sinceCloseMs);
 // Hyprland's fades out of its replies to j/animations and j/getoption animations:enabled. A reply that

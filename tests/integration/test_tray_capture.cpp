@@ -2,8 +2,29 @@
 #include "fixtures/Waits.h"
 #include "ui/NativeTray.h"
 #include "ui/TrayController.h"
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
+#include <QScopeGuard>
 #include <QTest>
 using namespace putgd;using namespace putgd::test;
+
+class PlasmaNoticeFixture final:public QDBusVirtualObject {
+public:
+ uint nextId=21;QList<uint> closedIds;
+ QString introspect(const QString&)const override{return {};}
+ bool handleMessage(const QDBusMessage& message,const QDBusConnection& connection)override{
+  if(message.member()=="GetServerInformation")return connection.send(message.createReply(QVariantList{"Plasma","KDE","6.3.6","1.2"}));
+  if(message.member()=="Notify")return connection.send(message.createReply(QVariantList{nextId++}));
+  if(message.member()=="CloseNotification"){
+   const uint id=message.arguments().value(0).toUInt();closedIds.append(id);
+   connection.send(message.createReply());
+   auto sig=QDBusMessage::createSignal("/org/freedesktop/Notifications","org.freedesktop.Notifications","NotificationClosed");
+   sig<<id<<3u;return connection.send(sig);
+  }
+  return false;
+ }
+};
 
 // A desktop whose selector needs no pixels, as on Plasma: what the picture is read from waits for the hold.
 class HoldingSource final:public SourceAdapter {
@@ -98,6 +119,62 @@ private slots:
   operations.invoke("desktop",[&](Error err,QJsonObject){QVERIFY(!err);});
   PUTGD_TRY_COMPARE(source.started,2);
   QCOMPARE(gateCalls,1);
+  operations.shutdown();
+ }
+ // #3856: on KDE Plasma, dismissing put.gd's own open routine notice waits for KWin's popup fade
+ // (not just one 34 ms frame), while captures with no notice or window captures wait 0 ms.
+ void plasmaDismissOwnBannersWaitsForPopupFadeAndZeroWhenEmpty(){
+  qputenv("XDG_CURRENT_DESKTOP","KDE");
+  auto bus=QDBusConnection::connectToBus(QDBusConnection::SessionBus,"plasma-notice-test");
+  PlasmaNoticeFixture desktop;
+  const auto leave=qScopeGuard([&bus]{
+   bus.unregisterService("org.freedesktop.Notifications");
+   bus.unregisterObject("/org/freedesktop/Notifications");
+   QDBusConnection::disconnectFromBus("plasma-notice-test");
+  });
+  QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications",&desktop)&&bus.registerService("org.freedesktop.Notifications"));
+  QTemporaryDir dir;ProviderRegistry registry;SettingsService settings(dir.filePath("config.json"),[&registry](auto id,auto value){return registry.validate(id,value);});
+  QVERIFY(settings.save(configuration(dir.path(),true),{}));
+  HoldingSource source;source.holds=false;
+  OperationService operations(dir.filePath("data"),settings,registry,source);
+  TrayController tray(operations,[](const QString&){},[]{});
+  operations.setBannerGate([&tray](const QString& src,std::function<void()> ready){return tray.dismissOwnBannersForCapture(src,std::move(ready));});
+  PUTGD_TRY_VERIFY(operations.ready());
+  auto* native=tray.findChild<NativeTray*>();QVERIFY(native);
+  PUTGD_TRY_COMPARE(native->notificationServer(),QString("Plasma"));
+
+  // 1. No notice open -> returns false immediately (zero wait, zero D-Bus CloseNotification).
+  QCOMPARE(tray.dismissOwnBannersForCapture("desktop",[]{}),false);
+  QVERIFY(desktop.closedIds.isEmpty());
+
+  // 2. Open routine notice -> window capture is unaffected (0 wait, notice stays open).
+  native->notify("Saved locally","Saved locally and copied to clipboard.",false,{},{});
+  PUTGD_TRY_COMPARE(tray.openNotificationIds(),QList<uint>{21u});
+  QCOMPARE(tray.dismissOwnBannersForCapture("window",[]{}),false);
+  QVERIFY(desktop.closedIds.isEmpty());
+
+  // 3. Desktop capture -> closes only id 21 and waits for KWin's popup fade (~518 ms, <= 600 ms).
+  bool ready=false;QElapsedTimer wait;wait.start();
+  QCOMPARE(tray.dismissOwnBannersForCapture("desktop",[&]{ready=true;}),true);
+  PUTGD_TRY_VERIFY(ready);
+  const qint64 elapsed=wait.elapsed();
+  QCOMPARE(desktop.closedIds,QList<uint>{21u});
+  QVERIFY2(elapsed>=470&&elapsed<=750,qPrintable(QString("Plasma banner fade wait was %1 ms").arg(elapsed)));
+
+  // 4. Subsequent capture after the notice was closed -> returns false immediately (zero wait).
+  QCOMPARE(tray.dismissOwnBannersForCapture("desktop",[]{}),false);
+
+  // 5. Starting dismissal early (at hotkey arrival) overlaps KWin's fade with monitor/selector setup.
+  native->notify("Saved locally","Third capture.",false,{},{});
+  PUTGD_TRY_COMPARE(tray.openNotificationIds(),QList<uint>{22u});
+  tray.beginOwnBannerDismissal("desktop");
+  PUTGD_TRY_COMPARE(desktop.closedIds,(QList<uint>{21u,22u}));
+  putgd::test::settle(250);
+  bool overlapReady=false;QElapsedTimer overlapWait;overlapWait.start();
+  const bool delayed=tray.dismissOwnBannersForCapture("desktop",[&]{overlapReady=true;});
+  PUTGD_TRY_VERIFY(overlapReady);
+  QVERIFY(delayed);
+  QVERIFY2(overlapWait.elapsed()<420,qPrintable(QString("Remaining wait after 250 ms overlap was %1 ms").arg(overlapWait.elapsed())));
   operations.shutdown();
  }
 private:

@@ -1175,6 +1175,7 @@ int main(int argc,char* argv[]) {
 #endif
 #ifdef PUTGD_NATIVE_KDE
  if(kde)QObject::connect(kde,&putgd::KdeSourceAdapter::actionRequested,&tray,requested);
+ if(kde)operations.setBannerGate([&tray](const QString& source,std::function<void()> ready){return tray.dismissOwnBannersForCapture(source,std::move(ready));});
 #endif
 #ifdef PUTGD_NATIVE_BUDGIE
  if(budgie)QObject::connect(budgie,&putgd::BudgieSourceAdapter::actionRequested,&tray,[&tray,&recordingShortcut,&handingOver,budgie](const QString& action){if(!recordingShortcut&&!handingOver)tray.invokeShortcut(action,budgie->lastShortcutActivationToken());});
@@ -1184,6 +1185,7 @@ int main(int argc,char* argv[]) {
 #ifdef PUTGD_NATIVE_HYPRLAND
  if(hyprland)tray.setActivationTokens(&putgd::hyprlandActivationToken,true);
  if(hyprland)QObject::connect(hyprland,&putgd::HyprlandSourceAdapter::actionRequested,&tray,requested);
+ if(hyprland)operations.setBannerGate([&tray](const QString& source,std::function<void()> ready){return tray.dismissOwnBannersForCapture(source,std::move(ready));});
  // Runtime binds are put.gd's until it quits; a reload restores the desktop's own.
  if(hyprland)QObject::connect(&app,&QCoreApplication::aboutToQuit,hyprland,[hyprland]{hyprland->clearShortcuts();});
 #endif

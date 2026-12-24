@@ -357,6 +357,7 @@ public:
  // reading screen pixels when the desktop adapter does not hide them in-compositor.
  using BannerGate = std::function<bool(const QString& source, std::function<void()> ready)>;
  void setBannerGate(BannerGate gate) {bannerGate_=std::move(gate);}
+ bool hasBannerGate() const {return bool(bannerGate_);}
  bool sourceHidesOwnBanners() const {return source_.hidesOwnBanners();}
  // With an item ID, cancels only that file's upload; the batch's other files continue.
  void cancel(const QString& id,JsonReply,const QString& itemId={});
