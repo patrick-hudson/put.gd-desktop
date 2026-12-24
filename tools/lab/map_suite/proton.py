@@ -427,7 +427,7 @@ def planned(out):
 def lent(out):
     """COMMAND. It doesn't carry the job's mark: the guard ends the checks, and not this, which then takes back what they left open."""
     for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, signal.SIG_IGN)
+        signal.signal(number, lambda *_: None)      # not SIG_IGN: the checks would inherit that and could not be stopped
     _, loan = note(out)
     left = int(loan['until'] - time.time())
     if left > 0:        # `timeout 0` would be no limit at all
