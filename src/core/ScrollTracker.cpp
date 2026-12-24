@@ -3992,16 +3992,27 @@ void ScrollTracker::watchVeils(const std::vector<uint8_t>& rows, long long curPo
           break;
         }
       }
-      // Text that keeps its look across the edge: there is no bar there (any more).
-      if (v.fits > 0) {
+      // Text that keeps its look across every row the edge may be at: there is
+      // no bar there (any more).
+      if (v.fits > 0 && dp != 0) {
+        const int step = std::abs(dp);
+        const auto crossing = [&](int from, int what) {
+          const int y = dp > 0 ? from : from + step;
+          return from >= 0 && from + step < H && rows[size_t(y) * size_t(B) + size_t(k)] == what;
+        };
         int same = 0, other = 0;
-        for (int y = std::max(0, v.lo - std::abs(dp)); y < std::min(H, v.hi + std::abs(dp)); ++y) {
-          const int lo = std::min(y, y + dp), hi = std::max(y, y + dp);
-          if (lo >= v.lo || hi < v.hi) continue;
-          same += rows[size_t(y) * size_t(B) + size_t(k)] == 2;
-          other += rows[size_t(y) * size_t(B) + size_t(k)] == 1;
+        for (int from = v.lo - step; from < v.lo; ++from) {
+          same += crossing(from, 2);
+          other += crossing(from, 1);
         }
-        if (same >= 2 * kAgain && same > other) v = Veil{};
+        const auto gone = [&] { return same >= 2 * kAgain && same > other; };
+        bool none = gone();
+        for (int edge = v.lo; none && edge < v.hi; ++edge) {
+          same += crossing(edge, 2) - crossing(edge - step, 2);
+          other += crossing(edge, 1) - crossing(edge - step, 1);
+          none = gone();
+        }
+        if (none) v = Veil{};
       }
       const int y = side ? H - 1 - inner : inner;
       v.innerFrom = inner < 0 ? -1 : std::min(y, y + dp);
@@ -4052,24 +4063,27 @@ void ScrollTracker::watchVeils(const std::vector<uint8_t>& rows, long long curPo
       }
       bar.sure = sure >= kBarBands;
       // And it lies along the screen's edge.
-      if (bands >= kBarBands && (side ? 4 * bar.hi >= 3 * H : 4 * bar.lo <= H))
-        for (int j = k; j <= last; ++j) {
-          bars_[size_t(j) * 2 + size_t(side)] = bar;
-          uint8_t& known = barKnown_[size_t(j) * 2 + size_t(side)];
-          if (!bar.sure || known) continue;
-          known = 1;
-          // In the capture's first frames, the rows that came in from under it
-          // until now were taken for the clear page, and so were those it
-          // covered in the first one.
-          if (bottom_ - top_ > H + H / 2) continue;
-          const bool cameIn = (dp > 0) == (side == 1);
-          long long from = top_, to = bottom_;
-          if (side)
-            from = (cameIn ? at(j).minPos : at(j).maxPos) + bar.lo;
-          else
-            to = (cameIn ? at(j).maxPos : at(j).minPos) + bar.hi;
-          for (long long p = from; at(j).fits > 0 && p < to; ++p) doubt(p, j);
-        }
+      if (bands < kBarBands || (side ? 4 * bar.hi < 3 * H : 4 * bar.lo > H)) {
+        k = last + 1;  // not from its next band: that finds chance groups in a video
+        continue;
+      }
+      for (int j = k; j <= last; ++j) {
+        bars_[size_t(j) * 2 + size_t(side)] = bar;
+        uint8_t& known = barKnown_[size_t(j) * 2 + size_t(side)];
+        if (!bar.sure || known) continue;
+        known = 1;
+        // In the capture's first frames, the rows that came in from under it
+        // until now were taken for the clear page, and so were those it
+        // covered in the first one.
+        if (bottom_ - top_ > H + H / 2) continue;
+        const bool cameIn = (dp > 0) == (side == 1);
+        long long from = top_, to = bottom_;
+        if (side)
+          from = (cameIn ? at(j).minPos : at(j).maxPos) + bar.lo;
+        else
+          to = (cameIn ? at(j).maxPos : at(j).minPos) + bar.hi;
+        for (long long p = from; at(j).fits > 0 && p < to; ++p) doubt(p, j);
+      }
       k = last + 1;
     }
 }
@@ -4079,7 +4093,9 @@ void ScrollTracker::watchVeils(const std::vector<uint8_t>& rows, long long curPo
 void ScrollTracker::doubt(long long p, int k) {
   if (!store_->has(p)) return;
   uint64_t* again = &store_->again[size_t(p - store_->origin) * size_t(store_->words)];
-  for (int c = bandLo_[size_t(k)]; c < bandLo_[size_t(k) + 1]; ++c) again[c >> 6] |= 1ull << (c & 63);
+  const int last = int(bandLo_.size()) - 2;
+  for (int c = k ? bandLo_[size_t(k)] : 0; c < (k == last ? cells_ : bandLo_[size_t(k) + 1]); ++c)
+    again[c >> 6] |= 1ull << (c & 63);
 }
 
 // Whether a page row that changed between two rows of the screen, from <= to,
@@ -4348,18 +4364,19 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
                            absDiff(other.bandRow(y + dp)[k], store_->bandRow(p)[k]) > bTol;
     const int step = storeDiff ? kDynHits : 1;
     if (veiled == Veiled::Perhaps && bandAlreadySaved(p, k)) {
-      heldHits_.push_back({p, k, step});
+      const Bar& top = bars_[size_t(k) * 2];
+      heldHits_[{p, k, !(top.hi > 0 && std::min(y, y + dp) < top.hi)}] += step;
       return;
     }
     count(p, k, step);
   };
   // What waited until a bar was told from the page.
-  std::erase_if(heldHits_, [&](const HeldHit& h) {
-    const Bar &top = bars_[size_t(h.k) * 2], &bottom = bars_[size_t(h.k) * 2 + 1];
-    if (!top.sure && !bottom.sure) {
-      if (top.hi > 0 || bottom.hi > 0) return false;
-      count(h.p, h.k, h.step);
-    }
+  std::erase_if(heldHits_, [&](const auto& held) {
+    const auto& [p, k, atFoot] = held.first;
+    const Bar& bar = bars_[size_t(k) * 2 + size_t(atFoot)];
+    if (p < curPos - H || p >= curPos + 2 * H) return true;
+    if (bar.hi > 0) return bar.sure;
+    count(p, k, held.second);
     return true;
   });
   for (int tr = y0 / kTileRows; tr <= (y1 - 1) / kTileRows; ++tr) {
@@ -6338,6 +6355,11 @@ void ScrollTracker::followPinned(const Signature& cur, const Signature& ref, int
       viewRun_ = 0;
     }
     viewMoved_ = viewMoved;
+    if (viewMoved) {  // its bars are at other rows now
+      veils_.clear();
+      bars_.clear();
+      heldHits_.clear();
+    }
     for (int g = 0; g < groups; ++g) {
       const int s = viewMoved && shiftOf[size_t(g)] == INT_MIN ? viewOnly[size_t(g)] : shiftOf[size_t(g)];
       if (s == INT_MIN || s == 0) continue;
@@ -6697,7 +6719,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   //    is young: it waits with the frame's other cells). Neither ever from a
   //    spot learned to be pinned or standing still. A plain cell is left to
   //    the vote.
-  std::vector<uint64_t> veiled;
+  std::vector<uint64_t> veiled, veiledBlk;
   const bool youngMask = learnedSteps_ <= 2 * opts_.pinAfterSteps;
   gave_.assign(size_t(H) * size_t(words), 0);
   // A frame in which the whole view moved (an information bar opened above
@@ -6852,19 +6874,27 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       // `proved` from here: the cells that showed the page here (moved with
       // it, or textured and agreeing outside what is learned to stay put).
       if (any) {
-        std::copy(mask.begin(), mask.end(), &gave_[size_t(y) * size_t(words)]);
+        const uint64_t* notClear = blk;
         // Under a see-through bar (watchVeils()) the page is there, but not
         // clear: only as seen, so that a clear look at it replaces it.
+        uint64_t* gave = &gave_[size_t(y) * size_t(words)];
         if (veiledCells(y, veiled)) {
+          veiledBlk.resize(size_t(words));
           for (int w = 0; w < words; ++w) {
+            veiledBlk[size_t(w)] = blk[w] | veiled[size_t(w)];
             veiled[size_t(w)] &= mask[size_t(w)];
             mask[size_t(w)] &= ~veiled[size_t(w)];
             veiled[size_t(w)] &= ~store_->prov[at + size_t(w)];
+            gave[w] = veiled[size_t(w)];
           }
           writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), veiled.data(), 1, blk);
+          notClear = veiledBlk.data();
         }
-        writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, blk);
-        for (int w = 0; w < words; ++w) store_->again[at + size_t(w)] &= ~mask[size_t(w)];
+        writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, notClear);
+        for (int w = 0; w < words; ++w) {
+          gave[w] |= mask[size_t(w)];
+          store_->again[at + size_t(w)] &= ~mask[size_t(w)];
+        }
       }
       for (int w = 0; w < words; ++w)
         for (uint64_t bits = proved[size_t(w)]; bits; bits &= bits - 1) {

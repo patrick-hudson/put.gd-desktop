@@ -61,6 +61,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -917,12 +918,9 @@ class ScrollTracker {
   };
   std::vector<Bar> bars_;
   std::vector<uint8_t> barKnown_;  // that there was a sure one
-  // Changes of the page that wait until it is known whether a bar made them.
-  struct HeldHit {
-    long long p = 0;
-    int k = 0, step = 0;
-  };
-  std::vector<HeldHit> heldHits_;
+  // Changes of the page that wait until it is known whether a bar made them: the
+  // page row, the band and whether the bar is the one at the foot, with the hits.
+  std::map<std::tuple<long long, int, bool>, int> heldHits_;
   std::vector<DynSnap> dynSnaps_;
   // Colours behind the text that moved with the page, by bin, over every pair learned from.
   std::array<uint64_t, 256> behindSeen_{};
