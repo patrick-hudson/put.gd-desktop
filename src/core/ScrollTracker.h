@@ -452,6 +452,7 @@ class ScrollTracker {
   void computeExcluded(const Signature& cur, const Signature& ref, long long refPos);
   void refreshRefIncl(long long refPos);
   bool leaveOutRowInFront(const Signature& cur, const Signature& ref);
+  bool rowInFront(const Signature& cur, const Signature& ref, std::vector<uint8_t> (&front)[2]) const;
   void leaveOutFront(const Signature& cur, const Signature& ref);
   void bandTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
   void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every = 2) const;
@@ -535,6 +536,32 @@ class ScrollTracker {
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
   bool movedByRows(const Signature& cur, const Signature& ref, const std::vector<uint16_t>& curClosed,
                    const std::vector<uint16_t>& refClosed, int step) const;
+  std::vector<int> agreeingCells(const Signature& cur, const Signature& ref, int dmax) const;
+  struct ListView {
+    std::vector<int> steps;
+    int rest = 0;
+    std::vector<uint16_t> asks, refAsks;  // see openLanes
+    std::vector<uint16_t> own, ownMoved;  // while it is found
+  };
+  void findListView(const Signature& cur, const Signature& ref, ListView& list) const;
+  ListView listView_;  // of the frame being placed; kept for its memory
+  struct RowFit {
+    std::vector<uint8_t> cells;
+    std::vector<uint16_t> asks;
+    unsigned asked = 0, missed = 0, marks = 0;
+  };
+  void rowFits(const Signature& cur, const Signature& ref, int y, int d, const ListView& list, bool rests, RowFit& f) const;
+  struct CellFits {
+    int d = 0;
+    bool rests = false, nearly = false, missed = false;
+    int tileRows = 0;  // that say something
+    std::vector<uint8_t> cells, marks;  // by row and cell, by row and band
+    std::vector<uint8_t> foreign, refForeign;  // the tiles something else shows in, in this frame and in the reference frame
+  };
+  CellFits cellFits(const Signature& cur, const Signature& ref, int d, const ListView& list, bool rests) const;
+  using RowMasks = std::vector<const uint16_t*>;  // by row, null where nothing in it is open
+  int toThePixel(const Signature& cur, const Signature& ref, int d, const RowMasks& here, const RowMasks& there) const;
+  bool fitsAlso(const Signature& cur, const Signature& ref, const CellFits& at, int d, const ListView& list) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,

@@ -50,6 +50,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <numeric>
 #include <tuple>
 #include <map>
@@ -545,6 +546,51 @@ bool plainSameColour(uint32_t a, uint32_t b) {
   return true;
 }
 
+// What three comparisons of a pair of rows ask, in bits 0-1, 2-3 and 4-5 of a lane:
+// what is open, and shows something, in one row. In the other they are swapped, so that
+// both have a bit in common where both are open and one of them shows something.
+constexpr unsigned kAskOpen = 3, kAskMoved = 12, kAskIncl = 48;
+void openLanes(const uint16_t* tex, const uint16_t* open, const uint16_t* moved, const uint16_t* incl, bool swapped, int n,
+               uint16_t* out) {
+  const int bare = swapped ? 2 : 1, shown = 3 - bare;
+  for (int k = 0; k < n; ++k) out[k] = uint16_t((bare + tex[k] * shown) * (open[k] + 4 * moved[k] + 16 * incl[k]));
+}
+
+// Agreeing and informative lanes of a pair of rows, of what is open and of what is
+// included, in every `skip`th eight of them.
+struct LanePairs {
+  unsigned agree = 0, inf = 0, agreeIncl = 0, infIncl = 0;
+};
+inline void lanePairs(const uint16_t* a, const uint16_t* b, const uint16_t* ma, const uint16_t* mb, int n, int skip, unsigned tol,
+                      LanePairs& p) {
+  int k = 0;
+#if defined(__SSE2__)
+  const __m128i t = _mm_set1_epi16(short(tol)), zero = _mm_setzero_si128(), low = _mm_set1_epi16(kAskOpen), high = _mm_set1_epi16(kAskIncl);
+  __m128i sa = zero, si = zero, sc = zero, sd = zero;  // lanes that don't count, as -1
+  unsigned seen = 0;
+  for (; k + 8 <= n; k += 8 * skip, seen += 8) {
+    const __m128i m = _mm_and_si128(ld(ma + k), ld(mb + k));
+    const __m128i same = _mm_and_si128(m, le(absd(ld(a + k), ld(b + k)), t));
+    si = _mm_add_epi16(si, _mm_cmpeq_epi16(_mm_and_si128(m, low), zero));
+    sa = _mm_add_epi16(sa, _mm_cmpeq_epi16(_mm_and_si128(same, low), zero));
+    sd = _mm_add_epi16(sd, _mm_cmpeq_epi16(_mm_and_si128(m, high), zero));
+    sc = _mm_add_epi16(sc, _mm_cmpeq_epi16(_mm_and_si128(same, high), zero));
+  }
+  const auto counted = [&](__m128i v) { return seen - hsum(_mm_sub_epi16(zero, v)); };
+  p.inf += counted(si);
+  p.agree += counted(sa);
+  p.infIncl += counted(sd);
+  p.agreeIncl += counted(sc);
+#endif
+  for (; k < n; ++k) {
+    const unsigned m = ma[k] & mb[k], same = absDiff(a[k], b[k]) <= tol ? m : 0;
+    p.inf += (m & kAskOpen) != 0;
+    p.agree += (same & kAskOpen) != 0;
+    p.infIncl += (m & kAskIncl) != 0;
+    p.agreeIncl += (same & kAskIncl) != 0;
+  }
+}
+
 // out = 1 where a cell is the same in both rows: in brightness, and where neither shows
 // anything, in colour (see plainSameColour).
 void sameLanes(const uint16_t* a, const uint16_t* b, const uint16_t* ta, const uint16_t* tb, const uint32_t* ca,
@@ -564,6 +610,59 @@ void sameLanes(const uint16_t* a, const uint16_t* b, const uint16_t* ta, const u
   }
 #endif
   for (; k < n; ++k) out[k] = absDiff(a[k], b[k]) <= tol && ((ta[k] | tb[k]) || plainSameColour(ca[k], cb[k]));
+}
+
+// out = 1, too, where an open lane shows something and differs from another row's.
+void markDiffering(const uint16_t* a, const uint16_t* b, const uint16_t* tex, const uint16_t* openA, const uint16_t* openB,
+                   int n, unsigned tol, uint16_t* out) {
+  int k = 0;
+#if defined(__SSE2__)
+  const __m128i t = _mm_set1_epi16(short(tol));
+  for (; k + 8 <= n; k += 8) {
+    const __m128i open = _mm_and_si128(_mm_and_si128(ld(tex + k), ld(openA + k)), ld(openB + k));
+    st(out + k, _mm_or_si128(ld(out + k), _mm_andnot_si128(le(absd(ld(a + k), ld(b + k)), t), open)));
+  }
+#endif
+  for (; k < n; ++k) out[k] = uint16_t(out[k] | (tex[k] & openA[k] & openB[k] & (absDiff(a[k], b[k]) > tol)));
+}
+
+// How each cell of a row fits a row of the reference frame, or the one above or below
+// it: 0 not asked (see openLanes; `bits` of the comparison), 1 exactly, 2 a pixel off,
+// 4 not at all. Adds up the cells asked and those that don't fit, and returns every
+// value there is.
+unsigned fitLanes(const uint16_t* a, const uint16_t* b, const uint16_t* above, const uint16_t* below, const uint16_t* ma,
+                  const uint16_t* mb, unsigned bits, int n, unsigned tol, uint8_t* out, unsigned& asked, unsigned& missed) {
+  int k = 0;
+  unsigned all = 0;
+#if defined(__SSE2__)
+  const __m128i t = _mm_set1_epi16(short(tol)), zero = _mm_setzero_si128(), one = _mm_set1_epi16(1), keep = _mm_set1_epi16(short(bits));
+  __m128i si = zero, sm = zero, any = zero;
+  for (; k + 8 <= n; k += 8) {
+    const __m128i v = ld(a + k);
+    const __m128i rest = _mm_cmpeq_epi16(_mm_and_si128(_mm_and_si128(ld(ma + k), ld(mb + k)), keep), zero);
+    const __m128i exact = le(absd(v, ld(b + k)), t);
+    const __m128i near = _mm_or_si128(le(absd(v, ld(above + k)), t), le(absd(v, ld(below + k)), t));
+    const __m128i miss = _mm_andnot_si128(_mm_or_si128(_mm_or_si128(exact, near), rest), _mm_set1_epi16(-1));
+    // 1, 1 more where it isn't exact, and 2 more where nothing fits.
+    const __m128i value = _mm_andnot_si128(rest, _mm_add_epi16(_mm_add_epi16(one, _mm_andnot_si128(exact, one)), _mm_and_si128(miss, _mm_add_epi16(one, one))));
+    _mm_storel_epi64(reinterpret_cast<__m128i*>(out + k), _mm_packus_epi16(value, zero));
+    any = _mm_or_si128(any, value);
+    si = _mm_add_epi16(si, _mm_andnot_si128(rest, one));
+    sm = _mm_sub_epi16(sm, miss);
+  }
+  asked += hsum(si);
+  missed += hsum(sm);
+  for (int bit : {1, 2, 4})
+    if (_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(any, _mm_set1_epi16(short(bit))), zero)) != 0xFFFF) all |= unsigned(bit);
+#endif
+  const auto same = [&](const uint16_t* row) { return absDiff(a[k], row[k]) <= tol; };
+  for (; k < n; ++k) {
+    out[k] = !(ma[k] & mb[k] & bits) ? 0 : same(b) ? 1 : same(above) || same(below) ? 2 : 4;
+    asked += out[k] != 0;
+    missed += out[k] == 4;
+    all |= out[k];
+  }
+  return all;
 }
 
 }  // namespace
@@ -1252,6 +1351,23 @@ bool ScrollTracker::explains(unsigned agree, unsigned inf) const {
   return inf >= kTileCells && agree >= opts_.recoverCells * inf;
 }
 
+// How many cells of the coarse look's rows agree at each step from -dmax to dmax.
+std::vector<int> ScrollTracker::agreeingCells(const Signature& cur, const Signature& ref, int dmax) const {
+  const int H = height_, C = cur.cells, lo = cellLo_;
+  std::vector<int> agreeing(size_t(2 * dmax + 1), 0);
+  for (int d = -dmax; d <= dmax; ++d) {
+    if (d == 0) continue;
+    unsigned agree = 0, inf = 0;
+    for (int y : anchors_)
+      if (y + d >= 0 && y + d < H)
+        lanes(cur.cellRow(y) + lo, ref.cellRow(y + d) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y + d) + lo,
+              &cellIncl_[size_t(y) * C + lo], &refCellIncl_[size_t(y + d) * C + lo], cellHi_ - lo,
+              unsigned(opts_.cellTolerance), agree, inf);
+    agreeing[size_t(d + dmax)] = int(agree);
+  }
+  return agreeing;
+}
+
 // Another quick look, by cells and by how many of them agree, where every
 // candidate leaves a fifth or more of what the frame shows unexplained. A
 // playing video fills whole bands at each offset that keeps it in view: the
@@ -1269,19 +1385,9 @@ void ScrollTracker::searchByCells(const Signature& cur, const Signature& ref, in
     explained = std::max(explained, n);
   }
   if (explained < 0 || explained >= (1.0 - opts_.secondLayer) * shown) return;
-  const int H = height_, C = cur.cells, lo = cellLo_, dmax = H - sliverRows(opts_, H);
+  const int H = height_, dmax = H - sliverRows(opts_, H);
   if (dmax < 1) return;
-  const unsigned tol = unsigned(opts_.cellTolerance);
-  std::vector<int> agreeing(size_t(2 * dmax + 1), 0);
-  for (int d = -dmax; d <= dmax; ++d) {
-    if (d == 0) continue;
-    unsigned agree = 0, inf = 0;
-    for (int y : anchors_)
-      if (y + d >= 0 && y + d < H)
-        lanes(cur.cellRow(y) + lo, ref.cellRow(y + d) + lo, cur.cellTexRow(y) + lo, ref.cellTexRow(y + d) + lo,
-              &cellIncl_[size_t(y) * C + lo], &refCellIncl_[size_t(y + d) * C + lo], cellHi_ - lo, tol, agree, inf);
-    agreeing[size_t(d + dmax)] = int(agree);
-  }
+  std::vector<int> agreeing = agreeingCells(cur, ref, dmax);
   // The video's cells count here too: its own pattern agrees with itself in
   // half of them at some offset. So the best ones are compared by the tiles
   // they explain.
@@ -2651,10 +2757,11 @@ int ScrollTracker::findRowStep(const Signature& sig, const uint16_t* closed) con
     unsigned agree, inf;
   };
   std::vector<Line> lines;
-  const auto alike = [&](int s, bool best) {
+  const auto alike = [&](int s, bool best, size_t every = 1) {
     lines.clear();
     unsigned all = 0, agree = 0, inf = 0;
-    for (int y : anchors_) {
+    for (size_t i = 0; i < anchors_.size(); i += every) {
+      const int y = anchors_[i];
       if (y + s >= H) continue;
       Line l{0, 0};
       lanes(sig.cellRow(y) + cellLo_, sig.cellRow(y + s) + cellLo_, sig.cellTexRow(y) + cellLo_,
@@ -2671,8 +2778,13 @@ int ScrollTracker::findRowStep(const Signature& sig, const uint16_t* closed) con
       agree += l.agree;
       inf += l.inf;
     }
-    return inf >= unsigned(2 * opts_.minEvidenceRows) ? double(agree) / inf : 0.0;
+    // A part of the lines that shows too little says nothing.
+    return inf >= unsigned(2 * opts_.minEvidenceRows) ? double(agree) / inf : every > 1 ? 1.0 : 0.0;
   };
+  // A video or a page of text is far from that in a quarter of the lines already.
+  double quarter = 0;
+  for (int s = kSamePlaceRows; 3 * s <= H && quarter < kRowsAlike / 2; ++s) quarter = alike(s, false, 4);
+  if (quarter < kRowsAlike / 2) return 0;
   std::vector<double> like(size_t(H / 3 + 2), 0.0);
   for (int s = kSamePlaceRows; 3 * s <= H; ++s) like[size_t(s)] = alike(s, false);
   const double most = *std::max_element(like.begin(), like.end());
@@ -2743,11 +2855,19 @@ constexpr double kFitsAll = .998, kFitsNearlyAll = .995;
 // one row stands in front in each frame, and one pointer can be on both: a row that
 // moves with the page belongs to it.
 bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& ref) {
+  std::vector<uint8_t> front[2];
+  if (!rowInFront(cur, ref, front)) return false;
+  front_[0] = std::move(front[0]);
+  front_[1] = std::move(front[1]);
+  leaveOutFront(cur, ref);
+  return true;
+}
+
+bool ScrollTracker::rowInFront(const Signature& cur, const Signature& ref, std::vector<uint8_t> (&front)[2]) const {
   const int C = cur.cells;
   const int step = rowStep(cur, closed16_.data());
   if (!step) return false;
   int first[2] = {-1, -1}, last[2] = {-1, -1};
-  std::vector<uint8_t> front[2];
   for (int k : {0, 1}) {
     std::vector<uint16_t> closed = closed16_;
     for (size_t i = 0; k && i < closed.size(); ++i) closed[i] = uint16_t(closed[i] | exclRef_[i]);
@@ -2756,18 +2876,22 @@ bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& re
     front[k].assign(size_t(blockRowCount_), 0);
     for (int r = 0; r < blockRowCount_; ++r) {
       const size_t at = size_t(r) * size_t(C);
-      if (std::equal(&before[at], &before[at] + C, &closed[at])) continue;
-      front[k][size_t(r)] = 1;
+      front[k][size_t(r)] = !std::equal(&before[at], &before[at] + C, &closed[at]);
+    }
+    // Headings or a status bar along an edge aren't that row.
+    const auto inner0 = std::find(front[k].begin(), front[k].end(), 0), inner1 = std::find(front[k].rbegin(), front[k].rend(), 0).base();
+    if (inner0 < inner1 && std::find(inner0, inner1, 1) != inner1) {
+      std::fill(front[k].begin(), inner0, 0);
+      std::fill(inner1, front[k].end(), 0);
+    }
+    for (int r = 0; r < blockRowCount_; ++r) {
+      if (!front[k][size_t(r)]) continue;
       if (first[k] < 0) first[k] = r;
       last[k] = r;
     }
     if (first[k] < 0 || (last[k] - first[k] - 1) * opts_.blockRows >= step) return false;
   }
-  if (first[0] > last[1] || first[1] > last[0]) return false;
-  front_[0] = std::move(front[0]);
-  front_[1] = std::move(front[1]);
-  leaveOutFront(cur, ref);
-  return true;
+  return first[0] <= last[1] && first[1] <= last[0];
 }
 
 void ScrollTracker::leaveOutFront(const Signature& cur, const Signature& ref) {
@@ -2852,6 +2976,292 @@ bool ScrollTracker::movedByRows(const Signature& cur, const Signature& ref, cons
       if (3 * on >= all && on >= size_t(opts_.minEvidenceRows) && 10 * fit >= 8 * on) return true;
     }
   return false;
+}
+
+// What the frame is compared by as a list: the steps at which most of its cells are
+// where the reference frame has them, best first, and last the one at rest, which is
+// 0 or a pixel or so beside it; and what each row of the two frames is asked for:
+// without what isn't the list's, and without the bands that stood still.
+void ScrollTracker::findListView(const Signature& cur, const Signature& ref, ListView& list) const {
+  list.steps.clear();
+  const int H = height_, dmax = std::max(0, H - sliverRows(opts_, H));
+  const size_t C = size_t(cells_);
+  const auto block = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * C; };
+  std::vector<uint16_t> closed = closed16_, refClosed = closed;
+  for (size_t i = 0; i < refClosed.size(); ++i) refClosed[i] = uint16_t(refClosed[i] | exclRef_[i]);
+  // One lit row, and headings or a status bar along the edges. More than that, or
+  // taller than a row (a video), and the list is taken as it is.
+  const int rows = rowStep(cur, closed16_.data());
+  for (std::vector<uint16_t>* shut : {&closed, &refClosed}) {
+    if (!rows) break;
+    const std::vector<uint16_t> before = *shut;
+    closeRowInFront(shut == &closed ? cur : ref, *shut, rows);
+    const auto front = [&](int r) { return r < blockRowCount_ && !std::equal(&before[size_t(r) * C], &before[size_t(r) * C] + C, &(*shut)[size_t(r) * C]); };
+    int lit = 0;
+    for (int r = 0, end; r < blockRowCount_; r = end + 1) {
+      for (end = r; front(end);) ++end;
+      if ((end - r - 2) * opts_.blockRows >= rows) lit = 2;
+      lit += end > r && r > 0 && end < blockRowCount_;
+    }
+    if (lit > 1) *shut = before;
+  }
+  for (std::vector<uint16_t>* shut : {&closed, &refClosed})
+    std::transform(shut->begin(), shut->end(), shut->begin(), [](uint16_t v) { return uint16_t(v ? 0 : 1); });
+  const std::vector<uint16_t>&open = closed, &refOpen = refClosed;
+  std::vector<uint16_t>&own = list.own, &moved = list.ownMoved;
+  own.assign(size_t(rows ? H : 0) * C, 0);
+  moved.assign(own.size(), 0);
+  RowMasks here(static_cast<size_t>(H)), there = here, ownRows = here, movedRows = here;
+  const unsigned tol = unsigned(opts_.cellTolerance);
+  size_t owned = 0, ownMoved = 0;
+  for (int y = 0; y < H; ++y) {
+    here[size_t(y)] = &open[block(y)];
+    there[size_t(y)] = &refOpen[block(y)];
+  }
+  // What tells a row from the next one says to the pixel where the rows are: a view
+  // that scrolls smoothly draws its icons a pixel off, moving or at rest.
+  for (int y = 0; rows && y < H; ++y) {
+    uint16_t *mine = &own[size_t(y) * C], *gone = &moved[size_t(y) * C];
+    for (int z : {y - rows, y + rows})
+      if (z >= 0 && z < H) markDiffering(cur.cellRow(y), cur.cellRow(z), cur.cellTexRow(y), here[size_t(y)], here[size_t(z)], int(C), tol, mine);
+    const int n = std::accumulate(mine, mine + C, 0);
+    if (!n) continue;
+    owned += size_t(n);
+    ownRows[size_t(y)] = mine;
+    // In a list that moved, a panel beside it that didn't has no say.
+    markDiffering(cur.cellRow(y), ref.cellRow(y), mine, mine, mine, int(C), tol, gone);
+    const int went = std::accumulate(gone, gone + C, 0);
+    if (went) movedRows[size_t(y)] = gone;
+    ownMoved += size_t(went);
+  }
+  const size_t enough = size_t(2 * opts_.minEvidenceRows);
+  // The steps at which most of what changed agrees, and those at which the largest
+  // share of the list does: a step of few rows changes little more than the numbers.
+  const auto best = [&](const auto& score, size_t keep) {
+    std::vector<int> steps;
+    for (int i = 0; i <= 2 * dmax; ++i) {
+      const auto from = score.begin() + std::max(0, i - 3), to = score.begin() + std::min(2 * dmax + 1, i + 4);
+      if (score[size_t(i)] > 0 && std::max_element(from, to) - score.begin() == i) steps.push_back(i - dmax);
+    }
+    std::stable_sort(steps.begin(), steps.end(), [&](int a, int b) { return score[size_t(a + dmax)] > score[size_t(b + dmax)]; });
+    if (steps.size() > keep) steps.resize(keep);
+    list.steps.insert(list.steps.end(), steps.begin(), steps.end());
+  };
+  // Rows are asked by what is open in them, or once the page moved, by what of that
+  // didn't stand still.
+  list.asks.resize(size_t(H) * C);
+  list.refAsks.resize(size_t(H) * C);
+  std::vector<uint16_t> went(C), refWent(C), incl(C, 0), refIncl(C, 0);
+  for (int y = 0; y < H; ++y) {
+    const uint16_t *now = cur.cellRow(y), *was = ref.cellRow(y);
+    for (int k = 0; k < cur.bands; ++k) {
+      const size_t from = size_t(cur.bandLo[size_t(k)]), to = size_t(cur.bandLo[size_t(k) + 1]);
+      const bool stood = std::equal(now + from, now + to, was + from, [&](uint16_t a, uint16_t b) { return absDiff(a, b) <= tol; });
+      std::fill(went.begin() + std::ptrdiff_t(from), went.begin() + std::ptrdiff_t(to), uint16_t(!stood));
+    }
+    for (size_t c = 0; c < C; ++c) {
+      refWent[c] = went[c] & there[size_t(y)][c];
+      went[c] &= here[size_t(y)][c];
+    }
+    std::copy_n(&cellIncl_[size_t(y) * C + size_t(cellLo_)], cellHi_ - cellLo_, &incl[size_t(cellLo_)]);
+    std::copy_n(&refCellIncl_[size_t(y) * C + size_t(cellLo_)], cellHi_ - cellLo_, &refIncl[size_t(cellLo_)]);
+    openLanes(cur.cellTexRow(y), here[size_t(y)], went.data(), incl.data(), false, int(C), &list.asks[size_t(y) * C]);
+    openLanes(ref.cellTexRow(y), there[size_t(y)], refWent.data(), refIncl.data(), true, int(C), &list.refAsks[size_t(y) * C]);
+  }
+  // A look at a part of the lines, and in a wide frame at a part of each, says which
+  // steps are worth a full one, with those beside them that it can take for them.
+  std::vector<int> agreeing(size_t(2 * dmax + 1), 0);
+  std::vector<double> share(size_t(2 * dmax + 1), 0.0), changed(size_t(2 * dmax + 1), 0.0);
+  const auto look = [&](int d, size_t every, int skip) {
+    LanePairs p;
+    for (size_t i = 0; i < anchors_.size(); i += every)
+      if (const int y = anchors_[i]; y + d >= 0 && y + d < H)
+        lanePairs(cur.cellRow(y), ref.cellRow(y + d), &list.asks[size_t(y) * C], &list.refAsks[size_t(y + d) * C], int(C), skip, tol, p);
+    agreeing[size_t(d + dmax)] = int(p.agreeIncl);
+    changed[size_t(d + dmax)] = p.infIncl ? double(p.agreeIncl) / p.infIncl : 1.0;
+    // A longer step could leave a video out of the overlap and fit for that alone.
+    share[size_t(d + dmax)] =
+        rows && 2 * (H - std::abs(d)) >= H && p.inf >= unsigned(opts_.minEvidenceRows) ? double(p.agree) / p.inf : 0.0;
+  };
+  for (int d = -dmax; d <= dmax; ++d)
+    if (d != 0) look(d, C > 240 ? 4 : 2, std::max(1, int(C) / 160));
+  best(agreeing, 3 * kSimilarMax);
+  best(share, 3 * kSimilarMax / 2);
+  std::set<int> worth;
+  for (int step : list.steps)
+    for (int d = std::max(-dmax, step - 3); d <= std::min(dmax, step + 3); ++d)
+      if (d != 0) worth.insert(d);
+  list.steps.clear();
+  std::fill(agreeing.begin(), agreeing.end(), 0);
+  std::fill(share.begin(), share.end(), 0.0);
+  std::fill(changed.begin(), changed.end(), 0.0);
+  for (int d : worth) look(d, 1, 1);
+  best(agreeing, kSimilarMax);
+  best(share, kSimilarMax / 2);
+  // A step the page moved by fits in most of what changed, or a pixel beside it does.
+  std::erase_if(list.steps, [&](int step) {
+    const auto at = changed.begin() + step + dmax;
+    return *std::max_element(at - (step > -dmax), at + 1 + (step < dmax)) < kRowsAlike;
+  });
+  list.rest = toThePixel(cur, ref, 0, owned >= enough ? ownRows : here, there);
+  for (int& step : list.steps) step = toThePixel(cur, ref, step, ownMoved >= enough ? movedRows : here, there);
+  list.steps.push_back(list.rest);
+  // Each once, in that order.
+  for (size_t i = 0; i < list.steps.size(); ++i)
+    list.steps.erase(std::remove(list.steps.begin() + std::ptrdiff_t(i) + 1, list.steps.end(), list.steps[i]), list.steps.end());
+}
+
+namespace {
+// Every value of fitLanes there is in a band of a row.
+uint8_t bandMarks(const uint8_t* cells, const std::vector<int>& bandLo, int k) {
+  uint8_t all = 0;
+  for (int c = bandLo[size_t(k)]; c < bandLo[size_t(k) + 1]; ++c) all |= cells[c];
+  return all;
+}
+}  // namespace
+
+// How row `y` of the frame fits the reference frame a step of d away (0: at rest), by
+// cell (see fitLanes). A cell may fit a pixel above or below instead: a view that
+// scrolls smoothly draws its icons a pixel off their row (#2822). Left out is what the
+// page doesn't move: pinned, changing in place, or where the page moved, what stood
+// still in front of it (a heading not learned yet, the row lit under the pointer).
+void ScrollTracker::rowFits(const Signature& cur, const Signature& ref, int y, int d, const ListView& list, bool rests,
+                            RowFit& f) const {
+  const int C = cur.cells;
+  const uint8_t* dyn = hasDyn_ && store_->has(lastPos_ + d + y) ? store_->dynRow(lastPos_ + d + y) : nullptr;
+  const uint16_t* asks = &list.asks[size_t(y) * size_t(C)];
+  if (dyn && std::any_of(dyn, dyn + cur.bands, [](uint8_t v) { return v != 0; })) {
+    f.asks.assign(asks, asks + C);
+    for (int k = 0; k < cur.bands; ++k)
+      if (dyn[k]) std::fill(f.asks.begin() + cur.bandLo[size_t(k)], f.asks.begin() + cur.bandLo[size_t(k) + 1], uint16_t(0));
+    asks = f.asks.data();
+  }
+  f.cells.resize(size_t(C));
+  f.asked = f.missed = 0;
+  f.marks = fitLanes(cur.cellRow(y), ref.cellRow(y + d), ref.cellRow(std::max(0, y + d - 1)), ref.cellRow(std::min(ref.h - 1, y + d + 1)),
+                     asks, &list.refAsks[size_t(y + d) * size_t(C)], rests ? kAskOpen : kAskMoved, C, unsigned(opts_.cellTolerance), f.cells.data(),
+                     f.asked, f.missed);
+}
+
+// The whole frame. It fits nearly where nearly all its cells do, and what doesn't is in
+// no more than a quarter of the rows of tiles, at rest of those in which something
+// changed. In a list another place disagrees in each row's number, which is in about
+// half of them or more; what changes in place (a clock, a lit row) is in a few.
+ScrollTracker::CellFits ScrollTracker::cellFits(const Signature& cur, const Signature& ref, int d, const ListView& list,
+                                                bool rests) const {
+  const int H = cur.h, C = cur.cells, B = cur.bands, from = std::max(0, -d), to = std::min(H, H - d);
+  CellFits f;
+  f.d = d;
+  f.rests = rests;
+  RowFit row;
+  const size_t tileRows = size_t((H + kTileRows - 1) / kTileRows);
+  std::vector<uint8_t> tiles(tileRows, 0);
+  unsigned asked = 0, missed = 0;
+  size_t tilesOff = 0;
+  // Until too many rows of tiles are off already.
+  for (int y = from; y < to && 4 * tilesOff <= tileRows; ++y) {
+    rowFits(cur, ref, y, d, list, rests, row);
+    if (!row.asked) continue;
+    tilesOff += (row.marks & 4) && !(tiles[size_t(y / kTileRows)] & 4);
+    asked += row.asked;
+    missed += row.missed;
+    tiles[size_t(y / kTileRows)] |= uint8_t(row.marks);
+  }
+  f.tileRows = int(std::count_if(tiles.begin(), tiles.end(), [](uint8_t t) { return t != 0; }));
+  const auto off = std::count_if(tiles.begin(), tiles.end(), [](uint8_t t) { return (t & 4) != 0; });
+  const auto changed = d ? f.tileRows : std::count_if(tiles.begin(), tiles.end(), [](uint8_t t) { return t > 1; });
+  f.missed = missed > 0;
+  f.nearly = asked && double(asked - missed) >= opts_.recoverCells * asked && 4 * off <= changed;
+  if (!f.nearly) return f;
+  f.marks.assign(size_t(H) * size_t(B), 0);
+  f.foreign.assign(tileRows * size_t(B), 0);
+  f.refForeign = f.foreign;
+  f.cells.assign(size_t(H) * size_t(C), 0);
+  for (int y = from; y < to; ++y) {
+    rowFits(cur, ref, y, d, list, rests, row);
+    if (!row.asked) continue;
+    std::copy(row.cells.begin(), row.cells.end(), &f.cells[size_t(y) * size_t(C)]);
+    for (int k = 0; k < B; ++k) {
+      const uint8_t marks = f.marks[size_t(y * B + k)] = bandMarks(row.cells.data(), cur.bandLo, k);
+      if (marks & 4) f.foreign[size_t(y / kTileRows * B + k)] = f.refForeign[size_t((y + d) / kTileRows * B + k)] = 1;
+    }
+  }
+  return f;
+}
+
+// The step within three pixels of d at which the largest share of cells agrees, of
+// those that are open in the frame (`here`) and in the reference frame (`there`), in
+// some hundred rows.
+int ScrollTracker::toThePixel(const Signature& cur, const Signature& ref, int d, const RowMasks& here,
+                              const RowMasks& there) const {
+  const int H = cur.h, C = cur.cells;
+  std::vector<int> rows;
+  for (int y = 0; y < H; ++y)
+    if (here[size_t(y)]) rows.push_back(y);
+  const auto agreed = [&](int at, size_t from, size_t every) {
+    unsigned agree = 0, inf = 0;
+    for (size_t i = from; i < rows.size(); i += every) {
+      const int y = rows[i];
+      if (y + at >= 0 && y + at < H)
+        lanes(cur.cellRow(y), ref.cellRow(y + at), cur.cellTexRow(y), ref.cellTexRow(y + at), here[size_t(y)],
+              there[size_t(y + at)], C, unsigned(opts_.cellTolerance), agree, inf);
+    }
+    return inf ? double(agree) / inf : 0.0;
+  };
+  // Some hundred rows are enough, and a part of them says which are far from the best.
+  const size_t every = rows.size() / 512 | 1;
+  const bool many = rows.size() / every >= 256;
+  const int near[] = {d, d - 1, d + 1, d - 2, d + 2, d - 3, d + 3};
+  double part[7] = {};
+  for (int i = 0; many && i < 7; ++i) part[i] = agreed(near[i], 0, 7 * every);
+  const double top = *std::max_element(part, part + 7);
+  int best = d;
+  double most = 0;
+  // But always where it starts, so that each further search starts from a better place
+  // and it comes to an end.
+  for (int i = 0; i < 7; ++i) {
+    if (i > 0 && part[i] < top - .15) continue;
+    const double share = agreed(near[i], 0, every);
+    if (share > most) {
+      most = share;
+      best = near[i];
+    }
+  }
+  // Not where the search ended only because it looks no further.
+  return std::abs(best - d) == 3 && d != 0 ? toThePixel(cur, ref, best, here, there) : best;
+}
+
+// Whether the frame fits as well a step of d away as at `at`, by the tiles that are the
+// page's if it moved by `at.d`: a video or a clock tells no two places apart, nor does
+// what is drawn a pixel off, so that its slack never chooses between them.
+bool ScrollTracker::fitsAlso(const Signature& cur, const Signature& ref, const CellFits& at, int d, const ListView& list) const {
+  const int H = cur.h, C = cur.cells, B = cur.bands;
+  int compared = 0, missed = 0;
+  RowFit row;
+  for (int top = 0; top < H; top += kTileRows) {
+    // Too many already.
+    if (missed >= 2 && 4 * missed > compared + (H - top + kTileRows - 1) / kTileRows) return false;
+    bool any = false, miss = false;
+    for (int y = std::max(top, -d); y < std::min({H, H - d, top + kTileRows}) && !miss; ++y) {
+      rowFits(cur, ref, y, d, list, at.rests, row);
+      if (!row.asked || (any && !(row.marks & 4))) continue;
+      for (int k = 0; k < B; ++k) {
+        uint8_t marks = bandMarks(row.cells.data(), cur.bandLo, k);
+        if (!marks || at.foreign[size_t(top / kTileRows * B + k)] || at.refForeign[size_t((y + d) / kTileRows * B + k)]) continue;
+        if (at.marks[size_t(y * B + k)] & 2) {
+          marks = 0;
+          for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c)
+            if (at.cells[size_t(y) * size_t(C) + size_t(c)] != 2) marks |= row.cells[size_t(c)];
+        }
+        any = any || marks;
+        miss = miss || (marks & 4);
+      }
+    }
+    compared += any;
+    missed += miss;
+  }
+  // Where hardly any of it can be asked there, that place says nothing.
+  return 4 * compared >= at.tileRows && (missed < 2 || 4 * missed <= compared);
 }
 
 // True when the entire overlap of `d` repeats verbatim elsewhere inside `cur`
@@ -4160,6 +4570,9 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     allowFastStoreDiff = area >= opts_.minArea;
   }
 
+  // Each row of a list lights up under the pointer once, which is no change in it.
+  std::vector<uint8_t> front[2];
+  std::optional<bool> lit;
   bool anyMarked = false;
   std::vector<uint8_t> hitDone(size_t(H) * size_t(B), 0);
   const auto recordHit = [&](int y, int k) {
@@ -4168,8 +4581,10 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     hitDone[idx] = 1;
     const long long p = curPos + y;
     if (!store_->has(p) || store_->isDyn(p, k)) return;
+    if (!lit) lit = dp != 0 && rowInFront(cur, other, front);
     const int brow = std::min(y / R, blockRowCount_ - 1);
     const int boref = std::min((y + dp) / R, blockRowCount_ - 1);
+    if (*lit && (front[0][size_t(brow)] || front[1][size_t(boref)])) return;
     const bool wandHere = !wandBand.empty() && pinSideBand[size_t(k)] &&
                           (wandBand[size_t(brow) * size_t(B) + size_t(k)] ||
                            wandBand[size_t(boref) * size_t(B) + size_t(k)]);
@@ -7670,6 +8085,29 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     }
     return disagreesInMostRows(rows);
   };
+  // In a list several places fit: the page's own, where a view that scrolls
+  // smoothly drew the icons a pixel off their row (#2822), and others whole rows
+  // away, where little more than each row's number doesn't fit. By hand only: the
+  // driver's hint tells them apart.
+  bool viewed = false;
+  const auto view = [&]() -> const ListView& {
+    if (!viewed) findListView(cur, ref, listView_);
+    viewed = true;
+    return listView_;
+  };
+  std::deque<CellFits> fitCache;
+  const auto fits = [&](int step, bool rests) -> const CellFits& {
+    for (const CellFits& f : fitCache)
+      if (f.d == step && f.rests == rests) return f;
+    return fitCache.emplace_back(cellFits(cur, ref, step, view(), rests));
+  };
+  const auto told = [&](int step, bool whole = false) {
+    if (hinted || 3 * (height_ - std::abs(step)) < height_) return false;
+    const CellFits& at = fits(step, step == 0);
+    if (!at.nearly || (whole && at.missed)) return false;
+    return std::none_of(view().steps.begin(), view().steps.end(),
+                        [&](int o) { return std::abs(o - step) >= kSamePlaceRows && fitsAlso(cur, ref, at, o, view()); });
+  };
   // Standing still is a step of 0, and on a page that repeats it needs the same
   // proof as another: a folder of numbered files moved by two of its rows, which
   // come in two shades, looks at rest in 0.91 of its cells and more, but for each
@@ -7678,7 +8116,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   std::optional<bool> repeatsAtRest;
   const auto restsOnRepeats = [&] {
     if (hinted || share >= 1.0 || (drawnAnew && share < opts_.acceptCellsStrong)) return false;
-    if (!repeatsAtRest) repeatsAtRest = changedInMostRows() && overlapRepeats(cur, ref, 0);
+    if (!repeatsAtRest)
+      repeatsAtRest = changedInMostRows() && overlapRepeats(cur, ref, 0) && !(view().rest == 0 && told(0));
     return *repeatsAtRest;
   };
   const auto noMovement = [&](bool still) {
@@ -7776,6 +8215,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   if (still && restsOnRepeats()) still = stillish = redrawn = false;
   if (stillish && share >= kStillSure && !mark) return noMovement(true);
   std::vector<Candidate> cands = searchPair(cur, ref, expected);
+  const std::vector<Candidate> searched = cands;
   // Only drawn anew, not still at the cell tolerance: a movement that agrees
   // clearly better than standing still is the page's. Soft text scrolled a
   // pixel a frame agrees in place within the redraw tolerance too; made the
@@ -8352,6 +8792,45 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       repeatFloor = std::max(repeatFloor, kWholeCells);
     }
   }
+  // The place told apart takes over where the pair found none, or one that
+  // disagrees in most rows, or, where the page didn't mostly stand still, one that a
+  // list as a whole doesn't fit: as it starts to move, its icons may be all that agrees.
+  const auto listDisagrees = [&](int step) {
+    return share < opts_.stillFallback && wholeCells(cur, ref, step) < kWholeShare && rowStep(cur, closed16_.data()) && !fits(step, true).nearly;
+  };
+  if (!hinted && !mark && !wholeMove &&
+      (pick < 0 || disagreesInMostRows(cands[size_t(pick)].rowVerdicts) || listDisagrees(cands[size_t(pick)].d))) {
+    std::vector<int> steps = view().steps;
+    // And the step of the search that fits in every cell, if no other does in half as
+    // many rows.
+    const auto exact = [](const Candidate& c) { return c.cells >= 1.0 && c.bands >= 1.0; };
+    for (const Candidate& c : searched)
+      if (pick < 0 && exact(c) && std::none_of(searched.begin(), searched.end(), [&](const Candidate& o) {
+            return o.d != c.d && exact(o) && 2 * (height_ - std::abs(o.d)) >= height_ - std::abs(c.d);
+          }))
+        steps.push_back(c.d);
+    for (int step : steps) {
+      if (!told(step)) continue;
+      if (step == 0 && pick >= 0) continue;
+      if (step == 0) return noMovement(true);
+      auto own = std::find_if(cands.begin(), cands.end(), [&](const Candidate& c) { return c.d == step; });
+      if (own == cands.end()) {
+        Tally bands, cells;
+        bandTally(cur, ref, step, bands);
+        cellTally(cur, ref, step, cells);
+        own = cands.emplace(cands.end());
+        own->d = step;
+        judge(*own, bands, cells, std::max(0, -step), std::min(height_, height_ - step));
+      }
+      if (own->area < opts_.minArea || own->rows < opts_.minEvidenceRows) continue;
+      own->accepted = true;
+      pick = int(own - cands.begin());
+      byExp = repeatRejected = false;
+      repeatFloor = 0;
+      why = SkipReason::None;
+      break;
+    }
+  }
   if (stillish && !wholeMove && (!repeatRejected || repeatFloor < share + kStillMargin) &&
       (pick < 0 || cands[size_t(pick)].cells < share + kStillMargin)) {
     // Not still where a move agrees in every cell and band and standing
@@ -8595,9 +9074,11 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     // c.cells (whole overlap) here too, so a repeating look-alike that drops
     // disagreeing columns out of c.cellsKept cannot slip past the hint (#2721).
     const bool offHint = hinted && !hintSays(c.d) && 2 * std::abs(c.d) > height_;
+    // Told from its look-alikes, it agrees that well but for a pixel's slack.
+    const auto tooFew = [&](double cells) { return cells < opts_.recoverCells && (found || !told(c.d)); };
     return pendingWeak ||
-           (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
-           (known && !hintSays(c.d) && c.cells < opts_.recoverCells) ||
+           (strict && (tooFew(found ? c.cells : c.cellsKept) || 3 * inside < height_)) ||
+           (known && !hintSays(c.d) && tooFew(c.cells)) ||
            (offHint && c.cells < opts_.recoverCells) ||
            contradicted(cur, at, strict ? std::max(opts_.keepShare, opts_.recoverKeepShare * c.area) : opts_.keepShare);
   };
@@ -8811,8 +9292,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       return std::any_of(places.begin(), places.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
     };
     const double repeats = p.bandsKept - kLookAlikeMargin;
-    if ((second(cands) || (numbersDiffer && second(peerPool))) && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
-        selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
+    if ((second(cands) || (numbersDiffer && second(peerPool))) && !told(p.d) &&
+        selfRepeat(cur, y0, y1, pos, &p) >= repeats && selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
       pick = -1;
       why = SkipReason::Ambiguous;
       lookAlikeRefused = true;
@@ -8912,13 +9393,14 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // min(H, H - d)), the reference's those plus d.
   if (pick >= 0 && skipsSincePlaced_ > 0 && !hinted) {
     const int dd = cands[size_t(pick)].d, y0 = std::max(0, -dd), y1 = std::min(height_, height_ - dd);
-    if (std::max(selfRepeat(cur, y0, y1, pos), selfRepeat(ref, y0 + dd, y1 + dd, lastPos_)) >= cands[size_t(pick)].bands - kRepeatMargin) {
+    if (!told(dd, true) &&
+        std::max(selfRepeat(cur, y0, y1, pos), selfRepeat(ref, y0 + dd, y1 + dd, lastPos_)) >= cands[size_t(pick)].bands - kRepeatMargin) {
       pick = -1;
       why = SkipReason::Ambiguous;
       pairD = INT_MIN;  // the image lookup does not confirm it either: there it is a place found again
     }
   }
-  if (pick >= 0 && skipRun_ > 0 && !hintSays(d) && (pairLookAlike() || lookAlike(cur, pos, pairPlaces))) {
+  if (pick >= 0 && skipRun_ > 0 && !hintSays(d) && !told(d, true) && (pairLookAlike() || lookAlike(cur, pos, pairPlaces))) {
     pick = -1;
     why = SkipReason::Ambiguous;
   }

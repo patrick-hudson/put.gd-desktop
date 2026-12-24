@@ -5669,19 +5669,31 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
 }
 
 // A file manager's list (#2822): rows of 52 px on two shades in turn, all with
-// one icon, one size and one type, told apart by the number in the name only,
-// or by nothing.
-constexpr int kFileRow = 52;
-Buf makeFileList(int w, int rows, bool numbered = true) {
+// one icon, one size and one type, told apart by the number in the name only:
+// none, the row's own, or a month and a day apart from it. Its strokes are three
+// pixels long, or `fine` ones a pixel, as in small text, where a step that is a
+// pixel off shows.
+constexpr int kFileRow = 52, kListHead = 30;
+enum class Names { Alike, Numbered, Dated };
+Buf makeFileList(int w, int rows, Names names = Names::Numbered, bool fine = false) {
   Buf page{w, rows * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(rows * kFileRow) * 4, 255)};
+  const auto letter = [&](int x0, int y0, uint32_t seed) {
+    for (int i = 0; i < 7 * 13; ++i) {
+      uint32_t v = (seed * 128 + uint32_t(i) + 1) * 2654435761u;
+      v = (v ^ (v >> 15)) * 2246822519u;
+      if (v >> 28 < 7) fillRect(page, x0 + i % 7, y0 + i / 7, x0 + i % 7 + 1, y0 + i / 7 + 1, 230, 230, 230);
+    }
+  };
   const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
-    for (int i = 0; i < letters; ++i)
+    for (int i = 0; fine && i < letters; ++i) letter(x0 + i * 8, y0, seed + uint32_t(i) + 10);
+    for (int i = 0; !fine && i < letters; ++i)
       for (int part = 0; part < 12; ++part)
         if (((seed + uint32_t(i) * 7u) * 2654435761u >> (part + 8)) & 1)
           fillRect(page, x0 + i * 8 + part % 3 * 2, y0 + part / 3 * 3, x0 + i * 8 + part % 3 * 2 + 2, y0 + part / 3 * 3 + 3, 230, 230, 230);
   };
   // A seven-segment digit, 7 by 13.
   const auto digit = [&](int x, int y, int value) {
+    if (fine) return letter(x, y, uint32_t(value));
     constexpr int lit[] = {0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f};
     constexpr int box[][4] = {{0, 0, 7, 2}, {0, 0, 2, 7}, {5, 0, 7, 7}, {0, 5, 7, 7}, {0, 6, 2, 13}, {5, 6, 7, 13}, {0, 11, 7, 13}};
     for (int k = 0; k < 7; ++k)
@@ -5692,9 +5704,10 @@ Buf makeFileList(int w, int rows, bool numbered = true) {
     fillRect(page, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
     fillRect(page, 72, y + 4, 106, y + 48, 236, 236, 236);
     for (int line = 0; line < 6; ++line) fillRect(page, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
-    int n = numbered ? r + 1 : 0;
-    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9, y + 20, n % 10);
-    word(160, y + 20, 13, 5);
+    const bool dated = names == Names::Dated;
+    int n = dated ? (r / 31 + 1) * 100 + r % 31 + 1 : names == Names::Numbered ? r + 1 : 0;
+    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9 + (dated && place < 2 ? 30 : 0), y + 20, n % 10);
+    word(dated ? 190 : 160, y + 20, 13, 5);
     word(w - 300, y + 20, 6, 77);
     word(w - 170, y + 20, 14, 901);
   }
@@ -5725,7 +5738,7 @@ void testJumpInNumberedFiles() {
 // step of that size leaves it at rest but for the numbers.
 void testNumberedFilesAtRest() {
   constexpr int w = 760, h = 860;
-  const Buf files = makeFileList(w, 140), alike = makeFileList(w, 140, false);
+  const Buf files = makeFileList(w, 140), alike = makeFileList(w, 140, Names::Alike);
   // Also over a status bar that isn't known to stay yet, with put.gd's own bar
   // in front of it, which is left out of the picture.
   for (bool status : {false, true})
@@ -5871,7 +5884,7 @@ void testNumberedFilesBehindWhatStays() {
   check("also beside a panel", rests(files, [&](Buf& f, int i) { settle(f, i); panel(f); }));
   // A table whose numbers change in every row, each beside a name of its own.
   for (int end : {330, 518})
-    check("and so does a table whose numbers change", rests(makeFileList(w, 140, false), [&](Buf& f, int i) {
+    check("and so does a table whose numbers change", rests(makeFileList(w, 140, Names::Alike), [&](Buf& f, int i) {
       for (int row = 0; row * kFileRow < f.h; ++row) {
         fillNoise(f, 118, row * kFileRow + 18, end, row * kFileRow + 34, uint32_t(row + 1));
         fillNoise(f, 540, row * kFileRow + 18, 564, row * kFileRow + 34, uint32_t(100 * i + row + 50));
@@ -5883,7 +5896,7 @@ void testNumberedFilesBehindWhatStays() {
     ScrollTracker tracker(canvas);
     int moved = 0;
     for (int i = 0; i < 8; ++i) {
-      Buf f = cropFrame(makeFileList(w, 140, false), 0, h);
+      Buf f = cropFrame(makeFileList(w, 140, Names::Alike), 0, h);
       for (int row = 0; row * kFileRow < h; ++row) {
         fillNoise(f, 118, row * kFileRow + 18, 240, row * kFileRow + 34, uint32_t(row + 1));
         fillNoise(f, 540, row * kFileRow + 18, 548, row * kFileRow + 34, uint32_t(100 * i + row + 50));
@@ -5903,7 +5916,7 @@ void testNumberedFilesBehindWhatStays() {
 // by then fitted worse than one that leaves both of them out, and was refused.
 void testListUnderRestingPointer() {
   constexpr int w = 760, h = 860, rows = 140;
-  const Buf numbered = makeFileList(w, rows), alike = makeFileList(w, rows, false);
+  const Buf numbered = makeFileList(w, rows), alike = makeFileList(w, rows, Names::Alike);
   // Names that differ in more than a digit, and a list in which four rows of five are
   // the same.
   Buf named = numbered, few = alike;
@@ -6004,6 +6017,242 @@ void testListUnderRestingPointer() {
     }
     check("nor is one with rows that are nearly all the same", !walk(few, notches, at).wrong);
   }
+}
+
+// What the list shows scrolled to y: under a strip of headings that stays.
+Buf fileListAt(const Buf& page, int y, int h, bool headings = true) {
+  Buf f = cropFrame(page, y, h);
+  if (!headings) return f;
+  fillRect(f, 0, 0, f.w, kListHead - 1, 41, 44, 48);
+  fillRect(f, 0, kListHead - 1, f.w, kListHead, 80, 84, 90);
+  for (int x : {17, 118, f.w - 300, f.w - 170})
+    for (int i = 0; i < 9; ++i) fillRect(f, x + i * 5, 8 + i % 3, x + i * 5 + 3, 20 - i % 2 * 3, 220, 220, 220);
+  return f;
+}
+
+// #2822: a hand scrolls a folder of numbered files. The rows repeat but for
+// their number, and at the first steps the headings aren't known as a strip that
+// stays, so the right step looked bad, and the rows repeated well enough beside
+// that for the page to count as one that repeats. Each step was refused.
+void testNumberedFiles() {
+  constexpr int w = 760, h = 860;
+  const auto walk = [&](const Buf& page, const std::vector<int>& places, const std::function<void(Buf&, int, int)>& also = {},
+                        bool headings = true) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    struct { int placed = 0, wrong = 0; } seen;
+    for (size_t i = 0; i < places.size(); ++i) {
+      Buf f = fileListAt(page, places[i], h, headings);
+      if (also) also(f, int(i), places[i]);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status == TrackStatus::Skipped) continue;
+      if (r.position == places[i] - places[0]) ++seen.placed; else ++seen.wrong;
+    }
+    return seen;
+  };
+  const Buf files = makeFileList(w, 90), same = makeFileList(w, 90, Names::Alike);
+  // The live capture's own steps: 8, 24, then two updates in one.
+  const std::vector<int> down = {0, 8, 32, 116, 144, 156, 164, 192, 232, 316, 344, 356};
+  const auto numbered = walk(files, down);
+  check("a folder of numbered files is followed", numbered.placed == int(down.size()) && numbered.wrong == 0);
+  for (int step : {52, 95, 156}) {
+    const auto far = walk(files, {0, 8, 32, 32 + step, 32 + 2 * step, 32 + 3 * step});
+    check("and so are longer steps", far.placed == 6 && far.wrong == 0);
+  }
+  // Some numbers share a digit with the row they are taken for, so that a few
+  // fit is not enough.
+  for (int step : {88, 140}) check("going up, no number is taken for another", !walk(files, {2600, 2592, 2568, 2568 - step, 2568 - 2 * step}).wrong);
+  // A pixel short of two rows, all but the numbers looks unmoved, as it does
+  // where only a box of such rows scrolls and the page around it stands still.
+  for (int step : {103, 105}) check("a step of almost two rows is not taken for rest", !walk(files, {0, 8, 32, 32 + step, 32 + 2 * step}).wrong);
+  // A hundred files on, the rows seen last come back but for one digit, the
+  // same in all of them. They tell each other apart as the last ones did, and
+  // are not taken for them.
+  const Buf many = makeFileList(w, 200);
+  for (int jump : {100, 102, 104})
+    for (int more : {-23, 33})
+      for (bool headings : {true, false}) {
+        const int y = 84 + jump * kFileRow + more;
+        check("files a hundred further on are not taken for the last ones", !walk(many, {0, 8, 32, 84, y, y + 40}, {}, headings).wrong);
+      }
+  // Nor where the digit matches in place while another tells the rows apart.
+  const Buf dated = makeFileList(w, 90, Names::Dated);
+  for (int at : {0, 84})
+    for (int row : {21, 19})
+      for (bool headings : {true, false}) {
+        const int y = at + row * kFileRow;
+        check("days of the next month are not taken for this one's", !walk(dated, {at, y, y + 40}, {}, headings).wrong &&
+                                                                         !walk(dated, {y, at, at + 40}, {}, headings).wrong);
+      }
+  const Buf still = makePage(w, h);
+  const auto box = walk(makeFileList(w, 90, Names::Numbered, true), {0, 103, 206, 309}, [&](Buf& f, int, int) {
+    const Buf inner = f;
+    f = still;
+    for (int r = 60; r < h - 60; ++r)
+      std::memcpy(&f.px[(size_t(r) * w + 40) * 4], &inner.px[(size_t(r) * w + 40) * 4], size_t(w - 80) * 4);
+  });
+  check("nor where they scroll in a box", !box.wrong);
+
+  // Rows with nothing to tell them apart do repeat (#2703), whatever else in
+  // the frame changes: that says nothing about which row is which.
+  const auto clock = [&](Buf& f, int i, int) {
+    fillRect(f, w - 90, h - 60, w - 10, h - 20, 60, 60, 90);
+    for (int k = 0; k < 8; ++k) fillRect(f, w - 84 + k * 9, h - 50, w - 84 + k * 9 + 2 + (i * 5 + k * 3) % 6, h - 30, 240, 240, 240);
+  };
+  // Larger, and the same in both frames: where it lies over itself it fits too.
+  const auto resting = [&](Buf& f, int, int) {
+    clock(f, 0, 0);
+    fillRect(f, w - 104, h - 60, w - 90, h - 20, 60, 60, 90);
+  };
+  const auto caret = [&](Buf& f, int i, int y) {
+    if (i % 2 == 0) fillRect(f, 300, 420 - y, 302, 440 - y, 240, 240, 240);
+  };
+  const auto video = [&](Buf& f, int i, int) { fillFilm(f, 330, 300, 570, 460, i); };
+  const auto pageVideo = [&](Buf& f, int i, int y) { fillFilm(f, 330, 300 - y, 570, 460 - y, i); };
+  const auto hover = [&](Buf& f, int, int y) {
+    const int top = (y + 430) / kFileRow * kFileRow - y;
+    for (int r = std::max(0, top); r < std::min(h, top + kFileRow); ++r)
+      for (int x = 0; x < w * 4; ++x)
+        if (uint8_t& v = f.px[size_t(r) * w * 4 + size_t(x)]; x % 4 != 3) v = uint8_t(std::min(255, v + 24));
+  };
+  // A video that is one of the page's rows can show how far they moved.
+  const struct { const char* name; int step; std::function<void(Buf&, int, int)> paint; bool shows = false; } beside[] = {
+      {"rows that are all alike are refused", 40, {}},
+      {"also beside a clock", 84, clock},
+      {"also beside a clock between two ticks", 134, resting},
+      {"also with a caret in them", 40, caret},
+      {"also beside a video", 84, video},
+      {"also with a video in the page", 84, pageVideo, true},
+      {"also with a row lit under the pointer", 84, hover}};
+  for (const auto& b : beside)
+    for (int step : {b.step, 72})
+      for (bool headings : {true, false}) {
+        const auto seen = walk(same, {0, step, 2 * step}, b.paint, headings);
+        check(b.name, (b.shows || seen.placed == 1) && !seen.wrong);
+      }
+}
+
+// The same list in a view that scrolls smoothly: its text lies on whole pixels,
+// its icons some `off` pixels lower than their row.
+Buf iconsOffTheirRow(const Buf& page, int y, int h, int off, bool headings = true) {
+  Buf f = cropFrame(page, y, h);
+  for (int r = 0; r < h; ++r)
+    if (const int from = y + r - off; from >= 0 && from < page.h)
+      std::memcpy(&f.px[(size_t(r) * f.w + 80) * 4], &page.px[(size_t(from) * f.w + 80) * 4], 24 * 4);
+  if (headings) std::copy_n(fileListAt(page, y, h).px.begin(), size_t(f.w) * kListHead * 4, f.px.begin());
+  return f;
+}
+
+// #2822: while Dolphin scrolls, it draws some frames with the icons a pixel off
+// their row. The right step then fits only the text, and several look-alikes whole
+// rows away fit about as well. The page was lost, or joined at one of them (#3510).
+void testIconsOffTheirRow() {
+  constexpr int w = 760, h = 905;
+  const Buf files = makeFileList(w, 260, Names::Numbered, true), alike = makeFileList(w, 260, Names::Alike, true);
+  struct At { int y, off; };
+  struct Seen { int placed = 0, beside = 0, wrong = 0, skipped = 0; };
+  const auto walk = [&](const Buf& page, const std::vector<At>& places, const std::function<void(Buf&, int, int)>& also = {}) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    Seen seen;
+    for (size_t i = 0; i < places.size(); ++i) {
+      Buf f = iconsOffTheirRow(page, places[i].y, h, places[i].off);
+      if (also) also(f, int(i), places[i].y);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status == TrackStatus::Skipped) ++seen.skipped;
+      else if (r.position == places[i].y - places[0].y) ++seen.placed;
+      else if (std::abs(r.position - (places[i].y - places[0].y)) == 1) ++seen.beside;
+      else ++seen.wrong;
+    }
+    return seen;
+  };
+  const auto followed = [](const Seen& s) { return !s.skipped && !s.beside && !s.wrong; };
+  // The live capture's own steps: down, a stop at which the icons settle, up.
+  std::vector<At> live = {{0, 0}, {9, 1}, {72, 0}, {144, 1}, {182, 1}, {220, 0}, {220, 1}, {220, 0}};
+  for (int i = 0, y = 220; i < 60; ++i) {
+    constexpr int step[] = {8, 24, 40, 44, 28, 12}, off[] = {0, 1, 1, 0, 1};
+    live.push_back({y += (i < 34 ? 1 : -1) * step[i % 6], off[i % 5]});
+    if (i == 33 || i == 59) live.insert(live.end(), {{y, 0}, {y, 1}, {y, 0}});
+  }
+  check("a list is followed while its icons are a pixel off their row", followed(walk(files, live)));
+  // Beside a clock and a caret, too. With a row lit under the pointer some frames are left
+  // out, but none is put elsewhere.
+  const std::function<void(Buf&, int, int)> beside[] = {
+      [](Buf& f, int i, int) { fillNoise(f, w - 90, h - 60, w - 10, h - 20, uint32_t(i)); },
+      [](Buf& f, int i, int y) { if (i % 2) fillRect(f, 300, 2020 - y, 302, 2040 - y, 240, 240, 240); },
+      [](Buf& f, int, int y) {
+        for (int r = kListHead; r < h; ++r)
+          for (int x = 0; x < w * 4 && (y + r) / kFileRow == (y + 430) / kFileRow; ++x)
+            if (uint8_t& v = f.px[size_t(r) * w * 4 + size_t(x)]; x % 4 != 3) v = uint8_t(std::min(255, v + 24));
+      }};
+  for (const auto& paint : beside) {
+    const Seen seen = walk(files, live, paint);
+    if (&paint == &beside[2]) check("nor does a lit row lead to another place", !seen.wrong && !seen.beside);
+    else check("so it is beside something that changes in place", followed(seen));
+  }
+  // Every step to the pixel, also the smallest, and also where it is all drawn a
+  // pixel lower: the slack for the icons never chooses between two neighbours.
+  std::vector<At> small = {{300, 0}}, lower = {{300, 0}};
+  for (int step : {1, 1, 1, 2, 1, 40, 1, 39, 1, 0, 1, 3, -1, -1, -41, 1}) {
+    small.push_back({small.back().y + step, 0});
+    lower.push_back({lower.back().y + step, 0});
+  }
+  for (size_t i = 0; i < lower.size(); i += 3) lower[i].y -= 1;
+  check("and to the pixel", followed(walk(files, small)) && followed(walk(files, lower)));
+  // Rows with nothing to tell them apart still say nothing.
+  for (int step : {40, 84}) {
+    const Seen seen = walk(alike, {{0, 0}, {step, 1}, {2 * step, 0}});
+    check("rows that are all alike are refused with their icons off, too", !seen.wrong && seen.skipped == 2);
+  }
+  // Two rows on, and past all that the list showed: refused or right.
+  for (int step : {2, 4, 6, 100, 200})
+    for (int more : {0, 23, -23})
+      for (int off : {0, 1, -1}) {
+        const int far = 32 + step * kFileRow + more;
+        check("no other row is taken for a row whose icon is off",
+              !walk(files, {{0, 0}, {8, 1}, {32, 0}, {far, off}, {far + 24, 0}, {far + 65, off}}).wrong);
+      }
+  // Also where the rows scroll in a box and the page around it stands still.
+  const Buf still = makePage(w, h);
+  for (int step : {40, 103, 104}) {
+    const Seen box = walk(files, {{0, 0}, {step, 1}, {2 * step, 0}, {3 * step, 1}}, [&](Buf& f, int, int) {
+      const Buf inner = f;
+      f = still;
+      for (int r = 60; r < h - 60; ++r)
+        std::memcpy(&f.px[(size_t(r) * w + 40) * 4], &inner.px[(size_t(r) * w + 40) * 4], size_t(w - 80) * 4);
+    });
+    check("nor in a box of such rows", !box.wrong);
+  }
+}
+
+// The same with small text, in rows of 17 px that differ in three small digits.
+void testSmallListIconsOff() {
+  constexpr int w = 520, h = 700, row = 17, rows = 330;
+  Buf page{w, rows * row, std::vector<uint8_t>(size_t(w) * size_t(rows * row) * 4, 255)};
+  for (int r = 0; r < rows; ++r) {
+    constexpr int glyph[] = {0x7b6f, 0x2492, 0x73e7, 0x79e7, 0x49ed, 0x79cf, 0x7bcf, 0x4927, 0x7bef, 0x79ef};
+    const int y = r * row;
+    fillRect(page, 0, y, w, y + row, r % 2 ? 30 : 22, r % 2 ? 31 : 23, r % 2 ? 33 : 25);
+    fillRect(page, 66, y + 2, 78, y + 14, 236, 200, 90);
+    fillRect(page, 68, y + 5, 76, y + 7, 90, 90, 160);
+    const auto digit = [&](int x, int value) {
+      for (int k = 0; k < 15; ++k)
+        if ((glyph[value] >> k) & 1) fillRect(page, x + k % 3, y + 6 + k / 3, x + k % 3 + 1, y + 7 + k / 3, 230, 230, 230);
+    };
+    for (int place = 0, n = r + 1; place < 3; ++place, n /= 10) digit(118 + (2 - place) * 4, n % 10);
+    for (int i = 0; i < 40; ++i) digit(140 + i * 4 + i / 7 * 60, (i * 7 + 3) % 10);
+  }
+  MemoryCanvas canvas(w);
+  ScrollTracker tracker(canvas);
+  int wrong = 0, skipped = 0, y = 0;
+  for (int i = 0; i < 60; ++i) {
+    constexpr int step[] = {0, 8, 24, 40, 44, 28, 12, 1, 1};
+    y += (i < 36 ? 1 : -1) * step[i % 9];
+    const auto r = tracker.addFrame(iconsOffTheirRow(page, y, h, i % 5 == 1 || i % 5 == 3, false).view());
+    skipped += r.status == TrackStatus::Skipped;
+    wrong += r.status != TrackStatus::Skipped && r.position != y;
+  }
+  check("a list in small text is followed to the pixel with its icons off", !wrong && !skipped);
 }
 
 // A timeline: every box has the same bar across its top, then one to four
@@ -8529,6 +8778,9 @@ void testAliases() {
   testNumberedFilesAtRest();
   testNumberedFilesBehindWhatStays();
   testListUnderRestingPointer();
+  testNumberedFiles();
+  testIconsOffTheirRow();
+  testSmallListIconsOff();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
