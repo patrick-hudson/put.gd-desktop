@@ -140,11 +140,32 @@ class Windows(unittest.TestCase):
             hits.update(path=['91'], client='5')        # the frame's own part, which only the window manager's list names
             self.assertEqual(in_guest.spot('put.gd', 'Browse')['x'], 440)
             hits.update(path=['92', '6'], client=None)
-            with self.assertRaisesRegex(in_guest.CannotLook, 'covers'):
+            with self.assertRaisesRegex(in_guest.CannotLook, r"covers 'Browse': .* \[300, 130, 600, 500\]; its middle is at 440, 345, .* visible part at \[299, 100, 602, 531\]"):
                 in_guest.spot('put.gd', 'Browse')
             shown.append(window('9', 'put.gd', framed))
             with self.assertRaisesRegex(in_guest.CannotLook, '2 windows'):
                 in_guest.spot('put.gd', 'Browse')
+
+    def test_a_control_that_the_page_has_scrolled_away_is_told_from_one_that_is_covered(self):
+        class Around(in_guest.Item):
+            places = {'/button': ('/content', (0, 0, 0, 0)), '/content': ('/view', (700, 60, 300, 1100)), '/view': ('/window', (700, 60, 300, 600)),
+                      '/window': ('/app', (0, 0, 1000, 700)), '/app': ('/null', None)}
+
+            def property(self, name, interface='Accessible'):
+                return self.owner, self.places[self.path][0]
+
+            def role(self):
+                return 'application' if self.path == '/app' else 'panel'
+
+            def box(self):
+                return self.places[self.path][1]
+        button, frame, screen = Around(None, ':1.7', '/button'), [100, 30, 1000, 740], [0, 0, 1280, 800]
+        visible = in_guest.visible_part(button, frame, screen, 100, 70)
+        self.assertEqual(visible, [800, 130, 300, 600])
+        for y, said in ((790, 'outside the visible part'), (729, 'something covers'), (730, 'outside the visible part')):
+            self.assertRegex(str(in_guest.no_free_place('Inspect link', 900, y, frame, visible, dict(id=9, pid=None, frame=[0, 700, 1280, 100]))), said)
+        self.assertIn('no window', str(in_guest.no_free_place('Inspect link', 900, 400, frame, visible, None)))
+        self.assertEqual(in_guest.overlap([0, 0, 10, 10], [20, 0, 5, 5])[2:], [0, 5])
 
 
 class Logged(unittest.TestCase):

@@ -61,6 +61,8 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     from tools.lab.map_suite import app
     app.install_file = app.with_companion = lambda g: None
     proton.whisper = lambda *_: None
+    from tools.lab.map_suite import proton_rehearsal
+    proton_rehearsal.clicks = lambda g, out: ["something covers 'Inspect link'"] if 'covered' in os.environ.get('BAD', '') else []
     proton.results.write = lambda *_: None
 
     def boot(row, run, out, job, limit):
@@ -638,6 +640,12 @@ def test_a_rehearsal_lends_nothing(start, tmp_path, builder):
     assert code == 0 and 'nothing was lent' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
 
 
+def test_a_rehearsal_fails_when_a_button_in_history_can_not_be_clicked(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BAD='covered')
+    assert code == 1 and "something covers 'Inspect link'" in said and 'THE REHEARSAL FAILED' in said and state(tmp_path)[2] == []
+
+
 @pytest.mark.parametrize('when', ['cutting', 'inside'])
 def test_the_network_comes_back_when_the_time_runs_out(when):
     asked, g = [], SimpleNamespace(end=time.monotonic() - 1)
@@ -725,6 +733,7 @@ def test_no_name_link_or_address_is_kept(tmp_path, monkeypatch):
     (tmp_path / 'late').write_text('%s and %s' % (LINK, FOLDER))
     (g.check_out / 'x.png').write_bytes(b'\x89')        # nobody can search a picture, so there may be none
     assert proton.search(tmp_path)[0] == {tmp_path / 'late': 2, g.check_out / 'x.png': 1}
+    assert proton.search(tmp_path, lent=False)[0] == {tmp_path / 'late': 2}     # the guest of a rehearsal shows no account
 
 
 def test_a_run_that_kept_a_name_gives_no_results(tmp_path, monkeypatch, capsys):

@@ -72,7 +72,7 @@ def changed(value, link):
         return value
     value = {key: changed(more, link) for key, more in value.items()}
     if 'providerId' in value and 'profileId' in value:
-        value.update(providerId='proton-drive', profileId=real.MINE, settings=dict(accountRootUid='made-up-root', folderUid='made-up-folder', folderName='made-up'))
+        value.update(providerId='proton-drive', profileId=real.MINE, settings=dict(accountRootUid='made-up-root', folderUid='made-up-folder', folderName='made-up-folder-20261224T010203Z'))
     if 'objectReference' in value and 'destination' in value:
         value.update(objectReference=dict(nodeUid='made-up-file', folderUid='made-up-folder'), directUrl=link)
     if 'uploadStatus' in value:
@@ -89,17 +89,22 @@ def write(link):
 
 
 def upload():
-    """One upload in History as Proton leaves it: private, without a link."""
+    """One upload in History as the check leaves it, in the same put.gd that made it: private, without a link."""
     (in_guest.WORK / 'proton-names.json').write_text('{}')      # a loan brings its own
-    in_guest.seed(capture=False)
-    in_guest.quit_app()
+    endpoint, in_guest.PROFILE = in_guest.s3(), real.MINE
+    in_guest.patch(dict(profiles=[dict(
+        id=real.MINE, label='Proton test', provider='s3', credentials=dict(mode='session', reference=None),
+        settings=dict(aclMode='private', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint, lowSpeedBytesPerSecond=1,
+                      lowSpeedTimeSeconds=60, objectPrefix='map/', publicUrlBase='', region='us-east-1', requestTimeoutMs=60000, storageClass='STANDARD'))]))
+    in_guest.store_key()
+    id = real.upload('history')['id']
     write('')
-    return {}
+    return dict(id=id)
 
 
 def share():
     """As after Create share link: the link is there, and History shows the upload again."""
-    write('https://drive.proton.me/urls/' + 'MADEUP0000#made-up')
+    write('https://drive.proton.me/urls/' + 'MADEUP0000#madeupmadeup')
     row = real.rows()[0]['id']
     in_guest.call('ui.history', dict(action='clearSelection'))
     real.in_history(row)
@@ -189,14 +194,14 @@ def clicks(g, out):
         with tempfile.TemporaryDirectory() as place:
             (Path(place) / 'made_up.py').write_text(MADE_UP)
             g.put(Path(place) / 'made_up.py')
+        proton.tell(g, 'forget')
         start(g)
-        g.ask('upload', 240, script='made_up.py')
-        start(g)
-        row = g.ask('state', script='made_up.py')
+        row = g.ask('upload', 240, script='made_up.py')
         proton.tell(g, 'in_history', id=row['id'])
         for name in ('Create share link', 'Inspect link'):
             if name == 'Inspect link':
                 g.ask('share', script='made_up.py')
+            g.frame('before-' + name.replace(' ', '-').lower())
             with proton.offline(g):
                 try:
                     checks.under_history(g, name)
