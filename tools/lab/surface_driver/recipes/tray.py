@@ -1100,17 +1100,17 @@ def _close_warning(ctx, titles):
             return
 
 
-def no_banner(ctx):
+def no_banner(ctx, most=10):
     """No program has a notification on the screen. GNOME keeps an urgent one, such as its own about updates, until a person closes it,
-    and the others wait behind it: a check can leave five, and up to ten are closed here."""
+    and the others wait behind it: a check can leave five, and up to MOST are closed here."""
     policy = ctx.profile.get('notifications', {}).get('accessible', {})
     if not policy.get('application', '').startswith('gnome-shell'):
         return
-    for tries in range(11):
+    for tries in range(most + 1):
         shown = [n['rect'] for n in ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         if not shown:
             return
-        if tries == 10:
+        if tries == most:
             ctx.blocked('a notification stays on the screen')
         # Without an x it has just gone by itself: put.gd's "Saved locally" on Ubuntu and Fedora, 2026-12-23. The next look tells.
         _press_x(ctx, shown[0])
@@ -2790,7 +2790,7 @@ print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), stat
 def _all_banners_away(ctx):
     """Up to thirteen warnings came. Those of GNOME stay until they are closed, one behind the other."""
     _earlier_banners_away(ctx)
-    no_banner(ctx)
+    no_banner(ctx, most=16)
 
 
 def _server_answers(ctx):
