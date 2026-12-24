@@ -33,14 +33,17 @@ print(json.dumps(dict(tray=bus('get-property', *watcher, 'IsStatusNotifierHostRe
 MAP_LOOK'''
 
 # What a person does who wants no icons in the bar, and for Fedora what one does who wants them.
-GNOME = r'''python3 - <<'MAP_SET'
+FEDORA = r'''python3 - <<'MAP_SET'
 import ast, subprocess
 key = ['org.gnome.shell', 'enabled-extensions']
 now = ast.literal_eval(subprocess.check_output(['gsettings', 'get', *key], text=True).strip().removeprefix('@as '))
-subprocess.check_call(['gsettings', 'set', *key, repr([one for one in now if 'indicator' not in one] + WANTED)])
+subprocess.check_call(['gsettings', 'set', *key, repr([*now, 'appindicatorsupport@rgcjonas.gmail.com'])])
 MAP_SET'''
-PLASMA = ('''busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s '''
-          '''"panels().forEach(p => p.widgets('org.kde.plasma.systemtray').forEach(w => w.remove()))"''')
+# Ubuntu's is on without standing in enabled-extensions, so only the desktop itself can switch it off.
+GNOME = 'set -e; for one in $(gnome-extensions list --enabled | grep indicator); do gnome-extensions disable "$one"; done'
+# Plasma tells every program that it shows icons, also with the tray taken out of its panel (Kubuntu 26.04, 2026-12-24). It stops
+# when Status Notifier Manager is off under Background Services in its settings.
+PLASMA = 'kwriteconfig6 --file kded6rc --group Module-statusnotifierwatcher --key autoload --type bool false'
 CINNAMON = r'''python3 - <<'MAP_SET'
 import ast, subprocess
 key = ['org.cinnamon', 'enabled-applets']
@@ -49,12 +52,12 @@ subprocess.check_call(['gsettings', 'set', *key, repr([one for one in now if ':x
 MAP_SET'''
 BUDGIE = r'''python3 - <<'MAP_SET'
 import ast, re, subprocess
-root, part, trays, panels = '/org/buddiesofbudgie/budgie-panel/', '', set(), {}
+root, part, trays, panels = '/com/solus-project/budgie-panel/', '', set(), {}
 for line in subprocess.check_output(['dconf', 'dump', root], text=True).splitlines():
     if line.startswith('['):
         part = line.strip('[]')
     elif part.startswith('applets/') and re.match(r"name='.*[Tt]ray", line):
-        trays.add(re.search('{(.*)}', part)[1])
+        trays.add(part.split('/', 1)[1].strip('{}'))
     elif part.startswith('panels/') and line.startswith('applets='):
         panels[part] = ast.literal_eval(line.partition('=')[2])
 for part, applets in panels.items():
@@ -71,7 +74,8 @@ mine = Path.home() / '.config/omarchy/shell.json'
 found = json.loads((mine if mine.exists() else Path(os.environ.get('OMARCHY_PATH', '/usr/share/omarchy'), 'config/omarchy/shell.json')).read_text())
 layout = found['bar']['layout']
 for side, parts in layout.items():
-    layout[side] = [part for part in parts if part.get('id') != 'omarchy.tray']
+    if isinstance(parts, list):
+        layout[side] = [part for part in parts if 'omarchy.tray' not in (part, isinstance(part, dict) and part.get('id'))]
 mine.parent.mkdir(parents=True, exist_ok=True)
 mine.write_text(json.dumps(found, indent=2))
 MAP_SET'''
@@ -81,13 +85,13 @@ def icons_shown(g):
     """Fedora's GNOME shows no icons until its owner adds the extension for them; everywhere else they are there."""
     if g.desktop == 'fedora-gnome-wayland':
         g.ssh('sudo -n dnf --color=never install -y gnome-shell-extension-appindicator', 300)
-        g.ssh(GNOME.replace('WANTED', "['appindicatorsupport@rgcjonas.gmail.com']"))
+        g.ssh(FEDORA)
 
 
 def icons_gone(g):
-    ways = {'gnome': GNOME.replace('WANTED', '[]'), 'kde': PLASMA, 'cinnamon': CINNAMON, 'budgie': BUDGIE, 'nixos': WAYBAR, 'omarchy': OMARCHY}
+    ways = {'gnome': GNOME, 'kde': PLASMA, 'cinnamon': CINNAMON, 'budgie': BUDGIE, 'nixos': WAYBAR, 'omarchy': OMARCHY}
     g.ssh(next(way for name, way in ways.items() if name in g.desktop))
-    time.sleep(12)      # Plasma saves its panel only after ten seconds
+    time.sleep(2)
 
 
 def entry(g, change):
@@ -110,7 +114,9 @@ def stays_silent(g):
 
 
 def looked(g):
-    """What LOOK says, with put.gd's windows, and how long put.gd runs. The windows first: one that is there has its program running."""
+    """What LOOK says, with put.gd's windows, and how long put.gd runs. The windows first: one that is there has its program running.
+
+    A window that opened before anybody asked for windows may be missing in their list (Mint, 2026-12-24); its program never is."""
     windows, seen = g.ask('titles'), g.json(LOOK)
     first = next((at for name, at in seen['programs'] if name == 'putgd'), None)
     return dict(seen, runs=round(seen.pop('now') - first, 1) if first else None, windows=windows,
@@ -143,7 +149,7 @@ def after_login(g):
     with proves(g, ACTION, 'after a login its icon is in the bar', 'after-login.png'):
         g.expect(seen['icon'], 'put.gd started at login and its icon is not in the bar')
     with proves(g, ACTION, 'after a login it shows no window', 'after-login.png'):
-        g.expect(not seen['windows'], 'put.gd started at login and opened ' + ', '.join(seen['windows']))
+        g.expect(not seen['windows'] and seen['window_after'] is None, 'put.gd started at login and opened ' + (', '.join(seen['windows']) or 'a window'))
 
     icons_gone(g)
     g.break_here(stays_silent)
@@ -156,6 +162,7 @@ def after_login(g):
     g.frame('no-tray')
     g.expect_lab(not seen['tray'], 'the desktop still shows icons')
     with proves(g, ACTION, 'where the desktop shows no icons its window comes up by itself after about ten seconds', 'no-tray.png'):
+        g.expect_lab(WINDOW in seen['windows'] or seen['window_after'] is None, "the program of put.gd's window runs, and nothing tells whether the window is there")
         g.expect(WINDOW in seen['windows'], 'the desktop shows no icons, and no window of put.gd came up')
         g.expect(SOON <= (seen['window_after'] or 0) <= LATE, 'its window came %s s after its start' % seen['window_after'])
     return ('After a login put.gd ran with its icon in the bar and no window; without a place for icons its window came up by itself, %.0f s after the start.'
