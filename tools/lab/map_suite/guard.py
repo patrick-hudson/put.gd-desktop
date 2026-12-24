@@ -608,14 +608,15 @@ class Job:
         Last one first. It must be safe to run twice."""
         append(self.id, 'end', dict(argv=[str(word) for word in argv], cwd=os.getcwd()))
 
-    def run(self, argv, timeout=None, input=None, **popen):  # noqa: A002 - subprocess.run's name for it
+    def run(self, argv, timeout=None, input=None, lowered=True, **popen):  # noqa: A002 - subprocess.run's name for it
         """subprocess.run() in its own process group, under nice, and first in line if memory runs out.
-        Its exit status is the caller's to judge. Processes it leaves running belong to the job."""
+        Its exit status is the caller's to judge. Processes it leaves running belong to the job.
+        Not LOWERED: at the priority of this process, because put.gd is watched in it, and a person's put.gd is not under nice."""
         self.check()
-        lowered = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj; exec nice -n 10 "$@"', 'job', *map(str, argv)]
+        wrapped = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj; exec %s"$@"' % ('nice -n 10 ' if lowered else ''), 'job', *map(str, argv)]
         if input is not None:
             popen['stdin'] = subprocess.PIPE
-        process = subprocess.Popen(lowered, start_new_session=True, **popen)
+        process = subprocess.Popen(wrapped, start_new_session=True, **popen)
         try:
             start = processes()[process.pid][0]  # not waited for yet, so this is it even if it has ended
             append(self.id, 'pids', [process.pid, start])

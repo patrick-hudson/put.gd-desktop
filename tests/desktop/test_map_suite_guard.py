@@ -357,6 +357,19 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(said[:2], ['False', 'None'])
         self.assertIn('GiB of disk and had asked for 0.02 GiB', said[2])
 
+    def test_a_command_is_under_nice_unless_put_gd_is_watched_in_it(self):
+        said = self.script('''
+            say = 'import os; print(os.nice(0), open("/proc/self/oom_score_adj").read().strip())'
+            print(os.nice(0), flush=True)
+            with guard.Job('t', 1, 1, 60, output, 1) as job:
+                job.run([sys.executable, '-c', say])
+                done = job.run([sys.executable, '-c', say], lowered=False)
+            print(done.args == [sys.executable, '-c', say])
+        ''').communicate(timeout=30)[0].split()
+        own = int(said[0])
+        self.assertEqual(said.pop(), 'True')     # the caller's words, not the shell's around them
+        self.assertEqual(said[1:], [str(min(19, own + 10)), '800', str(own), '800'])     # first in line for memory in both
+
     def test_a_command_that_starts_while_the_job_is_being_stopped_is_stopped_too(self):
         said = self.script('''
             job, append = guard.Job('t', 1, 1, 60, output, 1), guard.append
