@@ -1082,6 +1082,15 @@ private slots:
    QTest::newRow("recovery codes with their state after a sentence")<<"Recovery codes | Each code works once | "+plainCode+" Unused | e2qz-swey Unused | 7r2p-b93p Unused | 65kq-hsww Unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p","key: 65kq-hsww"};
    QTest::newRow("numbered recovery codes with their state")<<"Here are your new recovery codes | 1. "+plainCode+" unused | 2. e2qz-swey unused | 3. 7r2p-b93p unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p"};
    QTest::newRow("recovery codes under a heading with 2FA before it")<<"Your 2FA backup codes | e2qz-swey 7r2p-b93p"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p"};
+   // #3787: wrapped heading and/or explanation ending on a one-word line right after "recovery codes".
+   QTest::newRow("recovery codes under a wrapped heading")<<"Backup Recovery | Codes | "+pair<<key<<pairs;
+   QTest::newRow("recovery codes under a wrapped two-word heading")<<"Backup | Codes | "+pair<<key<<pairs;
+   QTest::newRow("recovery codes under a wrapped heading and one-word explanation ending")<<"Backup Recovery | Codes | Save these single-use | recovery codes in a safe | place: | "+pair<<key<<pairs;
+   QTest::newRow("recovery codes after an unpunctuated sentence row ending on one word")<<"Save these single-use | recovery codes in a safe | place: | "+pair<<key<<pairs;
+   QTest::newRow("recovery codes after a sentence row ending on recovery codes and one word")<<"Keep your backup codes | safely: | "+pair<<key<<pairs;
+   QTest::newRow("a wrapped heading with prose only stays visible")<<"Backup Recovery | Codes | Store them in a safe | place."<<key<<QStringList{};
+   QTest::newRow("a wrapped heading before a table stays visible")<<"Backup Recovery | Codes | You have not generated any yet. | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   QTest::newRow("an unpunctuated sentence before a table stays visible")<<"You have used all of your | recovery codes in a safe | place. | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
    QTest::newRow("a button and a table after a recovery sentence")<<"Recovery codes | You have not generated any recovery codes yet | Enable | Hardware inventory | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
    QTest::newRow("a command after a recovery sentence")<<"Recovery codes | Run the command below to rotate them. | sudo putgd-admin-rotate-backup-codes"<<key<<QStringList{};
    // What only stands further down is no code.
