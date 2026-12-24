@@ -1211,9 +1211,11 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
   },clipboardChoice->currentData().toString());
  });
  auto* preferences=section(general,putgd::strings::settings::settings_window::startup_notifications());
+ preferencesForm_=preferences;
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
  notifications_=new PreferenceCheck(putgd::strings::settings::settings_window::show_desktop_notifications());notifications_->setObjectName("notifications");setting(preferences,putgd::strings::settings::settings_window::notifications(),notifications_,"/preferences/notifications",{});
+ trayNotice_=new PreferenceCaption({});trayNotice_->setObjectName("noTrayNotice");trayNotice_->setTextFormat(Qt::PlainText);trayNotice_->setTextInteractionFlags(Qt::TextSelectableByMouse);preferences->addRow(trayNotice_);preferences->setRowVisible(trayNotice_,false);
  {
   auto* save=Ui::label(strings::settings::settings_window::changes_save_automatically_when_valid(),"muted",this);
   save->setObjectName("settingsAutosaveHint");
@@ -3105,6 +3107,12 @@ void SettingsWindow::refreshDiagnostics(){
  const auto set=[this](const QString& key,const QString& value){capabilities_->findChild<QLabel*>("desktopSupport"+title(key))->setText(value);};
  const auto adapter=source["adapter"].toString();const QHash<QString,QString> adapters{{"gnome-wayland",putgd::strings::settings::settings_window::gnome_wayland()},{"kde-wayland",putgd::strings::settings::settings_window::kde_plasma_wayland()},{"budgie-wayland",putgd::strings::settings::settings_window::budgie_wayland()},{"wayland-data-control",putgd::strings::settings::settings_window::wayland_limited()},{"x11","X11"},{"x11-core","X11"},{"cinnamon-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"cinnamon-core-x11",putgd::strings::settings::settings_window::cinnamon_x11()},{"portal",putgd::strings::settings::settings_window::desktop_portal()}};set("integration",adapters.value(adapter,adapter.isEmpty()?putgd::strings::settings::settings_window::not_reported():adapter));for(const auto& action:QStringList{"region","window","desktop"})set(action,availability(capture.contains(action)?capture[action]:source[action]));QString shortcutState=availability(shortcuts);if(shortcuts["available"].toBool())for(const auto& binding:shortcuts["bindings"].toObject())if(binding.toObject()["state"]=="pending"){shortcutState=putgd::strings::settings::settings_window::waiting_confirmation();break;}set("shortcuts",shortcutState);set("tray",availability(data["trayAvailable"]));shortcuts_->setCommandReadiness(data["capabilities"].toObject());shortcuts_->setStatus(shortcuts);
  for(const auto& kind:QStringList{"window","desktop","monitor","delay"}){const auto reason=captureGap(capture.contains(kind)?capture[kind]:source[kind]);auto* label=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"GapLabel");auto* value=capabilities_->findChild<QLabel*>("desktopSupport"+title(kind)+"Gap");value->setText(reason.isEmpty()?QString{}:putgd::strings::settings::settings_window::unavailable_why(reason));label->setVisible(!reason.isEmpty());value->setVisible(!reason.isEmpty());}
+ if(trayNotice_&&preferencesForm_){
+  const bool noTray=data["trayAvailabilityKnown"].toBool()&&!data["trayAvailable"].toBool();
+  if(noTray)trayNotice_->setText(adapter==QLatin1String("gnome-wayland")?putgd::strings::settings::settings_window::no_tray_gnome():putgd::strings::settings::settings_window::no_tray());
+  preferencesForm_->setRowVisible(trayNotice_,noTray);
+  if(noTray)static_cast<PreferenceCaption*>(trayNotice_)->refreshHeight();
+ }
 }
 
 void SettingsWindow::refresh(bool preserveDrafts){

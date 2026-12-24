@@ -1155,7 +1155,7 @@ int main(int argc,char* argv[]) {
  // Deletions stop first, before the UI helper is waited for: none is admitted from here
  // on, and running ones have their helpers killed (#1602).
  const auto quitApplication=[&]{handingOver=true;history.stopDeletions();ui.shutdown([&]{app.quit();});};
- QTimer startupRecovery;startupRecovery.setSingleShot(true);startupRecovery.setTimerType(Qt::PreciseTimer);
+ QTimer startupRecovery,loginTrayGrace;startupRecovery.setSingleShot(true);startupRecovery.setTimerType(Qt::PreciseTimer);loginTrayGrace.setSingleShot(true);loginTrayGrace.setTimerType(Qt::PreciseTimer);
  // A window that refuses to open (a picker already open) says why in the tray, as the tray's other refusals do. A helper
  // that failed already reports through ui.failure below, and one that is stopping is put.gd quitting: neither repeats.
  putgd::TrayController tray(operations,[&](const QString& requested,const QString& activationToken){if(handingOver)return;startupRecovery.stop();
@@ -1362,7 +1362,18 @@ int main(int argc,char* argv[]) {
   if(!copied)tray.notifyFailure({"imgur_handoff_not_copied",putgd::strings::resident::main::put_gd_opened_imgur_com(),{}});
  });
  server.setDiagnosticsNotifications([&](const QJsonObject& result){tray.notifyDiagnosticsSaved(result);},[&](const QString& path){return putgd::TrayController::revealPackage(path,bundles.saved(path));});
- const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["commandLineTools"]=commandLineToolsStatus;diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
+ const auto trayKnown=[&]{return tray.available()||(tray.availabilityKnown()&&!loginTrayGrace.isActive());};
+ const auto noTrayNoticePath=stateRoot+"/no-tray-notice-shown";
+ bool noTrayNoticeShown=QFile::exists(noTrayNoticePath);
+ QObject::connect(&tray,&putgd::TrayController::availabilityChanged,&ui,[&](bool available){if(available)loginTrayGrace.stop();refreshSettingsDiagnostics();});
+ QObject::connect(&tray,&putgd::TrayController::availabilityResolved,&ui,refreshSettingsDiagnostics);
+ QObject::connect(&loginTrayGrace,&QTimer::timeout,&ui,refreshSettingsDiagnostics);
+ QObject::connect(&ui,&putgd::UiProcessController::mainWindowClosed,&tray,[&]{
+  if(noTrayNoticeShown||!trayKnown()||tray.available())return;
+  noTrayNoticeShown=true;QDir().mkpath(stateRoot);if(QFile f(noTrayNoticePath);f.open(QIODevice::WriteOnly|QIODevice::Truncate))f.write("1\n");
+  tray.notifyNoTrayRunning();refreshSettingsDiagnostics();
+ });
+ const auto fullDiagnostics=[&]{auto diagnostics=operations.diagnostics();diagnostics["loginStartup"]=loginStatus;{auto menu=fileManagerStatus;menu["encryptedEntry"]=encryptedEntryStatus;diagnostics["fileManagerMenu"]=menu;}diagnostics["commandLineTools"]=commandLineToolsStatus;diagnostics["loginSession"]=sessionWatch.status();diagnostics["shortcuts"]=source->capabilities()["shortcuts"];diagnostics["ui"]=ui.status();diagnostics["trayAvailable"]=tray.available();diagnostics["trayAvailabilityKnown"]=trayKnown();diagnostics["noTrayNoticeShown"]=noTrayNoticeShown;diagnostics["trayTint"]=tray.trayTint();diagnostics["trayIcon"]=tray.trayIconState();diagnostics["trayMenu"]=tray.trayMenuState();diagnostics["update"]=updates.status();return diagnostics;};
  server.setUiDiagnostics(fullDiagnostics);
  server.setCommandLineToolsDiagnostics([&]{return commandLineToolsStatus;});
  bundles.setDiagnostics(fullDiagnostics);
@@ -1543,6 +1554,7 @@ int main(int argc,char* argv[]) {
   // XDG autostart can precede the desktop's tray watcher or host. Give them a
   // bounded startup grace period before exposing the no-tray recovery window.
   // An editor or recording window already open has shown put.gd is running.
+  loginTrayGrace.start(10000);
   QObject::connect(&startupRecovery,&QTimer::timeout,&tray,[&]{if(!tray.available()&&operations.editingOperation().isEmpty()&&!operations.recording().active())showInitialView();});
   startupRecovery.start(10000);
  }

@@ -7572,6 +7572,14 @@ context = "Settings → General → Command line: inline status when running wit
 text = "Couldn't update commands in ~/.local/bin."
 context = "Settings → General → Command line: fallback inline error when updating ~/.local/bin failed without a specific message."
 
+[settings.settings_window.no_tray]
+text = "This desktop has no tray icon. put.gd keeps running when you close this window. Open it from your apps to bring the window back, or select Quit put.gd in ☰."
+context = "Settings → General → Startup and notifications: note shown as the last row when the desktop has no system tray."
+
+[settings.settings_window.no_tray_gnome]
+text = "This desktop has no tray icon. To get one on GNOME, install the AppIndicator extension (gnome-shell-extension-appindicator on Fedora), log out and back in, then turn it on."
+context = "Settings → General → Startup and notifications: note shown as the last row on GNOME when no system tray extension is active."
+
 [settings.settings_window.start_destinations]
 text = "Where should captures go?"
 context = "Heading when the user has no upload destinations."

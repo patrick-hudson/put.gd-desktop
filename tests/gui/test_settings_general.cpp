@@ -797,6 +797,36 @@ private slots:
   fixture.session.refreshSnapshot();
   PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),withCaptures);
  }
+ // #3921: Settings → General explains when the desktop has no tray icon, and hides once one appears.
+ void noTrayNoticeFollowsTrayAvailability(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  bool known=false,available=false;QString adapter="gnome-wayland";
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"trayAvailabilityKnown",known},{"trayAvailable",available},{"capabilities",QJsonObject{{"source",QJsonObject{{"adapter",adapter}}}}}};});
+  fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");window.resize(1280,800);window.show();
+  auto* notice=window.findChild<QLabel*>("noTrayNotice");QVERIFY(notice);
+  const auto inspectNote=[&]{
+   QString found;
+   window.settings()->settingsPageCommand({{"action","inspect"},{"page","General"}},[&](Error e,QJsonObject page){
+    QVERIFY(!e);
+    for(const auto& card:page["cards"].toArray())
+     for(const auto& row:card.toObject()["rows"].toArray())
+      for(const auto& note:row.toObject()["notes"].toArray())
+       if(note.toObject()["name"]=="noTrayNotice")found=note.toObject()["text"].toString();
+   });
+   return found;
+  };
+  PUTGD_TRY_VERIFY(notice->isHidden());QCOMPARE(inspectNote(),QString());
+  known=true;fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(notice->text(),putgd::strings::settings::settings_window::no_tray_gnome());
+  QVERIFY(!notice->isHidden());QCOMPARE(inspectNote(),putgd::strings::settings::settings_window::no_tray_gnome());
+  adapter="hyprland-wayland";fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(notice->text(),putgd::strings::settings::settings_window::no_tray());
+  QVERIFY(!notice->isHidden());QCOMPARE(inspectNote(),putgd::strings::settings::settings_window::no_tray());
+  available=true;fixture.session.refreshSnapshot();
+  PUTGD_TRY_VERIFY(notice->isHidden());QCOMPARE(inspectNote(),QString());
+ }
 };
 QTEST_MAIN(SettingsGui)
 #include "test_settings_general.moc"
