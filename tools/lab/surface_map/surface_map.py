@@ -358,15 +358,14 @@ def places_without(recipes, not_here):
 
 def say_with(model, rows):
     """The rows, whose passes also say what people have to install themselves for them. A failure says enough without it."""
-    entries, surface = automated.read('automation.json')['with'], {i['id']: i['surface'] for i in model['interactions']}
-    shows = {}
-    for name, recipes in automated.recipes()[0].items():
-        for recipe in recipes:
-            shows.setdefault(recipe, set()).add(surface.get(name))
+    plan, surface = automated.read('automation.json'), {i['id']: i['surface'] for i in model['interactions']}
+    surfaces = {recipe: {surface.get(name) for name in names} for recipe, names in automated.claims().items()}
 
     def said(row):
-        return [e['with'] for e in entries if e.get('desktop') in (None, row.get('desktop'))
-                and (row.get('recipe') == e['recipe'] if 'recipe' in e else e['surface'] in shows.get(row.get('recipe'), ()))]
+        # The result of a check that several recipes prove together names none of them.
+        recipes = [row['recipe']] if 'recipe' in row else plan['checks'].get(row.get('key'), {}).get('recipes', ())
+        return [e['with'] for e in plan['with'] if e.get('desktop') in (None, row.get('desktop'))
+                and any(r == e['recipe'] if 'recipe' in e else e['surface'] in surfaces.get(r, ()) for r in recipes)]
     return [{**row, 'sentence': '; '.join([*filter(None, [row.get('sentence', '').rstrip('.')]), *more])} if row['result'] == 'passed' and (more := said(row)) else row
             for row in rows]
 

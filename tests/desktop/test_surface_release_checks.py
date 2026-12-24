@@ -580,18 +580,31 @@ def test_an_action_that_only_a_check_in_a_guest_shows_can_also_not_apply():
     assert all('Sway' in note['why'] for notes in places.values() for note in notes)
 
 
-def test_a_pass_says_what_people_have_to_install_themselves_for_it():
-    def said(result='passed', desktop=FEDORA, **more):
-        row = auto(result, desktop=desktop, package='rpm' if desktop == FEDORA else 'deb', sentence='The menu is open.', **more)
-        return surface_map.say_with(MODEL, [row])[0]['sentence']
+def test_a_pass_says_what_people_have_to_install_themselves_for_it(tmp_path):
+    path, places = tmp_path / 'run.json', {s['id']: [s['label'], []] for s in MODEL['surfaces']}
+    extension = 'with the AppIndicator extension, which Fedora users install themselves'
+
+    def said(*rows, result='passed', desktop=FEDORA):
+        """What the front page and the detailed one say of these rows of one run."""
+        rows = [auto(result, desktop=desktop, package='rpm' if desktop == FEDORA else 'deb', sentence='The menu is open.', **row) for row in rows]
+        path.write_text(json.dumps({'schemaVersion': 2, 'checks': rows}), encoding='utf-8')
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=automated.load([path], MODEL))
+        cells = [row['sentence'] for i in data['interactions'] for c in i['desktops'].values() for row in c['automated']]
+        return [run['saw'][-1] for run in towers.automated_runs(data, places)], {words.rpartition('; ')[2] for words in cells}
     menu = dict(recipe='tray.context_menu', interactions=['tray.context-menu'])
-    assert said(**menu) == 'The menu is open; with the AppIndicator extension, which Fedora users install themselves'
-    assert said(**menu, desktop=MINT) == said(**menu, result='failed') == said(recipe='review.save', interactions=['review.save']) == 'The menu is open.'
-    assert said(recipe='text.accuracy', interactions=[], desktop=MINT).endswith("; with Tesseract's German data, which people install themselves")
-    names, surfaces = {name for shown in automated.recipes() for by in shown.values() for name in by}, {s['id'] for s in MODEL['surfaces']}
+    parts = [dict(key='start.tray', recipe=recipe) for recipe in ('tray.idle', 'tray.context_menu')]     # one result, without a recipe
+    guest = dict(key='lifecycle.quit', recipe='lifecycle.quit', interactions=['tray.menu-quit'])
+    listed = dict(key='two.menus', recipe='monitors.menus')      # only the release list has its actions
+    for rows in ([menu], parts, [guest], [listed]):
+        assert said(*rows) == ([extension], {extension}), rows
+        for other in (dict(desktop=MINT), dict(result='failed')):
+            assert all(extension not in words for words in (*said(*rows, **other)[0], *said(*rows, **other)[1])), rows
+    assert said(dict(recipe='x.y', interactions=[SCROLL])) == (['The menu is open.'], {'The menu is open.'})
+    assert said(dict(key='text.accuracy', recipe='text.accuracy', interactions=[]), desktop=MINT)[0] == ["with Tesseract's German data, which people install themselves"]
+    known, surfaces = automated.claims(), {s['id'] for s in MODEL['surfaces']}
     for entry in automated.read('automation.json')['with']:
         assert set(entry) - {'desktop'} in ({'with', 'recipe'}, {'with', 'surface'})
-        assert entry.get('recipe', 'text.accuracy') in names and entry.get('surface', 'tray') in surfaces
+        assert entry.get('recipe', 'text.accuracy') in known and entry.get('surface', 'tray') in surfaces
         assert entry.get('desktop', FEDORA) in {d['id'] for d in MODEL['desktops']} and ';' not in entry['with']
 
 
