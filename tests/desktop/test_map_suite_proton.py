@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -36,6 +37,11 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 3
     proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, float(os.environ.get('SHORTEST', 0))
     proton.alone = proton.online = lambda _: None
+
+    def try_the_cut(g):
+        if 'uncut' in os.environ.get('BAD', ''):
+            raise proton.CouldntRun('the network of this guest can not be cut and mended')
+    proton.try_the_cut = try_the_cut
     guest.Guest.ask = lambda self, command, *_, **__: [1]
 
     def tell(g, command, **_):
@@ -516,13 +522,68 @@ def test_a_check_leaves_time_to_take_its_links_back(tmp_path, monkeypatch):
     assert g.end - time.monotonic() > proton.TIDYING - 5 and limits == [(None, 60, True)]
 
 
+# A program that keeps its rules in a file, called as the scripts call iptables or nft.
+CUTTERS = dict(tables='''#!/bin/sh
+rules=$0.rules
+case "$*" in
+  *" -I "*) echo rule >> $rules;;
+  *" -D "*) [ -s $rules ] && sed -i 1d $rules;;
+  *" -C "*) [ -s $rules ];;
+esac''', nft='''#!/bin/sh
+rules=$0.rules
+case "$1 $2" in
+  "add table") echo "table inet $4" > $rules;;
+  "add chain") [ "$5" = out ] && [ "$6" = "{ type filter hook output priority 0; }" ];;
+  "add rule") [ "$*" = "add rule inet putgd_map_cut out oifname != lo tcp dport 443 drop" ] && echo rule >> $rules;;
+  "delete table") rm $rules;;
+  "list tables") [ ! -e $rules ] || cat $rules;;
+esac''')
+
+
+@pytest.mark.parametrize('there', [('iptables', 'ip6tables', 'nft'), ('iptables', 'ip6tables'), ('nft',), ()])
+def test_the_network_is_cut_with_what_the_guest_has(tmp_path, there):
+    for name in there:
+        (tmp_path / name).write_text(CUTTERS['nft' if name == 'nft' else 'tables'])
+        (tmp_path / name).chmod(0o700)
+    for name in ('sh', 'sed', 'rm', 'cat'):
+        (tmp_path / name).symlink_to(shutil.which(name))
+    run = lambda script: subprocess.run(['/bin/sh', '-c', script], env=dict(PATH=str(tmp_path)), capture_output=True, text=True)
+    rules = lambda: sum(len(p.read_text().splitlines()) for p in tmp_path.glob('*.rules'))
+    assert run(proton.CUT).returncode == (0 if there else 1) and rules() == (2 if there else 0)
+    assert run(proton.CUT).returncode == (0 if there else 1)       # once more, as after a first try that was cut short
+    done = run(proton.MEND)
+    assert done.returncode == 0 and not rules(), done.stdout
+    assert run(proton.MEND).returncode == 0
+    if there == ('nft',):
+        run(proton.CUT)
+        (tmp_path / 'rm').unlink()
+        done = run(proton.MEND)
+        assert done.returncode == 1 and 'still cut' in done.stdout
+
+
+@pytest.mark.parametrize('answers, fine', [(['reached', 'lost', 'reached'], True), (['reached', 'reached', 'reached'], False), (['lost', 'lost', 'lost'], False),
+                                           (['reached', 'lost', 'lost'], False), (['reached', '', 'reached'], False)])
+def test_the_cut_is_tried_before_the_session_goes_out(answers, fine):
+    done = []
+    g = SimpleNamespace(end=None, ssh=lambda script: done.append('look') or answers.pop(0) + '\n', root=lambda script, timeout=0: done.append({proton.CUT: 'cut', proton.MEND: 'mend'}[script]))
+    with contextlib.nullcontext() if fine else pytest.raises(CouldntRun, match='can not be cut'):
+        proton.try_the_cut(g)
+    assert done == ['look', 'cut', 'look', 'mend', 'look']
+
+
+def test_nothing_is_lent_to_a_guest_whose_network_can_not_be_cut(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start(BAD='uncut')
+    assert code == 75 and 'can not be cut' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
+
+
 @pytest.mark.parametrize('when', ['cutting', 'inside'])
 def test_the_network_comes_back_when_the_time_runs_out(when):
     asked, g = [], SimpleNamespace(end=time.monotonic() - 1)
 
     def root(script, timeout=300):
-        asked.append((' -I ' in script, g.end is None))
-        if when == 'cutting' and ' -I ' in script:
+        asked.append((script == proton.CUT, g.end is None))
+        if when == 'cutting' and script == proton.CUT:
             raise CouldntRun('a step in the guest did not end in time')
     g.root, before = root, g.end
     with pytest.raises(CouldntRun, match='in time'):
@@ -533,11 +594,11 @@ def test_the_network_comes_back_when_the_time_runs_out(when):
 
 def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch, tmp_path):
     from tools.lab.map_suite.checks import proton as checks
-    order, running, left = [], [True], [0]
+    order, running, left, cut = [], [True], [0], [None]
     monkeypatch.setattr(checks, 'tell', lambda g, command, **_: order.append(command) or dict(taken=0, left=left[0]))
     monkeypatch.setattr(checks, 'start', lambda g: order.append('start'))
     (tmp_path / proton.SENT).touch()
-    g = SimpleNamespace(check_out=tmp_path, tidying=lambda: order.append('tidying'), ask=lambda command: running[0], keep=lambda name, value: order.append(name))
+    g = SimpleNamespace(check_out=tmp_path, tidying=lambda: order.append('tidying') or cut[0], ask=lambda command: running[0], keep=lambda name, value: order.append(name))
 
     @checks.tidied
     def steps(g):
@@ -549,7 +610,12 @@ def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch
     with pytest.raises(guest.Failed):
         steps(g)
     assert order[3:] == ['tidying', 'start', 'tidy', 'links-left']      # put.gd had ended by itself
-    left[0] = 1
+    order.clear()
+    cut[0] = CouldntRun('the network is still cut')
+    with pytest.raises(CouldntRun, match='still cut'):
+        steps(g)
+    assert order == ['tidying', 'start', 'tidy', 'links-left']      # the links all the same
+    left[0], cut[0] = 1, None
     with pytest.raises(CouldntRun, match='may still be open'):
         steps(g)
     (tmp_path / proton.SENT).unlink()
@@ -675,7 +741,8 @@ def test_a_sweep_that_hangs_keeps_our_lock_and_nothing_else(tmp_path, lock, ours
     assert lock['released'] == ['map-suite-1'] * ours and proton.note(tmp_path)[1]['lock'] == 'free'
 
 
-def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch):
+@pytest.mark.parametrize('network', ['mended', 'broken'])
+def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch, network):
     guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red')))
     (tmp_path / proton.OVER).touch()
     (tmp_path / 'proton.sharing').mkdir()
@@ -686,6 +753,8 @@ def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch
 
     def command(*_, input, **__):
         scripts.append(input)
+        if 'iptables' in input and network == 'broken':
+            return SimpleNamespace(returncode=1, stderr='', stdout='')
         return SimpleNamespace(returncode=0, stderr='', stdout=json.dumps(dict(result=dict(taken=1, left=0) if ' tidy ' in input else [1])))
     monkeypatch.setattr(guest.lab, 'command', command)
     monkeypatch.setattr(guest.lab, 'ssh', lambda *_, **__: 'yes')

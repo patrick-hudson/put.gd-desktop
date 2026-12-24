@@ -376,9 +376,11 @@ class Lent(guest.Guest):
         tell(self, 'forget')
 
     def tidying(self):
-        """The check is over, however it ended, also at the end of its time. Taking its links back has time of its own."""
+        """The check is over, however it ended, also at the end of its time. Taking its links back has time of its own.
+
+        An error with the network is returned, not raised: the links come first."""
         self.end = time.monotonic() + TIDYING
-        online(self)
+        return reach(self)
 
     def frame(self, name):
         if name != 'end':       # attempt() takes that one of whatever is on the screen
@@ -441,7 +443,8 @@ def take_back(out):
     while time.monotonic() < end:
         g.end = end
         try:
-            online(g)
+            if wrong := reach(g):       # no reason to leave a link open: they are tried all the same
+                print(type(wrong).__name__, flush=True)
             for folder in open_links(out):
                 if not g.ask('processes'):
                     start(g)
@@ -477,14 +480,33 @@ def tell(g, command, timeout=240, **arguments):
     return g.ask(command, timeout, script='proton_guest.py', **arguments)
 
 
-CUT = 'OUTPUT ! -o lo -p tcp --dport 443 -j DROP'
+# With iptables, or on a system without it with nft. Whichever is there does both.
+RULE, TABLE = 'OUTPUT ! -o lo -p tcp --dport 443 -j DROP', 'putgd_map_cut'
+CUT = '''if command -v iptables >/dev/null; then
+  for t in iptables ip6tables; do $t -w 5 -I %s || exit 1; done
+else
+  nft add table inet %s && nft add chain inet %s out "{ type filter hook output priority 0; }" &&
+    nft add rule inet %s out oifname != "lo" tcp dport 443 drop || exit 1
+fi''' % (RULE, TABLE, TABLE, TABLE)
+# iptables -C ends with 1 only where there is no such rule. Without any of these programs nothing was cut.
+MEND = '''if command -v iptables >/dev/null; then
+  for t in iptables ip6tables; do
+    command -v $t >/dev/null || continue
+    while $t -w 5 -D %s 2>/dev/null; do :; done
+    $t -w 5 -C %s 2>/dev/null; [ $? = 1 ] || { echo "the network may still be cut ($t)"; exit 1; }
+  done
+elif command -v nft >/dev/null; then
+  nft delete table inet %s 2>/dev/null
+  left=$(nft list tables) || { echo "the network may still be cut (nft)"; exit 1; }
+  case "$left" in *%s*) echo "the network is still cut (nft)"; exit 1;; esac
+fi''' % (RULE, RULE, TABLE, TABLE)
 
 
 @contextlib.contextmanager
 def offline(g):
     """Proton is out of reach: what the guest sends to any secure web server is lost on the way, as in a bad network."""
     try:
-        g.root('for t in iptables ip6tables; do $t -w 5 -I %s || exit 1; done' % CUT)
+        g.root(CUT)
         yield
     finally:
         online(g)
@@ -494,11 +516,40 @@ def online(g):
     """Proton is in reach again, whatever happened before. This has a minute of its own, also when the check has used up its time."""
     before, g.end = g.end, None
     try:
-        # -C ends with 1 only where there is no such rule.
-        g.root('for t in iptables ip6tables; do while $t -w 5 -D %s 2>/dev/null; do :; done; $t -w 5 -C %s 2>/dev/null; [ $? = 1 ] || exit 1; done'
-               % (CUT, CUT), timeout=60)
+        g.root(MEND, timeout=60)
     finally:
         g.end = before
+
+
+def reach(g):
+    """online(), for whoever has something more important to do next: what went wrong, or None."""
+    try:
+        online(g)
+    except Exception as error:
+        return error
+
+
+SECURE_SERVER = '''python3 -c '
+import socket
+s = socket.socket()
+s.settimeout(5)
+try:
+    s.connect(("put.gd", 443))
+    print("reached")
+except TimeoutError:
+    print("lost")
+' '''
+
+
+def try_the_cut(g):
+    """Before the session goes out: whether this guest's network can be cut and mended, as the checks and their failures need it."""
+    look = lambda: g.ssh(SECURE_SERVER)[:20].strip()
+    found = [look()]
+    with offline(g):
+        found.append(look())
+    found.append(look())
+    if found != ['reached', 'lost', 'reached']:
+        raise CouldntRun('the network of this guest can not be cut and mended: %s' % ', '.join(word or 'no answer' for word in found))
 
 
 # --- the run
@@ -610,6 +661,7 @@ def execute(plan, out, red):
         for name in ('in_guest.py', 'proton_guest.py'):
             g.put(Path(__file__).with_name(name))
         note(out, screen=g.screen().size)
+        try_the_cut(g)
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
         while (works := look(out, 'before', 5)) is None:      # also when the job was stopped meanwhile
@@ -700,7 +752,8 @@ def finish(out, red):
           else 'the Proton lock is free of this run', flush=True)
     left = open_links(out)
     for tried in left:
-        print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. The lab\'s sweep takes it back after 12 hours.' % tried, flush=True)
+        print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. `proton_lab.py sweep-links` takes it back, by hand or in a '
+              'check of Tier 1, and only once it is 12 hours old.' % tried, flush=True)
     if not left:
         print('no link of this run is open', flush=True)
     found, files = search(out, red)
