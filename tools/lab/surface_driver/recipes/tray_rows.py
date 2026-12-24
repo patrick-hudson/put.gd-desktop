@@ -189,13 +189,9 @@ def update_row(ctx):
 READABLE_BADGE = 6      # pixels: in a smaller one the exclamation mark is less than half a pixel wide
 
 
-def _activity(ctx):
-    return ctx.call('ui.snapshot')['diagnostics']['trayIcon']['activity']
-
-
 def _last_operation(ctx, before):
     """What put.gd has done since, in words, where a failure was expected: the operations that aren't in BEFORE. And whether one of them failed."""
-    said, failed = ['put.gd shows ' + str(_activity(ctx))], False
+    said, failed = ['put.gd shows ' + str(tray._activity(ctx))], False
     for row in tray._recent(ctx):
         if row['id'] not in before:
             state = ctx.call('operation.inspect', {'id': row['id']})
@@ -245,7 +241,7 @@ def attention(ctx):
 
     def fail():
         """The hotkey is pressed, and put.gd has shown the failure. The window is on a page that no row leads to."""
-        ctx.wait(lambda: _activity(ctx) != 'failed', 'the badge of the last failure is over', timeout=15)
+        ctx.wait(lambda: tray._activity(ctx) != 'failed', 'the badge of the last failure is over', timeout=15)
         for view in ('history', 'settings'):        # the banner of the last failure goes with the change of the tab
             ctx.view('ui.show', {'view': view})
         tray._bound(ctx, 'clipboard')
@@ -253,7 +249,7 @@ def attention(ctx):
         time.sleep(2)       # put.gd takes the same failure within two seconds as one press
         ctx.keys(tray.CHORDS['clipboard'])
         try:
-            ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
+            ctx.wait(lambda: tray._activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
         except RecipeFailed:
             tray._frame(ctx, 'no-failure')
             said, failed = _last_operation(ctx, before)
@@ -314,7 +310,7 @@ def attention(ctx):
     tray._by_pixels(ctx)
     box, _, _ = tray._on_bar(ctx, tray._published_glyphs(ctx)[0])
     in_turn.act(ctx, fail, badge, shows=marked, names=icon, kept='with-the-badge')
-    over = lambda: ctx.wait(lambda: _activity(ctx) != 'failed', 'put.gd says that the failure was shown long enough', timeout=15)
+    over = lambda: tray._badge_over(ctx)
     over()
     in_turn.look(ctx, fail_and_see, plain, over, shows=bare, names=icon, kept='plain-again')
     press('Action failed')
@@ -569,7 +565,7 @@ class _Tooltip:
             shown = self.now()
             if shown and not (pictures and pictures[-1].size == shown.size and pictures[-1].tobytes() == shown.tobytes()):
                 pictures.append(shown)
-        over = ctx.broken or _activity(ctx) == 'idle'       # all that put.gd shows about the upload has been there
+        over = ctx.broken or tray._activity(ctx) == 'idle'       # all that put.gd shows about the upload has been there
         self.leave()
         if not pictures:
             ctx.blocked('the tooltip was there and went away before it could be read again')
@@ -630,12 +626,12 @@ def tooltip(ctx):
         server.control(holdBytes=before[0] + int(.3 * big))
         sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
         ctx._tray_uploads = [sent.get('operationId') or sent['id']]
-        ctx.wait(lambda: _activity(ctx) == 'uploading', 'put.gd uploads', timeout=20)
+        ctx.wait(lambda: tray._activity(ctx) == 'uploading', 'put.gd uploads', timeout=20)
         server_has(.3)
 
     def cancelled():
         tray._uploads_over(ctx)
-        ctx.wait(lambda: _activity(ctx) == 'idle', 'put.gd is idle again', timeout=15)
+        ctx.wait(lambda: tray._activity(ctx) == 'idle', 'put.gd is idle again', timeout=15)
 
     # The link of the last upload is copied. Plasma's own icon for the clipboard is there before that then, and moves nothing.
     tray._clipboard(ctx)
@@ -644,7 +640,7 @@ def tooltip(ctx):
     def refused():
         tray._sent(ctx, server, 'refused.txt', refused=True)
         # The operation ends a moment before the tray shows it, and the icon has to be the one of the failure when it is looked for.
-        if not tray._said(lambda: ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd shows the failure', timeout=5, interval=.1)):
+        if not tray._said(lambda: ctx.wait(lambda: tray._activity(ctx) == 'failed', 'put.gd shows the failure', timeout=5, interval=.1)):
             ctx.blocked('put.gd did not show the failure of the upload')
         time.sleep(.5)
 
@@ -661,7 +657,7 @@ def tooltip(ctx):
     def failed():
         lines = tip.read('failed')
         right = _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
-        if not right and not ctx.broken and _activity(ctx) != 'failed':
+        if not right and not ctx.broken and tray._activity(ctx) != 'failed':
             ctx.blocked('put.gd shows a failure for eight seconds, and they were over before the tooltip was read')
         ctx.expect(right, says_failed)
 
