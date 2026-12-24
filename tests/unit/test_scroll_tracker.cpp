@@ -9293,7 +9293,7 @@ void testOpeningVideoFastScroll() {
 // and see-through as on X: only its labels and its line are pinned. The page
 // between them changes there, but is not a video, and no blurred copy of a line
 // may take the place of the clear one, whichever of the two came first.
-enum class Under { Text, Video };
+enum class Under { Text, Video, NewText };
 void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int fromFrame, int slow, Under under) {
   constexpr int W = 800, H = 900, kBar = 54, kSpread = 9;
   constexpr int vx0 = 240, vx1 = 560, vy0 = 1100, vy1 = 1300;
@@ -9302,8 +9302,14 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
     for (size_t i = 0; i < page.px.size(); ++i)
       if (i % 4 != 3) page.px[i] = uint8_t(255 - page.px[i]);
   const int ground = dark ? 0 : 255;
+  // Its first rows as only the first picture shows them.
+  Buf before = page;
+  if (under == Under::NewText) {
+    const Buf other = makeProse(W, 400, 11);
+    for (size_t i = 0; i < other.px.size(); ++i) before.px[i] = i % 4 == 3 || !dark ? other.px[i] : uint8_t(255 - other.px[i]);
+  }
   const auto shown = [&](int picture) {
-    Buf p = page;
+    Buf p = picture ? page : before;
     if (under == Under::Video) fillFilm(p, vx0, vy0, vx1, vy1, picture);
     return p;
   };
@@ -9362,7 +9368,8 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
   // Downwards the rows beside it count: they go under it first, and only the
   // capture's first frame shows them clear.
   const bool down = !foot && !up;
-  const int y0 = lo + (foot ? 0 : down ? kBar : 2 * kBar), y1 = hi - (foot ? 2 * kBar : 0);
+  // Where the text changed, from the first row that two pictures show clear.
+  const int y0 = lo + (foot ? 0 : under == Under::NewText ? kBar + stops[2] + 4 : down ? kBar : 2 * kBar), y1 = hi - (foot ? 2 * kBar : 0);
   int film = INT_MAX;
   std::vector<int> off(size_t(W / 8) * size_t((y1 - y0) / 8 + 1), 0);
   for (int y = y0; y < y1; ++y)
@@ -9382,8 +9389,9 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
     film = std::min(film, other);
   }
   if (bad) std::fprintf(stderr, "  %s: %d pieces of text off\n", name, int(bad));
-  // A few are left where the first frames showed the bar's place only through it.
-  check(name, bad <= (down ? 5 : 12));
+  // A few are left where the first frames showed the bar's place only through
+  // it, and, where the text changed, in rows only one frame showed clear.
+  check(name, bad <= (under == Under::NewText ? 18 : down ? 5 : 12));
   if (under == Under::Video) check((std::string(name) + ": one picture of the video").c_str(), film == 0);
 }
 
@@ -9397,6 +9405,7 @@ void testSeeThroughBars() {
   testSeeThroughBar("a video that passes under a see-through bar", true, false, false, 0, 1, Under::Video);
   testSeeThroughBar("a video that passes under one quickly", true, false, false, 0, 3, Under::Video);
   testSeeThroughBar("a video that comes out from under one", true, false, true, 0, 1, Under::Video);
+  testSeeThroughBar("text that changes after the first picture", true, false, false, 0, 1, Under::NewText);
 }
 
 struct Group {
