@@ -307,6 +307,9 @@ def show_sensitive(ctx):
         rect = page.show(lines=albums.private_lines(), font='Sans 24')
         # GNOME, Plasma and mako hold a banner back, or draw the window over it, while this page has the whole screen.
         if text._hyprland(ctx):
+            # A second and a half after up() the page makes itself full screen once more, if it isn't. Under one Omarchy never shows a
+            # card: it closes the notification at once (Omarchy, 2026-12-24).
+            time.sleep(2)
             text._leaves_full_screen(ctx, page.role)
             rect = page.now(rect)
         else:
@@ -340,7 +343,11 @@ def show_sensitive(ctx):
 
         cinnamon = ctx.profile.get('notification_server') == 'cinnamon'
         # At once: a banner stays for some seconds only. GNOME, Cinnamon and Budgie keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
-        _cover(ctx, page)
+        if tray._cut_short(ctx):        # Omarchy keeps a card for eight seconds, and longer only while the pointer rests on it
+            tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            _cover_full_screen(ctx, page)
+        else:
+            _cover(ctx, page)
         if tray._gnome_shell(ctx):
             title = {**ctx.profile['notifications']['accessible'], 'name': FOUND_TEXT, 'visible': True, 'showing': True}
             drawn = ctx.wait(lambda: [n for n in ctx.accessible(title) if n.get('rect') and min(n['rect'][2:]) > 0], 'the notification is on the screen', timeout=4)
@@ -399,6 +406,16 @@ def _show_below(ctx, notice, title):
     ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice))
     ctx.wait(lambda: any(event['action'] == 'show-sensitive' for n in ctx.notifications() if n['id'] == notice['id']
                          for event in n.get('action_events', [])), 'the desktop reports the click on Show', timeout=5)
+
+
+def _cover_full_screen(ctx, page):
+    """Hyprland draws the question, a floating window, over the page beside it even while the page has the focus. Only a page in full screen
+    covers it, and Omarchy leaves a card that is there already above that. The pointer stays where it is."""
+    window = 'window="address:%s"' % ctx.geometry(page.role)['window_id']
+    for call in 'focus({%s})' % window, 'window.fullscreen({%s, action="set", mode="fullscreen"})' % window:
+        reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.' + call))['stdout'].strip()
+        if reply != 'ok':
+            ctx.blocked('Hyprland did not put the page over the question: ' + reply)
 
 
 def _cover(ctx, page):

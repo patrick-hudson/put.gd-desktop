@@ -24,3 +24,22 @@ def test_the_selection_lies_over_the_text_wherever_the_panel_is(monkeypatch, ser
             place()
     else:
         assert place() == [200, top, 600, 90]
+
+
+@pytest.mark.parametrize('answers, right', [(['ok', 'ok'], True), (['ok', 'no such window'], False), (['', 'ok'], False)])
+def test_the_page_covers_the_question_in_full_screen_on_omarchy(answers, right):
+    sent = []
+
+    def shell(command):
+        sent.append(command)
+        return {'stdout': answers[len(sent) - 1] + '\n'}
+
+    def blocked(words):
+        raise RecipeBlocked(words)
+    ctx = SimpleNamespace(shell=shell, blocked=blocked, geometry=lambda role: {'window_id': '0x5'})
+    if not right:
+        with pytest.raises(RecipeBlocked, match='did not put the page over the question'):
+            notices._cover_full_screen(ctx, SimpleNamespace(role='page'))
+        return
+    notices._cover_full_screen(ctx, SimpleNamespace(role='page'))
+    assert [('focus' in c, 'fullscreen' in c, 'address:0x5' in c) for c in sent] == [(True, False, True), (False, True, True)]
