@@ -19,8 +19,6 @@ from . import in_turn, selectors, tray
 # Unimplemented event controllers are declarations, not simulated coverage.
 BLOCKED = {
     'event.incomplete-uploads-kept': 'Needs a core-owned cleanup-eligible multipart journal and automatic cleanup trigger: the current fresh failed upload is retained for Retry, and manual cache.clear intentionally does not emit the event toast.',
-    'event.autostart-login': 'Needs a guest re-login controller, masked console login, and private XDG autostart propagation; executing start.sh is not login evidence.',
-    'event.session-logout': 'Needs a guest logout/re-login controller retaining the old resident PID/start identity and saved console frames; ui.quit is not logout evidence.',
     'event.resident-retired': 'Needs a resident tied to an ended real logind session and a fresh login launcher; changing XDG_SESSION_ID does not create an ended session.',
     'event.keyring-unlock': 'Needs an isolated locked OS keyring and protected console unlock input; never lock or use a personal keyring.',
 }
@@ -775,7 +773,8 @@ def _budgie_styles(ctx: Context):
     if _shell(ctx, settings + 'get com.solus-project.budgie-panel builtin-theme', "read whether Budgie's own style is on").strip() != 'true':
         ctx.blocked("Budgie's own style is off here, and this check knows only that one's light panel")
     program = lambda what, *names: ['sh', '-c', settings + what + ' org.gnome.desktop.interface gtk-theme' + ''.join(names), 'sh']
-    return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'), 'prove_light': True}
+    return {'light': 'HighContrast', 'dark': 'Pocillo-dark', 'read': program('get'), 'write': program('set', ' "$1"'),
+            'prove_light': True, 'sessionDconf': '.config/dconf', 'dconfSource': 'budgie-theme'}
 
 
 # What the page Plasma Style does. A changed file takes the old one's place in ~/.config, and put.gd watches that folder. In a check it
@@ -944,8 +943,9 @@ def _panel_theme_event(ctx: Context, spec, read, write):
     # A newly shared dconf database is observed by the resident's periodic
     # gsettings read. Do not choose the opposite tint from its stale baseline.
     if spec.get('sessionDconf'):
-        expected = 'dark' if 'dark' in values[0].casefold() else 'light'
-        before = ctx.wait(lambda: (t if (t := _result(ctx, 'ui.snapshot')['diagnostics']['trayTint'])['source'] == 'cinnamon-theme'
+        source = spec.get('dconfSource', 'cinnamon-theme')
+        expected = ('light' if values[0] == spec['light'] else 'dark') if source == 'budgie-theme' else ('dark' if 'dark' in values[0].casefold() else 'light')
+        before = ctx.wait(lambda: (t if (t := _result(ctx, 'ui.snapshot')['diagnostics']['trayTint'])['source'] == source
                                   and t['panel'] == expected else None),
                           'resident re-reads the shared native theme before baseline', timeout=15)
     else:
@@ -1212,7 +1212,7 @@ def _declare_blocked(interaction, reason):
     def declaration(ctx: Context):
         ctx.blocked(reason, issue=682)
     declaration.__name__ = interaction.replace('event.', '').replace('-', '_')
-    return recipe(interaction, desktop_drawn=interaction not in ('event.session-logout', 'event.resident-retired'))(declaration)
+    return recipe(interaction, desktop_drawn=interaction != 'event.resident-retired')(declaration)
 
 
 for _interaction, _reason in BLOCKED.items():

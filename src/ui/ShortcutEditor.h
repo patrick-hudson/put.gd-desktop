@@ -105,6 +105,7 @@ private:
  QString holderKey() const;
  QString holderProse() const;
  bool wholePageUnavailable() const;
+ bool captureAvailable() const;
  QString findDuplicateAction(const QString& excludingAction, const QString& portable) const;
 
  QLabel* holder_ = nullptr;

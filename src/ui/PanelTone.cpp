@@ -11,6 +11,8 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
+#include <functional>
+#include <memory>
 #include <optional>
 #ifdef Q_OS_LINUX
 #include <QDBusConnection>
@@ -134,6 +136,23 @@ QStringList waybarFolders(){
  folders.removeDuplicates();return folders;
 }
 QStringList desktops(){return qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':',Qt::SkipEmptyParts);}
+bool dconfTouches(const QString& prefix,const QStringList& changes,const QString& target){
+ for(const auto& change:changes.isEmpty()?QStringList{QString()}:changes){
+  const auto path=prefix+change;
+  if((target.endsWith('/')?path.startsWith(target):path==target)||(path.endsWith('/')&&target.startsWith(path)))return true;
+ }
+ return false;
+}
+void readGSettings(QObject* owner,const QProcessEnvironment& env,const QStringList& args,std::function<void(QString)> done){
+ auto* process=new QProcess(owner);process->setProcessChannelMode(QProcess::SeparateChannels);process->setStandardErrorFile(QProcess::nullDevice());
+ QObject::connect(process,&QProcess::finished,owner,[process,done](int code,QProcess::ExitStatus status){
+  const auto out=status==QProcess::NormalExit&&code==0?QString::fromUtf8(process->readAllStandardOutput().left(512)).trimmed().remove('\''):QString();
+  process->deleteLater();done(out);
+ });
+ QObject::connect(process,&QProcess::errorOccurred,owner,[process,done](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();done({});}});
+ QTimer::singleShot(3000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+ process->setProcessEnvironment(env);terminateWithParent(*process);process->start("gsettings",args);
+}
 }
 QString PanelTone::kdeSetting(const QString& file,const QString& group,const QString& key){return iniValue(firstSetting(file,group,key),group,key);}
 std::pair<bool,QString> PanelTone::decide(const Inputs& in){
@@ -154,6 +173,19 @@ std::pair<bool,QString> PanelTone::decide(const Inputs& in){
  if(names.contains("x-cinnamon")||names.contains("cinnamon")){
   const auto theme=in.cinnamonTheme.toLower();
   return theme.isEmpty()?std::pair<bool,QString>{false,"default"}:std::pair<bool,QString>{!theme.contains("dark"),"cinnamon-theme"};
+ }
+ if(names.contains("budgie")){
+  // Budgie's built-in theme draws #161616 except HighContrast (white); with it
+  // off, budgie-panel binds dark-theme to gtk-application-prefer-dark-theme,
+  // while third-party themes (even Pocillo-light) keep a dark panel.
+  if(in.budgieBuiltin=="true")
+   return in.gtkTheme.isEmpty()?std::pair<bool,QString>{false,"default"}:std::pair<bool,QString>{in.gtkTheme=="HighContrast","budgie-theme"};
+  if(in.budgieBuiltin=="false"&&!in.gtkTheme.isEmpty()){
+   if(in.gtkTheme=="HighContrast")return {true,"budgie-theme"};
+   if(in.budgieDark=="true")return {false,"budgie-theme"};
+   if(in.budgieDark=="false"&&in.gtkTheme.compare("adwaita",Qt::CaseInsensitive)==0)return {true,"budgie-theme"};
+  }
+  return {false,"default"};
  }
  if(names.contains("hyprland")){
   if(!in.omarchyColors.isEmpty())return {lightOmarchyBar(in.omarchyShell,in.omarchyColors),"omarchy-theme"};
@@ -184,7 +216,7 @@ PanelTone::PanelTone(QObject* parent):QObject(parent){
  // chosen on its own (Themes, Advanced settings, Desktop) only shows as dconf's
  // change notice (#702). It comes from /ca/desrt/dconf/Writer/NAME, NAME being
  // the profile's user-db (usually "user"), so any writer path is accepted.
- if(desktops().contains("x-cinnamon")||desktops().contains("cinnamon"))
+ if(desktops().contains("x-cinnamon")||desktops().contains("cinnamon")||desktops().contains("budgie"))
   QDBusConnection::sessionBus().connect(QString(),QString(),"ca.desrt.dconf.Writer","Notify",this,SLOT(dconfNotified(QString,QStringList,QString)));
 #endif
  refresh();
@@ -216,30 +248,34 @@ void PanelTone::refresh(){
    for(const auto& path:paths)if(QFile::exists(path))watcher_.addPath(path);
   }
  }
- if(!names.contains("x-cinnamon")&&!names.contains("cinnamon")){settle(in);return;}
- auto* process=new QProcess(this);process->setProcessChannelMode(QProcess::SeparateChannels);process->setStandardErrorFile(QProcess::nullDevice());
- connect(process,&QProcess::finished,this,[this,process,in]()mutable{
-  in.cinnamonTheme=QString::fromUtf8(process->readAllStandardOutput().left(512)).trimmed().remove('\'');process->deleteLater();settle(in);
- });
- connect(process,&QProcess::errorOccurred,this,[this,process,in](QProcess::ProcessError error){if(error==QProcess::FailedToStart){process->deleteLater();settle(in);}});
- QTimer::singleShot(3000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
- // The host's gsettings, with the host's GLib (#326).
- process->setProcessEnvironment(host::environment());
- terminateWithParent(*process);
- process->start("gsettings",{"get","org.cinnamon.theme","name"});
-}
-bool PanelTone::cinnamonThemeChanged(const QString& prefix,const QStringList& changes){
- static const QString theme=QStringLiteral("/org/cinnamon/theme/");
- // Each change is a path under the prefix: a key, or a directory (ending in
- // "/") that may lie above the theme schema, as a reset of /org/cinnamon/ does.
- for(const auto& change:changes.isEmpty()?QStringList{QString()}:changes){
-  const auto path=prefix+change;
-  if(path.startsWith(theme)||(path.endsWith('/')&&theme.startsWith(path)))return true;
+ const auto gen=++generation_;
+ if(!names.contains("kde")&&(names.contains("x-cinnamon")||names.contains("cinnamon"))){
+  // The host's gsettings, with the host's GLib (#326).
+  readGSettings(this,host::environment(),{"get","org.cinnamon.theme","name"},[this,in,gen](QString value)mutable{if(gen==generation_){in.cinnamonTheme=std::move(value);settle(in);}});
+  return;
  }
+ if(!names.contains("kde")&&names.contains("budgie")){
+  const auto env=host::environment();
+  auto state=std::make_shared<std::pair<Inputs,int>>(std::move(in),3);
+  auto take=[this,state,gen](QString Inputs::* field){
+   return [this,state,gen,field](QString value){if(gen==generation_){state->first.*field=std::move(value);if(--state->second==0)settle(state->first);}};
+  };
+  readGSettings(this,env,{"get","com.solus-project.budgie-panel","builtin-theme"},take(&Inputs::budgieBuiltin));
+  readGSettings(this,env,{"get","com.solus-project.budgie-panel","dark-theme"},take(&Inputs::budgieDark));
+  readGSettings(this,env,{"get","org.gnome.desktop.interface","gtk-theme"},take(&Inputs::gtkTheme));
+  return;
+ }
+ settle(in);
+}
+bool PanelTone::cinnamonThemeChanged(const QString& prefix,const QStringList& changes){return dconfTouches(prefix,changes,QStringLiteral("/org/cinnamon/theme/"));}
+bool PanelTone::budgieThemeChanged(const QString& prefix,const QStringList& changes){
+ for(const char* key:{"/com/solus-project/budgie-panel/builtin-theme","/com/solus-project/budgie-panel/dark-theme","/org/gnome/desktop/interface/gtk-theme"})
+  if(dconfTouches(prefix,changes,QString::fromLatin1(key)))return true;
  return false;
 }
 void PanelTone::dconfNotified(const QString& prefix,const QStringList& changes,const QString&){
- if(cinnamonThemeChanged(prefix,changes))debounce_.start();
+ const auto names=desktops();
+ if(names.contains("x-cinnamon")||names.contains("cinnamon")?cinnamonThemeChanged(prefix,changes):names.contains("budgie")&&budgieThemeChanged(prefix,changes))debounce_.start();
 }
 QString PanelTone::plasmaStyle(){
  const auto name=iniValue(firstSetting("plasmarc","Theme","name"),"Theme","name");

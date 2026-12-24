@@ -303,7 +303,7 @@
   {"id": "destinations.b2-links", "surface": "destinations", "kind": "field", "label": "S3, Backblaze B2, Cloudflare R2 and Google Cloud Storage: Who can open files, Links last", "titleSince": "2026-12-22", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "destinations.remove", "surface": "destinations", "kind": "menu-item", "label": "Remove destination… (confirm)", "to": "confirm", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "destinations.conflict", "surface": "destinations", "kind": "state", "label": "Conflict banner: Reload from file…; Retry saving", "to": "confirm", "source": "src/ui/SettingsWindow.cpp"},
-  {"id": "destinations.empty", "surface": "destinations", "kind": "state", "label": "No destinations yet", "source": "src/ui/SettingsWindow.cpp"},
+  {"id": "destinations.empty", "surface": "destinations", "kind": "state", "label": "Without a destination: Where should captures go?, with Add destination and Local copy settings", "source": "src/ui/SettingsWindow.cpp"},
   {"id": "destinations.autosave", "surface": "destinations", "kind": "state", "label": "Edits autosave after 400 ms; invalid fields stay local", "source": "src/ui/SettingsWindow.cpp"},
 
   {"id": "settings.nav", "surface": "settings-general", "kind": "button", "label": "Rail: General / Capture / Save & share / Shorteners / Text & redaction / Hotkeys / Advanced / Error log", "titleSince": "2026-12-22", "control": "settingsNavigation", "source": "src/ui/SettingsWindow.cpp"},
