@@ -2928,7 +2928,7 @@ def held_modifiers(ctx):
     _tell(ctx)
 
 
-# The pointer isn't in any picture of the guest's screen. X11 tells every program what it looks like now.
+# X11 tells every program what the pointer looks like now.
 POINTER = """python3 - <<'PUTGD_POINTER'
 import ctypes, json
 class Image(ctypes.Structure):
@@ -2969,26 +2969,49 @@ def _pointer(ctx, name):
 
 @recipe('editor.key-ctrl-cursor', needs=IMAGE, red=_in_turn)
 def ctrl_cursor(ctx):
-    """Over a mark the pointer says that a drag moves it. With Ctrl held it is the one that draws, as beside the mark."""
-    if ctx.profile.get('session') != 'x11':
-        ctx.blocked('only X11 tells a program what the pointer looks like, and the pictures of the guest leave it out', issue=CORE_ISSUE)
+    """Over a mark the pointer says that a drag moves it. With Ctrl held it is the one that draws, as before the mark was there."""
+    from tools.lab.surface_driver import pointer_shape
     with _session(ctx) as op:
-        _draw(ctx, op)
-        on_the_mark = _point(ctx, op, 470, 80)
-        ctx.hover(*_point(ctx, op, 100, 240))
-        draws = _pointer(ctx, 'pointer-beside-the-mark.png')
-        ctx.hover(*on_the_mark)
-        moves = _pointer(ctx, 'pointer-on-the-mark.png')
-        ctx.expect(moves != draws, 'on the mark the pointer looks different than beside it')
+        spot, away = _point(ctx, op, 470, 80), _point(ctx, op, 100, 260)
+        if ctx.profile.get('session') == 'x11':
+            go, read, same = lambda: ctx.hover(*spot), lambda name: _pointer(ctx, name), lambda one, other: one == other
+        else:
+            # Wayland tells no program. The screen of the virtual machine shows it, as to a person.
+            pointer = pointer_shape.Pointer(ctx, spot, away)
+            go, same = pointer.go, pointer_shape.same
+
+            def read(name):
+                found, picture = pointer.look()
+                _kept(ctx, name, picture)
+                return found
+        seen = {}
+
+        def becomes(name, wanted):
+            def look():
+                seen[name] = read('pointer-' + name + '.png')
+                return seen[name]
+            return pointer_shape.settles(look, wanted)
+
+        _tool(ctx, op, 'select')
+        go()
+        becomes('that-selects', lambda now: True)
+        _tool(ctx, op, 'blur')          # a blur can be grabbed anywhere, and one flat colour looks the same under it
+        go()
+        if not becomes('that-draws', lambda now: not same(now, seen['that-selects'])):
+            ctx.blocked('the pointer looks the same with a tool that selects and one that draws, so its shape can not be followed here')
+        ctx.drag(_point(ctx, op, 340, 20), _point(ctx, op, 600, 140))
+        ctx.wait(lambda: [shape['kind'] for shape in _inspect(ctx, op)['shapes']] == ['blur'], 'one mark drawn with the mouse')
+        go()
+        ctx.expect(becomes('on-the-mark', lambda now: not same(now, seen['that-draws'])), 'on the mark the pointer looks different than before the mark was there')
 
         def drawing():
-            with _claim(ctx, 'editor.key-ctrl-cursor', 'with Ctrl held on the mark the pointer looks as it does beside it', 'compared/pointer-with-ctrl.png'):
-                ctx.expect(_pointer(ctx, 'pointer-with-ctrl.png') == draws, 'with Ctrl held on the mark the pointer looks as it does beside it')
+            with _claim(ctx, 'editor.key-ctrl-cursor', 'with Ctrl held on the mark the pointer is the one that draws', 'compared/pointer-with-ctrl.png'):
+                ctx.expect(becomes('with-ctrl', lambda now: same(now, seen['that-draws'])), 'with Ctrl held on the mark the pointer is the one that draws')
         ctx.break_here()
         if _turning(ctx):
             _without(ctx, drawing, 'Ctrl')
         with ctx.held_keys('Ctrl'):
             drawing()
-        ctx.expect(_pointer(ctx, 'pointer-after-ctrl.png') == moves, 'without Ctrl it is the other one again')
+        ctx.expect(becomes('after-ctrl', lambda now: same(now, seen['on-the-mark'])), 'without Ctrl it is the one that moves the mark again, before the mouse moves')
         _frame(ctx, 'after')
     _tell(ctx)
