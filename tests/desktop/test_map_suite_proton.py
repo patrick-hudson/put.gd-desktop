@@ -396,7 +396,7 @@ def test_only_a_check_that_sent_something_can_have_left_a_link(tmp_path, capsys)
 
 def test_the_ordinary_runner_does_not_know_these_checks():
     lent = guest.choose('*', 'kubuntu-kde-wayland', 'deb', lent=True)
-    assert [c.name for c in lent] == ['proton.folder', 'proton.sharing'] and all(isinstance(c.red, tuple) for c in lent)
+    assert [c.name for c in lent] == ['proton.folder', 'proton.sharing', 'proton.history-link'] and all(isinstance(c.red, tuple) for c in lent)
     assert not {c.name for c in guest.choose('*', 'kubuntu-kde-wayland', 'deb')} & {c.name for c in lent}
     names = lambda text: [c.name for c in proton.chosen(text, 'kubuntu-kde-wayland', 'deb')]
     assert names('proton.sharing,proton.folder') == ['proton.sharing', 'proton.folder']
@@ -510,6 +510,19 @@ def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, 
     monkeypatch.setattr(inside.time, 'sleep', lambda _: None)
     # Taken back: late, and the one that ended just before it was cancelled. Left: odd, mute, unknown, and the upload that doesn't end.
     assert inside.tidy() == dict(taken=2, left=4) and cancelled == ['9', '8']
+
+
+def test_what_became_of_the_link_is_told_from_what_it_was_before(inside, monkeypatch, tmp_path):
+    monkeypatch.setattr(inside, 'WORK', tmp_path)
+    monkeypatch.setattr(inside.time, 'sleep', lambda _: None)
+    (tmp_path / 'proton-names.json').write_text('{"session": "s"}')
+    after = [dict(shareStatus='private'), dict(shareStatus='private'), dict(shareStatus='pending', shareOperationId='1'), dict(shareStatus='shared', shareOperationId='1')]
+    monkeypatch.setattr(inside, 'call', lambda method, params=None: after.pop(0) if len(after) > 1 else after[0])
+    assert inside.mark('x') == {} and inside.outcome('x') == dict(new=True, share='shared')
+    assert inside.outcome('x', seconds=.05) == dict(new=False, share='shared')      # nothing came of a second button
+    monkeypatch.setattr(inside, 'link_of', lambda id: LINK)
+    monkeypatch.setattr(inside, 'asked', lambda url: dict(opens=url == LINK, password=False))
+    assert inside.keep_link('x') == {} and inside.kept_link()['opens']
 
 
 def test_only_another_command_of_the_same_script_is_waited_for(inside, tmp_path):

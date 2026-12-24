@@ -6,6 +6,7 @@ put.gd can delete nothing at Proton. So the pictures are few and tiny, the folde
 failure runs only the part that it belongs to. Every link is taken back before the session goes home. No picture of Settings is
 looked at, because it shows the name of the account; what is kept says yes, no and numbers, and no name of a picture or a folder.
 """
+import contextlib
 import datetime as dt
 import functools
 import time
@@ -18,7 +19,8 @@ from tools.lab.map_suite.proof import proves
 from tools.lab.map_suite.proton import clean, offline, tell
 
 PACKAGES = ('deb', 'rpm', 'appimage')
-SETTINGS, NEW_FOLDER = 'put.gd', 'New Proton folder — put.gd'
+SETTINGS, NEW_FOLDER = 'put.gd', 'New Proton folder — put.gd'      # the first has History too
+QUESTION = 'Revoke share link — put.gd'
 LABEL, RADIO, SPIN = ['label'], ['radio button'], ['spin button', 'spin box']     # Qt says the second
 BUTTON, FIELD = ['push button', 'button', 'toggle button'], ['password text', 'text', 'entry']
 KEYS = {'-': ['minus']}
@@ -35,18 +37,18 @@ def type_in(g, text):
         g.key(*KEYS.get(letter) or (['shift', letter.lower()] if letter.isupper() else [letter]))
 
 
-def wheel(g, way, turns=2):
-    """Over the right edge of Settings, where nothing takes the wheel for itself."""
+def wheel(g, way, turns=2, down_to=50):
+    """Over the right edge of the window, where nothing takes the wheel for itself; DOWN_TO per cent of the screen's height."""
     width, height = g.screen().size
-    place = width * 9 // 10, height // 2
+    place = width * 9 // 10, height * down_to // 100
     lab.pointer(g.run, *place, width, height)
     for down in (True, False) * turns:
         lab.pointer(g.run, *place, width, height, down=down, button='wheel-' + way)
     time.sleep(.4)
 
 
-def in_view(g, name, roles):
-    """Bring this control of Settings to the middle of the window, or as near to it as the page goes.
+def in_view(g, name, roles, **where):
+    """Bring this control of Settings, or of the details in History, to the middle of the window, or as near to it as the page goes.
 
     At the lower edge the page is cut off. A control above the page still has a place, but there the bar at the top gets the click."""
     before = None
@@ -56,20 +58,20 @@ def in_view(g, name, roles):
         except CouldntRun:
             if turn == 39:
                 raise
-            wheel(g, 'down' if turn < 15 else 'up')     # first further down, and then all the way back
+            wheel(g, 'down' if turn < 15 else 'up', **where)     # first further down, and then all the way back
             before = None
             continue
         high = place['y'] < place['height'] * .2
         if not high and place['y'] <= place['height'] * .55 or place['y'] == before:
             break
         before = place['y']
-        wheel(g, 'up' if high else 'down')
+        wheel(g, 'up' if high else 'down', **where)
     g.expect_lab(place['y'] >= place['height'] * .14, 'a control of Settings stays behind the bar at the top')
 
 
-def press(g, name, roles, window=SETTINGS):
+def press(g, name, roles, window=SETTINGS, **where):
     if window == SETTINGS:
-        in_view(g, name, roles)
+        in_view(g, name, roles, **where)
     g.click(window, name, roles=roles)
 
 
@@ -315,3 +317,85 @@ def sharing(g):
             g.expect("didn't answer within 9 seconds" in said and 7 < took < 20, 'after %s seconds Settings says: %s' % (took, said))
     return ('Keep private made no link; a link got the stored password and ended after two days; the next one had no password; '
             'without a network put.gd gave up after the 9 seconds of Request deadline.')
+
+
+# --- the link in History
+
+def never_shared(g):
+    """The link is never made: the network goes away just before Create share link."""
+    g.stays_offline = True
+
+
+def never_asked(g):
+    """Inspect link does not get to Proton."""
+    g.stays_offline = True
+
+
+def gone_anyway(g):
+    """The link is taken back although the question was answered with Cancel."""
+    tell(g, 'revoke', id=g.sent)
+
+
+def link_stays(g):
+    """Revoke link does not get to Proton: the network goes away just before the answer."""
+    g.stays_offline = True
+
+
+def under_history(g, name):
+    """Click a button in the details beside History's list. The wheel turns them only below the preview."""
+    press(g, name, BUTTON, down_to=80)
+
+
+def after(g, button, away=False):
+    """Click BUTTON, without a network if AWAY; what became of the link then."""
+    with offline(g) if away else contextlib.nullcontext():
+        button()
+        return tell(g, 'outcome', id=g.sent)
+
+
+@guest_check('proton.history-link', packages=PACKAGES, timeout=900, lent=True, red=(never_shared, never_asked, gone_anyway, link_stays),
+             interactions=('history.proton-sharing', 'confirm.revoke-link'), checks=())
+@tidied
+def history_link(g):
+    start(g)
+    tell(g, 'connect', deadline=20000, folder=True)
+    g.stays_offline = False
+    sent = tell(g, 'upload', label='history')
+    g.sent = sent['id']
+    g.expect_lab(sent['share'] == 'private' and not sent['link'], 'the upload had a link before Create share link was pressed')
+    tell(g, 'in_history', id=g.sent)
+    g.break_here(never_shared)
+    made = after(g, lambda: under_history(g, 'Create share link'), away=g.stays_offline)
+    made = dict(made, opens=tell(g, 'stranger', id=g.sent)['opens'])
+    g.keep('created', made)
+    with proves(g, 'history.proton-sharing', 'Create share link makes a link that somebody without an account can open', 'created.json'):
+        g.expect(made == dict(new=True, share='shared', opens=True), 'Create share link made no link that opens')
+    if only(g, never_asked):
+        lost = after(g, lambda: under_history(g, 'Inspect link'), away=True)
+        g.expect_lab(lost['new'] and lost['share'] != 'shared', 'without a network Inspect link still found the link')
+        g.break_here(never_asked)
+        found = after(g, lambda: under_history(g, 'Inspect link'), away=g.stays_offline)
+        g.keep('inspected', dict(without_a_network=lost, with_one=found))
+        with proves(g, 'history.proton-sharing', 'Inspect link asks Proton, and History knows the link again', 'inspected.json'):
+            g.expect(found == dict(new=True, share='shared'), 'after Inspect link History does not say that the link is there')
+    if only(g, gone_anyway):
+        under_history(g, 'Revoke link…')
+        g.click(QUESTION, 'Cancel')
+        g.break_here(gone_anyway)
+        time.sleep(5)
+        left = tell(g, 'stranger', id=g.sent)['opens']
+        g.keep('cancelled', dict(opens=left))
+        with proves(g, 'confirm.revoke-link', 'Cancel leaves the link as it is', 'cancelled.json'):
+            g.expect(left, 'the link is gone after Cancel')
+    if only(g, link_stays):
+        tell(g, 'keep_link', id=g.sent)
+        under_history(g, 'Revoke link…')
+        g.ask('spot', title=QUESTION, name='Revoke link')
+        g.break_here(link_stays)
+        gone = dict(after(g, lambda: g.click(QUESTION, 'Revoke link'), away=g.stays_offline), opens=tell(g, 'kept_link')['opens'])
+        g.keep('revoked', gone)
+        for shown in ('history.proton-sharing', 'confirm.revoke-link'):
+            with proves(g, shown, 'Revoke link… asks first, and after Revoke link Proton has the link no more', 'revoked.json'):
+                g.expect(gone == dict(new=True, share='revoked', opens=False), 'after Revoke link the link is still there')
+    return ('Create share link made a link that opens; Inspect link found it again after the network was back; Cancel left it alone; '
+            'Revoke link took it back.')

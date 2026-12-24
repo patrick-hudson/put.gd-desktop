@@ -177,6 +177,51 @@ def sharing(method, id):
                 'Proton answering about the link', 120).get('status')
 
 
+def in_history(id):
+    """Open History on this upload, with its details beside the list."""
+    call('ui.show', dict(view='history'))
+    chosen = call('ui.history', dict(action='select', ids=[id]))['selectedIds']
+    call('ui.history', dict(action='openDetails'))
+    if chosen != [id]:
+        raise CannotLook('History did not select the upload')
+    return mark(id)
+
+
+def mark(id):
+    """Remember the last change of this upload's link, so that the next one can be told from it."""
+    names(change=call('history.detail', dict(id=id)).get('shareOperationId') or '')
+    return {}
+
+
+def outcome(id, seconds=90):
+    """What History says of the link after the button that was just pressed; `new` is no when nothing came of it."""
+    def look():
+        detail = call('history.detail', dict(id=id))
+        return (detail.get('shareOperationId') or '') != names()['change'] and detail.get('shareStatus') != 'pending' and detail
+    end, found = time.monotonic() + seconds, look()
+    while not found and time.monotonic() < end:
+        time.sleep(.5)
+        found = look()
+    state = found or call('history.detail', dict(id=id))
+    mark(id)
+    return dict(new=bool(found), share=state.get('shareStatus'))
+
+
+def keep_link(id):
+    """Remember the link itself, here: once it is revoked, History has it no more, and what Proton says of it is what counts."""
+    names(link=link_of(id))
+    return {}
+
+
+def kept_link():
+    return asked(names()['link'])
+
+
+def revoke(id):
+    """Take the link back without History's button."""
+    return dict(share=sharing('history.revokeLink', id))
+
+
 def landed(id, name):
     """Whether Proton has this upload in the folder NAME. put.gd's helper asks Proton for the file, its folder and its content each time."""
     receipt = next(r for r in rows() if r['id'] == id)['receipt']
@@ -276,6 +321,7 @@ def tidy(patience=100):
 
 
 COMMANDS = dict(connect=connect, change=change, select=select, saved=saved, keep_password=keep_password, old_password=old_password, forget=forget, clipboard=clipboard, at_proton=at_proton, shown=shown, upload=upload, landed=landed,
+                in_history=in_history, outcome=outcome, keep_link=keep_link, kept_link=kept_link, revoke=revoke,
                 stranger=stranger, tidy=tidy)
 
 
