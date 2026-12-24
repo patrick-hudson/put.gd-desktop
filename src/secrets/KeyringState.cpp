@@ -94,7 +94,13 @@ public:
                             return finish(KeyringUnlock::Skipped);
                         connect(new QDBusServiceWatcher(secretsService(), bus, QDBusServiceWatcher::WatchForUnregistration, this),
                                 &QDBusServiceWatcher::serviceUnregistered, this, [this] { finish(KeyringUnlock::Skipped); });
-                        async("Prompt", {QString()}, [](const QDBusMessage&) {}, false, promptPath_, promptInterface());
+                        auto* call = new QDBusPendingCallWatcher(bus.asyncCall(makeCall(secretsService(), promptPath_, promptInterface(), "Prompt", {QString()})), this);
+                        connect(call, &QDBusPendingCallWatcher::finished, this, [this, call] {
+                            const auto reply = call->reply();
+                            call->deleteLater();
+                            if (finished_ || reply.type() == QDBusMessage::ReplyMessage || reply.errorName() == QLatin1String("org.freedesktop.DBus.Error.NoReply")) return;
+                            finish(reply.errorName() == QLatin1String("org.freedesktop.DBus.Error.UnknownObject") ? KeyringUnlock::Dismissed : KeyringUnlock::Skipped);
+                        });
                     });
                 }, true);
             });
@@ -115,7 +121,6 @@ private:
             if (finished_) return;
             if (reply.type() != QDBusMessage::ReplyMessage) {
                 if (optional && reply.errorName() != QLatin1String("org.freedesktop.DBus.Error.NoReply")) next(reply);
-                else if (!promptPath_.isEmpty() && reply.errorName() == QLatin1String("org.freedesktop.DBus.Error.UnknownObject")) finish(KeyringUnlock::Dismissed);
                 else finish(KeyringUnlock::Skipped);
                 return;
             }

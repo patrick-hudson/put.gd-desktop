@@ -15,10 +15,12 @@ struct FakeKeychain final : CredentialStore {
     QStringList asked; // the entries an unlock read
     QList<bool> allowedPrompt;
     bool locked = false;
+    bool unlockOnFirst = false;
     bool keychainLocked() const override { return locked; }
     void unlock(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
         asked.append(reference["reference"].toString());
         allowedPrompt.append(collectionUnlockAllowed());
+        if (locked && unlockOnFirst) { locked = false; reply({}); return; }
         reply(locked ? Error{"credential_store_unavailable", "synthetic", {}} : Error{});
     }
     void save(const QString&, const QJsonObject&, Credentials, std::function<void(Error)> reply) override { reply({}); }
@@ -124,16 +126,32 @@ private slots:
         rig.store.allowedPrompt.clear();
         rig.run("unlockCredentials", "unsaved");
         QCOMPARE(rig.store.allowedPrompt, QList<bool>{true});
-        // With one saved destination, startup runs it first with collection unlock allowed.
+        // With two saved destinations and a locked keyring, Cancel at start asks only once;
+        // once the first unlock opens the keyring, both destinations load without prompting again.
         Rig rig2;
         rig2.store.locked = true;
         rig2.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
-        rig2.use({"unsaved", "saved"}, {}, false);
-        rig2.status.keychainWritten("putgd/saved");
+        rig2.use({"unsaved", "saved-a", "saved-b"}, {}, false);
+        rig2.status.keychainWritten("putgd/saved-a");
+        rig2.status.keychainWritten("putgd/saved-b");
         rig2.setup.unlockSavedCredentials();
         PUTGD_TRY_VERIFY(rig2.setup.savedCredentialsSettled());
-        QCOMPARE(rig2.store.asked, QStringList{"putgd/saved"});
+        QCOMPARE(rig2.store.asked.size(), 1);
+        QVERIFY(rig2.store.asked.first() == "putgd/saved-a" || rig2.store.asked.first() == "putgd/saved-b");
         QCOMPARE(rig2.store.allowedPrompt, QList<bool>{true});
+        // Once the first startup unlock opens the keyring, the second saved destination loads too.
+        Rig rig3;
+        rig3.store.locked = true;
+        rig3.store.unlockOnFirst = true;
+        rig3.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig3.use({"unsaved", "saved-a", "saved-b"}, {}, false);
+        rig3.status.keychainWritten("putgd/saved-a");
+        rig3.status.keychainWritten("putgd/saved-b");
+        rig3.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig3.setup.savedCredentialsSettled());
+        QVERIFY(rig3.store.asked.contains("putgd/saved-a"));
+        QVERIFY(rig3.store.asked.contains("putgd/saved-b"));
+        QCOMPARE(rig3.store.allowedPrompt.first(), true);
     }
     // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {

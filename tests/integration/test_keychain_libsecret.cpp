@@ -12,6 +12,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTimer>
 #include "fixtures/Waits.h"
 #include <dlfcn.h>
 using namespace putgd;
@@ -112,6 +113,19 @@ public:
             const auto objects = pendingPrompts.take(message.path());
             if (unlockMode == "prompt-error") return refuse("org.freedesktop.Secret.Error.Failed", "CLI prompter not available");
             if (unlockMode == "stale-prompt") return refuse("org.freedesktop.DBus.Error.UnknownObject", "Unknown object");
+            if (unlockMode == "slow-prompt" || unlockMode == "prompt-noreply") {
+                const auto path = message.path();
+                const bool noReply = unlockMode == "prompt-noreply";
+                if (noReply) refuse("org.freedesktop.DBus.Error.NoReply", "delayed prompt");
+                else reply({});
+                QTimer::singleShot(noReply ? 100 : 2200, this, [this, connection, path, objects] {
+                    locked = false;
+                    auto signal = QDBusMessage::createSignal(path, "org.freedesktop.Secret.Prompt", "Completed");
+                    signal.setArguments({false, QVariant::fromValue(QDBusVariant(QVariant::fromValue(objects)))});
+                    connection.send(signal);
+                });
+                return true;
+            }
             const bool dismissed = unlockMode == "cancel";
             if (!dismissed) locked = false;
             reply({});
@@ -283,13 +297,20 @@ private slots:
         QCOMPARE(error.code, QString("credential_access_denied"));
         QVERIFY(error.details["locked"].toBool());
         QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
-        // 4) Pressing Unlock again and accepting opens the keyring and loads the saved credentials.
-        service.unlockMode = "accept";
+        // 4) Pressing Unlock again with a slow Prompt reply still waits for Completed and loads credentials.
+        service.unlockMode = "slow-prompt";
         run();
         QVERIFY2(!error, qPrintable(error.code));
         QCOMPARE(service.collectionUnlocks, 4);
         QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // 4b) Prompt returning NoReply still waits for Completed instead of giving up on the open window.
+        store.forget("profile", reference);
+        service.locked = true;
+        service.unlockMode = "prompt-noreply";
+        run();
+        QVERIFY2(!error, qPrintable(error.code));
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
         // 5) Unlocked keyring still loads even when collection unlock is disabled.
         store.forget("profile", reference);
         store.setAllowCollectionUnlock(false);
