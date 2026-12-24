@@ -6001,13 +6001,12 @@ void ScrollTracker::keepCopy(const FrameView& f, const Signature& cur, FrameCopy
             std::memcpy(&copy.px[(size_t(y) * width_ + x0) * 4], f.row(y) + size_t(x0) * 4, size_t(x1 - x0) * 4);
         }
     }
-    // Always keep the two outer edge cells fresh so finish() can restore
-    // page-side sub-pixels of a blocked dynamic edge cell (#3257).
-    for (const int c : {0, C - 1}) {
-      if (c < 0 || c >= C) continue;
-      const int x0 = c * P, x1 = std::min(width_, x0 + P);
+    // Always keep cell 0 fresh so finish() can restore page-side sub-pixels of
+    // a blocked left-edge dynamic cell (#3257).
+    if (C > 0) {
+      const int x1 = std::min(width_, P);
       for (int y = 0; y < height_; ++y)
-        std::memcpy(&copy.px[(size_t(y) * width_ + x0) * 4], f.row(y) + size_t(x0) * 4, size_t(x1 - x0) * 4);
+        std::memcpy(&copy.px[size_t(y) * width_ * 4], f.row(y), size_t(x1) * 4);
     }
     copy.syncedAt = frameSerial_;
     copy.excl = excl_;
@@ -7405,18 +7404,16 @@ FrameView ScrollTracker::straighten(const FrameView& given) {
     std::memcpy(out, gone ? goneRow_.data() : given.row(from), bytes);
     if (from == y && !gone) continue;
     // What stays on the screen didn't move with the lines. For a cell shared
-    // with a known edge (static pane or transient edge mark), leave its
-    // page-side sub-pixels straightened with the page (#3257).
+    // with a dynamic edge mark (#3257), leave its page-side sub-pixels
+    // straightened with the page.
     const uint8_t *here = &shift_->stays[size_t(y) * cells_], *there = &shift_->stays[size_t(from) * cells_];
     for (int c = 0; c < cells_; ++c) {
       if (!here[c] && !there[c]) continue;
       const int x0 = c * opts_.cellPx, x1 = std::min(width_, x0 + opts_.cellPx);
       int keepLo = x0, keepHi = x1;
       for (const PaneEdge& e : paneEdges_)
-        if (e.sharedCell == c && e.xFrom < e.xTo) {
-          if (e.dir > 0) keepHi = std::min(keepHi, e.xFrom);
-          else if (e.dir < 0) keepLo = std::max(keepLo, e.xTo);
-        }
+        if (e.dynamic && e.sharedCell == c && e.xFrom < e.xTo && e.dir > 0)
+          keepHi = std::min(keepHi, e.xFrom);
       if (keepLo < keepHi)
         std::memcpy(out + size_t(keepLo) * 4, given.row(y) + size_t(keepLo) * 4, size_t(keepHi - keepLo) * 4);
     }
@@ -9361,6 +9358,8 @@ void ScrollTracker::noteStatic(const FrameView& f, int d, const FrameView* raw) 
     // whose sharedCell was left unstraightened by UnevenLines, immediately
     // straighten its page-side sub-pixels [xFrom, xTo) in `straight_` so
     // recordEdgeStrips and compose see aligned pixels on this frame too.
+    // `*work_`'s signature for cell 0 still reflects pre-straightened pixels
+    // on this discovery frame, which is benign because cell 0 is blocked here.
     if (raw && shift_ && f.data == straight_.data()) {
       const size_t bytes = size_t(W) * 4;
       for (const PaneEdge& e : paneEdges_) {
@@ -9396,11 +9395,10 @@ void ScrollTracker::noteStatic(const FrameView& f, int d, const FrameView* raw) 
   recordEdgeStrips(f, d, lastPos_ + d);
   // Only now the watched pixels of this frame take the place of the last one's
   // (the rows above were still read as the frame before left them). Always keep
-  // the outermost edge columns (0..1 and C-2..C-1) plus active dynamic edge
-  // columns current so transient left/right edge marks (e.g. Konsole's scroll
-  // highlight bar, #3257) stay inspectable even after watchCols_ empties.
+  // the two leftmost cells (0..1) current so a transient left-edge mark (e.g.
+  // Konsole's scroll highlight bar, #3257) stays inspectable even after
+  // watchCols_ empties.
   const int leftEdgePx = std::min(W, 2 * P);
-  const int rightEdgePx = std::max(leftEdgePx, std::max(0, C - 2) * P);
   for (int y = 0; y < H; ++y) {
     uint8_t* dst = &staticPx_[size_t(y) * W * 4];
     const uint8_t* src = f.row(y);
@@ -9411,7 +9409,6 @@ void ScrollTracker::noteStatic(const FrameView& f, int d, const FrameView* raw) 
       }
     }
     if (leftEdgePx > 0) std::memcpy(dst, src, size_t(leftEdgePx) * 4);
-    if (rightEdgePx < W) std::memcpy(dst + size_t(rightEdgePx) * 4, src + size_t(rightEdgePx) * 4, size_t(W - rightEdgePx) * 4);
   }
   exclWas_ = excl_;
 }
@@ -9576,13 +9573,12 @@ void ScrollTracker::updateDynamicEdges(const FrameView& f, int d, const std::vec
     }
     return n;
   };
-  // Fast exit on the common case where neither outer edge cell is blocked and
-  // no dynamic edge is active yet: zero pixel work per frame.
+  // Fast exit on the common case where cell 0 is not blocked and no dynamic
+  // edge is active yet: zero pixel work per frame. Only cell 0 is checked
+  // (the right edge C - 1 sits in the scrollbar margin and is left alone).
   const bool checkLeft = !isStatic_[0] && !staticTouches(0) && !staticTouches(1);
-  const bool checkRight = C > 2 && !isStatic_[size_t(C - 1)] && !staticTouches(C - 1) && !staticTouches(C - 2);
   const int leftBlk = checkLeft ? colBlk(0) : 0;
-  const int rightBlk = checkRight ? colBlk(C - 1) : 0;
-  if (dynamicEdges_.empty() && leftBlk < 2 && rightBlk < 2) return;
+  if (dynamicEdges_.empty() && leftBlk < 2) return;
   // When UnevenLines straightened this frame but left cell `c` unstraightened
   // (shift_->stays), sample `raw` at `y + shift_->from[y]` to inspect the exact
   // aligned pixels that straightening would place in `c`.
@@ -9647,43 +9643,33 @@ void ScrollTracker::updateDynamicEdges(const FrameView& f, int d, const std::vec
     }
     return ev;
   };
-  // Maintain existing dynamic edges: drop if a static edge took over or the
-  // page-side sub-strip stops agreeing with the page's motion. Only require
-  // pixel agreement here (not blockedPageBg, which can dip to 0 on a single
-  // step where only a glyph stem is blocked).
+  // Maintain existing dynamic edge on cell 0: drop if a static edge took over
+  // or its page-side sub-strip stops agreeing with the page's motion. Only
+  // require pixel agreement here (not blockedPageBg, which can dip to 0 on a
+  // single step where only a glyph stem is blocked).
   std::vector<PaneEdge> kept;
-  bool hasLeft = false, hasRight = false;
+  bool hasLeft = false;
   for (PaneEdge e : dynamicEdges_) {
     const int c = e.sharedCell, cp = e.pageCell;
-    if (c < 0 || c >= C || cp < 0 || cp >= C || staticTouches(c) || staticTouches(cp) || isStatic_[size_t(c)])
-      continue;
+    if (c != 0 || cp != 1 || staticTouches(0) || staticTouches(1) || isStatic_[0]) continue;
     int xf = e.xFrom, xt = e.xTo;
     const auto stillAgrees = [&](int x) {
-      const ColEval ev = evalCol(c, cp, x);
+      const ColEval ev = evalCol(0, 1, x);
       if (ev.aborted) return false;
       return ev.rows < opts_.minEvidenceRows || ev.agree * 10 >= ev.rows * 9;
     };
-    if (e.dir > 0) {
-      int x = xt;
-      while (x > xf && stillAgrees(x - 1)) --x;
-      xf = x;
-    } else {
-      int x = xf;
-      while (x < xt && stillAgrees(x)) ++x;
-      xt = x;
-    }
+    int x = xt;
+    while (x > xf && stillAgrees(x - 1)) --x;
+    xf = x;
     if (xf >= xt) continue;
     e.xFrom = xf;
-    e.xTo = xt;
-    if (c == 0) hasLeft = true;
-    else if (c == C - 1) hasRight = true;
+    hasLeft = true;
     kept.push_back(e);
   }
-  // Discover new dynamic edges on the capture region's outer edge cells
-  // (c == 0 and c == C - 1): a blocked non-static outer cell whose outer
-  // pixel(s) carry a transient/moving mark (e.g. Konsole's scroll-highlight
-  // bar, #3257) while its page-facing pixel(s) scroll cleanly with textured
-  // content matching staticPx_[y + d].
+  // Discover a new dynamic edge on cell 0: a blocked non-static left-edge cell
+  // whose outer pixel(s) carry a transient/moving mark (e.g. Konsole's
+  // scroll-highlight bar, #3257) while its page-facing pixel(s) scroll cleanly
+  // with textured content matching staticPx_[y + d].
   const auto colRepeats = [&](int col) {
     for (int x = col * P; x < std::min(W, (col + 1) * P); ++x)
       if (columnRepeats(x)) return true;
@@ -9707,37 +9693,20 @@ void ScrollTracker::updateDynamicEdges(const FrameView& f, int d, const std::vec
     }
     return false;
   };
-  const auto tryEdge = [&](int c, int dir, int cBlk, bool already) {
-    if (already || cBlk < 2) return;
-    const int cp = c + dir;
-    if (cp < 0 || cp >= C || (isStatic_[size_t(cp)] && !colRepeats(cp))) return;
-    if (colBlk(cp) >= cBlk) return;
-    const int x0 = c * P, x1 = std::min(W, x0 + P);
-    int xf = dir > 0 ? x1 : x0, xt = dir > 0 ? x1 : x0;
-    int texAgreeSum = 0;
+  if (checkLeft && !hasLeft && leftBlk >= 2 && (!isStatic_[1] || colRepeats(1)) && colBlk(1) < leftBlk) {
+    const int x1 = std::min(W, P);
+    int xf = x1, texAgreeSum = 0;
     bool sawBlocked = false;
-    if (dir > 0) {
-      for (int x = x1; x > x0; --x) {
-        const ColEval ev = evalCol(c, cp, x - 1);
-        if (!ev.ok(opts_.minEvidenceRows)) break;
-        xf = x - 1;
-        texAgreeSum += ev.texAgree;
-        sawBlocked |= ev.blockedTotal > 0;
-      }
-    } else {
-      for (int x = x0; x < x1; ++x) {
-        const ColEval ev = evalCol(c, cp, x);
-        if (!ev.ok(opts_.minEvidenceRows)) break;
-        xt = x + 1;
-        texAgreeSum += ev.texAgree;
-        sawBlocked |= ev.blockedTotal > 0;
-      }
+    for (int x = x1; x > 0; --x) {
+      const ColEval ev = evalCol(0, 1, x - 1);
+      if (!ev.ok(opts_.minEvidenceRows)) break;
+      xf = x - 1;
+      texAgreeSum += ev.texAgree;
+      sawBlocked |= ev.blockedTotal > 0;
     }
-    const bool partial = xf < xt && (dir > 0 ? xf > x0 : xt < x1);
-    if (partial && sawBlocked && texAgreeSum >= opts_.minEvidenceRows) kept.push_back({c, xf, xt, cp, dir, true});
-  };
-  if (checkLeft) tryEdge(0, +1, leftBlk, hasLeft);
-  if (checkRight) tryEdge(C - 1, -1, rightBlk, hasRight);
+    if (xf > 0 && xf < x1 && sawBlocked && texAgreeSum >= opts_.minEvidenceRows)
+      kept.push_back({0, xf, x1, 1, +1, true});
+  }
   dynamicEdges_ = std::move(kept);
 }
 
@@ -10582,8 +10551,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   // of a bar's row the page's row was passing, and one from outside the page's
   // area was drawn flat in the cell's commonest colour, the pane's.
   std::vector<uint64_t> fromFrames;
-  if (!staticOff_ && (!watchCols_.empty() || !dynamicEdges_.empty() || !edgeStrips_.empty()) &&
-      int(watchCols_.size()) != C) {
+  if (!staticOff_ && (!watchCols_.empty() || !dynamicEdges_.empty()) && int(watchCols_.size()) != C) {
     const int words = store_->words;
     store_->ensure(top_, bottom_);
     fromFrames.assign(size_t(bottom_ - top_) * size_t(words), 0);
@@ -11462,7 +11430,9 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
         return copy.excl[size_t(std::min(y / BR, R - 1)) * C + size_t(cell)] != 0;
       };
       const int topStart = pageRow0 <= pageRow1 ? pageRow0 * BR : 0;
-      const int topLimit = pageRow0 <= pageRow1 ? std::min(height_, (pageRow1 + 1) * BR) : height_;
+      const int topLimit = pageRow0 <= pageRow1 ? pageRow1 * BR : height_;
+      const int botStart = pageRow0 <= pageRow1 ? (pageRow0 + 1) * BR : 0;
+      const int botLimit = pageRow0 <= pageRow1 ? std::min(height_, (pageRow1 + 1) * BR) : height_;
       for (const PaneEdge& e : paneEdges_) {
         if (!e.dynamic || e.sharedCell < 0 || e.xFrom >= e.xTo) continue;
         const int c = e.sharedCell, cp = e.pageCell;
@@ -11480,7 +11450,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
             continue;
           }
           const long long yb = bottomCopy_.syncedAt ? p - bottomCopy_.pos : -1;
-          if (yb >= topStart && yb < topLimit && !hid(bottomCopy_, c, int(yb)) &&
+          if (yb >= botStart && yb < botLimit && !hid(bottomCopy_, c, int(yb)) &&
               !pinned_[size_t(std::min(int(yb) / BR, R - 1)) * C + size_t(cp)]) {
             canvas_.writeSpan(p, e.xFrom, e.xTo, &bottomCopy_.px[(size_t(yb) * width_ + size_t(e.xFrom)) * 4]);
           }

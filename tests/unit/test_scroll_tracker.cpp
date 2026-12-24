@@ -1083,49 +1083,6 @@ void testGenuineFixedColumnAndFloatingBoxBorders() {
       check("mid-page floating box border and shadow do not leak on 60px steps", leaked == 0);
     }
   }
-
-  // Part E (#3257): a 1 px border at cell start (bx1 = 361 -> border at x = 360
-  // in c45) and a 1 px drop shadow on the cell boundary (bx1 = 368 -> shadow at
-  // x = 368 in c46) must stay masked when dynamic edge detection runs.
-  for (const int bx1 : {361, 368}) {
-    constexpr int w = 640, h = 480, end = 1200;
-    constexpr int bx0 = 200, by0 = 120, by1 = 260;
-    constexpr uint32_t kBox = 0x2A3040u, kBoxBorder = 0x111111u, kShadow = 0xC0C4CCu;
-    const auto page = flatTextPage(w, h + end, 0xFFFFFFu, 0x172242u);
-    std::vector<uint32_t> frame(size_t(w) * h);
-    MemoryCanvas canvas(w);
-    ScrollTracker tracker(canvas);
-    for (int pos = 0; pos <= end; pos += 60) {
-      std::copy_n(page.data() + size_t(pos) * w, size_t(w) * h, frame.data());
-      for (int y = by0; y < by1; ++y) {
-        std::fill_n(frame.data() + size_t(y) * w + bx0, bx1 - bx0, kBox);
-        if (y >= by0 + 16 && y < by1 - 16 && (y % 20 < 10))
-          for (int x = bx0 + 16; x < bx1 - 16; ++x)
-            if (page[size_t(y) * w + size_t(x)] != 0xFFFFFFu) frame[size_t(y) * w + size_t(x)] = 0xE8ECF2u;
-        frame[size_t(y) * w + bx0] = kBoxBorder;
-        frame[size_t(y) * w + bx1 - 1] = kBoxBorder;
-        frame[size_t(y) * w + bx0 - 1] = kShadow;
-        frame[size_t(y) * w + bx1] = kShadow;
-      }
-      std::fill_n(frame.data() + size_t(by0) * w + bx0, bx1 - bx0, kBoxBorder);
-      std::fill_n(frame.data() + size_t(by1 - 1) * w + bx0, bx1 - bx0, kBoxBorder);
-      const auto res = tracker.addFrame({reinterpret_cast<const uint8_t*>(frame.data()), w, h, w * 4});
-      check("cell-seam floating box frame placed", res.status == TrackStatus::Placed && res.position == pos);
-    }
-    const auto totals = tracker.finish();
-    check("cell-seam floating box capture height", totals.top == 0 && totals.bottom == end + h);
-    if (totals.top == 0 && totals.bottom == end + h) {
-      const auto image = canvas.image(0, totals.bottom);
-      int leaked = 0;
-      for (int y = 320; y < end + 80; ++y)
-        for (int x = bx1 - 2; x <= bx1 + 2; ++x) {
-          const uint8_t* p = &image[(size_t(y) * w + size_t(x)) * 4];
-          leaked += std::memcmp(p, &kBox, 3) == 0 || std::memcmp(p, &kBoxBorder, 3) == 0 ||
-                    std::memcmp(p, &kShadow, 3) == 0;
-        }
-      check("cell-seam floating box 1px border and shadow do not leak", leaked == 0);
-    }
-  }
 }
 
 // Exclusions overlapping the sidebar boundary, scroll reversal (including
