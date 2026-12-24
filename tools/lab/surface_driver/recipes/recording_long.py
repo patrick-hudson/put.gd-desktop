@@ -344,5 +344,6 @@ def whole_screen(ctx):
 @recipe('bar.long-monitor-recording', timeout=1200, red=in_turn.red)
 @in_turn.check
 def whole_monitor(ctx):
-    """The same for the monitor itself, which only a program can ask for: so it also starts and stops it."""
+    """The same for the monitor itself. A person can't ask for that, only put.gd-cli, the MCP helper or another program: so it is also
+    started and stopped by command, and it runs on GNOME's real desktop, where the driver cannot click."""
     _two_minutes(ctx, _monitor, by_hand=False)
