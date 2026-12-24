@@ -830,11 +830,34 @@ def lab_witness(method, *arguments):
     return json.loads(json.loads(reply.stdout)['data'][0])
 
 
+def x11_witness(method, *arguments):
+    """The same two answers from the X server: its named windows with their frames, and which of them is on top at a point."""
+    sys.path.insert(0, str(WORK))
+    import probe
+    os.environ.setdefault('DISPLAY', ':0')
+    try:
+        found = probe.x11_windows({'owned': False})
+        if method == 'Pick':
+            hit = probe.x11_hit((int(arguments[1]), int(arguments[2])))
+            on_top = {*hit['path'], hit['client']}
+            return dict(window=next((dict(id=w['window_id']) for w in found if w['window_id'] in on_top), None))
+        screen = re.search(r'\s(\d+)/\d+x(\d+)/\d+\+(\d+)\+(\d+)', probe.run('xrandr', '--listactivemonitors'))
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        raise CannotLook('the X server did not say where windows are: %s' % error) from None
+    if not screen:
+        raise CannotLook('the X server names no screen')
+    width, height, x, y = map(int, screen.groups())
+    return dict(monitors=[dict(rect=[x, y, width, height])], windows=[
+        dict(id=w['window_id'], pid=w['pid'], title=w['name'], minimized=w['states']['minimized'],
+             frame=[(w['frame'] or w)[side] for side in ('x', 'y', 'width', 'height')]) for w in found])
+
+
 def spot(title, name, roles=('push button', 'button'), seconds=20):
     """Where to point the mouse for a control of put.gd, when it is really there: {x, y, width, height}, the last two of the screen.
 
-    Only on GNOME, whose shell must have put.gd's window at that place itself."""
+    Only where the desktop itself has put.gd's window at that place: GNOME's shell, KWin or an X server."""
     found = None
+    witness = lab_witness if os.environ.get('WAYLAND_DISPLAY') or any(RUNTIME.glob('wayland-*')) else x11_witness
 
     def look():
         nonlocal found
@@ -844,7 +867,7 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
         return found
     wait(look, '%r in %r' % (name, title), seconds)
     left, up, width, height = found.box()
-    ours, seen = {p['pid'] for p in processes()}, lab_witness('Windows')
+    ours, seen = {p['pid'] for p in processes()}, witness('Windows')
     placed = [w for w in seen['windows'] if w['pid'] in ours and w['title'] == title and not w['minimized']]
     if len(placed) != 1:
         raise CannotLook('%d windows are called %r' % (len(placed), title))
@@ -852,7 +875,7 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
     frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top_width) // 2
     x = frame[0] + side + left - top_x + width // 2
     y = frame[1] + (frame[3] - top_height - side) + up - top_y + height // 2
-    under = lab_witness('Pick', 'ii', str(x), str(y))['window']
+    under = witness('Pick', 'ii', str(x), str(y))['window']
     if not under or under['id'] != placed[0]['id']:
         raise CannotLook('something covers %r' % name)
     screen = seen['monitors'][0]['rect']

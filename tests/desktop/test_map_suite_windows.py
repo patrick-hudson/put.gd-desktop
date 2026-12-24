@@ -120,6 +120,31 @@ class Windows(unittest.TestCase):
                                  lab_witness=lambda _: dict(windows=windows, monitors=[dict(rect=[0, 0, 1280, 800])])):
             self.assertEqual(in_guest.plasma_spots(), [dict(words='put.gd', x=920, y=773, width=1280, height=800)])
 
+    def test_the_x_server_says_where_a_window_is_and_what_covers_it(self):
+        def window(number, title, frame, minimized=False):
+            return dict(window_id=number, pid=7, name=title, x=300, y=130, width=600, height=500, frame=frame, states=dict(minimized=minimized))
+        framed = dict(x=299, y=100, width=602, height=531)
+        shown, hits = [window('5', 'put.gd', framed), window('6', 'other', None), window('8', 'put.gd', framed, True)], {}
+        probe = types.SimpleNamespace(x11_windows=lambda query: shown, x11_hit=lambda point: hits,
+                                      run=lambda *_: 'Monitors: 1\n 0: +*Virtual-1 1280/338x800/211+0+0  Virtual-1')
+        hits.update(path=['90', '5'], client=None)
+        item = types.SimpleNamespace(name=lambda: 'Browse', has=lambda state: True, box=lambda: (100, 200, 80, 30))
+        opened = types.SimpleNamespace(box=lambda: (0, 0, 600, 500))
+        with mock.patch.dict(sys.modules, probe=probe), mock.patch.dict(in_guest.os.environ, DISPLAY=':0'), mock.patch.multiple(
+                in_guest, RUNTIME=Path('/nowhere'), our_windows=lambda: {'put.gd': opened}, processes=lambda: [dict(pid=7)],
+                parts=lambda _: [(item, 'push button', 'Browse')]):
+            in_guest.os.environ.pop('WAYLAND_DISPLAY', None)
+            self.assertEqual(in_guest.x11_witness('Windows')['windows'][1]['frame'], [300, 130, 600, 500])
+            self.assertEqual(in_guest.spot('put.gd', 'Browse'), dict(x=440, y=345, width=1280, height=800))
+            hits.update(path=['91'], client='5')        # the frame's own part, which only the window manager's list names
+            self.assertEqual(in_guest.spot('put.gd', 'Browse')['x'], 440)
+            hits.update(path=['92', '6'], client=None)
+            with self.assertRaisesRegex(in_guest.CannotLook, 'covers'):
+                in_guest.spot('put.gd', 'Browse')
+            shown.append(window('9', 'put.gd', framed))
+            with self.assertRaisesRegex(in_guest.CannotLook, '2 windows'):
+                in_guest.spot('put.gd', 'Browse')
+
 
 class Remains(unittest.TestCase):
     def test_our_own_shell_scripts_are_found_and_this_look_is_not(self):

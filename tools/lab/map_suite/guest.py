@@ -530,7 +530,7 @@ def clean(g):
     if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
-    if 'kde' in g.desktop:      # KWin's own list of windows
+    if 'kde' in g.desktop or g.desktop.endswith('x11'):     # KWin's own list of windows, or the X server's
         g.put(here.parent / 'surface_driver/probe.py')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
@@ -542,6 +542,9 @@ def clean(g):
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
         g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
+    if g.package_manager == 'apt' and g.desktop.endswith('x11'):     # to ask the X server for its windows
+        g.ssh('command -v xdotool && command -v xwininfo && command -v xprop && command -v xrandr || '
+              '{ sudo -n apt-get update; sudo -n apt-get install -y xdotool x11-utils x11-xserver-utils; }', 300, check=False)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system
