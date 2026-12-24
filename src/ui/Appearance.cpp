@@ -32,18 +32,20 @@ int qtScheme(){
 }
 }
 std::pair<QString,QString> Appearance::decide(const Inputs& in){
- if(in.qt==1)return {"light","qt"};
- if(in.qt==2)return {"dark","qt"};
  if(in.portal==1)return {"dark","portal"};
  if(in.portal==2)return {"light","portal"};
  if(in.gnomeScheme=="prefer-dark")return {"dark","portal-gnome"};
  if(in.gnomeScheme=="prefer-light")return {"light","portal-gnome"};
- // GNOME's "default" and Cinnamon's portal leave it to the GTK theme's name.
- if(!in.gtkTheme.isEmpty())return {in.gtkTheme.contains("dark",Qt::CaseInsensitive)?"dark":"light","portal-gtk-theme"};
  if(in.kde){
   const auto parts=iniValue(in.kdeglobals,"Colors:Window","BackgroundNormal").split(',');
   if(parts.size()>=3){bool r=false,g=false,b=false;const QColor window(parts[0].toInt(&r),parts[1].toInt(&g),parts[2].toInt(&b));if(r&&g&&b&&window.isValid())return {lightColour(window)?"light":"dark","kdeglobals"};}
  }
+ // GNOME's "default" and Cinnamon's portal leave it to the GTK theme's name.
+ if(!in.gtkTheme.isEmpty())return {in.gtkTheme.contains("dark",Qt::CaseInsensitive)?"dark":"light","portal-gtk-theme"};
+ // Qt's style hint is a fallback when no portal or desktop file answered:
+ // libqgtk3 reports Light from GNOME's legacy Adwaita gtk-theme even in Dark Style (#3761).
+ if(in.qt==1)return {"light","qt"};
+ if(in.qt==2)return {"dark","qt"};
  return {{},"unknown"};
 }
 Appearance::Appearance(QObject* parent,Role role):QObject(parent),role_(role){

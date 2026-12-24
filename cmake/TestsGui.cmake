@@ -20,6 +20,20 @@
   target_link_libraries(test_tray_menu PRIVATE putgd_tray Qt6::Test)
   target_compile_definitions(test_tray_menu PRIVATE "PUTGD_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
   add_test(NAME tray_menu_contract COMMAND test_tray_menu)
+  # #3761: desktop portal appearance precedes Qt's style hint and follows live portal changes.
+  add_executable(test_appearance tests/unit/test_appearance.cpp)
+  target_include_directories(test_appearance PRIVATE tests src)
+  target_link_libraries(test_appearance PRIVATE putgd_appearance Qt6::Test)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(test_appearance PRIVATE Qt6::DBus)
+    add_test(NAME appearance_contract COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_appearance>)
+  else()
+    add_test(NAME appearance_contract COMMAND test_appearance)
+  endif()
+  set_tests_properties(appearance_contract PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    ENVIRONMENT_MODIFICATION "XDG_CURRENT_DESKTOP=unset:;QT_QPA_PLATFORMTHEME=unset:"
+    TIMEOUT 30)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # A click on a notification's link carries the desktop's activation token to the portal (#3109).
     add_executable(test_notification_link tests/integration/test_notification_link.cpp)

@@ -9,11 +9,12 @@
 namespace putgd {
 // The interface's colour scheme (#60 phase 1): preferences.appearance.theme is
 // "system" (the default), "dark" or "light", and "system" follows the desktop
-// live. The desktop's preference comes from, in order: Qt 6.5+ style hints;
-// the XDG portal's org.freedesktop.appearance color-scheme (Qt 6.4.2 has no
-// style hint); the portal's GNOME interface settings, which GNOME and
-// Cinnamon's XApp backend both serve (color-scheme, then the GTK theme name);
-// and Plasma's kdeglobals window colour. When nothing says, it stays dark.
+// live. The desktop's preference comes from, in order: the XDG portal's
+// org.freedesktop.appearance color-scheme; the portal's GNOME interface
+// color-scheme; Plasma's kdeglobals window colour; the portal's GTK theme
+// name (which GNOME's "default" and Cinnamon's XApp backend both serve); and
+// Qt 6.5+ style hints as a fallback when no portal answers. When nothing says,
+// it stays dark.
 class Appearance final:public QObject {
  Q_OBJECT
 public:
