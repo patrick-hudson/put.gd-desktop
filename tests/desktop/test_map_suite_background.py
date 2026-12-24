@@ -236,7 +236,9 @@ def test_four_desktops_pass_with_the_first_half_and_say_so(tmp_path, monkeypatch
     assert results.sentence(said) == said           # nothing of it is cut off
     assert [p['shown_by'] for p in proof.read(tmp_path)['shown']] == SHOWN[:3]
     line, = (a['shows'] for a in json.loads(proven.AGREED.read_text()) if (a['recipe'], a.get('desktop')) == ('background.start', desktop) and 'shows' in a)
-    assert background.CANT_OCCUR % name in line     # the page says the same
+    assert background.CANT_OCCUR % name in line     # the page says the same, beside each pass there
+    row, = proven.with_limits([dict(recipe='background.start', desktop=desktop, package='deb', result='passed')])
+    assert row['shows'] == line
 
 
 def test_only_those_four_are_named():
