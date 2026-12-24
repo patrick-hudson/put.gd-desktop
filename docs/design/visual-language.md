@@ -315,15 +315,17 @@ rules hold at every text size.
 - **Appearance cards wrap when narrow.** On Settings → General, **Match the
   desktop**, **Dark** and **Light** stay on one row while their full labels fit;
   when narrower, **Match the desktop** takes a full top row above **Dark** and
-  **Light**, or all three stack one per row at high text scale (#3819).
+  **Light**, or, when even **Dark** and **Light** don't fit side by side (as at
+  high text scale), all three stack one per row (#3819).
 - **Destinations stays one column.** Its forms and credentials widen with the
   window up to the readable column; it keeps one column at every width, so its
-  right edge doesn't line up with a two-column Settings page. Below `scaled(800)`
-  px, the destination rail stays at the standard rail width instead of widening
-  for long names. In the destination header, wide keeps the name, status (state
-  and **Add credentials…**) and actions on one row; when narrow, actions or
-  status move onto their own row—or name, status and actions stack on three
-  rows—so the destination name stays readable (#3819).
+  right edge doesn't line up with a two-column Settings page. When the
+  Destinations page is narrower than `scaled(800)` px, the destination rail
+  stays at the standard rail width instead of widening for long names. In the
+  destination header, wide keeps the name, status (state and **Add
+  credentials…**) and actions on one row; when narrow, actions or status move
+  onto their own row, or name, status and actions stack on three rows. Either
+  way the destination name stays readable (#3819).
 - **History's details pane takes its share in the list.** Beside the list it
   takes 30% of the page, at least what its buttons need (380 px or more) and
   at most `scaled(560)` unless the buttons need more; the cap on its preview's
