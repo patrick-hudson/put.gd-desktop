@@ -426,7 +426,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(encrypt_,&QPushButton::toggled,this,[this](bool on){
   if(on&&!encryptAvailable_){{const QSignalBlocker block(encrypt_);encrypt_->setChecked(false);}showEncryptReason();return;}
   describeEncrypt();refreshUploadRefusal();refreshUploadChoice();emit encryptToggled(on);});
- upload_=new QPushButton(putgd::strings::editor::editor_window::upload(),uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setToolTip(putgd::strings::editor::editor_window::upload_edited_image_ctrl_enter());upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
+ upload_=new QPushButton(putgd::strings::editor::editor_window::upload(),uploadGroup);upload_->setObjectName("editorUpload");upload_->setIcon(Ui::icon("upload"));upload_->setProperty("uiIconBase",QSize(20,20));upload_->setIconSize(QSize(Ui::scaled(20),Ui::scaled(20)));Ui::role(upload_,"primary");upload_->setAccessibleName(putgd::strings::editor::editor_window::upload());upload_->setToolTip(putgd::strings::editor::editor_window::upload_edited_image_ctrl_enter());upload_->setAccessibleDescription(upload_->toolTip());upload_->setAutoDefault(false);uploadRow->addWidget(upload_);footerGrid_->addWidget(uploadGroup,2,4);
  root->addWidget(footer);
 
  connect(tools_,&QButtonGroup::idClicked,this,[this](int id){selectTool(Tool(id));});
@@ -619,12 +619,26 @@ void EditorWindow::rebuildRecentColors(){
 void EditorWindow::setDestination(const QString& destination,const QString& label,const QString& sharingMode,bool links){
  if(!applyingChoice_){ownDestination_=destination;ownLabel_=label;ownMode_=sharingMode;ownLinks_=links;}
  // An upload route names its destination and how it shares; any other route shows its summary.
- const bool uploads=!sharingMode.isEmpty()&&sharingMode!=QLatin1String("local");
+ const bool local=sharingMode==QLatin1String("local");
+ const bool uploads=!sharingMode.isEmpty()&&!local;
+ localOnly_=local;
  const QString summary=uploads?label:destination;
  const QString mode=!uploads?QString():sharingMode==QLatin1String("private")?putgd::strings::editor::editor_window::private_upload():links?putgd::strings::editor::editor_window::shared_link():putgd::strings::editor::editor_window::upload_only();
  sharingMode_->setText(mode);sharingMode_->setAccessibleName(mode);
- destination_->setText(summary);destination_->setAccessibleName(summary);// No upload route (local archive, or no output): the summary already says what the button does.
- const auto description=mode.isEmpty()?putgd::strings::editor::editor_window::upload_summary_key(summary):sharingMode==QLatin1String("private")?putgd::strings::editor::editor_window::upload_edited_image_private(summary):links?putgd::strings::editor::editor_window::upload_edited_image_shared_link(summary):putgd::strings::editor::editor_window::upload_edited_image_without_link(summary);upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
+ destination_->setText(summary);destination_->setAccessibleName(summary);
+ // #3750: keep the primary button, icon, tooltip and accessible name truthful on a local-only route.
+ const QString buttonLabel=local?putgd::strings::editor::editor_window::keep_in_archive():putgd::strings::editor::editor_window::upload();
+ const bool labelChanged=upload_->text()!=buttonLabel||upload_->accessibleName()!=buttonLabel;
+ upload_->setText(buttonLabel);upload_->setAccessibleName(buttonLabel);
+ if(labelChanged){QAccessibleEvent event(upload_,QAccessible::NameChanged);QAccessible::updateAccessibility(&event);}
+ upload_->setIcon(Ui::icon(local?"history":"upload"));
+ // No upload route (local archive, or no output): the summary already says what the button does.
+ const auto description=mode.isEmpty()
+  ?(summary.isEmpty()?(local?putgd::strings::editor::editor_window::keep_edited_image_in_archive_ctrl_enter():putgd::strings::editor::editor_window::upload_edited_image_ctrl_enter()):putgd::strings::editor::editor_window::upload_summary_key(summary))
+  :sharingMode==QLatin1String("private")?putgd::strings::editor::editor_window::upload_edited_image_private(summary)
+  :links?putgd::strings::editor::editor_window::upload_edited_image_shared_link(summary)
+  :putgd::strings::editor::editor_window::upload_edited_image_without_link(summary);
+ upload_->setToolTip(description);upload_->setAccessibleDescription(description);placeDestination();}
 
 void EditorWindow::placeDestination(){
  if(!footerGrid_)return;
@@ -1081,7 +1095,7 @@ void EditorWindow::showPreparationFailed(const QString& reason){
 }
 void EditorWindow::setNotice(const QString& reason){
  uploadNotice_=false;uploadInstead_->hide();
- noticeText_->setText(reason);noticeText_->setAccessibleName(reason.isEmpty()?QString():putgd::strings::editor::editor_window::upload_failed());noticeText_->setAccessibleDescription(reason);
+ noticeText_->setText(reason);noticeText_->setAccessibleName(reason.isEmpty()?QString():localOnly_?putgd::strings::editor::editor_window::save_failed():putgd::strings::editor::editor_window::upload_failed());noticeText_->setAccessibleDescription(reason);
  notice_->setVisible(!reason.isEmpty());save_->setVisible(reason.isEmpty());placeDestination();Ui::announceShown(notice_,reason);
 }
 
@@ -1254,7 +1268,7 @@ QJsonObject EditorWindow::viewState() const {
   {"message",message.isEmpty()?QJsonValue():QJsonValue(message)},{"lastSave",save.isEmpty()?QJsonValue():QJsonValue(save)},
   {"saveFeedbackVisible",saveFeedbackVisible_&&!busy_&&!savingCopy_},{"saveDetailsOpen",saveError_->fullTextPopup()&&saveError_->fullTextPopup()->isVisible()},
   {"lastShowInFolder",lastShowInFolder_.isEmpty()?QJsonValue():QJsonValue(lastShowInFolder_)},{"lastCopiedPath",lastCopiedPath_.isEmpty()?QJsonValue():QJsonValue(lastCopiedPath_)},
-  {"encrypt",encryptState()},{"cancelLabel",cancel_->text()},{"destination",QJsonObject{{"text",destination_->text()+(sharingMode_->text().isEmpty()?QString():" · "+sharingMode_->text())},{"sharingMode",sharingMode_->text()},{"above",destinationAbove_}}},
+  {"encrypt",encryptState()},{"cancelLabel",cancel_->text()},{"uploadLabel",upload_->text()},{"destination",QJsonObject{{"text",destination_->text()+(sharingMode_->text().isEmpty()?QString():" · "+sharingMode_->text())},{"sharingMode",sharingMode_->text()},{"above",destinationAbove_}}},
   {"preparationFailure",notice_->isHidden()?QJsonValue():QJsonValue(QJsonObject{{"text",noticeText_->text()}})},
   {"keyboardHelp",QJsonObject{{"open",findChild<QToolButton*>("editorKeyboardHelp")->isChecked()},{"text",findChild<QWidget*>("editorKeyboardHelpText")->property("text").toString()}}},
   {"discardConfirmation",QJsonObject{{"open",bool(discard_)},{"text",discard_?QJsonValue(discard_->property("confirmationText").toString()):QJsonValue()}}}};

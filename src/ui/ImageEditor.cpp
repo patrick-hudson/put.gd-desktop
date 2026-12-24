@@ -204,9 +204,10 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    int width=0,height=0;QByteArray png;
    // #1893: the exported size, which a capture style makes larger than the crop.
    {const auto size=document->exportSize();width=size.width();height=size.height();png=document->exportPng();}
-   if(png.isEmpty()){recover("edit_export_failed",putgd::strings::editor::image_editor::couldnt_encode_the_edited_image());return;}
+   const bool local=window->isLocalOnly();
+   if(png.isEmpty()){recover("edit_export_failed",local?putgd::strings::editor::image_editor::couldnt_encode_the_edited_image_local():putgd::strings::editor::image_editor::couldnt_encode_the_edited_image());return;}
    if(png.size()>outputBytes){
-    recover("input_excessive",putgd::strings::editor::image_editor::edited_image_is_size_over(ByteSize::localized(png.size(),1), ByteSize::localized(outputBytes,1)));
+    recover("input_excessive",local?putgd::strings::editor::image_editor::edited_image_is_size_over_local(ByteSize::localized(png.size(),1), ByteSize::localized(outputBytes,1)):putgd::strings::editor::image_editor::edited_image_is_size_over(ByteSize::localized(png.size(),1), ByteSize::localized(outputBytes,1)));
     return;
    }
    // The destination's own rules (Catbox, Litterbox, an image-only host) with the exact PNG: nothing is
@@ -221,7 +222,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    const auto digest=files.write(png);const auto bytes=png.size();png.clear();png.squeeze();
    if(digest.isEmpty()){refuse("image_job_io");return;}
    auto result=envelope(nonce);result["ok"]=true;result["bytes"]=QString::number(bytes);result["sha256"]=digest;result["width"]=width;result["height"]=height;
-   window->setBusy(putgd::strings::editor::image_editor::handing_off_upload());finish(result);
+   window->setBusy(local?putgd::strings::editor::image_editor::keeping_in_archive():putgd::strings::editor::image_editor::handing_off_upload());finish(result);
   });
  };
  // Copy image: the window renders the sanitized PNG off the GUI thread, this
