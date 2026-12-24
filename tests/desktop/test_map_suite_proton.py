@@ -518,7 +518,9 @@ def test_a_check_leaves_time_to_take_its_links_back(tmp_path, monkeypatch):
     limits = []
     monkeypatch.setattr(g, 'root', lambda script, timeout: limits.append((g.end, timeout, '-D' in script)))
     g.end = time.monotonic() - 1        # the check used up all of its time
-    g.tidying()
+    monkeypatch.setattr(g, 'ssh', lambda script, timeout: 'reached')
+    g.check_out = tmp_path
+    g.tidying(lambda: None)
     assert g.end - time.monotonic() > proton.TIDYING - 5 and limits == [(None, 60, True)]
 
 
@@ -565,7 +567,7 @@ def test_the_network_is_cut_with_what_the_guest_has(tmp_path, there):
                                            (['reached', 'lost', 'lost'], False), (['reached', '', 'reached'], False)])
 def test_the_cut_is_tried_before_the_session_goes_out(answers, fine):
     done = []
-    g = SimpleNamespace(end=None, ssh=lambda script: done.append('look') or answers.pop(0) + '\n', root=lambda script, timeout=0: done.append({proton.CUT: 'cut', proton.MEND: 'mend'}[script]))
+    g = SimpleNamespace(end=None, ssh=lambda script, timeout: done.append('look') or answers.pop(0) + '\n', root=lambda script, timeout=0: done.append({proton.CUT: 'cut', proton.MEND: 'mend'}[script]))
     with contextlib.nullcontext() if fine else pytest.raises(CouldntRun, match='can not be cut'):
         proton.try_the_cut(g)
     assert done == ['look', 'cut', 'look', 'mend', 'look']
@@ -598,31 +600,47 @@ def test_every_check_takes_its_links_back_and_its_reason_has_no_name(monkeypatch
     monkeypatch.setattr(checks, 'tell', lambda g, command, **_: order.append(command) or dict(taken=0, left=left[0]))
     monkeypatch.setattr(checks, 'start', lambda g: order.append('start'))
     (tmp_path / proton.SENT).touch()
-    g = SimpleNamespace(check_out=tmp_path, tidying=lambda: order.append('tidying') or cut[0], ask=lambda command: running[0], keep=lambda name, value: order.append(name))
+
+    def online(g):
+        order.append('mend')
+        if cut[0]:
+            raise cut[0]
+    monkeypatch.setattr(proton, 'online', online)
+    monkeypatch.setattr(proton, 'look_outside', lambda g: 'reached')
+    g = SimpleNamespace(check_out=tmp_path, ask=lambda command: running[0], keep=lambda name, value: order.append(name))
+    g.tidying = lambda links: proton.clean_up(g, links)
 
     @checks.tidied
     def steps(g):
+        order.clear()
         raise guest.Failed('Settings says: %s for %s' % (LINK, FOLDER))
     with pytest.raises(guest.Failed, match=r'^Settings says: \[left out\] for \[left out\]$'):
         steps(g)
-    assert order == ['tidying', 'tidy', 'links-left']
+    assert order == ['tidy', 'links-left', 'mend']
     running[0] = False
     with pytest.raises(guest.Failed):
         steps(g)
-    assert order[3:] == ['tidying', 'start', 'tidy', 'links-left']      # put.gd had ended by itself
-    order.clear()
+    assert order == ['start', 'tidy', 'links-left', 'mend']      # put.gd had ended by itself
     cut[0] = CouldntRun('the network is still cut')
     with pytest.raises(CouldntRun, match='still cut'):
         steps(g)
-    assert order == ['tidying', 'start', 'tidy', 'links-left']      # the links all the same
+    monkeypatch.setattr(proton, 'look_outside', lambda g: 'lost')
+    with pytest.raises(CouldntRun, match='still cut'):
+        steps(g)
+    assert order == ['mend', 'start', 'tidy', 'links-left']      # the links all the same
+    assert (tmp_path / 'clean-up.txt').read_text().count('online: the network is still cut') == 2
     left[0], cut[0] = 1, None
     with pytest.raises(CouldntRun, match='may still be open'):
         steps(g)
+    left[0] = 0
+    monkeypatch.setattr(checks, 'start', lambda g: 1 / 0)
+    with pytest.raises(CouldntRun, match='may still be open'):
+        steps(g)
+    assert order == ['mend']
     (tmp_path / proton.SENT).unlink()
-    order.clear()
     with pytest.raises(guest.Failed):
         steps(g)
-    assert order == ['tidying']
+    assert order == ['mend']
     assert all(hasattr(c.run, '__wrapped__') for c in guest.choose('*', 'kubuntu-kde-wayland', 'deb', lent=True))
 
 
@@ -741,26 +759,51 @@ def test_a_sweep_that_hangs_keeps_our_lock_and_nothing_else(tmp_path, lock, ours
     assert lock['released'] == ['map-suite-1'] * ours and proton.note(tmp_path)[1]['lock'] == 'free'
 
 
-@pytest.mark.parametrize('network', ['mended', 'broken'])
-def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch, network):
+# How the network is when the clean-up begins, and what the step that mends it does.
+@pytest.mark.parametrize('network, mending', [('up', 'works'), ('cut', 'works'), ('up', 'fails'), ('cut', 'fails'), ('up', 'hangs'), ('cut', 'hangs')])
+def test_links_are_taken_back_although_the_run_was_stopped(tmp_path, monkeypatch, network, mending):
     guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red=str(tmp_path / 'red')))
     (tmp_path / proton.OVER).touch()
     (tmp_path / 'proton.sharing').mkdir()
     (tmp_path / 'proton.sharing' / proton.SENT).touch()
     monkeypatch.setattr(proton, 'planned', lambda out: (dict(tag='v26.1222.9658-nightly'), dict(desktop='kubuntu-kde-wayland', package='deb', asset='x')))
     monkeypatch.setattr(guest.lab, 'ssh_args', lambda run: [])
-    scripts = []
+    done = []
 
-    def command(*_, input, **__):
-        scripts.append(input)
-        if 'iptables' in input and network == 'broken':
-            return SimpleNamespace(returncode=1, stderr='', stdout='')
-        return SimpleNamespace(returncode=0, stderr='', stdout=json.dumps(dict(result=dict(taken=1, left=0) if ' tidy ' in input else [1])))
+    def command(*_, input, timeout, **__):
+        kind = 'mend' if 'iptables' in input else 'look' if 'socket' in input else 'tidy' if ' tidy ' in input else 'ask'
+        done.append(kind)
+        if kind == 'mend' and mending == 'hangs':
+            assert timeout <= 60
+            raise subprocess.TimeoutExpired('ssh', timeout)
+        said = {'look': 'lost' if network == 'cut' else 'reached', 'tidy': '{"result": {"taken": 1, "left": 0}}', 'ask': '{"result": [1]}'}.get(kind, '')
+        return SimpleNamespace(returncode=int(kind == 'mend' and mending == 'fails'), stderr='', stdout=said)
     monkeypatch.setattr(guest.lab, 'command', command)
     monkeypatch.setattr(guest.lab, 'ssh', lambda *_, **__: 'yes')
     monkeypatch.setattr(proton, 'TIDYING', 5)
     proton.take_back(tmp_path)
-    assert 'iptables' in scripts[0] and ' tidy ' in scripts[-1] and not proton.open_links(tmp_path)
+    assert [kind for kind in done if kind != 'ask'] == (['look', 'tidy', 'mend'] if network == 'up' else ['look', 'mend', 'tidy'])
+    assert not proton.open_links(tmp_path) and (tmp_path / 'afterwards/clean-up.txt').exists() == (mending != 'works')
+
+
+def test_an_open_link_is_in_the_result_with_its_time(tmp_path, lock, monkeypatch, capsys):
+    red, at = tmp_path / 'red', '2026-12-24T19:55:59Z'
+    proton.note(tmp_path, began='x', works=True, home=True, lock='free')
+    for folder in (tmp_path, red):
+        (folder / 'proton.sharing').mkdir(parents=True)
+        guest.nightly.save(folder / proton.SEEN, dict(results=[dict(recipe=name, evidence=name, result='couldnt-run', reason='a step failed', at='now', seconds=1)
+                                                              for name in ('proton.folder', 'proton.sharing')]))
+    g = proton.Lent(tmp_path, dict(desktop='kubuntu-kde-wayland', package='deb', asset='x'), 'v1', tmp_path, None)
+    g.check_out = tmp_path / 'proton.sharing'
+    monkeypatch.setattr(guest.Guest, 'ask', lambda *_, **__: {})
+    monkeypatch.setattr(proton, 'utc', lambda: at)
+    monkeypatch.setattr(proton.results, 'write', lambda *_: None)
+    g.ask('upload', script='proton_guest.py')
+    assert proton.finish(tmp_path, red) == 1
+    words = 'A SHARE LINK MAY STILL BE OPEN, of an upload at ' + at
+    folder, sharing = json.loads((tmp_path / 'results.json').read_text())['results']
+    assert folder['reason'] == 'a step failed' and sharing['reason'] == words + '. a step failed'
+    assert words in capsys.readouterr().out and words in (tmp_path / proton.OPEN).read_text() and 'SHARE LINK' not in (red / 'results.json').read_text()
 
 
 def test_no_check_starts_without_time_and_the_links_are_seen_to_all_the_same(tmp_path, monkeypatch):
@@ -901,6 +944,30 @@ def test_the_folders_are_ones_that_the_labs_sweep_knows():
     assert proton_lab.lab_link(dict(topFolder=True, folder=name))
 
 
+@pytest.mark.parametrize('first', ['fails', 'hangs'])
+def test_a_link_that_can_not_be_taken_back_keeps_no_other_open(inside, monkeypatch, first):
+    asked = []
+
+    def revoked(method, id):
+        asked.append(id)
+        if id == 'one' and first == 'fails':
+            raise RuntimeError
+        while id == 'one':
+            with contextlib.suppress(OSError, ValueError):
+                time.sleep(20)
+        return 'revoked'
+
+    def call(method, params=None):
+        if method == 'operation.recent':
+            raise inside.CannotLook('put.gd did not answer')
+        return dict(shareStatus='shared')
+    records = [dict(profileId=inside.MINE, uploadStatus='uploaded', id=id, operationId=id) for id in ('one', 'two')]
+    for name, stand_in in dict(call=call, asked=lambda url: dict(opens=False), rows=lambda: records, link_of=lambda id: id, others=lambda: [], sharing=revoked, LINK_SECONDS=1).items():
+        monkeypatch.setattr(inside, name, stand_in)
+    # Left: the first, and whatever upload put.gd did not tell of.
+    assert inside.tidy() == dict(taken=1, left=2) and asked == ['one', 'two']
+
+
 def test_links_are_taken_back_also_from_an_upload_that_is_still_running(inside, monkeypatch):
     mine, share = dict(profileId=inside.MINE, uploadStatus='uploaded'), {}
     records = [dict(mine, id='odd', operationId='1'), dict(mine, id='late', operationId='2', uploadStatus='uploading'), dict(mine, id='mute', operationId='3'),
@@ -1029,7 +1096,7 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
     for folder in folders:
         folder.mkdir()
         g = proton.Lent(tmp_path, dict(desktop='kubuntu-kde-wayland', package='deb', asset='x'), sent['tag'], folder, None)
-        g.go_back, g.tidying, g.ask, g.click = lambda name: None, lambda: None, lambda *_, **__: [1], lambda window, name, **_: drive.press(name)
+        g.go_back, g.tidying, g.ask, g.click = lambda name: None, lambda links: links(), lambda *_, **__: [1], lambda window, name, **_: drive.press(name)
         done = guest.attempt(g, check) if folder == folders[0] else guest.every_break(g, check)
         assert done['result'] == ('passed' if folder == folders[0] else 'failed'), done
         guest.nightly.save(folder / 'run.json', dict(sent, red=folder == folders[1]))

@@ -129,16 +129,19 @@ def tidied(steps):
             error.args = tuple(clean(word) for word in error.args)
             raise
         finally:
-            cut = g.tidying()
-            if (g.check_out / SENT).exists():
-                if not g.ask('processes'):
-                    start(g)        # it ended by itself, and its History still knows the links
-                left = tell(g, 'tidy', timeout=400)
-                g.keep('links-left', left)
-                if left['left']:
-                    raise CouldntRun('a share link of this check may still be open')
-            if cut:
-                raise cut       # the next check would have no network
+            left = []
+
+            def links():
+                if (g.check_out / SENT).exists():
+                    if not g.ask('processes'):
+                        start(g)        # it ended by itself, and its History still knows the links
+                    left.append(tell(g, 'tidy', timeout=400))
+                    g.keep('links-left', left[0])
+            wrong = g.tidying(links)
+            if (g.check_out / SENT).exists() and not (left and left[0]['left'] == 0):
+                raise CouldntRun('a share link of this check may still be open')
+            if wrong:
+                raise wrong     # the next check would have no network
     return check
 
 

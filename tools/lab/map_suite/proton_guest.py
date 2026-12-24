@@ -287,19 +287,41 @@ def closed(url):
     return False
 
 
+LINK_SECONDS = 90       # to take one link back
+
+
+class TooLong(Exception):
+    """No OSError, so that nothing on the way takes it for an answer."""
+
+
+@contextlib.contextmanager
+def at_most(seconds):
+    """What is in this block ends after SECONDS, and is told so again every 5 seconds if it goes on."""
+    def ring(*_):
+        raise TooLong
+    before = signal.signal(signal.SIGALRM, ring)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 5)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def taken_back(row):
     """None when this upload has no link, True when its link is gone now, and False for anything that can't be told."""
     try:
-        if row.get('uploadStatus') != 'uploaded':
-            return None if row.get('uploadStatus') in ('failed', 'cancelled', 'skipped', 'conflict', 'local_only') else False
-        id = row['id']
-        state = wait(lambda: (s := call('history.detail', dict(id=id)).get('shareStatus')) != 'pending' and (s or 'none'), 'the link settling', 60)
-        if state in ('unknown', 'failed'):      # also a link that could not be revoked is still there
-            state = sharing('history.inspectLink', id)
-        if state != 'shared':
-            return None if state in ('private', 'revoked', 'none', 'not_requested') else False
-        url = link_of(id)
-        return sharing('history.revokeLink', id) == 'revoked' and closed(url)
+        with at_most(LINK_SECONDS):     # one that hangs must not use up the time of the others
+            if row.get('uploadStatus') != 'uploaded':
+                return None if row.get('uploadStatus') in ('failed', 'cancelled', 'skipped', 'conflict', 'local_only') else False
+            id = row['id']
+            state = wait(lambda: (s := call('history.detail', dict(id=id)).get('shareStatus')) != 'pending' and (s or 'none'), 'the link settling', 60)
+            if state in ('unknown', 'failed'):      # also a link that could not be revoked is still there
+                state = sharing('history.inspectLink', id)
+            if state != 'shared':
+                return None if state in ('private', 'revoked', 'none', 'not_requested') else False
+            url = link_of(id)
+            return sharing('history.revokeLink', id) == 'revoked' and closed(url)
     except Exception:       # one odd answer must not keep the next link open
         return False
 
@@ -308,17 +330,20 @@ def tidy(patience=100):
     """Take back every link that this put.gd made at Proton; how many were taken back, and how many may be left.
 
     An upload can still be on its way, and make its link later. It gets PATIENCE seconds to end, and is cancelled then."""
-    end = time.monotonic() + patience
-    while (running := others()) and time.monotonic() < end:
-        time.sleep(.5)
-    for process in running:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(process, signal.SIGTERM)
-    if running:
-        time.sleep(2)       # what it has just asked for gets its entry
-    lost = {o['id'] for o in call('operation.recent')['operations'] if (o.get('destination') or {}).get('profileId') == MINE and not settled(o['id'], end)}
+    end, unsure = time.monotonic() + patience, 0
+    try:
+        while (running := others()) and time.monotonic() < end:
+            time.sleep(.5)
+        for process in running:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(process, signal.SIGTERM)
+        if running:
+            time.sleep(2)       # what it has just asked for gets its entry
+        lost = {o['id'] for o in call('operation.recent')['operations'] if (o.get('destination') or {}).get('profileId') == MINE and not settled(o['id'], end)}
+    except Exception:       # nobody knows whether an upload still runs; the links that are there go all the same
+        lost, unsure = set(), 1
     found = [taken_back(row) for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost]
-    return dict(taken=found.count(True), left=len(lost) + found.count(False))
+    return dict(taken=found.count(True), left=len(lost) + found.count(False) + unsure)
 
 
 COMMANDS = dict(connect=connect, change=change, select=select, saved=saved, keep_password=keep_password, old_password=old_password, forget=forget, clipboard=clipboard, at_proton=at_proton, shown=shown, upload=upload, landed=landed,

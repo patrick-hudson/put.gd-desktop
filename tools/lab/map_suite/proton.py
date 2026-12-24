@@ -56,7 +56,7 @@ HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
-LOAN, OVER, KEPT, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'seen.json', 'sent'
+LOAN, OVER, KEPT, OPEN, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent'
 
 # What no kept file may have: the folders that lab tools make at Proton, the pictures that proton_guest.py uploads, links, and addresses.
 # `putgd@put.gd` is the name of put.gd's GNOME extension.
@@ -356,7 +356,8 @@ class Lent(guest.Guest):
                 command != 'call' or arguments['method'] not in ('ui.show', 'ui.page')):
             self._never()
         if script == 'proton_guest.py' and command == 'upload':
-            (self.check_out / SENT).touch()     # from here on there may be a link
+            with (self.check_out / SENT).open('a') as sent:      # from here on there may be a link
+                sent.write(utc() + '\n')
         return super().ask(command, timeout, script=script, **arguments)
 
     def screen(self):
@@ -375,12 +376,10 @@ class Lent(guest.Guest):
         self.end = min(self.end, time.monotonic() + left)
         tell(self, 'forget')
 
-    def tidying(self):
-        """The check is over, however it ended, also at the end of its time. Taking its links back has time of its own.
-
-        An error with the network is returned, not raised: the links come first."""
+    def tidying(self, links):
+        """The check is over, however it ended, also at the end of its time. Taking its links back has time of its own."""
         self.end = time.monotonic() + TIDYING
-        return reach(self)
+        return clean_up(self, links)
 
     def frame(self, name):
         if name != 'end':       # attempt() takes that one of whatever is on the screen
@@ -440,21 +439,19 @@ def take_back(out):
     g.check_out = out / 'afterwards'
     g.check_out.mkdir(exist_ok=True)
     end = time.monotonic() + TIDYING
+
+    def links():
+        for folder in open_links(out):
+            if not g.ask('processes'):
+                start(g)
+            answer = tell(g, 'tidy', timeout=400)
+            nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
     while time.monotonic() < end:
         g.end = end
-        try:
-            if wrong := reach(g):       # no reason to leave a link open: they are tried all the same
-                print(type(wrong).__name__, flush=True)
-            for folder in open_links(out):
-                if not g.ask('processes'):
-                    start(g)
-                answer = tell(g, 'tidy', timeout=400)
-                nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
-            if not open_links(out):
-                return
-        except Exception as error:      # one more try, while there is time
-            print(type(error).__name__, flush=True)
-        time.sleep(5)
+        clean_up(g, links)
+        if not open_links(out):
+            return
+        time.sleep(5)       # and once more, while there is time
 
 
 def checks(out):
@@ -521,14 +518,6 @@ def online(g):
         g.end = before
 
 
-def reach(g):
-    """online(), for whoever has something more important to do next: what went wrong, or None."""
-    try:
-        online(g)
-    except Exception as error:
-        return error
-
-
 SECURE_SERVER = '''python3 -c '
 import socket
 s = socket.socket()
@@ -541,13 +530,39 @@ except TimeoutError:
 ' '''
 
 
+def look_outside(g):
+    return g.ssh(SECURE_SERVER, timeout=20)[:20].strip()
+
+
+def clean_up(g, links):
+    """LINKS() takes the links back: first of all if the network is up, and otherwise after a try to mend it, whatever came of that.
+
+    Each step stands alone. What went wrong in one is written down and keeps no other from being done. Returned is the first error, or None."""
+    wrong = {}
+
+    def alone(step, *arguments):
+        try:
+            return step(*arguments)
+        except Exception as error:
+            wrong[step.__name__] = error
+            with (g.check_out / 'clean-up.txt').open('a') as said:
+                said.write('%s %s: %s\n' % (utc(), step.__name__, clean(str(error)) or type(error).__name__))
+    up = alone(look_outside, g) == 'reached'
+    if not up:
+        alone(online, g)
+    alone(links)
+    if up:
+        alone(online, g)
+    wrong.pop('look_outside', None)     # it only decides on the order
+    return next(iter(wrong.values()), None)
+
+
 def try_the_cut(g):
     """Before the session goes out: whether this guest's network can be cut and mended, as the checks and their failures need it."""
-    look = lambda: g.ssh(SECURE_SERVER)[:20].strip()
-    found = [look()]
+    found = [look_outside(g)]
     with offline(g):
-        found.append(look())
-    found.append(look())
+        found.append(look_outside(g))
+    found.append(look_outside(g))
     if found != ['reached', 'lost', 'reached']:
         raise CouldntRun('the network of this guest can not be cut and mended: %s' % ', '.join(word or 'no answer' for word in found))
 
@@ -750,10 +765,14 @@ def finish(out, red):
     held = loan.get('lock') != 'free'
     print('THE PROTON LOCK MAY STILL BELONG TO THIS RUN: %s. Once that is over: %s bring-home %s' % (loan.get('lock', 'nobody could look'), ME, out) if held
           else 'the Proton lock is free of this run', flush=True)
-    left = open_links(out)
-    for tried in left:
-        print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. `proton_lab.py sweep-links` takes it back, by hand or in a '
-              'check of Tier 1, and only once it is 12 hours old.' % tried, flush=True)
+    left = {folder: 'A SHARE LINK MAY STILL BE OPEN, of an upload at %s' % (' or '.join((folder / SENT).read_text().split()) or 'a time nobody noted')
+            for folder in open_links(out)}
+    (out / OPEN).unlink(missing_ok=True)
+    for tried, words in left.items():
+        words = '%s, from %s. `proton_lab.py sweep-links` takes it back, by hand or in a check of Tier 1, and only once it is 12 hours old.' % (words, tried)
+        print(words, flush=True)
+        with (out / OPEN).open('a') as place:
+            place.write(words + '\n')
     if not left:
         print('no link of this run is open', flush=True)
     found, files = search(out, red)
@@ -767,8 +786,15 @@ def finish(out, red):
         return 1
     for folder in (out, red):
         if (folder / SEEN).exists():
+            seen = json.loads((folder / SEEN).read_text())
+            for r in seen['results']:
+                parts = [r, *r.get('breaks', ())]
+                if words := next((left[folder / part['evidence']] for part in parts if folder / part.get('evidence', '') in left), None):
+                    for part in parts:
+                        part['reason'] = results.sentence('%s. %s' % (words, part['reason']))
+            nightly.save(folder / SEEN, seen)
             os.replace(folder / SEEN, folder / 'results.json')
-            for r in json.loads((folder / 'results.json').read_text())['results']:
+            for r in seen['results']:
                 print('%s %-11s %4ds %s%s: %s' % (r['at'], r['result'], r['seconds'], r['recipe'],
                                                   ', broken on purpose' if folder == red else '', r['reason']), flush=True)
             results.write([folder], folder / 'coverage.json')
