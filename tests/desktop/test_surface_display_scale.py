@@ -105,7 +105,8 @@ class DisplayScale(unittest.TestCase):
         # Only these are to be found: the machine that runs this may have the real kscreen-doctor.
         (self.folder / 'python3').write_text('#!/bin/sh\nexec %s "$@"\n' % sys.executable)
         (self.folder / 'python3').chmod(0o755)
-        return SimpleNamespace(shell=self.shell)
+        self.resized = []
+        return SimpleNamespace(shell=self.shell, target=SimpleNamespace(screen_resized=lambda: self.resized.append(self.desk())))
 
     def shell(self, script, cleanup=False):
         if 'systemd-run' in script:
@@ -142,6 +143,7 @@ class DisplayScale(unittest.TestCase):
                 now = self.desk()
                 self.assertAlmostEqual((now if isinstance(now, dict) else now[-1])['scale'], scale, 2)
         self.assertEqual((len(self.timers), len(self.ends), self.stopped), (1, 1, []))
+        self.assertEqual([round((now if isinstance(now, dict) else now[-1])['scale'], 2) for now in self.resized], [1.25, 1.5])   # told after each change
         if by_timer:
             self.shell(self.timers[0])
         else:

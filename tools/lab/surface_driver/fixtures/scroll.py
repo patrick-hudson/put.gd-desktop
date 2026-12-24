@@ -212,6 +212,7 @@ class Scroll:
             self.scaled = True
         self._display("set", str(wanted))
         time.sleep(2)   # the panel and the windows settle
+        self.ctx.target.screen_resized()
 
     @staticmethod
     def _scaler(*words):
@@ -909,10 +910,11 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         scale, deadline, cleared = self._on_picture(), time.monotonic() + seconds, 0
         px, py = self.beside_buttons()
         while True:
-            screen = self.ctx.target.capture_image().convert("RGB")
+            shown = self.ctx.target.capture_image().convert("RGB")
+            screen = shown.copy()
             screen.paste(BACKDROP, (px - 20, py - 20, px + 40, py + 44))        # the mouse pointer
             wide, tall = (v * scale for v in self.state()["size"])
-            seen = None
+            places = []
             for name, (x, y, w, h) in (("region", self.rect), ("bar", self.buttons()["bar"])):
                 x, y = x - self.origin[0], y - self.origin[1]
                 box = [max(0, (x - 12) * scale), max(0, (y - 12) * scale), min(wide, (x + w + 12) * scale), min(tall, (y + h + 12) * scale)]
@@ -920,7 +922,8 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                 part = screen.crop(box)
                 far = ImageChops.difference(part, Image.new("RGB", part.size, BACKDROP)).convert("L").point(lambda v: 255 * (v > 16)).getbbox()
                 if far:
-                    seen = f"something is at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}; the pointer was sent to {px},{py}"
+                    places.append(f"at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}")
+            seen = places and f"something is {' and '.join(places)}; the pointer was sent to {px},{py}"
             if seen and (not cleared or cleared == 1 and time.monotonic() > deadline):
                 # put.gd's own notice about how the capture ended can lie over the region, and on a slow desktop it comes late
                 # (Debian, 2026-12-23).
@@ -930,6 +933,8 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                 deadline = time.monotonic() + seconds
                 continue
             if not seen or time.monotonic() > deadline:
+                if seen:        # the picture this was read from: one taken now could already look different
+                    self.keep("not off the screen", shown)
                 return self.expect(not seen, "the capture's bar and frame are off the screen", seen)
             time.sleep(.2)
 
@@ -971,6 +976,13 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
     def picture(self, label="desktop"):
         """The whole screen now, as evidence."""
         return self.ctx.frame(label)
+
+    def keep(self, label, image):
+        """IMAGE, a picture of the whole screen that was already looked at, as evidence."""
+        path = self.ctx.out / "frames" / self.ctx.recipe.name / f"{len(self.ctx.frames):02d}-{label.replace(' ', '-')}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.ctx.evidence.frame(image, path)
+        self.ctx.frames.append(Frame(label, str(path.relative_to(self.ctx.out))))
 
     def saved(self):
         """The image History says was saved, checked against the capture's own checksum."""

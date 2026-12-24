@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
 import sys
 import tempfile
 import time
@@ -158,6 +159,24 @@ class PhysicalPointerSafety(unittest.TestCase):
                 with self.assertRaisesRegex(RecipeBlocked, 'endpoint identity changed'):
                     action()
             connect.assert_not_called()
+
+    def test_only_a_server_that_hung_up_over_a_new_screen_size_gets_a_new_connection(self):
+        """Mint's, 2026-12-24: "Client does not support desktop size changes" (#3673)."""
+        for hung_up in (False, True):
+            with self.subTest(hung_up=hung_up), patch('tools.lab.surface_driver.target.rfb.RFB') as connect:
+                ours, server = socket.socketpair()
+                self.addCleanup(ours.close)
+                self.addCleanup(server.close)
+                old = self.target._rfb = Mock(sock=ours)
+                server.sendall(b'2')     # a bell that nobody has read
+                if hung_up:
+                    server.close()
+                self.target.screen_resized()
+                self.assertEqual(old.close.called, hung_up)
+                self.assertIs(self.target.vnc(), connect.return_value if hung_up else old)
+        self.target._rfb = None
+        self.target.screen_resized()        # a virtual machine has none
+        self.assertIsNone(self.target._rfb)
 
     def test_lock_lost_mid_drag_withholds_release_and_names_host_and_button(self):
         self.target.physical.ssh.side_effect = [self.held, self.held, self.expired, self.expired]
