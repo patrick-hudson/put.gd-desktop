@@ -376,14 +376,22 @@ def _type_review_filename(ctx, path, title):
     except Stopped:
         raise
     except RecipeFailed:
-        # Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why).
-        with beside_the_failure(ctx, 'what the filename field has'):
-            text = (_review_filename(ctx, title) or {}).get('text')
-            ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d were typed, and the first %d are the same' % (
-                len(text), len(path), next((n for n, (a, b) in enumerate(zip(text, path)) if a != b), min(len(text), len(path)))))
-        with beside_the_failure(ctx, 'what the screen showed then'):
-            _frame(ctx, 'filename-differs', 'fallback')
+        _filename_differs(ctx, path, title, 'were typed')
         raise
+
+
+def _filename_differs(ctx, wanted, title, how):
+    """Beside the failure: how the filename field differs from WANTED, and a picture of that moment.
+
+    Not the text itself: it is a private path (Aurora, 2026-12-22: failed once, and nothing said why)."""
+    with beside_the_failure(ctx, 'what the filename field has'):
+        text = (_review_filename(ctx, title) or {}).get('text')
+        ctx.note('no focused filename field' if text is None else 'the filename field has %d characters; %d %s, and the first %d are the same' % (
+            len(text), len(wanted), how, next((n for n, (a, b) in enumerate(zip(text, wanted)) if a != b), min(len(text), len(wanted)))))
+        if text and text[0] != wanted[0]:
+            ctx.note('it begins with "%s"' % text[0])
+    with beside_the_failure(ctx, 'what the screen showed then'):
+        _frame(ctx, 'filename-differs', 'fallback')
 
 
 def _enter_review_path(ctx, path, title):
@@ -398,8 +406,14 @@ def _enter_review_path(ctx, path, title):
                'the temporary filename prefix has no matching directory')
     _type_review_filename(ctx, prefix + folder, title)
     ctx.keys('Home', 'Delete')
-    ctx.wait(lambda: (_review_filename(ctx, title) or {}).get('text') == folder,
-             'the filename field contains the exact private folder')
+    try:
+        ctx.wait(lambda: (_review_filename(ctx, title) or {}).get('text') == folder,
+                 'the filename field contains the exact private folder')
+    except Stopped:
+        raise
+    except RecipeFailed:    # the real NixOS desktop, 2026-12-24: failed once, and nothing said why
+        _filename_differs(ctx, folder, title, 'should be left without the "%s"' % prefix)
+        raise
     ctx.click('text:Open', window='putgdFileDialog')
     ctx.click('text:Detail View', window='putgdFileDialog')
     pid = ctx.geometry('putgdFileDialog')['pid']

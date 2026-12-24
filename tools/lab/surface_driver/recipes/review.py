@@ -17,7 +17,7 @@ import shlex
 import time
 from pathlib import PurePosixPath
 
-from tools.lab.surface_driver.api import RecipeFailed
+from tools.lab.surface_driver.api import RecipeFailed, beside_the_failure
 from tools.lab.surface_driver.clips import RATE, Picture
 from tools.lab.surface_driver.fixtures.recordings import grade, on_disk, recording, take
 from tools.lab.surface_driver.recipes import in_turn
@@ -1791,12 +1791,44 @@ def status_actions(ctx):
     if _saved_copy_actions(_state(ctx, rid)):       # a build from before #3086: the line about the earlier copy stands before the next
         press('Dismiss')()
         ctx.wait(lambda: not _saved_copy_actions(_state(ctx, rid)), 'the line about the earlier copy is gone')
-    each(press('Use MP4 (H.264)'), lambda: _state(ctx, rid)['format'] == {'format': 'mp4', 'codec': 'h264'}, 'the clip will be an MP4')
+    name, mp4 = 'Use MP4 (H.264)', lambda: _state(ctx, rid)['format'] == {'format': 'mp4', 'codec': 'h264'}
+    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    use = (lambda: _press_new(ctx, rid, name)) if hyprland else press(name)
+    try:
+        each(use, mp4, 'the clip will be an MP4')
+    except RecipeFailed:
+        if hyprland:    # it stays a failure; this only says whether put.gd took no click there or missed the first one (#3722)
+            with beside_the_failure(ctx, 'what a second click does', seconds=20):
+                use()
+                time.sleep(2)
+                in_turn.found(ctx, a_second_click_made_it_an_mp4=mp4())
+        raise
     whole = _export(ctx, rid, 'as-mp4')['lastExport']['path']
     ctx.wait(lambda: 'showInFolder' in _saved_copy_actions(_state(ctx, rid)), 'the new copy can be shown in its folder')
     _folder_shown(ctx, whole)
     _new(ctx, rid)
     _tell(ctx)
+
+
+def _press_new(ctx, rid, name):
+    """A click on the button NAME of a line that was built anew a moment ago: it goes there once the button stays at one place.
+    The receipt says where the button was before and after, what the line said, and where the pointer is (NixOS, #3722)."""
+    here = {'pid': ctx.geometry('review')['pid'], 'name': name, 'visible': True, 'showing': True}
+    looks = []
+
+    def rests():
+        looks.append([node['rect'] for node in ctx.accessible(here) if 'button' in node['role']])
+        return len(looks) > 1 and looks[-1] and looks[-1] == looks[-2]
+    line = lambda: [row['text'] for row in _state(ctx, rid)['statusRow']]
+    try:
+        ctx.wait(rests, name + ' stays at one place', timeout=6, interval=.3)
+    except RecipeFailed:    # the click below looks for it once more, and says what is wrong
+        in_turn.found(ctx, never_at_one_place=name, looks=looks[-5:])
+    before = line()
+    ctx.click('text:' + name, window='review')
+    # Asked before anything else moves the pointer. It is where the click went.
+    pointer = ctx.shell('hyprctl -i 0 cursorpos')['stdout'].strip()
+    in_turn.found(ctx, clicked=name, the_button_was_at=looks[-3:], the_pointer_is_at=pointer, the_line_said=before, it_says_now=line())
 
 
 def _undo(ctx, rid):

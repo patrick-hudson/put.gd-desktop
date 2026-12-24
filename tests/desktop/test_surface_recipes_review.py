@@ -264,6 +264,47 @@ class PressesInTurn(unittest.TestCase):
             self.switches(self.Context(True), blind=True)
 
 
+class AButtonOfANewLine(unittest.TestCase):
+    """review.status_actions on NixOS, #3722: nothing said where the click right after Ctrl+Z went."""
+
+    def press(self, *places):
+        looks, order, found, now = iter(places), [], [], [0.0]
+
+        class Context(DriverContext):
+            _deadline, _check_time, _stop_if_over, _prove = 1e9, lambda self: None, lambda self, words: None, lambda self, words: None
+
+            def __init__(self):
+                pass
+
+            def geometry(self, window):
+                return {'pid': 7}
+
+            def accessible(self, query):
+                rect = next(looks)
+                order.append(rect)
+                return [{'role': 'button', 'rect': rect}] if rect else []
+
+            def click(self, control, window):
+                order.append(control)
+
+            def shell(self, command):
+                return {'stdout': '866, 122\n'}
+        clock = Mock(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        with patch.object(review, '_state', return_value={'statusRow': [{'text': 'GIF is limited'}]}), patch.object(review.in_turn, 'found', lambda ctx, **what: found.append(what)), \
+                patch('tools.lab.surface_driver.context.time', clock):
+            review._press_new(Context(), 'r', 'Use MP4 (H.264)')
+        return order, found
+
+    def test_the_click_waits_until_the_button_stays(self):
+        order, found = self.press(None, [0, 0, 100, 30], [812, 110, 108, 24], [812, 110, 108, 24])
+        self.assertEqual(order[-3:], [[812, 110, 108, 24], [812, 110, 108, 24], 'text:Use MP4 (H.264)'])
+        self.assertEqual((found[0]['the_pointer_is_at'], found[0]['the_button_was_at'][-1]), ('866, 122', [[812, 110, 108, 24]]))
+
+    def test_one_that_never_stays_is_said_and_the_click_decides(self):
+        order, found = self.press(*([n, 0, 10, 10] for n in range(100)))
+        self.assertEqual((order[-1], found[0]['never_at_one_place']), ('text:Use MP4 (H.264)', 'Use MP4 (H.264)'))
+
+
 class NoPictureWhileAClipRuns(unittest.TestCase):
     """#3084: our pictures of the screen make a virtual machine's screen stall, so none is taken while a clip that is judged runs."""
 
