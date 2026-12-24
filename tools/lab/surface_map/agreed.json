@@ -43242,6 +43242,14 @@
   {
   "recipe": "history.maximize",
   "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1223.10437-nightly",
+  "at": "2026-12-23T13:28:00Z",
+  "ours": "Omarchy's own rule for Hyprland ignores Maximize from every app, and the check expected a larger window. Since then the check first looks whether Maximize works there for any app, and stops if it doesn't.",
+  "by": "the lead of the map tests, 2026-12-24"
+ },
+ {
+  "recipe": "history.maximize",
+  "desktop": "omarchy-hyprland-wayland",
   "notHere": "Omarchy's own rule for Hyprland ignores Maximize from every app.",
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
@@ -43260,6 +43268,84 @@
   "recipe": "notices.show_sensitive",
   "fault": 3822,
   "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "mint-cinnamon-x11",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "debian-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "shortcuts.no-support",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  },
  {
   "recipe": "tray_rows.tooltip",

@@ -58,7 +58,7 @@ public:
  // the system's software updater when the package's repository file is in
  // use, else a download. Available versions still require a feed check.
  QJsonObject action() const;
- // Starts that updater (Update Manager, Discover or GNOME Software) through
+ // Starts that updater (Update Manager, Discover, GNOME Software or Software Updater) through
  // `putgd-cli --open-software-updates`, which reads the file again.
  void openSoftwareUpdates(JsonReply);
  // update.install {confirm: true, method?: auto|zsync|download, channel?,

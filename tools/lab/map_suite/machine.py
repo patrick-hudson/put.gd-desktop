@@ -127,7 +127,7 @@ def asset(desktop, package=None):
 
 
 def monitor(run, command):
-    with lab.QMP(run / 'qmp.sock', timeout=240) as qmp:
+    with lab.QMP(run / 'qmp.sock', timeout=guest.STATE_SECONDS) as qmp:
         said = qmp.execute('human-monitor-command', {'command-line': command})
     if said.strip():
         raise CouldntRun('the virtual machine refused a command: ' + said.strip().splitlines()[0])
@@ -242,7 +242,7 @@ class Machine:
         lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')
         if self.guest.package_manager == 'nix':
             self.lend_nixos_tools()
-        elif any(recipe['name'].startswith('scroll.') for recipe in self.owner.left()):
+        elif any(recipe['name'].startswith(('scroll.', 'scroll_inside.')) for recipe in self.owner.left()):
             self.lend_chrome()
         # Some checks have a mouse and a keyboard of their own.
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)

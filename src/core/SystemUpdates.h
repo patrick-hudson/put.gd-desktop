@@ -18,8 +18,9 @@ struct Updater {
  QStringList arguments;
 };
 // The desktop's own updater first (Cinnamon: Update Manager, Plasma: Discover,
-// GNOME: GNOME Software), then any other one installed. found is false when
-// none is installed. which() resolves a program name to a path, or empty.
+// GNOME: GNOME Software), then any other one installed (including Software
+// Updater). found is false when none is installed. which() resolves a program
+// name to a path, or empty.
 struct UpdaterChoice {bool found=false;Updater updater;};
 UpdaterChoice softwareUpdater(const QString& currentDesktop,const std::function<QString(const QString&)>& which);
 

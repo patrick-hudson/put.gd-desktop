@@ -4,7 +4,7 @@
     "settings": "^put.gd$",
     "about": "^About put.gd$",
     "diagnostics": "^Create diagnostics package( \u2014 put\\.gd)?$",
-    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs|Clear error log) \u2014 put\\.gd$"
+    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs|Clear error log|Switch to an older version) \u2014 put\\.gd$"
   },
   "windows": {
     "settings": {

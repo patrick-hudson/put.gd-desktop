@@ -112,7 +112,19 @@ private slots:
   QCOMPARE(update::softwareUpdater("KDE",[](const QString& p){return p=="gnome-software"?QString("/usr/bin/gnome-software"):QString();}).updater.id,QString("gnome-software"));
   QCOMPARE(update::softwareUpdater("KDE",noDiscover).updater.program,QString("/usr/bin/mintupdate"));
   QVERIFY(!update::softwareUpdater("GNOME",[](const QString&){return QString();}).found);
-  // Only the three known updaters are ever started.
+  // Stock Ubuntu GNOME has only update-manager (Software Updater); when GNOME
+  // Software, Update Manager or Discover is also installed, it still wins.
+  const auto onlyUpdateManager=[](const QString& p){return p=="update-manager"?QString("/usr/bin/update-manager"):QString();};
+  const auto ubuntu=update::softwareUpdater("ubuntu:GNOME",onlyUpdateManager);
+  QVERIFY(ubuntu.found);QCOMPARE(ubuntu.updater.id,QString("update-manager"));QCOMPARE(ubuntu.updater.name,QString("Software Updater"));
+  QCOMPARE(ubuntu.updater.program,QString("/usr/bin/update-manager"));QVERIFY(ubuntu.updater.arguments.isEmpty());
+  const auto withUpdateManager=[](const QString& other){
+   return [other](const QString& p){return p==other||p=="update-manager"?"/usr/bin/"+p:QString();};
+  };
+  QCOMPARE(update::softwareUpdater("ubuntu:GNOME",withUpdateManager("gnome-software")).updater.id,QString("gnome-software"));
+  QCOMPARE(update::softwareUpdater("X-Cinnamon",withUpdateManager("mintupdate")).updater.id,QString("mintupdate"));
+  QCOMPARE(update::softwareUpdater("KDE",withUpdateManager("plasma-discover")).updater.id,QString("plasma-discover"));
+  // Only the known updaters are ever started.
   QVERIFY(!update::openSoftwareUpdates({{"kind","software-updates"},{"updater",QJsonObject{{"id","sh"},{"program","/bin/sh"}}}}));
   QVERIFY(!update::openSoftwareUpdates({{"kind","download"}}));
  }
