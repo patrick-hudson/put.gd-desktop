@@ -291,6 +291,34 @@ def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path
     assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
 
 
+@pytest.mark.parametrize('desktop, first', [('aurora-kde-wayland', 120), ('kubuntu-kde-wayland', 40), ('nixos-hyprland-wayland', 40), ('omarchy-hyprland-wayland', 40)])
+@pytest.mark.parametrize('refused', [False, True])
+def test_the_login_key_waits_for_the_desktop_and_a_picture_shows_what_was_there(monkeypatch, tmp_path, desktop, first, refused):
+    done = []
+
+    class Ended:
+        def wait(self, seconds):
+            done.append(seconds)
+            return done.count(30) == 2
+
+        def set(self):
+            pass
+
+    def picture(run, name):
+        done.append((run, name))
+        if refused:
+            raise lab.LabError('no picture')
+    (tmp_path / 'qmp.sock').touch()
+    (tmp_path / 'login.pub').write_text('ssh-ed25519 AAAA map-suite')
+    monkeypatch.setattr(login, 'threading', argparse.Namespace(Event=Ended, Thread=login.threading.Thread))
+    monkeypatch.setattr(login.lab, 'screenshot', picture)
+    for name in ('write', 'on_console'):
+        monkeypatch.setattr(login, name, lambda *_: done.append('typed'))
+    with login.typed_in(tmp_path, desktop, tmp_path / 'login'):
+        pass
+    assert done == [first, (tmp_path, 'before-typing'), 'typed', 30, 'typed', 30]
+
+
 def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
     (tmp_path / 'run.json').write_text(json.dumps(dict(tag=TAG, commit='0dddb5d091ae', mode='guest', red=False)))
     (tmp_path / 'results.json').write_text(json.dumps({'results': [dict(
