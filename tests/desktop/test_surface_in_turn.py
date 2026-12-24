@@ -191,7 +191,7 @@ class TheRowOfAFailedUpload(unittest.TestCase):
     """tray.failed_uploads_row, against a small model of put.gd's menu and History."""
 
     def run_it(self, red, **wrong):
-        app = {'row': wrong.get('before'), 'page': 'Settings', 'list': 'all', 'files': []}
+        app = {'row': wrong.get('before'), 'page': 'Settings', 'list': 'all', 'files': [], 'icon': ['idle']}
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         ctx = Context(Path(folder.name) / 'run', red, names=('tray.menu-failed-uploads',))
@@ -203,6 +203,8 @@ class TheRowOfAFailedUpload(unittest.TestCase):
 
         def sent(ctx, server, name, *, refused):
             app['files'].append(name)
+            if refused:     # the icon says it a moment later, and for some seconds
+                app['icon'] = ['uploading', *(['failed'] * 2 if not wrong.get('unseen') else []), 'idle']
             if refused and not wrong.get('no_row'):
                 app['row'] = tray.FAILED_ROW
 
@@ -214,10 +216,18 @@ class TheRowOfAFailedUpload(unittest.TestCase):
             if app['page'] != name:
                 raise timeout('selected main page: ' + name)
 
-        def wait(look, what):
-            if not look():
+        def wait(look, what, **more):
+            if not any(look() for _ in range(4)):
                 raise timeout(what)
             ctx.proved.append(what)
+
+        def call(method, options=None):
+            if method == 'ui.snapshot':
+                return {'diagnostics': {'trayIcon': {'activity': app['icon'].pop(0) if app['icon'][1:] else app['icon'][0]}}}
+            return {'busy': wrong.get('busy', False), 'query': {'uploadStatus': app['list'].replace('all', '')}}
+
+        def menu(ctx):
+            self.assertEqual(app['icon'], ['idle'], 'the icon is looked for only when it no longer changes')
 
         def read(ctx, name):
             if wrong.get('driver'):
@@ -234,9 +244,8 @@ class TheRowOfAFailedUpload(unittest.TestCase):
                 app['page'] = 'Settings'
             else:
                 app['list'] = options['category']
-        ctx.wait, ctx.fixture, ctx.view = wait, lambda name: None, view
-        ctx.call = lambda method, options: {'busy': wrong.get('busy', False), 'query': {'uploadStatus': app['list'].replace('all', '')}}
-        with mock.patch.multiple(tray, _begin=mock.Mock(), _patch=mock.Mock(), _earlier_banners_away=mock.Mock(), _menu=mock.Mock(), _dismiss_menu=mock.Mock(),
+        ctx.wait, ctx.fixture, ctx.view, ctx.call = wait, lambda name: None, view, call
+        with mock.patch.multiple(tray, _begin=mock.Mock(), _patch=mock.Mock(), _earlier_banners_away=mock.Mock(), _menu=menu, _dismiss_menu=mock.Mock(),
                                  _press=press, _page=page, _row_read=read, _sent=sent, _frame=lambda ctx, label: ctx.frame(label),
                                  _menu_frame=lambda ctx, label: ctx.frame(label)), \
                 mock.patch.object(history, '_listed_names', names), mock.patch.object(tray.time, 'sleep'):
@@ -254,6 +263,10 @@ class TheRowOfAFailedUpload(unittest.TestCase):
     def test_each_of_the_four_is_broken_and_missed(self):
         with self.assertRaisesRegex(RecipeFailed, '^4 broken in turn, each one missed: the menu has the row .*; the row opens History; the list has .*; the row is gone'):
             self.run_it(True)
+
+    def test_a_failure_that_the_icon_never_showed_ends_the_run(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'did not show the failed upload'):
+            self.run_it(False, unseen=True)
 
     def test_a_row_from_before_the_upload_proves_nothing(self):
         with self.assertRaisesRegex(RecipeBlocked, 'yes to something broken'):
@@ -333,7 +346,8 @@ class TheRowsOfFailedActions(unittest.TestCase):
         ctx.wait, ctx.keys, ctx.view, ctx.fixture = wait, keys, view, fixture
         ctx._fixture_manager, ctx.target = SimpleNamespace(scope=None), SimpleNamespace(root='/run')
         ctx.call = lambda method: {'diagnostics': {'trayIcon': {'activity': 'failed' if app['badge'] else 'idle'}}}
-        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _menu=mock.DEFAULT, _dismiss_menu=mock.DEFAULT,
+        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _dismiss_menu=mock.DEFAULT,
+                                 _menu=lambda ctx: self.assertFalse(app['badge'], 'the icon is looked for only when it no longer changes'),
                                  _shell=mock.DEFAULT, _clipboard=mock.DEFAULT, _bound=mock.DEFAULT, _published_glyphs=mock.DEFAULT,
                                  _on_bar=mock.Mock(return_value=([0, 0, 20, 20], None, None)), _moved=lambda ctx, box: box, _patch=patch, _press=press, _page=page, _row_read=read, _look=look,
                                  _by_pixels=lambda ctx: app.update(asked=True), _nodes=lambda ctx, name: [name] if app['banner'] else [], _frame=lambda ctx, label: ctx.frame(label),

@@ -4121,8 +4121,19 @@ def _said(look):
     return True
 
 
+def _activity(ctx):
+    return ctx.call('ui.snapshot')['diagnostics']['trayIcon']['activity']
+
+
+def _badge_over(ctx):
+    ctx.wait(lambda: _activity(ctx) != 'failed', 'put.gd says that the failure was shown long enough', timeout=15)
+
+
 def _in_menu(ctx, name, right, words, label):
     """The menu is opened, and it has the row NAME, or hasn't it if RIGHT is False."""
+    # The badge of a failure goes after eight seconds, also between the look at put.gd's icon and the search for it on the bar. Then put.gd's
+    # button in the window list was the nearest to it and got the click (Mint, 2026-12-24). The row stays longer than the badge.
+    _badge_over(ctx)
     _menu(ctx)
     try:
         # The second row stands at the top too: Omarchy's menu isn't scrolled for it, and the picture has both.
@@ -4145,7 +4156,13 @@ def failed_uploads_row(ctx):
     _patch(ctx, {'preferences': {'notifications': False}})      # a banner can lie over the menu
     _earlier_banners_away(ctx)
     _sent(ctx, server, 'taken.txt', refused=False)
-    refuse = lambda: _sent(ctx, server, 'refused.txt', refused=True)
+
+    def refuse():
+        _sent(ctx, server, 'refused.txt', refused=True)
+        try:        # the icon can still say for a moment that it uploads
+            ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
+        except RecipeFailed:
+            ctx.blocked('put.gd did not show the failed upload on its icon')
 
     def press():
         _menu(ctx)

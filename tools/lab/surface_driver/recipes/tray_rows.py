@@ -188,10 +188,6 @@ def update_row(ctx):
 READABLE_BADGE = 6      # pixels: in a smaller one the exclamation mark is less than half a pixel wide
 
 
-def _activity(ctx):
-    return ctx.call('ui.snapshot')['diagnostics']['trayIcon']['activity']
-
-
 @recipe('tray.icon-attention', 'tray.menu-attention', desktop_drawn=True, timeout=1800, red=in_turn.red)
 @in_turn.check
 def attention(ctx):
@@ -228,14 +224,14 @@ def attention(ctx):
 
     def fail():
         """The hotkey is pressed, and put.gd has shown the failure. The window is on a page that no row leads to."""
-        ctx.wait(lambda: _activity(ctx) != 'failed', 'the badge of the last failure is over', timeout=15)
+        ctx.wait(lambda: tray._activity(ctx) != 'failed', 'the badge of the last failure is over', timeout=15)
         for view in ('history', 'settings'):        # the banner of the last failure goes with the change of the tab
             ctx.view('ui.show', {'view': view})
         tray._bound(ctx, 'clipboard')
         time.sleep(2)       # put.gd takes the same failure within two seconds as one press
         ctx.keys(tray.CHORDS['clipboard'])
         try:
-            ctx.wait(lambda: _activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
+            ctx.wait(lambda: tray._activity(ctx) == 'failed', 'put.gd has seen the failure', timeout=15, interval=.1)
         except RecipeFailed:
             ctx.blocked('pressing the hotkey did not end in a failure')
 
@@ -292,23 +288,17 @@ def attention(ctx):
     tray._by_pixels(ctx)
     box, _, _ = tray._on_bar(ctx, tray._published_glyphs(ctx)[0])
     in_turn.act(ctx, fail, badge, shows=marked, names=icon, kept='with-the-badge')
-    over = lambda: ctx.wait(lambda: _activity(ctx) != 'failed', 'put.gd says that the failure was shown long enough', timeout=15)
+    over = lambda: tray._badge_over(ctx)
     over()
     in_turn.look(ctx, fail_and_see, plain, over, shows=bare, names=icon, kept='plain-again')
     press('Action failed')
-
-    def in_menu(row, right, words, label):
-        # The badge goes after eight seconds, also between the look at put.gd's icon and the search for it on the bar. Then put.gd's button in
-        # the window list was the nearest to it and got the click (Mint, 2026-12-24). The row stays longer than the badge.
-        over()
-        tray._in_menu(ctx, row, right, words, label)
     for row, prepare, page in (('Action failed', None, 'History'), ('Local save failed', no_folder, None), ('Destination error', no_output, None)):
         if prepare:
             prepare()
         label = row.lower().replace(' ', '-')
         there, gone = 'the menu has the row ' + row, 'the row %s is gone once it was opened' % row
-        in_turn.act(ctx, fail, lambda: in_menu(row, True, there, label), shows=there, names=menu, kept=label)
+        in_turn.act(ctx, fail, lambda: tray._in_menu(ctx, row, True, there, label), shows=there, names=menu, kept=label)
         in_turn.act(ctx, lambda: press(row), opened(row, page), shows=leads(row, page), names=menu, kept='opened-by-' + label)
-        in_turn.look(ctx, fail, lambda: in_menu(row, False, gone, 'after-' + label), lambda: press(row),
+        in_turn.look(ctx, fail, lambda: tray._in_menu(ctx, row, False, gone, 'after-' + label), lambda: press(row),
                      shows=gone, names=menu, kept='after-' + label)
     in_turn.end(ctx)
