@@ -6,6 +6,7 @@
 #include <QBuffer>
 #include <QColorSpace>
 #include <QImageWriter>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QTest>
 #include <QtEndian>
@@ -184,6 +185,90 @@ private slots:
   EditDocument clear(base);QVERIFY(clear.setCaptureStyle(CaptureStyle::preset("clear")));
   const auto transparent=clear.render();QVERIFY(transparent.hasAlphaChannel());
   QCOMPARE(qAlpha(transparent.pixel(0,0)),0);QCOMPARE(transparent.pixel(0,0),QRgb(0));
+  // #3751: on a transparent PNG, the shadow falls only outside the capture outline so
+  // transparent interior pixels stay transparent on Clear and show clean backdrop on Paper.
+  QImage transparentSource(240,160,QImage::Format_ARGB32);transparentSource.fill(Qt::transparent);
+  for(int y=40;y<120;++y)for(int x=60;x<180;++x)transparentSource.setPixel(x,y,qRgba(20,160,220,255));
+  for(const bool corners:{true,false}){
+   auto clearStyle=CaptureStyle::preset("clear");clearStyle.corners=corners;
+   EditDocument clearAlpha(transparentSource);QVERIFY(clearAlpha.setCaptureStyle(clearStyle));
+   const auto at=clearStyle.geometry(transparentSource.size());
+   const auto rendered=clearAlpha.render();QVERIFY(rendered.hasAlphaChannel());
+   // Transparent interior pixels inside the capture bounds must remain fully transparent.
+   const QRgb interior=rendered.pixel(at.padding+20,at.padding+80);
+   QVERIFY2(qAlpha(interior)==0&&interior==QRgb(0),qPrintable(QString("corners=%1 clear interior got rgba(%2,%3,%4,%5)").arg(corners).arg(qRed(interior)).arg(qGreen(interior)).arg(qBlue(interior)).arg(qAlpha(interior))));
+   // Opaque capture content inside the outline is unchanged.
+   QCOMPARE(rendered.pixel(at.padding+120,at.padding+80),qRgba(20,160,220,255));
+   // Drop shadow outside the bottom edge of the capture frame is still drawn.
+   const int below=at.padding+transparentSource.height()+int(at.offsetY)+1;
+   QVERIFY2(qAlpha(rendered.pixel(rendered.width()/2,below))>=20,"clear preset lost outside drop shadow");
+   // Editor canvas calls style::paintBackdrop directly over the canvas well: interior stays well color.
+   QImage canvasWell(at.canvas,QImage::Format_RGB32);canvasWell.fill(QColor(30,32,36));
+   {QPainter p(&canvasWell);putgd::style::paintBackdrop(p,clearStyle,at,transparentSource.size(),{});}
+   QCOMPARE(QColor(canvasWell.pixel(at.padding+20,at.padding+80)),QColor(30,32,36));
+   QVERIFY(qGray(canvasWell.pixel(at.canvas.width()/2,below))<qGray(QColor(30,32,36).rgb()));
+  }
+  {
+   EditDocument paperAlpha(transparentSource);QVERIFY(paperAlpha.setCaptureStyle(CaptureStyle::preset("paper")));
+   const auto at=CaptureStyle::preset("paper").geometry(transparentSource.size());
+   const auto rendered=paperAlpha.render();
+   // Transparent interior pixels on Paper show pure Paper backdrop, not darkened by the shadow box.
+   QCOMPARE(QColor(rendered.pixel(at.padding+20,at.padding+80)),QColor("#efeee9"));
+   // Picture backdrop also restores exact unshadowed backdrop pixels inside transparent areas.
+   CaptureStyle picStyle=CaptureStyle::preset("paper");picStyle.backdrop="picture";
+   QImage bgPic(120,80,QImage::Format_RGB32);bgPic.fill(QColor(40,140,200));
+   const auto picRendered=putgd::style::render(transparentSource,picStyle,at,bgPic);
+   QCOMPARE(QColor(picRendered.pixel(at.padding+20,at.padding+80)),QColor(40,140,200));
+  }
+  // #3751 S1: rounded bottom corners must never get an aliased jagged rim.
+  // Opaque captures (RGB32 and fully-opaque ARGB32) stay byte-identical to an unclipped shadow.
+  for(const auto format:{QImage::Format_RGB32,QImage::Format_ARGB32}){
+   QImage darkOpaque(400,300,format);darkOpaque.fill(qRgba(32,32,32,255));
+   const auto paper=CaptureStyle::preset("paper");const auto at=paper.geometry(darkOpaque.size());
+   const auto rendered=putgd::style::render(darkOpaque,paper,at,{});
+   QImage ref(at.canvas,QImage::Format_RGB32);ref.fill(Qt::black);
+   {
+    QPainter p(&ref);
+    putgd::style::paintBackdrop(p,paper,at,darkOpaque.size(),{},false);
+    QBrush texture(darkOpaque);texture.setTransform(QTransform::fromTranslate(at.padding,at.padding));
+    p.setRenderHint(QPainter::Antialiasing);p.setPen(Qt::NoPen);p.setBrush(texture);
+    p.drawPath(putgd::style::captureOutline(at,darkOpaque.size()));
+   }
+   for(int y=at.padding+darkOpaque.height()-at.radius-2;y<=at.padding+darkOpaque.height()+2;++y)
+    for(int x=at.padding-2;x<=at.padding+at.radius+2;++x)
+     QCOMPARE(rendered.pixel(x,y),ref.pixel(x,y));
+  }
+  {
+   // Transparent ARGB32 capture with opaque dark corners: both Paper (antialiased backdrop restore)
+   // and Clear (antialiased DestinationOut) keep the bottom-left corner arc smooth without jagged
+   // stair-step alternation while still keeping the transparent center clean.
+   QImage darkWithHole(400,300,QImage::Format_ARGB32);darkWithHole.fill(qRgba(32,32,32,255));
+   for(int y=100;y<200;++y)for(int x=120;x<280;++x)darkWithHole.setPixel(x,y,qRgba(0,0,0,0));
+   const auto clearStyle=CaptureStyle::preset("clear");const auto atClear=clearStyle.geometry(darkWithHole.size());
+   const auto clearOut=putgd::style::render(darkWithHole,clearStyle,atClear,{});
+   QCOMPARE(clearOut.pixel(atClear.padding+200,atClear.padding+150),QRgb(0));
+   for(int dy=0;dy<atClear.radius;++dy){
+    const int y=atClear.padding+darkWithHole.height()-1-dy;
+    int prev=255;
+    for(int x=atClear.padding+atClear.radius;x>=atClear.padding-2;--x){
+     const int a=qAlpha(clearOut.pixel(x,y));
+     QVERIFY2(a<=prev+2,qPrintable(QString("Clear non-monotonic corner alpha at (%1,%2): %3 after %4").arg(x).arg(y).arg(a).arg(prev)));
+     prev=a;
+    }
+   }
+   const auto paperStyle=CaptureStyle::preset("paper");const auto atPaper=paperStyle.geometry(darkWithHole.size());
+   const auto paperOut=putgd::style::render(darkWithHole,paperStyle,atPaper,{});
+   QCOMPARE(QColor(paperOut.pixel(atPaper.padding+200,atPaper.padding+150)),QColor("#efeee9"));
+   for(int dy=0;dy<atPaper.radius;++dy){
+    const int y=atPaper.padding+darkWithHole.height()-1-dy;
+    int prev=0;
+    for(int x=atPaper.padding+atPaper.radius;x>=atPaper.padding-2;--x){
+     const int g=qGray(paperOut.pixel(x,y));
+     QVERIFY2(g+2>=prev,qPrintable(QString("Paper non-monotonic corner luma at (%1,%2): %3 after %4").arg(x).arg(y).arg(g).arg(prev)));
+     prev=g;
+    }
+   }
+  }
   // The agent command: a preset turns it on, a field changes one part, enabled false turns it off; one undo step each.
   EditDocument agent(base);QJsonArray created;QString code,message;
   QVERIFY2(Commands::apply(agent,{QJsonObject{{"op","style"},{"preset","amber"}}},created,code,message),qPrintable(message));
