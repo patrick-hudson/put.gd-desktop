@@ -42575,6 +42575,20 @@
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
  {
+  "recipe": "update_buttons.open_updater",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. Download and install and Restart put.gd are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "update_buttons.open_updater",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "notHere": "put.gd is an AppImage here and updates itself, so there's no button for the system's updater. Download and install and Restart put.gd are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
   "recipe": "events.panel_theme_changed",
   "desktop": "ubuntu-gnome-wayland",
   "notHere": "GNOME's top bar is as dark with the light style as with the dark one (measured: #131313 with both), so there is no change to follow.",
