@@ -32,6 +32,8 @@
  {"recipe": "selectors.bar_handle", "desktops": ["aurora-kde-wayland", "kubuntu-kde-wayland"], "reason": "Plasma leaves put.gd's own windows out of a recording, so the controls stay whole there and never become the small handle"},
  {"recipe": "hyprland.upload_capture", "modes": ["physical"], "reason": "the check sets up a destination and a login of its own, so it only starts in a virtual machine"},
  {"recipe": "text.redact_own", "modes": ["physical"], "reason": "the check shows the machine's own account name, so it only starts in a virtual machine"},
+ {"recipe": "notice_list.*", "desktops": ["fedora-budgie-wayland", "mint-cinnamon-x11", "nixos-hyprland-wayland", "omarchy-hyprland-wayland"],
+  "reason": "the popup of a notification with a button stays there until it is used; tray.resident_close checks that"},
  {"recipe": "tray_rows.update_row", "desktops": ["kubuntu-kde-wayland"], "modes": ["guest"],
   "reason": "a nightly package only ever gets nightly versions, and put.gd's menu has a row for stable ones alone; it is checked on real desktops with the AppImage"},
  {"recipe": "tray_rows.update_row", "desktops": ["ubuntu-gnome-wayland"], "modes": ["guest"], "packages": ["deb"],

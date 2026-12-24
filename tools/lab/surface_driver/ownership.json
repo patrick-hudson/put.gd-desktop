@@ -252,6 +252,7 @@
   "notification.image-copied": "notices",
   "notification.in-flight-limit": "tray",
   "notification.incomplete-uploads": "tray",
+  "notification.kept-in-list": "notice_list",
   "notification.link-copy-result": "links",
   "notification.local-save-failed": "tray",
   "notification.open-in-browser": "links",

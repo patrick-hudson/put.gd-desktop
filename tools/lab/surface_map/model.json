@@ -184,6 +184,7 @@
   {"id": "notification.show-in-folder", "surface": "notifications", "kind": "button", "label": "Show in folder", "method": "diagnostics.reveal", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.diagnostics-not-saved", "surface": "notifications", "kind": "state", "label": "Diagnostics not saved / Show in folder refused", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.resident-close", "surface": "notifications", "kind": "state", "label": "Notifications with buttons are resident (timeout 0) off GNOME/Plasma and closed by put.gd after use", "source": "src/ui/NativeTray.cpp"},
+  {"id": "notification.kept-in-list", "surface": "notifications", "kind": "state", "label": "On GNOME and Plasma the popup of a notification with a button goes by itself; the desktop's list keeps it, and its button works there", "source": "src/ui/NativeTray.cpp"},
   {"id": "notification.preference-off", "surface": "notifications", "kind": "state", "label": "Notifications preference off suppresses operation toasts", "source": "src/ui/TrayController.cpp"},
   {"id": "notification.in-flight-limit", "surface": "notifications", "kind": "state", "label": "At most 8 notifications in flight", "source": "src/ui/NativeTray.cpp"},
 
