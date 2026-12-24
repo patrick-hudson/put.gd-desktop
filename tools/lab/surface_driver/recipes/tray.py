@@ -4369,7 +4369,6 @@ def locked_session(ctx):
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
 BLOCKED = {
-    'shortcut.closes-tray-menu': 'Needs a deliberate failure in which the menu stays open: taking the selector away says nothing about the menu',
     'tray.icon-attention': 'Needs a check that reads the ! badge on the drawn icon, and a deliberate failure that takes the badge away',
     'tray.menu-attention': 'Needs a local copy, a destination, a capture and an action that fail, each with a deliberate failure in which its row is missing',
     'tray.tooltip': 'Needs a check that reads each title and the progress in the drawn tooltip; one look at the idle title is not that',

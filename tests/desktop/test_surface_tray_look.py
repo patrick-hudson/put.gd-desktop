@@ -1915,6 +1915,8 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             asked, wrote = [], []
             def shell(script, timeout=None, cleanup=False):
                 asked.append(script)
+                if 'PUTGD_PORTAL' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': '{"no": "nothing runs the portal"}'}
                 if '-p Requisite ' in script:
                     return {'returncode': 0, 'stderr': '', 'stdout': needs + '\n'}
                 if '-p ActiveState ' in script:
