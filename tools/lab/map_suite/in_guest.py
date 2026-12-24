@@ -149,6 +149,14 @@ def ready(seconds=60):
     return dict(build=call('update.status')['build'], processes=processes())
 
 
+def comes_up(seconds=60):
+    """ready() for a put.gd that something else started: that it doesn't answer is what was looked for, not trouble in looking."""
+    try:
+        return ready(seconds)
+    except (OSError, ValueError, CannotLook) as error:
+        return dict(trouble=str(error) or type(error).__name__)
+
+
 def mounts():
     """The running AppImages' own mounts of this user."""
     return sorted(line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines() if '/.mount_' in line)
@@ -1024,17 +1032,38 @@ def clipboard(text=None):
     return reply.stdout
 
 
-def remains():
-    """Everything of put.gd that still runs for this user, an AppImage's own process and its mount included: [name, number]."""
+OURS = re.compile(r'putgd|put\.gd|/\.mount_[^/]*/AppRun$', re.I)
+SHELLS = {'sh', 'bash', 'dash', 'zsh', 'ksh', 'busybox'}
+
+
+def own_script(program, arguments):
+    """The script of put.gd that a shell runs, or the name it gave to a line of its own (putgd-watch); None for any other. The text
+    of such a line only speaks of files, and this look itself is started by one."""
+    if os.path.basename(program) not in SHELLS:
+        return None
+    for before, argument in zip(arguments, arguments[1:]):
+        if not re.fullmatch(r'-\w*c', before) and OURS.search(argument.replace(str(WORK), '')):
+            return argument
+    return None
+
+
+def remains(everyone=False):
+    """Everything of put.gd that still runs for this user, its shell scripts, an AppImage's own process and its mount included: [name,
+    number]. EVERYONE, asked as root: for any user, as somebody has to be when nobody is logged in."""
+    if everyone and os.getuid():
+        raise CannotLook('only root sees the programs of every user')
     found = [[mount, 0] for mount in mounts()]
+    images = tuple(mount + '/' for mount, _ in found)
     for entry in Path('/proc').glob('[0-9]*'):
         try:
-            if entry.stat().st_uid == os.getuid():
-                program = os.readlink(entry / 'exe')
-                if re.search(r'putgd|put\.gd', program.replace(str(WORK), ''), re.I) or any(program.startswith(m[0] + '/') for m in found):
-                    found.append([program.rpartition('/')[2], int(entry.name)])
+            if not everyone and entry.stat().st_uid != os.getuid():
+                continue
+            program = os.readlink(entry / 'exe')
+            script = own_script(program, [os.fsdecode(a) for a in (entry / 'cmdline').read_bytes().split(b'\0')])
+            if script or OURS.search(program.replace(str(WORK), '')) or program.startswith(images):
+                found.append([(script or program).rpartition('/')[2], int(entry.name)])
         except OSError:
-            continue        # it ended meanwhile
+            continue        # it ended meanwhile, or is a part of the system's core
     return found
 
 
@@ -1141,7 +1170,7 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
+COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, comes_up=comes_up, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
                 menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, updater_rows=updater_rows, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,

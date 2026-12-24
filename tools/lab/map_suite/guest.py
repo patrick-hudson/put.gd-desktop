@@ -188,10 +188,13 @@ exit "$code"''' % script, timeout, check=False)
             raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
         return output if check else (code, output)
 
-    def ask(self, command, timeout=120, **arguments):
+    def ask(self, command, timeout=120, as_root=False, **arguments):
         """One command of in_guest.py; its answer."""
         script = 'python3 "$HOME/map-check/in_guest.py" %s %s' % (command, shlex.quote(json.dumps(arguments)))
-        code, output = self.ssh(script, timeout, check=False)
+        if as_root:
+            code, output = self.root('HOME=%s; export HOME; %s' % (shlex.quote(self.home), script), timeout, check=False)
+        else:
+            code, output = self.ssh(script, timeout, check=False)
         try:
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
@@ -334,9 +337,12 @@ exit "$code"''' % script, timeout, check=False)
             qmp.execute('system_reset')
         self.wait_for_desktop(before)
 
+    def only_virtual(self):
+        self.expect_lab((Path(self.run) / 'qmp.sock').is_socket(), 'only a virtual machine of the lab may be logged out or in')
+
     def sign_out(self):
         """Log out of the desktop with its own log-out, and wait until its session has ended; the system stays up."""
-        self.expect_lab((Path(self.run) / 'qmp.sock').is_socket(), 'only a virtual machine of the lab may be logged out')
+        self.only_virtual()
         kind = next((k for k in LOG_OUT if k in self.desktop), None)
         if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
@@ -352,6 +358,7 @@ exit "$code"''' % script, timeout, check=False)
 
     def sign_in(self):
         """After sign_out(): let the desktop sign in by itself, as it does on this image."""
+        self.only_virtual()
         self.root(self.login_screen)
         self.wait_for_desktop()
 
