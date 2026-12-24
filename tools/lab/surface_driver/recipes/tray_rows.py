@@ -296,13 +296,19 @@ def attention(ctx):
     over()
     in_turn.look(ctx, fail_and_see, plain, over, shows=bare, names=icon, kept='plain-again')
     press('Action failed')
+
+    def in_menu(row, right, words, label):
+        # The badge goes after eight seconds, also between the look at put.gd's icon and the search for it on the bar. Then put.gd's button in
+        # the window list was the nearest to it and got the click (Mint, 2026-12-24). The row stays longer than the badge.
+        over()
+        tray._in_menu(ctx, row, right, words, label)
     for row, prepare, page in (('Action failed', None, 'History'), ('Local save failed', no_folder, None), ('Destination error', no_output, None)):
         if prepare:
             prepare()
         label = row.lower().replace(' ', '-')
         there, gone = 'the menu has the row ' + row, 'the row %s is gone once it was opened' % row
-        in_turn.act(ctx, fail, lambda: tray._in_menu(ctx, row, True, there, label), shows=there, names=menu, kept=label)
+        in_turn.act(ctx, fail, lambda: in_menu(row, True, there, label), shows=there, names=menu, kept=label)
         in_turn.act(ctx, lambda: press(row), opened(row, page), shows=leads(row, page), names=menu, kept='opened-by-' + label)
-        in_turn.look(ctx, fail, lambda: tray._in_menu(ctx, row, False, gone, 'after-' + label), lambda: press(row),
+        in_turn.look(ctx, fail, lambda: in_menu(row, False, gone, 'after-' + label), lambda: press(row),
                      shows=gone, names=menu, kept='after-' + label)
     in_turn.end(ctx)
