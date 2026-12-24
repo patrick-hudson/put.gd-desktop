@@ -336,6 +336,7 @@ exit "$code"''' % script, timeout, check=False)
 
     def sign_out(self):
         """Log out of the desktop with its own log-out, and wait until its session has ended; the system stays up."""
+        self.expect_lab((Path(self.run) / 'qmp.sock').is_socket(), 'only a virtual machine of the lab may be logged out')
         kind = next((k for k in LOG_OUT if k in self.desktop), None)
         if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')

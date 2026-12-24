@@ -53,6 +53,15 @@ def test_a_pass_needs_evidence(tmp_path):
     assert (done['result'], done['reason']) == (COULDNT_RUN, 'it left no evidence')
 
 
+def test_only_a_virtual_machine_is_ever_logged_out(tmp_path):
+    g = FakeGuest(tmp_path)
+    said = []
+    g.ssh = lambda script, **_: said.append(script) or ''
+    done = attempt(tmp_path, lambda _: g.sign_out())
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'only a virtual machine of the lab may be logged out')
+    assert not said
+
+
 def test_every_deliberate_failure_must_be_noticed(tmp_path):
     def two_things(g):
         g.keep('seen', {})
