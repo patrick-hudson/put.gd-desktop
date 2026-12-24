@@ -1915,13 +1915,15 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             asked, wrote = [], []
             def shell(script, timeout=None, cleanup=False):
                 asked.append(script)
+                if 'PUTGD_PORTAL' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': '{"no": "nothing runs the portal"}'}
                 if '-p Requisite ' in script:
                     return {'returncode': 0, 'stderr': '', 'stdout': needs + '\n'}
                 if '-p ActiveState ' in script:
                     return {'returncode': 0, 'stderr': '', 'stdout': target + '\n'}
                 return {'returncode': int('restart' in script), 'stdout': '', 'stderr': ''}
             ctx = SimpleNamespace(placement='guest', host='lab', profile={}, shell=shell)
-            scope = SimpleNamespace(ctx=ctx, root='/run/x', write=lambda *a: wrote.append(a), json=lambda code: {'no': 'nothing runs the portal'},
+            scope = SimpleNamespace(ctx=ctx, root='/run/x', write=lambda *a: wrote.append(a),
                                     **{name: lambda *a, **k: None for name in ('initialize', 'python', 'launch', 'defer')})
             with self.subTest(needs=needs, target=target), self.assertRaisesRegex(RecipeBlocked, why) as error:
                 dialogs.failure(scope)

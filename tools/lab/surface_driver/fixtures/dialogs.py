@@ -1,8 +1,9 @@
 """Chooser launch environments are applied before the helper family starts."""
+import json
 import shlex
 
 from ..api import RecipeBlocked
-from .base import Fixture
+from .base import Fixture, kind_of_error
 
 
 def backend(scope, name):
@@ -78,16 +79,18 @@ with open(out / 'portals.conf', 'w') as file:
 """
 
 
-# Budgie's own start script runs the portal, not systemd. These two run in the guest, and RECORD holds what the desktop started.
-OWN = """import json, os, re, signal, subprocess, sys, time
+# Budgie's own start script runs the portal, not systemd. These two run in the guest. NOTE says how the desktop started it, and which
+# process runs it now. It lies in the user's runtime folder, so the next check in this login knows our own portal by it.
+OWN = """import json, os, re, select, signal, subprocess, sys, time, uuid
 from pathlib import Path
-RECORD = Path(RECORD_FILE)
+RUNTIME = os.environ['PIPEWIRE_RUNTIME_DIR']
+NOTE = Path(RUNTIME, 'putgd-lab-portal.json')
 PROGRAM = re.search('^Exec=(\\\\S+)', Path('/usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service').read_text(), re.M).group(1)
-def bus(*given):
-    return subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', *given],
-                          capture_output=True, text=True, timeout=10)
+def run(*words):
+    return subprocess.run(words, capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL, env=dict(os.environ, XDG_RUNTIME_DIR=RUNTIME))
 def owner():
-    found = re.search('uint32 ([0-9]+)', bus('org.freedesktop.DBus.GetConnectionUnixProcessID', 'org.freedesktop.portal.Desktop').stdout)
+    found = re.search('uint32 ([0-9]+)', run('gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus',
+                                             '--method', 'org.freedesktop.DBus.GetConnectionUnixProcessID', 'org.freedesktop.portal.Desktop').stdout)
     return int(found.group(1)) if found else None
 def started(pid):
     try:
@@ -97,74 +100,95 @@ def started(pid):
     return None if fields[0] == 'Z' else fields[19]
 def is_it(pid):
     proc = Path('/proc/%d' % pid)
-    return os.readlink(proc / 'exe') == PROGRAM and proc.stat().st_uid == os.getuid()
+    try:
+        return proc.stat().st_uid == os.getuid() and os.readlink(proc / 'exe') == PROGRAM
+    except OSError:
+        return False
+def keep(kept, **changed):
+    kept.update(changed)
+    part = NOTE.with_suffix('.new')
+    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
+        json.dump(kept, file)
+    part.replace(NOTE)
 def no(why):
     print(json.dumps({'no': why}))
     sys.exit()
 """
-# Whether the desktop's own login runs the portal; if so, everything that starting it again needs. Changes nothing.
+# Whether the desktop's own login runs the portal; if so, NOTE gets everything that starting it again needs. Changes nothing else.
 FIND = OWN + """
+def look(pid, start):
+    kept = json.loads(NOTE.read_text()) if NOTE.exists() else {}
+    if (kept.get('pid'), kept.get('start')) == (pid, start):
+        return dict(kept, touched=bool(kept['stand_in']))       # an earlier check started this one again
+    proc = Path('/proc/%d' % pid)
+    session = re.search('/session-([^/]+)[.]scope$', (proc / 'cgroup').read_text().strip())
+    if not session:
+        no('the portal does not run in a login session')
+    split = lambda name: [os.fsdecode(one) for one in (proc / name).read_bytes().split(bytes(1))[:-1]]
+    return {'pid': pid, 'start': start, 'unit': None, 'stand_in': None, 'touched': False, 'session': session.group(1), 'program': PROGRAM,
+            'argv': split('cmdline'), 'environment': dict(one.split('=', 1) for one in split('environ') if '=' in one), 'cwd': os.readlink(proc / 'cwd')}
 pid = owner()
 if not pid:
     no('nothing runs the portal')
-proc, start = Path('/proc/%d' % pid), started(pid)
+start = started(pid)
 if not is_it(pid):
     no('the portal is another program or belongs to another user')
-session = re.search('/session-([^/]+)[.]scope$', (proc / 'cgroup').read_text().strip())
-if not session:
-    no('the portal does not run in a login session')
-said = subprocess.run(['loginctl', 'show-session', session.group(1), '-p', 'Type', '-p', 'Active', '-p', 'User'], capture_output=True, text=True, timeout=10).stdout.split()
-if sorted(said) != ['Active=yes', 'Type=' + SESSION_TYPE, 'User=%d' % os.getuid()]:
-    no('the portal belongs to another login than the one on the screen')
-split = lambda name: [os.fsdecode(one) for one in (proc / name).read_bytes().split(bytes(1))[:-1]]
-found = {'pid': pid, 'start': start, 'program': PROGRAM, 'argv': split('cmdline'), 'environment': dict(one.split('=', 1) for one in split('environ') if '=' in one),
-         'cwd': os.readlink(proc / 'cwd')}
+try:
+    found = look(pid, start)
+except OSError:
+    start = None
 if start is None or started(pid) != start:
     no('the portal ended while it was looked at')
-with open(os.open(RECORD, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
-    json.dump(found, file)
+said = run('loginctl', 'show-session', found['session'], '-p', 'Type', '-p', 'Active', '-p', 'User').stdout.split()
+if sorted(said) != ['Active=yes', 'Type=' + SESSION_TYPE, 'User=%d' % os.getuid()]:
+    no('the portal belongs to another login than the one on the screen')
+keep(found)
 print('{}')
 """
-# Stop exactly that process and start the same program with the same words, environment and folder. PORTALS: the folder of the stand-in, or None.
+# Stop exactly that process and start the same program with the same words, environment and folder. STAND_IN: the folder of the stand-in,
+# or None on the way back. The user's systemd runs it, because what this script starts itself belongs to the SSH login and can end with it.
 AGAIN = OWN + """
-kept = json.loads(RECORD.read_text())
-def keep(**changed):
-    kept.update(changed)
-    part = RECORD.with_suffix('.new')
-    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
-        json.dump(kept, file)
-    part.replace(RECORD)
-if not PORTALS and not kept.get('touched'):
-    print('{}')         # it is still the one that the desktop started
+START = ("import json, os, sys; kept = json.load(open(sys.argv[1])); os.chdir(kept['cwd']); os.execve(kept['program'], kept['argv'], "
+         "dict(kept['environment'], **({'XDG_DESKTOP_PORTAL_DIR': kept['stand_in']} if kept['stand_in'] else {})))")
+kept = json.loads(NOTE.read_text())
+def find_new():
+    pid = int(run('systemctl', '--user', 'show', '-p', 'MainPID', '--value', kept['unit']).stdout.strip() or 0)
+    if pid:
+        keep(kept, pid=pid, start=started(pid))
+if not STAND_IN and not kept['touched']:
+    print('{}')         # it is still the one that was found
     sys.exit()
-if PORTALS:
+if STAND_IN:
     for what in ('request', 'session'):
-        seen = subprocess.run(['gdbus', 'introspect', '--session', '--xml', '--dest', 'org.freedesktop.portal.Desktop', '--object-path',
-                               '/org/freedesktop/portal/desktop/' + what], capture_output=True, text=True, timeout=10)
+        seen = run('gdbus', 'introspect', '--session', '--xml', '--dest', 'org.freedesktop.portal.Desktop', '--object-path', '/org/freedesktop/portal/desktop/' + what)
         if seen.returncode or '<node name=' in seen.stdout:
             no('a program is using the portal now' if not seen.returncode else 'the portal does not say whether a program uses it')
+if kept['unit'] and not kept['pid']:
+    find_new()          # this was cut short right after a start
 try:
-    held = os.pidfd_open(kept['pid'])
+    held = os.pidfd_open(kept['pid']) if kept['pid'] else None
 except ProcessLookupError:
     held = None
 if held is not None and started(kept['pid']) == kept['start']:
-    if not is_it(kept['pid']) or owner() != kept['pid']:
+    # One that we started ends in any case, also when it never took its name on the bus.
+    if not kept['unit'] and not (is_it(kept['pid']) and owner() == kept['pid']):
         no('the process is not the portal of this session any more')
-    keep(touched=True)
+    keep(kept, touched=True)
     signal.pidfd_send_signal(held, signal.SIGTERM)
-    for _ in range(100):
-        if started(kept['pid']) != kept['start']:
-            break
-        time.sleep(.1)
-    else:
-        no('the portal did not end when it was asked to')
+    if not select.select([held], [], [], 10)[0]:
+        if not kept['unit']:
+            no('the portal did not end when it was asked to')
+        signal.pidfd_send_signal(held, signal.SIGKILL)
+        select.select([held], [], [], 5)
 if owner():
     no('something else runs the portal now')
-new = subprocess.Popen(kept['argv'], executable=kept['program'], cwd=kept['cwd'], env=dict(kept['environment'], **({'XDG_DESKTOP_PORTAL_DIR': PORTALS} if PORTALS else {})),
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-keep(pid=new.pid, start=started(new.pid), touched=True)
+keep(kept, unit='putgd-lab-portal-' + uuid.uuid4().hex[:8], pid=None, start=None, stand_in=STAND_IN, touched=True)
+done = run('systemd-run', '--user', '--quiet', '--collect', '--service-type=exec', '--unit=' + kept['unit'], sys.executable, '-c', START, str(NOTE))
+if done.returncode:
+    no('systemd did not start the portal')
+find_new()
 for _ in range(100):
-    if owner() == new.pid and is_it(new.pid):
+    if kept['pid'] and owner() == kept['pid'] and is_it(kept['pid']):
         print('{}')
         break
     time.sleep(.1)
@@ -173,11 +197,15 @@ else:
 """
 
 
-def _own(scope, code, **given):
-    """Run FIND or AGAIN in the guest. Returns why it was not done, or None."""
-    for name, value in dict(given, RECORD_FILE=scope.root+'/portal.json').items():
+def _own(ctx, code, **given):
+    """Run FIND or AGAIN in the guest, also after the check's time is over. Returns why it was not done, or None."""
+    for name, value in given.items():
         code=code.replace(name,repr(value))
-    return scope.json(code).get('no')
+    reply=ctx.shell("python3 - <<'PUTGD_PORTAL'\n"+code+'\nPUTGD_PORTAL\n',timeout=90,cleanup=True)
+    try:
+        return json.loads(reply['stdout']).get('no')
+    except ValueError:
+        return 'the step in the guest failed'+kind_of_error(reply.get('stderr') or '')
 
 
 def failure(scope):
@@ -196,8 +224,9 @@ def failure(scope):
     own=False
     if 'graphical-session.target' in needs and target=='inactive':
         # Nothing in Fedora 45's packages of Budgie starts the target, and systemd refuses to start it by hand. Budgie's own start
-        # script runs the portal instead, so there that one process is started again. Without one, this desktop has no portal.
-        why=_own(scope,FIND,SESSION_TYPE=ctx.profile.get('session'))
+        # script runs the portal instead, so there that one process is started again. That is for guests only, which this fixture
+        # needs anyway: afterwards systemd runs the portal and not the start script. Without one, this desktop has no portal.
+        why=_own(ctx,FIND,SESSION_TYPE=ctx.profile.get('session'))
         if why:
             raise RecipeBlocked("the desktop portal's service can't start here: it needs graphical-session.target, which is inactive in this login, and "+why,issue=3424)
         own=True
@@ -206,7 +235,7 @@ def failure(scope):
             raise RecipeBlocked('the stand-in file dialog did not get its answer')
     def portal(variable):
         if own:
-            why=_own(scope,AGAIN,PORTALS=portals if variable.startswith('set-') else None)
+            why=_own(ctx,AGAIN,STAND_IN=portals if variable.startswith('set-') else None)
             if why:
                 raise RecipeBlocked('the desktop portal could not be started again: '+why,issue=671)
             return answering()

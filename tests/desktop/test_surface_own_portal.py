@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.surface_driver.api import RecipeBlocked  # noqa: E402
 from tools.lab.surface_driver.fixtures import dialogs  # noqa: E402
 
 GDBUS = """#!/bin/sh
@@ -24,6 +25,16 @@ case "$*" in
 *introspect*) cat "HERE/talk";;
 esac
 """
+# The user's systemd: runs what comes after the options, and knows its process by the name of the unit.
+SYSTEMD_RUN = """#!/bin/sh
+while case "$1" in --unit=*) unit=${1#--unit=};; --*) ;; *) false;; esac; do shift; done
+"$@" < /dev/null > /dev/null 2>&1 &
+echo $! > "HERE/$unit"
+"""
+SYSTEMCTL = """#!/bin/sh
+for unit; do :; done
+cat "HERE/$unit"
+"""
 
 
 @unittest.skipUnless(sys.platform == 'linux', 'reads /proc')
@@ -31,13 +42,15 @@ class OwnPortal(unittest.TestCase):
     def setUp(self):
         self.here = Path(tempfile.mkdtemp(prefix='own-portal-')).resolve()
         self.addCleanup(shutil.rmtree, self.here)
-        self.program, self.record = self.here / 'xdg-desktop-portal', self.here / 'portal.json'
+        self.program, self.record = self.here / 'xdg-desktop-portal', self.here / 'putgd-lab-portal.json'
         shutil.copy(os.path.realpath('/bin/sh'), self.program)      # any program of our own that waits
         os.mkfifo(self.here / 'wait')
         (self.here / 'service').write_text('[D-BUS Service]\nExec=%s\n' % self.program)
         (self.here / 'cgroup').write_text('0::/user.slice/user-1000.slice/session-1.scope\n')
         (self.here / 'talk').write_text('<node>\n</node>\n')
         self.tool('gdbus', GDBUS.replace('PROGRAM', str(self.program)).replace('HERE', str(self.here)))
+        self.tool('systemd-run', SYSTEMD_RUN.replace('HERE', str(self.here)))
+        self.tool('systemctl', SYSTEMCTL.replace('HERE', str(self.here)))
         self.login('wayland')
         self.argv = [str(self.program), '-c', 'read x < %s; :' % (self.here / 'wait')]
         self.environment = {'PATH': os.environ['PATH'], 'MARK': 'of the desktop'}
@@ -71,18 +84,19 @@ class OwnPortal(unittest.TestCase):
         code = code.replace('/usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service', str(self.here / 'service'))
         code = code.replace("(proc / 'cgroup')", 'Path(%r)' % str(self.here / 'cgroup'))
 
-        def run(script):
-            done = subprocess.run([sys.executable, '-'], input=script, capture_output=True, text=True, timeout=30,
-                                  env=dict(os.environ, PATH='%s:%s' % (self.here, os.environ['PATH'])))
+        def shell(script, timeout, cleanup):
+            self.assertTrue(cleanup)        # the end of the check's time must not cut it in the middle
+            done = subprocess.run(['sh'], input=script, capture_output=True, text=True, timeout=40,
+                                  env=dict(os.environ, PATH='%s:%s' % (self.here, os.environ['PATH']), PIPEWIRE_RUNTIME_DIR=str(self.here)))
             self.assertEqual(done.returncode, 0, done.stderr)
-            return json.loads(done.stdout)
-        return dialogs._own(SimpleNamespace(root=str(self.here), json=run), code, **given)
+            return {'returncode': 0, 'stdout': done.stdout, 'stderr': done.stderr}
+        return dialogs._own(SimpleNamespace(shell=shell), code, **given)
 
     def find(self):
         return self.own(dialogs.FIND, SESSION_TYPE='wayland')
 
-    def again(self, portals):
-        return self.own(dialogs.AGAIN, PORTALS=portals)
+    def again(self, folder):
+        return self.own(dialogs.AGAIN, STAND_IN=folder)
 
     def one(self):
         pid, = self.running()
@@ -101,6 +115,33 @@ class OwnPortal(unittest.TestCase):
         after = self.one()
         self.assertNotIn(after[0], (before[0], during[0]))
         self.assertEqual(after[1:], before[1:])
+
+    def test_the_next_check_in_the_same_login_knows_it_again(self):
+        before = self.one()
+        for _ in range(2):
+            self.assertIsNone(self.find())
+            self.assertIsNone(self.again('/the/stand-in'))
+            self.assertIn('XDG_DESKTOP_PORTAL_DIR', self.one()[2])
+            self.assertIsNone(self.again(None))
+            (self.here / 'cgroup').write_text('0::/user.slice/user-1000.slice/user@1000.service/app.slice/putgd-lab-portal.service\n')
+        self.assertEqual(self.one()[1:], before[1:])
+
+    def test_our_own_one_that_never_took_its_name_ends_on_the_way_back(self):
+        self.assertIsNone(self.find())
+        self.assertIsNone(self.again('/the/stand-in'))
+        ours = self.one()[0]
+        self.tool('gdbus', GDBUS.replace('PROGRAM"', str(self.program) + '" ] && [ "${p#/proc/}" != "%d"' % ours).replace('HERE', str(self.here)))
+        self.assertIsNone(self.again(None))
+        self.assertNotEqual(self.one()[0], ours)
+        self.assertNotIn('XDG_DESKTOP_PORTAL_DIR', self.one()[2])
+
+    def test_a_start_that_was_cut_short_is_found_by_its_unit(self):
+        self.assertIsNone(self.find())
+        self.assertIsNone(self.again('/the/stand-in'))
+        ours = self.one()[0]
+        self.record.write_text(json.dumps(dict(json.loads(self.record.read_text()), pid=None, start=None)))
+        self.assertIsNone(self.again(None))
+        self.assertNotEqual(self.one()[0], ours)
 
     def test_one_that_died_meanwhile_is_started_again(self):
         self.assertIsNone(self.find())
@@ -140,15 +181,19 @@ class OwnPortal(unittest.TestCase):
 
 
 class TheWay(unittest.TestCase):
-    def failure(self, target):
-        """Set up the stand-in where the portal's service needs a target in this state, and clean up. Returns the commands and the scripts."""
+    def failure(self, target, no=None, placement='guest'):
+        """Set up the stand-in where the portal's service needs a target in this state, and clean up. Returns the commands and the scripts.
+        NO: what the guest says when the portal should be replaced."""
         asked, ran, later = [], [], []
 
         def shell(script, timeout=None, cleanup=False):
+            if 'PUTGD_PORTAL' in script:
+                ran.append(script)
+                return {'returncode': 0, 'stderr': '', 'stdout': json.dumps({'no': no} if no and 'START =' in script else {})}
             asked.append(script)
             return {'returncode': 0, 'stderr': '', 'stdout': 'graphical-session.target\n' if '-p Requisite ' in script else target + '\n' if '-p ActiveState ' in script else ''}
-        scope = SimpleNamespace(ctx=SimpleNamespace(placement='guest', host='lab', profile={'session': 'wayland'}, shell=shell), root='/run/x',
-                                json=lambda code: ran.append(code) or {}, defer=lambda label, function, **more: later.append(function),
+        scope = SimpleNamespace(ctx=SimpleNamespace(placement=placement, host='lab', profile={'session': 'wayland'}, shell=shell), root='/run/x',
+                                defer=lambda label, function, **more: later.append(function),
                                 **{name: lambda *a, **k: None for name in ('initialize', 'write', 'python', 'launch')})
         dialogs.failure(scope)
         for function in later:
@@ -165,8 +210,12 @@ class TheWay(unittest.TestCase):
         self.assertEqual([re.findall("^if ('/run/x/portals'|None):$", code, re.M) for code in ran], [[], ["'/run/x/portals'"], ['None']])
 
     def test_one_that_can_not_be_replaced_blocks(self):
-        scope = SimpleNamespace(ctx=None, root='/run/x', json=lambda code: {'no': 'a program is using the portal now'})
-        self.assertEqual(dialogs._own(scope, dialogs.AGAIN, PORTALS=None), 'a program is using the portal now')
+        with self.assertRaisesRegex(RecipeBlocked, 'could not be started again: a program is using the portal now'):
+            self.failure('inactive', no='a program is using the portal now')
+
+    def test_a_real_desktop_is_left_alone(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'disposable guest'):
+            self.failure('inactive', placement='native')
 
 
 if __name__ == '__main__':
