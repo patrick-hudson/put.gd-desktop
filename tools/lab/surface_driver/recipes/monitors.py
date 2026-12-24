@@ -1209,12 +1209,17 @@ def _page_below(ctx):
     """A page of the lab's own on monitor 1. Gives a function that clicks there and tells whether the page noticed it. Its in_front() brings
     the page back where the desktop put another window of the lab's over it."""
     page = Scope(ctx)
-    counted, opened = page.root + '/clicks', []
+    counted, opened, at = page.root + '/clicks', [], [640]
 
     def in_sight():
-        # The page is one color there. What the monitors show otherwise has squares smaller than this.
-        part = ctx.target.capture_image(0).convert('RGB').crop((500, 460, 780, 600))
-        return all(high - low <= 8 for low, high in part.getextrema())
+        """Whether the page is there, in the middle or, on a desktop that puts windows side by side, in one half: click() goes there from now on."""
+        shown = ctx.target.capture_image(0).convert('RGB')
+        for x in (640, 400, 880):
+            # The page is one color there. What the monitors show otherwise has squares smaller than this.
+            if all(high - low <= 8 for low, high in shown.crop((x - 70, 460, x + 70, 600)).getextrema()):
+                at[0] = x
+                return True
+        return False
 
     def launch():
         opened.append(counted + '-%d' % (len(opened) + 1))
@@ -1235,12 +1240,13 @@ def _page_below(ctx):
 
     def click():
         before = count()
-        ctx.click_drawn(640, 420, 0, lambda image: True)
+        ctx.click_drawn(at[0], 420, 0, lambda image: True)
         time.sleep(1)
         return count() != before
     _wall(ctx).move(0, 600, 560)   # some desktops open a window where the pointer is
     try:
         launch()
+        in_sight()
         if not click():
             ctx.blocked("the lab's own page did not notice a click before anything was selected")
         click.in_front = in_front
