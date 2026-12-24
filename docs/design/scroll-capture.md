@@ -946,6 +946,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     While the bar isn't certain, they wait (`heldHits_`).
   - What is first seen under the bar is saved, and a clear look replaces it. So are the rows
     that the capture's first frames showed under it.
+  - The rows just beside the bar go under it with the first steps, so only the capture's
+    first frame shows them clear. Once the bar is certain, they are written from that frame
+    again (`restoreStart()`). It is used only where the page next to them still looks the same
+    (`startFits()`), and never over something a later frame showed clear.
   - A change that goes on past the bar's edge is the page's own, so a video that passes under
     the bar is still taken from one frame.
   The contract group `scroll_tracker_contract_veil` checks this.
