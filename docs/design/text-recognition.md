@@ -1360,7 +1360,10 @@ other tool active it does not. The user's side is in the
     character (`@ . - _ +` for an email, `. :` for an address, the numeric separators for a phone or
     card number, a token alphabet run on both sides for a key), or, geometrically, a wrapped column
     whose lines end within 1.5 average character widths of its widest right edge. A preceding word,
-    such as "Please email", is not taken in. Recognition can split an address in its local part
+    such as "Please email", is not taken in. In a multi-column layout where another column stands
+    between the two halves of a wrapped cell, emails, card numbers and phone numbers also join
+    non-adjacent aligned chunks in the same column when the split shows wrap evidence, skipping
+    stacked complete entries (#3830). Recognition can split an address in its local part
     (`jane.` or `jane`, then `doe@example.com`; also `jane+`, or more than two pieces). Words of
     address characters join the next word on their visual line when their boxes overlap
     horizontally, as a run that goes on to the "@", or to a word whose "@" was cut off into the next word on
@@ -1444,7 +1447,9 @@ other tool active it does not. The user's side is in the
       `fake`, `redacted` and the like), masked (four of one of `X`, `x`, `*`, `•` in a row), a
       publishable key, or a known prefix with a body under 24 characters;
     - a webhook URL its holder can post with (Slack, Discord, Microsoft Teams, Zapier, Google Chat,
-      Azure Logic Apps) and a Telegram bot token.
+      Azure Logic Apps) and a Telegram bot token. A webhook URL that wraps across several aligned
+      lines in the same column (up to nine lines and 320 characters) is joined and covered whole,
+      while masked or incomplete URLs stay visible (#3805).
   - Secrets in other forms (#1941), read on each visual row's words with their boxes:
     - **Flags.** A flag that names a secret on any command (`--password=…`, `--token …`, `-D…password=…`),
       but not one about it (`--password-stdin`, `--token-ttl`), and short flags only after the program that
@@ -1465,7 +1470,8 @@ other tool active it does not. The user's side is in the
     - **Labels.** One to four words that name a secret (by the setting-name rule, `Secret Key`,
       `Client secret`, `Wi-Fi Password`), a 2FA code (`Recovery code`, `Setup key`) or a password in one
       of about 30 languages (`Passwort`, `Mot de passe`, `Пароль`, `密码`, `パスワード`, `Hasło`, `كلمة المرور`,
-      `סיסמה`…), their words a word space apart. Then:
+      `סיסמה`…), including compound Wi-Fi or WLAN password and network-key labels, hyphenated or with
+      a colon joined to the value (#3824), their words a word space apart. Then:
       - `Label: value` (or ` :`, ` =`): the value ends the row, or the row's part before a gap of six
         characters, or reads as a password, or is quoted. After `is` or `was` (`The password is …`) the
         value must read as a password. A quoted value runs to its closing quote, up to
@@ -1475,7 +1481,9 @@ other tool active it does not. The user's side is in the
         doesn't end it (`'it’s Red7 fox'`), one ending a word does (`'rockin' blue jay'`; #1964). So
         "Password: must be at least 8 characters" stays visible and "Temporary password: Wel2024! (please
         change it)" does not. A value up to 16 characters away belongs to the label; one up to 80 away only
-        in a form's row, which the label starts and the value ends.
+        in a form's row, which the label starts and the value ends. A hyphen-wrapped value continues
+        onto aligned lines below in the same column (up to three wrapped lines), leaving wrapped prose,
+        next labels, dates, IP addresses, URLs, masked placeholders and trailing notes out (#3830).
       - `Label     value` with no colon, the label starting its row and the value three to 80 characters
         away ending it (a router or settings page): the value has a digit or reads as a password, or
         under a Wi-Fi passphrase label is eight characters or more; a password or Wi-Fi passphrase
@@ -1531,7 +1539,8 @@ other tool active it does not. The user's side is in the
         covered when that row holds only base32 groups of the same case, four characters or more in all,
         and so are two such rows of groups that make a key only together;
       - recovery and backup codes under a heading that says so (recovery, backup, emergency, one-time or
-        single-use codes or keys), on the heading's own row after it up to the first other word, and on
+        single-use codes or keys, on one row or wrapped across two consecutive rows in the same column,
+        #3836), on the heading's own row after it up to the first other word, and on
         the rows below in the heading's column, at most 24 rows, until a row there holds no codes or more
         other words than codes, or more than three rows in a row have nothing there. A
         grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
@@ -1541,7 +1550,9 @@ other tool active it does not. The user's side is in the
         six rows of sentences may stand between the heading and the codes ("Each code works once. Keep
         them in a safe place."), #2987. A sentence's row has two words or more and ends in a mark, has
         three or more of which two or more go on in lowercase or with a number, or goes on from the row
-        above, in lowercase or to its full stop; a button, a heading or a table's head ends the search.
+        above, in lowercase or to its full stop; an unpunctuated sentence on the heading's own row
+        continues the same way so a one-word trailing line still counts, and list or border markers are
+        skipped (#3836); a button, a heading or a table's head ends the search.
         The codes then start within twelve heights of the heading and have to look like a list by
         themselves: four rows or more that hold only pairs of four-digit groups, or three codes or more,
         of which more than half have groups of the same lengths and three in four mix letters and digits,
@@ -1558,28 +1569,39 @@ other tool active it does not. The user's side is in the
         when a one-digit entry starts at or right of that edge, within two characters of the two-digit one.
         A shopping, ingredient or spelling list of short words looks the same, and with no such label this
         rule leaves it alone. The BIP39 word list itself is not used.
-    - **QR codes.** With Keys and tokens chosen, a decoded code whose content starts with `otpauth://`
-      or `otpauth-migration://`, a `WIFI:` code with a nonempty password (`P:`, whatever its `T:` says), or
-      any content the key rules find when read as lines of words, gets one solid suggested Redact mark
-      over the whole symbol, finder patterns and all, and a fifth of its side around it (at least 4 px):
-      a code decodes through damage to part of it. Recognition reads the image with every Redact mark
-      applied, so a code a mark already touches is found, and covered, only if it still decodes. A
-      code that decodes but holds no shape these rules know (an unlabelled password, say) is an
-      ordinary code: it is not covered and its content is not withheld. A code Quick redact covers counts
-      as a Keys and tokens match, and like any suggestion its mark can be dismissed. The content is
-      classified on the recognition worker. The editor keeps it in memory with the rest of the
-      recognition result for its panel and Copy text, and put.gd saves it nowhere on disk: Quick redact's
-      answer gives the created marks and the code's kind (`codes: {otp: 1}`, also `wifi` and `key`); the
-      sensitive text prompt names it ("a 2FA QR code", "a Wi-Fi QR code", "a QR code with a key"); the
-      resident and the notification count it as a key or token. `editor.inspect` and `text.inspect` list
-      such a code as `kind: "withheld"` with `withheld` naming its kind, and no `text`. A copy an agent
-      asks for (`text.recognize` with `copy`, `editor.copyText`, `history.copyText`, `action.invoke` with
-      `text`) puts a placeholder such as `[2FA QR code withheld]` in its place, and `editor.copyCode`
-      refuses it (`code_withheld`). The codes the person sees in the editor's panel, the person's own Copy
-      text (the editor's, History's and the dashboard's) and History's Show QR code are unchanged.
-      History's and the dashboard's Copy text are the person's when the request carries the token the
-      resident gave its own putgd-ui on the private bootstrap pipe (#1962). Any other request is an
-      agent's, and the token is in no reply or log. It needs no kernel feature.
+    - **QR codes.** Quick redact classifies each decoded code in the matcher against all chosen
+      categories in specificity order (`key`, `email`, `card`, `ip`, `phone`, `name`, `list`, #3833).
+      Under `key`, a code starting with `otpauth://` or `otpauth-migration://`, a `WIFI:` code with a
+      nonempty password (`P:`, whatever its `T:` says), or content the key rules match gets kind
+      `otp`, `wifi` or `key`. Under `card`, a SEPA payment QR code (EPC / GiroCode) gets kind
+      `payment`. Contact QR codes (vCard, MECARD, `mailto:` and `tel:`) match under `email` or `phone`
+      (and `name` or `list` when chosen), and any other decoded code whose text matches a chosen
+      category is covered under that category. Ordinary codes stay uncovered when nothing in them
+      matches: numeric IDs in a web link's path or query are never read as phone or card numbers,
+      and open Wi-Fi codes are checked only by their network name. Each matched code gets one solid
+      suggested Redact mark over the whole symbol, finder patterns and all, and a fifth of its side
+      around it (at least 4 px): a code decodes through damage to part of it. Recognition reads the
+      image with every Redact mark applied, so a code a mark already touches is found, and covered,
+      only if it still decodes. A code that decodes but holds no matching shape (an unlabelled
+      password, say) is an ordinary code: it is not covered and its content is not withheld. Like
+      any suggestion, a covered code's mark can be dismissed, remembered per category. The editor
+      keeps code content in memory with the rest of the recognition result for its panel and Copy
+      text, and put.gd saves it nowhere on disk: Quick redact's answer gives the created marks and
+      the code counts per kind (`codes`: `otp`, `wifi`, `key`, `payment`, `card`, `email`, `phone`,
+      `ip`, `name`, `list`); the sensitive text prompt names 2FA, Wi-Fi, key and payment codes ("a
+      2FA QR code", "a Wi-Fi QR code", "a QR code with a key", "a payment QR code"); the resident
+      and the post-upload notification (`coveredSentence`) count `otp`, `wifi` and `key` codes under
+      `key` and `payment` codes under `card` ("1 card number", matching how key codes are counted).
+      Only `otp`, `wifi` and `key` codes are withheld from agents (`codeSecret()`). `editor.inspect`
+      and `text.inspect` list such a code as `kind: "withheld"` with `withheld` naming its kind, and
+      no `text`. A copy an agent asks for (`text.recognize` with `copy`, `editor.copyText`,
+      `history.copyText`, `action.invoke` with `text`) puts a placeholder such as `[2FA QR code
+      withheld]` in its place, and `editor.copyCode` refuses it (`code_withheld`). The codes the
+      person sees in the editor's panel, the person's own Copy text (the editor's, History's and the
+      dashboard's) and History's Show QR code are unchanged. History's and the dashboard's Copy text
+      are the person's when the request carries the token the resident gave its own putgd-ui on the
+      private bootstrap pipe (#1962). Any other request is an agent's, and the token is in no reply or
+      log. It needs no kernel feature.
     - **Threat model.** put.gd's agent-facing interfaces (putgd-cli, the MCP helper, session replies and
       the copies they ask for) never hand an agent the content of a code put.gd recognises as holding a
       secret (the shapes above); a code whose secret it doesn't recognise is ordinary content. A malicious
@@ -1596,8 +1618,8 @@ other tool active it does not. The user's side is in the
     stay visible under a label of this section; after a token or secret flag with its value in the next
     word, a Bearer scheme or in a cookie, so can one shaped like a cloud region, a colour or a code
     identifier of three words run together. The older setting rules check values their own way and may
-    still cover such a value. A QR code is covered only when
-    it decodes and its content has one of the shapes above. With nothing beside a seed
+    still cover such a value. Under `key`, a QR code is covered only when it decodes and its content
+    has one of the shapes above (other categories cover codes as described under QR codes). With nothing beside a seed
     phrase's label, a numbered entry 13 to 24 of a list in the window beside it can be covered with the
     phrase: telling it from the phrase's own second column would uncover that column. A command
     separator glued to a word (`host&&`) doesn't end a quoted flag value's command, and a flag's password
@@ -2081,6 +2103,10 @@ other tool active it does not. The user's side is in the
     `Amex`, `CC`, `PAN`, `Credit`, `Debit` and their kin), a number needs only the earlier card
     check (13 to 19 digits, Luhn, no ISBN, not all zeros), so its grouping and a counted look don't
     count against it (`Card: 4110 4111 4112 4113`).
+  - Under `card`, Quick redact also covers ISO 13616 IBAN bank account numbers validated by country
+    length, check digits and mod-97 checksum: compact, spaced, four-character hyphen-grouped,
+    attached to punctuation (`IBAN:…`), or wrapped once within the same column or bordered cell,
+    tolerating `O`/`0` and `I`/`l`/`1` misreads only where the checksum still holds (#3838).
   - A UPS tracking number whose `1Z` recognition read as `12` is no card: a number of 18 digits,
     counted whatever spaces or dashes lie between them, that starts with `12` (`128505239413052898`)
     is left out by the card kind's own check, since about one in ten
@@ -2440,7 +2466,8 @@ other tool active it does not. The user's side is in the
     - A garbled address (`219..31.175.7`) next to other numbers in `ss` output is no longer covered
       by chance as part of a phone number.
   - Categories: `email`, `phone` (international and national forms, at least 7 digits), `ip`
-    (IPv4 and IPv6), `card` (13 to 19 digits with spaces or dashes, Luhn-valid), `key`, `name` and
+    (IPv4 and IPv6), `card` (13 to 19 digits with spaces or dashes, Luhn-valid, and ISO 13616 IBAN
+    bank account numbers), `key`, `name` and
     `list`. Keys and tokens means these shapes, listed in the tool's help: AWS access key IDs;
     GitHub, GitLab, Slack and Stripe secret tokens; OpenAI, Anthropic, Google, Hugging Face, npm,
     PyPI, SendGrid, DigitalOcean, Shopify, Twilio, Mailgun, Square, Docker Hub, Grafana, Vault,
@@ -2450,7 +2477,9 @@ other tool active it does not. The user's side is in the
     except digests beside a hash word; Discord bot tokens, age secret keys, Tailscale keys and kubeadm
     tokens; passwords in command-line flags and cookies; values beside or below a password, key or
     Wi-Fi label, in several languages; 2FA setup keys, recovery codes and numbered seed phrases; and QR
-    codes holding a 2FA secret, a Wi-Fi password or a key. `name` and `list` are described below.
+    codes holding a 2FA secret, a Wi-Fi password or a key. Other categories also cover decoded QR codes
+    that match them, including contact codes under `email` or `phone` and SEPA payment codes under
+    `card`. `name` and `list` are described below.
   - Speed (#1897): each segment is scanned once with one pattern of every prefix's head, and a
     prefix's own pattern runs only where its head occurs; the run search looks only as far as 256
     characters reach from each word and rules a window out from running counts before reading it.
@@ -2865,7 +2894,7 @@ couldn't finish. Don't extend it into a general "are you sure?".
 | One at a time | Checks run one after another. A capture that needs a check, taken while a prompt is open, waits in the `checking` phase. So does every file-manager or clipboard file selection, because which of its files are PNG or JPEG is read only when its turn comes; a selection with none then goes on unchecked. Other captures go on as usual |
 | Nothing found | The helper ends at once, and the capture goes to the upload queue unchanged: same format, name, copy and history |
 | With capture style | The check reads the capture as it was taken, never a backdrop. A covered or unchanged capture is then styled like any capture ([capture style](capture-style.md#captures-the-image-job-style-task)); the original kept with Keep a local copy is the one from before covering. After Redact and upload, the editor opens with the style on and its export is not styled again |
-| Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. With no `redact` kind, matching is #1804's single pass |
+| Overlaps | `redact` kinds are matched first, together, then each `warn` kind alone, on the same recognized words, so no `warn` kind's match hides another's. A word both find is covered. A `warn` match whose words the covers took entirely asks nothing; one they took only part of still asks. A QR code covered by a `redact` kind asks nothing for `warn` kinds either, and any remaining matched QR code goes to the first `warn` kind, in specificity order, that matches it. With no `redact` kind, matching is #1804's single pass |
 | Only `redact` kinds found | The helper's Quick redact marks for those kinds are the covers. It exports the document as a sanitized PNG and hands it off as an edit's PNG, with a `covered` count per kind and no prompt. The operation uploads that PNG, and `sensitive` holds `{found: {}, covered: {card: 1}, complete: true}`. The notification adds "Covered 1 card number." |
 | Found | `warn` kinds found: the operation's phase becomes `sensitive_text_found`, and its `sensitive` member holds `{found: {key: 1}, covered: {card: 1}, complete: true, prompt: 1}`, kinds and counts only. `found` lists the `warn` kinds left to decide; `covered` the `redact` kinds already covered. A person sees the panel. An agent decides with `operation.decide` |
 | Couldn't finish | Checking that couldn't finish asks too, and never passes silently. That covers: recognition failing or timing out; a result cut at its time or size limit (second reads never cause this); an image over 24 megapixels; an image the helper can't decode; text recognition being unavailable (including explicit PaddleOCR without ONNX Runtime or a usable bundled or downloaded model); a pattern from the list that didn't finish; an account lookup that didn't answer; matching cut at its deadline; and a language chosen in Settings with no data installed or not covered by PaddleOCR's `PP-OCRv6 Tiny` pack (including an uncovered desktop locale in Automatic mode when PaddleOCR is selected). `sensitive` then has `complete: false` and a `reason`: `recognition_failed`, `truncated`, `too_large`, `unavailable`, `patterns_skipped`, `name_unchecked`, `matching_unfinished`, `language_missing`, or for PaddleOCR's model `model_missing`, `model_outdated`, `model_corrupt` or `model_unsafe`. It also lists whatever was found. This holds with every kind on `redact`: what was found is covered first and the panel opens, focused on **Redact and upload** when a `warn` kind was found (`sensitive.found` not empty) and on **Cancel** otherwise; in report mode an unanswered decision times out to Cancel. **Upload anyway** then keeps the covers |
