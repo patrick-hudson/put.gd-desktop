@@ -585,7 +585,7 @@ def test_a_pass_says_what_its_check_leaves_out_on_that_desktop():
 
 def test_every_sentence_on_what_a_check_leaves_out_is_known_and_public():
     entries = [a for a in proven.agreed() if 'shows' in a and 'tests' not in a]
-    recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}
+    recipes = {name for shown in automated.recipes() for names in shown.values() for name in names} | {name for name, _ in automated.of_the_guests()}
     assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
     for entry in entries:
         assert set(entry) - {'package'} == {'recipe', 'desktop', 'shows', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
