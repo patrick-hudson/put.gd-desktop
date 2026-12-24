@@ -91,25 +91,34 @@ def _bell(ctx):
     return next(iter(places.values()), None)
 
 
-def _hidden_bell(ctx):
-    """With nothing unread Plasma keeps the bell among the hidden icons: a person clicks the arrow in the tray, and then Notifications there."""
-    _, height = ctx.target.capture_image(0).size
-    shown = {'application': 'plasmashell*', 'role': 'button', 'visible': True, 'showing': True}
+def _drawn_bell(ctx, image):
+    """The word Notifications among the hidden icons. Their window is called Status and Notifications, so it is the lowest one that counts."""
+    box = _where(ctx, image, listed=True)
+    for way in WAYS:
+        places = [rect for line in tray._ocr(ctx, image.crop(box), **way) for word, rect in line['words'] if word == 'Notifications' and 'Status' not in line['text']]
+        if places:
+            x, y, w, h = max(places, key=lambda rect: rect[1])
+            return [x + box[0], y + box[1], w, h]
 
-    def one(name, right):
-        return next((n for n in ctx.accessible({**shown, 'name': name}) if n.get('rect') and 0 < min(n['rect'][2:]) <= 80 and right(n['rect'][1])), None)
+
+def _open_hidden_bell(ctx):
+    """With nothing unread Plasma keeps the bell among the hidden icons: a person clicks the arrow in the tray, and then Notifications there.
+    What is in that window tells AT-SPI nothing useful on Kubuntu 26.04, so the word is read off the screen."""
+    _, height = ctx.target.capture_image(0).size
+    query = {'application': 'plasmashell*', 'name': 'Show hidden icons', 'visible': True, 'showing': True}
+    arrow = lambda: next((n for n in ctx.accessible(query) if n.get('rect') and 0 < min(n['rect'][2:]) <= 80 and n['rect'][1] > height - 100), None)
     try:
-        arrow = ctx.wait(lambda: one('Show hidden icons', lambda y: y > height - 100), 'the arrow to the hidden icons is in the tray', timeout=10)
-        ctx.click_accessible({key: arrow[key] for key in ('application', 'name', 'role')} | {'within': arrow['rect']})
+        there = ctx.wait(arrow, 'the arrow to the hidden icons is in the tray', timeout=10)
+        ctx.click_accessible({key: there[key] for key in ('application', 'name', 'role')} | {'within': there['rect']})
         ctx._list_open = True
-        bell = ctx.wait(lambda: one('Notifications', lambda y: y <= height - 100), 'the bell is among the hidden icons', timeout=10)
+        x, y, w, h = ctx.wait(lambda: _drawn_bell(ctx, ctx.target.capture_image(0)), 'the bell is among the hidden icons', timeout=10)
     except DriverFailed:
         raise
     except RecipeFailed:
         tray._frame(ctx, 'no-bell')
         ctx.blocked("the desktop's bell was found neither in its tray nor among the hidden icons")
+    ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: True)
     ctx.note('nothing was unread, so the bell was among the hidden icons; it was opened from there')
-    return bell
 
 
 def _clock(ctx, image):
@@ -126,8 +135,10 @@ def _open_list(ctx):
         place = ctx.wait(lambda: _clock(ctx, ctx.target.capture_image(0)), 'the clock is in the bar', timeout=10)
         ctx.click_drawn(place[0] + place[2] / 2, place[1] + place[3] / 2, 0, lambda image: bool(_clock(ctx, image)))
     else:
-        bell = _bell(ctx) or _hidden_bell(ctx)
-        ctx.click_accessible({key: bell[key] for key in ('application', 'name', 'role')} | {'within': bell['rect']})
+        if bell := _bell(ctx):
+            ctx.click_accessible({key: bell[key] for key in ('application', 'name', 'role')} | {'within': bell['rect']})
+        else:
+            _open_hidden_bell(ctx)
     ctx._list_open = True
     time.sleep(1)
     _pointer_rests(ctx)
