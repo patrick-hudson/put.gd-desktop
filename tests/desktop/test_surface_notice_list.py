@@ -34,6 +34,7 @@ class Desktop:
     def wait(self, right, what, **more):
         for _ in range(3 if self.ctx.broken else 30):
             if value := right():
+                self.ctx.proved.append(what)
                 return value
         error = RecipeFailed('timeout: ' + what)
         error.expected = True
