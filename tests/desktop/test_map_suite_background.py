@@ -1,0 +1,165 @@
+"""The check of put.gd after a login: it passes when everything works, and notices each thing that doesn't."""
+import json
+import os
+import subprocess
+
+import pytest
+
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tools.lab.map_suite import guest, proof
+from tools.lab.map_suite.api import CouldntRun
+from tools.lab.map_suite.checks import background
+
+SHOWN = ['after a login put.gd runs by itself', 'after a login its icon is in the bar', 'after a login it shows no window',
+         'where the desktop shows no icons its window comes up by itself after about ten seconds']
+
+
+class Desktop(guest.Guest):
+    """A desktop with a put.gd that does what it should, but for its TROUBLE. Each look takes two seconds."""
+    trouble = None
+
+    def __init__(self, out, desktop='kubuntu-kde-wayland', red=None):
+        self.check_out = self.out = out
+        self.desktop, self.package, self.recipe = desktop, 'deb', guest.CHECKS['background.start']
+        self.red, self.broken = red, False
+        self.bar, self.entry, self.runs = 'fedora-gnome' not in desktop, '', None
+        self.wanted = self.bar
+
+    def ssh(self, script, timeout=60, check=True):
+        if 'appindicatorsupport' in script:
+            self.wanted = True
+        elif script in (background.PLASMA, background.CINNAMON, background.BUDGIE, background.WAYBAR) or 'enabled-extensions' in script:
+            self.wanted = self.trouble == 'icons stay'
+        elif 'Hidden=true' in script:
+            self.entry = ''
+        elif script.startswith('sed '):
+            words = script.replace('"$HOME/.config/autostart/putgd.desktop"', '').replace('sed -i', 'sed')
+            self.entry = subprocess.run(['sh', '-c', words], input=self.entry, capture_output=True, text=True, check=True).stdout.replace('\n', '')
+        return ''
+
+    def reboot(self):
+        self.bar, self.runs = self.wanted, 0 if self.entry else None
+        self.started, self.entry = self.entry, 'Exec=/bin/sh start.sh --background'
+
+    def json(self, script, timeout=60):
+        assert script == background.LOOK
+        self.runs = None if self.runs is None else self.runs + 2
+        icon = self.bar and self.runs is not None and 'dbus-run-session' not in self.started and self.trouble != 'no icon'
+        self.window = None if self.runs is None else 1 if '--background' not in self.started or self.trouble == 'at once' else \
+            10.5 if not icon and 'STARTED_FOR_UPLOAD' not in self.started and self.trouble != 'never' else None
+        shown = self.window and self.runs >= self.window
+        return dict(tray=self.bar, icon=icon, now=100, programs=[] if self.runs is None else [['putgd', 100 - self.runs]]
+                    + ([['putgd-ui', 100 - self.runs + self.window]] if shown else []))
+
+    def ask(self, command, timeout=120, **more):
+        if command == 'launch_at_login':
+            self.entry = 'Exec=/bin/sh start.sh --background'
+        return dict(titles=['put.gd'] if self.runs and self.window and self.runs >= self.window else [],
+                    processes=[] if self.runs is None else [dict(pid=7)], comes_up={}).get(command)
+
+    def frame(self, name):
+        (self.check_out / (name + '.png')).touch()
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch):
+    monkeypatch.setattr(background.time, 'sleep', lambda seconds: None)
+    for name in ('ready_to_use', 'start'):
+        monkeypatch.setattr(background, name, lambda g: None)
+
+
+@pytest.mark.parametrize('desktop', sorted(guest.ASSETS))
+def test_it_works_on_every_desktop(tmp_path, desktop):
+    assert 'its window came up by itself, 10 s after' in background.after_login(Desktop(tmp_path, desktop))
+    assert [(p['name'], p['shown_by']) for p in proof.read(tmp_path)['shown']] == [('cli.launcher-background', words) for words in SHOWN]
+
+
+@pytest.mark.parametrize('number', range(4))
+def test_each_deliberate_failure_is_noticed_where_it_belongs(tmp_path, number):
+    with pytest.raises(guest.Failed):
+        background.after_login(Desktop(tmp_path, red=guest.CHECKS['background.start'].red[number]))
+    found = proof.read(tmp_path)
+    assert [p['shown_by'] for p in found['missed']] == SHOWN[number:number + 1]
+    assert [p['shown_by'] for p in found['shown']] == SHOWN[:number]
+
+
+@pytest.mark.parametrize('trouble, said', [('no icon', 'its icon is not in the bar'), ('at once', 'opened put.gd'), ('never', 'no window of put.gd came up')])
+def test_a_put_gd_that_nobody_can_reach_or_that_is_in_the_way_fails(tmp_path, monkeypatch, trouble, said):
+    monkeypatch.setattr(Desktop, 'trouble', trouble)
+    with pytest.raises(guest.Failed, match=said):
+        background.after_login(Desktop(tmp_path))
+
+
+def test_a_window_that_comes_too_early_or_too_late_fails(tmp_path, monkeypatch):
+    look = Desktop.json
+    for after in (3, 60):
+        def shifted(g, script):
+            seen = look(g, script)
+            seen['programs'] = [[name, at if name == 'putgd' else 100 - g.runs + after] for name, at in seen['programs']]
+            return seen
+        monkeypatch.setattr(Desktop, 'json', shifted)
+        with pytest.raises(guest.Failed, match='its window came %d s after' % after):
+            background.after_login(Desktop(tmp_path))
+
+
+def test_a_desktop_that_keeps_its_icons_says_nothing_about_the_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
+    with pytest.raises(CouldntRun, match='still shows icons'):
+        background.after_login(Desktop(tmp_path))
+
+
+def tool(folder, name, script):
+    path = folder / 'bin' / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text('#!/bin/sh\n' + script)
+    path.chmod(0o755)
+
+
+def run(folder, script):
+    subprocess.run(['sh', '-c', script], check=True, timeout=20, env={**os.environ, 'HOME': str(folder), 'PATH': '%s/bin:%s' % (folder, os.environ['PATH'])})
+    return (folder / 'set').read_text().splitlines() if (folder / 'set').exists() else []
+
+
+@pytest.mark.parametrize('script, before, after', [
+    (background.GNOME.replace('WANTED', '[]'), "['putgd@put.gd', 'ubuntu-appindicators@ubuntu.com']", "['putgd@put.gd']"),
+    (background.GNOME.replace('WANTED', '[]'), '@as []', '[]'),
+    (background.GNOME.replace('WANTED', "['appindicatorsupport@x']"), "['putgd@put.gd']", "['putgd@put.gd', 'appindicatorsupport@x']"),
+    (background.CINNAMON, "['panel1:left:0:menu@cinnamon.org:0', 'panel1:right:1:xapp-status@cinnamon.org:3', 'panel1:right:0:systray@cinnamon.org:2']",
+     "['panel1:left:0:menu@cinnamon.org:0']")])
+def test_only_the_place_for_icons_is_taken_out_of_gnome_and_cinnamon(tmp_path, script, before, after):
+    tool(tmp_path, 'gsettings', 'if [ "$1" = get ]; then cat <<"X"\n%s\nX\nelse printf "%%s\\n" "$4" >> "$HOME/set"; fi\n' % before)
+    assert run(tmp_path, script) == [after]
+
+
+def test_only_the_place_for_icons_is_taken_out_of_budgies_panel(tmp_path):
+    tool(tmp_path, 'dconf', '''if [ "$1" = dump ]; then cat <<"X"
+[applets/{aa-1}]
+name='Clock'
+
+[applets/{bb-2}]
+name='System Tray'
+
+[panels/{cc-3}]
+applets=['aa-1', 'bb-2']
+X
+else printf '%s\\n' "$2 $3" >> "$HOME/set"; fi
+''')
+    assert run(tmp_path, background.BUDGIE) == ["/org/buddiesofbudgie/budgie-panel/panels/{cc-3}/applets ['aa-1']"]
+
+
+@pytest.mark.parametrize('text', ['{\n  "modules-right": ["tray", "clock"],\n  "tray": {"spacing": 8}\n}', '{\n  "modules-right": [\n    "tray"\n  ],\n  "tray": {"spacing": 8}\n}',
+                                  '{"layer":"top","modules-right":["tray"],"tray":{"spacing":8}}', '{\n "modules": ["clock", "tray"],\n "tray": {"spacing": 8}\n}'])
+def test_only_the_place_for_icons_is_taken_out_of_waybar(tmp_path, text):
+    path = tmp_path / '.config/waybar/config.jsonc'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    run(tmp_path, background.WAYBAR)
+    assert json.loads(path.read_text()) == json.loads(text.replace('"tray"', '"custom/none"', 1))
+
+
+def test_the_look_finds_nothing_where_there_is_nothing(tmp_path):
+    tool(tmp_path, 'busctl', 'exit 1\n')
+    done = subprocess.run(['sh', '-c', background.LOOK], capture_output=True, text=True, check=True, timeout=20,
+                          env={**os.environ, 'PATH': '%s/bin:%s' % (tmp_path, os.environ['PATH'])})
+    seen = json.loads(done.stdout)
+    assert (seen['tray'], seen['icon']) == (False, False) and seen['now'] > 0
