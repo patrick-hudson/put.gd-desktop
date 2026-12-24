@@ -1130,7 +1130,7 @@ def geometry(query):
         rect, point = [0, 0, width, height], (100, 60)
         self.assertTrue(probe.pixels_at(window, hand, rect, point, cursor=True))
         self.assertFalse(probe.pixels_at(window, hand, rect, point))
-        for x, y in ((78, 38), (99, 38), (130, 38), (78, 59), (130, 59), (78, 90), (99, 90), (130, 90)):      # something at any place of the wider ring
+        for x, y in ((83, 46), (99, 46), (118, 46), (83, 59), (118, 59), (83, 84), (99, 84), (118, 84)):      # something at any place of the ring around the hand
             with self.subTest(at=(x, y)):
                 self.assertFalse(probe.pixels_at(window, paste(hand, dark(6, 6), x, y), rect, point, cursor=True))
         self.assertFalse(probe.pixels_at(window, paste(window, dark(200, 50), 0, 50), rect, point, cursor=True))      # a dock over the lower part

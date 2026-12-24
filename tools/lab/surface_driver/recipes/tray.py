@@ -980,13 +980,14 @@ def _dismiss_by_pixels(ctx):
     if menu is None:
         return
     place = getattr(menu, 'place', None)
-    shown = seen.screen(ctx).crop(place) if place else None
+    bare = getattr(menu, 'bare', None) or getattr(menu, 'before', None)     # once a row was pressed, BEFORE has the menu in it
+    bare = bare.crop(place) if place and bare else None
     for how in ('esc', 'esc', 'beside', 'icon'):    # Omarchy keeps its card on Escape
         if menu.box() is None:
             return
-        # Something as large as a menu is new below the bar, but in the menu's own place there is something else by now: it is closed. The
+        # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
         # focus gives a window another border on Omarchy, and the click on the icon that followed opened the menu again (#3733).
-        if shown and seen.alike(shown, seen.screen(ctx).crop(place)) < .5:
+        if bare and seen.alike(bare, seen.screen(ctx).crop(place)) >= .95:
             ctx.note('the menu is closed; what else changed on the screen is no menu')
             return
         if how == 'esc':

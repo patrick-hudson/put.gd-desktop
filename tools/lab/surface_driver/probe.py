@@ -1189,7 +1189,7 @@ def pixels_at(window, screen, rect, point, radius=6, cursor=False):
     then eight boxes in a ring around it must match, and a cover that lies inside the ring
     alone is not seen (Omarchy, 2026-12-24: its dock, which wasn't drawn at all). A hand points
     with the tip of its finger: it lies below and to the right, further than that ring leaves free
-    (#3734), so a ring that is wider on these two sides will do as well.
+    (#3734), so a ring that lies further that way, and leaves no more unlooked at, will do as well.
     """
     ww, wh, wb = window
     sw, sh, sb = screen
@@ -1212,12 +1212,12 @@ def pixels_at(window, screen, rect, point, radius=6, cursor=False):
     boxes = ((px - gap - radius, px - gap, py - gap - radius, py - gap), (px + gap, px + gap + radius, py - gap - radius, py - gap),
              (px - gap - radius, px - gap, py + gap, py + gap + radius), (px + gap, px + gap + radius, py + gap, py + gap + radius))
     if cursor:
-        near = 18       # a pointer of 24 pixels reaches 12 from its middle, and its shadow a little further
-
-        def ring(after):
-            beside = ((-near - radius, -near), (-radius // 2, radius // 2), (after, after + radius))
-            return all(same(px + x0, px + x1, py + y0, py + y1) for x0, x1 in beside for y0, y1 in beside if (x0, y0) != (beside[1][0], beside[1][0]))
-        return all(same(*box) for box in boxes[:3]) or ring(near) or ring(28)
+        def ring(left, right, above, below):
+            beside = lambda before, after: ((-before - radius, -before), (-radius // 2, radius // 2), (after, after + radius))
+            return all(same(px + x0, px + x1, py + y0, py + y1) for i, (x0, x1) in enumerate(beside(left, right))
+                       for j, (y0, y1) in enumerate(beside(above, below)) if (i, j) != (1, 1))
+        # A pointer of 24 pixels reaches 12 from its middle, and its shadow a little further. The hand reaches 6 to the left, 11 to the right and 18 down.
+        return all(same(*box) for box in boxes[:3]) or ring(18, 18, 18, 18) or ring(12, 18, 10, 24)
     return same(px, px + 1, py, py + 1) and all(same(*box) for box in boxes)
 
 
