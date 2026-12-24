@@ -62,7 +62,10 @@ public:
  // Operations with an item whose upload journal still names a remote upload (#146).
  QStringList journaledOperations(Error* = nullptr) const;
  Error expireBefore(const QString& timestamp);
- Error clear(); // preserves any identities retained by in-progress deletion
+ // Clears finished History rows and finished itemless operations (such as
+ // failed or cancelled captures/edits), while preserving active operations,
+ // pending remote deletions and pending share-link updates.
+ Error clear(const QSet<QString>& activeOperations={});
  // Removes these records from History the way clear() removes all of them (#1759).
  // Releases the settled deletions that sent nothing and removes the records, in one transaction;
  // `running` are the deletions running in this resident.
