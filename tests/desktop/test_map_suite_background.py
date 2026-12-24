@@ -9,9 +9,10 @@ import time
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.map_suite import guest, proof
+from tools.lab.map_suite import guest, proof, results
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.checks import background
+from tools.lab.surface_map import proven
 
 SHOWN = ['after a login put.gd runs by itself', 'after a login its icon is in the bar', 'after a login it shows no window',
          'where the desktop shows no icons its window comes up by itself after about ten seconds']
@@ -216,7 +217,47 @@ def test_a_window_program_without_put_gds_window_fails_where_the_list_shows_othe
 
 def test_a_desktop_that_keeps_its_icons_says_nothing_about_the_window(tmp_path, monkeypatch):
     monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
-    with pytest.raises(CouldntRun, match='still shows icons'):
+    for number, desktop in enumerate(sorted(set(guest.ASSETS) - set(background.ALWAYS_ICONS))):
+        (tmp_path / str(number)).mkdir()
+        with pytest.raises(CouldntRun, match='still shows icons') as said:
+            background.after_login(Desktop(tmp_path / str(number), desktop))
+        assert not isinstance(said.value, guest.NotHere)
+
+
+FOUR = ['aurora-kde-wayland', 'debian-kde-wayland', 'fedora-budgie-wayland', 'kubuntu-kde-wayland']
+
+
+@pytest.mark.parametrize('desktop', FOUR)
+def test_four_desktops_pass_with_the_first_half_and_say_so(tmp_path, monkeypatch, desktop):
+    monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
+    said = background.after_login(Desktop(tmp_path, desktop))
+    name = 'Budgie' if 'budgie' in desktop else 'Plasma'
+    assert "can't occur here: %s tells every program that it shows icons, even with the tray taken out of the bar" % name in said
+    assert results.sentence(said) == said           # nothing of it is cut off
+    assert [p['shown_by'] for p in proof.read(tmp_path)['shown']] == SHOWN[:3]
+    line, = (a['shows'] for a in json.loads(proven.AGREED.read_text()) if (a['recipe'], a.get('desktop')) == ('background.start', desktop) and 'shows' in a)
+    assert background.CANT_OCCUR % name in line     # the page says the same
+
+
+def test_only_those_four_are_named():
+    assert sorted(background.ALWAYS_ICONS) == FOUR
+    assert sorted(a['desktop'] for a in json.loads(proven.AGREED.read_text()) if a['recipe'] == 'background.start') == FOUR
+
+
+@pytest.mark.parametrize('number', range(4))
+def test_there_the_first_three_breaks_count_and_the_last_cannot_occur(tmp_path, monkeypatch, number):
+    monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
+    red = guest.CHECKS['background.start'].red[number]
+    with pytest.raises(guest.NotHere if red is background.stays_silent else guest.Failed):
+        background.after_login(Desktop(tmp_path, red=red))
+    assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[:3][number:number + 1]
+
+
+def test_there_an_unanswered_question_is_no_pass(tmp_path, monkeypatch):
+    look = Desktop.json
+    monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
+    monkeypatch.setattr(Desktop, 'json', lambda g, script: dict(look(g, script), **(dict(silent=['timed out']) if (g.check_out / 'after-login.png').exists() else {})))
+    with pytest.raises(CouldntRun, match='did not answer'):
         background.after_login(Desktop(tmp_path))
 
 

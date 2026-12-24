@@ -99,6 +99,10 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
     return register
 
 
+class NotHere(CouldntRun):
+    """This desktop can't get into the state that a break of the check is about. every_break() then leaves that one break out."""
+
+
 def channel(tag):
     return 'nightly' if tag.endswith('-nightly') else 'stable'
 
@@ -630,16 +634,24 @@ def breaks_of(check):
 
 
 def every_break(g, check, only=None):
-    """The check once with each of its breaks, or with ONLY one. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
+    """The check once with each of its breaks, or with ONLY one. It failed as it should only if it noticed them all; otherwise the one it
+    missed counts. One that says NotHere is left out, and `leftOut` and the reason name it."""
     breaks = [red for red in breaks_of(check) if only is None or red.__name__ == only]
     if not breaks:
         raise CouldntRun('the check has no deliberate failure called %r' % only)
     done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
+    parts = [(red, r, r.pop('notHere', False)) for red, r in zip(breaks, done)]
+    left_out, seconds = [dict(name=red.__name__, reason=r['reason']) for red, r, out in parts if out], sum(r['seconds'] for r in done)
+    if len(left_out) < len(parts):      # with none left nothing was noticed, and the check couldn't run
+        breaks, done = zip(*((red, r) for red, r, out in parts if not out))
     missed = next((r for r in done if r['result'] != FAILED), None)
     reason = missed['reason'] if missed else '; '.join(r['reason'] for r in done)
     if only is not None:
         reason = 'only %s, 1 of %d deliberate failures: %s' % (only, len(breaks_of(check)), reason)
-    return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)], reason=reason)
+    if left_out:
+        reason += '; left out here: ' + ', '.join('%(name)s (%(reason)s)' % one for one in left_out)
+    return dict(missed or done[0], seconds=seconds, breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)], reason=reason,
+                **(dict(leftOut=left_out) if left_out else {}))
 
 
 def whereabouts(error):
@@ -653,7 +665,7 @@ def attempt(g, check, red=None, number=''):
     g.check_out.mkdir()
     proof.forget(g.check_out)
     g.recipe, g.red, g.broken, started, made_by = check, red, False, time.monotonic(), {}
-    g.end = started + check.timeout
+    g.end, not_here = started + check.timeout, False
     try:
         made_by = source.now()
         if check.needs and (why := check.needs(g.tag)):
@@ -673,7 +685,7 @@ def attempt(g, check, red=None, number=''):
             # Only the test of a promise notices what was broken. Anything else that goes wrong may end the run before its last break.
             result, reason = COULDNT_RUN, 'it failed at something else than what was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
-        result, reason = COULDNT_RUN, str(error)
+        result, reason, not_here = COULDNT_RUN, str(error), bool(red) and isinstance(error, NotHere)
     except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
         (g.check_out / 'error.txt').write_text(whereabouts(error) if check.lent else traceback.format_exc())
@@ -683,7 +695,7 @@ def attempt(g, check, red=None, number=''):
     except (lab.LabError, OSError, ValueError):
         pass
     return dict(recipe=check.name, interactions=check.interactions, checks=check.checks, code=check.code, source=made_by, result=result, reason=results.sentence(reason), at=utc(),
-                seconds=round(time.monotonic() - started), evidence=g.check_out.name)
+                seconds=round(time.monotonic() - started), evidence=g.check_out.name, **(dict(notHere=True) if not_here else {}))
 
 
 def retire(run, out):

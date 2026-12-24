@@ -4,7 +4,7 @@ import time
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import ready_to_use, start
 from tools.lab.map_suite.checks.lifecycle import EVERY, came_up, hidden_entry
-from tools.lab.map_suite.guest import guest_check
+from tools.lab.map_suite.guest import NotHere, guest_check
 from tools.lab.map_suite.proof import proves
 
 ACTION, WINDOW, SHOWN = 'cli.launcher-background', 'put.gd', 'login.json'
@@ -13,6 +13,12 @@ QUIET = 25              # what it gets for a window that must not come
 SOON, LATE = 8, 20      # what still is "after about ten seconds" in a virtual machine
 PROMPT = 10             # it is ready at most so long after its start; anything else is a clock that was set in between
 LONG = 120              # after its start: by then it was ready, or its log never says so
+
+# These tell every program that they show icons, even without the tray, so nobody can get there what the second half is about. The first
+# half alone passes there, by the Sr Manager's word of 2026-12-24, and the result says so. agreed.json has the same sentence for the page.
+# On any other desktop that goes on showing icons the check couldn't run. Each run asks anew: one that says no gets the second half too.
+ALWAYS_ICONS = {'kubuntu-kde-wayland': 'Plasma', 'debian-kde-wayland': 'Plasma', 'aurora-kde-wayland': 'Plasma', 'fedora-budgie-wayland': 'Budgie'}
+CANT_OCCUR = "What happens on a desktop without icons can't occur here: %s tells every program that it shows icons, even with the tray taken out of the bar."
 
 # Whether the desktop has a place for icons, whether put.gd's is in it, put.gd's programs: [name, seconds since the system started], and
 # when the one that runs was ready, by the same clock. SILENT names the questions that got no answer: that is neither yes nor no.
@@ -235,6 +241,11 @@ def after_login(g):
     g.frame('no-tray')
     g.expect(seen['runs'] is not None, 'put.gd ended after the second login')
     can_tell(g, seen)
+    if seen['tray'] and g.desktop in ALWAYS_ICONS:
+        why = CANT_OCCUR % ALWAYS_ICONS[g.desktop]
+        if g.broken:        # the last break is about the second half alone
+            raise NotHere(why)
+        return 'After a login put.gd ran with its icon in the bar and no window. ' + why
     g.expect_lab(not seen['tray'], 'the desktop still shows icons')
     with proves(g, ACTION, 'where the desktop shows no icons its window comes up by itself after about ten seconds', 'no-tray.png'):
         g.expect(not seen['ui']['lastExit'], 'a window of put.gd came and went')

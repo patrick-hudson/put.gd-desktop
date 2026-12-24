@@ -43392,5 +43392,29 @@
   "desktop": "omarchy-hyprland-wayland",
   "notHere": "Omarchy makes its keyring without a password by default, so nothing asks for one at login.",
   "by": "the agent that wrote the check, from a look in a fresh Omarchy guest, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "background.start",
+  "desktop": "kubuntu-kde-wayland",
+  "shows": "Only that put.gd runs after a login with its icon in the bar and no window. What happens on a desktop without icons can't occur here: Plasma tells every program that it shows icons, even with the tray taken out of the bar.",
+  "by": "the agent that wrote the check, from the runs on Kubuntu, Aurora and Budgie, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "background.start",
+  "desktop": "debian-kde-wayland",
+  "shows": "Only that put.gd runs after a login with its icon in the bar and no window. What happens on a desktop without icons can't occur here: Plasma tells every program that it shows icons, even with the tray taken out of the bar.",
+  "by": "the agent that wrote the check, from the runs on Kubuntu, Aurora and Budgie, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "background.start",
+  "desktop": "aurora-kde-wayland",
+  "shows": "Only that put.gd runs after a login with its icon in the bar and no window. What happens on a desktop without icons can't occur here: Plasma tells every program that it shows icons, even with the tray taken out of the bar.",
+  "by": "the agent that wrote the check, from the runs on Kubuntu, Aurora and Budgie, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "background.start",
+  "desktop": "fedora-budgie-wayland",
+  "shows": "Only that put.gd runs after a login with its icon in the bar and no window. What happens on a desktop without icons can't occur here: Budgie tells every program that it shows icons, even with the tray taken out of the bar.",
+  "by": "the agent that wrote the check, from the runs on Kubuntu, Aurora and Budgie, with the Sr Manager's yes, 2026-12-24"
  }
 ]

@@ -194,6 +194,30 @@ def test_every_deliberate_failure_must_be_noticed(tmp_path):
     assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; the version is wrong')
 
 
+def test_a_break_that_cannot_occur_on_a_desktop_is_left_out_by_name(tmp_path):
+    def elsewhere(g):
+        g.away = True
+
+    def run(g):
+        g.keep('seen', {})
+        g.wrong = g.away = False
+        g.break_here()
+        g.expect(not g.wrong, 'the version is wrong')
+        if g.away:
+            raise guest.NotHere('this desktop has none')
+        return 'It has the version.'
+    done = attempt(tmp_path, run, (spoil, elsewhere), broken=True)
+    assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; left out here: elsewhere (this desktop has none)')
+    assert [b['name'] for b in done['breaks']] == ['spoil'] and done['leftOut'] == [dict(name='elsewhere', reason='this desktop has none')]
+    # The others have to be noticed all the same, and with none of them nothing was.
+    for number, breaks, result in ((1, (lambda g: None, elsewhere), PASSED), (2, (elsewhere,), COULDNT_RUN)):
+        (tmp_path / str(number)).mkdir()
+        assert attempt(tmp_path / str(number), run, breaks, broken=True)['result'] == result
+    (tmp_path / 'whole').mkdir()                    # without a break it is an ordinary "couldn't run"
+    done = attempt(tmp_path / 'whole', lambda g: (_ for _ in ()).throw(guest.NotHere('this desktop has none')))
+    assert done['result'] == COULDNT_RUN and 'notHere' not in done
+
+
 def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
     assert attempt(tmp_path, looked, spoil, broken=True)['result'] == FAILED
 
