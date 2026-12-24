@@ -14,7 +14,7 @@ import time
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.clips import RATE, Picture
-from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown, whole_again
+from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, pointer_beside, recording, shown as at_the_ends, take, while_shown, whole_again
 from tools.lab.surface_driver.fixtures.uploads import track
 from tools.lab.surface_driver.recipes import in_turn, tray
 from tools.lab.surface_driver.recipes.selectors import (
@@ -134,6 +134,7 @@ def _prepared(ctx, ask, target, sound=None, **options):
 
 def _record(ctx, ask, scene, *, sound=None, **options):
     """The numbered pattern, ready to be recorded."""
+    pointer_beside(ctx)
     rid = _prepared(ctx, ask, {'kind': 'region', 'rect': scene.rect}, sound, **options)
     ctx.wait(lambda: _inspect(ctx, rid)['state'] == 'ready', 'the recording is ready', timeout=20)
     return rid
@@ -219,20 +220,12 @@ def _uploaded(ctx, ask, rid, shows, check):
           lambda: shows('the server has the uploaded clip', lambda: received(ctx, rid, check)))
 
 
-def _pointer_beside(ctx):
-    """At the left edge of the screen, away from the pattern in the middle. A recording has the mouse pointer in it: left by the check before
-    just above the cover, it was taken for a part of the cover that spills over (NixOS, 2026-12-24)."""
-    width, height = ctx.target.capture_image(0).size
-    ctx.click_drawn(width // 20, height * 3 // 4, 0, lambda _picture: True, button=None)
-
-
 def _every_format(ctx, names, working=lambda: None):
     """Record with sound and a pause, trim, cut, cover, and export every format put.gd offers, which shows NAMES. WORKING
     looks at put.gd's recorder while it still has the recording open. A red run exports one clip that lacks its cut."""
     ask, scene, sound = _cli(ctx), ctx.fixture('counter-desktop'), ctx.fixture('private-sound')
     caps = ask('recording.capabilities')
     ctx.expect(caps['audio']['system'], 'this desktop offers system audio')
-    _pointer_beside(ctx)
     rid = _record(ctx, ask, scene, sound=True)
     ctx.frame('ready')
     taken = take(ctx, rid, dict(sound))
