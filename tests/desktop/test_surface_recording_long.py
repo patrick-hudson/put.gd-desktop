@@ -70,6 +70,31 @@ class ThePicture(unittest.TestCase):
                 self.assertIn(words, self.judged(shown)[0][0])
 
 
+class TheBands(unittest.TestCase):
+    def test_the_pattern_is_drawn_in_its_place_and_nothing_beside_it_reads_as_a_number(self):
+        program = recording_long.more_moves(recording_long.counter_pattern.source())
+        compile(program, 'cover_player.py', 'exec')
+        body = program[program.index('    def draw(self'):]
+        body = body[:body.index('def media_pipeline(')]
+        space = {}
+        exec('class Counted:\n' + body, space)
+        steps, at = [], [0, 0]
+        paint = mock.Mock()
+        paint.set_source_rgb.side_effect = lambda *colour: steps.append(['colour', *colour])
+        paint.rectangle.side_effect = lambda x, y, w, h: steps.append(['at', x + at[0], y + at[1], w, h])
+        paint.translate.side_effect = lambda x, y: at.__setitem__(slice(None), [x, y])
+        paint.fill.side_effect = lambda: None
+        area = SimpleNamespace(get_allocated_width=lambda: 1920, get_allocated_height=lambda: 1080)
+        shown = SimpleNamespace(held=1000, last=1000, number=None)
+        space['Counted'].draw(shown, area, paint)
+        self.assertIn(['at', 640, 380, 640, 320], steps)        # where the fixture says that the pattern is
+        self.assertEqual(steps[0], ['at', 320, 180, 1280, 720])
+        for grey in (step[1] for step in steps[:16] if step[0] == 'colour' and step[1] == step[2] == step[3]):
+            self.assertTrue(70 < grey * 255 < 185)
+        with self.assertRaises(recording_long.RecipeBlocked):
+            recording_long.more_moves('something else')
+
+
 class TheSound(unittest.TestCase):
     def judged(self, *silent):
         return recording_long._sound(file(lambda at: at, silent), 120)

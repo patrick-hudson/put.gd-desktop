@@ -8,15 +8,17 @@ The picture has stopped when it stays the same for longer than a busy machine ex
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import shlex
 import time
 
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeBlocked, recipe
 from tools.lab.surface_driver.clips import BITS, LOAD, RATE
-from tools.lab.surface_driver.fixtures.recordings import COUNTED, _processor, _share, actual_working, drawn, grade, since_zero, viewer_away
+from tools.lab.surface_driver.fixtures import consent, counter_pattern
+from tools.lab.surface_driver.fixtures.recordings import COUNTED, _processor, _share, drawn, grade, keep_source, since_zero, viewer_away, whole_again
 from . import in_turn
-from .selectors import RECORDS, _bar_click, _call, _cancel_record, _env, _inspect, _local, _ready, _state
+from .selectors import _bar_click, _call, _cancel_record, _env, _inspect, _local, _result, _state
 
 LASTS = 120                         # seconds
 TONE = 240                          # it begins before the recording and has to last longer
@@ -24,6 +26,47 @@ ROUND = 2 ** BITS / RATE            # seconds after which the pattern's number b
 FREEZES, HUSHED = 40, 80            # a red run: the pattern stops at the first of these seconds, the tone at the second
 GOES_ON = 'the picture of a two-minute recording goes on to its end'
 SOUNDS = 'the sound of a two-minute recording goes on to its end'
+
+# Around the numbered pattern, 1280 x 720 of grey bands that move with its number, and a still edge beside the pattern. The stops came with
+# a video of that size (#3745). Neither grey is dark or bright enough to be read as a part of a number.
+STILL = """        area.set_halign(Gtk.Align.CENTER)
+        area.set_valign(Gtk.Align.CENTER)
+"""
+CLIPPED = """        paint.rectangle(0, 0, 640, 320)
+        paint.clip()
+"""
+MOVING = """        left, top = (_area.get_allocated_width() - 640) // 2, (_area.get_allocated_height() - 320) // 2
+        paint.save()
+        paint.rectangle(left - 320, top - 200, 1280, 720)
+        paint.clip()
+        box(.35, .35, .35, left - 320, top - 200, 1280, 720)
+        for band in range(6):
+            box(.6, .6, .6, left - 320 + band * 256 - 256 + number * 4 % 256, top - 200, 128, 720)
+        box(.06, .1, .14, left - 16, top - 16, 672, 352)
+        paint.restore()
+        paint.translate(left, top)
+"""
+
+
+def more_moves(source):
+    """The numbered pattern's program, SOURCE, with a drawing of the whole screen in which the pattern keeps its place."""
+    for anchor, instead in ((STILL, ''), (CLIPPED, MOVING + CLIPPED)):
+        if source.count(anchor) != 1:
+            raise RecipeBlocked('the numbered pattern no longer has the places where the moving bands go in')
+        source = source.replace(anchor, instead)
+    return source
+
+
+@contextmanager
+def _bands():
+    """The fixture that is made in here shows the pattern with the bands."""
+    plain = counter_pattern.source
+    counter_pattern.source = lambda: more_moves(plain())
+    try:
+        yield
+    finally:
+        counter_pattern.source = plain
+
 
 # The numbers of a whole file and the level of its tone, by the functions of clips.py. Only the strip with the number is decoded: two
 # minutes of the whole pattern would take 1.5 GB of memory. All times are seconds of the file.
@@ -64,6 +107,27 @@ if sound:
     facts['sound']={'seconds':round(sound['seconds'],2),'heard':sum(heard)/10,'silent':silent}
 print(json.dumps(facts))
 """
+
+
+def _controls(ctx):
+    """The recording controls for the first monitor. It has to be the monitor itself: a region of the same size is another stream of
+    the desktop, and that one did not stop (#3745)."""
+    whole_again(ctx)
+    outputs = ctx.shell('python3 ' + shlex.quote(ctx._fixture_manager.scope.root + '/cover_player.py') + ' outputs')
+    if outputs['returncode']:
+        ctx.blocked('the name of the monitor cannot be read')
+    target = {'kind': 'monitor', 'identity': json.loads(outputs['stdout'])['logical'][0]['names'][0]}
+    offered, portal, watch = _call(ctx, 'recording.capabilities'), getattr(ctx, '_selectors_consent', None), None
+    if portal:
+        portal[0].initialize()
+        watch = consent.start(portal[0], target=target, capabilities=offered)
+    rid = _result(ctx.view('recording.prepare', {'target': target, 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'audio': {'system': True}}))['recordingId']
+    if portal:
+        portal[1][rid] = watch
+    ready = _state(ctx, rid, 'ready')
+    ctx.expect(ready['target']['kind'] == 'monitor', 'put.gd is going to record the monitor')
+    ctx.note('recording %s by %s' % (json.dumps(ready['target']), consent.acquisition(offered, target)))
+    return rid
 
 
 def _read(ctx, path, crop, sound=True):
@@ -124,21 +188,23 @@ def _sound(seen, lasted):
     return problems, end
 
 
-@recipe('bar.long-recording', needs=RECORDS + ('private-sound',), timeout=1200, red=in_turn.red)
+@recipe('bar.long-recording', timeout=1200, red=in_turn.red)
 @in_turn.check
 def whole_screen(ctx):
     """Two minutes of the whole screen with its sound, started and stopped on the controls. The saved copy moves and sounds to its end."""
-    sound, scene, scope = ctx.fixture('private-sound'), ctx.fixture('counter-desktop'), ctx._fixture_manager.scope
+    with _bands():
+        scene = ctx.fixture('counter-desktop')
+    sound, scope = ctx.fixture('private-sound'), ctx._fixture_manager.scope
     long, seen, player = scope.root + '/long-tone.s16', {}, None
     # The length of the tone, and no second tone in it.
     grade(ctx, 'tone', long, str(TONE), str(TONE), str(TONE))
 
     def record():
         nonlocal player
-        rid = _ready(ctx, entire=True)
-        if not _inspect(ctx, rid)['config']['audio']['system']:
-            _bar_click(ctx, 'text:System audio', window='bar-ready')
-        ctx.wait(lambda: _inspect(ctx, rid)['config']['audio']['system'], 'the box turns the sound of the computer on')
+        rid = _controls(ctx)
+        ctx.expect(_inspect(ctx, rid)['config']['audio']['system'], 'the sound of the computer is on')
+        time.sleep(1)       # a click on controls that had only just come was lost on a busy machine (Kubuntu, 2026-12-24)
+        ctx.frame('controls')
         player = scope.launch(['pacat', '--playback', '--device=' + sound.sink, '--rate=48000', '--channels=1', '--format=s16le', '--raw', long],
                               environment={'PULSE_SERVER': sound.server}, name='long-tone')
         viewer_away(ctx)
@@ -174,14 +240,15 @@ def whole_screen(ctx):
                          'the copy is written', timeout=400)
         ctx.expect(ended['status'] == 'saved', 'the copy is saved')
         saved = time.monotonic() - since
-        x, y, wide, _ = info['target']['rect']
+        x, y, wide, _ = scene.screens[0]
         scale = info['canvas'][0] / wide
         crop = [round(v * scale) for v in (scene.rect[0] - x, scene.rect[1] - y, *scene.rect[2:])]
         since = time.monotonic()
         file = _read(ctx, path, crop)
-        seen.update(file=file, pressed=pressed, stopped=stopped, crop=crop, own=actual_working(scope, rid))
-        in_turn.found(ctx, recorded=info['canvas'], encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
-                      the_screen_drew_a_second=drawn(ctx, pressed[1], stopped[0]), put_gd_counted=counted,
+        seen.update(file=file, pressed=pressed, stopped=stopped, crop=crop, rid=rid)
+        in_turn.found(ctx, put_gd_runs='from the AppImage, with the libraries that it brings' if ctx.package == 'appimage' else 'from its %s package, with the libraries of this system' % ctx.package,
+                      recorded={'target': info['target'], 'size': info['canvas']}, encoder=told.get('encoder'), the_file=file, bytes=ended.get('bytes'),
+                      the_screen_drew_a_second={'before': drawn(ctx, pressed[0] - 3, pressed[0]), 'meanwhile': drawn(ctx, pressed[1], stopped[0])}, put_gd_counted=counted,
                       processor_time_missing=_share(load, _processor(ctx)[0])['stolen'],
                       seconds={'saving': round(saved), 'reading': round(time.monotonic() - since)})
 
@@ -193,7 +260,7 @@ def whole_screen(ctx):
         heard = _sound(seen['file'], seen['stopped'][0] - seen['pressed'][1])[1]
         if problems:
             problems.append('the sound went on to %.1f s' % heard)
-            own = _read(ctx, seen['own'], seen['crop'], sound=False)
+            own = _read(ctx, keep_source(ctx, seen['rid']), seen['crop'], sound=False)      # that copy is kept with the run
             problems.append('the recording that the copy was made from has %s' % ('the same' if own.get('far') == seen['file'].get('far') and own.get('new') == seen['file'].get('new')
                                                                                else '%s new pictures, the copy %s' % (own.get('new'), seen['file'].get('new'))))
         in_turn.found(ctx, picture=problems or 'goes on to the end', the_screen_itself_stood_still=excused)
