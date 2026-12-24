@@ -4,7 +4,7 @@ if(BUILD_TESTING)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   # Independent processes let CTest spread these CPU-bound cases across its workers.
-  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases uneven lost video)
+  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases uneven lost video colour)
     set(tracker_test scroll_tracker_contract_${group})
     add_test(NAME ${tracker_test} COMMAND test_scroll_tracker ${group})
     set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")
