@@ -43354,5 +43354,11 @@
   "desktop": "nixos-hyprland-wayland",
   "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "editor.ctrl_cursor",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has no pointer theme, so Hyprland shows its own pointer, which looks the same over everything. The same check passes on Omarchy, which has Hyprland with a theme.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  }
 ]
