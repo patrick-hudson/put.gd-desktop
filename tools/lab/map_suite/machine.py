@@ -157,8 +157,6 @@ class Machine:
         row = guest.rows().get(self.plan['desktop'])
         if not row:
             raise CouldntRun('this machine has no image of that desktop')
-        if self.plan.get('package') == 'appimage' and self.plan['desktop'].startswith(('kubuntu', 'debian')):
-            raise CouldntRun('no virtual machine of this desktop is made ready for the AppImage')
         # An image that takes a distribution's own package takes the AppImage by a profile of its own.
         if self.plan.get('package') == 'appimage' and (ROOT / 'tools/lab/profiles' / (row['profile'] + '-appimage.yaml')).is_file():
             row = dict(row, profile=row['profile'] + '-appimage')
@@ -207,7 +205,7 @@ class Machine:
             lab.ssh(run, "sudo -n dnf --color=never --exclude=%s install -y %s" % (
                 shlex.quote(','.join(kept)), nightly_desktop_guest.fedora_tools(row['profile'])), timeout=900)
             row = dict(row, probePackageManager='rpm')     # the tray extension comes too
-        elif kind == 'appimage' and self.plan['desktop'].split('-')[0] in ('ubuntu', 'mint'):
+        elif kind == 'appimage' and self.plan['desktop'].split('-')[0] in ('ubuntu', 'kubuntu', 'debian', 'mint'):
             lab.ssh(run, 'sudo -n apt-get -q update', timeout=300)      # the image's own package lists are old
             row = dict(row, probePackageManager='deb')
         if aurora := 'aurora' in self.plan['desktop']:

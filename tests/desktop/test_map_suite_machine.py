@@ -222,6 +222,17 @@ class Image(unittest.TestCase):
             self.assertIn('python3-pyqt6', command)
             self.assertEqual('kf6-kconfig >= 6.33' in command, 'budgie' in desktop)
 
+    def test_the_guests_with_apt_get_the_labs_tools_beside_an_appimage(self):
+        for desktop in 'ubuntu-gnome-wayland', 'kubuntu-kde-wayland', 'debian-kde-wayland', 'mint-cinnamon-x11':
+            asked, made = [], machine.Machine(types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage')), 'p.AppImage')
+            made.held, made.run_folder = mock.Mock(), Path('r')
+            made.held.run.return_value.returncode = 0
+            with self.subTest(desktop), tempfile.TemporaryDirectory() as out, mock.patch.object(machine.fresh_guest, 'look', return_value=None), \
+                    mock.patch.object(lab, 'ssh', lambda run, command, **_: asked.append(command)), mock.patch.object(lab, 'guest_session'), \
+                    mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt) as prepare, self.assertRaises(KeyboardInterrupt):
+                made.prepare({}, Path(out))
+            self.assertEqual((asked, prepare.call_args.args[1]['probePackageManager']), (['sudo -n apt-get -q update'], 'deb'))
+
     def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
         place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
         with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
@@ -335,16 +346,23 @@ time.sleep(60)
             with self.runner() as job:
                 self.assertEqual(guest.free_display(job), 71)
 
-    def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
+    def test_every_desktop_starts_for_the_appimage_with_a_profile_that_installs_it(self):
         import datetime as dt
-        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
-        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'came further'),
-                              ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
-            owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
-            with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \
-                    mock.patch.object(machine.guest, 'rows', lambda: {desktop: dict(profile='p')}), \
-                    mock.patch.object(Path, 'mkdir', side_effect=CouldntRun('came further')), self.assertRaisesRegex(CouldntRun, said):
-                machine.Machine(owner, None).open(0)
+        later, started = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9), []
+        for desktop, profile, wanted in (('kubuntu-kde-wayland', 'kde-wayland', 'kde-wayland-appimage'), ('debian-kde-wayland', 'kde-wayland', 'kde-wayland-appimage'),
+                                         ('ubuntu-gnome-wayland', 'gnome-wayland', 'gnome-wayland-appimage'), ('mint-cinnamon-x11', 'cinnamon-x11', 'cinnamon-x11-appimage'),
+                                         ('fedora-gnome-wayland', 'fedora-gnome-wayland', 'fedora-gnome-wayland-appimage')):
+            for package, expected in (('appimage', wanted), ('deb', profile)):
+                folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                owner = types.SimpleNamespace(plan=dict(desktop=desktop, package=package, host='h', recipes=[]), left=lambda: [], folder=folder)
+                with self.subTest(desktop, package=package), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \
+                        mock.patch.object(machine.guest, 'rows', lambda: {desktop: dict(profile=profile)}), mock.patch.object(suite, 'enter_job'), \
+                        mock.patch.object(machine.guest, 'launch', side_effect=lambda row, *_: started.append(row['profile']) or 1 / 0), self.assertRaises(ZeroDivisionError):
+                    machine.Machine(owner, None).open(0)
+                self.assertEqual(started.pop(), expected)
+        self.assertEqual(lab.install_format(lab.load_profile('kde-wayland-appimage')), 'appimage')
+        plain, image = lab.load_profile('kde-wayland'), lab.load_profile('kde-wayland-appimage')
+        self.assertEqual(image, dict(plain, name='kde-wayland-appimage', install='appimage'), 'otherwise the same guest')
 
     def test_each_gnome_check_and_its_failure_have_the_extension_they_need(self):
         known = {r.name for r in suite.choose('monitors', 'ubuntu-gnome-wayland', None, 'deb')}

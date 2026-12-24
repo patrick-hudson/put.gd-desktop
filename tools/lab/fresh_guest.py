@@ -16,6 +16,8 @@ HERE = Path(__file__).parent
 # The guest profiles this is for: the release their list was made for, and the list.
 UBUNTU = ('26.04', HERE/'ubuntu-26.04-packages.txt')
 LISTS = {'gnome-wayland': UBUNTU, 'gnome-wayland-appimage': UBUNTU}
+# Kubuntu's and Debian's stay as they are, but what the AppImage misses there is looked up too, before the lab's own tools can hide it.
+LOOKED_AT = {*LISTS, 'kde-wayland-appimage'}
 # What stays although a new Ubuntu doesn't have it. None of it brings a library outside ssh itself.
 KEEP = {'openssh-server': 'the lab reaches the guest only through it',
         'openssh-sftp-server': 'files are copied in and out through it',
@@ -134,11 +136,11 @@ def clean(run, out):
 
 
 def look(run, appimage, out):
-    """Which system libraries the AppImage doesn't find in the clean guest, as image_libraries.look() has them.
+    """Which system libraries the AppImage doesn't find in the guest, as image_libraries.look() has them.
 
     This comes before the lab's own tools and before put.gd: python3-pyqt6 brings libopengl0 and the system's Qt, and
-    then a missing library shows nowhere any more (#2823). None for the guests that aren't made like a new system."""
-    if lab.state(run)['profile'] not in LISTS:
+    then a missing library shows nowhere any more (#2823). None for the guests that aren't in LOOKED_AT."""
+    if lab.state(run)['profile'] not in LOOKED_AT:
         return None
     lab.verify_owned_guest(run)
     script = UNPACK % ((HERE/'image_libraries.py').read_text(), shlex.quote(json.dumps(json.loads(ALLOWED.read_text()))))
@@ -148,7 +150,7 @@ def look(run, appimage, out):
         if report['unread'] or not report['files']:
             raise ValueError('some files could not be read')
     except (lab.LabError, subprocess.TimeoutExpired, ValueError) as error:
-        raise RuntimeError('the libraries of the AppImage could not be looked up in the new Ubuntu (%s)' % type(error).__name__) from None
+        raise RuntimeError('the libraries of the AppImage could not be looked up in the guest (%s)' % type(error).__name__) from None
     lab.write_json(Path(out)/'appimage-libraries.json', report)
     return report
 
@@ -159,7 +161,7 @@ def lacking(report):
         return ''
     named = [library+' (needed by '+', '.join(files[:3])+(' and %d more files' % (len(files)-3) if len(files) > 3 else '')+')'
              for library, files in report['missing'].items()]
-    return 'the AppImage needs system libraries that a new Ubuntu does not have: '+'; '.join(named)
+    return 'the AppImage needs system libraries that this system does not have: '+'; '.join(named)
 
 
 def before_tools(run, out):

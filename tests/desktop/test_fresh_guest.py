@@ -245,7 +245,7 @@ class Image(unittest.TestCase):
         self.assertEqual((found['missing'], found['notOnTheList']), ({}, {'libfoo.so.1': ['usr/bin/putgd']}))
         self.assertEqual(self.look({'usr/bin/putgd': []}, {})['unread'], ['usr/bin/putgd'])
 
-    def test_a_look_that_did_not_work_stops_the_run_and_only_a_new_ubuntu_gets_one(self):
+    def test_a_look_that_did_not_work_stops_the_run_and_only_some_guests_get_one(self):
         def look(answer, profile='gnome-wayland-appimage'):
             with tempfile.TemporaryDirectory() as out, patch.object(lab, 'verify_owned_guest'), patch.object(lab, 'put') as put, \
                     patch.object(lab, 'state', return_value={'profile': profile}), patch.object(lab, 'ssh', side_effect=answer):
@@ -258,6 +258,7 @@ class Image(unittest.TestCase):
                 look([json.dumps(answer)])
         with self.assertRaisesRegex(RuntimeError, 'LabError'):
             look(lab.LabError('ssh failed (exit 1)'))
+        self.assertEqual(look([json.dumps(good)], 'kde-wayland-appimage'), (good, 1))
         self.assertEqual(look([], 'cinnamon-x11-appimage'), (None, 0))
         self.assertEqual(fresh_guest.lacking(None), '')
 
