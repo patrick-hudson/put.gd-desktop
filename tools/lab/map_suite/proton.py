@@ -52,11 +52,12 @@ BUSY = (dt.time(10, 0), dt.time(16, 0))       # UTC: Tier 1's own Proton rows ne
 GUEST_DISK_GIB, OUTPUT_GIB, RESERVE_DISK_GIB, RESERVE_RAM_GIB = 10, 1, 3, 1.6
 LIFE = 45 * 60                      # seconds, from the start of the guest to the end of the checks in it
 TIDYING, SHORTEST = 6 * 60, 3 * 60  # what is kept free for taking links back, and what a check or a failure must have at its start
+LAST_MEND = 45                      # and of that, for the network after the links and for the way to the guest
 HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
-LOAN, OVER, KEPT, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'seen.json', 'sent'
+LOAN, OVER, KEPT, OPEN, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent'
 
 # What no kept file may have: the folders that lab tools make at Proton, the pictures that proton_guest.py uploads, links, and addresses.
 # `putgd@put.gd` is the name of put.gd's GNOME extension.
@@ -356,7 +357,8 @@ class Lent(guest.Guest):
                 command != 'call' or arguments['method'] not in ('ui.show', 'ui.page')):
             self._never()
         if script == 'proton_guest.py' and command == 'upload':
-            (self.check_out / SENT).touch()     # from here on there may be a link
+            with (self.check_out / SENT).open('a') as sent:      # from here on there may be a link
+                sent.write(utc() + '\n')
         return super().ask(command, timeout, script=script, **arguments)
 
     def screen(self):
@@ -375,10 +377,10 @@ class Lent(guest.Guest):
         self.end = min(self.end, time.monotonic() + left)
         tell(self, 'forget')
 
-    def tidying(self):
+    def tidying(self, links):
         """The check is over, however it ended, also at the end of its time. Taking its links back has time of its own."""
         self.end = time.monotonic() + TIDYING
-        online(self)
+        return clean_up(self, links)
 
     def frame(self, name):
         if name != 'end':       # attempt() takes that one of whatever is on the screen
@@ -411,6 +413,12 @@ def open_links(out):
     return found
 
 
+def open_words(out):
+    """Those folders, and what the result of each has to say first."""
+    return {folder: 'A SHARE LINK MAY STILL BE OPEN, of an upload at %s' % (' or '.join((folder / SENT).read_text().split()) or 'a time nobody noted')
+            for folder in open_links(out)}
+
+
 def planned(out):
     plan = json.loads((out / 'run.json').read_text())
     return plan, dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
@@ -419,7 +427,7 @@ def planned(out):
 def lent(out):
     """COMMAND. It doesn't carry the job's mark: the guard ends the checks, and not this, which then takes back what they left open."""
     for number in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, signal.SIG_IGN)
+        signal.signal(number, lambda *_: None)      # not SIG_IGN: the checks would inherit that and could not be stopped
     _, loan = note(out)
     left = int(loan['until'] - time.time())
     if left > 0:        # `timeout 0` would be no limit at all
@@ -438,20 +446,19 @@ def take_back(out):
     g.check_out = out / 'afterwards'
     g.check_out.mkdir(exist_ok=True)
     end = time.monotonic() + TIDYING
-    while time.monotonic() < end:
+
+    def links():
+        for folder in open_links(out):
+            if not g.ask('processes'):
+                start(g)
+            answer = tell(g, 'tidy', **time_for_links(g))
+            nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
+    while True:
         g.end = end
-        try:
-            online(g)
-            for folder in open_links(out):
-                if not g.ask('processes'):
-                    start(g)
-                answer = tell(g, 'tidy', timeout=400)
-                nightly.save(folder / 'links-left.json', dict(taken=answer['taken'], left=answer['left']))
-            if not open_links(out):
-                return
-        except Exception as error:      # one more try, while there is time
-            print(type(error).__name__, flush=True)
-        time.sleep(5)
+        clean_up(g, links)
+        if not open_links(out) or end - time.monotonic() < LAST_MEND + 60:
+            return
+        time.sleep(5)       # and once more, while there is time for all of it
 
 
 def checks(out):
@@ -477,28 +484,123 @@ def tell(g, command, timeout=240, **arguments):
     return g.ask(command, timeout, script='proton_guest.py', **arguments)
 
 
-CUT = 'OUTPUT ! -o lo -p tcp --dport 443 -j DROP'
+# With iptables, or on a system without it with nft. Whichever is there does both.
+RULE, TABLE = 'OUTPUT ! -o lo -p tcp --dport 443 -j DROP', 'putgd_map_cut'
+CUT = '''if command -v iptables >/dev/null; then
+  for t in iptables ip6tables; do $t -w 5 -I %s || exit 1; done
+else
+  nft add table inet %s && nft add chain inet %s out "{ type filter hook output priority 0; }" &&
+    nft add rule inet %s out oifname != "lo" tcp dport 443 drop || exit 1
+fi''' % (RULE, TABLE, TABLE, TABLE)
+# iptables -C ends with 1 only where there is no such rule. Without any of these programs nothing was cut.
+MEND = '''if command -v iptables >/dev/null; then
+  for t in iptables ip6tables; do
+    command -v $t >/dev/null || continue
+    while $t -w 5 -D %s 2>/dev/null; do :; done
+    $t -w 5 -C %s 2>/dev/null; [ $? = 1 ] || { echo "the network may still be cut ($t)"; exit 1; }
+  done
+elif command -v nft >/dev/null; then
+  nft delete table inet %s 2>/dev/null
+  left=$(nft list tables) || { echo "the network may still be cut (nft)"; exit 1; }
+  case "$left" in *%s*) echo "the network is still cut (nft)"; exit 1;; esac
+fi''' % (RULE, RULE, TABLE, TABLE)
 
 
 @contextlib.contextmanager
 def offline(g):
     """Proton is out of reach: what the guest sends to any secure web server is lost on the way, as in a bad network."""
     try:
-        g.root('for t in iptables ip6tables; do $t -w 5 -I %s || exit 1; done' % CUT)
+        g.root(CUT)
         yield
     finally:
         online(g)
 
 
-def online(g):
-    """Proton is in reach again, whatever happened before. This has a minute of its own, also when the check has used up its time."""
+def online(g, seconds=60):
+    """Proton is in reach again, whatever happened before. This has SECONDS of its own, also when the check has used up its time."""
     before, g.end = g.end, None
     try:
-        # -C ends with 1 only where there is no such rule.
-        g.root('for t in iptables ip6tables; do while $t -w 5 -D %s 2>/dev/null; do :; done; $t -w 5 -C %s 2>/dev/null; [ $? = 1 ] || exit 1; done'
-               % (CUT, CUT), timeout=60)
+        g.root(MEND, timeout=seconds)
     finally:
         g.end = before
+
+
+SECURE_SERVER = '''python3 -c '
+import socket
+s = socket.socket()
+s.settimeout(5)
+try:
+    s.connect(("put.gd", 443))
+    print("reached")
+except TimeoutError:
+    print("lost")
+' '''
+
+
+def look_outside(g):
+    return g.ssh(SECURE_SERVER, timeout=20)[:20].strip()
+
+
+def time_for_links(g):
+    """What `tidy` gets of the time that is left: it answers before the connection to it is cut, and the network has time after it."""
+    seconds = int(g.end - time.monotonic()) - LAST_MEND
+    if seconds < 10:
+        raise CouldntRun('there was no time left to take the links back')
+    return dict(seconds=seconds, timeout=seconds + 10)
+
+
+def clean_up(g, links):
+    """LINKS() takes the links back: first of all if the network is up, and otherwise after a try to mend it, whatever came of that.
+
+    Each step stands alone. What went wrong in one is written down and keeps no other from being done. Returned is the first error, or None.
+    None of it goes on after g.end."""
+    wrong = {}
+
+    def alone(step, *arguments):
+        try:
+            return step(*arguments)
+        except Exception as error:
+            wrong[step.__name__] = error
+            with (g.check_out / 'clean-up.txt').open('a') as said:
+                said.write('%s %s: %s\n' % (utc(), step.__name__, clean(str(error)) or type(error).__name__))
+
+    def mend():
+        left = int(g.end - time.monotonic())
+        if left < 2:
+            raise CouldntRun('there was no time left for the network')
+        online(g, min(60, left))
+
+    up = alone(look_outside, g) == 'reached'
+    if not up:
+        alone(mend)
+    alone(links)
+    if up:
+        alone(mend)
+    wrong.pop('look_outside', None)     # it only decides on the order
+    return next(iter(wrong.values()), None)
+
+
+def programs(desktop):
+    """What these checks call in a guest as its user; root's are tried by try_the_cut()."""
+    return ['python3', 'systemctl', 'systemd-run', 'busctl', 'pgrep', *(
+        ['xclip', 'xdotool', 'xwininfo', 'xprop', 'xrandr'] if desktop.endswith('x11') else ['wl-copy', 'wl-paste'])]
+
+
+def ready(g):
+    """Before the session goes out: whether this guest has all that the checks and their clean-up need."""
+    if missing := g.ssh('for p in %s; do command -v $p >/dev/null || echo $p; done' % ' '.join(programs(g.desktop))).split():
+        raise CouldntRun('this guest has no ' + ', '.join(missing))
+    try_the_cut(g)
+
+
+def try_the_cut(g):
+    """Whether this guest's network can be cut and mended, as the checks and their failures need it."""
+    found = [look_outside(g)]
+    with offline(g):
+        found.append(look_outside(g))
+    found.append(look_outside(g))
+    if found != ['reached', 'lost', 'reached']:
+        raise CouldntRun('the network of this guest can not be cut and mended: %s' % ', '.join(word or 'no answer' for word in found))
 
 
 # --- the run
@@ -584,22 +686,25 @@ def alone(run):
 
 def execute(plan, out, red):
     row = dict(guest.rows().get(plan['desktop']) or {})
-    if not row or guard.machine() != BUILDER:
-        raise CouldntRun('these checks run only on %s, with an image of that desktop' % BUILDER)
+    if not row:
+        raise CouldntRun('this builder has no image of that desktop')
+    if guard.machine() != BUILDER and not plan.get('rehearsal'):
+        raise CouldntRun('the session is only on %s; elsewhere only `rehearse` works' % BUILDER)
     row.update(package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
     run, session = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7]), '%s-%s' % (OWNER, uuid.uuid4().hex[:12])
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):
         raise CouldntRun(why)
     limit = GUEST_DISK_GIB * guard.GIB
     with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
-                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=run) as job:
+                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
         nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]]))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
         display = lab.state(run)['vnc_display']
         note(out, display=display)
-        take_places(display)
+        if not plan.get('rehearsal'):       # nothing of value is in that guest, so others may run beside it
+            take_places(display)
         g = guest.Guest(run, row, plan['tag'], out, job)
         g.check_out = out
         g.frame = lambda name: None     # GNOME's new login would leave one
@@ -610,6 +715,11 @@ def execute(plan, out, red):
         for name in ('in_guest.py', 'proton_guest.py'):
             g.put(Path(__file__).with_name(name))
         note(out, screen=g.screen().size)
+        ready(g)
+        if plan.get('rehearsal'):
+            from tools.lab.map_suite import proton_rehearsal
+            note(out, rehearsal=proton_rehearsal.run(g, out) if plan['rehearsal'] == 'full' else {})
+            return
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
         while (works := look(out, 'before', 5)) is None:      # also when the job was stopped meanwhile
@@ -640,6 +750,11 @@ def main(argv=None):
     running.add_argument('--check', required=True)
     running.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     running.add_argument('--package', required=True)
+    rehearsing = actions.add_parser('rehearse', help='a guest without a session: whether it has what the checks need, and the clean-up with failures on purpose')
+    rehearsing.add_argument('tag')
+    rehearsing.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
+    rehearsing.add_argument('--package', required=True)
+    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need')
     for name in ('bring-home', 'go-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
@@ -652,14 +767,18 @@ def main(argv=None):
     out = red = None
     with contextlib.ExitStack() as life:       # what the runner holds until its end
         try:
-            chosen(args.check, args.desktop, args.package)
+            rehearsal = {'rehearsal': 'short' if args.short else 'full'} if args.action == 'rehearse' else {}
+            if args.package not in guest.ASSETS[args.desktop]:
+                raise CouldntRun('put.gd has no such package for this desktop')
+            if not rehearsal:
+                chosen(args.check, args.desktop, args.package)
             _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
             out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
             red = out.with_name(out.name + '-red')
             for folder in (out, red):
                 folder.mkdir(parents=True, mode=0o700)
-                nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=args.check,
-                                                       mode='guest', red=folder == red, started=utc()))
+                nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=getattr(args, 'check', ''),
+                                                       mode='guest', red=folder == red, started=utc(), **rehearsal))
             print(out, flush=True)
             life.enter_context(working(out, 'the runner'))
             execute(json.loads((out / 'run.json').read_text()), out, red)
@@ -684,6 +803,14 @@ def finish(out, red):
     if out is None or not (out / LOAN).exists():
         return 75
     _, loan = note(out)
+    left = open_words(out)
+    (out / OPEN).unlink(missing_ok=True)
+    for tried, words in left.items():
+        words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
+            words, tried, proton_lab.LINK_AGE_HOURS)
+        print(words, flush=True)
+        with (out / OPEN).open('a') as place:
+            place.write(words + '\n')
     if not loan.get('home'):
         print((out / KEPT).read_text() if (out / KEPT).exists() else 'THE GUEST MAY STILL BE UP: run %s bring-home %s' % (ME, out), flush=True)
         return 1
@@ -698,15 +825,16 @@ def finish(out, red):
     held = loan.get('lock') != 'free'
     print('THE PROTON LOCK MAY STILL BELONG TO THIS RUN: %s. Once that is over: %s bring-home %s' % (loan.get('lock', 'nobody could look'), ME, out) if held
           else 'the Proton lock is free of this run', flush=True)
-    left = open_links(out)
-    for tried in left:
-        print('A SHARE LINK MAY STILL BE OPEN at Proton, from %s. The lab\'s sweep takes it back after 12 hours.' % tried, flush=True)
     if not left:
         print('no link of this run is open', flush=True)
     found, files = search(out, red)
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
         print('%4d in %s' % (number, path), flush=True)
+    if 'rehearsal' in loan:
+        wrong = any(loan['rehearsal'].values())
+        print('THE REHEARSAL FAILED' if wrong else 'this guest has what the checks need, and nothing was lent', flush=True)
+        return 1 if wrong or held or left or found else 0
     if not loan.get('works'):
         return 75 if not loan.get('began') and not held else 1
     if found:
@@ -714,8 +842,18 @@ def finish(out, red):
         return 1
     for folder in (out, red):
         if (folder / SEEN).exists():
+            seen = json.loads((folder / SEEN).read_text())
+            for r in seen['results']:
+                parts, words = r.get('breaks') or [r], []
+                for part in parts:
+                    if folder / part.get('evidence', '') in left:
+                        words.append(left[folder / part['evidence']])
+                        part['reason'] = results.sentence('%s. %s' % (words[-1], part['reason']))
+                if words and parts != [r]:      # and the row for the whole check
+                    r['reason'] = results.sentence('%s. %s' % ('; '.join(words), r['reason']))
+            nightly.save(folder / SEEN, seen)
             os.replace(folder / SEEN, folder / 'results.json')
-            for r in json.loads((folder / 'results.json').read_text())['results']:
+            for r in seen['results']:
                 print('%s %-11s %4ds %s%s: %s' % (r['at'], r['result'], r['seconds'], r['recipe'],
                                                   ', broken on purpose' if folder == red else '', r['reason']), flush=True)
             results.write([folder], folder / 'coverage.json')

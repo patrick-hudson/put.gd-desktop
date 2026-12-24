@@ -525,6 +525,15 @@ def launch(row, run, out, job, monitors=None, outside=None):
     switch_off_version_count(run, out)
 
 
+def add_programs(g):
+    """What the checks call and an image may lack. Without network they stay away, and who needs one of them says so."""
+    if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
+        g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
+    if g.package_manager == 'apt' and g.desktop.endswith('x11'):     # the same, and to ask the X server for its windows
+        g.ssh('command -v xclip && command -v xdotool && command -v xwininfo && command -v xprop && command -v xrandr || '
+              '{ sudo -n apt-get update; sudo -n apt-get install -y xclip xdotool x11-utils x11-xserver-utils; }', 300, check=False)
+
+
 def clean(g):
     """Take off what the image itself carries of put.gd, so that every check starts as a new user does."""
     here = Path(__file__).parent
@@ -550,11 +559,7 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
-    if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
-        g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
-    if g.package_manager == 'apt' and g.desktop.endswith('x11'):     # to ask the X server for its windows
-        g.ssh('command -v xdotool && command -v xwininfo && command -v xprop && command -v xrandr || '
-              '{ sudo -n apt-get update; sudo -n apt-get install -y xdotool x11-utils x11-xserver-utils; }', 300, check=False)
+    add_programs(g)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system

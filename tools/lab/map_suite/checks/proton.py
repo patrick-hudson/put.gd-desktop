@@ -16,7 +16,7 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import start
 from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
-from tools.lab.map_suite.proton import SENT, clean, offline, tell
+from tools.lab.map_suite.proton import SENT, clean, offline, tell, time_for_links
 
 PACKAGES = ('deb', 'rpm', 'appimage')
 SETTINGS, NEW_FOLDER = 'put.gd', 'New Proton folder — put.gd'      # the first has History too
@@ -129,14 +129,19 @@ def tidied(steps):
             error.args = tuple(clean(word) for word in error.args)
             raise
         finally:
-            g.tidying()
-            if (g.check_out / SENT).exists():
-                if not g.ask('processes'):
-                    start(g)        # it ended by itself, and its History still knows the links
-                left = tell(g, 'tidy', timeout=400)
-                g.keep('links-left', left)
-                if left['left']:
-                    raise CouldntRun('a share link of this check may still be open')
+            left = []
+
+            def links():
+                if (g.check_out / SENT).exists():
+                    if not g.ask('processes'):
+                        start(g)        # it ended by itself, and its History still knows the links
+                    left.append(tell(g, 'tidy', **time_for_links(g)))
+                    g.keep('links-left', left[0])
+            wrong = g.tidying(links)
+            if (g.check_out / SENT).exists() and not (left and left[0]['left'] == 0):
+                raise CouldntRun('a share link of this check may still be open')
+            if wrong:
+                raise wrong     # the next check would have no network
     return check
 
 
