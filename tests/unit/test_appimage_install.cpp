@@ -249,10 +249,25 @@ private slots:
   settled=appimage::settle(state.path(),image.path,"26.1224.11703-nightly");
   QVERIFY(QFileInfo::exists(replaced["path"].toString()));QCOMPARE(settled["backup"].toObject(),replaced);
   QCOMPARE(settled["installed"].toObject()["backupRemoved"].toBool(),false);
-  // External update after a settled install whose backup note was kept still clears cleanly without a restart loop.
+  // External update after a settled install whose backup note was kept still clears cleanly without a restart loop,
+  // and the user-replaced AppImage backup survives both the external update and later settled in-app updates (S1).
   settled=appimage::settle(state.path(),image.path,"26.1224.11704-nightly");
   QVERIFY(settled["installed"].isNull());QVERIFY(settled["backup"].isNull());
   QVERIFY(!appimage::restartRequired(settled,image.path,"26.1224.11704-nightly"));
+  QVERIFY(QFileInfo::exists(replaced["path"].toString()));
+  // A subsequent in-app update settles its own backup while leaving the previously replaced backup intact.
+  write(candidate,elfImage(nightly.toUtf8(),"807"));
+  const auto nextBackup=appimage::swap(candidate,image,"26.1224.11704-nightly",error);QVERIFY(!error);
+  auto nextState=appimage::readState(state.path());
+  nextState["backup"]=nextBackup;nextState["installed"]=QJsonObject{{"image",image.path},{"version","26.1224.11705-nightly"}};
+  QVERIFY(appimage::writeState(state.path(),nextState));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11705-nightly");
+  QVERIFY(!QFileInfo::exists(nextBackup["path"].toString()));
+  QVERIFY(QFileInfo::exists(replaced["path"].toString()));
+  // Once the user deletes the replaced file, settle prunes it from keptBackups.
+  QVERIFY(QFile::remove(replaced["path"].toString()));
+  settled=appimage::settle(state.path(),image.path,"26.1224.11705-nightly");
+  QVERIFY(!settled.contains("keptBackups"));
  }
  // #3979: files left behind by earlier updates are removed only when every
  // safety condition holds; if any single condition fails, the file stays.

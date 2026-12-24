@@ -8,9 +8,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStorageInfo>
 #ifdef Q_OS_UNIX
 #include <fcntl.h>
@@ -42,9 +44,14 @@ bool isRecordedFile(const QString& path,const QJsonObject& record) {
   qint64(info.st_size)==record["size"].toInteger()&&
   qint64(info.st_mtim.tv_sec)==record["mtime"].toInteger();
 }
+QString normalizedEntry(const QString& path) {
+ const QFileInfo info(path);
+ const auto dir=QFileInfo(info.absolutePath()).canonicalFilePath();
+ return dir.isEmpty()?path:QDir(dir).filePath(info.fileName());
+}
 // Removes leftover backups from earlier updates when every safety check fits (#3979).
 void removeLeftoverBackups(const QString& runningImage,const QString& runningVersion,
-                           const std::function<bool(const QString&)>& ownedByUser) {
+                           const QSet<QString>& kept,const std::function<bool(const QString&)>& ownedByUser) {
  const QFileInfo running(runningImage);
  if(runningImage.isEmpty()||!running.isAbsolute()||!parseReleaseVersion(runningVersion))return;
  const auto resolved=running.canonicalFilePath();
@@ -59,7 +66,7 @@ void removeLeftoverBackups(const QString& runningImage,const QString& runningVer
   const auto order=update::compareVersions(version,runningVersion);
   if(!order||*order>=0)continue;
   const auto path=entry.filePath();
-  if(path==imagePath)continue;
+  if(path==imagePath||kept.contains(normalizedEntry(path)))continue;
   struct stat info{};
   if(::lstat(QFile::encodeName(path).constData(),&info)!=0||!S_ISREG(info.st_mode)||info.st_nlink!=1)continue;
   if(ownedByUser?!ownedByUser(path):info.st_uid!=::getuid())continue;
@@ -258,6 +265,11 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
  const bool unreadableState=state.isEmpty()&&(QFileInfo::exists(statePath(stateRoot))||QFileInfo(statePath(stateRoot)).isSymLink());
  const bool pendingBefore=!state.value("installed").toObject().isEmpty()&&!isSettled(state);
  bool changed=false,reconciled=false;
+ QStringList keptList;
+ for(const auto& item:state.value("keptBackups").toArray()) {
+  const auto p=item.toString();
+  if(!p.isEmpty()&&(QFileInfo::exists(p)||QFileInfo(p).isSymLink()))keptList.append(p);
+ }
  if(!state.isEmpty()) {
   const auto staging=state.value("staging").toString();
   if(!staging.isEmpty()&&removeStaging(staging)){state["staging"]=QJsonValue();changed=true;}
@@ -280,6 +292,13 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
 #endif
      const bool removed=remove&&QFile::remove(path);
      const bool stillThere=!removed&&!path.isEmpty()&&(QFileInfo::exists(path)||QFileInfo(path).isSymLink());
+#ifdef Q_OS_UNIX
+     if(!path.isEmpty()) {
+      const auto norm=normalizedEntry(path);
+      if(!remove&&stillThere&&!keptList.contains(norm))keptList.append(norm);
+      else if(!stillThere)keptList.removeAll(norm);
+     }
+#endif
      auto record=installed;
      record["backupRemoved"]=removed;
      record["settled"]=true;
@@ -297,6 +316,9 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
     changed=true;reconciled=true;
    }
   }
+  QJsonArray keptArray;for(const auto& item:keptList)keptArray.append(item);
+  if(keptArray.isEmpty()){if(state.contains("keptBackups")){state.remove("keptBackups");changed=true;}}
+  else if(state["keptBackups"]!=keptArray){state["keptBackups"]=keptArray;changed=true;}
   if(changed)writeState(stateRoot,state);
  }
  const bool openUpdate=unreadableState||
@@ -306,7 +328,8 @@ QJsonObject settle(const QString& stateRoot,const QString& runningImage,const QS
   (!state.value("installed").toObject().isEmpty()&&!isSettled(state))||
   (pendingBefore&&reconciled);
 #ifdef Q_OS_UNIX
- if(!openUpdate)removeLeftoverBackups(runningImage,runningVersion,ownedByUser);
+ QSet<QString> keptSet;for(const auto& item:keptList)keptSet.insert(normalizedEntry(item));
+ if(!openUpdate)removeLeftoverBackups(runningImage,runningVersion,keptSet,ownedByUser);
 #else
  Q_UNUSED(ownedByUser);
 #endif
