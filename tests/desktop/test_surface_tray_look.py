@@ -1908,6 +1908,22 @@ class WhatABudgieRunKeeps(unittest.TestCase):
 
 
 
+class TheClickBesideAMenu(unittest.TestCase):
+    def place(self, *rects, kind='hyprctl'):
+        from PIL import Image
+        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))), click_drawn=Mock(), shell=Mock(),
+                              _layout=lambda: [{'layer': 'top', 'minimized': False, 'rect': [0, 0, 1920, 1080]}, *({'layer': None, 'minimized': False, 'rect': r} for r in rects)])
+        tray._click_beside(ctx)
+        return ctx.click_drawn.call_args.args[:2]
+
+    def test_it_never_goes_to_the_gap_between_two_windows_on_hyprland(self):
+        left, right = [12, 38, 942, 1030], [967, 38, 941, 1030]     # Omarchy, 2026-12-24 (#3733)
+        self.assertEqual(self.place(left, right), (240, 1040))
+        self.assertEqual(self.place([12, 38, 1896, 1030]), (960, 1040))     # inside the one window
+        self.assertEqual(self.place(), (960, 1040))
+        self.assertEqual(self.place(left, right, kind='kwin-script'), (960, 1040))
+
+
 class AMenuThatIsClosed(unittest.TestCase):
     """On Omarchy the click beside the menu took the focus from the review window, whose border changed: as large as a menu (#3733)."""
 

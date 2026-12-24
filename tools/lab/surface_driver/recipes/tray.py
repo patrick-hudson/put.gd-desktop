@@ -1017,7 +1017,14 @@ def _output_title(ctx):
 def _click_beside(ctx):
     """A click at the bottom of the screen: an open menu takes it and closes."""
     width, height = ctx.target.capture_image(0).size
-    ctx.click_drawn(width // 2, height - 40, 0, lambda image: True)
+    x, y = width // 2, height - 40
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        def over(more):
+            return any(not w['layer'] and not w['minimized'] and w['rect'][0] - more <= x < w['rect'][0] + w['rect'][2] + more
+                       and w['rect'][1] - more <= y < w['rect'][1] + w['rect'][3] + more for w in ctx._layout())
+        if over(20) and not over(0):
+            x = width // 8      # the gap between two windows: Hyprland takes the click for the edge of one, and Omarchy's menu stays (2026-12-24, #3733)
+    ctx.click_drawn(x, y, 0, lambda image: True)
     ctx.shell('sleep .5')
 
 
@@ -3884,8 +3891,11 @@ def _over_grabbed_menu(ctx):
 
 @recipe('shortcut.over-open-menu', desktop_drawn=True, red=_undone)
 def other_client_menu(ctx):
-    if ctx.profile.get('session') == 'wayland':
-        return _over_grabbed_menu(ctx)
+    # Not blocked() here: a check whose own last word that is counts as never finished, and is started nowhere (suite.never_passes).
+    (_over_grabbed_menu if ctx.profile.get('session') == 'wayland' else _over_x11_popup)(ctx)
+
+
+def _over_x11_popup(ctx):
     popup = ctx.fixture('shortcut-other-menu')
     ctx.expect(bool(popup.observe()), 'separate owned popup is visible')
     _frame(ctx, 'other-client-menu')

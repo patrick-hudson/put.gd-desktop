@@ -360,6 +360,11 @@ time.sleep(60)
                     self.assertEqual(did, wanted, (name, more))
                 self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.STEP_SECONDS * len(wanted))
 
+    def test_the_hotkey_over_another_programs_menu_is_checked_on_every_desktop(self):
+        for desktop in ('omarchy-hyprland-wayland', 'fedora-gnome-wayland', 'mint-cinnamon-x11'):
+            with self.subTest(desktop):
+                self.assertEqual([r.name for r in suite.choose('shortcut.over-open-menu', desktop)], ['tray.other_client_menu'])
+
     def test_hyprland_is_told_about_the_screen_before_each_permission_check_and_the_next_check_gets_a_clean_guest(self):
         known = {r.name for r in suite.choose('hyprland', 'omarchy-hyprland-wayland', None, 'arch')}
         self.assertLessEqual(set(machine.PERMISSION), known)
