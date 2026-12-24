@@ -473,7 +473,7 @@ def checks(out):
             g.check_out = folder
             if not any(done.values()):
                 whisper(g, 'proton-names.json', json.dumps({'session': reference}))
-            seen.append(clean(guest.attempt(g, check) if folder == out else guest.every_break(g, check)))
+            seen.append(clean(guest.attempt(g, check) if folder == out else guest.every_break(g, check, plan.get('break'))))
             nightly.save(folder / SEEN, {'results': seen})
             if folder == out and seen[-1]['result'] != PASSED:
                 break       # its failures would show nothing
@@ -697,7 +697,8 @@ def execute(plan, out, red):
     limit = GUEST_DISK_GIB * guard.GIB
     with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
                    timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
-        nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]]))
+        nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]],
+                                      **({'only': plan['break']} if 'break' in plan else {})))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
@@ -748,6 +749,7 @@ def main(argv=None):
     running = actions.add_parser('run')
     running.add_argument('tag')
     running.add_argument('--check', required=True)
+    running.add_argument('--break', dest='red', metavar='NAME', action='append', help='of a single check, only this deliberate failure; nothing of such a run is for the map')
     running.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     running.add_argument('--package', required=True)
     rehearsing = actions.add_parser('rehearse', help='a guest without a session: whether it has what the checks need, and the clean-up with failures on purpose')
@@ -771,14 +773,17 @@ def main(argv=None):
             if args.package not in guest.ASSETS[args.desktop]:
                 raise CouldntRun('put.gd has no such package for this desktop')
             if not rehearsal:
-                chosen(args.check, args.desktop, args.package)
+                wanted = chosen(args.check, args.desktop, args.package)
+                if args.red is not None and not (len(wanted) == len(args.red) == 1 and args.red[0] in [red.__name__ for red in guest.breaks_of(wanted[0])]):
+                    raise CouldntRun('--break names one deliberate failure of a single check')
             _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
             out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
             red = out.with_name(out.name + '-red')
             for folder in (out, red):
                 folder.mkdir(parents=True, mode=0o700)
                 nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=getattr(args, 'check', ''),
-                                                       mode='guest', red=folder == red, started=utc(), **rehearsal))
+                                                       mode='guest', red=folder == red, started=utc(), **rehearsal,
+                                                       **({} if getattr(args, 'red', None) is None else {'break': args.red[0]})))
             print(out, flush=True)
             life.enter_context(working(out, 'the runner'))
             execute(json.loads((out / 'run.json').read_text()), out, red)
@@ -803,6 +808,8 @@ def finish(out, red):
     if out is None or not (out / LOAN).exists():
         return 75
     _, loan = note(out)
+    if 'only' in loan:
+        print('This run is not for the map: only %s was tried.' % loan['only'], flush=True)
     left = open_words(out)
     (out / OPEN).unlink(missing_ok=True)
     for tried, words in left.items():
