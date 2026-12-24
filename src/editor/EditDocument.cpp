@@ -1,6 +1,7 @@
 #include "EditDocument.h"
 #include "core/CaptureStyleRender.h"
 #include "HighlightFilter.h"
+#include "ui/Ui.h"
 #include <QBuffer>
 #include <QColorSpace>
 #include <QFont>
@@ -80,15 +81,6 @@ bool isPictureFont(const QRawFont& font){
   cache.entries.insert(key,picture);
  }
  return picture;
-}
-QString colorEmojiFamily(){
- static const QString cached=[]() -> QString {
-  const QFont probe(QStringLiteral("emoji"));
-  const auto family=QFontInfo(probe).family();
-  if(family.isEmpty())return {};
-  return isPictureFont(QRawFont::fromFont(probe))?family:QString();
- }();
- return cached;
 }
 struct TextGraphicCache {
  std::mutex mutex;
@@ -312,18 +304,7 @@ QRect EditDocument::clampRect(const QRect& rect,const QRect& bounds){return rect
 QFont textFont(const QString& family,int pixels){
  QFont font;if(!family.isEmpty())font.setFamily(family);
  font.setPixelSize(std::max(4,pixels));font.setBold(true);
- // Place the system color emoji family directly behind the resolved primary
- // family so Fontconfig symbol fonts cannot intercept emoji as monochrome
- // outlines or missing-glyph boxes before the emoji font is reached.
- if(const auto emoji=colorEmojiFamily();!emoji.isEmpty()){
-  const auto primary=QFontInfo(font).family();
-  QStringList families;
-  if(!family.isEmpty())families.append(family);
-  if(!primary.isEmpty()&&!families.contains(primary))families.append(primary);
-  if(!families.contains(emoji))families.append(emoji);
-  if(!families.isEmpty())font.setFamilies(families);
- }
- return font;
+ return Ui::withColorEmoji(font);
 }
 QRectF textOutputBounds(const Shape& shape){
  if(shape.text.isEmpty())return {};
