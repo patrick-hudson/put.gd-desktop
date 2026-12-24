@@ -3786,6 +3786,193 @@ private slots:
   QCOMPARE(found(words("Order ORD-2026-00440532013000 | Track 1Z999AA10123456784 | UUID 550e8400-e29b-41d4-a716-446655440000"),QStringList{"card"}),QStringList{});
   QCOMPARE(found(words("sha256 "+hexOf("iban3786",64)),QStringList{"card"}),QStringList{});
  }
+ // #3779: password query parameters in video-meeting and web links (single-line and wrapped)
+ // are covered under Keys and tokens while keeping the rest of the link readable, and labelled
+ // "Passcode: ..." lines next to invites are covered too; shell PWD paths and ordinary links stay visible.
+ void meetingLinkPasscodes() {
+  const QString p1=QString("R7k2")+"mPq9"+"xWn4";
+  const QString p2=QString("K8m3")+"pWx7"+"qVn2";
+  const QString p3=QString("V9x4")+"mKt7"+"qBp2";
+  const QString p4=QString("H2r7")+"zFn4"+"cLj8";
+  const QString pLong=QString("aBcDeFgH")+"1234567890"+"IjKlMnOpQrStUv.1";
+  // 1. Single-line meeting links: matched under key, and markBoxes covers only the value.
+  const QString zoom="https://meet.northwind.example/j/84920173645?pwd="+p1;
+  const QList<RecognizedWord> oneLine{{zoom,QRect(20,40,488,16),95,0}};
+  const auto mZoom=quickRedact::find(oneLine,all);
+  QCOMPARE(found(oneLine,all),QStringList{"key: "+zoom});
+  QCOMPARE(mZoom.size(),1);
+  const auto zoomBoxes=quickRedact::markBoxes(oneLine,mZoom.first(),QRect(0,0,700,120));
+  QCOMPARE(zoomBoxes.size(),1);
+  // The host and meeting path (first ~360 px) remain uncovered; the passcode at the right end is covered.
+  QVERIFY(zoomBoxes.first().mark.left()>300);
+  QVERIFY(zoomBoxes.first().mark.right()>=oneLine.first().rect.right());
+
+  // Other password parameter names meeting links use (passcode, password, pw, pass, pin, Teams /meet/?p=).
+  for(const QString& url:{
+   QString("https://meet.acme-labs.example/j/92847163520?passcode=482913"),
+   QString("https://meet.acme-labs.example/j/92847163520?password=")+p2,
+   QString("https://acme.webex.example/meet/room?pw=")+p2,
+   QString("https://meet.acme-labs.example/room?pass=")+p1.left(8),
+   QString("https://meet.acme-labs.example/room?pin=482913"),
+   QString("https://meet.acme-labs.example/room?meeting_passcode=482913"),
+   QString("https://teams.microsoft.com/meet/284910374612?p=")+p1,
+   QString("meet.northwind.example/j/84920173645?pwd=")+p1,
+  }){
+   QCOMPARE(found(words(url),all),QStringList{"key: "+url});
+  }
+
+  // Long 32-char encrypted Zoom pwd= keeps the host/path readable instead of covering the whole URL as a base64 run.
+  const QString longZoom="https://us02web.zoom.example/j/84920173645?pwd="+pLong;
+  const QList<RecognizedWord> longOne{{longZoom,QRect(20,40,616,16),95,0}};
+  const auto mLong=quickRedact::find(longOne,QStringList{"key"});
+  QCOMPARE(mLong.size(),1);
+  const auto longBoxes=quickRedact::markBoxes(longOne,mLong.first(),QRect(0,0,800,120));
+  QCOMPARE(longBoxes.size(),1);
+  QVERIFY(longBoxes.first().mark.left()>280);
+  QVERIFY(longBoxes.first().mark.right()>=longOne.first().rect.right());
+
+  // Middle parameter: both the prefix and trailing ordinary parameter stay uncovered.
+  const QString midUrl="https://meet.northwind.example/j/84920173645?from=cal&pwd="+p1+"&uname=Alice";
+  const QList<RecognizedWord> midOne{{midUrl,QRect(20,40,656,16),95,0}};
+  const auto mMid=quickRedact::find(midOne,QStringList{"key"});
+  QCOMPARE(mMid.size(),1);
+  const auto midBoxes=quickRedact::markBoxes(midOne,mMid.first(),QRect(0,0,800,120));
+  QCOMPARE(midBoxes.size(),1);
+  QVERIFY(midBoxes.first().mark.left()>380);
+  QVERIFY(midBoxes.first().mark.right()<midOne.first().rect.right()-50);
+
+  // Two password parameters in one URL produce two separate marks.
+  const QString twoUrl="https://meet.northwind.example/j/84920173645?pwd="+p1+"&passcode=482913";
+  const QList<RecognizedWord> twoOne{{twoUrl,QRect(20,40,616,16),95,0}};
+  const auto mTwo=quickRedact::find(twoOne,QStringList{"key"});
+  QCOMPARE(mTwo.size(),1);
+  QCOMPARE(quickRedact::markBoxes(twoOne,mTwo.first(),QRect(0,0,800,120)).size(),2);
+
+  // 2. Wrapped meeting links (the exact #3779 failure modes): line 1 host/path stays untouched.
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645? | pwd="+p1),all),
+           QStringList{"key: pwd="+p1});
+  QCOMPARE(found(words("https://meet.acme-labs.example/j/92847163520? | pwd="+p2),all),
+           QStringList{"key: pwd="+p2});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645 | ?pwd="+p1),all),
+           QStringList{"key: ?pwd="+p1});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?from=cal& | pwd="+p1),all),
+           QStringList{"key: pwd="+p1});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd= | "+p1),all),
+           QStringList{"key: "+p1});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pass | code=482913"),all),
+           QStringList{"key: code=482913"});
+  // 3-line wrap and underlined-link OCR slips ("/" read as "l", "?" read as "7" or "?2").
+  QCOMPARE(found(words("https://meet.northwind.examplel | j/84920173645? | pwd="+p1),all),
+           QStringList{"key: pwd="+p1});
+  QCOMPARE(found(words("https://meet.acme-labs.examplel | j/928471635207pwd= | "+p3),all),
+           QStringList{"key: "+p3});
+  QCOMPARE(found(words("https://meet.acme-labs.example/j/51928374650 | ?2password="+p4),all),
+           QStringList{"key: ?2password="+p4});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd="+p1.left(6)+" | "+p1.mid(6)),all),
+           QStringList{"key: https://meet.northwind.example/j/84920173645?pwd="+p1.left(6)+" "+p1.mid(6)});
+  {const auto wrappedMid=words("https://meet.northwind.example/j/84920173645?pwd="+p1.left(6)+" | "+p1.mid(6));
+   const auto mm=quickRedact::find(wrappedMid,all);
+   QCOMPARE(mm.size(),1);
+   const auto boxes=quickRedact::markBoxes(wrappedMid,mm.first(),QRect(0,0,800,200));
+   QCOMPARE(boxes.size(),2);
+   // Line 1 mark covers only the partial passcode tail, leaving host/path readable.
+   QVERIFY(boxes.at(0).mark.left()>wrappedMid.at(0).rect.left()+250);
+   // Line 2 mark covers the whole wrapped remainder.
+   QVERIFY(boxes.at(1).mark.left()<=wrappedMid.at(1).rect.left());
+   QVERIFY(boxes.at(1).mark.right()>=wrappedMid.at(1).rect.right());}
+
+  // Wrapped link inside a narrow calendar card beside a sidebar column.
+  const QList<RecognizedWord> calCard{
+   {"10:00",QRect(20,20,40,16),95,0},
+   {"https://meet.northwind.example/j/84920173645?",QRect(160,20,360,16),95,0},
+   {"Room",QRect(620,20,32,16),95,0},
+   {"Sync",QRect(20,44,32,16),95,1},
+   {"pwd="+p1,QRect(160,44,128,16),95,1},
+   {"Confirmed",QRect(620,44,72,16),95,1},
+  };
+  QCOMPARE(found(calCard,all),QStringList{"key: pwd="+p1});
+
+  // 3. Labelled "Passcode: 482913" lines next to meeting invites (inline, with separator, and stacked).
+  QCOMPARE(found(words("Meeting ID: 849 2017 3645 | Passcode: 482913"),QStringList{"key"}),
+           QStringList{"key: 482913"});
+  QCOMPARE(found(words("Meeting Passcode: 482913"),QStringList{"key"}),
+           QStringList{"key: 482913"});
+  QCOMPARE(found(words("Passcode: 482913 · Host: Alice"),QStringList{"key"}),
+           QStringList{"key: 482913"});
+  const QList<RecognizedWord> pipeInline{
+   {"Passcode:",QRect(20,20,72,16),95,0},
+   {"482913",QRect(100,20,48,16),95,0},
+   {"|",QRect(156,20,8,16),95,0},
+   {"Host:",QRect(172,20,40,16),95,0},
+   {"Alice",QRect(220,20,40,16),95,0},
+  };
+  QCOMPARE(found(pipeInline,QStringList{"key"}),QStringList{"key: 482913"});
+  QCOMPARE(found(words("Passcode: 482913 (required)"),QStringList{"key"}),
+           QStringList{"key: 482913"});
+  QCOMPARE(found(words("Passcode | 482913"),QStringList{"key"}),
+           QStringList{"key: 482913"});
+
+  // 4. Negative guards: Unix PWD paths, ordinary links, placeholders, and invite prose stay visible.
+  QCOMPARE(found(words("PWD=/home/lab | OLDPWD=/var/tmp | pwd=/home/alice/work"),all),QStringList{});
+  QCOMPARE(found(words("https://docs.example.com/guide | PWD=/home/alice/project"),all),QStringList{});
+  QCOMPARE(found(words("https://example.com/shell?pwd=/home/alice/work"),all),QStringList{});
+  QCOMPARE(found(words("https://example.com/shell?pwd=%2Fhome%2Falice"),all),QStringList{});
+  QCOMPARE(found(words("https://example.com/blog?p=123456&page=2&pw=1200"),all),QStringList{});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd=true&passcode=none&password=changeme"),all),QStringList{});
+  QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd=****"),all),QStringList{});
+  QCOMPARE(found(words("passcode_required: true | passcode_length: 6"),all),QStringList{});
+  QCOMPARE(found(words(zoom+" | Agenda | Notes"),all),QStringList{"key: "+zoom});
+  // S4: non-passcode PIN label before a parenthesized note stays visible.
+  QCOMPARE(found(words("PIN: 2024 (year)"),QStringList{"key"}),QStringList{});
+
+  // 5. S1/S2 regressions:
+  // a) S1: a URL holding both a password parameter and another selected category (IP, email, name, list)
+  // promotes the word to whole-word coverage so the other secret is never left readable.
+  {const QString ipUrl="http://192.168.1.1/login?password="+p1;
+   const QList<RecognizedWord> w{{ipUrl,QRect(20,40,360,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","ip"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,500,120)).first().mark.left()<=20);}
+  {const QString emailUrl="https://meet.example/j/123?pwd="+p1+"&email=alice@example.com";
+   const QList<RecognizedWord> w{{emailUrl,QRect(20,40,480,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","email"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,600,120)).first().mark.left()<=20);}
+  {const QString nameUrl="https://zoom.example/j/123?pwd="+p1+"&uname=Alice";
+   const QList<RecognizedWord> w{{nameUrl,QRect(20,40,400,16),95,0},{"Smith",QRect(428,40,40,16),95,0}};
+   const auto res=quickRedact::find(w,QStringList{"key","name"},quickRedact::Sources{"","Alice Smith",{},{}},2000);
+   QCOMPARE(res.matches.size(),2);
+   QCOMPARE(res.matches.at(0).category,QStringLiteral("key"));
+   QVERIFY(res.matches.at(0).spans.isEmpty());
+   QCOMPARE(res.matches.at(1).category,QStringLiteral("name"));
+   QCOMPARE(res.matches.at(1).words,QList<int>{1});}
+  {const QString listUrl="https://zoom.example/j/123?pwd="+p1+"&org=Northwind";
+   const QList<RecognizedWord> w{{listUrl,QRect(20,40,420,16),95,0}};
+   const auto res=quickRedact::find(w,QStringList{"key","list"},quickRedact::Sources{"","",{"Northwind"},{}},2000);
+   QCOMPARE(res.matches.size(),1);
+   QVERIFY(res.matches.at(0).spans.isEmpty());}
+  // A numeric passcode that also looks like a phone stays narrow (only the passcode is covered).
+  {const QString numUrl="https://meet.northwind.example/j/84920173645?passcode=2025550148";
+   const QList<RecognizedWord> w{{numUrl,QRect(20,40,520,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","phone"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(!m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,700,120)).first().mark.left()>350);}
+  // b) S2: parameters structuralMatches() already covered on nightly stay covered even when
+  // urlPasswordValue() declines them (?pass=sunshine, ?pin=abcd, ?pass=sunshine&pwd=...).
+  QCOMPARE(found(words("https://example.com/login?pass=sunshine"),QStringList{"key"}),
+           QStringList{"key: https://example.com/login?pass=sunshine"});
+  QCOMPARE(found(words("https://example.com/login?pin=abcd"),QStringList{"key"}),
+           QStringList{"key: https://example.com/login?pin=abcd"});
+  {const QString both="https://example.com/login?pass=sunshine&pwd="+p1;
+   const QList<RecognizedWord> w{{both,QRect(20,40,440,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key"});
+   QCOMPARE(m.size(),1);
+   // Structural covers the word whole because pass=sunshine was not covered by a sub-word span.
+   QVERIFY(m.first().spans.isEmpty());}
+ }
 };
 QTEST_APPLESS_MAIN(QuickRedactTest)
 #include "test_quick_redact.moc"

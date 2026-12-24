@@ -30,6 +30,12 @@ namespace putgd::editor::quickRedact {
 QStringList categories();
 // Keys and tokens, as the tool's help lists them.
 QStringList keyShapes();
+struct WordSpan {
+ int word=0; // index into candidates
+ int from=0; // inclusive UTF-16 offset in candidates[word].text
+ int to=0;   // exclusive UTF-16 offset in candidates[word].text
+ bool operator==(const WordSpan&) const = default;
+};
 struct Match {
  QString category;
  QList<int> words; // indexes into the candidates, in reading order
@@ -38,6 +44,10 @@ struct Match {
  // with commas (key.pem, key.jwt, key.prefix.<n>, key.run, key.structural, key.labelled, key.command,
  // key.two_factor). Never the words or pattern themselves. Not compared: a match is its kind and words.
  QString rule={};
+ // #3779: optional sub-word character spans when only part of a recognized word holds the secret
+ // (such as a password query parameter's value in a web link), keeping the rest of the word readable.
+ // Empty for whole-word matches; any word in `words` without a span here is covered whole.
+ QList<WordSpan> spans={};
  bool operator==(const Match& other) const {return category==other.category&&words==other.words;}
 };
 // #1618: what the name and list categories match. The editor fills `login` and
