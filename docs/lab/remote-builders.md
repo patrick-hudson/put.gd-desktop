@@ -1513,8 +1513,9 @@ ${EDITOR:-nano} ~/.config/putgd-stress/github-token
 
 The wrapper reads the token only from a regular file owned by `patrick` with
 mode 600. It passes the token only to the `flake_ledger.py` child as
-`GH_TOKEN`. When the file is missing or loose, the week's `weekly.log` says
-why, and the results stay local.
+`GH_TOKEN` and in the `Authorization` header when posting a skipped or broken
+week's status comment on `#1003`. When the file is missing or loose, the week's
+`weekly.log` says why, and the results stay local.
 
 **The tests never see the desktop.** Plasma imports its session (`DISPLAY=:0`,
 `WAYLAND_DISPLAY`, `XAUTHORITY`, `XDG_SESSION_TYPE=wayland` and more) into the
