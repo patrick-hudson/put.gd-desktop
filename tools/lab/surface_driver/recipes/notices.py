@@ -334,7 +334,9 @@ def show_sensitive(ctx):
             drawn = ctx.wait(lambda: [n for n in ctx.accessible(title) if n.get('rect') and min(n['rect'][2:]) > 0], 'the notification is on the screen', timeout=4)
             ctx._accessible_pointer(None, None, node=drawn[0])      # with the node it leaves the banners alone, as before a click on one
         elif ctx.profile.get('notification_server') == 'cinnamon':
-            tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            x, y = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            for beside in 8, 4, 0:      # it takes no notice of the pointer that only came in: a hand makes many moves (Mint, 2026-12-24)
+                ctx.click_drawn(x + beside, y, 0, lambda image: True, button=None)
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
