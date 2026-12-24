@@ -94,8 +94,8 @@ def upload():
     endpoint, in_guest.PROFILE = in_guest.s3(), real.MINE
     in_guest.patch(dict(profiles=[dict(
         id=real.MINE, label='Proton test', provider='s3', credentials=dict(mode='session', reference=None),
-        settings=dict(aclMode='private', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint, lowSpeedBytesPerSecond=1,
-                      lowSpeedTimeSeconds=60, objectPrefix='map/', publicUrlBase='', region='us-east-1', requestTimeoutMs=60000, storageClass='STANDARD'))]))
+        settings=dict(aclMode='public-read', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint, lowSpeedBytesPerSecond=1,
+                      lowSpeedTimeSeconds=60, objectPrefix='map/', publicUrlBase=endpoint + '/fixture', region='us-east-1', requestTimeoutMs=60000, storageClass='STANDARD'))]))
     in_guest.store_key()
     id = real.upload('history')['id']
     write('')
