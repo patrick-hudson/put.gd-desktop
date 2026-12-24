@@ -1108,6 +1108,19 @@ def geometry(query):
         self.assertFalse(probe.pixels_at(self.window, card, rect, (150, 70), cursor=True))
         self.assertFalse(probe.pixels_at(self.window, self.screen, rect, (400, 70)))
 
+    def test_a_pointer_around_its_hotspot_is_not_a_cover(self):
+        """The double arrow on the edge of a selection covers all four boxes at the point; what is around it still has to be the window's own."""
+        rect, dark = [113, 47, 80, 50], lambda w, h: (w, h, b'\x10' * (w * h * 3))
+        arrows = paste(self.screen, dark(24, 24), 138, 58)
+        self.assertTrue(probe.pixels_at(self.window, arrows, rect, (150, 70), cursor=True))
+        self.assertFalse(probe.pixels_at(self.window, arrows, rect, (150, 70)))
+        for x, y in ((126, 46), (147, 46), (168, 46), (126, 67), (168, 67), (126, 88), (147, 88), (168, 88)):      # something at any place of the ring
+            with self.subTest(at=(x, y)):
+                self.assertFalse(probe.pixels_at(self.window, paste(arrows, dark(6, 6), x, y), rect, (150, 70), cursor=True))
+        self.assertFalse(probe.pixels_at(self.window, paste(self.screen, dark(320, 60), 0, 60), rect, (150, 70), cursor=True))     # a dock over the lower part
+        # The ring doesn't fit into the window here, so nothing is excused.
+        self.assertFalse(probe.pixels_at(self.window, paste(self.screen, dark(24, 24), 106, 58), rect, (118, 70), cursor=True))
+
     def test_flat_missing_and_repeated_windows_are_refused(self):
         with self.assertRaisesRegex(RuntimeError, 'no distinctive pixels'):
             probe.locate_pixels((80, 50, bytes(80 * 50 * 3)), self.screen)
