@@ -602,13 +602,19 @@ def execute(plan, chosen, folder, keep=0):
     return done
 
 
-def every_break(g, check):
-    """The check once with each of its breaks. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
-    breaks = check.red if isinstance(check.red, tuple) else (check.red,)
+def breaks_of(check):
+    return check.red if isinstance(check.red, tuple) else (check.red,)
+
+
+def every_break(g, check, only=None):
+    """The check once with each of its breaks, or with ONLY one. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
+    breaks = [red for red in breaks_of(check) if only in (None, red.__name__)]
     done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
     missed = next((r for r in done if r['result'] != FAILED), None)
-    return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)],
-                reason=missed['reason'] if missed else '; '.join(r['reason'] for r in done))
+    reason = missed['reason'] if missed else '; '.join(r['reason'] for r in done)
+    if only:
+        reason = 'only %s, 1 of %d deliberate failures: %s' % (only, len(breaks_of(check)), reason)
+    return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)], reason=reason)
 
 
 def whereabouts(error):

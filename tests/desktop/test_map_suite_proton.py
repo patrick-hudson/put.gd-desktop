@@ -88,7 +88,7 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
         (folder / 'links-left.json').write_text('{"taken": 1, "left": 0}')
         return dict(recipe=check.name, result='failed' if more else 'passed', seconds=1, at='now', reason='it says so of putgd-lab-map-20261223T010203Z')
     guest.attempt = attempt
-    guest.every_break = lambda g, check: attempt(g, check, 'red')
+    guest.every_break = lambda g, check, only: attempt(g, check, only or 'red')
     if sys.argv[1] == 'go-home':
         (home / 'went').open('a').write('x')
         if 'gone' in os.environ.get('BAD', ''):
@@ -580,6 +580,33 @@ def test_nothing_is_lent_to_a_guest_that_lacks_something(start, tmp_path, bad, w
     (tmp_path / 'asked').touch()
     said, code = start(BAD=bad)
     assert code == 75 and why in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
+
+
+def test_one_deliberate_failure_can_be_chosen(monkeypatch):
+    def one(g):
+        pass
+
+    def two(g):
+        pass
+    tried = []
+    monkeypatch.setattr(guest, 'attempt', lambda g, check, red, number: tried.append((red.__name__, number)) or dict(result=guest.FAILED, seconds=1, reason=red.__name__))
+    check = SimpleNamespace(red=(one, two))
+    done = guest.every_break(None, check, 'two')
+    assert [part['name'] for part in done['breaks']] == ['two'] and tried == [('two', '')] and done['reason'] == 'only two, 1 of 2 deliberate failures: two'
+    assert [part['name'] for part in guest.every_break(None, check)['breaks']] == ['one', 'two']
+
+
+@pytest.mark.parametrize('names, red, fine', [('proton.history-link', 'link_stays', True), ('proton.history-link', 'no_end', False),
+                                              ('proton.history-link,proton.sharing', 'link_stays', False)])
+def test_a_loan_with_one_deliberate_failure(start, tmp_path, names, red, fine):
+    for name in ('asked', 'pid'):
+        (tmp_path / name).touch()
+    said, code = start('run', 'v26.1222.9658-nightly', '--check', names, '--break', red, '--desktop', 'kubuntu-kde-wayland', '--package', 'deb')
+    if fine:
+        plan, = tmp_path.glob('**/runs/*-red/run.json')
+        assert code == 0 and json.loads(plan.read_text())['break'] == red and 'broken on purpose' in said
+    else:
+        assert code == 75 and 'one deliberate failure of a single check' in said and not (tmp_path / 'asked').read_text()
 
 
 def test_no_other_builder_lends(start, tmp_path):
@@ -1293,7 +1320,8 @@ class Drive:
         self.away = False
 
 
-def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize('only', [None, 'link_stays'])
+def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tmp_path, monkeypatch, only):
     from tools.lab.map_suite import results
     from tools.lab.map_suite.checks import proton as checks
     from tools.lab.surface_map import proven
@@ -1311,7 +1339,7 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
         folder.mkdir()
         g = proton.Lent(tmp_path, dict(desktop='kubuntu-kde-wayland', package='deb', asset='x'), sent['tag'], folder, None)
         g.go_back, g.tidying, g.ask, g.click = lambda name: None, lambda links: links(), lambda *_, **__: [1], lambda window, name, **_: drive.press(name)
-        done = guest.attempt(g, check) if folder == folders[0] else guest.every_break(g, check)
+        done = guest.attempt(g, check) if folder == folders[0] else guest.every_break(g, check, only)
         assert done['result'] == ('passed' if folder == folders[0] else 'failed'), done
         guest.nightly.save(folder / 'run.json', dict(sent, red=folder == folders[1]))
         guest.nightly.save(folder / 'results.json', dict(results=[done]))
@@ -1320,7 +1348,11 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
     tests = {name: sorted({p['shown_by'] for p in passed['proof'] if p['name'] == name}) for name in check.interactions}
     look = dict({k: passed[k] for k in ('recipe', 'desktop', 'package', 'placement')}, tests=tests, pictures=False, by='the second agent',
                 at='2026-12-24T18:00:00Z', tried='nothing found: a link that stays')
-    assert proven.unsigned(passed, rows, proven.ELSEWHERE, [look], {}) is None
+    why = proven.unsigned(passed, rows, proven.ELSEWHERE, [look], {})
+    if only:        # the other failures were not done, so the pass is not signed
+        assert why.startswith('no failure on purpose missed ')
+        return
+    assert why is None
     assert {p['name'] for p in passed['proof']} == set(check.interactions)
 
 

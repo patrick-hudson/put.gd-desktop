@@ -473,7 +473,7 @@ def checks(out):
             g.check_out = folder
             if not any(done.values()):
                 whisper(g, 'proton-names.json', json.dumps({'session': reference}))
-            seen.append(clean(guest.attempt(g, check) if folder == out else guest.every_break(g, check)))
+            seen.append(clean(guest.attempt(g, check) if folder == out else guest.every_break(g, check, plan.get('break'))))
             nightly.save(folder / SEEN, {'results': seen})
             if folder == out and seen[-1]['result'] != PASSED:
                 break       # its failures would show nothing
@@ -748,6 +748,7 @@ def main(argv=None):
     running = actions.add_parser('run')
     running.add_argument('tag')
     running.add_argument('--check', required=True)
+    running.add_argument('--break', dest='red', metavar='NAME', help='of the one check, only this deliberate failure; the map gets nothing for the others')
     running.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     running.add_argument('--package', required=True)
     rehearsing = actions.add_parser('rehearse', help='a guest without a session: whether it has what the checks need, and the clean-up with failures on purpose')
@@ -771,14 +772,17 @@ def main(argv=None):
             if args.package not in guest.ASSETS[args.desktop]:
                 raise CouldntRun('put.gd has no such package for this desktop')
             if not rehearsal:
-                chosen(args.check, args.desktop, args.package)
+                wanted = chosen(args.check, args.desktop, args.package)
+                if args.red and (len(wanted) > 1 or args.red not in [red.__name__ for red in guest.breaks_of(wanted[0])]):
+                    raise CouldntRun('--break names one deliberate failure of a single check')
             _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
             out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
             red = out.with_name(out.name + '-red')
             for folder in (out, red):
                 folder.mkdir(parents=True, mode=0o700)
                 nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=getattr(args, 'check', ''),
-                                                       mode='guest', red=folder == red, started=utc(), **rehearsal))
+                                                       mode='guest', red=folder == red, started=utc(), **rehearsal,
+                                                       **({'break': args.red} if getattr(args, 'red', None) else {})))
             print(out, flush=True)
             life.enter_context(working(out, 'the runner'))
             execute(json.loads((out / 'run.json').read_text()), out, red)
