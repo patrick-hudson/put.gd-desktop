@@ -488,23 +488,30 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   stays below the three-row hold threshold in `stayed_`. `learn()` therefore counts
   consecutive moving steps where a block has at least one staying row and zero moving or
   astray rows in a separate counter (`thinStayed_`), leaving `stayed_`, `pinned_` and
-  `closed_` untouched so alignment and region closing do not change. Outside the frame's
-  top and bottom block rows (`0 < br < blockRowCount_ - 1`), once `thinStayed_` reaches
-  `pinAfterSteps` alongside a weak stationary vote, the cell is promoted into `weakHold_`,
-  which is OR'd into `blocked_` so `compose()` holds it out of the scrolling body and
-  `finish()` excludes it from the last-frame flush. Unbroken interior gaps of up to 16
-  cells along a confirmed `weakHold_` row (where all spanned cells have zero moving and
-  astray votes and at least one still textured row within `tol / 8`) are bridged into
-  `weakHold_`, and 1-cell horizontal neighbours with a weak stationary vote (such as
-  rounded card corners) are kept alongside them. To preserve a page-coloured bottom bar
-  or composer's 1-px top border at the end of the capture while still dropping sticky
-  side-column borders at the bottom, `keepCopy()` skips tagging `weakHold_`-only blocks
-  in `bottomCopy_` unless a `closed_` cell sits in the same column within 4 block rows
-  below (or at least 4 `closed_` cells sit across that 5-row band with nothing `closed_`
-  in the 4 block rows above), and `finish()` drops `weakHold_` cells from the bottom
-  copy's hole fill unless they lie within the column span and `[r0 - 4, r1]` rows of a
-  bottom-anchored part. Both `thinStayed_` and `weakHold_` reset alongside `stayed_` when
-  a cell is excluded, marked loose or released by `followPinned()`.
+  `closed_` untouched so alignment and region closing do not change. On each learned step,
+  `weakHold_` is rebuilt from scratch from `thinStayed_`: outside the frame's top and
+  bottom block rows (`0 < br < blockRowCount_ - 1`), any cell with a weak stationary vote,
+  `stay >= 1`, and `thinStayed_ >= pinAfterSteps` enters `weakHold_`. Unbroken interior
+  gaps of up to 16 cells between those promoted cells along a row (where every spanned
+  cell is neither excluded nor loose, has zero moving and astray votes, and has at least
+  one row textured in both frames within `tol / 8`) are bridged into both `weak` and
+  `weakHold_`, and 1-cell horizontal neighbours with a weak stationary vote beside a
+  promoted cell (`holdCore`, such as rounded card corners) enter `weakHold_` too. Being in
+  `weakHold_` exempts the cell from the above/below check that drops lone weak votes, so
+  its `weak` vote survives to be OR'd into `blocked_` at the end of `learn()` and
+  `compose()` holds it out of the scrolling body; `finish()` also ORs `weakHold_` straight
+  into `blocked_` so the last-frame flush excludes it. To preserve a page-coloured bottom
+  bar or composer's 1-px top border at the end of the capture while still dropping sticky
+  side-column borders at the bottom, `keepCopy()` skips tagging `weakHold_` blocks that
+  are neither `closed_` nor `stillNow_` in `bottomCopy_` unless a `closed_` cell sits in
+  the same column in rows `r..r + 4` (or at least 4 `closed_` cells sit anywhere across
+  those 5 rows while the same column has nothing `closed_` in rows `r - 4..r - 1`), and
+  `finish()` drops `weakHold_` cells from the bottom copy's hole fill unless they fall
+  within the combined column span of all bottom-anchored parts (`!topAnchored`) whose
+  `[r0 - 4, r1]` rows contain the cell's row. Both `thinStayed_` and `weakHold_` start at
+  zero in `place()` and are cleared alongside `stayed_` by `applyExcluded()` and
+  `followPinned()`; on the excluded or loose path in `learn()`, `thinStayed_` is cleared
+  and `weakHold_` is rebuilt with those cells excluded.
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
