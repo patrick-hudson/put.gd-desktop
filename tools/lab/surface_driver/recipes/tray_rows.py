@@ -394,8 +394,10 @@ def _named(lines):
 
 
 def _progress(lines):
-    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree."""
-    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?\((\d+) ?%', ' '.join(lines))
+    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree.
+
+    The reading sometimes takes the bracket for a 1 or another upright stroke. What follows it still has to agree with the two sizes."""
+    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?[(1lI|\[] ?(\d{1,2}|100) ?%', ' '.join(lines))
     if not found:
         return None
     try:

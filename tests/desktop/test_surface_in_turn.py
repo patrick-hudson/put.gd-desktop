@@ -666,8 +666,11 @@ class WordsBesideTheIcon(unittest.TestCase):
     def test_the_progress_has_to_agree_with_itself(self):
         self.assertEqual(tray_rows._progress(['Uploading', 'Uploading: 18 MB of', '60 MB (30%)', 'put.gd - Happy Holidays!']), .3)
         self.assertEqual(tray_rows._progress(['Uploading: 41.9MB of 60MB (70 %)']), .7)
+        for stroke in '1lI|[':       # a bracket read as an upright stroke, as on Fedora
+            self.assertEqual(tray_rows._progress(['Uploading: 41.44 MB of 60 MB %s69%%)' % stroke]), .69)
         for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', '', '42 MB of 60 MB (70%)',
-                     'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)'):
+                     'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)', 'Uploading: 41.44 MB of 60 MB 130%)',
+                     'Uploading: 41.44 MB of 60 MB 69%)'):
             self.assertIsNone(tray_rows._progress([text]), text)
 
     def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
