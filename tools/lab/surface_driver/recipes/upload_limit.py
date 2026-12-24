@@ -28,6 +28,7 @@ NOISE = r"""
 import os
 import cairo, gi
 gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')      # or Gdk 4 is loaded where both are installed, and the program ends
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 def draw(area, paint):
     width, height = area.get_allocated_width(), area.get_allocated_height()
