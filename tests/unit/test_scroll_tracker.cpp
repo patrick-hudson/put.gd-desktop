@@ -5722,6 +5722,103 @@ void testJumpInNumberedFiles() {
   }
 }
 
+// #3510: on hand-scrolled steps in a numbered file list with a fixed header
+// and a lit row under the pointer, a wrong join that rests on a few look-alike
+// rows must be refused rather than placed hundreds of pixels off without
+// warning, while fast steps and down-then-up reversals on ordinary pages still
+// place accurately.
+void testFirstStepLookAlikeRows() {
+  constexpr int w = 1418, h = 905, headerH = 30;
+  // Numbered list with 52-px alternating rows and clear 4-digit numbers.
+  Buf files{w, 200 * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(200 * kFileRow) * 4, 255)};
+  const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
+    for (int i = 0; i < letters; ++i)
+      for (int part = 0; part < 12; ++part)
+        if (((seed + uint32_t(i) * 7u) * 2654435761u >> (part + 8)) & 1)
+          fillRect(files, x0 + i * 8 + part % 3 * 2, y0 + part / 3 * 3, x0 + i * 8 + part % 3 * 2 + 2,
+                   y0 + part / 3 * 3 + 3, 230, 230, 230);
+  };
+  const auto digit = [&](int x, int y, int value) {
+    constexpr int lit[] = {0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f};
+    constexpr int box[][4] = {{0, 0, 12, 3}, {0, 0, 3, 10}, {9, 0, 12, 10}, {0, 8, 12, 11},
+                              {0, 10, 3, 20}, {9, 10, 12, 20}, {0, 17, 12, 20}};
+    for (int k = 0; k < 7; ++k)
+      if ((lit[value] >> k) & 1)
+        fillRect(files, x + box[k][0], y + box[k][1], x + box[k][2], y + box[k][3], 230, 230, 230);
+  };
+  for (int r = 0; r < 200; ++r) {
+    const int y = r * kFileRow, shade = r % 2 ? 30 : 22;
+    fillRect(files, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
+    fillRect(files, 72, y + 4, 106, y + 48, 236, 236, 236);
+    for (int line = 0; line < 6; ++line)
+      fillRect(files, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
+    int n = r + 1;
+    for (int place = 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 16, y + 16, n % 10);
+    word(200, y + 20, 13, 5);
+    word(w - 300, y + 20, 6, 77);
+    word(w - 170, y + 20, 14, 901);
+  }
+  const auto paint = [&](int y, bool lit) {
+    Buf f = cropFrame(files, y, h);
+    fillRect(f, 0, 0, w, headerH, 48, 52, 58);
+    fillNoise(f, 16, 8, 220, 22, 77);
+    if (lit) {
+      const int top = (y + 465) / kFileRow * kFileRow - y;
+      for (int r = std::max(headerH, top); r < std::min(h, top + kFileRow); ++r)
+        for (int x = 0; x < w; ++x) {
+          uint8_t* p = &f.px[(size_t(r) * size_t(w) + size_t(x)) * 4];
+          p[0] = uint8_t(std::min(255, int(p[0]) + 64));
+          p[1] = uint8_t(std::min(255, int(p[1]) + 64));
+          p[2] = uint8_t(std::min(255, int(p[2]) + 20));
+        }
+    }
+    return f;
+  };
+  // Fails on nightly without #3510 (start=260, step=154 places at +466, 6 rows off).
+  int wrong = 0;
+  for (int start : {0, 260, 520}) {
+    for (int step : {154, 173, 230, 304, 548, 584, 668, 720, 780}) {
+      MemoryCanvas canvas(w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(paint(start, true).view());
+      const auto r = tracker.addFrame(paint(start + step, true).view());
+      if (r.status != TrackStatus::Skipped && std::abs(int(r.position) - step) > 2) ++wrong;
+    }
+  }
+  check("first step in a numbered list never joins look-alike rows wrongly", wrong == 0);
+  // Ordinary non-repeating page scrolled quickly (leaving ~225 px overlap): same height.
+  {
+    const Buf page = makePage(760, 3200);
+    MemoryCanvas canvas(760);
+    ScrollTracker tracker(canvas);
+    int placed = 0;
+    for (int y : {0, 680, 1360, 2040}) {
+      const auto r = tracker.addFrame(cropFrame(page, y, h).view());
+      if (r.status == TrackStatus::Placed && r.position == y) ++placed;
+    }
+    const auto totals = tracker.finish();
+    check("ordinary page scrolled quickly reaches full height", placed == 4 && totals.bottom - totals.top == 2040 + h);
+  }
+  // Down and straight back up in one capture on an ordinary page with a header.
+  {
+    const Buf page = makePage(760, 2400);
+    MemoryCanvas canvas(760);
+    ScrollTracker tracker(canvas);
+    int revWrong = 0, revPlaced = 0;
+    for (int y : {0, 180, 390, 620, 390, 180, 0}) {
+      Buf f = cropFrame(page, y, h);
+      fillRect(f, 0, 0, 760, headerH, 48, 52, 58);
+      fillNoise(f, 16, 8, 220, 22, 77);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status != TrackStatus::Skipped) {
+        if (std::abs(int(r.position) - y) > 2) ++revWrong;
+        else ++revPlaced;
+      }
+    }
+    check("scroll down and straight back up stays accurate", revWrong == 0 && revPlaced == 7);
+  }
+}
+
 // #3474: such a list looks the same again after two rows, one on each shade. A
 // step of that size leaves it at rest but for the numbers.
 void testNumberedFilesAtRest() {
@@ -7514,6 +7611,188 @@ void testBoxedLayoutDoesNotSwitchToGutter(const std::vector<int>& steps) {
          std::to_string(first) + " to " + std::to_string(last)).c_str(), wrongWhite <= 40);
 }
 
+// #3657: when a white product page turns full-width black, thick white heading
+// strokes and bright white keycap details can still contribute 10-35% white
+// samples to stepBg while moving rows' outer edges are already 100% black.
+// The page must still switch promptly so sticky white bars do not stamp white
+// bands across the black section.
+void testWhiteToBlackWithBrightHeadings(const std::vector<int>& steps) {
+  constexpr int W = 960, H = 600, kTurn = 1800, kEnd = 4600;
+  constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kLight = 0xebebeb, kDark = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  const auto ink = [](uint32_t on) { return (on & 0xff) > 0x80 ? kDark : kLight; };
+  std::mt19937 any(365704);
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t on, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, ink(on), letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kTurn, kWhite);
+  fillBox(page, 0, kTurn, W, kEnd, kBlack);
+  for (int y = 40, k = 0; y < kTurn - 140; ++k) {
+    prose(page, 80, y, 2 + k % 2, kWhite, 16);
+    y += 48;
+    for (int n = 2 + k % 3; n > 0 && y < kTurn - 140; --n, y += 24) prose(page, 80, y, 7, kWhite, 8);
+    y += 36;
+  }
+  // Dark section with bold headings whose thick horizontal white bars enclose
+  // dark letter counters (creating plain white rows immediately above and below
+  // textured cells) and small white keycap badges alongside regular white prose.
+  for (int y = kTurn + 60, k = 0; y < kEnd - 180; ++k) {
+    // Thick white heading block with dark interior slits (mimics large bold white
+    // display headings / white keycaps with black legends on a black section).
+    for (int col = 0; col < 5; ++col) {
+      const int bx = 180 + col * 112;
+      fillBox(page, bx, y, bx + 84, y + 40, kWhite);
+      prose(page, bx + 8, y + 12, 1, kWhite, 8);
+    }
+    y += 58;
+    for (int n = 0; n < 3 && y < kEnd - 180; ++n, y += 24) prose(page, 120, y, 7, kBlack, 8);
+    y += 44;
+  }
+
+  Buf header{W, 60, std::vector<uint8_t>(size_t(W) * 60 * 4, 255)};
+  fillBox(header, 0, 0, W, 60, kWhite);
+  prose(header, 60, 22, 5, kWhite, 8);
+  fillBox(header, W - 180, 14, W - 60, 46, 0x3366cc);
+  fillBox(header, 0, 59, W, 60, 0xd7d7d7);
+
+  Buf foot{W, 76, std::vector<uint8_t>(size_t(W) * 76 * 4, 255)};
+  fillBox(foot, 0, 0, W, 76, kWhite);
+  prose(foot, 60, 26, 5, kWhite, 8);
+  fillBox(foot, W - 180, 18, W - 60, 56, 0x3366cc);
+  fillBox(foot, 0, 0, W, 1, 0xd7d7d7);
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    std::memcpy(f.px.data(), header.px.data(), header.px.size());
+    std::memcpy(&f.px[size_t(H - 76) * W * 4], foot.px.data(), foot.px.size());
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = "white to black with bright white headings (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  int wrong = 0, first = -1, last = -1;
+  for (int y = kTurn + 80; y < kEnd - H; ++y)
+    for (int c = 0; c < W / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrong;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "dark section stays whole, " + std::to_string(wrong) + " pieces of 8 pixels wrong, rows " +
+         std::to_string(first) + " to " + std::to_string(last)).c_str(), wrong <= 40);
+}
+
+// #3657 (non-switching controls): a dark hero photo, a tall dark card and a
+// tall dark code block on a white page must not switch the page colour away
+// from white and let a dark sticky banner bleed across the white content.
+void testWhitePageDarkBlocksKeepPageColour(const std::vector<int>& steps) {
+  constexpr int W = 960, H = 600, kEnd = 4600;
+  constexpr uint32_t kWhite = 0xffffff, kDark = 0x16181d, kCode = 0x16181d, kLight = 0xebebeb, kInk = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  std::mt19937 any(365705);
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t fg, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, fg, letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kEnd, kWhite);
+  // White intro so initial page colour is white.
+  for (int y = 40; y < 560; y += 36) prose(page, 80, y, 7, kInk, 8);
+  // 1) Full-bleed dark photographic hero (textured gradient edges, not flat colour).
+  for (int y = 620; y < 1260; ++y)
+    for (int x = 0; x < W; ++x) {
+      const int g = ((x * 3 + y * 5) % 23) + (x * 24) / W;
+      uint8_t* px = &page.px[(size_t(y) * W + size_t(x)) * 4];
+      px[0] = uint8_t(0x10 + g);
+      px[1] = uint8_t(0x14 + g);
+      px[2] = uint8_t(0x1a + g);
+      px[3] = 255;
+    }
+  for (int y = 680; y < 1200; y += 52) prose(page, 100, y, 6, kLight, 14);
+  for (int y = 1320; y < 1640; y += 34) prose(page, 80, y, 7, kInk, 8);
+  // 2) Tall centered dark card on white outer margins.
+  fillBox(page, 96, 1680, W - 96, 2420, kDark);
+  prose(page, 132, 1716, 3, kLight, 16);
+  for (int y = 1776; y < 2380; y += 32) prose(page, 132, y, 7, kLight, 8);
+  for (int y = 2480; y < 2800; y += 34) prose(page, 80, y, 7, kInk, 8);
+  // 3) Tall centered dark code block on white outer margins.
+  fillBox(page, 96, 2840, W - 96, 3660, kCode);
+  for (int y = 2876; y < 3620; y += 26) prose(page, 124, y, 8, 0xd8dee9, 8);
+  for (int y = 3720; y < kEnd - 80; y += 34) prose(page, 80, y, 7, kInk, 8);
+
+  // Dark sticky banner matching the card/code-block colour: if any of the three
+  // dark blocks wrongly switched activeBgColour_ to kDark, this banner would
+  // stop being held back and stamp dark stripes over the white prose below.
+  Buf foot{W, 100, std::vector<uint8_t>(size_t(W) * 100 * 4, 255)};
+  fillBox(foot, 0, 0, W, 100, kDark);
+  for (int n = 0; n < 2; ++n) prose(foot, 60, 22 + 36 * n, 6, kLight, 8);
+  fillBox(foot, W - 180, 28, W - 60, 68, 0x3366cc);
+  fillBox(foot, 0, 0, W, 1, 0x444444);
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    if (y >= 1100) std::memcpy(&f.px[size_t(H - 100) * W * 4], foot.px.data(), foot.px.size());
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = "white page with dark hero photo, card and code block (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  int wrong = 0, first = -1, last = -1;
+  for (int y = H; y < kEnd - H; ++y)
+    for (int c = 0; c < W / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrong;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "white page stays whole, " + std::to_string(wrong) + " pieces of 8 pixels wrong, rows " +
+         std::to_string(first) + " to " + std::to_string(last)).c_str(), wrong <= 40);
+}
+
 void testPagesThatChangeColour() {
   constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kNavy = 0x0d1738, kTeal = 0x1a6b70;
   const std::vector<int> slow{23, 31, 27, 36}, mid{90, 71, 104, 83};
@@ -7530,6 +7809,8 @@ void testPagesThatChangeColour() {
     testPageTurns({"white throughout, teal cards and a teal banner that opens late", kWhite, kWhite, kTeal, 0, kTeal, true, 0}, steps);
     testFramedCardsKeepPageColour(steps);
     testBoxedLayoutDoesNotSwitchToGutter(steps);
+    testWhiteToBlackWithBrightHeadings(steps);
+    testWhitePageDarkBlocksKeepPageColour(steps);
   }
 }
 
@@ -8022,7 +8303,241 @@ void testGreyCodeBlockAndSidebarKeepBackground() {
   }
 }
 
+// #3862: a sticky side column whose cards have 1-px horizontal borders over
+// plain padding must leave no stray horizontal lines in the empty space below
+// it, while keeping the column whole once and never dropping real scrolling
+// 1-px rules (repeating or not), paused scrolls, reversals or slow scrolls.
+void testStickySideColumnThinBorders() {
+  constexpr int W = 960, H = 640;
+  constexpr int kSideX0 = 608, kSideX1 = 912;
+
+  const auto runSticky = [&](const char* label, uint32_t bg, uint32_t border, uint32_t text,
+                             const std::vector<int>& stops, int stickAt) {
+    int maxPos = 0;
+    for (int s : stops) maxPos = std::max(maxPos, s);
+    const int pageH = maxPos + H;
+    Buf page = makeProse(W, pageH);
+    // Repaint background/text for dark mode; clear the right side column.
+    if (bg == 0x000000u) {
+      for (size_t i = 0; i < page.px.size(); i += 4) {
+        const bool isBg = page.px[i] > 200 && page.px[i + 1] > 200 && page.px[i + 2] > 200;
+        const uint32_t col = isBg ? bg : text;
+        page.px[i] = uint8_t(col & 0xFFu);
+        page.px[i + 1] = uint8_t((col >> 8) & 0xFFu);
+        page.px[i + 2] = uint8_t((col >> 16) & 0xFFu);
+      }
+    }
+    fillBox(page, kSideX0 - 16, 0, W, pageH, bg);
+    const auto drawCard = [&](Buf& dst, int y0, int y1, const char* title, int padTop = 24, bool rounded = false) {
+      fillBox(dst, kSideX0, y0, kSideX1, y1, bg);
+      // 1-px top and bottom borders separated from card text by padTop px plain padding.
+      const int inset = rounded ? 4 : 0;
+      fillBox(dst, kSideX0 + inset, y0, kSideX1 - inset, y0 + 1, border);
+      fillBox(dst, kSideX0 + inset, y1 - 1, kSideX1 - inset, y1, border);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop, title, text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop + 40, "Ada Quill", text, 8, 12);
+      drawLetters(dst, kSideX0 + 20, y0 + padTop + 80, "Juno Blythe", text, 8, 12);
+    };
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    Buf firstFrame;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      const int pos = stops[k];
+      Buf f = cropFrame(page, pos, H);
+      const int shift = std::min(pos, stickAt);
+      drawCard(f, 200 - shift, 390 - shift, "Card One", 24, true);
+      drawCard(f, 420 - shift, 610 - shift, "Who to follow", 24, true);
+      if (k == 0) firstFrame = f;
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      if (k > 0 && stops[k] == stops[k - 1])
+        followed &= r.status == TrackStatus::NoMovement || r.status == TrackStatus::Placed;
+      else
+        followed &= r.status == TrackStatus::Placed && r.position == pos;
+    }
+    const TrackTotals t = tracker.finish();
+    check((std::string(label) + ": followed every frame").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) return;
+    const auto image = canvas.image(t.top, t.bottom);
+    // Main column text stays intact.
+    int mainBad = 0;
+    for (int y = 24; y < pageH - 24; ++y)
+      for (int x = 16; x < kSideX0 - 32; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+      }
+    check((std::string(label) + ": main prose intact").c_str(), mainBad == 0);
+    // Sticky cards and their 1-px top/bottom borders are present once at the top.
+    int cardInk = 0, borderHits = 0;
+    for (int y = 200; y < 610; ++y)
+      for (int x = kSideX0 + 16; x < kSideX1 - 16; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        const int diff = std::abs(int(image[o]) - int(bg & 0xFFu)) +
+                         std::abs(int(image[o + 1]) - int((bg >> 8) & 0xFFu)) +
+                         std::abs(int(image[o + 2]) - int((bg >> 16) & 0xFFu));
+        cardInk += diff > 30;
+      }
+    for (int y : {200, 389, 420, 609}) {
+      int matched = 0;
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        matched += image[o] == firstFrame.px[o] && image[o + 1] == firstFrame.px[o + 1] &&
+                   image[o + 2] == firstFrame.px[o + 2];
+      }
+      borderHits += matched >= (kSideX1 - kSideX0 - 24);
+    }
+    check((std::string(label) + ": sticky column kept whole").c_str(), cardInk > 1000 && borderHits == 4);
+    // No loose horizontal border lines anywhere below the sticky column (including the last frame).
+    int looseLines = 0;
+    for (int y = 640; y < pageH; ++y) {
+      int nonBg = 0;
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        const int diff = std::abs(int(image[o]) - int(bg & 0xFFu)) +
+                         std::abs(int(image[o + 1]) - int((bg >> 8) & 0xFFu)) +
+                         std::abs(int(image[o + 2]) - int((bg >> 16) & 0xFFu));
+        nonBg += diff > 24;
+      }
+      if (nonBg >= 8) ++looseLines;
+    }
+    check((std::string(label) + ": zero loose lines below sticky column").c_str(), looseLines == 0);
+  };
+
+  // 1. Dark sticky feed column (models #3862), scrolling 160 px then sticking.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 18; ++k) stops.push_back(k * 160);
+    runSticky("sticky thin borders dark", 0x000000u, 0x2F3336u, 0xE7E9EAu, stops, 160);
+  }
+  // 2. Light sticky docs/news column, scrolling 160 px then sticking.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 18; ++k) stops.push_back(k * 160);
+    runSticky("sticky thin borders light", 0xFFFFFFu, 0xCFD9DEu, 0x1A1E24u, stops, 160);
+  }
+  // 3. Down, pause, and straight back up to the top in one capture.
+  {
+    std::vector<int> stops;
+    for (int k = 0; k < 12; ++k) stops.push_back(k * 140);
+    stops.push_back(11 * 140);
+    stops.push_back(11 * 140);
+    for (int k = 10; k >= 0; --k) stops.push_back(k * 140);
+    runSticky("sticky thin borders down-pause-up", 0x000000u, 0x2F3336u, 0xE7E9EAu, stops, 140);
+  }
+  // 4. Real scrolling side column with 1-px card borders + real 1-px table row
+  //    rules in an otherwise empty side area: tested with normal steps,
+  //    repeating-pitch steps, pause-and-resume, and slow 2-px steps.
+  const auto runScrollingRules = [&](const char* label, const std::vector<int>& stops) {
+    int maxPos = 0;
+    for (int s : stops) maxPos = std::max(maxPos, s);
+    const int pageH = maxPos + H;
+    Buf page = makeProse(W, pageH);
+    fillBox(page, kSideX0 - 16, 0, W, pageH, 0xFFFFFFu);
+    // 1-px table rules every 40 px across the empty side area.
+    for (int y = 40; y < pageH - 20; y += 40) fillBox(page, kSideX0, y, kSideX1, y + 1, 0xB8C2CCu);
+    // Also a real scrolling bordered card in the side column.
+    fillBox(page, kSideX0, 200, kSideX1, 201, 0x606870u);
+    fillBox(page, kSideX0, 420, kSideX1, 421, 0x606870u);
+    drawLetters(page, kSideX0 + 20, 260, "Scrolling Card", 0x1A1E24u, 8, 12);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      Buf f = cropFrame(page, stops[k], H);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      if (k > 0 && stops[k] == stops[k - 1])
+        followed &= r.status == TrackStatus::NoMovement || r.status == TrackStatus::Placed;
+      else
+        followed &= r.status == TrackStatus::Placed && r.position == stops[k];
+    }
+    const TrackTotals t = tracker.finish();
+    check((std::string(label) + ": followed").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) return;
+    const auto image = canvas.image(t.top, t.bottom);
+    int ruleBad = 0;
+    for (int y = 40; y < pageH - 20; y += 40)
+      for (int x = kSideX0 + 8; x < kSideX1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        ruleBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+      }
+    check((std::string(label) + ": all 1-px table rules kept").c_str(), ruleBad == 0);
+  };
+  {
+    std::vector<int> nonRepeat;
+    for (int k = 0; k < 16; ++k) nonRepeat.push_back(k * 100);
+    runScrollingRules("scrolling 1-px rules non-repeating", nonRepeat);
+  }
+  {
+    // Exact multiple of 40-px rule pitch (d = 120), plus a mid-capture pause.
+    std::vector<int> repeatPause;
+    for (int k = 0; k < 8; ++k) repeatPause.push_back(k * 120);
+    repeatPause.push_back(7 * 120);
+    repeatPause.push_back(7 * 120);
+    for (int k = 8; k < 16; ++k) repeatPause.push_back(k * 120);
+    runScrollingRules("scrolling 1-px rules repeating pitch + pause", repeatPause);
+  }
+  {
+    // Slow scrolling: both 2 px/frame (< learnMinStep) and 5 px/frame (>= learnMinStep
+    // so learn() and thinStayed_ actually execute on every step).
+    std::vector<int> slow2;
+    for (int k = 0; k < 80; ++k) slow2.push_back(k * 2);
+    runScrollingRules("scrolling 1-px rules slow 2px/frame", slow2);
+    std::vector<int> slow5;
+    for (int k = 0; k < 60; ++k) slow5.push_back(k * 5);
+    runScrollingRules("scrolling 1-px rules slow 5px/frame", slow5);
+  }
+  // 5. Page-coloured bottom composer with a 1-px top border (both >= 8 px and
+  //    < 8 px padding above its text, with plain middle between left label and
+  //    right button): border must stay intact at the image's end with no stray
+  //    lines in the body above it (Opus 5.5 review B1 & N4).
+  for (int pad : {12, 4}) {
+    constexpr int kCompH = 72;
+    std::vector<int> stops;
+    for (int k = 0; k < 16; ++k) stops.push_back(k * 140);
+    const int pageH = stops.back() + H;
+    Buf page = makeProse(W, pageH);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < stops.size(); ++k) {
+      Buf f = cropFrame(page, stops[k], H);
+      const int cy = H - kCompH;
+      fillBox(f, 0, cy, W, H, 0xFFFFFFu);
+      fillBox(f, 0, cy, W, cy + 1, 0xB8C2CCu);
+      drawLetters(f, 24, cy + pad, "Write a reply...", 0x20262Eu, 8, 12);
+      drawLetters(f, W - 96, cy + pad, "Send", 0x20262Eu, 8, 12);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      followed &= r.status == TrackStatus::Placed && r.position == stops[k];
+    }
+    const TrackTotals t = tracker.finish();
+    const std::string tag = "bottom composer 1-px border pad=" + std::to_string(pad);
+    check((tag + ": followed").c_str(), followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) continue;
+    const auto image = canvas.image(t.top, t.bottom);
+    const int endBorderY = pageH - kCompH;
+    int borderPx = 0;
+    for (int x = 32; x < W - 32; ++x) {
+      const size_t o = (size_t(endBorderY) * W + size_t(x)) * 4;
+      borderPx += image[o] == 0xCCu && image[o + 1] == 0xC2u && image[o + 2] == 0xB8u;
+    }
+    // Check no stray composer border stamped into the body above the composer.
+    int strayInBody = 0;
+    for (int k = 1; k + 1 < int(stops.size()); ++k) {
+      const int sy = stops[size_t(k)] + (H - kCompH);
+      int match = 0;
+      for (int x = 32; x < W - 32; ++x) {
+        const size_t o = (size_t(sy) * W + size_t(x)) * 4;
+        match += image[o] == 0xCCu && image[o + 1] == 0xC2u && image[o + 2] == 0xB8u;
+      }
+      if (match > W / 2) ++strayInBody;
+    }
+    check((tag + ": end border preserved").c_str(), borderPx >= W - 96);
+    check((tag + ": no stray lines in body").c_str(), strayInBody == 0);
+  }
+}
+
 void testSidebars() {
+  testStickySideColumnThinBorders();
   testSideSlideshowDoesNotOverwriteSavedRows();
   testStickyAdvertDoesNotSmearStripes();
   testInPageVideoNotBrokenBySideColumnGuard();
@@ -8885,6 +9400,7 @@ void testSnapping() {
 
 void testAliases() {
   testJumpInNumberedFiles();
+  testFirstStepLookAlikeRows();
   testNumberedFilesAtRest();
   testNumberedFilesBehindWhatStays();
   testRepeatPageAliases();

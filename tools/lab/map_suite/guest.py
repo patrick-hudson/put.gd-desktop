@@ -47,7 +47,16 @@ from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
 RAM_GIB = MEMORY_MIB / 1024 + .4
 DISPLAYS = range(71, 79)      # VNC display N, SSH port 22400 + N
+STATE_SECONDS = 1800        # to save a guest's state or go back to it: on a busy disk it took 183 seconds once, more than 240 three times, and 781 on 2026-12-24
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
+# Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
+# shows it still runs; after that the banner stayed in two guests.
+NO_DONATION = '''set +e
+export XDG_CONFIG_HOME="$HOME/.config"
+for n in $(seq 1 30); do busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u $n; done
+kwriteconfig6 --file kded6rc --group Module-donationmessage --key autoload --type bool false
+busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s donationmessage
+true'''
 # desktop -> the published package of each kind that fits its system
 ASSETS = {
     'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
@@ -69,11 +78,12 @@ class Failed(Exception):
     expected = True     # as RecipeFailed says it, for proof.py
 
 
-def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=(), checks=None):
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=(), checks=None, lent=False):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
 
     `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
     NAME is one of the map's checks, unless `checks` says otherwise: an empty tuple is for a check that shows only actions.
+    LENT: it needs the builder's Proton session on loan, and only proton.py runs it.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
     looks at nor what it expects. Where a check says several things, `red` has one break for each: the check runs once
@@ -84,7 +94,7 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
                                           red=red, needs=needs, interactions=list(interactions),
-                                          checks=[name] if checks is None else list(checks), code=version(inspect.getsourcefile(function)))
+                                          checks=[name] if checks is None else list(checks), lent=lent, code=version(inspect.getsourcefile(function)))
         return function
     return register
 
@@ -188,9 +198,9 @@ exit "$code"''' % script, timeout, check=False)
             raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
         return output if check else (code, output)
 
-    def ask(self, command, timeout=120, as_root=False, **arguments):
-        """One command of in_guest.py; its answer."""
-        script = 'python3 "$HOME/map-check/in_guest.py" %s %s' % (command, shlex.quote(json.dumps(arguments)))
+    def ask(self, command, timeout=120, as_root=False, script='in_guest.py', **arguments):
+        """One command of in_guest.py, or of another SCRIPT that answers as it does; its answer."""
+        script = 'python3 "$HOME/map-check/%s" %s %s' % (script, command, shlex.quote(json.dumps(arguments)))
         if as_root:
             code, output = self.root('HOME=%s; export HOME; %s' % (shlex.quote(self.home), script), timeout, check=False)
         else:
@@ -397,7 +407,7 @@ exit "$code"''' % script, timeout, check=False)
             time.sleep(1)
 
     def machine(self, command):
-        with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
+        with lab.QMP(self.run / 'qmp.sock', timeout=STATE_SECONDS) as qmp:
             said = qmp.execute('human-monitor-command', {'command-line': command})
         if said.strip():
             raise CouldntRun('the virtual machine refused: ' + said.strip().splitlines()[0])
@@ -473,9 +483,10 @@ def free_display(job, monitors=1):
     raise CouldntRun('every place for a virtual machine is taken')
 
 
-def launch(row, run, out, job, monitors=None):
+def launch(row, run, out, job, monitors=None, outside=None):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater.
-    monitors: lab.py's layout of more than one."""
+    monitors: lab.py's layout of more than one.
+    outside: only for proton.py, the environment of a guest that the job must not stop. It keeps no snapshots, and its caller retires it."""
     from tools.lab.nightly_desktop_guest import before_install, switch_off_version_count
     heads = monitors.count(',') + 1 if monitors else 1
     pinned, number = [], free_display(job, heads)
@@ -486,21 +497,25 @@ def launch(row, run, out, job, monitors=None):
         pinned = ['--known-hosts', str(known)]
     print('its screen is VNC display %d' % number, flush=True)
     job.track(run)      # its own folder: the one above it has other guests' disks too
-    job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
+    if outside is None:
+        job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
     own = None if row.get('bootstrapKey') else login.new_key(out)
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
-        done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
-                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), '--snapshots',
-                        '--timeout', '300', *(['--heads', str(heads), '--layout', monitors] if monitors else [])], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+        start = [sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
+                 '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
+                 str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), *(['--snapshots'] if outside is None else []),
+                 '--timeout', '300', *(['--heads', str(heads), '--layout', monitors] if monitors else [])]
+        more = dict(timeout=420, stdout=log, stderr=log, cwd=ROOT)
+        done = job.run(start, **more) if outside is None else subprocess.run(start, env=outside, start_new_session=True, **more)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
-    job.register(lab.state(run)['pid'])
-    # The disk is thrown away afterwards, so nothing has to reach it safely: snapshots take seconds, not minutes.
-    with lab.QMP(run / 'qmp.sock') as qmp:
-        said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
-    if said.strip():
-        raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
+    if outside is None:
+        job.register(lab.state(run)['pid'])
+        # The disk is thrown away afterwards, so nothing has to reach it safely: snapshots take seconds, not minutes.
+        with lab.QMP(run / 'qmp.sock') as qmp:
+            said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
+        if said.strip():
+            raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
     try:
         before_install(run, out)
     except RuntimeError as error:
@@ -524,8 +539,9 @@ def clean(g):
     if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
-    if 'kde' in g.desktop:      # KWin's own list of windows
+    if 'kde' in g.desktop or g.desktop.endswith('x11'):     # KWin's own list of windows, or the X server's
         g.put(here.parent / 'surface_driver/probe.py')
+        lab.guest_session(g.run, NO_DONATION)     # it lay over the words that a check reads (Aurora, 2026-12-24)
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
@@ -536,6 +552,9 @@ def clean(g):
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
         g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
+    if g.package_manager == 'apt' and g.desktop.endswith('x11'):     # to ask the X server for its windows
+        g.ssh('command -v xdotool && command -v xwininfo && command -v xprop && command -v xrandr || '
+              '{ sudo -n apt-get update; sudo -n apt-get install -y xdotool x11-utils x11-xserver-utils; }', 300, check=False)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system
@@ -597,6 +616,11 @@ def every_break(g, check):
                 reason=missed['reason'] if missed else '; '.join(r['reason'] for r in done))
 
 
+def whereabouts(error):
+    """The lines that led to ERROR and its kind, never its words: they can repeat what a program said, and with it a link or its key."""
+    return ''.join(traceback.format_tb(error.__traceback__)) + type(error).__name__ + '\n'
+
+
 def attempt(g, check, red=None, number=''):
     """Run one check from the clean state; always returns a result."""
     g.check_out = g.out / (check.name + ('-red' + number if red else ''))
@@ -626,7 +650,7 @@ def attempt(g, check, red=None, number=''):
         result, reason = COULDNT_RUN, str(error)
     except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
-        (g.check_out / 'error.txt').write_text(traceback.format_exc())
+        (g.check_out / 'error.txt').write_text(whereabouts(error) if check.lent else traceback.format_exc())
     g.end = None
     try:
         g.frame('end')
@@ -655,12 +679,12 @@ def retire(run, out):
             time.sleep(10)
 
 
-def choose(patterns, desktop, package, red=False):
+def choose(patterns, desktop, package, red=False, lent=False):
     from tools.lab.map_suite import checks
     for module in pkgutil.iter_modules(checks.__path__):
         importlib.import_module(checks.__name__ + '.' + module.name)
     return [c for c in CHECKS.values() if any(fnmatch.fnmatchcase(c.name, p) for p in patterns.split(','))
-            and package in c.packages and desktop in (c.desktops or [desktop]) and (c.red or not red)]
+            and package in c.packages and desktop in (c.desktops or [desktop]) and (c.red or not red) and c.lent == lent]
 
 
 def main(argv=None):

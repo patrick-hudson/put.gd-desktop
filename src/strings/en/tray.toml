@@ -1237,6 +1237,14 @@ text = "Restart %{name}"
 params = {name = "string"}
 context = "Notification button that restarts the named file manager."
 
+[tray.notice.no_tray_running_title]
+text = "Still running"
+context = "Notification title the first time the user closes the main window on a desktop with no tray."
+
+[tray.notice.no_tray_running_body]
+text = "This desktop has no tray icon. Open put.gd from your apps to bring the window back."
+context = "Notification body under tray.notice.no_tray_running_title."
+
 [tray.menu.update_version]
 text = "Update: %{version}"
 params = {version = "string"}

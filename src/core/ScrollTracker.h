@@ -546,6 +546,10 @@ class ScrollTracker {
   void closeBesideList(const Signature& sig, const Signature& other, std::vector<uint16_t>& closed, int step) const;
   bool movedByRows(const Signature& cur, const Signature& ref, const std::vector<uint16_t>& curClosed,
                    const std::vector<uint16_t>& refClosed, int step) const;
+  // True when the frame has repeating rows (rowStep > 0) and the candidate's
+  // moving overlap rests on repeating boilerplate rather than distinctive cells
+  // that actually agree (#3510).
+  bool lacksDistinctiveRows(const Signature& cur, const Signature& ref, const Candidate& c) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,
@@ -942,6 +946,10 @@ class ScrollTracker {
   // What a placed frame does not offer the image: pinned or stood still in
   // the last pair, closed and widened.
   std::vector<uint8_t> blocked_;
+  // Consecutive moving steps a thin 1-2 px stationary rule stayed put, and the
+  // blocks held back for such rules across frames and finish() (#3862).
+  std::vector<uint8_t> thinStayed_;
+  std::vector<uint8_t> weakHold_;
   // Band boundaries in cells; and per row of the frame, the bands and cells
   // that vote (not pinned, not standing still since the last placed frame).
   std::vector<int> bandLo_;

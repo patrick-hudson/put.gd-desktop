@@ -1015,6 +1015,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   // A changed generation tells an open window that a credential read or store ended (#600).
   if(setup_)snapshot["credentials"]=QJsonObject{{"generation",double(setup_->credentialGeneration())}};
   if(setup_)snapshot["shortenerStatus"]=setup_->shortenerStatus();
+  if(setup_)snapshot["destinationCredentials"]=setup_->destinationCredentials();
   if(destinationStatus_)snapshot["destinationStatus"]=destinationStatus_->publicJson();
   // The error log's counts and revision (#1753): an open Error log page reloads when it changes.
   if(errorLog_)snapshot["errorLog"]=errorLog_->summary();

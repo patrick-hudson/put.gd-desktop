@@ -444,11 +444,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   back.
 - **Pages that change background colour**
   ([#3657](https://github.com/putgd/put.gd-desktop/issues/3657),
-  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793)): the active page colour
+  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793),
+  [#3939](https://github.com/putgd/put.gd-desktop/pull/3939)): the active page colour
   starts at the first screen's commonest colour. On each moving step (not a whole-view
   move) with at least 16 plain background samples immediately above and below moving
   text, the active colour stays while any of these hold within 12 levels per channel: at
-  least 1/16 of those moving-text background samples, at least 1/8 of plain cells on
+  least 1/2 of those moving-text background samples when at least 4 moving rows have
+  matching outer edges (or at least 1/16 when fewer than 4 such rows were seen, so thick
+  letter strokes or bright photo details cannot veto a full-width colour turn once the
+  outer edges have left the old colour), at least 1/8 of plain cells on
   moving rows (when at least 32 were sampled), or at least 1/4 of moving rows whose two
   outer edges match each other (when at least 4 such rows were seen). A moving row's
   outer edges are checked only when unblocked columns span at least
@@ -477,6 +481,37 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   touching `[c0, c1]` (at least 16 cells and a quarter of `[c0, c1]`); and `finish()`
   judges the bottommost screen copy against the background active when that copy was kept
   (the topmost copy keeps the first screen's colour).
+- **Thin horizontal borders on fixed side columns**
+  ([#3862](https://github.com/putgd/put.gd-desktop/issues/3862),
+  [#3936](https://github.com/putgd/put.gd-desktop/pull/3936)): a 1–2 px horizontal card
+  border sits in an 8-row block whose remaining rows are plain page background, so it
+  stays below the three-row hold threshold in `stayed_`. `learn()` therefore counts
+  consecutive moving steps where a block has at least one staying row and zero moving or
+  astray rows in a separate counter (`thinStayed_`), leaving `stayed_`, `pinned_` and
+  `closed_` untouched so alignment and region closing do not change. On each learned step,
+  `weakHold_` is rebuilt from scratch from `thinStayed_`: outside the frame's top and
+  bottom block rows (`0 < br < blockRowCount_ - 1`), any cell with a weak stationary vote,
+  `stay >= 1`, and `thinStayed_ >= pinAfterSteps` enters `weakHold_`. Unbroken interior
+  gaps of up to 16 cells between those promoted cells along a row (where every spanned
+  cell is neither excluded nor loose, has zero moving and astray votes, and has at least
+  one row textured in both frames within `tol / 8`) are bridged into both `weak` and
+  `weakHold_`, and 1-cell horizontal neighbours with a weak stationary vote beside a
+  promoted cell (`holdCore`, such as rounded card corners) enter `weakHold_` too. Being in
+  `weakHold_` exempts the cell from the above/below check that drops lone weak votes, so
+  its `weak` vote survives to be OR'd into `blocked_` at the end of `learn()` and
+  `compose()` holds it out of the scrolling body; `finish()` also ORs `weakHold_` straight
+  into `blocked_` so the last-frame flush excludes it. To preserve a page-coloured bottom
+  bar or composer's 1-px top border at the end of the capture while still dropping sticky
+  side-column borders at the bottom, `keepCopy()` skips tagging `weakHold_` blocks that
+  are neither `closed_` nor `stillNow_` in `bottomCopy_` unless a `closed_` cell sits in
+  the same column in rows `r..r + 4` (or at least 4 `closed_` cells sit anywhere across
+  those 5 rows while the same column has nothing `closed_` in rows `r - 4..r - 1`), and
+  `finish()` drops `weakHold_` cells from the bottom copy's hole fill unless they fall
+  within the combined column span of all bottom-anchored parts (`!topAnchored`) whose
+  `[r0 - 4, r1]` rows contain the cell's row. Both `thinStayed_` and `weakHold_` start at
+  zero in `place()` and are cleared alongside `stayed_` by `applyExcluded()` and
+  `followPinned()`; on the excluded or loose path in `learn()`, `thinStayed_` is cleared
+  and `weakHold_` is rebuilt with those cells excluded.
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above

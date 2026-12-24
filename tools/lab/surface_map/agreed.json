@@ -43225,6 +43225,14 @@
  {
   "recipe": "selectors.bar_handle",
   "desktop": "kubuntu-kde-wayland",
+  "build": "v26.1222.9658-nightly",
+  "at": "2026-12-22T18:25:52Z",
+  "ours": "The check said that the recorded pattern does not move, and the recording had 148 different pictures in 402 frames. The host was overloaded: the check a minute earlier stopped because 10.7 % of the processor's time was missing. Since #3908 the check does not judge how smooth a recording is there. Run again on 26.1224.11523 on 2026-12-24, on a quiet host, it ended with the agreed reason: put.gd shows no handle here.",
+  "by": "the lead of the map tests, with the Sr Manager's word that a fresh run decides, 2026-12-24"
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "desktop": "kubuntu-kde-wayland",
   "notHere": "Plasma leaves put.gd's own windows out of a recording here, so the controls never shrink to the small handle.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-23"
  },
@@ -43310,5 +43318,53 @@
   "desktop": "omarchy-hyprland-wayland",
   "notHere": "This desktop has global shortcuts, so the message can't come up. It is checked on Sway, which has none.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "ubuntu-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "kubuntu-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-gnome-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "aurora-kde-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "scroll.esc",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "On Wayland put.gd can't see Esc while another window has the keyboard, and the bar says to select Done there. Done and the hotkey that finishes the capture are checked on their own.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "editor.ctrl_cursor",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "This desktop has no pointer theme, so Hyprland shows its own pointer, which looks the same over everything. The same check passes on Omarchy, which has Hyprland with a theme.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "tray_rows.tooltip",
+  "desktop": "omarchy-hyprland-wayland",
+  "shows": "Omarchy's bar shows only the title, never the text.",
+  "by": "the agent that wrote this part of the check, from the bar's code and pictures of put.gd's icon and another one, with the Sr Manager's yes, 2026-12-24"
  }
 ]

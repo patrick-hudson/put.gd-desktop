@@ -76,6 +76,7 @@ NIGHTLY_UNIT = 'putgd-nightly-desktops.service'  # on d69 only; its timer fires 
 NIGHTLY_OWNER, NIGHTLY_SLOT = 'nightly-desktops', 'tier1-guest.lock.d'  # what nightly_desktops.py holds while it uses a builder
 TIER1_VARIABLE = 'PUTGD_GUARD_FOR_TIER1'  # set by nightly_own_desktop.py and by nobody else
 NOTE = Path.home() / 'work/map-suite/tier1-over.json'
+ONLY = 'only-guest'  # in STATE: which virtual machine has to be the only one
 # As /proc names it, also NixOS's wrapped one. Not kwin_wayland_wrapper, which outlives KWin.
 KWIN = re.compile(r'\.?kwin_(wayland|x11)(-w)?')
 # KWin's three messages, by whose drawing caused the reset, and the kernel's own report.
@@ -204,6 +205,23 @@ def guests():
     """The PIDs of every QEMU machine here, whoever started it."""
     return {pid for pid, (_, _, state) in processes().items()
             if state not in 'ZX' and QEMU.match(os.path.basename(os.fsdecode((read_proc(pid, 'cmdline') or [b''])[0])))}
+
+
+def using(text):
+    """The PIDs of the other processes here that have TEXT in their command line."""
+    mark = os.fsencode(str(text))
+    return {pid for pid, (_, _, state) in processes().items()
+            if state not in 'ZX' and pid != os.getpid() and mark in b'\0'.join(read_proc(pid, 'cmdline'))}
+
+
+def only_guest():
+    """True while a virtual machine is here that has to be the only one: its job is open, or anything still runs with its folder.
+    So it also counts after a job that had to leave its machine up, and nobody needs to take the note away."""
+    try:
+        note = json.loads((STATE / ONLY).read_text())
+    except FileNotFoundError:
+        return False
+    return (STATE / f'{note["job"]}.json').exists() or bool(using(note['run']))
 
 
 # --- job records: ID.json, and beside it ID.pids (registered), ID.end (commands), ID.used (GiB so far)
@@ -467,7 +485,7 @@ def look(output):
         # A guest job that has no QEMU yet has taken its place all the same.
         guests=len(virtual) + sum(job['guest'] and not virtual & {pid for pid, _ in job_processes(job['id'])} for job in open_jobs),
         promised=[sum(column) for column in zip([0, 0], *map(still_to_use, open_jobs))],
-        quiet=bool(desktop_lock.quiet_holder()), nightly_running=running, nightly_locked=nightly_locked(host), until=until, note=note,
+        only_guest=only_guest(), quiet=bool(desktop_lock.quiet_holder()), nightly_running=running, nightly_locked=nightly_locked(host), until=until, note=note,
         nightly_ended=not running and 12 <= now.hour < 18 and nightly_ended(host, now))
 
 
@@ -485,6 +503,7 @@ def refusal(seen, disk, ram, timeout, guest):
         or ('another session is timing something here (quiet lease)' if seen['quiet'] else None)
         or (f'jobs running here: {seen["jobs"]}, the limit is {slots}'
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)
+        or ('the virtual machine here has to stay the only one' if guest and seen['only_guest'] else None)
         or (f'virtual machines running here: {seen["guests"]}, the limit is {places}' if guest and seen['guests'] >= places else None)
         or (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None)
         or (None if seen['disk_usable'] else 'the output folder is in memory, or its disk is out of file slots')
@@ -498,10 +517,11 @@ _unfinished = []  # jobs whose cleanup failed; kept, so that their locks and the
 
 
 class Job:
-    def __init__(self, name, need_disk_gib, need_ram_gib, timeout, output, max_output_gib, guest=False):
+    def __init__(self, name, need_disk_gib, need_ram_gib, timeout, output, max_output_gib, guest=False, only=None):
+        """ONLY: the folder of a guest that starts only where no other one is, and keeps others from starting."""
         if not re.fullmatch(r'[\w.-]{1,60}', name) or min(need_disk_gib, need_ram_gib) < 0 or min(timeout, max_output_gib) <= 0:
             raise ValueError('a job needs a plain name, needs of 0 or more, and a time and output limit above 0')
-        self.name, self.ram, self.timeout, self.guest = name, need_ram_gib, timeout, guest
+        self.name, self.ram, self.timeout, self.guest, self.only = name, need_ram_gib, timeout, guest or only is not None, only
         self.disk = max(need_disk_gib, max_output_gib)  # what it may write, it may use
         self.output, self.max_output = Path(output).expanduser().absolute(), max_output_gib
         self.id, self.reason, self._outer, self._spare = secrets.token_hex(8), None, None, (None, None)
@@ -516,13 +536,18 @@ class Job:
         me = os.getpid()
         with mutex():
             reap_dead()
-            reason = refusal(look(self.output), self.disk, self.ram, self.timeout, self.guest)
+            seen = look(self.output)
+            reason = refusal(seen, self.disk, self.ram, self.timeout, self.guest)
+            if self.only is not None and seen['guests']:
+                reason = reason or 'another virtual machine is here, and this one has to be the only one'
             if reason:
                 raise CouldntRun(reason)
             self._tracked = [(self.output, size(self.output))]
             self._deadline = time.monotonic() + self.timeout
             self.record = dict(id=self.id, name=self.name, owner=[me, processes()[me][0]], boot=boot_id(), guest=self.guest,
                                disk=self.disk, ram=self.ram, output=str(self.output), started=time.time(), timeout=self.timeout)
+            if self.only is not None:
+                replace(STATE / ONLY, dict(job=self.id, run=str(self.only)))
             replace(STATE / f'{self.id}.json', self.record)
         try:
             # It holds only the other end of a pipe: if this process dies without a word, it reaps.

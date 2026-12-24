@@ -141,6 +141,12 @@ AppImage, start put.gd and log out and back in once when it asks, then start put
 again unless you turned on Launch at login. There is nothing to run or download. If
 something else is in the way, put.gd says what in plain words.
 
+Fedora's GNOME has no tray. To get put.gd's tray icon there, install
+`gnome-shell-extension-appindicator`, log out and back in, then turn it on with
+`gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com` (or in the Extensions
+app). Without a tray, put.gd keeps running when you close the window, and you can reopen
+it from your apps or select **☰ → Quit put.gd**.
+
 After an update, keep using the capture actions your session supports. For
 example, with extension 25 loaded you can choose **Copy image from region**
 from the tray. Its hotkey needs version 26 and the **Capture scrolling region

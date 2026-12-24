@@ -48,6 +48,10 @@ Where a desktop or package doesn't have what a check is about, agreed.json says 
 if it is only so with that one. The page then says "doesn't apply" with the reason, in place of "couldn't run". A real result of that
 check in that place outweighs the entry. Only for what put.gd or the desktop doesn't have, never for what is hard to test.
 
+Where every pass of a check on one desktop leaves the same thing out, because that desktop doesn't have it, agreed.json has the sentence
+for the page: {"recipe", "desktop", "shows": SENTENCE, "by"}, and `package` if it is only so with that one. Each pass there gets it, unless
+it already has one of its own. It changes no result and no number.
+
 voided.json has the checks that turned out to be wrong: {"check", "before", "commit", "reason"}, with the commit that repaired it.
 No pass from before that time counts any more, and no second look either.
 """
@@ -94,6 +98,13 @@ def not_here(rows, failures=()):
             entries.append(entry)
             rows = [r for r in rows if r not in there]
     return entries, rows
+
+
+def with_limits(rows):
+    """The rows, and each pass with the sentence on what its check leaves out on that desktop, where agreed.json has one."""
+    limits = [a for a in agreed() if 'shows' in a and 'tests' not in a]
+    said = lambda row: next((a['shows'] for a in limits if _same(row, a, ('recipe', 'desktop')) and a.get('package') in (None, row.get('package'))), None)
+    return [{**row, 'shows': line} if row['result'] == 'passed' and 'shows' not in row and (line := said(row)) else row for row in rows]
 
 
 def void(entry):

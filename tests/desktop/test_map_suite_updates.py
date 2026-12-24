@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tools.lab.map_suite import guest
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.checks import repositories, updates
 from tools.lab.map_suite.checks.updates import reads
@@ -115,9 +116,22 @@ def test_nothing_downloaded_is_said_so():
     assert updates.browser_saves(SimpleNamespace(ssh=lambda script, check=True: '' if 'sha256sum' in script else (0, '')), 0) == {}
 
 
-@pytest.mark.parametrize('latest, opened, error', [('99.101.1-nightly', ['Updates'], None), ('99.101.1-nightly', [], pytest.fail.Exception),
-                                                   ('26.1222.9898-nightly', ['Updates'], CouldntRun)])
-def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, opened, error):
+UPDATER = '7 /usr/bin/python3 /usr/bin/update-manager'
+
+
+@pytest.mark.parametrize('desktop, package, there', [('ubuntu-gnome-wayland', 'deb', True), ('fedora-gnome-wayland', 'rpm', True), ('kubuntu-kde-wayland', 'deb', True),
+                                                     ('ubuntu-gnome-wayland', 'appimage', False), ('mint-cinnamon-x11', 'deb', False)])
+def test_where_the_button_for_updates_is_checked(desktop, package, there):
+    assert [check.name for check in guest.choose('update.open-updater', desktop, package)] == ['update.open-updater'] * there
+
+
+@pytest.mark.parametrize('latest, opened, error, desktop, reminder, before', [
+    ('99.101.1-nightly', ['Updates'], None, 'fedora-gnome-wayland', '', ''), ('99.101.1-nightly', [], pytest.fail.Exception, 'fedora-gnome-wayland', '', ''),
+    ('26.1222.9898-nightly', ['Updates'], CouldntRun, 'fedora-gnome-wayland', '', ''),
+    ('99.101.1-nightly', ['Updates'], None, 'ubuntu-gnome-wayland', '', ''), ('99.101.1-nightly', [], pytest.fail.Exception, 'ubuntu-gnome-wayland', '', ''),
+    # What Ubuntu's own reminder opens, or could open, says nothing about the button.
+    ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', '5 update-notifier', ''), ('99.101.1-nightly', ['Updates'], CouldntRun, 'ubuntu-gnome-wayland', '', UPDATER)])
+def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, opened, error, desktop, reminder, before):
     """Not from an older one that the build under test is offered to."""
     clock, did = iter(range(0, 10_000, 10)), []
     monkeypatch.setattr(updates, 'time', SimpleNamespace(sleep=lambda seconds: None, monotonic=lambda: next(clock)))
@@ -142,8 +156,16 @@ def test_the_updater_is_opened_from_the_build_under_test(monkeypatch, latest, op
     def expect_lab(right, words):
         if not right:
             raise CouldntRun(words)
-    g = SimpleNamespace(ask=ask, expect=expect, expect_lab=expect_lab, click=lambda *_: did.append('click'), scroll_to=lambda *_: None,
+    def ssh(script, check=True):
+        if 'pgrep' in script:
+            return 0, reminder if 'update-notifier' in script else UPDATER if 'click' in did else before
+        did.append(script)
+        return 0, ''
+    g = SimpleNamespace(desktop=desktop, ssh=ssh, root=ssh, ask=ask, expect=expect, expect_lab=expect_lab, click=lambda *_: did.append('click'), scroll_to=lambda *_: None,
                         frame=lambda name: None, keep=lambda *_: None, break_here=lambda: None)
     with pytest.raises(error) if error else contextlib.nullcontext():
         assert updates.open_updater(g) == "Open software updates in put.gd's Settings opened Software."
-    assert did[:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}]
+    # Ubuntu's own reminder is off before put.gd starts, and stays as it is elsewhere.
+    off = [step for step in did if isinstance(step, str) and 'update-notifier' in step]
+    assert len(off) == 2 * (desktop == 'ubuntu-gnome-wayland') and did[1:1 + len(off)] == off
+    assert [step for step in did if not isinstance(step, str) or step == 'click'][:2] == [None, {'PUTGD_UPDATE_FEED_URL': 'feed of ' + updates.NEXT}][:1 if reminder else 2]

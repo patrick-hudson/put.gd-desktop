@@ -1,4 +1,4 @@
-"""The front page of map.put.gd: a tower of squares for each desktop, one square per check.
+"""The front page of map.put.gd: release checks, app actions and automated runs.
 
 `page` turns the finished data of the surface map (what `map.json` holds) into index.html. It only
 reads that data. Its fonts, its preview picture and the list of app actions go into captures/ under
@@ -103,7 +103,6 @@ def automated_runs(data, places):
     # A plain result says only the title of its check or action, which the page shows anyway. plain.py cuts it as here.
     named = {title.replace(';', ',')[:300].strip() for title in (*titles.values(), *(i['label'] for i in data['interactions']))}
     signed = {(a['recipe'], words) for a in proven.agreed() for tests in a.get('tests', {}).values() for words in tests}
-    desktops = {d['id']: d['label'] for d in data['desktops']}
     actions = {i['id']: i for i in data['interactions']}
 
     def subject(row, action=None):
@@ -154,7 +153,6 @@ def automated_runs(data, places):
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
-                   on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
                    saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if says(row, s)])
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
@@ -220,12 +218,19 @@ def verify(data, output, text, catalog):
     same('app actions', Counter(i['result'] for i in catalog['items']),
          {k: v for k, v in data['counts'].items() if k != 'total'})
     # The numbers at the top, and the lists that open behind them.
+    same('action coverage', {k: report[k] for k in ('actionCount', 'untested')},
+         {'actionCount': len(data['interactions']), 'untested': data['counts']['untested']})
     said = [{next(s for s in ('failed', 'passed', 'elsewhere', 'couldnt-run') if s in {run[2] for run in c[1]}) for c in i['cells'] if c} for i in catalog['items']]
     same('actions that passed', {'passed': sum('passed' in s for s in said), 'elsewhere': sum('elsewhere' in s and 'passed' not in s for s in said),
                                   'both': sum({'passed', 'failed'} <= s for s in said)},
          {k: report[k] for k in ('passed', 'elsewhere', 'both')})
     same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
          Counter(r['result'] for r in data['automation']['results']))
+    # Include runs recorded only against actions, and keep passes shown elsewhere separate.
+    def by_group(rows):
+        return Counter((r.get('desktop'), r['area'], automated.state(r), bool(r.get('fixed'))) for r in rows)
+    places = {s['id']: [s['label']] for s in data['surfaces']}
+    same('runs by desktop and feature', by_group(report['runs']), by_group(automated_runs(data, places)))
     where = 'desktop', 'package', 'scale', 'issue'
     failed = {tuple(map(r.get, where)) for r in report['runs'] if r['result'] == 'failed'}
     wrong += ['the failure of issue %s on %s is not shown' % (r.get('issue'), r['desktop']) for i in data['interactions'] for c in i['desktops'].values()

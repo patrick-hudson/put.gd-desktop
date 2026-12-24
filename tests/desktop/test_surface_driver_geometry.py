@@ -1,4 +1,5 @@
 """Geometry and cleanup regressions. Run on the lab host, never as desktop proof."""
+import itertools
 import json
 import os
 from pathlib import Path
@@ -112,6 +113,11 @@ class PhysicalPointerSafety(unittest.TestCase):
 
     def click(self):
         self.ctx._pointer_click(10, 10, 'right', guarded=True)
+
+    def test_a_click_keeps_when_the_button_went_down(self):
+        with patch('tools.lab.surface_driver.context.time.monotonic', side_effect=itertools.count(100)):
+            self.click()
+        self.assertLess(self.ctx.pressed[0], self.ctx.pressed[1])
 
     def drag(self):
         self.ctx.drag((10, 10), (30, 30), button='right', steps=2, head=0)

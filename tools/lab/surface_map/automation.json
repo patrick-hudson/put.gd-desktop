@@ -102,6 +102,7 @@
   "recording.review-export": {"group": "Recording", "state": "script"},
   "notification.open-browser": {"group": "Tray and notifications", "state": "script"},
   "start.tray": {"group": "Tray and notifications", "state": "script", "recipes": ["tray.idle", "tray.context_menu"], "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
+  "start.no-tray": {"group": "Tray and notifications", "state": "script"},
   "release.gnome-relogin": {"group": "Display scaling", "state": "script", "recipes": ["monitors.before_login", "monitors.after_login"]},
   "release.scroll-125": {"group": "Display scaling", "state": "script"},
   "scroll.fractional": {"group": "Display scaling", "state": "lab", "why": "Needs a test machine's display set to a fractional scale for the run and put back afterwards."},
@@ -115,8 +116,8 @@
  },
  "interactions": {
   "destinations.proton-connect": {"state": "manual", "why": "Signing in needs a real Proton account's password typed into Proton's own web page."},
-  "destinations.proton-folder": {"state": "lab", "why": "Needs a signed-in Proton Drive account in an automated run."},
-  "destinations.proton-sharing": {"state": "lab", "why": "Needs a signed-in Proton Drive account in an automated run."},
+  "destinations.proton-folder": {"state": "script"},
+  "destinations.proton-sharing": {"state": "script"},
   "event.display-changed": {"state": "lab", "why": "Needs a monitor added or removed while the region selector is open."},
   "region.multi-display": {"state": "lab", "why": "Needs a test machine with two monitors."},
   "shell.edit-chooser-failure": {"state": "lab", "why": "Needs a desktop whose file dialog can be made to fail."},
