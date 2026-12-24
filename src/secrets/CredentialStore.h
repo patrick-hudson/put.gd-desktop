@@ -41,6 +41,9 @@ public:
     // Optional predicate reporting whether put.gd has ever written to a keychain reference.
     // When set, an entry put.gd never saved does not report unlock_required.
     void setKeychainKnown(std::function<bool(const QString& reference)> known);
+    // Whether unlock() may ask a locked Secret Service to unlock its default collection (#3969).
+    void setAllowCollectionUnlock(bool allow) { allowCollectionUnlock_ = allow; }
+    bool collectionUnlockAllowed() const { return allowCollectionUnlock_; }
     virtual void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
     // Whether the keychain is locked now. It only asks for the state and never opens a password prompt.
     virtual bool keychainLocked() const;
@@ -89,5 +92,6 @@ private:
     QHash<QString, QQueue<std::function<void(std::function<void()>)>>> keychainQueue_;
     QSet<QString> keychainBusy_;
     std::function<bool(const QString&)> keychainKnown_;
+    bool allowCollectionUnlock_ = true;
 };
 }

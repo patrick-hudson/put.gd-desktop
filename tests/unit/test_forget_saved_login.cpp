@@ -13,10 +13,12 @@ struct FakeKeychain final : CredentialStore {
     QStringList deleted;
     Error refusal;
     QStringList asked; // the entries an unlock read
+    QList<bool> allowedPrompt;
     bool locked = false;
     bool keychainLocked() const override { return locked; }
     void unlock(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
         asked.append(reference["reference"].toString());
+        allowedPrompt.append(collectionUnlockAllowed());
         reply(locked ? Error{"credential_store_unavailable", "synthetic", {}} : Error{});
     }
     void save(const QString&, const QJsonObject&, Credentials, std::function<void(Error)> reply) override { reply({}); }
@@ -104,6 +106,34 @@ private slots:
         rig.store.asked.clear();
         rig.run("unlockCredentials", "third");
         QCOMPARE(rig.store.asked, QStringList{"putgd/third"});
+    }
+    // #3969: at startup, only destinations put.gd saved keys for may trigger the oo7 collection unlock;
+    // unsaved ones are still read quietly, and the explicit Unlock button always allows prompting.
+    void startupOnlyAllowsCollectionUnlockForSavedDestinations() {
+        Rig rig;
+        rig.store.locked = true;
+        rig.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig.use({"unsaved", "saved"}, {}, false);
+        // Only unsaved destination configured: startup reads it quietly without collection unlock.
+        rig.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig.setup.savedCredentialsSettled());
+        QCOMPARE(rig.store.asked.size(), 1);
+        QCOMPARE(rig.store.allowedPrompt, QList<bool>{false});
+        // Explicit Unlock button always allows collection unlock.
+        rig.store.asked.clear();
+        rig.store.allowedPrompt.clear();
+        rig.run("unlockCredentials", "unsaved");
+        QCOMPARE(rig.store.allowedPrompt, QList<bool>{true});
+        // With one saved destination, startup runs it first with collection unlock allowed.
+        Rig rig2;
+        rig2.store.locked = true;
+        rig2.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig2.use({"unsaved", "saved"}, {}, false);
+        rig2.status.keychainWritten("putgd/saved");
+        rig2.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig2.setup.savedCredentialsSettled());
+        QCOMPARE(rig2.store.asked, QStringList{"putgd/saved"});
+        QCOMPARE(rig2.store.allowedPrompt, QList<bool>{true});
     }
     // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {

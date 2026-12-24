@@ -52,6 +52,10 @@ public:
     QString storeMode = "refused";
     // A locked keyring that hides its entries: a search finds none, and the collection says it is locked.
     bool locked = false;
+    // GNOME Keyring style: SearchItems returns locked items in the second array instead of hiding them.
+    bool gnomeLocked = false;
+    // Default collection unlock simulation: "" (unsupported), "accept", "cancel", "prompt-error".
+    QString unlockMode;
     // The locked keyring gives an empty value instead, as KDE's wallet does after its password question was cancelled.
     bool emptyWhenLocked = false;
     // What KWallet says itself, beside the Secret Service's "locked".
@@ -60,7 +64,8 @@ public:
     bool walletOff = false;
     QString brokenSession;
     QStringList sessions;
-    int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
+    int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0, unlocks = 0, collectionUnlocks = 0, prompts = 0, sessionsClosed = 0;
+    QMap<QString, QList<QDBusObjectPath>> pendingPrompts;
     struct Item { StringMap attributes; QByteArray value; };
     QMap<QString, Item> items;
     int next = 0;
@@ -85,6 +90,36 @@ public:
             if (brokenSession.isEmpty()) brokenSession = session.path();
             return reply({QVariant::fromValue(QDBusVariant(QString())), QVariant::fromValue(session)});
         }
+        if (call == "org.freedesktop.Secret.Service.ReadAlias" && !unlockMode.isEmpty()) {
+            const auto path = args.value(0).toString() == "default" ? QStringLiteral("/org/freedesktop/secrets/collection/fixture") : QStringLiteral("/");
+            return reply({QVariant::fromValue(QDBusObjectPath(path))});
+        }
+        if (call == "org.freedesktop.Secret.Session.Close") {
+            ++sessionsClosed;
+            return reply({});
+        }
+        if (call == "org.freedesktop.Secret.Service.Unlock" && !unlockMode.isEmpty()) {
+            ++unlocks;
+            const auto objects = argument<QList<QDBusObjectPath>>(args.value(0));
+            for (const auto& o : objects) if (o.path() == "/org/freedesktop/secrets/collection/fixture") ++collectionUnlocks;
+            if (!locked) return reply({QVariant::fromValue(objects), QVariant::fromValue(QDBusObjectPath("/"))});
+            const QString promptPath = "/org/freedesktop/secrets/prompt/p" + QString::number(next++);
+            pendingPrompts.insert(promptPath, objects);
+            return reply({QVariant::fromValue(QList<QDBusObjectPath>()), QVariant::fromValue(QDBusObjectPath(promptPath))});
+        }
+        if (call == "org.freedesktop.Secret.Prompt.Prompt" && pendingPrompts.contains(message.path())) {
+            ++prompts;
+            const auto objects = pendingPrompts.take(message.path());
+            if (unlockMode == "prompt-error") return refuse("org.freedesktop.Secret.Error.Failed", "CLI prompter not available");
+            if (unlockMode == "stale-prompt") return refuse("org.freedesktop.DBus.Error.UnknownObject", "Unknown object");
+            const bool dismissed = unlockMode == "cancel";
+            if (!dismissed) locked = false;
+            reply({});
+            auto signal = QDBusMessage::createSignal(message.path(), "org.freedesktop.Secret.Prompt", "Completed");
+            signal.setArguments({dismissed, QVariant::fromValue(QDBusVariant(QVariant::fromValue(dismissed ? QList<QDBusObjectPath>() : objects)))});
+            connection.send(signal);
+            return true;
+        }
         if (call == "org.freedesktop.Secret.Service.SearchItems") {
             ++searches;
             const auto attributes = argument<StringMap>(args.value(0));
@@ -94,6 +129,7 @@ public:
                 for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
                 if (match) found.append(QDBusObjectPath(it.key()));
             }
+            if (locked && gnomeLocked) return reply({QVariant::fromValue(QList<QDBusObjectPath>()), QVariant::fromValue(found)});
             if (locked && !emptyWhenLocked) found.clear();
             return reply({QVariant::fromValue(found), QVariant::fromValue(QList<QDBusObjectPath>())});
         }
@@ -148,7 +184,10 @@ class KeychainLibsecretTest : public QObject {
         }
         service.storeMode = mode;
         service.items.clear();
-        service.lookupsOnBroken = service.storesOnBroken = service.searches = 0;
+        service.gnomeLocked = false;
+        service.unlockMode.clear();
+        service.pendingPrompts.clear();
+        service.lookupsOnBroken = service.storesOnBroken = service.searches = service.unlocks = service.collectionUnlocks = service.prompts = service.sessionsClosed = 0;
         service.brokenSession = "/org/freedesktop/secrets/session/s" + QString::number(service.sessions.size());
     }
     // Puts an entry in the fixture as another program (or an earlier resident) stored it.
@@ -197,6 +236,95 @@ private slots:
         QVERIFY(error.details["missing"].toBool());
         // QtKeychain looks an entry up as plain text, then as base64: twice per read, two reads.
         QCOMPARE(service.searches, 4);
+        QCOMPARE(service.unlocks, 0);
+    }
+    // #3969: oo7-daemon hides items while locked (empty SearchItems). Unlock asks the service to
+    // unlock the default collection via Prompt, then reads the entry once more.
+    void oo7LockedUnlocksDefaultCollectionAndCancelRecovers() {
+        reset("healthy");
+        storedElsewhere(R"({"accessKey":"synthetic-key","secretKey":"synthetic-secret","sessionToken":""})");
+        const auto restore = qScopeGuard([this] { service.locked = service.gnomeLocked = false; service.unlockMode.clear(); });
+        CredentialStore store;
+        bool done = false;
+        Error error;
+        const auto run = [&] {
+            done = false;
+            error = {};
+            store.unlock("profile", reference, [&](Error e) { error = e; done = true; });
+            PUTGD_TRY_VERIFY(done);
+        };
+        // 1) Quiet startup read for an unsaved destination must not prompt while locked.
+        service.locked = true;
+        service.unlockMode = "accept";
+        store.setAllowCollectionUnlock(false);
+        run();
+        QCOMPARE(service.unlocks, 0);
+        QCOMPARE(service.prompts, 0);
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
+        store.setAllowCollectionUnlock(true);
+        // 2) Cancel in the desktop password window reports locked, does not hang, and keeps Unlock usable.
+        service.unlockMode = "cancel";
+        run();
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QVERIFY(error.details["locked"].toBool());
+        QCOMPARE(service.collectionUnlocks, 1);
+        QCOMPARE(service.prompts, 1);
+        QVERIFY(service.sessionsClosed >= 1);
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
+        // 3) Prompt error (e.g. missing/broken prompter) falls back to the old message without hanging.
+        service.unlockMode = "prompt-error";
+        run();
+        QCOMPARE(error.code, QString("credential_store_unavailable"));
+        QVERIFY(error.details["missing"].toBool());
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
+        // 3b) Stale prompt object after Cancel (oo7 0.7.3 UnknownObject) reports locked without hanging.
+        service.unlockMode = "stale-prompt";
+        run();
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QVERIFY(error.details["locked"].toBool());
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
+        // 4) Pressing Unlock again and accepting opens the keyring and loads the saved credentials.
+        service.unlockMode = "accept";
+        run();
+        QVERIFY2(!error, qPrintable(error.code));
+        QCOMPARE(service.collectionUnlocks, 4);
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // 5) Unlocked keyring still loads even when collection unlock is disabled.
+        store.forget("profile", reference);
+        store.setAllowCollectionUnlock(false);
+        run();
+        store.setAllowCollectionUnlock(true);
+        QVERIFY2(!error, qPrintable(error.code));
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
+    }
+    // #3969: GNOME Keyring lists locked matches in SearchItems so libsecret prompts once itself;
+    // Cancel must not trigger a second collection Unlock prompt.
+    void gnomeKeyringLockedBehavesAsBefore() {
+        reset("healthy");
+        storedElsewhere(R"({"accessKey":"synthetic-key","secretKey":"synthetic-secret","sessionToken":""})");
+        const auto restore = qScopeGuard([this] { service.locked = service.gnomeLocked = false; service.unlockMode.clear(); });
+        service.locked = true;
+        service.gnomeLocked = true;
+        service.unlockMode = "cancel";
+        CredentialStore store;
+        bool done = false;
+        Error error;
+        store.unlock("profile", reference, [&](Error e) { error = e; done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY(error);
+        QCOMPARE(service.collectionUnlocks, 0);
+        QCOMPARE(service.prompts, 1);
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString("unlock_required"));
+        service.unlockMode = "accept";
+        done = false;
+        error = {};
+        store.unlock("profile", reference, [&](Error e) { error = e; done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.code));
+        QCOMPARE(service.collectionUnlocks, 0);
+        QCOMPARE(service.prompts, 2);
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
     }
     // #3058: saved credentials that aren't loaded have to be unlocked, also after a locked keyring hid them
     // from a read. Only an unlocked keyring without the entry, or a sign-out, means entering them again.

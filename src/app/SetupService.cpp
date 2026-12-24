@@ -445,7 +445,13 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
    providerSetup_(kind,{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference},
     password.isEmpty()||shared||password==name||entryUsedElsewhere(profileId,password)?QJsonObject{}:QJsonObject{{"passwordReference",password}},done,[](QJsonObject){});
   }else credentials_.eraseEntry(profileId,reference,[done](Error error){done(error,{{"deleted",true}});});
- }else if(kind=="unlockCredentials")credentials_.unlock(profileId,reference,complete);
+ }else if(kind=="unlockCredentials"){
+  // At startup, only destinations with saved credentials may ask a locked oo7 keyring to open (#3969).
+  const bool quiet=startupUnlocking_&&status_&&!status_->keychainSaved(reference["reference"].toString());
+  if(quiet)credentials_.setAllowCollectionUnlock(false);
+  credentials_.unlock(profileId,reference,complete);
+  if(quiet)credentials_.setAllowCollectionUnlock(true);
+ }
  else if(tester_)tester_(profileId,profile,complete);
  else complete({"test_unsupported",putgd::strings::resident::setup_service::resident_has_no_destination_test(),{}});
 }
@@ -508,7 +514,8 @@ void SetupService::startStartupReads() {
    reads.append({"unlockEncryptPassphrase",it.key()});
   const auto reference=it.value()["credentials"].toObject();
   if(!usesCredentialStore(it.value())||reference["mode"]!="keychain"||credentials_.cached(it.key(),reference))continue;
-  reads.append({"unlockCredentials",it.key()});
+  if(status_&&status_->keychainSaved(reference["reference"].toString()))reads.prepend({"unlockCredentials",it.key()});
+  else reads.append({"unlockCredentials",it.key()});
  }
  const bool first=firstStartupUnlock_.isEmpty();
  if(!first){
