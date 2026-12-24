@@ -125,6 +125,51 @@ class DoneOnTheWayUp(unittest.TestCase):
             self.assertIn("instead of done", outcomes["scrollingToTop"])
 
 
+class WordsOnTheBar(unittest.TestCase):
+    """scrollbar.states, against a small model of the capture's bar. What the reader makes of a picture is left out."""
+
+    def run_it(self, red, **wrong):
+        bar = {"state": None, "height": 720}
+
+        def expect(right, what, seen="", known=None):
+            if not right:
+                raise RecipeFailed(f"{what} ({seen})")
+        ctx = SimpleNamespace(broken=red, break_here=lambda: None, note=lambda text: None, expect=expect, target=MagicMock())
+        s = Scroll.__new__(Scroll)
+        s.ctx, s.missed, s.expect = ctx, [] if red else None, expect
+        ctx.fixture = lambda name: s
+        s.open, s.picture, s.finish = (lambda **more: None), (lambda label: None), (lambda: None)
+        s.look = lambda: {"height": 1420}
+        s.hand = lambda *steps: None
+
+        def reach(s, state):
+            bar.update(state=state, height=720 if state == "waiting" else 1548)
+            s.shown, s.heights = MagicMock(), (bar["height"],) * 2
+
+        def read(ctx, image, layout):
+            state = wrong.get("says", bar["state"])
+            height = wrong.get("height", bar["height"])
+            words = scroll.STATES[state] + ("" if state == "scrollingToTop" and "height" not in wrong else f" {height:,} px")
+            return [{"text": "e " + words}, {"text": "Select Done to finish"}]
+        with patch.object(scroll, "reach", reach), patch.object(scroll, "let_go"), patch("tools.lab.surface_driver.recipes.tray._ocr", read), \
+                patch.object(Scroll, "buttons", return_value={"bar": (0, 0, 400, 50), "autoScroll": (200, 5, 60, 40)}), \
+                patch.object(Scroll, "_on_picture", return_value=1):
+            scroll.states(ctx)
+
+    def test_right_words_and_heights_pass(self):
+        self.run_it(False)
+
+    def test_wrong_words_or_a_wrong_height_fail(self):
+        for wrong, words in (({"says": "lost"}, "the bar reads Scroll the page"), ({"height": 999}, "the bar has the height so far"),
+                             ({"height": 1548}, "the bar has the height so far")):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **wrong)
+
+    def test_each_state_and_the_height_are_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, "^8 broken in turn, each one missed: the bar reads Scroll the page .*the bar has the height so far"):
+            self.run_it(True)
+
+
 class SavedPicture(unittest.TestCase):
     def read(self, rows, *, layout=PAGE, height=4080, **wanted):
         return str(score(page(rows, layout), layout, height=height, **wanted))

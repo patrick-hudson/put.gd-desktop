@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY, DriverFailed, Frame, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import breaks, history, in_turn, tray  # noqa: E402
+from tools.lab.surface_driver.recipes import breaks, history, in_turn, tray, tray_rows  # noqa: E402
 
 
 class Context:
@@ -265,6 +265,187 @@ class TheRowOfAFailedUpload(unittest.TestCase):
         for red in (False, True):
             with self.assertRaisesRegex(RecipeBlocked, 'the menu closed'):
                 self.run_it(red, shut=True)
+
+
+class TheRowsOfFailedActions(unittest.TestCase):
+    """tray_rows.attention, against a small model of put.gd's icon, its menu and its window."""
+    ROWS = {'files': 'Action failed', 'blocked': 'Local save failed', 'nowhere': 'Destination error'}
+
+    def run_it(self, red, **wrong):
+        app = {'row': None, 'page': 'Settings', 'banner': False, 'badge': False, 'clipboard': 'text', 'kind': 'files'}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ctx = Context(Path(folder.name) / 'run', red, names=('tray.icon-attention', 'tray.menu-attention'))
+
+        def timeout(what):
+            error = RecipeFailed('timeout: ' + what)
+            error.expected = True
+            return error
+
+        def wait(look, what, **more):
+            value = look()
+            if not value and 'badge of the last' not in what and 'shown long enough' not in what:
+                raise timeout(what)
+            if not value:
+                app['badge'] = bool(wrong.get('badge_stays'))      # the eight seconds are over
+            return value
+
+        def keys(chord):
+            app['badge'] = True
+            app['row'] = None if wrong.get('no_row') == app['kind'] else self.ROWS[app['kind']]
+
+        def view(method, options):
+            app.update(page=options['view'].capitalize(), banner=False)
+
+        def press(ctx, row, role):
+            self.assertEqual(app['row'], row, 'only a row that is there can be pressed')
+            app['row'] = row if wrong.get('stays') == row else None
+            app['badge'] = False
+            if wrong.get('leads_nowhere') != row:
+                app.update({'page': 'History'} if row == 'Action failed' else {'banner': True})
+
+        def page(ctx, name):
+            if app['page'] != name:
+                raise timeout('selected main page: ' + name)
+
+        def read(ctx, name):
+            if name not in ('Capture region', app['row']):
+                raise timeout('visible desktop node: ' + name)
+
+        def look(ctx, box, label=None):
+            shown = app['badge'] and not wrong.get('no_badge')
+            return SimpleNamespace(dot=lambda: [9, 0, 9, 9] if shown else None, bars=lambda dot: wrong.get('bars', 1), share=lambda name: .7 if shown else 1)
+
+        def patch(ctx, settings):
+            if 'a-file' in settings.get('archive', {}).get('root', ''):
+                app['kind'] = 'blocked'
+
+        def fixture(name):
+            if name == 'settings-no-output':
+                app['kind'] = 'nowhere'
+            return SimpleNamespace(output_dir='/run/out')
+        ctx.wait, ctx.keys, ctx.view, ctx.fixture = wait, keys, view, fixture
+        ctx._fixture_manager, ctx.target = SimpleNamespace(scope=None), SimpleNamespace(root='/run')
+        ctx.call = lambda method: {'diagnostics': {'trayIcon': {'activity': 'failed' if app['badge'] else 'idle'}}}
+        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _menu=mock.DEFAULT, _dismiss_menu=mock.DEFAULT,
+                                 _shell=mock.DEFAULT, _clipboard=mock.DEFAULT, _bound=mock.DEFAULT, _published_glyphs=mock.DEFAULT,
+                                 _on_bar=mock.Mock(return_value=([0, 0, 20, 20], None, None)), _patch=patch, _press=press, _page=page, _row_read=read, _look=look,
+                                 _nodes=lambda ctx, name: [name] if app['banner'] else [], _frame=lambda ctx, label: ctx.frame(label),
+                                 _menu_frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch('tools.lab.surface_driver.fixtures.uploads.clipboard_files'), mock.patch.object(tray_rows.time, 'sleep'):
+            tray_rows.attention(ctx)
+
+    def test_it_passes_when_putgd_is_right_and_says_what_is_wrong_when_it_is_not(self):
+        self.run_it(False)
+        cases = [({'no_badge': True}, 'red badge'), ({'bars': 2}, 'red badge'), ({'badge_stays': True}, 'plain again')]
+        for kind, row in self.ROWS.items():
+            cases += [({'no_row': kind}, 'the menu has the row ' + row), ({'leads_nowhere': row}, 'the row %s opens' % row), ({'stays': row}, 'the row %s is gone' % row)]
+        cases[3] = cases[3][0], 'only a row that is there'      # the first press comes before its row is judged
+        for wrong, words in cases:
+            with self.subTest(wrong), self.assertRaisesRegex((RecipeFailed, AssertionError), words):
+                self.run_it(False, **wrong)
+
+    def test_each_of_the_eleven_is_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, '^11 broken in turn, each one missed: the icon has a red badge .*; the icon is plain again .*the row Destination error is gone'):
+            self.run_it(True)
+
+
+class WordsBesideTheIcon(unittest.TestCase):
+    """tray_rows.tooltip, against a small model of what put.gd does. Where the words are drawn is looked for in a picture."""
+
+    def run_it(self, red, desktop='nixos-hyprland-wayland', **wrong):
+        app = {'does': 'idle', 'percent': 30}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ctx = Context(Path(folder.name) / 'run', red, names=('tray.tooltip',))
+        ctx.desktop = desktop
+
+        def control(holdBytes=None):
+            if holdBytes is None:
+                app['does'] = 'complete'
+            else:
+                app['percent'] = round(100 * holdBytes / tray.BIG)
+
+        def words():
+            says = {'idle': 'put.gd - Happy Holidays!', 'uploading': 'Uploading big.bin Uploading: %d MB of 60 MB (%d%%)' % (app['percent'] * .6, app['percent']),
+                    'failed': 'Last action failed Failed uploads. Open the tray menu to review.', 'complete': 'Upload complete'}
+            return wrong.get(app['does'], says[app['does']])
+
+        class Tip(tray_rows._Tooltip):
+            def __init__(self, ctx):
+                self.ctx = ctx
+
+            def rest(self):
+                pass
+
+            def read(self, label):
+                if wrong.get('nothing'):
+                    self.nothing()
+                ctx.frame(label)
+                return words()
+
+            def watch(self, label, wanted):
+                ctx.frame(label)
+                return wanted in words()
+        ctx.wait = lambda look, what, **more: self.assertTrue(look(), what)
+        ctx.fixture = lambda name: SimpleNamespace(control=control, profile_id='s3')
+        ctx.target = SimpleNamespace(root='/run')
+
+        def call(method, options=None):
+            if method == 'upload.files':
+                app['does'] = 'uploading'
+            return {'diagnostics': {'trayIcon': {'activity': app['does']}}, 'id': 'one'}
+        ctx.call = call
+        with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=mock.DEFAULT, _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
+                                 _uploads_over=lambda ctx: app.update(does='idle'), _sent=lambda *args, **more: app.update(does='failed'),
+                                 _frame=lambda ctx, label: ctx.frame(label)), \
+                mock.patch.object(tray_rows, '_Tooltip', Tip), mock.patch.object(tray_rows.time, 'sleep'):
+            tray_rows.tooltip(ctx)
+
+    def test_it_passes_when_the_words_are_right_and_says_which_are_not(self):
+        self.run_it(False)
+        for wrong, words in (({'idle': 'Uploading'}, "put.gd's name"), ({'uploading': 'put.gd'}, 'title of the tooltip is Uploading'),
+                             ({'uploading': 'Uploading: 18 MB of 60 MB (30%)'}, 'has the 70 %'), ({'uploading': 'Uploading'}, 'has the 70 %'),
+                             ({'failed': 'Last action failed'}, 'what to do'), ({'complete': 'Uploading'}, 'says Upload complete'),
+                             ({'nothing': True}, 'a tooltip is drawn')):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **wrong)
+
+    def test_each_of_the_five_is_broken_and_missed(self):
+        with self.assertRaisesRegex(RecipeFailed, "^5 broken in turn, each one missed: the tooltip has put.gd's name .*says Upload complete$"):
+            self.run_it(True)
+
+    def test_where_only_the_title_is_drawn_the_rest_is_not_asked_for(self):
+        title = {'idle': 'put.gd', 'uploading': 'Uploading', 'failed': 'Last action failed'}
+        self.run_it(False, desktop='omarchy-hyprland-wayland', **title)
+        with self.assertRaisesRegex(RecipeFailed, '^4 broken in turn'):
+            self.run_it(True, desktop='omarchy-hyprland-wayland', **title)
+        with self.assertRaisesRegex(RecipeFailed, 'the last action failed$'):
+            self.run_it(False, desktop='omarchy-hyprland-wayland', **{**title, 'failed': 'put.gd'})
+
+    def test_nothing_drawn_is_no_failure_where_nobody_has_seen_a_tooltip(self):
+        for red in (False, True):
+            with self.assertRaisesRegex(RecipeBlocked, 'not known whether this desktop'):
+                self.run_it(red, desktop='ubuntu-gnome-wayland', nothing=True)
+
+    def test_the_progress_has_to_agree_with_itself(self):
+        self.assertEqual(tray_rows._progress('Uploading: 18 MB of 60 MB (30%) put.gd - Happy Holidays!'), .3)
+        self.assertEqual(tray_rows._progress('Uploading: 41.9MB of 60MB (70 %)'), .7)
+        for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', ''):
+            self.assertIsNone(tray_rows._progress(text), text)
+
+    def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
+        from PIL import Image
+        for panel, icon, near, far in (((0, 0, 1280, 26), [1100, 3, 1120, 23], (1040, 34, 1200, 60), (300, 300, 500, 400)),
+                                       ((0, 760, 1280, 800), [1100, 768, 1124, 792], (1040, 720, 1200, 750), (1040, 300, 1200, 400))):
+            before = Image.new('RGB', (1280, 800), (40, 60, 90))
+            now = before.copy()
+            now.paste((255, 255, 255), far)         # something else on the screen
+            now.paste((255, 255, 255), (600, panel[1] + 4, 660, panel[1] + 20))      # the clock on the bar
+            self.assertIsNone(tray_rows._tooltip_box(before, now, panel, icon))
+            now.paste((20, 20, 20), near)
+            x0, y0, x1, y1 = tray_rows._tooltip_box(before, now, panel, icon)
+            self.assertTrue(x0 <= near[0] and y0 <= near[1] and x1 >= near[2] and y1 >= near[3] and x1 - x0 < 200 and y1 - y0 < 50, (x0, y0, x1, y1))
 
 
 if __name__ == '__main__':
