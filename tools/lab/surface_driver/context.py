@@ -816,6 +816,12 @@ class DriverContext(Context):
             raise RecipeBlocked('input point outside selected head')
         if not guarded:
             self._guard(point=self._global_point(x,y,head))
+        if 'hyprland' in str(self.environment.get('desktop')):
+            # A press where the pointer already rested when the window opened under it did nothing: Settings stayed on General
+            # and the entry below the pointer wasn't lit (NixOS, 2026-12-23). A hand moves before it presses.
+            for beside in (3 if x >= 3 else -3, 0):
+                self.target.pointer(x-beside,y,w,h,head=head)
+                time.sleep(.05)
         if self._click_count > 1 and self.target.physical:
             with self.target.one_gesture():
                 began = time.monotonic()
