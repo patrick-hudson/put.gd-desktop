@@ -694,6 +694,73 @@ private slots:
   QCOMPARE(QFontMetrics(smallText->font()).elidedText(smallText->placeholderText(),Qt::ElideRight,textAreaWidth(smallText)),smallText->placeholderText());
   smallWin.allowClose();smallWin.close();
  }
+ // #3752: switching to Style with a mark selected deselects it and shows only Style's controls
+ // (by click, key, and CLI), and selecting a mark while in Style never mixes Style into its panel.
+ void styleToolDoesNotMixWithSelectedMark(){
+  EditDocument doc(canvasImage());
+  Shape label;label.kind=Shape::Kind::Text;label.text=QStringLiteral("Caption");label.color=QColor("#ef4444");label.fontPixels=28;label.rect=QRect(40,40,120,36);
+  const quint64 id=doc.add(label);
+  EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  auto* title=window.findChild<QLabel*>("editorToolTitle");
+  auto* styleRow=window.findChild<QWidget*>("editorStyle");
+  auto* geometryRow=window.findChild<QWidget*>("editorGeometry");
+  auto* textFont=window.findChild<QWidget*>("textFont");
+  auto* colorSwatch=window.findChild<QWidget*>("colorSwatchRed");
+  auto* removeMark=window.findChild<QWidget*>("removeMark");
+  QVERIFY(title&&styleRow&&geometryRow&&textFont&&colorSwatch&&removeMark);
+  QToolButton* styleButton=nullptr;QToolButton* selectButton=nullptr;
+  for(auto* button:window.findChildren<QToolButton*>()){
+   if(button->text()==QStringLiteral("Style"))styleButton=button;
+   if(button->text()==QStringLiteral("Select"))selectButton=button;
+  }
+  QVERIFY(styleButton&&selectButton);
+  auto verifyStyleOnly=[&]{
+   QCOMPARE(window.canvas().tool(),Tool::Style);
+   QCOMPARE(window.canvas().selected(),quint64(0));
+   QCOMPARE(title->text(),QString("Style"));
+   QVERIFY(styleRow->isVisibleTo(&window));
+   QVERIFY(!textFont->isVisibleTo(&window));
+   QVERIFY(!colorSwatch->isVisibleTo(&window));
+   QVERIFY(!geometryRow->isVisibleTo(&window));
+   QVERIFY(!removeMark->isVisibleTo(&window));
+  };
+  auto verifyTextOnly=[&]{
+   QCOMPARE(window.canvas().selected(),id);
+   QCOMPARE(title->text(),QString("Text"));
+   QVERIFY(!styleRow->isVisibleTo(&window));
+   QVERIFY(textFont->isVisibleTo(&window));
+   QVERIFY(colorSwatch->isVisibleTo(&window));
+   QVERIFY(geometryRow->isVisibleTo(&window));
+   QVERIFY(removeMark->isVisibleTo(&window));
+  };
+  // By click.
+  window.selectTool(Tool::Select);window.canvas().select(id);verifyTextOnly();
+  styleButton->click();verifyStyleOnly();
+  // By key (S).
+  selectButton->click();window.canvas().select(id);verifyTextOnly();
+  window.activateWindow();window.canvas().setFocus();QCoreApplication::processEvents();
+  QTest::keyClick(&window.canvas(),Qt::Key_S);verifyStyleOnly();
+  // Through the CLI (editor.view).
+  selectButton->click();window.canvas().select(id);verifyTextOnly();
+  QString code,message;
+  const auto state=window.viewCommand({{"action","tool"},{"tool","style"}},code,message);
+  QVERIFY2(code.isEmpty(),qPrintable(code+": "+message));
+  QCOMPARE(state["tool"].toString(),QString("style"));
+  QVERIFY(state["selectedShapeId"].isNull());
+  verifyStyleOnly();
+  // Selecting a mark while already in Style shows the mark's panel cleanly without Style controls.
+  window.canvas().select(id);verifyTextOnly();
+  // Going back to Select keeps the mark selected and shows its panel cleanly.
+  selectButton->click();QCOMPARE(window.canvas().tool(),Tool::Select);verifyTextOnly();
+  // Choosing Style again when already in Style with a mark selected returns to Style's panel.
+  styleButton->click();verifyStyleOnly();
+  window.canvas().select(id);verifyTextOnly();
+  styleButton->click();verifyStyleOnly();
+  // Going back to Select after Style deselected, then picking the mark, shows the mark's panel again.
+  selectButton->click();QCOMPARE(window.canvas().tool(),Tool::Select);QCOMPARE(window.canvas().selected(),quint64(0));
+  window.canvas().select(id);verifyTextOnly();
+  window.allowClose();window.close();
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"

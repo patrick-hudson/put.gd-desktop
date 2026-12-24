@@ -812,7 +812,7 @@ void EditorWindow::refresh(){
  copyTextRow_->setVisible(tool==Tool::CopyText);if(tool==Tool::CopyText)syncText();
  quickRedactRow_->setVisible(tool==Tool::Redact);quickRedact_->setEnabled(!busy_&&!quickRedacting_);
  cropRow_->setVisible(tool==Tool::Crop);
- styleRow_->setVisible(tool==Tool::Style);if(tool==Tool::Style)syncCaptureStyle();
+ styleRow_->setVisible(tool==Tool::Style&&!shape);if(tool==Tool::Style&&!shape)syncCaptureStyle();
  blurWarning_->setVisible(tool!=Tool::Crop&&(tool==Tool::Blur||kind(editor::Shape::Kind::Blur)));
  hint_->setText(tool==Tool::Redact&&!shape?putgd::strings::editor::editor_window::the_covered_pixels_are_removed():QString{});
  hint_->setVisible(!hint_->text().isEmpty());
