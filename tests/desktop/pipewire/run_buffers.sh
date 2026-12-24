@@ -11,10 +11,11 @@
 # source and `gst-launch-1.0 pipewiresrc ...` as the recorder builds it, links
 # them with pw-link and prints PASS (frames reached the sink and the plugin gave
 # every buffer back, #3745) or FAIL with the reason. Needs gcc, the
-# libpipewire-0.3 headers, pipewire, pw-link and gst-launch-1.0. Exit status 0 on PASS, 1 on FAIL.
+# libpipewire-0.3 headers, pipewire, pw-link and gst-launch-1.0. Exit status 0 on PASS,
+# 1 when no frames arrived, 3 when they did but the plugin still held a buffer.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-[ $# -ge 2 ] || { sed -n 2,16p "$0"; exit 64; }
+[ $# -ge 2 ] || { sed -n 2,15p "$0"; exit 64; }
 plugins=$(cd "$1" && pwd) mode=$2; shift 2
 gst= src= pw=
 w=$(mktemp -d /tmp/pwbuf.XXXXXX)
@@ -39,6 +40,9 @@ echo "pipewire $(pipewire --version | awk '/Linked with/{print $NF}'), source $m
 echo "buffers allocated: $(grep -c '^buffers' "$w/src.log"), frames at the sink: $frames"
 held=$(awk '/^held /{print $2; exit}' "$w/src.log")
 echo "buffers the plugin still held half a second after the last frame: ${held:-unknown}"
-if [ "$frames" -gt 0 ] && [ "$held" = 0 ]; then echo PASS; exit 0; fi
+if [ "$frames" -gt 0 ]; then
+  [ "$held" = 0 ] && { echo PASS; exit 0; }
+  echo FAIL; exit 3
+fi
 grep -h 'error alloc buffers\|pw.link.*error' "$w/pw.log" | head -3
 echo FAIL; exit 1

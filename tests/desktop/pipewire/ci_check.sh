@@ -1,7 +1,8 @@
 #!/bin/bash
 # CI check (#144): the AppImage's GStreamer pipewiresrc, with the properties
 # the recorder sets, must link to KWin- and Mutter-like screen casts on a
-# PipeWire daemon that enforces 1.5.81's buffer-range rule (#137).
+# PipeWire daemon that enforces 1.5.81's buffer-range rule (#137), and must give
+# every buffer back at once (#3745).
 #
 #   tests/desktop/pipewire/ci_check.sh APPDIR
 #
@@ -19,7 +20,7 @@ if [ "${1:-}" = --install ]; then
     bash "$root/tools/ci/install-packages.sh" --no-install-recommends pipewire-bin gstreamer1.0-tools libpipewire-0.3-dev gcc g++ pkg-config qt6-base-dev python3
     [ $# -gt 0 ] || exit 0
 fi
-[ $# -eq 1 ] || { sed -n 2,10p "$0"; exit 64; }
+[ $# -eq 1 ] || { sed -n 2,13p "$0"; exit 64; }
 plugins=$(cd "$1/usr/lib/gstreamer-1.0" && pwd)
 [ -f "$plugins/libgstpipewire.so" ] || { echo "no libgstpipewire.so in $plugins"; exit 2; }
 echo "AppImage plugin: $(sha256sum "$plugins/libgstpipewire.so")"
@@ -48,8 +49,19 @@ done
 # Control: a plugin that asks for at least 8 buffers must be refused by the
 # KWin-like source's 2..4, or this daemon does not enforce the rule.
 echo "== kwin, min-buffers=8 (must fail)"
-if bash "$here/run_buffers.sh" "$plugins" kwin min-buffers=8; then
+refused=0
+bash "$here/run_buffers.sh" "$plugins" kwin min-buffers=8 || refused=$?
+if [ $refused -ne 1 ]; then
     echo "The control linked: this daemon does not refuse impossible buffer ranges"
+    status=1
+fi
+# Control: without always-copy the plugin keeps the last frame's buffer (#3745),
+# or this check cannot see one that is held.
+echo "== kwin, no always-copy (must hold a buffer)"
+held=0
+bash "$here/run_buffers.sh" "$plugins" kwin min-buffers=1 || held=$?
+if [ $held -ne 3 ]; then
+    echo "The control held no buffer: this check cannot see a held one"
     status=1
 fi
 [ $status -eq 0 ] && echo "PipeWire $daemon: the AppImage's pipewiresrc links with the recorder's properties"

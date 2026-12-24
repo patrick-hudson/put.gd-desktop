@@ -328,6 +328,8 @@ GstPadProbeReturn RecordingPipeline::stampFrame(GstPad* pad, GstPadProbeInfo* in
     // source thread, so the stream buffer goes back at once instead of waiting
     // in the capture queue and the converter; the copy is a few hundred
     // microseconds of memcpy against a frame the compositor would drop.
+    // A pipewiresrc frame is a copy already (always-copy, #3745), but one the
+    // element shares with its keepalive.
     GstBuffer* copy = gst_buffer_copy_deep(buffer);
     if (copy) { gst_buffer_unref(buffer); buffer = copy; }
     else {
