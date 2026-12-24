@@ -92,11 +92,50 @@ def way(look):
     return 'sent'
 
 
+def _box(points):
+    """The left, upper edge of a pointer's pixels."""
+    points = list(points)
+    return min(x for x, y in points), min(y for x, y in points)
+
+
+def _sent_as_drawn(sent, look):
+    """Whether the pointer that a look found in the picture is the SENT one: laid over the same place, it gives the same picture."""
+    from tools.lab.surface_driver.catalog import image_modules
+    Image = image_modules()[0]
+    shape = Image.frombytes('RGBA', sent[:2], sent[2])
+    clear = shape.getchannel('A').point(lambda alpha: 255 - alpha)
+    drawn, bare = look.drawn.load(), look.bare.load()
+    left, top = _box((x, y) for x in range(look.drawn.width) for y in range(look.drawn.height)
+                     if max(abs(a - b) for a, b in zip(drawn[x, y], bare[x, y])) > 40)
+    alpha = shape.getchannel('A').load()
+    solid = [(x, y) for x in range(shape.width) for y in range(shape.height) if alpha[x, y] > 100]
+    if not solid:
+        return False
+    x, y = _box(solid)
+    limit = covered(look) * .15
+    for across in (-2, -1, 0, 1, 2):        # a faint edge counts on one side and not on the other
+        for down in (-2, -1, 0, 1, 2):
+            at = left - x + across, top - y + down
+            behind = Image.new('RGB', shape.size)
+            behind.paste(look.bare, (-at[0], -at[1]))
+            # Its colours have their share of the alpha already, so what lies behind is only dimmed and the two are added.
+            behind = Image.composite(behind, Image.new('RGB', shape.size), clear)
+            both = Image.merge('RGB', [Image.frombytes('L', shape.size, bytes(min(255, a + b) for a, b in zip(p.tobytes(), q.tobytes())))
+                                       for p, q in zip(behind.split(), shape.split())])
+            laid = look.bare.copy()
+            laid.paste(both, at)
+            if _apart(laid, look.drawn, 60) <= limit:
+                return True
+    return False
+
+
 def same(one, other):
-    """Both looks show the same pointer. They are looks at one spot with the same colours behind it, and saw the pointer the same way.
-    A drawn one may be a pixel off, since a desktop rounds the place of its pointer."""
+    """Both looks show the same pointer. They are looks at one spot with the same colours behind it.
+    A drawn one may be a pixel off, since a desktop rounds the place of its pointer. Hyprland draws a pointer at one moment and sends the
+    next one, so the two looks may have seen it in different ways."""
     if way(one) != way(other):
-        raise NotSeen('the pointer was in one picture of the screen and not in the other, so the two can not be compared')
+        drawn, sent = (one, other) if way(one) == 'drawn' else (other, one)
+        return _sent_as_drawn(sent.sent, drawn)
     if way(one) == 'sent':
         return one.sent == other.sent
     if one.bare.size != other.bare.size or _apart(one.bare, other.bare, 16) >= DRAWN:

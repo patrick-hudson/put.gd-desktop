@@ -74,7 +74,7 @@ class Sent(unittest.TestCase):
 def pointer(name, colour=GREEN, shift=(0, 0), sent=None):
     """A place of the screen in COLOUR, with a pointer that has a white rim and a soft shadow."""
     bare = Image.new('RGB', (64, 64), colour)
-    lines = {'cross': [(32, 20, 32, 44), (20, 32, 44, 32)], 'move': [(32, 16, 32, 48), (16, 32, 48, 32), (26, 22, 38, 22), (26, 42, 38, 42), (22, 26, 22, 38), (42, 26, 42, 38)]}[name]
+    lines = {'arrow': [(32, 32, 32, 52), (32, 32, 46, 46), (32, 52, 46, 46)], 'cross': [(32, 20, 32, 44), (20, 32, 44, 32)], 'move': [(32, 16, 32, 48), (16, 32, 48, 32), (26, 22, 38, 22), (26, 42, 38, 42), (22, 26, 22, 38), (42, 26, 42, 38)]}[name]
     lines = [tuple(v + shift[i % 2] for i, v in enumerate(line)) for line in lines]
     shadow = Image.new('L', bare.size)
     for line in lines:
@@ -87,6 +87,16 @@ def pointer(name, colour=GREEN, shift=(0, 0), sent=None):
 
 
 OLD, NEW = (1, 1, b'\xff' * 4), (1, 1, b'\0\0\0\xff')
+
+
+def sent_shape(name):
+    """The same pointer as the graphics card gets it: 40 pixels large, its colours multiplied with the alpha."""
+    # Seen over black and over white, a pixel's alpha is what the ground still adds.
+    black, white = (pointer(name, ground).drawn.crop((14, 14, 54, 54)) for ground in (BLACK, (255, 255, 255)))
+    pixels = bytearray()
+    for dark, light in zip(black.getdata(), white.getdata()):
+        pixels += bytes(dark) + bytes([255 - max(0, light[0] - dark[0])])
+    return 40, 40, bytes(pixels)
 
 
 def beside(sent):
@@ -117,10 +127,17 @@ class Compared(unittest.TestCase):
         self.assertTrue(pointer_shape.same(beside(OLD), beside(OLD)))
         self.assertFalse(pointer_shape.same(beside(OLD), beside(NEW)))
 
-    def test_a_drawn_one_is_never_compared_with_a_sent_one(self):
-        for one, other in ((pointer('cross', sent=OLD), beside(OLD)), (beside(OLD), pointer('cross', sent=OLD))):
-            with self.assertRaisesRegex(RecipeBlocked, 'not in the other'):
-                pointer_shape.same(one, other)
+    def test_a_drawn_one_is_compared_with_a_sent_one(self):
+        for name in ('cross', 'move', 'arrow'):
+            for shown in ('cross', 'move', 'arrow'):
+                for shift in ((0, 0), (1, -1)):
+                    with self.subTest(sent=name, drawn=shown, shift=shift):
+                        one, other = beside(sent_shape(name)), pointer(shown, shift=shift, sent=OLD)
+                        self.assertEqual(pointer_shape.same(one, other), name == shown)
+                        self.assertEqual(pointer_shape.same(other, one), name == shown)
+
+    def test_an_empty_sent_one_is_not_the_drawn_one(self):
+        self.assertFalse(pointer_shape.same(beside((8, 8, bytes(256))), pointer('cross')))
 
     def test_another_colour_behind_it_is_no_answer(self):
         with self.assertRaisesRegex(RecipeBlocked, 'behind'):
@@ -158,7 +175,7 @@ class Settling(unittest.TestCase):
             self.settles(RecipeBlocked('no connection'), 'cross')
 
     def test_what_can_not_be_seen_is_told_from_a_changed_colour(self):
-        for one, other, kind in ((beside(None), beside(None), pointer_shape.NotSeen), (pointer('cross', sent=OLD), beside(OLD), pointer_shape.NotSeen),
+        for one, other, kind in ((beside(None), beside(None), pointer_shape.NotSeen), (pointer('cross'), beside(None), pointer_shape.NotSeen),
                                  (pointer('cross', BLUE), pointer('cross', RED), RecipeBlocked)):
             with self.assertRaises(RecipeBlocked) as stop:
                 pointer_shape.same(one, other)
