@@ -746,11 +746,12 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
 
         def wait(ready, what, timeout):
             self.assertIsNone(ready())
-            raise RecipeFailed('timeout: ' + what)
+            raise ends('timeout: ' + what)
         ctx = SimpleNamespace(profile={'notification_server': 'mako', 'notifications': {}}, wait=wait, note=self.fail, target=SimpleNamespace(capture_image=lambda _head: image))
         with patch.object(tray, '_ocr', return_value=[]), patch.object(tray.in_turn, 'picture', lambda _ctx, label, shown: kept.append((label, shown))):
-            for button in 'left', None:     # a pointer that only rests there says so in a note
-                with self.assertRaisesRegex(RecipeFailed, 'the banner is on the screen'):
+            # A pointer that only rests there says so in a note, and nothing goes on once the check's own time is over.
+            for button, ends in ('left', RecipeFailed), (None, RecipeFailed), ('left', Stopped):
+                with self.assertRaisesRegex(ends, 'the banner is on the screen'):
                     tray._click_title(ctx, 'Upload complete', button=button)
         self.assertEqual(kept, [('words-not-read', image)])
 

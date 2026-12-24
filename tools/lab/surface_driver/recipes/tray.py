@@ -2263,6 +2263,8 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
         return banner(looked[0])
     try:
         place = ctx.wait(look, 'the banner is on the screen', timeout=6)
+    except DriverFailed:    # nothing goes on after the time limit, not even a picture
+        raise
     except RecipeFailed:
         if looked and button:       # the pictures kept before and after it had the words, or no banner any more (NixOS, 2026-12-24)
             with beside_the_failure(ctx, 'what the screen showed'):
