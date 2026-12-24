@@ -189,6 +189,43 @@ private slots:
   QVERIFY(QFile::rename(folder, home.filePath("light")) && QFile::link(home.filePath("dark"), folder));
   PUTGD_TRY_VERIFY(!tone.light());
  }
+ // #3891: on Budgie, the panel follows builtin-theme, dark-theme and gtk-theme; unknown stays dark.
+ void budgiesPanelTone_data() {
+  QTest::addColumn<QString>("desktop"); QTest::addColumn<QString>("builtin");
+  QTest::addColumn<QString>("dark"); QTest::addColumn<QString>("gtkTheme");
+  QTest::addColumn<bool>("light"); QTest::addColumn<QString>("source");
+  QTest::newRow("builtin HighContrast") << "Budgie:GNOME" << "true" << "true" << "HighContrast" << true << "budgie-theme";
+  QTest::newRow("builtin HighContrast light switch") << "Budgie" << "true" << "false" << "HighContrast" << true << "budgie-theme";
+  QTest::newRow("builtin Pocillo dark") << "Budgie:GNOME" << "true" << "true" << "Pocillo-dark" << false << "budgie-theme";
+  QTest::newRow("builtin light gtk stays dark") << "Budgie:GNOME" << "true" << "false" << "Adwaita" << false << "budgie-theme";
+  QTest::newRow("builtin missing gtk") << "Budgie:GNOME" << "true" << "true" << "" << false << "default";
+  QTest::newRow("custom light gtk") << "Budgie:GNOME" << "false" << "false" << "Adwaita" << true << "budgie-theme";
+  QTest::newRow("custom dark switch") << "Budgie:GNOME" << "false" << "true" << "Adwaita" << false << "budgie-theme";
+  QTest::newRow("custom dark gtk") << "Budgie:GNOME" << "false" << "false" << "Pocillo-dark" << false << "budgie-theme";
+  QTest::newRow("custom HighContrast with dark switch") << "Budgie" << "false" << "true" << "HighContrast" << true << "budgie-theme";
+  QTest::newRow("custom HighContrastInverse") << "Budgie" << "false" << "false" << "HighContrastInverse" << false << "budgie-theme";
+  QTest::newRow("custom missing dark switch") << "Budgie:GNOME" << "false" << "" << "Adwaita" << false << "default";
+  QTest::newRow("custom missing gtk") << "Budgie:GNOME" << "false" << "false" << "" << false << "default";
+  QTest::newRow("missing builtin") << "Budgie:GNOME" << "" << "false" << "HighContrast" << false << "default";
+ }
+ void budgiesPanelTone() {
+  QFETCH(QString, desktop); QFETCH(QString, builtin);
+  QFETCH(QString, dark); QFETCH(QString, gtkTheme);
+  QFETCH(bool, light); QFETCH(QString, source);
+  PanelTone::Inputs in;
+  in.desktop = desktop; in.budgieBuiltin = builtin; in.budgieDark = dark; in.gtkTheme = gtkTheme;
+  QCOMPARE(PanelTone::decide(in), std::make_pair(light, source));
+ }
+ void budgiesDconfNoticeMatchesOnlyPanelThemeKeys() {
+  QVERIFY(PanelTone::budgieThemeChanged("/com/solus-project/budgie-panel/builtin-theme", {""}));
+  QVERIFY(PanelTone::budgieThemeChanged("/com/solus-project/budgie-panel/", {"dark-theme"}));
+  QVERIFY(PanelTone::budgieThemeChanged("/org/gnome/desktop/interface/gtk-theme", {}));
+  QVERIFY(PanelTone::budgieThemeChanged("/com/solus-project/budgie-panel/", {""}));
+  QVERIFY(PanelTone::budgieThemeChanged("/", {""}));
+  QVERIFY(!PanelTone::budgieThemeChanged("/com/solus-project/budgie-panel/panels", {""}));
+  QVERIFY(!PanelTone::budgieThemeChanged("/com/solus-project/budgie-panel/builtin-theme-other", {""}));
+  QVERIFY(!PanelTone::budgieThemeChanged("/org/gnome/desktop/interface/icon-theme", {""}));
+ }
 };
 
 QTEST_GUILESS_MAIN(TrayMenuTest)
