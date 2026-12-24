@@ -44,4 +44,66 @@ Error inspectSanitizedPng(const QByteArray& png,QSize* size){
  if(size)*size=QSize(int(width),int(height));
  return {};
 }
+QByteArray sanitizePngBytes(const QByteArray& png,const QImage& decoded){
+ static const QByteArray signature=QByteArray::fromHex("89504e470d0a1a0a");
+ if(!png.startsWith(signature)||decoded.isNull()||decoded.width()<1||decoded.height()<1)return {};
+ QByteArray out;out.reserve(png.size());out.append(signature);
+ qsizetype offset=signature.size();
+ bool seenIhdr=false,data=false,dataClosed=false,ended=false;
+ quint8 colorType=0;
+ while(offset<png.size()){
+  if(ended||png.size()-offset<12)return {};
+  const auto length=be32(png.constData()+offset);
+  if(length>0x7fffffffU||qint64(length)>qint64(png.size()-offset-12))return {};
+  const auto type=png.mid(offset+4,4);
+  for(const char c:type)if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')))return {};
+  if(crc(png.constData()+offset+4,qsizetype(length)+4)!=be32(png.constData()+offset+8+length))return {};
+  const qsizetype chunkBytes=12+qsizetype(length);
+  if(!seenIhdr){
+   if(type!="IHDR"||length!=13)return {};
+   const auto* ihdr=reinterpret_cast<const quint8*>(png.constData()+offset+8);
+   const quint32 width=be32(png.constData()+offset+8),height=be32(png.constData()+offset+12);
+   const quint8 bitDepth=ihdr[8];colorType=ihdr[9];
+   const quint8 compression=ihdr[10],filter=ihdr[11],interlace=ihdr[12];
+   if(width!=quint32(decoded.width())||height!=quint32(decoded.height())||bitDepth!=8||(colorType!=2&&colorType!=6)||compression!=0||filter!=0||interlace!=0)return {};
+   seenIhdr=true;out.append(png.constData()+offset,chunkBytes);
+  }else if(type=="IHDR"){
+   return {};
+  }else if(type=="IDAT"){
+   if(dataClosed)return {};
+   data=true;out.append(png.constData()+offset,chunkBytes);
+  }else if(type=="IEND"){
+   if(length!=0||!data)return {};
+   ended=true;out.append(png.constData()+offset,chunkBytes);
+  }else{
+   // Reject unexpected critical chunks (e.g. PLTE); drop all ancillary/metadata chunks.
+   if((quint8(type[0])&0x20U)==0)return {};
+   if(data)dataClosed=true;
+  }
+  offset+=chunkBytes;
+ }
+ if(!ended||offset!=png.size())return {};
+ if(colorType==2){
+  if(decoded.hasAlphaChannel())return {};
+ }else if(colorType==6){
+  // Inspect only straight-alpha buffers so premultiplication cannot mask non-zero RGB under alpha == 0.
+  if(decoded.format()==QImage::Format_ARGB32){
+   for(int y=0;y<decoded.height();++y){
+    const auto* row=reinterpret_cast<const QRgb*>(decoded.constScanLine(y));
+    for(int x=0;x<decoded.width();++x)if(qAlpha(row[x])==0&&(row[x]&0x00ffffffU)!=0)return {};
+   }
+  }else if(decoded.format()==QImage::Format_RGBA8888){
+   for(int y=0;y<decoded.height();++y){
+    const auto* row=decoded.constScanLine(y);
+    for(int x=0;x<decoded.width();++x){
+     const auto* px=row+x*4;
+     if(px[3]==0&&(px[0]|px[1]|px[2])!=0)return {};
+    }
+   }
+  }else return {};
+ }
+ QSize verified;
+ if(inspectSanitizedPng(out,&verified)||verified!=decoded.size())return {};
+ return out;
+}
 }

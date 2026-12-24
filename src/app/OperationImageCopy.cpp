@@ -6,6 +6,7 @@
 #include "core/ImageFormat.h"
 #include "core/ImageJob.h"
 #include "core/Log.h"
+#include "core/SanitizedPng.h"
 #include <QBuffer>
 #include <QDateTime>
 #include <QImageReader>
@@ -20,8 +21,24 @@ namespace {
 constexpr int imageCopyRecords=32;
 Error unreadableSelection(){return {"capture_failed",putgd::strings::resident::operation_image_copy::the_selected_region_delivered_no(),{}};}
 // The pixels alone: a fresh image with no text chunks, colour profile or pixel
-// ratio of its source, written as a PNG.
+// ratio of its source, written as a PNG. When a capture already arrived as a
+// verified metadata-stripped PNG of these exact pixels with clean alpha, reuse
+// those bytes directly instead of re-encoding them.
 QByteArray sanitizedPng(ClipboardPayload& payload,const ResourceLimits& limits,Error& error,QSize& size) {
+ if(payload.kind=="image"&&!payload.encodedPng.isEmpty()&&!payload.image.isNull()){
+  const auto sz=payload.image.size();
+  if(sz.width()>0&&sz.height()>0&&qint64(sz.width())*sz.height()<=limits.imagePixels&&
+     qint64(sz.width())*sz.height()<=limits.imageBytes/4&&payload.encodedPng.size()<=limits.imageBytes){
+   const QByteArray cleanBytes=sanitizePngBytes(payload.encodedPng,payload.image);
+   if(!cleanBytes.isEmpty()){
+    size=sz;
+    payload.image={};
+    payload.encodedPng.clear();
+    return cleanBytes;
+   }
+  }
+  payload.encodedPng.clear();
+ }
  QImage image;
  if(payload.kind=="image"&&!payload.image.isNull())image=std::exchange(payload.image,{});
  else if(!payload.bytes.isEmpty()&&imageFormatHint(payload.bytes)=="png") {
@@ -40,9 +57,15 @@ QByteArray sanitizedPng(ClipboardPayload& payload,const ResourceLimits& limits,E
  const QImage pixels=image.convertToFormat(format);image={};
  QImage clean(pixels.size(),format);
  if(pixels.isNull()||clean.isNull()){error={"input_excessive",putgd::strings::resident::operation_image_copy::there_isnt_enough_memory_to(),{}};return {};}
- for(int y=0;y<pixels.height();++y)std::memcpy(clean.scanLine(y),pixels.constScanLine(y),size_t(pixels.width())*4);
+ for(int y=0;y<pixels.height();++y){
+  if(format==QImage::Format_ARGB32){
+   const auto* src=reinterpret_cast<const QRgb*>(pixels.constScanLine(y));
+   auto* dst=reinterpret_cast<QRgb*>(clean.scanLine(y));
+   for(int x=0;x<pixels.width();++x)dst[x]=qAlpha(src[x])==0?0:src[x];
+  }else std::memcpy(clean.scanLine(y),pixels.constScanLine(y),size_t(pixels.width())*4);
+ }
  QByteArray png;QBuffer out(&png);out.open(QIODevice::WriteOnly);
- if(!clean.save(&out,"PNG")){error={"encoding_failed",putgd::strings::resident::operation_image_copy::couldnt_encode_the_image(),{}};return {};}
+ if(!clean.save(&out,"PNG",capturePngQuality)){error={"encoding_failed",putgd::strings::resident::operation_image_copy::couldnt_encode_the_image(),{}};return {};}
  size=clean.size();return png;
 }
 }

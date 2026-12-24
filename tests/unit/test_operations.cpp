@@ -3,6 +3,7 @@
 #include "fixtures/U2Fixtures.h"
 #include "core/LinkFormat.h"
 #include "core/Log.h"
+#include "core/SanitizedPng.h"
 #include <QScopeGuard>
 #include <utility>
 #include <QSignalSpy>
@@ -1011,6 +1012,95 @@ private slots:
   QCOMPARE(op.items.size(),1);
   QCOMPARE(op.items[0].uploadStatus,QString("uploaded"));
   QCOMPARE(ops.diagnostics()["unsavedHistoryResults"].toInt(),0);
+ }
+
+ // #3760 PR B: a local-only image capture reuses verified encodedPng without
+ // re-encoding, copies to the clipboard before History previews run asynchronously,
+ // still reports a local-save failure without copying, and Copy image only reuses
+ // clean bytes while zeroing hidden RGB under transparent pixels on fallback.
+ void localImageCaptureCopiesBeforePreviewAndSurfacesSaveFailure() {
+  auto encode=[](const QImage& img){QByteArray png;QBuffer b(&png);b.open(QIODevice::WriteOnly);img.save(&b,"PNG");return png;};
+  // 1) Local-only region capture with verified encodedPng: exact passthrough to
+  //    saved file & clipboard, and History preview arrives asynchronously afterwards.
+  {
+   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+   SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+   auto doc=configuration(d.path(),true);QVERIFY(settings.save(doc,{}));
+   QImage img(64,48,QImage::Format_RGB32);img.fill(QColor(30,90,150));img.setPixelColor(5,6,QColor(220,40,80));
+   const QByteArray cleanPng=sanitizePngBytes(encode(img),img);QVERIFY(!cleanPng.isEmpty());
+   Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=img;source.payload.encodedPng=cleanPng;
+   OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());
+   QString id;ops.invoke("region",[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.code+": "+e.message));id=r["operationId"].toString();});
+   PUTGD_TRY_VERIFY(!id.isEmpty());
+   HistoryStore journal(ops.databasePath());
+   PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("completed"));
+   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
+   QCOMPARE(source.copies,1);QCOMPARE(source.copied.kind,QString("image"));
+   QCOMPARE(source.copied.encodedImage,cleanPng);
+   const auto op=journal.operation(id);QCOMPARE(op.items.size(),1);
+   QCOMPARE(op.items[0].uploadStatus,QString("local_only"));QCOMPARE(op.items[0].local.status,QString("saved"));
+   {QFile saved(op.items[0].local.path);QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),cleanPng);}
+   // Deferred History preview is generated asynchronously and attached to the row.
+   PUTGD_TRY_VERIFY(!journal.detail(op.items[0].artifact.id)["previewPath"].toString().isEmpty());
+   QVERIFY(QFileInfo::exists(journal.detail(op.items[0].artifact.id)["previewPath"].toString()));
+   ops.shutdown();
+  }
+  // 2) Local-save failure still surfaces to the user and never copies to clipboard.
+  {
+   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+   SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+   // Blocking file where the archive folder would be created fails LocalArchive::save even as root.
+   const QString blocker=d.filePath("archive-is-a-file");
+   {QFile f(blocker);QVERIFY(f.open(QIODevice::WriteOnly));f.write("block");}
+   auto doc=configuration(d.path(),true);auto archive=doc["archive"].toObject();archive["root"]=blocker;doc["archive"]=archive;
+   QVERIFY(settings.save(doc,{}));
+   QImage img(32,24,QImage::Format_RGB32);img.fill(QColor(80,120,40));
+   Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=img;source.payload.encodedPng=encode(img);
+   OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());
+   QJsonObject lastOutcome;QObject::connect(&ops,&OperationService::outcome,&ops,[&](QJsonObject o){lastOutcome=o;});
+   QString id;ops.invoke("region",[&](Error e,QJsonObject r){QVERIFY2(!e,qPrintable(e.code+": "+e.message));id=r["operationId"].toString();});
+   PUTGD_TRY_VERIFY(!id.isEmpty());
+   HistoryStore journal(ops.databasePath());
+   PUTGD_TRY_COMPARE(journal.operation(id).stateName(),QString("failed"));
+   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
+   QCOMPARE(source.copies,0);
+   QCOMPARE(lastOutcome["state"].toString(),QString("failed"));
+   const auto item=journal.operation(id).items.first();
+   QCOMPARE(item.local.status,QString("failed"));
+   ops.shutdown();
+  }
+  // 3) Copy image only reuses verified encodedPng, refuses hidden RGB under alpha == 0
+  //    (zeroing it on fallback), and still leaves zero files and zero History rows.
+  {
+   QTemporaryDir d;ProviderRegistry registry;auto provider=std::make_shared<OpaqueProvider>();registry.add("opaque",provider);
+   SettingsService settings(d.filePath("config.json"),[&](auto id,auto value){return registry.validate(id,value);});
+   QVERIFY(settings.save(configuration(d.path()),{}));
+   QImage img(40,20,QImage::Format_RGB32);img.fill(QColor(15,125,215));
+   const QByteArray cleanPng=encode(img);
+   Source source;source.payload.kind="image";source.payload.mime="image/png";source.payload.image=img;source.payload.encodedPng=cleanPng;
+   OperationService ops(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(ops.ready());
+   QString id1;ops.invoke("copyimage",[&](Error e,QJsonObject r){QVERIFY(!e);id1=r["operationId"].toString();});
+   PUTGD_TRY_COMPARE(source.copies,1);
+   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
+   QCOMPARE(source.copied.encodedImage,sanitizePngBytes(cleanPng,img));
+   QVERIFY(!source.copied.encodedImage.contains("pHYs"));
+   // Hidden colour under alpha == 0 is rejected from passthrough and zeroed in fallback output.
+   QImage hidden(40,20,QImage::Format_ARGB32);hidden.fill(qRgba(10,20,30,255));hidden.setPixel(4,5,qRgba(210,140,70,0));
+   const QByteArray hiddenPng=encode(hidden);
+   source.payload.image=hidden;source.payload.encodedPng=hiddenPng;
+   QString id2;ops.invoke("copyimage",[&](Error e,QJsonObject r){QVERIFY(!e);id2=r["operationId"].toString();});
+   PUTGD_TRY_COMPARE(source.copies,2);
+   PUTGD_TRY_COMPARE(ops.diagnostics()["activeOperations"].toInt(),0);
+   QVERIFY(source.copied.encodedImage!=hiddenPng);
+   const QImage decoded=QImage::fromData(source.copied.encodedImage,"PNG").convertToFormat(QImage::Format_ARGB32);
+   QCOMPARE(decoded.size(),hidden.size());
+   QCOMPARE(decoded.pixel(4,5),qRgba(0,0,0,0));
+   QCOMPARE(decoded.pixel(0,0),qRgba(10,20,30,255));
+   {HistoryStore journal(ops.databasePath());Error e1,e2;journal.operation(id1,&e1);journal.operation(id2,&e2);QVERIFY(e1);QVERIFY(e2);}
+   QDirIterator files(d.path(),QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);
+   while(files.hasNext()){QFile f(files.next());QVERIFY(f.open(QIODevice::ReadOnly));QVERIFY(!f.readAll().contains("\x89PNG"));}
+   ops.shutdown();
+  }
  }
 };
 QTEST_GUILESS_MAIN(OperationsTest)

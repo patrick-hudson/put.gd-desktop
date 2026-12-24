@@ -2,6 +2,7 @@
 #include "platform/Geometry.h"
 #include "core/ImageFormat.h"
 #include "core/ImageJob.h"
+#include "core/SanitizedPng.h"
 #include <QBuffer>
 #include <QImageReader>
 #include <QJsonArray>
@@ -48,6 +49,7 @@ PayloadResult decodeTransfer(const QJsonObject& metadata,const QByteArray& bytes
   if(bytes.size()>limits.imageBytes)return fail("input_excessive",putgd::strings::platform::gnome_protocol::captured_image_exceeds_the_size());
   const auto entries=metadata["frames"].toArray();if(entries.isEmpty()||entries.size()>64)return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_frame_count_is());
   QList<CaptureFrame> frames;QSet<QString> identities;qint64 offset=0,pixels=0;bool valid=true;
+  QByteArray singleFrameBytes;
   for(const auto& value:entries){
    const auto entry=value.toObject();const auto lengthValue=entry["length"].toDouble(-1);const auto start=entry["offset"].toDouble(-1);
    if(!entry["length"].isDouble()||!entry["offset"].isDouble()||start!=offset||lengthValue<=0||std::floor(lengthValue)!=lengthValue||lengthValue>bytes.size()-offset)return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_capture_byte_segments_are());
@@ -58,12 +60,18 @@ PayloadResult decodeTransfer(const QJsonObject& metadata,const QByteArray& bytes
    const qint64 count=qint64(frame.nativeRect.width())*frame.nativeRect.height();
    if(count>limits.imagePixels-pixels||count>limits.imageBytes/4-pixels)return fail("input_excessive",putgd::strings::platform::gnome_protocol::captured_display_frames_exceed_the());
    pixels+=count;
-   auto decoded=image(bytes.mid(offset,qint64(lengthValue)),limits);if(decoded.error)return decoded;
+   const auto segment=bytes.mid(offset,qint64(lengthValue));
+   auto decoded=image(segment,limits);if(decoded.error)return decoded;
+   if(entries.size()==1)singleFrameBytes=segment;
    frame.pixels=std::move(decoded.payload.image);if(frame.pixels.size()!=frame.nativeRect.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_decoded_dimensions_not_match());
    identities.insert(frame.identity);frames.append(std::move(frame));offset+=qint64(lengthValue);
   }
   const auto selection=rect(metadata["selection"],valid);if(!valid||offset!=bytes.size())return fail("bridge_protocol",putgd::strings::platform::gnome_protocol::gnome_selection_transfer_coverage_is());
-  PayloadResult result;result.payload.kind="image";result.payload.mime="image/png";result.payload.image=composeFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result.error);return result;
+  PayloadResult result;result.payload.kind="image";result.payload.mime="image/png";result.payload.image=composeFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result.error);
+  if(!result.error&&frames.size()==1&&frames[0].logicalRect==selection&&result.payload.image.size()==frames[0].pixels.size()){
+   result.payload.encodedPng=sanitizePngBytes(singleFrameBytes,result.payload.image);
+  }
+  return result;
  }
  if(mime.startsWith("image/"))return image(bytes,limits);
  if(mime=="text/uri-list"){

@@ -3039,7 +3039,11 @@ Operation OperationService::run(Job job,bool* persistedFinal) {
   if(!acquired.skipped.isEmpty())FileUploads::markLeftOut(op.request,op.note,op.settings,op.destination.profileId,acquired.skipped,copied.value("count").toInt());
   QList<Artifact> images;
   for(const auto& a:std::as_const(acquired.artifacts)) {OperationItem item;item.phase="stored";item.artifact=a;item.publicationId=uuid();op.items.append(item);if(a.category=="images")images.append(a);}
-  if(!images.isEmpty()&&op.settings.previewCacheBytes>0){
+  const auto acquiredRoute=routeOf(op);
+  const bool acquiredLocal=job.localOnly||acquiredRoute.destination=="local"||acquiredRoute.profileId.isEmpty();
+  // Local-only captures defer History previews until after the automatic clipboard copy
+  // finishes, so saving and copying never wait on thumbnail generation.
+  if(!acquiredLocal&&!images.isEmpty()&&op.settings.previewCacheBytes>0){
    const auto make=[root=root_+"/artifacts",images,budget=op.settings.previewCacheBytes,pixels=op.settings.limits.imagePixels,high=op.settings.highResolutionPreviews,keep=op.settings.keepHistoryThumbnails]{
     QHash<QString,QString> made;ArtifactStore store(root);
     for(const auto& image:images)if(const auto path=store.preview(image,budget,pixels,high,keep);!path.isEmpty())made.insert(image.id,path);
@@ -3617,21 +3621,21 @@ void OperationService::finish(Operation op,JsonReply reply,bool alreadySaved) {
    if(!failures.isEmpty())fields["itemErrors"]=failures;
    logging::write(logOperation(),op.state()==OperationState::Completed||op.state()==OperationState::Cancelled?QtInfoMsg:QtWarningMsg,"Operation finished",fields);
   }
-  if(!op.active())queuePosters(op);
   if(!op.active())handOff(op);
   if(!op.active())if(auto watcher=finishWatchers_.take(id))watcher(op);
-  if(uploadCopies_.contains(id)){finishUploadCopies(op,reply);return;}
-  if(op.cancelled||op.state()==OperationState::Failed||op.state()==OperationState::Interrupted||op.action==diagnosticsAction) {emit outcome(op.publicJson());emit resultReady(op.id);releaseActive(op.id);if(reply)reply({},op.publicJson());return;}
-  performCopy(op,false,[this,id=op.id,reply](Error error,QJsonObject result) {releaseActive(id);if(reply)reply(error,result);});
+  if(uploadCopies_.contains(id)){if(!op.active())queuePosters(op);finishUploadCopies(op,reply);return;}
+  if(op.cancelled||op.state()==OperationState::Failed||op.state()==OperationState::Interrupted||op.action==diagnosticsAction) {if(!op.active())queuePosters(op);emit outcome(op.publicJson());emit resultReady(op.id);releaseActive(op.id);if(reply)reply({},op.publicJson());return;}
+  performCopy(op,false,[this,op,id=op.id,reply](Error error,QJsonObject result) {if(!op.active())queuePosters(op);releaseActive(id);if(reply)reply(error,result);});
  });
 }
 
 void OperationService::queuePosters(const Operation& op) {
  if(op.settings.previewCacheBytes<=0)return;
  for(const auto& item:op.items) {
-  if(item.artifact.category!="videos"||!item.artifact.previewPath.isEmpty())continue;
+  const bool deferredImage=item.artifact.category=="images"&&item.uploadStatus=="local_only";
+  if((item.artifact.category!="videos"&&!deferredImage)||!item.artifact.previewPath.isEmpty())continue;
   if(std::any_of(posterQueue_.cbegin(),posterQueue_.cend(),[&](const PosterTask& task){return task.itemId==item.artifact.id;}))continue;
-  PosterTask task;task.operationId=op.id;task.itemId=item.artifact.id;task.keep=op.settings.keepHistoryThumbnails;task.budget=op.settings.previewCacheBytes;task.maximumPixels=op.settings.limits.imagePixels;task.allCores=op.settings.unhingedMode;task.waiting.start();
+  PosterTask task;task.operationId=op.id;task.itemId=item.artifact.id;task.keep=op.settings.keepHistoryThumbnails;task.highResolution=op.settings.highResolutionPreviews;task.budget=op.settings.previewCacheBytes;task.maximumPixels=op.settings.limits.imagePixels;task.allCores=op.settings.unhingedMode;task.waiting.start();
   posterQueue_.append(std::move(task));
  }
  pumpPosters();
@@ -3863,7 +3867,7 @@ void OperationService::performCopy(Operation op,bool explicitCopy,JsonReply repl
  auto record=[guarded,path,reply,explicitCopy](Operation value,QJsonObject copy={}) {if(!guarded)return;
   copy["operationId"]=value.id;copy["action"]=value.action;copy["automatic"]=!explicitCopy;copy["copyStatus"]=value.copyStatus;
   logging::write(logClipboard(),value.copyStatus=="failed"?QtWarningMsg:QtInfoMsg,explicitCopy?"Copy finished":"Automatic copy finished",copy);
-  guarded->background([path,value](Error& e) {HistoryStore store(path);e=store.saveOperation(value);return value.publicJson();},[guarded,value,reply,explicitCopy,copy](Error e,QJsonObject result) {if(!guarded)return;emit guarded->changed(value.id);if(!e){if(explicitCopy)emit guarded->copyFinished(result,copy);else emit guarded->outcome(result);emit guarded->resultReady(value.id);}if(reply)reply(e,result);});};
+  guarded->background([path,value](Error& e) mutable {HistoryStore store(path);if(const auto current=store.operation(value.id);current.items.size()==value.items.size())for(int i=0;i<value.items.size();++i)if(current.items[i].artifact.id==value.items[i].artifact.id&&value.items[i].artifact.previewPath.isEmpty()&&!current.items[i].artifact.previewPath.isEmpty())value.items[i].artifact.previewPath=current.items[i].artifact.previewPath;e=store.saveOperation(value);return value.publicJson();},[guarded,value,reply,explicitCopy,copy](Error e,QJsonObject result) {if(!guarded)return;emit guarded->changed(value.id);if(!e){if(explicitCopy)emit guarded->copyFinished(result,copy);else emit guarded->outcome(result);emit guarded->resultReady(value.id);}if(reply)reply(e,result);});};
  if(!eligible) {
   op.copyStatus="suppressed";
   record(op,{{"suppression",explicitCopy?copyGuard(false,false,"superseded",ticket,invocation_,0,0):copyGuard(false,false,"newer_action",op.invocation,invocation_,op.clipboardRevision,source_.clipboardRevision())}});return;
