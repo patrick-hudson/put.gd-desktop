@@ -3225,6 +3225,51 @@ private slots:
   QCOMPARE(found(words("origin "+head1+" | "+ghp2+"@github.com/a/b.git"),QStringList{"key"}),
            (QStringList{"key: "+head1,"key: "+ghp2+"@github.com/a/b.git"}));
  }
+ // #3789: a labelled password wrapped at a hyphen onto the line below covers both halves as one key
+ // match (including in narrow multi-column cards and multi-hyphen wraps) without covering ordinary
+ // prose, dates, masked placeholders, or the next field's label.
+ void hyphenWrappedLabelledPasswords() {
+  // 1. Exact cases from #3789: French and English hyphen-wrapped passwords.
+  QCOMPARE(found(words("Mot de passe : Lumiere- | Lyon2026!"),QStringList{"key"}),
+           QStringList{"key: Lumiere- Lyon2026!"});
+  QCOMPARE(found(words("Mot de passe : Soleil- | Marseille2026!"),all),
+           QStringList{"key: Soleil- Marseille2026!"});
+  QCOMPARE(found(words("Password: Harbor- | Bridge2026!"),QStringList{"key"}),
+           QStringList{"key: Harbor- Bridge2026!"});
+  // 2. Multi-column booking card with Tesseract-style tight ink boxes (16 px above 24-25 px descender box).
+  const QList<RecognizedWord> twoColCard{
+   {"Mot",QRect(20,20,24,15),95,0},
+   {"de",QRect(52,20,16,15),95,0},
+   {"passe",QRect(76,22,40,15),95,0},
+   {":",QRect(124,20,8,15),95,0},
+   {"Lumiere-",QRect(140,20,64,16),95,0},
+   {"Chambre",QRect(420,20,56,16),95,0},
+   {"412",QRect(484,20,24,16),95,0},
+   {"Lyon2026!",QRect(20,48,72,24),95,1},
+   {"Check-out",QRect(420,48,72,16),95,1},
+   {"11:00",QRect(500,48,40,16),95,1},
+  };
+  QCOMPARE(found(twoColCard,all),QStringList{"key: Lumiere- Lyon2026!"});
+  // 3. Three-line hyphen wrap and short prefix.
+  QCOMPARE(found(words("Password: Harbor- | Lyon- | 2026!"),QStringList{"key"}),
+           QStringList{"key: Harbor- Lyon- 2026!"});
+  QCOMPARE(found(words("Password: Go- | Bridge2026!"),QStringList{"key"}),
+           QStringList{"key: Go- Bridge2026!"});
+  // 4. Trailing parenthetical note on line 2 stays visible while the strong password half is covered.
+  QCOMPARE(found(words("Mot de passe : Lumiere- | Lyon2026! (temporaire)"),QStringList{"key"}),
+           QStringList{"key: Lumiere- Lyon2026!"});
+  // 5. Negative guards:
+  // a) Prose wrapped at a hyphen ("Password: auto- / generated on first login") does not pull line 2.
+  QCOMPARE(found(words("Password: auto- | generated on first login"),QStringList{"key"}),
+           QStringList{"key: auto-"});
+  // b) Next field's label / ISO date / masked tail on line 2 stay uncovered.
+  QCOMPARE(found(words("Password: Harbor- | Username: alice"),QStringList{"key"}),
+           QStringList{"key: Harbor-"});
+  QCOMPARE(found(words("Password: Harbor- | 2026-12-24"),QStringList{"key"}),
+           QStringList{"key: Harbor-"});
+  QCOMPARE(found(words("Password: Harbor- | ****"),QStringList{"key"}),
+           QStringList{"key: Harbor-"});
+ }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {
   const auto candidates=words("Write to jane.doe@example.co.uk or call +44 20 7946 0958 | Patrick Hudson");
