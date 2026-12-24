@@ -349,7 +349,7 @@ def show_sensitive(ctx):
             title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
             _moved_to(ctx, *title)
         elif tray._budgie(ctx):     # after six seconds it is gone, but not while the pointer rests on it
-            tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
@@ -357,7 +357,7 @@ def show_sensitive(ctx):
         def shown():
             ctx.wait(in_front, shows, timeout=8, known=lambda: 3822 if tray._gnome_shell(ctx) and not ctx.broken else None)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
-        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
+        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon or tray._budgie(ctx) else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
     in_turn.end(ctx)
@@ -370,10 +370,11 @@ def _moved_to(ctx, x, y):
 
 
 def _button_below(ctx, image, title):
-    """The middle of Show on Cinnamon's banner, read in the part of it below the TITLE only, or None. In the strip that tray._click_title
-    reads, the white page around the dark banner cost the reader the button (Mint, 2026-12-24)."""
-    left, top = image.width - 500, title[1] + 4
-    lines = tray._ocr(ctx, image.crop((left, top, image.width - 20, top + 82)), layout=6)
+    """The middle of Show on Cinnamon's or Budgie's banner, read in the part of it below the TITLE only, or None. In the strip that
+    tray._click_title reads, the white page around the dark banner cost the reader the button (Mint and Budgie, 2026-12-24)."""
+    width, beside, height = (388, 12, 72) if tray._budgie(ctx) else (500, 20, 82)
+    left, top = image.width - width, title[1] + 4
+    lines = tray._ocr(ctx, image.crop((left, top, image.width - beside, top + height)), layout=6)
     place = tray._place_of(lines, 'Show', alone=True)
     return place and (left + place[0] + place[2] // 2, top + place[1] + place[3] // 2)
 
