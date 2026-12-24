@@ -165,14 +165,17 @@ def _wait_window(ctx, window):
         ctx.blocked('No unambiguous live geometry after waiting for ' + window + '.', issue=820)
 
 
-def _window_node(ctx, window, query):
-    """Click one app child through its bounds and its own window's guard."""
+def _window_node(ctx, window, query, there=None):
+    """Click one app child through its bounds and its own window's guard. THERE says whether put.gd still shows it: once it doesn't, the wait ends."""
     box = _wait_window(ctx, window)
     query = dict(query)
     query.setdefault('within', [box[k] for k in ('x', 'y', 'width', 'height')])
     def observed():
         nodes = ctx.accessible(dict(query, owned=True, visible=True, showing=True, enabled=True, pid=box['pid']))
-        return nodes[0] if len(nodes) == 1 and nodes[0].get('rect') else None
+        if len(nodes) == 1 and nodes[0].get('rect'):
+            return nodes[0]
+        if there and not there():
+            ctx.blocked('put.gd took the control away while the check looked for it')
     try:
         node = ctx.wait(observed, 'one enabled History child acquires live bounds')
     except RecipeFailed:
@@ -915,6 +918,8 @@ def saved_copy_strip(ctx):
         there = _state(ctx)['savedCopyVisible']
         return True if there else None if time.monotonic() - since > 9 else False
 
+    away = lambda: _hover_history_node(ctx, {'name': 'History items and upload activity'})
+
     def saved():
         """A copy made just now, with the pointer on its strip. A slow desktop gets there too late, and then another copy is made."""
         for _ in range(3):
@@ -923,7 +928,7 @@ def saved_copy_strip(ctx):
             ctx.expect(there is not False and _state(ctx)['savedPath'] == path, 'known completed saved copy')
             if there:
                 try:
-                    box, _, (x, y) = _window_node(ctx, 'history', button('copyHistorySavedPath'))
+                    box, _, (x, y) = _window_node(ctx, 'history', button('copyHistorySavedPath'), lambda: _state(ctx)['savedCopyVisible'])
                 except RecipeBlocked:
                     if _state(ctx)['savedCopyVisible']:
                         raise
@@ -937,6 +942,7 @@ def saved_copy_strip(ctx):
             if there:
                 data['same'](path)
                 return path
+            away()      # the next copy's strip must not appear under the pointer
         ctx.blocked('the strip was gone three times before the pointer got there')
     path = saved()
     _frame(ctx, 'before', '69-history-saved-copy')
@@ -965,8 +971,8 @@ def saved_copy_strip(ctx):
     ctx.expect(ctx.shell('test -s ' + shlex.quote(path))['returncode'] == 0, 'the saved copy is still there')
     _frame(ctx, 'after', '69b-history-dismissed-copy')
     _focus_items(ctx)       # the keyboard's focus on the strip would hold it too
+    away()      # from the x: put.gd never starts to count for a strip that appears under the pointer, and the pointer has to stop it
     saved()
-    away = lambda: _hover_history_node(ctx, {'name': 'History items and upload activity'})
     leave = [away]
 
     def held():
@@ -990,6 +996,7 @@ def saved_copy_strip(ctx):
 
     def again():
         leave[0] = away
+        away()
         saved()
     in_turn.look(ctx, pressed, left, again, shows='three seconds after the pointer left the strip is still there', kept=in_turn.SCREEN)
     gone = lambda: ctx.wait(lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'left alone, the strip goes away by itself', timeout=20)
