@@ -1655,7 +1655,14 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
   std::stable_sort(rest.begin(),rest.end(),[](const QString& a,const QString& b){return specificity.indexOf(a)<specificity.indexOf(b);});
   ui::runQuickRedact(g,candidates,head,sources,[g=QPointer<EditorWindow>(g),candidates,rest,sources,codeTexts,applyFound](editor::quickRedact::Result before){
    if(!g)return;
-   QSet<int> taken;for(const auto& match:std::as_const(before.matches))for(const int word:match.words)taken.insert(word);
+   // #3779: only words covered whole by `before` block later categories; a word covered only by a
+   // sub-word span (such as a URL's ?pwd= value) stays open so email/IP/name/list in the same word
+   // are still covered.
+   QSet<int> taken;
+   for(const auto& match:std::as_const(before.matches)){
+    QSet<int> spanned;for(const auto& sp:match.spans)spanned.insert(sp.word);
+    for(const int word:match.words)if(!spanned.contains(word))taken.insert(word);
+   }
    auto takenCodes=std::make_shared<QSet<int>>();
    for(const auto& cm:std::as_const(before.codeMatches))takenCodes->insert(cm.index);
    auto merged=std::make_shared<editor::quickRedact::Result>(std::move(before));

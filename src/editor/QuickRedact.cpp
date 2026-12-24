@@ -1802,11 +1802,7 @@ bool webhookCredentialsMasked(const QString& url) {
 // #3779: password query parameter names in web links (Zoom ?pwd=, meeting ?passcode=, ?password=,
 // ?passwd=, ?pass=, ?passphrase=, ?pw=, ?pin=, compound names like meeting_pwd / room_passcode,
 // and Microsoft Teams /meet/...?p=).
-bool urlPasswordParam(const QString& rawName,bool meetingContext=false) {
- const auto lower=rawName.toLower();
- static const QSet<QString> exact{"pwd","passcode","password","passwd","pass","passphrase","pw","pin"};
- if(exact.contains(lower))return true;
- if(meetingContext&&lower==QLatin1String("p"))return true;
+QStringList queryParamParts(const QString& rawName) {
  QStringList parts;QString part;
  for(qsizetype i=0;i<rawName.size();++i){
   const auto c=rawName.at(i);
@@ -1816,6 +1812,14 @@ bool urlPasswordParam(const QString& rawName,bool meetingContext=false) {
   part+=c;
  }
  if(!part.isEmpty())parts.append(part.toLower());
+ return parts;
+}
+bool urlPasswordParam(const QString& rawName,bool meetingContext=false) {
+ const auto lower=rawName.toLower();
+ static const QSet<QString> exact{"pwd","passcode","password","passwd","pass","passphrase","pw","pin"};
+ if(exact.contains(lower))return true;
+ if(meetingContext&&lower==QLatin1String("p"))return true;
+ const auto parts=queryParamParts(rawName);
  if(parts.size()<2||settingWords().contains(parts.last()))return false;
  return std::any_of(parts.cbegin(),parts.cend(),[](const QString& p){return exact.contains(p);});
 }
@@ -1828,11 +1832,13 @@ bool urlPasswordValue(const QString& rawValue,const QString& rawName,bool meetin
     ||(rawValue.size()>=3&&rawValue.at(0).isLetter()&&rawValue.at(1)==':'&&(rawValue.at(2)=='/'||rawValue.at(2)=='\\')))return false;
  if(rawName==QLatin1String("PWD")&&rawValue.contains('/'))return false;
  const auto lower=rawName.toLower();
+ const auto parts=queryParamParts(rawName);
+ const bool isPin=lower==QLatin1String("pin")||parts.contains(QLatin1String("pin"));
  const bool allDigits=std::all_of(rawValue.cbegin(),rawValue.cend(),[](QChar c){return c.isDigit();});
  if(lower==QLatin1String("p")&&(!meetingContext||rawValue.size()<6||allDigits))return false;
- // For short/ambiguous parameter names (?pass=season, ?pw=1200, ?pin=home), require code/password shape.
+ // For short/ambiguous parameter names (?pass=season, ?pw=1200, ?pin=home, ?map_pin=48.85,2.35), require code/password shape.
  if(lower==QLatin1String("pw")&&allDigits&&!meetingContext&&rawValue.size()<6)return false;
- if(lower==QLatin1String("pin")&&(rawValue.contains(',')||(!hasDigit(rawValue))))return false;
+ if(isPin&&(rawValue.contains(',')||rawValue.contains('.')||!hasDigit(rawValue)))return false;
  if(lower==QLatin1String("pass")||lower==QLatin1String("pw")||lower==QLatin1String("p")){
   static const QRegularExpression plainWord(QStringLiteral("^[A-Za-z][a-z]{3,}$"));
   if(plainWord.match(rawValue).hasMatch())return false;
@@ -1840,11 +1846,7 @@ bool urlPasswordValue(const QString& rawValue,const QString& rawName,bool meetin
  const bool allowNumeric=lower!=QLatin1String("p")&&(lower!=QLatin1String("pw")||meetingContext||rawValue.size()>=6);
  return secretValue(rawValue,allowNumeric)&&!publicValue(rawValue);
 }
-bool looksLikeWebUrl(const QString& text) {
- static const QRegularExpression web(QStringLiteral("(?i)(?:https?:/{1,2}[^\\s]+|(?:^|[\"'`(<\\[{\\s])(?![^\\s]*@)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,15}/[^\\s]*)"));
- return web.match(text).hasMatch();
-}
-QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QSet<int>& urlSpanWords={}) {
+QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,QList<WordSpan>>& urlCovered={}) {
  QList<QList<int>> out;
  const int pieces=int(segment.words.size());
  const auto glyph=[&](int piece){const int w=segment.words.at(piece);return double(candidates.at(w).rect.width())/qMax<qsizetype>(1,plain.at(w).size());};
@@ -1962,10 +1964,15 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
    const auto value=pattern==&bare?m.captured(3):!m.captured(3).isEmpty()?m.captured(3):!m.captured(4).isEmpty()?m.captured(4):m.captured(5);
    if(m.captured(2)==QLatin1String(",")&&!(hasDigit(value)&&std::any_of(value.cbegin(),value.cend(),[](QChar c){return c.isLetter();})))continue;
    const bool declared=m.captured(2)==QLatin1String(":")&&(pattern==&inner?m.capturedLength(5)>0:!QStringLiteral("\"'").contains(text.at(qMax(0,m.capturedStart(3)-1))));
-   // #3779: password query parameters inside a web link are handled by urlPasswordMatches() with sub-word
-   // spans so the rest of the link stays readable.
-   const bool querySep=m.captured(2)==QLatin1String("=")&&(m.capturedStart(0)<text.size()&&(text.at(m.capturedStart(0))=='?'||text.at(m.capturedStart(0))=='&'));
-   if(urlPasswordParam(m.captured(1))&&(urlSpanWords.contains(segment.words.at(p))||(querySep&&looksLikeWebUrl(text))))continue;
+   // #3779: skip only when urlPasswordMatches() actually covered this exact parameter's value,
+   // so sub-word spans stay narrow without ever dropping anything structuralMatches() covered before.
+   const int valGroup=pattern==&bare?3:(!m.captured(3).isEmpty()?3:!m.captured(4).isEmpty()?4:5);
+   const int vFrom=int(m.capturedStart(valGroup)),vTo=int(m.capturedEnd(valGroup));
+   const auto coveredByUrl=[&](int w,int fromOff,int toOff){
+    const auto it=urlCovered.constFind(w);if(it==urlCovered.cend())return false;
+    return std::any_of(it->cbegin(),it->cend(),[&](const WordSpan& s){return s.from<=fromOff&&s.to>=toOff;});
+   };
+   if(m.captured(2)==QLatin1String("=")&&coveredByUrl(segment.words.at(p),vFrom,vTo))continue;
    if(secretName(m.captured(1))&&secretValue(value,passwordName(m.captured(1)),m.captured(1),declared)){
     int last=p;while(last+1<pieces&&glued(last+1))++last;
     // A quoted value whose closing quote is in a later word ("N4!&v" "blue-lake\"}") runs to it (Sol on #1916).
@@ -1993,9 +2000,12 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
    if(before.hasMatch()&&right.left()-(left.right()+1)<=0.2*height&&2*std::abs(left.center().y()-right.center().y())<=height)name=before.captured(1)+name;
   }
   if(!secretName(name))continue;
-  // #3779: a wrapped URL password parameter (such as "passcode=482913" on line 2 after "https://…?")
-  // is handled by urlPasswordMatches() with sub-word spans so the rest of the link stays readable.
-  if(m.captured(2)==QLatin1String("=")&&urlPasswordParam(name)&&urlSpanWords.contains(segment.words.at(p)))continue;
+  // #3779: skip only when urlPasswordMatches() already covered this assignment's value on this word.
+  if(m.captured(2)==QLatin1String("=")){
+   const int vFrom=int(m.capturedEnd()),vTo=pieceEnd(p)-segment.starts.at(p);
+   const auto it=urlCovered.constFind(segment.words.at(p));
+   if(vFrom<vTo&&it!=urlCovered.cend()&&std::any_of(it->cbegin(),it->cend(),[&](const WordSpan& s){return s.from<=vFrom&&s.to>=vTo;}))continue;
+  }
   // The value in the same piece: that piece and what recognition split off it.
   const int valueAt=segment.starts.at(p)+int(m.capturedEnd());
   if(valueAt<pieceEnd(p)){
@@ -2951,8 +2961,9 @@ QList<QList<int>> labelledMatches(const QList<int>& line,const QList<int>& below
    QStringList named;for(int w=start;w<=j;++w)named.append(text(w));
    auto name=named.join('_');while(!name.isEmpty()&&colons.contains(name.back()))name.chop(1);
    const bool declared=(text(j).endsWith(':')||(j+1<n&&text(j+1)==QLatin1String(":"))||gluedColon)&&!quotedValue(firstVal);
-   static const QRegularExpression sepWord(QStringLiteral("^[|\u00B7\u2022\u2014\u2013/]$")),codeVal(QStringLiteral("^[A-Za-z0-9_-]{4,32}$"));
-   const bool inlineCode=kind==Label::Password&&words.size()==1&&last+1<n&&(sepWord.match(text(last+1)).hasMatch()||text(last+1).startsWith('('))&&hasDigit(bareValue(firstVal))&&codeVal.match(bareValue(firstVal)).hasMatch();
+   static const QRegularExpression sepWord(QStringLiteral("^[|\u00B7\u2022\u2014\u2013/]$")),codeVal(QStringLiteral("^[A-Za-z0-9_-]{4,32}$")),yearVal(QStringLiteral("^(?:19|20)\\d\\d$"));
+   const auto bareInline=bareValue(firstVal);
+   const bool inlineCode=name.contains(QLatin1String("passcode"),Qt::CaseInsensitive)&&words.size()==1&&last+1<n&&(sepWord.match(text(last+1)).hasMatch()||text(last+1).startsWith('('))&&hasDigit(bareInline)&&codeVal.match(bareInline).hasMatch()&&!yearVal.match(bareInline).hasMatch();
    if(space<=16||row)ok=secretValue(judged,numeric,name,declared)&&(connector?strongValue(extra.isEmpty()?firstVal:judged):(ends||strongValue(firstVal)||quotedSpan||inlineCode));
   }else if(start==0&&ends&&space>=3&&space<=80){
    static const QString lead=QStringLiteral("\"'`“‘([{+-:："),trail=QStringLiteral(":：=\"'`”’)]}");
@@ -3843,9 +3854,11 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  const auto shown=publicWords(lines,plain,candidates);
  const auto keys=lines.keys();
  // #3779: password parameters in web links (single-line and wrapped), with sub-word spans.
- QSet<int> urlSpanWords;QHash<int,QList<WordSpan>> urlSpansByWord;
+ QHash<int,QList<WordSpan>> urlCovered,urlSpansByWord;
  for(auto& um:urlPasswordMatches(keys,lines,plain,candidates)){
-  for(const auto& sp:std::as_const(um.spans)){urlSpanWords.insert(sp.word);urlSpansByWord[sp.word].append(sp);}
+  QSet<int> spannedInMatch;
+  for(const auto& sp:std::as_const(um.spans)){spannedInMatch.insert(sp.word);urlCovered[sp.word].append(sp);urlSpansByWord[sp.word].append(sp);}
+  for(const int w:std::as_const(um.words))if(!spannedInMatch.contains(w))urlCovered[w].append({w,0,int(plain.at(w).size())});
   out.append(std::move(um.words));why.append(um.rules.join(','));outSpans.append(std::move(um.spans));
  }
  // #2825: a key ID read with too few characters ("AKIAAADAA"), known by its width: a word of capitals and digits that starts
@@ -3958,7 +3971,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
     }
     if(closed){k=j;continue;}
    }}
-  for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates,urlSpanWords),QStringLiteral("structural"));
+  for(const auto& segment:segments(line,plain,candidates,true))add(structuralMatches(segment,plain,candidates,urlCovered),QStringLiteral("structural"));
   add(wrappedWebhookMatches(keys,k,lines,plain,candidates,shown,hasConfidence),QStringLiteral("structural"));
   // #1941, #3789: labelled values beside or below their label (including hyphen-wrapped values),
   // command-line flags and cookies.
@@ -5077,7 +5090,16 @@ QList<Form> nameForms(const QString& login,const QString& realName) {
 }
 // A hit keeps the words no earlier match claimed, as for keys: dropping it
 // would leave a name bare because a neighbour took one of its words.
-void claim(const QString& category,QList<int> words,QSet<int>& taken,QList<Match>& matches,const QString& rule={}) {
+void claim(const QString& category,QList<int> words,QSet<int>& taken,QList<Match>& matches,const QString& rule={},QSet<int>* spannedKey=nullptr) {
+ if(spannedKey&&!spannedKey->isEmpty()){
+  // #3779: if a name/list match touches a word only partially covered by a key span, promote that word
+  // to whole-word coverage so the other private text in the same word is never left readable.
+  for(int w:words){
+   if(!spannedKey->contains(w))continue;
+   for(auto& m:matches)if(m.words.contains(w))m.spans.erase(std::remove_if(m.spans.begin(),m.spans.end(),[&](const WordSpan& s){return s.word==w;}),m.spans.end());
+   spannedKey->remove(w);taken.insert(w);
+  }
+ }
  words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w);}),words.end());
  if(words.isEmpty())return;
  std::sort(words.begin(),words.end());words.erase(std::unique(words.begin(),words.end()),words.end());
@@ -5811,12 +5833,16 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   progress(partial);
  };
  if(name||list){
-  QSet<int> taken;for(const auto& match:std::as_const(result.matches))for(const int w:match.words)taken.insert(w);
+  QSet<int> taken,spannedKey;
+  for(const auto& match:std::as_const(result.matches)){
+   QSet<int> spanned;for(const auto& sp:match.spans)spanned.insert(sp.word);
+   for(const int w:match.words)(spanned.contains(w)?spannedKey:taken).insert(w);
+  }
   const auto full=wrappingLines(ordered);
   QList<QString> plain,literal;for(const auto& word:ordered){plain.append(normalized(word.text));literal.append(literalView(word.text));}
   if(name&&!cancelled()){
    const auto joined=join(literal,ordered,false,QStringLiteral("name"),full);
-   for(const auto& f:nameForms(sources.login,sources.realName))for(const auto& words:formHits(joined,f))claim("name",words,taken,result.matches,QStringLiteral("name.account"));
+   for(const auto& f:nameForms(sources.login,sources.realName))for(const auto& words:formHits(joined,f))claim("name",words,taken,result.matches,QStringLiteral("name.account"),&spannedKey);
    // #1942: a shell prompt whose "@" recognition read as a letter or two, or lost
    // ("mriveraPmint:~$", "hsatofinova:~$", "ychenorion:~$"), runs the login into the host,
    // so no word edge ends it. A prompt-shaped word (host, ":", then "~" or "/") that starts
@@ -5831,7 +5857,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
      if(!held)continue;
      // The words the login reaches into, after the two characters it may follow.
      QList<int> words{w};for(auto length=literal.at(w).size();length<login.size()+2&&w+words.size()<ordered.size()&&splitName(ordered,w+int(words.size()));){length+=literal.at(w+words.size()).size();words.append(w+int(words.size()));}
-     claim("name",words,taken,result.matches,QStringLiteral("name.prompt"));
+     claim("name",words,taken,result.matches,QStringLiteral("name.prompt"),&spannedKey);
     }
   }
   // A home folder names the login, so there one character of it may be read wrong, lost or added ("/home/lvates/" for
@@ -5850,9 +5876,9 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
     // Both pieces first, since the first alone may be one character short ("/home/lyate" "s"). claim() leaves out what is covered already.
     if(slash&&found.capturedEnd()==plain.at(w).size()&&w+1<ordered.size()&&ordered.at(w+1).line==ordered.at(w).line){
      const auto& a=ordered.at(w).rect;const auto& b=ordered.at(w+1).rect;const auto more=rest.match(plain.at(w+1)).captured();
-     if(!more.isEmpty()&&b.left()-a.right()-1<=qMax(a.height(),b.height())/2&&same(found.captured(2)+more)){claim("name",{w,w+1},taken,result.matches,QStringLiteral("name.home"));break;}
+     if(!more.isEmpty()&&b.left()-a.right()-1<=qMax(a.height(),b.height())/2&&same(found.captured(2)+more)){claim("name",{w,w+1},taken,result.matches,QStringLiteral("name.home"),&spannedKey);break;}
     }
-    if(!taken.contains(w)&&(same(found.captured(3))||(slash&&editDistance(literalView(found.captured(3)),login)<=1)))claim("name",{w},taken,result.matches,QStringLiteral("name.home"));
+    if(!taken.contains(w)&&(same(found.captured(3))||(slash&&editDistance(literalView(found.captured(3)),login)<=1)))claim("name",{w},taken,result.matches,QStringLiteral("name.home"),&spannedKey);
    }
   }
   if(list&&!cancelled()){
@@ -5860,7 +5886,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    const auto joined=join(literal,ordered,false,QStringLiteral("list"),full);
    QList<Form> forms;for(const auto& term:sources.terms){auto f=form(termParts(term));if(!f.parts.isEmpty())forms.append(f);}
    std::stable_sort(forms.begin(),forms.end(),[](const Form& a,const Form& b){return a.weight>b.weight;});
-   for(const auto& f:std::as_const(forms)){if(cancelled())break;for(const auto& words:formHits(joined,f))claim("list",words,taken,result.matches,QStringLiteral("list.word"));}
+   for(const auto& f:std::as_const(forms)){if(cancelled())break;for(const auto& words:formHits(joined,f))claim("list",words,taken,result.matches,QStringLiteral("list.word"),&spannedKey);}
   }
   if(cancelled()){skipRest(0);return mapped(std::move(result),original);}
   publish(false);
@@ -5915,7 +5941,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
      if(subject.lineBreak>=0&&!(hit.start<=subject.lineBreak&&hit.start+hit.length>subject.lineBreak))continue;
      if(!subject.gaps.isEmpty()&&!crossesGaps(subject,hit,words))continue;
      if(hit.subject>=asRead&&!repairCounts(repaired.at(hit.subject-asRead),hit,dots.at(p)))continue;
-     claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches,QStringLiteral("list.pattern.%1").arg(p+1));
+     claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches,QStringLiteral("list.pattern.%1").arg(p+1),&spannedKey);
     }
    }
    publish(true);
@@ -6371,11 +6397,17 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // Keys and tokens first: the most specific kind, matched line by line.
  // A key match that overlaps an earlier one keeps its other words: dropping it
  // would leave a token bare because a neighbour claimed one of its words.
+ // #3779: words covered only by sub-word spans are tracked in `spannedKey` rather than `taken`
+ // so later categories (email, ip, card, phone) matching outside those spans promote the word
+ // to whole-word coverage instead of leaving the other secret readable.
+ QHash<int,QList<WordSpan>> spannedKey;
  if(chosen.contains("key"))for(auto [words,rules,spans]:keyMatches(candidates,plain)){
-  words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w);}),words.end());
+  words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return taken.contains(w)||spannedKey.contains(w);}),words.end());
   if(words.isEmpty())continue;
   spans.erase(std::remove_if(spans.begin(),spans.end(),[&](const WordSpan& s){return !words.contains(s.word);}),spans.end());
-  for(int w:words){taken.insert(w);keyTaken.insert(w);}matches.append({"key",words,"key."+rules.join(QStringLiteral(",key.")),spans});
+  QSet<int> spanned;for(const auto& sp:std::as_const(spans)){spanned.insert(sp.word);spannedKey[sp.word].append(sp);}
+  for(int w:words)if(!spanned.contains(w)){taken.insert(w);keyTaken.insert(w);}
+  matches.append({"key",words,"key."+rules.join(QStringLiteral(",key.")),spans});
  }
  // The rules run in order of specificity; a word belongs to the first match.
  for(const auto& rule:rules()){
@@ -6808,6 +6840,26 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
    words.erase(std::remove_if(words.begin(),words.end(),[&](int w){return joined.contains(w);}),words.end());
+   // #3779: if this match touches a word only partially covered by a key span, check whether every
+   // hit on that word already lies inside the key's span (e.g. a numeric passcode matching phone);
+   // otherwise promote the word to whole-word coverage so the other secret in the word is covered.
+   if(!spannedKey.isEmpty()&&std::any_of(words.cbegin(),words.cend(),[&](int w){return spannedKey.contains(w);})){
+    bool allInside=true;
+    for(const int w:std::as_const(words)){
+     const auto kit=spannedKey.constFind(w);
+     if(kit==spannedKey.cend()){allInside=false;continue;}
+     const auto sit=item.spans.constFind(w);
+     const bool inside=sit!=item.spans.cend()&&!sit->isEmpty()&&std::all_of(sit->cbegin(),sit->cend(),[&](const Span& s){
+      return std::any_of(kit->cbegin(),kit->cend(),[&](const WordSpan& ks){return ks.from<=s.from&&ks.to>=s.to;});
+     });
+     if(!inside){
+      allInside=false;
+      for(auto& m:matches)if(m.words.contains(w))m.spans.erase(std::remove_if(m.spans.begin(),m.spans.end(),[&](const WordSpan& s){return s.word==w;}),m.spans.end());
+      spannedKey.remove(w);taken.insert(w);keyTaken.insert(w);
+     }
+    }
+    if(allInside)continue;
+   }
    // #1941: a phone or card match whose only taken words are a key's keeps the rest while the rest is still a
    // number of its kind: one joined across a column to a recovery code or a seed word ("+91 98828 72263" "21.")
    // stays covered. The whole number was validated: what the key left of it stays covered (Sol on #1952: "212 555"

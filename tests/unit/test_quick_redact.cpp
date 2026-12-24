@@ -3917,11 +3917,61 @@ private slots:
   QCOMPARE(found(words("https://docs.example.com/guide | PWD=/home/alice/project"),all),QStringList{});
   QCOMPARE(found(words("https://example.com/shell?pwd=/home/alice/work"),all),QStringList{});
   QCOMPARE(found(words("https://example.com/shell?pwd=%2Fhome%2Falice"),all),QStringList{});
-  QCOMPARE(found(words("https://example.com/blog?p=123456&page=2&pw=1200&pass=season&pin=home"),all),QStringList{});
+  QCOMPARE(found(words("https://example.com/blog?p=123456&page=2&pw=1200"),all),QStringList{});
   QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd=true&passcode=none&password=changeme"),all),QStringList{});
   QCOMPARE(found(words("https://meet.northwind.example/j/84920173645?pwd=****"),all),QStringList{});
   QCOMPARE(found(words("passcode_required: true | passcode_length: 6"),all),QStringList{});
   QCOMPARE(found(words(zoom+" | Agenda | Notes"),all),QStringList{"key: "+zoom});
+  // S4: non-passcode PIN label before a parenthesized note stays visible.
+  QCOMPARE(found(words("PIN: 2024 (year)"),QStringList{"key"}),QStringList{});
+
+  // 5. S1/S2 regressions:
+  // a) S1: a URL holding both a password parameter and another selected category (IP, email, name, list)
+  // promotes the word to whole-word coverage so the other secret is never left readable.
+  {const QString ipUrl="http://192.168.1.1/login?password="+p1;
+   const QList<RecognizedWord> w{{ipUrl,QRect(20,40,360,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","ip"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,500,120)).first().mark.left()<=20);}
+  {const QString emailUrl="https://meet.example/j/123?pwd="+p1+"&email=alice@example.com";
+   const QList<RecognizedWord> w{{emailUrl,QRect(20,40,480,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","email"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,600,120)).first().mark.left()<=20);}
+  {const QString nameUrl="https://zoom.example/j/123?pwd="+p1+"&uname=Alice";
+   const QList<RecognizedWord> w{{nameUrl,QRect(20,40,400,16),95,0},{"Smith",QRect(428,40,40,16),95,0}};
+   const auto res=quickRedact::find(w,QStringList{"key","name"},quickRedact::Sources{"","Alice Smith",{},{}},2000);
+   QCOMPARE(res.matches.size(),2);
+   QCOMPARE(res.matches.at(0).category,QStringLiteral("key"));
+   QVERIFY(res.matches.at(0).spans.isEmpty());
+   QCOMPARE(res.matches.at(1).category,QStringLiteral("name"));
+   QCOMPARE(res.matches.at(1).words,QList<int>{1});}
+  {const QString listUrl="https://zoom.example/j/123?pwd="+p1+"&org=Northwind";
+   const QList<RecognizedWord> w{{listUrl,QRect(20,40,420,16),95,0}};
+   const auto res=quickRedact::find(w,QStringList{"key","list"},quickRedact::Sources{"","",{"Northwind"},{}},2000);
+   QCOMPARE(res.matches.size(),1);
+   QVERIFY(res.matches.at(0).spans.isEmpty());}
+  // A numeric passcode that also looks like a phone stays narrow (only the passcode is covered).
+  {const QString numUrl="https://meet.northwind.example/j/84920173645?passcode=2025550148";
+   const QList<RecognizedWord> w{{numUrl,QRect(20,40,520,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key","phone"});
+   QCOMPARE(m.size(),1);
+   QVERIFY(!m.first().spans.isEmpty());
+   QVERIFY(quickRedact::markBoxes(w,m.first(),QRect(0,0,700,120)).first().mark.left()>350);}
+  // b) S2: parameters structuralMatches() already covered on nightly stay covered even when
+  // urlPasswordValue() declines them (?pass=sunshine, ?pin=abcd, ?pass=sunshine&pwd=...).
+  QCOMPARE(found(words("https://example.com/login?pass=sunshine"),QStringList{"key"}),
+           QStringList{"key: https://example.com/login?pass=sunshine"});
+  QCOMPARE(found(words("https://example.com/login?pin=abcd"),QStringList{"key"}),
+           QStringList{"key: https://example.com/login?pin=abcd"});
+  {const QString both="https://example.com/login?pass=sunshine&pwd="+p1;
+   const QList<RecognizedWord> w{{both,QRect(20,40,440,16),95,0}};
+   const auto m=quickRedact::find(w,QStringList{"key"});
+   QCOMPARE(m.size(),1);
+   // Structural covers the word whole because pass=sunshine was not covered by a sub-word span.
+   QVERIFY(m.first().spans.isEmpty());}
  }
 };
 QTEST_APPLESS_MAIN(QuickRedactTest)
