@@ -4083,6 +4083,7 @@ void ScrollTracker::watchVeils(const std::vector<uint8_t>& rows, long long curPo
         else
           to = (cameIn ? at(j).maxPos : at(j).minPos) + bar.hi;
         for (long long p = from; at(j).fits > 0 && p < to; ++p) doubt(p, j);
+        restoreStart(j, side, bar);
       }
       k = last + 1;
     }
@@ -4096,6 +4097,38 @@ void ScrollTracker::doubt(long long p, int k) {
   const int last = int(bandLo_.size()) - 2;
   for (int c = k ? bandLo_[size_t(k)] : 0; c < (k == last ? cells_ : bandLo_[size_t(k) + 1]); ++c)
     again[c >> 6] |= 1ull << (c & 63);
+}
+
+// The rows beside such a bar in the frame the capture started with go under it
+// with the first steps. Until the bar was known, its blurred look and its line
+// were written over what nothing had proved yet: a row only that frame showed
+// clear, the plain inside of a picture. They are written from that frame again,
+// but where the line may have been in it, a clear look still replaces that.
+void ScrollTracker::restoreStart(int k, int side, const Bar& bar) {
+  const long long went = side ? start_.low - start_.pos : start_.high - start_.pos;
+  if (start_.pixels.empty() || went == 0) return;
+  constexpr int kLine = 4;  // the bar's own line, beyond its edge
+  const int B = int(bandLo_.size()) - 1, words = store_->words;
+  std::vector<uint64_t> blocked, mask(static_cast<size_t>(words));
+  blockedWords(blocked);
+  const long long from = side ? bar.lo + went - kLine : bar.lo, to = side ? bar.hi : bar.hi + went + kLine;
+  for (int y = int(std::max(0LL, from)); y < std::min<long long>(height_, to); ++y) {
+    const long long p = start_.pos + y;
+    if (!store_->has(p) || store_->isDyn(p, k)) continue;
+    const bool onLine = side ? y >= bar.lo - kLine : y < bar.hi + kLine;
+    const size_t at = size_t(p - store_->origin) * size_t(words);
+    const uint64_t* blk = &blocked[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(words)];
+    std::fill(mask.begin(), mask.end(), 0);
+    for (int c = k ? bandLo_[size_t(k)] : 0; c < (k == B - 1 ? cells_ : bandLo_[size_t(k) + 1]); ++c)
+      mask[size_t(c >> 6)] |= 1ull << (c & 63);
+    for (int w = 0; w < words; ++w) {
+      mask[size_t(w)] &= ~blk[w];
+      uint64_t& again = store_->again[at + size_t(w)];
+      again = onLine ? again | mask[size_t(w)] : again & ~mask[size_t(w)];
+    }
+    const uint16_t* bands = &start_.bands[size_t(y) * size_t(B) * 2];
+    writeCells(p, &start_.pixels[size_t(y) * size_t(width_) * 4], bands, bands + B, mask.data(), 2, blk);
+  }
 }
 
 // Whether a page row that changed between two rows of the screen, from <= to,
@@ -4365,7 +4398,7 @@ bool ScrollTracker::observeDynamic(const Signature& cur, const Signature& other,
     const int step = storeDiff ? kDynHits : 1;
     if (veiled == Veiled::Perhaps && bandAlreadySaved(p, k)) {
       const Bar& top = bars_[size_t(k) * 2];
-      heldHits_[{p, k, !(top.hi > 0 && std::min(y, y + dp) < top.hi)}] += step;
+      heldHits_[{p, k, !(top.hi > 0 && !top.sure && std::min(y, y + dp) < top.hi)}] += step;
       return;
     }
     count(p, k, step);
@@ -6359,6 +6392,7 @@ void ScrollTracker::followPinned(const Signature& cur, const Signature& ref, int
       veils_.clear();
       bars_.clear();
       heldHits_.clear();
+      start_ = Start{};
     }
     for (int g = 0; g < groups; ++g) {
       const int s = viewMoved && shiftOf[size_t(g)] == INT_MIN ? viewOnly[size_t(g)] : shiftOf[size_t(g)];
@@ -7638,6 +7672,27 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
   }
 }
 
+// Keeps the last frame before the first step, for restoreStart(), while the
+// capture is young.
+void ScrollTracker::keepStart(const FrameView& f, const Signature& cur, bool first, long long pos) {
+  if (bottom_ - top_ > height_ + height_ / 2) {
+    start_ = Start{};
+    return;
+  }
+  if (first) start_.pos = start_.low = start_.high = pos;
+  start_.low = std::min(start_.low, pos);
+  start_.high = std::max(start_.high, pos);
+  if (start_.low != start_.high || (!first && start_.pixels.empty())) return;
+  const size_t B = bandLo_.size() - 1;
+  start_.pixels.resize(size_t(height_) * size_t(width_) * 4);
+  start_.bands.resize(size_t(height_) * B * 2);
+  for (int y = 0; y < height_; ++y) {
+    std::memcpy(&start_.pixels[size_t(y) * size_t(width_) * 4], f.row(y), size_t(width_) * 4);
+    std::memcpy(&start_.bands[size_t(y) * B * 2], cur.bandRow(y), B * 2);
+    std::memcpy(&start_.bands[size_t(y) * B * 2 + B], cur.bandTexRow(y), B * 2);
+  }
+}
+
 void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signature* ref, int d, long long pos,
                                TrackResult& r) {
   ++frameSerial_;
@@ -7649,6 +7704,7 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
   }
   const bool first = !hasFrame_;
   hasFrame_ = true;
+  keepStart(f, cur, first, pos);
   if (first) {
     // The most common colour of the first screen: the plain colour of what
     // no frame showed clear, where no pinned part says otherwise.

@@ -511,6 +511,9 @@ class ScrollTracker {
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void watchVeils(const std::vector<uint8_t>& rows, long long curPos, int dp);
   void doubt(long long p, int k);
+  struct Bar;
+  void restoreStart(int k, int side, const Bar& bar);
+  void keepStart(const FrameView& f, const Signature& cur, bool first, long long pos);
   enum class Veiled { No, Perhaps, Yes };
   Veiled underVeil(int k, int from, int to) const;
   bool veiledCells(int y, std::vector<uint64_t>& out) const;
@@ -918,6 +921,12 @@ class ScrollTracker {
   };
   std::vector<Bar> bars_;
   std::vector<uint8_t> barKnown_;  // that there was a sure one
+  // The last frame before the capture's first step, and how far it went since.
+  struct Start {
+    long long pos = 0, low = 0, high = 0;
+    std::vector<uint8_t> pixels;
+    std::vector<uint16_t> bands;  // per row: the band values, then their texture
+  } start_;
   // Changes of the page that wait until it is known whether a bar made them: the
   // page row, the band and whether the bar is the one at the foot, with the hits.
   std::map<std::tuple<long long, int, bool>, int> heldHits_;

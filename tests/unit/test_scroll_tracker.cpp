@@ -9359,7 +9359,10 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
   if (t.bottom - t.top != hi - lo) return check(name, false);
   const auto image = canvas.image(t.top, t.bottom);
   // Not the bar's own place in the picture, nor what no frame showed without it.
-  const int y0 = lo + (foot ? 0 : 2 * kBar), y1 = hi - (foot ? 2 * kBar : 0);
+  // Downwards the rows beside it count: they go under it first, and only the
+  // capture's first frame shows them clear.
+  const bool down = !foot && !up;
+  const int y0 = lo + (foot ? 0 : down ? kBar : 2 * kBar), y1 = hi - (foot ? 2 * kBar : 0);
   int film = INT_MAX;
   std::vector<int> off(size_t(W / 8) * size_t((y1 - y0) / 8 + 1), 0);
   for (int y = y0; y < y1; ++y)
@@ -9380,7 +9383,7 @@ void testSeeThroughBar(const char* name, bool dark, bool foot, bool up, int from
   }
   if (bad) std::fprintf(stderr, "  %s: %d pieces of text off\n", name, int(bad));
   // A few are left where the first frames showed the bar's place only through it.
-  check(name, bad <= 12);
+  check(name, bad <= (down ? 5 : 12));
   if (under == Under::Video) check((std::string(name) + ": one picture of the video").c_str(), film == 0);
 }
 
