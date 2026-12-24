@@ -9,8 +9,12 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QWindow>
 using namespace putgd;
@@ -19,6 +23,7 @@ using namespace putgd::test;
 class DesktopFixture : public QDBusVirtualObject {
 public:
     QString server = "fixture";
+    QString appIcon;
     QStringList actions;
     QVariantMap hints;
     QString opened;
@@ -36,6 +41,7 @@ public:
         if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{server, "", "", ""}));
         if (message.member() == "GetCapabilities") return connection.send(message.createReply(QVariantList{QStringList{"actions", "body"}}));
         if (message.member() == "Notify") {
+            appIcon = args.value(2).toString();
             actions = args.value(5).toStringList();
             hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
             if (holdNotifyReply) { heldNotifyCalls.append(message); return true; }
@@ -111,7 +117,45 @@ private slots:
             QCOMPARE(desktop.hints["urgency"].toInt(), 1);
             QVERIFY(!desktop.hints.contains("transient"));
             QCOMPARE(desktop.hints.contains("x-putgd-warning"), warning);
+            QCOMPARE(desktop.hints["desktop-entry"].toString(), QStringLiteral("putgd"));
         }
+        // #3941: when running inside an AppImage with putgd-ui.desktop registered, Notify names putgd-ui.
+        QTemporaryDir xdg;
+        QVERIFY(xdg.isValid());
+        const auto savedAppDir = qEnvironmentVariable("APPDIR");
+        const bool hadAppDir = qEnvironmentVariableIsSet("APPDIR");
+        const auto savedDataHome = qEnvironmentVariable("XDG_DATA_HOME");
+        const bool hadDataHome = qEnvironmentVariableIsSet("XDG_DATA_HOME");
+        const auto savedDataDirs = qEnvironmentVariable("XDG_DATA_DIRS");
+        const bool hadDataDirs = qEnvironmentVariableIsSet("XDG_DATA_DIRS");
+        const auto savedCacheHome = qEnvironmentVariable("XDG_CACHE_HOME");
+        const bool hadCacheHome = qEnvironmentVariableIsSet("XDG_CACHE_HOME");
+        const auto restoreEnv = qScopeGuard([&] {
+            if (hadAppDir) qputenv("APPDIR", savedAppDir.toUtf8()); else qunsetenv("APPDIR");
+            if (hadDataHome) qputenv("XDG_DATA_HOME", savedDataHome.toUtf8()); else qunsetenv("XDG_DATA_HOME");
+            if (hadDataDirs) qputenv("XDG_DATA_DIRS", savedDataDirs.toUtf8()); else qunsetenv("XDG_DATA_DIRS");
+            if (hadCacheHome) qputenv("XDG_CACHE_HOME", savedCacheHome.toUtf8()); else qunsetenv("XDG_CACHE_HOME");
+        });
+        const auto exeDir = QFileInfo(QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath()).absolutePath();
+        qputenv("APPDIR", exeDir.toUtf8());
+        qputenv("XDG_DATA_HOME", xdg.path().toUtf8());
+        qputenv("XDG_DATA_DIRS", xdg.filePath("empty-sys").toUtf8());
+        qputenv("XDG_CACHE_HOME", xdg.filePath("cache").toUtf8());
+        desktop.hints.clear();
+        tray.notify("Local save failed", "No putgd-ui.desktop yet.", true);
+        PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+        QCOMPARE(desktop.hints["desktop-entry"].toString(), QStringLiteral("putgd"));
+        QCOMPARE(desktop.appIcon, QStringLiteral("putgd"));
+        QVERIFY(QDir().mkpath(xdg.filePath("applications")));
+        { QFile entry(xdg.filePath("applications/putgd-ui.desktop")); QVERIFY(entry.open(QIODevice::WriteOnly)); }
+        QVERIFY(QDir().mkpath(xdg.filePath("cache/putgd")));
+        const auto cachedSvg = xdg.filePath("cache/putgd/putgd.svg");
+        { QFile svg(cachedSvg); QVERIFY(svg.open(QIODevice::WriteOnly)); }
+        desktop.hints.clear();
+        tray.notify("Local save failed", "AppImage entry present.", true);
+        PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+        QCOMPARE(desktop.hints["desktop-entry"].toString(), QStringLiteral("putgd-ui"));
+        QCOMPARE(desktop.appIcon, cachedSvg);
     }
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {
