@@ -402,6 +402,11 @@ def _progress(lines):
     return percent / 100 if total == tray.BIG / 1024 ** 2 and abs(sent / total - percent / 100) <= .03 else None
 
 
+def _stages(ctx):
+    """What put.gd itself has shown on its icon lately, and when."""
+    return [(stage['activity'], stage['at']) for stage in ctx.call('ui.snapshot')['diagnostics']['trayIcon'].get('history', [])]
+
+
 class _Tooltip:
     """What the desktop draws beside put.gd's icon while the pointer rests on it.
 
@@ -582,8 +587,7 @@ class _Tooltip:
             for number, (other, words) in enumerate(others[:-1][:5], 1):
                 in_turn.picture(ctx, '%s-instead-%d' % (label, number), other)
                 in_turn.found(ctx, **{'instead_%d' % number: words})
-            stages = ctx.call('ui.snapshot')['diagnostics']['trayIcon'].get('history', [])
-            in_turn.found(ctx, putgd_showed=['%s at %s' % (stage['activity'], stage['at']) for stage in stages[-6:]])
+            in_turn.found(ctx, putgd_showed=['%s at %s' % stage for stage in _stages(ctx)[-6:]])
         if not right and not lines:
             ctx.blocked('the words in the tooltip could not be read for certain; its picture is kept')
         if not right and not over:
@@ -613,7 +617,7 @@ def tooltip(ctx):
     patient = {**server.profile['settings'], 'requestTimeoutMs': HELD_SECONDS * 1000, 'lowSpeedTimeSeconds': HELD_SECONDS}
     tray._patch(ctx, {'profiles': [{**server.profile, 'settings': patient}]})
     path = ctx.target.root + '/files/big.bin'
-    ctx._tray_uploads, before = [], [0]
+    ctx._tray_uploads, before, earlier = [], [0], [()]
 
     def server_has(share):
         """This upload stands still once the server has SHARE of it. The server counts over all uploads."""
@@ -672,10 +676,20 @@ def tooltip(ctx):
     def complete():
         if ctx.broken:
             tip.hold()      # as release() does it
-        ctx.expect(tip.watch('complete', 'Upload complete'), says_complete)
+        for again in (True, True, False):
+            right = tip.watch('complete', 'Upload complete')
+            # Mint's bar leaves words out when put.gd changes them twice at nearly the same moment: "Finalizing" stood there for all of the 1.5
+            # seconds, once in 12 uploads (2026-12-24). Only if put.gd itself was at "complete" is there another upload, at most three in all.
+            if right or ctx.broken or not again or not any(stage[0] == 'complete' for stage in _stages(ctx) if stage not in earlier[0]):
+                break
+            ctx.note('put.gd was at complete, and the bar did not draw it; another upload')
+            upload()
+            release()
+        ctx.expect(right, says_complete)
 
     def release():
         tip.hold()      # first, while the upload waits: these words don't stand long enough for a pointer to come
+        earlier[0] = _stages(ctx)
         server.control()
     says_idle, says_uploading = "the tooltip has put.gd's name while it is idle", 'the title of the tooltip is Uploading'
     says_progress = 'the tooltip has the size of the upload and the 70 % that the server has of it'

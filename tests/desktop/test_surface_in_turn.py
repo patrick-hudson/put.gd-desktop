@@ -420,7 +420,7 @@ class WordsBesideTheIcon(unittest.TestCase):
     BIG = 4 * 1024 * 1024
 
     def run_it(self, red, desktop='nixos-hyprland-wayland', **wrong):
-        app, held, self.patches = {'does': 'idle'}, [], []
+        app, held, self.patches = {'does': 'idle', 'uploads': 0, 'history': []}, [], []
         folder, away, real = tempfile.TemporaryDirectory(), [], time
         self.addCleanup(folder.cleanup)
         ctx = Context(Path(folder.name) / 'run', red, names=('tray.tooltip',))
@@ -443,13 +443,15 @@ class WordsBesideTheIcon(unittest.TestCase):
             """A new file on its way, in a connection of its own."""
             sent = app['sent'] = socket.create_connection(server.server_address)
             sent.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
-            app.update(does='uploading', before=server.received)
+            app.update(does='uploading', before=server.received, uploads=app['uploads'] + 1)
 
             def send():
                 with contextlib.suppress(OSError):
                     sent.sendall(b'PUT /bucket/big.bin HTTP/1.1\r\nHost: lab\r\nContent-Length: %d\r\n\r\n' % self.BIG + bytes(self.BIG))
                     if sent.recv(99) and app['sent'] is sent and not wrong.get('slow'):
                         app['does'] = 'complete'
+                        if not wrong.get('never_complete'):
+                            app['history'].append({'activity': 'complete', 'at': str(app['uploads'])})
             threading.Thread(target=send, daemon=True).start()
 
         def over(ctx=None):
@@ -492,6 +494,9 @@ class WordsBesideTheIcon(unittest.TestCase):
                 if wrong.get('driver'):
                     raise DriverFailed('the deadline')
                 self.resting = False
+                if not self.ctx.broken and wrong.get('bar_misses', 0) > 0:
+                    wrong['bar_misses'] -= 1
+                    return False
                 return tray_rows._titled(words().split('|'), title)
         def wait(look, what, **more):
             for _ in range(200):
@@ -512,7 +517,7 @@ class WordsBesideTheIcon(unittest.TestCase):
                 app['asked'] = app.get('asked', 0) + 1
                 if app['asked'] > 3:        # the tray follows a moment after the operation
                     app.update(does='failed', asked=0)
-            return {'diagnostics': {'trayIcon': {'activity': app['does']}}, 'id': 'one'}
+            return {'diagnostics': {'trayIcon': {'activity': app['does'], 'history': list(app['history'])}}, 'id': 'one'}
         ctx.call = call
         with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=lambda ctx, what: self.patches.append(what), _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
                                  _uploads_over=over, _sent=lambda *args, **more: app.update(does='failing'), BIG=self.BIG,
@@ -524,6 +529,7 @@ class WordsBesideTheIcon(unittest.TestCase):
                 clean_up(ctx)
                 self.assertEqual(set(held) - {'uploading'}, set(), 'the pointer is there before the upload goes on')
                 self.assertEqual(bool(away), bool(wrong.get('driver')))
+                self.uploads = app['uploads']
 
     def test_it_passes_when_the_words_are_right_and_says_which_are_not(self):
         self.run_it(False)
@@ -541,6 +547,21 @@ class WordsBesideTheIcon(unittest.TestCase):
     def test_each_of_the_five_is_broken_and_missed(self):
         with self.assertRaisesRegex(RecipeFailed, "^5 broken in turn, each one missed: the tooltip has put.gd's name .*says Upload complete$"):
             self.run_it(True)
+
+    def test_a_bar_that_leaves_the_last_words_out_gets_two_more_uploads_and_no_more(self):
+        self.run_it(False)
+        once = self.uploads
+        for misses, uploads in ((1, 1), (2, 2)):
+            self.run_it(False, bar_misses=misses)
+            self.assertEqual(self.uploads, once + uploads)
+        with self.assertRaisesRegex(RecipeFailed, 'says Upload complete'):
+            self.run_it(False, bar_misses=3)
+        self.assertEqual(self.uploads, once + 2)
+        with self.assertRaisesRegex(RecipeFailed, '^5 broken in turn'):
+            self.run_it(True, bar_misses=1)
+        with self.assertRaisesRegex(RecipeFailed, 'says Upload complete'):      # put.gd itself never got there
+            self.run_it(False, bar_misses=1, never_complete=True)
+        self.assertEqual(self.uploads, once)
 
     def test_where_only_the_name_is_drawn_it_neither_passes_nor_fails(self):
         for red in (False, True):
