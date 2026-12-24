@@ -171,8 +171,16 @@ def cli_upload(ctx):
         now = {}
 
         def uploads(*words):
-            code, answer = _typed(ctx, folder, *words)
-            ctx.expect(code == 0 and answer.get('ok') is True, 'the command says that the upload has begun, and ends without an error')
+            until = time.monotonic() + 30
+            while True:
+                code, answer = _typed(ctx, folder, *words)
+                error = (answer.get('error') or {}).get('code')
+                # The check has just started put.gd. While that still reads its saved credentials it sends nothing and says so.
+                if error != 'initializing' or time.monotonic() > until:
+                    break
+                ctx.note('put.gd is still starting; the command is typed again')
+                time.sleep(1)
+            ctx.expect(code == 0 and answer.get('ok') is True, 'the command says that the upload has begun, and ends without an error' + (error and '; it says ' + error or ''))
             identity = answer['result']['operationId']
             ctx.expect(history._settle(ctx, identity)['state'] == 'completed', 'the upload that the command names is completed')
             now.update(upload=identity)
