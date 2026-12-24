@@ -1401,8 +1401,7 @@ export default class PutgdExtension extends Extension {
         const source = notification.source;
         if (!source)
             return false;
-        const appId = source.app?.get_id?.();
-        if (appId === 'putgd.desktop' || appId === 'putgd-ui.desktop')
+        if (source.app?.get_id?.() === 'putgd.desktop')
             return true;
         if (fdo?._sourceForPidAndName && resolvePid) {
             const pid = resolvePid();
