@@ -86,6 +86,35 @@ private:
     bool stored_ = false;
 };
 
+// Fallback glyph name when a History row has no thumbnail. List, Grid and Filmstrip all call this.
+inline QString historyFallbackIcon(const QJsonObject& record) {
+    auto category = record["category"].toString();
+    if (HistoryModel::isPage(record)) {
+        const auto items = HistoryModel::pageItems(record);
+        const auto type = items.isEmpty() ? QString() : items.first().toObject().value("type").toString();
+        category = type.startsWith("image/") ? "images" : type.startsWith("video/") ? "videos" : type.startsWith("text/") ? "text" : "other";
+    }
+    return category == "images" ? "images"
+         : category == "videos" ? "record"
+         : category == "text" ? "clipboard"
+         : category == "links" ? "open-external"
+         : "document";
+}
+
+// #2179: a page's thumbnail badge, the page-stack glyph on the media scrim, fixed in its corner.
+inline void paintHistoryPageBadge(QPainter& p, const QRect& picture, bool large) {
+    const int side = qMin(Ui::scaled(large ? 26 : 20), qMin(picture.width(), picture.height()));
+    const int inset = large ? Ui::space(Ui::Space::s) : Ui::space(Ui::Space::xs);
+    if (side < 12) return;
+    const QRect box(picture.right() - inset - side + 1, picture.bottom() - inset - side + 1, side, side);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    Ui::paintRoundedBox(&p, box, Theme::mediaScrim(), {}, 4);
+    const int glyph = side * 3 / 4;
+    Ui::icon("page-stack", Theme::onMedia()).paint(&p, QRect(box.center() - QPoint(glyph / 2, glyph / 2), QSize(glyph, glyph)));
+    p.restore();
+}
+
 class HistoryFrame final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -99,6 +128,7 @@ public:
         const bool failed = index.data(HistoryModel::FailedRole).toBool();
         const auto record = index.data(HistoryModel::RecordRole).toJsonObject();
         const auto image = index.data(HistoryModel::ThumbnailRole).value<QImage>();
+        const bool page = HistoryModel::isPage(record);
         const QRect frame = option.rect.adjusted(4, 3, -4, 0);
         const QRect box(frame.left(), frame.top(), frame.width(), Ui::scaled(73));
         p->save();
@@ -115,8 +145,10 @@ public:
             p->drawImage(dest, image);
             p->restore();
         } else {
-            Ui::icon(HistoryModel::isPage(record) ? "page-stack" : "text").paint(p, picture, Qt::AlignCenter);
+            const int side = Ui::scaled(28);
+            Ui::icon(historyFallbackIcon(record)).paint(p, QRect(picture.center() - QPoint(side / 2, side / 2), QSize(side, side)));
         }
+        if (page) paintHistoryPageBadge(*p, picture, false);
         if (failed || record["encrypted"].toBool()) {
             const int side = Ui::scaled(22);
             const QRect badge(picture.right()-side-2,picture.top()+3,side,side);
