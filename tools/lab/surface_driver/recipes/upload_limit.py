@@ -69,15 +69,25 @@ def says_type(words):
 
 
 def above_upload(lines, right):
-    """The lines of the window that RIGHT accepts together, and whether the button Upload stands lower."""
-    words = ' '.join(line['text'] for line in lines)
-    first = next((line for line in lines if re.search('This clip is|Images only doesn', line['text'], re.I)), None)
-    button = [line for line in lines if re.search(r'\bUpload\b', line['text']) and first and line['rect'][1] > first['rect'][1]]
-    return bool(first and button and right(words)), words
+    """Whether RIGHT accepts the lines above the button Upload together, and everything that was read."""
+    joined = lambda some: ' '.join(line['text'] for line in some)
+    buttons = [line['rect'][1] for line in lines if re.search(r'\bUpload\b', line['text'])]
+    # The words may go on in the next line.
+    return any(right(joined(line for line in lines if line['rect'][1] < y)) for y in buttons), joined(lines)
 
 
 def _profile(name, provider, settings):
     return {'id': name.lower().replace(' ', '-'), 'label': name, 'provider': provider, 'credentials': {'mode': 'session', 'reference': None}, 'settings': settings}
+
+
+# How often put.gd's own log says that the destination refused the exported clip of this recording.
+REFUSALS = """import json, os, pathlib, sys
+root = pathlib.Path(os.environ['XDG_STATE_HOME'])
+assert root.is_absolute() and root.resolve() != (pathlib.Path.home() / '.local/state').resolve()
+said = [json.loads(line) for file in (root / 'putgd' / 'logs').glob('putgd-*.jsonl') for line in file.read_text(errors='replace').splitlines()
+        if 'Upload refused by its destination after export' in line and sys.argv[1] in line and line.endswith('}')]
+print(len(said))
+"""
 
 
 # Nobody listens at port 9.
@@ -135,6 +145,29 @@ def _refused(ctx, rid, right, words, label, code):
     ctx.expect(said and now.get('code') == code and now['blocked'] and not now['uploadEnabled'], words)
 
 
+def _refusals(ctx, rid):
+    reply = ctx.shell('python3 -c %s %s' % (shlex.quote(REFUSALS), shlex.quote(rid)))
+    if reply['returncode']:
+        ctx.blocked("put.gd's log can't be read")
+    return int(reply['stdout'])
+
+
+def keys_send_nothing(ctx, rid, again):
+    """Ctrl+Return starts no upload. The exported file is still there, so a second try would be refused at once with the same answer and
+    leave no trace in the window: only the log tells. AGAIN: such a try is made (the deliberate failure)."""
+    before, refused = review._inspect(ctx, rid)['lastExport'], _refusals(ctx, rid)
+    if not refused:
+        ctx.blocked("put.gd's log does not have the first refusal, so it would not tell of a second one")
+    review._picture(ctx, rid)
+    ctx.keys('Ctrl+Return')      # Upload by the keys
+    if again:
+        ctx.call('recording.upload', {'id': rid, 'revision': review._inspect(ctx, rid)['edit']['revision']})
+    time.sleep(3)
+    now, tries = review._inspect(ctx, rid), _refusals(ctx, rid) - refused
+    in_turn.found(ctx, uploads_tried_after_the_keys=tries, state=now['state'])
+    ctx.expect(not tries and now['state'] == 'reviewing' and now['lastExport'] == before, STILL)
+
+
 @recipe(NAME, needs=('selector-desktop',), timeout=480, red=in_turn.red)
 @in_turn.check
 def upload_limit(ctx):
@@ -160,12 +193,12 @@ def upload_limit(ctx):
     in_turn.look(ctx, other_format, lambda: _refused(ctx, rid, lambda words: says_size(words, size), SIZE, 'over-the-limit', 'destination_object_too_large'),
                  lambda: review._choose_format(ctx, rid, 'gif'), shows=SIZE, kept='over-the-limit')
 
-    before = review._inspect(ctx, rid)['lastExport']
-    review._picture(ctx, rid)
-    ctx.keys('Ctrl+Return')      # Upload by the keys
-    time.sleep(3)
-    now = review._inspect(ctx, rid)
-    ctx.expect(now['state'] == 'reviewing' and now['lastExport'] == before, STILL)
+    again = []
+
+    def in_review():
+        again.clear()
+        ctx.wait(lambda: review._inspect(ctx, rid)['state'] == 'reviewing' and review._state(ctx, rid)['visible'], 'the review window is back', timeout=150)
+    in_turn.look(ctx, lambda: again.append(True), lambda: keys_send_nothing(ctx, rid, again), in_review, shows=STILL)
     ctx.call('recording.cancel', {'id': rid})
     ctx.wait(lambda: ctx.call('recording.capabilities').get('active') != rid, 'the first recording is gone', timeout=20)
 

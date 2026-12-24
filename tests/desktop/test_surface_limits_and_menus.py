@@ -1,6 +1,9 @@
 """The bar after a chosen area, the limit above Upload, and a shortcut over the open tray menu: what these checks accept, and what they don't."""
 from contextlib import nullcontext
+import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -62,6 +65,53 @@ class TheLimit(unittest.TestCase):
         self.assertFalse(upload_limit.above_upload(said_at(350), right)[0])
         self.assertFalse(upload_limit.above_upload([line('Upload', 300)], right)[0])
 
+    def test_the_words_may_go_on_in_the_next_line(self):
+        line = lambda text, y: {'text': text, 'rect': [0, y, 90, 12]}
+        words = said('core', 'core.destination_rules.refuses_type', destination='Images only', extension='mp4')
+        start, rest = words[:len('Images only')], words[len('Images only '):]
+        lines = [line('Review recording', 0), line(start, 240), line(rest, 256), line('Upload', 300)]
+        self.assertTrue(upload_limit.above_upload(lines, upload_limit.says_type)[0])
+        self.assertFalse(upload_limit.above_upload([*lines[:2], line('Upload', 250), line(rest, 256)], upload_limit.says_type)[0])
+
+    def test_the_log_counts_the_refusals_of_this_recording(self):
+        source = (ROOT / 'src/app/RecordingService.cpp').read_text(encoding='utf-8')
+        message = 'Upload refused by its destination after export'
+        self.assertIn('"%s"' % message, source)
+        with tempfile.TemporaryDirectory() as folder:
+            logs = Path(folder) / 'putgd/logs'
+            logs.mkdir(parents=True)
+            row = lambda message, rid: json.dumps({'message': message, 'fields': {'operationId': rid}}) + '\n'
+            (logs / 'putgd-1.jsonl').write_text(row(message, 'mine') + row(message, 'other') + row('Recording step', 'mine') + row(message, 'mine') + '{"cut')
+            count = subprocess.run([sys.executable, '-c', upload_limit.REFUSALS, 'mine'], env={**os.environ, 'XDG_STATE_HOME': folder},
+                                   capture_output=True, text=True, check=True)
+        self.assertEqual(int(count.stdout), 2)
+
+
+class TheKeys(unittest.TestCase):
+    """Ctrl+Return while Upload is off. The second refusal gives the same answer as the first."""
+
+    def run_check(self, sends=False, again=(), refused=1):
+        tries, answer = [None] * refused, {'state': 'reviewing', 'lastExport': {'status': 'failed'}, 'edit': {'revision': 1}}
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(in_turn, 'write_json', lambda path, value, redactor: path.write_text(str(value))),
+              patch.object(upload_limit.time, 'sleep', lambda seconds: None),
+              patch.object(upload_limit, '_refusals', lambda ctx, rid: len(tries)),
+              patch.multiple(upload_limit.review, _inspect=lambda ctx, rid: answer, _picture=lambda ctx, rid: None),
+              patch.multiple(Context, create=True, keys=lambda ctx, chord: sends and tries.append(chord), call=lambda ctx, method, params: tries.append(method))):
+            upload_limit.keys_send_nothing(Context(Path(folder) / 'out', False), 'one', again)
+
+    def test_keys_that_do_nothing(self):
+        self.run_check()
+
+    def test_a_second_refused_upload_is_noticed(self):
+        for how in ({'sends': True}, {'again': [True]}):
+            with self.subTest(how), self.assertRaisesRegex(RecipeFailed, '^' + upload_limit.STILL):
+                self.run_check(**how)
+
+    def test_a_log_without_the_first_refusal_is_no_answer(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'log'):
+            self.run_check(refused=0)
+
 
 class TheBar(unittest.TestCase):
     def test_the_size_on_the_bar(self):
@@ -69,6 +119,22 @@ class TheBar(unittest.TestCase):
         self.assertEqual(area_to_bar.sizes(words), [[960, 540]])
         self.assertEqual(area_to_bar.sizes('Region 960 x 540'), [[960, 540]])
         self.assertEqual(area_to_bar.sizes('Ready to record'), [])
+
+    def desktop(self, scale=1, name='kubuntu-kde-wayland', session='wayland'):
+        return SimpleNamespace(desktop=name, profile={'session': session, 'screens': [{'x': 100, 'y': 0, 'scale': scale}]})
+
+    def test_a_drag_is_in_pixels_of_the_screen(self):
+        for scale, session, point in ((1, 'wayland', (480, 270)), (1.5, 'wayland', (720, 405)), (2, 'wayland', (960, 540)), (2, 'x11', (480, 270))):
+            with self.subTest(scale=scale, session=session):
+                self.assertEqual(area_to_bar.pixels(self.desktop(scale, session=session), [100, 0, 1920, 1080], 580, 270), point)
+
+    def test_the_size_may_be_rounded_and_no_more(self):
+        area = [0, 0, 683, 384]
+        self.assertTrue(area_to_bar.right_size(self.desktop(), 'Region 682×384', area))
+        self.assertFalse(area_to_bar.right_size(self.desktop(), 'Region 603×384', area))
+        self.assertTrue(area_to_bar.right_size(self.desktop(1.5), 'Region 1024×576', area))
+        self.assertFalse(area_to_bar.right_size(self.desktop(1.5), 'Region 682×384', area))
+        self.assertTrue(area_to_bar.right_size(self.desktop(1.5, 'ubuntu-gnome-wayland'), 'Region 682×384', area))
 
 
 class Desktop(Context):
@@ -101,6 +167,9 @@ class Desktop(Context):
         self.expect(right(), what)
         return right()
 
+    def blocked(self, reason, issue=None):
+        super().blocked(reason)
+
     def _try_clear_screen(self):
         self.banner = 0
 
@@ -109,17 +178,18 @@ class Desktop(Context):
 
 
 class OverTheMenu(unittest.TestCase):
-    def run_check(self, **how):
+    def run_check(self, diagnostics=None, **how):
         def menu(ctx): ctx.menu = True
         def away(ctx, keys): ctx.menu = False
-        bound = {'shortcuts': {'bindings': {name: {'bound': True} for name in ('region', 'desktop')}}}
+        bound = diagnostics or {'shortcuts': {'available': True, 'bindings': {name: {'bound': True} for name in ('region', 'desktop')}}}
         with (tempfile.TemporaryDirectory() as folder,
               patch.object(in_turn, 'write_json', lambda path, value, redactor: path.write_text(str(value))),
               patch.object(in_turn, 'picture', lambda ctx, label, image: ctx.frame(label)),
               patch.object(menu_shortcut.time, 'sleep', lambda seconds: None),
               patch.object(menu_shortcut, 'input_release', lambda *_, **__: nullcontext()),
               patch.multiple(menu_shortcut.seen, screen=lambda ctx: ctx.looks(), picture=lambda ctx, path: ctx.saved),
-              patch.multiple(menu_shortcut.tray, _local=lambda ctx, **_: nullcontext(), _bound=lambda ctx, action: bound, _menu=menu, _dismiss_menu=away,
+              patch.multiple(menu_shortcut.tray, _by_pixels=lambda ctx: False, _profile=lambda ctx: {},
+                             _local=lambda ctx, **_: nullcontext(), _bound=lambda ctx, action: bound, _menu=menu, _dismiss_menu=away,
                              _menu_frame=lambda ctx, label: ctx.frame(label), _recent=lambda ctx: list(ctx.operations), _selector=lambda ctx: True,
                              _new_operation=lambda ctx, previous, action: ctx.operations[-1], _recent_state=lambda ctx, identity: 'accepted',
                              _settled=lambda ctx, operation: {'state': 'completed'}, _saved_paths=lambda ctx, settled: ['one']),
@@ -143,6 +213,32 @@ class OverTheMenu(unittest.TestCase):
         with self.assertRaisesRegex(RecipeFailed, '^2 broken in turn') as failure:
             self.run_check(red=True)
         self.assertTrue(failure.exception.every_break)
+
+    def test_a_desktop_without_the_shortcut(self):
+        missing = {'bindings': {'region': {'bound': False}}}
+        for how, error in (({'shortcuts': {'available': False}}, RecipeBlocked), ({'shortcuts': {'available': True, **missing}}, RecipeFailed),
+                           ({'shortcuts': {'available': True, **missing}, 'capabilities': {'source': {'helper': {'outdated': True}}}}, RecipeBlocked)):
+            with self.subTest(how), self.assertRaises(error):
+                self.run_check(red=False, diagnostics=how)
+
+    def test_the_menu_stands_at_the_panel(self):
+        before = Image.new('RGB', (1000, 800))
+        def after(*boxes):
+            screen = before.copy()
+            for box in boxes:
+                screen.paste((250, 250, 250), box)
+            return screen
+        window, below, above = (100, 200, 700, 600), (800, 500, 960, 760), (800, 32, 960, 300)
+        for menu in (below, above):
+            self.assertEqual(menu_shortcut.place(before, after(window, menu)), menu)
+        self.assertIsNone(menu_shortcut.place(before, after(window)))
+
+    def test_a_picture_that_is_a_pixel_larger_is_still_compared(self):
+        def larger(self, start, end, head, still_drawn): self.saved = self.looks().crop((*start, end[0] + 1, end[1] - 2))
+        with patch.object(Desktop, 'drag_drawn', larger):
+            self.run_check(red=False)
+            with self.assertRaisesRegex(RecipeFailed, '^' + menu_shortcut.GONE):
+                self.run_check(red=False, stays=True)
 
     def test_a_menu_that_never_came_up_is_no_answer(self):
         with patch.object(Desktop, 'looks', lambda self: Image.new('RGB', (400, 300))), self.assertRaisesRegex(RecipeBlocked, 'place of the menu'):

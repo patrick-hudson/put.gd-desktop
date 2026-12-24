@@ -14,13 +14,36 @@ KEPT = 'the shortcut for the desktop leaves the menu open: it is in the picture'
 
 
 def place(before, opened):
-    """The middle of the menu that has come up between two pictures of the screen, or None. The clock and the icon are smaller, and a
-    menu's edge has a shadow and round corners."""
-    boxes = [b for b in tray_pixels.changed(before, opened, (0, 0, 0, 0)) if b[2] - b[0] >= 80 and b[3] - b[1] >= 120]
-    if not boxes:
-        return None
-    x0, y0, x1, y1 = max(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
-    return x0 + 16, y0 + 16, x1 - 16, y1 - 16
+    """Where the menu has come up between two pictures of the screen, or None. The clock and the icon are smaller. The menu stands at the
+    panel, along the top or the bottom; a window that lost the keyboard changes too, but it doesn't."""
+    reach = opened.height // 20 + 48
+    boxes = [b for b in tray_pixels.changed(before, opened, (0, 0, 0, 0))
+             if b[2] - b[0] >= 80 and b[3] - b[1] >= 120 and (b[1] <= reach or b[3] >= opened.height - reach)]
+    return max(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+
+
+def inner(box):
+    """BOX without its edge: a menu has a shadow and round corners."""
+    return box and (box[0] + 16, box[1] + 16, box[2] - 16, box[3] - 16)
+
+
+def shared(saved, shown):
+    """Both pictures without what only one of them has. At a scale like 125% a chosen area is up to two pixels larger or smaller."""
+    size = min(saved.width, shown.width), min(saved.height, shown.height)
+    return saved.crop((0, 0, *size)), shown.crop((0, 0, *size))
+
+
+def needs_shortcut(ctx, action):
+    """The desktop has put.gd's shortcut for ACTION. Where it has no way to take one, this can't be tried."""
+    diagnostics = tray._bound(ctx, action)
+    status, helper = diagnostics.get('shortcuts', {}), diagnostics.get('capabilities', {}).get('source', {}).get('helper', {})
+    bound = status.get('bindings', {}).get(action, {}).get('bound')
+    if not status.get('available'):
+        profile = tray._profile(ctx)
+        ctx.blocked('put.gd has no way to global shortcuts here: ' + profile.get('shortcut_reason', 'the desktop offers none'), profile.get('shortcut_issue'))
+    if not bound and helper.get('outdated'):
+        ctx.blocked("put.gd's GNOME extension on this machine is too old for the shortcut: " + action, 670)
+    ctx.expect(bound, 'the shortcut is bound: ' + action)
 
 
 def quiet_screen(ctx):
@@ -48,8 +71,7 @@ def closes_tray_menu(ctx):
     """Over the open menu the area shortcut starts a selection without it, and the desktop shortcut takes a picture with it."""
     with tray._local(ctx, notifications=False, desktop_menu=True):
         for action in ('region', 'desktop'):
-            bound = tray._bound(ctx, action).get('shortcuts', {}).get('bindings', {}).get(action, {})
-            ctx.expect(bound.get('bound'), 'the shortcut is bound: ' + action)
+            needs_shortcut(ctx, action)
         ctx._operation = None
 
         def is_open(before, box):
@@ -62,7 +84,8 @@ def closes_tray_menu(ctx):
             tray._menu(ctx)
             time.sleep(.5)
             opened = seen.screen(ctx)
-            box = place(before, opened)
+            # Without a tree of the menu, tray.py has already looked for it at the icon.
+            box = inner(ctx._tray_drawn.box() if tray._by_pixels(ctx) else place(before, opened))
             if not box or not is_open(before, box):
                 ctx.blocked('the place of the menu could not be told from the screen')
             behind, over = before.crop(box), opened.crop(box)
@@ -85,7 +108,7 @@ def closes_tray_menu(ctx):
                 saved = seen.picture(ctx, tray._saved_paths(ctx, settled)[0])
                 if action == 'desktop':
                     saved = saved.crop(box)
-                ctx.expect(saved.size == behind.size, 'the picture has the size of what was chosen')
+                ctx.expect(all(abs(a - b) <= 2 for a, b in zip(saved.size, behind.size)), 'the picture has the size of what was chosen')
             finally:
                 if ctx._operation and tray._recent_state(ctx, ctx._operation) not in tray.TERMINAL:
                     ctx.call('operation.cancel', {'id': ctx._operation}, cleanup=True)
@@ -101,7 +124,7 @@ def closes_tray_menu(ctx):
         def closed():
             saved, behind, _ = picture(pressed['action'])
             in_turn.picture(ctx, 'place-of-the-menu', saved)
-            alike = seen.alike(saved, behind)
+            alike = seen.alike(*shared(saved, behind))
             in_turn.found(ctx, shortcut=pressed['action'], like_the_screen_without_the_menu=round(alike, 3))
             ctx.expect(alike >= seen.SHARE, GONE)
         in_turn.look(ctx, lambda: pressed.update(action='desktop'), closed, lambda: pressed.update(action='region'), shows=GONE, kept='place-of-the-menu')
@@ -109,7 +132,7 @@ def closes_tray_menu(ctx):
         def left_open():
             saved, _, over = picture('desktop', pressed['menu'])
             in_turn.picture(ctx, 'menu-in-the-picture', saved)
-            alike = seen.alike(saved, over)
+            alike = seen.alike(*shared(saved, over))
             in_turn.found(ctx, shortcut='desktop', menu_open_when_pressed=pressed['menu'], like_the_open_menu=round(alike, 3))
             ctx.expect(alike >= seen.SHARE, KEPT)
         in_turn.look(ctx, lambda: pressed.update(menu=False), left_open, lambda: pressed.update(menu=True), shows=KEPT, kept='menu-in-the-picture')
