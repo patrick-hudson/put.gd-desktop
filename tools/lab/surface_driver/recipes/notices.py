@@ -255,7 +255,7 @@ def scroll_height(ctx):
     """A maximum height typed in Settings is where the next scrolling capture ends. Red: put.gd goes on with the height it had."""
     known = ctx.profile.get('settings', {}).get('live_controls')
     if known is not None:       # the field's own name doesn't reach accessibility there
-        known['scrollCaptureMaxHeight'] = {'name': 'Maximum height (px)', 'role': 'text'}
+        known['scrollCaptureMaxHeight'] = {'name': 'Maximum height (px)', 'role': 'spin button'}
     settings.opened(ctx, 1)
     ctx.expect(settings.get(ctx)['document']['preferences'].get('scrollCaptureMaxHeight') != TYPED, 'another maximum height is set before')
     settings.replace(ctx, 'scrollCaptureMaxHeight', str(TYPED))
