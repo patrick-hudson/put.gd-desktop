@@ -721,7 +721,11 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     copied text applies a 15% mean CTC confidence floor (`recMinConfidence = 0.15`,
     `minCopyConfidence = 15.0`). A capital O and a zero have nearly the same shape. In a word with a
     digit whose other characters are digits and marks, an O that the model found at most twice as likely as a 0 is
-    read as a 0 (#3098). An O it was sure of stays, as in `O365`.
+    read as a 0 (#3098). An O it was sure of stays, as in `O365`. On a line with no East-Asian
+    script characters (CJK, Kana, Hangul, Bopomofo or CJK punctuation), non-alphanumeric fullwidth
+    ASCII punctuation (`U+FF01..U+FF5E`, such as `：`, `，`, `（`, `）`) folds to plain ASCII unless
+    paired directly beside its ASCII counterpart (as in `[:：]`), leaving fullwidth digits, letters,
+    currency signs (`￥`) and East-Asian lines untouched (#3783).
   - **Fail-closed model checks and metadata.** Production `putgd-ocr` verifies every file's
     exact byte size and SHA-256 against `src/core/PaddleModelManifest.h`, validates tensor
     input/output shapes (probing the recognizer even when detection finds no boxes so corrupt
@@ -937,8 +941,8 @@ One job can give two outputs:
 - **Text for copying.** Line breaks are kept and a blank line separates layout blocks.
   Words are dropped when a person would not want them or could not read them:
   - a word of one or two characters needs a confidence of 40 or more
-  - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`) with a confidence of 85 or more
-  - a word of symbols alone may hold only code symbols, never a dash, quote or sign that an icon produced
+  - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`), a Unicode currency sign (`€`, `£`, `¥`, `₹`, …), `§`, `°` or `‰`, with a confidence of 85 or more (#3778)
+  - a word of symbols alone may hold only code symbols, or those currency and amount signs with code punctuation (`(€)`, `€.`, `€,`) at a confidence of 85 or more, never a dash, quote or sign that an icon produced
   - a line under 5 pixels tall is dropped, and so is one whose Latin letters or digits are (#2940). Their ink is measured
     in the picture, because PaddleOCR's box around letters 3 pixels high is 6 to 11 pixels high. Only boxes up to 15
     pixels high are measured, and when in doubt the line is kept
