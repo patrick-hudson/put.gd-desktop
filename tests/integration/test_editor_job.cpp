@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QScopeGuard>
 #include <QTest>
+#include <QtEndian>
 #include "fixtures/Waits.h"
 #include <thread>
 #include <mutex>
@@ -39,7 +40,12 @@ Answer ask(EditorSession& session,const QString& command,const QJsonObject& para
  std::lock_guard lock(pending->mutex);return pending->answer;
 }
 bool waitPhase(EditorSession& session,const QString& phase,int ms=20000){
- for(int waited=0;waited<ms;waited+=20){if(session.phase()==phase)return true;QTest::qSleep(20);}
+ for(int waited=0;waited<ms;waited+=20){
+  const auto current=session.phase();
+  if(current==phase)return true;
+  if(phase!="closed"&&current=="closed")return false;
+  QTest::qSleep(20);
+ }
  return false;
 }
 // Direct children of this test process with the given executable name.
@@ -55,6 +61,43 @@ QList<int> childProcesses(const QByteArray& name){
  return pids;
 }
 int filesUnder(const QString& root){int count=0;QDirIterator it(root,QDir::Files|QDir::Hidden,QDirIterator::Subdirectories);while(it.hasNext()){it.next();++count;}return count;}
+quint32 pngCrc32(const QByteArray& data){
+ quint32 crc=0xffffffffU;
+ for(unsigned char byte:data){crc^=byte;for(int bit=0;bit<8;++bit)crc=(crc>>1)^(0xedb88320U&(~(crc&1U)+1U));}
+ return ~crc;
+}
+QByteArray pngChunk(const char type[4],const QByteArray& body){
+ QByteArray chunk;chunk.reserve(12+body.size());
+ char length[4];qToBigEndian(quint32(body.size()),length);
+ chunk.append(length,4);chunk.append(type,4);chunk.append(body);
+ char crc[4];qToBigEndian(pngCrc32(chunk.mid(4)),crc);
+ chunk.append(crc,4);
+ return chunk;
+}
+// Minimal valid static PNG of any bit depth (8 or 16) and color type (0=grey, 2=RGB, 4=grey+alpha, 6=RGBA),
+// filled with one repeated pixel sample so large boundary images compress cleanly and quickly.
+QByteArray makeSolidPng(int width,int height,int bitDepth,int colorType,const QByteArray& pixel,const QByteArray& trns={}){
+ QByteArray ihdr(13,Qt::Uninitialized);
+ qToBigEndian(quint32(width),ihdr.data());
+ qToBigEndian(quint32(height),ihdr.data()+4);
+ ihdr[8]=char(bitDepth);ihdr[9]=char(colorType);ihdr[10]=0;ihdr[11]=0;ihdr[12]=0;
+ QByteArray row;row.reserve(1+width*pixel.size());
+ row.append('\0');
+ for(int x=0;x<width;++x)row.append(pixel);
+ QByteArray compressed;
+ {
+  QByteArray raw;raw.reserve(qint64(row.size())*height);
+  for(int y=0;y<height;++y)raw.append(row);
+  // qCompress prepends a 4-byte big-endian uncompressed length before the standard zlib stream.
+  compressed=qCompress(raw,1).mid(4);
+ }
+ QByteArray png("\x89PNG\r\n\x1a\n",8);
+ png.append(pngChunk("IHDR",ihdr));
+ if(!trns.isEmpty())png.append(pngChunk("tRNS",trns));
+ png.append(pngChunk("IDAT",compressed));
+ png.append(pngChunk("IEND",{}));
+ return png;
+}
 }
 
 class EditorJobTest:public QObject {
@@ -257,6 +300,99 @@ private slots:
   const auto result=EditorJob(staging,PUTGD_EDITOR_FIXTURE,deadlineMs,deadlineMs,deadlineMs).run(image,"Upload",1024*1024,session);
   QCOMPARE(result.error.code,code);QVERIFY(result.png.isEmpty());QCOMPARE(filesUnder(staging),0);QCOMPARE(session->phase(),QString("closed"));
   QVERIFY(childProcesses("test_editor_hel").isEmpty());
+ }
+ // #3746: static 8-bit and 16-bit PNGs (RGB, RGBA, greyscale, with and without transparency) open up to
+ // the 24-megapixel admission and convert to sanitized 8-bit sRGB on export; files over the limit fail with
+ // edit_input_too_large rather than source_unsupported.
+ void staticPngFormatsOpenUpToTheAdmissionLimit_data(){
+  QTest::addColumn<int>("width");QTest::addColumn<int>("height");
+  QTest::addColumn<int>("bitDepth");QTest::addColumn<int>("colorType");
+  QTest::addColumn<QByteArray>("pixel");QTest::addColumn<QByteArray>("trns");
+  QTest::addColumn<bool>("expectOpen");QTest::addColumn<bool>("checkExport");
+  const QByteArray g8("\x80",1);
+  const QByteArray ga8("\x80\x40",2);
+  const QByteArray rgb8("\x20\x60\xa0",3);
+  const QByteArray rgba8("\x20\x60\xa0\x80",4);
+  const QByteArray g16("\x80\x80",2);
+  const QByteArray ga16("\x80\x80\x40\x40",4);
+  const QByteArray rgb16("\x20\x20\x60\x60\xa0\xa0",6);
+  const QByteArray rgba16("\x20\x20\x60\x60\xa0\xa0\x80\x80",8);
+  const QByteArray trns16("\x80\x80",2);
+  // Above the old ~524K-pixel failure threshold (where 4 B/px + 2 MiB rejected 8 B/px 16-bit PNGs).
+  QTest::newRow("8-bit grey 1000x700")<<1000<<700<<8<<0<<g8<<QByteArray()<<true<<false;
+  QTest::newRow("8-bit grey+alpha 1000x700")<<1000<<700<<8<<4<<ga8<<QByteArray()<<true<<false;
+  QTest::newRow("8-bit RGB 1000x700")<<1000<<700<<8<<2<<rgb8<<QByteArray()<<true<<false;
+  QTest::newRow("8-bit RGBA 1000x700")<<1000<<700<<8<<6<<rgba8<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit grey 1000x700")<<1000<<700<<16<<0<<g16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit grey+alpha 1000x700")<<1000<<700<<16<<4<<ga16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit grey+tRNS 1000x700")<<1000<<700<<16<<0<<g16<<trns16<<true<<false;
+  QTest::newRow("16-bit RGB 1000x700")<<1000<<700<<16<<2<<rgb16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit RGBA 1000x700")<<1000<<700<<16<<6<<rgba16<<QByteArray()<<true<<true;
+  // Exact 24-megapixel admission boundary: just at (6000x4000 = 24,000,000 px) and just over (6000x4001).
+  QTest::newRow("8-bit grey at 24MP")<<6000<<4000<<8<<0<<g8<<QByteArray()<<true<<false;
+  QTest::newRow("8-bit RGBA at 24MP")<<6000<<4000<<8<<6<<rgba8<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit grey at 24MP")<<6000<<4000<<16<<0<<g16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit grey+alpha at 24MP")<<6000<<4000<<16<<4<<ga16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit RGB at 24MP")<<6000<<4000<<16<<2<<rgb16<<QByteArray()<<true<<false;
+  QTest::newRow("16-bit RGBA at 24MP")<<6000<<4000<<16<<6<<rgba16<<QByteArray()<<true<<false;
+  QTest::newRow("8-bit grey over 24MP")<<6000<<4001<<8<<0<<g8<<QByteArray()<<false<<false;
+  QTest::newRow("8-bit RGBA over 24MP")<<6000<<4001<<8<<6<<rgba8<<QByteArray()<<false<<false;
+  QTest::newRow("16-bit grey over 24MP")<<6000<<4001<<16<<0<<g16<<QByteArray()<<false<<false;
+  QTest::newRow("16-bit RGBA over 24MP")<<6000<<4001<<16<<6<<rgba16<<QByteArray()<<false<<false;
+ }
+ void staticPngFormatsOpenUpToTheAdmissionLimit(){
+  QFETCH(int,width);QFETCH(int,height);QFETCH(int,bitDepth);QFETCH(int,colorType);
+  QFETCH(QByteArray,pixel);QFETCH(QByteArray,trns);QFETCH(bool,expectOpen);QFETCH(bool,checkExport);
+  QTemporaryDir root;const auto staging=root.filePath("editing");const auto path=root.filePath("input.png");
+  {
+   QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));
+   const auto png=makeSolidPng(width,height,bitDepth,colorType,pixel,trns);
+   QCOMPARE(file.write(png),png.size());
+  }
+  auto session=std::make_shared<EditorSession>();EditorResult result;
+  std::thread worker([&]{result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).runFile(path,256*1024*1024,"Upload",64*1024*1024,session);});
+  auto joined=qScopeGuard([&]{session->cancel();if(worker.joinable())worker.join();});
+  if(!expectOpen){
+   if(worker.joinable())worker.join();
+   QCOMPARE(result.error.code,QString("edit_input_too_large"));
+   QVERIFY2(result.error.message.contains("too large"),qPrintable(result.error.message));
+   QCOMPARE(filesUnder(staging),0);
+   return;
+  }
+  if(!waitPhase(*session,"editing")){
+   session->cancel();if(worker.joinable())worker.join();
+   QFAIL(qPrintable(result.error.code+": "+result.error.message));
+  }
+  const auto state=ask(*session,"inspect");QVERIFY2(!state.error,qPrintable(state.error.code));
+  QCOMPARE(state.result["width"].toInt(),width);QCOMPARE(state.result["height"].toInt(),height);
+  if(checkExport){
+   QVERIFY(!ask(*session,"submit").error);
+   if(worker.joinable())worker.join();
+   QVERIFY2(!result.error,qPrintable(result.error.code+": "+result.error.message));
+   QVERIFY(!inspectSanitizedPng(result.png));
+   QCOMPARE(QSize(result.width,result.height),QSize(width,height));
+   const auto exported=QImage::fromData(result.png,"PNG").convertToFormat(QImage::Format_ARGB32);
+   QCOMPARE(exported.size(),QSize(width,height));
+   QCOMPARE(exported.pixel(0,0),qRgba(0x20,0x60,0xa0,0x80));
+   return;
+  }
+  QVERIFY(!ask(*session,"cancel").error);
+  if(worker.joinable())worker.join();
+  QCOMPARE(result.error.code,QString("cancelled"));
+  QCOMPARE(filesUnder(staging),0);
+ }
+ void corruptPngStillReportsSourceUnsupported(){
+  QTemporaryDir root;const auto staging=root.filePath("editing");const auto path=root.filePath("corrupt.png");
+  {
+   QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));
+   QByteArray bad=makeSolidPng(16,16,16,6,QByteArray("\x20\x00\x60\x00\xa0\x00\x80\x00",8));
+   bad.truncate(bad.size()/2);
+   QCOMPARE(file.write(bad),bad.size());
+  }
+  auto session=std::make_shared<EditorSession>();
+  const auto result=EditorJob(staging,PUTGD_PRODUCT_UI_PATH).runFile(path,256*1024*1024,"Upload",64*1024*1024,session);
+  QCOMPARE(result.error.code,QString("source_unsupported"));
+  QCOMPARE(filesUnder(staging),0);
  }
 };
 QTEST_GUILESS_MAIN(EditorJobTest)
