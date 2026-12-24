@@ -127,13 +127,18 @@ def entry(g, change):
     g.ssh('sed -i -E %s "$HOME/.config/autostart/putgd.desktop"' % change)
 
 
+def said_by_put_gd(g):
+    """Its diagnostics as its windows get them: what the method diagnostics answers leaves out its windows and the start-up files."""
+    return g.ask('call', method='ui.snapshot')['diagnostics']
+
+
 def starts_at_login(g):
     """Once (Kubuntu, 2026-12-24) the start-up files were not there after 15 s, and nothing kept told why. Now the run keeps it."""
     try:
         g.ask('launch_at_login')
     except CouldntRun:
         g.ssh(FILES, check=False)
-        g.keep('start-up', g.ask('call', method='diagnostics').get('loginStartup'))
+        g.keep('start-up', said_by_put_gd(g).get('loginStartup'))
         raise
 
 
@@ -183,7 +188,7 @@ def watched(g, enough):
         seen = looked(g, seen)
     if seen['runs'] is not None:
         came_up(g)
-        seen['ui'] = g.ask('call', method='diagnostics')['ui']
+        seen['ui'] = said_by_put_gd(g)['ui']
     return seen
 
 

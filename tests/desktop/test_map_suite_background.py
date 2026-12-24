@@ -67,13 +67,20 @@ class Desktop(guest.Guest):
                     + ([['putgd-ui', 100 + self.window]] if shown else []))
 
     def ask(self, command, timeout=120, **more):
+        if command == 'call':
+            return self.call(more['method'])
         if command == 'titles' and self.runs is not None:       # this look takes time too: a window may open between the two
             self.runs += 2
         if command == 'launch_at_login':
             self.entry = 'Exec=/bin/sh start.sh --background'
         return dict(titles=['put.gd'] if self.trouble != 'unread' and self.runs and self.window and self.runs >= self.window else [],
-                    processes=[] if self.runs is None else [dict(pid=7)], comes_up={},
-                    call=dict(ui=dict(pid=0, lastExit=dict(code=0) if self.trouble == 'came and went' else {}))).get(command)
+                    processes=[] if self.runs is None else [dict(pid=7)], comes_up={}).get(command)
+
+    helper = property(lambda self: dict(pid=0, lastExit=dict(code=0) if self.trouble == 'came and went' else {}))
+
+    def call(self, method):
+        """As put.gd answers: the method diagnostics knows nothing of its windows or of the start-up files."""
+        return {'diagnostics': dict(uncleanExit={}), 'ui.snapshot': dict(diagnostics=dict(ui=self.helper, loginStartup=dict(enabled=True, applied=False)))}[method]
 
     def frame(self, name):
         (self.check_out / (name + '.png')).touch()
@@ -145,10 +152,8 @@ def test_a_window_that_nobody_saw_is_known_to_put_gd(tmp_path, monkeypatch):
     with pytest.raises(guest.Failed, match='opened a window'):
         background.after_login(Desktop(tmp_path))
     assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[2:3]
-    ask = Desktop.ask
     monkeypatch.setattr(Desktop, 'trouble', None)
-    monkeypatch.setattr(Desktop, 'ask', lambda g, command, *more, **words: dict(ui=dict(pid=7, lastExit={} if g.bar else dict(code=0)))
-                        if command == 'call' and not g.bar else ask(g, command, *more, **words))
+    monkeypatch.setattr(Desktop, 'helper', property(lambda g: dict(pid=0, lastExit={}) if g.bar else dict(pid=7, lastExit=dict(code=0))))
     with pytest.raises(guest.Failed, match='came and went'):
         background.after_login(Desktop(tmp_path))
 
@@ -221,7 +226,7 @@ def test_start_up_files_that_do_not_come_leave_their_times_and_put_gds_own_answe
     def without_files(g, command, timeout=120, **more):
         if command == 'launch_at_login':
             raise CouldntRun('the start-up files changing did not happen in 15 s')
-        return dict(loginStartup=dict(enabled=True, applied=False)) if command == 'call' else ask(g, command, timeout, **more)
+        return ask(g, command, timeout, **more)
     monkeypatch.setattr(Desktop, 'ask', without_files)
     monkeypatch.setattr(Desktop, 'ssh', lambda g, script, *more, **words: asked.append(script) or ssh(g, script, *more, **words))
     with pytest.raises(CouldntRun, match='start-up files changing'):
