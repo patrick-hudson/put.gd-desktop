@@ -1,11 +1,12 @@
 """Settings > General > Updates: the button that opens the system's own updater, and the one that goes back to an older version."""
 from __future__ import annotations
 
+import re
 import shlex
 import time
 
 from tools.lab.surface_driver.api import recipe
-from . import in_turn, settings, tray
+from . import history, in_turn, settings, settings_input, tray
 from .settings_updates import NEEDS, _feed, _offered, _status
 
 # put.gd's id of each updater -> a word that only its command line has. Mint's is a Python program.
@@ -30,7 +31,11 @@ def _windows(ctx, updater):
 @recipe('settings.open-software-updates', needs=NEEDS, timeout=300, red=in_turn.red)
 @in_turn.check
 def open_updater(ctx):
-    """With put.gd from its package repository, Open software updates opens the program that this desktop updates itself with."""
+    """With put.gd from its package repository, Open software updates opens the program that this desktop updates itself with.
+
+    Only in a disposable virtual machine: it needs put.gd's package and its package source, which no real machine gets from a test."""
+    if ctx.placement != 'guest':
+        ctx.blocked("this needs put.gd's package source and opens the system's updater, so it runs only in a disposable virtual machine")
     settings.opened(ctx, 0, fixture='settings-update-feed')
     _feed(ctx)
     settings.call(ctx, 'update.check')
@@ -44,8 +49,6 @@ def open_updater(ctx):
         ctx.expect(not shown, 'without an updater that it knows, put.gd offers no button for one')
         ctx.blocked('the button is not there: ' + ('put.gd found none of the updaters that it can open' if action['kind'] == 'software-updates'
                                                   else 'this put.gd is not updated by the system'))
-    if ctx.placement != 'guest':
-        ctx.blocked("this opens the desktop's own updater, so it needs a virtual machine")
     if _windows(ctx, updater['id']):
         ctx.blocked("the system's updater was open already")
     opened = set()
@@ -169,6 +172,10 @@ def switch_older(ctx):
                 in_turn.found(ctx, after='Switch', files_asked_for=fetched() - count, the_switch=now['state'], error=(now.get('error') or {}).get('code'))
         in_turn.act(ctx, lambda: asked('confirmDiscard'), started, shows=starts)
         ctx.expect(install()['state'] == 'failed' and not install()['restartRequired'], 'without the files of that version nothing is installed')
+        settings_input.native_wheel(ctx, settings_input.live_geometry(ctx), -60)     # the line stands below the button, at the page's end
+        words = history._drawn_words(ctx, 'settings', 'updateInstallStatus', 6)
+        in_turn.found(ctx, the_page_says=words)
+        ctx.expect(re.search(r"update wasn.?.?t installed", words, re.I), 'the page says that nothing was installed')
         ctx.frame('refused', window='settings')
     finally:
         now = _digest(ctx, image)
