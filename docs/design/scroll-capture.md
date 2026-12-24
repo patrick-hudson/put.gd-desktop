@@ -444,11 +444,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   back.
 - **Pages that change background colour**
   ([#3657](https://github.com/putgd/put.gd-desktop/issues/3657),
-  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793)): the active page colour
+  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793),
+  [#3939](https://github.com/putgd/put.gd-desktop/pull/3939)): the active page colour
   starts at the first screen's commonest colour. On each moving step (not a whole-view
   move) with at least 16 plain background samples immediately above and below moving
   text, the active colour stays while any of these hold within 12 levels per channel: at
-  least 1/16 of those moving-text background samples, at least 1/8 of plain cells on
+  least 1/2 of those moving-text background samples when at least 4 moving rows have
+  matching outer edges (or at least 1/16 when fewer than 4 such rows were seen, so thick
+  letter strokes or bright photo details cannot veto a full-width colour turn once the
+  outer edges have left the old colour), at least 1/8 of plain cells on
   moving rows (when at least 32 were sampled), or at least 1/4 of moving rows whose two
   outer edges match each other (when at least 4 such rows were seen). A moving row's
   outer edges are checked only when unblocked columns span at least
