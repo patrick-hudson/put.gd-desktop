@@ -677,14 +677,15 @@ def execute(plan, out, red):
         raise CouldntRun(why)
     limit = GUEST_DISK_GIB * guard.GIB
     with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
-                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=run) as job:
+                   timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
         nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]]))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
         display = lab.state(run)['vnc_display']
         note(out, display=display)
-        take_places(display)
+        if not plan.get('rehearsal'):       # nothing of value is in that guest, so others may run beside it
+            take_places(display)
         g = guest.Guest(run, row, plan['tag'], out, job)
         g.check_out = out
         g.frame = lambda name: None     # GNOME's new login would leave one
