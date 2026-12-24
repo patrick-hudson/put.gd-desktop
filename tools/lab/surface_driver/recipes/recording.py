@@ -659,16 +659,48 @@ def region_output(ctx):
 RECORDING_ROWS = ('Record screen', 'Show recording', *('Show recording (%s)' % phase for phase in ('setup', 'ready', 'live', 'paused', 'ending', 'review', 'saving', 'encode')))
 
 
+def _review_drawn(ctx):
+    """Wait for the review window. put.gd says reviewing a moment before it is there. Where the menu is told from the screen as it was before,
+    a window that is drawn later counts as an open menu: the check then clicked the icon to close it, which opened it again (Omarchy, 2026-12-24)."""
+    ctx.wait(lambda: ctx.windows({'title': ctx.profile['window_titles']['review']}), 'the review window is open', timeout=20)
+    if not tray._by_pixels(ctx):
+        return
+    before = ctx.target.capture_image(0)
+    for _ in range(12):
+        time.sleep(.5)
+        now = ctx.target.capture_image(0)
+        if now.size == before.size and tray._same(before, now, (0, 0, *now.size)):
+            return
+        before = now
+    ctx.note('the screen with the review window did not come to rest within 6 s')
+
+
+def _click_own_window(ctx, role):
+    """A click on an empty part of the check's own test window ROLE, to close a menu. Only if that window is what the screen shows there."""
+    box = ctx.geometry(role)
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] * 7 / 8        # its button is in the middle
+    at = ctx._map_geometry(dict(box, x=x, y=y))
+    if at['head'] != 0:
+        ctx.blocked("the check's own window is not on the monitor with the tray menu")
+    try:
+        ctx._guard(window=role, point=(x, y), geometry=box, looks_only=True)
+    except DriverFailed as error:
+        ctx.blocked("the check's own window is not on top where the click would close the menu: " + str(error))
+    ctx.click_drawn(*(round((v - at.get(origin, 0)) * at.get('scale', 1)) for v, origin in ((x, 'screen_x'), (y, 'screen_y'))), 0, lambda image: True)
+
+
 @recipe('tray.menu-recording-status', desktop_drawn=True, timeout=420, red=_in_turn)
 def tray_menu_status(ctx):
     """While a recording is there, the tray menu offers to show it where Record screen was: the review window comes to the front."""
-    def menu(label):
+    def menu(label, beside=None):
         """What the menu has now for recordings."""
         tray._menu(ctx)
         rows = ctx.wait(lambda: tray._row_names(ctx, ('Show recording*', 'Record screen'), RECORDING_ROWS), 'the menu has a row for recordings', timeout=30)
         ctx.note('%s: the menu has %s' % (label, ', '.join(rows)))
         tray._menu_frame(ctx, label)
-        tray._dismiss_menu(ctx, keys=False)      # the recording's bar lies over put.gd's window
+        if drawn := getattr(ctx, '_tray_drawn', None):      # whether the menu has closed is told by this picture (#3733)
+            in_turn.picture(ctx, label + '-before-the-menu', drawn.before)
+        tray._dismiss_menu(ctx, keys=False, beside=beside)      # the recording's bar lies over put.gd's window
         return rows
     with tray._local(ctx, desktop_menu=True):
         ctx.break_here()
@@ -677,14 +709,22 @@ def tray_menu_status(ctx):
         active = ctx.fixture('tray-active-recording')     # under way
         tray._panel_in_sight(ctx, active.uncover)
         rid = active.id
+        own = None
         for phase, act, said in (('recording', None, 'live'), ('paused', active.pause, 'paused'), ('reviewing', active.stop, 'review')):
             if act:
                 act()
             ctx.wait(lambda: _inspect(ctx, rid)['state'] == phase, 'the recording is ' + phase, timeout=30)
+            if phase == 'reviewing':
+                _review_drawn(ctx)
+                if tray._by_pixels(ctx) and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+                    # Hyprland puts the windows side by side, and a click in the gap between them leaves Omarchy's menu open (#3733).
+                    other = ctx.fixture('settings-focus-loss')
+                    own = lambda ctx: _click_own_window(ctx, other.role)
+                    _review_drawn(ctx)
             right = lambda rows: ctx.expect(rows == ['Show recording (%s)' % said], 'the menu says Show recording (%s) in the place of Record screen' % said)
             if turning:      # the menu as it was before this happened
                 _without(ctx, lambda: right(had), 'what happened to the recording')
-            had = menu(phase)
+            had = menu(phase, own)
             right(had)
 
         # The review window opens by itself. Another window goes in front, so that only the click can bring it back.
