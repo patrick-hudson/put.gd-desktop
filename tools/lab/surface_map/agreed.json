@@ -43249,5 +43249,16 @@
   "recipe": "recording.tray_menu_status",
   "fault": 3550,
   "by": "the agent that traces the failures, from the run and Hyprland's settings on NixOS, 2026-12-23"
+ },
+ {
+  "recipe": "notices.show_sensitive",
+  "desktop": "nixos-hyprland-wayland",
+  "notHere": "mako, the program that shows the notifications there, draws no buttons, and put.gd gives this one nothing to do on a plain click (#3828). Other notification programs that people use with Hyprland do draw them. Once #3828 is repaired the check applies here again, as a click.",
+  "by": "the agent that wrote the check, from its run on NixOS, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "notices.show_sensitive",
+  "fault": 3822,
+  "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
  }
 ]
