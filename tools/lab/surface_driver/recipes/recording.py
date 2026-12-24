@@ -258,7 +258,7 @@ def cli_recording(ctx):
     """Record with sound, pause, trim, cut, cover, export every format and upload, all by CLI; then the same edit in a
     small window with its Edits list, and a copy saved through the file window."""
     from tools.lab.surface_driver.recipes.dialogs import choose_review_copy
-    from tools.lab.surface_driver.recipes.review import _press_button, _rows
+    from tools.lab.surface_driver.recipes.review import _press_button, _rows, _sized
     # The file window's fixture comes first: it starts put.gd anew, which forgets the destination's unlocked credentials.
     ask, scene, service = _cli(ctx), ctx.fixture('counter-desktop'), ctx.fixture('loopback-s3')
     ctx._fixture_manager.scope.patch({'actions': {'record': {'destination': 'upload', 'profileId': service.profile_id}}})
@@ -267,8 +267,7 @@ def cli_recording(ctx):
     ask('recording.review', {'id': rid, 'action': 'format', 'format': 'mp4', 'codec': 'h264'})
     ctx.wait(lambda: _inspect(ctx, rid)['config']['format'] == 'mp4', 'the format is taken')
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
-    ask('recording.review', {'id': rid, 'action': 'resize', 'width': 1100, 'height': 700})
-    ctx.wait(lambda: ask('recording.review', {'id': rid, 'action': 'inspect'})['size'] == [1100, 700], 'the window is small')
+    _sized(ctx, rid, [1100, 700])
     _press_button(ctx, 'editsToggle')
     rows = lambda: _rows(ctx)
     ctx.wait(lambda: len(rows()) == 3, 'Edits lists the trim, the cut and the cover')
