@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tests.desktop.test_surface_in_turn import Context  # noqa: E402
 from tools.lab.map_suite import suite  # noqa: E402
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import in_turn, notice_list, tray  # noqa: E402
 
 TITLE, BUTTON, SAVED = notice_list.TITLE, notice_list.BUTTON, notice_list.SAVED
@@ -135,6 +135,27 @@ class TheList(unittest.TestCase):
                     notice_list._open_list(ctx)
                 self.assertEqual(clicks, ['Notifications'] if unread else ['Show hidden icons', (1920 - 560 + 45, 270 + 67)])
                 self.assertTrue(ctx._list_open)
+
+    def test_a_tray_that_plasma_draws_anew_is_looked_at_again_before_the_click(self):
+        """Debian and Kubuntu on 24 December 2026: the bell changed as the popup went, and the driver withheld the click."""
+        redrawn, covered = ("desktop input is obscured by %r" % words for words in (notice_list.REDRAWN, 'Another window'))
+        for refusals, places, ends in (([redrawn], [1700, 1722], None), ([redrawn] * 3, [1700] * 3, notice_list.REDRAWN), ([covered], [1700], 'Another window')):
+            with self.subTest(refusals=refusals):
+                ctx, clicks, seen, left = Desktop(self, False).ctx, [], iter(places), iter(refusals)
+                bell = lambda ctx: {'application': 'plasmashell', 'name': 'Notifications', 'role': 'push button', 'rect': [next(seen), 1034, 22, 32]}
+
+                def click(query):
+                    if words := next(left, None):
+                        raise DriverFailed(words)
+                    clicks.append(query['within'][0])
+                ctx.click_accessible, ctx.note = click, lambda words: None
+                with mock.patch.multiple(notice_list, _bell=bell, _pointer_rests=mock.DEFAULT, time=mock.DEFAULT), mock.patch.object(tray, '_frame'):
+                    if ends:
+                        with self.assertRaisesRegex(DriverFailed, ends):
+                            notice_list._open_list(ctx)
+                    else:
+                        notice_list._open_list(ctx)
+                self.assertEqual(clicks, [] if ends else [1722])
 
 
 if __name__ == '__main__':

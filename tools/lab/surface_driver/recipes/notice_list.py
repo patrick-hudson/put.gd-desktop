@@ -15,6 +15,7 @@ from tools.lab.surface_driver.recipes import in_turn, tray
 from tools.lab.surface_driver.target import qcodes
 
 TITLE, BUTTON, SAVED = 'Local save failed', 'Save diagnostics for this upload', 'Diagnostics saved'
+REDRAWN = 'Plasma actor changed or disappeared before input'
 # Dark popups on dark wallpapers are read only one way or the other (tray._click_title has the cases).
 WAYS = {'layout': 11}, {'layout': 11, 'uneven': True}, {}
 
@@ -91,6 +92,23 @@ def _bell(ctx):
     return next(iter(places.values()), None)
 
 
+def _click_in_tray(ctx, find):
+    """A click on what FIND sees in Plasma's tray. Plasma draws its tray anew just as a popup goes, and then the driver withholds the
+    click: nothing was pressed, so the thing is looked for once more, as a person would."""
+    for left in (2, 1, 0):
+        there = find()
+        if not there:
+            return False
+        try:
+            ctx.click_accessible({key: there[key] for key in ('application', 'name', 'role')} | {'within': there['rect']})
+            return True
+        except DriverFailed as error:
+            if REDRAWN not in str(error) or not left:
+                raise
+            ctx.note('Plasma drew its tray anew before the click')
+            time.sleep(1)
+
+
 def _drawn_bell(ctx, image):
     """The word Notifications among the hidden icons. Their window is called Status and Notifications, so it is the lowest one that counts."""
     box = _where(ctx, image, listed=True)
@@ -108,8 +126,7 @@ def _open_hidden_bell(ctx):
     query = {'application': 'plasmashell*', 'name': 'Show hidden icons', 'visible': True, 'showing': True}
     arrow = lambda: next((n for n in ctx.accessible(query) if n.get('rect') and 0 < min(n['rect'][2:]) <= 80 and n['rect'][1] > height - 100), None)
     try:
-        there = ctx.wait(arrow, 'the arrow to the hidden icons is in the tray', timeout=10)
-        ctx.click_accessible({key: there[key] for key in ('application', 'name', 'role')} | {'within': there['rect']})
+        _click_in_tray(ctx, lambda: ctx.wait(arrow, 'the arrow to the hidden icons is in the tray', timeout=10))
         ctx._list_open = True
         x, y, w, h = ctx.wait(lambda: _drawn_bell(ctx, ctx.target.capture_image(0)), 'the bell is among the hidden icons', timeout=10)
     except DriverFailed:
@@ -135,9 +152,7 @@ def _open_list(ctx):
         place = ctx.wait(lambda: _clock(ctx, ctx.target.capture_image(0)), 'the clock is in the bar', timeout=10)
         ctx.click_drawn(place[0] + place[2] / 2, place[1] + place[3] / 2, 0, lambda image: bool(_clock(ctx, image)))
     else:
-        if bell := _bell(ctx):
-            ctx.click_accessible({key: bell[key] for key in ('application', 'name', 'role')} | {'within': bell['rect']})
-        else:
+        if not _click_in_tray(ctx, lambda: _bell(ctx)):
             _open_hidden_bell(ctx)
     ctx._list_open = True
     time.sleep(1)
