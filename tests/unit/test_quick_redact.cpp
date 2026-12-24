@@ -3225,6 +3225,70 @@ private slots:
   QCOMPARE(found(words("origin "+head1+" | "+ghp2+"@github.com/a/b.git"),QStringList{"key"}),
            (QStringList{"key: "+head1,"key: "+ghp2+"@github.com/a/b.git"}));
  }
+ // #3776: wrapped Slack, Discord, Teams, and Zapier webhook URLs stay covered across line wraps
+ // (including multi-line wraps, quoted .env assignments, and pages with a sidebar column) without
+ // covering ordinary prose on the next line or masked/incomplete URLs.
+ void wrappedWebhookUrls() {
+  const auto slackSecret=base64Of("slack3776",24).replace('+','A').replace('/','B');
+  const auto slackBase=QStringLiteral("https://hooks.slack.com/services/T04ABCD12/B05EFGH34/");
+  // 1. Slack webhook wrapped after second path segment, followed by ordinary prose on line 3.
+  QCOMPARE(found(words(slackBase+" | "+slackSecret+" | Send alerts to ops"),QStringList{"key"}),
+           QStringList{"key: "+slackBase+" "+slackSecret});
+  QCOMPARE(found(words(slackBase+" | "+slackSecret+" | Send alerts to ops"),all),
+           QStringList{"key: "+slackBase+" "+slackSecret});
+  // 2. Slack webhook wrapped inside a quoted .env assignment.
+  QCOMPARE(found(words("SLACK_WEBHOOK=\""+slackBase+" | "+slackSecret+"\" | APP_ENV=production"),QStringList{"key"}),
+           QStringList{"key: SLACK_WEBHOOK=\""+slackBase+" "+slackSecret+"\""});
+  // 3. Slack webhook wrapped inside the path before B05EFGH34.
+  QCOMPARE(found(words("https://hooks.slack.com/services/T04ABCD12/ | B05EFGH34/"+slackSecret),QStringList{"key"}),
+           QStringList{"key: https://hooks.slack.com/services/T04ABCD12/ B05EFGH34/"+slackSecret});
+  // 4. Discord webhook wrapped across 3 lines with a short mixed-case tail (no digits) on line 3.
+  const auto dMid=base64Of("disc3776",44).replace('+','C').replace('/','D');
+  const auto dHead=QStringLiteral("https://discord.com/api/webhooks/1234567890123456789/xYz");
+  QCOMPARE(found(words(dHead+" | "+dMid+" | KlMnOpQr | Save webhook"),QStringList{"key"}),
+           QStringList{"key: "+dHead+" "+dMid+" KlMnOpQr"});
+  // 5. Discord webhook already long enough on line 1 still covers its wrapped tail on line 2.
+  const auto dHeadLong=QStringLiteral("https://discord.com/api/webhooks/1234567890123456789/")+dMid.left(16);
+  QCOMPARE(found(words(dHeadLong+" | "+dMid.mid(16)+" | Done"),QStringList{"key"}),
+           QStringList{"key: "+dHeadLong+" "+dMid.mid(16)});
+  // 6. Wrapped Slack webhook inside a main column beside a left navigation sidebar.
+  const QList<RecognizedWord> withSidebar{
+   {"Webhooks",QRect(20,20,72,16),95,0},
+   {slackBase,QRect(240,20,420,16),95,0},
+   {"Settings",QRect(20,44,68,16),95,1},
+   {slackSecret,QRect(240,44,192,16),95,1},
+   {"Billing",QRect(20,68,56,16),95,2},
+   {"Overview",QRect(240,68,72,16),95,2},
+  };
+  QCOMPARE(found(withSidebar,all),QStringList{"key: "+slackBase+" "+slackSecret});
+  // 6b. Tesseract-split webhook line and middle line (0.8-1.0 glyph gaps inside URL/token pieces).
+  const QList<RecognizedWord> tessSplit{
+   {"https://discord.",QRect(170,80,128,14),90,0},
+   {"com/api/webhooks",QRect(306,80,128,14),90,0},
+   {"/1234567890123456789/xYz",QRect(441,80,192,14),90,0},
+   {dMid.left(20),QRect(170,102,160,14),90,1},
+   {dMid.mid(20),QRect(337,102,192,14),90,1},
+   {"KlMnOpQr",QRect(170,124,64,14),90,2},
+   {"Save",QRect(170,146,32,14),90,3},
+  };
+  QCOMPARE(found(tessSplit,QStringList{"key"}),
+           QStringList{"key: https://discord. com/api/webhooks /1234567890123456789/xYz "+dMid.left(20)+" "+dMid.mid(20)+" KlMnOpQr"});
+  // 6c. Wrapped right after bare host (Discord, Teams) and wrapped after query "&" (Azure Logic).
+  QCOMPARE(found(words("https://discord.com/ | api/webhooks/1234567890123456789/"+dMid.left(20)),QStringList{"key"}),
+           QStringList{"key: https://discord.com/ api/webhooks/1234567890123456789/"+dMid.left(20)});
+  const auto teamsTail=QStringLiteral("webhookb2/")+hexOf("teams3776a",8)+"-1111-2222-3333-"+hexOf("teams3776b",12)+"@"+hexOf("teams3776c",8);
+  QCOMPARE(found(words("https://webhook.office.com/ | "+teamsTail),QStringList{"key"}),
+           QStringList{"key: https://webhook.office.com/ "+teamsTail});
+  const auto azSig=base64Of("az3776",24).replace('+','A').replace('/','B');
+  QCOMPARE(found(words("https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& | sv=1.0&sig="+azSig),QStringList{"key"}),
+           QStringList{"key: https://logic.azure.com/workflows/abc/triggers/manual/paths/invoke?sp=%2Ftriggers& sv=1.0&sig="+azSig});
+  // 7. Negative guards: masked webhook, incomplete host + prose, and prose after slash stay visible.
+  QCOMPARE(found(words("https://hooks.slack.com/services/T00000000/B00000000/ | "+QString(24,'X')),QStringList{"key"}),QStringList{});
+  QCOMPARE(found(words("https://hooks.slack.com/ | Click here for docs"),QStringList{"key"}),QStringList{});
+  QCOMPARE(found(words(slackBase+" | documentation"),QStringList{"key"}),QStringList{});
+  // 8. Complete webhook on line 1 does not swallow ordinary text or a new URL on line 2.
+  QCOMPARE(found(words(slackBase+slackSecret+" | Click Save"),QStringList{"key"}),QStringList{"key: "+slackBase+slackSecret});
+ }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {
   const auto candidates=words("Write to jane.doe@example.co.uk or call +44 20 7946 0958 | Patrick Hudson");
