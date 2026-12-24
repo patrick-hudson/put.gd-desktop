@@ -267,7 +267,12 @@ def _selecting(ctx, wall, operation):
     It draws a hint for two seconds, except on a desktop with animations off (a GNOME guest without
     a GPU), so the hint only shortens the wait. A selector that isn't there fails at the drag.
     """
-    ctx.wait(lambda: _op(ctx, operation)['state'] == 'acquiring', 'the region selector opened', timeout=12, interval=.1)
+    try:
+        ctx.wait(lambda: selectors.acquiring(_op(ctx, operation)), 'the region selector opened', timeout=12, interval=.1)
+    except RecipeFailed:    # a capture that ended by itself says why, and one that still waits is another fault
+        now = _op(ctx, operation)
+        ctx.note('no region selector: the capture is %s, at "%s", with the error %s' % (now['state'], now.get('phase'), json.dumps(now.get('error'))))
+        raise
     for _ in range(4):
         if any(wall.pill(ctx.target.capture_image(head), head) for head in range(len(wall.monitors))):
             break
@@ -278,7 +283,7 @@ def _drag(ctx, wall, operation, rect, head):
     """Select RECT, a rectangle of the whole desktop, with one real drag on monitor HEAD."""
     m, off = wall.monitors[head], wall.get('off', 0)   # a red run drags OFF pixels to the right
     x, y, w, h = rect[0] - m['x'] + off, rect[1] - m['y'], *rect[2:]
-    ctx.drag_drawn((x, y), (x + w, y + h), head, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+    ctx.drag_drawn((x, y), (x + w, y + h), head, lambda image: selectors.acquiring(_op(ctx, operation)))
     wall['pointer'] = (m['x'] + x + w, m['y'] + y + h)
 
 
@@ -589,7 +594,7 @@ def _stays_in(ctx, live, what, gesture):
             operation = None
             if not ctx.spoiled:
                 operation = _started(ctx, lambda: ctx.target.key(qcodes(KEYS['region'])))
-                ctx.wait(lambda: _op(ctx, operation)['state'] == 'acquiring', 'the region selector opened', timeout=12, interval=.1)
+                ctx.wait(lambda: selectors.acquiring(_op(ctx, operation)), 'the region selector opened', timeout=12, interval=.1)
                 time.sleep(2)
             gesture()
             if operation:
@@ -870,7 +875,7 @@ def _changes_under(ctx, live):
                 time.sleep(2.5)   # the hint is gone
                 change(repaint=True)
                 shows('before the drag', repaint=True)
-                ctx.expect(_op(ctx, operation)['state'] == 'acquiring', 'the selector was open all the time')
+                ctx.expect(selectors.acquiring(_op(ctx, operation)), 'the selector was open all the time')
 
                 def look():
                     if ctx.scrim:
@@ -1167,7 +1172,7 @@ def tab_between(ctx):
                     operation = _press(ctx, wall, 'region', 0)
                     _selecting(ctx, wall, operation)
                     for key in ('Right', *(['Right'] if wall.get('shifted') == name else []), *keys, 'Return'):
-                        ctx.key_drawn(key, 0, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                        ctx.key_drawn(key, 0, lambda image: selectors.acquiring(_op(ctx, operation)))
                         time.sleep(.3)
                     a, b = wall.monitors
                     x, y, w, h = a['width'] // 4, a['height'] // 4, a['width'] // 2, a['height'] // 2
@@ -1246,7 +1251,7 @@ def display_changed(ctx):
             def ends():
                 operation = select()
                 if wall.get('instead') == 'Escape':
-                    ctx.key_drawn('Escape', 0, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                    ctx.key_drawn('Escape', 0, lambda image: selectors.acquiring(_op(ctx, operation)))
                 elif not wall.get('instead'):
                     wall.place(moved)
                 time.sleep(3)
@@ -1294,7 +1299,7 @@ def enter_whole_monitor(ctx):
                     operation = _press(ctx, wall, 'region', head)
                     _selecting(ctx, wall, operation)
                     _show(ctx, 'selecting-on-monitor-%d' % (head + 1))
-                    ctx.key_drawn('Return', head, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                    ctx.key_drawn('Return', head, lambda image: selectors.acquiring(_op(ctx, operation)))
                     _marked(ctx, wall, mark, _picture(ctx, operation, 'saved-monitor-%d' % (head + 1)), _rect(wall.monitors[head]),
                             'the whole of monitor %d, where the pointer is' % (head + 1), proof='saved-monitor-%d' % (head + 1))
 
@@ -1305,7 +1310,7 @@ def enter_whole_monitor(ctx):
                 operation = _press(ctx, wall, 'region')
                 _selecting(ctx, wall, operation)
                 for key in ('Right', *wall.get('extra', ()), 'Return'):   # an arrow key starts with the middle of the monitor
-                    ctx.key_drawn(key, 0, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                    ctx.key_drawn(key, 0, lambda image: selectors.acquiring(_op(ctx, operation)))
                     time.sleep(.3)
                 rect = [m['x'] + m['width'] // 4, m['y'] + m['height'] // 4, m['width'] // 2, m['height'] // 2]
                 _marked(ctx, wall, mark, _picture(ctx, operation, 'saved-selection'), rect, 'the selection taken with Enter', proof='saved-selection')
@@ -2432,7 +2437,7 @@ def gnome_update_waiting(ctx):
                 wall.move(1, 600, 560)
                 operation = start()
                 _selecting(ctx, wall, operation)
-                ctx.key_drawn('Escape', 1, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                ctx.key_drawn('Escape', 1, lambda image: selectors.acquiring(_op(ctx, operation)))
                 _leaves_nothing(ctx, before, operation, 'cancelled')
     scope, wall = Scope(ctx), _wall(ctx)
     with _put_back(ctx, 'copy image key', lambda: scope.patch({'actions': {'copyimage': {'shortcut': ''}}})):

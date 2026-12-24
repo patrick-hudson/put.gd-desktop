@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from tools.lab.surface_driver.api import Context, DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures.uploads import track
-from . import in_turn, tray
+from . import in_turn, selectors, tray
 
 
 # Unimplemented event controllers are declarations, not simulated coverage.
@@ -645,7 +645,7 @@ def display_changed(ctx: Context):
     identity = _result(ctx, 'action.invoke', {'action': 'region'})['operationId']
     terminal = False
     try:
-        ctx.wait(lambda: _operation(ctx, identity)['state'] == 'acquiring', 'region selection is acquiring')
+        ctx.wait(lambda: selectors.acquiring(_operation(ctx, identity)), 'region selection is acquiring')
         def selector():
             nodes = ctx.accessible(dict(observation, name='Capture region'))
             if len(nodes) > 1:
