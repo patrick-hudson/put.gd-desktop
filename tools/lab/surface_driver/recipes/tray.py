@@ -3190,7 +3190,7 @@ def upload_complete(ctx):
             send()
             comes()
         comes()
-        if _aurora(ctx) and time.time() - notice[0]['at'] > 3:      # the pictures begin when the banner does
+        if _aurora(ctx) and _age(ctx, notice[0]) > 3:      # the pictures begin when the banner does
             ctx.clear_screen()      # the older one has the same title
             another()
         if frame == 'one':
@@ -3222,6 +3222,7 @@ def upload_complete(ctx):
             clicked.append(True)
             if _aurora(ctx):
                 # The one before lay at the same place. Under the pointer Plasma leaves it there while its words are read once more.
+                _slid_in(ctx, notice[0])
                 x, y, w, h = place
                 ctx.click_drawn(x + w / 2, y - 1.7 * h, 0, lambda image: True, button=None)
                 _card_clicked(ctx, notice[0], 'Plasma')
@@ -3360,6 +3361,16 @@ def _aurora(ctx):
     return getattr(ctx, 'desktop', None) == 'aurora-kde-wayland'
 
 
+def _age(ctx, notice):
+    """How many seconds ago this notice came. Its time is the guest's own, and so is this clock."""
+    return float(_shell(ctx, 'date +%s.%N')) - notice['at']
+
+
+def _slid_in(ctx, notice, seconds=2):
+    """Wait until this banner of Plasma's has slid to its place: it moves for a moment after it came."""
+    time.sleep(min(seconds, max(0, seconds - _age(ctx, notice))))
+
+
 def _seen_as_it_came(ctx, notice):
     """Where the title of this banner of Plasma's lies. The pictures are taken first, while it is there, and read afterwards.
 
@@ -3378,7 +3389,8 @@ def _seen_as_it_came(ctx, notice):
                 return [found[0] + left, found[1] + top, *found[2:]]
     for after, image in pictures:
         in_turn.picture(ctx, 'screen-%d-ms-after-the-first-look' % (after * 1000), image)
-    in_turn.found(ctx, not_on_the_screen=summary, first_picture_after_the_banner_was_sent_s=round(time.time() - (time.monotonic() - began) - notice['at'], 1))
+    with beside_the_failure(ctx, 'how long after the banner the first picture was taken'):
+        in_turn.found(ctx, not_on_the_screen=summary, first_picture_after_the_banner_was_sent_s=round(_age(ctx, notice) - (time.monotonic() - began), 1))
     raise RecipeFailed('drawn shell popup: ' + summary)
 
 

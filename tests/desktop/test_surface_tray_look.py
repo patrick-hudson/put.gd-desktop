@@ -715,9 +715,10 @@ class AurorasBannerIsReadAfterwards(unittest.TestCase):
         time = SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
         ctx = SimpleNamespace(target=SimpleNamespace(capture_image=capture))
         with patch.object(tray, '_ocr', ocr), patch.object(tray, 'time', time), patch.object(tray.in_turn, 'found', lambda _ctx, **what: kept.append(what)), \
+                patch.object(tray, '_shell', lambda _ctx, _script: '%.9f\n' % (clock[0] + 500)), \
                 patch.object(tray.in_turn, 'picture', lambda _ctx, label, image: kept.append(label)):
             try:
-                return tray._seen_as_it_came(ctx, {'summary': 'Upload  complete', 'at': 99.0}), order, kept
+                return tray._seen_as_it_came(ctx, {'summary': 'Upload  complete', 'at': 599.0}), order, kept
             except RecipeFailed as error:
                 return str(error), order, kept
 
@@ -731,6 +732,14 @@ class AurorasBannerIsReadAfterwards(unittest.TestCase):
         said, _, kept = self.look(())
         self.assertIn('drawn shell popup: Upload complete', said)
         self.assertEqual((len(kept), kept[-1]['first_picture_after_the_banner_was_sent_s']), (7, 1.0))
+
+    def test_the_click_waits_until_the_banner_has_slid_in(self):
+        """By the guest's clock, which here is 500 s ahead of this machine's."""
+        for age, waits in ((.4, 1.6), (2, 0), (9, 0), (-3, 2)):
+            slept = []
+            with patch.object(tray, '_shell', lambda _ctx, _script: '600.0\n'), patch.object(tray.time, 'sleep', slept.append):
+                tray._slid_in(None, {'at': 600 - age})
+            self.assertEqual([round(s, 3) for s in slept], [waits], age)
 
     def test_only_aurora_does_it(self):
         self.assertEqual([tray._aurora(SimpleNamespace(desktop=d)) for d in ('aurora-kde-wayland', 'kubuntu-kde-wayland', 'debian-kde-wayland')], [True, False, False])
