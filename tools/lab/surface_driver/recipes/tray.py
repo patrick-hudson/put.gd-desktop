@@ -2806,7 +2806,7 @@ if still:
 try:
     calls = []
     for path in files:
-        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        call = subprocess.Popen(['putgd-cli', '--socket', socket, '--params-stdin', 'upload.files'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         call.stdin.write(json.dumps(dict(paths=[path], profileId=profile)).encode())
         call.stdin.close()
         calls.append(call)
@@ -2826,8 +2826,14 @@ for path, had in ((p, before.get(p, 0)) for p in sorted(size())):
         lines = list(map(json.loads, log))
         said += [line for line in lines if line.get('message') == 'Notification shown']
         last += ['%s %s' % (line.get('time', '')[17:23], line.get('message')) for line in lines[-6:]]
-print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said, last=last,
-                      taken=ended.count(0), refused=len([n for n in ended if n]))))
+def why(call, code):
+    try:
+        error = json.loads(call.stdout.read())['error']
+        return '%s: %s %s' % (error['code'], error['message'], error.get('details'))
+    except (KeyError, TypeError, ValueError):
+        return 'ended with %s' % code
+print(json.dumps(dict(server=open('/proc/%d/comm' % server).read().strip(), state=state, said=said, last=last, taken=ended.count(0),
+                      refused=[why(call, code) for call, code in zip(calls, ended) if code], unanswered=ended.count(None))))
 """
 
 
@@ -2869,7 +2875,7 @@ def in_flight_limit(ctx):
         took = round(max(times) - min(times), 2) if times else None
         in_turn.found(ctx, notification_server=done['server'], stood_still=done['state'] == 'T', notices_put_gd_had=len(times),
                       seconds_from_the_first_to_the_last=took, notices_sent=len(sent()),
-                      uploads_put_gd_took=done['taken'], uploads_it_refused=done['refused'], last_lines_of_its_log=done['last'])
+                      uploads_put_gd_took=done['taken'], uploads_it_refused=done['refused'], uploads_without_an_answer=done['unanswered'], last_lines_of_its_log=done['last'])
         # put.gd gives up on an unanswered notice after 1.5 seconds and then may send another.
         if (done['state'] == 'T') is not still or len(times) != len(paths) or still and took > 1.3:
             ctx.blocked('the twelve uploads did not all fail within 1.3 seconds' if (done['state'] == 'T') is still else 'the notification server did not stand still')

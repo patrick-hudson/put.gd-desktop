@@ -1,4 +1,6 @@
 """Where the checks of the notifications select the text on the test's page."""
+import io
+import json
 import os
 import re
 import signal
@@ -141,3 +143,13 @@ def test_a_window_is_found_in_a_scaled_picture():
     window = {'x': 1930, 'y': 20, 'width': 400, 'height': 300}
     assert tray.picture_box(window) == (1930, 20, 2330, 320)
     assert tray.picture_box({**window, 'screen_x': 1920, 'screen_y': 0, 'scale': 1.5}) == (15, 30, 615, 480)
+
+
+def test_a_refused_upload_says_why():
+    names = {'json': json}
+    source = tray.BURST[tray.BURST.index('def why('):]
+    exec(source[:source.index('print(json')], names)
+    call = lambda text: SimpleNamespace(stdout=io.BytesIO(text))
+    assert names['why'](call(b'{"error": {"code": "queue_full", "message": "Too many.", "details": {}}}'), 1) == 'queue_full: Too many. {}'
+    for text in (b'', b'{"ok": true}', b'{"error": null}'):
+        assert names['why'](call(text), -11) == 'ended with -11'
