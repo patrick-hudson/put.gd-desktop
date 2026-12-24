@@ -286,6 +286,8 @@ class Batch(unittest.TestCase):
             with mock.patch.object(suite, 'reads_albums', lambda: {'PYTHONPATH': Path('/mcp')}):
                 suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, job)
             self.assertEqual(job.run.call_args.kwargs['env']['PYTHONPATH'], wanted, (mode, lent))
+            # On a real desktop put.gd runs as it does for a person, not under nice.
+            self.assertEqual(job.run.call_args.kwargs['lowered'], mode == 'guest')
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')

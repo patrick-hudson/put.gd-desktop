@@ -936,7 +936,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env={**environment, **({'PYTHONPATH': os.pathsep.join(map(str, paths))} if paths else {}), **DRIVER, **({proof.OLDER: '1'} if older else {})})
+                        lowered=plan['mode'] == 'guest', stderr=log, env={**environment, **({'PYTHONPATH': os.pathsep.join(map(str, paths))} if paths else {}), **DRIVER, **({proof.OLDER: '1'} if older else {})})
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)

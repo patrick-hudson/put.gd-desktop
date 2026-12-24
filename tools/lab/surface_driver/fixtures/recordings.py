@@ -238,7 +238,7 @@ def whole_again(ctx):
 def grade(ctx, mode, *arguments):
     """Run clips.py on the target. (problems, facts), or None for the tone and a picture taken out."""
     root=ctx._fixture_manager.scope.root
-    reply=ctx.shell('python3 '+shlex.quote(root+'/clips.py')+' '+' '.join(shlex.quote(a) for a in (mode,*arguments)),timeout=150)
+    reply=ctx.shell('nice python3 '+shlex.quote(root+'/clips.py')+' '+' '.join(shlex.quote(a) for a in (mode,*arguments)),timeout=150)
     if mode in ('tone','take-one-out') and not reply['returncode']:return None
     if reply['returncode'] not in (0,3):raise RecipeBlocked('the clip grader itself failed')
     value=json.loads(reply['stdout'])
