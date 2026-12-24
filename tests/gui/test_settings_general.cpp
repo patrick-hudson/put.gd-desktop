@@ -730,10 +730,21 @@ private slots:
     const QString expected=commands.join(" &&\n");
     fixture.session.refreshSnapshot();
     const QString ctx=QString("%1->%2 @ %3x%4 (scale %5)").arg(manager,target).arg(size.width()).arg(size.height()).arg(Ui::textScale());
-    PUTGD_TRY_VERIFY2(otherCommands->isVisible()&&otherCommands->text()==expected&&window.width()==size.width()&&otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width()),qPrintable(ctx));
-    // Let PreferenceRows::alignChoices' zero-delay timer run once the resize settles.
-    QCoreApplication::processEvents();
-    QCoreApplication::processEvents();
+    const auto rectInCard=[&](QWidget* w){return QRect(w->mapTo(card,QPoint(0,0)),w->size());};
+    const auto rectInView=[&](QWidget* w){return QRect(w->mapTo(scroll->viewport(),QPoint(0,0)),w->size());};
+    auto* column=window.findChild<QWidget*>("generalPreferenceColumn");
+    QVERIFY(column);
+    QWidget* otherRow=otherText->parentWidget();
+    for(auto* up=otherRow;up&&up!=card;up=up->parentWidget())if(up->property("preferenceRow").toBool()){otherRow=up;break;}
+    // Wait for resize, PreferenceRows::alignChoices' zero-delay timer, and row height-for-width to settle.
+    PUTGD_TRY_VERIFY2(
+     otherCommands->isVisible()&&otherCommands->text()==expected&&window.width()==size.width()
+      &&otherRow->property("stacked").toBool()==(size.width()==620)
+      &&rectInView(otherText).right()<scroll->viewport()->width()
+      &&rectInView(otherCommands).right()<scroll->viewport()->width()
+      &&otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width())
+      &&otherText->height()>=otherText->heightForWidth(otherText->width()),
+     qPrintable(ctx));
 
     // Left alignment for both introductory text and commands, never right-aligned as readout text.
     QVERIFY2((otherText->alignment()&Qt::AlignLeft)&&!(otherText->alignment()&Qt::AlignRight),qPrintable(ctx));
@@ -741,21 +752,16 @@ private slots:
     QVERIFY2(!otherText->property("preferenceReadoutText").toBool(),qPrintable(ctx));
     QVERIFY2(!otherCommands->property("preferenceReadoutText").toBool(),qPrintable(ctx));
 
-    const auto rectInCard=[&](QWidget* w){return QRect(w->mapTo(card,QPoint(0,0)),w->size());};
     const QRect textRect=rectInCard(otherText),cmdRect=rectInCard(otherCommands),copyRect=rectInCard(copyOther),docsRect=rectInCard(otherDocs);
     QVERIFY2(textRect.left()==cmdRect.left(),qPrintable(QString("%1: text left %2 != cmd left %3").arg(ctx).arg(textRect.left()).arg(cmdRect.left())));
     QVERIFY2(docsRect.left()==textRect.left(),qPrintable(QString("%1: docs left %2 != text left %3").arg(ctx).arg(docsRect.left()).arg(textRect.left())));
     QVERIFY2(!cmdRect.intersects(copyRect),qPrintable(ctx+": commands overlap Copy button"));
     // The Other channel row itself fits inside the column and never overflows the card.
-    auto* column=window.findChild<QWidget*>("generalPreferenceColumn");
-    QVERIFY(column);
-    QWidget* otherRow=otherText->parentWidget();
-    for(auto* up=otherRow;up&&up!=card;up=up->parentWidget())if(up->property("preferenceRow").toBool()){otherRow=up;break;}
     QVERIFY2(otherRow->minimumSizeHint().width()<=column->width(),qPrintable(QString("%1: row minWidth %2 > column %3").arg(ctx).arg(otherRow->minimumSizeHint().width()).arg(column->width())));
     for(auto* w:QList<QWidget*>{otherText,otherCommands,copyOther,otherDocs}){
      const QRect inCard=rectInCard(w);
      QVERIFY2(inCard.left()>=0&&inCard.right()<card->width(),qPrintable(QString("%1: %2 [%3..%4] outside card %5").arg(ctx,w->objectName()).arg(inCard.left()).arg(inCard.right()).arg(card->width())));
-     const QRect inView(w->mapTo(scroll->viewport(),QPoint(0,0)),w->size());
+     const QRect inView=rectInView(w);
      QVERIFY2(inView.left()>=0&&inView.right()<scroll->viewport()->width(),qPrintable(QString("%1: %2 [%3..%4] outside viewport %5").arg(ctx,w->objectName()).arg(inView.left()).arg(inView.right()).arg(scroll->viewport()->width())));
     }
     QVERIFY2(otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width()),qPrintable(ctx+": commands clipped vertically"));
