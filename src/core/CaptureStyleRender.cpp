@@ -164,8 +164,18 @@ void paintBackdrop(QPainter& painter, const CaptureStyle& requested, const Captu
         painter.setClipRect(canvas, Qt::IntersectClip);
         painter.drawImage(target, picture);
     }
-    const QRectF box(QPointF(geometry.padding, geometry.padding + geometry.offsetY), QSizeF(capture));
-    paintShadow(painter, box, geometry.sigma, geometry.radius);
+    if (geometry.sigma > 0) {
+        // Clip the shadow to the region outside the capture's outline so the
+        // filled shadow rectangle never shines through transparent pixels
+        // inside a transparent capture (#3751).
+        QPainterPath outside;
+        outside.addRect(canvas);
+        outside.addPath(captureOutline(geometry, capture));
+        outside.setFillRule(Qt::OddEvenFill);
+        painter.setClipPath(outside, Qt::IntersectClip);
+        const QRectF box(QPointF(geometry.padding, geometry.padding + geometry.offsetY), QSizeF(capture));
+        paintShadow(painter, box, geometry.sigma, geometry.radius);
+    }
     painter.restore();
 }
 

@@ -6,6 +6,7 @@
 #include <QBuffer>
 #include <QColorSpace>
 #include <QImageWriter>
+#include <QPainter>
 #include <QRandomGenerator>
 #include <QTest>
 #include <QtEndian>
@@ -184,6 +185,36 @@ private slots:
   EditDocument clear(base);QVERIFY(clear.setCaptureStyle(CaptureStyle::preset("clear")));
   const auto transparent=clear.render();QVERIFY(transparent.hasAlphaChannel());
   QCOMPARE(qAlpha(transparent.pixel(0,0)),0);QCOMPARE(transparent.pixel(0,0),QRgb(0));
+  // #3751: on a transparent PNG, the shadow falls only outside the capture outline so
+  // transparent interior pixels stay transparent on Clear and show clean backdrop on Paper.
+  QImage transparentSource(240,160,QImage::Format_ARGB32);transparentSource.fill(Qt::transparent);
+  for(int y=40;y<120;++y)for(int x=60;x<180;++x)transparentSource.setPixel(x,y,qRgba(20,160,220,255));
+  for(const bool corners:{true,false}){
+   auto clearStyle=CaptureStyle::preset("clear");clearStyle.corners=corners;
+   EditDocument clearAlpha(transparentSource);QVERIFY(clearAlpha.setCaptureStyle(clearStyle));
+   const auto at=clearStyle.geometry(transparentSource.size());
+   const auto rendered=clearAlpha.render();QVERIFY(rendered.hasAlphaChannel());
+   // Transparent interior pixels inside the capture bounds must remain fully transparent.
+   const QRgb interior=rendered.pixel(at.padding+20,at.padding+80);
+   QVERIFY2(qAlpha(interior)==0&&interior==QRgb(0),qPrintable(QString("corners=%1 clear interior got rgba(%2,%3,%4,%5)").arg(corners).arg(qRed(interior)).arg(qGreen(interior)).arg(qBlue(interior)).arg(qAlpha(interior))));
+   // Opaque capture content inside the outline is unchanged.
+   QCOMPARE(rendered.pixel(at.padding+120,at.padding+80),qRgba(20,160,220,255));
+   // Drop shadow outside the bottom edge of the capture frame is still drawn.
+   const int below=at.padding+transparentSource.height()+int(at.offsetY)+1;
+   QVERIFY2(qAlpha(rendered.pixel(rendered.width()/2,below))>=20,"clear preset lost outside drop shadow");
+   // Editor canvas calls style::paintBackdrop directly over the canvas well: interior stays well color.
+   QImage canvasWell(at.canvas,QImage::Format_RGB32);canvasWell.fill(QColor(30,32,36));
+   {QPainter p(&canvasWell);putgd::style::paintBackdrop(p,clearStyle,at,transparentSource.size(),{});}
+   QCOMPARE(QColor(canvasWell.pixel(at.padding+20,at.padding+80)),QColor(30,32,36));
+   QVERIFY(qGray(canvasWell.pixel(at.canvas.width()/2,below))<qGray(QColor(30,32,36).rgb()));
+  }
+  {
+   EditDocument paperAlpha(transparentSource);QVERIFY(paperAlpha.setCaptureStyle(CaptureStyle::preset("paper")));
+   const auto at=CaptureStyle::preset("paper").geometry(transparentSource.size());
+   const auto rendered=paperAlpha.render();
+   // Transparent interior pixels on Paper show pure Paper backdrop, not darkened by the shadow box.
+   QCOMPARE(QColor(rendered.pixel(at.padding+20,at.padding+80)),QColor("#efeee9"));
+  }
   // The agent command: a preset turns it on, a field changes one part, enabled false turns it off; one undo step each.
   EditDocument agent(base);QJsonArray created;QString code,message;
   QVERIFY2(Commands::apply(agent,{QJsonObject{{"op","style"},{"preset","amber"}}},created,code,message),qPrintable(message));
