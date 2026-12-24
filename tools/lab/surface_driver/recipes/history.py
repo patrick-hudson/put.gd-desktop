@@ -11,7 +11,7 @@ Fixture requests (all data is synthetic, private and reset before each recipe):
   tray_progress.py failed-upload/local-save setup, with the fault removed.
 * history_active_uploads: {operation_ids: [id, id]}; stalled loopback S3 uploads.
 * history_delete: {id, name}; disposable loopback S3 receipt with an unchanged local copy.
-* history_saved_copy: {id, name, path}; completed save-as in the private profile.
+* history_saved_copy: {id, name, save, same}; save(file name) completes a save-as in the private profile, same(path) compares that copy.
 
 Each mutating fixture must be fresh per recipe, not merely cached across a run.
 No live endpoint, Proton account, user history or secret is accepted here.
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import html
+import itertools
 import re
 import shlex
 import time
@@ -164,14 +165,17 @@ def _wait_window(ctx, window):
         ctx.blocked('No unambiguous live geometry after waiting for ' + window + '.', issue=820)
 
 
-def _window_node(ctx, window, query):
-    """Click one app child through its bounds and its own window's guard."""
+def _window_node(ctx, window, query, there=None):
+    """Click one app child through its bounds and its own window's guard. THERE says whether put.gd still shows it: once it doesn't, the wait ends."""
     box = _wait_window(ctx, window)
     query = dict(query)
     query.setdefault('within', [box[k] for k in ('x', 'y', 'width', 'height')])
     def observed():
         nodes = ctx.accessible(dict(query, owned=True, visible=True, showing=True, enabled=True, pid=box['pid']))
-        return nodes[0] if len(nodes) == 1 and nodes[0].get('rect') else None
+        if len(nodes) == 1 and nodes[0].get('rect'):
+            return nodes[0]
+        if there and not there():
+            ctx.blocked('put.gd took the control away while the check looked for it')
     try:
         node = ctx.wait(observed, 'one enabled History child acquires live bounds')
     except RecipeFailed:
@@ -895,42 +899,108 @@ def inspector_more(ctx):
     in_turn.end(ctx)
 
 
-# A red run looks before each of the three buttons is used: as if it did nothing.
-@recipe('history.saved-copy-strip', needs=('history_saved_copy',), timeout=300, red=in_turn.red)
+# A red run looks before each of the three buttons is used, as if it did nothing. Then the pointer isn't on the strip, x is pressed, and the pointer stays.
+@recipe('history.saved-copy-strip', needs=('history_saved_copy',), timeout=600, red=in_turn.red)
 @in_turn.check
 def saved_copy_strip(ctx):
-    """Copy path copies the path of the copy, Show in folder opens its folder in the file manager, and dismiss takes the strip away but not the copy."""
+    """Copy path copies the path of the copy, Show in folder opens its folder in the file manager, and dismiss takes the strip away but not the copy.
+    With the pointer on it the strip stays. Left alone it goes away by itself, but not at once."""
     from .settings_folders import Folder
     data = _row(ctx, 'history_saved_copy')
-    state = _state(ctx)
-    ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
+    words = ctx.profile.get('live_controls', {})        # Mint: Qt tells no object names there
+    button = lambda name: words.get(name, {'objectName': name})
+    strip = lambda: [node for name in ('copyHistorySavedPath', 'showHistorySavedCopy') for node in _nodes(ctx, **button(name))]
+
+    numbers = itertools.count(1)
+
+    def shown(since):
+        """Is the strip there? put.gd takes it away after 10 seconds: one that is gone 9 seconds after SINCE says nothing."""
+        there = _state(ctx)['savedCopyVisible']
+        return True if there else None if time.monotonic() - since > 9 else False
+
+    away = lambda: _hover_history_node(ctx, {'name': 'History items and upload activity'})
+
+    def saved():
+        """A copy made just now, with the pointer on its strip. A slow desktop gets there too late, and then another copy is made."""
+        for _ in range(3):
+            path, since = data['save']('saved-copy-%d.png' % next(numbers))
+            there = shown(since)
+            ctx.expect(there is not False and _state(ctx)['savedPath'] == path, 'known completed saved copy')
+            if there:
+                try:
+                    box, _, (x, y) = _window_node(ctx, 'history', button('copyHistorySavedPath'), lambda: _state(ctx)['savedCopyVisible'])
+                except RecipeBlocked:
+                    if _state(ctx)['savedCopyVisible']:
+                        raise
+                else:
+                    ctx.focus('history', raise_window=False)
+                    for beside in (6, 3, 0):        # Qt takes no notice of a first move on Plasma
+                        ctx.hover(x - beside, y, head=box.get('head', 0))
+                        time.sleep(.1)
+                there = shown(since)
+                ctx.expect(there is not False, 'known completed saved copy')
+            if there:
+                data['same'](path)
+                return path
+            away()      # the next copy's strip must not appear under the pointer
+        ctx.blocked('the strip was gone three times before the pointer got there')
+    path = saved()
     _frame(ctx, 'before', '69-history-saved-copy')
     write_clipboard(ctx, 'text from before')
 
     def path_copied():
         try:
-            ctx.wait(lambda: ctx.clipboard_text() == data['path'], 'Copy path copies the path of the copy')
+            ctx.wait(lambda: ctx.clipboard_text() == path, 'Copy path copies the path of the copy')
         finally:
-            in_turn.found(ctx, on_the_clipboard='the path of the copy' if ctx.clipboard_text() == data['path'] else 'something else')
+            in_turn.found(ctx, on_the_clipboard='the path of the copy' if ctx.clipboard_text() == path else 'something else')
     in_turn.act(ctx, lambda: ctx.click('copyHistorySavedPath', window='history'),
                 path_copied, shows='Copy path copies the path of the copy')
     folder = Folder(ctx)
     try:
-        name = data['path'].rstrip('/').split('/')[-2]
+        name = path.rstrip('/').split('/')[-2]
         in_turn.act(ctx, lambda: ctx.click('showHistorySavedCopy', window='history'), lambda: folder.shown(name),
                     shows='the file manager shows the folder ' + name, kept=in_turn.SCREEN)
         ctx.frame('folder')
     finally:
         folder.close()   # only the window that this click opened
-    ctx.focus('history', raise_window=False)
-    words = ctx.profile.get('live_controls', {})        # Mint: Qt tells no object names there
-    strip = lambda: [node for button in ('copyHistorySavedPath', 'showHistorySavedCopy') for node in _nodes(ctx, **words.get(button, {'objectName': button}))]
+    path = saved()        # while the file manager was in front, nothing held the first one's strip
     ctx.expect(len(strip()) == 2, 'the strip shows its buttons')
     in_turn.act(ctx, lambda: ctx.click('dismissHistorySavedCopy', window='history'),
                 lambda: in_turn.stays(ctx, lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'dismiss takes the strip away'),
                 shows='dismiss takes the strip away', kept=in_turn.SCREEN)
-    ctx.expect(ctx.shell('test -s ' + shlex.quote(data['path']))['returncode'] == 0, 'the saved copy is still there')
+    ctx.expect(ctx.shell('test -s ' + shlex.quote(path))['returncode'] == 0, 'the saved copy is still there')
     _frame(ctx, 'after', '69b-history-dismissed-copy')
+    _focus_items(ctx)       # the keyboard's focus on the strip would hold it too
+    away()      # from the x: put.gd never starts to count for a strip that appears under the pointer, and the pointer has to stop it
+    saved()
+    leave = [away]
+
+    def held():
+        if any(node['states'].get('focused') for node in (*strip(), *_nodes(ctx, **button('dismissHistorySavedCopy')))):
+            ctx.blocked('the keyboard is on the strip, so this says nothing about the pointer')
+        time.sleep(12)
+        ctx.expect(_state(ctx)['savedCopyVisible'], 'with the pointer on it the strip stays')
+    in_turn.look(ctx, away, held, saved, shows='with the pointer on it the strip stays', kept=in_turn.SCREEN)
+
+    def left():
+        since = time.monotonic()
+        leave[0]()
+        time.sleep(3)
+        there = shown(since)
+        if there is None:
+            ctx.blocked('it took too long to look whether the strip is still there')
+        ctx.expect(there, 'three seconds after the pointer left the strip is still there')
+
+    def pressed():
+        leave[0] = lambda: ctx.click('dismissHistorySavedCopy', window='history')
+
+    def again():
+        leave[0] = away
+        away()
+        saved()
+    in_turn.look(ctx, pressed, left, again, shows='three seconds after the pointer left the strip is still there', kept=in_turn.SCREEN)
+    gone = lambda: ctx.wait(lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'left alone, the strip goes away by itself', timeout=20)
+    in_turn.look(ctx, saved, gone, away, shows='left alone, the strip goes away by itself', kept=in_turn.SCREEN)
     in_turn.end(ctx)
 
 

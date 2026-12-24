@@ -93,7 +93,7 @@ class FakeContext(Context):
             self.operations['op-1']['state'] = 'failed'
             self.local = {'status': 'failed', 'path': ''}
         if name == 'history_saved_copy':
-            row['path'] = '/tmp/private/copy.png'
+            row.update(save=lambda name: ('/tmp/private/copy.png', 0), same=lambda path: None)
         return row
 
     def state(self):
@@ -574,6 +574,50 @@ class RetryPreview(unittest.TestCase):
         self.assertEqual(self.steps(states=[{'canRetryPreview': False}]), ['found', 'focus', 'aims', 'mv', itself])
         came = [{'canRetryPreview': True}, {'previewExpanded': True}]
         self.assertEqual(self.steps(states=came), ['found', 'focus', 'aims', 'mv', (7, 9, 0), itself])
+
+
+class SavedCopyStrip(unittest.TestCase):
+    """put.gd takes the strip away after 10 seconds. The button on it never gets a place here, so the pointer can't hold it."""
+    def outcome(self, closes_after):
+        now, saves = [0.0], []
+
+        def save(name):
+            saves.append(now[0])
+            return '/tmp/a.png', now[0]
+
+        def accessible(query):
+            now[0] += .3
+            return []
+
+        def wait(ready, words, timeout=10.0):
+            end = now[0] + timeout
+            while not (value := ready()):
+                if now[0] >= end:
+                    raise RecipeFailed(words)
+                now[0] += .2
+            return value
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+
+        def blocked(words, issue=None):
+            raise RecipeBlocked(words, issue)
+        ctx = SimpleNamespace(red=False, profile={}, accessible=accessible, wait=wait, expect=expect, blocked=blocked)
+        with patch.object(history, '_row', lambda *_: {'save': save, 'same': Mock()}), patch.object(history, '_hover_history_node'), \
+                patch.object(history, '_wait_window', lambda *_: dict(x=0, y=0, width=900, height=600, pid=1)), \
+                patch.object(history, '_state', lambda ctx: {'savedCopyVisible': now[0] - saves[-1] < closes_after, 'savedPath': '/tmp/a.png'}), \
+                patch.object(history, 'time', SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: None)):
+            try:
+                history.saved_copy_strip(ctx)
+            except (RecipeFailed, RecipeBlocked) as error:
+                return type(error), str(error), len(saves)
+
+    def test_a_strip_that_goes_too_early_fails(self):
+        self.assertEqual(self.outcome(4), (RecipeFailed, 'known completed saved copy', 1))
+
+    def test_a_strip_that_goes_on_time_before_the_pointer_is_there_is_no_fault(self):
+        self.assertEqual(self.outcome(10), (RecipeBlocked, 'the strip was gone three times before the pointer got there', 3))
 
 
 class MaximizeOnHyprland(unittest.TestCase):
