@@ -331,7 +331,6 @@ def _two_minutes(ctx, target, by_hand):
         finally:
             if active := _call(ctx, 'recording.capabilities', cleanup=True).get('active'):
                 _cancel_record(ctx, active)
-    in_turn.end(ctx)
 
 
 @recipe('bar.long-recording', timeout=1200, red=in_turn.red)
@@ -339,6 +338,7 @@ def _two_minutes(ctx, target, by_hand):
 def whole_screen(ctx):
     """What a person records who takes the whole screen."""
     _two_minutes(ctx, _region, by_hand=True)
+    in_turn.end(ctx)
 
 
 @recipe('bar.long-monitor-recording', timeout=1200, red=in_turn.red)
@@ -347,3 +347,4 @@ def whole_monitor(ctx):
     """The same for the monitor itself. A person can't ask for that, only put.gd-cli, the MCP helper or another program: so it is also
     started and stopped by command, and it runs on GNOME's real desktop, where the driver cannot click."""
     _two_minutes(ctx, _monitor, by_hand=False)
+    in_turn.end(ctx)
