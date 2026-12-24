@@ -32,8 +32,8 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     sys.argv[1:2] = []
     home = Path(os.environ['HOME'])
     from tools.lab.map_suite import guest, proton, source
-    guard.machine, guard.EVERY, proton.STEP = lambda: 'd69', .1, 2
-    proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 4
+    guard.machine, guard.EVERY = lambda: 'd69', .1
+    proton.ME, proton.TOOL, proton.WAITING = Path(__file__), home / 'stand_in.py', 3
     proton.LIFE, proton.TIDYING, proton.HANDING_BACK, proton.SHORTEST = float(os.environ.get('LIFE', 60)), 1, 0, 0
     proton.alone = proton.online = lambda _: None
     guest.Guest.ask = lambda self, command, *_, **__: [1]
@@ -233,7 +233,7 @@ def goes_on(home, process):
 
 @pytest.mark.parametrize('bad, asked', [('slow', ['check', 'lend', 'check']), ('stop patient', ['check', 'lend', 'recover', 'check'])])
 def test_the_way_home_has_no_limit(start, tmp_path, bad, asked):
-    said, code = goes_on(tmp_path, start(wait=False, until='order', BAD=bad))
+    said, code = goes_on(tmp_path, start(wait=False, until='order', BAD=bad, LIFE='8'))
     assert (code, *state(tmp_path)[:3]) == (0, False, False, asked), said
     assert 'Do not stop this' in said and not (state(tmp_path)[3] / proton.KEPT).exists()
 
@@ -264,7 +264,7 @@ def test_the_look_after_the_loan_is_waited_for(start, tmp_path):
     while (tmp_path / 'asked').read_text().split() != ['check', 'lend', 'check'] or state(tmp_path)[0]:
         assert time.monotonic() < end
         time.sleep(.05)
-    time.sleep(3)       # longer than one step of the guard may wait
+    time.sleep(4)       # longer than one step of the guard may wait
     assert process.poll() is None
     (tmp_path / 'go on').touch()
     said = process.communicate(timeout=50)[0]
@@ -297,7 +297,7 @@ def test_home_is_what_tier_1_calls_home():
 
 def test_a_receipt_that_says_nothing_is_not_an_answer(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, 'home', lambda: tmp_path)
-    monkeypatch.setattr(proton, 'lending', lambda run: False)
+    monkeypatch.setattr(proton, 'lending', lambda *_: False)
     run = tmp_path / 'm1234567'
     assert proton.home(run, 's')        # nothing was lent
     (tmp_path / 'putgd-lab/proton/receipts/now-m1234567').mkdir(parents=True)

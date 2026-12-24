@@ -50,7 +50,7 @@ GUEST_DISK_GIB, OUTPUT_GIB, RESERVE_DISK_GIB, RESERVE_RAM_GIB = 10, 1, 3, 1.6
 LIFE = 45 * 60                      # seconds, from the start of the guest to the end of the checks in it
 TIDYING, SHORTEST = 6 * 60, 3 * 60  # what is kept free for taking links back, and what a check or a failure must have at its start
 HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
-WAITING, STEP = 270, 270            # the guard gives each cleanup command 300 s
+WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
 LOAN, OVER, KEPT, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'seen.json', 'sent'
@@ -157,7 +157,7 @@ def look(out, when, seconds):
     return answer.read_text().strip() == '0' if answer.exists() else False if ended else None
 
 
-def wait_for_lend(out, seconds=WAITING):
+def wait_for_lend(out, seconds):
     (out / OVER).touch()        # from now on the check, if there still is one, does nothing more
     run, loan = note(out)
     until(lambda: not lending(run, loan['session']), seconds)
@@ -165,7 +165,7 @@ def wait_for_lend(out, seconds=WAITING):
         look(out, 'before', seconds)
 
 
-def recover(out, seconds=WAITING, again=False):
+def recover(out, seconds, again=False):
     """Tier 1's one try when `lend` ended with the session still in the guest. It may be carrying the session at any moment, so it is
     waited for and never ended. AGAIN: a person wants another try."""
     run, loan = note(out)
@@ -178,14 +178,14 @@ def recover(out, seconds=WAITING, again=False):
         until(lambda: not guard.alive(*recovering), seconds)
 
 
-def look_after(out, seconds=STEP):
+def look_after(out, seconds):
     """Tier 1's look at the builder's own session. With the session still in the guest it would spoil that one: then there is none."""
     run, loan = note(out)
     if loan.get('began') and loan.get('works') is None and home(run, loan['session']):
         note(out, works=look(out, 'after', seconds))
 
 
-def free_lock(out, seconds=WAITING):
+def free_lock(out, seconds):
     """Let the Proton lock go if this run still has it, once nothing uses the session any more: no proton_lab.py, and no sweep of old
     links that one had to leave running."""
     from tools.lab.desktop_lock import Desktop
@@ -209,7 +209,7 @@ def starting(run):
     return any({b'launch', os.fsencode(str(run))} <= set(guard.read_proc(pid, 'cmdline')) for pid in guard.using(run))
 
 
-def retire(out, seconds=WAITING):
+def retire(out, seconds):
     """The only place where the guest is stopped and its disk deleted."""
     run, loan = note(out)
     try:
@@ -574,7 +574,7 @@ def main(argv=None):
         bring_home(args.out, again=True)
         return finish(args.out, Path(note(args.out)[1]['red']))
     if args.action in WAY_BACK:
-        return WAY_BACK[args.action](args.out) or 0
+        return WAY_BACK[args.action](args.out, WAITING) or 0
     out = red = None
     try:
         chosen(args.check, args.desktop, args.package)
