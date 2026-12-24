@@ -27,7 +27,7 @@ class Desktop(guest.Guest):
         self.red, self.broken = red, False
         self.coming = 0
         self.now, self.number, self.saved, self.running = 100, 10, 3, {}
-        self.second = self.hung = self.selector = False
+        self.second = self.hung = self.selector = self.pressed = self.released = False
         self.hotkey, self.asked = True, 0
 
     def one(self):
@@ -68,9 +68,16 @@ class Desktop(guest.Guest):
         self.one()
 
     def ask(self, command, timeout=120, **more):
+        if self.trouble == 'guest lost' and self.pressed:
+            raise CouldntRun('a step in the guest did not end in time')
+        if self.pressed and self.trouble == 'dies at the hotkey' or self.released and self.trouble == 'dies at the release':
+            if command == 'comes_up':
+                assert more == dict(seconds=10)
+                return dict(trouble='put.gd answering after its start did not happen in 10 s')
+            raise CouldntRun('ConnectionRefusedError: [Errno 111] Connection refused')
         if command == 'call':
             return {'history.list': dict(total=self.saved),
-                    'ui.snapshot': dict(diagnostics=dict(loginSession=self.session, shortcuts=dict(bindings=dict(region=dict(bound=self.bound()))))),
+                    'ui.snapshot': dict(diagnostics=dict(loginSession=self.session, shortcuts=self.shortcuts())),
                     'operation.recent': dict(operations=[dict(action='region', state='completed')] + [self.selector] * bool(self.selector))}[more['method']]
         if command == 'patch' and more['change'] == dict(actions=dict(region=dict(shortcut=''))):
             self.hotkey = False
@@ -79,15 +86,20 @@ class Desktop(guest.Guest):
         return dict(processes=[dict(program='/usr/bin/' + name, appimage=None) for name in ['putgd-ui', *['putgd'] * len(self.running)]], freeze=1,
                     comes_up=dict(trouble='no answer in 60 s') if self.hung else {}).get(command)
 
+    def shortcuts(self):
+        return {'no desktop': False, 'no list': dict(available=False)}.get(self.trouble, dict(bindings=dict(region=dict(bound=self.bound()))))
+
     def bound(self):
         self.asked += 1
         return self.trouble != 'never bound' and self.asked > 5       # the desktop takes its time
 
     def key(self, *names):
         assert names == ('ctrl', 'shift', '9')
+        self.pressed = True
         self.selector = self.hotkey and self.bound() and self.trouble != 'no hotkey' and dict(action='region', state='accepted', phase='acquiring')
 
     def drag(self, box):
+        self.released = True
         self.saved += self.trouble != 'nothing kept'
 
     def leave_overview(self):
@@ -125,11 +137,45 @@ def test_each_deliberate_failure_is_noticed_where_it_belongs(tmp_path, number):
 
 
 @pytest.mark.parametrize('trouble, said', [('stays', 'the one from before the logout'), ('twice', '2 of put.gd run'),
-                                           ('no hotkey', 'did not start a capture'), ('never bound', 'did not give the new put.gd its hotkey'), ('nothing kept', 'was not kept')])
+                                           ('no hotkey', 'did not start a capture'), ('never bound', 'did not give the new put.gd its hotkey'),
+                                           ('no desktop', 'did not give the new put.gd its hotkey'), ('no list', 'did not give the new put.gd its hotkey'),
+                                           ('nothing kept', 'was not kept')])
 def test_what_a_person_would_notice_fails(tmp_path, monkeypatch, trouble, said):
     monkeypatch.setattr(Desktop, 'trouble', trouble)
     with pytest.raises(guest.Failed, match=said):
         next_login.one_putgd(Desktop(tmp_path))
+
+
+@pytest.mark.parametrize('trouble', ['dies at the hotkey', 'dies at the release'])
+def test_a_put_gd_that_dies_during_the_capture_misses_that_promise(tmp_path, monkeypatch, trouble):
+    monkeypatch.setattr(Desktop, 'trouble', trouble)
+    with pytest.raises(guest.Failed, match='does not answer any more'):
+        next_login.one_putgd(Desktop(tmp_path))
+    assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[2:]
+
+
+def test_a_lost_guest_is_no_failure_of_put_gd(tmp_path, monkeypatch):
+    monkeypatch.setattr(Desktop, 'trouble', 'guest lost')
+    with pytest.raises(CouldntRun, match='did not end in time'):
+        next_login.one_putgd(Desktop(tmp_path))
+    assert not proof.read(tmp_path)['missed']
+
+
+def test_a_second_put_gd_that_ends_with_the_login_breaks_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(Desktop, 'sign_out', lambda g: setattr(g, 'running', {}))
+    with pytest.raises(CouldntRun, match='did not outlive the logout'):
+        next_login.one_putgd(Desktop(tmp_path, next_login.a_second_one))
+
+
+@pytest.mark.parametrize('number', [0, 1])
+def test_a_later_failure_never_stands_in_for_a_break_that_was_not_noticed(tmp_path, monkeypatch, number):
+    monkeypatch.setattr(Desktop, 'trouble', 'nothing kept')
+    red = guest.CHECKS['next_login.one_putgd'].red[number]
+    if number:
+        monkeypatch.setattr(next_login, 'came_up', lambda g: {})
+    else:                   # the second one is there after the logout and gone after the login
+        monkeypatch.setattr(Desktop, 'sign_in', lambda g: (g.running.clear(), setattr(g, 'now', g.now + 5), g.one()))
+    assert next_login.one_putgd(Desktop(tmp_path, red)) == next_login.UNNOTICED
 
 
 def test_where_the_login_holds_put_gd_the_other_check_counts(tmp_path, monkeypatch):
@@ -153,7 +199,7 @@ def test_a_put_gd_that_the_login_starts_late_is_waited_for(tmp_path, monkeypatch
     assert 'one put.gd ran' in next_login.one_putgd(Desktop(tmp_path))
 
 
-def test_every_desktop_but_cinnamon_has_it():
+def test_every_desktop_that_starts_put_gd_outside_the_login_has_it():
     assert sorted({*guest.ASSETS} - {*next_login.ELSEWHERE}) == ['fedora-budgie-wayland', 'mint-cinnamon-x11']
     assert not guest.CHECKS['lifecycle.left_over'].desktops
 
