@@ -258,11 +258,15 @@ def _icon_rows(ctx, selector):
             found = buttons
     if not there(found) and not tier1:
         # In some weeks put.gd's title is a greeting while it is idle ("put.gd - Happy Holidays!"), and a desktop may give that as the name.
-        # Plasma gives the title of the tooltip, which says what put.gd does ("Uploading").
-        items = ctx.tray()
-        titles = [*(item.get('title') for item in items), 'put.gd', *((item.get('tooltip') or {}).get('title') for item in items)]
-        for title in dict.fromkeys(title for title in titles if title and title != selector.get('name')):
-            for role in ('label', 'button'):
+        # Plasma gives the title of the tooltip, which says what put.gd does ("Uploading"). A notification can have the same words as its
+        # heading, and that is a label: so under them the icon is never looked for as one.
+        items, own = ctx.tray(), selector.get('role')
+        looks = {title: ('button' if own in (None, 'label') else own,) for item in items if (title := (item.get('tooltip') or {}).get('title'))}
+        names = dict.fromkeys([*(item.get('title') for item in items), 'put.gd'], tuple(dict.fromkeys(filter(None, (own, 'label', 'button')))))
+        for title, roles in {**names, **{title: roles for title, roles in looks.items() if title not in names}}.items():
+            if not title or title == selector.get('name'):
+                continue
+            for role in roles:
                 named = {**selector, 'name': title, 'role': role, **({'objectName': ''} if role == 'button' else {})}
                 if there(others := ctx.accessible(named)):
                     selector.update(named)
