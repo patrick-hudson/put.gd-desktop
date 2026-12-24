@@ -18,7 +18,8 @@ sys.path.insert(0, str(ROOT))
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import desktop, hotkeys, tray
 from tools.lab.surface_driver.probe import matches
-from tools.lab.surface_driver.recipes import settings
+from tools.lab.map_suite import suite
+from tools.lab.surface_driver.recipes import hotkey_back, settings
 
 CHORDS = {'region': 'Ctrl+Shift+1', 'window': 'Ctrl+Shift+2'}
 
@@ -83,6 +84,7 @@ class Desktop:
         Desktop.latest, self.late, self.checking, self.in_front = self, 0, 0, True
         self.channel, self.owner, self.asked, self.ran, self.finalizers = channel, None, '', [], []
         self.settings, self.entry, self.refused = saved, {}, False
+        self.watches = channel == 'labwc-bridge'      # put.gd reads Budgie's file whenever it changes
         self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland', 'compositor': {}}, placement='guest',
                                    fixture=self.fixture, shell=self.shell, call=self.call, wait=self.wait,
                                    blocked=self.stop, expect=self.assert_, focus=self.focus,
@@ -110,6 +112,8 @@ class Desktop:
             self.late -= 1
             if not self.late:
                 self.owner = None
+        if self.watches and self.refused and not self.owner:
+            self.check_again()
         if self.checking:
             self.checking -= 1
             if not self.checking:
@@ -177,6 +181,8 @@ class Desktop:
             else:
                 self.settings = rest[1]
                 self.other('putgd-lab/' in rest[1] and self.entry.get('binding') == '<Control><Shift>F12')
+        elif words[-1] == hotkeys.LABWC:
+            answer = 'region' if self.owner == 'put.gd' else ''
         return {'returncode': 0, 'stdout': answer + '\n', 'stderr': ''}
 
 
@@ -231,7 +237,7 @@ class AnotherProgram(unittest.TestCase):
                 hotkeys.another_program(ctx)[0]()
 
     def test_other_desktops_have_no_such_program_here(self):
-        for channel in ('x11', 'labwc-bridge', None):
+        for channel in ('x11', None):
             self.assertIsNone(hotkeys.another_program(SimpleNamespace(profile={'tray': {'shortcut_channel': channel}})))
 
     def checked(self, seen, click):
@@ -277,7 +283,7 @@ class AnotherProgram(unittest.TestCase):
                 self.assertEqual(clicked, [])
 
     def test_a_key_that_this_check_cannot_free_stops_it(self):
-        seen = Desktop('labwc-bridge')
+        seen = Desktop('x11')
         seen.owner = 'other'
         seen.patch({'actions': {'region': {'shortcut': hotkeys.TAKEN}}})
         with self.assertRaises(RecipeBlocked):
@@ -289,6 +295,93 @@ class AnotherProgram(unittest.TestCase):
         seen.other = lambda wants: gone(wants) or (not wants and seen.check_again()) or False
         with self.assertRaises(RecipeBlocked):
             self.checked(seen, lambda *a: None)
+
+
+@mock.patch('time.sleep', lambda seconds: Desktop.latest.passes())
+class BackByItself(unittest.TestCase):
+    """Budgie: put.gd has a freed hotkey again before anyone can click."""
+
+    def run_check(self, seen, red=False, starts=True, saved=None):
+        self.kept, self.frames, self.pressed, self.cancelled, captures = [], [], [], [], []
+
+        def act(ctx, do, right, **words):
+            self.assertEqual(words['shows'], hotkey_back.SHOWS)
+            if red:
+                with self.assertRaises(RecipeFailed) as missed:
+                    right()
+                self.assertEqual(str(missed.exception), hotkey_back.SHOWS)
+            do()
+            right()
+
+        def call(name, params=None):
+            if name == 'operation.recent':
+                return {'operations': [{'id': 'old', 'action': 'region', 'state': 'completed'}, *captures]}
+            if name == 'operation.cancel':
+                self.cancelled.append(params['id'])
+                return {}
+            return ordinary(name, params)
+
+        def press(chord, head, drawn):
+            self.pressed.append(chord)
+            if starts and seen.owner == 'put.gd':
+                captures.append({'id': 'new', 'action': 'region', 'state': 'acquiring'})
+        ordinary, seen.ctx.call = seen.ctx.call, call
+        seen.ctx.red, seen.ctx.key_drawn = False, press
+        seen.ctx.frame = lambda label, window=None: self.frames.append((label, seen.owner))
+        with mock.patch.multiple(hotkey_back, opened=mock.Mock(), get=lambda ctx: {'document': {'actions': saved.pop(0) if saved else 'same'}}), \
+                mock.patch.multiple(hotkey_back.in_turn, act=act, found=lambda ctx, **what: self.kept.append(what), end=mock.Mock()):
+            hotkey_back.by_itself(seen.ctx)
+
+    def test_it_comes_back_without_a_click_and_starts_a_capture(self):
+        for red in (False, True):
+            with self.subTest(red=red):
+                seen = Desktop('labwc-bridge')
+                seen.focus = seen.ctx.focus = lambda window: self.fail('nobody touches the window')
+                self.run_check(seen, red)
+                self.assertEqual(self.frames, [('refused', 'other'), ('back', 'put.gd'), ('the-capture-the-hotkey-started', 'put.gd')])
+                self.assertEqual((self.pressed, self.cancelled), ([hotkeys.TAKEN], ['new']))
+                self.assertEqual([(k['put_gd_has_the_hotkey'], k['the_desktop_has_it_for_put_gd']) for k in self.kept],
+                                 [(False, False)] * (2 if red else 1) + [(True, True)])
+                self.assertIsNone(self.kept[0]['seconds_since_the_other_program_let_go'])
+                self.assertIsNotNone(self.kept[-1]['seconds_since_the_other_program_let_go'])
+
+    def test_a_putgd_that_never_looks_again_fails(self):
+        seen = Desktop('labwc-bridge')
+        seen.watches = False
+        with self.assertRaisesRegex(RecipeFailed, hotkey_back.SHOWS):
+            self.run_check(seen)
+        self.assertFalse(self.kept[-1]['put_gd_has_the_hotkey'])
+
+    def test_a_hotkey_that_only_putgd_believes_in_fails(self):
+        seen = Desktop('labwc-bridge')
+        shell = seen.ctx.shell
+        seen.ctx.shell = lambda script: {'returncode': 0, 'stdout': '', 'stderr': ''} if script.endswith(shlex.quote(hotkeys.LABWC)) else shell(script)
+        with self.assertRaisesRegex(RecipeFailed, hotkey_back.SHOWS):
+            self.run_check(seen)
+
+    def test_a_hotkey_that_starts_nothing_or_changed_settings_fail(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the hotkey starts a capture'):
+            self.run_check(Desktop('labwc-bridge'), starts=False)
+        with self.assertRaisesRegex(RecipeFailed, 'the saved hotkeys are unchanged'):
+            self.run_check(Desktop('labwc-bridge'), saved=['one', 'another'])
+
+    def test_putgds_own_hotkeys_in_budgies_list_stay(self):
+        seen = Desktop('labwc-bridge')
+        take, give_back = hotkeys.another_program(seen.ctx)
+        take()
+        seen.settings = seen.settings[:-1] + ", '/org/customputgd-window/']"      # put.gd binds another one meanwhile
+        give_back()
+        self.assertEqual(seen.settings, "['/org/customputgd-window/']")
+
+    def test_each_desktop_starts_only_the_check_meant_for_it(self):
+        for desktop_id in ('aurora-kde-wayland', 'debian-kde-wayland', 'fedora-budgie-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland', 'mint-cinnamon-x11',
+                           'nixos-hyprland-wayland', 'omarchy-hyprland-wayland', 'ubuntu-gnome-wayland'):
+            started = [name for name in ('settings.shortcut_refresh', 'hotkey_back.by_itself') if not suite.parked(name, desktop_id, 'guest')]
+            self.assertEqual(started, ['hotkey_back.by_itself' if 'budgie' in desktop_id else 'settings.shortcut_refresh'], desktop_id)
+
+    def test_it_is_not_for_other_desktops(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'about Budgie'):
+            self.run_check(Desktop('kglobalaccel'))
 
 
 class Row(unittest.TestCase):

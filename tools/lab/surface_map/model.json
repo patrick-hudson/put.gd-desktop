@@ -337,7 +337,7 @@
   {"id": "capture.help-toggles", "surface": "settings-capture", "kind": "button", "label": "ⓘ per-setting help", "control": "glob:*Help", "source": "src/ui/Ui.cpp"},
   {"id": "save-share.help-toggles", "surface": "settings-save-share", "kind": "button", "label": "ⓘ per-setting help, including Custom file-name pattern (its click never toggles the row)", "control": "glob:*Help", "source": "src/ui/SettingsWindow.cpp"},
 
-  {"id": "shortcuts-page.refresh", "surface": "settings-shortcuts", "kind": "button", "label": "Check again", "control": "refreshShortcutSupport", "source": "src/ui/ShortcutEditor.cpp"},
+  {"id": "shortcuts-page.refresh", "surface": "settings-shortcuts", "kind": "button", "label": "Check again; on Budgie, where put.gd gets a freed hotkey back by itself, that it does", "titleSince": "2026-12-24", "control": "refreshShortcutSupport", "source": "src/ui/ShortcutEditor.cpp"},
   {"id": "shortcuts-page.record", "surface": "settings-shortcuts", "kind": "button", "label": "Keycap starts recording a chord; click again cancels", "control": "glob:record*Shortcut", "method": "settings.patch", "source": "src/ui/ShortcutEditor.cpp"},
   {"id": "shortcuts-page.field", "surface": "settings-shortcuts", "kind": "field", "label": "Shortcut field and status line (bound / unsupported / conflict / changed)", "control": "glob:record*Shortcut", "source": "src/ui/ShortcutEditor.cpp"},
   {"id": "shortcuts-page.clear", "surface": "settings-shortcuts", "kind": "button", "label": "✕ disables the shortcut", "control": "glob:clear*Shortcut", "method": "settings.patch", "source": "src/ui/ShortcutEditor.cpp"},

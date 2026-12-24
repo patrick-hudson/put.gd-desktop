@@ -75,7 +75,7 @@ def held(ctx, chords):
     if channel == 'x11':
         return {keys[key] for key in said('python3 -c ' + shlex.join([X11, *keys])).split()}
     if channel == 'labwc-bridge':
-        return {action for action in said('python3 -c ' + shlex.quote(LABWC)).split() if action in chords}
+        return on_labwc(ctx) & set(chords)
     if channel == 'kglobalaccel':       # it answers for the whole program: no key at all, or some
         answer = said('busctl --user call org.kde.kglobalaccel /component/putgd org.kde.kglobalaccel.Component isActive').strip()
         if answer not in ('b true', 'b false'):
@@ -88,9 +88,19 @@ def held(ctx, chords):
     raise RecipeBlocked('no way to ask this desktop which hotkeys it holds', issue=670)
 
 
+def on_budgie(ctx):
+    return _channel(ctx) == 'labwc-bridge'
+
+
+def on_labwc(ctx):
+    """The actions of put.gd that have a hotkey, whichever, in the file that labwc reads."""
+    return set(_said(ctx, 'python3 -c ' + shlex.quote(LABWC)).split())
+
+
 def another_program(ctx):
     """(take, give_back) of TAKEN for a program that isn't put.gd, in the desktop's own hotkeys. None where nothing here knows how."""
-    return {'kglobalaccel': _plasma, 'gnome-extension': _gnome, 'hyprland-global-shortcuts': _hyprland}.get(_channel(ctx), lambda ctx: None)(ctx)
+    return {'kglobalaccel': _plasma, 'gnome-extension': _gnome, 'hyprland-global-shortcuts': _hyprland,
+            'labwc-bridge': _budgie}.get(_channel(ctx), lambda ctx: None)(ctx)
 
 
 def _plasma(ctx):
@@ -113,27 +123,35 @@ def _plasma(ctx):
     return take, give_back
 
 
-def _gnome(ctx):
+def _gnome(ctx, desktop='gnome', name='putgd-lab'):
     """A shortcut of the person's own, as in GNOME's settings under Keyboard."""
     from tools.lab.surface_driver.recipes.shell_window import NATIVE
-    schema = 'org.gnome.settings-daemon.plugins.media-keys'
-    path = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/putgd-lab/'
+    schema = 'org.' + desktop + '.settings-daemon.plugins.media-keys'
+    path = '/org/' + desktop + '/settings-daemon/plugins/media-keys/custom-keybindings/' + name + '/'
     entry = schema + '.custom-keybinding:' + path
-    before = _said(ctx, NATIVE + 'get ' + schema + ' custom-keybindings').strip()
 
-    def listed(value):
-        _said(ctx, NATIVE + 'set ' + schema + ' custom-keybindings ' + shlex.quote(value))
-        time.sleep(2)       # GNOME answers nobody when it has taken the key or let go of it
+    def listed(*more):
+        # Read each time: on Budgie put.gd's own hotkeys are in this list, and they come and go.
+        now = _said(ctx, NATIVE + 'get ' + schema + ' custom-keybindings').strip()
+        paths = [one for one in ast.literal_eval(now.removeprefix('@as ')) if one != path] + [*more]
+        _said(ctx, NATIVE + 'set ' + schema + ' custom-keybindings ' + shlex.quote(repr(paths) if paths else '@as []'))
+        time.sleep(2)       # the desktop answers nobody when it has taken the key or let go of it
 
     def take():
         for key, value in (('name', 'Another program'), ('command', 'true'), ('binding', '<Control><Shift>F12')):
             _said(ctx, NATIVE + 'set ' + entry + ' ' + key + ' ' + shlex.quote(repr(value)))
-        listed(repr([*ast.literal_eval(before.removeprefix('@as ')), path]))
+        listed(path)
 
     def give_back():
-        listed(before)
+        listed()
         _said(ctx, NATIVE + 'reset-recursively ' + entry)
     return take, give_back
+
+
+def _budgie(ctx):
+    """The same in Budgie's Control Center. Its bridge to labwc takes an old entry out of rc.xml only if its name has
+    "custom" in it, and what begins with "customputgd" is put.gd's own."""
+    return _gnome(ctx, 'buddiesofbudgie', 'custom-putgd-lab')
 
 
 def _hyprland(ctx):
