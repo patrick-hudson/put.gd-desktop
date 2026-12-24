@@ -78,6 +78,108 @@ with open(out / 'portals.conf', 'w') as file:
 """
 
 
+# Budgie's own start script runs the portal, not systemd. These two run in the guest, and RECORD holds what the desktop started.
+OWN = """import json, os, re, signal, subprocess, sys, time
+from pathlib import Path
+RECORD = Path(RECORD_FILE)
+PROGRAM = re.search('^Exec=(\\\\S+)', Path('/usr/share/dbus-1/services/org.freedesktop.portal.Desktop.service').read_text(), re.M).group(1)
+def bus(*given):
+    return subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', *given],
+                          capture_output=True, text=True, timeout=10)
+def owner():
+    found = re.search('uint32 ([0-9]+)', bus('org.freedesktop.DBus.GetConnectionUnixProcessID', 'org.freedesktop.portal.Desktop').stdout)
+    return int(found.group(1)) if found else None
+def started(pid):
+    try:
+        fields = Path('/proc/%d/stat' % pid).read_text().split(') ', 1)[1].split()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+    return None if fields[0] == 'Z' else fields[19]
+def is_it(pid):
+    proc = Path('/proc/%d' % pid)
+    return os.readlink(proc / 'exe') == PROGRAM and proc.stat().st_uid == os.getuid()
+def no(why):
+    print(json.dumps({'no': why}))
+    sys.exit()
+"""
+# Whether the desktop's own login runs the portal; if so, everything that starting it again needs. Changes nothing.
+FIND = OWN + """
+pid = owner()
+if not pid:
+    no('nothing runs the portal')
+proc, start = Path('/proc/%d' % pid), started(pid)
+if not is_it(pid):
+    no('the portal is another program or belongs to another user')
+session = re.search('/session-([^/]+)[.]scope$', (proc / 'cgroup').read_text().strip())
+if not session:
+    no('the portal does not run in a login session')
+said = subprocess.run(['loginctl', 'show-session', session.group(1), '-p', 'Type', '-p', 'Active', '-p', 'User'], capture_output=True, text=True, timeout=10).stdout.split()
+if sorted(said) != ['Active=yes', 'Type=' + SESSION_TYPE, 'User=%d' % os.getuid()]:
+    no('the portal belongs to another login than the one on the screen')
+split = lambda name: [os.fsdecode(one) for one in (proc / name).read_bytes().split(bytes(1))[:-1]]
+found = {'pid': pid, 'start': start, 'program': PROGRAM, 'argv': split('cmdline'), 'environment': dict(one.split('=', 1) for one in split('environ') if '=' in one),
+         'cwd': os.readlink(proc / 'cwd')}
+if start is None or started(pid) != start:
+    no('the portal ended while it was looked at')
+with open(os.open(RECORD, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
+    json.dump(found, file)
+print('{}')
+"""
+# Stop exactly that process and start the same program with the same words, environment and folder. PORTALS: the folder of the stand-in, or None.
+AGAIN = OWN + """
+kept = json.loads(RECORD.read_text())
+def keep(**changed):
+    kept.update(changed)
+    part = RECORD.with_suffix('.new')
+    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
+        json.dump(kept, file)
+    part.replace(RECORD)
+if not PORTALS and not kept.get('touched'):
+    print('{}')         # it is still the one that the desktop started
+    sys.exit()
+if PORTALS:
+    for what in ('request', 'session'):
+        seen = subprocess.run(['gdbus', 'introspect', '--session', '--xml', '--dest', 'org.freedesktop.portal.Desktop', '--object-path',
+                               '/org/freedesktop/portal/desktop/' + what], capture_output=True, text=True, timeout=10)
+        if seen.returncode or '<node name=' in seen.stdout:
+            no('a program is using the portal now' if not seen.returncode else 'the portal does not say whether a program uses it')
+try:
+    held = os.pidfd_open(kept['pid'])
+except ProcessLookupError:
+    held = None
+if held is not None and started(kept['pid']) == kept['start']:
+    if not is_it(kept['pid']) or owner() != kept['pid']:
+        no('the process is not the portal of this session any more')
+    keep(touched=True)
+    signal.pidfd_send_signal(held, signal.SIGTERM)
+    for _ in range(100):
+        if started(kept['pid']) != kept['start']:
+            break
+        time.sleep(.1)
+    else:
+        no('the portal did not end when it was asked to')
+if owner():
+    no('something else runs the portal now')
+new = subprocess.Popen(kept['argv'], executable=kept['program'], cwd=kept['cwd'], env=dict(kept['environment'], **({'XDG_DESKTOP_PORTAL_DIR': PORTALS} if PORTALS else {})),
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+keep(pid=new.pid, start=started(new.pid), touched=True)
+for _ in range(100):
+    if owner() == new.pid and is_it(new.pid):
+        print('{}')
+        break
+    time.sleep(.1)
+else:
+    no('the portal did not come back')
+"""
+
+
+def _own(scope, code, **given):
+    """Run FIND or AGAIN in the guest. Returns why it was not done, or None."""
+    for name, value in dict(given, RECORD_FILE=scope.root+'/portal.json').items():
+        code=code.replace(name,repr(value))
+    return scope.json(code).get('no')
+
+
 def failure(scope):
     """The desktop's portal, with a stand-in for its file dialog: it shows nothing and answers at once with the place that answers() was given.
 
@@ -91,20 +193,31 @@ def failure(scope):
     manager='XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" systemctl --user '   # the run's own folder has no way to the user's services
     needs=ctx.shell(manager+'show -p Requisite --value xdg-desktop-portal.service')['stdout'].split()
     target=ctx.shell(manager+'show -p ActiveState --value graphical-session.target')['stdout'].strip()
+    own=False
     if 'graphical-session.target' in needs and target=='inactive':
-        # Nothing in Fedora 45's packages of Budgie starts the target, and systemd refuses to start it by hand. The check doesn't
-        # start the portal itself: it would show put.gd with a portal that this desktop doesn't have.
-        raise RecipeBlocked("the desktop portal's service can't start here: it needs graphical-session.target, which is inactive in this login",issue=3424)
+        # Nothing in Fedora 45's packages of Budgie starts the target, and systemd refuses to start it by hand. Budgie's own start
+        # script runs the portal instead, so there that one process is started again. Without one, this desktop has no portal.
+        why=_own(scope,FIND,SESSION_TYPE=ctx.profile.get('session'))
+        if why:
+            raise RecipeBlocked("the desktop portal's service can't start here: it needs graphical-session.target, which is inactive in this login, and "+why,issue=3424)
+        own=True
     def answers(place):
         if ctx.shell('printf %s '+shlex.quote(place)+' > '+shlex.quote(chosen))['returncode']:
             raise RecipeBlocked('the stand-in file dialog did not get its answer')
     def portal(variable):
+        if own:
+            why=_own(scope,AGAIN,PORTALS=portals if variable.startswith('set-') else None)
+            if why:
+                raise RecipeBlocked('the desktop portal could not be started again: '+why,issue=671)
+            return answering()
         reply=ctx.shell(manager+variable+' && '+manager+'restart xdg-desktop-portal.service',cleanup=True)
         if reply['returncode']:
             # What systemd says of it, and of the target that the service needs: on Budgie it never came back (2026-12-23).
             state=ctx.shell(manager+'show -p Id,ActiveState,SubState,Result xdg-desktop-portal.service graphical-session.target',cleanup=True)
             said=' '.join((reply.get('stderr') or '').split()+(state.get('stdout') or '').split())
             raise RecipeBlocked('the desktop portal could not be restarted: '+said[:600],issue=671)
+        answering()
+    def answering():
         version=('gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop '
                  '--method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version')
         if ctx.shell('for i in $(seq 40); do '+version+' && exit 0; sleep .5; done; exit 1',cleanup=True)['returncode']:
