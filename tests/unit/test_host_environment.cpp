@@ -228,6 +228,20 @@ private slots:
   QVERIFY(QDir().mkpath(dataDir+"/applications"));
   {QFile entry(dataDir+"/applications/putgd-ui.desktop");QVERIFY(entry.open(QIODevice::WriteOnly));}
   QCOMPARE(notifications::desktopEntry(env,executable_),QStringLiteral("putgd-ui"));
+  // Notification app_icon: "putgd" outside AppImage, cached SVG or mounted SVG inside AppImage.
+  const auto cacheHome=home.filePath("cache");
+  env.insert("XDG_CACHE_HOME",cacheHome);
+  QCOMPARE(notifications::appIcon(env,QStringLiteral("/usr/bin/putgd")),QStringLiteral("putgd"));
+  QCOMPARE(notifications::appIcon(env,executable_),QStringLiteral("putgd"));
+  const auto mountedSvg=mount_+"/usr/share/icons/hicolor/scalable/apps/putgd.svg";
+  QVERIFY(QDir().mkpath(QFileInfo(mountedSvg).absolutePath()));
+  {QFile svg(mountedSvg);QVERIFY(svg.open(QIODevice::WriteOnly));}
+  QCOMPARE(notifications::appIcon(env,executable_),mountedSvg);
+  const auto cachedSvg=cacheHome+"/putgd/putgd.svg";
+  QVERIFY(QDir().mkpath(QFileInfo(cachedSvg).absolutePath()));
+  {QFile svg(cachedSvg);QVERIFY(svg.open(QIODevice::WriteOnly));}
+  QCOMPARE(notifications::appIcon(env,executable_),cachedSvg);
+  QCOMPARE(notifications::appIcon(env,QStringLiteral("/usr/bin/putgd")),QStringLiteral("putgd"));
  }
 };
 

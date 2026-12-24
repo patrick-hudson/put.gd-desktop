@@ -529,7 +529,7 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  // windows takes focus, buttons and all; a resident one stays until used (#151).
  const bool resident=timeout==0;
  if(resident)hints.insert("resident",true);
- call.setArguments({QString("put.gd"), uint(0), QString("putgd"), title.left(512), message.left(4096), names, hints, timeout});
+ call.setArguments({QString("put.gd"), uint(0), putgd::notifications::appIcon(), title.left(512), message.left(4096), names, hints, timeout});
  ++notificationsInFlight_;
  const auto generation=notificationGeneration_;
  const auto serial=++notifySerial_;const auto summary=title.left(512);

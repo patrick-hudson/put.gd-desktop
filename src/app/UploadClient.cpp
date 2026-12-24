@@ -146,7 +146,7 @@ void notify(const QString& title,const QString& body,const QString& unrecorded){
  auto bus=QDBusConnection::sessionBus();if(!bus.isConnected()){dialog();return;}
  // The AppImage integration names its stable icon copy; AppRun's points into a per-launch mount.
  const auto iconFile=qEnvironmentVariable("PUTGD_UPLOAD_ICON");
- const auto icon=QDir::isAbsolutePath(iconFile)&&QFileInfo(iconFile).isFile()?iconFile:QStringLiteral("putgd");
+ const auto icon=QDir::isAbsolutePath(iconFile)&&QFileInfo(iconFile).isFile()?iconFile:putgd::notifications::appIcon();
  auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
  // Resident: Cinnamon otherwise removes put.gd's notices at once while a put.gd window has focus.
  auto hints=putgd::notifications::noticeHints(true);hints.insert("desktop-entry",putgd::notifications::desktopEntry());hints.insert("resident",true);
