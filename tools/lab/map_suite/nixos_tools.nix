@@ -1,7 +1,8 @@
 # The programs the map's checks need beside a NixOS desktop, without changing the system:
 #   nix build --impure --file tools/lab/map_suite/nixos_tools.nix --out-link DIR
 # Put DIR/bin first on PATH. A virtual machine gets them from this machine's Nix store (nixos.py, lend_tools).
-# The first packages are the ones the nightly NixOS guest has too. GTK 4, Chromium and the two code readers are for the map alone.
+# The first packages are the ones the nightly NixOS guest has too. GTK 4, Chromium, the two code readers and the sound commands
+# are for the map alone.
 let
   lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
   pkgs = import (builtins.fetchTree lock.nodes.nixpkgs.locked).outPath { system = "x86_64-linux"; };
@@ -21,9 +22,14 @@ let
   '';
   # nixpkgs builds this library without its program ZXingReader.
   zxing = pkgs.zxing-cpp.overrideAttrs (old: { cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DZXING_EXAMPLES=ON" ]; });
+  # PipeWire answers these too. Only them: the package also has a sound server of its own.
+  sound = pkgs.runCommand "lab-sound" { } ''
+    mkdir -p "$out/bin"
+    for name in pactl pacat parec; do ln -s ${pkgs.pulseaudio}/bin/$name "$out/bin/"; done
+  '';
 in pkgs.buildEnv {
   name = "map-suite-tools";
-  paths = [ probes ] ++ map lib.getBin ([ zxing ] ++ (with pkgs; [
+  paths = [ probes sound ] ++ map lib.getBin ([ zxing ] ++ (with pkgs; [
     glib libsecret tesseract ffmpeg procps psmisc file xdg-utils chromium zbar
   ]));
   pathsToLink = [ "/bin" ];
