@@ -3474,6 +3474,96 @@ private slots:
    {"Read",QRect(520,44,32,16),95,1},
   };
   QCOMPARE(found(gluedArea,QStringList{"phone"}),QStringList{"phone: Tel:(415) 555-0192"});
+  // 8. Additional coverage from code review (S1-S4, S6, S8):
+  // a) S1: x-height-only Tesseract lower domain ("acme.com", 9 px) under 16 px upper word.
+  const QList<RecognizedWord> xHeightEmail{
+   {"09:00",QRect(20,20,40,16),95,0},
+   {"sam.cho@partner-",QRect(180,20,128,16),95,0},
+   {"Room",QRect(460,20,32,16),95,0},
+   {"Sync",QRect(20,44,32,16),95,1},
+   {"acme.com",QRect(180,48,64,9),95,1},
+   {"Done",QRect(460,44,32,16),95,1},
+  };
+  QCOMPARE(found(xHeightEmail,QStringList{"email"}),QStringList{"email: sam.cho@partner- acme.com"});
+  // b) S2 + S3: localWrap, pre-@ wrap, dot-domain wrap, and right-hand column wrap.
+  const QList<RecognizedWord> extraEmails{
+   {"Left",QRect(20,20,32,16),95,0},
+   {"claire-",QRect(360,20,56,16),95,0},
+   {"Row",QRect(20,44,24,16),95,1},
+   {"beaumont@atelier.example",QRect(360,44,192,16),95,1},
+   {"Right",QRect(620,44,40,16),95,1},
+   {"Mail",QRect(20,110,32,16),95,2},
+   {"voyages.beaumont",QRect(180,110,128,16),95,2},
+   {"Ref",QRect(460,110,24,16),95,2},
+   {"Item",QRect(20,134,32,16),95,3},
+   {"@courrier-fr.example",QRect(180,134,160,16),95,3},
+   {"Paid",QRect(460,134,32,16),95,3},
+   {"Bank",QRect(20,200,32,16),95,4},
+   {"claire@courrier-fr.",QRect(180,200,152,16),95,4},
+   {"2026",QRect(460,200,32,16),95,4},
+   {"Note",QRect(20,224,32,16),95,5},
+   {"example",QRect(180,224,56,16),95,5},
+   {"2027",QRect(460,224,32,16),95,5},
+  };
+  QCOMPARE(found(extraEmails,QStringList{"email"}),
+           (QStringList{"email: claire- beaumont@atelier.example","email: voyages.beaumont @courrier-fr.example","email: claire@courrier-fr. example"}));
+  // c) S2: hyphenated card wrap and right-hand column phone wrap.
+  const QList<RecognizedWord> moreNumbers{
+   {"Card",QRect(20,20,32,16),95,0},
+   {"4532-7589-1204-",QRect(60,20,120,16),95,0},
+   {"Paid",QRect(460,20,32,16),95,0},
+   {"8818",QRect(20,44,32,16),95,1},
+   {"Done",QRect(460,44,32,16),95,1},
+   {"Left",QRect(20,110,32,16),95,2},
+   {"+1",QRect(360,110,16,16),95,2},
+   {"202",QRect(384,110,24,16),95,2},
+   {"555",QRect(416,110,24,16),95,2},
+   {"Row",QRect(20,134,24,16),95,3},
+   {"0148",QRect(360,134,32,16),95,3},
+   {"Right",QRect(620,134,40,16),95,3},
+  };
+  QCOMPARE(found(moreNumbers,all),
+           (QStringList{"card: 4532-7589-1204- 8818","phone: +1 202 555 0148"}));
+  // d) S6: unrelated numeric token before wrapped card or +phone does not block suffix matching.
+  const QList<RecognizedWord> suffixNumbers{
+   {"Ref",QRect(20,20,24,16),95,0},
+   {"2231",QRect(52,20,32,16),95,0},
+   {"4532",QRect(92,20,32,16),95,0},
+   {"7589",QRect(132,20,32,16),95,0},
+   {"1204",QRect(172,20,32,16),95,0},
+   {"Paid",QRect(460,20,32,16),95,0},
+   {"8818",QRect(20,44,32,16),95,1},
+   {"123",QRect(60,44,24,16),95,1},
+   {"Done",QRect(460,44,32,16),95,1},
+   {"Rm",QRect(20,110,16,16),95,2},
+   {"4",QRect(44,110,8,16),95,2},
+   {"+1",QRect(60,110,16,16),95,2},
+   {"202",QRect(84,110,24,16),95,2},
+   {"555",QRect(116,110,24,16),95,2},
+   {"Call",QRect(460,110,32,16),95,2},
+   {"0148",QRect(20,134,32,16),95,3},
+   {"Now",QRect(460,134,24,16),95,3},
+  };
+  QCOMPARE(found(suffixNumbers,all),
+           (QStringList{"card: 4532 7589 1204 8818","phone: +1 202 555 0148"}));
+  // e) S2 + S4 + S8 negative guards: empty upper neighbor cell, Items (3) / 100245, and Skills: C++.
+  const QList<RecognizedWord> reviewNegs{
+   {"Label",QRect(20,20,40,16),95,0},
+   {"sam.cho@partner-",QRect(180,20,128,16),95,0},
+   {"Row",QRect(20,44,24,16),95,1},
+   {"labs.example",QRect(520,44,96,16),95,1},
+   {"Items",QRect(20,110,40,16),95,2},
+   {"(3)",QRect(68,110,24,16),95,2},
+   {"Total",QRect(460,110,40,16),95,2},
+   {"100245",QRect(20,134,48,16),95,3},
+   {"EUR",QRect(460,134,24,16),95,3},
+   {"Skills:",QRect(20,200,56,16),95,4},
+   {"C++",QRect(84,200,24,16),95,4},
+   {"Team",QRect(460,200,32,16),95,4},
+   {"alice@example.com",QRect(20,224,136,16),95,5},
+   {"Core",QRect(460,224,32,16),95,5},
+  };
+  QCOMPARE(found(reviewNegs,all),QStringList{"email: alice@example.com"});
  }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {

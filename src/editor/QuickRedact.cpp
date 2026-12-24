@@ -4939,16 +4939,23 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
   phoneWord(QStringLiteral("^[(\"'\\[{+]*[0-9][0-9()./-]*[.,;:)\\]\"']?$")),
   plainLetterLead(QStringLiteral("^[(\"'\\[{]*[A-Za-z]")),
   gluedAreaCode(QStringLiteral("[^\\w]\\(\\d{2,4}\\)$")),
+  parenAreaCode(QStringLiteral("^\\(\\d{2,4}\\)$")),
   isoDate(QStringLiteral("^(?:19|20)\\d\\d[-./]\\d{1,2}[-./]\\d{1,2}$")),
   yearWord(QStringLiteral("^[(\"'\\[{]?(?:19|20)\\d\\d[.,;:/\\)\\]\"'-]?$")),
   domainTail(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z]{2,}[.,;:)>\"'\\]\u201D\u2019]*$")),
-  localHead(QStringLiteral("^[(\"'<\\[]?[A-Za-z0-9][A-Za-z0-9._+-]*[-_+]$"));
+  dotDomainTail(QStringLiteral("^[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]*[a-z]{2,})*[.,;:)>\"'\\]\u201D\u2019]*$")),
+  localHead(QStringLiteral("^[(\"'<\\[]?[A-Za-z0-9][A-Za-z0-9._+-]*[-_+]$")),
+  preAtLocal(QStringLiteral("^[(\"'<\\[]?[A-Za-z0-9][A-Za-z0-9._+-]*[._-][A-Za-z0-9._+-]*$"));
  static const QString edgePunct=QStringLiteral(".,;:)\\]\"'([\\{");
  const auto trimPunct=[&](QString s){
   qsizetype a=0,b=s.size();
   while(a<b&&edgePunct.contains(s.at(a)))++a;
   while(b>a&&edgePunct.contains(s.at(b-1)))--b;
   return s.mid(a,b-a);
+ };
+ const auto hasTallGlyph=[](const QString& s){
+  static const QString tall=QStringLiteral("bdfhijkltgpqy()@");
+  return std::any_of(s.cbegin(),s.cend(),[&](QChar c){return c.isUpper()||c.isDigit()||tall.contains(c);});
  };
  for(int r=0;r+1<rows.size();++r){
   const auto& row=rows.at(r);
@@ -4957,7 +4964,7 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
    const int leftLimit=c>0?row.chunks.at(c-1).box.right():INT_MIN;
    const int rightLimit=c+1<row.chunks.size()?row.chunks.at(c+1).box.left():INT_MAX;
    const double g=upper.glyph;
-   const Chunk* lower=nullptr;
+   const Chunk* lower=nullptr;int lowerRowH=0;
    for(int r2=r+1;r2<rows.size();++r2){
     const auto& nextRow=rows.at(r2);
     if(nextRow.box.top()<=upper.box.top())continue;
@@ -4976,21 +4983,26 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
      const int score=overlap-leftDiff;
      if(score>bestScore){bestScore=score;best=&u;}
     }
-    if(best){lower=best;break;}
+    if(best){lower=best;lowerRowH=nextRow.box.height();break;}
    }
    if(!lower||lower->words.first()==upper.words.last()+1)continue;
    const int uLast=upper.words.last(),lFirst=lower->words.first();
-   const int h1=candidates.at(uLast).rect.height(),h2=candidates.at(lFirst).rect.height();
-   if(qMin(h1,h2)>0&&qMax(h1,h2)*100>qMin(h1,h2)*135)continue;
    const auto& left=words.at(uLast);const auto& right=words.at(lFirst);
    if(left.isEmpty()||right.isEmpty())continue;
+   // Compare full row heights rather than tight single-word ink boxes so an x-height-only Tesseract
+   // domain ("acme.com", ~0.5 em) under a tall upper word is not skipped.
+   const int h1=row.box.height(),h2=lowerRowH;
+   if(hasTallGlyph(left)&&hasTallGlyph(right)&&qMin(h1,h2)>0&&qMax(h1,h2)*100>qMin(h1,h2)*135)continue;
    bool joinNoSpace=false;
    QList<int> uSpan,lSpan;
    if(category=="email"){
     if(lineEnd(words,candidates,uLast)!=LineEnd::Text)continue;
-    const bool domainWrap=left.contains('@')&&!wholeAddress(left)&&!right.contains('@')&&(left.endsWith('-')||left.endsWith('@'))&&domainTail.match(right).hasMatch();
-    const bool localWrap=!left.contains('@')&&right.contains('@')&&left.size()<=32&&localHead.match(left).hasMatch()&&domainTail.match(right.mid(right.indexOf('@')+1)).hasMatch();
-    if(!domainWrap&&!localWrap)continue;
+    const qsizetype atPos=left.indexOf('@');
+    const bool domainWrap=atPos>=0&&!wholeAddress(left)&&!right.contains('@')&&(left.endsWith('-')||left.endsWith('@'))&&domainTail.match(right).hasMatch();
+    const bool dotDomainWrap=atPos>=0&&!wholeAddress(left)&&!right.contains('@')&&left.endsWith('.')&&!left.mid(atPos+1).chopped(1).contains('.')&&!left.mid(atPos+1).chopped(1).contains(',')&&dotDomainTail.match(right).hasMatch()&&wholeAddress(trimPunct(left+right));
+    const bool localWrap=atPos<0&&right.contains('@')&&left.size()<=32&&!left.endsWith(QLatin1String("++"))&&localHead.match(left).hasMatch()&&domainTail.match(right.mid(right.indexOf('@')+1)).hasMatch();
+    const bool preAtWrap=atPos<0&&right.startsWith('@')&&left.size()<=32&&preAtLocal.match(left).hasMatch()&&wholeAddress(trimPunct(left+right));
+    if(!domainWrap&&!dotDomainWrap&&!localWrap&&!preAtWrap)continue;
     int uStart=int(upper.words.size())-1;
     while(uStart>0){
      const int prev=upper.words.at(uStart-1),cur=upper.words.at(uStart);
@@ -5012,16 +5024,28 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
     int loEnd=0;
     while(loEnd<lower->words.size()&&cardWord.match(words.at(lower->words.at(loEnd))).hasMatch()&&plainCardWord.match(plain.at(lower->words.at(loEnd))).hasMatch())++loEnd;
     if(upStart==upper.words.size()||loEnd==0)continue;
-    QStringList uParts,lParts;
-    for(int p=upStart;p<upper.words.size();++p){uParts.append(words.at(upper.words.at(p)));uSpan.append(upper.words.at(p));}
-    for(int p=0;p<loEnd;++p){lParts.append(words.at(lower->words.at(p)));lSpan.append(lower->words.at(p));}
-    const QString uText=trimPunct(uParts.join(' ')),lText=trimPunct(lParts.join(' '));
-    const int uDigits=digits(uText),lDigits=digits(lText);
-    const bool hyphen=left.endsWith('-')||right.startsWith('-');
-    if(uDigits>=13||lDigits>=13||uDigits+lDigits<13||uDigits+lDigits>19)continue;
-    const QString combined=hyphen?(uText+lText):(uText+QLatin1Char(' ')+lText);
-    if(!(cardShaped(combined)||mergedCardShape.match(combined).hasMatch())||!cardNumber(combined))continue;
-    joinNoSpace=hyphen;
+    const bool hyphen=left.endsWith('-');
+    // Try upper suffixes and lower prefixes so an unrelated reference number before the card or a
+    // trailing numeric cell after it does not push the digit count past 13 or break Luhn.
+    bool matched=false;
+    for(int s=int(upper.words.size())-1;s>=upStart&&!matched;--s){
+     QStringList uParts;for(int p=s;p<upper.words.size();++p)uParts.append(words.at(upper.words.at(p)));
+     const QString uText=trimPunct(uParts.join(' '));const int uDigits=digits(uText);
+     if(uDigits>=13)break;
+     for(int e=1;e<=loEnd&&!matched;++e){
+      QStringList lParts;for(int p=0;p<e;++p)lParts.append(words.at(lower->words.at(p)));
+      const QString lText=trimPunct(lParts.join(' '));const int lDigits=digits(lText);
+      if(lDigits>=13||uDigits+lDigits>19)break;
+      if(uDigits+lDigits<13)continue;
+      const QString combined=hyphen?(uText+lText):(uText+QLatin1Char(' ')+lText);
+      if((cardShaped(combined)||mergedCardShape.match(combined).hasMatch())&&cardNumber(combined)){
+       for(int p=s;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+       for(int p=0;p<e;++p)lSpan.append(lower->words.at(p));
+       joinNoSpace=hyphen;matched=true;
+      }
+     }
+    }
+    if(!matched)continue;
    }else if(category=="phone"){
     if(right.startsWith('+'))continue;
     int upStart=int(upper.words.size());
@@ -5035,22 +5059,35 @@ Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const 
      upStart=int(upper.words.size())-1;
      gluedArea=true;
     }
-    QStringList uParts,lParts;
-    for(int p=upStart;p<upper.words.size();++p){uParts.append(words.at(upper.words.at(p)));uSpan.append(upper.words.at(p));}
-    for(int p=0;p<loEnd;++p){lParts.append(words.at(lower->words.at(p)));lSpan.append(lower->words.at(p));}
-    const QString uText=uParts.join(' '),lText=lParts.join(' ');
-    if(isoDate.match(uText).hasMatch()||isoDate.match(lText).hasMatch())continue;
-    const int uDigits=digits(uText),lDigits=digits(lText);
-    const int uGroups=int(numberGroups(uText).size()),lGroups=int(numberGroups(lText).size());
-    if(uGroups==1&&lGroups==1&&uDigits==4&&lDigits==4&&yearWord.match(uText).hasMatch()&&yearWord.match(lText).hasMatch())continue;
-    const bool hyphen=!gluedArea&&(left.endsWith('-')||right.startsWith('-'));
-    if((uDigits>9&&!hyphen)||lDigits>7||uDigits+lDigits<7||uDigits+lDigits>15)continue;
-    const bool hasPlus=!gluedArea&&uParts.first().startsWith('+');
-    const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(uText.contains('(')&&uText.contains(')'));
-    const bool zeroSlash=!gluedArea&&(uParts.first().startsWith('0')||hasPlus)&&left.endsWith('/');
-    const bool zeroTrunk=!gluedArea&&uParts.first().startsWith('0')&&uGroups>=2&&uDigits>=5&&lGroups==1&&lDigits>=2&&lDigits<=4&&!uText.contains('.')&&!uText.contains('/')&&!lText.contains('.')&&!lText.contains('/');
-    if(!(hasPlus||hasParen||hyphen||zeroSlash||zeroTrunk))continue;
-    joinNoSpace=hyphen;
+    const bool hyphen=!gluedArea&&left.endsWith('-');
+    // Try upper suffixes (so an unrelated room/ref number before "+1 202 555" is skipped) and
+    // lower prefixes longest-first (so "(415)" + "555 0192" takes both lower groups).
+    bool matched=false;
+    for(int s=int(upper.words.size())-1;s>=upStart&&!matched;--s){
+     QStringList uParts;for(int p=s;p<upper.words.size();++p)uParts.append(words.at(upper.words.at(p)));
+     const QString uText=uParts.join(' ');
+     if(isoDate.match(uText).hasMatch())continue;
+     const int uDigits=digits(uText);
+     if(uDigits>9&&!hyphen)break;
+     const int uGroups=int(numberGroups(uText).size());
+     for(int e=loEnd;e>=1&&!matched;--e){
+      QStringList lParts;for(int p=0;p<e;++p)lParts.append(words.at(lower->words.at(p)));
+      const QString lText=lParts.join(' ');
+      if(isoDate.match(lText).hasMatch())continue;
+      const int lDigits=digits(lText);
+      const int lGroups=int(numberGroups(lText).size());
+      if(lDigits>7||uDigits+lDigits<7||uDigits+lDigits>15)continue;
+      if(uGroups==1&&lGroups==1&&uDigits==4&&lDigits==4&&yearWord.match(uText).hasMatch()&&yearWord.match(lText).hasMatch())continue;
+      const bool hasPlus=!gluedArea&&uParts.first().startsWith('+');
+      const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(parenAreaCode.match(uParts.first()).hasMatch()&&lDigits>=6&&lDigits<=8);
+      if(hasPlus||hasParen||hyphen){
+       for(int p=s;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+       for(int p=0;p<e;++p)lSpan.append(lower->words.at(p));
+       joinNoSpace=hyphen;matched=true;
+      }
+     }
+    }
+    if(!matched)continue;
    }
    if(uSpan.isEmpty()||lSpan.isEmpty())continue;
    if(!joined.text.isEmpty()){joined.text+='\n';joined.owner.append(-1);}
