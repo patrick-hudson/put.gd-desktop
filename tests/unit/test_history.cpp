@@ -370,9 +370,9 @@ private slots:
   QTemporaryDir d;const auto path=d.filePath("history.sqlite");
   {HistoryStore init(path);QVERIFY(!init.error());}
   auto restore=qScopeGuard([]{HistoryStore::setBusyHandlingForTesting(-1,-1);});
-  HistoryStore::setBusyHandlingForTesting(120,900);
 
-  // 1) 6 concurrent writer threads saving distinct operations serialize cleanly with zero history_io errors.
+  // 1) 6 concurrent writer threads saving distinct operations serialize cleanly under the
+  // app's real busy/retry waits (15 s / 25 s) with zero history_io errors (#3800).
   constexpr int threads=6,perThread=8;
   std::atomic<int> failures{0};
   std::vector<std::thread> workers;
@@ -395,6 +395,7 @@ private slots:
 
   // 2) An external SQLite lock held longer than one busy_timeout (120 ms) but within the write retry window (900 ms)
   // succeeds on retry instead of failing the upload save with history_io.
+  HistoryStore::setBusyHandlingForTesting(120,900);
   std::promise<bool> locked;
   auto lockedFuture=locked.get_future();
   std::thread holder([&]{
