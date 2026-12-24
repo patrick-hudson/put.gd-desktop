@@ -1,0 +1,175 @@
+"""Above Upload the review window says that the destination won't take a clip, and Upload to it stays off.
+
+The size is only known exactly after an export, so the clip has to be made too large for real: a noisy picture, saved as a GIF, which
+Catbox takes up to 20 MB. The destination has a dead address on this machine, so nothing could be sent even if put.gd tried.
+"""
+from __future__ import annotations
+
+import re
+import shlex
+import time
+from contextlib import contextmanager
+
+from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.fixtures.base import Fixture
+from tools.lab.surface_driver.fixtures.recordings import capture, real_size
+
+from . import in_turn, review, selectors, tray
+
+NAME = 'review.upload-limit'
+MB = 1024 * 1024
+LIMIT = 20 * MB         # Catbox, for a GIF
+SIZE, TYPE = ('the window says above Upload how large the clip is and what the destination takes, and Upload is off',
+              'the window says above Upload that the destination does not take this type, and Upload is off')
+STILL = 'the keys for Upload send nothing'
+
+# A picture in which nothing repeats: neither a video nor a GIF of it gets small.
+NOISE = r"""
+import os
+import cairo, gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+def draw(area, paint):
+    width, height = area.get_allocated_width(), area.get_allocated_height()
+    across, down = width // 8 + 1, height // 8 + 1
+    dots = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(os.urandom(across * down * 3)), GdkPixbuf.Colorspace.RGB, False, 8, across, down, across * 3)
+    paint.scale(8, 8)
+    Gdk.cairo_set_source_pixbuf(paint, dots, 0, 0)
+    paint.get_source().set_filter(cairo.FILTER_NEAREST)
+    paint.paint()
+window, area = Gtk.Window(title='putgd noisy picture'), Gtk.DrawingArea()
+area.connect('draw', draw)
+window.add(area)
+window.connect('destroy', Gtk.main_quit)
+window.fullscreen()
+window.show_all()
+GLib.timeout_add(66, lambda: area.queue_draw() or True)
+GLib.timeout_add(700, lambda: window.present())      # a new window can open behind the one in use
+Gtk.main()
+"""
+
+
+def amount(size):
+    """BYTES as a person reads them: 34.12 MB."""
+    return ('%.2f' % (size / MB)).rstrip('0').rstrip('.')
+
+
+def digits(text):
+    return re.sub(r'\D', '', text)
+
+
+def says_size(words, size):
+    """WORDS, read off the picture, give this SIZE and the limit. A full stop that was not read changes nothing."""
+    said = re.search(r'This clip is ([\d., ]+?) ?MB\b.*?Catbox accepts .{0,2}gif files up to ([\d., ]+?) ?MB\b', words, re.I)
+    return bool(said) and digits(said[1]) == digits(amount(size)) and digits(said[2]) == str(LIMIT // MB)
+
+
+def says_type(words):
+    return re.search(r"Images only doesn.?t accept .{0,2}mp4 files", words, re.I) is not None
+
+
+def above_upload(lines, right):
+    """The lines of the window that RIGHT accepts together, and whether the button Upload stands lower."""
+    words = ' '.join(line['text'] for line in lines)
+    first = next((line for line in lines if re.search('This clip is|Images only doesn', line['text'], re.I)), None)
+    button = [line for line in lines if re.search(r'\bUpload\b', line['text']) and first and line['rect'][1] > first['rect'][1]]
+    return bool(first and button and right(words)), words
+
+
+def _profile(name, provider, settings):
+    return {'id': name.lower().replace(' ', '-'), 'label': name, 'provider': provider, 'credentials': {'mode': 'session', 'reference': None}, 'settings': settings}
+
+
+# Nobody listens at port 9.
+CATBOX = _profile('Catbox', 'catbox', {'apiUrl': 'http://127.0.0.1:9/user/api.php', 'useUserhash': False, 'connectTimeoutMs': 1000, 'requestTimeoutMs': 1000})
+IMAGES = _profile('Images only', 'custom-http', {
+    'requestUrl': 'https://127.0.0.1:9/never', 'accepts': ['image'], 'requestMethod': 'POST', 'body': 'multipart', 'fileFormName': 'file',
+    'responseUrl': '{response}', 'allowInsecureHttp': False, 'dataSecret': False, 'connectTimeoutMs': 1000, 'requestTimeoutMs': 1000,
+    **{name: [] for name in ('arguments', 'headers', 'parameters', 'secrets')},
+    **{name: '' for name in ('data', 'deletionUrl', 'errorMessage', 'thumbnailUrl')}})
+
+
+@contextmanager
+def _noisy(ctx):
+    pid = int(ctx.shell('nohup python3 -c ' + shlex.quote(NOISE) + ' </dev/null >/dev/null 2>&1 & echo $!')['stdout'])
+    try:
+        if ctx.shell('sleep 2; kill -0 %d && echo up; true' % pid)['stdout'].strip() != 'up':
+            ctx.blocked('the noisy picture did not open')
+        ctx.frame('noisy-picture')
+        yield
+    finally:
+        ctx.shell('kill %d; true' % pid, cleanup=True)
+
+
+def _recorded(ctx, scope, destination):
+    """A new recording of the noisy picture, in review, that goes to DESTINATION."""
+    scope.patch({'profiles': [destination], 'actions': {'record': {'destination': 'upload', 'profileId': destination['id']}}})
+    scene = ctx.fixture('selector-desktop')
+    x, y, w, h = selectors._screen(ctx)
+    scale = real_size(ctx, [0, 0, 1000, 1000])[0] / 1000
+    width, height = (int(min(side, most / scale)) // 8 * 8 for side, most in ((w, 1280), (h, 720)))       # a GIF may be 1280 pixels wide
+    rect = [int(x + (w - width) / 2), int(y + (h - height) / 2), width, height]
+    with _noisy(ctx):
+        rid, _ = capture(scope, Fixture(dict(scene, command=lambda _: None, prepare=dict(scene.prepare, target={'kind': 'region', 'rect': rect}, fps=15))))
+    ctx._ids['review'] = rid
+    ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
+    ctx.wait(lambda: review._state(ctx, rid)['visible'], 'the review window is open')
+    return rid
+
+
+def _refused(ctx, rid, right, words, label, code):
+    """The window says it where a person sees it, and Upload can't be pressed."""
+    from PIL import Image, ImageOps
+    state = lambda: review._state(ctx, rid)['upload']
+    try:
+        ctx.wait(lambda: state().get('warning'), words, timeout=3 if ctx.broken else 15)
+    finally:
+        frame = ctx.frame(label, window='review', reference='43-review-upload-limit')
+    with Image.open(ctx.out / frame.path) as picture:
+        grey = picture.convert('L')
+    if sum(grey.histogram()[:128]) > grey.width * grey.height / 2:
+        grey = ImageOps.invert(grey)
+    said, read = above_upload(tray._ocr(ctx, grey, 11), right)
+    now = state()
+    in_turn.found(ctx, read_in_the_window=read, put_gd_says={k: now.get(k) for k in ('warning', 'code', 'blocked', 'uploadEnabled', 'bytes', 'estimated')})
+    ctx.expect(said and now.get('code') == code and now['blocked'] and not now['uploadEnabled'], words)
+
+
+@recipe(NAME, needs=('selector-desktop',), timeout=480, red=in_turn.red)
+@in_turn.check
+def upload_limit(ctx):
+    """A GIF over 20 MB comes back from Upload to Catbox with its size and the limit; an MP4 is refused at once where only images are taken."""
+    scope = ctx._fixture_manager.scope
+    rid = _recorded(ctx, scope, CATBOX)
+    review._choose_format(ctx, rid, 'gif')
+    ctx.wait(lambda: review._state(ctx, rid)['upload'].get('uploadEnabled'), 'before the export the size is unknown and Upload is on')
+    ctx.click('upload', window='review')
+    failed = ctx.wait(lambda: (e if (s := review._inspect(ctx, rid))['state'] == 'reviewing' and (e := s.get('lastExport') or {}).get('status') == 'failed' else None),
+                      'put.gd refuses the clip once it is exported', timeout=150)
+    # The size of the file itself, not what put.gd says about it.
+    listed = ctx.shell('find ' + shlex.quote(ctx.target.root) + " -name 'export-*.gif' -printf '%s\\n'")['stdout'].split()
+    if len(listed) != 1:
+        ctx.blocked('%d exported GIFs are there and not one' % len(listed))
+    size = int(listed[0])
+    ctx.note('the exported GIF has %d bytes; put.gd says %s' % (size, failed.get('error', {}).get('code')))
+    if size <= LIMIT:
+        ctx.blocked('the GIF of the noisy picture has only %s MB' % amount(size))
+
+    def other_format():
+        review._choose_format(ctx, rid, 'mp4', 'h264')
+    in_turn.look(ctx, other_format, lambda: _refused(ctx, rid, lambda words: says_size(words, size), SIZE, 'over-the-limit', 'destination_object_too_large'),
+                 lambda: review._choose_format(ctx, rid, 'gif'), shows=SIZE, kept='over-the-limit')
+
+    before = review._inspect(ctx, rid)['lastExport']
+    review._picture(ctx, rid)
+    ctx.keys('Ctrl+Return')      # Upload by the keys
+    time.sleep(3)
+    now = review._inspect(ctx, rid)
+    ctx.expect(now['state'] == 'reviewing' and now['lastExport'] == before, STILL)
+    ctx.call('recording.cancel', {'id': rid})
+    ctx.wait(lambda: ctx.call('recording.capabilities').get('active') != rid, 'the first recording is gone', timeout=20)
+
+    rid = _recorded(ctx, scope, IMAGES)
+    in_turn.look(ctx, lambda: review._choose_format(ctx, rid, 'gif'), lambda: _refused(ctx, rid, says_type, TYPE, 'not-this-type', 'destination_type_unsupported'),
+                 other_format, shows=TYPE, kept='not-this-type')
+    in_turn.end(ctx)
