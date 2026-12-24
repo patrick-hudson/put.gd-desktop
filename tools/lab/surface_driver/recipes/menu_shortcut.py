@@ -59,8 +59,10 @@ def _begin(ctx):
 
 def quiet_screen(ctx):
     """The screen once put.gd's banners are gone and nothing comes or goes. At its first start put.gd tells about the file manager's menu,
-    right where its own menu opens (Kubuntu, 2026-12-24)."""
+    right where its own menu opens (Kubuntu, 2026-12-24). A pointer left on the icon brings its tooltip there (Fedora, 2026-12-24)."""
     ctx._try_clear_screen()
+    width, height = seen.screen(ctx).size
+    ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
 
     def still():
         first = seen.screen(ctx)
