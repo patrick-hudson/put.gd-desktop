@@ -38,9 +38,10 @@ a new request: it faces the usual checks (`queue_full`, `artifact_missing`,
 `retry_would_upload`, cleanup) like any other. A running operation is refused as busy
 (`operation_busy`).
 
-In the first seconds after login, or while the keyring's password window is open, `upload.files`
-answers `initializing`: put.gd is still reading its saved credentials. Nothing has started, so
-sending the same request again is safe.
+In the first seconds after put.gd starts, a request can be refused with `initializing`:
+put.gd is still reading its journal or, for `upload.files` and `page.share`, its saved
+credentials. The second lasts for as long as the keyring prompt of that start is open.
+Nothing has started then, so sending the same request again is safe.
 
 The CLI waits 3 s to connect, 3 s to send and then a bounded time for the whole
 reply, at most 16 MiB: 15 s for most methods. Screen-recording and scrolling
