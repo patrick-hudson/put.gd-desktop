@@ -321,6 +321,28 @@ def test_what_two_processes_note_is_kept(tmp_path):
     assert len(proton.note(tmp_path)[1]) == 801 and not list(tmp_path.glob('*.new'))
 
 
+def test_a_step_of_a_killed_runner_ends_before_anybody_else_does_one(tmp_path, monkeypatch):
+    guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567'), runner=[os.getpid(), guard.processes()[os.getpid()][0]]))
+    words = """if True:
+        import sys, time
+        from pathlib import Path
+        from tools.lab.map_suite import proton
+        def slow(out, seconds):
+            (out / 'began').touch()
+            time.sleep(2)
+            (out / 'ended').touch()
+        proton.WAY_BACK['retire'] = slow
+        proton.step(Path(sys.argv[1]), 'retire')"""
+    left = subprocess.Popen([sys.executable, '-c', words, str(tmp_path)], cwd=guest.ROOT)
+    proton.until((tmp_path / 'began').exists, 20)
+    seen, handed_on = [], []
+    monkeypatch.setattr(proton, 'WAY_BACK', {'retire': lambda out, seconds: seen.append((out / 'ended').exists())})
+    monkeypatch.setattr(proton, 'go_on_alone', lambda out: handed_on.append(out) or 0)
+    assert proton.step(tmp_path, 'retire') == 0 and handed_on == [tmp_path] and not seen       # the guard's next command does not wait
+    proton.bring_home(tmp_path, 'go-home')
+    assert left.wait(timeout=20) == 0 and seen == [True]
+
+
 def test_a_tool_that_nobody_noted_is_waited_for_and_not_started_twice(tmp_path, monkeypatch):
     """Whoever started it died before it could write that down."""
     guest.nightly.save(tmp_path / proton.LOAN, dict(run=str(tmp_path / 'm1234567'), session='map-suite-1'))
