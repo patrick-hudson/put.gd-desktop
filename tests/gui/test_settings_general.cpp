@@ -7,6 +7,7 @@
 #include "app/DiagnosticsBundle.h"
 #include "app/UpdateService.h"
 #include "core/Log.h"
+#include "core/SystemUpdates.h"
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "ui/ShortcutEditor.h"
@@ -15,14 +16,17 @@
 #include <limits>
 #include "putgd/strings/settings.h"
 #include <QAccessible>
+#include <QClipboard>
 #include <QDialog>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QToolButton>
+#include <QtMath>
 namespace {
 // A value the configuration schema allows; an object gets every property it lists.
 QJsonValue schemaSample(const QJsonObject& root,QJsonObject schema){
@@ -673,6 +677,131 @@ private slots:
   command({{"action","closePackage"}});QVERIFY(open());PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
   command({{"action","closePackage"}});
   operations.shutdown();
+ }
+ // #3773: repository channel-switch instructions and commands stay left-aligned, wrap at spaces
+ // rather than mid-path where the width allows, fit at 620 px / normal / large text, and keep
+ // exact command text when copied.
+ void otherChannelCommandsAlignAndWrap(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  QString manager="apt",target="nightly",repoFile="/etc/apt/sources.list.d/putgd.sources",updateCmd="sudo apt update && sudo apt upgrade";
+  fixture.server.setUiDiagnostics([&]{
+   const QString current=target=="nightly"?"stable":"nightly";
+   return QJsonObject{{"update",QJsonObject{
+    {"supported",true},{"check",true},{"checkedAt",QJsonValue::Null},{"nextCheckAt",QJsonValue::Null},
+    {"channelSource","repository"},{"channel",current},
+    {"build",QJsonObject{{"version","26.1224.11138"},{"channel",current},{"supported",true}}},
+    {"result",QJsonObject{{"updateAvailable",false},{"latest","26.1224.11138"}}},
+    {"action",QJsonObject{{"kind","software-updates"},{"manager",manager},{"repository","managed"},{"file",repoFile},{"channel",current},{"command",updateCmd},
+     {"otherChannel",QJsonObject{{"channel",target},{"commands",QJsonArray::fromStringList(update::moveCommands(manager,target))},{"docs",update::channelDocs()}}}}}
+   }}};
+  });
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();
+  auto* otherText=window.findChild<QLabel*>("otherChannelText");
+  auto* otherCommands=window.findChild<QLabel*>("otherChannelCommands");
+  auto* copyOther=window.findChild<QPushButton*>("copyOtherChannelCommands");
+  auto* otherDocs=window.findChild<QPushButton*>("otherChannelDocs");
+  auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
+  auto* scroll=qobject_cast<QScrollArea*>(tabs?tabs->currentWidget():nullptr);
+  QVERIFY(otherText&&otherCommands&&copyOther&&otherDocs&&scroll);
+  QWidget* card=nullptr;for(auto* up=otherCommands->parentWidget();up&&!card;up=up->parentWidget())if(up->property("preferenceCard").toBool())card=up;
+  QVERIFY(card);
+
+  const auto dragSelect=[](QLabel* label,const QPointF& from,const QPointF& to){
+   QMouseEvent press(QEvent::MouseButtonPress,from,label->mapToGlobal(from),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+   QMouseEvent move(QEvent::MouseMove,to,label->mapToGlobal(to),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+   QMouseEvent release(QEvent::MouseButtonRelease,to,label->mapToGlobal(to),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+   QApplication::sendEvent(label,&press);QApplication::sendEvent(label,&move);QApplication::sendEvent(label,&release);
+   return label->selectedText();
+  };
+
+  struct Case { const char* manager; const char* file; const char* cmd; const char* target; };
+  const QList<Case> cases{
+   {"apt","/etc/apt/sources.list.d/putgd.sources","sudo apt update && sudo apt upgrade","nightly"},
+   {"apt","/etc/apt/sources.list.d/putgd.sources","sudo apt update && sudo apt upgrade","stable"},
+   {"dnf","/etc/yum.repos.d/putgd.repo","sudo dnf upgrade --refresh","nightly"},
+   {"pacman","/etc/pacman.d/putgd.conf","sudo pacman -Syu","nightly"}
+  };
+  for(const QSize size:{QSize{1440,880},QSize{620,760}}){
+   window.resize(size);
+   for(const auto& item:cases){
+    manager=item.manager;repoFile=item.file;updateCmd=item.cmd;target=item.target;
+    const auto commands=update::moveCommands(manager,target);
+    const QString expected=commands.join(" &&\n");
+    fixture.session.refreshSnapshot();
+    const QString ctx=QString("%1->%2 @ %3x%4 (scale %5)").arg(manager,target).arg(size.width()).arg(size.height()).arg(Ui::textScale());
+    PUTGD_TRY_VERIFY2(otherCommands->isVisible()&&otherCommands->text()==expected&&window.width()==size.width()&&otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width()),qPrintable(ctx));
+    // Let PreferenceRows::alignChoices' zero-delay timer run once the resize settles.
+    QCoreApplication::processEvents();
+    QCoreApplication::processEvents();
+
+    // Left alignment for both introductory text and commands, never right-aligned as readout text.
+    QVERIFY2((otherText->alignment()&Qt::AlignLeft)&&!(otherText->alignment()&Qt::AlignRight),qPrintable(ctx));
+    QVERIFY2((otherCommands->alignment()&Qt::AlignLeft)&&!(otherCommands->alignment()&Qt::AlignRight),qPrintable(ctx));
+    QVERIFY2(!otherText->property("preferenceReadoutText").toBool(),qPrintable(ctx));
+    QVERIFY2(!otherCommands->property("preferenceReadoutText").toBool(),qPrintable(ctx));
+
+    const auto rectInCard=[&](QWidget* w){return QRect(w->mapTo(card,QPoint(0,0)),w->size());};
+    const QRect textRect=rectInCard(otherText),cmdRect=rectInCard(otherCommands),copyRect=rectInCard(copyOther),docsRect=rectInCard(otherDocs);
+    QVERIFY2(textRect.left()==cmdRect.left(),qPrintable(QString("%1: text left %2 != cmd left %3").arg(ctx).arg(textRect.left()).arg(cmdRect.left())));
+    QVERIFY2(docsRect.left()==textRect.left(),qPrintable(QString("%1: docs left %2 != text left %3").arg(ctx).arg(docsRect.left()).arg(textRect.left())));
+    QVERIFY2(!cmdRect.intersects(copyRect),qPrintable(ctx+": commands overlap Copy button"));
+    // The Other channel row itself fits inside the column and never overflows the card.
+    auto* column=window.findChild<QWidget*>("generalPreferenceColumn");
+    QVERIFY(column);
+    QWidget* otherRow=otherText->parentWidget();
+    for(auto* up=otherRow;up&&up!=card;up=up->parentWidget())if(up->property("preferenceRow").toBool()){otherRow=up;break;}
+    QVERIFY2(otherRow->minimumSizeHint().width()<=column->width(),qPrintable(QString("%1: row minWidth %2 > column %3").arg(ctx).arg(otherRow->minimumSizeHint().width()).arg(column->width())));
+    for(auto* w:QList<QWidget*>{otherText,otherCommands,copyOther,otherDocs}){
+     const QRect inCard=rectInCard(w);
+     QVERIFY2(inCard.left()>=0&&inCard.right()<card->width(),qPrintable(QString("%1: %2 [%3..%4] outside card %5").arg(ctx,w->objectName()).arg(inCard.left()).arg(inCard.right()).arg(card->width())));
+     const QRect inView(w->mapTo(scroll->viewport(),QPoint(0,0)),w->size());
+     QVERIFY2(inView.left()>=0&&inView.right()<scroll->viewport()->width(),qPrintable(QString("%1: %2 [%3..%4] outside viewport %5").arg(ctx,w->objectName()).arg(inView.left()).arg(inView.right()).arg(scroll->viewport()->width())));
+    }
+    QVERIFY2(otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width()),qPrintable(ctx+": commands clipped vertically"));
+    QVERIFY2(otherText->height()>=otherText->heightForWidth(otherText->width()),qPrintable(ctx+": intro text clipped vertically"));
+
+    // Exact copy via Copy button.
+    QApplication::clipboard()->clear();
+    copyOther->click();
+    QCOMPARE(QApplication::clipboard()->text(),expected);
+
+    // Inspect each visual line via mouse drag selection: fits width, and every token that fits
+    // the available width stays intact on a single visual line (no mid-path splits).
+    const QFontMetricsF fm(otherCommands->font());
+    const qreal lineStep=fm.lineSpacing();
+    QStringList visualLines;
+    const int rows=qMax(1,qRound(otherCommands->height()/lineStep));
+    for(int r=0;r<rows;++r){
+     const qreal y=qMin<qreal>(otherCommands->height()-1,(r+0.5)*lineStep);
+     const QString line=dragSelect(otherCommands,{0.0,y},{qreal(otherCommands->width()),y});
+     if(!line.isEmpty())visualLines.append(line);
+    }
+    QVERIFY2(!visualLines.isEmpty(),qPrintable(ctx+": no visual lines selected"));
+    for(const auto& line:visualLines)
+     QVERIFY2(fm.horizontalAdvance(line)<=otherCommands->width()+0.5,qPrintable(QString("%1: visual line '%2' (%3 px) exceeds width %4").arg(ctx,line).arg(fm.horizontalAdvance(line)).arg(otherCommands->width())));
+    const qreal wrapLimit=qMax<qreal>(1.0,otherCommands->width()-1.0);
+    for(const auto& command:commands){
+     for(const auto& token:command.split(' ',Qt::SkipEmptyParts)){
+      if(fm.horizontalAdvance(token)>wrapLimit)continue;
+      const bool whole=std::any_of(visualLines.cbegin(),visualLines.cend(),[&](const QString& line){return line.contains(token);});
+      QVERIFY2(whole,qPrintable(QString("%1: token '%2' (width %3 <= %4) was split across lines: [%5]").arg(ctx,token).arg(fm.horizontalAdvance(token)).arg(wrapLimit).arg(visualLines.join(" | "))));
+     }
+    }
+    // Dragging across a soft-wrapped first command preserves the original space, not a newline.
+    const QString firstLine=expected.section('\n',0,0);
+    if(visualLines.size()>commands.size()&&visualLines.first()!=firstLine){
+     const QString across=dragSelect(otherCommands,{0.0,0.5*lineStep},{qreal(otherCommands->width()),1.5*lineStep});
+     QVERIFY2(!across.contains('\n'),qPrintable(QString("%1: soft wrap inserted newline into selection '%2'").arg(ctx,across)));
+     QVERIFY2(firstLine.startsWith(across),qPrintable(QString("%1: cross-line selection '%2' mismatch").arg(ctx,across)));
+     QApplication::clipboard()->clear();
+     otherCommands->setFocus();
+     QKeyEvent copyKey(QEvent::KeyPress,Qt::Key_C,Qt::ControlModifier);
+     QApplication::sendEvent(otherCommands,&copyKey);
+     QCOMPARE(QApplication::clipboard()->text(),across);
+    }
+   }
+  }
  }
 };
 QTEST_MAIN(SettingsGui)
