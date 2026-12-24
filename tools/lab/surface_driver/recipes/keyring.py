@@ -349,7 +349,7 @@ def tells_locked(text):
 def _screen(ctx):
     """Monitor 1 and the words on it."""
     shown = monitors.Menu(ctx, layout=11)
-    shown.before = None
+    shown.before, shown.cursor = None, True
     image, lines = shown._lines()
     return image, ' '.join(line['text'] for line in lines)
 
@@ -522,6 +522,8 @@ def asked_at_startup(ctx):
     if ctx.placement != 'guest':
         ctx.blocked("only a disposable guest's own keyring is locked")
     from . import shorteners
+    if _field(ctx):     # the keyring's password must never go to another program
+        ctx.blocked('another window of this desktop asks for a password already')
     ctx.fixture('app-profile')
     scope = ctx.keyring = Scope(ctx)
     was = locked(ctx, scope)

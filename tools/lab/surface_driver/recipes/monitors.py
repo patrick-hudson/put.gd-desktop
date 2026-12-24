@@ -1363,11 +1363,13 @@ def enter_whole_monitor(ctx):
         _all_caught(ctx)
 
 
-def _still(one, two, box):
+def _still(one, two, box, cursor=False):
     """Nothing moves between the two pictures. Where the menu's BOX is known, a line of small things away from it may:
-    the clock on the controls of a recording never stands still."""
+    the clock on the controls of a recording never stands still. With CURSOR a text cursor may blink: one line, at most three pixels wide."""
     _, ImageChops, _ = image_modules()
     moved = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox()
+    if cursor and moved and moved[2] - moved[0] <= 3 and moved[3] - moved[1] <= 40:
+        return True
     if not moved or not box:
         return not moved
     beside = moved[2] < box[0] - 16 or moved[0] > box[2] + 16 or moved[3] < box[1] - 16 or moved[1] > box[3] + 16
@@ -1402,6 +1404,7 @@ class Menu:
         self.told = False   # True: Waybar's menu, whose rows are known to screen readers by their place
         self.moving = ''     # what kept the menu from being read, in words
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
+        self.cursor = False     # True: a field for text is open, and its cursor blinks
 
     def _now(self):
         return self.ctx.target.capture_image(self.head)
@@ -1434,7 +1437,7 @@ class Menu:
             place = self.box() if hasattr(self, 'box') else None
             if self.alone and not place:
                 return None
-            same = _still(one.crop(place), two.crop(place), None) if self.alone else _still(one, two, place)
+            same = _still(one.crop(place), two.crop(place), None) if self.alone else _still(one, two, place, self.cursor)
             if self.alone and changed is not None:
                 menu = Image.new('L', two.size)
                 menu.paste(changed.crop(place), place[:2])
