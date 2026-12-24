@@ -30,7 +30,7 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], checks=['some.check'], code='x@1')
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, lent=False, interactions=['cli.version'], checks=['some.check'], code='x@1')
     g = FakeGuest(tmp_path)
     return guest.every_break(g, check) if broken else guest.attempt(g, check)
 
@@ -217,7 +217,7 @@ def test_a_failure_with_several_obstacles_counts_only_what_it_broke(tmp_path, mo
     g.read = lambda name: g.shown
     g.artifact = lambda: Path('x.deb')
     g.ask = lambda command, **_: [] if command == 'requests' else dict(code='code', message='the reason is told')
-    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, interactions=[], checks=['update.refusals'], code='x@1')
+    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, lent=False, interactions=[], checks=['update.refusals'], code='x@1')
     done = guest.every_break(g, check)
     assert done['result'] == result, done['reason']
     assert [m['shown_by'].rpartition(' ')[2] for m in proof.read(tmp_path / done['evidence'])['missed']] == missed

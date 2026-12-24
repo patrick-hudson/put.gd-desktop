@@ -43,7 +43,49 @@ def at(hour, minute=0):
 
 def seen(**changes):
     return dict(dict(host='k72', now=at(1), disk_free=39.0, disk_usable=True, ram_free=13.0, load=0.2, cpus=4, jobs=0, desktop=None, guests=0,
-                     promised=[0, 0], quiet=False, nightly_running=False, nightly_ended=False, nightly_locked=False, until=None, note='is not there'), **changes)
+                     promised=[0, 0], only_guest=False, quiet=False, nightly_running=False, nightly_ended=False, nightly_locked=False, until=None, note='is not there'), **changes)
+
+
+class TheOnlyGuest(unittest.TestCase):
+    """The guest that has the lab's Proton session on loan is the only one on its machine."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state, self.run_folder = Path(folder.name) / 'state', Path(folder.name) / 'm1234567'
+
+    def python(self, script):
+        done = subprocess.run([sys.executable, '-c', SETUP + textwrap.dedent(script), str(self.state), str(self.run_folder)], capture_output=True, text=True, timeout=50)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_it_starts_only_alone_and_no_other_starts_until_it_is_gone(self):
+        said = self.python("""
+            run = sys.argv[2]
+            def tries(**more):
+                try:
+                    with guard.job('other', 0, 0, 20, output, 1, **more):
+                        return 'started'
+                except guard.CouldntRun as why:
+                    return str(why)
+            with guard.job('first', 0, 0, 20, output, 1, guest=True):
+                pass
+            guard.guests = lambda: {1}
+            print(tries(only=run))
+            guard.guests = set
+            with guard.job('lent', 0, 0, 20, output, 1, only=run):
+                mark = os.environ.pop(guard.VARIABLE)       # as another program
+                print(tries(guest=True), tries(), sep='; ')
+                os.environ[guard.VARIABLE] = mark
+            # The job is over, but its machine had to stay up.
+            kept = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', run + '/disk.qcow2'])
+            print(tries(guest=True), tries(), sep='; ')
+            kept.kill(); kept.wait()
+            print(tries(guest=True))
+        """)
+        self.assertEqual(said.splitlines(), ['another virtual machine is here, and this one has to be the only one',
+                                             'the virtual machine here has to stay the only one; started',
+                                             'the virtual machine here has to stay the only one; started', 'started'])
 
 
 class AfterAGraphicsReset(unittest.TestCase):
