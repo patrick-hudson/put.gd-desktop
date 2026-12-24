@@ -6588,10 +6588,19 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto text=joined.text.mid(from,length);
      if(rule.valid(text))return true;
      if(rule.category!="card"||!cardNumber(text)||from>=joined.owner.size()||joined.owner.at(from)<0)return false;
-     // #3240: recognition cuts a number printed without spaces anywhere ("999" "9998905176763"); its pieces stand closer
-     // than a space is wide, so they are judged as one number.
-     {const auto inside=owners(joined,from,length);bool cut=inside.size()>1;
-      for(qsizetype i=1;cut&&i<inside.size();++i){const auto& l=candidates.at(inside.at(i-1));const auto& r=candidates.at(inside.at(i));cut=l.line==r.line&&r.rect.left()>l.rect.left()&&(r.rect.left()-l.rect.right()-1)*10<=qMin(l.rect.height(),r.rect.height());}
+     // #3240, #2921: recognition cuts a card number anywhere ("999" "9998905176763", "9999993961" "601945"):
+     // up to 0.10 of the shorter piece's height for any span, or up to 0.24 of the taller piece's height
+     // (capped at twice the shorter) when the span has no hyphens and no leading '+', so dashed timestamps,
+     // international phone numbers and real-spaced IMEIs stay excluded.
+     {const auto inside=owners(joined,from,length);
+      const bool leadingPlus=from>0&&(joined.text.at(from-1)=='+'||(from>1&&joined.text.at(from-1)==' '&&joined.text.at(from-2)=='+'));
+      const bool allowWide=!text.contains('-')&&!leadingPlus;
+      bool cut=inside.size()>1;
+      for(qsizetype i=1;cut&&i<inside.size();++i){
+       const auto& l=candidates.at(inside.at(i-1));const auto& r=candidates.at(inside.at(i));
+       const int gap=r.rect.left()-l.rect.right()-1,lo=qMin(l.rect.height(),r.rect.height()),hi=qMin(qMax(l.rect.height(),r.rect.height()),2*qMax(1,lo));
+       cut=l.line==r.line&&r.rect.left()>l.rect.left()&&(gap*10<=lo||(allowWide&&gap*25<=6*hi));
+      }
       if(cut&&rule.valid(QString(text).remove(' ')))return true;}
      static const QRegularExpression label(QStringLiteral("^(?:card|cards|visa|mastercard|mc|amex|discover|jcb|diners|maestro|unionpay|cc|ccn|pan|credit|debit|kreditkarte|karte|carte|tarjeta)[:.#]*$"),QRegularExpression::CaseInsensitiveOption);
      const int w=joined.owner.at(from);
