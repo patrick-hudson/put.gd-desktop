@@ -339,7 +339,7 @@ def show_sensitive(ctx):
             return True
 
         cinnamon = ctx.profile.get('notification_server') == 'cinnamon'
-        # At once: a banner stays for some seconds only. GNOME and Cinnamon keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
+        # At once: a banner stays for some seconds only. GNOME, Cinnamon and Budgie keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
         _cover(ctx, page)
         if tray._gnome_shell(ctx):
             title = {**ctx.profile['notifications']['accessible'], 'name': FOUND_TEXT, 'visible': True, 'showing': True}
@@ -348,6 +348,8 @@ def show_sensitive(ctx):
         elif cinnamon:
             title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
             _moved_to(ctx, *title)
+        elif tray._budgie(ctx):     # after six seconds it is gone, but not while the pointer rests on it
+            tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
