@@ -897,7 +897,17 @@ def _watch_for_menu(ctx):
         menu = ctx._tray_drawn = Menu(ctx)
         before, (panel, _) = menu.before, icon['by_pixels']
         menu.box = lambda: tray_pixels.menu_box(before, ctx.target.capture_image(0), panel, icon['rect'])
+        menu.panel = panel
     return icon
+
+
+def _pointer_beside(ctx, menu, box):
+    """Move the pointer off the open MENU in BOX, and over none of its rows. Hyprland gives the window under the pointer the focus and draws other
+    outlines then, which counted as part of the menu: it seemed as wide as the screen (Omarchy, 2026-12-24). On the bar no window gets it."""
+    x, y, panel = box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, getattr(menu, 'panel', None)
+    if panel and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' and panel[2] - panel[0] > panel[3] - panel[1]:
+        y = (panel[1] + panel[3]) // 2
+    ctx.click_drawn(x, y, 0, lambda image: True, button=None)
 
 
 def _menu_by_pixels(ctx):
@@ -917,7 +927,7 @@ def _menu_by_pixels(ctx):
         _frame(ctx, 'tray-menu-not-seen')
         ctx.blocked('three right-clicks on the icon drew no menu beside it', 670)
     # Off the icon, whose tooltip can cover the first row, and over no row.
-    ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
+    _pointer_beside(ctx, menu, box)
     menu.open = seen.screen(ctx).crop(box)
     return {'name': 'the menu', 'rect': [box[0], box[1], box[2] - box[0], box[3] - box[1]], 'by_pixels': True}
 
@@ -948,7 +958,7 @@ def _rows_by_pixels(ctx, name):
         box = menu.box()
         if wheel and box:       # Omarchy's card shows part of a long menu
             ctx.click_drawn((box[0] + box[2]) // 2, (box[1] + box[3]) // 2, 0, lambda image: True, wheel=wheel)
-            ctx.click_drawn(box[0] - 40 if box[0] >= 60 else box[2] + 40, (box[1] + box[3]) // 2, 0, lambda image: True, button=None)
+            _pointer_beside(ctx, menu, box)
         try:
             found = [line for line in menu._lines()[1] if says(line)]
             # Plasma draws a submenu over the end of the menu's own rows: "Capture r|Capture window" stand 13 pixels apart (Debian,

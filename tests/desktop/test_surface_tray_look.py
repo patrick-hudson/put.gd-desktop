@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -1391,6 +1391,44 @@ class IconMovesAlongTheBar(unittest.TestCase):
                 self.assertEqual(tray._moved(ctx, [1575, 1043, 1591, 1063]), now)
         with patch.object(tray, "_by_pixels", return_value=True):
             self.assertEqual(tray._moved(ctx, [1, 2, 3, 4]), [1, 2, 3, 4])
+
+
+class ThePointerBesideTheMenu(unittest.TestCase):
+    """Omarchy, 2026-12-24: the window under the pointer got the focus, and the changed outlines were taken for part of the menu."""
+    PANEL, ICON = (0, 0, 1920, 26), [1786, 7, 11, 11]
+
+    def opened(self, kind):
+        """What the check takes for the menu once the pointer is beside it, and where the pointer is."""
+        at, shown = [], []
+
+        def screen(head=0):
+            image = Image.new("RGB", (1920, 1080), (15, 15, 22))
+            draw = ImageDraw.Draw(image)
+            focused = 1 if at and at[-1][1] > 26 and at[-1][0] > 960 else 0
+            for number, box in enumerate(((10, 36, 955, 1069), (965, 36, 1909, 1069))):
+                draw.rectangle(box, outline=(120, 160, 240) if number == focused else (70, 70, 80), width=2)
+            if shown:
+                draw.rectangle((1675, 30, 1906, 450), fill=(60, 60, 90))
+            return image
+
+        def click(x, y, head, still, button="left"):
+            self.assertTrue(0 <= x < 1920 and 0 <= y < 1080, "input point outside selected head")
+            at.append((x, y))
+            shown.extend([True] * (button == "right"))
+        at.append((400, 500))
+        ctx = SimpleNamespace(profile={"compositor": {"kind": kind}, "tray": {"pixels": {}}}, target=SimpleNamespace(capture_image=screen), click_drawn=click,
+                              wait=lambda ready, words, timeout: ready(), note=Mock())
+        icon = {"by_pixels": (self.PANEL, None), "rect": self.ICON}
+        with patch.object(tray, "_by_pixels", return_value=False), patch.object(tray, "_icon", return_value=icon), patch.object(tray.seen, "screen", screen):
+            tray._menu_by_pixels(ctx)
+        return ctx._tray_drawn.box(), at[-1]
+
+    def test_on_hyprland_it_rests_on_the_bar_so_the_menu_stays_as_wide_as_it_is(self):
+        box, at = self.opened("hyprctl")
+        self.assertEqual((box[0] >= 1670, box[2] <= 1912, at[1]), (True, True, 13))
+        box, at = self.opened("kwin-script")        # elsewhere as before: halfway down beside the menu
+        self.assertGreater(at[1], 200)
+        self.assertTrue(box[0] < 60 and box[2] + 40 > 1920, box)        # what the check saw on Omarchy
 
 
 class ARowThatIsCutShort(unittest.TestCase):
