@@ -43,14 +43,6 @@ READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-c
 LAYERED = 'zbar python3-zxing-cpp tesseract-langpack-deu tesseract-langpack-fra'
 AURORA_DESKTOP = 'kwin plasma-workspace qt6-qtbase qt6-qtwayland xdg-desktop-portal xdg-desktop-portal-kde'
 AURORA_GIB = 20                         # the first guest had used 12.3 GiB, with two layers, before its state was saved
-# Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
-# shows it still runs; after that the banner stayed in two guests.
-NO_DONATION = '''set +e
-export XDG_CONFIG_HOME="$HOME/.config"
-for n in $(seq 1 30); do busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications CloseNotification u $n; done
-kwriteconfig6 --file kded6rc --group Module-donationmessage --key autoload --type bool false
-busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s donationmessage
-true'''
 SCREEN = '1920x1080+0+0'                # the scrolling pages don't fit on the 1280x800 a guest starts with
 TWO_SCREENS = '1280x800+0+0,1024x768+1280+0'   # for the checks that need two monitors
 # Checks of put.gd's GNOME extension: what GNOME loads before the check, and before its deliberate failure. A number is an
@@ -222,7 +214,7 @@ class Machine:
             tools = nightly_desktop_guest.ATOMIC_TOOLS.replace(' gnome-keyring;', ' gnome-keyring %s;' % LAYERED)
             # The nightly's own look at these comes after this layer, so it can't see what this one changes.
             before = lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP)
-            (out / 'layer.txt').write_text(lab.guest_session(run, tools + NO_DONATION, timeout=1200))
+            (out / 'layer.txt').write_text(lab.guest_session(run, tools + guest.NO_DONATION, timeout=1200))
             if lab.ssh(run, 'rpm -q ' + AURORA_DESKTOP) != before:
                 raise CouldntRun("the lab's tools changed a part of Aurora's desktop")
         if 'gnome' in self.plan['desktop']:

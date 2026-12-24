@@ -4,6 +4,7 @@ import contextlib
 import json
 from pathlib import Path
 import subprocess
+from unittest import mock
 
 import pytest
 
@@ -430,3 +431,12 @@ def test_the_driver_takes_every_package_that_a_guest_can_have():
     from tools.lab.surface_driver import run
     kinds = {kind for files in guest.ASSETS.values() for kind in files}
     assert 'arch' in kinds and kinds <= set(next(a for a in run.parser()._actions if a.dest == 'package').choices)
+
+
+@pytest.mark.parametrize('desktop, asks', [('aurora-kde-wayland', True), ('kubuntu-kde-wayland', True), ('omarchy-hyprland-wayland', False)])
+def test_plasmas_request_for_a_donation_is_gone_before_a_check_reads_the_screen(monkeypatch, desktop, asks):
+    """It stays on the screen in December, and it lay over what Settings says of an installed update."""
+    ran, g = [], mock.MagicMock(desktop=desktop, package_manager='dnf', row={'package': 'appimage'}, run='r')
+    monkeypatch.setattr(guest.lab, 'guest_session', lambda run, script, **_: ran.append((run, script)))
+    guest.clean(g)
+    assert ran == ([('r', guest.NO_DONATION)] if asks else [])
