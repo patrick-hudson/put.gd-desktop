@@ -736,8 +736,8 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
     def test_on_nixos_wallpaper_too(self):
         # Of two greys, 2026-12-23: read as rows it gave no word at all, and the check said that the banner wasn't on the screen.
         found = dict(rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
-        # Mako closes it after ten seconds: the look before the click doesn't begin with the reading that gave nothing.
-        self.assertEqual(self.click('Upload complete', server='mako', **found), ([(1618, 421.5, 'left')], [4, 11, 11]))
+        # The place is counted from the edge of the strip that was read, 342 wide. Mako closes it after ten seconds: the look before the click doesn't begin with the reading that gave nothing.
+        self.assertEqual(self.click('Upload complete', server='mako', **found), ([(1776, 421.5, 'left')], [4, 11, 11]))
         with self.assertRaises(AssertionError):
             self.click('Upload complete', server='quickshell', **found)     # Omarchy's is read as before
 

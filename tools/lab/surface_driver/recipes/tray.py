@@ -2238,9 +2238,12 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
     def banner(image):
         if _budgie(ctx):
             return _words_on_card(ctx, image, summary)
-        left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
+        width = (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
         for how in list(ways):
+            # The strip of the real NixOS begins two pixels beside the banner, and place by place "Album link copied" was read there as
+            # "lbum lin". With 30 pixels more it was right in all four pictures of that run (2026-12-24).
+            left = image.width - (342 if mako and how else width)
             lines = _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)
             # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23). On Plasma other windows and
             # banners are read too: a click on a longer line with "show" in it went past the banner (Kubuntu, the same day).
