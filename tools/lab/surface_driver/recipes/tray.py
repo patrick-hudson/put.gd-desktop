@@ -2228,22 +2228,48 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
     STILL raises when the banner is gone: it is asked at each look and just before the input.
     REST: so many seconds the pointer lies on the words before the button goes down. Then only STILL is asked: the pointer hides a letter.
     """
+    # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
+    # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
+    # On NixOS's wallpaper of two greys nothing at all was read as rows; place by place the whole banner was (the same day).
+    scattered = {'layout': 11, 'uneven': True}
+    mako = ctx.profile.get('notification_server') == 'mako'
+    ways = [{}, {'layout': 11}, scattered] if _plasma(ctx) else [{}, scattered] if mako else [{}]
+
     def banner(image):
         if _budgie(ctx):
             return _words_on_card(ctx, image, summary)
-        left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
+        width = (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
-        # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
-        # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
-        for how in ({}, {'layout': 11}, {'layout': 11, 'uneven': True}) if _plasma(ctx) else ({},):
+        for how in list(ways):
+            # The strip of the real NixOS begins two pixels beside the banner, and place by place "Album link copied" was read there as
+            # "lbum lin". With 30 pixels more it was right in all four pictures of that run (2026-12-24).
+            left = image.width - (342 if mako and how else width)
             lines = _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)
             # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23). On Plasma other windows and
             # banners are read too: a click on a longer line with "show" in it went past the banner (Kubuntu, the same day).
-            found = _place_of(lines, summary, alone=True) or (None if _plasma(ctx) else _place_of(lines, summary, alone=False))
+            # Words read place by place come from them as well.
+            found = _place_of(lines, summary, alone=True) or (None if _plasma(ctx) or how else _place_of(lines, summary, alone=False))
             if found:
+                if mako:        # it closes its banner after ten seconds: the look before the click begins with what read it
+                    ways.sort(key=lambda way: way != how)
                 return [found[0] + left, found[1] + top, *found[2:]]
         return None
-    place = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    looked = []
+
+    def look():
+        if not still():
+            return None
+        looked[:] = [ctx.target.capture_image(0)]
+        return banner(looked[0])
+    try:
+        place = ctx.wait(look, 'the banner is on the screen', timeout=6)
+    except DriverFailed:    # nothing goes on after the time limit, not even a picture
+        raise
+    except RecipeFailed:
+        if looked and button:       # the pictures kept before and after it had the words, or no banner any more (NixOS, 2026-12-24)
+            with beside_the_failure(ctx, 'what the screen showed'):
+                in_turn.picture(ctx, 'words-not-read', looked[0])
+        raise
     for again in 2, 1, 0:
         x, y, w, h = place
         middle = x + w / 2, y + h / 2
