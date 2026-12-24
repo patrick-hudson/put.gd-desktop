@@ -115,8 +115,8 @@
  },
  "interactions": {
   "destinations.proton-connect": {"state": "manual", "why": "Signing in needs a real Proton account's password typed into Proton's own web page."},
-  "destinations.proton-folder": {"state": "lab", "why": "Needs a signed-in Proton Drive account in an automated run."},
-  "destinations.proton-sharing": {"state": "lab", "why": "Needs a signed-in Proton Drive account in an automated run."},
+  "destinations.proton-folder": {"state": "script"},
+  "destinations.proton-sharing": {"state": "script"},
   "event.display-changed": {"state": "lab", "why": "Needs a monitor added or removed while the region selector is open."},
   "region.multi-display": {"state": "lab", "why": "Needs a test machine with two monitors."},
   "shell.edit-chooser-failure": {"state": "lab", "why": "Needs a desktop whose file dialog can be made to fail."},
