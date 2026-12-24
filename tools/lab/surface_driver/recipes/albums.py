@@ -20,7 +20,7 @@ from pathlib import Path
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.fixtures import album_truth, text_pages
 from tools.lab.surface_driver.fixtures.base import on_physical_desktop
-from tools.lab.surface_driver.recipes import history, outcomes, settings
+from tools.lab.surface_driver.recipes import history, in_turn, outcomes, settings
 from tools.lab.surface_driver.recipes import text
 
 WINDOWS = {'sensitive': r'^(Sensitive text found|Check before)\b', 'album': r'^Album\b', 'tooLarge': r'^Too large to edit\b',
@@ -1671,6 +1671,88 @@ def noted(ctx):
                  "the window says that put.gd can't delete the album later when the uploader has no deletion URL", 'no-deletion-url')
         proofs.end()
         ctx.note('added, left out, Replace the earlier 2, Adding 2 images… and no deletion URL, each read in the album window')
+
+
+# In put.gd's own records this one upload went to Proton Drive. The file itself lies on the server of this check: no account is needed.
+FROM_PROTON = '''import json, sqlite3, sys
+from pathlib import Path
+base = Path(sys.argv[1], 'putgd', 'history.sqlite').resolve()
+assert not base.is_relative_to(Path.home() / '.local')
+db, changed = sqlite3.connect(base, timeout=10), 0
+for table in ('operations', 'history', 'item_state'):
+    for key, data in db.execute('SELECT id, data FROM ' + table).fetchall():
+        value = json.loads(data)
+        if key in sys.argv[2:] and ((value.get('receipt') or {}).get('destination') or {}).get('providerId'):
+            value['receipt']['destination']['providerId'] = 'proton-drive'
+            db.execute('UPDATE %s SET data=? WHERE id=?' % table, (json.dumps(value, separators=(',', ':'), ensure_ascii=False).encode(), key))
+            changed += 1
+db.commit()
+print(changed)
+'''
+
+
+@recipe('page.privacy-warning', timeout=900, red=in_turn.red)
+@in_turn.check
+def private_elsewhere(ctx):
+    """With Encrypt off the album warns, and names the picture that was uploaded encrypted and the one from Proton Drive. With Encrypt on it doesn't."""
+    from tools.lab.surface_driver.recipes import settings_effects
+    with text.lane(ctx) as scope:
+        service = server(ctx, scope, 'region')
+        tested(ctx, service)
+
+        def upload(name, number, encrypt=False):
+            path = scope.root + '/album/' + name
+            scope.write(path, picture(number))
+            return in_history(ctx, [dict(path=path, name=name)], service, encrypt)[0]
+        secret, drive = upload('secret.png', 1, encrypt=True), upload('drive.png', 2)
+        # The same two names, uploaded where anyone with the link can open them. Only a run that breaks things needs these.
+        open_secret, open_drive = (upload('secret.png', 3), upload('drive.png', 4)) if ctx.red else (None, None)
+        operation = ctx.call('history.detail', {'id': drive['id']})['operationId']
+
+        def from_proton():
+            changed = settings_effects._script(ctx, FROM_PROTON, settings_effects._data(ctx), drive['id'], operation)
+            ctx.expect(int(changed) >= 1, "the second upload went to Proton Drive in put.gd's records")
+        ctx._fixture_manager.scope.restart({}, before=from_proton)
+        ctx.wait(lambda: ctx.call('ui.snapshot').get('operationsReady'), 'put.gd has started')
+
+        def album(*items):
+            throw_away(ctx)
+            ctx.call('page.addToDraft', {'historyIds': [i['id'] for i in items]})
+            open_album(ctx)
+            ctx.wait(lambda: len(composer(ctx)['rows']) == 2, 'the window shows both pictures')
+            time.sleep(1)       # a click in the moment the window opens is lost on Hyprland
+            ctx.expect(composer(ctx)['encrypt']['checked'], 'Encrypt is on by itself for a picture that was private')
+            ctx.click('text:Encrypt', window='album')
+            saved_draft(ctx, lambda d: d.get('encrypt') is False, 'Encrypt off is saved')
+
+        def note(label, words, shows, gone=None):
+            """The note with this LABEL can be read on the screen with these WORDS in it, and no note has the words GONE."""
+            def seen():
+                read = []
+
+                def drawn():
+                    read.append(history._label_drawn(ctx, 'album', label))
+                    return history._has_words(read[-1], words) and not (gone and says(ctx, gone, 'album'))
+                try:
+                    ctx.wait(drawn, shows, timeout=10)
+                finally:
+                    in_turn.found(ctx, encrypt='on' if composer(ctx)['encrypt']['checked'] else 'off', the_note_on_the_screen=read[-1:])
+            return seen
+        album(secret, drive)
+        names = ['page.privacy-warning']
+        warning = "This album isn't encrypted. Anyone with the link can open it."
+        encrypted = 'the album warns by name about a picture that was uploaded encrypted'
+        in_turn.look(ctx, lambda: album(open_secret, drive), note(warning + '*', warning + ' secret.png was uploaded encrypted.', encrypted),
+                     lambda: album(secret, drive), shows=encrypted, names=names)
+        proton = 'the album warns by name about a picture that was uploaded to Proton Drive'
+        in_turn.look(ctx, lambda: album(secret, open_drive), note(warning + '*', 'drive.png was uploaded to Proton Drive.', proton),
+                     lambda: album(secret, drive), shows=proton, names=names)
+        ctx.frame('warning', window='album')
+        safe, no_warning = 'Encrypted. Only someone with the full link can open it.', 'with Encrypt on the album says that it is encrypted, and the warning is gone'
+        in_turn.act(ctx, lambda: ctx.click('text:Encrypt', window='album'), note(safe, safe, no_warning, gone=warning), shows=no_warning, names=names)
+        ctx.frame('encrypted', window='album')
+        throw_away(ctx)
+        in_turn.end(ctx)
 
 
 def two_places(ctx, scope, service):

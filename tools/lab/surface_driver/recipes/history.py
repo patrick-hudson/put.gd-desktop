@@ -454,16 +454,33 @@ def _button_says(ctx):
 
 
 def _drawn_words(ctx, window, name, layout):
-    """The words of one label or button of a window, read off the screen. LAYOUT is that of tray._ocr."""
+    """The words of one label or button of a window, read off the screen. NAME is its object name, or a query, for Qt 6.4 tells no object
+    names. LAYOUT is that of tray._ocr."""
     from PIL import ImageOps
     from . import tray
-    _, node, point = _window_node(ctx, window, {'objectName': name})
+    _, node, point = _window_node(ctx, window, {'objectName': name} if isinstance(name, str) else name)
     w, h = node['rect'][2:]
     grey = ctx.target.capture_image(0).convert('L').crop((round(point[0] - w / 2), round(point[1] - h / 2), round(point[0] + w / 2), round(point[1] + h / 2)))
     if sum(grey.histogram()[:128]) > w * h / 2:
         grey = ImageOps.invert(grey)
     page = ImageOps.expand(ImageOps.autocontrast(grey), 20, 255)
     return ' '.join(line['text'] for line in tray._ocr(ctx, page.resize((page.width * 2, page.height * 2)), layout))
+
+
+def _label_drawn(ctx, window, name):
+    """What the label of a window with this name (* stands for any words) says on the screen; '' while there is none."""
+    query = {'name': name, 'role': 'label'}
+    if not ctx.accessible(dict(query, owned=True, visible=True, showing=True, pid=ctx.geometry(window)['pid'])):
+        return ''
+    return _drawn_words(ctx, window, query, 6)
+
+
+def _has_words(read, words):
+    """Whether WORDS stand in what was READ off the screen, one after the other. A longer word may have one letter wrong, a number may not."""
+    from .scroll import one_letter_off
+    read, words = (re.findall(r'\w+', re.sub("['’‘`]", '', text.casefold())) for text in (read, words))
+    same = lambda word, other: word == other or len(word) > 3 and not re.search(r'\d', word) and one_letter_off(word, other)
+    return any(all(map(same, words, read[at:])) for at in range(len(read) - len(words) + 1))
 
 
 def _choose_category(ctx, label):
