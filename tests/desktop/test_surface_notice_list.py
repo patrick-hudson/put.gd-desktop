@@ -136,6 +136,20 @@ class TheList(unittest.TestCase):
                 self.assertEqual(clicks, ['Notifications'] if unread else ['Show hidden icons', (1920 - 560 + 45, 270 + 67)])
                 self.assertTrue(ctx._list_open)
 
+    def test_a_light_word_on_a_marked_row_is_read_as_a_dark_one(self):
+        """Kubuntu on 24 December 2026: Plasma marked the bell among the hidden icons in blue, and only the picture with light and dark swapped had its word."""
+        from PIL import Image
+
+        def read(ctx, picture, **way):
+            margin = picture.width - 560
+            line = lambda text, y: {'text': text, 'rect': [44 + margin // 2, y + margin // 2, 200, 14], 'words': [(text, [44 + margin // 2, y + margin // 2, 77, 14])]}
+            return [line('Vaults', 373), *([line('Notifications', 373), line(TITLE, 400)] if picture.convert('L').getpixel((0, 0)) > 128 else [])]
+        ctx, screen = Desktop(self, False).ctx, Image.new('RGB', (1920, 1080), (42, 46, 50))
+        with mock.patch.object(tray, '_ocr', read):
+            self.assertEqual(notice_list._drawn_bell(ctx, screen), [1920 - 560 + 44, 270 + 373, 77, 14])
+            self.assertEqual(notice_list._read(ctx, screen, [TITLE], listed=True)[TITLE][:2], [1920 - 560 + 44, 270 + 400])
+            self.assertEqual(notice_list._read(ctx, screen, [TITLE]), {})
+
     def test_a_tray_that_plasma_draws_anew_is_looked_at_again_before_the_click(self):
         """Debian and Kubuntu on 24 December 2026: the bell changed as the popup went, and the driver withheld the click."""
         redrawn, covered = ("desktop input is obscured by %r" % words for words in (notice_list.REDRAWN, 'Another window'))

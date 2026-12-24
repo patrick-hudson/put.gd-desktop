@@ -32,14 +32,24 @@ def _where(ctx, image, listed=False):
     return width - (560 if listed else 500), height // 4 if listed else height // 2, width, height
 
 
+def _lines(ctx, image, box, swapped):
+    """What tesseract makes of BOX in IMAGE, one way after the other, with places on the screen. SWAPPED: once more as dark words on a light
+    ground. The light word on the blue row that Plasma marks among its hidden icons is read only like that."""
+    part = image.crop(box)
+    for turned in (False, True) if swapped else (False,):
+        picture, margin = (tray._dark_on_light(part), 12) if turned else (part, 0)
+        at = lambda rect: [rect[0] - margin + box[0], rect[1] - margin + box[1], *rect[2:]]
+        for way in WAYS:
+            yield [{**line, 'rect': at(line['rect']), 'words': [(word, at(rect)) for word, rect in line['words']]} for line in tray._ocr(ctx, picture, **way)]
+
+
 def _read(ctx, image, words, listed=False):
     """{word: its rectangle on the screen} for each of WORDS that stands in that part of IMAGE, in a line of its own."""
-    box, places = _where(ctx, image, listed), {}
-    for way in WAYS:
-        lines = tray._ocr(ctx, image.crop(box), **way)
+    places = {}
+    for lines in _lines(ctx, image, _where(ctx, image, listed), listed):
         for word in words:
             if word not in places and (place := tray._place_of(lines, word, alone=True)):
-                places[word] = [place[0] + box[0], place[1] + box[1], *place[2:]]
+                places[word] = place
         if len(places) == len(words):
             break
     return places
@@ -111,12 +121,10 @@ def _click_in_tray(ctx, find):
 
 def _drawn_bell(ctx, image):
     """The word Notifications among the hidden icons. Their window is called Status and Notifications, so it is the lowest one that counts."""
-    box = _where(ctx, image, listed=True)
-    for way in WAYS:
-        places = [rect for line in tray._ocr(ctx, image.crop(box), **way) for word, rect in line['words'] if word == 'Notifications' and 'Status' not in line['text']]
+    for lines in _lines(ctx, image, _where(ctx, image, listed=True), True):
+        places = [rect for line in lines for word, rect in line['words'] if word == 'Notifications' and 'Status' not in line['text']]
         if places:
-            x, y, w, h = max(places, key=lambda rect: rect[1])
-            return [x + box[0], y + box[1], w, h]
+            return max(places, key=lambda rect: rect[1])
 
 
 def _open_hidden_bell(ctx):
