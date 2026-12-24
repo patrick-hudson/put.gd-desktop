@@ -1,6 +1,7 @@
 """put.gd after a login: its icon and no window. Where the desktop shows no icons, its window comes up by itself instead."""
 import time
 
+from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import ready_to_use, start
 from tools.lab.map_suite.checks.lifecycle import EVERY, came_up, hidden_entry
 from tools.lab.map_suite.guest import guest_check
@@ -31,6 +32,10 @@ icons = bus('get-property', *watcher, 'RegisteredStatusNotifierItems') or []
 print(json.dumps(dict(tray=bus('get-property', *watcher, 'IsStatusNotifierHostRegistered') is True, now=float(open('/proc/uptime').read().split()[0]),
                       icon=any(owner(re.split('[/@]', name)[0]) in ours for name in icons), programs=sorted(ours.values(), key=lambda p: p[1]))))
 MAP_LOOK'''
+
+# When put.gd's two start-up files were written (y) and got their names (z), by the guest's clock.
+FILES = '''date '+now %T.%N'
+stat -c '%n written %y named %z' "$HOME/.config/autostart/"*putgd* "$HOME/.local/share/putgd/login/"*'''
 
 # What a person does who wants no icons in the bar, and for Fedora what one does who wants them.
 FEDORA = r'''python3 - <<'MAP_SET'
@@ -98,6 +103,16 @@ def entry(g, change):
     g.ssh('sed -i -E %s "$HOME/.config/autostart/putgd.desktop"' % change)
 
 
+def starts_at_login(g):
+    """Once (Kubuntu, 2026-12-24) the start-up files were not there after 15 s, and nothing kept told why. Now the run keeps it."""
+    try:
+        g.ask('launch_at_login')
+    except CouldntRun:
+        g.ssh(FILES, check=False)
+        g.keep('start-up', g.ask('call', method='diagnostics').get('loginStartup'))
+        raise
+
+
 def without_its_icon(g):
     """put.gd starts on a bus of its own, so the desktop never hears of its icon."""
     entry(g, "'s/^Exec=/Exec=dbus-run-session -- /'")
@@ -130,7 +145,7 @@ def after_login(g):
     ready_to_use(g)
     start(g)
     icons_shown(g)
-    g.ask('launch_at_login')
+    starts_at_login(g)
     g.ask('quit')
     g.break_here(hidden_entry, without_its_icon, with_a_window)
     g.reboot()

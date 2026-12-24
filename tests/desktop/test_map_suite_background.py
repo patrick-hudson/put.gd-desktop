@@ -121,6 +121,21 @@ def test_a_desktop_that_keeps_its_icons_says_nothing_about_the_window(tmp_path, 
         background.after_login(Desktop(tmp_path))
 
 
+def test_start_up_files_that_do_not_come_leave_their_times_and_put_gds_own_answer(tmp_path, monkeypatch):
+    asked, ask, ssh = [], Desktop.ask, Desktop.ssh
+
+    def without_files(g, command, timeout=120, **more):
+        if command == 'launch_at_login':
+            raise CouldntRun('the start-up files changing did not happen in 15 s')
+        return dict(loginStartup=dict(enabled=True, applied=False)) if command == 'call' else ask(g, command, timeout, **more)
+    monkeypatch.setattr(Desktop, 'ask', without_files)
+    monkeypatch.setattr(Desktop, 'ssh', lambda g, script, *more, **words: asked.append(script) or ssh(g, script, *more, **words))
+    with pytest.raises(CouldntRun, match='start-up files changing'):
+        background.after_login(Desktop(tmp_path))
+    assert background.FILES in asked
+    assert json.loads((tmp_path / 'start-up.json').read_text()) == dict(enabled=True, applied=False)
+
+
 def test_a_window_that_the_list_of_windows_leaves_out_is_noticed_too(tmp_path, monkeypatch):
     """On Mint the list stayed empty while put.gd's window was open after the login."""
     monkeypatch.setattr(Desktop, 'trouble', 'unread')
