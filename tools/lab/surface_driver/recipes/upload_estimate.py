@@ -66,21 +66,25 @@ server.serve_forever()
 """
 
 
-def amount(size):
+def amount(size, unit=MB):
     """BYTES as put.gd writes them: 34.12 MB. It rounds a half up."""
-    return ('%.2f' % ((size * 100 + MB // 2) // MB / 100)).rstrip('0').rstrip('.')
+    return ('%.2f' % ((size * 100 + unit // 2) // unit / 100)).rstrip('0').rstrip('.')
+
+
+def _this_size(said, size):
+    """What was read (a number, MB or GB, and the limit) is this SIZE. A full stop that was not read changes nothing, the unit does."""
+    name, unit = ('GB', 1024 * MB) if size >= 1024 * MB else ('MB', MB)
+    return bool(said) and said[2].upper() == name and digits(said[1]) == digits(amount(size, unit)) and digits(said[3]) == str(LIMIT // MB)
 
 
 def says_about(words, size):
-    """WORDS, read off the picture, give about this SIZE and the limit. A full stop that was not read changes nothing."""
-    said = re.search(r'This clip may be about ([\d., ]+?) ?MB\b.*?Catbox accepts files up to ([\d., ]+?) ?MB\b', words, re.I)
-    return bool(said) and digits(said[1]) == digits(amount(size)) and digits(said[2]) == str(LIMIT // MB)
+    """WORDS, read off the picture, give about this SIZE and the limit."""
+    return _this_size(re.search(r'This clip may be about ([\d., ]+?) ?([MG]B)\b.*?Catbox accepts files up to ([\d., ]+?) ?MB\b', words, re.I), size)
 
 
 def says_exactly(words, size):
     """The same after the export: it is this SIZE."""
-    said = re.search(r'This clip is ([\d., ]+?) ?MB\b.*?Catbox accepts files up to ([\d., ]+?) ?MB\b', words, re.I)
-    return bool(said) and digits(said[1]) == digits(amount(size)) and digits(said[2]) == str(LIMIT // MB)
+    return _this_size(re.search(r'This clip is ([\d., ]+?) ?([MG]B)\b.*?Catbox accepts files up to ([\d., ]+?) ?MB\b', words, re.I), size)
 
 
 def nothing_said(lines):

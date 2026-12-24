@@ -45,6 +45,16 @@ class TheWords(unittest.TestCase):
             with self.subTest(wrong):
                 self.assertFalse(upload_estimate.says_exactly(wrong, SIZE))
 
+    def test_a_clip_of_a_gigabyte_or_more(self):
+        """The export of a noisy picture on Aurora had 1,492,444,999 bytes, and put.gd wrote 1.39 GB."""
+        large = 1_492_444_999
+        self.assertTrue(upload_estimate.says_exactly(words(size='1.39 GB', how='subject_is'), large))
+        self.assertTrue(upload_estimate.says_about(words(size='1.39 GB'), large))
+        for wrong in ('1.39 MB', '1.4 GB', '1423.31 MB'):
+            with self.subTest(wrong):
+                self.assertFalse(upload_estimate.says_exactly(words(size=wrong, how='subject_is'), large))
+        self.assertFalse(upload_estimate.says_about(words(size='212.5 GB'), SIZE))
+
     def test_a_window_that_says_nothing_about_a_limit(self):
         around = ('Review recording', 'Not uploaded - ~27.16 MB')
         self.assertTrue(upload_estimate.nothing_said(lines(*around, 'Upload'))[0])
