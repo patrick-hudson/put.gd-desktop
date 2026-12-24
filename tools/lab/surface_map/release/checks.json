@@ -112,6 +112,7 @@
   {"key": "package.companion", "profile": "native", "starts": "- **O.", "title": "The desktop extension or capture permission installs and works"},
   {"key": "package.remove", "profile": "native", "starts": "- **P.", "title": "Uninstall keeps your files and leaves nothing running"},
   {"key": "package.remove-autostart", "profile": "native", "starts": "- **Q.", "title": "Launch at login is cleaned up after uninstall"},
+  {"key": "start.no-tray", "profile": "native", "starts": "- **R.", "title": "Without a tray icon, as on a new Fedora: closing the window, the hotkey, opening it again, Quit and Launch at login"},
   {"key": "nixos.flake", "profile": "NixOS", "starts": "| Flake", "title": "The flake: version in About and the CLI, updates left to Nix, start at login", "on": ["about.version", "cli.version", "event.autostart-login"], "package": "nix"},
   {"key": "nixos.appimage", "profile": "NixOS", "starts": "| AppImage with `nixosModules.appimage` ", "title": "The AppImage with nix-ld: start at login, capture, record and upload", "on": ["event.autostart-login"]},
   {"key": "nixos.appimage-run", "profile": "NixOS", "starts": "| AppImage with `nixosModules.appimage-run`", "title": "The AppImage with appimage-run: start at login, capture, record and upload", "on": ["event.autostart-login"]},

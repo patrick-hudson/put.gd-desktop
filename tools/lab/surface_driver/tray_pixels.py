@@ -252,7 +252,8 @@ def ocr_lines(tsv, gap=None):
     border as a mark (Budgie's menu corner as '‘') and puts it on the nearest line; boxed with
     the words, it moved the first row's centre into the menu's top padding, where a click hits no row.
     With GAP, words further apart than that many pixels are two lines: a submenu's row and the menu's
-    row beside it, which tesseract reads as one.
+    row beside it, which tesseract reads as one. SURE says how sure tesseract is of the line: for each letter and digit how far
+    the certainty of its word is above 50 %, so doubtful words count against it.
     """
     lines, last = {}, {}
     rows = tsv.splitlines()
@@ -265,9 +266,10 @@ def ocr_lines(tsv, gap=None):
         part, end = last.get(key, (0, left))
         part += gap is not None and left - end > gap
         last[key] = part, left + width
-        line = lines.setdefault((*key, part), dict(words=[], boxes=[], marks=[], each=[]))
+        line = lines.setdefault((*key, part), dict(words=[], boxes=[], marks=[], each=[], sure=0))
         word = cells[11].strip()
         line['words'].append(word)
+        line['sure'] += (float(cells[10]) - 50) * len(re.findall(r'[^\W_]', word))
         line['each'].append((word, [left, top, width, height]))
         line['boxes' if re.search(r'[^\W_]', word) else 'marks'].append((left, top, left + width, top + height))
     result = []
@@ -275,7 +277,7 @@ def ocr_lines(tsv, gap=None):
         boxes = v['boxes'] or v['marks']
         x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
         x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-        result.append(dict(text=' '.join(v['words']), rect=[x0, y0, x1 - x0, y1 - y0], words=v['each']))
+        result.append(dict(text=' '.join(v['words']), rect=[x0, y0, x1 - x0, y1 - y0], words=v['each'], sure=v['sure']))
     return sorted(result, key=lambda line: (line['rect'][1], line['rect'][0]))
 
 

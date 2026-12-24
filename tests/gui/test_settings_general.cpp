@@ -597,6 +597,23 @@ private slots:
   folder->setText(dir.filePath("captures"));emit folder->editingFinished();PUTGD_TRY_VERIFY(banner->isVisible());
   PUTGD_COMPARE_STEADY(Announcements::said().count(banner->accessibleName()),1,50);
  }
+ // #3009: the Settings and Destinations status labels stay visible with zero height when empty so Orca 46.1 does
+ // not cache them as invisible before an error appears, without leaving an empty footer strip.
+ void statusLinesStayShownAndCollapseWhenEmpty(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Output"));window.show();
+  auto* status=window.findChild<QLabel*>("settingsStatus");auto* row=window.findChild<QWidget*>("settingsStatusRow");
+  auto* destStatus=window.findChild<QLabel*>("destinationStatus");auto* destRow=window.findChild<QWidget*>("destinationStatusRow");
+  auto* folder=window.findChild<QLineEdit*>("archiveRoot");QVERIFY(status&&row&&destStatus&&destRow&&folder);
+  PUTGD_TRY_VERIFY(status->isVisible()&&status->text().isEmpty()&&row->height()==0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&destStatus->text().isEmpty()&&destRow->height()==0);
+  window.navigate("settings");folder->setText("not/a/full/path");emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty()&&row->height()>0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&!destStatus->text().isEmpty()&&destRow->height()>0);
+  window.navigate("settings");folder->setText(dir.filePath("captures"));emit folder->editingFinished();
+  PUTGD_TRY_VERIFY(status->isVisible()&&status->text().isEmpty()&&row->height()==0);
+  window.navigate("destinations");PUTGD_TRY_VERIFY(destStatus->isVisible()&&destStatus->text().isEmpty()&&destRow->height()==0);
+ }
  // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
  void checkNowSaysWhatItFound(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));

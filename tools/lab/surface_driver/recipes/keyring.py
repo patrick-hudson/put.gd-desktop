@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver import seen
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.fixtures.keyring import OWNER
 
@@ -347,7 +349,7 @@ def tells_locked(text):
 def _screen(ctx):
     """Monitor 1 and the words on it."""
     shown = monitors.Menu(ctx, layout=11)
-    shown.before = None
+    shown.before, shown.cursor = None, True
     image, lines = shown._lines()
     return image, ' '.join(line['text'] for line in lines)
 
@@ -417,6 +419,172 @@ def locked_keyring(ctx):
         error = _upload(ctx)
         right = error.get('code') == 'authentication_required'
         ctx.expect(right, 'with the keyring open put.gd asks for the sign-in' + ('' if right else ', not ' + json.dumps(error)[:300]))
+    finally:
+        errors = scope.close()
+        ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))
+
+
+def _asks_password(words):
+    """Whether WORDS are those of a window that asks for the password of a keyring. Plasma's says password; GNOME's and Cinnamon's say
+    that an application wants access to the keyring, but it is locked."""
+    words = set(re.findall('[a-z]+', words.lower()))
+    return bool(words & {'keyring', 'wallet'} and words & {'password', 'locked'})
+
+
+PROMPTER = '''import json
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+ask = lambda method: bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method, None, GLib.VariantType('(as)'), 0, 5000, None).unpack()[0]
+print(json.dumps('org.gnome.keyring.SystemPrompter' in ask('ListNames') + ask('ListActivatableNames')))
+'''
+
+
+def _field(ctx):
+    """The desktop's one open password field, as a box in the picture of monitor 1; None without one."""
+    rows = [row['rect'] for row in ctx.accessible({'role': 'password text', 'visible': True, 'showing': True})
+            if not row.get('owned') and row.get('rect') and min(row['rect'][2:]) > 0]
+    if len(rows) > 1:
+        ctx.blocked('the desktop shows more than one password field')
+    if not rows:
+        return None
+    x, y, width, height = rows[0]
+    place = ctx._map_geometry({'x': x, 'y': y, 'coordinate_space': 'framebuffer' if ctx.profile['session'] == 'x11' else 'logical'})
+    scale, left, top = place.get('scale', 1), x - place.get('screen_x', 0), y - place.get('screen_y', 0)
+    return tuple(round(n * scale) for n in (left, top, left + width, top + height))
+
+
+def _into_the_field(ctx, box):
+    part = lambda image: image.convert('RGB').crop(box)
+    before = part(ctx.target.capture_image(0))
+    ctx.click_drawn((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, 0, lambda image: seen.alike(before, part(image)) > .9)
+
+
+def _dot(empty, now):
+    """Whether a letter came into the field between these two pictures of it. A cursor that blinks changes a line of a pixel or two."""
+    from PIL import ImageChops
+    changed = ImageChops.difference(empty.convert('L'), now.convert('L')).point(lambda v: 255 if v > 40 else 0).getbbox()
+    return bool(changed) and changed[2] - changed[0] >= max(4, empty.height // 8)
+
+
+def _answer(ctx):
+    """Type the password into the desktop's window. Its first letter tells nobody anything: only when it has become a dot in the field
+    do the others follow, and until the window has gone no picture is kept."""
+    box = _field(ctx)
+    if not box:
+        ctx.blocked('the field for the password was not found in the window that asks for it')
+    inside = (box[0] + 4, box[1] + 4, box[2] - 4, box[3] - 4)
+    look = lambda: ctx.target.capture_image(0).convert('RGB').crop(inside)
+    _into_the_field(ctx, box)
+    time.sleep(1)
+    empty = look()
+    monitors._type_login(ctx, 'p', enter=False)
+    try:
+        ctx.wait(lambda: _dot(empty, look()), 'the first letter is in the field', timeout=5)
+    except DriverFailed:
+        raise
+    except RecipeFailed:
+        ctx.blocked('the password field did not get the keyboard, so the password was not typed')
+    ctx._frames_withheld = "a keyring's password is being typed"
+    monitors._type_login(ctx, 'utgd-lab', enter=False)
+    time.sleep(.5)
+    if re.search('p?utgd|lab', ' '.join(line['text'] for line in tray._ocr(ctx, look())).lower()):
+        ctx.blocked('the field shows the password instead of dots')
+    ctx.target.key(['ret'])
+
+
+def _close_question(ctx):
+    """No window asks for a keyring's password any more. One stays open when the keyring is unlocked in another way."""
+    for _ in range(3):
+        if not _asks_password(_screen(ctx)[1]):
+            ctx._frames_withheld = None
+            return
+        try:
+            if box := _field(ctx):
+                _into_the_field(ctx, box)       # on Plasma it can be open without the keyboard
+        except RecipeBlocked as error:
+            ctx.note('the open password window: ' + str(error))
+        ctx.target.key(['esc'])
+        time.sleep(2)
+    if _asks_password(_screen(ctx)[1]):
+        raise RecipeBlocked("the window that asks for the keyring's password stays open")
+    ctx._frames_withheld = None
+
+
+def _starts_without(ctx):
+    """Red run: "Unlock saved credentials when put.gd starts" is off, so nothing asks for the keyring."""
+    ctx.keyring.patch({'preferences': {'unlockCredentialsAtStartup': False}})
+
+
+@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=300)
+def asked_at_startup(ctx):
+    """put.gd starts while the keyring is locked, as after an automatic login: the desktop's own window asks for the password by itself,
+    and once it is typed there, put.gd has the key that it had saved in that keyring."""
+    if ctx.placement != 'guest':
+        ctx.blocked("only a disposable guest's own keyring is locked")
+    from . import shorteners
+    if _field(ctx):     # the keyring's password must never go to another program
+        ctx.blocked('another window of this desktop asks for a password already')
+    ctx.fixture('app-profile')
+    scope = ctx.keyring = Scope(ctx)
+    was = locked(ctx, scope)
+    scope.defer('the screen', ctx.clear_screen, priority=-1)
+    scope.defer("the desktop's keyring", lambda: restore(ctx, scope, was))
+    scope.defer('the settings', lambda: scope.patch({'preferences': {'unlockCredentialsAtStartup': True}, 'shorteners': []}))
+    scope.defer('the password window', lambda: _close_question(ctx))
+    # put.gd deletes the key with the shortener, and in a keyring that is still locked the desktop would ask for the password again.
+    scope.defer('an open keyring', lambda: unlock(ctx, scope))
+    state = lambda: ctx.call('ui.snapshot').get('shortenerStatus', {}).get(shorteners.SHORT)
+    try:
+        if not _plasma(ctx, scope) and not scope.json(PROMPTER):
+            ctx.blocked("this desktop has no window that asks for a keyring's password")
+        unlock(ctx, scope)
+        scope.initialize()
+        scope.write(scope.root + '/key', b'putgd-synthetic-uploader-token-not-real\n')
+        # put.gd saves this key itself, in the desktop's keyring. Nobody is ever asked at this address.
+        scope.patch({'shorteners': [{'id': shorteners.SHORT, 'label': 'Shlink here', 'service': 'shlink', 'baseUrl': 'http://127.0.0.1:9'}],
+                     'preferences': {'unlockCredentialsAtStartup': True}})
+        shorteners._setup(ctx, 'setup.storeShortenerKey', '--key-file', scope.root + '/key')
+        lock(ctx, scope)
+        ctx.break_here()
+        ctx.clear_screen()
+        if _asks_password(_screen(ctx)[1]):
+            ctx.blocked("a window asks for a keyring's password before put.gd starts")
+        scope.restart({})
+        began, shown = time.monotonic(), []
+
+        def asks():
+            shown[:] = _screen(ctx)
+            return _asks_password(shown[1])
+        try:
+            with monitors._proves(ctx, "the desktop asks for the keyring's password by itself after the start", 'question'):
+                try:
+                    ctx.wait(asks, "the desktop asks for the keyring's password by itself after the start", timeout=20, interval=1)
+                except DriverFailed:
+                    raise
+                except RecipeFailed:
+                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' and not ctx.red:
+                        ctx.blocked("this desktop opened no window that asks for the keyring's password")
+                    raise
+                finally:
+                    if shown:       # or the screen could not even be read, and that is what went wrong
+                        monitors._save(ctx, 'question', shown[0])
+                    ctx.note('%.0f seconds after the start; put.gd calls the saved key %s' % (time.monotonic() - began, state()))
+        finally:
+            if not locked(ctx, scope):
+                ctx.blocked('the keyring did not stay locked until the question')
+        ctx.expect(state() == 'locked', 'until then put.gd does not have its key')
+        _answer(ctx)
+        ctx.wait(lambda: state() not in (None, 'locked'), 'with the password typed there put.gd has its key', timeout=15)
+        ctx.expect(not locked(ctx, scope), "the desktop's keyring is open")
+        for _ in range(4):      # the window takes a moment to go
+            after = _screen(ctx)
+            if not _asks_password(after[1]):
+                break
+            time.sleep(1)
+        else:
+            ctx.blocked('the window still asks for the password after it was typed')
+        ctx._frames_withheld = None
+        monitors._save(ctx, 'after', after[0])
     finally:
         errors = scope.close()
         ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))

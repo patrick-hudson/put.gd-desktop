@@ -55,6 +55,7 @@ public:
  // still locked after it, the rest are left for this start (#3136).
  void unlockSavedCredentials();
  QJsonObject shortenerStatus() const;
+ QJsonObject destinationCredentials() const;
  // Whether that startup read has run and every job it started has ended. A
  // file-manager upload waits for it (#1105): a resident started for one would
  // otherwise reach the destination before its saved credentials are read.

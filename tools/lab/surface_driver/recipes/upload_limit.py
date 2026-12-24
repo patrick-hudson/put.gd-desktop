@@ -109,7 +109,8 @@ def _noisy(ctx):
         ctx.frame('noisy-picture')
         yield
     finally:
-        ctx.shell('kill %d; true' % pid, cleanup=True)
+        # It calls itself to the front now and then, so what follows waits until it is gone.
+        ctx.shell('kill %d; for i in $(seq 50); do kill -0 %d 2>/dev/null || break; sleep .1; done; true' % (pid, pid), cleanup=True)
 
 
 def _recorded(ctx, scope, destination):
@@ -220,6 +221,11 @@ def upload_limit(ctx):
     ctx.wait(lambda: ctx.call('recording.capabilities').get('active') != rid, 'the first recording is gone', timeout=20)
 
     rid = _recorded(ctx, scope, IMAGES)
-    in_turn.look(ctx, lambda: review._choose_format(ctx, rid, 'gif'), lambda: _refused(ctx, rid, says_type, TYPE, 'not-this-type', 'destination_type_unsupported'),
+
+    def a_type_it_takes():
+        # On Mint a list of formats that was opened as soon as the window was there did not stay open.
+        review._picture(ctx, rid)
+        review._choose_format(ctx, rid, 'gif')
+    in_turn.look(ctx, a_type_it_takes, lambda: _refused(ctx, rid, says_type, TYPE, 'not-this-type', 'destination_type_unsupported'),
                  other_format, shows=TYPE, kept='not-this-type')
     in_turn.end(ctx)

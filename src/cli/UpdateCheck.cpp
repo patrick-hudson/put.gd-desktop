@@ -25,8 +25,9 @@ int print(const QJsonObject& object) {
 }
 int finish(const Error& error,const QJsonObject& result={}) {return print({{"schemaVersion",1},{"ok",!error},{"result",error?QJsonObject{}:result},{"error",error.toJson()}});}
 QJsonObject manifest() {return QJsonDocument::fromJson(buildManifestJson()).object();}
-// --open-software-updates: Update Manager, Discover or GNOME Software, for a
-// DEB/RPM install whose repository file from pkg.put.gd is in use.
+// --open-software-updates: Update Manager, Discover, GNOME Software or
+// Software Updater, for a DEB/RPM install whose repository file from
+// pkg.put.gd is in use.
 int openUpdater(int argc,char** argv) {
  QCoreApplication app(argc,argv);
  const auto build=update::build(manifest());

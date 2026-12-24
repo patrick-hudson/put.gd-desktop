@@ -157,7 +157,7 @@ private:
  QComboBox *captureProfile_=nullptr,*captureSharing_=nullptr;
  // History items uploaded to each destination, counted when it is selected (#1759).
  QHash<QString,int> uploadedCounts_;void refreshUploadedCount();QHash<QString,quint64> countRequests_;quint64 countSerial_=0;
- QHash<QString,bool> credentialAvailability_;QStringList outputRecoveryActions_;QGridLayout* captureExceptionRows_=nullptr;
+ QHash<QString,QString> credentialStates_;QStringList outputRecoveryActions_;QGridLayout* captureExceptionRows_=nullptr;
  QToolButton* captureExceptions_=nullptr;QHash<QString,QCheckBox*> useCaptureDefault_;QHash<QString,QWidget*> captureEditors_;
  bool captureDefaultsEnabled_=false,captureRoutingEdited_=false,recordingRoutingEdited_=false;
  QLabel* captureOutputNotice_=nullptr;QHash<QString,QLabel*> captureStatus_,captureSummary_;QHash<QString,QCheckBox*> captureOverride_;
