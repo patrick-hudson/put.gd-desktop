@@ -26,7 +26,7 @@ class Desktop:
         folder = tempfile.TemporaryDirectory()
         test.addCleanup(folder.cleanup)
         self.ctx = ctx = Context(Path(folder.name) / 'run', red, names=('notification.kept-in-list',))
-        ctx.profile = {'notification_server': server}
+        ctx.profile, ctx.package = {'notification_server': server}, 'deb'
         ctx.wait, ctx.click_drawn, ctx.shell = self.wait, self.click, self.shell
         ctx.target = SimpleNamespace(key=lambda codes: setattr(self, 'open', False), capture_image=lambda head: None)
         ctx.notifications = lambda: [{'id': self.id, 'closed': None, 'timeout': 10000}] if self.id else []
