@@ -128,10 +128,26 @@ def _recorded(ctx, scope, destination):
     return rid
 
 
+def _button(ctx, grey):
+    """Upload as the picture GREY of the review window shows it. While it is off its word is so pale that it is lost between the darker ones,
+    so it is read by itself, at its own place."""
+    from PIL import ImageOps
+    box = ctx.geometry('review')
+    nodes = [node for node in ctx.accessible({'name': 'Upload', 'role': 'push button', 'owned': True, 'visible': True, 'showing': True, 'pid': box['pid']})
+             if node.get('rect')]
+    if len(nodes) != 1:
+        ctx.blocked('%d buttons in the review window are called Upload and not one' % len(nodes))
+    scale = grey.width / box['width']
+    x, y, w, h = (round(value * scale) for value in (nodes[0]['rect'][0] - box['x'], nodes[0]['rect'][1] - box['y'], *nodes[0]['rect'][2:]))
+    alone = ImageOps.expand(ImageOps.autocontrast(grey.crop((x, y, x + w, y + h))), 20, 255)
+    return {'text': ' '.join(line['text'] for line in tray._ocr(ctx, alone.resize((alone.width * 2, alone.height * 2)), 6)), 'rect': [x, y, w, h]}
+
+
 def _refused(ctx, rid, right, words, label, code):
     """The window says it where a person sees it, and Upload can't be pressed."""
     from PIL import Image, ImageOps
     state = lambda: review._state(ctx, rid)['upload']
+    ctx.hover(*review._video(ctx, rid))      # the click on Upload left the pointer on that word
     try:
         ctx.wait(lambda: state().get('warning'), words, timeout=3 if ctx.broken else 15)
     finally:
@@ -140,7 +156,7 @@ def _refused(ctx, rid, right, words, label, code):
         grey = picture.convert('L')
     if sum(grey.histogram()[:128]) > grey.width * grey.height / 2:
         grey = ImageOps.invert(grey)
-    said, read = above_upload(tray._ocr(ctx, grey, 11), right)
+    said, read = above_upload([*tray._ocr(ctx, grey, 11), _button(ctx, grey)], right)
     now = state()
     in_turn.found(ctx, read_in_the_window=read, put_gd_says={k: now.get(k) for k in ('warning', 'code', 'blocked', 'uploadEnabled', 'bytes', 'estimated')})
     ctx.expect(said and now.get('code') == code and now['blocked'] and not now['uploadEnabled'], words)

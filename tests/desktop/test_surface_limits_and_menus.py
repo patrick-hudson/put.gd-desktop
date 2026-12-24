@@ -73,6 +73,22 @@ class TheLimit(unittest.TestCase):
         self.assertTrue(upload_limit.above_upload(lines, upload_limit.says_type)[0])
         self.assertFalse(upload_limit.above_upload([*lines[:2], line('Upload', 250), line(rest, 256)], upload_limit.says_type)[0])
 
+    def test_the_pale_button_is_read_by_itself_and_at_its_own_place(self):
+        """The window lies at 100, 50 on a screen drawn at twice the size, and the word is hardly darker than its button."""
+        window = Image.new('L', (400, 200), 0)
+        window.paste(246, (300, 160, 380, 190))
+        window.paste(200, (330, 170, 350, 180))
+        seen = []
+        ctx = SimpleNamespace(geometry=lambda name: {'x': 100, 'y': 50, 'width': 200, 'height': 100, 'scale': 2, 'pid': 7}, accessible=lambda query: nodes,
+                              blocked=lambda reason: Context.blocked(None, reason))
+        nodes = [{'rect': [250, 130, 40, 15]}]
+        with patch.object(upload_limit.tray, '_ocr', lambda ctx, picture, layout: seen.append(picture) or [{'text': 'Upload'}]):
+            self.assertEqual(upload_limit._button(ctx, window), {'text': 'Upload', 'rect': [300, 160, 80, 30]})
+            self.assertEqual(sorted(value for _, value in seen[0].getcolors(256) if value in (0, 255)), [0, 255])      # as dark and as light as can be
+            for nodes in ([], nodes * 2):
+                with self.assertRaises(RecipeBlocked):
+                    upload_limit._button(ctx, window)
+
     def test_the_log_counts_the_refusals_of_this_recording(self):
         source = (ROOT / 'src/app/RecordingService.cpp').read_text(encoding='utf-8')
         message = 'Upload refused by its destination after export'
