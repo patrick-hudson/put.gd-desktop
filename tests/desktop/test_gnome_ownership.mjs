@@ -326,6 +326,75 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     print('PASS a slip cancels a recording area');
 }
 
+// 4b. Region hint uses the monitor's work area so it sits below the top bar across scales and still moves out of the selection's way (#3764).
+{
+    const savedLayout = context.Main.layoutManager;
+    const placeHint = (monitors, workAreas, monitorIndex, region = null) => {
+        context.Main.layoutManager = {
+            monitors,
+            primaryIndex: 0,
+            primaryMonitor: monitors[0],
+            getWorkAreaForMonitor: index => workAreas[index],
+        };
+        const hint = new Widget({text: globalThis.RegionSelection.hint});
+        const size = Object.assign(new Widget(), {hide() {this.visible = false;}, show() {this.visible = true;}});
+        const noop = {hide() {}, show() {}};
+        const selector = Object.assign(Object.create(globalThis.RegionSelector.prototype), {
+            _hint: hint,
+            _size: size,
+            _rectangle: noop,
+            _contrast: noop,
+            _hintMonitor: monitors[monitorIndex],
+            _keyboardMonitor: monitors[monitorIndex],
+            _region: region,
+            _outputs: monitors.map(m => ({...m, density: 1})),
+        });
+        selector._placeInstructions();
+        return {x: hint.x, y: hint.y, width: hint.get_preferred_width(-1)[1], height: hint.get_preferred_height(-1)[1]};
+    };
+
+    // 100% primary monitor with 32 px top bar + secondary monitor without a bar.
+    const mon100 = {index: 0, x: 0, y: 0, width: 1920, height: 1080};
+    const wa100 = {x: 0, y: 32, width: 1920, height: 1048};
+    const mon2 = {index: 1, x: 1920, y: 0, width: 2560, height: 1440};
+    const wa2 = {x: 1920, y: 0, width: 2560, height: 1440};
+
+    const p100 = placeHint([mon100, mon2], [wa100, wa2], 0);
+    assert.deepEqual([p100.x, p100.y], [Math.floor((1920 - p100.width) / 2), 32 + 16]);
+
+    // Selection covering the top hint moves it to the bottom of the work area.
+    const pMoved = placeHint([mon100, mon2], [wa100, wa2], 0, {x: 700, y: 32, width: 500, height: 200});
+    assert.deepEqual([pMoved.x, pMoved.y], [Math.floor((1920 - pMoved.width) / 2), 32 + 1048 - 16 - pMoved.height]);
+
+    // Selection covering both top and bottom keeps it at the top of the work area.
+    const pBoth = placeHint([mon100, mon2], [wa100, wa2], 0, {x: 700, y: 32, width: 500, height: 1048});
+    assert.deepEqual([pBoth.x, pBoth.y], [Math.floor((1920 - pBoth.width) / 2), 32 + 16]);
+
+    // Secondary monitor without a bar keeps the exact original position (monitor.y + 16).
+    const pNoBar = placeHint([mon100, mon2], [wa100, wa2], 1);
+    assert.deepEqual([pNoBar.x, pNoBar.y], [1920 + Math.floor((2560 - pNoBar.width) / 2), 16]);
+
+    // 125% logical stage (1536x864) with 32 px top bar.
+    const mon125 = {index: 0, x: 0, y: 0, width: 1536, height: 864};
+    const wa125 = {x: 0, y: 32, width: 1536, height: 832};
+    const p125 = placeHint([mon125], [wa125], 0);
+    assert.deepEqual([p125.x, p125.y], [Math.floor((1536 - p125.width) / 2), 32 + 16]);
+
+    // 200% logical stage (960x540, 32 px bar) and 200% physical stage (1920x1080, 64 px bar).
+    const mon200Logical = {index: 0, x: 0, y: 0, width: 960, height: 540};
+    const wa200Logical = {x: 0, y: 32, width: 960, height: 508};
+    const p200Logical = placeHint([mon200Logical], [wa200Logical], 0);
+    assert.deepEqual([p200Logical.x, p200Logical.y], [Math.floor((960 - p200Logical.width) / 2), 32 + 16]);
+
+    const mon200Physical = {index: 0, x: 0, y: 0, width: 1920, height: 1080};
+    const wa200Physical = {x: 0, y: 64, width: 1920, height: 1016};
+    const p200Physical = placeHint([mon200Physical], [wa200Physical], 0);
+    assert.deepEqual([p200Physical.x, p200Physical.y], [Math.floor((1920 - p200Physical.width) / 2), 64 + 16]);
+
+    context.Main.layoutManager = savedLayout;
+    print('PASS region hint sits below the top bar using work area across scales');
+}
+
 // 5. RegionSelection.captureArea aligns partial captures to exact physical pixels (#3760).
 {
     const RS = globalThis.RegionSelection;

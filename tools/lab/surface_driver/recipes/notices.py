@@ -307,6 +307,9 @@ def show_sensitive(ctx):
         rect = page.show(lines=albums.private_lines(), font='Sans 24')
         # GNOME, Plasma and mako hold a banner back, or draw the window over it, while this page has the whole screen.
         if text._hyprland(ctx):
+            # A second and a half after up() the page makes itself full screen once more, if it isn't. Under one Omarchy never shows a
+            # card: it closes the notification at once (Omarchy, 2026-12-24).
+            time.sleep(2)
             text._leaves_full_screen(ctx, page.role)
             rect = page.now(rect)
         else:
@@ -340,7 +343,13 @@ def show_sensitive(ctx):
 
         cinnamon = ctx.profile.get('notification_server') == 'cinnamon'
         # At once: a banner stays for some seconds only. GNOME, Cinnamon and Budgie keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
-        _cover(ctx, page)
+        omarchy = tray._cut_short(ctx)
+        if omarchy:     # it keeps a card for eight seconds, and longer only while the pointer rests on it
+            _cover_full_screen(ctx, page)
+            scope.defer('the pointer off the notification, and the notification closed', lambda: _off_the_card(ctx), guest_only=True)
+            title = _on_the_card(ctx, notice)
+        else:
+            _cover(ctx, page)
         if tray._gnome_shell(ctx):
             title = {**ctx.profile['notifications']['accessible'], 'name': FOUND_TEXT, 'visible': True, 'showing': True}
             drawn = ctx.wait(lambda: [n for n in ctx.accessible(title) if n.get('rect') and min(n['rect'][2:]) > 0], 'the notification is on the screen', timeout=4)
@@ -351,13 +360,15 @@ def show_sensitive(ctx):
         elif tray._budgie(ctx):     # after six seconds it is gone, but not while the pointer rests on it
             title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
+        if omarchy:     # in_front() says there only which window has the keyboard
+            ctx.wait(lambda: _over_the_middle(ctx, 'sensitive') not in (None, NOWHERE), 'the other window lies over the middle of the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
 
         def shown():
-            ctx.wait(in_front, shows, timeout=8, known=lambda: 3822 if tray._gnome_shell(ctx) and not ctx.broken else None)
+            ctx.wait(lambda: in_front() and not (omarchy and _over_the_middle(ctx, 'sensitive')), shows, timeout=8, known=lambda: 3822 if tray._gnome_shell(ctx) and not ctx.broken else None)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
-        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon or tray._budgie(ctx) else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
+        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon or omarchy or tray._budgie(ctx) else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
     in_turn.end(ctx)
@@ -382,9 +393,9 @@ def _moved_to(ctx, x, y):
 
 
 def _button_below(ctx, image, title):
-    """The middle of Show on Cinnamon's or Budgie's banner, read in the part of it below the TITLE only, or None. In the strip that
+    """The middle of Show on Cinnamon's, Budgie's or Omarchy's banner, read in the part of it below the TITLE only, or None. In the strip that
     tray._click_title reads, the white page around the dark banner cost the reader the button (Mint and Budgie, 2026-12-24)."""
-    width, beside, height = (388, 12, 72) if tray._budgie(ctx) else (500, 20, 82)
+    width, beside, height = (388, 12, 72) if tray._budgie(ctx) else (380, 8, 58) if tray._cut_short(ctx) else (500, 20, 82)
     left, top = image.width - width, title[1] + 4
     lines = tray._ocr(ctx, image.crop((left, top, image.width - beside, top + height)), layout=6)
     place = tray._place_of(lines, 'Show', alone=True)
@@ -399,6 +410,65 @@ def _show_below(ctx, notice, title):
     ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice))
     ctx.wait(lambda: any(event['action'] == 'show-sensitive' for n in ctx.notifications() if n['id'] == notice['id']
                          for event in n.get('action_events', [])), 'the desktop reports the click on Show', timeout=5)
+
+
+def _card(image):
+    """[x, y, width, height] of Omarchy's one card in IMAGE, or None. Over the white page it is all there is in that corner. Its title couldn't
+    be read there in six seconds, with the card on the screen all the time (2026-12-24)."""
+    left = image.width - 400
+    dark = image.crop((left, 0, image.width, image.height // 2)).convert('L').point(lambda value: 255 * (value < 200)).getbbox()
+    if not dark or not (300 < dark[2] - dark[0] < 400 and 80 < dark[3] - dark[1] < 160):
+        return None     # still the desktop beside the page, or not one card
+    return [left + dark[0], dark[1], dark[2] - dark[0], dark[3] - dark[1]]
+
+
+def _on_the_card(ctx, notice):
+    """Rest the pointer on Omarchy's card, just below its title: the place."""
+    places = []
+
+    def settled():
+        tray._banner_open(ctx, notice)      # one that Omarchy closed by itself says nothing against put.gd
+        places.append(_card(seen.screen(ctx)))
+        return len(places) > 1 and places[-1] == places[-2] and places[-1]
+    x, y, width, _ = ctx.wait(settled, 'the notification is on the screen', timeout=5)
+    place = x + width // 2, y + 32
+    ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice), button=None)
+    return place
+
+
+NOWHERE = '(it is not on the screen at all)'
+
+
+def _off_the_card(ctx):
+    """Omarchy keeps a card for as long as the pointer rests on it: it would lie over the next check's screen."""
+    try:
+        tray._pointer_away(ctx)
+    finally:
+        ctx.clear_screen()
+
+
+def _over_the_middle(ctx, role):
+    """The title of the window that Hyprland draws over the middle of ROLE's window, NOWHERE if it doesn't show that one, or None. Its layers don't count: the one for the
+    notifications is as large as the screen and nearly all of it is empty. The driver's own look at a point isn't used: without a card
+    it takes a window that shows nowhere for a see-through one, and one under a page in full screen would be in front."""
+    box = ctx.geometry(role)
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    windows = [w for w in ctx._layout() if not w['layer'] and not w['minimized']]
+    mine = [w for w in windows if w['id'] == str(box['window_id'])]
+    if len(mine) != 1:
+        return NOWHERE
+    over = [w for w in windows if w['stack'] > mine[0]['stack'] and w['rect'][0] <= x < w['rect'][0] + w['rect'][2] and w['rect'][1] <= y < w['rect'][1] + w['rect'][3]]
+    return max(over, key=lambda w: w['stack'])['title'] or 'a window without a title' if over else None
+
+
+def _cover_full_screen(ctx, page):
+    """Hyprland draws the question, a floating window, over the page beside it even while the page has the focus. Only a page in full screen
+    covers it, and Omarchy leaves a card that is there already above that. The focus takes the pointer to the middle of the page."""
+    window = 'window="address:%s"' % ctx.geometry(page.role)['window_id']
+    for call in 'focus({%s})' % window, 'window.fullscreen({%s, action="set", mode="fullscreen"})' % window:
+        reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.' + call))['stdout'].strip()
+        if reply != 'ok':
+            ctx.blocked('Hyprland did not put the page over the question: ' + reply)
 
 
 def _cover(ctx, page):
