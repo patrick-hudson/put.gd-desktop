@@ -997,7 +997,7 @@ def _dismiss_by_pixels(ctx):
             with input_release(ctx.review, label='a key'):
                 ctx.target.key(['esc'])
         elif how == 'beside':
-            _click_beside(ctx, icon=False)      # that comes next
+            _click_beside(ctx)
         else:
             _icon_input(ctx, 'right')
         time.sleep(.7)
@@ -1014,69 +1014,10 @@ def _output_title(ctx):
     return ctx.wait(find, 'visible desktop node: Output submenu')
 
 
-def _free_spot(ctx, size):
-    """Where a click on Hyprland reaches nothing that does something, in pixels of a picture of SIZE; None if there is no such place.
-
-    The wallpaper if any of it is free, else a bare edge of a window of put.gd's. Never another program's window, and never the gap
-    beside a window: Hyprland takes that click for the window's edge, and Omarchy's menu stays (2026-12-24, #3733).
-    """
-    scale = next((s.get('scale', 1) for s in ctx.profile.get('screens', []) if s.get('head', 0) == 0), 1)
-    width, height = (side / scale for side in size)     # Hyprland's own units, which its windows are in
-    def over(rect, x, y, more=0):
-        return rect[0] - more <= x < rect[0] + rect[2] + more and rect[1] - more <= y < rect[1] + rect[3] + more
-    ours, others = [], []
-    for row in ctx._layout():
-        x, y, w, h = row['rect']
-        # The shell's own layers that span the screen are see-through, or the wallpaper.
-        if row['minimized'] or (row['layer'] and not row['owned'] and x <= 0 and y <= 0 and x + w >= width and y + h >= height):
-            continue
-        (ours if row['owned'] else others).append(row['rect'])
-    place = getattr(getattr(ctx, '_tray_drawn', None), 'place', None)
-    if place:
-        others.append([place[0] / scale, place[1] / scale, (place[2] - place[0]) / scale, (place[3] - place[1]) / scale])
-    # Only the lower third: the menu hangs from the bar at the top.
-    allowed = lambda x, y: 0 <= x < width and height * 2 / 3 <= y < height and not any(over(rect, x, y, 20) for rect in others)
-    pixels = lambda x, y: (round(x * scale), round(y * scale))
-    across = [width * part / 16 for part in (8, 2, 4, 6, 10, 12, 14, 1, 15)]
-    y = height - 40
-    while y >= height * 2 / 3:
-        for x in across:
-            if allowed(x, y) and not any(over(rect, x, y, 20) for rect in ours):
-                return pixels(x, y)
-        y -= 40
-    edges = []
-    for x, y, w, h in ours:
-        parts = [part / 16 for part in (8, 2, 4, 6, 10, 12, 14)]
-        edges += [(x + w * part, y + h - 8) for part in parts] + [(side, y + h * part) for part in parts for side in (x + 8, x + w - 8)]
-    edges = [spot for spot in edges if allowed(*spot)]
-    if not edges:
-        return None
-    nodes = [n for n in ctx.accessible({'owned': True, 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
-    for spot in edges:
-        under = [n for n in nodes if over(n['rect'], *spot, 4)]
-        # Without the window itself among them, put.gd's controls there aren't known. A container with a name is one, such as a crop handle.
-        if any(n['role'] in WINDOWS and over(n['rect'], *spot) for n in under) and all(
-                n['role'] in WINDOWS or n['role'] in ('panel', 'filler') and not n.get('name') for n in under):
-            return pixels(*spot)
-    return None
-
-
-WINDOWS = ('frame', 'dialog', 'window')
-
-
-def _click_beside(ctx, icon=True):
-    """A click at the bottom of the screen: an open menu takes it and closes. Where nothing may be clicked, the icon is, unless ICON is false."""
-    size = width, height = ctx.target.capture_image(0).size
-    spot = width // 2, height - 40
-    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-        spot = _free_spot(ctx, size)
-    if spot:
-        ctx.click_drawn(*spot, 0, lambda image: True)
-    else:
-        ctx.note('no free place on the screen for a click beside the menu')
-        if not icon:
-            return
-        _icon_input(ctx, 'right')
+def _click_beside(ctx):
+    """A click at the bottom of the screen: an open menu takes it and closes."""
+    width, height = ctx.target.capture_image(0).size
+    ctx.click_drawn(width // 2, height - 40, 0, lambda image: True)
     ctx.shell('sleep .5')
 
 

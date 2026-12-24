@@ -1908,64 +1908,6 @@ class WhatABudgieRunKeeps(unittest.TestCase):
 
 
 
-class TheClickBesideAMenu(unittest.TestCase):
-    LEFT, RIGHT, WHOLE = [12, 38, 942, 1030], [967, 38, 941, 1030], [12, 38, 1896, 1030]     # Omarchy, 2026-12-24 (#3733)
-
-    def place(self, *windows, kind='hyprctl', scale=1, nodes=(), menu=None):
-        """Where the click goes. WINDOWS: (rect, is it put.gd's)."""
-        from PIL import Image
-        self.icon = Mock()
-        rows = [{'layer': None, 'minimized': False, 'rect': r, 'owned': owned} for r, owned in windows]
-        self.ctx = ctx = SimpleNamespace(
-            profile={'compositor': {'kind': kind}, 'screens': [{'head': 0, 'scale': scale}]}, click_drawn=Mock(), shell=Mock(), note=Mock(),
-            target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))), accessible=Mock(return_value=list(nodes)),
-            _tray_drawn=SimpleNamespace(place=menu),
-            _layout=lambda: [{'layer': 'top', 'minimized': False, 'rect': [0, 0, 1920, 1080], 'owned': False}, *rows])
-        with patch.object(tray, '_icon_input', self.icon):
-            tray._click_beside(ctx)
-        self.assertEqual(ctx.click_drawn.called, not self.icon.called)
-        return ctx.click_drawn.call_args.args[:2] if ctx.click_drawn.called else None
-
-    @staticmethod
-    def node(role, rect, name=''):
-        return {'role': role, 'rect': rect, 'name': name}
-
-    def test_it_goes_to_the_wallpaper_where_that_is_free(self):
-        self.assertEqual(self.place(), (960, 1040))
-        self.assertEqual(self.place((self.RIGHT, False)), (240, 1040))
-        self.assertEqual(self.place((self.LEFT, True)), (1200, 1040))
-        self.ctx.accessible.assert_not_called()
-
-    def test_another_programs_window_is_never_clicked(self):
-        self.assertIsNone(self.place((self.WHOLE, False)))
-        self.assertIsNone(self.place((self.LEFT, False), (self.RIGHT, False)))      # nor the gap between two
-        self.icon.assert_called_once_with(self.ctx, 'right')
-        x, _ = self.place((self.LEFT, False), (self.RIGHT, True), nodes=[self.node('frame', self.RIGHT, 'put.gd')])
-        self.assertGreater(x, 967)
-
-    def test_in_putgds_own_window_it_goes_to_an_edge_without_a_control(self):
-        frame = self.node('frame', self.WHOLE, 'put.gd')
-        self.assertEqual(self.place((self.WHOLE, True), nodes=[frame, self.node('filler', self.WHOLE)]), (960, 1060))
-        discard = self.node('push button', [900, 1030, 120, 38], 'Discard')
-        self.assertEqual(self.place((self.WHOLE, True), nodes=[frame, discard]), (249, 1060))
-        for whole in (self.node('list', self.WHOLE), self.node('filler', self.WHOLE, 'Crop, left')):
-            self.assertIsNone(self.place((self.WHOLE, True), nodes=[frame, whole]))
-        self.assertIsNone(self.place((self.WHOLE, True)), 'its controls are not known')
-
-    def test_a_screen_at_150_percent_is_measured_in_hyprlands_units(self):
-        left, right = [8, 26, 626, 686], [646, 26, 626, 686]        # 1280 x 720 there
-        self.assertEqual(self.place((left, False), scale=1.5), (1200, 1020))
-        self.assertEqual(self.place((right, False), scale=1.5), (240, 1020))
-        self.assertIsNone(self.place((left, False), (right, False), scale=1.5))
-        self.assertEqual(self.place((left, False), (right, True), scale=1.5, nodes=[self.node('frame', right, 'put.gd')]), (1438, 1056))
-
-    def test_it_stays_off_the_menu(self):
-        self.assertEqual(self.place(menu=(800, 30, 1200, 1070)), (240, 1040))
-
-    def test_on_other_desktops_it_is_the_middle_as_before(self):
-        self.assertEqual(self.place((self.WHOLE, False), kind='kwin-script'), (960, 1040))
-
-
 class AMenuThatIsClosed(unittest.TestCase):
     """On Omarchy the click beside the menu took the focus from the review window, whose border changed: as large as a menu (#3733)."""
 
@@ -2010,7 +1952,7 @@ class AMenuThatIsClosed(unittest.TestCase):
                 state["menu"] = False
             if border and name == "beside":
                 state["focus"] = False
-        with patch.multiple(tray, _click_beside=lambda _ctx, icon: step("beside"), _icon_input=lambda *_: step("icon"), input_release=lambda *_, **__: contextlib.nullcontext()), \
+        with patch.multiple(tray, _click_beside=lambda _ctx: step("beside"), _icon_input=lambda *_: step("icon"), input_release=lambda *_, **__: contextlib.nullcontext()), \
                 patch.object(tray.time, "sleep"):
             tray._dismiss_by_pixels(ctx)
         return did, state["menu"]
