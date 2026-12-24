@@ -10,6 +10,8 @@ import time
 from typing import NamedTuple
 
 from tools.lab import rfb
+from tools.lab.surface_driver.api import RecipeBlocked
+from tools.lab.surface_driver.target import desktop_transport
 
 ALPHA_CURSOR = -314
 REACH = 32          # pixels around the pointer's tip; a pointer is 24 to 32 large
@@ -58,63 +60,88 @@ class Look(NamedTuple):
     bare: object            # the same place without it
 
 
-def _far(one, other, by=40):
-    return max(abs(a - b) for a, b in zip(one, other)) > by
+@desktop_transport
+def _sent(target):
+    viewer = Viewer(5900 + target.info['vnc_display'])
+    try:
+        return viewer.shape()
+    finally:
+        viewer.close()
 
 
-def drawn(look):
-    """The pixels that the pointer covers in the picture: {place: colour}."""
-    width = look.drawn.width
-    return {(i % width, i // width): now for i, (now, was) in enumerate(zip(look.drawn.getdata(), look.bare.getdata())) if _far(now, was)}
+def _apart(one, other, by):
+    """How many pixels of two pictures differ."""
+    return sum(max(abs(a - b) for a, b in zip(p, q)) > by for p, q in zip(one.getdata(), other.getdata()))
+
+
+def covered(look):
+    """How many pixels the pointer covers in the picture."""
+    return _apart(look.drawn, look.bare, 40)
+
+
+def way(look):
+    """How this look saw the pointer: drawn into the picture, or else sent beside it."""
+    if covered(look) >= DRAWN:
+        return 'drawn'
+    if look.sent is None:
+        raise RecipeBlocked('the pointer is neither in the picture of the screen nor sent beside it')
+    return 'sent'
 
 
 def same(one, other):
-    """Both looks show the same pointer. In the picture its edge mixes with what lies behind, and a part of it that has the colour of what
-    lies behind can't be seen, so a few pixels may differ and such a part counts for neither. Look at it over a colour, not black or white."""
-    first, second = drawn(one), drawn(other)
-    if len(first) < DRAWN and len(second) < DRAWN:
+    """Both looks show the same pointer. They are looks at one spot with the same colours behind it, and saw the pointer the same way.
+    A drawn one may be a pixel off, since a desktop rounds the place of its pointer."""
+    if way(one) != way(other):
+        raise RecipeBlocked('the pointer was in one picture of the screen and not in the other, so the two can not be compared')
+    if way(one) == 'sent':
         return one.sent == other.sent
-    wrong = 0
-    for place in first.keys() | second.keys():
-        a, b = first.get(place), second.get(place)
-        if a and b:
-            wrong += _far(a, b, 90)
-        else:
-            seen, behind = (a, other.bare) if a else (b, one.bare)
-            wrong += _far(seen, behind.getpixel(place), 90)
-    return wrong <= max(len(first), len(second)) * .15
+    if one.bare.size != other.bare.size or _apart(one.bare, other.bare, 16) >= DRAWN:
+        raise RecipeBlocked('what lies behind the pointer has changed, so the two pointers can not be compared')
+    width, height = one.drawn.size
+    inner = one.drawn.crop((1, 1, width - 1, height - 1))
+    wrong = min(_apart(inner, other.drawn.crop((1 + x, 1 + y, width - 1 + x, height - 1 + y)), 60) for x in (-1, 0, 1) for y in (-1, 0, 1))
+    return wrong <= max(covered(one), covered(other)) * .15
 
 
 class Pointer:
-    """Looks at the pointer of a guest's first screen. AWAY: a point far from every place that is looked at."""
+    """Looks at the pointer of a guest's first screen at the point AT. AWAY: a point far from it."""
 
-    def __init__(self, ctx, away):
-        self.ctx = ctx
+    def __init__(self, ctx, at, away):
+        self.ctx, self.at, self.away = ctx, tuple(map(round, at)), away
         if ctx.target.physical:
             ctx.blocked('the pointer can only be seen on the screen of a virtual machine')
-        ctx.hover(*away)
-        time.sleep(.5)
-        self.bare = ctx.target.capture_image(0).convert('RGB')
 
-    def look(self, at):
-        """The pointer as it is now at the point AT, and a large picture of it for a person."""
+    def _around(self):
+        picture = self.ctx.target.capture_image(0).convert('RGB')
+        x, y = self.at
+        return picture.crop((max(0, x - REACH), max(0, y - REACH), min(picture.width, x + REACH), min(picture.height, y + REACH)))
+
+    def go(self):
+        """See the place without the pointer, then move the pointer there."""
+        self.ctx.hover(*self.away)
+        time.sleep(.5)
+        self.bare = self._around()
+        self.ctx.hover(*self.at)
+
+    def look(self):
+        """The pointer as it is now, and a large picture of it for a person."""
         from tools.lab.surface_driver.catalog import image_modules
         Image = image_modules()[0]
-        ctx = self.ctx
-        time.sleep(.5)
-        x, y = map(round, at)
-        box = (max(0, x - REACH), max(0, y - REACH), min(self.bare.width, x + REACH), min(self.bare.height, y + REACH))
-        viewer = Viewer(5900 + ctx.target.info['vnc_display'])
-        try:
-            sent = viewer.shape()
-        finally:
-            viewer.close()
-        found = Look(sent, ctx.target.capture_image(0).convert('RGB').crop(box), self.bare.crop(box))
+        found = Look(_sent(self.ctx.target), self._around(), self.bare)
         shown = found.drawn
-        if len(drawn(found)) < DRAWN:
-            if sent is None:
-                ctx.blocked('the pointer is neither in the picture of the screen nor sent beside it')
-            shape = Image.frombytes('RGBA', sent[:2], sent[2])
+        if way(found) == 'sent':
+            shape = Image.frombytes('RGBA', found.sent[:2], found.sent[2])
             shown = Image.new('RGB', shape.size, (128, 128, 128))
             shown.paste(shape, (0, 0), shape)
         return found, shown.resize((shown.width * 4, shown.height * 4), Image.NEAREST)
+
+
+def settles(look, wanted, seconds=5, later=1):
+    """Whether a look becomes the WANTED one within so many SECONDS, and still is a moment LATER."""
+    end = time.monotonic() + seconds
+    while not wanted(look()):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(.2)
+    time.sleep(later)
+    return wanted(look())

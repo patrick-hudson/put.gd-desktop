@@ -6,9 +6,9 @@ import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -20,7 +20,7 @@ from tools.lab.surface_driver import pointer_shape  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked  # noqa: E402
 
 WHITE, BLACK = (240, 240, 240), (0, 0, 0)
-BLUE, GREEN, RED = (35, 70, 220), (20, 180, 70), (220, 30, 40)       # of the test picture; a highlight only tints them
+BLUE, GREEN, RED = (35, 70, 220), (20, 180, 70), (220, 30, 40)       # of the test picture
 WAYLAND = ('aurora-kde-wayland', 'debian-kde-wayland', 'fedora-budgie-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
            'neon-kde-wayland', 'nixos-hyprland-wayland', 'omarchy-hyprland-wayland', 'ubuntu-gnome-wayland')
 
@@ -71,40 +71,75 @@ class Sent(unittest.TestCase):
         self.assertIsNone(self.viewer(update(cursor(1, 1, bytes(4))) + PICTURE).shape())       # nothing to see in it
 
 
-def pointer(name, colour):
-    """A place of the screen in COLOUR, with a pointer that has a white rim."""
-    picture = Image.new('RGB', (64, 64), colour)
-    draw = ImageDraw.Draw(picture)
+def pointer(name, colour=GREEN, shift=(0, 0), sent=None):
+    """A place of the screen in COLOUR, with a pointer that has a white rim and a soft shadow."""
+    bare = Image.new('RGB', (64, 64), colour)
     lines = {'cross': [(32, 20, 32, 44), (20, 32, 44, 32)], 'move': [(32, 16, 32, 48), (16, 32, 48, 32), (26, 22, 38, 22), (26, 42, 38, 42), (22, 26, 22, 38), (42, 26, 42, 38)]}[name]
+    lines = [tuple(v + shift[i % 2] for i, v in enumerate(line)) for line in lines]
+    shadow = Image.new('L', bare.size)
+    for line in lines:
+        ImageDraw.Draw(shadow).line([v + 2 for v in line], 150, 5)
+    picture = Image.composite(Image.new('RGB', bare.size), bare, shadow.filter(ImageFilter.GaussianBlur(2)))
     for width, ink in ((5, (255, 255, 255)), (2, BLACK)):
         for line in lines:
-            draw.line(line, ink, width)
-    return pointer_shape.Look(None, picture, Image.new('RGB', (64, 64), colour))
+            ImageDraw.Draw(picture).line(line, ink, width)
+    return pointer_shape.Look(sent, picture, bare)
 
 
-class Drawn(unittest.TestCase):
-    def test_the_same_pointer_over_another_colour(self):
-        for one, other in ((BLUE, GREEN), (GREEN, RED), (RED, BLUE)):
-            for name in ('cross', 'move'):
-                with self.subTest(name, one=one, other=other):
-                    self.assertTrue(pointer_shape.same(pointer(name, one), pointer(name, other)))
+OLD, NEW = (1, 1, b'\xff' * 4), (1, 1, b'\0\0\0\xff')
+
+
+def beside(sent):
+    """A look that found nothing in the picture."""
+    bare = Image.new('RGB', (64, 64), GREEN)
+    return pointer_shape.Look(sent, bare, bare)
+
+
+class Compared(unittest.TestCase):
+    def test_the_same_pointer_with_a_soft_shadow_may_be_a_pixel_off(self):
+        for name in ('cross', 'move'):
+            for x in (-1, 0, 1):
+                for y in (-1, 0, 1):
+                    with self.subTest(name, x=x, y=y):
+                        self.assertTrue(pointer_shape.same(pointer(name), pointer(name, shift=(x, y))))
 
     def test_another_pointer(self):
-        for one in (BLUE, GREEN, RED):
-            for other in (BLUE, GREEN, RED):
-                with self.subTest(one=one, other=other):
-                    self.assertFalse(pointer_shape.same(pointer('cross', one), pointer('move', other)))
+        for colour in (BLUE, GREEN, RED):
+            for shift in ((0, 0), (1, 1)):
+                with self.subTest(colour=colour, shift=shift):
+                    self.assertFalse(pointer_shape.same(pointer('cross', colour), pointer('move', colour, shift)))
 
     def test_an_old_pointer_of_the_graphics_card_does_not_count_when_one_is_drawn(self):
-        old = (1, 1, b'\xff' * 4)
-        cross, move = (pointer(name, RED)._replace(sent=old) for name in ('cross', 'move'))
-        self.assertFalse(pointer_shape.same(cross, move))
+        self.assertFalse(pointer_shape.same(pointer('cross', sent=OLD), pointer('move', sent=OLD)))
+        self.assertTrue(pointer_shape.same(pointer('cross', sent=OLD), pointer('cross', sent=NEW)))
 
     def test_without_one_in_the_picture_the_sent_one_counts(self):
-        bare = Image.new('RGB', (64, 64), WHITE)
-        look = lambda sent: pointer_shape.Look(sent, bare, bare)
-        self.assertTrue(pointer_shape.same(look((1, 1, b'\xff' * 4)), look((1, 1, b'\xff' * 4))))
-        self.assertFalse(pointer_shape.same(look((1, 1, b'\xff' * 4)), look((1, 1, b'\0\0\0\xff'))))
+        self.assertTrue(pointer_shape.same(beside(OLD), beside(OLD)))
+        self.assertFalse(pointer_shape.same(beside(OLD), beside(NEW)))
+
+    def test_a_drawn_one_is_never_compared_with_a_sent_one(self):
+        for one, other in ((pointer('cross', sent=OLD), beside(OLD)), (beside(OLD), pointer('cross', sent=OLD))):
+            with self.assertRaisesRegex(RecipeBlocked, 'not in the other'):
+                pointer_shape.same(one, other)
+
+    def test_another_colour_behind_it_is_no_answer(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'behind'):
+            pointer_shape.same(pointer('cross', BLUE), pointer('cross', RED))
+
+
+class Settling(unittest.TestCase):
+    def settles(self, *looks):
+        clock, looks = [0.0], list(looks)
+        with patch.object(pointer_shape.time, 'monotonic', lambda: clock[0]), \
+                patch.object(pointer_shape.time, 'sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            return pointer_shape.settles(lambda: looks.pop(0) if len(looks) > 1 else looks[0], lambda look: look == 'cross')
+
+    def test_a_shape_that_comes_late_counts(self):
+        self.assertTrue(self.settles('move', 'move', 'move', 'cross'))
+
+    def test_a_shape_that_never_comes_or_does_not_stay_does_not(self):
+        self.assertFalse(self.settles('move'))
+        self.assertFalse(self.settles('cross', 'move'))
 
 
 class Looking(unittest.TestCase):
@@ -112,27 +147,34 @@ class Looking(unittest.TestCase):
         def blocked(reason, issue=None):
             raise RecipeBlocked(reason)
         return SimpleNamespace(blocked=blocked, hover=lambda x, y: None, target=SimpleNamespace(
-            physical=physical, info={'vnc_display': 7}, capture_image=lambda head: Image.new('RGB', (200, 200), WHITE)))
+            physical=physical, info={'vnc_display': 7}, heartbeat=lambda force: None, capture_image=lambda head: Image.new('RGB', (200, 200), WHITE)))
 
-    def look(self, sent):
-        viewer = SimpleNamespace(shape=lambda: sent, close=lambda: None)
+    def look(self, shape):
+        viewer = SimpleNamespace(shape=shape, close=lambda: None)
         with patch.object(pointer_shape.time, 'sleep'), patch.object(pointer_shape, 'Viewer', return_value=viewer) as opened:
-            found = pointer_shape.Pointer(self.desktop(), (0, 0)).look((100, 100))
+            pointer = pointer_shape.Pointer(self.desktop(), (100, 100), (0, 0))
+            pointer.go()
+            found = pointer.look()
         opened.assert_called_once_with(5907)
         return found
 
     def test_a_pointer_that_nothing_shows_is_no_answer(self):
         with self.assertRaisesRegex(RecipeBlocked, 'neither'):
-            self.look(None)
+            self.look(lambda: None)
+
+    def test_a_broken_connection_is_no_answer(self):
+        for error in (RuntimeError('connection closed'), ConnectionResetError(), TimeoutError()):
+            with self.assertRaisesRegex(RecipeBlocked, 'transport unavailable'):
+                self.look(Mock(side_effect=error))
 
     def test_the_sent_one_is_kept_for_a_person(self):
-        found, picture = self.look((2, 1, bytes([0, 0, 0, 255, 0, 0, 0, 0])))
+        found, picture = self.look(lambda: (2, 1, bytes([0, 0, 0, 255, 0, 0, 0, 0])))
         self.assertEqual(picture.size, (8, 4))
         self.assertEqual([picture.getpixel((x, 0)) for x in (0, 7)], [BLACK, (128, 128, 128)])
 
     def test_a_real_screen_is_no_guest(self):
         with self.assertRaisesRegex(RecipeBlocked, 'virtual machine'):
-            pointer_shape.Pointer(self.desktop(physical=object()), (0, 0))
+            pointer_shape.Pointer(self.desktop(physical=object()), (100, 100), (0, 0))
 
     def test_the_check_runs_in_the_guest_of_every_wayland_desktop(self):
         for desktop in WAYLAND:
