@@ -105,7 +105,10 @@ RecordSession::RecordSession(QObject* parent) : QObject(parent), pipeline_(this)
     });
     connect(&mutter_, &MutterScreenCast::lost, this, [this] { targetLost(); });
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
-    connect(&kde_, &KdeScreencast::lost, this, [this] { targetLost(); });
+    connect(&kde_, &KdeScreencast::lost, this, [this] {
+        if (target_.kind == "window") targetLost();
+        else sourceClosed();
+    });
 #endif
     connect(&pipeline_, &RecordingPipeline::budgetReached, this, [this](QJsonObject details) {
         // The admitted byte budget is nearly spent: finish the clip and open review.
@@ -154,6 +157,15 @@ void RecordSession::targetLost() {
     // Ready, nothing recorded yet: nothing is left to record.
     cancelLocal();
     emit event({{"event", "failed"}, {"error", Error{"recording_target_closed", putgd::strings::record::record_session::the_window_closed_before_recording(), {}}.toJson()}});
+}
+void RecordSession::sourceClosed() {
+    if (targetClosed_ || phase_ == HelperPhase::Cancelled || phase_ == HelperPhase::Failed) return;
+    targetClosed_ = true;
+    debugLog("source: the compositor ended the screen cast");
+    if (pipeline_.running()) { if (!pipeline_.stopping()) endCapture(QStringLiteral("source_lost")); return; }
+    if (phase_ != HelperPhase::Ready && phase_ != HelperPhase::Starting) return;
+    cancelLocal();
+    emit event({{"event", "failed"}, {"error", Error{"recording_source_lost", putgd::strings::record::kde_screencast::kwin_closed_the_screen_cast(), {}}.toJson()}});
 }
 void RecordSession::sourceLost(const Error& error) {
     if (targetClosed_ || !pipeline_.running() || pipeline_.stopping()) return;
@@ -659,7 +671,7 @@ void RecordSession::prepareNative(Reply reply) {
     auto done = [guard, reply, acquisition](Error error, KdeScreencast::Stream stream) {
         if (!guard) return;
         if (error) { reply(error, {}); return; }
-        guard->finishWayland(stream.node, -1, stream.logical, stream.logical, acquisition, reply, stream.streamSize, stream.crop);
+        guard->finishWayland(stream.node, -1, stream.logical, stream.logical, acquisition, reply, stream.streamSize, stream.crop, 0.0, stream.usesOutputStream);
     };
     if (region) kde_.streamRegion(target_.rect, done, false, true);
     else kde_.streamOutput(target_.identity, done);
@@ -700,6 +712,7 @@ void RecordSession::prepareImageCopy(Reply reply) {
     if (auto e = imageCopy_->open(source, &size, &identity, &appId, needPointer, &imageCopyPointer_)) { imageCopy_.reset(); reply(e, {}); return; }
     imageCopySize_ = size;
     portalTarget_ = true;
+    kdeOutputStream_ = false;
     portalCrop_ = {};
     ResolvedTarget resolved;
     if (imageCopy_->copiesArea()) {
@@ -734,12 +747,13 @@ void RecordSession::prepareImageCopy(Reply reply) {
 // `streamCrop` (if valid) names the selected region inside it; `resolved.rect`
 // stays in logical desktop coordinates while `resolved.canvas` and `portalCrop_`
 // use physical pixels.
-void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop, double windowScale) {
+void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop, double windowScale, bool usesOutputStream) {
     portalFd_ = fd;
     portalNode_ = node;
     portalCrop_ = {};
     portalStreamSize_ = {};
     portalTarget_ = true;
+    kdeOutputStream_ = usesOutputStream;
     ResolvedTarget resolved;
     resolved.rect = streamRect;
     if (source == "portal" && target_.kind == "region" && !target_.rect.isEmpty()) {
@@ -922,6 +936,7 @@ void RecordSession::begin(Reply reply) {
         options.pipewireNode = portalNode_;
         options.crop = portalCrop_;
         options.expectedStreamSize = portalStreamSize_;
+        options.allowUnthrottled = !kdeOutputStream_;
     }
     if (portalTarget_ && !imageCopy_ && target_.kind == "window") {
         // A window stream changes size with the window (KWin, the portal) or

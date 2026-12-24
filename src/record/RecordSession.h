@@ -56,9 +56,12 @@ private:
     void prepareNative(Reply);
     // wlr-capture: ext-image-copy-capture frames into appsrc, no portal and no chooser.
     void prepareImageCopy(Reply);
-    void finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply, const QSize& streamSize = {}, const QRect& streamCrop = {}, double windowScale = 0.0);
+    void finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply, const QSize& streamSize = {}, const QRect& streamCrop = {}, double windowScale = 0.0, bool usesOutputStream = false);
     // A window target: the compositor ended the stream (the window closed).
     void targetLost();
+    // A monitor/region target: the compositor ended the stream or the streamed
+    // output went away or changed geometry/mode (#3745).
+    void sourceClosed();
     // A window stream's source failed: reopen it unless the window is gone.
     void sourceLost(const Error&);
     // Finishes a running capture on its own and opens review, like a budget stop.
@@ -142,6 +145,7 @@ private:
     QRect portalCrop_;
     QSize portalStreamSize_;
     bool portalTarget_ = false;
+    bool kdeOutputStream_ = false;
     std::unique_ptr<ImageCopySource> imageCopy_;
     QSize imageCopySize_;
     bool imageCopyPointer_ = false;  // the source draws the cursor and knows where it is (#1364)

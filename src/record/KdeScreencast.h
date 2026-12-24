@@ -18,7 +18,9 @@ class KdeScreencast final : public QObject {
 public:
     // `scale` is populated for window streams from the hosting output's inferred
     // wl_output/xdg_output scale (0.0 when unavailable, #3525).
-    struct Stream { quint32 node = 0; QRect logical; QString output; QSize streamSize; QRect crop; double scale = 0.0; };
+    // `usesOutputStream` is true when KWin's `stream_output` request was used
+    // rather than `stream_region` or `stream_window` (#3745).
+    struct Stream { quint32 node = 0; QRect logical; QString output; QSize streamSize; QRect crop; double scale = 0.0; bool usesOutputStream = false; };
     using Done = std::function<void(Error, Stream)>;
     explicit KdeScreencast(QObject* parent = nullptr);
     ~KdeScreencast() override;

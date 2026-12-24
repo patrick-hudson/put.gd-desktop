@@ -203,6 +203,40 @@ inline std::optional<KdeSelectedRegionPlan> planKdeRegionForOutputs(const QRect&
     return KdeSelectedRegionPlan{chosen, out.scale, plan};
 }
 
+struct KdeOutputStreamPlan {
+    // True when `stream_region` covering the output's full logical rectangle
+    // produces exact, uncropped physical pixels matching the output's mode
+    // without KWin resampling or scale mismatch (#3745). False means the
+    // caller falls back to `stream_output` (with throttled max_framerate).
+    bool useRegion = false;
+    double scale = 1.0;
+    QSize streamSize;
+};
+
+// Decides whether a whole-monitor capture of `outputs[outputIndex]` can use
+// KWin's `stream_region` instead of `stream_output` (#3745). Requires an
+// exact, non-resampling, uncropped physical-pixel match so scaled and rotated
+// monitors keep exact panel pixel geometry (#3518) and never pick up another
+// intersecting output's higher scale.
+inline KdeOutputStreamPlan planKdeOutputStream(int outputIndex,
+                                               const std::vector<KdeOutputInfo>& outputs,
+                                               bool kwinChoosesScale) {
+    if (outputIndex < 0 || size_t(outputIndex) >= outputs.size()) return {};
+    const auto& out = outputs[size_t(outputIndex)];
+    if (!out.logical.isValid() || out.physical.isEmpty() || !(out.scale >= 0.5 && out.scale <= 8.0))
+        return {false, out.scale, out.physical};
+    if (kwinChoosesScale) {
+        if (out.scale < 1.0 - 1e-6) return {false, out.scale, out.physical};
+        if (std::abs(kdeRegionKwinScale(out.logical, outputs) - out.scale) > 1e-6)
+            return {false, out.scale, out.physical};
+    }
+    const KdeRegionPlan plan = planKdeRegion(out.logical, out.logical, out.scale, out.physical);
+    if (plan.useOutput || plan.streamLogical != out.logical || !plan.crop.isEmpty() ||
+        plan.streamSize != out.physical)
+        return {false, out.scale, out.physical};
+    return {true, out.scale, plan.streamSize};
+}
+
 // Physical pixel size of a KWin output stream (`stream_output`): the output's
 // current wl_output mode, transposed when rotated 90 or 270 degrees. Empty when
 // no usable mode (>= 2 px on each axis) was reported.

@@ -874,11 +874,12 @@ Error RecordingPipeline::start(const Options& options) {
     return {"recording_start_failed", putgd::strings::record::recording_pipeline::no_h_264_encoder_could(), {{"attempts", QJsonArray::fromStringList(failures)}}};
 }
 bool RecordingPipeline::launchAny(const Options& options, const QString& audioEncoder, QStringList& failures, bool* microphoneFailed) {
-    // A PipeWire stream first asks for max_framerate 0/1; a compositor that
-    // refuses it (Mutter's range starts at 1/1) gets the plain request. Owned
-    // here: a conditional between two braced lists leaves the loop reading arrays
-    // that ended with the condition, and GCC never stores their values (#1115).
-    const QList<bool> requests = options.pipewireNode ? QList<bool>{true, false} : QList<bool>{false};
+    // A PipeWire stream first asks for max_framerate 0/1 when allowed; a
+    // compositor that refuses it (Mutter's range starts at 1/1) gets the plain
+    // request. KWin's `stream_output` fallback sets allowUnthrottled=false (#3745).
+    // Owned here: a conditional between two braced lists leaves the loop reading
+    // arrays that ended with the condition, and GCC never stores their values (#1115).
+    const QList<bool> requests = options.pipewireNode && options.allowUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
     for (const auto& encoder : options.encoders) {
         const QString gpuConv = allowGpuConvert_ ? resolveGpuConverter(encoder) : QString();
         const QList<bool> converters = !gpuConv.isEmpty() ? QList<bool>{true, false} : QList<bool>{false};
@@ -1065,6 +1066,16 @@ void RecordingPipeline::poll() {
             loseMicrophone(reason);
             continue;
         }
+        // A source error while Stop is already draining EOS past the source
+        // (for example, the compositor closed the output stream right as we
+        // began stopping) must not discard the frames already draining to disk.
+        if (stopping_ && GST_MESSAGE_SRC(message) && QByteArrayView(GST_OBJECT_NAME(GST_MESSAGE_SRC(message))) == "src") {
+            debugLog(QStringLiteral("source error ignored during stop drain: %1").arg(e ? QString::fromUtf8(e->message) : QString()));
+            if (e) g_error_free(e);
+            g_free(debug);
+            gst_message_unref(message);
+            continue;
+        }
         Error error{"recording_failed", putgd::strings::record::recording_pipeline::capture_failed_message(e ? QString::fromUtf8(e->message) : QString()), {{"debug", QString::fromUtf8(debug ? debug : "").left(512)}}};
         // A window stream's source failing (the window closed, or an old
         // pipewiresrc refusing KWin's renegotiation after a resize) leaves the
@@ -1228,8 +1239,9 @@ bool RecordingPipeline::relaunchFallback(bool dropGpu, bool dropUnthrottled) {
     tearDown();
     const auto options = options_;
     const QString audioEncoder = (options.audio || options.microphone) && !options.audioEncoders.isEmpty() ? options.audioEncoders.first() : QString();
-    const QList<bool> gpuRequests = options.pipewireNode && keepUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
-    const QList<bool> cpuRequests = options.pipewireNode && (keepUnthrottled || droppedUnthrottledOnGpu_) ? QList<bool>{true, false} : QList<bool>{false};
+    const bool allowUnthrottled = options.pipewireNode && options.allowUnthrottled;
+    const QList<bool> gpuRequests = allowUnthrottled && keepUnthrottled ? QList<bool>{true, false} : QList<bool>{false};
+    const QList<bool> cpuRequests = allowUnthrottled && (keepUnthrottled || droppedUnthrottledOnGpu_) ? QList<bool>{true, false} : QList<bool>{false};
     relaunchFailures_.clear();
     for (const auto& encoder : options.encoders) {
         const QString gpuConv = allowGpuConvert_ ? resolveGpuConverter(encoder) : QString();

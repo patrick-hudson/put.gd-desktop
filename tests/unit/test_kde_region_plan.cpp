@@ -502,6 +502,94 @@ private slots:
             QCOMPARE(kdeWindowOutputScale(QRect(5000, 5000, 800, 600), valid), 0.0);
         }
     }
+
+    // #3745: whole-monitor captures on KDE Plasma route through stream_region
+    // whenever it yields exact, uncropped physical pixels without resampling or
+    // scale mismatch, and fall back to throttled stream_output otherwise.
+    void outputStreamPlanUsesRegionWhenExactAndFallsBackWhenNot() {
+        using putgd::record::KdeOutputStreamPlan;
+        using putgd::record::kdeOutputPhysicalSize;
+        using putgd::record::planKdeOutputStream;
+
+        // 1. Standard 1080p and 4K single outputs at 100%, 125%, 150%, 175%, 200% (plus rotated 90 deg).
+        for (const QSize& mode : {QSize(1920, 1080), QSize(3840, 2160), QSize(1280, 800)}) {
+            for (const bool turned : {false, true}) {
+                const QSize phys = kdeOutputPhysicalSize(mode, turned);
+                for (const int pct : {100, 125, 150, 175, 200}) {
+                    if (mode == QSize(1280, 800) && pct == 175) continue;  // 731 * 1.75 = 1279.25 -> 1279 != 1280
+                    const double scale = double(pct) / 100.0;
+                    const QRect logical(0, 0, kwinRound(phys.width() / scale), kwinRound(phys.height() / scale));
+                    const std::vector<KdeOutputInfo> outs{{logical, phys, inferKdeOutputScale(mode, logical.size(), turned)}};
+                    const KdeOutputStreamPlan p = planKdeOutputStream(0, outs, true);
+                    QVERIFY2(p.useRegion, qPrintable(QStringLiteral("%1x%2 turned=%3 %4%%").arg(mode.width()).arg(mode.height()).arg(turned).arg(pct)));
+                    QCOMPARE(p.streamSize, phys);
+                    QVERIFY(std::abs(p.scale - scale) < 1e-6);
+                }
+            }
+        }
+
+        // 2. Non-exact physical rounding falls back cleanly to stream_output instead of mismatching by 1 px.
+        {
+            // 2560x1440 @ 150% -> logical 1707x960 -> round(1707 * 1.5) = 2561 != 2560.
+            const std::vector<KdeOutputInfo> outs1440{{{0, 0, 1707, 960}, {2560, 1440}, 1.5}};
+            const KdeOutputStreamPlan p1440 = planKdeOutputStream(0, outs1440, true);
+            QVERIFY(!p1440.useRegion);
+            QCOMPARE(p1440.streamSize, QSize(2560, 1440));
+            // 1366x768 @ 175% -> logical 781x439 -> round(781 * 1.75) = 1367 != 1366.
+            const std::vector<KdeOutputInfo> outs1366{{{0, 0, 781, 439}, {1366, 768}, 1.75}};
+            QVERIFY(!planKdeOutputStream(0, outs1366, true).useRegion);
+        }
+
+        // 3. Side-by-side monitors (different scales): second monitor uses stream_region when exact.
+        {
+            const std::vector<KdeOutputInfo> outs{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{1920, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            const KdeOutputStreamPlan p0 = planKdeOutputStream(0, outs, true);
+            const KdeOutputStreamPlan p1 = planKdeOutputStream(1, outs, true);
+            QVERIFY(p0.useRegion);
+            QCOMPARE(p0.streamSize, QSize(1920, 1080));
+            QVERIFY(p1.useRegion);
+            QCOMPARE(p1.streamSize, QSize(1920, 1080));
+            QCOMPARE(p1.scale, 1.5);
+        }
+
+        // 4. Mirrored outputs: identical-scale mirrors use stream_region; mixed-scale mirror falls back on the lower-scale output.
+        {
+            const std::vector<KdeOutputInfo> sameScale{
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+                {{0, 0, 1920, 1080}, {1920, 1080}, 1.0},
+            };
+            QVERIFY(planKdeOutputStream(0, sameScale, true).useRegion);
+            QVERIFY(planKdeOutputStream(1, sameScale, true).useRegion);
+
+            const std::vector<KdeOutputInfo> mixedMirror{
+                {{0, 0, 1280, 720}, {1280, 720}, 1.0},
+                {{0, 0, 1280, 720}, {1920, 1080}, 1.5},
+            };
+            QVERIFY(!planKdeOutputStream(0, mixedMirror, true).useRegion);  // KWin v5 would render 1.5x
+            QVERIFY(planKdeOutputStream(1, mixedMirror, true).useRegion);   // 1.5x matches max intersecting scale
+        }
+
+        // 5. Sub-100% scale: falls back on v5+ (KWin clamps to 1.0), allowed on v3/v4 (explicit scale).
+        {
+            const std::vector<KdeOutputInfo> subUnit{{{0, 0, 2560, 1440}, {1920, 1080}, 0.75}};
+            QVERIFY(!planKdeOutputStream(0, subUnit, true).useRegion);
+            QVERIFY(planKdeOutputStream(0, subUnit, false).useRegion);
+        }
+
+        // 6. Odd negative origin that would resample falls back; unreported mode falls back.
+        {
+            const std::vector<KdeOutputInfo> negOdd{{{-1097, 0, 1280, 720}, {1920, 1080}, 1.5}};
+            QVERIFY(!planKdeOutputStream(0, negOdd, true).useRegion);
+
+            const std::vector<KdeOutputInfo> noMode{{{0, 0, 1920, 1080}, QSize(), 1.0}};
+            const KdeOutputStreamPlan p = planKdeOutputStream(0, noMode, true);
+            QVERIFY(!p.useRegion);
+            QVERIFY(!p.streamSize.isValid());
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(KdeRegionPlanTest)

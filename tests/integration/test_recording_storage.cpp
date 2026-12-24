@@ -19,6 +19,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <thread>
+#include <tuple>
 #include <unistd.h>
 #include <vector>
 
@@ -261,9 +262,13 @@ private slots:
             frame.insert(frame.end(), body.begin(), body.end());
             return writeAll(fd, frame.data(), frame.size() * sizeof(uint32_t));
         };
-        auto runOutputCase = [&](const QRect& logical, const QSize& mode, int32_t transform,
-                                 const QSize& expectedStream, const QSize& expectedCanvas, const QRect& expectedCrop,
-                                 const QString& workingMkv, const QString& exportedMp4) {
+        struct MockOutput { QString name; QRect logical; QSize mode; int32_t transform; };
+        enum class AfterCreated { None, ChangeResolution, RemoveOutput };
+        auto runOutputCase = [&](const std::vector<MockOutput>& outputs, const QString& targetName, bool pointerHidden,
+                                 bool expectRegionOp, const QRect& expectedLogical, const QSize& expectedStream,
+                                 const QSize& expectedCanvas, const QRect& expectedCrop,
+                                 const QString& workingMkv, const QString& exportedMp4,
+                                 AfterCreated after = AfterCreated::None) {
             QTemporaryDir runtimeDir(QDir::tempPath() + QStringLiteral("/putgd-wl-XXXXXX"));
             QVERIFY(runtimeDir.isValid());
             const QByteArray sockPath = (runtimeDir.path() + QStringLiteral("/wl-test-0")).toUtf8();
@@ -277,6 +282,11 @@ private slots:
             QCOMPARE(::listen(listenFd, 2), 0);
 
             std::atomic<bool> stop{false};
+            std::atomic<int> gotOp{-1};
+            std::atomic<uint32_t> gotPointer{0};
+            std::atomic<int32_t> gotRx{0}, gotRy{0};
+            std::atomic<uint32_t> gotRw{0}, gotRh{0};
+            std::atomic<bool> triggerAfter{false};
             std::thread server([&] {
                 while (!stop.load()) {
                     pollfd pfd{listenFd, POLLIN, 0};
@@ -284,7 +294,20 @@ private slots:
                     const int cfd = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
                     if (cfd < 0) continue;
                     uint32_t regId = 0, xdgMgrId = 0, scId = 0;
+                    std::vector<std::tuple<uint32_t, uint32_t, uint32_t, size_t>> boundOuts;  // globalName, wlOutId, xdgOutId, idx
+                    bool afterSent = false;
                     while (!stop.load()) {
+                        if (after != AfterCreated::None && !afterSent && triggerAfter.load() && !boundOuts.empty()) {
+                            afterSent = true;
+                            const auto [gName, wlId, xdgId, idx] = boundOuts.front();
+                            if (after == AfterCreated::ChangeResolution) {
+                                sendMsg(cfd, wlId, 1, {1u, 1280u, 720u, 60000u});
+                                if (xdgId) sendMsg(cfd, xdgId, 1, {1280u, 720u});
+                                sendMsg(cfd, wlId, 2, {});
+                            } else if (after == AfterCreated::RemoveOutput && regId) {
+                                sendMsg(cfd, regId, 1, {gName});  // wl_registry::global_remove
+                            }
+                        }
                         pollfd cp{cfd, POLLIN, 0};
                         if (::poll(&cp, 1, 20) <= 0) continue;
                         uint32_t hdr[2]{};
@@ -307,41 +330,62 @@ private slots:
                                 b.push_back(ver);
                                 sendMsg(cfd, regId, 0, b);
                             };
-                            emitGlobal(1, "wl_output", 4);
-                            emitGlobal(2, "zxdg_output_manager_v1", 3);
-                            emitGlobal(3, "zkde_screencast_unstable_v1", 5);
+                            for (size_t i = 0; i < outputs.size(); ++i)
+                                emitGlobal(uint32_t(10 + i), "wl_output", 4);
+                            emitGlobal(100, "zxdg_output_manager_v1", 3);
+                            emitGlobal(101, "zkde_screencast_unstable_v1", 5);
                         } else if (regId && obj == regId && op == 0 && args.size() >= 4) {  // wl_registry::bind
                             const uint32_t name = args[0];
                             const size_t sw = (args[1] + 3) / 4;
                             if (args.size() < 4 + sw) break;
                             const uint32_t newId = args[3 + sw];
-                            if (name == 1) {  // wl_output
+                            if (name >= 10 && name < 10 + outputs.size()) {
+                                const size_t idx = name - 10;
+                                const auto& o = outputs[idx];
+                                boundOuts.push_back({name, newId, 0, idx});
                                 std::vector<uint32_t> geom{0, 0, 500, 280, 0};
                                 packStr(geom, "TestMake");
                                 packStr(geom, "TestModel");
-                                geom.push_back(uint32_t(transform));
+                                geom.push_back(uint32_t(o.transform));
                                 sendMsg(cfd, newId, 0, geom);
-                                if (mode.isValid()) {
-                                    sendMsg(cfd, newId, 1, {1u, uint32_t(mode.width()), uint32_t(mode.height()), 60000u});
+                                if (o.mode.isValid()) {
+                                    sendMsg(cfd, newId, 1, {1u, uint32_t(o.mode.width()), uint32_t(o.mode.height()), 60000u});
                                 }
                                 std::vector<uint32_t> outName;
-                                packStr(outName, "DP-2");
+                                packStr(outName, o.name.toUtf8().constData());
                                 sendMsg(cfd, newId, 4, outName);
                                 sendMsg(cfd, newId, 2, {});
-                            } else if (name == 2) {
+                            } else if (name == 100) {
                                 xdgMgrId = newId;
-                            } else if (name == 3) {
+                            } else if (name == 101) {
                                 scId = newId;
                             }
                         } else if (xdgMgrId && obj == xdgMgrId && op == 1 && args.size() >= 2) {  // get_xdg_output
                             const uint32_t xdgOut = args[0];
-                            sendMsg(cfd, xdgOut, 0, {uint32_t(logical.x()), uint32_t(logical.y())});
-                            sendMsg(cfd, xdgOut, 1, {uint32_t(logical.width()), uint32_t(logical.height())});
-                            std::vector<uint32_t> outName;
-                            packStr(outName, "DP-2");
-                            sendMsg(cfd, xdgOut, 3, outName);
-                            sendMsg(cfd, xdgOut, 2, {});
+                            const uint32_t wlOut = args[1];
+                            for (auto& [gName, wlId, xdgId, idx] : boundOuts) {
+                                if (wlId != wlOut) continue;
+                                xdgId = xdgOut;
+                                const auto& o = outputs[idx];
+                                sendMsg(cfd, xdgOut, 0, {uint32_t(o.logical.x()), uint32_t(o.logical.y())});
+                                sendMsg(cfd, xdgOut, 1, {uint32_t(o.logical.width()), uint32_t(o.logical.height())});
+                                std::vector<uint32_t> outName;
+                                packStr(outName, o.name.toUtf8().constData());
+                                sendMsg(cfd, xdgOut, 3, outName);
+                                sendMsg(cfd, xdgOut, 2, {});
+                                break;
+                            }
                         } else if (scId && obj == scId && op == 0 && args.size() >= 3) {  // stream_output
+                            gotOp.store(0);
+                            gotPointer.store(args[2]);
+                            sendMsg(cfd, args[0], 1, {42u});  // zkde_screencast_stream_unstable_v1::created
+                        } else if (scId && obj == scId && op == 4 && args.size() >= 7) {  // stream_region
+                            gotOp.store(4);
+                            gotRx.store(int32_t(args[1]));
+                            gotRy.store(int32_t(args[2]));
+                            gotRw.store(args[3]);
+                            gotRh.store(args[4]);
+                            gotPointer.store(args[6]);
                             sendMsg(cfd, args[0], 1, {42u});  // zkde_screencast_stream_unstable_v1::created
                         }
                     }
@@ -364,23 +408,37 @@ private slots:
             });
 
             KdeScreencast sc;
+            QSignalSpy lostSpy(&sc, &KdeScreencast::lost);
             bool gotStream = false;
             Error scErr;
             KdeScreencast::Stream stream;
-            sc.streamOutput(QStringLiteral("DP-2"), [&](Error e, KdeScreencast::Stream s) {
+            sc.streamOutput(targetName, [&](Error e, KdeScreencast::Stream s) {
                 scErr = e;
                 stream = s;
                 gotStream = true;
-            });
+            }, pointerHidden);
             QVERIFY(putgd::test::waitFor([&] { return gotStream; }, 3000));
             QVERIFY2(!scErr, qPrintable(scErr.message));
+            QCOMPARE(gotOp.load(), expectRegionOp ? 4 : 0);
+            QCOMPARE(gotPointer.load(), pointerHidden ? 1u : 2u);
+            if (expectRegionOp) {
+                QCOMPARE(QRect(gotRx.load(), gotRy.load(), int(gotRw.load()), int(gotRh.load())), expectedLogical);
+            }
             QCOMPARE(stream.node, 42u);
-            QCOMPARE(stream.logical, logical);
+            QCOMPARE(stream.logical, expectedLogical);
             QCOMPARE(stream.streamSize, expectedStream);
             QCOMPARE(stream.crop, QRect());
+            QCOMPARE(stream.usesOutputStream, !expectRegionOp);
+
+            if (after != AfterCreated::None) {
+                triggerAfter.store(true);
+                QVERIFY2(putgd::test::waitFor([&] { return lostSpy.count() == 1; }, 3000),
+                         "changing or removing the watched output must emit KdeScreencast::lost");
+                return;
+            }
 
             RecordSession session;
-            session.target_ = {QStringLiteral("monitor"), QStringLiteral("DP-2"), {}, {}};
+            session.target_ = {QStringLiteral("monitor"), targetName, {}, {}};
             session.config_.format = QStringLiteral("mp4");
             session.config_.codec = QStringLiteral("h264");
             session.config_.fps = 15;
@@ -392,12 +450,13 @@ private slots:
             QJsonObject replyResult;
             session.finishWayland(stream.node, -1, stream.logical, stream.logical, QStringLiteral("kde-screencast"),
                                   [&](Error e, QJsonObject r) { replyError = e; replyResult = r; },
-                                  stream.streamSize, stream.crop);
+                                  stream.streamSize, stream.crop, 0.0, stream.usesOutputStream);
             QVERIFY2(!replyError, qPrintable(replyError.message));
-            QCOMPARE(session.resolved_.rect, logical);
+            QCOMPARE(session.resolved_.rect, expectedLogical);
             QCOMPARE(session.resolved_.canvas, expectedCanvas);
             QCOMPARE(session.portalStreamSize_, expectedStream);
             QCOMPARE(session.portalCrop_, expectedCrop);
+            QCOMPARE(session.kdeOutputStream_, !expectRegionOp);
 
             if (!workingMkv.isEmpty()) {
                 ExportRequest req;
@@ -448,21 +507,189 @@ private slots:
         gst_element_set_state(gen, GST_STATE_NULL);
         gst_object_unref(gen);
 
-        // 125% scaled monitor: logical 512x288, physical mode 640x360 -> canvas 640x360, MP4 export succeeds.
-        runOutputCase(QRect(0, 0, 512, 288), QSize(640, 360), 0, QSize(640, 360), QSize(640, 360), QRect(),
+        // 125% scaled monitor: uses stream_region, logical 512x288 -> physical 640x360, MP4 export succeeds.
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 512, 288), QSize(640, 360), 0}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 512, 288), QSize(640, 360), QSize(640, 360), QRect(),
                       mkv, clipDir.filePath(QStringLiteral("out_125.mp4")));
-        // 200% scaled monitor: logical 320x180, physical mode 640x360 -> canvas 640x360, MP4 export succeeds.
-        runOutputCase(QRect(0, 0, 320, 180), QSize(640, 360), 0, QSize(640, 360), QSize(640, 360), QRect(),
+        // 150% scaled monitor with pointerHidden=true: uses stream_region with POINTER_HIDDEN (1).
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 1280, 720), QSize(1920, 1080), 0}},
+                      QStringLiteral("DP-2"), true, true, QRect(0, 0, 1280, 720), QSize(1920, 1080), QSize(1920, 1080), QRect(),
+                      QString(), QString());
+        // 200% scaled monitor: uses stream_region, logical 320x180 -> physical 640x360, MP4 export succeeds.
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 320, 180), QSize(640, 360), 0}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 320, 180), QSize(640, 360), QSize(640, 360), QRect(),
                       mkv, clipDir.filePath(QStringLiteral("out_200.mp4")));
-        // 90-degree rotated output: mode 640x360 + WL_OUTPUT_TRANSFORM_90 (1) -> physical 360x640.
-        runOutputCase(QRect(0, 0, 288, 512), QSize(640, 360), 1, QSize(360, 640), QSize(360, 640), QRect(),
+        // 90-degree rotated output: mode 640x360 + WL_OUTPUT_TRANSFORM_90 (1) -> stream_region physical 360x640.
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 288, 512), QSize(640, 360), 1}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 288, 512), QSize(360, 640), QSize(360, 640), QRect(),
                       QString(), QString());
-        // Odd physical mode: 641x360 -> cropped to even 640x360 canvas.
-        runOutputCase(QRect(0, 0, 513, 288), QSize(641, 360), 0, QSize(641, 360), QSize(640, 360), QRect(0, 0, 640, 360),
+        // Second monitor side-by-side at 150%: stream_region requests [1920,0 1280x720] -> physical 1920x1080.
+        runOutputCase({
+                          {QStringLiteral("DP-1"), QRect(0, 0, 1920, 1080), QSize(1920, 1080), 0},
+                          {QStringLiteral("DP-2"), QRect(1920, 0, 1280, 720), QSize(1920, 1080), 0},
+                      },
+                      QStringLiteral("DP-2"), false, true, QRect(1920, 0, 1280, 720), QSize(1920, 1080), QSize(1920, 1080), QRect(),
                       QString(), QString());
-        // Unreported mode fallback: empty streamSize -> falls back cleanly to logical even size.
-        runOutputCase(QRect(0, 0, 640, 360), QSize(), 0, QSize(), QSize(640, 360), QRect(),
+        // Odd physical mode: 641x360 -> stream_region cropped to even 640x360 canvas.
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 513, 288), QSize(641, 360), 0}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 513, 288), QSize(641, 360), QSize(640, 360), QRect(0, 0, 640, 360),
                       QString(), QString());
+        // Fallback cases (#3745): must use stream_output (op 0) and set usesOutputStream / kdeOutputStream_ = true.
+        // 1. Overlapping higher-scale mirrored output on v5.
+        runOutputCase({
+                          {QStringLiteral("DP-1"), QRect(0, 0, 1280, 720), QSize(1280, 720), 0},
+                          {QStringLiteral("DP-2"), QRect(0, 0, 1280, 720), QSize(1920, 1080), 0},
+                      },
+                      QStringLiteral("DP-1"), false, false, QRect(0, 0, 1280, 720), QSize(1280, 720), QSize(1280, 720), QRect(),
+                      QString(), QString());
+        // 2. Non-exact physical rounding (2560x1440 @ 150% -> logical 1707x960).
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 1707, 960), QSize(2560, 1440), 0}},
+                      QStringLiteral("DP-2"), false, false, QRect(0, 0, 1707, 960), QSize(2560, 1440), QSize(2560, 1440), QRect(),
+                      QString(), QString());
+        // 3. Unreported mode fallback: empty streamSize -> stream_output, falls back cleanly to logical even size.
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 640, 360), QSize(), 0}},
+                      QStringLiteral("DP-2"), false, false, QRect(0, 0, 640, 360), QSize(), QSize(640, 360), QRect(),
+                      QString(), QString());
+
+        // Watched output mid-stream resolution change and output removal both emit KdeScreencast::lost().
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 1920, 1080), QSize(1920, 1080), 0}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 1920, 1080), QSize(1920, 1080), QSize(1920, 1080), QRect(),
+                      QString(), QString(), AfterCreated::ChangeResolution);
+        runOutputCase({{QStringLiteral("DP-2"), QRect(0, 0, 1920, 1080), QSize(1920, 1080), 0}},
+                      QStringLiteral("DP-2"), false, true, QRect(0, 0, 1920, 1080), QSize(1920, 1080), QSize(1920, 1080), QRect(),
+                      QString(), QString(), AfterCreated::RemoveOutput);
+
+        // Region capture falling back to stream_output (plan.useOutput) must also mark usesOutputStream=true.
+        {
+            QTemporaryDir runtimeDir(QDir::tempPath() + QStringLiteral("/putgd-wl-XXXXXX"));
+            QVERIFY(runtimeDir.isValid());
+            const QByteArray sockPath = (runtimeDir.path() + QStringLiteral("/wl-reg-fb")).toUtf8();
+            const int listenFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            QVERIFY(listenFd >= 0);
+            sockaddr_un addr{};
+            addr.sun_family = AF_UNIX;
+            std::memcpy(addr.sun_path, sockPath.constData(), size_t(sockPath.size()) + 1);
+            QCOMPARE(::bind(listenFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+            QCOMPARE(::listen(listenFd, 2), 0);
+            std::atomic<bool> stop{false};
+            std::atomic<int> gotOp{-1};
+            std::thread server([&] {
+                while (!stop.load()) {
+                    pollfd pfd{listenFd, POLLIN, 0};
+                    if (::poll(&pfd, 1, 20) <= 0) continue;
+                    const int cfd = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+                    if (cfd < 0) continue;
+                    uint32_t regId = 0, xdgMgrId = 0, scId = 0;
+                    while (!stop.load()) {
+                        pollfd cp{cfd, POLLIN, 0};
+                        if (::poll(&cp, 1, 20) <= 0) continue;
+                        uint32_t hdr[2]{};
+                        if (!readAll(cfd, hdr, sizeof(hdr))) break;
+                        const uint32_t obj = hdr[0];
+                        const uint16_t op = uint16_t(hdr[1] & 0xffffu);
+                        const uint16_t bytes = uint16_t(hdr[1] >> 16);
+                        if (bytes < 8 || (bytes % 4) != 0) break;
+                        std::vector<uint32_t> args((bytes - 8) / 4, 0);
+                        if (!args.empty() && !readAll(cfd, args.data(), bytes - 8)) break;
+                        if (obj == 1 && op == 0 && args.size() >= 1) {
+                            sendMsg(cfd, args[0], 0, {1});
+                            sendMsg(cfd, 1, 1, {args[0]});
+                        } else if (obj == 1 && op == 1 && args.size() >= 1) {
+                            regId = args[0];
+                            auto emitGlobal = [&](uint32_t name, const char* iface, uint32_t ver) {
+                                std::vector<uint32_t> b{name}; packStr(b, iface); b.push_back(ver);
+                                sendMsg(cfd, regId, 0, b);
+                            };
+                            emitGlobal(10, "wl_output", 4);
+                            emitGlobal(100, "zxdg_output_manager_v1", 3);
+                            emitGlobal(101, "zkde_screencast_unstable_v1", 5);
+                        } else if (regId && obj == regId && op == 0 && args.size() >= 4) {
+                            const uint32_t name = args[0];
+                            const size_t sw = (args[1] + 3) / 4;
+                            if (args.size() < 4 + sw) break;
+                            const uint32_t newId = args[3 + sw];
+                            if (name == 10) {
+                                std::vector<uint32_t> geom{0, 0, 500, 280, 0};
+                                packStr(geom, "TestMake"); packStr(geom, "TestModel"); geom.push_back(0u);
+                                sendMsg(cfd, newId, 0, geom);
+                                sendMsg(cfd, newId, 1, {1u, 1920u, 1080u, 60000u});
+                                std::vector<uint32_t> outName; packStr(outName, "DP-2");
+                                sendMsg(cfd, newId, 4, outName);
+                                sendMsg(cfd, newId, 2, {});
+                            } else if (name == 100) xdgMgrId = newId;
+                            else if (name == 101) scId = newId;
+                        } else if (xdgMgrId && obj == xdgMgrId && op == 1 && args.size() >= 2) {
+                            const uint32_t xdgOut = args[0];
+                            sendMsg(cfd, xdgOut, 0, {uint32_t(-1097), 0u});
+                            sendMsg(cfd, xdgOut, 1, {1280u, 720u});
+                            std::vector<uint32_t> outName; packStr(outName, "DP-2");
+                            sendMsg(cfd, xdgOut, 3, outName);
+                            sendMsg(cfd, xdgOut, 2, {});
+                        } else if (scId && obj == scId && op == 0 && args.size() >= 3) {
+                            gotOp.store(0);
+                            sendMsg(cfd, args[0], 1, {43u});
+                        }
+                    }
+                    ::close(cfd);
+                }
+            });
+            auto stopServer = qScopeGuard([&] { stop.store(true); if (server.joinable()) server.join(); ::close(listenFd); });
+            const QByteArray oldRuntime = qgetenv("XDG_RUNTIME_DIR");
+            const QByteArray oldWayland = qgetenv("WAYLAND_DISPLAY");
+            qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+            qputenv("WAYLAND_DISPLAY", "wl-reg-fb");
+            auto restoreEnv = qScopeGuard([&] {
+                if (oldRuntime.isNull()) qunsetenv("XDG_RUNTIME_DIR"); else qputenv("XDG_RUNTIME_DIR", oldRuntime);
+                if (oldWayland.isNull()) qunsetenv("WAYLAND_DISPLAY"); else qputenv("WAYLAND_DISPLAY", oldWayland);
+            });
+            KdeScreencast sc;
+            bool gotStream = false;
+            Error scErr;
+            KdeScreencast::Stream stream;
+            sc.streamRegion(QRect(-1097, 0, 1280, 720), [&](Error e, KdeScreencast::Stream s) {
+                scErr = e; stream = s; gotStream = true;
+            }, false, true);
+            QVERIFY(putgd::test::waitFor([&] { return gotStream; }, 3000));
+            QVERIFY2(!scErr, qPrintable(scErr.message));
+            QCOMPARE(gotOp.load(), 0);
+            QCOMPARE(stream.usesOutputStream, true);
+        }
+
+        // RecordSession::sourceClosed() finishes and preserves a live monitor capture instead of failing or recording nonsense.
+        {
+            QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            RecordSession session;
+            setup(session, dir);
+            session.target_ = {QStringLiteral("monitor"), QStringLiteral("DP-2"), {}, {}};
+            session.capabilities_ = {{"formats", QJsonArray{"mp4"}}, {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}}};
+            session.pipeline_.storageProbe_ = [] { return healthy(); };
+            QSignalSpy events(&session, &RecordSession::event);
+            const auto started = start(session);
+            QVERIFY2(!started, qPrintable(started.message));
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(session.pipeline_.retainedUs() > 500000 && session.pipeline_.fileBytes() > 0, 8000);
+            session.sourceClosed();
+            PUTGD_TRY_VERIFY_WITH_TIMEOUT(!terminal(events).isEmpty(), 8000);
+            const auto stopped = terminal(events);
+            QCOMPARE(stopped["event"].toString(), QString("stopped"));
+            QCOMPARE(stopped["reason"].toString(), QString("source_lost"));
+            QVERIFY(session.phase_ == HelperPhase::Recorded);
+            QImage frame;
+            QVERIFY(!previewFrame(session.workingClip_, {}, session.config_, 0, 64, session.resolved_.canvas, frame));
+            QVERIFY(!frame.isNull());
+        }
+        // Before Record starts (Ready), sourceClosed() fails cleanly with recording_source_lost.
+        {
+            RecordSession session;
+            session.target_ = {QStringLiteral("monitor"), QStringLiteral("DP-2"), {}, {}};
+            session.phase_ = HelperPhase::Ready;
+            session.barHidden_ = true;
+            QSignalSpy events(&session, &RecordSession::event);
+            session.sourceClosed();
+            const auto failed = terminal(events);
+            QCOMPARE(failed["event"].toString(), QString("failed"));
+            QCOMPARE(failed["error"].toObject()["code"].toString(), QString("recording_source_lost"));
+        }
     }
 
     // #3525: a KDE window recording on a fractionally scaled monitor must size its

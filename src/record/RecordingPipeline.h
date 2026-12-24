@@ -60,6 +60,10 @@ public:
         // pipeline keeps running, so the session can reopen the stream
         // (reopenSource) or end it as a stop (a recorded window closed).
         bool reopenableSource = false;
+        // Ask PipeWire sources for max-framerate=0/1. Cleared for KWin's
+        // `stream_output` fallback (#3745) so PipeWire negotiates the monitor's
+        // own rate instead of racing KWin's buffer pool.
+        bool allowUnthrottled = true;
         int fps = 30;
         bool adaptive = true;        // lower the rate when the machine cannot keep up (AdaptiveRate)
         bool audio = false;          // system audio: the default sink's monitor
