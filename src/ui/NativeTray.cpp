@@ -368,6 +368,9 @@ NativeTrayPrivate::NativeTrayPrivate(NativeTray* owner, QDBusConnection bus)
 }
 NativeTrayPrivate::~NativeTrayPrivate() {
  retry_.stop();
+ // A resident notification keeps its buttons in the server's list even after its
+ // popup closes (#3960); close it on exit so no dead button stays behind.
+ if (bus_.isConnected()) for (const uint id : std::as_const(residentNotifications_)) sendClose(id);
  // The watcher tracks the named service, so disappearance removes the item even
  // when other app services keep the shared session-bus connection alive.
  if (registeredService_) bus_.unregisterService(service_);
@@ -505,9 +508,10 @@ void NativeTrayPrivate::queryNotificationServer() {
  });
 }
 int NativeTray::notificationTimeoutMs(const QString& server,bool actions) {
- // GNOME Shell and Plasma keep a notification, buttons and all, in their lists once
- // the popup goes. Elsewhere (Cinnamon, #151, and servers not yet known) a
- // notification with buttons stays until it is used or dismissed.
+ // GNOME Shell and Plasma keep a notification in their lists once the popup goes;
+ // Plasma 6.3 keeps its buttons there only when resident (#3960). Elsewhere
+ // (Cinnamon, #151, and servers not yet known) a notification with buttons stays
+ // until it is used or dismissed.
  if(!actions||server=="gnome-shell"||server=="Plasma")return 10000;
  return 0;
 }
@@ -524,10 +528,13 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}
  // A click on a notification without a link does what its onClick button does.
  if(link.isEmpty())for(const auto& action:actions)if(action.onClick&&action.key!="default"){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
- const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,!values.isEmpty());
+ const bool hasActions=!values.isEmpty();
+ const int timeout=NativeTray::notificationTimeoutMs(notificationServer_,hasActions);
  // Cinnamon removes an app's non-resident notifications as soon as one of its
  // windows takes focus, buttons and all; a resident one stays until used (#151).
- const bool resident=timeout==0;
+ // Plasma 6.3 strips an expired notification's buttons from its list unless it is
+ // resident (#3960); keeping the 10 s timeout still lets the popup close on time.
+ const bool resident=timeout==0||(hasActions&&notificationServer_=="Plasma");
  if(resident)hints.insert("resident",true);
  call.setArguments({QString("put.gd"), uint(0), putgd::notifications::appIcon(), title.left(512), message.left(4096), names, hints, timeout});
  ++notificationsInFlight_;

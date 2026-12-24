@@ -26,6 +26,7 @@ public:
     QString appIcon;
     QStringList actions;
     QVariantMap hints;
+    int timeout = -1;
     QString opened;
     QVariantMap options;
     uint nextId = 7;
@@ -44,6 +45,7 @@ public:
             appIcon = args.value(2).toString();
             actions = args.value(5).toStringList();
             hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
+            timeout = args.value(7).toInt();
             if (holdNotifyReply) { heldNotifyCalls.append(message); return true; }
             return connection.send(message.createReply(QVariantList{nextId++}));
         }
@@ -331,6 +333,103 @@ private slots:
         PUTGD_TRY_COMPARE(desktop.closedIds, (QList<uint>{7u, 8u}));
         PUTGD_COMPARE_STEADY(desktop.closedIds.size(), 2, 150);
         operations.shutdown();
+    }
+    // #3960: Plasma 6.3 strips an expired notification's buttons unless it is resident.
+    // Send resident with the 10 s timeout for notifications with buttons on Plasma, and
+    // close them once a button is clicked; leave buttonless notices and other servers unchanged.
+    void plasmaActionNotificationsAreResidentWithTenSecondTimeout() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop-plasma");
+        DesktopFixture desktop;
+        desktop.server = "Plasma";
+        const auto leave = qScopeGuard([&bus] {
+            bus.unregisterService("org.freedesktop.Notifications");
+            bus.unregisterObject("/org/freedesktop/Notifications");
+            QDBusConnection::disconnectFromBus("desktop-plasma");
+        });
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop) && bus.registerService("org.freedesktop.Notifications"));
+
+        {
+            NativeTray tray(QDBusConnection::sessionBus());
+            PUTGD_TRY_COMPARE(tray.notificationServer(), QString("Plasma"));
+
+            QString invokedKey, invokedValue, invokedToken;
+            connect(&tray, &NativeTray::notificationAction, this, [&](const QString& key, const QString& value, const QString& token) {
+                invokedKey = key; invokedValue = value; invokedToken = token;
+            });
+
+            // Notification with buttons on Plasma: 10 s timeout + resident hint.
+            desktop.hints.clear(); desktop.timeout = -1;
+            tray.notify("Local save failed", "Could not save locally.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-3960"}});
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{7u});
+            QCOMPARE(desktop.timeout, 10000);
+            QVERIFY(desktop.hints.value("resident").toBool());
+
+            // A later ordinary capture's closeRecentBanners() leaves the warning/button entry intact.
+            QCOMPARE(tray.closeRecentBanners({}, 11000), 0);
+            QVERIFY(desktop.closedIds.isEmpty());
+
+            // Clicking the button later from Plasma's list invokes the action and closes the resident entry.
+            const auto sendSignal = [&](const char* name, uint id, const QString& value) {
+                auto msg = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", name);
+                msg << id << value;
+                return bus.send(msg);
+            };
+            QVERIFY(sendSignal("ActivationToken", 7u, "list-token") && sendSignal("ActionInvoked", 7u, "save-diagnostics"));
+            PUTGD_TRY_COMPARE(invokedKey, QString("save-diagnostics"));
+            QCOMPARE(invokedValue, QString("op-3960"));
+            QCOMPARE(invokedToken, QString("list-token"));
+            PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{7u});
+            PUTGD_TRY_VERIFY(tray.openNotificationIds().isEmpty());
+
+            // Notifications without buttons on Plasma stay non-resident with a 10 s timeout.
+            for (const bool warning : {false, true}) {
+                desktop.hints.clear(); desktop.timeout = -1;
+                tray.notify("Notice", "No buttons.", warning);
+                PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+                QCOMPARE(desktop.timeout, 10000);
+                QVERIFY(!desktop.hints.contains("resident"));
+            }
+            desktop.hints.clear(); desktop.timeout = -1;
+            tray.notify("Upload complete", "Click to open in browser.", false, QUrl("https://example.com/a.png"));
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            QCOMPARE(desktop.timeout, 10000);
+            QVERIFY(!desktop.hints.contains("resident"));
+
+            // An unused resident notification on Plasma is closed when NativeTray exits so no dead button stays behind.
+            desktop.closedIds.clear();
+            tray.notify("Local save failed", "Left open until quit.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-quit"}});
+            PUTGD_TRY_VERIFY(tray.openNotificationIds().contains(11u));
+        }
+        PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{11u});
+
+        // GNOME Shell keeps its non-resident 10 s behavior for notifications with buttons.
+        desktop.server = "gnome-shell";
+        {
+            NativeTray tray(QDBusConnection::sessionBus());
+            PUTGD_TRY_COMPARE(tray.notificationServer(), QString("gnome-shell"));
+            desktop.hints.clear(); desktop.timeout = -1;
+            tray.notify("Local save failed", "Could not save locally.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-gnome"}});
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            QCOMPARE(desktop.timeout, 10000);
+            QVERIFY(!desktop.hints.contains("resident"));
+        }
+
+        // Cinnamon keeps timeout 0 + resident for notifications with buttons.
+        desktop.server = "Cinnamon";
+        {
+            NativeTray tray(QDBusConnection::sessionBus());
+            PUTGD_TRY_COMPARE(tray.notificationServer(), QString("Cinnamon"));
+            desktop.hints.clear(); desktop.timeout = -1;
+            tray.notify("Local save failed", "Could not save locally.", true, {},
+                        {{"save-diagnostics", "Save diagnostics for this upload", "op-cinnamon"}});
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            QCOMPARE(desktop.timeout, 0);
+            QVERIFY(desktop.hints.value("resident").toBool());
+        }
     }
 };
 QTEST_MAIN(NotificationLinkTest)
