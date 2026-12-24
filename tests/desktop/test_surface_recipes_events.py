@@ -402,7 +402,7 @@ class BudgiesPanel(unittest.TestCase):
     def run_it(self, follows=True, turns=True, own_style='true', gone=False, start='Pocillo-dark'):
         self.theme, self.notes, self.found, cleanup, waited = start, [], [], [], []
         light = lambda: (self.theme if turns else start) == 'HighContrast'
-        tint = lambda: {'panel': 'light', 'color': '#ff232629'} if follows and light() else {'panel': 'dark', 'color': '#ffdfdfdf'}
+        tint = lambda: {'panel': 'light', 'source': 'budgie-theme', 'color': '#ff232629'} if follows and light() else {'panel': 'dark', 'source': 'budgie-theme', 'color': '#ffdfdfdf'}
 
         def shell(script, timeout=60, cleanup=False):
             self.assertIn('XDG_CONFIG_HOME="$HOME/.config"', script)       # the desktop's settings, not the run's

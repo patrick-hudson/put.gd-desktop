@@ -880,6 +880,26 @@ bool ShortcutEditor::wholePageUnavailable() const {
  return status_.contains("available") && !status_["available"].toBool();
 }
 
+bool ShortcutEditor::captureAvailable() const {
+ const auto source = capabilities_.value(QLatin1String("source")).toObject();
+ const auto capture = source.value(QLatin1String("capture")).toObject();
+ bool reported = false;
+ const auto check = [&](const QJsonValue& value) {
+  const auto state = value.isObject() ? value.toObject().value(QLatin1String("available")) : value;
+  if (!state.isBool()) return false;
+  reported = true;
+  return state.toBool();
+ };
+ if (!capture.isEmpty()) {
+  for (auto it = capture.constBegin(); it != capture.constEnd(); ++it)
+   if (check(it.value())) return true;
+ } else {
+  for (const auto& kind : {QLatin1String("region"), QLatin1String("window"), QLatin1String("desktop"), QLatin1String("monitor"), QLatin1String("text"), QLatin1String("copyimage")})
+   if (check(source.value(kind))) return true;
+ }
+ return !reported;
+}
+
 QString ShortcutEditor::holderProse() const {
  const auto h = holderKey();
  if (h == QLatin1String("kde")) return putgd::strings::settings::shortcut_editor::kde_holds_keys();
@@ -1460,7 +1480,9 @@ void ShortcutEditor::refreshAll() {
                               : putgd::strings::settings::shortcut_editor::portal_refused(err);
    bannerAction = putgd::strings::settings::shortcut_editor::check_again();
   } else {
-   bannerText = putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys();
+   bannerText = captureAvailable()
+    ? putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys()
+    : putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys_no_capture();
    bannerAction = QString{};
   }
   unavailableBanner_->setTone(Ui::Banner::Tone::Warning);

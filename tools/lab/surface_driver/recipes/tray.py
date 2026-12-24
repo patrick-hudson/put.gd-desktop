@@ -937,7 +937,7 @@ def _menu_by_pixels(ctx):
     for attempt in range(3):    # Cinnamon sometimes asks put.gd for the menu and draws nothing; a person clicks again
         ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: _same_icon(image, panel, glyphs, icon['rect']), button='right')
         try:
-            box = ctx.wait(menu.box, 'a menu drawn next to the tray icon', timeout=5)
+            box = menu.place = ctx.wait(menu.box, 'a menu drawn next to the tray icon', timeout=5)
             break
         except RecipeFailed:
             ctx.note('no menu was drawn after right-click %d' % (attempt + 1))
@@ -1007,8 +1007,16 @@ def _dismiss_by_pixels(ctx):
     menu = getattr(ctx, '_tray_drawn', None)
     if menu is None:
         return
+    place = getattr(menu, 'place', None)
+    bare = getattr(menu, 'bare', None) or getattr(menu, 'before', None)     # once a row was pressed, BEFORE has the menu in it
+    bare = bare.crop(place) if place and bare else None
     for how in ('esc', 'esc', 'beside', 'icon'):    # Omarchy keeps its card on Escape
         if menu.box() is None:
+            return
+        # Something as large as a menu is new below the bar, but the menu's own place looks as it did before the menu: it is closed. The
+        # focus gives a window another border on Omarchy, and the click on the icon that followed opened the menu again (#3733).
+        if bare and seen.alike(bare, seen.screen(ctx).crop(place)) >= .95:
+            ctx.note('the menu is closed; what else changed on the screen is no menu')
             return
         if how == 'esc':
             with input_release(ctx.review, label='a key'):
@@ -4194,7 +4202,6 @@ def failed_uploads_row(ctx):
 # tracker; no provider session is borrowed to cover an offline-only campaign.
 BLOCKED = {
     'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
-    'shortcut.closes-tray-menu': 'Needs a deliberate failure in which the menu stays open: taking the selector away says nothing about the menu',
     'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
 }
 

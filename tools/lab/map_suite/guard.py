@@ -38,6 +38,9 @@ when the builders are handed back earlier, ~/work/map-suite/tier1-over.json on t
 
 Only the lead of the map's checks writes it, on the Sr Manager's word. It counts on that machine and day, between `from`
 and `until`, for jobs whose time limit ends by then. While Tier 1 runs or holds a lock here, it counts for nothing.
+
+Tier 1's own check on this machine's desktop (nightly_own_desktop.py) is a job too. It says so in PUTGD_GUARD_FOR_TIER1, and
+then its own run and hours don't keep it out. A lock or virtual machine Tier 1 left behind still does, like every other limit.
 """
 import argparse
 import contextlib
@@ -71,6 +74,7 @@ VARIABLE = 'PUTGD_MAP_SUITE_JOB'
 STATE = Path.home() / 'putgd-lab/map-suite'
 NIGHTLY_UNIT = 'putgd-nightly-desktops.service'  # on d69 only; its timer fires at 12:30Z
 NIGHTLY_OWNER, NIGHTLY_SLOT = 'nightly-desktops', 'tier1-guest.lock.d'  # what nightly_desktops.py holds while it uses a builder
+TIER1_VARIABLE = 'PUTGD_GUARD_FOR_TIER1'  # set by nightly_own_desktop.py and by nobody else
 NOTE = Path.home() / 'work/map-suite/tier1-over.json'
 # As /proc names it, also NixOS's wrapped one. Not kwin_wayland_wrapper, which outlives KWin.
 KWIN = re.compile(r'\.?kwin_(wayland|x11)(-w)?')
@@ -472,8 +476,12 @@ def refusal(seen, disk, ram, timeout, guest):
     disk_floor, ram_floor = floors()
     slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS.get(seen['host'], 4)
     places = MAX_GUESTS.get(seen['host'], 1)
+    if TIER1_VARIABLE in os.environ:
+        nightly = 'the nightly desktop check still holds a lock here' if seen['nightly_locked'] else None
+    else:
+        nightly = nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
     return (
-        nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
+        nightly
         or ('another session is timing something here (quiet lease)' if seen['quiet'] else None)
         or (f'jobs running here: {seen["jobs"]}, the limit is {slots}'
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)

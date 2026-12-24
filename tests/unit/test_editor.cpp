@@ -422,15 +422,6 @@ private slots:
   const auto plainGraphic=textGraphic(plain);
   QVERIFY(!plainGraphic.outline.isEmpty());
   QVERIFY(plainGraphic.picture.isNull());
-  // Legacy QPainterPath* overload (used by recording preview/export) keeps null and frozen paths identical,
-  // even on a label containing emoji.
-  for(const Shape& sample:{plain,mixed}){
-   QImage legacyNull(420,120,QImage::Format_RGB32);legacyNull.fill(QColor(40,44,52));
-   QImage legacyFrozen=legacyNull;
-   {QPainter p(&legacyNull);EditDocument::paintAnnotation(p,sample,static_cast<const QPainterPath*>(nullptr));}
-   {const auto path=textPath(sample);QPainter p(&legacyFrozen);EditDocument::paintAnnotation(p,sample,&path);}
-   QCOMPARE(legacyNull,legacyFrozen);
-  }
  }
 };
 QTEST_MAIN(EditorTest)

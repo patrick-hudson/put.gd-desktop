@@ -1,6 +1,7 @@
 #include "EditDocument.h"
 #include "core/CaptureStyleRender.h"
 #include "HighlightFilter.h"
+#include "ui/Ui.h"
 #include <QBuffer>
 #include <QColorSpace>
 #include <QFont>
@@ -80,15 +81,6 @@ bool isPictureFont(const QRawFont& font){
   cache.entries.insert(key,picture);
  }
  return picture;
-}
-QString colorEmojiFamily(){
- static const QString cached=[]() -> QString {
-  const QFont probe(QStringLiteral("emoji"));
-  const auto family=QFontInfo(probe).family();
-  if(family.isEmpty())return {};
-  return isPictureFont(QRawFont::fromFont(probe))?family:QString();
- }();
- return cached;
 }
 struct TextGraphicCache {
  std::mutex mutex;
@@ -211,15 +203,6 @@ TextGraphic textGraphic(const Shape& shape){
  if(!cached.picture.isNull())cached.pictureAt+=shift;
  return cached;
 }
-QPainterPath textPath(const Shape& shape){
- // Outline-only path kept for recording labels so preview and export stay in
- // sync until recording freezes TextGraphic as well.
- QFont font;if(!shape.fontFamily.isEmpty())font.setFamily(shape.fontFamily);
- font.setPixelSize(std::max(4,shape.fontPixels));font.setBold(true);
- QPainterPath path;
- path.addText(QPointF(shape.rect.left(),shape.rect.top()+QFontMetrics(font).ascent()),font,shape.text);
- return path;
-}
 
 QRect Shape::bounds() const {
  if(kind==Kind::Arrow){const int pad=std::max(12,width*5);return normalizedBox(from,to).adjusted(-pad,-pad,pad,pad);}
@@ -312,18 +295,7 @@ QRect EditDocument::clampRect(const QRect& rect,const QRect& bounds){return rect
 QFont textFont(const QString& family,int pixels){
  QFont font;if(!family.isEmpty())font.setFamily(family);
  font.setPixelSize(std::max(4,pixels));font.setBold(true);
- // Place the system color emoji family directly behind the resolved primary
- // family so Fontconfig symbol fonts cannot intercept emoji as monochrome
- // outlines or missing-glyph boxes before the emoji font is reached.
- if(const auto emoji=colorEmojiFamily();!emoji.isEmpty()){
-  const auto primary=QFontInfo(font).family();
-  QStringList families;
-  if(!family.isEmpty())families.append(family);
-  if(!primary.isEmpty()&&!families.contains(primary))families.append(primary);
-  if(!families.contains(emoji))families.append(emoji);
-  if(!families.isEmpty())font.setFamilies(families);
- }
- return font;
+ return Ui::withColorEmoji(font);
 }
 QRectF textOutputBounds(const Shape& shape){
  if(shape.text.isEmpty())return {};
@@ -512,16 +484,6 @@ void EditDocument::applyRedactions(QImage& image,const QRect& within) const {
   const auto area=clampRect(shape.rect,within);if(area.isEmpty())continue;
   painter.fillRect(area.translated(-within.topLeft()),QColor(0,0,0,255));
  }
-}
-
-void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const QPainterPath* frozenPath){
- if(shape.kind==Shape::Kind::Text||shape.kind==Shape::Kind::Step){
-  const QPainterPath path=frozenPath?*frozenPath:(shape.kind==Shape::Kind::Step?stepLabelPath(shape):textPath(shape));
-  const TextGraphic graphic{path,{},{}};
-  paintAnnotation(painter,shape,&graphic);
-  return;
- }
- paintAnnotation(painter,shape,static_cast<const TextGraphic*>(nullptr));
 }
 
 void EditDocument::paintAnnotation(QPainter& painter,const Shape& shape,const TextGraphic* frozenText){

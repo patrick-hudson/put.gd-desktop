@@ -1,6 +1,8 @@
 #include "ui/NativeTray.h"
+#include "ui/TrayController.h"
 #include "record/RaiseWatch.h"
 #include "platform/HostOpen.h"
+#include "fixtures/U2Fixtures.h"
 #include "fixtures/Waits.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -12,6 +14,7 @@
 #include <QTest>
 #include <QWindow>
 using namespace putgd;
+using namespace putgd::test;
 // The desktop's notification server and its portal, on the test's own bus.
 class DesktopFixture : public QDBusVirtualObject {
 public:
@@ -31,6 +34,7 @@ public:
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
         const auto args = message.arguments();
         if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{server, "", "", ""}));
+        if (message.member() == "GetCapabilities") return connection.send(message.createReply(QVariantList{QStringList{"actions", "body"}}));
         if (message.member() == "Notify") {
             actions = args.value(5).toStringList();
             hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
@@ -160,7 +164,7 @@ private slots:
         QCOMPARE(goneCount, 0);
 
         // 2. Warning and action-button notices (e.g. private-text prompt, error with Save diagnostics) are never closed.
-        tray.notify("Review before uploading", "Found private text.", false, {}, {{"show-sensitive", "Show", "op-1"}});
+        tray.notify("Review before uploading", "Found private text.", false, {}, {{"show-sensitive", "Show", "op-1", true}});
         tray.notify("Upload failed", "Could not reach server.", true, {}, {{"save-diagnostics", "Save diagnostics", "op-2"}});
         tray.notify("Action failed", "Something failed.", true, {}, {});
         PUTGD_TRY_COMPARE(tray.openNotificationIds().size(), 3);
@@ -242,6 +246,47 @@ private slots:
         PUTGD_TRY_COMPARE(goneCount, 3);
         QVERIFY2(elapsed.elapsed() >= NativeTray::recentCloseConfirmMs - 50 && elapsed.elapsed() < 2000,
                  qPrintable(QString::number(elapsed.elapsed())));
+    }
+    // #3828: QApplication fallback tray path also offers default for show-sensitive and consumes each id once.
+    void fallbackTraySensitivePromptOffersDefaultAndConsumesOnce() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop-fallback");
+        DesktopFixture desktop;
+        desktop.server = "mako";
+        const auto leave = qScopeGuard([&bus] {
+            bus.unregisterService("org.freedesktop.Notifications");
+            bus.unregisterObject("/org/freedesktop/Notifications");
+            QDBusConnection::disconnectFromBus("desktop-fallback");
+        });
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop) && bus.registerService("org.freedesktop.Notifications"));
+        QTemporaryDir dir;
+        ProviderRegistry registry;
+        SettingsService settings(dir.filePath("config.json"), [&registry](auto id, auto value) { return registry.validate(id, value); });
+        Source source;
+        QVERIFY(settings.save(configuration(dir.path(), true), {}));
+        OperationService operations(dir.filePath("data"), settings, registry, source);
+        TrayController tray(operations, [](const QString&, const QString&) {}, [] {});
+        PUTGD_TRY_VERIFY(operations.ready());
+        const auto send = [&](uint id, const QString& key) {
+            auto signal = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked");
+            signal << id << key;
+            return bus.send(signal);
+        };
+
+        emit operations.sensitivePromptShown("op-fallback-1");
+        PUTGD_TRY_COMPARE(desktop.actions, (QStringList{"show-sensitive", "Show", "default", "Show"}));
+        PUTGD_TRY_VERIFY(tray.openNotificationIds().contains(7u));
+        QVERIFY(send(7u, "default") && send(7u, "show-sensitive"));
+        PUTGD_TRY_COMPARE(desktop.closedIds, QList<uint>{7u});
+        PUTGD_COMPARE_STEADY(desktop.closedIds.size(), 1, 150);
+
+        desktop.actions.clear();
+        emit operations.sensitivePromptShown("op-fallback-2");
+        PUTGD_TRY_COMPARE(desktop.actions, (QStringList{"show-sensitive", "Show", "default", "Show"}));
+        PUTGD_TRY_VERIFY(tray.openNotificationIds().contains(8u));
+        QVERIFY(send(8u, "show-sensitive") && send(8u, "default"));
+        PUTGD_TRY_COMPARE(desktop.closedIds, (QList<uint>{7u, 8u}));
+        PUTGD_COMPARE_STEADY(desktop.closedIds.size(), 2, 150);
+        operations.shutdown();
     }
 };
 QTEST_MAIN(NotificationLinkTest)

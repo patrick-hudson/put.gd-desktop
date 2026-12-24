@@ -1982,6 +1982,8 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             asked, wrote = [], []
             def shell(script, timeout=None, cleanup=False):
                 asked.append(script)
+                if 'PUTGD_PORTAL' in script:
+                    return {'returncode': 0, 'stderr': '', 'stdout': '{"no": "nothing runs the portal"}'}
                 if '-p Requisite ' in script:
                     return {'returncode': 0, 'stderr': '', 'stdout': needs + '\n'}
                 if '-p ActiveState ' in script:
@@ -1994,6 +1996,77 @@ class WhatABudgieRunKeeps(unittest.TestCase):
                 dialogs.failure(scope)
             self.assertEqual((error.exception.issue, bool(wrote), any('restart' in s for s in asked)),
                              (3424, False, False) if 'this login' in why else (671, True, True))
+
+
+
+class AMenuThatIsClosed(unittest.TestCase):
+    """On Omarchy the click beside the menu took the focus from the review window, whose border changed: as large as a menu (#3733)."""
+
+    def steps(self, closes, border=True, submenu=False, known=True):
+        """What is done until the menu counts as closed, on a screen where the step CLOSES closes it. The icon opens a closed one again.
+        SUBMENU: one is open over the menu's end, and the first Escape closes only that. KNOWN: there is a picture from before the menu."""
+        from PIL import Image, ImageDraw
+        from tools.lab.surface_driver import tray_pixels
+        did, state = [], {"menu": True, "focus": True, "submenu": False}
+
+        def screen(*_):
+            image = Image.new("RGB", (1920, 1080), (60, 20, 80))
+            draw = ImageDraw.Draw(image)
+            draw.rectangle((0, 0, 1919, 25), fill=(26, 27, 38))
+            draw.rectangle((966, 37, 1909, 1069), fill=(24, 24, 27), outline=(122, 162, 247) if state["focus"] else (89, 89, 89), width=2)
+            draw.rectangle((979, 181, 1895, 638), fill=(190, 190, 0))
+            if state["menu"]:
+                draw.rectangle((1676, 32, 1906, 450), fill=(26, 27, 38), outline=(169, 177, 214), width=2)
+                for row in range(55, 430, 30):
+                    draw.text((1713, row), "Capture region", fill=(192, 202, 245))
+            if state["submenu"]:
+                draw.rectangle((1500, 120, 1890, 445), fill=(225, 225, 225), outline=(169, 177, 214), width=2)
+            return image
+        state["menu"] = False
+        before = screen()
+        state["menu"] = True
+        opened = screen()
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=screen, key=lambda _keys: step("esc")), review=None, note=Mock())
+        menu = ctx._tray_drawn = SimpleNamespace(box=lambda: tray_pixels.menu_box(before, screen(), (0, 0, 1920, 26), [1787, 8, 8, 11]))
+        menu.place = menu.box()
+        menu.before = before if known else None
+        if submenu:     # its row was pressed: from then on BEFORE is the picture with the menu
+            menu.bare, menu.before, state["submenu"] = before, opened, True
+
+        def step(name):
+            did.append(name)
+            if state["submenu"]:
+                state["submenu"] = False
+            elif name == "icon":
+                state["menu"] = not state["menu"]
+            elif name == closes:
+                state["menu"] = False
+            if border and name == "beside":
+                state["focus"] = False
+        with patch.multiple(tray, _click_beside=lambda _ctx: step("beside"), _icon_input=lambda *_: step("icon"), input_release=lambda *_, **__: contextlib.nullcontext()), \
+                patch.object(tray.time, "sleep"):
+            tray._dismiss_by_pixels(ctx)
+        return did, state["menu"]
+
+    def test_the_border_of_a_window_is_no_menu(self):
+        self.assertEqual(self.steps("beside"), (["esc", "esc", "beside"], False))
+
+    def test_a_menu_that_stays_is_still_closed_with_the_icon(self):
+        self.assertEqual(self.steps(None), (["esc", "esc", "beside", "icon"], False))
+
+    def test_a_menu_whose_submenu_closed_is_still_open(self):
+        self.assertEqual(self.steps("esc", submenu=True), (["esc", "esc"], False))
+        self.assertEqual(self.steps(None, submenu=True), (["esc", "esc", "beside", "icon"], False))
+
+    def test_the_border_is_no_menu_after_a_submenu_either(self):
+        self.assertEqual(self.steps("beside", submenu=True), (["esc", "esc", "beside"], False))
+
+    def test_without_a_picture_from_before_every_step_is_tried(self):
+        self.assertEqual(self.steps(None, known=False), (["esc", "esc", "beside", "icon"], False))
+        self.assertEqual(self.steps("beside", known=False), (["esc", "esc", "beside", "icon"], True))      # as before #3733
+
+    def test_one_that_closes_on_escape_gets_no_click(self):
+        self.assertEqual(self.steps("esc"), (["esc"], False))
 
 
 if __name__ == "__main__":

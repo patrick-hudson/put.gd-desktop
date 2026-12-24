@@ -7,6 +7,7 @@
 #include "app/DiagnosticsBundle.h"
 #include "app/UpdateService.h"
 #include "core/Log.h"
+#include "core/SystemUpdates.h"
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
 #include "ui/ShortcutEditor.h"
@@ -15,6 +16,7 @@
 #include <limits>
 #include "putgd/strings/settings.h"
 #include <QAccessible>
+#include <QClipboard>
 #include <QDialog>
 #include <QKeyEvent>
 #include <QRadioButton>
@@ -673,6 +675,127 @@ private slots:
   command({{"action","closePackage"}});QVERIFY(open());PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
   command({{"action","closePackage"}});
   operations.shutdown();
+ }
+ // #3773: repository channel-switch instructions and commands stay left-aligned, fit at 620 px
+ // and enlarged text, and Copy places the exact command lines on the clipboard.
+ void otherChannelCommandsAlignAndWrap(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  QString manager="apt",target="nightly",repoFile="/etc/apt/sources.list.d/putgd.sources",updateCmd="sudo apt update && sudo apt upgrade";
+  fixture.server.setUiDiagnostics([&]{
+   const QString current=target=="nightly"?"stable":"nightly";
+   return QJsonObject{{"update",QJsonObject{
+    {"supported",true},{"check",true},{"checkedAt",QJsonValue::Null},{"nextCheckAt",QJsonValue::Null},
+    {"channelSource","repository"},{"channel",current},
+    {"build",QJsonObject{{"version","26.1224.11138"},{"channel",current},{"supported",true}}},
+    {"result",QJsonObject{{"updateAvailable",false},{"latest","26.1224.11138"}}},
+    {"action",QJsonObject{{"kind","software-updates"},{"manager",manager},{"repository","managed"},{"file",repoFile},{"channel",current},{"command",updateCmd},
+     {"otherChannel",QJsonObject{{"channel",target},{"commands",QJsonArray::fromStringList(update::moveCommands(manager,target))},{"docs",update::channelDocs()}}}}}
+   }}};
+  });
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();
+  auto* otherText=window.findChild<QLabel*>("otherChannelText");
+  auto* otherCommands=window.findChild<QLabel*>("otherChannelCommands");
+  auto* copyOther=window.findChild<QPushButton*>("copyOtherChannelCommands");
+  auto* otherDocs=window.findChild<QPushButton*>("otherChannelDocs");
+  auto* tabs=window.findChild<QTabWidget*>("settingsTabs");
+  auto* scroll=qobject_cast<QScrollArea*>(tabs?tabs->currentWidget():nullptr);
+  QVERIFY(otherText&&otherCommands&&copyOther&&otherDocs&&scroll);
+  QWidget* card=nullptr;for(auto* up=otherCommands->parentWidget();up&&!card;up=up->parentWidget())if(up->property("preferenceCard").toBool())card=up;
+  QVERIFY(card);
+
+  struct Case { const char* manager; const char* file; const char* cmd; const char* target; };
+  const QList<Case> cases{
+   {"apt","/etc/apt/sources.list.d/putgd.sources","sudo apt update && sudo apt upgrade","nightly"},
+   {"apt","/etc/apt/sources.list.d/putgd.sources","sudo apt update && sudo apt upgrade","stable"},
+   {"dnf","/etc/yum.repos.d/putgd.repo","sudo dnf upgrade --refresh","nightly"},
+   {"pacman","/etc/pacman.d/putgd.conf","sudo pacman -Syu","nightly"}
+  };
+  for(const QSize size:{QSize{1440,880},QSize{620,760}}){
+   window.resize(size);
+   for(const auto& item:cases){
+    manager=item.manager;repoFile=item.file;updateCmd=item.cmd;target=item.target;
+    const auto commands=update::moveCommands(manager,target);
+    const QString expected=commands.join(" &&\n");
+    fixture.session.refreshSnapshot();
+    const QString ctx=QString("%1->%2 @ %3x%4 (scale %5)").arg(manager,target).arg(size.width()).arg(size.height()).arg(Ui::textScale());
+    const auto rectInCard=[&](QWidget* w){return QRect(w->mapTo(card,QPoint(0,0)),w->size());};
+    const auto rectInView=[&](QWidget* w){return QRect(w->mapTo(scroll->viewport(),QPoint(0,0)),w->size());};
+    QWidget* otherRow=otherText->parentWidget();
+    for(auto* up=otherRow;up&&up!=card;up=up->parentWidget())if(up->property("preferenceRow").toBool()){otherRow=up;break;}
+    PUTGD_TRY_VERIFY2(
+     otherCommands->isVisible()&&otherCommands->accessibleName()==expected&&window.width()==size.width()
+      &&(size.width()!=620||otherRow->property("stacked").toBool())
+      &&rectInView(otherText).right()<scroll->viewport()->width()
+      &&rectInView(otherCommands).right()<scroll->viewport()->width()
+      &&otherCommands->height()>=otherCommands->heightForWidth(otherCommands->width())
+      &&otherText->height()>=otherText->heightForWidth(otherText->width()),
+     qPrintable(ctx));
+
+    QVERIFY2((otherText->alignment()&Qt::AlignLeft)&&!(otherText->alignment()&Qt::AlignRight),qPrintable(ctx));
+    QVERIFY2((otherCommands->alignment()&Qt::AlignLeft)&&!(otherCommands->alignment()&Qt::AlignRight),qPrintable(ctx));
+    QVERIFY2(!otherText->property("preferenceReadoutText").toBool(),qPrintable(ctx));
+    QVERIFY2(!otherCommands->property("preferenceReadoutText").toBool(),qPrintable(ctx));
+
+    const QRect textRect=rectInCard(otherText),cmdRect=rectInCard(otherCommands),copyRect=rectInCard(copyOther),docsRect=rectInCard(otherDocs);
+    QVERIFY2(textRect.left()==cmdRect.left(),qPrintable(QString("%1: text left %2 != cmd left %3").arg(ctx).arg(textRect.left()).arg(cmdRect.left())));
+    QVERIFY2(docsRect.left()==textRect.left(),qPrintable(QString("%1: docs left %2 != text left %3").arg(ctx).arg(docsRect.left()).arg(textRect.left())));
+    QVERIFY2(!cmdRect.intersects(copyRect),qPrintable(ctx+": commands overlap Copy button"));
+    for(auto* w:QList<QWidget*>{otherText,otherCommands,copyOther,otherDocs}){
+     const QRect inCard=rectInCard(w);
+     QVERIFY2(inCard.left()>=0&&inCard.right()<card->width(),qPrintable(QString("%1: %2 [%3..%4] outside card %5").arg(ctx,w->objectName()).arg(inCard.left()).arg(inCard.right()).arg(card->width())));
+     const QRect inView=rectInView(w);
+     QVERIFY2(inView.left()>=0&&inView.right()<scroll->viewport()->width(),qPrintable(QString("%1: %2 [%3..%4] outside viewport %5").arg(ctx,w->objectName()).arg(inView.left()).arg(inView.right()).arg(scroll->viewport()->width())));
+    }
+
+    // Both Copy button and selecting + Ctrl+C return the exact commands without display break characters.
+    QApplication::clipboard()->clear();
+    copyOther->click();
+    QCOMPARE(QApplication::clipboard()->text(),expected);
+    QVERIFY(!QApplication::clipboard()->text().contains(QChar(0x200B)));
+    QApplication::clipboard()->clear();
+    otherCommands->setSelection(0,int(otherCommands->text().size()));
+    QKeyEvent copyKey(QEvent::KeyPress,Qt::Key_C,Qt::ControlModifier);
+    QApplication::sendEvent(otherCommands,&copyKey);
+    QCOMPARE(QApplication::clipboard()->text(),expected);
+    QVERIFY(!QApplication::clipboard()->text().contains(QChar(0x200B)));
+   }
+  }
+ }
+ // #3102: when app hotkeys are unavailable, the notice mentions captures only if capabilities report capture available.
+ void hotkeysUnavailableNoticeFollowsCaptureCapabilities(){
+  const QJsonObject noHotkeys{{"holder","none"},{"available",false}};
+  const QJsonObject unavailable{{"available",false},{"error","Capture is not available on this desktop"}};
+  const QJsonObject available{{"available",true}};
+  const QJsonObject noCaptureCaps{{"source",QJsonObject{{"capture",QJsonObject{{"region",unavailable},{"window",unavailable},{"desktop",unavailable},{"copyimage",unavailable},{"text",unavailable}}},{"shortcuts",noHotkeys}}}};
+  const QJsonObject withCaptureCaps{{"source",QJsonObject{{"capture",QJsonObject{{"region",available},{"window",unavailable},{"desktop",unavailable}}},{"shortcuts",noHotkeys}}}};
+  const QJsonObject legacyNoCaptureCaps{{"source",QJsonObject{{"region",false},{"window",false},{"desktop",false},{"shortcuts",false}}}};
+  const auto withCaptures=putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys();
+  const auto uploadsOnly=putgd::strings::settings::shortcut_editor::desktop_doesnt_let_apps_hotkeys_no_capture();
+
+  // Direct ShortcutEditor coverage, including live capability updates and legacy top-level source flags.
+  ShortcutEditor editor;
+  editor.setActions(Settings::defaults()["actions"].toObject());
+  editor.setStatus(noHotkeys);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+  editor.setCommandReadiness(noCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+  editor.setCommandReadiness(withCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),withCaptures);
+  editor.setCommandReadiness(legacyNoCaptureCaps);
+  QCOMPARE(editor.inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+
+  // Wired through SettingsWindow diagnostics (the same capabilities object `putgd-cli capabilities` returns).
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  QJsonObject caps=noCaptureCaps;
+  fixture.server.setUiDiagnostics([&]{return QJsonObject{{"shortcuts",noHotkeys},{"capabilities",caps}};});
+  fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("Shortcuts"));window.show();
+  PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),uploadsOnly);
+  caps=withCaptureCaps;
+  fixture.session.refreshSnapshot();
+  PUTGD_TRY_COMPARE(window.settings()->shortcutEditor()->inspectState()["banner"].toObject()["text"].toString(),withCaptures);
  }
 };
 QTEST_MAIN(SettingsGui)

@@ -31,6 +31,8 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
 - Nothing starts from 11:45 UTC until the Tier 1 service on d69 has ended that day, or while that
   service runs at any other hour. A running round looks every 30 seconds and makes way.
 - The other builders can't see when Tier 1 has ended, so from 12:00 to 18:00 UTC only d69 runs checks.
+- Tier 1 runs one of these checks itself, the two-minute recording, on every desktop when its virtual machines are
+  done. That one isn't kept waiting by Tier 1. See [What the nightly check runs](../lab/remote-builders.md#what-the-nightly-check-runs).
 - A worker holds the desktop lock for turns of about 8 minutes, or longer when one check takes longer.
   Then the desktop is free for 90 seconds. If somebody takes it, that machine waits for as long as the
   round's hours last and then goes on where it stopped. The other machines don't wait for it.

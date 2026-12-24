@@ -415,6 +415,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    }
    if(name=="submit"||name=="cancel"){
     if(!params.isEmpty())return denied("invalid_request",name=="submit"?putgd::strings::editor::image_editor::submit_has_no_parameters():putgd::strings::editor::image_editor::cancel_has_no_parameters());
+    if(name=="submit"&&submissionError)return denied(submissionError.code,submissionError.message);
     const auto choice=name=="submit"?QStringLiteral("upload"):QStringLiteral("cancel");
     QTimer::singleShot(0,&app,[&,choice]{if(tooLarge)tooLarge->choose(choice);});
     return name=="submit"?QJsonObject{{"submitted",true},{"withoutEditing",true}}:QJsonObject{{"cancelled",true}};
@@ -755,7 +756,9 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(pixels>maxPixels&&offerTooLarge){
     deadline.stop();
     TooLargePrompt::Model model;model.width=size.width();model.height=size.height();model.limitPixels=maxPixels;model.destination=destination;
-    model.uploads=!sharingMode.isEmpty()&&sharingMode!=QLatin1String("local");model.sensitiveCheck=tooLargeChecks;
+    model.uploads=!sharingMode.isEmpty()&&sharingMode!=QLatin1String("local")&&sharingMode!=QLatin1String("none");
+    model.canSubmit=sharingMode!=QLatin1String("none")&&!submissionError;
+    model.sensitiveCheck=tooLargeChecks;
     tooLarge=std::make_unique<TooLargePrompt>(std::move(model));
     QObject::connect(tooLarge.get(),&TooLargePrompt::chosen,&app,[&](const QString& choice){refuse(choice=="upload"?QStringLiteral("too_large_upload"):QStringLiteral("edit_cancelled"));});
     QObject::connect(tooLarge.get(),&TooLargePrompt::saveRequested,&app,[&](const QString& path){

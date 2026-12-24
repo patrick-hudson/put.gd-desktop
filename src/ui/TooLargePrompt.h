@@ -25,6 +25,7 @@ public:
   qint64 limitPixels=0;
   QString destination; // "Upload to S3 · Shared link", or the local archive's summary
   bool uploads=true;   // the route uploads; otherwise the first choice keeps the local copy
+  bool canSubmit=true; // false when no output is enabled (Local only with archiving off)
   bool sensitiveCheck=false; // Check captures for sensitive text is on: the panel says this image can't be checked
  };
  explicit TooLargePrompt(Model,QWidget* parent=nullptr);

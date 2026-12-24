@@ -549,6 +549,52 @@ private slots:
   QVERIFY(!store.saveOperation(activeUpload));
   QVERIFY(!store.detail("live-item").isEmpty());
  }
+ // #3845: Error log entries for a removed destination only offer remove_from_history
+ // while the History record can actually be forgotten; unsettled deletions and share-link
+ // changes hide the step until the blocker clears.
+ void errorLogHidesRemoveFromHistoryWhileRecordIsRetained() {
+  QTemporaryDir d;HistoryStore store(d.filePath("history.sqlite"));
+  Operation op;op.id="op";op.restore(OperationState::Completed);op.settings=Settings::fromValidated(Settings::defaults());
+  for(const auto* id:{"forgettable","retained-deletion","retained-sharing"}){
+   OperationItem item;item.artifact.id=id;item.artifact.name=QString(id)+".png";item.uploadStatus="uploaded";
+   item.receipt.destination={"opaque","p1","r1",{{"workspace","w"}},{{"mode","session"},{"reference",QJsonValue::Null}}};
+   item.receipt.objectReference={{"schemaVersion",1},{"key",QString(id)+".png"}};
+   item.receipt.publicationId=QString("pub-")+id;item.receipt.directUrl="https://example.invalid/"+QString(id)+".png";
+   op.items.append(item);
+  }
+  QVERIFY(!store.saveOperation(op));
+  QJsonObject shareDoc{{"id","share-1"},{"historyId","retained-sharing"},{"action","create"},{"state","completed"},{"status","unknown"},{"receipt",op.items[2].receipt.toJson()},{"progress",QJsonObject{}}};
+  QVERIFY(!store.saveSharing(shareDoc));
+  const auto target=[](const QString& id,const QString& status,const QJsonObject& progress){
+   return QJsonObject{{"historyId",id},{"status",status},{"progress",progress}};
+  };
+  QVERIFY(!store.saveDeletion({{"id","del"},{"state","completed"},{"items",QJsonArray{
+   target("forgettable","failed",{{"schemaVersion",1},{"target",QJsonObject{}}}),
+   target("retained-deletion","failed",{{"schemaVersion",1},{"phase","delete_intent"}})
+  }}}));
+  for(const auto* id:{"forgettable","retained-deletion","retained-sharing"}){
+   QVERIFY(!store.saveError({
+    {"id",QString("err-")+id},{"time","2026-12-24T08:00:00.000Z"},{"kind","deletion"},
+    {"code","destination_removed"},{"subject",QString("deletion:")+id},{"resolved",false},
+    {"historyId",id},{"nextSteps",QJsonArray{"remove_from_history","show_in_history"}}
+   },100,{}));
+  }
+  QCOMPARE(store.errorEntry("err-forgettable")["nextSteps"].toArray(),QJsonArray({"remove_from_history","show_in_history"}));
+  QCOMPARE(store.errorEntry("err-retained-deletion")["nextSteps"].toArray(),QJsonArray({"show_in_history"}));
+  QCOMPARE(store.errorEntry("err-retained-sharing")["nextSteps"].toArray(),QJsonArray({"show_in_history"}));
+  const auto listed=store.listErrors({}).value("entries").toArray();
+  QCOMPARE(listed.size(),3);
+  for(const auto& value:listed){
+   const auto entry=value.toObject();
+   const auto id=entry["id"].toString();
+   if(id=="err-forgettable")QCOMPARE(entry["nextSteps"].toArray(),QJsonArray({"remove_from_history","show_in_history"}));
+   else QCOMPARE(entry["nextSteps"].toArray(),QJsonArray({"show_in_history"}));
+  }
+  // Once the share-link change settles, remove_from_history becomes offered again.
+  shareDoc["status"]="shared";
+  QVERIFY(!store.saveSharing(shareDoc));
+  QCOMPARE(store.errorEntry("err-retained-sharing")["nextSteps"].toArray(),QJsonArray({"remove_from_history","show_in_history"}));
+ }
 };
 QTEST_GUILESS_MAIN(HistoryTest)
 #include "test_history.moc"

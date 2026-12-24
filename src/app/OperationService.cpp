@@ -148,7 +148,10 @@ ActionSettings routeOf(const Operation& op) {
 }
 QJsonObject uploadReviewOptions(const Operation& op,const ProviderRegistry& providers) {
  const auto route=routeOf(op);
- if(route.destination!="upload"||op.destination.profileId.isEmpty())return {{"destination","local"},{"sharingMode","local"},{"links",false},{"summary",op.settings.archive.keepUploads?putgd::strings::resident::operation_service::save_to_the_local_archive():putgd::strings::resident::operation_service::no_output_enabled_save_a()}};
+ if(route.destination!="upload"||op.destination.profileId.isEmpty()){
+  const bool archive=op.settings.archive.keepUploads;
+  return {{"destination","local"},{"sharingMode",archive?"local":"none"},{"links",false},{"summary",archive?putgd::strings::resident::operation_service::save_to_the_local_archive():putgd::strings::resident::operation_service::no_output_enabled_save_a()}};
+ }
  const auto profile=op.settings.profiles.value(op.destination.profileId);
  auto mode=route.publicationMode;
  if(mode=="default")if(auto provider=providers.find(op.destination.providerId))mode=provider->defaultPublicationMode(op.destination);

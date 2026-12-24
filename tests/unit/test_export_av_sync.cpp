@@ -1,14 +1,23 @@
 #include "core/KeptSpans.h"
+#include "editor/EditDocument.h"
 #include "record/AvSync.h"
 #include "record/ClipExporter.h"
+#include <QBuffer>
 #include <QFile>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QImageWriter>
 #include <QJsonObject>
+#include <QPainter>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <thread>
 #include <utility>
 #include <vector>
 extern "C" {
@@ -1050,6 +1059,254 @@ private slots:
     // last frame, so driveVideo shows 1.133 s there. A cover at 1.017-1.033 s
     // lies in the 1.000 s picture's display: that picture is covered, the 1.133 s
     // one is not. Nothing the output-time or capture-time rule covers is lost.
+    // #3781: recording text labels reuse editor::TextGraphic so plain labels stay
+    // pixel-identical across styles and emoji labels render as color pictures in
+    // both review preview and worker-thread exported video.
+    void textLabelPreviewMatchesExport() {
+        auto makeEmojiFont = [](const QString& familyName) {
+            auto be16 = [](QByteArray& out, quint16 v) { char b[2]; qToBigEndian(v, b); out.append(b, 2); };
+            auto be32 = [](QByteArray& out, quint32 v) { char b[4]; qToBigEndian(v, b); out.append(b, 4); };
+            auto solidPng = [](const QColor& c) {
+                QImage img(16, 16, QImage::Format_ARGB32); img.fill(Qt::transparent);
+                for (int y = 2; y < 14; ++y) for (int x = 2; x < 14; ++x) img.setPixelColor(x, y, c);
+                QByteArray png; QBuffer buf(&png); buf.open(QIODevice::WriteOnly); QImageWriter(&buf, "png").write(img);
+                return png;
+            };
+            const QByteArray png1 = solidPng(QColor(0, 188, 212)), png2 = solidPng(QColor(34, 197, 94));
+            QByteArray cbdt; be32(cbdt, 0x00030000);
+            auto addGlyph = [&](const QByteArray& png) {
+                const quint32 off = quint32(cbdt.size()) - 4;
+                cbdt.append(char(16)).append(char(16)).append(char(0)).append(char(16)).append(char(16));
+                be32(cbdt, quint32(png.size())); cbdt.append(png); return off;
+            };
+            const quint32 off1 = addGlyph(png1), off2 = addGlyph(png2), offEnd = quint32(cbdt.size()) - 4;
+            QByteArray cblc; be32(cblc, 0x00030000); be32(cblc, 1);
+            be32(cblc, 56); be32(cblc, 28); be32(cblc, 1); be32(cblc, 0);
+            cblc.append(char(16)).append(char(0)).append(char(16)).append(QByteArray(9, 0)).append(QByteArray(12, 0));
+            be16(cblc, 1); be16(cblc, 2); cblc.append(char(16)).append(char(16)).append(char(32)).append(char(1));
+            be16(cblc, 1); be16(cblc, 2); be32(cblc, 8);
+            be16(cblc, 1); be16(cblc, 17); be32(cblc, 4); be32(cblc, off1); be32(cblc, off2); be32(cblc, offEnd);
+            QByteArray cmap; be16(cmap, 0); be16(cmap, 1); be16(cmap, 3); be16(cmap, 10); be32(cmap, 12);
+            be16(cmap, 12); be16(cmap, 0); be32(cmap, 16 + 24); be32(cmap, 0); be32(cmap, 2);
+            be32(cmap, 0x1F389); be32(cmap, 0x1F389); be32(cmap, 2);
+            be32(cmap, 0x1F680); be32(cmap, 0x1F680); be32(cmap, 1);
+            QByteArray head(54, 0);
+            qToBigEndian<quint32>(0x00010000, head.data() + 0); qToBigEndian<quint32>(0x00010000, head.data() + 4);
+            qToBigEndian<quint32>(0x5F0F3CF5, head.data() + 12); qToBigEndian<quint16>(0x000B, head.data() + 16);
+            qToBigEndian<quint16>(1024, head.data() + 18); qToBigEndian<qint16>(-256, head.data() + 38);
+            qToBigEndian<qint16>(1024, head.data() + 40); qToBigEndian<qint16>(1024, head.data() + 42);
+            qToBigEndian<quint16>(8, head.data() + 46); qToBigEndian<qint16>(2, head.data() + 48);
+            QByteArray hhea(36, 0);
+            qToBigEndian<quint32>(0x00010000, hhea.data() + 0); qToBigEndian<qint16>(900, hhea.data() + 4);
+            qToBigEndian<qint16>(-250, hhea.data() + 6); qToBigEndian<quint16>(1024, hhea.data() + 10);
+            qToBigEndian<qint16>(1, hhea.data() + 18); qToBigEndian<quint16>(3, hhea.data() + 34);
+            QByteArray hmtx; for (int i = 0; i < 3; ++i) { be16(hmtx, 1024); be16(hmtx, 0); }
+            QByteArray maxp; be32(maxp, 0x00005000); be16(maxp, 3);
+            QByteArray os2(96, 0);
+            qToBigEndian<quint16>(4, os2.data() + 0); qToBigEndian<qint16>(1024, os2.data() + 2);
+            qToBigEndian<quint16>(400, os2.data() + 4); qToBigEndian<quint16>(5, os2.data() + 6);
+            qToBigEndian<quint16>(0x0040, os2.data() + 62); qToBigEndian<quint16>(0xFFFF, os2.data() + 64); qToBigEndian<quint16>(0xFFFF, os2.data() + 66);
+            qToBigEndian<qint16>(900, os2.data() + 68); qToBigEndian<qint16>(-250, os2.data() + 70);
+            qToBigEndian<quint16>(900, os2.data() + 74); qToBigEndian<quint16>(250, os2.data() + 76);
+            QByteArray post(32, 0); qToBigEndian<quint32>(0x00030000, post.data() + 0);
+            auto utf16be = [&](const QString& s) { QByteArray b; for (const QChar ch : s) be16(b, ch.unicode()); return b; };
+            const QList<QPair<quint16, QByteArray>> names{{1, utf16be(familyName)}, {2, utf16be("Regular")}, {4, utf16be(familyName)}, {6, utf16be(familyName)}};
+            QByteArray name; be16(name, 0); be16(name, quint16(names.size())); be16(name, quint16(6 + names.size() * 12));
+            QByteArray nameStr;
+            for (const auto& [id, bytes] : names) { be16(name, 3); be16(name, 1); be16(name, 0x0409); be16(name, id); be16(name, quint16(bytes.size())); be16(name, quint16(nameStr.size())); nameStr.append(bytes); }
+            name.append(nameStr);
+            const QList<QPair<QByteArray, QByteArray>> tables{{"CBDT", cbdt}, {"CBLC", cblc}, {"OS/2", os2}, {"cmap", cmap}, {"head", head}, {"hhea", hhea}, {"hmtx", hmtx}, {"maxp", maxp}, {"name", name}, {"post", post}};
+            QByteArray sfnt; be32(sfnt, 0x00010000); be16(sfnt, quint16(tables.size())); be16(sfnt, 128); be16(sfnt, 3); be16(sfnt, quint16(tables.size() * 16 - 128));
+            quint32 offset = quint32(12 + tables.size() * 16); QByteArray body;
+            auto checksum = [](const QByteArray& data) {
+                quint32 sum = 0; for (qsizetype i = 0; i < data.size(); i += 4) { quint32 w = 0; for (int j = 0; j < 4; ++j) w = (w << 8) | (i + j < data.size() ? quint8(data[i + j]) : 0); sum += w; } return sum;
+            };
+            for (const auto& [tag, data] : tables) {
+                sfnt.append(tag); be32(sfnt, checksum(data)); be32(sfnt, offset); be32(sfnt, quint32(data.size()));
+                body.append(data); while (body.size() % 4) body.append('\0'); offset = quint32(12 + tables.size() * 16 + body.size());
+            }
+            return sfnt + body;
+        };
+        const QSize canvas(cutclip::width, cutclip::height);
+        const QRect labelRect(140, 44, 420, 50);
+        const QRect inspectRect(128, 30, 444, 84);
+        QImage base(canvas, QImage::Format_RGB32);
+        base.fill(QColor(96, 96, 96));
+
+        // 1. Plain label without emoji: pixel-identical across light/dark outline styles
+        //    between review preview, pre-encode export, image editor, and legacy addText.
+        for (const QString& hex : {QStringLiteral("#dc2626"), QStringLiteral("#111317"), QStringLiteral("#facc15"), QStringLiteral("#ffffff")}) {
+            putgd::RecordingMask mask{"plain", "text", labelRect, 0, cutclip::durationUs};
+            mask.mark.color = hex;
+            mask.mark.size = 32;
+            mask.mark.text = QString::fromUtf8("ÄÖÜäöüß 123");
+            putgd::RecordingEdit edit;
+            edit.masks = {mask};
+            const FrameOverlays overlays(edit);
+            QVERIFY(overlays.labels.contains(0));
+            QVERIFY(!overlays.labels[0].outline.isEmpty());
+            QVERIFY(overlays.labels[0].picture.isNull());
+
+            QImage review = base, preExport = base, legacy = base;
+            paintReviewOverlays(review, overlays, canvas, 800'000, 800'000);
+            paintAnnotations(preExport, edit.masks, canvas, 800'000, overlays.labels);
+            putgd::editor::EditDocument doc(base);
+            doc.add(annotationShape(mask));
+            const QImage editorImg = doc.render();
+            {
+                QFont font; font.setPixelSize(mask.mark.size); font.setBold(true);
+                QPainterPath path;
+                path.addText(QPointF(mask.rect.left(), mask.rect.top() + QFontMetrics(font).ascent()), font, mask.mark.text);
+                const QColor color(hex);
+                const QColor outlineColor = color.lightnessF() > 0.6 ? QColor(20, 20, 20) : QColor(255, 255, 255);
+                QPainter p(&legacy);
+                p.setRenderHint(QPainter::Antialiasing, true);
+                p.setRenderHint(QPainter::TextAntialiasing, true);
+                p.setPen(QPen(outlineColor, std::max(2.0, mask.mark.size / 7.0), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.setBrush(Qt::NoBrush); p.drawPath(path);
+                p.setPen(Qt::NoPen); p.setBrush(color); p.drawPath(path);
+            }
+            QCOMPARE(review, preExport);
+            QCOMPARE(review, editorImg);
+            QCOMPARE(review, legacy);
+        }
+
+        auto meanDiff = [](const QImage& a, const QImage& b, const QRect& r) {
+            double total = 0; int count = 0;
+            for (int y = r.top(); y <= r.bottom(); ++y) {
+                for (int x = r.left(); x <= r.right(); ++x) {
+                    const auto pa = a.pixel(x, y), pb = b.pixel(x, y);
+                    total += std::abs(qRed(pa) - qRed(pb)) + std::abs(qGreen(pa) - qGreen(pb)) + std::abs(qBlue(pa) - qBlue(pb));
+                    count += 3;
+                }
+            }
+            return count ? total / count : 0.0;
+        };
+        auto runExportOnWorker = [&](const putgd::RecordingEdit& edit, const QString& file, QImage& out, bool& unsupported) -> putgd::Error {
+            unsupported = false;
+            ExportRequest req;
+            req.input = cut_;
+            req.output = dir_.filePath(file);
+            req.durationUs = cutclip::durationUs;
+            req.canvas = canvas;
+            req.edit = edit;
+            req.labels = freezeLabels(edit.masks);
+            req.config.format = "mp4";
+            req.config.codec = "h264";
+            req.config.fps = cutclip::fps;
+            ExportResult res;
+            std::atomic_bool cancelled{false};
+            putgd::Error err;
+            std::thread worker([&] { err = putgd::record::exportClip(req, res, cancelled); });
+            worker.join();
+            if (err.code == "recording_unsupported") { unsupported = true; return {}; }
+            if (err) return err;
+            return previewFrame(req.output, {}, req.config, 100'000, cutclip::width, canvas, out);
+        };
+
+        // End-to-end preview vs exported video for a plain label without emoji.
+        {
+            putgd::RecordingEdit edit;
+            edit.trimStart = 700'000;
+            edit.trimEnd = 1'000'000;
+            putgd::RecordingMask mask{"plain-export", "text", labelRect, 0, cutclip::durationUs};
+            mask.mark.color = "#dc2626";
+            mask.mark.size = 32;
+            mask.mark.text = QString::fromUtf8("Äöü 123");
+            edit.masks = {mask};
+            QImage previewImg, exportedImg;
+            putgd::RecordingConfig cfg;
+            QVERIFY(!previewFrame(cut_, edit, cfg, 800'000, cutclip::width, canvas, previewImg));
+            bool unsupported = false;
+            const auto err = runExportOnWorker(edit, "plain-label.mp4", exportedImg, unsupported);
+            if (unsupported) QSKIP("mp4 export unavailable in this FFmpeg");
+            QVERIFY2(!err, qPrintable(err.code + ": " + err.message));
+            QCOMPARE(exportedImg.size(), previewImg.size());
+            const double diff = meanDiff(previewImg, exportedImg, inspectRect);
+            QVERIFY2(diff < 8.0, qPrintable(QStringLiteral("plain label preview vs export diff=%1").arg(diff)));
+        }
+
+        // 2. Emoji + outline label: color emoji render identically in review preview,
+        //    playback, image editor, and worker-thread exported video.
+        const QString family = QStringLiteral("PutgdTestEmoji3781");
+        const int fontId = QFontDatabase::addApplicationFontFromData(makeEmojiFont(family));
+        QVERIFY2(fontId >= 0, "failed to load synthetic CBDT/CBLC test font");
+        const QFont savedAppFont = QGuiApplication::font();
+        const auto cleanup = qScopeGuard([&] {
+            QGuiApplication::setFont(savedAppFont);
+            QFontDatabase::removeApplicationFont(fontId);
+        });
+        QFont appFont = savedAppFont;
+        appFont.setFamily(family);
+        QGuiApplication::setFont(appFont);
+
+        putgd::RecordingEdit emojiEdit;
+        emojiEdit.trimStart = 700'000;
+        emojiEdit.trimEnd = 1'000'000;
+        putgd::RecordingMask emojiMask{"emoji", "text", labelRect, 0, cutclip::durationUs};
+        emojiMask.mark.color = "#dc2626";
+        emojiMask.mark.size = 36;
+        emojiMask.mark.text = QString::fromUtf8("Äöü \xF0\x9F\x9A\x80 \xF0\x9F\x8E\x89");
+        emojiEdit.masks = {emojiMask};
+
+        const FrameOverlays emojiOverlays(emojiEdit);
+        QVERIFY(emojiOverlays.labels.contains(0));
+        QVERIFY(!emojiOverlays.labels[0].outline.isEmpty());
+        QVERIFY(!emojiOverlays.labels[0].picture.isNull());
+
+        QImage reviewEmoji = base, preExportEmoji = base;
+        paintReviewOverlays(reviewEmoji, emojiOverlays, canvas, 800'000, 800'000);
+        paintAnnotations(preExportEmoji, emojiEdit.masks, canvas, 800'000, emojiOverlays.labels);
+        putgd::editor::EditDocument emojiDoc(base);
+        emojiDoc.add(annotationShape(emojiMask));
+        const QImage editorEmoji = emojiDoc.render();
+        QCOMPARE(reviewEmoji, preExportEmoji);
+        QCOMPARE(reviewEmoji, editorEmoji);
+
+        QImage previewEmoji;
+        putgd::RecordingConfig cfg;
+        QVERIFY(!previewFrame(cut_, emojiEdit, cfg, 800'000, cutclip::width, canvas, previewEmoji));
+        QImage playbackEmoji;
+        FrameSequence seq;
+        QVERIFY(!seq.open(cut_, 700'000));
+        seq.playSpan(emojiOverlays, cutclip::fps, 700'000, 900'000, cutclip::width, canvas,
+                     [](qint64) { return true; },
+                     [&](const QImage& image, qint64, qint64 shown) {
+                         if (shown >= 800'000) { playbackEmoji = image; return false; }
+                         return true;
+                     });
+        QVERIFY(!playbackEmoji.isNull());
+        QImage exportedEmoji;
+        bool unsupportedEmoji = false;
+        const auto errEmoji = runExportOnWorker(emojiEdit, "emoji-label.mp4", exportedEmoji, unsupportedEmoji);
+        if (unsupportedEmoji) QSKIP("mp4 export unavailable in this FFmpeg");
+        QVERIFY2(!errEmoji, qPrintable(errEmoji.code + ": " + errEmoji.message));
+
+        auto checkEmojiPixels = [&](const QImage& img, const char* where) {
+            int red = 0, white = 0, teal = 0, lime = 0;
+            int redMaxX = -1, tealMinX = 9999, tealMaxX = -1, limeMinX = 9999;
+            for (int y = inspectRect.top(); y <= inspectRect.bottom(); ++y) {
+                for (int x = inspectRect.left(); x <= inspectRect.right(); ++x) {
+                    const auto p = img.pixel(x, y);
+                    const int r = qRed(p), g = qGreen(p), b = qBlue(p);
+                    if (r > 170 && g < 80 && b < 80) { ++red; redMaxX = std::max(redMaxX, x); }
+                    if (r > 210 && g > 210 && b > 210) ++white;
+                    if (b > 145 && g > 135 && r < 70) { ++teal; tealMinX = std::min(tealMinX, x); tealMaxX = std::max(tealMaxX, x); }
+                    if (g > 145 && r < 90 && b < 125) { ++lime; limeMinX = std::min(limeMinX, x); }
+                }
+            }
+            QVERIFY2(red > 50 && white > 50, qPrintable(QStringLiteral("%1: outline text lost red=%2 white=%3").arg(where).arg(red).arg(white)));
+            QVERIFY2(teal > 30, qPrintable(QStringLiteral("%1: first color emoji missing teal=%2").arg(where).arg(teal)));
+            QVERIFY2(lime > 30, qPrintable(QStringLiteral("%1: second color emoji missing lime=%2").arg(where).arg(lime)));
+            QVERIFY2(tealMinX > redMaxX && limeMinX > tealMaxX,
+                     qPrintable(QStringLiteral("%1: ordering wrong redMax=%2 teal=[%3,%4] limeMin=%5").arg(where).arg(redMaxX).arg(tealMinX).arg(tealMaxX).arg(limeMinX)));
+        };
+        checkEmojiPixels(previewEmoji, "previewFrame");
+        checkEmojiPixels(playbackEmoji, "FrameSequence::playSpan");
+        checkEmojiPixels(exportedEmoji, "exportClip");
+        const double emojiDiff = meanDiff(previewEmoji, exportedEmoji, inspectRect);
+        QVERIFY2(emojiDiff < 8.0, qPrintable(QStringLiteral("emoji label preview vs export diff=%1").arg(emojiDiff)));
+    }
 };
 QTEST_MAIN(ExportAvSync)
 #include "test_export_av_sync.moc"

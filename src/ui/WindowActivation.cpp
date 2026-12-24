@@ -3,6 +3,7 @@
 #include "platform/wayland/MinimizedWindow.h"
 #endif
 #ifdef PUTGD_HYPRLAND_ACTIVATION
+#include "core/HostEnvironment.h"
 #include "platform/NativeSession.h"
 #include "platform/hyprland/HyprlandIpc.h"
 #include <QCoreApplication>
@@ -82,13 +83,23 @@ bool askedWithItsTime(QWidget* window, const QString& token)
 }
 
 #ifdef PUTGD_HYPRLAND_ACTIVATION
+bool hyprlandDesktop()
+{
+    if (desktopNamesHyprland()) return true;
+    if (!qEnvironmentVariableIsEmpty("XDG_CURRENT_DESKTOP")) return false;
+    // putgd-ui --edit-image clears XDG_CURRENT_DESKTOP for Qt's generic theme after host::keep() (#3828).
+    for (const auto& desktop : host::environment().value(QStringLiteral("XDG_CURRENT_DESKTOP")).split(':', Qt::SkipEmptyParts))
+        if (desktop.compare(QLatin1String("Hyprland"), Qt::CaseInsensitive) == 0) return true;
+    return false;
+}
+
 // Hyprland leaves misc:focus_on_activate off by default, so an xdg-activation request
 // only marks the window urgent even with a click's token, and its global shortcuts carry
 // no token (#3550). Ask Hyprland to focus this process's own window, only when a click or
 // hotkey asked for it.
 void focusOnHyprland(QWidget* window)
 {
-    if (!window || !desktopNamesHyprland() || HyprlandIpc::requestSocket().isEmpty()) return;
+    if (!window || !hyprlandDesktop() || HyprlandIpc::requestSocket().isEmpty()) return;
     auto* top = window->window();
     if (!top) return;
     const bool wayland = QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
@@ -104,6 +115,7 @@ void focusOnHyprland(QWidget* window)
         static const QRegularExpression hexAddress(QStringLiteral("^0x[0-9a-fA-F]+$"));
         int matches = 0;
         QString address;
+        bool floating = false;
         for (const auto& value : document.array()) {
             const auto client = value.toObject();
             if (!client["mapped"].toBool(false)) continue;
@@ -111,16 +123,29 @@ void focusOnHyprland(QWidget* window)
             if (client["title"].toString() != title) continue;
             if (++matches > 1) { ipc->deleteLater(); return; }
             address = client["address"].toString();
+            floating = client["floating"].toBool(false);
         }
         if (matches != 1 || !hexAddress.match(address).hasMatch()) { ipc->deleteLater(); return; }
+        // Focusing a floating window does not raise it above another floating window on Hyprland.
+        auto raiseFloating = [ipc, guard, address, floating](bool legacy) {
+            if (!floating || !guard) { ipc->deleteLater(); return; }
+            const QString command = legacy
+                ? QStringLiteral("dispatch alterzorder top,address:%1").arg(address)
+                : QStringLiteral("dispatch hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:%1\" })").arg(address);
+            ipc->request(command, [ipc](QByteArray, Error) { ipc->deleteLater(); });
+        };
         // Hyprland 0.56+ with a Lua configuration takes the dispatcher as Lua; older ones the legacy form.
         ipc->request(QStringLiteral("dispatch hl.dsp.focus({ window = \"address:%1\" })").arg(address),
-                     [ipc, guard, wayland, address](QByteArray reply, Error err) {
+                     [ipc, guard, wayland, address, raiseFloating](QByteArray reply, Error err) {
             if (!err && !HyprlandIpc::okReply(reply) && guard && !(wayland && guard->isActiveWindow())) {
                 ipc->request(QStringLiteral("dispatch focuswindow address:%1").arg(address),
-                             [ipc](QByteArray, Error) { ipc->deleteLater(); });
+                             [ipc, raiseFloating](QByteArray legacyReply, Error legacyErr) {
+                    if (!legacyErr && HyprlandIpc::okReply(legacyReply)) { raiseFloating(true); return; }
+                    ipc->deleteLater();
+                });
                 return;
             }
+            if (!err && HyprlandIpc::okReply(reply)) { raiseFloating(false); return; }
             ipc->deleteLater();
         });
     });

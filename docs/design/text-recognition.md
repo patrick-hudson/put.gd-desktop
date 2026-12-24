@@ -1466,9 +1466,9 @@ other tool active it does not. The user's side is in the
     - **Names glued to their program:** one part ending in a secret word (`PGPASSWORD`, `SSHPASS`,
       `VAULTTOKEN`), not a word that only ends in `pass` (`BYPASS`, `COMPASS`). Also `psk`, `sessionid`,
       `csrftoken`, `PHPSESSID`, `JSESSIONID`, and WPA, PRE-SHARED, NETWORK, WIRELESS, SECURITY, SETUP,
-      RECOVERY and SDK before KEY.
+      RECOVERY, SDK, LICENSE, LICENCE, PRODUCT and ACTIVATION before KEY (#3780).
     - **Labels.** One to four words that name a secret (by the setting-name rule, `Secret Key`,
-      `Client secret`, `Wi-Fi Password`), a 2FA code (`Recovery code`, `Setup key`) or a password in one
+      `Client secret`, `Wi-Fi Password`, `Product License Key`), a 2FA code (`Recovery code`, `Setup key`) or a password in one
       of about 30 languages (`Passwort`, `Mot de passe`, `Пароль`, `密码`, `パスワード`, `Hasło`, `كلمة المرور`,
       `סיסמה`…), including compound Wi-Fi or WLAN password and network-key labels, hyphenated or with
       a colon joined to the value (#3824), their words a word space apart. Then:
@@ -1610,7 +1610,8 @@ other tool active it does not. The user's side is in the
     Key matches that share a word are one match.
   - Limits (#1941): short-lived sign-in codes from an authenticator app or a text message (any six
     digits look alike; a list under a one-time or single-use codes heading is read as recovery codes),
-    licence keys, a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
+    unlabelled licence keys (labelled license, product and activation keys are covered under **Labels** above, #3780),
+    a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
     length, six to ten digits, right after a sentence under a recovery codes heading are read as codes.
     A value with no digit far from its
     label, a password whose label recognition reads too far from it, and a seed phrase with no label above
@@ -3677,9 +3678,9 @@ and 54 and 56 wrong, and the third 1,268 right.
     read, though people can read it (it is below the WCAG minimum), so nothing in it is checked.
   - A phone number in a right-to-left paragraph with no direction marks. It is shown with its digit groups in
     reverse order (`5388 555 (210) 1+` for `+1 (210) 555 5388`), and only part of it is covered.
-  - One-time codes, licence and product keys, a card's CVC, and the path of a share link. No built-in rule
-    looks for them, since none has a shape of its own; a word or pattern in the user's redaction list can
-    still find one.
+  - One-time codes, unlabelled licence and product keys, a card's CVC, and the path of a share link. No built-in rule
+    looks for them, since none has a shape of its own (labelled license, product and activation keys are covered
+    under **Labels**, #3780); a word or pattern in the user's redaction list can still find an unlabelled one.
 - Emoji with no colour (👀, 💀, 🖤, 🤍 and 💬 as Noto draws them) are not found. In desktop
   acceptance, 🇬🇧 at the tested editors' default size and Noto's ☕ on white at 150% zoom were
   missed too. Plain-shape emoji (🔴, 🟩, keycaps, ➡️) are never named, and emoji that an app
