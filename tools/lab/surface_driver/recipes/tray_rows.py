@@ -382,15 +382,15 @@ def _lines(ctx, image):
 
 
 def _titled(lines, title):
-    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it, and a small letter as its capital:
-    "Last action failed" was read as "Last action Failed" (Mint, 2026-12-24)."""
-    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title), line, re.I) for line in lines)
+    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it, a small letter as its capital, and
+    the round ends of the tooltip as a letter on each side: "Last action Failed" (Mint), "v Uploading N" (Fedora, both 2026-12-24)."""
+    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title) + r'(?: \S)?', line, re.I) for line in lines)
 
 
 def _named(lines):
     """The tooltip has put.gd's name, perhaps with the season's greeting, and nothing under that. The picture beside it can be read as a
-    letter or two before it, and an exclamation mark as a letter."""
-    return bool(re.fullmatch('[a-z0-9]{0,2}putgd(happyholidays[li1]?)?', re.sub('[^a-z0-9]', '', ' '.join(lines).lower())))
+    letter or two before it, an exclamation mark as a letter, and the tooltip's round end as one more."""
+    return bool(re.fullmatch('[a-z0-9]{0,2}putgd(happyholidays[li1]?)?[a-z0-9]?', re.sub('[^a-z0-9]', '', ' '.join(lines).lower())))
 
 
 def _progress(lines):
