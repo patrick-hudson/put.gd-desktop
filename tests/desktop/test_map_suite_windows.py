@@ -129,7 +129,8 @@ class Windows(unittest.TestCase):
         probe = types.SimpleNamespace(x11_windows=lambda query: shown, x11_hit=lambda point: hits,
                                       run=lambda *_: 'Monitors: 1\n 0: +*Virtual-1 1280/338x800/211+0+0  Virtual-1')
         hits.update(path=['90', '5'], client=None)
-        item = types.SimpleNamespace(name=lambda: 'Browse', has=lambda state: True, box=lambda: (100, 200, 80, 30))
+        item = types.SimpleNamespace(name=lambda: 'Browse', has=lambda state: True, box=lambda: (100, 200, 80, 30), bus=None,
+                                     property=mock.Mock(side_effect=in_guest.CannotLook('nothing is around it')))
         opened = types.SimpleNamespace(box=lambda: (0, 0, 600, 500))
         with mock.patch.dict(sys.modules, probe=probe), mock.patch.dict(in_guest.os.environ, DISPLAY=':0'), mock.patch.multiple(
                 in_guest, RUNTIME=Path('/nowhere'), our_windows=lambda: {'put.gd': opened}, processes=lambda: [dict(pid=7)],

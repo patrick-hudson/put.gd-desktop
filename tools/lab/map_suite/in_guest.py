@@ -865,7 +865,7 @@ def visible_part(item, frame, screen, across, down):
     part, around = overlap(frame, screen), item
     for _ in range(40):
         try:
-            around = Item(item.bus, *around.property('Parent'))
+            around = type(item)(item.bus, *around.property('Parent'))
             if around.path.endswith('/null') or around.role() == 'application':
                 break
             x, y, width, height = around.box()
