@@ -695,7 +695,9 @@ def execute(plan, out, red):
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):
         raise CouldntRun(why)
     limit = GUEST_DISK_GIB * guard.GIB
-    with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
+    # The reserve is for others who fill the disk while the session is in the guest.
+    reserve = 0 if plan.get('rehearsal') else RESERVE_DISK_GIB
+    with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + reserve, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
                    timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
         nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]],
                                       **({'only': plan['break']} if 'break' in plan else {})))
