@@ -172,7 +172,7 @@ class Desktop(Context):
             screen.paste((250, 250, 250), (260, 100, 380, 280))
         elif self.pointed:
             self.rested += 1
-            if self.rested > 4:                 # the icon's tooltip comes after a while
+            if self.rested > 2:                 # the icon's tooltip comes after a while
                 screen.paste((10, 10, 10), (280, 250, 380, 280))
         return screen
 
@@ -206,8 +206,11 @@ class Desktop(Context):
 
 class OverTheMenu(unittest.TestCase):
     def run_check(self, diagnostics=None, **how):
-        def menu(ctx): ctx.menu, ctx.pointed, ctx.rested = True, True, 0
-        def away(ctx, keys): ctx.menu = False
+        def click(ctx): ctx.menu, ctx.pointed, ctx.rested = not ctx.menu, True, 0       # one on the icon opens the menu or closes it
+        def menu(ctx):
+            click(ctx)
+            self.assertTrue(ctx.menu, 'the menu was open already')
+        def away(ctx, keys): click(ctx)
         shown = []
         bound = diagnostics or {'shortcuts': {'available': True, 'bindings': {name: {'bound': True} for name in ('region', 'desktop')}}}
         with (tempfile.TemporaryDirectory() as folder,

@@ -57,12 +57,17 @@ def _begin(ctx):
                       'preferences': {'notifications': False}})
 
 
-def quiet_screen(ctx):
-    """The screen once put.gd's banners are gone and nothing comes or goes. At its first start put.gd tells about the file manager's menu,
-    right where its own menu opens (Kubuntu, 2026-12-24). A pointer left on the icon brings its tooltip there (Fedora, 2026-12-24)."""
-    ctx._try_clear_screen()
+def off_the_icon(ctx):
+    """A pointer left on the tray icon brings the icon's tooltip, and that comes up where the menu does (Fedora, 2026-12-24)."""
     width, height = seen.screen(ctx).size
     ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
+
+
+def quiet_screen(ctx):
+    """The screen once put.gd's banners are gone and nothing comes or goes. At its first start put.gd tells about the file manager's menu,
+    right where its own menu opens (Kubuntu, 2026-12-24)."""
+    ctx._try_clear_screen()
+    off_the_icon(ctx)
 
     def still():
         first = seen.screen(ctx)
@@ -105,6 +110,7 @@ def closes_tray_menu(ctx):
         try:
             if not menu:
                 tray._dismiss_menu(ctx, keys=False)
+                off_the_icon(ctx)       # a tooltip would pass for the menu below, and the click that closes it opens it again
                 ctx.wait(lambda: not is_open(before, box), 'the menu is closed by hand')
             else:
                 tray._menu_frame(ctx, 'menu-open')
