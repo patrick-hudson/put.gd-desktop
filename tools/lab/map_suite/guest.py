@@ -47,7 +47,7 @@ from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
 RAM_GIB = MEMORY_MIB / 1024 + .4
 DISPLAYS = range(71, 79)      # VNC display N, SSH port 22400 + N
-STATE_SECONDS = 900         # to save a guest's state or go back to it: a busy disk took 183 seconds once, and more than 240 three times
+STATE_SECONDS = 1800        # to save a guest's state or go back to it: on a busy disk it took 183 seconds once, more than 240 three times, and 781 on 2026-12-24
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # Every December Plasma asks for a donation, in a banner that stays on the screen. It closes only while the part that
 # shows it still runs; after that the banner stayed in two guests.
