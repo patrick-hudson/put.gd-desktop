@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tests.desktop.test_surface_in_turn import Context  # noqa: E402
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.recipes import area_to_bar, in_turn, menu_shortcut, upload_limit  # noqa: E402
 
 SIZE = 35_777_216       # 34.12 MB
@@ -301,6 +301,30 @@ class OverTheMenu(unittest.TestCase):
                 self.run_check(kind=Endless, red=False)
             with self.subTest(str(trouble), after='a good try'), self.assertRaisesRegex(type(trouble), str(trouble)):
                 self.run_check(kind=type('Good', (Endless,), {'settled': Desktop.settled}), red=False)
+
+    def test_the_end_of_the_run_is_the_end(self):
+        """Nothing is put away any more after it, and it never becomes a miss of the failure on purpose."""
+        for end in (Stopped('the recipe ran out of time'), KeyboardInterrupt()):
+            asked = []
+
+            class Ended(Desktop):
+                def settled(self):
+                    raise end
+
+                def call(self, method, params):
+                    asked.append(method)
+            with self.subTest(type(end).__name__, at='a try'), self.assertRaises(type(end)):
+                self.run_check(kind=Ended, red=False)
+            self.assertEqual(asked, [])
+
+            class Later(Ended):
+                def settled(self):
+                    self.expect(False, 'operation settled')
+
+                def call(self, method, params):
+                    raise end
+            with self.subTest(type(end).__name__, at='the putting away'), self.assertRaises(type(end)):
+                self.run_check(kind=Later, red=False)
 
     def test_a_desktop_shortcut_that_closes_it_is_noticed(self):
         with self.assertRaisesRegex(RecipeFailed, '^' + menu_shortcut.KEPT):

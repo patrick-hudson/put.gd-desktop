@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 
 from tools.lab.surface_driver import seen, tray_pixels
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped, recipe
 from tools.lab.surface_driver.target import input_release, qcodes
 
 from . import in_turn, tray
@@ -126,12 +126,17 @@ def closes_tray_menu(ctx):
 
     @contextmanager
     def tidy(before, box):
-        """Puts away what a try leaves. After a failure, trouble with that is only noted: the failure is what the check has to tell."""
+        """Puts away what a try leaves. After a failure, trouble with that is only noted: the failure is what the check has to tell.
+        The end of the recipe or of the run ends this too."""
         try:
             yield
-        except BaseException:
+        except Stopped:
+            raise
+        except Exception:
             try:
                 put_away(before, box)
+            except Stopped:
+                raise
             except (RecipeFailed, RecipeBlocked) as error:
                 ctx.note('not all was put away after the failure: %s' % error)
             raise
