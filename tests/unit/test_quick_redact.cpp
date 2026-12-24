@@ -3181,6 +3181,26 @@ private slots:
   QCOMPARE(found(apart,QStringList{"card"}),QStringList{});
   const QList<RecognizedWord> email{at("write",78,25),at("to",104,12),at("jane.ro",118,38),at("e29",155,20),at("@mail.example.net",176,97),at("about",275,33)};
   QCOMPARE(found(email,QStringList{"email"}),QStringList{"email: jane.ro e29 @mail.example.net"});
+  // #2921: small-type card splits have 2 px gaps (~0.12-0.20 of line height) or a short tight box next to a taller one,
+  // and must be claimed as one card rather than half-covered as a phone.
+  const auto box=[](const QString& text,int x,int width,int height){return RecognizedWord{text,QRect(x,60,width,height),100,0};};
+  const QList<RecognizedWord> tightCard{box("with",97,24,12),box("9999993961",125,67,11),box("601945",194,41,11),box("last",238,20,12)};
+  QCOMPARE(found(tightCard,QStringList{"card","phone"}),QStringList{"card: 9999993961 601945"});
+  const QList<RecognizedWord> threePart{box("with",102,20,16),box("9999993961",126,68,16),box("601",195,17,16),box("945",214,20,16),box("last",238,20,16)};
+  QCOMPARE(found(threePart,QStringList{"card","phone"}),QStringList{"card: 9999993961 601 945"});
+  const QList<RecognizedWord> mixedHeight{box("37",562,12,8),box("2856928693378",575,77,15)};
+  QCOMPARE(found(mixedHeight,QStringList{"card","phone"}),QStringList{"card: 37 2856928693378"});
+  // Dashed timestamps, international phone numbers with '+', real-spaced IMEIs (0.25*h), and a freak tall box stay excluded.
+  const QList<RecognizedWord> stamp{box("2026-06-23",10,70,16),box("23-28-20.png",82,80,16)};
+  QCOMPARE(found(stamp,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> intlPhone{box("+86",10,24,16),box("13415148487",36,80,16)};
+  QCOMPARE(found(intlPhone,QStringList{"card","phone"}),QStringList{"phone: +86 13415148487"});
+  const QList<RecognizedWord> splitPlus{box("+",10,6,16),box("86",17,16,16),box("13415148487",35,80,16)};
+  QCOMPARE(found(splitPlus,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> imei{box("49",25,14,16),box("762691",43,41,16),box("738504",86,43,16),box("1",131,6,16)};
+  QCOMPARE(found(imei,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> tallBox{box("999",120,18,10),box("9998905176763",148,80,100)};
+  QCOMPARE(found(tallBox,QStringList{"card"}),QStringList{});
  }
  // #2331: overlapping low-confidence OCR noise on text-free photos must not glue into an unprefixed
  // key.run, and ultra-flat texture strips must not bridge wide gaps; regularly spaced faint fragmented
