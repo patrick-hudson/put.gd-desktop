@@ -20,6 +20,11 @@ def words_on(ctx, picture):
     return ' '.join(line['text'] for line in tray._ocr(ctx, ImageOps.expand(ImageOps.autocontrast(grey), 20, 255), 11))
 
 
+def ready(words):
+    """WORDS say that the bar is ready to record. The gap between two of its words is read as none now and then (Aurora, 2026-12-24)."""
+    return 'readytorecord' in ''.join(words.lower().split())
+
+
 def sizes(words):
     """Every WIDTH×HEIGHT in WORDS. The sign between them is read as an x now and then."""
     return [[int(w), int(h)] for w, h in re.findall(r'(\d{2,5})\s*[×xX*]\s*(\d{2,5})', words)]
@@ -39,7 +44,8 @@ def right_size(ctx, words, area):
 
 @recipe(NAME, needs=RECORDS, timeout=360, red=_in_turn)
 def area_to_bar(ctx):
-    """No bar before the choice. After a drag it is there, says Ready to record and the size of that area; Start on it records that area."""
+    """No bar before the choice. After a drag it is there, says Ready to record and the size of that area; Start on it records that area.
+    15 pictures a second are enough for that: a virtual machine with Hyprland draws only 22 while it records."""
     with _local(ctx):
         screen = selectors._screen(ctx)
         x, y, w, h = map(int, selectors._half(screen))
@@ -59,12 +65,12 @@ def area_to_bar(ctx):
                 with Image.open(ctx.out / frame.path) as picture:
                     words = words_on(ctx, picture)
                 ctx.note('read on the bar: ' + words)
-                ctx.expect('ready to record' in words.lower(), 'the bar says that it is ready')
+                ctx.expect(ready(words), 'the bar says that it is ready')
                 ctx.expect(right_size(ctx, words, area), 'the bar says %d × %d' % tuple(real_size(ctx, area)))
             _proof(ctx, NAME, 'the bar says that it is ready, and the size of the chosen area', read)
 
         def recorded():
-            _proof(ctx, NAME, 'Start on that bar records exactly the chosen area', lambda: selectors._recorded(ctx, rid, area=area))
+            _proof(ctx, NAME, 'Start on that bar records exactly the chosen area', lambda: selectors._recorded(ctx, rid, area=area, fps=15))
 
         def choose(rect):
             ctx.drag(pixels(ctx, screen, *rect[:2]), pixels(ctx, screen, rect[0] + rect[2], rect[1] + rect[3]))
@@ -76,7 +82,7 @@ def area_to_bar(ctx):
             selectors._stopped(ctx, rid)
         ctx.break_here()
         if getattr(ctx, '_missed', None) is not None:       # another area is chosen than the one that is looked for
-            rid = _open_record(ctx, fps=30)
+            rid = _open_record(ctx, fps=15)
             try:
                 choose(other)
                 _without(ctx, says, 'the right area')
@@ -85,7 +91,7 @@ def area_to_bar(ctx):
             finally:
                 _cancel_record(ctx, rid)
             whole_again(ctx)
-        rid = _open_record(ctx, fps=30)
+        rid = _open_record(ctx, fps=15)
         try:
             _without(ctx, there, 'a chosen area')
             choose(area)

@@ -224,6 +224,11 @@ class Recording(unittest.TestCase):
                 self.assertEqual(clips.check_source({'path': 'working.mkv', 'pauses': paused, 'size': wanted})[0], problems)
         slow = [[i * 100, 100, value, drawn(value)] for i in range(83) for value in [number(i * 100)]]
         self.assertIn('different pictures a second', '; '.join(self.grade(slow, paused)))
+        # Of 15 a second that were asked for, 12 are enough and 10 are not.
+        twelve = [[i * 1000 / 12, 1000 / 12, value, drawn(value)] for i in range(99) for value in [number(i * 1000 / 12)]]
+        self.assertIn('different pictures a second', '; '.join(self.grade(twelve, paused)))
+        self.assertEqual(self.grade(twelve, paused, fps=15), [])
+        self.assertIn('different pictures a second', '; '.join(self.grade(slow, paused, fps=15)))
 
     def test_the_pause_is_missing_and_nothing_else_is(self):
         self.assertEqual(self.grade(source(), [[5000, 5150, 690, 740]]), [])
