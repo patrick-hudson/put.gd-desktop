@@ -357,32 +357,47 @@ QRect EditorCanvas::resized(QRect r,int handle,const QPoint& d,const QRect& boun
  return r.normalized();
 }
 
-const QImage& EditorCanvas::blurTile(const Shape& shape){
+namespace {
+bool imageHasTransparency(const QImage& image){
+ if(image.isNull()||!image.hasAlphaChannel())return false;
+ if(image.depth()==32){
+  for(int y=0;y<image.height();++y){
+   const auto* row=reinterpret_cast<const QRgb*>(image.constScanLine(y));
+   for(int x=0;x<image.width();++x)if(qAlpha(row[x])<255)return true;
+  }
+  return false;
+ }
+ for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x)if(image.pixelColor(x,y).alpha()<255)return true;
+ return false;
+}
+}
+
+const EditorCanvas::Tile& EditorCanvas::blurTile(const Shape& shape){
  QString key=QString("%1%2/").arg(shape.pixelate?"P":"B").arg(shape.strength);
  for(const auto& other:doc_.shapes())if(other.kind==Shape::Kind::Redact&&other.rect.intersects(shape.rect))key+=QString(";%1,%2,%3,%4").arg(other.rect.x()).arg(other.rect.y()).arg(other.rect.width()).arg(other.rect.height());
  return cachedTile(shape,key,&EditDocument::blurPreview);
 }
-const QImage& EditorCanvas::highlightTile(const Shape& shape){
+const EditorCanvas::Tile& EditorCanvas::highlightTile(const Shape& shape){
  // Redactions and blurs in the preview's window (the box plus the reach of
  // blurs crossing its edge) change its pixels, so they key the tile.
  QString key=QString("H%1/").arg(shape.color.name());const auto window=doc_.highlightWindow(shape);
  for(const auto& other:doc_.shapes())if((other.kind==Shape::Kind::Redact||other.kind==Shape::Kind::Blur)&&other.rect.intersects(window))key+=QString(";%1,%2,%3,%4,%5").arg(other.rect.x()).arg(other.rect.y()).arg(other.rect.width()).arg(other.rect.height()).arg(other.kind==Shape::Kind::Blur?(other.pixelate?-other.strength:other.strength):0);
  return cachedTile(shape,key,&EditDocument::highlightPreview);
 }
-const QImage& EditorCanvas::cachedTile(const Shape& shape,const QString& prefix,QImage (EditDocument::*render)(const Shape&,double) const){
+const EditorCanvas::Tile& EditorCanvas::cachedTile(const Shape& shape,const QString& prefix,QImage (EditDocument::*render)(const Shape&,double) const){
  const double bucket=std::pow(2.0,std::round(std::log2(std::max(scale_,1e-3))*2)/2);
  const QString key=prefix+QString("%1,%2,%3,%4/%5/%6,%7,%8,%9").arg(shape.rect.x()).arg(shape.rect.y()).arg(shape.rect.width()).arg(shape.rect.height()).arg(bucket)
   .arg(doc_.crop().x()).arg(doc_.crop().y()).arg(doc_.crop().width()).arg(doc_.crop().height());
  auto& tile=tiles_[shape.id];tile.used=++tick_;
- if(tile.key==key)return tile.image;
- cacheBytes_-=tile.image.sizeInBytes();tile.image=(doc_.*render)(shape,bucket);tile.key=key;cacheBytes_+=tile.image.sizeInBytes();
+ if(tile.key==key)return tile;
+ cacheBytes_-=tile.image.sizeInBytes();tile.image=(doc_.*render)(shape,bucket);tile.hasTransparency=imageHasTransparency(tile.image);tile.key=key;cacheBytes_+=tile.image.sizeInBytes();
  // Least-recently painted tiles are recomputed later rather than retained.
  while(cacheBytes_>blurCacheBytes&&tiles_.size()>1){
   auto oldest=tiles_.end();for(auto it=tiles_.begin();it!=tiles_.end();++it)if(it.key()!=shape.id&&(oldest==tiles_.end()||it->used<oldest->used))oldest=it;
   if(oldest==tiles_.end())break;
   cacheBytes_-=oldest->image.sizeInBytes();tiles_.erase(oldest);
  }
- return tiles_[shape.id].image;
+ return tiles_[shape.id];
 }
 
 void EditorCanvas::documentChanged(){
@@ -400,11 +415,16 @@ void EditorCanvas::paintEvent(QPaintEvent*){
  const auto bounds=visibleBounds();const auto target=toWidget(bounds);
  // #1893: the capture style's backdrop and shadow, behind the image, exactly as export draws them.
  const auto styleGeometry=styleMargin()>0?doc_.styleGeometry():CaptureStyle::Geometry{};
- const auto paintFrame=[&]{
-  painter.save();painter.translate(target.topLeft()-QPointF(styleGeometry.padding,styleGeometry.padding)*scale_);painter.scale(scale_,scale_);
-  style::paintBackdrop(painter,doc_.captureStyle(),styleGeometry,bounds.size(),doc_.stylePicture());painter.restore();
+ const auto paintFrame=[&](QPainter& p){
+  p.save();p.translate(target.topLeft()-QPointF(styleGeometry.padding,styleGeometry.padding)*scale_);p.scale(scale_,scale_);
+  style::paintBackdrop(p,doc_.captureStyle(),styleGeometry,bounds.size(),doc_.stylePicture());p.restore();
  };
- if(styleGeometry.valid())paintFrame();else Ui::paintImageShadow(painter,target);
+ const auto restoreBackdrop=[&](QPainter& p,const QRectF& patch){
+  p.fillRect(patch.adjusted(-1,-1,1,1),canvasBackground());
+  if(styleGeometry.valid())paintFrame(p);
+  else if(!target.adjusted(4,4,-4,-4).contains(patch))Ui::paintImageShadow(p,target);
+ };
+ if(styleGeometry.valid())paintFrame(painter);else Ui::paintImageShadow(painter,target);
  // Rounded corners: the image and its marks are clipped to the capture's outline, as export cuts them.
  QPainterPath outline;if(styleGeometry.valid()&&styleGeometry.radius>0)outline.addRoundedRect(target,styleGeometry.radius*scale_,styleGeometry.radius*scale_); // rounded-box: previews the exported picture's corners (CaptureStyleRender)
  // Paint only the visible source rectangle; never allocate a scaled full frame.
@@ -412,31 +432,27 @@ void EditorCanvas::paintEvent(QPaintEvent*){
  if(!visible.isEmpty()){
   painter.setRenderHint(QPainter::SmoothPixmapTransform,scale_<1.0);
   painter.save();painter.setClipRect(visible,Qt::IntersectClip);if(!outline.isEmpty())painter.setClipPath(outline,Qt::IntersectClip);
-  doc_.paintPreviewSource(painter,target,QRectF(bounds),[&](QPainter& p,const QRectF& patch){
-   p.fillRect(patch,canvasBackground());
-   if(!target.adjusted(4,4,-4,-4).contains(patch))Ui::paintImageShadow(p,target);
-  },bounds);painter.restore();
+  doc_.paintPreviewSource(painter,target,QRectF(bounds),restoreBackdrop,bounds);painter.restore();
  }
  painter.save();painter.setClipRect(target);if(!outline.isEmpty())painter.setClipPath(outline,Qt::IntersectClip);
  painter.translate(offset_);painter.scale(scale_,scale_);painter.translate(-QPointF(bounds.topLeft()));
  // Effects paint in the export's order, whatever order they were added in:
  // redactions, then blurs (whose tiles hold the redactions they cover,
  // blurred), then highlights (which tint the blurred result), then the drawn
- // annotations. On a transparent image, restore the backdrop behind each
- // effect tile first so SourceOver replaces the unblurred base rather than
- // blending over it.
- const auto clearBehind=[&](const QRect& area){
-  if(!doc_.base().hasAlphaChannel())return;
-  const auto patch=toWidget(area);
-  painter.save();painter.setClipRect(QRectF(area),Qt::IntersectClip);
-  painter.fillRect(QRectF(area),canvasBackground());
-  painter.resetTransform();
-  if(styleGeometry.valid())paintFrame();
-  else if(!target.adjusted(4,4,-4,-4).contains(patch))Ui::paintImageShadow(painter,target);
-  painter.restore();
+ // annotations. When an effect tile carries transparency, restore the backdrop
+ // behind it first so SourceOver replaces the unblurred base instead of
+ // blending over it; opaque tiles overwrite directly and skip the extra clear.
+ const auto paintEffect=[&](const Tile& tile,const QRect& area){
+  if(tile.image.isNull()||area.isEmpty())return;
+  if(tile.hasTransparency){
+   painter.save();painter.setClipRect(QRectF(area),Qt::IntersectClip);
+   painter.resetTransform();restoreBackdrop(painter,toWidget(area));
+   painter.restore();
+  }
+  painter.drawImage(QRectF(area),tile.image);
  };
- for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Blur){const auto& tile=blurTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull()&&!area.isEmpty()){clearBehind(area);painter.drawImage(QRectF(area),tile);}}
- for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Highlight){const auto& tile=highlightTile(shape);const auto area=shape.rect.intersected(doc_.crop());if(!tile.isNull()&&!area.isEmpty()){clearBehind(area);painter.drawImage(QRectF(area),tile);}}
+ for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Blur)paintEffect(blurTile(shape),shape.rect.intersected(doc_.crop()));
+ for(const auto& shape:doc_.shapes())if(shape.kind==Shape::Kind::Highlight)paintEffect(highlightTile(shape),shape.rect.intersected(doc_.crop()));
  for(const auto& shape:doc_.shapes())if(shape.kind!=Shape::Kind::Redact&&shape.kind!=Shape::Kind::Blur&&shape.kind!=Shape::Kind::Highlight&&!(textEditor_&&shape.id==textShape_))EditDocument::paintAnnotation(painter,shape);
  // The open field shows the text being typed; painting it here as well showed it twice.
  // Copy text: the selected words are tinted with the selection colour.
