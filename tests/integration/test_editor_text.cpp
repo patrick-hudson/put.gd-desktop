@@ -224,7 +224,7 @@ private slots:
   {editor::EditDocument doc(capture());EditorWindow window(doc);setup(window);
    QJsonObject res;Error err;bool done=false;
    window.quickRedact({"email","phone","card"},[&](Error e,QJsonObject r){err=e;res=r;done=true;},{},{},{"email"});
-   QVERIFY(QTest::qWaitFor([&]{return done;},5000));QVERIFY(!err);
+   PUTGD_TRY_VERIFY_WITH_TIMEOUT(done,5000);QVERIFY(!err);
    QCOMPARE(res["created"].toArray().size(),2);
    QCOMPARE(res["counts"].toObject()["email"].toInt(),1);
    QCOMPARE(res["counts"].toObject()["phone"].toInt(),0);
