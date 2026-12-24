@@ -93,7 +93,7 @@ class FakeContext(Context):
             self.operations['op-1']['state'] = 'failed'
             self.local = {'status': 'failed', 'path': ''}
         if name == 'history_saved_copy':
-            row['path'] = '/tmp/private/copy.png'
+            row.update(save=lambda name: ('/tmp/private/copy.png', 0), same=lambda path: None)
         return row
 
     def state(self):
