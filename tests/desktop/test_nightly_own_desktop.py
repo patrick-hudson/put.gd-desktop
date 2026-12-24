@@ -46,12 +46,16 @@ class Starting(unittest.TestCase):
     def start(self, host, nice, result=None):
         """The command, its environment and what was written. RESULT is raised when it is an error."""
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(own.os, 'getpriority', return_value=nice), \
-                mock.patch.object(own.signal, 'signal'), mock.patch.object(own.os, 'dup2'), \
+                mock.patch.object(own, 'BASE', Path(tmp)/'base'), mock.patch.object(own.signal, 'signal'), mock.patch.object(own.os, 'dup2'), \
                 mock.patch.object(own, 'nixos_tools', side_effect=lambda environment, _: dict(environment, PATH='/tools/bin')), \
                 mock.patch.object(own, 'finish', side_effect=[result or '']) as finish, mock.patch('builtins.print'), \
                 mock.patch('traceback.print_exc'):
+            for old in ('v26.1222.1-nightly', 'v26.1223.1-nightly', TAG):
+                (Path(tmp)/'base/builds'/old).mkdir(parents=True)
+                os.utime(Path(tmp)/'base/builds'/old, (int(old[4:8]),)*2)
             written = Path(tmp)/'new/own-desktop.json'
             own.main([TAG, host, str(written)])
+            self.assertEqual({p.name for p in (Path(tmp)/'base/builds').iterdir()}, {'v26.1223.1-nightly', TAG})
             command, environment, seconds, _stop = finish.call_args.args
             self.assertLessEqual(own.SECONDS+2*own.GRACE, nightly_desktops.OWN_DESKTOP_TIMEOUT)
             return command, environment, json.loads(written.read_text())
@@ -63,6 +67,7 @@ class Starting(unittest.TestCase):
             self.assertEqual(command[command.index('--recipes')+1], 'recording_long.whole_monitor')
             self.assertEqual(command[command.index('--package')+1], 'appimage')
             self.assertEqual(environment[guard.TIER1_VARIABLE], '1')
+            self.assertEqual(environment['PUTGD_MAP_SUITE_BASE'], str(own.BASE))
             self.assertEqual(environment['PATH'] == '/tools/bin', host == 'nixos66')
 
     def test_under_nice_the_user_manager_starts_it_so_that_putgd_is_not(self):
@@ -70,6 +75,7 @@ class Starting(unittest.TestCase):
         self.assertEqual(command[:2], ['systemd-run', '--user'])
         self.assertNotIn('nice', ' '.join(command).lower())
         self.assertIn(guard.TIER1_VARIABLE+'=1', command)
+        self.assertIn('PUTGD_MAP_SUITE_BASE='+str(own.BASE), command)
         service = (own.ROOT/'tools/lab/putgd-map-round.service').read_text()
         self.assertIn('UnsetEnvironment='+own.SESSION+'\n', service)
         self.assertIn('UnsetEnvironment='+own.SESSION, command)

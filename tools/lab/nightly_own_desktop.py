@@ -10,6 +10,8 @@ desktop's lock. RESULT gets one JSON object: status (green, red or not_run), ass
 
 It runs once. The picture stops by chance, so a second try would hide what the first one found. Only the check itself makes
 it red; whatever keeps it from running leaves it not run.
+
+It works in BASE, where nobody else writes, and clears that up as a round of the map does: a build takes 650 MB every night.
 """
 import json
 import os
@@ -26,6 +28,8 @@ if str(ROOT) not in sys.path:
 from tools.lab.map_suite import guard  # noqa: E402
 
 RECIPE = 'recording_long.whole_monitor'
+BASE = Path.home().resolve()/'work/map-suite/tier1'
+OURS = {guard.TIER1_VARIABLE: '1', 'PUTGD_MAP_SUITE_BASE': str(BASE)}
 SECONDS = 1800        # about five minutes, and up to twenty in which a busy machine calms down
 GRACE = 300           # to give the desktop back after a stop
 WAIT_LOCK = 600       # somebody else may still be on the desktop
@@ -46,12 +50,12 @@ def at_normal_priority(command, unit, seconds):
     return ['systemd-run', '--user', '--wait', '--pipe', '--collect', '--quiet', '--unit', unit,
             '-p', 'WorkingDirectory='+str(ROOT), '-p', 'UnsetEnvironment='+SESSION, '-p', 'UMask=0077',
             '-p', 'KillMode=mixed', '-p', f'RuntimeMaxSec={seconds}', '-p', f'TimeoutStopSec={GRACE}',
-            '--setenv', guard.TIER1_VARIABLE+'=1', *command]
+            *[word for name, value in OURS.items() for word in ('--setenv', name+'='+value)], *command]
 
 
 def nixos_tools(environment, timeout):
     """The programs NixOS leaves out, first on PATH; the system stays as it is."""
-    link = Path.home()/'work/map-suite/nixos-tools'
+    link = BASE/'nixos-tools'
     link.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(['nix', 'build', '--impure', '--file', str(ROOT/'tools/lab/map_suite/nixos_tools.nix'),
                     '--out-link', str(link)], check=True, stdin=subprocess.DEVNULL, timeout=timeout)
@@ -116,9 +120,10 @@ def main(argv=None):
         os.dup2(log.fileno(), 1)
         os.dup2(log.fileno(), 2)
     try:
-        from tools.lab.map_suite.round import MACHINES
+        from tools.lab.map_suite.round import MACHINES, prune
+        prune(BASE, tag)
         command = suite_command(tag, MACHINES[host])
-        environment, stop = dict(os.environ, **{guard.TIER1_VARIABLE: '1'}), subprocess.Popen.terminate
+        environment, stop = dict(os.environ, **OURS), subprocess.Popen.terminate
         if host == 'nixos66':
             environment = nixos_tools(environment, SECONDS/2)
         seconds = max(1, round(SECONDS-(time.monotonic()-started)))
