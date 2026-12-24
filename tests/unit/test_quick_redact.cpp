@@ -1505,6 +1505,43 @@ private slots:
   // Not a word longer than what the key still lacks.
   auto beside=hole;beside.append(at("Kx7@Qp9]",366,60));
   QCOMPARE(found(beside,{"key"}),texts(hole));
+  // #2825: tall x-height monospace fonts (JetBrains Mono, Fira Code, Cascadia, Hack, Noto, Source Code Pro, Meslo)
+  // read xoxb as X0XD/XOXD/XOXbD/xX0XbD/X0Oxb, hyphens as em-dashes, api03 as ap103/api103/apid3/apid03, glpat as
+  // alpat/aLpat, and AIza as Alza/AlIza.
+  for(const auto& head:{QString("X0")+"XD",QString("XO")+"XD",QString("XO")+"XbD",QString("xX0")+"XbD",QString("X0")+"Oxb"})
+   QCOMPARE(one(head+numbers),QStringList{"key: "+head+numbers});
+  QCOMPARE(found({at(QString("X0")+"XD-345589635324",13,658),at("-",217,10),at("253003651768",232,138),at("-"+body,375,296)},{"key"}),
+   QStringList{"key: X0XD-345589635324 - 253003651768 -"+body});
+  for(const auto& text:{
+   QString("sk")+"-ant-ap103-"+body,
+   QString("sk")+"-ant-api103-"+body,
+   QString("sk")+"-ant-apid3-"+body,
+   QString("sk")+"-ant-apid03-"+body,
+   QString("sk")+"-ant-\u2014api03-"+body,
+   QString("sk")+"\u2014ant\u2014ap103-"+body,
+   QString("sk")+"\u2014proj\u2014SKV8\u00ae@x"+body,
+   QString("al")+"pat-"+body.first(20),
+   QString("aL")+"pat\u2014-"+body.first(20),
+   QString("Al")+"za"+body+"9kLm2Vx7Tz4",
+   QString("AlI")+"za"+body+"9kLm2Vx7Tz4",
+  })QCOMPARE(one(text),QStringList{"key: "+text});
+  // Split sk-proj before a dotted-zero misread piece (-usOm@7wx@WC), and split AKTA with +1 extra OCR character.
+  const QList<RecognizedWord> splitOpenAi{at(QString("sk")+"-proj",21,52),at("-usOm@7wx@WC",77,90),at("1aTNUP40LTO7uccQ216aSX451v9I8L2at3Y9E",169,287)};
+  QCOMPARE(found(splitOpenAi,{"key"}),texts(splitOpenAi));
+  const QList<RecognizedWord> splitAktaLong{at(QString("AK")+"T",20,21),at("AKADDA6CN",42,64),at("7NVUU6BR2",107,57)};
+  QCOMPARE(found(splitAktaLong,{"key"}),texts(splitAktaLong));
+  // Guards: ordinary words, em-dash prose, non-digit Alza, table labels past a sk-proj key, and dash noise after a JWT stay readable.
+  for(const auto& text:QStringList{
+   "XOXD-2026-report-Draft",
+   "alpat-installation-guide-2026",
+   "alpat"+body.first(20),
+   "AlzaAbcdefghijklmnopqrstuvwxyzABCDEFG",
+   "something\u2014else\u2014entirely",
+  })QCOMPARE(one(text),QStringList{});
+  const auto skFull=QString("sk")+"-proj-uPDvzHh1mA9vNhLx3_q48loDnz8hRBiDSNyBe2rGuhyeUaAGn1NLFlz-";
+  QCOMPARE(found({at(skFull,10,420),at("S3",520,20),at("URI",548,28)},{"key"}),QStringList{"key: "+skFull});
+  const auto jwt=QString("eyJ")+"hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.xgu_7r14tel";
+  QCOMPARE(found({at(jwt,10,480),at("=\u2014\u2014-\u2014\u2014\u2014",496,60)},{"key"}),QStringList{"key: "+jwt});
  }
  // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
  void recoveryCodesAfterASentenceWithANumber() {
