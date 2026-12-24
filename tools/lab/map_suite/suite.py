@@ -102,8 +102,8 @@ def published(tag, asset):
     return package, read(kept / 'release-builds.json')['release']['gitCommit']
 
 
-def catalog(tag, commit):
-    places = [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag)]
+def catalog(tag, commit, given=None):
+    places = [given] if given else [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag)]
     for place in places:
         try:
             build = read(place / 'manifest.json')['build']
@@ -168,6 +168,15 @@ def keyring():
     root = shlex.quote(str(borrowed('keyring', packages)))
     return {'gnome-keyring-daemon': '#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/%s exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                     % (root, libraries, root)}
+
+
+def media_programs():
+    """The programs that read a finished recording, for a desktop without them: Mint has only their libraries."""
+    missing = [name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
+    if not missing or not shutil.which('apt-get'):
+        return {}
+    root = borrowed('ffmpeg', ['ffmpeg']) / 'usr/bin'
+    return {name: '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(root / name)) for name in missing}
 
 
 def wheel_for(package, version):
@@ -367,6 +376,7 @@ def programs(tag, asset, package):
         shims['python3'] = '#!/usr/bin/env bash\n%sexec -a python3 %s "$@"\n' % (''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
     shims.update(keyring())
+    shims.update(media_programs())
     shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
@@ -612,6 +622,13 @@ def clear_clipboard():
             subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',
                             '--method', 'org.kde.klipper.klipper.' + method], env=environment, capture_output=True, timeout=10)
     elif environment.get('XDG_SESSION_TYPE') == 'wayland':
+        if 'GNOME' in environment.get('XDG_CURRENT_DESKTOP', ''):
+            # GNOME puts an earlier picture back when the clipboard is cleared, and no check starts with one there. A text
+            # takes its place, and that does go. wl-copy stays to offer it, so nothing may wait for its output to end.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(['wl-copy', 'put.gd'], env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10)
+            time.sleep(.5)
         subprocess.run(['wl-copy', '--clear'], env=environment, capture_output=True, timeout=10)
 
 
@@ -1034,7 +1051,7 @@ def plan_run(args):
     if not recipes:
         raise CouldntRun('nothing to run')
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
-                package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
+                package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit, getattr(args, 'catalog', None))), red=args.red,
                 parked=args.parked, started=utc(), recipes=recipes)
 
 
@@ -1054,6 +1071,7 @@ def main(argv=None):
     running.add_argument('--package', choices=('appimage', 'deb', 'rpm', 'arch'),
                          help='the AppImage when left out; any other must already be installed on the machine. '
                               "In a virtual machine: the desktop's own kind, which is installed there")
+    running.add_argument('--catalog', type=Path, metavar='DIR', help="the build's UI catalog, where it isn't in one of the usual places")
     running.add_argument('--guest', action='store_true', help="in a virtual machine, not on this machine's desktop")
     running.add_argument('--missing-since', type=float, metavar='DAYS')
     running.add_argument('--resume', type=Path, metavar='RUN')
