@@ -16,7 +16,7 @@ from tools.lab.surface_driver.fixtures.base import Fixture
 from tools.lab.surface_driver.fixtures.recordings import actual_working, started
 
 from . import in_turn, review, selectors, tray, upload_limit
-from .upload_limit import MB, digits
+from .upload_limit import MB
 
 NAME = 'review.upload-limit-estimate'
 LIMIT = 200 * MB        # Catbox, for a video
@@ -71,10 +71,16 @@ def amount(size, unit=MB):
     return ('%.2f' % ((size * 100 + unit // 2) // unit / 100)).rstrip('0').rstrip('.')
 
 
+def _reads(number, right):
+    """NUMBER, read off the picture, is RIGHT. A full stop that was not read changes nothing; one that was read has to stand in its place."""
+    number = re.sub(r'\s', '', number).replace(',', '.')
+    return number == right or number == right.replace('.', '')
+
+
 def _this_size(said, size):
-    """What was read (a number, MB or GB, and the limit) is this SIZE. A full stop that was not read changes nothing, the unit does."""
+    """What was read (a number, MB or GB, and the limit) is this SIZE."""
     name, unit = ('GB', 1024 * MB) if size >= 1024 * MB else ('MB', MB)
-    return bool(said) and said[2].upper() == name and digits(said[1]) == digits(amount(size, unit)) and digits(said[3]) == str(LIMIT // MB)
+    return bool(said) and said[2].upper() == name and _reads(said[1], amount(size, unit)) and _reads(said[3], str(LIMIT // MB))
 
 
 def says_about(words, size):

@@ -55,6 +55,19 @@ class TheWords(unittest.TestCase):
                 self.assertFalse(upload_estimate.says_exactly(words(size=wrong, how='subject_is'), large))
         self.assertFalse(upload_estimate.says_about(words(size='212.5 GB'), SIZE))
 
+    def test_a_full_stop_that_was_read_stands_in_its_place(self):
+        large, MB = 1_492_444_999, 1024 * 1024
+        for right, size in (('139 GB', large), ('1 39 GB', large), ('1,39 GB', large), ('1. 39 GB', large), ('2125 MB', SIZE),
+                            ('1024 MB', 1024 * MB - 1), ('1 GB', 1024 * MB)):
+            with self.subTest(right):
+                self.assertTrue(upload_estimate.says_exactly(words(size=right, how='subject_is'), size))
+                self.assertTrue(upload_estimate.says_about(words(size=right), size))
+        for wrong, size in (('13.9 GB', large), ('.139 GB', large), ('21.25 MB', SIZE), ('2.125 MB', SIZE), ('102.4 MB', 1024 * MB - 1)):
+            with self.subTest(wrong):
+                self.assertFalse(upload_estimate.says_exactly(words(size=wrong, how='subject_is'), size))
+                self.assertFalse(upload_estimate.says_about(words(size=wrong), size))
+        self.assertFalse(upload_estimate.says_about(words(limit='20.0 MB'), SIZE))
+
     def test_a_window_that_says_nothing_about_a_limit(self):
         around = ('Review recording', 'Not uploaded - ~27.16 MB')
         self.assertTrue(upload_estimate.nothing_said(lines(*around, 'Upload'))[0])
