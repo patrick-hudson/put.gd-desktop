@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -93,6 +94,22 @@ class TheBands(unittest.TestCase):
             self.assertTrue(70 < grey * 255 < 185)
         with self.assertRaises(recording_long.RecipeBlocked):
             recording_long.more_moves('something else')
+
+
+class TheLibraries(unittest.TestCase):
+    def test_the_versions_are_those_of_the_loaded_files(self):
+        space = {}
+        exec(recording_long.RUNS_ON.split('facts={}')[0], space)
+        with tempfile.TemporaryDirectory() as folder:
+            plugin = Path(folder) / 'libgstpipewire.so'
+            plugin.write_bytes(b'\x7fELF\0pipewire\x001.6.2\x00LGPL\x0012.0.10\0')
+            lines = ['7f0-7f1 r-xp 00000000 08:02 1 %s' % path for path in
+                     ('/usr/lib/libpipewire-0.3.so.0.1602.0', '/tmp/.mount_putgdAb/usr/lib/libgstreamer-1.0.so.0.2602.0', plugin)]
+            (Path(folder) / 'maps').write_text('\n'.join([*lines, '7f2-7f3 rw-p 00000000 00:00 0']))
+            self.assertEqual(space['loaded'](Path(folder)), {
+                'PipeWire': {'version': '1.6.2', 'file': '/usr/lib/libpipewire-0.3.so.0.1602.0'},
+                'GStreamer': {'version': '1.26.2', 'file': 'the AppImage/usr/lib/libgstreamer-1.0.so.0.2602.0'},
+                "PipeWire's GStreamer plugin": {'version': ['1.6.2'], 'file': str(plugin)}})
 
 
 class TheSound(unittest.TestCase):
