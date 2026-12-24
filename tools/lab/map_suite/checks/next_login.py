@@ -102,8 +102,12 @@ def one_putgd(g):
     with proves(g, ACTION, 'the put.gd of the new login answers', 'answers.json'):
         g.keep('answers', came_up(g))
     g.keep('new-session', on_its_own(g))
+    end = time.monotonic() + 30
+    while not g.ask('call', method='ui.snapshot')['diagnostics']['shortcuts']['bindings'].get('region', {}).get('bound'):
+        g.expect(time.monotonic() < end, 'the desktop did not give the new put.gd its hotkey')
+        time.sleep(1)
     g.break_here(no_hotkey)
-    with proves(g, ACTION, 'what the hotkey of the new put.gd captures is kept', 'kept.png'):
+    with proves(g, ACTION, 'what the hotkey of the new put.gd captures is kept', 'kept.json'):
         before = kept(g)
         g.leave_overview()
         g.key('ctrl', 'shift', '9')

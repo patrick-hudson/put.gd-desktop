@@ -28,7 +28,7 @@ class Desktop(guest.Guest):
         self.coming = 0
         self.now, self.number, self.saved, self.running = 100, 10, 3, {}
         self.second = self.hung = self.selector = False
-        self.hotkey = True
+        self.hotkey, self.asked = True, 0
 
     def one(self):
         self.number += 1
@@ -45,11 +45,12 @@ class Desktop(guest.Guest):
         self.now += 1
         self.coming -= 1
         if not self.coming:
+            self.running = {}       # the old one goes when the new one comes
             self.one()
         return dict(now=self.now, running=sorted(([n, at] for n, at in self.running.items()), key=lambda p: p[1]))
 
     def sign_out(self):
-        stays = self.trouble == 'stays'
+        stays = self.trouble in ('stays', 'late')
         self.running = {n: at for place, (n, at) in enumerate(self.running.items()) if stays or place == 1 and self.second}
 
     def sign_in(self):
@@ -68,18 +69,23 @@ class Desktop(guest.Guest):
 
     def ask(self, command, timeout=120, **more):
         if command == 'call':
-            return {'history.list': dict(total=self.saved), 'ui.snapshot': dict(diagnostics=dict(loginSession=self.session)),
+            return {'history.list': dict(total=self.saved),
+                    'ui.snapshot': dict(diagnostics=dict(loginSession=self.session, shortcuts=dict(bindings=dict(region=dict(bound=self.bound()))))),
                     'operation.recent': dict(operations=[dict(action='region', state='completed')] + [self.selector] * bool(self.selector))}[more['method']]
         if command == 'patch' and more['change'] == dict(actions=dict(region=dict(shortcut=''))):
             self.hotkey = False
         if command == 'freeze':
             self.hung = True
-        return dict(processes=[dict(program='/usr/bin/putgd', appimage=None)] * len(self.running), freeze=1,
+        return dict(processes=[dict(program='/usr/bin/' + name, appimage=None) for name in ['putgd-ui', *['putgd'] * len(self.running)]], freeze=1,
                     comes_up=dict(trouble='no answer in 60 s') if self.hung else {}).get(command)
+
+    def bound(self):
+        self.asked += 1
+        return self.trouble != 'never bound' and self.asked > 5       # the desktop takes its time
 
     def key(self, *names):
         assert names == ('ctrl', 'shift', '9')
-        self.selector = self.hotkey and self.trouble != 'no hotkey' and dict(action='region', state='accepted', phase='acquiring')
+        self.selector = self.hotkey and self.bound() and self.trouble != 'no hotkey' and dict(action='region', state='accepted', phase='acquiring')
 
     def drag(self, box):
         self.saved += self.trouble != 'nothing kept'
@@ -105,6 +111,7 @@ def test_one_that_works(tmp_path):
     assert 'one put.gd ran' in next_login.one_putgd(Desktop(tmp_path))
     assert [(p['name'], p['shown_by']) for p in proof.read(tmp_path)['shown']] == [('event.resident-retired', words) for words in SHOWN]
     assert all((tmp_path / p['file']).is_file() for p in proof.read(tmp_path)['shown'])
+    assert proof.read(tmp_path)['shown'][-1]['file'] == 'kept.json'
     assert json.loads((tmp_path / 'kept.json').read_text()) == dict(before=3, after=4)
 
 
@@ -118,7 +125,7 @@ def test_each_deliberate_failure_is_noticed_where_it_belongs(tmp_path, number):
 
 
 @pytest.mark.parametrize('trouble, said', [('stays', 'the one from before the logout'), ('twice', '2 of put.gd run'),
-                                           ('no hotkey', 'did not start a capture'), ('nothing kept', 'was not kept')])
+                                           ('no hotkey', 'did not start a capture'), ('never bound', 'did not give the new put.gd its hotkey'), ('nothing kept', 'was not kept')])
 def test_what_a_person_would_notice_fails(tmp_path, monkeypatch, trouble, said):
     monkeypatch.setattr(Desktop, 'trouble', trouble)
     with pytest.raises(guest.Failed, match=said):
@@ -141,6 +148,7 @@ def test_a_put_gd_that_only_cannot_see_its_login_shows_nothing(tmp_path, monkeyp
 
 
 def test_a_put_gd_that_the_login_starts_late_is_waited_for(tmp_path, monkeypatch):
+    """The old one is still there meanwhile, and doesn't count as the new one."""
     monkeypatch.setattr(Desktop, 'trouble', 'late')
     assert 'one put.gd ran' in next_login.one_putgd(Desktop(tmp_path))
 
@@ -161,7 +169,7 @@ def test_the_look_counts_put_gd_itself_and_not_its_helpers(tmp_path):
             shutil.copy(os.path.realpath(shutil.which('sh')), tmp_path / name)      # a sleep of another name may refuse to run
             started.append(subprocess.Popen([tmp_path / name, '-c', 'read _'], stdin=subprocess.PIPE, env={'PATH': os.environ['PATH']}))
         for _ in range(100):
-            if os.readlink('/proc/%d/exe' % started[1].pid).endswith('putgd-ui'):
+            if all(os.readlink('/proc/%d/exe' % one.pid).endswith(name) for one, name in zip(started, ('putgd', 'putgd-ui'))):
                 break
             time.sleep(.01)
         seen = json.loads(subprocess.run(['sh', '-c', next_login.OURS], capture_output=True, text=True, check=True, timeout=20).stdout)
