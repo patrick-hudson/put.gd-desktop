@@ -123,8 +123,6 @@ public:
  virtual bool holdsPixels() const {return false;}
  // #3763: whether this adapter hides put.gd's own on-screen notification banners itself before grabbing pixels.
  virtual bool hidesOwnBanners() const {return false;}
- // #3763: whether window captures on this desktop read visible screen pixels that a notification banner can overlap.
- virtual bool windowCaptureOverlapsScreen() const {return false;}
  void holdPixels() {++pixelHolds_;}
  void releasePixels() {if(pixelHolds_>0&&--pixelHolds_==0)runHeldReads();}
 protected:

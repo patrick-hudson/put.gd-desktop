@@ -734,10 +734,16 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     assert.equal(context.Main.messageTray.visible, true);
 
     const prefixCollision = makeNotice(otherPidSource);
+    const savedClientPid = extension._clientPid;
+    let pidLookups = 0;
+    extension._clientPid = s => {pidLookups++; return savedClientPid.call(extension, s);};
     context.Main.messageTray = makeTray(prefixCollision);
+    context.Main.messageTray._notificationQueue = [makeNotice(otherAppSource), makeNotice(otherPidSource)];
     assert.equal(extension._dismissOwnBanners(resident, []), false);
+    assert.equal(pidLookups, 1);
     assert.deepEqual(context.Main.messageTray.hideCalls, []);
     assert.equal(context.Main.messageTray.visible, true);
+    extension._clientPid = savedClientPid;
 
     // 7e. _capture waits for after-paint ONLY when an own banner was dismissed, and never when none was on screen.
     const layout = [{identity: 'HDMI-1', logical: [0, 0, 1920, 1080], density: 1, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1}];

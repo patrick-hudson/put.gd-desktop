@@ -38,7 +38,6 @@ public:
  // then a wait for the compositor to present its removal.
  void countdown(int seconds,std::function<void(Error)>) override;
  void sessionLocked(std::function<void(bool)>) override;
- bool windowCaptureOverlapsScreen()const override{return true;}
  void setResidentRegionCursor(quint32 cursor){residentRegionCursor_=cursor;}
  // See NativeRegionOverlay::setPointerHandoff. A selector without native
  // surfaces asks for the pointer at once.

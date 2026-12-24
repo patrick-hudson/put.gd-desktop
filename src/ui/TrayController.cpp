@@ -1327,8 +1327,7 @@ QList<uint> TrayController::openNotificationIds() const {
 }
 bool TrayController::dismissOwnBannersForCapture(const QString& source, std::function<void()> ready) {
 #ifdef Q_OS_LINUX
- if(source=="clipboard"||source=="file")return false;
- if(source=="window"&&!operations_.windowCaptureOverlapsScreen())return false;
+ if(source=="clipboard"||source=="file"||source=="window")return false;
  if(operations_.sourceHidesOwnBanners()||!native_)return false;
  const int closed=native_->closeRecentBanners([guard=QPointer<TrayController>(this),ready=std::move(ready)]() mutable {
   if(!guard||!ready)return;

@@ -1385,7 +1385,7 @@ export default class PutgdExtension extends Extension {
     // Only put.gd's own notifications: verified by live FDO id from the resident,
     // putgd.desktop app identity, or the resident's own PID in FdoNotificationDaemon.
     // Never matches another application's or GNOME Shell's own notifications.
-    _isOwnNotification(notification, sender, ownIds) {
+    _isOwnNotification(notification, resolvePid, ownIds) {
         if (!notification)
             return false;
         const fdo = Main.notificationDaemon?._fdoNotificationDaemon;
@@ -1400,13 +1400,8 @@ export default class PutgdExtension extends Extension {
             return false;
         if (source.app?.get_id?.() === 'putgd.desktop')
             return true;
-        if (fdo?._sourceForPidAndName && sender) {
-            let pid = 0;
-            try {
-                pid = this._clientPid(sender);
-            } catch {
-                pid = 0;
-            }
+        if (fdo?._sourceForPidAndName && resolvePid) {
+            const pid = resolvePid();
             if (pid > 0) {
                 const prefix = String(pid);
                 for (const [key, entry] of fdo._sourceForPidAndName) {
@@ -1430,12 +1425,23 @@ export default class PutgdExtension extends Extension {
         const tray = Main.messageTray;
         if (!tray)
             return false;
+        let cachedPid = -1;
+        const resolvePid = sender ? () => {
+            if (cachedPid >= 0)
+                return cachedPid;
+            try {
+                cachedPid = this._clientPid(sender) || 0;
+            } catch {
+                cachedPid = 0;
+            }
+            return cachedPid;
+        } : null;
         // Acknowledge queued put.gd banners first so hiding the active one cannot
         // immediately pop up another put.gd banner in _updateState().
         if (Array.isArray(tray._notificationQueue) && tray._notificationQueue.length > 0) {
             let changed = false;
             for (const queued of tray._notificationQueue) {
-                if (this._isOwnNotification(queued, sender, ownIds)) {
+                if (this._isOwnNotification(queued, resolvePid, ownIds)) {
                     queued.acknowledged = true;
                     changed = true;
                 }
@@ -1446,7 +1452,7 @@ export default class PutgdExtension extends Extension {
             }
         }
         const active = tray._notification;
-        if (!active || !this._isOwnNotification(active, sender, ownIds))
+        if (!active || !this._isOwnNotification(active, resolvePid, ownIds))
             return false;
         // State.HIDDEN === 0, State.HIDING === 3 in GNOME Shell's messageTray.js.
         if (!tray._banner && !tray.visible && tray._notificationState === 0)

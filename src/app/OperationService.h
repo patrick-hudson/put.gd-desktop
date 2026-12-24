@@ -358,7 +358,6 @@ public:
  using BannerGate = std::function<bool(const QString& source, std::function<void()> ready)>;
  void setBannerGate(BannerGate gate) {bannerGate_=std::move(gate);}
  bool sourceHidesOwnBanners() const {return source_.hidesOwnBanners();}
- bool windowCaptureOverlapsScreen() const {return source_.windowCaptureOverlapsScreen();}
  // With an item ID, cancels only that file's upload; the batch's other files continue.
  void cancel(const QString& id,JsonReply,const QString& itemId={});
  // sharingOnly (#1496): finish the operation's wanted share links and nothing else.
