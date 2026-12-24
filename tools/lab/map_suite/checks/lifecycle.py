@@ -33,7 +33,7 @@ def login(g):
     with proves(g, ['event.autostart-login', 'lifecycle.login'], 'after a logout and a login put.gd runs by itself', 'login.json'):
         g.expect(running, 'put.gd did not start at login')
     said = g.ask('ready')
-    g.keep('session', g.ask('call', method='diagnostics').get('loginSession'))
+    g.keep('session', g.ask('call', method='ui.snapshot')['diagnostics']['loginSession'])
     main = running[0]
     path = main['appimage'] or main['program']
     g.expect(path == program(g), 'another put.gd than the installed one started')
@@ -59,7 +59,7 @@ def logout(g):
     g.sign_in_again()
     g.expect_lab(g.ask('processes', wait=30), 'put.gd did not start at login')
     g.ask('ready')
-    session = g.ask('call', method='diagnostics').get('loginSession')
+    session = g.ask('call', method='ui.snapshot')['diagnostics']['loginSession']
     g.break_here()
     before = g.ask('remains')
     g.sign_out()
