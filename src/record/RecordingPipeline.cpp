@@ -14,6 +14,7 @@
 #include <QStorageInfo>
 #include <QThread>
 #include <algorithm>
+#include <limits>
 #include <gst/video/video.h>
 #include <ctime>
 #include <poll.h>
@@ -67,7 +68,22 @@ QString encoderDescription(const QString& name, int kbps, int fps, const QSize& 
 // (a compositor that sends only changes, or the adaptive rate) converts only
 // the frames it delivered (#984). Encoded
 // output is queued before the muxer, which also waits on the audio branch.
-QString captureQueue() { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
+constexpr int kCaptureQueueBuffers = 3, kStartupQueueMaxExtraBuffers = 6;
+constexpr qint64 kLargeStreamPixels = 1920LL * 1080, kStartupQueueMaxExtraBytes = 200'000'000, kStartupQueueMinFreeBytes = 1024LL * 1024 * 1024, kStartupQueueMinMs = 3000, kStartupQueueMaxMs = 5000;
+qint64 availableMemoryBytes() {
+    QFile meminfo(QStringLiteral("/proc/meminfo"));
+    if (!meminfo.open(QIODevice::ReadOnly)) return -1;
+    while (!meminfo.atEnd()) {
+        const QByteArray line = meminfo.readLine();
+        if (!line.startsWith("MemAvailable:")) continue;
+        const auto parts = line.simplified().split(' ');
+        bool ok = false;
+        const qint64 kib = parts.size() >= 2 ? parts[1].toLongLong(&ok) : -1;
+        return ok && kib >= 0 ? kib * 1024 : -1;
+    }
+    return -1;
+}
+QString captureQueue(const RecordingPipeline::CaptureQueueStartup& startup) { return QStringLiteral(" ! queue name=cq leaky=downstream max-size-buffers=%1 max-size-bytes=%2 max-size-time=0").arg(startup.buffers).arg(startup.maxBytes); }
 QString encodeQueue() { return QStringLiteral(" ! queue name=eq max-size-buffers=3 max-size-bytes=0 max-size-time=0"); }
 QString convert(const QString& gpuConverter, bool allCores) {
     if (gpuConverter.isEmpty()) return QStringLiteral(" ! videoconvert name=vconv n-threads=%1").arg(cpuThreads(2, 4, allCores));
@@ -526,6 +542,19 @@ QString RecordingPipeline::gpuConverterFor(const QString& encoder) {
     return {};
 }
 
+RecordingPipeline::CaptureQueueStartup RecordingPipeline::startupCaptureQueue(const QSize& encoded, const QSize& stream, qint64 availableBytes) {
+    const qint64 encodedPixels = encoded.width() > 0 && encoded.height() > 0 ? qint64(encoded.width()) * encoded.height() : 0;
+    if (encodedPixels <= kLargeStreamPixels || availableBytes < kStartupQueueMinFreeBytes) return {};
+    const qint64 streamPixels = stream.width() > 0 && stream.height() > 0 ? qint64(stream.width()) * stream.height() : 0;
+    const qint64 frameBytes = std::max(encodedPixels, streamPixels) * 4;
+    if (frameBytes <= 0) return {};
+    const qint64 extraBudget = std::min<qint64>(kStartupQueueMaxExtraBytes, (availableBytes - kStartupQueueMinFreeBytes) / 4);
+    const int extra = int(std::clamp<qint64>(extraBudget / frameBytes, 0, kStartupQueueMaxExtraBuffers));
+    if (extra <= 0) return {};
+    const qint64 maxBytes = std::min<qint64>(qint64(kCaptureQueueBuffers + extra) * frameBytes, qint64(std::numeric_limits<guint>::max()));
+    return {kCaptureQueueBuffers + extra, maxBytes};
+}
+
 QString RecordingPipeline::resolveGpuConverter(const QString& encoder) const {
     if (!gpuConverterOverride_.isEmpty()) return gpuConverterOverride_;
     if (qEnvironmentVariable("PUTGD_RECORD_GPU_CONVERT") == "off") return {};
@@ -535,6 +564,8 @@ QString RecordingPipeline::resolveGpuConverter(const QString& encoder) const {
 
 bool RecordingPipeline::launch(const Options& options, const QString& encoder, const QString& audioEncoder, bool unthrottled, const QString& gpuConverter, QString& failure, QString* failedElement) {
     const QSize encoded = options.canvas.isValid() ? options.canvas : options.crop.isValid() ? options.crop.size() : options.rect.size();
+    const QSize streamSize = options.expectedStreamSize.isValid() ? options.expectedStreamSize : options.rect.size();
+    const auto cqStartup = startupCaptureQueue(encoded, streamSize, availableMemoryBytes());
     const int kbps = bitrateKbps(encoded, options.fps);
     QString description;
     // Lab A/B runs: PUTGD_RECORD_PIPEWIRE_TIMESTAMPS=legacy restores the
@@ -559,7 +590,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // The stream's caps follow the source; a window that changes size is
         // scaled, borders added, into the size it started at.
         description = imageCopySourceDescription(options.imageCopy->caps()) + QStringLiteral(" ! videoscale ! video/x-raw,width=%1,height=%2,pixel-aspect-ratio=1/1")
-            .arg(options.rect.width()).arg(options.rect.height()) + captureQueue();
+            .arg(options.rect.width()).arg(options.rect.height()) + captureQueue(cqStartup);
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
         description += convert(gpuConverter, options.allCores);
     } else if (options.pipewireNode) {
@@ -568,7 +599,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // out of the shared monitor (crop values are stream-relative) before
         // the colour conversion, so only the recorded pixels are converted.
         description = pipewireSourceDescription(frameSource.isEmpty() ? QStringLiteral("pipewiresrc") : frameSource, options.pipewireNode, pipewireFd, frameSource.isEmpty(), true)
-            + (unthrottled ? pipewireUnthrottledCaps() : QString()) + captureQueue();
+            + (unthrottled ? pipewireUnthrottledCaps() : QString()) + captureQueue(cqStartup);
         if (options.crop.isValid()) description += cropDescription(options.rect.size(), options.crop);
         // A window stream: square pixels, the window's place in each frame
         // (Mutter), then its frames, whatever their size after a resize,
@@ -595,14 +626,16 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // skipped frame (a 10 s capture played in 7 s on a three-monitor X11
         // desktop). videorate fills the gaps with repeats, as on Wayland.
         // Recordings draw the cursor in; the scroll capture's frame tap does not.
-        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue() + convert(gpuConverter, options.allCores);
+        description = x11SourceDescription(options.rect, options.window, options.fps, true) + captureQueue(cqStartup) + convert(gpuConverter, options.allCores);
     }
     // The pause probes sit on the encoders' sink pads (raw frames and samples):
     // dropping encoded buffers would leave P-frames whose references are gone,
     // which strict decoders (OpenH264 on Fedora) refuse while FFmpeg's conceals.
-    // videorate after the conversion holds the configured rate for both sources.
+    // videorate after the conversion holds the configured rate for both sources;
+    // skip-to-first=true avoids back-filling [0, first_frame_pts) with a burst
+    // of duplicate frames when the source delivers its first frame late (#3519).
     const QString colorimetry = useGpuConvert ? gpuOutputColorimetry() : QString();
-    description += QStringLiteral(" ! videorate ! video/x-raw,format=%1%2,framerate=%3/1")
+    description += QStringLiteral(" ! videorate skip-to-first=true ! video/x-raw,format=%1%2,framerate=%3/1")
                        .arg(encoderFormat(encoder),
                             colorimetry.isEmpty() ? QString() : QStringLiteral(",colorimetry=") + colorimetry,
                             QString::number(options.fps))
@@ -828,6 +861,9 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     converter_ = converterName;
     unthrottled_ = options.pipewireNode && unthrottled;
     gpuConvert_ = useGpuConvert;
+    captureQueueWidened_ = cqStartup.buffers > kCaptureQueueBuffers;
+    if (captureQueueWidened_) captureQueueClock_.start();
+    else captureQueueClock_.invalidate();
     return true;
 }
 
@@ -1120,6 +1156,20 @@ void RecordingPipeline::poll() {
         else if (seen > 0 && microphoneQuiet_.elapsed() > 2000) loseMicrophone(putgd::strings::record::recording_pipeline::the_microphone_disconnected_the_rest());
     }
     if (budgetSignalled_ || stopping_) return;
+    if (captureQueueWidened_) {
+        if (const qint64 elapsed = captureQueueClock_.elapsed(); elapsed >= kStartupQueueMinMs) {
+            if (GstElement* capture = gst_bin_get_by_name(GST_BIN(pipeline_), "cq")) {
+                guint level = 0;
+                g_object_get(capture, "current-level-buffers", &level, nullptr);
+                if (level <= guint(kCaptureQueueBuffers) || elapsed >= kStartupQueueMaxMs) {
+                    g_object_set(capture, "max-size-buffers", guint(kCaptureQueueBuffers), "max-size-bytes", guint(0), nullptr);
+                    captureQueueWidened_ = false;
+                    debugLog(QStringLiteral("capture queue: restored to %1 buffers after %2 ms (level %3)").arg(kCaptureQueueBuffers).arg(elapsed).arg(level));
+                }
+                gst_object_unref(capture);
+            } else { captureQueueWidened_ = false; }
+        }
+    }
     observeRate();
     const bool byteLimit = budget_ > 0 && fileBytes() >= budget_;
     // Refresh at a byte stop too: simultaneous pressure must name the disk,
@@ -1261,6 +1311,8 @@ void RecordingPipeline::tearDown() {
     bus_.stop();
     unthrottled_ = false;
     gpuConvert_ = false;
+    captureQueueWidened_ = false;
+    captureQueueClock_.invalidate();
     if (!pipeline_) return;
     // The capture thread pushes into appsrc; it stops before the pipeline does.
     if (options_.imageCopy) options_.imageCopy->stop();

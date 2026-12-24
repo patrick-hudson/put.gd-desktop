@@ -101,6 +101,11 @@ public:
     // GPU colour-space converter paired with a hardware video encoder, or empty
     // when the encoder uses CPU videoconvert (#3519).
     static QString gpuConverterFor(const QString& encoder);
+    // Transient capture queue limits at start: 3 buffers normally, widened on
+    // streams larger than 1080p within a 200 MB extra budget and low-memory
+    // guard (#3519), then restored to 3 buffers once startup settles.
+    struct CaptureQueueStartup { int buffers = 3; qint64 maxBytes = 0; };
+    static CaptureQueueStartup startupCaptureQueue(const QSize& encoded, const QSize& stream, qint64 availableBytes);
     // What the clip's audio track holds: the sources that were opened.
     bool recordsSystemAudio() const { return !audioEncoder_.isEmpty() && options_.audio; }
     bool recordsMicrophone() const { return !audioEncoder_.isEmpty() && options_.microphone; }
@@ -267,6 +272,8 @@ private:
     bool relaunchFallback(bool dropGpu, bool dropUnthrottled);
     qint64 budget_ = 0;
     QElapsedTimer storageClock_;
+    bool captureQueueWidened_ = false;
+    QElapsedTimer captureQueueClock_;
     QJsonObject diskStop_;
     bool stopping_ = false, budgetSignalled_ = false;
     std::function<void(Error, qint64)> stopCallback_;
