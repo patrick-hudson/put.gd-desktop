@@ -398,7 +398,7 @@ def _progress(lines):
 
     The reading sometimes takes the bracket for a 1 or another upright stroke: "169%)" for "(69%)" (Fedora, 2026-12-24).
     Then the number stands right behind it, the closing bracket is there too, and the share still has to agree with the two sizes."""
-    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?(?:\( ?(\d+) ?%|[1lI|\[](100|[1-9]?\d) ?% ?[)1lI|\]])', ' '.join(lines))
+    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?(?:\( ?(100|[1-9]?\d) ?%|[1lI|\[](100|[1-9]?\d) ?% ?\))', ' '.join(lines))
     if not found:
         return None
     try:

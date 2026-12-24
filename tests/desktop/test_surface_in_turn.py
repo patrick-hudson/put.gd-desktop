@@ -671,7 +671,8 @@ class WordsBesideTheIcon(unittest.TestCase):
         for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', '', '42 MB of 60 MB (70%)',
                      'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)', 'Uploading: 41.44 MB of 60 MB 130%)',
                      'Uploading: 41.44 MB of 60 MB 69%)', 'Uploading: 42 MB of 60 MB 170%', 'Uploading: 42 MB of 60 MB 1 70%)',
-                     'Uploading: 0 MB of 60 MB 100%)', 'Uploading: 3 MB of 60 MB 105%)'):
+                     'Uploading: 0 MB of 60 MB 100%)', 'Uploading: 3 MB of 60 MB 105%)', 'Uploading: 42 MB of 60 MB 170% 1',
+                     'Uploading: 42 MB of 60 MB 170% l put.gd - Happy Holidays!', 'Uploading: 42 MB of 60 MB (070%)', 'Uploading: 60 MB of 60 MB (102%)'):
             self.assertIsNone(tray_rows._progress([text]), text)
 
     def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
