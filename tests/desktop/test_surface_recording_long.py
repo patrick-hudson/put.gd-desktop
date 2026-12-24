@@ -174,6 +174,9 @@ class TheBackgroundWork(unittest.TestCase):
         self.assertEqual(told('drawn by the processor: no GL\n' + counts), '40.0, drawn by the processor: no GL')
         self.assertEqual(told('there is no X11 here\n'), 'not drawn: there is no X11 here')
         self.assertEqual(told(''), 'not drawn: it said nothing')
+        noise = '3\n3.24.41\n4.6 23 1\n'      # a warning of GTK may hold numbers
+        self.assertEqual(told('drawn by Mesa Intel\n' + noise + counts + noise), '40.0, drawn by Mesa Intel')
+        self.assertEqual(told('60 100.0\n120 100.0\n'), 'not drawn: 120 100.0')
         compile(recording_long.BESIDE, 'beside', 'exec')
 
     def test_a_guest_gets_four_at_most(self):

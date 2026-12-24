@@ -363,9 +363,11 @@ class Cleanup(unittest.TestCase):
             print(os.nice(0), flush=True)
             with guard.Job('t', 1, 1, 60, output, 1) as job:
                 job.run([sys.executable, '-c', say])
-                job.run([sys.executable, '-c', say], lowered=False)
+                done = job.run([sys.executable, '-c', say], lowered=False)
+            print(done.args == [sys.executable, '-c', say])
         ''').communicate(timeout=30)[0].split()
         own = int(said[0])
+        self.assertEqual(said.pop(), 'True')     # the caller's words, not the shell's around them
         self.assertEqual(said[1:], [str(min(19, own + 10)), '800', str(own), '800'])     # first in line for memory in both
 
     def test_a_command_that_starts_while_the_job_is_being_stopped_is_stopped_too(self):

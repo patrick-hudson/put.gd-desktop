@@ -288,6 +288,8 @@ class Batch(unittest.TestCase):
             self.assertEqual(job.run.call_args.kwargs['env']['PYTHONPATH'], wanted, (mode, lent))
             # On a real desktop put.gd runs as it does for a person, not under nice.
             self.assertEqual(job.run.call_args.kwargs['lowered'], mode == 'guest')
+        # Nor in a round: d69's own worker is a child of that service.
+        self.assertNotRegex((ROOT / 'tools/lab/putgd-map-round.service').read_text(), '(?m)^Nice=')
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
+import re
 import shlex
 import time
 
@@ -250,8 +251,8 @@ def _machine(ctx, work=()):
 def _beside(ctx, log):
     """What drew the second window and how often a second lately, from its LOG; or why there is none."""
     said = ctx.shell('cat ' + shlex.quote(log))['stdout'].strip().splitlines()
-    rows = [[float(word) for word in line.split()] for line in said if line.replace('.', '').replace(' ', '').isdigit()][-10:]
-    if len(rows) < 2:
+    rows = [[float(word) for word in line.split()] for line in said if re.fullmatch(r'\d+ \d+\.\d+', line)][-10:]      # its complaints are in there too
+    if len(rows) < 2 or rows[-1][1] <= rows[0][1]:
         return 'not drawn: ' + (said[-1][-160:] if said else 'it said nothing')
     return '%.1f, %s' % ((rows[-1][0] - rows[0][0]) / (rows[-1][1] - rows[0][1]), next((line for line in said if line.startswith('drawn by')), '')[:160])
 
