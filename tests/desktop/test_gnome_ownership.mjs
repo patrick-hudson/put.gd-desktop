@@ -465,3 +465,176 @@ print('PASS helper PID rejection and unauthorized caller refusal');
 
     print('PASS _capture reads only overlapping selected regions across live, frozen, repeat, and desktop');
 }
+
+// 7. Window capture composites transient popup chains (menus, submenus, tooltips) and excludes non-popups (#3762).
+{
+    context.Meta.WindowType = {
+        NORMAL: 0, DESKTOP: 1, DOCK: 2, DIALOG: 3, MODAL_DIALOG: 4, TOOLBAR: 5, MENU: 6, UTILITY: 7,
+        SPLASHSCREEN: 8, DROPDOWN_MENU: 9, POPUP_MENU: 10, TOOLTIP: 11, NOTIFICATION: 12, COMBO: 13, DND: 14, OVERRIDE_OTHER: 15,
+    };
+    context.Meta.WindowClientType = {WAYLAND: 0, X11: 1};
+    const fakePng = (w, h) => {
+        const b = new Uint8Array(24);
+        b.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+        const dv = new DataView(b.buffer);
+        dv.setUint32(16, w);
+        dv.setUint32(20, h);
+        return b;
+    };
+    const makeWindowActor = ({
+        id: seq, pid = 5000, type = Meta.WindowType.NORMAL, transientFor = null,
+        rect = [100, 100, 300, 200], texSize = null, visible = true, mapped = true,
+        destroyed = false, minimized = false, hidden = false, overrideRedirect = false,
+        clientType = Meta.WindowClientType.WAYLAND, monitor = 0,
+    }) => {
+        const [x, y, width, height] = rect;
+        const [tw, th] = texSize ?? [width, height];
+        const texture = {id: `tex-${seq}`, get_width: () => tw, get_height: () => th};
+        let paints = 0;
+        const actor = {
+            x, y, width, height, visible, mapped,
+            is_destroyed: () => destroyed,
+            paint_to_content: () => {
+                paints++;
+                return {get_texture: () => texture};
+            },
+            paints: () => paints,
+            texture,
+        };
+        const win = {
+            get_pid: () => pid,
+            get_window_type: () => type,
+            get_transient_for: () => transientFor,
+            get_compositor_private: () => actor,
+            get_frame_rect: () => ({x, y, width, height}),
+            get_monitor: () => monitor,
+            get_stable_sequence: () => seq,
+            is_hidden: () => hidden,
+            is_override_redirect: () => overrideRedirect,
+            get_client_type: () => clientType,
+            minimized,
+        };
+        actor.meta_window = win;
+        return {win, actor, setTransient: p => {transientFor = p;}};
+    };
+
+    const layout = [
+        {identity: 'HDMI-1', logical: [0, 0, 1920, 1080], density: 1, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1},
+        {identity: 'DP-1', logical: [1920, 0, 1536, 864], density: 1.25, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1},
+    ];
+    const limits = {textBytes: 1024, imageBytes: 512 * 1024 * 1024, imagePixels: 100_000_000, maxFiles: 10, imageMimes: ['image/png']};
+    const encoded = [];
+    Shell.Screenshot.composite_to_stream = async (tex, x, y, w, h, _s, _c, _cx, _cy, _cs, stream) => {
+        encoded.push({tex, x, y, w, h});
+        stream.data = fakePng(w, h);
+    };
+
+    const {extension} = fixture();
+    extension._layout = async () => layout;
+    extension._parentPid = () => 1;
+    const composites = [];
+    extension._compositeActors = (layers, density, grid) => {
+        composites.push({ids: layers.map(l => l.texture.id), geometries: layers.map(l => l.geometry), density, grid});
+        return {id: 'composited', get_width: () => grid.pixels[0], get_height: () => grid.pixels[1]};
+    };
+
+    // 7a. No popups: fast path leaves windowSnapshot unset and skips _compositeActors at 1x.
+    const main = makeWindowActor({id: 1, pid: 5000, rect: [100, 100, 300, 200]});
+    const otherApp = makeWindowActor({id: 2, pid: 6000, rect: [500, 100, 300, 200]});
+    const otherMenu = makeWindowActor({id: 3, pid: 6000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: otherApp.win, rect: [550, 150, 120, 100]});
+    const dialog = makeWindowActor({id: 4, pid: 5000, type: Meta.WindowType.DIALOG, transientFor: main.win, rect: [150, 150, 240, 120]});
+    const dialogMenu = makeWindowActor({id: 5, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: dialog.win, rect: [200, 200, 140, 90]});
+    const notif = makeWindowActor({id: 6, pid: 5000, type: Meta.WindowType.NOTIFICATION, transientFor: main.win, rect: [300, 20, 200, 60]});
+    const ownPopup = makeWindowActor({id: 7, pid: residentPid, type: Meta.WindowType.DROPDOWN_MENU, transientFor: main.win, rect: [120, 120, 100, 80]});
+    const hiddenPopup = makeWindowActor({id: 8, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: main.win, rect: [120, 120, 100, 80], visible: false});
+    const destroyedPopup = makeWindowActor({id: 9, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: main.win, rect: [120, 120, 100, 80], destroyed: true});
+    const cycleA = makeWindowActor({id: 10, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, rect: [120, 120, 100, 80]});
+    const cycleB = makeWindowActor({id: 11, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: cycleA.win, rect: [120, 120, 100, 80]});
+    cycleA.setTransient(cycleB.win);
+
+    context.global.display.focus_window = main.win;
+    context.global.get_window_actors = () => [
+        main.actor, otherApp.actor, otherMenu.actor, dialog.actor, dialogMenu.actor,
+        notif.actor, ownPopup.actor, hiddenPopup.actor, destroyedPopup.actor, cycleA.actor, cycleB.actor,
+    ];
+    const noPopupId = id();
+    await extension._prepare(noPopupId, 'window', resident);
+    const noPopupReq = extension._requests.get(noPopupId);
+    assert.equal(noPopupReq.windowSnapshot, undefined);
+    noPopupReq.limits = limits;
+    noPopupReq.started = true;
+    composites.length = 0;
+    encoded.length = 0;
+    const noPopupMeta = await extension._capture(noPopupReq);
+    assert.equal(composites.length, 0);
+    assert.equal(encoded[0].tex.id, 'tex-1');
+    assert.deepEqual(noPopupMeta.selection, [100, 100, 300, 200]);
+
+    // 7b. Multi-level transient chain (window <- menu <- submenu <- tooltip) protruding past edges, frozen at _prepare.
+    const menu = makeWindowActor({id: 20, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: main.win, rect: [280, 140, 180, 200]});
+    const submenu = makeWindowActor({id: 21, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: menu.win, rect: [450, 200, 150, 120]});
+    const tooltip = makeWindowActor({id: 22, pid: 5000, type: Meta.WindowType.TOOLTIP, transientFor: submenu.win, rect: [70, 310, 200, 40]});
+    context.global.get_window_actors = () => [
+        main.actor, otherApp.actor, dialog.actor, dialogMenu.actor, menu.actor, submenu.actor, tooltip.actor,
+    ];
+    const chainId = id();
+    await extension._prepare(chainId, 'window', resident);
+    const chainReq = extension._requests.get(chainId);
+    assert.equal(chainReq.windowSnapshot.length, 4);
+    // Simulate popups closing between _prepare and _capture; frozen snapshot still composites them.
+    context.global.get_window_actors = () => [main.actor];
+    chainReq.limits = limits;
+    chainReq.started = true;
+    composites.length = 0;
+    encoded.length = 0;
+    const chainMeta = await extension._capture(chainReq);
+    assert.equal(chainReq.windowSnapshot, null);
+    assert.equal(composites.length, 1);
+    assert.deepEqual(composites[0].ids, ['tex-1', 'tex-20', 'tex-21', 'tex-22']);
+    assert.deepEqual(chainMeta.selection, [70, 100, 530, 250]);
+    assert.deepEqual(chainMeta.frames[0].native, [0, 0, 530, 250]);
+
+    // 7c. Fractional 125% head uses RegionSelection.outputGrid on the union geometry.
+    const fracMain = makeWindowActor({id: 30, pid: 5000, rect: [2000, 100, 300, 200], texSize: [600, 400], monitor: 1});
+    const fracMenu = makeWindowActor({id: 31, pid: 5000, type: Meta.WindowType.DROPDOWN_MENU, transientFor: fracMain.win, rect: [2200, 150, 200, 210], texSize: [400, 420], monitor: 1});
+    context.global.display.focus_window = fracMain.win;
+    context.global.get_window_actors = () => [fracMain.actor, fracMenu.actor];
+    const fracId = id();
+    await extension._prepare(fracId, 'window', resident);
+    const fracReq = extension._requests.get(fracId);
+    fracReq.limits = limits;
+    fracReq.started = true;
+    composites.length = 0;
+    const fracMeta = await extension._capture(fracReq);
+    assert.equal(composites.length, 1);
+    assert.equal(composites[0].density, 1.25);
+    assert.deepEqual(fracMeta.frames[0].native, [0, 0, 500, 325]);
+
+    // 7d. XWayland override-redirect popup without WM_TRANSIENT_FOR matches same PID + X11 client only.
+    const xMain = makeWindowActor({id: 40, pid: 7000, rect: [100, 100, 300, 200], clientType: Meta.WindowClientType.X11});
+    const xPopup = makeWindowActor({id: 41, pid: 7000, type: Meta.WindowType.POPUP_MENU, overrideRedirect: true, clientType: Meta.WindowClientType.X11, rect: [250, 150, 200, 180]});
+    const xOther = makeWindowActor({id: 42, pid: 7001, type: Meta.WindowType.POPUP_MENU, overrideRedirect: true, clientType: Meta.WindowClientType.X11, rect: [250, 150, 200, 180]});
+    const waylandOrphan = makeWindowActor({id: 43, pid: 7000, type: Meta.WindowType.POPUP_MENU, overrideRedirect: true, clientType: Meta.WindowClientType.WAYLAND, rect: [250, 150, 200, 180]});
+    context.global.display.focus_window = xMain.win;
+    context.global.get_window_actors = () => [xMain.actor, xPopup.actor, xOther.actor, waylandOrphan.actor];
+    assert.deepEqual(extension._windowPopups(xMain.win, resident).map(a => a.texture.id), ['tex-41']);
+
+    // 7e. Union exceeding limits.imagePixels is rejected before _compositeActors allocates, and _drop clears snapshot.
+    const dropId = id();
+    await extension._prepare(dropId, 'window', resident);
+    assert.equal(extension._requests.get(dropId).windowSnapshot.length, 2);
+    const dropReq = extension._requests.get(dropId);
+    extension._drop(dropId);
+    assert.equal(dropReq.windowSnapshot, null);
+
+    const limitId = id();
+    await extension._prepare(limitId, 'window', resident);
+    const limitReq = extension._requests.get(limitId);
+    limitReq.limits = {...limits, imagePixels: 1000};
+    limitReq.started = true;
+    composites.length = 0;
+    await assert.rejects(extension._capture(limitReq), e => e.bridgeCode === 'input_excessive');
+    assert.equal(composites.length, 0);
+
+    print('PASS window capture composites transient popup chains and excludes dialogs, notifications, other apps and own windows');
+}

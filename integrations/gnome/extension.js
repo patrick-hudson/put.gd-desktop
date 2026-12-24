@@ -1174,6 +1174,7 @@ export default class PutgdExtension extends Extension {
         request.parts = null;
         request.window = null;
         request.actor = null;
+        request.windowSnapshot = null;
     }
 
     _alive(request) {
@@ -1251,6 +1252,9 @@ export default class PutgdExtension extends Extension {
             request.window = window;
             request.actor = actor;
             request.frame = rectangle(window.get_frame_rect());
+            const popups = this._windowPopups(window, sender);
+            if (popups.length > 0)
+                request.windowSnapshot = this._snapshotWindowActors(actor, popups);
         }
         // The monitor under the pointer, frozen with the request like a window's focus.
         if (action === 'monitor')
@@ -1431,23 +1435,35 @@ export default class PutgdExtension extends Extension {
                 JSON.stringify(rectangle(request.window.get_frame_rect())) === JSON.stringify(request.frame),
             'capture_target', str('gnome.bridge.frozen_window_disappeared'));
             request.stage = 'window-texture';
-            const actorGeometry = [request.actor.x, request.actor.y, request.actor.width, request.actor.height];
             const head = request.layout[request.window.get_monitor()];
             check(head, 'display_changed', str('gnome.bridge.focused_window_no_monitor'));
-            const content = request.actor.paint_to_content(null);
-            let texture = content.get_texture();
-            // paint_to_content renders at the ceiled resource scale: on a 1.5x
-            // head that is the 2x backing grid (#1049). Resample it, as the
-            // stage does, onto the head's output grid, so a window saves the
-            // same pixels as a desktop capture of that head.
-            const resample = Math.abs(texture.get_width() / Math.ceil(request.actor.width) - head.density) > 1e-6;
-            const grid = resample ? RegionSelection.outputGrid(actorGeometry, head)
-                : {pixels: [texture.get_width(), texture.get_height()], logical: actorGeometry};
+            let texture, grid;
+            const snapshot = request.windowSnapshot;
+            request.windowSnapshot = null;
+            if (snapshot) {
+                grid = RegionSelection.outputGrid(this._unionGeometry(snapshot.map(layer => layer.geometry)), head);
+                const [width, height] = grid.pixels;
+                check(width > 0 && height > 0 && width * height <= limits.imagePixels && width * height * 4 <= limits.imageBytes,
+                    'input_excessive', str('gnome.bridge.frozen_window_exceeds_image_limits'));
+                texture = this._compositeActors(snapshot, head.density, grid);
+            } else {
+                const actorGeometry = [request.actor.x, request.actor.y, request.actor.width, request.actor.height];
+                const content = request.actor.paint_to_content(null);
+                texture = content.get_texture();
+                // paint_to_content renders at the ceiled resource scale: on a 1.5x
+                // head that is the 2x backing grid (#1049). Resample it, as the
+                // stage does, onto the head's output grid, so a window saves the
+                // same pixels as a desktop capture of that head.
+                const resample = Math.abs(texture.get_width() / Math.ceil(request.actor.width) - head.density) > 1e-6;
+                grid = resample ? RegionSelection.outputGrid(actorGeometry, head)
+                    : {pixels: [texture.get_width(), texture.get_height()], logical: actorGeometry};
+                const [width, height] = grid.pixels;
+                check(width > 0 && height > 0 && width * height <= limits.imagePixels && width * height * 4 <= limits.imageBytes,
+                    'input_excessive', str('gnome.bridge.frozen_window_exceeds_image_limits'));
+                if (resample)
+                    texture = this._resample(texture, actorGeometry, head.density, grid);
+            }
             const [width, height] = grid.pixels;
-            check(width > 0 && height > 0 && width * height <= limits.imagePixels && width * height * 4 <= limits.imageBytes,
-                'input_excessive', str('gnome.bridge.frozen_window_exceeds_image_limits'));
-            if (resample)
-                texture = this._resample(texture, actorGeometry, head.density, grid);
             const stream = Gio.MemoryOutputStream.new_resizable();
             request.stage = 'window-encode';
             await Shell.Screenshot.composite_to_stream(texture, 0, 0, width, height, 1, null, 0, 0, 1, stream);
@@ -1624,10 +1640,98 @@ export default class PutgdExtension extends Extension {
         return request.metadata;
     }
 
-    // Draws a window snapshot (paint_to_content covers the actor's whole-pixel
-    // logical bounds) onto the output grid with linear filtering, the way the
-    // stage draws a window buffer whose scale differs from its head's.
-    _resample(texture, [x, y, width, height], density, {pixels: [pixelWidth, pixelHeight], logical: [gx, gy]}) {
+    // Wayland xdg_popup surfaces (menus, popovers, submenus, tooltips) and
+    // XWayland override-redirect menus/tooltips live in their own MetaWindowActors
+    // (#3762). Follow the transient chain through popup types only so separate
+    // dialogs, notifications, other apps and put.gd's own windows stay excluded.
+    _isPopupWindowType(window) {
+        const types = Meta.WindowType;
+        if (!types || typeof window?.get_window_type !== 'function')
+            return false;
+        const type = window.get_window_type();
+        return type === types.DROPDOWN_MENU || type === types.POPUP_MENU ||
+            type === types.MENU || type === types.TOOLTIP || type === types.COMBO;
+    }
+
+    _isWindowPopup(candidate, rootWindow) {
+        if (!candidate || candidate === rootWindow || !this._isPopupWindowType(candidate))
+            return false;
+        if (candidate.minimized || (typeof candidate.is_hidden === 'function' && candidate.is_hidden()))
+            return false;
+        let current = candidate;
+        const seen = new Set([current]);
+        for (let depth = 0; depth < 16; depth++) {
+            const parent = typeof current.get_transient_for === 'function' ? current.get_transient_for() : null;
+            if (!parent)
+                break;
+            if (parent === rootWindow)
+                return true;
+            if (seen.has(parent) || !this._isPopupWindowType(parent))
+                return false;
+            seen.add(parent);
+            current = parent;
+        }
+        // XWayland override-redirect menus and tooltips do not always set
+        // WM_TRANSIENT_FOR; match only explicit X11 popup types owned by the
+        // captured X11 window's process.
+        if (current === candidate &&
+            typeof candidate.is_override_redirect === 'function' && candidate.is_override_redirect() &&
+            (!Meta.WindowClientType || (typeof candidate.get_client_type === 'function' &&
+                candidate.get_client_type() === Meta.WindowClientType.X11 &&
+                typeof rootWindow.get_client_type === 'function' &&
+                rootWindow.get_client_type() === Meta.WindowClientType.X11))) {
+            const rootPid = rootWindow.get_pid();
+            if (rootPid > 0 && candidate.get_pid() === rootPid)
+                return true;
+        }
+        return false;
+    }
+
+    _windowPopups(rootWindow, sender) {
+        const actors = global.get_window_actors?.() ?? [];
+        const popups = [];
+        for (const actor of actors) {
+            if (!actor || actor.is_destroyed?.() || actor.visible === false || actor.mapped === false || actor.opacity === 0)
+                continue;
+            if (!(Number.isFinite(actor.x) && Number.isFinite(actor.y) &&
+                Number.isFinite(actor.width) && Number.isFinite(actor.height) &&
+                actor.width > 0 && actor.height > 0))
+                continue;
+            const window = actor.meta_window;
+            if (!this._isWindowPopup(window, rootWindow) || this._residentWindow(window, sender))
+                continue;
+            popups.push(actor);
+        }
+        return popups;
+    }
+
+    _snapshotWindowActors(parentActor, popupActors) {
+        const snap = actor => {
+            const content = actor.paint_to_content(null);
+            const texture = content?.get_texture();
+            if (!texture || texture.get_width() <= 0 || texture.get_height() <= 0)
+                return null;
+            return {content, texture, geometry: [actor.x, actor.y, actor.width, actor.height]};
+        };
+        const parent = snap(parentActor);
+        if (!parent)
+            return null;
+        const popups = popupActors.map(snap).filter(Boolean);
+        return popups.length > 0 ? [parent, ...popups] : null;
+    }
+
+    _unionGeometry(geometries) {
+        const minX = Math.min(...geometries.map(g => Math.floor(g[0])));
+        const minY = Math.min(...geometries.map(g => Math.floor(g[1])));
+        const maxX = Math.max(...geometries.map(g => Math.floor(g[0]) + Math.ceil(g[2])));
+        const maxY = Math.max(...geometries.map(g => Math.floor(g[1]) + Math.ceil(g[3])));
+        return [minX, minY, maxX - minX, maxY - minY];
+    }
+
+    // Draws window snapshots (paint_to_content covers each actor's whole-pixel
+    // logical bounds) onto one transparent output grid with linear filtering,
+    // the way the stage draws window buffers onto a head.
+    _compositeActors(layers, density, {pixels: [pixelWidth, pixelHeight], logical: [gx, gy]}) {
         const context = global.stage.context.get_backend().get_cogl_context();
         const target = Cogl.Texture2D.new_with_size(context, pixelWidth, pixelHeight);
         check(target, 'capture_failed', str('gnome.bridge.cannot_allocate_window_texture'));
@@ -1640,15 +1744,21 @@ export default class PutgdExtension extends Extension {
         }
         framebuffer.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
         framebuffer.orthographic(0, 0, pixelWidth, pixelHeight, 0, 1);
-        const pipeline = Cogl.Pipeline.new(context);
-        pipeline.set_layer_texture(0, texture);
-        pipeline.set_layer_filters(0, Cogl.PipelineFilter.LINEAR, Cogl.PipelineFilter.LINEAR);
-        pipeline.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
-        const left = (Math.floor(x) - gx) * density, top = (Math.floor(y) - gy) * density;
-        framebuffer.draw_textured_rectangle(pipeline, left, top,
-            left + Math.ceil(width) * density, top + Math.ceil(height) * density, 0, 0, 1, 1);
+        for (const {texture, geometry: [x, y, width, height]} of layers) {
+            const pipeline = Cogl.Pipeline.new(context);
+            pipeline.set_layer_texture(0, texture);
+            pipeline.set_layer_filters(0, Cogl.PipelineFilter.LINEAR, Cogl.PipelineFilter.LINEAR);
+            pipeline.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
+            const left = (Math.floor(x) - gx) * density, top = (Math.floor(y) - gy) * density;
+            framebuffer.draw_textured_rectangle(pipeline, left, top,
+                left + Math.ceil(width) * density, top + Math.ceil(height) * density, 0, 0, 1, 1);
+        }
         framebuffer.finish();
         return target;
+    }
+
+    _resample(texture, geometry, density, grid) {
+        return this._compositeActors([{texture, geometry}], density, grid);
     }
 
     _monitorCaptureSize([x, y, width, height], density) {
