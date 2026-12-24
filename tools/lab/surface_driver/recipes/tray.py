@@ -260,10 +260,11 @@ def _icon_rows(ctx, selector):
         # In some weeks put.gd's title is a greeting while it is idle ("put.gd - Happy Holidays!"), and a desktop may give that as the name.
         # Plasma gives the title of the tooltip, which says what put.gd does ("Uploading"). A notification can have the same words as its
         # heading, and that is a label: so under them the icon is never looked for as one.
-        items, own = ctx.tray(), selector.get('role')
-        looks = {title: ('button' if own in (None, 'label') else own,) for item in items if (title := (item.get('tooltip') or {}).get('title'))}
-        names = dict.fromkeys([*(item.get('title') for item in items), 'put.gd'], tuple(dict.fromkeys(filter(None, (own, 'label', 'button')))))
-        for title, roles in {**names, **{title: roles for title, roles in looks.items() if title not in names}}.items():
+        items, own = ctx.tray(), selector.get('role') or 'label'
+        looks = {title: tuple(dict.fromkeys((own, 'label', 'button'))) for title in [*(item.get('title') for item in items), 'put.gd']}
+        for item in items:
+            looks.setdefault((item.get('tooltip') or {}).get('title'), ('button' if own == 'label' else own,))
+        for title, roles in looks.items():
             if not title or title == selector.get('name'):
                 continue
             for role in roles:
