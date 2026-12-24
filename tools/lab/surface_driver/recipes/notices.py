@@ -327,16 +327,16 @@ def show_sensitive(ctx):
                 return False
             return True
 
+        cinnamon = ctx.profile.get('notification_server') == 'cinnamon'
         # At once: a banner stays for some seconds only. GNOME and Cinnamon keep it while the pointer rests on it (Fedora and Mint, 2026-12-24).
         _cover(ctx, page)
         if tray._gnome_shell(ctx):
             title = {**ctx.profile['notifications']['accessible'], 'name': FOUND_TEXT, 'visible': True, 'showing': True}
             drawn = ctx.wait(lambda: [n for n in ctx.accessible(title) if n.get('rect') and min(n['rect'][2:]) > 0], 'the notification is on the screen', timeout=4)
             ctx._accessible_pointer(None, None, node=drawn[0])      # with the node it leaves the banners alone, as before a click on one
-        elif ctx.profile.get('notification_server') == 'cinnamon':
-            x, y = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
-            for beside in 8, 4, 0:      # it takes no notice of the pointer that only came in: a hand makes many moves (Mint, 2026-12-24)
-                ctx.click_drawn(x + beside, y, 0, lambda image: True, button=None)
+        elif cinnamon:
+            title = tray._click_title(ctx, FOUND_TEXT, button=None, beside=True)
+            _moved_to(ctx, *title)
         ctx.wait(lambda: not in_front(), 'the other window covers the question')
         ctx.frame('covered')
         shows = 'the question about the private text is in front of the other window'
@@ -344,10 +344,35 @@ def show_sensitive(ctx):
         def shown():
             ctx.wait(in_front, shows, timeout=8)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
-        in_turn.act(ctx, lambda: tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
+        in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
         albums.gone(ctx, 'sensitive', 'the question to close')
         in_turn.end(ctx)
+
+
+def _moved_to(ctx, x, y):
+    """Cinnamon takes no notice of a pointer that only came in, neither to keep the banner nor for a click (Mint, 2026-12-24). A hand makes many moves."""
+    for beside in 8, 4, 0:
+        ctx.click_drawn(x + beside, y, 0, lambda image: True, button=None)
+
+
+def _button_below(ctx, image, title):
+    """The middle of Show on Cinnamon's banner, read in the part of it below the TITLE only, or None. In the strip that tray._click_title
+    reads, the white page around the dark banner cost the reader the button (Mint, 2026-12-24)."""
+    left, top = image.width - 500, title[1] + 4
+    lines = tray._ocr(ctx, image.crop((left, top, image.width - 20, top + 82)), layout=6)
+    place = tray._place_of(lines, 'Show', alone=True)
+    return place and (left + place[0] + place[2] // 2, top + place[1] + place[3] // 2)
+
+
+def _show_below(ctx, notice, title):
+    """The click on Show, and the desktop's word that it was this button of this notification."""
+    place = ctx.wait(lambda: _button_below(ctx, seen.screen(ctx), title), 'the notification has the button Show on the screen', timeout=8)
+    _moved_to(ctx, *place)
+    time.sleep(.25)
+    ctx.click_drawn(*place, 0, lambda image: tray._banner_open(ctx, notice))
+    ctx.wait(lambda: any(event['action'] == 'show-sensitive' for n in ctx.notifications() if n['id'] == notice['id']
+                         for event in n.get('action_events', [])), 'the desktop reports the click on Show', timeout=5)
 
 
 def _cover(ctx, page):
