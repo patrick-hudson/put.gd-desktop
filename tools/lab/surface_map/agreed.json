@@ -43242,6 +43242,14 @@
   {
   "recipe": "history.maximize",
   "desktop": "omarchy-hyprland-wayland",
+  "build": "v26.1223.10437-nightly",
+  "at": "2026-12-23T13:28:00Z",
+  "ours": "Omarchy's own rule for Hyprland ignores Maximize from every app, and the check expected a larger window. Since then the check first looks whether Maximize works there for any app, and stops if it doesn't.",
+  "by": "the lead of the map tests, 2026-12-24"
+ },
+ {
+  "recipe": "history.maximize",
+  "desktop": "omarchy-hyprland-wayland",
   "notHere": "Omarchy's own rule for Hyprland ignores Maximize from every app.",
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
