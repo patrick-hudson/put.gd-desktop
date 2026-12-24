@@ -7969,6 +7969,8 @@ struct UnevenText {
   TrackerRect bar;           // put.gd's own bar over the page
   bool shade = false;        // the header is a shade lighter in every other frame
   bool terminal = false;     // every line begins with the same digit, beside a mark that comes and goes
+  int markW = 4;             // width in pixels of the left-edge terminal scroll mark
+  int prefix = 0;            // repeated timestamp/log prefix width beyond the first digit
   int lines = 400;
   // The text from its first line on, with line `first` at the top of `rows` rows.
   Buf at(int first, int rows) const {
@@ -7978,10 +7980,12 @@ struct UnevenText {
       if (y >= rows) break;
       if (i % 7 == 5) continue;  // an empty line
       const uint32_t seed = uint32_t(i + 1) * 2654435761u;
+      const int charStart = side + markW + 1;
+      const int bodyStart = charStart + std::max(9, prefix);
       for (int k = 0; k < 14 && y + 4 + k < rows; ++k) {
         uint8_t* row = &f.px[size_t(y + 4 + k) * size_t(w) * 4];
-        if (terminal) drawSparseText(row, w, k / 2, 0, side + 5, side + 13, 0xFFFFFFFFu, 40, 30, 20);
-        drawSparseText(row, w, k / 2, 0, side + 14, side + 200 + int(seed >> 23), seed, 40, 30, 20);
+        if (terminal) drawSparseText(row, w, k / 2, 0, charStart, bodyStart - 1, 0xFFFFFFFFu, 40, 30, 20);
+        drawSparseText(row, w, k / 2, 0, bodyStart, bodyStart + 186 + int(seed >> 23), seed, 40, 30, 20);
       }
     }
     return f;
@@ -7994,7 +7998,8 @@ struct UnevenText {
     drawLines(f, 12, 500, 8, header - 8, 26, 0, 0, 77u);
     for (int y = header; y < h && side; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 240, size_t(side) * 4);
     drawLines(f, 12, side - 12, header + 6, header + 300, 31, 0, 0, 91u);
-    for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, 4 * 4);
+    for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y)
+      std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, size_t(markW) * 4);
     for (int y = h - footer; y < h; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 235, size_t(w) * 4);
     drawLines(f, 12, 120, h - footer + 6, h, 16, 0, 0, 55u);
     for (int y = bar.y; y < bar.y + bar.h; ++y)  // no two of its rows are the same
@@ -8033,7 +8038,7 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
   };
   long long wrong = 0;
   for (int y = text.header; y < rows - text.footer; ++y)
-    for (int x = text.side + (text.terminal ? 4 : 0); x < text.w; ++x)
+    for (int x = text.side + (text.terminal ? text.markW : 0); x < text.w; ++x)
       wrong += !hidden(y, x) && std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
                                             &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
   check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= spare && totals.bottom == rows);
@@ -8118,6 +8123,20 @@ void testUnevenLines() {
   // One row of such a header is left in the page, as at whole line heights.
   checkUnevenText("lines of 22.5 rows under a header that changes its shade", shade, steps(3, 60), 400);
   checkUnevenText("lines of 22.5 rows that all begin with the same digit", terminal, steps(3, 60));
+  // #3257: auto-scroll steps in a terminal where every line starts with the
+  // same digit or log timestamp beside Konsole's left scroll-highlight mark.
+  checkUnevenText("lines of 22.5 rows that all begin with the same digit, 13 lines at a time", terminal, steps(13, 20));
+  UnevenText terminal18 = terminal;
+  terminal18.pitch = 18.75;
+  terminal18.markW = 5;
+  checkUnevenText("lines of 18.75 rows that all begin with the same digit, 15 lines at a time", terminal18, steps(15, 20));
+  UnevenText terminalLog22 = terminal;
+  terminalLog22.pitch = 22;
+  terminalLog22.prefix = 80;
+  checkUnevenText("lines of 22 rows with a repeated log prefix beside a mark, 13 lines at a time", terminalLog22, steps(13, 20));
+  UnevenText terminalLog18 = terminal18;
+  terminalLog18.prefix = 80;
+  checkUnevenText("lines of 18.75 rows with a repeated log prefix beside a mark, 15 lines at a time", terminalLog18, steps(15, 20));
   checkUnevenText("lines of 22.5 rows above a panel with more lines than the page", panel, steps(3, 60));
   checkUnevenText("lines of 22.5 rows under put.gd's bar", bar, steps(3, 60));
   checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));

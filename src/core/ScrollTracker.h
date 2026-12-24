@@ -633,7 +633,7 @@ class ScrollTracker {
   // scrolled by whole rows) never changes at any place of the screen either,
   // and is told from a pane only by looking like itself a step away
   // (drawStaticColumns).
-  void noteStatic(const FrameView& frame, int d);
+  void noteStatic(const FrameView& frame, int d, const FrameView* raw = nullptr);
   uint32_t printAt(const uint8_t* row, int c) const;
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   // fromFrames: per row of the image and cell (words per row), the cells a
@@ -674,6 +674,7 @@ class ScrollTracker {
     int xFrom = 0, xTo = 0;
     int pageCell = -1;
     int dir = 0;  // +1: right of a left pane, -1: left of a right pane
+    bool dynamic = false;  // blocked non-static edge cell (e.g. terminal scroll mark)
     bool operator==(const PaneEdge&) const = default;
   };
   struct EdgeStrip {
@@ -685,11 +686,14 @@ class ScrollTracker {
   };
   bool columnRepeats(int x) const;
   std::vector<PaneEdge> computePaneEdges() const;
+  void updateDynamicEdges(const FrameView& frame, int d, const std::vector<PaneEdge>& staticEdges,
+                          const FrameView* raw);
   void paneNoCross(std::vector<uint8_t>& fromLeft, std::vector<uint8_t>& fromRight) const;
   void recordEdgeStrips(const FrameView& frame, int d, long long pos);
   EdgeStrip* edgeStripFor(int cell, bool create);
   const uint8_t* edgePixelAt(int cell, long long p) const;
   std::vector<PaneEdge> paneEdges_;
+  std::vector<PaneEdge> dynamicEdges_;
   std::vector<EdgeStrip> edgeStrips_;
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
