@@ -149,9 +149,9 @@ void EditorCanvas::abandonDrag(){
 }
 void EditorCanvas::setTool(Tool tool){
  if(textEditor_)finishText(true);
- // A newly chosen drawing tool starts unselected, so its style controls
- // configure the tool rather than restyling an earlier shape.
- const bool deselect=tool!=tool_&&tool!=Tool::Select&&tool!=Tool::Style&&selected_;
+ // A newly chosen tool starts unselected (except Select), so its controls
+ // configure the tool rather than restyling or mixing with an earlier shape.
+ const bool deselect=tool!=Tool::Select&&(tool!=tool_||tool==Tool::Style)&&selected_;
  if(tool_==Tool::Crop&&tool!=Tool::Crop)cancelCrop();
  abandonDrag();
  tool_=tool;
