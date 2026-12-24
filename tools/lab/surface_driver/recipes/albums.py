@@ -1752,7 +1752,7 @@ def private_elsewhere(ctx):
         in_turn.act(ctx, lambda: ctx.click('text:Encrypt', window='album'), note(safe, safe, no_warning, gone=warning), shows=no_warning, names=names)
         ctx.frame('encrypted', window='album')
         throw_away(ctx)
-        in_turn.end(ctx)
+    in_turn.end(ctx)     # after the lane: it takes a miss inside it for a run that stopped too early
 
 
 def two_places(ctx, scope, service):

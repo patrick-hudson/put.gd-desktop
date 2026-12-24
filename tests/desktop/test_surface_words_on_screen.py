@@ -174,8 +174,15 @@ class Checks(unittest.TestCase):
         def write(path, data):
             self.assertNotIn(path, written)     # the real one writes no file twice (Aurora, 2026-12-24)
             written.append(path)
-        lane = contextlib.nullcontext(SimpleNamespace(root='/r', write=write))
-        with mock.patch.object(albums.text, 'lane', lambda ctx: lane), mock.patch.object(albums.time, 'sleep'), \
+
+        @contextlib.contextmanager
+        def lane(ctx):
+            try:
+                yield SimpleNamespace(root='/r', write=write)
+            except RecipeFailed as failure:
+                albums.text.stopped_early(ctx, failure)      # as the real one does
+                raise
+        with mock.patch.object(albums.text, 'lane', lane), mock.patch.object(albums.time, 'sleep'), \
                 mock.patch.multiple(albums, server=mock.Mock(), tested=mock.Mock(), in_history=uploaded, open_album=mock.Mock(), throw_away=mock.Mock(),
                                     composer=lambda ctx: {'rows': app['rows'], 'encrypt': {'checked': app['encrypt']}},
                                     saved_draft=lambda ctx, right, what: ctx.expect(right(app), what), says=lambda ctx, words, window: words in note()), \
