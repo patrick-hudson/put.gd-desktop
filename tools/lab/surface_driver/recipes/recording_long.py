@@ -113,7 +113,7 @@ print(json.dumps(facts))
 # What the recording really runs on. The libraries are those in the memory of put.gd's own recorder, not those that are installed: a
 # package uses the system's, the AppImage brings some of its own. PipeWire and GStreamer have their version in the file's name.
 RUNS_ON = r"""
-import json,os,re,subprocess
+import json,os,re,shutil,subprocess
 from pathlib import Path
 WANTED={'libpipewire-0.3.so':'PipeWire','libgstpipewire.so':"PipeWire's GStreamer plugin",'libgstreamer-1.0.so':'GStreamer'}
 DESKTOPS=('kwin_wayland','kwin_x11','gnome-shell','cinnamon','muffin','Hyprland','labwc','budgie-wm')
@@ -129,13 +129,16 @@ def loaded(proc):
             if path and path.name.startswith(start) and name not in said:said[name]={'version':number(path),'file':re.sub(r'^/tmp/\.mount_[^/]*','the AppImage',str(path))}
     return said
 facts={}
+ours=Path(os.environ['XDG_DATA_HOME']).parent.resolve()      # a check's own put.gd has its data deeper in there
 for proc in Path('/proc').glob('[0-9]*'):
     try:
-        if proc.stat().st_uid!=os.getuid():continue
-        exe=os.readlink(proc/'exe');name=os.path.basename(exe).removeprefix('.').removesuffix('-wrapped')
-        if name=='putgd-record' and b'XDG_DATA_HOME='+os.environ['XDG_DATA_HOME'].encode() in (proc/'environ').read_bytes().split(b'\0'):facts["loaded by put.gd's recorder"]=loaded(proc)
-        elif name=='pipewire' and 'libpipewire-0.3.so' in (proc/'maps').read_text():facts['the PipeWire of the desktop']=loaded(proc).get('PipeWire',{}).get('version')
-        elif name in DESKTOPS:facts['desktop']=(subprocess.run([exe,'--version'],capture_output=True,text=True,timeout=10).stdout.strip().splitlines() or [name])[0]
+        if proc.stat().st_uid!=os.getuid() and (proc/'comm').read_text().strip()!='kwin_wayland':continue
+        name=(proc/'cmdline').read_bytes().split(b'\0')[0].decode().rsplit('/',1)[-1].removeprefix('.').removesuffix('-wrapped')    # KWin hides its exe
+        if name=='putgd-record' and any(one.startswith(b'XDG_DATA_HOME=') and ours in Path(os.fsdecode(one[14:])).resolve().parents for one in (proc/'environ').read_bytes().split(b'\0')):
+            facts["loaded by put.gd's recorder"]=loaded(proc)
+        elif name=='pipewire' and 'PipeWire' in loaded(proc):facts["the desktop's PipeWire"]=loaded(proc)['PipeWire']['version']
+        elif name in DESKTOPS and shutil.which(name):
+            facts['desktop']=(subprocess.run([name,'--version'],capture_output=True,text=True,timeout=10).stdout.strip().splitlines() or [name])[0]
     except (OSError,subprocess.SubprocessError):continue
 print(json.dumps(facts))
 """
