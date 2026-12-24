@@ -35,6 +35,41 @@ class NoticeTests(unittest.TestCase):
             self.assertFalse(tells_locked(text), text)
 
 
+class SlowReading(unittest.TestCase):
+    """The words of one picture can take longer to read than the check waits for the window (Fedora 44, 2026-12-24)."""
+
+    def looks(self, reading, comes):
+        """When each picture was taken, and whether the window that COMES at that second was found in time."""
+        clock, taken, seen = [0], [], []
+
+        def screen(ctx):
+            taken.append(clock[0])
+            clock[0] += reading
+            return 'picture', 'asks' if comes is not None and taken[-1] >= comes else 'empty'
+
+        def wait(look, what, timeout, interval):
+            if not look():
+                raise RecipeFailed(what)
+        with mock.patch.object(keyring, '_screen', screen), mock.patch.object(keyring.time, 'monotonic', lambda: clock[0]), \
+                mock.patch.object(keyring.time, 'sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            try:
+                keyring._reads(SimpleNamespace(wait=wait), seen, lambda words: words == 'asks', 'the window', timeout=20)
+            except RecipeFailed:
+                return taken, False, seen
+        return taken, True, seen
+
+    def test_a_window_that_comes_during_the_first_reading_is_seen(self):
+        self.assertEqual(self.looks(reading=30, comes=1)[:2], ([0, 31], True))
+
+    def test_the_last_picture_is_from_when_the_time_was_up(self):
+        for reading in (0, 3, 30):
+            taken, found, seen = self.looks(reading, comes=None)
+            self.assertFalse(found)
+            self.assertGreaterEqual(taken[-1], 20)
+            self.assertEqual([moment for moment in taken if moment >= 20], taken[-1:])
+            self.assertEqual(seen, ['picture', 'empty'])
+
+
 class PasswordWindow(unittest.TestCase):
     """The password goes into the desktop's own field or nowhere, and no picture shows it."""
     BOX = (100, 100, 300, 132)

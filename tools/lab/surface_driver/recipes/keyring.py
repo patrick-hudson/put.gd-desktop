@@ -354,13 +354,30 @@ def _screen(ctx):
     return image, ' '.join(line['text'] for line in lines)
 
 
+def _reads(ctx, seen, right, what, timeout):
+    """Wait until the words on the screen are RIGHT; SEEN has the last picture and its words, also when they never are.
+
+    To read a whole screen can take longer than TIMEOUT: 30 seconds in a Fedora 44 guest, where the only picture was a moment older than the
+    window that it had to show (2026-12-24). So what counts is when a picture was taken: the last one is from when the time was up."""
+    end = time.monotonic() + timeout
+
+    def look():
+        while True:
+            last = time.monotonic() >= end
+            seen[:] = _screen(ctx)
+            if right(seen[1]):
+                return True
+            if last:
+                return False
+            time.sleep(1)
+    ctx.wait(look, what, timeout=timeout, interval=1)
+
+
 def _notice(ctx, there):
     """Wait until put.gd's notice about a failed upload is on the screen, or is not: the screen and its words."""
     seen = []
-    def look():
-        seen[:] = _screen(ctx)
-        return ('upload failed' in seen[1].lower()) == there
-    ctx.wait(look, "put.gd's notice about the failed upload is on the screen" if there else 'no earlier notice is on the screen', timeout=15, interval=1)
+    _reads(ctx, seen, lambda words: ('upload failed' in words.lower()) == there,
+           "put.gd's notice about the failed upload is on the screen" if there else 'no earlier notice is on the screen', timeout=15)
     return seen
 
 
@@ -378,7 +395,7 @@ def _unlocked(ctx):
     unlock(ctx, ctx.keyring)
 
 
-@recipe(checks=('release.locked-keyring',), red=_unlocked, desktop_drawn=True, timeout=300)
+@recipe(checks=('release.locked-keyring',), red=_unlocked, desktop_drawn=True, timeout=420)
 def locked_keyring(ctx):
     """An upload to Proton Drive while the keyring is locked says so, on screen too; once it is unlocked it asks for the sign-in."""
     if ctx.placement != 'guest':
@@ -515,7 +532,7 @@ def _starts_without(ctx):
     ctx.keyring.patch({'preferences': {'unlockCredentialsAtStartup': False}})
 
 
-@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=300)
+@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=420)
 def asked_at_startup(ctx):
     """put.gd starts while the keyring is locked, as after an automatic login: the desktop's own window asks for the password by itself,
     and once it is typed there, put.gd has the key that it had saved in that keyring."""
@@ -551,14 +568,10 @@ def asked_at_startup(ctx):
             ctx.blocked("a window asks for a keyring's password before put.gd starts")
         scope.restart({})
         began, shown = time.monotonic(), []
-
-        def asks():
-            shown[:] = _screen(ctx)
-            return _asks_password(shown[1])
         try:
             with monitors._proves(ctx, "the desktop asks for the keyring's password by itself after the start", 'question'):
                 try:
-                    ctx.wait(asks, "the desktop asks for the keyring's password by itself after the start", timeout=20, interval=1)
+                    _reads(ctx, shown, _asks_password, "the desktop asks for the keyring's password by itself after the start", timeout=20)
                 except DriverFailed:
                     raise
                 except RecipeFailed:
