@@ -531,6 +531,13 @@ def on_disk(ctx, identity):
     return not ctx.shell('test -e '+shlex.quote(actual_working(ctx._fixture_manager.scope,identity)))['returncode']
 
 
+def pointer_beside(ctx):
+    """The pointer lies at the left edge of the screen, away from the pattern in the middle. A recording has the mouse pointer in it: left by
+    the check before just above a cover, it was taken for a part of the cover that spills over (NixOS, 2026-12-24)."""
+    width,height=ctx.target.capture_image(0).size
+    ctx.click_drawn(width//20,height*3//4,0,lambda _picture:True,button=None)
+
+
 def started(scope, scene, watched=None):
     """The ID of a recording of SCENE that has just begun. It is cancelled when the check ends."""
     ctx=scope.ctx
@@ -543,6 +550,7 @@ def started(scope, scene, watched=None):
     if not identity:raise RecipeBlocked('recording.prepare returned no identity',issue=672)
     track(scope,'recording.cancel',identity)
     consent.await_ready(scope,identity,watch,timeout=40)
+    pointer_beside(ctx)      # after the consent, which may be a click in the middle of the screen
     with watched(identity) if watched else nullcontext():ctx.call('recording.start',{'id':identity})
     return identity
 

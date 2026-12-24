@@ -1283,6 +1283,41 @@ class NothingStaysAfterTheTimeLimit(unittest.TestCase):
         self.assertEqual(done[1:], ['recording.cancel', 5])
 
 
+class ThePointerIsNotInTheRecording(unittest.TestCase):
+    """NixOS, 2026-12-24: it lay just above the cover, left there by the check before, and all 120 frames had "the cover spilling over its box"."""
+    PATTERN = (640, 380, 640, 320)
+
+    def setUp(self):
+        self.done = []
+        self.ctx = SimpleNamespace(call=lambda method, _params=None: self.done.append(method) or {'recordingId': 'r'},
+                                   target=SimpleNamespace(capture_image=lambda _head: SimpleNamespace(size=(1920, 1080))),
+                                   click_drawn=lambda x, y, _head, _still, button: self.done.append((x, y, button)))
+
+    def beside(self, moved):
+        x, y, button = moved
+        self.assertIsNone(button)
+        self.assertTrue(0 < x < self.PATTERN[0] and 0 < y < 1080, moved)
+
+    def test_it_lies_beside_the_pattern_before_the_commands_prepare_a_recording(self):
+        def prepared(*_, **__):
+            self.done.append('prepared')
+            raise RecipeFailed('far enough')
+        with patch.object(recording, '_prepared', prepared), self.assertRaisesRegex(RecipeFailed, 'far enough'):
+            recording._record(self.ctx, None, SimpleNamespace(rect=self.PATTERN))
+        moved, then = self.done
+        self.beside(moved)
+        self.assertEqual(then, 'prepared')
+
+    def test_it_lies_there_after_the_consent_and_before_the_recording_starts(self):
+        """The click on the consent is in the middle of the screen."""
+        scope = SimpleNamespace(ctx=self.ctx)
+        with patch.object(recordings, 'whole_again'), patch.object(recordings, 'track'), patch.object(recordings.consent, 'start'), \
+                patch.object(recordings.consent, 'await_ready', lambda *_, **__: self.done.append('consent')):
+            recordings.started(scope, SimpleNamespace(command=lambda _word: None, prepare={}))
+        self.assertEqual([self.done[0], self.done[1], self.done[3]], ['recording.prepare', 'consent', 'recording.start'])
+        self.beside(self.done[2])
+
+
 class WhatTheServerHas(unittest.TestCase):
     """The receipt of a check says which file was compared, also when there was none."""
     def setUp(self):
