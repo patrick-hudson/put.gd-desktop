@@ -18,7 +18,8 @@ from .settings_effects import _files, _script
 from .shell_menus import OFFERED, PICTURE
 
 COPIED = 'Copy image'
-SIZE = re.compile(r'\(?\s*(\d{2,5})\s*[^\d\s]{1,2}\s*(\d{2,5})\s*px')
+# Without "px": where it stands on a line of its own, the icon beside the text is read as letters in between (Debian, 2026-12-24).
+SIZE = re.compile(r'clipboard\s*\(?\s*(\d{2,5})\s*[^\d\s]{1,2}\s*(\d{2,5})\b')
 # Two areas of the first screen, as shares of its width and height. Neither has a side in common with the other.
 AREAS = ((.25, .3, .75, .8), (.3, .35, .62, .67))
 
@@ -30,7 +31,7 @@ def _banner_places(ctx, image):
     if tray._gnome_shell(ctx):
         return ((width // 4, 0, width - width // 4, min(200, height)),)
     if tray._plasma(ctx):
-        return ((width - side, height // 2, width, height),)
+        return ((width - 420, height - 340, width, height - 40),)
     top, bottom = (width - side, 0, width, min(300, height)), (width - side, height // 2, width, height)
     return (top, bottom) if ctx.profile.get('notification_server') == 'cinnamon' else (top,)
 
@@ -51,7 +52,7 @@ def _size_drawn(ctx):
     for part in sorted(parts[:14], key=lambda part: abs(parts.index(part) - len(parts) // 2)):
         for layout, uneven in ((6, False), (11, True)):
             words = ' '.join(line['text'] for line in tray._ocr(ctx, part, layout=layout, uneven=uneven))
-            if 'clipboard' in words and (size := SIZE.search(words)):
+            if size := SIZE.search(words):
                 in_turn.picture(ctx, 'the-banner', part)
                 return [int(size[1]), int(size[2])]
     for part in parts[:3]:
