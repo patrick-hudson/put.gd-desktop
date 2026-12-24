@@ -43255,5 +43255,10 @@
   "desktop": "nixos-hyprland-wayland",
   "notHere": "This desktop's notifications have no buttons, and put.gd gives this one nothing to do on a click, so there is no Show to press.",
   "by": "the agent that wrote the check, from its run on NixOS, 2026-12-24"
+ },
+ {
+  "recipe": "notices.show_sensitive",
+  "fault": 3822,
+  "by": "the agent that wrote the check, from the runs on Fedora and Ubuntu and the code, 2026-12-24"
  }
 ]
