@@ -13,10 +13,14 @@ struct FakeKeychain final : CredentialStore {
     QStringList deleted;
     Error refusal;
     QStringList asked; // the entries an unlock read
+    QList<bool> allowedPrompt;
     bool locked = false;
+    bool unlockOnFirst = false;
     bool keychainLocked() const override { return locked; }
     void unlock(const QString&, const QJsonObject& reference, std::function<void(Error)> reply) override {
         asked.append(reference["reference"].toString());
+        allowedPrompt.append(collectionUnlockAllowed());
+        if (locked && unlockOnFirst) { locked = false; reply({}); return; }
         reply(locked ? Error{"credential_store_unavailable", "synthetic", {}} : Error{});
     }
     void save(const QString&, const QJsonObject&, Credentials, std::function<void(Error)> reply) override { reply({}); }
@@ -104,6 +108,59 @@ private slots:
         rig.store.asked.clear();
         rig.run("unlockCredentials", "third");
         QCOMPARE(rig.store.asked, QStringList{"putgd/third"});
+    }
+    // #3969: at startup, only destinations put.gd saved keys for may trigger the oo7 collection unlock;
+    // unsaved ones are still read quietly, and the explicit Unlock button always allows prompting.
+    void startupOnlyAllowsCollectionUnlockForSavedDestinations() {
+        Rig rig;
+        rig.store.locked = true;
+        rig.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig.use({"unsaved", "saved"}, {}, false);
+        // Only unsaved destination configured: startup reads it quietly without collection unlock.
+        rig.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig.setup.savedCredentialsSettled());
+        QCOMPARE(rig.store.asked.size(), 1);
+        QCOMPARE(rig.store.allowedPrompt, QList<bool>{false});
+        // Explicit Unlock button always allows collection unlock.
+        rig.store.asked.clear();
+        rig.store.allowedPrompt.clear();
+        rig.run("unlockCredentials", "unsaved");
+        QCOMPARE(rig.store.allowedPrompt, QList<bool>{true});
+        // With two saved destinations and a locked keyring, Cancel at start asks only once;
+        // once the first unlock opens the keyring, both destinations load without prompting again.
+        Rig rig2;
+        rig2.store.locked = true;
+        rig2.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig2.use({"unsaved", "saved-a", "saved-b"}, {}, false);
+        rig2.status.keychainWritten("putgd/saved-a");
+        rig2.status.keychainWritten("putgd/saved-b");
+        rig2.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig2.setup.savedCredentialsSettled());
+        QCOMPARE(rig2.store.asked.size(), 1);
+        QVERIFY(rig2.store.asked.first() == "putgd/saved-a" || rig2.store.asked.first() == "putgd/saved-b");
+        QCOMPARE(rig2.store.allowedPrompt, QList<bool>{true});
+        // Once the first startup unlock opens the keyring, the second saved destination loads too.
+        Rig rig3;
+        rig3.store.locked = true;
+        rig3.store.unlockOnFirst = true;
+        rig3.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig3.use({"unsaved", "saved-a", "saved-b"}, {}, false);
+        rig3.status.keychainWritten("putgd/saved-a");
+        rig3.status.keychainWritten("putgd/saved-b");
+        rig3.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig3.setup.savedCredentialsSettled());
+        QVERIFY(rig3.store.asked.contains("putgd/saved-a"));
+        QVERIFY(rig3.store.asked.contains("putgd/saved-b"));
+        QCOMPARE(rig3.store.allowedPrompt.first(), true);
+        // S1: an encrypted-links passphrase (allowed to prompt) runs before an unsaved destination's quiet read.
+        Rig rig4;
+        rig4.store.locked = true;
+        rig4.setup.setNamedCredentials([](const QJsonObject&, const QMap<QString, QString>&, QStringList* names) { names->append("token"); return Error{}; });
+        rig4.use({"unsaved"}, {{"mode", "passphrase"}, {"passphraseCredentials", keychain("putgd/passphrase")}}, false);
+        rig4.setup.unlockSavedCredentials();
+        PUTGD_TRY_VERIFY(rig4.setup.savedCredentialsSettled());
+        QCOMPARE(rig4.store.asked, QStringList{"putgd/passphrase"});
+        QCOMPARE(rig4.store.allowedPrompt, QList<bool>{true});
     }
     // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {
