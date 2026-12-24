@@ -2163,9 +2163,10 @@ other tool active it does not. The user's side is in the
         settings rule below reads names, keeps its number (`Tel- 555 0143`).
       - The prefix word is the same kind of leading characters, then `S` or `B`, then one to three
         digits or `O`, `l`, `I` or `i`. Its next word, in the digit view, is one to three digits, a hyphen and
-        two to four digits (an optional `,` or `;` after them), fewer than seven digits in all
-        (`B6` `73-4266`). And reading on into that next word must be what keeps the `S` or `B` a
-        letter (no phone label or phone group before it, as above).
+        two to four digits (optionally ending or followed by a field separator `,`, `;`, `|`, `¦`, `│`, `┃`,
+        `║`, `/`, `[` or `]` and more text), fewer than seven digits in all
+        (`B6` `73-4266`, `B6` `73-4266|alice@example.com`). And reading on into that next word must be what
+        keeps the `S` or `B` a letter (no phone label or phone group before it, as above).
 
       Only that next word's own digits are set aside, so a phone after it is matched
       (`SO- 202673556 555-201-3344`, `SO- 202673556,555-201-3344`). A phone of its own after a short
@@ -2207,13 +2208,24 @@ other tool active it does not. The user's side is in the
     unless it stands closer to the `@` word than to that next word by more than 0.3 of the height of
     the `@` word or its own, whichever is taller. An address on a rarer top-level name whose dot was lost
     (`ops@example` `systems`) is a limit.
-  - In a CSV row one word can hold the end of one field and the start of the next
-    (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
-    being dropped when at least one of them is unclaimed and every word it shares with earlier
-    matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
-    but email) or, for a card or phone, belongs to a key match. For a card it may also be the first word
-    when that holds an `@` (`alice@example.com|4111` then `1111 1111 1111`, #3667). These apply together, so a
-    phone between a glued address and a key keeps its middle.
+  - In a CSV or table row one word can hold the end of one field and the start of the next
+    (`alice@example.com,+1` then `202 555 0143`, `4111 1111 1111 1111|alice@example.com`, #3678). A
+    later match keeps its other words instead of being dropped when at least one of them is unclaimed
+    and every word it shares with earlier matches either:
+    - belongs to a key match (for a card or phone, or for an IP address when the shared word holds a
+      field bar `,`, `;`, `|`, `¦`, `│`, `┃` or `║`);
+    - is the first word of a card and holds an `@` (`alice@example.com|4111` then `1111 1111 1111`,
+      #3667); or
+    - for any kind but email, holds the earlier and later matches on opposite sides of a separator:
+      any field bar (`,`, `;`, `|`, `¦`, `│`, `┃`, `║`), a direct `/` with no letter or digit between
+      them, or a single `]` or `[` alone where recognition misread a glued `|`. A direct `/` or a
+      lone `]`/`[` after an earlier IP match stays blocked, so a CIDR prefix (`2001:db8::1/64 8080 443`)
+      is not taken as a phone; so do overlapping matches (`host|192.168.10.20 200`), `:` and paths
+      with text between the matches (`alice@example.com/users/2026 1234`). When either match has no
+      exact character spans in that word (such as a column address or a view that changed its length),
+      any field bar in the word suffices.
+
+    These apply together, so a phone between a glued address and a key keeps its middle.
   - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
     `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
     `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),
