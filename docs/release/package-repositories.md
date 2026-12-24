@@ -2,7 +2,7 @@
 
 put.gd's DEB and RPM update through apt and dnf like any other package. Each tagged
 package adds put.gd's signed repository for its channel, so `apt upgrade`, `dnf upgrade`,
-Update Manager, Discover and GNOME Software install new versions. Legacy pre-#373
+Update Manager, Discover, GNOME Software and Software Updater install new versions. Legacy pre-#373
 `0.Y.Z-rc.N` builds, parsed as kind `candidate`, use the stable repository; there is
 no candidate channel. This is phase 2 of
 [#293](https://github.com/putgd/put.gd-desktop/issues/293). The update check in
