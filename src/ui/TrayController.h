@@ -133,6 +133,12 @@ public:
  // The StatusNotifier menu's host activity and rows (NativeTray::menuActivity()); {"native": false} for the Qt fallback tray.
  // Both carry "settle": the last wait of a capture chosen from the menu (TrayMenuSettle::state()).
  QJsonObject trayMenuState()const;
+ // Live notification IDs sent by this tray and not yet closed (for GNOME extension banner dismissal, #3763).
+ QList<uint> openNotificationIds() const;
+ // Fallback before a screen capture when the adapter does not hide banners itself (#3763):
+ // closes recent routine own notifications and invokes `ready` after NotificationClosed + 1 frame.
+ // Returns false immediately (zero overhead) when no recent routine banner is open or not applicable.
+ bool dismissOwnBannersForCapture(const QString& source, std::function<void()> ready);
  // Opens the file manager with a saved package selected (FileManager1.ShowItems),
  // or its folder when no file manager answers. Only put.gd's own package names,
  // unless savedHere: diagnostics.bundle wrote that path in this resident (#223).

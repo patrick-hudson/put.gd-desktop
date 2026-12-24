@@ -8,9 +8,10 @@ using namespace putgd;using namespace putgd::test;
 // A desktop whose selector needs no pixels, as on Plasma: what the picture is read from waits for the hold.
 class HoldingSource final:public SourceAdapter {
 public:
- bool holds=true;int started=0,read=0;QElapsedTimer click;qint64 startedAt=-1;
- QJsonObject capabilities()const override{return {{"region",true},{"monitor",true}};}
+ bool holds=true,hidesBanners=false;int started=0,read=0;QElapsedTimer click;qint64 startedAt=-1;
+ QJsonObject capabilities()const override{return {{"region",true},{"monitor",true},{"desktop",true}};}
  bool holdsPixels()const override{return holds;}
+ bool hidesOwnBanners()const override{return hidesBanners;}
  void acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)> done)override{
   ++started;startedAt=click.elapsed();
   const auto picture=[this,done=std::move(done)]{++read;done({{},{"cancelled","Synthetic end",{}}});};
@@ -63,6 +64,40 @@ private slots:
   QVERIFY2(source.click.elapsed()>=400,qPrintable(QString::number(source.click.elapsed())));
   QVERIFY2(atOnce||source.startedAt>=400,qPrintable(QString::number(source.startedAt)));
   QCOMPARE(source.started,1);
+  operations.shutdown();
+ }
+ // #3763: OperationService's banner gate runs only when the adapter does not hide banners itself,
+ // and is skipped immediately when no recent routine banner is open or hidesOwnBanners is true.
+ void captureBannerGateRespectsAdapterCapability(){
+  QTemporaryDir dir;ProviderRegistry registry;SettingsService settings(dir.filePath("config.json"),[&registry](auto id,auto value){return registry.validate(id,value);});
+  QVERIFY(settings.save(configuration(dir.path(),true),{}));
+  HoldingSource source;source.holds=false;
+  OperationService operations(dir.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  int gateCalls=0;
+  std::function<void()> pendingGate;
+  operations.setBannerGate([&](const QString& src,std::function<void()> ready){
+   ++gateCalls;
+   if(src=="desktop"){pendingGate=std::move(ready);return true;}
+   return false;
+  });
+
+  // Adapter does NOT hide banners -> gate runs and holds acquisition until ready().
+  source.hidesBanners=false;
+  QString opId;
+  operations.invoke("desktop",[&](Error err,QJsonObject res){QVERIFY(!err);opId=res["operationId"].toString();});
+  PUTGD_TRY_COMPARE(gateCalls,1);
+  QCOMPARE(source.started,0);
+  QVERIFY(bool(pendingGate));
+  std::exchange(pendingGate,{})();
+  PUTGD_TRY_COMPARE(source.started,1);
+  PUTGD_TRY_VERIFY(!operations.hasActiveCaptureOrSelection());
+
+  // Adapter DOES hide banners -> gate is bypassed completely.
+  source.hidesBanners=true;
+  operations.invoke("desktop",[&](Error err,QJsonObject){QVERIFY(!err);});
+  PUTGD_TRY_COMPARE(source.started,2);
+  QCOMPARE(gateCalls,1);
   operations.shutdown();
  }
 private:

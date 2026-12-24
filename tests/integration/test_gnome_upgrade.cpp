@@ -288,6 +288,58 @@ private slots:
         QVERIFY(result.message.contains(error));
         QCOMPARE(gnome::supportedShellMajor(shell.split('.').first().toInt()), expected != "unsupported_shell");
     }
+    void bannerDismissCapabilityAndOwnNotificationIds() {
+        // Older extension (no bannerDismissVersion): hidesOwnBanners is false and ownNotificationIds is not sent.
+        shell.hello = {{"version", 1}, {"shellMajor", 50}, {"extensionVersion", 31},
+                       {"captureVersion", 2}, {"previewVersion", 1}, {"recordingVersion", 3}, {"uiProcessVersion", 1}};
+        {
+            GnomeAdapter adapter;
+            adapter.setOwnNotificationIdsProvider([] { return QList<uint>{42u, 99u}; });
+            PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+            // Let the background setup probe finish before ~GnomeAdapter() joins its worker thread:
+            // that probe calls org.gnome.Shell on this process's main thread.
+            PUTGD_TRY_COMPARE(adapter.desktopSetup()["state"].toString(), QString("login_required"));
+            QVERIFY(!adapter.hidesOwnBanners());
+            QCOMPARE(adapter.capabilities()["helper"].toObject()["bannerDismissVersion"].toInt(), 0);
+            shell.preview = shell.acquisition = {};
+            Error err;
+            adapter.acquire("region", {}, [&](PayloadResult r) { err = r.error; });
+            PUTGD_TRY_COMPARE(err.code, QString("cancelled"));
+            QVERIFY(!shell.preview.contains("ownNotificationIds"));
+            QVERIFY(!shell.acquisition.contains("ownNotificationIds"));
+        }
+
+        // Current extension (bannerDismissVersion: 1): hidesOwnBanners is true and ownNotificationIds is forwarded
+        // for screen captures (region/desktop) but not for window captures.
+        shell.hello["extensionVersion"] = gnome::extensionVersion;
+        shell.hello["bannerDismissVersion"] = 1;
+        {
+            GnomeAdapter adapter;
+            adapter.setOwnNotificationIdsProvider([] { return QList<uint>{42u, 99u}; });
+            PUTGD_TRY_VERIFY(adapter.capabilities()["helper"].toObject()["available"].toBool());
+            PUTGD_TRY_COMPARE(adapter.desktopSetup()["state"].toString(), QString("ready"));
+            QVERIFY(adapter.hidesOwnBanners());
+            QCOMPARE(adapter.capabilities()["helper"].toObject()["bannerDismissVersion"].toInt(), 1);
+            shell.preview = shell.acquisition = {};
+            Error err;
+            adapter.acquire("region", {}, [&](PayloadResult r) { err = r.error; });
+            PUTGD_TRY_COMPARE(err.code, QString("cancelled"));
+            QCOMPARE(shell.preview["ownNotificationIds"].toArray(), (QJsonArray{42, 99}));
+            QCOMPARE(shell.acquisition["ownNotificationIds"].toArray(), (QJsonArray{42, 99}));
+
+            shell.acquisition = {};
+            err = {};
+            adapter.acquire("desktop", {}, [&](PayloadResult r) { err = r.error; });
+            PUTGD_TRY_COMPARE(err.code, QString("cancelled"));
+            QCOMPARE(shell.acquisition["ownNotificationIds"].toArray(), (QJsonArray{42, 99}));
+
+            shell.acquisition = {};
+            err = {};
+            adapter.acquire("window", {}, [&](PayloadResult r) { err = r.error; });
+            PUTGD_TRY_COMPARE(err.code, QString("cancelled"));
+            QVERIFY(!shell.acquisition.contains("ownNotificationIds"));
+        }
+    }
     void missing() {
         QVERIFY(QDBusConnection::sessionBus().unregisterService("org.gnome.Shell"));
         GnomeAdapter adapter;

@@ -20,6 +20,10 @@ public:
     QVariantMap hints;
     QString opened;
     QVariantMap options;
+    uint nextId = 7;
+    bool holdNotifyReply = false;
+    QList<QDBusMessage> heldNotifyCalls;
+    QList<uint> closedIds;
     QString introspect(const QString&) const override { return {}; }
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
         const auto args = message.arguments();
@@ -27,7 +31,16 @@ public:
         if (message.member() == "Notify") {
             actions = args.value(5).toStringList();
             hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
-            return connection.send(message.createReply(QVariantList{7u}));
+            if (holdNotifyReply) { heldNotifyCalls.append(message); return true; }
+            return connection.send(message.createReply(QVariantList{nextId++}));
+        }
+        if (message.member() == "CloseNotification") {
+            const uint id = args.value(0).toUInt();
+            closedIds.append(id);
+            connection.send(message.createReply());
+            auto sig = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed");
+            sig << id << 3u;
+            return connection.send(sig);
         }
         if (message.member() == "OpenURI") {
             opened = args.value(1).toString();
@@ -115,6 +128,60 @@ private slots:
         bus.unregisterObject("/org/freedesktop/Notifications");
         bus.unregisterObject("/org/freedesktop/portal/desktop");
         QDBusConnection::disconnectFromBus("desktop");
+    }
+    // #3763: closeRecentBanners closes only recent routine notices, never warnings or notices with buttons,
+    // and does zero work when none is open or recent.
+    void closeRecentBannersOnlyClosesRecentRoutineNotices() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop");
+        DesktopFixture desktop;
+        desktop.server = "gnome-shell";
+        const auto leave = qScopeGuard([&bus] {
+            bus.unregisterService("org.freedesktop.Notifications");
+            bus.unregisterObject("/org/freedesktop/Notifications");
+            QDBusConnection::disconnectFromBus("desktop");
+        });
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop) && bus.registerService("org.freedesktop.Notifications"));
+        NativeTray tray(QDBusConnection::sessionBus());
+
+        // 1. Nothing open -> returns 0 immediately, callback not called.
+        int goneCount = 0;
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }), 0);
+        QVERIFY(desktop.closedIds.isEmpty());
+        QCOMPARE(goneCount, 0);
+
+        // 2. Warning and action-button notices (e.g. private-text prompt, error with Save diagnostics) are never closed.
+        tray.notify("Review before uploading", "Found private text.", false, {}, {{"show-sensitive", "Show", "op-1"}});
+        tray.notify("Upload failed", "Could not reach server.", true, {}, {{"save-diagnostics", "Save diagnostics", "op-2"}});
+        tray.notify("Action failed", "Something failed.", true, {}, {});
+        PUTGD_TRY_COMPARE(tray.openNotificationIds().size(), 3);
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }), 0);
+        QVERIFY(desktop.closedIds.isEmpty());
+        QCOMPARE(goneCount, 0);
+
+        // 3. Routine notice ("Saved locally") IS closed, leaving the 3 important notices intact.
+        tray.notify("Saved locally", "Saved locally and copied to clipboard.", false, {}, {});
+        PUTGD_TRY_COMPARE(tray.openNotificationIds().size(), 4);
+        // Zero maxAgeMs treats it as already faded -> zero D-Bus calls.
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 0), 0);
+        QVERIFY(desktop.closedIds.isEmpty());
+        // Normal window -> closes only the routine notice (id 10) and signals gone on NotificationClosed.
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 8000), 1);
+        PUTGD_TRY_COMPARE(goneCount, 1);
+        QCOMPARE(desktop.closedIds, QList<uint>{10u});
+        QCOMPARE(tray.openNotificationIds().size(), 3);
+
+        // 4. In-flight routine Notify is closed as soon as its reply arrives.
+        desktop.closedIds.clear();
+        desktop.holdNotifyReply = true;
+        tray.notify("Saved locally", "Second capture.", false, {}, {});
+        PUTGD_TRY_COMPARE(desktop.heldNotifyCalls.size(), 1);
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 8000), 1);
+        QCOMPARE(goneCount, 1);
+        const auto held = desktop.heldNotifyCalls.takeFirst();
+        QVERIFY(bus.send(held.createReply(QVariantList{desktop.nextId++})));
+        PUTGD_TRY_COMPARE(goneCount, 2);
+        QCOMPARE(desktop.closedIds, QList<uint>{11u});
+        QCOMPARE(tray.openNotificationIds().size(), 3);
     }
 };
 QTEST_MAIN(NotificationLinkTest)

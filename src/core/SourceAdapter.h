@@ -121,6 +121,8 @@ public:
  // #3331: whether a live region selection can open while the tray menu it was chosen from still fades out.
  // Its selector then reads no pixels, and the picture waits until the last hold is released.
  virtual bool holdsPixels() const {return false;}
+ // #3763: whether this adapter hides put.gd's own on-screen notification banners itself before grabbing pixels.
+ virtual bool hidesOwnBanners() const {return false;}
  void holdPixels() {++pixelHolds_;}
  void releasePixels() {if(pixelHolds_>0&&--pixelHolds_==0)runHeldReads();}
 protected:

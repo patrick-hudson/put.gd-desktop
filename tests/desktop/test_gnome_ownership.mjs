@@ -707,3 +707,154 @@ print('PASS helper PID rejection and unauthorized caller refusal');
 
     print('PASS window capture composites transient popup chains and excludes dialogs, notifications, other apps and own windows');
 }
+
+// 8. Own-banner dismissal (#3763): hides only put.gd's own banners non-destructively, leaves other apps and DND untouched.
+{
+    const makeNotice = (source, extra = {}) => ({source, acknowledged: false, destroyed: false, ...extra});
+    const ownAppSource = {app: {get_id: () => 'putgd.desktop'}};
+    const ownPidSource = {app: null};
+    const otherAppSource = {app: {get_id: () => 'firefox.desktop'}};
+    const otherPidSource = {app: null};
+
+    const makeTray = active => {
+        const tray = {
+            _notification: active,
+            _banner: active ? {destroyed: false, destroy() {this.destroyed = true;}} : null,
+            _bannerBin: {transitionsCleared: 0, remove_all_transitions() {
+                this.transitionsCleared++;
+                if (tray._notificationState === 3 && tray._banner) {
+                    tray._notificationState = 0;
+                    tray._banner.destroy();
+                    tray._banner = null;
+                    tray._notification = null;
+                    tray.visible = false;
+                }
+            }},
+            _notificationState: active ? 2 : 0,
+            _notificationQueue: [],
+            _bannerBlocked: false,
+            _pointerInNotification: true,
+            visible: Boolean(active),
+            timeoutCalls: [],
+            hideCalls: [],
+            queueEvents: 0,
+            emit(name) {if (name === 'queue-changed') this.queueEvents++;},
+            _updateNotificationTimeout(ms) {this.timeoutCalls.push(ms);},
+            _hideNotification(animate) {
+                this.hideCalls.push(animate);
+                this._notificationState = 0;
+                this._banner?.destroy();
+                this._banner = null;
+                this._notification = null;
+                this.visible = false;
+            },
+        };
+        return tray;
+    };
+
+    const {extension} = fixture();
+    extension.metadata = {version: 32};
+    const hello = await bridge(extension, 'HelloAsync', []);
+    assert.equal(hello.bannerDismissVersion, 1);
+
+    // 7a. No banner open: returns false immediately, zero side effects.
+    context.Main.notificationDaemon = {_fdoNotificationDaemon: {_notifications: new Map(), _sourceForPidAndName: new Map()}};
+    context.Main.messageTray = makeTray(null);
+    assert.equal(extension._dismissOwnBanners(resident, [11]), false);
+    assert.deepEqual(context.Main.messageTray.hideCalls, []);
+    assert.equal(context.Main.messageTray._bannerBlocked, false);
+
+    // 7b. Put.gd banner matched by live FDO id (even without putgd.desktop): hidden with animate=false, notification NOT destroyed.
+    const ownById = makeNotice({app: null});
+    context.Main.notificationDaemon._fdoNotificationDaemon._notifications.set(42, ownById);
+    const queuedOwn = makeNotice(ownAppSource);
+    const queuedOther = makeNotice(otherAppSource);
+    context.Main.messageTray = makeTray(ownById);
+    context.Main.messageTray._notificationQueue = [queuedOwn, queuedOther];
+    assert.equal(extension._dismissOwnBanners(resident, [42]), true);
+    assert.deepEqual(context.Main.messageTray.timeoutCalls, [0]);
+    assert.deepEqual(context.Main.messageTray.hideCalls, [false]);
+    assert.equal(context.Main.messageTray._pointerInNotification, false);
+    assert.equal(context.Main.messageTray.visible, false);
+    assert.equal(context.Main.messageTray._bannerBlocked, false);
+    assert.equal(ownById.destroyed, false);
+    assert.equal(queuedOwn.acknowledged, true);
+    assert.equal(queuedOther.acknowledged, false);
+    assert.deepEqual(context.Main.messageTray._notificationQueue, [queuedOther]);
+
+    // 7c. Put.gd banner matched by resident PID (in-flight Notify before id known) while already HIDING (state 3).
+    const ownByPid = makeNotice(ownPidSource);
+    context.Main.notificationDaemon._fdoNotificationDaemon._sourceForPidAndName.set(`${residentPid}put.gd`, ownPidSource);
+    context.Main.notificationDaemon._fdoNotificationDaemon._sourceForPidAndName.set(`${residentPid}5other`, otherPidSource);
+    const hidingTray = makeTray(ownByPid);
+    hidingTray._notificationState = 3;
+    context.Main.messageTray = hidingTray;
+    assert.equal(extension._dismissOwnBanners(resident, []), true);
+    assert.deepEqual(hidingTray.hideCalls, []);
+    assert.equal(hidingTray._bannerBin.transitionsCleared, 1);
+    assert.equal(hidingTray._notificationState, 0);
+    assert.equal(hidingTray.visible, false);
+
+    // 7d. Another app's banner (different app id or PID prefix collision) is never touched.
+    const foreignApp = makeNotice(otherAppSource);
+    context.Main.messageTray = makeTray(foreignApp);
+    assert.equal(extension._dismissOwnBanners(resident, [42]), false);
+    assert.deepEqual(context.Main.messageTray.hideCalls, []);
+    assert.equal(context.Main.messageTray.visible, true);
+
+    const prefixCollision = makeNotice(otherPidSource);
+    const savedClientPid = extension._clientPid;
+    let pidLookups = 0;
+    extension._clientPid = s => {pidLookups++; return savedClientPid.call(extension, s);};
+    context.Main.messageTray = makeTray(prefixCollision);
+    context.Main.messageTray._notificationQueue = [makeNotice(otherAppSource), makeNotice(otherPidSource)];
+    assert.equal(extension._dismissOwnBanners(resident, []), false);
+    assert.equal(pidLookups, 1);
+    assert.deepEqual(context.Main.messageTray.hideCalls, []);
+    assert.equal(context.Main.messageTray.visible, true);
+    extension._clientPid = savedClientPid;
+
+    // 7e. _capture waits for after-paint ONLY when an own banner was dismissed, and never when none was on screen.
+    const layout = [{identity: 'HDMI-1', logical: [0, 0, 1920, 1080], density: 1, rotation: 0, transform: 0, physical: [[1920, 1080]], serial: 1}];
+    extension._layout = async () => layout;
+    let paintListeners = 0;
+    let redraws = 0;
+    const paintCallbacks = new Map();
+    context.global.stage = {
+        get_capture_final_size: rect => [true, rect.width, rect.height],
+        connect(name, fn) {
+            if (name === 'after-paint') {paintListeners++; const sid = ++signalSerial; paintCallbacks.set(sid, fn); return sid;}
+            return ++signalSerial;
+        },
+        disconnect(sid) {paintCallbacks.delete(sid);},
+        queue_redraw() {redraws++;},
+    };
+    const limits = {textBytes: 1024, imageBytes: 512 * 1024 * 1024, imagePixels: 100_000_000, maxFiles: 10, imageMimes: ['image/png'], ownNotificationIds: [42]};
+    // No banner -> zero after-paint waits.
+    context.Main.messageTray = makeTray(null);
+    const reqNoBanner = {id: id(), sender: resident, action: 'desktop', layout, limits, cancellable: new Gio.Cancellable(), started: true};
+    extension._requests.set(reqNoBanner.id, reqNoBanner);
+    await extension._capture(reqNoBanner);
+    assert.equal(paintListeners, 0);
+    assert.equal(redraws, 0);
+
+    // Own banner up -> hides banner and waits for after-paint before capturing.
+    context.Main.messageTray = makeTray(ownById);
+    const reqWithBanner = {id: id(), sender: resident, action: 'desktop', layout, limits, cancellable: new Gio.Cancellable(), started: true};
+    extension._requests.set(reqWithBanner.id, reqWithBanner);
+    const capturePromise = extension._capture(reqWithBanner);
+    await flush();
+    assert.equal(context.Main.messageTray.visible, false);
+    assert.equal(paintListeners, 1);
+    assert.equal(redraws, 1);
+    for (const fn of [...paintCallbacks.values()]) fn();
+    await capturePromise;
+
+    // 7f. Malformed ownNotificationIds is rejected by AcquireAsync.
+    const badId = id();
+    extension._requests.set(badId, {id: badId, sender: resident, action: 'desktop', layout, cancellable: new Gio.Cancellable(), started: false});
+    const bad = await bridge(extension, 'AcquireAsync', [badId, JSON.stringify({...limits, ownNotificationIds: [-1]})]);
+    assert.equal(bad.error.code, 'bridge_protocol');
+
+    print('PASS own banner dismissal hides only put.gd banners, preserves notifications, and waits only when visible');
+}

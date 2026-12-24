@@ -247,15 +247,22 @@ private:
  quint64 notificationGeneration_ = 0;
  QString notificationServer_; // GetServerInformation's name, empty until it answers
  QSet<uint> residentNotifications_; // sent resident (#151): put.gd closes them once used
- QHash<uint,QString> openNotifications_; // every one sent and not reported closed, with its summary
- // closeNotifications(): Notify calls made so far and those it covers; ids it
- // asked the server to close, answers and dismissals it still waits for.
- quint64 notifySerial_=0,closeThrough_=0;
+ struct OpenNotification {
+  QString summary;
+  bool dismissible = false; // !warning && no action buttons: safe to close on fallback (#3763)
+  QElapsedTimer shownAt;
+ };
+ QHash<uint,OpenNotification> openNotifications_; // every one sent and not reported closed
+ // closeNotifications() / closeRecentBanners(): Notify calls made so far and those they cover;
+ // inFlight_ tracks unanswered Notify calls (serial -> dismissible).
+ quint64 notifySerial_=0,closeThrough_=0,closeRecentThrough_=0;
+ QHash<quint64,bool> inFlight_;
  QHash<QString,quint64> keyClosedThrough_; // closeNotificationsWith(): the Notify calls it covers, by button
  QSet<uint> closing_;
- int arriving_=0,dismissing_=0;
+ int dismissing_=0;
  QList<std::function<void()>> gone_;
  QTimer closeDeadline_;
+ bool hasPendingClosedInFlight() const;
  void sendClose(uint id);
  void dismissOnScreen(const QStringList& summaries);
  void closedCheck(bool deadline=false);
@@ -268,6 +275,8 @@ private:
 public:
  void closeNotificationsWith(const QString& actionKey);
  int closeNotifications(std::function<void()> gone);
+ int closeRecentBanners(std::function<void()> gone, int maxAgeMs);
+ QList<uint> openNotificationIds() const { return openNotifications_.keys(); }
 private:
  std::unique_ptr<TrayExport> item_, menu_;
  NativeImages icons_;
@@ -316,9 +325,9 @@ NativeTrayPrivate::NativeTrayPrivate(NativeTray* owner, QDBusConnection bus)
  connect(&notificationWatcher_,&QDBusServiceWatcher::serviceOwnerChanged,this,[this](const QString&,const QString& oldOwner,const QString&) {
   notificationServer_.clear();queryNotificationServer();
   if(oldOwner.isEmpty())return;
-  ++notificationGeneration_;notificationLinks_.clear();notificationActions_.clear();notificationTokens_.clear();openNotifications_.clear();
+  ++notificationGeneration_;notificationLinks_.clear();notificationActions_.clear();notificationTokens_.clear();openNotifications_.clear();inFlight_.clear();
   // The server that held them is gone, and what it showed with it.
-  closing_.clear();arriving_=0;closedCheck();
+  closing_.clear();closedCheck();
  });
  closeDeadline_.setSingleShot(true);
  connect(&closeDeadline_,&QTimer::timeout,this,[this]{closedCheck(true);});
@@ -522,15 +531,17 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  ++notificationsInFlight_;
  const auto generation=notificationGeneration_;
  const auto serial=++notifySerial_;const auto summary=title.left(512);
+ const bool dismissible=!warning&&values.isEmpty();
+ inFlight_.insert(serial,dismissible);
  auto* pending = new QDBusPendingCallWatcher(bus_.asyncCall(call, callTimeoutMs), this);
- connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,link,values,resident,undelivered](QDBusPendingCallWatcher* p) {
+ connect(pending, &QDBusPendingCallWatcher::finished, this, [this,generation,serial,summary,dismissible,link,values,resident,undelivered](QDBusPendingCallWatcher* p) {
   const QDBusPendingReply<uint> result=*p;
   --notificationsInFlight_; p->deleteLater();
+  if(generation==notificationGeneration_)inFlight_.remove(serial);
   // No notification server on the bus: the caller may say it another way.
   if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod||type==QDBusError::NoReply||type==QDBusError::Timeout||type==QDBusError::TimedOut)undelivered();}
-  // closeNotifications() ran before this id was known: it is closed now.
-  const bool late=generation==notificationGeneration_&&serial<=closeThrough_;
-  if(late&&arriving_>0)--arriving_;
+  // closeNotifications() or closeRecentBanners() ran before this id was known: close it now.
+  const bool late=generation==notificationGeneration_&&(serial<=closeThrough_||(dismissible&&serial<=closeRecentThrough_));
   if(generation!=notificationGeneration_||result.isError()){if(late)closedCheck();return;}
   if(late){closing_.insert(result.value());sendClose(result.value());dismissOnScreen({summary});closedCheck();return;}
   // closeNotificationsWith() ran before this id was known.
@@ -539,8 +550,22 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
   if(!values.isEmpty())notificationActions_.insert(result.value(),values);
   if(resident)residentNotifications_.insert(result.value());
   // A server keeps what it showed in a list; the newest few are what can still be on screen.
-  if(openNotifications_.size()<64)openNotifications_.insert(result.value(),summary);
+  if(openNotifications_.size()>=64){
+   uint oldestId=0;qint64 oldestAge=-1;
+   for(auto it=openNotifications_.cbegin();it!=openNotifications_.cend();++it){
+    const qint64 age=it.value().shownAt.elapsed();
+    if(age>oldestAge){oldestAge=age;oldestId=it.key();}
+   }
+   if(oldestId)openNotifications_.remove(oldestId);
+  }
+  QElapsedTimer shownAt;shownAt.start();
+  openNotifications_.insert(result.value(),OpenNotification{summary,dismissible,shownAt});
  });
+}
+bool NativeTrayPrivate::hasPendingClosedInFlight() const {
+ for(auto it=inFlight_.cbegin();it!=inFlight_.cend();++it)
+  if(it.key()<=closeThrough_||(it.value()&&it.key()<=closeRecentThrough_))return true;
+ return false;
 }
 void NativeTrayPrivate::sendClose(uint id) {
  auto call=QDBusMessage::createMethodCall(notificationService,notificationPath,notificationService,"CloseNotification");
@@ -551,23 +576,50 @@ void NativeTrayPrivate::closeNotificationsWith(const QString& actionKey) {
  QList<uint> ids;for(auto it=notificationActions_.cbegin();it!=notificationActions_.cend();++it)if(it->contains(actionKey))ids.append(it.key());
  for(const uint id:ids){
   notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
-  const auto summary=openNotifications_.take(id);
-  sendClose(id);if(!summary.isEmpty())dismissOnScreen({summary});
+  const auto entry=openNotifications_.take(id);
+  sendClose(id);if(!entry.summary.isEmpty())dismissOnScreen({entry.summary});
  }
 }
 int NativeTrayPrivate::closeNotifications(std::function<void()> gone) {
  const auto open=std::exchange(openNotifications_,{});
- closeThrough_=notifySerial_;arriving_=notificationsInFlight_;
+ closeThrough_=notifySerial_;
  QStringList summaries;
  for(auto it=open.cbegin();it!=open.cend();++it){
   const uint id=it.key();
   notificationTokens_.remove(id);
   notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
   closing_.insert(id);sendClose(id);
-  if(!summaries.contains(it.value()))summaries.append(it.value());
+  if(!summaries.contains(it.value().summary))summaries.append(it.value().summary);
  }
- const int count=int(open.size())+arriving_;
+ const int count=int(open.size())+int(inFlight_.size());
  if(count&&gone){gone_.append(std::move(gone));closeDeadline_.start(NativeTray::closeConfirmMs);}
+ dismissOnScreen(summaries);
+ closedCheck();
+ return count;
+}
+int NativeTrayPrivate::closeRecentBanners(std::function<void()> gone, int maxAgeMs) {
+ QList<uint> matched;
+ QStringList summaries;
+ for(auto it=openNotifications_.cbegin();it!=openNotifications_.cend();++it){
+  if(!it.value().dismissible||it.value().shownAt.elapsed()>=maxAgeMs)continue;
+  matched.append(it.key());
+ }
+ int inFlightDismissible=0;
+ for(auto it=inFlight_.cbegin();it!=inFlight_.cend();++it)if(it.value())++inFlightDismissible;
+ const int count=int(matched.size())+inFlightDismissible;
+ if(!count)return 0;
+ if(inFlightDismissible>0)closeRecentThrough_=notifySerial_;
+ for(const uint id:matched){
+  const auto entry=openNotifications_.take(id);
+  notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
+  closing_.insert(id);sendClose(id);
+  if(!entry.summary.isEmpty()&&!summaries.contains(entry.summary))summaries.append(entry.summary);
+ }
+ if(gone){
+  gone_.append(std::move(gone));
+  if(!closeDeadline_.isActive()||closeDeadline_.remainingTime()<NativeTray::recentCloseConfirmMs)
+   closeDeadline_.start(NativeTray::recentCloseConfirmMs);
+ }
  dismissOnScreen(summaries);
  closedCheck();
  return count;
@@ -611,7 +663,7 @@ void NativeTrayPrivate::dismissOnScreen(const QStringList& summaries) {
 // Everything asked for has happened, or the deadline says to wait no longer.
 void NativeTrayPrivate::closedCheck(bool deadline) {
  if(deadline)closing_.clear();
- if(gone_.isEmpty()||(!deadline&&(!closing_.isEmpty()||arriving_>0||dismissing_>0)))return;
+ if(gone_.isEmpty()||(!deadline&&(!closing_.isEmpty()||hasPendingClosedInFlight()||dismissing_>0)))return;
  closeDeadline_.stop();
  for(const auto& gone:std::exchange(gone_,{}))QTimer::singleShot(0,q_,gone);
 }
@@ -865,5 +917,7 @@ void NativeTrayPrivate::setUpdateLabel(const QString& label) {
 void NativeTray::notify(const QString& title, const QString& message, bool warning, const QUrl& link, const QList<NotificationAction>& actions, std::function<void()> undelivered) { d_->notify(title, message, warning, link, actions, std::move(undelivered)); }
 void NativeTray::closeNotificationsWith(const QString& actionKey) { d_->closeNotificationsWith(actionKey); }
 int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
+int NativeTray::closeRecentBanners(std::function<void()> gone, int maxAgeMs) { return d_->closeRecentBanners(std::move(gone), maxAgeMs); }
+QList<uint> NativeTray::openNotificationIds() const { return d_->openNotificationIds(); }
 }
 #include "NativeTray.moc"

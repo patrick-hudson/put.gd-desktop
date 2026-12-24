@@ -105,6 +105,10 @@ function limitsFrom(json) {
     'bridge_protocol', str('gnome.bridge.invalid_repeat_area'));
     check(value.layoutKey === undefined || (typeof value.layoutKey === 'string' && value.layoutKey.length <= 2048),
         'bridge_protocol', str('gnome.bridge.invalid_repeat_layout'));
+    check(value.ownNotificationIds === undefined || (Array.isArray(value.ownNotificationIds) &&
+        value.ownNotificationIds.length <= 64 &&
+        value.ownNotificationIds.every(n => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff)),
+    'bridge_protocol', str('gnome.bridge.invalid_resource_limits'));
     return value;
 }
 // Delayed capture (#1363): the countdown pill. A reactive label in the Shell's
@@ -1215,7 +1219,7 @@ export default class PutgdExtension extends Extension {
     HelloAsync(_args, invocation) {
         this._run(invocation, () => ({version: 1, shellMajor: Number(Config.PACKAGE_VERSION.split('.')[0]),
             extensionVersion: this.metadata.version, clipboardRevision: this._revision, uiProcessVersion: 1,
-            recordingVersion: 3, previewVersion: 1, captureVersion: 2, pointerWatchVersion: 1}));
+            recordingVersion: 3, previewVersion: 1, captureVersion: 2, pointerWatchVersion: 1, bannerDismissVersion: 1}));
     }
 
     InvalidateCopyAsync(_args, invocation) {
@@ -1381,6 +1385,126 @@ export default class PutgdExtension extends Extension {
             new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 1000, null).deep_unpack()[0];
     }
 
+    // Only put.gd's own notifications: verified by live FDO id from the resident,
+    // putgd.desktop app identity, or the resident's own PID in FdoNotificationDaemon.
+    // Never matches another application's or GNOME Shell's own notifications.
+    _isOwnNotification(notification, resolvePid, ownIds) {
+        if (!notification)
+            return false;
+        const fdo = Main.notificationDaemon?._fdoNotificationDaemon;
+        if (fdo?._notifications && Array.isArray(ownIds) && ownIds.length > 0) {
+            for (const id of ownIds) {
+                if (fdo._notifications.get(id) === notification)
+                    return true;
+            }
+        }
+        const source = notification.source;
+        if (!source)
+            return false;
+        if (source.app?.get_id?.() === 'putgd.desktop')
+            return true;
+        if (fdo?._sourceForPidAndName && resolvePid) {
+            const pid = resolvePid();
+            if (pid > 0) {
+                const prefix = String(pid);
+                for (const [key, entry] of fdo._sourceForPidAndName) {
+                    if (entry === source && typeof key === 'string' && key.startsWith(prefix)) {
+                        const next = key.charCodeAt(prefix.length);
+                        if (Number.isNaN(next) || next < 48 || next > 57)
+                            return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // Hides put.gd's own on-screen notification banner without destroying the
+    // notification, so every notice (including private-text prompts and errors
+    // with buttons) stays in GNOME's notification list. Never touches Do Not
+    // Disturb or another application's banner. Returns true only when an
+    // on-screen banner was actually dismissed.
+    _dismissOwnBanners(sender, ownIds = null) {
+        const tray = Main.messageTray;
+        if (!tray)
+            return false;
+        let cachedPid = -1;
+        const resolvePid = sender ? () => {
+            if (cachedPid >= 0)
+                return cachedPid;
+            try {
+                cachedPid = this._clientPid(sender) || 0;
+            } catch {
+                cachedPid = 0;
+            }
+            return cachedPid;
+        } : null;
+        // Acknowledge queued put.gd banners first so hiding the active one cannot
+        // immediately pop up another put.gd banner in _updateState().
+        if (Array.isArray(tray._notificationQueue) && tray._notificationQueue.length > 0) {
+            let changed = false;
+            for (const queued of tray._notificationQueue) {
+                if (this._isOwnNotification(queued, resolvePid, ownIds)) {
+                    queued.acknowledged = true;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                tray._notificationQueue = tray._notificationQueue.filter(n => !n.acknowledged);
+                tray.emit?.('queue-changed');
+            }
+        }
+        const active = tray._notification;
+        if (!active || !this._isOwnNotification(active, resolvePid, ownIds))
+            return false;
+        // State.HIDDEN === 0, State.HIDING === 3 in GNOME Shell's messageTray.js.
+        if (!tray._banner && !tray.visible && tray._notificationState === 0)
+            return false;
+        tray._updateNotificationTimeout?.(0);
+        if (tray._notificationState === 3) {
+            tray._bannerBin?.remove_all_transitions?.();
+        } else if (tray._banner && typeof tray._hideNotification === 'function') {
+            tray._pointerInNotification = false;
+            tray._hideNotification(false);
+        }
+        if (tray._banner && tray._notificationState === 3)
+            tray._bannerBin?.remove_all_transitions?.();
+        return true;
+    }
+
+    // Wait for one compositor paint after hiding a visible banner so Shell.Screenshot
+    // captures the banner-free stage. Never called when no put.gd banner was on screen.
+    async _waitBannerGone(request) {
+        if (!global.stage?.connect)
+            return;
+        await new Promise(resolve => {
+            let done = false;
+            let paintId = 0, timerId = 0, cancelId = 0;
+            const finish = () => {
+                if (done)
+                    return;
+                done = true;
+                if (paintId)
+                    global.stage.disconnect(paintId);
+                if (timerId)
+                    GLib.source_remove(timerId);
+                if (cancelId && request.cancellable?.disconnect)
+                    request.cancellable.disconnect(cancelId);
+                resolve();
+            };
+            paintId = global.stage.connect('after-paint', finish);
+            if (request.cancellable?.connect)
+                cancelId = request.cancellable.connect(finish);
+            timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+                timerId = 0;
+                finish();
+                return GLib.SOURCE_REMOVE;
+            });
+            global.stage.queue_redraw?.();
+        });
+        this._alive(request);
+    }
+
     // A live region selection shows at the press, ahead of the resident's two
     // journal saves. It returns only geometry, which Acquire takes up once the
     // operation is durable; no pixels are read here. When it cannot start now,
@@ -1392,10 +1516,15 @@ export default class PutgdExtension extends Extension {
             const options = JSON.parse(json);
             check(options.outcome === undefined || (typeof options.outcome === 'string' && options.outcome.length <= 256),
                 'bridge_protocol', str('gnome.bridge.invalid_capture_outcome'));
+            check(options.ownNotificationIds === undefined || (Array.isArray(options.ownNotificationIds) &&
+                options.ownNotificationIds.length <= 64 &&
+                options.ownNotificationIds.every(n => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff)),
+            'bridge_protocol', str('gnome.bridge.invalid_resource_limits'));
             // A request that already failed, in _prepare for example, keeps its error
             // for Acquire to report; throwing here would drop it.
             if (request.error || !this._enabled || request.action !== 'region' || request.started || request.preview || this._selector)
                 return {version: 1, requestId: id, shown: false};
+            this._dismissOwnBanners(sender, options.ownNotificationIds);
             const selector = new RegionSelector(false, request.layout.map(m => ({x: m.logical[0], y: m.logical[1], width: m.logical[2], height: m.logical[3], density: m.density})), options.outcome ?? '', null, options.appearance ?? {});
             this._selector = request.selector = selector;
             request.stage = 'region-select';
@@ -1505,11 +1634,15 @@ export default class PutgdExtension extends Extension {
                     // Screenshot first (#629): read the whole stage before the
                     // selector opens, so open menus stay in the frame it shows.
                     if (limits.regionMode === 'screenshot_first') {
+                        if (this._dismissOwnBanners(request.sender, limits.ownNotificationIds))
+                            await this._waitBannerGone(request);
                         request.stage = 'region-freeze';
                         const [content, scale] = await new Shell.Screenshot().screenshot_stage_to_content();
                         this._alive(request);
                         check(content && Number.isFinite(scale) && scale > 0, 'capture_failed', str('gnome.bridge.cannot_freeze_desktop'));
                         frozen = {content, scale, texture: content.get_texture()};
+                    } else {
+                        this._dismissOwnBanners(request.sender, limits.ownNotificationIds);
                     }
                     const selector = new RegionSelector(false, request.layout.map(m => ({x: m.logical[0], y: m.logical[1], width: m.logical[2], height: m.logical[3], density: frozen ? frozen.scale : m.density})), request.limits.outcome, frozen?.content ?? null, request.limits.appearance ?? {});
                     this._selector = request.selector = selector;
@@ -1584,6 +1717,8 @@ export default class PutgdExtension extends Extension {
                 }
             }
             check(targets.length > 0, 'capture_geometry', str('gnome.bridge.no_enabled_monitor'));
+            if (!frozen && this._dismissOwnBanners(request.sender, limits.ownNotificationIds))
+                await this._waitBannerGone(request);
             request.stage = 'monitor-capture';
             const jobs = [];
             for (let i = 0; i < targets.length; i++) {

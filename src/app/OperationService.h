@@ -353,6 +353,11 @@ public:
  // hold back the picture. True: it holds from now until releaseMenuCapture(), which the caller owes it.
  bool holdMenuCapture(const QString& action);
  void releaseMenuCapture(){source_.releasePixels();}
+ // #3763: fallback gate that closes put.gd's own recent routine notification banners before
+ // reading screen pixels when the desktop adapter does not hide them in-compositor.
+ using BannerGate = std::function<bool(const QString& source, std::function<void()> ready)>;
+ void setBannerGate(BannerGate gate) {bannerGate_=std::move(gate);}
+ bool sourceHidesOwnBanners() const {return source_.hidesOwnBanners();}
  // With an item ID, cancels only that file's upload; the batch's other files continue.
  void cancel(const QString& id,JsonReply,const QString& itemId={});
  // sharingOnly (#1496): finish the operation's wanted share links and nothing else.
@@ -713,6 +718,8 @@ private:
  bool ready_=false,stopping_=false,cleanupInProgress_=false;
  std::atomic_bool destinationTestsReady_{false};
  QString installation_;
+ void afterOwnBanners(const QString& source,std::function<void()> run);
+ BannerGate bannerGate_;
  std::function<Error()> uploadGate_;
  mutable std::mutex encryptHooksMutex_;
  std::function<QJsonObject(const QString&,const QJsonObject&)> encryptCheck_;

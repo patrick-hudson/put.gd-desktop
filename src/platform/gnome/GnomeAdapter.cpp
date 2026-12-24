@@ -207,7 +207,17 @@ QJsonObject GnomeAdapter::capabilities()const{
  QJsonObject delay{{"available",monitor["available"].toBool()},{"seconds",QJsonArray{3,5,10}},{"indicator","shell-actor"}};if(!monitor["available"].toBool())delay["error"]=monitor["error"];
  QJsonObject shortcuts{{"holder","gnome"},{"available",ready_},{"bindings",shortcutStatus()}};
  if(!ready_&&!helperError.message.isEmpty())shortcuts["error"]=helperError.message;
- return {{"adapter","gnome-wayland"},{"helper",QJsonObject{{"available",ready_},{"uuid","putgd@put.gd"},{"protocol",gnome::protocolVersion},{"shellMajor",helper_["shellMajor"]},{"extensionVersion",helper_["extensionVersion"]},{"packagedExtensionVersion",gnome::extensionVersion},{"outdated",outdated()},{"recordingVersion",helper_["recordingVersion"].toInt()},{"captureVersion",helper_["captureVersion"].toInt()},{"previewVersion",helper_["previewVersion"].toInt()},{"error",helperError.toJson()},{"setup",currentSetup().toJson()}}},{"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",capture("window")},{"desktop",capture("desktop")},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard},{"shortcuts",shortcuts}};
+ return {{"adapter","gnome-wayland"},{"helper",QJsonObject{{"available",ready_},{"uuid","putgd@put.gd"},{"protocol",gnome::protocolVersion},{"shellMajor",helper_["shellMajor"]},{"extensionVersion",helper_["extensionVersion"]},{"packagedExtensionVersion",gnome::extensionVersion},{"outdated",outdated()},{"recordingVersion",helper_["recordingVersion"].toInt()},{"captureVersion",helper_["captureVersion"].toInt()},{"previewVersion",helper_["previewVersion"].toInt()},{"bannerDismissVersion",helper_["bannerDismissVersion"].toInt()},{"error",helperError.toJson()},{"setup",currentSetup().toJson()}}},{"capture",QJsonObject{{"region",region},{"text",region},{"copyimage",region},{"window",capture("window")},{"desktop",capture("desktop")},{"monitor",monitor},{"repeat",repeat}}},{"delay",delay},{"clipboard",clipboard},{"shortcuts",shortcuts}};
+}
+QJsonArray GnomeAdapter::ownNotificationIdsJson()const{
+ if(!hidesOwnBanners()||!ownNotificationIds_)return {};
+ QJsonArray ids;
+ for(const uint id:ownNotificationIds_()){
+  if(id==0)continue;
+  ids.append(qint64(id));
+  if(ids.size()>=64)break;
+ }
+ return ids;
 }
 SourceAdapter::PreparedAcquisition GnomeAdapter::prepareAcquisition(const QString& requested){
  // Copy text and Copy image use a region ticket without changing Repeat's memory.
@@ -225,7 +235,9 @@ SourceAdapter::PreparedAcquisition GnomeAdapter::prepareAcquisition(const QStrin
  // 120 s timeout, so an unconsumed preview is released on the session thread.
  auto started=std::make_shared<std::atomic_bool>(false);std::shared_ptr<void> preview;
  if(!error&&action=="region"&&!regionScreenshotFirst_){
-  call("Preview",{id,json({{"appearance",captureAppearance_},{"outcome",captureOutcome_}})},[](Error,QJsonObject){});
+  QJsonObject previewOptions{{"appearance",captureAppearance_},{"outcome",captureOutcome_}};
+  if(const auto ids=ownNotificationIdsJson();!ids.isEmpty())previewOptions["ownNotificationIds"]=ids;
+  call("Preview",{id,json(previewOptions)},[](Error,QJsonObject){});
   preview=std::shared_ptr<void>(nullptr,[guard,id,started](void*){
    if(started->load()||!guard)return;
    QMetaObject::invokeMethod(guard,[guard,id]{if(guard&&guard->prepared_.removeOne(id))guard->release(id);},Qt::QueuedConnection);
@@ -321,6 +333,9 @@ void GnomeAdapter::requestTransfer(const std::shared_ptr<Transfer>& transfer,con
  // Capture version 2 (#1363): a live region's delay, and a repeat's remembered area.
  if(transfer->delaySeconds>0&&!transfer->screenshotFirst)bounds["delaySeconds"]=transfer->delaySeconds;
  if(transfer->action=="repeat"){bounds["area"]=transfer->area;bounds["layoutKey"]=transfer->layoutKey;}
+ if(transfer->action!="clipboard"&&transfer->action!="window"){
+  if(const auto ids=ownNotificationIdsJson();!ids.isEmpty())bounds["ownNotificationIds"]=ids;
+ }
  call("Acquire",{transfer->id,json(bounds)},[this,transfer](Error error,QJsonObject metadata){
   if(!transfers_.contains(transfer->id))return;
   const auto bytes=metadata["bytes"].toDouble(-1);const auto bound=std::max(transfer->limits.clipboardTextBytes,transfer->limits.imageBytes);
