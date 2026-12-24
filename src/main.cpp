@@ -1369,7 +1369,7 @@ int main(int argc,char* argv[]) {
  QObject::connect(&tray,&putgd::TrayController::availabilityResolved,&ui,refreshSettingsDiagnostics);
  QObject::connect(&loginTrayGrace,&QTimer::timeout,&ui,refreshSettingsDiagnostics);
  QObject::connect(&ui,&putgd::UiProcessController::mainWindowClosed,&tray,[&]{
-  if(noTrayNoticeShown||!trayKnown()||tray.available())return;
+  if(noTrayNoticeShown||!trayKnown()||tray.available()||!settings.snapshot().notifications)return;
   noTrayNoticeShown=true;QDir().mkpath(stateRoot);if(QFile f(noTrayNoticePath);f.open(QIODevice::WriteOnly|QIODevice::Truncate))f.write("1\n");
   tray.notifyNoTrayRunning();refreshSettingsDiagnostics();
  });

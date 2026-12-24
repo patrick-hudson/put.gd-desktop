@@ -59,7 +59,7 @@ UiApplicationController::UiApplicationController(UiSession& session,UiControl& c
   // A local timeout cannot prove the resident has not accepted the old draft.
   // Keep editing disabled until the resident acknowledges cancellation.
   if(closeSequence_.isEmpty()){
-   if(closing_){if(closing_==main_.get())mainClosedByUser_=false;closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
+   if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
    closing_.clear();notify({"ui_checkpoint_timeout",putgd::strings::ui::ui_application_controller::still_saving_window_state_your(),{}});return;
   }
   closeCancelSequence_=control_.send("closeCancel",{{"replyTo",closeSequence_}});
@@ -86,8 +86,7 @@ PageComposer* UiApplicationController::composer(){
  connect(page_.get(),&PageComposer::destinationsRequested,this,[this](const QString& profileId,const QString& focus){
   auto* window=view("destinations");if(!window)return;
   if(!profileId.isEmpty()){main_->showDestination(profileId);main_->settings()->showEncryptedLinks(profileId,focus=="passphrase"?focus:QString());}
-  openViews_.insert(window);
-  if(window==main_.get())mainClosedByUser_=false;window->show();window->raise();window->activateWindow();
+  openViews_.insert(window);window->show();window->raise();window->activateWindow();
  });
  return page_.get();
 }
@@ -317,7 +316,6 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   auto* window=closing_||!pendingAction_.isEmpty()?nullptr:view(name);
   if(!window){control_.send("activationFailed",{{"replyTo",sequence},{"view",name}});return;}
   openViews_.insert(window);
-  if(window==main_.get())mainClosedByUser_=false;
   // A tray click's xdg-activation token lets Wayland bring the window forward (#657).
   putgd::activateWindow(window,payload["activationToken"].toString());
   control_.send("shown",{{"replyTo",sequence},{"view",name}});return;
@@ -454,7 +452,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
  if(type=="closeCancelled"){
   if(closeCancelSequence_.isEmpty()||payload["replyTo"]!=closeCancelSequence_)return;
   closeSequence_.clear();closeCancelSequence_.clear();closeDeadline_.stop();
-  if(closing_){if(closing_==main_.get())mainClosedByUser_=false;closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
+  if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
   closing_.clear();notify({"ui_close_cancelled",putgd::strings::ui::ui_application_controller::closing_took_too_your_draft(),{}});return;
  }
  if(type=="closeAccepted"||type=="closeRejected"){
@@ -464,7 +462,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
   if(type=="closeAccepted"){
    exiting_=true;control_.send("closeConfirmed",{{"replyTo",request}});allowClose();return;
   }
-  if(closing_){if(closing_==main_.get())mainClosedByUser_=false;closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
+  if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
   closing_.clear();
   const auto error=payload["error"].toObject();
   notify({error["code"].toString(),error["message"].toString(putgd::strings::ui::ui_application_controller::couldnt_save_your_draft_keep()),{}});
@@ -491,7 +489,7 @@ bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
  if(auto* native=window->windowHandle())for(auto* child:QGuiApplication::allWindows())
   if(child->isVisible())for(auto* parent=child->transientParent();parent;parent=parent->transientParent())
    if(parent==native){close->ignore();return true;}
- if(window==main_.get()){if(!closingForAction_)mainClosedByUser_=true;if(auto* settings=main_->existingSettings())settings->clearCredentialInputs();main_->history()->releasePreview();}
+ if(window==main_.get()){mainClosedByUser_=!closingForAction_;if(auto* settings=main_->existingSettings())settings->clearCredentialInputs();main_->history()->releasePreview();}
  if(openViews_.size()>(openViews_.contains(window)?1:0)){
   openViews_.remove(window);dirtyCheckpoint_=true;checkpointDelay_.start();return QObject::eventFilter(object,event);
  }
