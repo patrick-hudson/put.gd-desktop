@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 import re
 import shlex
+import time
 
 from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, recipe
@@ -22,24 +23,39 @@ SIZE = re.compile(r'\(?\s*(\d{2,5})\s*[^\d\s]{1,2}\s*(\d{2,5})\s*px')
 AREAS = ((.25, .3, .75, .8), (.3, .35, .62, .67))
 
 
-def _banner_places(image):
-    """The parts of the screen where one of the desktops puts its banners: the top right, the top middle, the bottom right."""
+def _banner_places(ctx, image):
+    """The parts of the screen where this desktop puts its banners."""
     width, height = image.size
-    side, third = min(520, width), width // 3
-    return ((width - side, 0, width, min(300, height)), (width // 4, 0, width - width // 4, min(200, height)), (width - side, height // 2, width, height),
-            (third, height // 2, 2 * third, height))
+    side = min(520, width)
+    if tray._gnome_shell(ctx):
+        return ((width // 4, 0, width - width // 4, min(200, height)),)
+    if tray._plasma(ctx):
+        return ((width - side, height // 2, width, height),)
+    top, bottom = (width - side, 0, width, min(300, height)), (width - side, height // 2, width, height)
+    return (top, bottom) if ctx.profile.get('notification_server') == 'cinnamon' else (top,)
 
 
 def _size_drawn(ctx):
-    """The size in the banner about the copied picture, as it stands on the screen, or None. Keeps the part of the screen it was read from."""
-    screen = seen.screen(ctx)
-    for place in _banner_places(screen):
-        part = screen.crop(place)
+    """The size in the banner about the copied picture, as it stood on the screen within seven seconds, or None. All pictures are taken
+    first: Plasma shows the banner for some seconds only, and reading one can take as long (Debian, 2026-12-24)."""
+    parts, until = [], time.monotonic() + 7
+    while time.monotonic() < until:
+        screen = seen.screen(ctx)
+        for place in _banner_places(ctx, screen):
+            part = screen.crop(place)
+            if all(part.size != other.size or part.tobytes() != other.tobytes() for other in parts):
+                parts.append(part)
+        time.sleep(.5)
+    ctx.note('%d different pictures of the place of the banners' % len(parts))
+    # The last ones first would be those from after the banner; in the middle it is drawn in full.
+    for part in sorted(parts[:14], key=lambda part: abs(parts.index(part) - len(parts) // 2)):
         for layout, uneven in ((6, False), (11, True)):
             words = ' '.join(line['text'] for line in tray._ocr(ctx, part, layout=layout, uneven=uneven))
             if 'clipboard' in words and (size := SIZE.search(words)):
                 in_turn.picture(ctx, 'the-banner', part)
                 return [int(size[1]), int(size[2])]
+    for part in parts[:3]:
+        in_turn.picture(ctx, 'no-banner-read', part)
     return None
 
 
@@ -70,16 +86,9 @@ def image_copied(ctx):
         now.update(notice=tray._notice(ctx, COPIED, exclude=known, timeout=20), size=None)
 
     def on_the_screen():
-        size = {}
-
-        def read():
-            size['read'] = _size_drawn(ctx)
-            return size['read']
-        try:
-            ctx.wait(read, told, timeout=8)
-        finally:
-            in_turn.found(ctx, size_read_in_the_notification=size.get('read'), words_sent_to_the_desktop=now['notice'].get('body'))
-        now['size'] = size['read']
+        now['size'] = _size_drawn(ctx)
+        in_turn.found(ctx, size_read_in_the_notification=now['size'], words_sent_to_the_desktop=now['notice'].get('body'))
+        ctx.expect(now['size'] is not None, told)
 
     def same_size():
         ctx.wait(lambda: 'image/png' in ctx.shell(OFFERED[session])['stdout'], 'the clipboard holds a picture')
