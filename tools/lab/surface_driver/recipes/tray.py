@@ -509,7 +509,7 @@ def _on_bar(ctx, glyphs, item=None):
     node, last, misses = None if getattr(ctx, '_tray_by_pixels', False) else _icon_node(ctx), [], []
     if not node:
         if not _profile(ctx).get('pixels'):
-            ctx.blocked("the accessibility tree has no icon of put.gd, and the profile doesn't say where the bar is", 670)
+            ctx.blocked("the accessibility tree has no icon of put.gd, and the profile doesn't say where the bar is")
         with _tray_shown(ctx, item or _published_glyphs(ctx, busy=True)[1]):
             pass        # it stays on the bar until the check is over
     def attempt():
