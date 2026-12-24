@@ -841,9 +841,9 @@ On the accepted nightly, installed by item L.
   - N → N+1 through the package manager is U2's, cited as above.
 - **K. Clean exit:** quit from the tray, and no put.gd process keeps running: the resident, `putgd-ui`, `putgd-record`, the S3 worker or any other helper. The run's private profile is removed.
 
-### Lifecycle items (L–Q)
+### Lifecycle items (L–R)
 
-These run in this order on each desktop, around A–K: L, then A–K, then M1, M2, O, I, P and Q.
+These run in this order on each desktop, around A–K: L, then A–K, then M1, M2, O, I, P and Q. R is apart from them: Fedora GNOME only, in a VM of its own.
 
 - **L. Fresh install from live pkg.put.gd:**
   - The system starts clean: no `putgd` package, no repository file or key, and no default profile. Record each.
@@ -903,6 +903,11 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - For each case, compare settings and user data with their saved digests. The preference stays enabled. Record file observations and timing, the user journal, any failed user units, notifications and the desktop’s startup list after login. Check that the package scripts leave user homes alone.
   - After reinstalling, check that the first manual start recreates the managed files when the preference is still enabled. Remove only the test account’s entries during cleanup.
   - Record legacy entries separately. An account that never ran the updated app can still point straight to a missing executable. The #382 decision excluded those accounts from the first-release gate.
+- **R. No tray icon.** On Fedora GNOME as it is installed, without the AppIndicator extension, nothing shows put.gd's icon ([GNOME](../desktops/gnome.md)). Use a disposable VM; `start.no-tray` in `tools/lab/map_suite` does this by itself.
+  - Close put.gd's window. put.gd keeps running, and the hotkey for a region still starts a capture. With **Keep a local copy** on, or a destination set, it is kept.
+  - Open put.gd from the list of apps. Its window comes back. ☰ → **Quit put.gd** ends every process.
+  - Turn on **Launch at login**, quit, log out and log in again. After about 10 seconds the window opens by itself, because there's no icon.
+  - put.gd should also tell people that the icon is missing and how to get one. It doesn't yet: [#3921](https://github.com/putgd/put.gd-desktop/issues/3921). Add that to the check when it's repaired.
 
 **Cleanup:**
 - Remove put.gd, the repository files and keys the pass added, the private profiles and caches, the default-profile folders the run created, the keychain entry it stored (by its recorded name), the autostart entry, the temporary Firefox state and the recorder entry. Do this last, once nothing can open a link.
@@ -921,7 +926,7 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - History after the 10,000-entry migration;
   - GNOME's `helper_outdated`;
   - the startup-applications listing after removal.
-- **A results table:** desktops × A–Q, with versions, digests, memory numbers, encoders and motion scores. Every cell names its build, host and run, and update-pass citations say so.
+- **A results table:** desktops × A–R, with versions, digests, memory numbers, encoders and motion scores. Every cell names its build, host and run, and update-pass citations say so.
 - **A timeline per desktop:** lock, installs, logins and release, in UTC.
 - **The run logs** (`results/`) and the drivers (`lab/`).
 - **A docs-only pull request** into `nightly`, with each failure linked to its issue. #375, #377 and #382 are updated with the results.
