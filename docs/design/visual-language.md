@@ -622,20 +622,25 @@ that failed before storing one, a cancelled one while Include cancelled shows it
 never live activity without a file; Include cancelled alone doesn't make it
 "of". It is blank while a query
 loads and falls back to `12 matching items` when the category total is unknown.
-With no search or filter, the day heading's count and the pager's "Items 1–7 of 7"
-count the same rows, so every number on the page agrees; those rows sit on the
-first page, so the page count stays by stored files. While a search or filter
-narrows the page, the counts are of stored files only, even where a search shows
-such a row (a search for "Selected file").
+With no filter other than search, the day heading's count and the pager's
+"Items 1–7 of 7" count the same matching ended rows (stored files plus matching
+ended rows that stored no file), so every number on the page agrees; those
+no-file rows sit on the first page, so the page count stays by stored files
+(or 1 when only no-file rows match). When a search or filter narrows All items,
+the `of N` total is All items including all ended no-file rows; filters other
+than search still show and count stored files only.
 The Failed uploads shortcut appears when there are failures and space permits.
 Failed uploads lists and counts uploads that failed and
 uploads whose outcome is unknown, the same ones the tray's Failed uploads row
-counts, so the row never opens an empty page. Both come from one `history.counts` request per change of
-the page's files or of the days it shows, never per progress update.
+counts, so the row never opens an empty page. Stored-file totals and day counts
+come from one `history.counts` request per change of
+the page's files or of the days it shows, never per progress update, and
+`HistoryModel` adds the ended no-file rows it counts (`categoryTotals.all` in
+`ui.history` includes all ended no-file rows, so it matches the header total).
 
 Rows sit in day sections: a 16 px semibold heading in sentence case (`Today`,
 `Yesterday`, `Saturday, November 7`, with the year only when it is not the
-current one) and a muted count of that day's stored files within the query.
+current one) and a muted count of that day's items within the query.
 Every day after the first has a hairline and 12 px of extra space above it. Work
 in progress sorts first under `In progress`; a day that began on the previous
 page says `· continued`. The heading of the day at the top of the viewport stays
