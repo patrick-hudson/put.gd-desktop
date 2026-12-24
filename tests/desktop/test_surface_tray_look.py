@@ -694,6 +694,57 @@ class TheBannerThatIsClicked(unittest.TestCase):
                          [True, True, True, False])
 
 
+class AurorasBannerIsReadAfterwards(unittest.TestCase):
+    """Aurora's guest, 2026-12-23, #3161: its ten seconds were over before the first reading was done."""
+
+    def look(self, shown):
+        """SHOWN: which of the pictures have the banner. Returns the place, what was done in which order, and what was kept."""
+        clock, order, kept = [100.0], [], []
+
+        def capture(_head):
+            order.append('picture')
+            image = Image.new('RGB', (1920, 1080))
+            if order.count('picture') in shown:
+                image.putpixel((1919, 1079), (255, 255, 255))
+            return image
+
+        def ocr(_ctx, corner, layout=4, gap=None, uneven=False):
+            order.append('read')
+            there = corner.getpixel((corner.width - 1, corner.height - 1)) != (0, 0, 0)
+            return [{'text': 'Upload complete', 'rect': [136, 384, 124, 15], 'words': [('Upload', [136, 384, 50, 15]), ('complete', [190, 384, 70, 15])]}] if there and uneven else []
+        time = SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=capture))
+        with patch.object(tray, '_ocr', ocr), patch.object(tray, 'time', time), patch.object(tray.in_turn, 'found', lambda _ctx, **what: kept.append(what)), \
+                patch.object(tray, '_shell', lambda _ctx, _script: '%.9f\n' % (clock[0] + 500)), \
+                patch.object(tray.in_turn, 'picture', lambda _ctx, label, image: kept.append(label)):
+            try:
+                return tray._seen_as_it_came(ctx, {'summary': 'Upload  complete', 'at': 599.0}), order, kept
+            except RecipeFailed as error:
+                return str(error), order, kept
+
+    def test_all_pictures_are_taken_before_the_first_is_read(self):
+        place, order, kept = self.look({1, 2, 3})
+        self.assertEqual((place, kept), ([1556, 924, 124, 15], ['banner']))
+        self.assertEqual(order[:7], ['picture'] * 6 + ['read'])
+        self.assertNotIn('picture', order[6:])
+
+    def test_a_banner_on_none_of_them_fails_and_all_are_kept(self):
+        said, _, kept = self.look(())
+        self.assertIn('drawn shell popup: Upload complete', said)
+        self.assertEqual((len(kept), kept[-1]['first_picture_after_the_banner_was_sent_s']), (7, 1.0))
+
+    def test_the_click_waits_until_the_banner_has_slid_in(self):
+        """By the guest's clock, which here is 500 s ahead of this machine's."""
+        for age, waits in ((.4, 1.6), (2, 0), (9, 0), (-3, 2)):
+            slept = []
+            with patch.object(tray, '_shell', lambda _ctx, _script: '600.0\n'), patch.object(tray.time, 'sleep', slept.append):
+                tray._slid_in(None, {'at': 600 - age})
+            self.assertEqual([round(s, 3) for s in slept], [waits], age)
+
+    def test_only_aurora_does_it(self):
+        self.assertEqual([tray._aurora(SimpleNamespace(desktop=d)) for d in ('aurora-kde-wayland', 'kubuntu-kde-wayland', 'debian-kde-wayland')], [True, False, False])
+
+
 class TheWordsOfPlasmasBanner(unittest.TestCase):
     """Kubuntu, 2026-12-23: the banner with "Show" lay over the review window, and "Show" was not among the rows that were read."""
     ROWS = [('QF', [170, 108, 40, 15]), ('Recording', [137, 378, 73, 14]), ('local - Local only v Your-récording is waiting for review.', [15, 390, 338, 21])]
