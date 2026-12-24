@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
@@ -417,6 +418,71 @@ def locked_keyring(ctx):
         error = _upload(ctx)
         right = error.get('code') == 'authentication_required'
         ctx.expect(right, 'with the keyring open put.gd asks for the sign-in' + ('' if right else ', not ' + json.dumps(error)[:300]))
+    finally:
+        errors = scope.close()
+        ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))
+
+
+def _asks_password(words):
+    """Whether WORDS are those of a window that asks for the password of a keyring. Plasma's says password; GNOME's and Cinnamon's say
+    that an application wants access to the keyring, but it is locked."""
+    words = set(re.findall('[a-z]+', words.lower()))
+    return bool(words & {'keyring', 'wallet'} and words & {'password', 'locked'})
+
+
+def _starts_without(ctx):
+    """Red run: "Unlock saved credentials when put.gd starts" is off, so nothing asks for the keyring."""
+    ctx.keyring.patch({'preferences': {'unlockCredentialsAtStartup': False}})
+
+
+@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=300)
+def asked_at_startup(ctx):
+    """put.gd starts while the keyring is locked, as after an automatic login: the desktop's own window asks for the password by itself,
+    and once it is typed there, put.gd has the key that it had saved in that keyring."""
+    if ctx.placement != 'guest':
+        ctx.blocked("only a disposable guest's own keyring is locked")
+    from . import shorteners
+    ctx.fixture('app-profile')
+    scope = ctx.keyring = Scope(ctx)
+    was = locked(ctx, scope)
+    scope.defer('the screen', ctx.clear_screen, priority=-1)
+    scope.defer("the desktop's keyring", lambda: restore(ctx, scope, was))
+    scope.defer('the settings', lambda: scope.patch({'preferences': {'unlockCredentialsAtStartup': True}, 'shorteners': []}))
+    state = lambda: ctx.call('ui.snapshot').get('shortenerStatus', {}).get(shorteners.SHORT)
+    try:
+        unlock(ctx, scope)
+        scope.initialize()
+        scope.write(scope.root + '/key', b'putgd-synthetic-uploader-token-not-real\n')
+        # put.gd saves this key itself, in the desktop's keyring. Nobody is ever asked at this address.
+        scope.patch({'shorteners': [{'id': shorteners.SHORT, 'label': 'Shlink here', 'service': 'shlink', 'baseUrl': 'http://127.0.0.1:9'}],
+                     'preferences': {'unlockCredentialsAtStartup': True}})
+        shorteners._setup(ctx, 'setup.storeShortenerKey', '--key-file', scope.root + '/key')
+        lock(ctx, scope)
+        ctx.break_here()
+        ctx.clear_screen()
+        if _asks_password(_screen(ctx)[1]):
+            ctx.blocked("a window asks for a keyring's password before put.gd starts")
+        scope.restart({})
+        began, shown = time.monotonic(), []
+
+        def asks():
+            shown[:] = _screen(ctx)
+            return _asks_password(shown[1])
+        try:
+            with monitors._proves(ctx, "the desktop asks for the keyring's password by itself after the start", 'question'):
+                try:
+                    ctx.wait(asks, "the desktop asks for the keyring's password by itself after the start", timeout=20, interval=1)
+                finally:
+                    monitors._save(ctx, 'question', shown[0])
+                    ctx.note('%.0f seconds after the start; put.gd calls the saved key %s' % (time.monotonic() - began, state()))
+        finally:
+            if not locked(ctx, scope):
+                ctx.blocked('the keyring did not stay locked until the question')
+        ctx.expect(state() == 'locked', 'until then put.gd does not have its key')
+        monitors._type_login(ctx)
+        ctx.wait(lambda: state() not in (None, 'locked'), 'with the password typed there put.gd has its key', timeout=15)
+        ctx.expect(not locked(ctx, scope), "the desktop's keyring is open")
+        monitors._save(ctx, 'after', _screen(ctx)[0])
     finally:
         errors = scope.close()
         ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))

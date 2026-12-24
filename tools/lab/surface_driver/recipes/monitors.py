@@ -1008,6 +1008,13 @@ def _locked(ctx):
                      'do loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() in ('yes', 'true')
 
 
+def _type_login(ctx):
+    """The guest's published password and Return, on the keyboard."""
+    for letter in 'putgd-lab':
+        ctx.target.key(['minus' if letter == '-' else letter])
+    ctx.target.key(['ret'])
+
+
 def _unlock(ctx):
     """Unlock a lab guest: through logind, or where its lock screen ignores that, with the guest's published login."""
     ctx.shell('loginctl unlock-session $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\')')
@@ -1023,9 +1030,7 @@ def _unlock(ctx):
         with beside_the_failure(ctx, 'what the lock screen showed before the password'):
             seen.append(('before-the-password', ctx.target.capture_image(0, patience=3)))
         if _locked(ctx):    # it can have unlocked meanwhile, and then this would go into some window
-            for letter in 'putgd-lab':
-                ctx.target.key(['minus' if letter == '-' else letter])
-            ctx.target.key(['ret'])
+            _type_login(ctx)
         try:
             ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=10)
         except DriverFailed:

@@ -20,7 +20,6 @@ from . import in_turn, selectors, tray
 # Unimplemented event controllers are declarations, not simulated coverage.
 BLOCKED = {
     'event.resident-retired': 'Needs a resident tied to an ended real logind session and a fresh login launcher; changing XDG_SESSION_ID does not create an ended session.',
-    'event.keyring-unlock': 'Needs an isolated locked OS keyring and protected console unlock input; never lock or use a personal keyring.',
 }
 
 
