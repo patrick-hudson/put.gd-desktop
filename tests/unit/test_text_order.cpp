@@ -628,6 +628,39 @@ private slots:
   applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
   QCOMPARE(copiedText(job),copied?text+QStringLiteral(" 480.00"):QStringLiteral("480.00"));
  }
+ // #3783: fullwidth ASCII punctuation on non-CJK lines folds to plain ASCII,
+ // while CJK/Korean lines, fullwidth digits/letters, currency signs and paired
+ // regex examples such as "[:：]" stay untouched.
+ void fullwidthPunctuationFoldsOnlyOutsideEastAsianLines_data() {
+  QTest::addColumn<QString>("input");QTest::addColumn<QString>("expected");
+  QTest::newRow("yaml fullwidth colon")<<QStringLiteral("bind_ip：10.44.12.8")<<QStringLiteral("bind_ip:10.44.12.8");
+  QTest::newRow("shell prompt fullwidth colon")<<QStringLiteral("emil@buildbox：~$")<<QStringLiteral("emil@buildbox:~$");
+  QTest::newRow("double fullwidth colon")<<QStringLiteral("std：：string")<<QStringLiteral("std::string");
+  QTest::newRow("mismatched fullwidth closing paren")<<QStringLiteral("from(）")<<QStringLiteral("from()");
+  QTest::newRow("fullwidth comma in identifiers")<<QStringLiteral("foo，bar")<<QStringLiteral("foo,bar");
+  QTest::newRow("paired ascii and fullwidth colon regex")<<QStringLiteral("[:：]")<<QStringLiteral("[:：]");
+  QTest::newRow("paired fullwidth then ascii colon")<<QStringLiteral("[：:]")<<QStringLiteral("[：:]");
+  QTest::newRow("fullwidth digit stays intact")<<QStringLiteral("０")<<QStringLiteral("０");
+  QTest::newRow("fullwidth yen currency sign stays intact")<<QStringLiteral("￥12,500")<<QStringLiteral("￥12,500");
+  QTest::newRow("japanese line keeps fullwidth colon")<<QStringLiteral("日本語：テスト")<<QStringLiteral("日本語：テスト");
+  QTest::newRow("chinese line with ascii token keeps fullwidth colon")<<QStringLiteral("密码：Gw40TBxu")<<QStringLiteral("密码：Gw40TBxu");
+  QTest::newRow("korean line keeps fullwidth parens")<<QStringLiteral("한국어（테스트）")<<QStringLiteral("한국어（테스트）");
+  QTest::newRow("european accented text stays intact")<<QStringLiteral("Müller：François")<<QStringLiteral("Müller:François");
+ }
+ void fullwidthPunctuationFoldsOnlyOutsideEastAsianLines() {
+  QFETCH(QString,input);QFETCH(QString,expected);
+  QList<PaddleSpanToken> spans;
+  double x=0;
+  for(const QChar c:input){
+   spans.append({QString(c),0.96f,x,x+10.0,10.0,false});
+   x+=10.0;
+  }
+  const int w=std::max(10,int(x));
+  const auto words=paddle::sliceSpanWords(spans,QRect(0,0,w,20),QSize(w,20),0,0.0f);
+  QCOMPARE(words.size(),1);
+  QCOMPARE(words.first().text,expected);
+  QCOMPARE(words.first().symbols.size(),expected.size());
+ }
  // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
  void aCutLargePageKeepsItsTop() {
   if(!OrtRuntime::shared().available()){if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL("ONNX Runtime is required here");QSKIP("no compatible ONNX Runtime on this host");}
