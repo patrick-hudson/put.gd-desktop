@@ -24,10 +24,12 @@ class Selector(unittest.TestCase):
                   screens=1, scale=1, state='completed', window=9, before='acquiring'):
         """The recipe with a selector of PROGRAM at BOX, opened as it does that. BEFORE: how far the capture is until the drag, STATE: what it is after it. LOOK is raised instead where the driver looks for it. COMPARES: False says yes to every picture."""
         program = program or DESKTOPS[desktop]
-        self.drags, self.cancelled, drawn = [], [], []
+        self.drags, self.cancelled, self.proved, drawn = [], [], [], []
 
         def expect(right, words, issue=None):
-            if not right:
+            if right:
+                self.proved.append(words)
+            else:
                 error = RecipeFailed(words)
                 error.expected = True
                 raise error
@@ -36,8 +38,9 @@ class Selector(unittest.TestCase):
             raise RecipeBlocked(words)
 
         def geometry(window):
-            if look:
-                raise look
+            missing = look() if callable(look) else look
+            if missing:
+                raise missing
             expect(drawn, 'timeout: region owned selector geometry')
             return {**dict(zip(('x', 'y', 'width', 'height'), box)), 'pid': 7, 'window_id': 9, 'gnome_selector': program == 'gnome-shell'}
 
@@ -120,10 +123,10 @@ class Selector(unittest.TestCase):
                 self.assertNotIsInstance(caught.exception, RecipeBlocked)
                 self.assertEqual(self.cancelled, cancelled)
 
-    def budgie_says(self, *selector):
-        """The driver's own words on labwc for a selector of this size on a screen of 1920x1080."""
+    def budgie_says(self, *selector, outputs=([0, 0, 1920, 1080],)):
+        """The driver's own words on labwc for a selector of this size on these OUTPUTS."""
         placement = probe.WaylandPlacement({'kind': 'toplevel-pixels'})
-        with patch.multiple(probe, owned=lambda pid: True, selector_process=lambda pid: True, wlr_outputs=lambda: [[0, 0, 1920, 1080]]):
+        with patch.multiple(probe, owned=lambda pid: True, selector_process=lambda pid: True, wlr_outputs=lambda: list(outputs)):
             try:
                 return placement._pixel_toplevel(7, 'Capture region', [0, 0, *selector])
             except RuntimeError as error:
@@ -133,13 +136,31 @@ class Selector(unittest.TestCase):
             probe.geometry({'title': 'Capture region', 'selector': True, 'compositor': {'kind': 'toplevel-pixels'}})
         return RecipeBlocked('geometry: RuntimeError: ' + str(said.exception))
 
+    def on_budgie(self, *looks, each=1):
+        """Run it with these LOOKS one after the other, the last one again and again. Each takes so many seconds."""
+        clock, looks = [100.0], list(looks)
+
+        def look():
+            clock[0] += each
+            return looks.pop(0) if len(looks) > 1 else looks[0]
+        with patch.object(selector_owner.time, 'monotonic', lambda: clock[0]), \
+                patch.object(selector_owner.time, 'sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            self.run_check('fedora-budgie-wayland', look=look)
+
     def test_one_that_is_too_small_on_budgie_is_a_failure(self):
         self.assertEqual(self.budgie_says(1920, 1080)['frame'], [0, 0, 1920, 1080])
-        clock = iter(range(100))
-        with patch.object(selector_owner.time, 'monotonic', lambda: next(clock)), patch.object(selector_owner.time, 'sleep'), \
-                self.assertRaisesRegex(RecipeFailed, 'as large as the screen and not 1920x1044'):
-            self.run_check('fedora-budgie-wayland', look=self.budgie_says(1920, 1044))
+        with self.assertRaisesRegex(RecipeFailed, 'as large as the screen and not 1920x1044'):
+            self.on_budgie(self.budgie_says(1920, 1044))
         self.assertEqual(self.cancelled, ['one'])
+        self.assertFalse([words for words in self.proved if 'as large as' in words])
+
+    def test_one_that_comes_late_still_gets_its_moment_to_grow(self):
+        self.on_budgie(self.budgie_says(640, 480), None, each=20)
+        self.assertEqual(self.drags, [((480, 270), (1440, 810))])
+
+    def test_a_lab_that_knows_no_output_is_no_failure(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'selector 1920x1080 matches 0 outputs'):
+            self.on_budgie(self.budgie_says(1920, 1080, outputs=()))
 
     def test_two_screens_of_its_size_are_no_finding(self):
         with self.assertRaisesRegex(RecipeBlocked, 'matches 2 outputs'):

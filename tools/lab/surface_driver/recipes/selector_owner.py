@@ -73,16 +73,19 @@ def selector_of_this_desktop(ctx):
 
     def place():
         # labwc tells no place of a selector. The driver takes it from the output of the same size, so a smaller selector has none, and
-        # that is no lab trouble. It gets a moment, since it may still be growing.
-        end = time.monotonic() + 5
+        # that is no lab trouble. From when it is first seen it gets a moment, since it may still be growing.
+        end = None
         while True:
             try:
                 return ctx.geometry('region')
             except RecipeBlocked as error:
                 small = re.search(r'Capture region: selector (\d+x\d+) matches 0 outputs', str(error))
-                if not small:
+                if not small or small[1] == '%dx%d' % tuple(screen[2:]):       # as large as the screen: then the lab knows no output
                     raise
-            ctx.expect(time.monotonic() < end, 'the selector is as large as the screen and not ' + small[1])
+            now = time.monotonic()
+            end = end or now + 5
+            if now >= end:
+                ctx.expect(False, 'the selector is as large as the screen and not ' + small[1])
             time.sleep(.3)
 
     def look():
@@ -124,6 +127,7 @@ def selector_of_this_desktop(ctx):
                     _without(ctx, taken, 'the drag of that area')
                     _selector_closed(ctx)
                     opens()
+                    place()
                     _focus_selector(ctx, 'region')
             drag(x, y, w, h)
             taken()
