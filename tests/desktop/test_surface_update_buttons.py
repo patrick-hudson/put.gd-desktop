@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import suite
 from tools.lab.surface_driver import updater_processes as processes
 from tools.lab.surface_driver.api import REGISTRY, RecipeBlocked
