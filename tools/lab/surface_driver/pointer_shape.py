@@ -54,6 +54,10 @@ class Viewer(rfb.RFB):
         return found
 
 
+class NotSeen(RecipeBlocked):
+    """The pointer isn't there, or not in the same way as before. The desktop may only not have drawn it yet."""
+
+
 class Look(NamedTuple):
     sent: tuple | None      # as the graphics card has it
     drawn: object           # the screen around the pointer
@@ -84,7 +88,7 @@ def way(look):
     if covered(look) >= DRAWN:
         return 'drawn'
     if look.sent is None:
-        raise RecipeBlocked('the pointer is neither in the picture of the screen nor sent beside it')
+        raise NotSeen('the pointer is neither in the picture of the screen nor sent beside it')
     return 'sent'
 
 
@@ -92,7 +96,7 @@ def same(one, other):
     """Both looks show the same pointer. They are looks at one spot with the same colours behind it, and saw the pointer the same way.
     A drawn one may be a pixel off, since a desktop rounds the place of its pointer."""
     if way(one) != way(other):
-        raise RecipeBlocked('the pointer was in one picture of the screen and not in the other, so the two can not be compared')
+        raise NotSeen('the pointer was in one picture of the screen and not in the other, so the two can not be compared')
     if way(one) == 'sent':
         return one.sent == other.sent
     if one.bare.size != other.bare.size or _apart(one.bare, other.bare, 16) >= DRAWN:
@@ -122,6 +126,7 @@ class Pointer:
         time.sleep(.5)
         self.bare = self._around()
         self.ctx.hover(*self.at)
+        time.sleep(.5)
 
     def look(self):
         """The pointer as it is now, and a large picture of it for a person."""
@@ -137,11 +142,19 @@ class Pointer:
 
 
 def settles(look, wanted, seconds=5, later=1):
-    """Whether a look becomes the WANTED one within so many SECONDS, and still is a moment LATER."""
+    """Whether a look becomes the WANTED one within so many SECONDS, and still is a moment LATER. A pointer that can't be seen in all that
+    time is no answer."""
     end = time.monotonic() + seconds
-    while not wanted(look()):
-        if time.monotonic() >= end:
-            return False
+    while True:
+        late = time.monotonic() >= end
+        try:
+            if wanted(look()):
+                break
+            if late:
+                return False
+        except NotSeen:
+            if late:
+                raise
         time.sleep(.2)
     time.sleep(later)
     return wanted(look())

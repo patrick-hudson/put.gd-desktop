@@ -132,7 +132,12 @@ class Settling(unittest.TestCase):
         clock, looks = [0.0], list(looks)
         with patch.object(pointer_shape.time, 'monotonic', lambda: clock[0]), \
                 patch.object(pointer_shape.time, 'sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
-            return pointer_shape.settles(lambda: looks.pop(0) if len(looks) > 1 else looks[0], lambda look: look == 'cross')
+            def look():
+                now = looks.pop(0) if len(looks) > 1 else looks[0]
+                if isinstance(now, Exception):
+                    raise now
+                return now
+            return pointer_shape.settles(look, lambda look: look == 'cross')
 
     def test_a_shape_that_comes_late_counts(self):
         self.assertTrue(self.settles('move', 'move', 'move', 'cross'))
@@ -140,6 +145,24 @@ class Settling(unittest.TestCase):
     def test_a_shape_that_never_comes_or_does_not_stay_does_not(self):
         self.assertFalse(self.settles('move'))
         self.assertFalse(self.settles('cross', 'move'))
+
+    def test_a_pointer_that_is_not_drawn_yet_is_looked_at_again(self):
+        unseen = pointer_shape.NotSeen('not there')
+        self.assertTrue(self.settles(unseen, unseen, 'cross'))
+        self.assertFalse(self.settles(unseen, 'move'))
+        with self.assertRaisesRegex(RecipeBlocked, 'not there'):
+            self.settles(unseen)
+
+    def test_any_other_stop_ends_it_at_once(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'connection'):
+            self.settles(RecipeBlocked('no connection'), 'cross')
+
+    def test_what_can_not_be_seen_is_told_from_a_changed_colour(self):
+        for one, other, kind in ((beside(None), beside(None), pointer_shape.NotSeen), (pointer('cross', sent=OLD), beside(OLD), pointer_shape.NotSeen),
+                                 (pointer('cross', BLUE), pointer('cross', RED), RecipeBlocked)):
+            with self.assertRaises(RecipeBlocked) as stop:
+                pointer_shape.same(one, other)
+            self.assertIs(type(stop.exception), kind)
 
 
 class Looking(unittest.TestCase):
