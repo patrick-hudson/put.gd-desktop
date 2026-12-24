@@ -168,6 +168,51 @@ private slots:
   closingfade::FadeInputs in;in.desktop="Hyprland";closingfade::readHyprland(in,animations,enabled);
   QTEST(closingfade::fade(in).ms,"menu");QTEST(closingfade::windowFade(in).ms,"window");
  }
+ // #3856, #3857: closed notification banners wait for each desktop's actual popup/layer fade,
+ // follow animation speed settings, and stay within the 600 ms firm upper limit.
+ void notificationBannerFadeFollowsDesktopAnimations(){
+  const int frame=closingfade::frameMarginMs;
+  const int plasmaMin=closingfade::plasmaPopupCloseMs+frame;
+  // KDE Plasma: default KWin fadingpopups OutQuart visible threshold + plasmashell teardown, capped at 600 ms.
+  {
+   closingfade::FadeInputs kde;kde.desktop="KDE";
+   const auto normal=closingfade::notificationFade(kde,"Plasma");
+   QCOMPARE(normal.source,QString("kwin-fadingpopups"));
+   QVERIFY2(normal.ms>=500&&normal.ms<=closingfade::maxBannerFadeMs,qPrintable(QString::number(normal.ms)));
+   kde.kdeAnimationFactor="0.5";
+   const auto fast=closingfade::notificationFade(kde,"Plasma");
+   QVERIFY2(fast.ms>plasmaMin&&fast.ms<normal.ms,qPrintable(QString::number(fast.ms)));
+   kde.kdeAnimationFactor="4";
+   QCOMPARE(closingfade::notificationFade(kde,"Plasma").ms,closingfade::maxBannerFadeMs);
+   kde.kdeAnimationFactor="0";
+   QCOMPARE(closingfade::notificationFade(kde,"Plasma").ms,plasmaMin);
+   kde.kdeAnimationFactor="1";kde.kwinFadingPopups="false";
+   QCOMPARE(closingfade::notificationFade(kde,"Plasma").ms,plasmaMin);
+  }
+  // Hyprland: layersOut / fadeLayersOut on mako, quickshell card fade, animations off, slow capped at 600 ms.
+  {
+   const auto one=[](const char* name,double speed,bool on=true){return QJsonObject{{"name",name},{"overridden",speed>0},{"enabled",on},{"speed",speed}};};
+   const auto list=[](const QJsonArray& a){return QJsonDocument(QJsonArray{a,QJsonArray{}}).toJson(QJsonDocument::Compact);};
+   const QJsonArray nixos{one("global",10),one("fade",3.03),one("layers",3.81),one("layersOut",1.5),one("fadeLayersOut",1.39)};
+   closingfade::FadeInputs hypr;hypr.desktop="Hyprland";
+   closingfade::readHyprland(hypr,list(nixos),QByteArray(R"({"bool":true})"));
+   QCOMPARE(closingfade::notificationFade(hypr,"mako").ms,150+frame);
+   QCOMPARE(closingfade::notificationFade(hypr,"quickshell").ms,200+frame);
+   closingfade::FadeInputs off;off.desktop="Hyprland";
+   closingfade::readHyprland(off,list(nixos),QByteArray(R"({"bool":false})"));
+   QCOMPARE(closingfade::notificationFade(off,"mako").ms,frame);
+   closingfade::FadeInputs slow;slow.desktop="Hyprland";
+   closingfade::readHyprland(slow,list({one("global",10),one("layersOut",12)}),QByteArray(R"({"bool":true})"));
+   QCOMPARE(closingfade::notificationFade(slow,"mako").ms,closingfade::maxBannerFadeMs);
+   closingfade::FadeInputs silent;silent.desktop="Hyprland";
+   QCOMPARE(closingfade::notificationFade(silent,"mako").ms,closingfade::unknownFadeMs);
+  }
+  // GNOME fallback keeps the 1-frame settle from #3763.
+  {
+   closingfade::FadeInputs gnome;gnome.desktop="GNOME";
+   QCOMPARE(closingfade::notificationFade(gnome,"gnome-shell").ms,frame);
+  }
+ }
  void silverMainCaptureFollowsTheSavedChoice(){
   QTemporaryDir dir;
   SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});

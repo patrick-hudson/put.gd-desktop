@@ -1154,11 +1154,14 @@ void TrayController::runMenuCommand(const QString& action,const QString& token) 
   guard->runCommand(action);
  };
  if(!traysettle::readsScreen(action))run();
- // #3331: where the picture can wait for the menu on its own, the selector opens at once.
- else if(operations_.holdMenuCapture(action)){
-  menuSettle_.afterMenu(action,[guard=QPointer<TrayController>(this)]{if(guard)guard->operations_.releaseMenuCapture();});run();
+ else {
+  if(operations_.settingsSnapshot().captureDelaySeconds<=0)beginOwnBannerDismissal(action);
+  // #3331: where the picture can wait for the menu on its own, the selector opens at once.
+  if(operations_.holdMenuCapture(action)){
+   menuSettle_.afterMenu(action,[guard=QPointer<TrayController>(this)]{if(guard)guard->operations_.releaseMenuCapture();});run();
+  }
+  else menuSettle_.afterMenu(action,run);
  }
- else menuSettle_.afterMenu(action,run);
 }
 void TrayController::runCommand(const QString& action) {
  if (Settings::invocableActionNames().contains(action)) invokeAction(action);
@@ -1272,7 +1275,11 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // Drawn one event-loop turn later, still long before the journal accepts the
  // work: painting the icon and its menu first held the selector back by about
  // 3 ms on every desktop, more after the kernel had reclaimed that code.
- if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();QTimer::singleShot(0,this,&TrayController::refreshActivity);}
+ if(capture){
+  if(effective.value("delaySeconds").toInt()<=0&&(action!="edit"||!QStringList{"clipboard","file"}.contains(effective.value("source").toString("region"))))
+   beginOwnBannerDismissal(action);
+  ++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();QTimer::singleShot(0,this,&TrayController::refreshActivity);
+ }
  operations_.invoke(action, [guard = QPointer<TrayController>(this), fromShortcut,action,capture](Error error, QJsonObject result) {
   // Accepted work is an observation by now; a refusal ends the press.
   if (guard && capture) {guard->startPending_=qMax(0,guard->startPending_-1);if(!guard->startPending_)guard->startTimer_.stop();guard->refreshActivity();}
@@ -1325,17 +1332,52 @@ QList<uint> TrayController::openNotificationIds() const {
  return {};
 #endif
 }
+void TrayController::beginOwnBannerDismissal(const QString& source) {
+#ifdef Q_OS_LINUX
+ static const QStringList screenSources{"region","region-encrypted","repeat","monitor","desktop","edit","text","copyimage"};
+ if(!screenSources.contains(source)||!operations_.hasBannerGate()||operations_.sourceHidesOwnBanners()||!native_)return;
+ const int windowMs=qMax(NativeTray::recentBannerWindowMs,NativeTray::notificationTimeoutMs(native_->notificationServer(),false)+1000);
+ const quint64 generation=bannerDismissGeneration_+1;
+ const int closed=native_->closeRecentBanners([guard=QPointer<TrayController>(this),generation,source]() mutable {
+  if(!guard||guard->bannerDismissGeneration_!=generation)return;
+  guard->bannerClosing_=false;
+  guard->bannerClosedAt_.start();
+  guard->bannerFade_=closingfade::notificationFade(closingfade::readInputs(),guard->native_?guard->native_->notificationServer():QString{});
+  const int rest=closingfade::remainingMs(guard->bannerFade_,guard->bannerClosedAt_.elapsed());
+  logging::info(logUi(),"Notification banner fade started before capture",{{"source",source},{"fadeMs",guard->bannerFade_.ms},{"remainingMs",rest},{"fadeSource",guard->bannerFade_.source}});
+  auto waiters=std::exchange(guard->bannerWaiters_,{});
+  for(auto& ready:waiters){
+   if(!ready)continue;
+   if(rest<=0)ready();
+   else QTimer::singleShot(rest,Qt::PreciseTimer,guard,std::move(ready));
+  }
+ },windowMs);
+ if(closed>0){
+  bannerDismissGeneration_=generation;
+  bannerClosing_=true;
+  bannerClosedAt_.invalidate();
+  bannerFade_={};
+  logging::info(logUi(),"Recent notifications closed before capture",{{"count",closed},{"source",source}});
+ }
+#else
+ Q_UNUSED(source);
+#endif
+}
 bool TrayController::dismissOwnBannersForCapture(const QString& source, std::function<void()> ready) {
 #ifdef Q_OS_LINUX
  if(source=="clipboard"||source=="file"||source=="window")return false;
  if(operations_.sourceHidesOwnBanners()||!native_)return false;
- const int closed=native_->closeRecentBanners([guard=QPointer<TrayController>(this),ready=std::move(ready)]() mutable {
-  if(!guard||!ready)return;
-  QTimer::singleShot(closingfade::frameMarginMs,guard,std::move(ready));
- });
- if(closed>0){
-  logging::info(logUi(),"Recent notifications closed before capture",{{"count",closed},{"source",source}});
+ beginOwnBannerDismissal(source);
+ if(bannerClosing_){
+  if(ready)bannerWaiters_.append(std::move(ready));
   return true;
+ }
+ if(bannerClosedAt_.isValid()){
+  const int rest=closingfade::remainingMs(bannerFade_,bannerClosedAt_.elapsed());
+  if(rest>0){
+   QTimer::singleShot(rest,Qt::PreciseTimer,this,std::move(ready));
+   return true;
+  }
  }
  return false;
 #else

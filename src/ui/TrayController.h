@@ -136,9 +136,12 @@ public:
  // Live notification IDs sent by this tray and not yet closed (for GNOME extension banner dismissal, #3763).
  QList<uint> openNotificationIds() const;
  // Fallback before a screen capture when the adapter does not hide banners itself (#3763):
- // closes recent routine own notifications and invokes `ready` after NotificationClosed + 1 frame.
+ // closes recent routine own notifications and invokes `ready` once they have faded out.
  // Returns false immediately (zero overhead) when no recent routine banner is open or not applicable.
  bool dismissOwnBannersForCapture(const QString& source, std::function<void()> ready);
+ // Starts closing recent routine own banners as soon as a hotkey or tray menu capture is
+ // triggered so the desktop's fade overlaps with monitor/selector setup (#3856, #3857).
+ void beginOwnBannerDismissal(const QString& source);
  // Opens the file manager with a saved package selected (FileManager1.ShowItems),
  // or its folder when no file manager answers. Only put.gd's own package names,
  // unless savedHere: diagnostics.bundle wrote that path in this resident (#223).
@@ -176,6 +179,13 @@ private:
 #endif
  QString lastShortcutError_;
  QElapsedTimer shortcutFeedbackClock_;
+#ifdef Q_OS_LINUX
+ bool bannerClosing_ = false;
+ quint64 bannerDismissGeneration_ = 0;
+ QElapsedTimer bannerClosedAt_;
+ closingfade::Fade bannerFade_;
+ QList<std::function<void()>> bannerWaiters_;
+#endif
  // The Show in folder button: a refusal is logged and said, never silent.
  void showSavedPackage(const QString& path);
  // `code` names the notification in the log, which records each one (#250).

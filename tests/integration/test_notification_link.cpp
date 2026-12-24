@@ -22,8 +22,11 @@ public:
     QVariantMap options;
     uint nextId = 7;
     bool holdNotifyReply = false;
+    bool dropCloseNotification = false;
+    bool failMakoDismiss = false;
     QList<QDBusMessage> heldNotifyCalls;
     QList<uint> closedIds;
+    QList<QVariantMap> makoDismissCalls;
     QString introspect(const QString&) const override { return {}; }
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
         const auto args = message.arguments();
@@ -34,9 +37,16 @@ public:
             if (holdNotifyReply) { heldNotifyCalls.append(message); return true; }
             return connection.send(message.createReply(QVariantList{nextId++}));
         }
+        if (message.member() == "DismissNotifications" && message.interface() == "fr.emersion.Mako") {
+            const auto params = qdbus_cast<QVariantMap>(args.value(0).value<QDBusArgument>());
+            makoDismissCalls.append(params);
+            if (failMakoDismiss) return connection.send(message.createErrorReply(QDBusError::UnknownMethod, "unsupported"));
+            return connection.send(message.createReply());
+        }
         if (message.member() == "CloseNotification") {
             const uint id = args.value(0).toUInt();
             closedIds.append(id);
+            if (dropCloseNotification) return true;
             connection.send(message.createReply());
             auto sig = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed");
             sig << id << 3u;
@@ -182,6 +192,56 @@ private slots:
         PUTGD_TRY_COMPARE(goneCount, 2);
         QCOMPARE(desktop.closedIds, QList<uint>{11u});
         QCOMPARE(tray.openNotificationIds().size(), 3);
+    }
+    // #3857: on mako, closeRecentBanners dismisses only put.gd's exact id via fr.emersion.Mako.DismissNotifications
+    // so it stays in mako's history, falls back to CloseNotification on error, and never blocks forever if unanswered.
+    void makoDismissesByIdIntoHistoryAndSilentServerStillCompletes() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop");
+        DesktopFixture desktop;
+        desktop.server = "mako";
+        const auto leave = qScopeGuard([&bus] {
+            bus.unregisterService("org.freedesktop.Notifications");
+            bus.unregisterObject("/org/freedesktop/Notifications");
+            bus.unregisterObject("/fr/emersion/Mako");
+            QDBusConnection::disconnectFromBus("desktop");
+        });
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop));
+        QVERIFY(bus.registerVirtualObject("/fr/emersion/Mako", &desktop));
+        QVERIFY(bus.registerService("org.freedesktop.Notifications"));
+        NativeTray tray(QDBusConnection::sessionBus());
+        PUTGD_TRY_COMPARE(tray.notificationServer(), QString("mako"));
+
+        // 1. DismissNotifications is called with only put.gd's id (never "all"), no CloseNotification needed.
+        tray.notify("Saved locally", "Saved locally and copied to clipboard.", false, {}, {});
+        PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{7u});
+        int goneCount = 0;
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 8000), 1);
+        PUTGD_TRY_COMPARE(goneCount, 1);
+        QCOMPARE(desktop.makoDismissCalls.size(), 1);
+        QCOMPARE(desktop.makoDismissCalls.first().value("id").toUInt(), 7u);
+        QVERIFY(!desktop.makoDismissCalls.first().contains("all"));
+        QVERIFY(desktop.closedIds.isEmpty());
+
+        // 2. Older mako without DismissNotifications(a{sv}) falls back cleanly to CloseNotification(id).
+        desktop.makoDismissCalls.clear();
+        desktop.failMakoDismiss = true;
+        tray.notify("Saved locally", "Fallback test.", false, {}, {});
+        PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{8u});
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 8000), 1);
+        PUTGD_TRY_COMPARE(goneCount, 2);
+        QCOMPARE(desktop.makoDismissCalls.size(), 1);
+        QCOMPARE(desktop.closedIds, QList<uint>{8u});
+
+        // 3. Notification server that never answers still fires the completion callback at the bounded deadline.
+        desktop.closedIds.clear();
+        desktop.dropCloseNotification = true;
+        tray.notify("Saved locally", "Unanswered server.", false, {}, {});
+        PUTGD_TRY_COMPARE(tray.openNotificationIds(), QList<uint>{9u});
+        QElapsedTimer elapsed; elapsed.start();
+        QCOMPARE(tray.closeRecentBanners([&] { ++goneCount; }, 8000), 1);
+        PUTGD_TRY_COMPARE(goneCount, 3);
+        QVERIFY2(elapsed.elapsed() >= NativeTray::recentCloseConfirmMs - 50 && elapsed.elapsed() < 2000,
+                 qPrintable(QString::number(elapsed.elapsed())));
     }
 };
 QTEST_MAIN(NotificationLinkTest)

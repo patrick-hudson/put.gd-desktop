@@ -264,6 +264,7 @@ private:
  QTimer closeDeadline_;
  bool hasPendingClosedInFlight() const;
  void sendClose(uint id);
+ void dismissBanner(uint id);
  void dismissOnScreen(const QStringList& summaries);
  void closedCheck(bool deadline=false);
  traymenu::State menuState_;
@@ -277,6 +278,7 @@ public:
  int closeNotifications(std::function<void()> gone);
  int closeRecentBanners(std::function<void()> gone, int maxAgeMs);
  QList<uint> openNotificationIds() const { return openNotifications_.keys(); }
+ QString notificationServer() const { return notificationServer_; }
 private:
  std::unique_ptr<TrayExport> item_, menu_;
  NativeImages icons_;
@@ -541,9 +543,11 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
   // No notification server on the bus: the caller may say it another way.
   if(undelivered&&result.isError()){const auto type=p->error().type();if(type==QDBusError::ServiceUnknown||type==QDBusError::UnknownObject||type==QDBusError::UnknownInterface||type==QDBusError::UnknownMethod||type==QDBusError::NoReply||type==QDBusError::Timeout||type==QDBusError::TimedOut)undelivered();}
   // closeNotifications() or closeRecentBanners() ran before this id was known: close it now.
-  const bool late=generation==notificationGeneration_&&(serial<=closeThrough_||(dismissible&&serial<=closeRecentThrough_));
+  const bool lateAll=generation==notificationGeneration_&&serial<=closeThrough_;
+  const bool lateRecent=!lateAll&&generation==notificationGeneration_&&dismissible&&serial<=closeRecentThrough_;
+  const bool late=lateAll||lateRecent;
   if(generation!=notificationGeneration_||result.isError()){if(late)closedCheck();return;}
-  if(late){closing_.insert(result.value());sendClose(result.value());dismissOnScreen({summary});closedCheck();return;}
+  if(late){closing_.insert(result.value());if(lateRecent)dismissBanner(result.value());else sendClose(result.value());dismissOnScreen({summary});closedCheck();return;}
   // closeNotificationsWith() ran before this id was known.
   for(auto it=values.cbegin();it!=values.cend();++it)if(serial<=keyClosedThrough_.value(it.key())){sendClose(result.value());dismissOnScreen({summary});return;}
   if(!link.isEmpty())notificationLinks_.insert(result.value(),link);
@@ -570,6 +574,21 @@ bool NativeTrayPrivate::hasPendingClosedInFlight() const {
 void NativeTrayPrivate::sendClose(uint id) {
  auto call=QDBusMessage::createMethodCall(notificationService,notificationPath,notificationService,"CloseNotification");
  call<<id;bus_.asyncCall(call,callTimeoutMs);
+}
+// Dismisses one routine banner by its own id while keeping it in the server's history
+// when the server supports that: mako's DismissNotifications({"id": id}) moves only that
+// notification into mako's history instead of deleting it (#3857). Falls back to CloseNotification.
+void NativeTrayPrivate::dismissBanner(uint id) {
+ if(notificationServer_!=QLatin1String("mako")){sendClose(id);return;}
+ auto call=QDBusMessage::createMethodCall(notificationService,QStringLiteral("/fr/emersion/Mako"),QStringLiteral("fr.emersion.Mako"),QStringLiteral("DismissNotifications"));
+ call<<QVariantMap{{QStringLiteral("id"),id}};
+ auto* pending=new QDBusPendingCallWatcher(bus_.asyncCall(call,callTimeoutMs),this);
+ connect(pending,&QDBusPendingCallWatcher::finished,this,[this,id,generation=notificationGeneration_](QDBusPendingCallWatcher* p){
+  const QDBusPendingReply<> reply=*p;p->deleteLater();
+  if(generation!=notificationGeneration_)return;
+  if(!reply.isError()){if(closing_.remove(id))closedCheck();return;}
+  if(closing_.contains(id))sendClose(id);
+ });
 }
 void NativeTrayPrivate::closeNotificationsWith(const QString& actionKey) {
  keyClosedThrough_.insert(actionKey,notifySerial_);
@@ -612,7 +631,7 @@ int NativeTrayPrivate::closeRecentBanners(std::function<void()> gone, int maxAge
  for(const uint id:matched){
   const auto entry=openNotifications_.take(id);
   notificationTokens_.remove(id);notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
-  closing_.insert(id);sendClose(id);
+  closing_.insert(id);dismissBanner(id);
   if(!entry.summary.isEmpty()&&!summaries.contains(entry.summary))summaries.append(entry.summary);
  }
  if(gone){
@@ -919,5 +938,6 @@ void NativeTray::closeNotificationsWith(const QString& actionKey) { d_->closeNot
 int NativeTray::closeNotifications(std::function<void()> gone) { return d_->closeNotifications(std::move(gone)); }
 int NativeTray::closeRecentBanners(std::function<void()> gone, int maxAgeMs) { return d_->closeRecentBanners(std::move(gone), maxAgeMs); }
 QList<uint> NativeTray::openNotificationIds() const { return d_->openNotificationIds(); }
+QString NativeTray::notificationServer() const { return d_->notificationServer(); }
 }
 #include "NativeTray.moc"

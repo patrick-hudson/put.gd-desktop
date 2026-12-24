@@ -75,6 +75,31 @@ Fade windowFade(const FadeInputs& in) {
  if (kdeBool(in.kwinScale) != false) ms = qMax(ms, double(time(in.kwinScaleMs, 200)));
  return {qMin(int(std::ceil(ms * factor)) + frameMarginMs, longestFadeMs), "kwin-window-close"};
 }
+Fade notificationFade(const FadeInputs& in, const QString& notificationServer) {
+ const auto names = desktops(in.desktop);
+ if (names.contains("kde")) {
+  // KWin's fadingpopups uses an OutQuart curve ((1 - t)^4) over 600 * factor ms: fast at first,
+  // then an invisible tail. Waiting until <= 1.5/255 (< 0.6% contrast) plus plasmashell's popup
+  // teardown clears the banner visibly without paying the full nominal duration (#3856).
+  if (kdeBool(in.kwinFadingPopups) == false)
+   return {qMin(plasmaPopupCloseMs + frameMarginMs, maxBannerFadeMs), "kwin-fadingpopups-off"};
+  const double factor = animationFactor(in.kdeAnimationFactor);
+  if (factor == 0)
+   return {qMin(plasmaPopupCloseMs + frameMarginMs, maxBannerFadeMs), "kwin-animations-instant"};
+  const double visible = 1.0 - std::pow(1.5 / 255.0, 0.25);
+  return {qMin(int(std::ceil(600.0 * factor * visible)) + plasmaPopupCloseMs + frameMarginMs, maxBannerFadeMs), "kwin-fadingpopups"};
+ }
+ if (names.contains("hyprland")) {
+  if (notificationServer == QLatin1String("quickshell")) {
+   const int base = in.hyprlandLayerMs ? qMax(*in.hyprlandLayerMs, 200) : qMax(unknownFadeMs, 200);
+   return {qMin(base + frameMarginMs, maxBannerFadeMs), "hyprland-quickshell-fade"};
+  }
+  if (in.hyprlandLayerMs)
+   return {qMin(*in.hyprlandLayerMs + frameMarginMs, maxBannerFadeMs), "hyprland-layer-animations"};
+  return {qMin(unknownFadeMs, maxBannerFadeMs), "unmeasured-desktop"};
+ }
+ return {frameMarginMs, "banner-close"};
+}
 int remainingMs(const Fade& fade, qint64 sinceCloseMs) { return int(qBound<qint64>(0, qint64(fade.ms) - qMax<qint64>(0, sinceCloseMs), qint64(fade.ms))); }
 void readHyprland(FadeInputs& in, const QByteArray& animations, const QByteArray& enabled) {
  // [[{"name":"fadePopupsOut","overridden":false,"enabled":true,"speed":0.0},...],[curves]]
@@ -82,12 +107,16 @@ void readHyprland(FadeInputs& in, const QByteArray& animations, const QByteArray
  if (list.isEmpty()) return;
  const auto option = QJsonDocument::fromJson(enabled).object();     // {"int":0} or, from 0.55, {"bool":false}
  if (!option["int"].isDouble() && !option["bool"].isBool()) return;
- if (option["int"] == 0 || option["bool"] == false) { in.hyprlandMenuMs = in.hyprlandWindowMs = 0; return; }
+ if (option["int"] == 0 || option["bool"] == false) { in.hyprlandMenuMs = in.hyprlandWindowMs = in.hyprlandLayerMs = 0; return; }
  in.hyprlandMenuMs = hyprlandMs(list, {"fadePopupsOut", "fadePopups", "fade", "global"});
  const auto moves = hyprlandMs(list, {"windowsOut", "windows", "global"}), fades = hyprlandMs(list, {"fadeOut", "fade", "global"});
  // A tiled window's neighbours take its place meanwhile, usually for longer than it needs to disappear (#3396).
  const auto neighbours = hyprlandMs(list, {"windowsMove", "windows", "global"});
  if (moves && fades && neighbours) in.hyprlandWindowMs = qMax(qMax(*moves, *fades), *neighbours);
+ // Notification daemons (mako, dunst, swaync) draw as layer surfaces (#3857).
+ const auto layersOut = hyprlandMs(list, {"layersOut", "layers", "global"});
+ const auto fadeLayersOut = hyprlandMs(list, {"fadeLayersOut", "fadeLayers", "fade", "global"});
+ if (layersOut && fadeLayersOut) in.hyprlandLayerMs = qMax(*layersOut, *fadeLayersOut);
 }
 FadeInputs readInputs() {
  FadeInputs in; in.desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");

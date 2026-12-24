@@ -64,6 +64,8 @@ public:
  static constexpr int recentCloseConfirmMs = 400;
  // Live notification IDs sent by this tray and not yet reported closed.
  QList<uint> openNotificationIds() const;
+ // Name reported by org.freedesktop.Notifications.GetServerInformation, empty until answered.
+ QString notificationServer() const;
  // Closes the notifications that carry a button with this key, one still on its way to the server included.
  void closeNotificationsWith(const QString& actionKey);
  // expire_timeout for a notification on this server (GetServerInformation name):
