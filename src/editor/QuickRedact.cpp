@@ -4883,6 +4883,184 @@ QString cardAtRuns(const QString& word,int confidence) {
  }
  return {};
 }
+// #3784, #3785: when an email address, card number, or phone number wraps onto a second line
+// inside one column of a multi-column layout (inbox list, web table, bank statement, calendar),
+// OCR's full-width horizontal reading order places adjacent columns' words between line 1 and
+// line 2, so join() never sees the wrapped halves adjacent. Build a supplementary Joined view of
+// only those non-adjacent same-column wrapped spans that carry explicit wrap evidence.
+Joined columnJoin(const QList<QString>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QString& category,const QList<QString>* columns) {
+ Joined joined;
+ if(words.size()<2)return joined;
+ const auto& widthView=columns?*columns:words;
+ struct Chunk {QList<int> words;QRect box;double glyph=8.0;};
+ struct Row {QList<Chunk> chunks;QRect box;};
+ QList<Row> rows;
+ bool multiColumn=false;
+ for(int i=0;i<words.size();){
+  const int line=candidates.at(i).line;
+  int j=i+1;while(j<words.size()&&candidates.at(j).line==line)++j;
+  Row row;
+  for(int w=i;w<j;++w){
+   const bool split=w>i&&columnGap(widthView,candidates,w);
+   if(row.chunks.isEmpty()||split)row.chunks.append(Chunk{});
+   auto& ch=row.chunks.last();
+   ch.words.append(w);
+   ch.box=ch.box.united(candidates.at(w).rect);
+   row.box=row.box.united(candidates.at(w).rect);
+  }
+  if(row.chunks.size()>1)multiColumn=true;
+  for(auto& ch:row.chunks){
+   int chars=0,inked=0;
+   for(const int w:ch.words){chars+=int(words.at(w).size());inked+=candidates.at(w).rect.width();}
+   ch.glyph=qMax(1.0,double(inked)/qMax(1,chars));
+  }
+  rows.append(std::move(row));
+  i=j;
+ }
+ if(!multiColumn)return joined;
+ const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
+ const auto pieces=category=="email"?domainJoins(words,candidates):QList<bool>(words.size(),false);
+ const auto appendWords=[&](const QList<int>& ws){
+  for(int p=0;p<ws.size();++p){
+   const int w=ws.at(p);
+   if(p>0){
+    const int prev=ws.at(p-1);
+    const bool adjacent=w==prev+1;
+    const bool noSpace=adjacent&&category=="email"&&(local.at(w)||pieces.at(w)||splitAddress(words.at(prev),words.at(w),candidates.at(prev).rect,candidates.at(w).rect));
+    if(!noSpace){joined.text+=' ';joined.owner.append(-1);}
+   }
+   joined.text+=words.at(w);
+   for(qsizetype c=0;c<words.at(w).size();++c)joined.owner.append(w);
+  }
+ };
+ static const QRegularExpression cardWord(QStringLiteral("^[(\"'\\[{]?[0-9][0-9-]*[.,;:)\\]\"']?$")),
+  plainCardWord(QStringLiteral("^[(\"'\\[{]?[0-9OIl][0-9OIl-]*[.,;:)\\]\"']?$")),
+  mergedCardShape(QStringLiteral("^(?:[1-9]\\d{7}([ -])\\d{4}\\1\\d{4}|[1-9]\\d{3}([ -])\\d{8}\\2\\d{4}|[1-9]\\d{3}([ -])\\d{4}\\3\\d{8}|[1-9]\\d{11}([ -])\\d{4})$")),
+  phoneWord(QStringLiteral("^[(\"'\\[{+]*[0-9][0-9()./-]*[.,;:)\\]\"']?$")),
+  plainLetterLead(QStringLiteral("^[(\"'\\[{]*[A-Za-z]")),
+  gluedAreaCode(QStringLiteral("[^\\w]\\(\\d{2,4}\\)$")),
+  isoDate(QStringLiteral("^(?:19|20)\\d\\d[-./]\\d{1,2}[-./]\\d{1,2}$")),
+  yearWord(QStringLiteral("^[(\"'\\[{]?(?:19|20)\\d\\d[.,;:/\\)\\]\"'-]?$")),
+  domainTail(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z]{2,}[.,;:)>\"'\\]\u201D\u2019]*$")),
+  localHead(QStringLiteral("^[(\"'<\\[]?[A-Za-z0-9][A-Za-z0-9._+-]*[-_+]$"));
+ static const QString edgePunct=QStringLiteral(".,;:)\\]\"'([\\{");
+ const auto trimPunct=[&](QString s){
+  qsizetype a=0,b=s.size();
+  while(a<b&&edgePunct.contains(s.at(a)))++a;
+  while(b>a&&edgePunct.contains(s.at(b-1)))--b;
+  return s.mid(a,b-a);
+ };
+ for(int r=0;r+1<rows.size();++r){
+  const auto& row=rows.at(r);
+  for(int c=0;c<row.chunks.size();++c){
+   const auto& upper=row.chunks.at(c);
+   const int leftLimit=c>0?row.chunks.at(c-1).box.right():INT_MIN;
+   const int rightLimit=c+1<row.chunks.size()?row.chunks.at(c+1).box.left():INT_MAX;
+   const double g=upper.glyph;
+   const Chunk* lower=nullptr;
+   for(int r2=r+1;r2<rows.size();++r2){
+    const auto& nextRow=rows.at(r2);
+    if(nextRow.box.top()<=upper.box.top())continue;
+    const int maxH=qMax(upper.box.height(),nextRow.box.height());
+    if(nextRow.box.top()-upper.box.top()>2.2*maxH)break;
+    const Chunk* best=nullptr;int bestScore=INT_MIN;
+    for(const auto& u:nextRow.chunks){
+     if(u.box.top()<=upper.box.top())continue;
+     const int h=qMax(upper.box.height(),u.box.height());
+     if(u.box.top()-upper.box.top()>2.2*h||u.box.top()-upper.box.bottom()>1.2*h)continue;
+     if(leftLimit!=INT_MIN&&u.box.left()<=leftLimit+int(g))continue;
+     if(rightLimit!=INT_MAX&&u.box.left()>=rightLimit-int(g))continue;
+     const int overlap=qMin(upper.box.right(),u.box.right())-qMax(upper.box.left(),u.box.left());
+     const int leftDiff=std::abs(u.box.left()-upper.box.left());
+     if(overlap<=0&&leftDiff>int(3*g))continue;
+     const int score=overlap-leftDiff;
+     if(score>bestScore){bestScore=score;best=&u;}
+    }
+    if(best){lower=best;break;}
+   }
+   if(!lower||lower->words.first()==upper.words.last()+1)continue;
+   const int uLast=upper.words.last(),lFirst=lower->words.first();
+   const int h1=candidates.at(uLast).rect.height(),h2=candidates.at(lFirst).rect.height();
+   if(qMin(h1,h2)>0&&qMax(h1,h2)*100>qMin(h1,h2)*135)continue;
+   const auto& left=words.at(uLast);const auto& right=words.at(lFirst);
+   if(left.isEmpty()||right.isEmpty())continue;
+   bool joinNoSpace=false;
+   QList<int> uSpan,lSpan;
+   if(category=="email"){
+    if(lineEnd(words,candidates,uLast)!=LineEnd::Text)continue;
+    const bool domainWrap=left.contains('@')&&!wholeAddress(left)&&!right.contains('@')&&(left.endsWith('-')||left.endsWith('@'))&&domainTail.match(right).hasMatch();
+    const bool localWrap=!left.contains('@')&&right.contains('@')&&left.size()<=32&&localHead.match(left).hasMatch()&&domainTail.match(right.mid(right.indexOf('@')+1)).hasMatch();
+    if(!domainWrap&&!localWrap)continue;
+    int uStart=int(upper.words.size())-1;
+    while(uStart>0){
+     const int prev=upper.words.at(uStart-1),cur=upper.words.at(uStart);
+     if(cur==prev+1&&(local.at(cur)||pieces.at(cur)||splitAddress(words.at(prev),words.at(cur),candidates.at(prev).rect,candidates.at(cur).rect)))--uStart;
+     else break;
+    }
+    int lEnd=1;
+    while(lEnd<lower->words.size()){
+     const int prev=lower->words.at(lEnd-1),cur=lower->words.at(lEnd);
+     if(cur==prev+1&&(pieces.at(cur)||splitAddress(words.at(prev),words.at(cur),candidates.at(prev).rect,candidates.at(cur).rect)))++lEnd;
+     else break;
+    }
+    for(int p=uStart;p<upper.words.size();++p)uSpan.append(upper.words.at(p));
+    for(int p=0;p<lEnd;++p)lSpan.append(lower->words.at(p));
+    joinNoSpace=true;
+   }else if(category=="card"){
+    int upStart=int(upper.words.size());
+    while(upStart>0&&cardWord.match(words.at(upper.words.at(upStart-1))).hasMatch()&&plainCardWord.match(plain.at(upper.words.at(upStart-1))).hasMatch())--upStart;
+    int loEnd=0;
+    while(loEnd<lower->words.size()&&cardWord.match(words.at(lower->words.at(loEnd))).hasMatch()&&plainCardWord.match(plain.at(lower->words.at(loEnd))).hasMatch())++loEnd;
+    if(upStart==upper.words.size()||loEnd==0)continue;
+    QStringList uParts,lParts;
+    for(int p=upStart;p<upper.words.size();++p){uParts.append(words.at(upper.words.at(p)));uSpan.append(upper.words.at(p));}
+    for(int p=0;p<loEnd;++p){lParts.append(words.at(lower->words.at(p)));lSpan.append(lower->words.at(p));}
+    const QString uText=trimPunct(uParts.join(' ')),lText=trimPunct(lParts.join(' '));
+    const int uDigits=digits(uText),lDigits=digits(lText);
+    const bool hyphen=left.endsWith('-')||right.startsWith('-');
+    if(uDigits>=13||lDigits>=13||uDigits+lDigits<13||uDigits+lDigits>19)continue;
+    const QString combined=hyphen?(uText+lText):(uText+QLatin1Char(' ')+lText);
+    if(!(cardShaped(combined)||mergedCardShape.match(combined).hasMatch())||!cardNumber(combined))continue;
+    joinNoSpace=hyphen;
+   }else if(category=="phone"){
+    if(right.startsWith('+'))continue;
+    int upStart=int(upper.words.size());
+    while(upStart>0&&phoneWord.match(words.at(upper.words.at(upStart-1))).hasMatch()&&!plainLetterLead.match(plain.at(upper.words.at(upStart-1))).hasMatch())--upStart;
+    int loEnd=0;
+    while(loEnd<lower->words.size()&&!words.at(lower->words.at(loEnd)).startsWith('+')&&phoneWord.match(words.at(lower->words.at(loEnd))).hasMatch()&&!plainLetterLead.match(plain.at(lower->words.at(loEnd))).hasMatch())++loEnd;
+    if(loEnd==0)continue;
+    bool gluedArea=false;
+    if(upStart==upper.words.size()){
+     if(!gluedAreaCode.match(left).hasMatch())continue;
+     upStart=int(upper.words.size())-1;
+     gluedArea=true;
+    }
+    QStringList uParts,lParts;
+    for(int p=upStart;p<upper.words.size();++p){uParts.append(words.at(upper.words.at(p)));uSpan.append(upper.words.at(p));}
+    for(int p=0;p<loEnd;++p){lParts.append(words.at(lower->words.at(p)));lSpan.append(lower->words.at(p));}
+    const QString uText=uParts.join(' '),lText=lParts.join(' ');
+    if(isoDate.match(uText).hasMatch()||isoDate.match(lText).hasMatch())continue;
+    const int uDigits=digits(uText),lDigits=digits(lText);
+    const int uGroups=int(numberGroups(uText).size()),lGroups=int(numberGroups(lText).size());
+    if(uGroups==1&&lGroups==1&&uDigits==4&&lDigits==4&&yearWord.match(uText).hasMatch()&&yearWord.match(lText).hasMatch())continue;
+    const bool hyphen=!gluedArea&&(left.endsWith('-')||right.startsWith('-'));
+    if((uDigits>9&&!hyphen)||lDigits>7||uDigits+lDigits<7||uDigits+lDigits>15)continue;
+    const bool hasPlus=!gluedArea&&uParts.first().startsWith('+');
+    const bool hasParen=gluedArea?(lDigits>=6&&lDigits<=8):(uText.contains('(')&&uText.contains(')'));
+    const bool zeroSlash=!gluedArea&&(uParts.first().startsWith('0')||hasPlus)&&left.endsWith('/');
+    const bool zeroTrunk=!gluedArea&&uParts.first().startsWith('0')&&uGroups>=2&&uDigits>=5&&lGroups==1&&lDigits>=2&&lDigits<=4&&!uText.contains('.')&&!uText.contains('/')&&!lText.contains('.')&&!lText.contains('/');
+    if(!(hasPlus||hasParen||hyphen||zeroSlash||zeroTrunk))continue;
+    joinNoSpace=hyphen;
+   }
+   if(uSpan.isEmpty()||lSpan.isEmpty())continue;
+   if(!joined.text.isEmpty()){joined.text+='\n';joined.owner.append(-1);}
+   appendWords(uSpan);
+   if(!joinNoSpace){joined.text+=' ';joined.owner.append(-1);}
+   appendWords(lSpan);
+  }
+ }
+ return joined;
+}
 QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen,bool spellingLinesOut) {
  QList<QString> plain,numbers,hex;
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));if(const auto card=cardAtRuns(numbers.last(),word.confidence);!card.isEmpty())numbers.last()=card;}
@@ -5028,12 +5206,18 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   };
   // #1939: card and phone numbers stop at a column gap (columnGap). A card printed with wide, even gaps
   // between its groups is still one card: a last card pass joins across columns and takes only those.
+  // #3784, #3785: a columnWrap pass reassembles emails, cards, and phones wrapped inside one column
+  // when another column's words stand between line 1 and line 2 in horizontal reading order.
   const bool number=rule.category=="phone"||rule.category=="card";
-  struct Pass {bool wrapped;bool columns;};
-  const QList<Pass> passes=!number?QList<Pass>{{false,false},{true,false}}:rule.category=="card"?QList<Pass>{{false,true},{true,true},{false,false}}:QList<Pass>{{false,true},{true,true}};
-  for(const auto& [wrapped,columns]:passes){
+  struct Pass {bool wrapped;bool columns;bool columnWrap=false;};
+  const QList<Pass> passes=rule.category=="email"?QList<Pass>{{false,false},{true,false},{true,true,true}}
+                          :rule.category=="card"?QList<Pass>{{false,true},{true,true},{true,true,true},{false,false}}
+                          :rule.category=="phone"?QList<Pass>{{false,true},{true,true},{true,true,true}}
+                          :QList<Pass>{{false,false},{true,false}};
+  for(const auto& [wrapped,columns,columnWrap]:passes){
    const auto& view=rule.category=="phone"?phoneDigits:*views[rule.view];
-   const auto joined=join(view,candidates,wrapped,rule.category,full,true,!columns?nullptr:rule.category=="phone"?&phoneWidths:&view);
+   const auto joined=columnWrap?columnJoin(view,plain,candidates,rule.category,rule.category=="phone"?&phoneWidths:&view)
+                               :join(view,candidates,wrapped,rule.category,full,true,!columns?nullptr:rule.category=="phone"?&phoneWidths:&view);
    const bool spaced=number&&!columns;
    qsizetype offset=0;
    while(offset<joined.text.size()){

@@ -3334,6 +3334,147 @@ private slots:
   // 8. Complete webhook on line 1 does not swallow ordinary text or a new URL on line 2.
   QCOMPARE(found(words(slackBase+slackSecret+" | Click Save"),QStringList{"key"}),QStringList{"key: "+slackBase+slackSecret});
  }
+ // #3784, #3785: wrapped emails, card numbers, and phone numbers inside one column of a
+ // multi-column layout stay covered whole when an adjacent column intervenes in reading order,
+ // without joining unrelated stacked table numbers or separate stacked cards/phones.
+ void multiColumnWrappedSecrets() {
+  // 1. #3784: hyphen-wrapped email in left column with right column at the same height.
+  const QList<RecognizedWord> twoColEmail{
+   {"Kontakt:",QRect(20,20,64,16),95,0},
+   {"lukas.weber@feldstein-",QRect(92,20,176,16),95,0},
+   {"IBAN",QRect(480,20,32,16),95,0},
+   {"Nordbank",QRect(520,20,64,16),95,0},
+   {"gmbh.example",QRect(20,44,96,16),95,1},
+   {"BIC",QRect(480,44,24,16),95,1},
+   {"COBADEFF",QRect(512,44,64,16),95,1},
+  };
+  QCOMPARE(found(twoColEmail,QStringList{"email"}),QStringList{"email: lukas.weber@feldstein- gmbh.example"});
+  QCOMPARE(found(twoColEmail,all),QStringList{"email: lukas.weber@feldstein- gmbh.example"});
+  // 2. #3784: calendar grid with email in middle column, right and left columns intervening.
+  const QList<RecognizedWord> calendarEmail{
+   {"09:00",QRect(20,20,40,16),95,0},
+   {"sam.cho@partner-",QRect(180,20,128,16),95,0},
+   {"Room",QRect(460,20,32,16),95,0},
+   {"A",QRect(500,20,8,16),95,0},
+   {"Sync",QRect(20,44,32,16),95,1},
+   {"labs.example",QRect(180,44,96,16),95,1},
+   {"Confirmed",QRect(460,44,72,16),95,1},
+  };
+  QCOMPARE(found(calendarEmail,all),QStringList{"email: sam.cho@partner- labs.example"});
+  // 3. #3785: webmail inbox wrapped 16-digit card (4532 7589 1204 / 8818) with date column beside it.
+  const QList<RecognizedWord> inboxCard{
+   {"Card",QRect(20,20,32,16),95,0},
+   {"4532",QRect(60,20,32,16),95,0},
+   {"7589",QRect(100,20,32,16),95,0},
+   {"1204",QRect(140,20,32,16),95,0},
+   {"Yesterday",QRect(540,20,72,16),95,0},
+   {"8818",QRect(20,44,32,16),95,1},
+   {"confirmed",QRect(60,44,72,16),95,1},
+   {"Inbox",QRect(540,44,40,16),95,1},
+  };
+  QCOMPARE(found(inboxCard,QStringList{"card"}),QStringList{"card: 4532 7589 1204 8818"});
+  QCOMPARE(found(inboxCard,all),QStringList{"card: 4532 7589 1204 8818"});
+  // 4. #3785: 3-column customer table wrapped card (5425 2334 3010 / 9903) in middle column.
+  const QList<RecognizedWord> tableCard{
+   {"Alice",QRect(20,20,40,16),95,0},
+   {"5425",QRect(180,20,32,16),95,0},
+   {"2334",QRect(220,20,32,16),95,0},
+   {"3010",QRect(260,20,32,16),95,0},
+   {"Last",QRect(440,20,32,16),95,0},
+   {"status",QRect(480,20,48,16),95,0},
+   {"Smith",QRect(20,44,40,16),95,1},
+   {"9903",QRect(180,44,32,16),95,1},
+   {"Active",QRect(440,44,48,16),95,1},
+  };
+  QCOMPARE(found(tableCard,all),QStringList{"card: 5425 2334 3010 9903"});
+  // 5. #3785: wrapped international phone (+1 202 555 / 0148) and area-code phone ((415) / 555-0192).
+  const QList<RecognizedWord> inboxPhones{
+   {"Call",QRect(20,20,32,16),95,0},
+   {"+1",QRect(60,20,16,16),95,0},
+   {"202",QRect(84,20,24,16),95,0},
+   {"555",QRect(116,20,24,16),95,0},
+   {"Dec",QRect(520,20,24,16),95,0},
+   {"22",QRect(552,20,16,16),95,0},
+   {"0148",QRect(20,44,32,16),95,1},
+   {"urgent",QRect(60,44,48,16),95,1},
+   {"Starred",QRect(520,44,56,16),95,1},
+   {"Office",QRect(20,110,48,16),95,2},
+   {"(415)",QRect(76,110,40,16),95,2},
+   {"10:42",QRect(520,110,40,16),95,2},
+   {"AM",QRect(568,110,16,16),95,2},
+   {"555-0192",QRect(20,134,64,16),95,3},
+   {"desk",QRect(92,134,32,16),95,3},
+   {"Read",QRect(520,134,32,16),95,3},
+  };
+  QCOMPARE(found(inboxPhones,all),(QStringList{"phone: +1 202 555 0148","phone: (415) 555-0192"}));
+  // 6. Negative guards: stacked table columns of bare numbers (ports, IDs, counts) must stay visible.
+  const QList<RecognizedWord> portTable{
+   {"tcp",QRect(20,20,24,16),95,0},
+   {"5432",QRect(160,20,32,16),95,0},
+   {"4096",QRect(300,20,32,16),95,0},
+   {"tcp",QRect(20,44,24,16),95,1},
+   {"8443",QRect(160,44,32,16),95,1},
+   {"511",QRect(300,44,24,16),95,1},
+   {"tcp",QRect(20,68,24,16),95,2},
+   {"6379",QRect(160,68,32,16),95,2},
+   {"128",QRect(300,68,24,16),95,2},
+  };
+  QCOMPARE(found(portTable,all),QStringList{});
+  // Separate stacked phone numbers in a table column stay separate matches.
+  const QList<RecognizedWord> stackedPhones{
+   {"Alice",QRect(20,20,40,16),95,0},
+   {"+1",QRect(180,20,16,16),95,0},
+   {"202",QRect(204,20,24,16),95,0},
+   {"555",QRect(236,20,24,16),95,0},
+   {"0148",QRect(268,20,32,16),95,0},
+   {"Bob",QRect(20,44,24,16),95,1},
+   {"+1",QRect(180,44,16,16),95,1},
+   {"202",QRect(204,44,24,16),95,1},
+   {"555",QRect(236,44,24,16),95,1},
+   {"0199",QRect(268,44,32,16),95,1},
+  };
+  QCOMPARE(found(stackedPhones,all),(QStringList{"phone: +1 202 555 0148","phone: +1 202 555 0199"}));
+  // 7. Additional negative guards from corpus replay:
+  // a) Complete email ending in a sentence period does not join a stacked email below it.
+  const QList<RecognizedWord> dottedEmails{
+   {"Contact",QRect(20,20,56,16),95,0},
+   {"a@example.com.",QRect(84,20,112,16),95,0},
+   {"2026-12-22",QRect(460,20,80,16),95,0},
+   {"b@example.org",QRect(20,44,104,16),95,1},
+   {"2026-12-23",QRect(460,44,80,16),95,1},
+  };
+  QCOMPARE(found(dottedEmails,all),(QStringList{"email: a@example.com.","email: b@example.org"}));
+  // b) Stacked letter-prefixed IDs (B673-4266 / B879-5872) and stacked 5-digit PIDs stay visible.
+  const QList<RecognizedWord> csvIdsAndPids{
+   {"B673-4266",QRect(20,20,72,16),95,0},
+   {"10392",QRect(240,20,40,16),95,0},
+   {"B879-5872",QRect(20,44,72,16),95,1},
+   {"21",QRect(100,44,16,16),95,1},
+   {"25364",QRect(240,44,40,16),95,1},
+   {"10484",QRect(288,44,40,16),95,1},
+  };
+  QCOMPARE(found(csvIdsAndPids,QStringList{"card"}),QStringList{});
+  // c) Wrapped copyright year range (2019- / 2024) in a column stays visible.
+  const QList<RecognizedWord> yearRange{
+   {"Copyright",QRect(20,20,72,16),95,0},
+   {"2019-",QRect(100,20,40,16),95,0},
+   {"MIT",QRect(420,20,24,16),95,0},
+   {"2024",QRect(20,44,32,16),95,1},
+   {"Authors",QRect(60,44,56,16),95,1},
+   {"License",QRect(420,44,56,16),95,1},
+  };
+  QCOMPARE(found(yearRange,all),QStringList{});
+  // d) Area code glued after punctuation ("Tel:(415)" / "555-0192") stays covered whole.
+  const QList<RecognizedWord> gluedArea{
+   {"Tel:(415)",QRect(20,20,72,16),95,0},
+   {"10:42",QRect(520,20,40,16),95,0},
+   {"AM",QRect(568,20,16,16),95,0},
+   {"555-0192",QRect(20,44,64,16),95,1},
+   {"desk",QRect(92,44,32,16),95,1},
+   {"Read",QRect(520,44,32,16),95,1},
+  };
+  QCOMPARE(found(gluedArea,QStringList{"phone"}),QStringList{"phone: Tel:(415) 555-0192"});
+ }
  // The five kinds are unchanged with the new sources beside them.
  void builtInKindsIgnoreTheSources() {
   const auto candidates=words("Write to jane.doe@example.co.uk or call +44 20 7946 0958 | Patrick Hudson");
