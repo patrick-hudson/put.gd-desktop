@@ -588,6 +588,46 @@ private slots:
   JobOptions options;options.candidates=true;const auto result=toTextResult(job,options);
   QVERIFY(result.truncated);QCOMPARE(result.candidates.size(),2);QCOMPARE(result.candidates.last().text,QStringLiteral("again"));
  }
+ // #3778: standalone and punctuated currency and amount signs stay in copied text at high confidence,
+ // while low-confidence specks and icon-produced symbols stay out.
+ void standaloneCurrencyAndAmountSignsStayCopied_data() {
+  QTest::addColumn<QString>("text");QTest::addColumn<float>("confidence");QTest::addColumn<bool>("copied");
+  QTest::newRow("euro sign")<<QStringLiteral("€")<<95.0f<<true;
+  QTest::newRow("pound sign")<<QStringLiteral("£")<<92.0f<<true;
+  QTest::newRow("yen sign")<<QStringLiteral("¥")<<90.0f<<true;
+  QTest::newRow("rupee sign")<<QStringLiteral("₹")<<95.0f<<true;
+  QTest::newRow("won sign")<<QStringLiteral("₩")<<90.0f<<true;
+  QTest::newRow("ruble sign")<<QStringLiteral("₽")<<90.0f<<true;
+  QTest::newRow("cent sign")<<QStringLiteral("¢")<<90.0f<<true;
+  QTest::newRow("section sign")<<QStringLiteral("§")<<92.0f<<true;
+  QTest::newRow("degree sign")<<QStringLiteral("°")<<87.0f<<true;
+  QTest::newRow("per mille sign")<<QStringLiteral("‰")<<90.0f<<true;
+  QTest::newRow("wrapped euro header")<<QStringLiteral("(€)")<<95.0f<<true;
+  QTest::newRow("euro with period")<<QStringLiteral("€.")<<92.0f<<true;
+  QTest::newRow("euro with comma")<<QStringLiteral("€,")<<95.0f<<true;
+  QTest::newRow("low-confidence euro speck")<<QStringLiteral("€")<<67.0f<<false;
+  QTest::newRow("low-confidence yen speck")<<QStringLiteral("￥")<<60.0f<<false;
+  QTest::newRow("low-confidence icon euro paren")<<QStringLiteral("€)")<<80.0f<<false;
+  QTest::newRow("low-confidence icon degree paren")<<QStringLiteral("(°)")<<0.0f<<false;
+  QTest::newRow("low-confidence icon pound noise")<<QStringLiteral("£#|")<<32.0f<<false;
+  QTest::newRow("copyright icon noise")<<QStringLiteral("©")<<95.0f<<false;
+  QTest::newRow("registered icon noise")<<QStringLiteral("(®)")<<95.0f<<false;
+  QTest::newRow("close-button multiplication sign")<<QStringLiteral("×")<<95.0f<<false;
+  QTest::newRow("em-dash rule noise")<<QStringLiteral("——")<<95.0f<<false;
+  QTest::newRow("double dollar code token keeps code rule")<<QStringLiteral("$$")<<60.0f<<true;
+ }
+ void standaloneCurrencyAndAmountSignsStayCopied() {
+  QFETCH(QString,text);QFETCH(float,confidence);QFETCH(bool,copied);
+  QImage page(240,60,QImage::Format_Grayscale8);page.fill(255);
+  for(int y=16;y<36;++y)for(int x=24;x<48;++x)if((x+y)%2==0)page.scanLine(y)[x]=0;
+  for(int y=16;y<36;++y)for(int x=64;x<140;++x)if((x+y)%2==0)page.scanLine(y)[x]=0;
+  Recognition job;job.lines={{QRect(20,14,130,24)}};
+  Word sym;sym.text=text;sym.rect=QRect(24,16,24,20);sym.confidence=confidence;sym.line=0;sym.lineHeight=24;
+  Word num;num.text=QStringLiteral("480.00");num.rect=QRect(64,16,76,20);num.confidence=96;num.line=0;num.lineHeight=24;
+  job.words={sym,num};
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),copied?text+QStringLiteral(" 480.00"):QStringLiteral("480.00"));
+ }
  // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
  void aCutLargePageKeepsItsTop() {
   if(!OrtRuntime::shared().available()){if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL("ONNX Runtime is required here");QSKIP("no compatible ONNX Runtime on this host");}
