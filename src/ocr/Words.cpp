@@ -445,7 +445,7 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
  // First y in [top, bottom] where the gap shade steps sharply (>= 5 within 3 rows); -1 when none.
  // When a long cell in [top, bottom] bridges the gap (width < 16), measure each row y between the sides' centres,
  // trimmed only by words overlapping [y-1, y+1], so one long cell never hides a horizontal rule beside it.
- const auto findDividerGroups=[&](const QList<int>& ls,const QList<int>& rs,int top,int bottom,int maxOutliers)->int{
+ const auto findDividerGroups=[&](const QList<int>& ls,const QList<int>& rs,int top,int bottom,int maxOutliers,int* dividerShade=nullptr)->int{
   top=std::max(0,top);bottom=std::min(bottom,image.height-1);
   if(bottom<=top)return -1;
   auto [rawFrom,rawTo]=gapSpanGroups(ls,rs,top,bottom);
@@ -466,13 +466,16 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
     std::tie(rowFrom,rowTo)=trimInset(rowFrom,rowTo,maxOutliers);
    }
    const int next=rowShade(rowFrom,rowTo,y,maxOutliers);
-   if(next>=0&&std::any_of(recent.cbegin(),recent.cend(),[&](int before){return before>=0&&std::abs(next-before)>=5;}))return y;
+   if(next>=0&&std::any_of(recent.cbegin(),recent.cend(),[&](int before){return before>=0&&std::abs(next-before)>=5;})){
+    if(dividerShade)*dividerShade=next;
+    return y;
+   }
    recent[size_t(y%3)]=next;
   }
   return -1;
  };
- const auto findDivider=[&](int l,int r,int top,int bottom,int maxOutliers)->int{
-  return findDividerGroups({l},{r},top,bottom,maxOutliers);
+ const auto findDivider=[&](int l,int r,int top,int bottom,int maxOutliers,int* dividerShade=nullptr)->int{
+  return findDividerGroups({l},{r},top,bottom,maxOutliers,dividerShade);
  };
  // Scan horizontal row dividers between two panel groups across their overlapping rows.
  const auto scanGroupDividers=[&](const QList<int>& ls,const QList<int>& rs,int overlapTop,int overlapBottom)->QList<int>{
@@ -548,19 +551,17 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   const auto beside=visualRows(sharedRows(l,r));
   if(beside.size()<4)return false;
   const int mid0=(beside[0].top+beside[0].bottom)/2,mid1=(beside[1].top+beside[1].bottom)/2;
-  const int midRuleY=findDivider(l,r,mid0,mid1,0);
+  int midRuleShade=-1;
+  const int midRuleY=findDivider(l,r,mid0,mid1,0,&midRuleShade);
   if(midRuleY<0)return false;
   for(qsizetype i=2;i<beside.size();++i){
    const int a=(beside[i-1].top+beside[i-1].bottom)/2,b=(beside[i].top+beside[i].bottom)/2;
    if(findDivider(l,r,a,b,4)>=0)return false;
   }
-  const auto unbrokenShadeAt=[&](int top,int bottom,int y)->int{
-   auto [rawFrom,rawTo]=gapSpanGroups({l},{r},top,bottom);
-   auto [from,to]=trimInset(rawFrom,rawTo,0);
-   return rowShade(from,to,y,0);
-  };
   const auto unbrokenShade=[&](const Row& row)->int{
-   return unbrokenShadeAt(row.top,row.bottom,(row.top+row.bottom)/2);
+   auto [rawFrom,rawTo]=gapSpanGroups({l},{r},row.top,row.bottom);
+   auto [from,to]=trimInset(rawFrom,rawTo,0);
+   return rowShade(from,to,(row.top+row.bottom)/2,0);
   };
   const auto stopsBeforeEdge=[&](int y,int shade){
    if(y<0||y>=image.height||shade<0)return false;
@@ -577,7 +578,6 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   const int hLast=std::max(8,beside.last().bottom-beside.last().top+1);
   const int bottomSpan=std::max(24,hLast*3/2);
   const int midLast=(beside.last().top+beside.last().bottom)/2;
-  const int midRuleShade=unbrokenShadeAt(mid0,mid1,midRuleY);
   return topStep&&stopsBeforeEdge(midRuleY,midRuleShade)&&findDivider(l,r,midLast,std::min(image.height-1,beside.last().bottom+bottomSpan),0)>=0;
  };
  struct Pair { int l=0,r=0,dx=0; };
@@ -762,7 +762,7 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
      }
     }
    }
-   const int bandCount=int(grid.size())+1;
+   const qsizetype bandCount=grid.size()+1;
    QHash<int,int> lineBand;
    QList<QList<QList<Row>>> bandColRows(bandCount,QList<QList<Row>>(cols.size()));
    QList<int> bandTop(bandCount,std::numeric_limits<int>::max()),bandBottom(bandCount,0),bandMaxH(bandCount,0);
@@ -783,10 +783,24 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
     }
    }
    // Inside a band separated by section headers or midrules, several separate 1-line rows have 1-to-1 aligned
-   // visual rows across active columns with either padded row pitch (> 1.5 * lineHeight) or narrow (<= 2 word)
-   // entries on every line of a column. Keep engine row order in such bands; copy cell by cell otherwise.
+   // visual rows across active columns with either inner row gaps comparable to the table's own cross-divider
+   // gaps (at least 0.6 of the median gap between consecutive bands and at least a third of line height, so airy
+   // wrapped cells whose inner gap is smaller than the padded cross-divider gap stay cell by cell) or narrow
+   // (<= 2 word) entries on every line of a column. Keep engine row order in such bands; copy cell by cell otherwise.
+   QList<int> dividerGaps;
+   int prevBandBot=-1;
+   for(qsizetype b=0;b<bandCount;++b){
+    if(!bandHasKept[b]){prevBandBot=-1;continue;}
+    if(prevBandBot>=0&&bandTop[b]>prevBandBot)dividerGaps.append(bandTop[b]-prevBandBot-1);
+    prevBandBot=bandBottom[b];
+   }
+   int refGap=-1;
+   if(!dividerGaps.isEmpty()){
+    std::nth_element(dividerGaps.begin(),dividerGaps.begin()+dividerGaps.size()/2,dividerGaps.end());
+    refGap=dividerGaps[dividerGaps.size()/2];
+   }
    QList<bool> bandRowOrder(bandCount,false);
-   for(int b=0;b<bandCount;++b){
+   for(qsizetype b=0;b<bandCount;++b){
     QList<QList<Row>> active;
     for(int c=0;c<cols.size();++c)if(!bandColRows[b][c].isEmpty())active.append(visualRows(bandColRows[b][c]));
     if(active.size()<2)continue;
@@ -802,21 +816,27 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
     }
     if(!paired)continue;
     bool narrowCol=false;
-    QList<int> pitches,heights;
+    QList<int> innerGaps,pitches,heights;
     for(const auto& colRows:std::as_const(active)){
      if(std::all_of(colRows.cbegin(),colRows.cend(),[](const Row& r){return r.words<=2;}))narrowCol=true;
      for(qsizetype r=0;r<colRows.size();++r){
       heights.append(std::max(1,colRows[r].bottom-colRows[r].top+1));
-      if(r>0)pitches.append((colRows[r].top+colRows[r].bottom-colRows[r-1].top-colRows[r-1].bottom)/2);
+      if(r>0){
+       innerGaps.append(std::max(0,colRows[r].top-colRows[r-1].bottom-1));
+       pitches.append((colRows[r].top+colRows[r].bottom-colRows[r-1].top-colRows[r-1].bottom)/2);
+      }
      }
     }
-    bool widePitch=false;
-    if(!pitches.isEmpty()&&!heights.isEmpty()){
+    bool separateRows=false;
+    if(!innerGaps.isEmpty()&&!heights.isEmpty()){
+     std::nth_element(innerGaps.begin(),innerGaps.begin()+innerGaps.size()/2,innerGaps.end());
      std::nth_element(pitches.begin(),pitches.begin()+pitches.size()/2,pitches.end());
      std::nth_element(heights.begin(),heights.begin()+heights.size()/2,heights.end());
-     widePitch=2*pitches[pitches.size()/2]>3*heights[heights.size()/2];
+     const int medGap=innerGaps[innerGaps.size()/2],medPitch=pitches[pitches.size()/2],medH=heights[heights.size()/2];
+     if(refGap>0)separateRows=5*medGap>=3*refGap&&3*medGap>=medH;
+     else separateRows=k>=3&&2*medPitch>3*medH;
     }
-    if(narrowCol||widePitch)bandRowOrder[b]=true;
+    if(narrowCol||separateRows)bandRowOrder[b]=true;
    }
    struct Item { int band=0,col=0,index=0; };
    QList<Item> items;items.reserve(compWords.size());

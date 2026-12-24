@@ -347,6 +347,41 @@ private slots:
   const auto now=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page);
   QCOMPARE(now.result.text.split('\n',Qt::SkipEmptyParts),expected);
  }
+ // #3020 (R2-1): two-line wrapped cells with airy line spacing (pitch ~1.7x box height, as tight word boxes or
+ // wide leading produce) still copy cell by cell because their inner gap is smaller than the cross-divider gap.
+ void airyWrappedCellsStayWhole() {
+  const int boxH=16,linePitch=27,rowPitch=76,count=12;
+  QImage page(2000,1000,QImage::Format_Grayscale8);page.fill(255);
+  for(int i=0;i<=count;++i){
+   const int y=10+i*rowPitch;
+   for(int x=40;x<1940;++x)page.scanLine(y)[x]=210;
+  }
+  Recognition job;QStringList expected;
+  const auto addLine=[&](int x,int y,const QString& text){
+   const int lineIdx=int(job.lines.size());
+   const auto parts=text.split(' ');
+   int cx=x;
+   for(const auto& p:parts){
+    Word w;w.text=p;w.rect=QRect(cx,y,int(p.size())*9,boxH);w.confidence=95;w.line=lineIdx;w.lineHeight=boxH;w.kept=true;
+    job.words.append(w);cx+=w.rect.width()+8;
+   }
+   job.lines.append({QRect(x,y,cx-x,boxH),0});
+  };
+  for(int i=0;i<count;++i){
+   const int y=24+i*rowPitch;
+   const QString l1=QStringLiteral("left cell row %1 line one").arg(i);
+   const QString l2=QStringLiteral("left cell row %1 line two").arg(i);
+   const QString r1=QStringLiteral("right cell row %1 line one").arg(i);
+   const QString r2=QStringLiteral("right cell row %1 line two").arg(i);
+   // Engine row order interleaves left and right lines at the same y.
+   addLine(60,y,l1);addLine(1060,y,r1);
+   addLine(60,y+linePitch,l2);addLine(1060,y+linePitch,r2);
+   expected<<l1<<l2<<r1<<r2;
+  }
+  const QList<QRect> panels{QRect(40,0,900,count*rowPitch+20),QRect(1040,0,900,count*rowPitch+20)};
+  const auto text=copiedText(inPanelOrder(job,panels,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())}));
+  QCOMPARE(text.split('\n',Qt::SkipEmptyParts),expected);
+ }
  // #3020: a row-spanning merged cell in column 1 (whose adjacent gap has no rule across its middle) stays whole,
  // even when rules between columns 2 and 3 divide the rows beside it.
  void mergedCellSpanningRowsStaysWhole() {
