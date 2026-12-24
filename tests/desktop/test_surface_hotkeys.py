@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import desktop, hotkeys, tray
 from tools.lab.surface_driver.probe import matches
