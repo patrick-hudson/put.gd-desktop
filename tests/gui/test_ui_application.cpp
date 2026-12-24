@@ -250,7 +250,7 @@ private slots:
   // A size saved on a larger screen fits this one; on a larger screen it is whole again.
   Ui::setScreenRoomOverride({1896,1032});MainWindow large(fixture.session);large.resize(1700,1000);large.show();QCOMPARE(large.size(),QSize(1700,1000));const auto saved=large.saveViewState();large.hide();
   Ui::setScreenRoomOverride(room);MainWindow restored(fixture.session);QVERIFY(restored.restoreViewState(saved));restored.show();QCOMPARE(restored.size(),room);large.show();QCOMPARE(large.size(),room);
-  large.hide();Ui::setScreenRoomOverride({1896,1032});large.show();QCOMPARE(large.size(),QSize(1700,1000));QCOMPARE(large.minimumSize(),QSize(1060,680));
+  large.hide();Ui::setScreenRoomOverride({1896,1032});large.show();QCOMPARE(large.size(),QSize(1700,1000));QCOMPARE(large.minimumSize(),QSize(620,560));
   // The desktop put it on the smaller screen after all.
   Ui::setScreenRoomOverride(room);emit large.windowHandle()->screenChanged(large.screen());QCOMPARE(large.size(),room);
  }
@@ -339,6 +339,42 @@ private slots:
   QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
   window->close();QVERIFY(device.last("closeRequested")["sequence"]!=request["sequence"]);
   device.send("closeAccepted",{{"replyTo",device.last("closeRequested")["sequence"]}});QCOMPARE(exits,1);
+ }
+ // #3768: half-tiling put.gd on a laptop display (1280x800 -> 640 wide, 1366x768 -> 683 wide,
+ // 1920x1080 -> 960 wide) fits inside the tile with every toolbar button, navigation tab, and
+ // window control inside the window rectangle.
+ void halfTiledWindowFitsLaptopWidthsWithAllControlsInside_data(){
+  QTest::addColumn<QSize>("tile");
+  QTest::newRow("half-1280x800")<<QSize(640,760);
+  QTest::newRow("half-1366x768")<<QSize(683,720);
+  QTest::newRow("half-1920x1080")<<QSize(960,1040);
+ }
+ void halfTiledWindowFitsLaptopWidthsWithAllControlsInside(){
+  QFETCH(QSize,tile);
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(settings.save(Settings::developmentTemplate(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  MainWindow window(fixture.session);window.show();
+  QVERIFY(window.minimumWidth()<=tile.width());
+  QVERIFY(window.minimumHeight()<=tile.height());
+  for(const QString page:{"history","destinations","settings"}){
+   window.navigate(page);
+   window.resize(tile);
+   PUTGD_TRY_COMPARE(window.size(),tile);
+   auto* header=window.findChild<QWidget*>("windowHeader");
+   auto* nav=window.findChild<QWidget*>("mainNavigation");
+   QVERIFY(header&&nav);
+   PUTGD_TRY_VERIFY(window.rect().contains(QRect(header->mapTo(&window,QPoint(0,0)),header->size())));
+   PUTGD_TRY_VERIFY(window.rect().contains(QRect(nav->mapTo(&window,QPoint(0,0)),nav->size())));
+   for(auto* tool:header->findChildren<QToolButton*>())
+    if(tool->isVisibleTo(&window))
+     PUTGD_TRY_VERIFY2(window.rect().contains(QRect(tool->mapTo(&window,QPoint(0,0)),tool->size())),
+                       qPrintable(QString("%1 on %2 overflowed %3x%4").arg(tool->objectName(),page).arg(tile.width()).arg(tile.height())));
+   for(auto* button:window.findChildren<QToolButton*>("captureActionButton"))
+    if(button->isVisibleTo(&window))
+     PUTGD_TRY_VERIFY2(window.rect().contains(QRect(button->mapTo(&window,QPoint(0,0)),button->size())),
+                       qPrintable(QString("capture %1 on %2 overflowed %3x%4").arg(button->property("captureAction").toString(),page).arg(tile.width()).arg(tile.height())));
+  }
  }
 };
 QTEST_MAIN(UiApplicationTest)
