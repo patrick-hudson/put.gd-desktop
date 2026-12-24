@@ -1586,8 +1586,14 @@ def wheel_lanes(ctx):
     _frame(ctx, 'divider-up', None)
     # Above Fit the wheel over the filmstrip moves through the recording.
     _seek(ctx, rid, 0)
-    level = _state(ctx, rid)['timeline']['zoomLevels'][-1]
-    _drive(ctx, rid, 'timelineZoom', level=level)
+    levels = lambda: _state(ctx, rid)['timeline']['zoomLevels']
+    if len(levels()) < 2:
+        # Omarchy makes the window as wide as the screen. There this recording has eight points for each picture already at Fit, so there
+        # is no level above it and nothing to move to (2026-12-24).
+        _sized(ctx, rid, _state(ctx, rid)['minimumSize'])
+    if len(levels()) < 2:
+        ctx.blocked('the recording is too short for a zoom level above Fit')
+    _drive(ctx, rid, 'timelineZoom', level=levels()[-1])
     seen = lambda: _state(ctx, rid)['timeline']['visible']
     before = seen()
     s, at = _strip(ctx, rid)
