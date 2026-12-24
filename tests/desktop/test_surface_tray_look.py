@@ -703,7 +703,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
     SCRAPS = [('yut.gi', [163, 358, 26, 7]), ('lipt', [298, 404, 16, 10])]
     PLACE_BY_PLACE = [('Upload complete', [136, 384, 124, 15]), ('Uploaded. Link copied to clipboard. Click', [137, 404, 246, 14]), ('to open in browser.', [136, 422, 116, 14])]
 
-    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=(), kind=None):
+    def click(self, words, server='plasmashell', button='left', rows=ROWS, scattered=WORDS, by_place=()):
         read = {(4, False): rows, (11, False): scattered, (11, True): by_place}
         clicked, layouts = [], []
 
@@ -718,8 +718,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         def wait(ready, what, timeout):
             return ready() or self.fail(what)
         image = Image.new('RGB', (1920, 1080))
-        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}, 'compositor': {'kind': kind}}, wait=wait, click_drawn=click_drawn,
-                              target=SimpleNamespace(capture_image=lambda _head: image))
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, wait=wait, click_drawn=click_drawn, target=SimpleNamespace(capture_image=lambda _head: image))
         with patch.object(tray, '_ocr', ocr):
             tray._click_title(ctx, words, button=button)
         return clicked, layouts
@@ -736,10 +735,18 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
 
     def test_on_nixos_wallpaper_too(self):
         # Of two greys, 2026-12-23: read as rows it gave no word at all, and the check said that the banner wasn't on the screen.
-        found = dict(server='mako', button=None, rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
-        self.assertEqual(self.click('Upload complete', kind='hyprctl', **found), ([(1618, 421.5, None)], [4, 11]))
+        found = dict(rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
+        # Mako closes it after ten seconds: the look before the click doesn't begin with the reading that gave nothing.
+        self.assertEqual(self.click('Upload complete', server='mako', **found), ([(1618, 421.5, 'left')], [4, 11, 11]))
         with self.assertRaises(AssertionError):
-            self.click('Upload complete', **found)      # other desktops are read as before
+            self.click('Upload complete', server='quickshell', **found)     # Omarchy's is read as before
+
+    def test_nor_is_a_longer_line_of_another_window_clicked_there(self):
+        longer = [('Upload complete in the history', [136, 384, 240, 15])]
+        with self.assertRaises(AssertionError):
+            self.click('Upload complete', server='mako', rows=(), by_place=longer)
+        # Read as rows it still counts, as before: Mint's reader joins what lies beside the title to it.
+        self.assertEqual(self.click('Upload complete', server='mako', rows=longer)[1], [4, 4])
 
     def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
         """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made. On the real Debian
