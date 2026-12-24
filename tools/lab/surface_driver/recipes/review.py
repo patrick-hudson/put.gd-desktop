@@ -1217,16 +1217,19 @@ def _sized(ctx, rid, size, words='the window is small'):
     the others: it was drawn at 915x554 and nothing could be clicked (Omarchy, NixOS, 2026-12-23). There Hyprland floats it and sets its size."""
     if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
         from tools.lab.surface_driver.recipes import editor
-        address = ctx.geometry('review')['window_id']
-        mine = lambda: next(w for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout']) if w['address'] == address)
-        window, screen = 'address:' + address, json.loads(ctx.shell('hyprctl -i 0 -j monitors')['stdout'])
-        if mine()['fullscreen']:
-            editor._hyprland(ctx, 'fullscreen({action="unset",mode="fullscreen",window="%s"})' % window, 'fullscreenstate 0 0')
+        # Not by ctx.geometry(): it refuses a window that is drawn in another size than Hyprland lists.
+        mine = lambda: next((w for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout']) if w['title'].startswith('Review recording')), None)
+        window = 'address:' + ctx.wait(mine, 'Hyprland lists the review window')['address']
+        for bit, mode in ((2, 'fullscreen'), (1, 'maximized')):
+            if mine()['fullscreen'] & bit:
+                editor._hyprland(ctx, 'fullscreen({action="unset",mode="%s",window="%s"})' % (mode, window), 'fullscreenstate 0 0')
         editor._hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
         editor._hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (*size, window), 'resizewindowpixel exact %d %d,%s' % (*size, window))
-        screen = next(m for m in screen if m['id'] == mine()['monitor'])
-        # In the middle, so that a small one lies clear of the panel.
-        x, y = (screen[at] + max(0, round(screen[whole] / screen['scale']) - part) // 2 for at, whole, part in zip('xy', ('width', 'height'), size))
+        screen = next(m for m in json.loads(ctx.shell('hyprctl -i 0 -j monitors')['stdout']) if m['id'] == mine()['monitor'])
+        # In the middle of what the panel leaves free, and never above it. RESERVED: left, top, right, bottom.
+        whole = [round(screen[side] / screen['scale']) for side in (('height', 'width') if screen.get('transform', 0) % 2 else ('width', 'height'))]
+        before, after = screen['reserved'][:2], screen['reserved'][2:]
+        x, y = (screen[at] + b + max(0, all_ - b - a - part) // 2 for at, all_, b, a, part in zip('xy', whole, before, after, size))
         editor._hyprland(ctx, 'move({x=%d,y=%d,window="%s"})' % (x, y, window), 'movewindowpixel exact %d %d,%s' % (x, y, window))
         ctx.wait(lambda: (now := mine()) and (now['size'], now['at']) == (list(size), [x, y]), 'the desktop gave the window its size')
     else:

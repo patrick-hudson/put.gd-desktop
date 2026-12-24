@@ -7,6 +7,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -45,18 +46,25 @@ def run_target_python(script, *, timeout):
 
 
 class TheSizeOfTheReviewWindow(unittest.TestCase):
-    def context(self, kind):
-        window = {'address': '0xab', 'monitor': 0, 'fullscreen': 2, 'at': [0, 0], 'size': [1920, 1080]}
-        monitor = {'id': 0, 'x': 0, 'y': 0, 'width': 3840, 'height': 2160, 'scale': 2}
-        said, asked = [], []
+    def sized(self, kind, size=(915, 554), fullscreen=2, **monitor):
+        """What Hyprland was told, what put.gd was asked for, and the window at the end. This Hyprland does what each call says."""
+        window = {'title': 'Review recording — put.gd', 'address': '0xab', 'monitor': 0, 'fullscreen': fullscreen, 'floating': False, 'at': [0, 0], 'size': [1920, 1080]}
+        monitor = {'id': 0, 'x': 0, 'y': 0, 'width': 1920, 'height': 1080, 'scale': 1, 'transform': 0, 'reserved': [0, 30, 0, 0], **monitor}
+        told, asked = [], []
 
         def shell(command):
-            said.append(command)
             if '-j' in command:
-                return {'returncode': 0, 'stdout': json.dumps([window if 'clients' in command else monitor])}
-            for call, change in (('fullscreen(', {'fullscreen': 0}), ('resize(', {'size': [915, 554]}), ('move(', {'at': [502, 263]})):
-                if 'hl.dsp.window.' + call in command:
-                    window.update(change)
+                return {'returncode': 0, 'stdout': json.dumps([{'title': 'another', 'address': '0xcd'}, window] if 'clients' in command else [monitor])}
+            name, words = re.search(r'hl\.dsp\.window\.(\w+)\(\{(.*?)\}\)', command).groups()
+            given = dict(re.findall(r'(\w+)="?([^",]+)', words))
+            self.assertEqual(given['window'], 'address:0xab')
+            told.append(name)
+            if name == 'fullscreen':
+                window['fullscreen'] &= ~{'maximized': 1, 'fullscreen': 2}[given['mode']]
+            elif name == 'float':
+                window['floating'] = True
+            elif window['floating'] and not window['fullscreen']:
+                window[{'resize': 'size', 'move': 'at'}[name]] = [int(given['x']), int(given['y'])]
             return {'returncode': 0, 'stdout': ''}
 
         def call(method, params):
@@ -65,24 +73,28 @@ class TheSizeOfTheReviewWindow(unittest.TestCase):
             return {'size': (asked or [window['size']])[-1]}
 
         def wait(test, words):
-            self.assertTrue(test(), words)
-        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, shell=shell, call=call, wait=wait,
-                              expect=self.assertTrue, geometry=lambda _: {'window_id': '0xab'})
-        return ctx, said, asked
+            found = test()
+            self.assertTrue(found, words)
+            return found
+        review._sized(SimpleNamespace(profile={'compositor': {'kind': kind}}, shell=shell, call=call, wait=wait, expect=self.assertTrue), 'one', list(size))
+        return told, asked, window
 
     def test_hyprland_itself_floats_the_window_and_gives_it_the_size(self):
         # put.gd asked for it alone, and Hyprland went on counting the window as large as the screen.
-        ctx, said, asked = self.context('hyprctl')
-        review._sized(ctx, 'one', [915, 554])
-        self.assertEqual([next(call for call in ('fullscreen', 'float', 'resize', 'move') if 'window.' + call + '(' in command) for command in said if '-j' not in command],
-                         ['fullscreen', 'float', 'resize', 'move'])
-        self.assertIn('x=502,y=263', said[-2] + said[-3])
-        self.assertEqual(asked, [])
+        for fullscreen, first in ((0, []), (1, ['fullscreen']), (2, ['fullscreen']), (3, ['fullscreen'] * 2)):
+            told, asked, window = self.sized('hyprctl', fullscreen=fullscreen)
+            self.assertEqual((told, asked), (first + ['float', 'resize', 'move'], []))
+            self.assertEqual((window['size'], window['at']), ([915, 554], [502, 278]))
+
+    def test_it_lies_on_the_screen_and_clear_of_the_panel(self):
+        self.assertEqual(self.sized('hyprctl', width=1280, height=720, scale=1.25)[2]['at'], [54, 30])      # 1024x576 with a panel of 30
+        self.assertEqual(self.sized('hyprctl', size=(1920, 1080))[2]['at'], [0, 30])        # as large as the screen: its lower end is off it
+        self.assertEqual(self.sized('hyprctl', transform=1)[2]['at'], [82, 698])            # turned: 1080x1920
+        self.assertEqual(self.sized('hyprctl', x=1920)[2]['at'], [2422, 278])
 
     def test_elsewhere_put_gd_does(self):
-        ctx, said, asked = self.context('kwin-script')
-        review._sized(ctx, 'one', [915, 554])
-        self.assertEqual((said, asked), ([], [[915, 554]]))
+        told, asked, _ = self.sized('kwin-script')
+        self.assertEqual((told, asked), ([], [[915, 554]]))
 
 
 class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
