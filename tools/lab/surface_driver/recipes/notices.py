@@ -12,6 +12,7 @@ import time
 from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, recipe
 from tools.lab.surface_driver.fixtures import album_truth
+from tools.lab.surface_driver.fixtures.geometry import framebuffer
 from . import albums, history, in_turn, settings, shell_menus, text, tray
 from .history import _open, _wait_window, _window_buttons_ready
 from .settings_effects import _files, _script
@@ -190,8 +191,12 @@ def cli_upload(ctx):
 
         same = 'the server has the two files of the upload that the command printed, byte for byte'
 
+        def on_the_server():
+            """What each file's link gives. A file that put.gd finished without a link gives nothing, so the numbers don't fit."""
+            return [albums.download(ctx, scope, link) for row in rows() if (link := albums.link_of(row))]
+
         def as_they_are():
-            served = [albums.download(ctx, scope, albums.link_of(row)) for row in rows()]
+            served = on_the_server()
             in_turn.found(ctx, files_named_in_the_command=len(names), files_of_the_printed_upload=len(served),
                           the_same_byte_for_byte=sum(data in wanted.values() for data in served))
             ctx.expect(sorted(sha256(data).hexdigest() for data in served) == digests, same)
@@ -206,7 +211,7 @@ def cli_upload(ctx):
         secret = 'nobody can read the two encrypted files on the server'
 
         def sealed():
-            served = [albums.download(ctx, scope, albums.link_of(row)) for row in rows()]
+            served = on_the_server()
             readable = sum(_holds(page, data) for page in served for data in wanted.values())
             in_turn.found(ctx, encrypted_files_on_the_server=len(served), of_them_readable_there=readable)
             ctx.expect(len(served) == len(names) and not readable and all(album_truth.ELEMENT.search(page) for page in served), secret)
@@ -235,12 +240,17 @@ def cli_upload(ctx):
         def not_there():
             before = albums.writes(ctx, scope, service)
             code, answer = _typed(ctx, folder, 'n.txt')
+            now.update(begun=(answer.get('result') or {}).get('operationId'))
             in_turn.found(ctx, the_command_ended_with=code, it_printed_ok=answer.get('ok'), error=(answer.get('error') or {}).get('code'),
                           message=str((answer.get('error') or {}).get('message')).replace(folder, 'THE FOLDER'))
             ctx.expect(code != 0 and answer.get('ok') is False and bool((answer.get('error') or {}).get('message')), refused)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing is sent for a file that is not there')
 
-        in_turn.look(ctx, lambda: _files(ctx, 'typed', n__txt=5), not_there, lambda: _script(ctx, 'import os; os.unlink(sys.argv[1])', folder + '/n.txt'), shows=refused)
+        def away_again():
+            if now.get('begun'):        # the upload of the red run: what it still sends would count against the next look
+                history._settle(ctx, now['begun'])
+            _script(ctx, 'import os; os.unlink(sys.argv[1])', folder + '/n.txt')
+        in_turn.look(ctx, lambda: _files(ctx, 'typed', n__txt=5), not_there, away_again, shows=refused)
     in_turn.end(ctx)
 
 
@@ -314,14 +324,15 @@ def show_sensitive(ctx):
         if ctx.profile.get('notification_server') == 'mako' and 'default' not in offered[::2]:
             in_turn.found(ctx, buttons_drawn_here=False, a_click_on_the_notification_does='nothing: put.gd offers no action for it')
             ctx.click('text:Cancel', window='sensitive')
-            ctx.blocked('does not apply here: this desktop draws no buttons, and put.gd gives this notification nothing to do on a click')
+            ctx.blocked('does not apply here: mako draws no buttons, and put.gd gives this notification nothing to do on a click (#3828)')
 
         def in_front():
             try:
                 ctx.focus('sensitive', looks_only=True)
             except (DriverFailed, RecipeBlocked) as error:
-                # On X11 put.gd takes the window off the screen for a moment to bring it to the front.
-                if not (str(error).startswith("input target 'sensitive' is obscured by ") or 'live window match is missing or ambiguous (0 matches)' in str(error)):
+                # put.gd takes the window off the screen for a moment to bring it to the front. On labwc a covered window can't be placed.
+                if not (str(error).startswith("input target 'sensitive' is obscured by ") or ctx.covered(error)
+                        or 'is missing or ambiguous (0 matches)' in str(error)):
                     raise
                 ctx.note('not in front: ' + str(error)[:200])
                 return False
@@ -342,7 +353,7 @@ def show_sensitive(ctx):
         shows = 'the question about the private text is in front of the other window'
 
         def shown():
-            ctx.wait(in_front, shows, timeout=8)
+            ctx.wait(in_front, shows, timeout=8, known=lambda: 3822 if tray._gnome_shell(ctx) and not ctx.broken else None)
             ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
         in_turn.act(ctx, lambda: _show_below(ctx, notice, title) if cinnamon else tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
         ctx.click('text:Cancel', window='sensitive')
@@ -381,4 +392,4 @@ def _cover(ctx, page):
     left = window['x'] + 24
     if box['x'] - 12 <= left:
         ctx.blocked('the question leaves no part of the page free on its left')
-    ctx.click_drawn(left, window['y'] + window['height'] * 2 // 3, 0, lambda image: True)
+    ctx.click_drawn(*framebuffer(window, (left, window['y'] + window['height'] * 2 // 3)), 0, lambda image: True)
