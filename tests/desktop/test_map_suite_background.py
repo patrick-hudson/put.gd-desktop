@@ -175,6 +175,16 @@ else echo "$*" >> "$HOME/set"; fi
     assert run(tmp_path, background.GNOME) == ['disable ubuntu-appindicators@ubuntu.com']
 
 
+def test_plasma_loses_its_tray_and_the_service_behind_it(tmp_path):
+    """Either of the two alone leaves Plasma saying that it shows icons."""
+    for name in ('busctl', 'kwriteconfig6', 'sleep'):
+        tool(tmp_path, name, 'printf \'%s\\n\' "$0 $*" >> "$HOME/set"')
+    panel, service, wait = run(tmp_path, background.PLASMA)
+    assert "widgets('org.kde.plasma.systemtray')" in panel and 'w.remove()' in panel
+    assert service.endswith('--file kded6rc --group Module-statusnotifierwatcher --key autoload --type bool false')
+    assert int(wait.split()[-1]) > 10
+
+
 def test_only_the_place_for_icons_is_taken_out_of_budgies_panel(tmp_path):
     tool(tmp_path, 'dconf', '''if [ "$*" = 'dump /com/solus-project/budgie-panel/' ]; then cat <<"X"
 [applets/{aa-1}]
