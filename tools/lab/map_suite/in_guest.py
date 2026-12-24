@@ -38,11 +38,6 @@ class CannotLook(RuntimeError):
     pass
 
 
-class Covered(CannotLook):
-    """Another program's window is over a control; OVER says which program's, and where."""
-    over = None
-
-
 class Ended(CannotLook):
     """put.gd itself ended the work, but not well."""
 
@@ -881,6 +876,11 @@ def visible_part(item, frame, screen, across, down):
     return part
 
 
+def named(witness, under):
+    """This window with all that the desktop says of it, asked for now: it may have just opened, and an X server names only its number."""
+    return under and next((w for w in witness('Windows')['windows'] if w['id'] == under['id']), under)
+
+
 def program_of(window):
     try:
         return window and window.get('pid') and Path('/proc/%d/comm' % window['pid']).read_text().strip()
@@ -894,11 +894,8 @@ def no_free_place(name, x, y, frame, visible, under):
     if overlap([x, y, 1, 1], visible)[2:] != [1, 1]:
         return CannotLook('%r is outside the visible part of the window: %s' % (name, words))
     program = program_of(under)
-    error = Covered('something covers %r: %s, %s; %s' % (
+    return CannotLook('something covers %r: %s, %s; %s' % (
         name, 'a window of ' + (program or 'a program that is not known') if under else "no window, so the desktop's own", list((under or {}).get('frame') or []), words))
-    if program and not program.startswith('putgd') and under.get('frame'):
-        error.over = dict(program=program, frame=list(under['frame']))
-    return error
 
 
 def desktop_witness():
@@ -914,13 +911,15 @@ def placed_window(witness, title):
     return seen, placed[0]
 
 
-def reached(title, x, y, seconds=0):
-    """Whether the mouse at X, Y would be over put.gd's window TITLE, waited for that long."""
+def reached(title, x, y, width, height, seconds=0):
+    """Whether the mouse at the pixel X, Y of a screen of WIDTH and HEIGHT would be over put.gd's window TITLE, waited for that long."""
     witness = desktop_witness()
-    (seen, window), end = placed_window(witness, title), time.monotonic() + seconds
-    while (under := witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != window['id']:
+    seen, window = placed_window(witness, title)
+    screen, end = seen['monitors'][0]['rect'], time.monotonic() + seconds
+    place = str(x * screen[2] // width), str(y * screen[3] // height)       # the desktop's own places: others than pixels on a scaled screen
+    while not (under := witness('Pick', 'ii', *place)['window']) or under['id'] != window['id']:
         if time.monotonic() > end:
-            return dict(reached=False, program=program_of(next((w for w in seen['windows'] if w['id'] == under.get('id')), under)))
+            return dict(reached=False, program=program_of(named(witness, under)))
         time.sleep(.5)
     return dict(reached=True)
 
@@ -946,9 +945,8 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
     y = frame[1] + (frame[3] - top_height - side) + up - top_y + height // 2
     under, screen = witness('Pick', 'ii', str(x), str(y))['window'], seen['monitors'][0]['rect']
     if not under or under['id'] != placed['id']:
-        under = under and next((w for w in seen['windows'] if w['id'] == under['id']), under)      # an X server names only its number
         across, down = frame[0] + side - top_x, frame[1] + frame[3] - top_height - side - top_y
-        raise no_free_place(name, x, y, frame, visible_part(found, frame, screen, across, down), under)
+        raise no_free_place(name, x, y, frame, visible_part(found, frame, screen, across, down), named(witness, under))
     return dict(x=x, y=y, width=screen[2], height=screen[3])
 
 
@@ -1311,8 +1309,7 @@ def main():
         print(json.dumps(dict(error=str(error), by=call('update.status')['build']['version'])))
         return 3
     except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error, ImportError, RuntimeError) as error:
-        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error), **(
-            dict(over=error.over) if getattr(error, 'over', None) else {}))))
+        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error))))
         return 3
 
 

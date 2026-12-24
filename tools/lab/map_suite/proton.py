@@ -20,7 +20,7 @@ Proton gives out a new token at every refresh, so while the loan lasts the guest
 - It is the only guest on this builder, and no other may start while it runs. It has 45 minutes from its start. The check is ended wherever
   it is while there is still time to take its links back in, and with too little time left nothing new starts.
 - No name of a picture or a folder, no link and no address gets into a file that is kept, and no picture of the screen is: Settings shows
-  the account, and History the link. Only of another program's window over a button in History there may be one, with its words. At the end every kept file is searched, the run says how many it found, and with any left it gives no results.
+  the account. At the end every kept file is searched, the run says how many it found, and with any left it gives no results.
 """
 import argparse
 import contextlib
@@ -57,7 +57,7 @@ HANDING_BACK = 2 * 60               # and for `lend` to carry the session back
 WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
-LOAN, OVER, KEPT, OPEN, SEEN, SENT, COVERED = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent', 'covered'
+LOAN, OVER, KEPT, OPEN, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent'
 
 # What no kept file may have: the folders that lab tools make at Proton, the pictures that proton_guest.py uploads, links, and addresses.
 # `putgd@put.gd` is the name of put.gd's GNOME extension.
@@ -75,15 +75,10 @@ def clean(value):
     return [clean(more) for more in value] if isinstance(value, (list, tuple)) else value
 
 
-def unread(path):
-    """Whether it is a picture without its words beside it, which are searched as every file is."""
-    return path.suffix in ('.png', '.ppm', '.jpg') and not (path.name == COVERED + '.png' and path.with_suffix('.txt').exists())
-
-
 def search(*folders, lent=True):
-    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts, unless its words are there too."""
+    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts."""
     files = [p for folder in folders for p in sorted(folder.rglob('*')) if p.is_file()]
-    found = {p: int(lent) if unread(p) else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
+    found = {p: int(lent) if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
     return {p: n for p, n in found.items() if n}, len(files)
 
 
@@ -370,30 +365,6 @@ class Lent(guest.Guest):
         """A picture is even taken to learn how large the screen is. Settings shows the account's address, so that is known from before."""
         return argparse.Namespace(size=tuple(note(self.job.out)[1]['screen']))
 
-    def covered(self, over):
-        """Only the window that is over a button in History, never put.gd's own: that shows the end of the share link.
-
-        Nobody can search a picture, so its words are kept beside it and searched as every file is. Without them there is no picture."""
-        x, y, width, height = over['frame']
-        whole = self.screen().size
-        if width * height * 4 > whole[0] * whole[1]:
-            return
-        try:        # such a window lets a little of what is under it through, so the link may not be
-            self.ask('spot', title='put.gd', name='Copy link', seconds=1)
-        except CouldntRun as error:
-            if 'outside the visible part' not in str(error):
-                return
-        try:
-            picture = super().screen().crop((x, y, x + width, y + height))
-            words = guest.words_of(picture)
-        except (CouldntRun, lab.LabError, OSError, ValueError):
-            return
-        if not words.strip() or clean(words) != words or '#' in words:
-            return
-        for name, write in ((COVERED + '.txt', lambda place: place.write_text(words)), (COVERED + '.png', picture.save)):
-            (self.check_out / name).touch(0o600)
-            write(self.check_out / name)
-
     def go_back(self, name):
         """Between the check and its failures only put.gd's own files go."""
         if name != 'clean':
@@ -453,6 +424,19 @@ def planned(out):
     return plan, dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
 
 
+@contextlib.contextmanager
+def no_pictures():
+    """While the session is in the guest nothing takes a picture of its screen, on any way: Settings shows the account, and History the link."""
+    def refuse(*_, **__):
+        raise CouldntRun('no picture is taken while the Proton session is in the guest')
+    takes, lab.screenshot = lab.screenshot, refuse
+    try:
+        yield
+    finally:
+        lab.screenshot = takes
+
+
+@no_pictures()
 def lent(out):
     """COMMAND. It doesn't carry the job's mark: the guard ends the checks, and not this, which then takes back what they left open."""
     for number in (signal.SIGTERM, signal.SIGHUP):
@@ -490,6 +474,7 @@ def take_back(out):
         time.sleep(5)       # and once more, while there is time for all of it
 
 
+@no_pictures()
 def checks(out):
     """Each check and then its deliberate failures, all in this one loan."""
     run, loan = note(out)
@@ -729,7 +714,7 @@ def execute(plan, out, red):
     with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + reserve, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
                    timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
         nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]],
-                                      **({'only': plan['break']} if 'break' in plan else {})))
+                                      **({'only': plan['break']} if 'break' in plan else {}), **({'rehearsal': None} if plan.get('rehearsal') else {})))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
@@ -841,7 +826,7 @@ def finish(out, red):
     _, loan = note(out)
     if 'only' in loan:
         print('This run is not for the map: only %s was tried.' % loan['only'], flush=True)
-    left = open_words(out)
+    left = {} if 'rehearsal' in loan else open_words(out)       # the links of a rehearsal are made up, also when it was broken off
     (out / OPEN).unlink(missing_ok=True)
     for tried, words in left.items():
         words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
@@ -869,6 +854,9 @@ def finish(out, red):
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
         print('%4d in %s' % (number, path), flush=True)
+    if 'rehearsal' in loan and loan['rehearsal'] is None:
+        print('the rehearsal did not get to its end, and nothing was lent', flush=True)
+        return 1 if held or found else 75
     if 'rehearsal' in loan:
         wrong = any(loan['rehearsal'].values())
         print('THE REHEARSAL FAILED' if wrong else 'this guest has what the checks need, and nothing was lent', flush=True)

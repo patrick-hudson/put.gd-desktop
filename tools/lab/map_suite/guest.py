@@ -119,19 +119,6 @@ systemd-run --user --quiet --collect budgie-session-quit --logout --no-prompt --
 }
 
 
-def words_of(image, layout='6'):
-    """The words in a picture; LAYOUT is tesseract's: 6 for one block of text, 11 for words anywhere."""
-    from PIL import Image
-    stream = io.BytesIO()
-    image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
-    try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
-        done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', layout], input=stream.getvalue(), capture_output=True, timeout=60,
-                              check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
-    except (OSError, subprocess.SubprocessError):
-        raise CouldntRun('this machine can not read the words of a picture') from None
-    return done.stdout.decode()
-
-
 class Guest:
     """What a check may use of the running guest."""
 
@@ -232,9 +219,7 @@ exit "$code"''' % script, timeout, check=False)
         if reply.get('by') == self.version:     # this build itself ended its work badly; an older one is only the way there
             raise Failed(reply['error'])
         if 'error' in reply:
-            error = CouldntRun(reply['error'])
-            error.over = reply.get('over')      # what a click would hit instead, if that is it
-            raise error
+            raise CouldntRun(reply['error'])
         return reply['result']
 
     def put(self, path, name=None):
@@ -315,12 +300,16 @@ exit "$code"''' % script, timeout, check=False)
         """The words on the whole desktop or in BOX, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
         from PIL import Image
         self.frame(name)
+        stream = io.BytesIO()
         with Image.open(self.check_out / (name + '.png')) as image:
-            return words_of(image.crop(box or (0, 0, *image.size)), '6' if box else '11')
-
-    def covered(self, over):
-        """A click found no free place: keep what is there. OVER is the program and the place of its window."""
-        self.frame('covered')
+            image = image.convert('L').crop(box or (0, 0, *image.size))
+            image.resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '6' if box else '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""

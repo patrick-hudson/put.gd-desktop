@@ -62,7 +62,14 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     app.install_file = app.with_companion = lambda g: None
     proton.whisper = lambda *_: None
     from tools.lab.map_suite import proton_rehearsal
-    proton_rehearsal.clicks = lambda g, out: ["something covers 'Inspect link'"] if 'covered' in os.environ.get('BAD', '') else []
+
+    def clicks(g, out):
+        if 'broken off' in os.environ.get('BAD', ''):
+            (out / 'rehearsal-0').mkdir()
+            (out / 'rehearsal-0' / proton.SENT).touch()
+            raise proton.CouldntRun('the guest did not answer')
+        return ["something covers 'Inspect link'"] if 'covered' in os.environ.get('BAD', '') else []
+    proton_rehearsal.clicks = clicks
     proton.results.write = lambda *_: None
 
     def boot(row, run, out, job, limit):
@@ -644,6 +651,14 @@ def test_a_rehearsal_fails_when_a_button_in_history_can_not_be_clicked(start, tm
     (tmp_path / 'asked').touch()
     said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BAD='covered')
     assert code == 1 and "something covers 'Inspect link'" in said and 'THE REHEARSAL FAILED' in said and state(tmp_path)[2] == []
+
+
+def test_a_rehearsal_that_was_broken_off_leaves_no_link(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BAD='broken off')
+    out = state(tmp_path)[3]
+    assert (out / 'rehearsal-0' / proton.SENT).exists() and code == 75 and 'did not get to its end' in said
+    assert 'MAY STILL BE OPEN' not in said and not (out / proton.OPEN).exists()
 
 
 @pytest.mark.parametrize('when', ['cutting', 'inside'])
@@ -1449,52 +1464,33 @@ def test_the_wheel_turns_only_over_putgd(monkeypatch, answers, first, turned):
     assert [more.get('seconds', 0) for more in asked] == [0, 30][:len(answers)]
 
 
-@pytest.mark.parametrize('frame, copy_link, words, kept', [
-    ([912, 605, 332, 99], None, 'Upload complete', True),
-    ([912, 605, 332, 99], 'is outside the visible part of the window', 'Upload complete', True),
-    ([912, 605, 332, 99], "something covers 'Copy link'", 'Upload complete', False),    # such a window lets the link through
-    ([912, 605, 332, 99], None, 'Upload of putgd-picture-0123456789ab.png', False),
-    ([912, 605, 332, 99], None, 'drive #madeupmadeup', False),
-    ([912, 605, 332, 99], None, ' \n', False),         # nobody could read it
-    ([912, 605, 332, 99], None, CouldntRun('no tesseract'), False),
-    ([0, 0, 1280, 800], None, 'Upload complete', False),        # all of the screen
-])
-def test_in_a_loan_only_what_is_over_the_button_is_kept_as_a_picture(monkeypatch, tmp_path, frame, copy_link, words, kept):
-    from PIL import Image
-    from tools.lab.map_suite.checks import proton as checks
+def test_nothing_takes_a_picture_during_a_loan(monkeypatch, tmp_path):
+    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run=str(tmp_path / 'guest'), red=str(tmp_path / 'red'), screen=[1280, 800], until=0)))
     g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v26.1222.9658-nightly', tmp_path, proton.Watched(tmp_path))
-    g.check_out = tmp_path / 'proton.history-link'
-    g.check_out.mkdir()
-    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run='x', screen=[1280, 800])))
-    screen = Image.new('RGB', (1280, 800), 'red')
-    screen.paste('blue', (912, 605, 1244, 704))
-    monkeypatch.setattr(guest.Guest, 'screen', lambda self: screen)
+    g.check_out, taken, tried = tmp_path, [], []
 
-    def ask(self, command, **more):
-        assert (command, more['name']) == ('spot', 'Copy link')
-        if copy_link:
-            raise CouldntRun(copy_link)
+    def screenshot(*_):
+        taken.append(1)
+        raise OSError
+    monkeypatch.setattr(proton.lab, 'screenshot', screenshot)
 
-    def words_of(picture):
-        if isinstance(words, Exception):
-            raise words
-        return words
-    monkeypatch.setattr(proton.Lent, 'ask', ask)
-    monkeypatch.setattr(guest, 'words_of', words_of)
-
-    def press(*_, **__):
-        error = CouldntRun('something covers')
-        error.over = dict(program='plasmashell', frame=frame)
-        raise error
-    monkeypatch.setattr(checks, 'press', press)
-    with pytest.raises(CouldntRun, match='something covers'):
-        checks.under_history(g, 'Inspect link')
-    files = {p.name: p for p in g.check_out.iterdir()}
-    assert sorted(files) == (['covered.png', 'covered.txt'] if kept else [])
-    assert proton.search(g.check_out)[0] == {}
-    if kept:
-        with Image.open(files['covered.png']) as picture:
-            assert picture.size == (332, 99) and picture.getcolors() == [(332 * 99, (0, 0, 255))]
-        assert {p.stat().st_mode & 0o777 for p in files.values()} == {0o600}
-        files['covered.txt'].unlink()
-        assert proton.search(g.check_out)[0] == {files['covered.png']: 1}
+    def attempt(*_):
+        assert g.screen().size == (1280, 800)
+        g.frame('end')
+        for take in (lambda: guest.Guest.screen(g), lambda: proton.lab.screenshot('x', 'y')):
+            with pytest.raises(CouldntRun, match='no picture is taken'):
+                take()
+            tried.append(1)
+    monkeypatch.setattr(proton, 'planned', attempt)       # the first thing that both of them do in a loan
+    monkeypatch.setattr(proton, 'take_back', attempt)
+    monkeypatch.setenv('PUTGD_LAB_PROTON_REFERENCE', 'putgd-lab-secret')
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+    try:
+        proton.lent(tmp_path)
+    finally:
+        signal.signal(signal.SIGTERM, before[0])
+        signal.signal(signal.SIGHUP, before[1])
+    monkeypatch.setenv('PUTGD_LAB_PROTON_REFERENCE', 'putgd-lab-secret')
+    with pytest.raises(TypeError):      # there is no plan
+        proton.checks(tmp_path)
+    assert len(tried) == 4 and not taken and proton.lab.screenshot is screenshot and not list(tmp_path.glob('*.p*'))

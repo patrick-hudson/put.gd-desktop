@@ -43,9 +43,10 @@ def wheel(g, way, turns=2, down_to=50):
     Plasma shows its notifications there, such as the one of a finished upload, and none of them goes while the mouse is on it."""
     width, height = g.screen().size
     place = width * 9 // 10, height * down_to // 100
-    if not g.ask('reached', title=SETTINGS, x=place[0], y=place[1])['reached']:
+    look = functools.partial(g.ask, 'reached', title=SETTINGS, x=place[0], y=place[1], width=width, height=height)
+    if not look()['reached']:
         lab.pointer(g.run, width * 3 // 10, height // 2, width, height)
-        found = g.ask('reached', title=SETTINGS, x=place[0], y=place[1], seconds=30)
+        found = look(seconds=30)
         g.expect_lab(found['reached'], 'something stays over the place where the wheel turns the page: ' + (found.get('program') or 'no window of a known program'))
     lab.pointer(g.run, *place, width, height)
     for down in (True, False) * turns:
@@ -359,12 +360,7 @@ def link_stays(g):
 
 def under_history(g, name):
     """Click a button in the details beside History's list. The wheel turns them only below the preview."""
-    try:
-        press(g, name, BUTTON, down_to=80)
-    except CouldntRun as error:
-        if getattr(error, 'over', None):
-            g.covered(error.over)
-        raise
+    press(g, name, BUTTON, down_to=80)
 
 
 def after(g, button, away=False):
