@@ -4350,7 +4350,7 @@ QList<RecognizedWord> codeWords(const QString& text) {
  }
  return words;
 }
-// Semicolon-delimited K:value; fields with \ escaping ; , : and \ (WIFI:, MECARD:, BIZCARD:, MATMSG:).
+// Semicolon-delimited K:value; fields with \ escaping ; , : and \ (WIFI:, MECARD:).
 QList<QPair<QString,QString>> parseTaggedFields(QStringView body) {
  QList<QPair<QString,QString>> fields;QString field;bool escaped=false;
  const auto flush=[&]{
@@ -4372,78 +4372,18 @@ bool ibanShape(QString value) {
  static const QRegularExpression pattern(QStringLiteral("^[A-Za-z]{2}\\d{2}[A-Za-z0-9]{11,30}$"));
  return pattern.match(value).hasMatch();
 }
-// CRC-16/CCITT-FALSE (ISO/IEC 13239, poly 0x1021, init 0xFFFF) used by EMVCo QRCPS MPM tag 63.
-quint16 crc16CcittFalse(const QByteArray& bytes,qsizetype length) {
- quint16 crc=0xFFFF;
- for(qsizetype i=0;i<length;++i){
-  crc^=quint16(static_cast<unsigned char>(bytes.at(i)))<<8;
-  for(int bit=0;bit<8;++bit)crc=(crc&0x8000)?quint16((crc<<1)^0x1021):quint16(crc<<1);
- }
- return crc;
-}
-bool isEmvcoPayment(const QString& text) {
- if(text.size()<20||text.contains('\n')||text.contains('\r')||!text.startsWith(QLatin1String("000201")))return false;
- const QByteArray bytes=text.toUtf8();
- qsizetype pos=0;bool hasMerchant=false,hasCurrency=false,hasCountry=false,endedWithCrc=false;
- while(pos<bytes.size()){
-  if(pos+4>bytes.size())return false;
-  for(int k=0;k<4;++k)if(bytes.at(pos+k)<'0'||bytes.at(pos+k)>'9')return false;
-  const int tag=(bytes.at(pos)-'0')*10+(bytes.at(pos+1)-'0');
-  const int len=(bytes.at(pos+2)-'0')*10+(bytes.at(pos+3)-'0');
-  if(pos+4+len>bytes.size())return false;
-  const QByteArray value=bytes.mid(pos+4,len);
-  if(pos==0&&(tag!=0||value!="01"))return false;
-  if(tag>=2&&tag<=51)hasMerchant=true;
-  if(tag==53&&len==3)hasCurrency=true;
-  if(tag==58&&len==2)hasCountry=true;
-  if(pos+4+len==bytes.size()){
-   if(tag!=63||len!=4)return false;
-   bool ok=false;const uint expected=value.toUInt(&ok,16);
-   if(!ok||crc16CcittFalse(bytes,pos+4)!=quint16(expected))return false;
-   endedWithCrc=true;
-  }
-  pos+=4+len;
- }
- return endedWithCrc&&(hasMerchant||(hasCurrency&&hasCountry));
-}
-enum class PaymentFormat {None,Epc,Swiss,Emvco,Uri,Spd};
-PaymentFormat paymentFormat(const QString& text) {
- if(isEmvcoPayment(text))return PaymentFormat::Emvco;
+// SEPA EPC QR / GiroCode (EPC069-12): BCD / 001|002 / 1..8 / SCT|INST / BIC / Name / IBAN.
+bool isSepaPayment(const QString& text) {
  QString norm=text;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
  const QStringList lines=norm.split('\n');
- // SEPA EPC QR / GiroCode / Stuzza (EPC069-12): BCD / 001|002 / 1..8 / SCT|INST / BIC / Name / IBAN.
- if(lines.size()>=7&&lines.at(0)==QLatin1String("BCD")&&(lines.at(1)==QLatin1String("001")||lines.at(1)==QLatin1String("002"))
-    &&lines.at(2).size()==1&&lines.at(2).at(0)>='1'&&lines.at(2).at(0)<='8'
-    &&(lines.at(3)==QLatin1String("SCT")||lines.at(3)==QLatin1String("INST"))){
-  static const QRegularExpression bic(QStringLiteral("^[A-Za-z]{6}[A-Za-z0-9]{2}(?:[A-Za-z0-9]{3})?$"));
-  const QString lineBic=lines.at(4).trimmed();
-  if((lineBic.isEmpty()||bic.match(lineBic).hasMatch())&&!lines.at(5).trimmed().isEmpty()&&ibanShape(lines.at(6).trimmed()))return PaymentFormat::Epc;
- }
- // Swiss QR-bill (SIX Swiss Payment Standards): SPC / 0200 / 1 / IBAN.
- if(lines.size()>=4&&lines.at(0)==QLatin1String("SPC")&&lines.at(2)==QLatin1String("1")){
-  static const QRegularExpression version(QStringLiteral("^\\d{4}$"));
-  if(version.match(lines.at(1).trimmed()).hasMatch()&&ibanShape(lines.at(3).trimmed()))return PaymentFormat::Swiss;
- }
- // UPI: upi://pay?... with non-empty pa= (payee VPA).
- if(text.startsWith(QLatin1String("upi://pay?"),Qt::CaseInsensitive)){
-  const QUrlQuery query{QUrl(text)};
-  for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded))if(k.compare(QLatin1String("pa"),Qt::CaseInsensitive)==0&&!v.trimmed().isEmpty())return PaymentFormat::Uri;
- }
- // RFC 8905 payto:// payment URI.
- {static const QRegularExpression payto(QStringLiteral("^payto://[A-Za-z][A-Za-z0-9.-]*/\\S+"),QRegularExpression::CaseInsensitiveOption);
-  if(payto.match(text).hasMatch())return PaymentFormat::Uri;}
- // German BezahlCode: bank://singlepayment[sepa]?... with iban= or account=.
- if(text.startsWith(QLatin1String("bank://singlepayment"),Qt::CaseInsensitive)){
-  const QUrlQuery query{QUrl(text)};
-  for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded))if((k.compare(QLatin1String("iban"),Qt::CaseInsensitive)==0||k.compare(QLatin1String("account"),Qt::CaseInsensitive)==0)&&!v.trimmed().isEmpty())return PaymentFormat::Uri;
- }
- // Czech/Slovak Short Payment Descriptor: SPD*1.0*...*ACC:<IBAN>
- if(text.startsWith(QLatin1String("SPD*1.0*"),Qt::CaseInsensitive)){
-  for(const auto& part:text.mid(8).split('*'))if(part.startsWith(QLatin1String("ACC:"),Qt::CaseInsensitive)&&ibanShape(part.mid(4).section('+',0,0).trimmed()))return PaymentFormat::Spd;
- }
- return PaymentFormat::None;
+ if(lines.size()<7||lines.at(0)!=QLatin1String("BCD")||(lines.at(1)!=QLatin1String("001")&&lines.at(1)!=QLatin1String("002"))
+    ||lines.at(2).size()!=1||lines.at(2).at(0)<'1'||lines.at(2).at(0)>'8'
+    ||(lines.at(3)!=QLatin1String("SCT")&&lines.at(3)!=QLatin1String("INST")))return false;
+ static const QRegularExpression bic(QStringLiteral("^[A-Za-z]{6}[A-Za-z0-9]{2}(?:[A-Za-z0-9]{3})?$"));
+ const QString lineBic=lines.at(4).trimmed();
+ return (lineBic.isEmpty()||bic.match(lineBic).hasMatch())&&!lines.at(5).trimmed().isEmpty()&&ibanShape(lines.at(6).trimmed());
 }
-// For explicitly tagged contact email fields (vCard EMAIL, MECARD EMAIL, MATMSG TO, mailto:).
+// For explicitly tagged contact email fields (vCard EMAIL, MECARD EMAIL, mailto:).
 bool hasContactEmail(QString value) {
  value=value.trimmed();
  if(value.startsWith(QLatin1String("mailto:"),Qt::CaseInsensitive))value=value.mid(7).trimmed();
@@ -4452,7 +4392,7 @@ bool hasContactEmail(QString value) {
   if(!find(codeWords(part.trimmed()),{QStringLiteral("email")}).isEmpty())return true;
  return false;
 }
-// For explicitly tagged phone fields (vCard TEL, MECARD TEL, tel:, sms:/smsto:, explicit ?phone=).
+// For explicitly tagged phone fields (vCard TEL, MECARD TEL, tel:, explicit ?phone=).
 bool hasContactPhone(QString value,int minDigits=5) {
  value=value.trimmed();
  if(value.startsWith(QLatin1String("tel:"),Qt::CaseInsensitive))value=value.mid(4).trimmed();
@@ -4488,7 +4428,7 @@ QString bestMatchCategory(const QList<Match>& matches) {
 }
 // Extracts the text lines of a decoded code that Quick redact's rules should see for each category,
 // plus explicit contact/payment signals. Structural metadata (vCard REV/UID, VEVENT timestamps,
-// open Wi-Fi fields, URL path IDs, EMVCo TLV digits) is kept out of rules that would over-cover it.
+// open Wi-Fi fields, URL path IDs) is kept out of rules that would over-cover it.
 struct CodeView {
  bool payment=false;
  bool contactEmail=false;
@@ -4521,21 +4461,14 @@ CodeView inspectCode(const QString& trimmed) {
   for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded))if(k.compare(QLatin1String("issuer"),Qt::CaseInsensitive)==0&&!v.isEmpty())view.generalLines.append(v);
   return view;
  }
- // 3. Structured payment QR codes (GiroCode/EPC, Swiss QR-bill, EMVCo MPM, UPI, payto, BezahlCode, SPD).
- if(const auto fmt=paymentFormat(trimmed);fmt!=PaymentFormat::None){
+ // 3. SEPA EPC / GiroCode payment QR code.
+ if(isSepaPayment(trimmed)){
   view.payment=true;
   view.allowCardText=view.allowIpText=view.allowPhoneText=false;
-  if(fmt==PaymentFormat::Emvco){
-   view.allowEmailText=false;
-   view.generalLines.append(trimmed);
-  }else if(fmt==PaymentFormat::Epc||fmt==PaymentFormat::Swiss){
-   QString norm=trimmed;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
-   const QStringList lines=norm.split('\n');
-   // Skip the fixed header lines (BCD/002/1/SCT or SPC/0200/1); keep beneficiary name, IBAN, address and remittance for name/list/email.
-   for(qsizetype i=(fmt==PaymentFormat::Epc?4:3);i<lines.size();++i)if(!lines.at(i).trimmed().isEmpty())view.generalLines.append(lines.at(i).trimmed());
-  }else{
-   view.generalLines.append(QUrl::fromPercentEncoding(trimmed.toUtf8()));
-  }
+  QString norm=trimmed;norm.replace(QLatin1String("\r\n"),QLatin1String("\n"));norm.replace('\r','\n');
+  const QStringList lines=norm.split('\n');
+  // Skip the fixed header lines (BCD/002/1/SCT); keep BIC, beneficiary name, IBAN and remittance for name/list/email.
+  for(qsizetype i=4;i<lines.size();++i)if(!lines.at(i).trimmed().isEmpty())view.generalLines.append(lines.at(i).trimmed());
   return view;
  }
  // 4. vCard (BEGIN:VCARD ... END:VCARD).
@@ -4561,25 +4494,19 @@ CodeView inspectCode(const QString& trimmed) {
   }
   return view;
  }
- // 5. MECARD:, BIZCARD:, MATMSG:
- if(trimmed.startsWith(QLatin1String("MECARD:"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("BIZCARD:"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("MATMSG:"),Qt::CaseInsensitive)){
-  const bool biz=trimmed.startsWith(QLatin1String("BIZCARD:"),Qt::CaseInsensitive);
-  const bool mat=trimmed.startsWith(QLatin1String("MATMSG:"),Qt::CaseInsensitive);
-  const auto bodyStart=trimmed.indexOf(':')+1;
-  for(const auto& [k,rawVal]:parseTaggedFields(QStringView(trimmed).mid(bodyStart))){
+ // 5. MECARD:
+ if(trimmed.startsWith(QLatin1String("MECARD:"),Qt::CaseInsensitive)){
+  for(const auto& [k,rawVal]:parseTaggedFields(QStringView(trimmed).mid(7))){
    QString val=rawVal.trimmed();if(val.isEmpty())continue;
-   if((!biz&&!mat&&k==QLatin1String("EMAIL"))||(biz&&k==QLatin1String("E"))||(mat&&k==QLatin1String("TO"))){
-    if(hasContactEmail(val))view.contactEmail=true;
-   }else if((!biz&&!mat&&(k==QLatin1String("TEL")||k==QLatin1String("TEL-AV")))||(biz&&k==QLatin1String("B"))){
-    if(hasContactPhone(val))view.contactPhone=true;
-   }
-   if(!mat&&k==QLatin1String("N"))val.replace(',',QLatin1Char(' '));
+   if(k==QLatin1String("EMAIL")){if(hasContactEmail(val))view.contactEmail=true;}
+   else if(k==QLatin1String("TEL")||k==QLatin1String("TEL-AV")){if(hasContactPhone(val))view.contactPhone=true;}
+   if(k==QLatin1String("N"))val.replace(',',QLatin1Char(' '));
    view.generalLines.append(val);
    if(k!=QLatin1String("URL"))view.phoneLines.append(val);
   }
   return view;
  }
- // 6. Contact URI schemes: mailto:, tel:, sms:, smsto:, mmsto:.
+ // 6. Contact URI schemes: mailto:, tel:.
  if(trimmed.startsWith(QLatin1String("mailto:"),Qt::CaseInsensitive)){
   const QString body=trimmed.mid(7);
   const auto q=body.indexOf('?');
@@ -4602,25 +4529,6 @@ CodeView inspectCode(const QString& trimmed) {
   if(hasContactPhone(target))view.contactPhone=true;
   view.allowEmailText=view.allowCardText=view.allowIpText=view.allowPhoneText=false;
   view.generalLines.append(target);
-  return view;
- }
- if(trimmed.startsWith(QLatin1String("sms:"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("smsto:"),Qt::CaseInsensitive)||trimmed.startsWith(QLatin1String("mmsto:"),Qt::CaseInsensitive)){
-  const auto colon=trimmed.indexOf(':');
-  QString rest=trimmed.mid(colon+1);
-  if(rest.startsWith(QLatin1String("//")))rest=rest.mid(2);
-  QString target,message;
-  if(const auto q=rest.indexOf('?');q>=0){
-   target=rest.left(q);
-   const QUrlQuery query(rest.mid(q+1));
-   for(const auto& [k,v]:query.queryItems(QUrl::FullyDecoded))if(!v.trimmed().isEmpty())message+=QLatin1Char('\n')+v;
-  }else if(const auto nextColon=rest.indexOf(':');nextColon>=0){
-   target=rest.left(nextColon);message=rest.mid(nextColon+1);
-  }else target=rest;
-  target=QUrl::fromPercentEncoding(target.toUtf8());
-  if(hasContactPhone(target))view.contactPhone=true;
-  if(!target.trimmed().isEmpty())view.generalLines.append(target);
-  if(!message.trimmed().isEmpty()){view.generalLines.append(message);view.phoneLines.append(message);}
-  else view.allowPhoneText=false;
   return view;
  }
  // 7. Calendar events (BEGIN:VEVENT / BEGIN:VCALENDAR): strip structural metadata and timestamps.
