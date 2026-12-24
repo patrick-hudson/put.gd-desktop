@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..api import recipe
+from ..fixtures.destinations import saved_by_putgd
 from . import albums, destinations_effects, history, in_turn, settings, settings_effects, text
 from .breaks import write_clipboard
 from .settings import call, patch
@@ -64,6 +65,7 @@ def unlock_for_a_link(ctx):
 
     def end_the_link():
         ctx.expect(int(settings_effects._script(ctx, ENDED, settings_effects._data(ctx))) >= 1, 'the link has ended in put.gd\'s records')
+        saved_by_putgd(ctx._fixture_manager.scope)
     ctx._fixture_manager.scope.restart({}, before=end_the_link)
     ctx.wait(lambda: call(ctx, 'ui.snapshot').get('operationsReady'), 'put.gd has started')
     ctx.expect(not detail()['linkAvailable'] and detail()['linkRefreshable'], 'History says that the link has ended')

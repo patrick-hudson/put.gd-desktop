@@ -251,6 +251,23 @@ class Fixtures(FixtureCase):
         self.assertNotIn('SetAlias',source);self.assertNotIn('GetSecret',source)
         self.assertIn("'Delete'",source)
 
+    def test_put_gd_takes_the_login_of_an_unloaded_destination_for_its_own(self):
+        """put.gd offers Unlock only for a login in its list of saved ones, and makes that list anew when its file is gone."""
+        from tools.lab.surface_driver.fixtures.destinations import destinations
+        scope=self.ctx.manager.scope;scope.initialize()
+        kept=self.root/'data'/'putgd'/'destination-status.json';kept.parent.mkdir(parents=True,exist_ok=True)
+        login=SimpleNamespace(profile={'id':'one'},port=1)
+        there=[]
+        def restart(environment,*,before=None):
+            if before:before()
+            there.append(kept.exists())
+        with patch.object(self.ctx,'fixture',lambda name:login),patch.object(scope,'restart',restart),patch.object(scope,'patch',lambda value:None):
+            for uncached in (True,False):
+                kept.write_text('{}')
+                made=destinations(scope,uncached=uncached)
+                if not uncached:made.reset_credentials()      # what other checks do: nothing is taken away
+        self.assertEqual(there,[False,True])
+
     def test_an_upload_is_held_at_the_server_that_runs_and_not_in_the_folder_of_the_check(self):
         """A text check has a scope of its own; the order to wait must still reach the server of the fixtures."""
         from tools.lab.surface_driver.fixtures import uploads
