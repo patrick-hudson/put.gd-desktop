@@ -11,62 +11,104 @@ sys.path.insert(0, str(ROOT))
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import suite  # noqa: E402
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.recipes import selector_owner  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
+from tools.lab.surface_driver.recipes import selector_owner, selectors  # noqa: E402
 
-PROGRAMS = {'fedora-gnome-wayland': 'gnome-shell', 'ubuntu-gnome-wayland': 'gnome-shell', 'fedora-budgie-wayland': 'putgd-region',
+DESKTOPS = {'fedora-gnome-wayland': 'gnome-shell', 'ubuntu-gnome-wayland': 'gnome-shell', 'fedora-budgie-wayland': 'putgd-region',
             'mint-cinnamon-x11': 'putgd-capture', **{name + '-kde-wayland': 'putgd-region' for name in ('aurora', 'debian', 'kubuntu', 'neon')}}
 
 
 class Selector(unittest.TestCase):
-    def run_check(self, desktop, program=None, screen=(0, 0, 1920, 1080), box=(0, 0, 1920, 1080), opens=True, saved=True):
-        program = program or PROGRAMS[desktop]
+    def run_check(self, desktop, program=None, screen=(0, 0, 1920, 1080), box=(0, 0, 1920, 1080), look=None, layer=True, qt=False, red=False, compares=True,
+                  screens=1, scale=1):
+        """The recipe with a selector of PROGRAM at BOX. LOOK is raised instead where the driver looks for it. COMPARES: False says yes to every picture."""
+        program = program or DESKTOPS[desktop]
+        self.drags, drawn = [], []
 
-        def expect(right, words):
+        def expect(right, words, issue=None):
             if not right:
-                raise RecipeFailed(words)
+                error = RecipeFailed(words)
+                error.expected = True
+                raise error
 
         def blocked(words, issue=None):
             raise RecipeBlocked(words)
 
         def geometry(window):
-            if not opens:
-                raise RecipeBlocked('no window')
-            return {**dict(zip(('x', 'y', 'width', 'height'), box)), 'pid': 7, 'gnome_selector': program == 'gnome-shell'}
-        drags = []
-        ctx = SimpleNamespace(red=False, recipe=None, profile={'session': 'x11' if 'x11' in desktop else 'wayland'}, desktop=desktop, expect=expect, blocked=blocked, geometry=geometry,
-                              note=lambda _: None, drag=lambda *points: drags.append(points), shell=lambda script: {'stdout': '/opt/putgd/%s\n' % program})
+            if look:
+                raise look
+            expect(drawn, 'timeout: region owned selector geometry')
+            return {**dict(zip(('x', 'y', 'width', 'height'), box)), 'pid': 7, 'window_id': 9, 'gnome_selector': program == 'gnome-shell'}
+
+        def shell(script):
+            if 'xprop' in script:
+                return {'returncode': 0, 'stdout': 'WM_CLASS(STRING) = "putgd-capture"' if qt else 'WM_CLASS:  not found.'}
+            return {'returncode': 0, 'stdout': '/opt/putgd/%s\n' % program}
+
+        def drag(start, end):
+            self.drags.append((start, end))
+            drawn.clear()
+
+        def picture(ctx, oid, area):
+            x, y, w, h = map(int, area)
+            expect(self.drags and (not compares or self.drags[-1] == ((x, y), (x + w, y + h))), 'another area')
+
+        def opens(ctx):
+            drawn.append(True)
+            return 'one'
+        ctx = SimpleNamespace(red=red, broken=False, recipe=SimpleNamespace(red=selectors._in_turn), desktop=desktop, expect=expect, blocked=blocked, geometry=geometry,
+                              profile={'session': 'x11' if 'x11' in desktop else 'wayland', 'compositor': {}, 'screens': [{'scale': scale}]}, note=lambda _: None,
+                              drag=drag, shell=shell, frame=lambda *_, **__: None, wait=None, _missed=None,
+                              _probe=lambda name, query: {'windows': [{'pid': 7, 'surface_class': 'KWin::' + ('LayerShellV1Window' if layer else 'XdgToplevelWindow')}]})
+        ctx.break_here = lambda: ctx.recipe.red(ctx) if red and ctx._missed is None else None
         with patch.multiple(selector_owner, _local=lambda _: contextlib.nullcontext(), _screen=lambda _: list(screen), _hold_still=lambda _: None,
-                            _open_region=lambda _: 'one', _op=lambda *_: {'state': 'completed'}, _each=lambda _, do, seen: (do(), seen()),
-                            _proof=lambda _, name, words, test: test(), _picture_is=lambda _, oid, area: expect(saved, 'another area'), _without=lambda *_: None,
-                            _selector_closed=lambda _: None, _tell=lambda _: None):
-            selector_owner.selector_of_this_desktop(ctx)
-        return drags
+                            _env=lambda _: {'screens': [list(screen)] * screens}, _open_region=opens, _op=lambda *_: {'state': 'completed'},
+                            _proof=lambda _, name, words, test: test(), _picture_is=picture, _selector_closed=lambda _: None):
+            selector_owner.selector_of_this_desktop.__wrapped__(ctx)
 
     def test_each_desktop_has_its_own(self):
-        for desktop in PROGRAMS:
+        for desktop, program in DESKTOPS.items():
             with self.subTest(desktop):
-                self.assertEqual(self.run_check(desktop), [((480, 270), (1440, 810))])
-                other = 'putgd-region' if PROGRAMS[desktop] != 'putgd-region' else 'putgd-capture'
-                with self.assertRaisesRegex(RecipeFailed, 'it is of ' + other):
-                    self.run_check(desktop, other)
+                self.run_check(desktop)
+                self.assertEqual(self.drags, [((480, 270), (1440, 810))])
+                with self.assertRaisesRegex(RecipeFailed, 'it is gnome-shell' if program != 'gnome-shell' else 'it is putgd-region'):
+                    self.run_check(desktop, 'gnome-shell' if program != 'gnome-shell' else 'putgd-region')
 
-    def test_it_has_to_be_there_and_cover_the_screen(self):
-        with self.assertRaisesRegex(RecipeFailed, 'there is none'):
-            self.run_check('neon-kde-wayland', opens=False)
-        with self.assertRaisesRegex(RecipeFailed, 'putgd-region, at'):
+    def test_the_right_program_with_the_wrong_kind_of_window(self):
+        for desktop, wrong in (('neon-kde-wayland', {'layer': False}), ('mint-cinnamon-x11', {'qt': True})):
+            with self.subTest(desktop), self.assertRaisesRegex(RecipeFailed, 'it is a window of putgd-'):
+                self.run_check(desktop, **wrong)
+
+    def test_it_has_to_cover_the_screen(self):
+        with self.assertRaisesRegex(RecipeFailed, 'layer, at'):
             self.run_check('neon-kde-wayland', box=(0, 0, 1920, 1040))
 
-    def test_the_drag_has_to_take_its_area(self):
-        with self.assertRaisesRegex(RecipeFailed, 'another area'):
-            self.run_check('mint-cinnamon-x11', saved=False)
+    def test_only_a_selector_that_is_not_there_is_a_failure(self):
+        for error in (RecipeBlocked('the probe has no answer'), Stopped('the time of the check is over'), RecipeFailed('timeout: region owned selector geometry')):
+            with self.subTest(type(error).__name__), self.assertRaises(type(error)) as caught:
+                self.run_check('neon-kde-wayland', look=error)
+            self.assertIs(caught.exception, error)
 
-    def test_a_desktop_nobody_wrote_down_stays_unanswered(self):
-        with self.assertRaisesRegex(RecipeBlocked, 'not written down'):
-            self.run_check('arch-sway-wayland', 'putgd-region')
+    def test_a_red_run_misses_each_thing_the_check_names(self):
+        for desktop in DESKTOPS:
+            with self.subTest(desktop), self.assertRaisesRegex(RecipeFailed, '5 left out or broken in turn'):
+                self.run_check(desktop, red=True)
+            self.assertEqual(len(self.drags), 3)
+
+    def test_a_comparison_that_always_says_yes_is_no_red_run(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'says yes without the drag'):
+            self.run_check('neon-kde-wayland', red=True, compares=False)
+
+    def test_what_nobody_wrote_down_stays_unanswered(self):
+        for desktop in ('arch-sway-wayland', 'ubuntu-gnome-x11', 'kubuntu-kde-x11'):
+            with self.subTest(desktop), self.assertRaisesRegex(RecipeBlocked, 'not written down'):
+                self.run_check(desktop, 'putgd-region')
+        for more in ({'screens': 2}, {'scale': 1.25}):
+            with self.subTest(more), self.assertRaisesRegex(RecipeBlocked, 'one screen at 100 percent'):
+                self.run_check('neon-kde-wayland', **more)
 
     def test_one_of_the_two_checks_starts_on_every_desktop(self):
-        for desktop in (*PROGRAMS, 'nixos-hyprland-wayland', 'omarchy-hyprland-wayland'):
+        for desktop in (*DESKTOPS, 'nixos-hyprland-wayland', 'omarchy-hyprland-wayland'):
             started = [name for name in ('selectors.selector_is_a_layer', 'selector_owner.selector_of_this_desktop') if not suite.parked(name, desktop, 'guest')]
             self.assertEqual(len(started), 1, desktop)
 
