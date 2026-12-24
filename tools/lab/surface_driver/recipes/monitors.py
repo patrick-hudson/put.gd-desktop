@@ -1183,6 +1183,7 @@ def tab_between(ctx):
         _spoilt(ctx, look, *_shifts(ctx, wall, ways))
 
 
+PAGE = (255, 190, 210)     # no color of what the monitors show otherwise
 CLICKS = """import gi, sys
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -1190,6 +1191,9 @@ from gi.repository import Gdk, Gtk
 seen, label = [0], Gtk.Label(label='no click yet')
 w = Gtk.Window(title='putgd clicks', decorated=False, default_width=900, default_height=600)
 w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+style = Gtk.CssProvider()
+style.load_from_data(b'window { background: rgb%s; }')
+w.get_style_context().add_provider(style, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 def pressed(w, event):
     if event.type == Gdk.EventType.BUTTON_PRESS:
         seen[0] += 1
@@ -1201,7 +1205,7 @@ w.move(190, 110)
 w.set_keep_above(True)
 w.show_all()
 Gtk.main()
-"""
+""".replace('%s', str(PAGE))
 
 
 @contextmanager
@@ -1215,28 +1219,32 @@ def _page_below(ctx):
         """Whether the page is there, in the middle or, on a desktop that puts windows side by side, in one half: click() goes there from now on."""
         shown = ctx.target.capture_image(0).convert('RGB')
         for x in (640, 400, 880):
-            # The page is one color there. What the monitors show otherwise has squares smaller than this.
-            if all(high - low <= 8 for low, high in shown.crop((x - 70, 460, x + 70, 600)).getextrema()):
+            around = shown.crop((x - 60, 360, x + 60, 480))
+            like = sum(all(abs(a - b) <= 8 for a, b in zip(pixel, PAGE)) for pixel in around.getdata())
+            if like >= .7 * around.width * around.height:       # the rest may be the pointer and the page's own words
                 at[0] = x
                 return True
         return False
 
     def launch():
-        opened.append(counted + '-%d' % (len(opened) + 1))
-        page.launch(['python3', '-c', CLICKS, opened[-1]], name='clicks-%d' % len(opened),
-                    environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+        count_in = counted + '-%d' % (len(opened) + 1)
+        opened.append((count_in, page.launch(['python3', '-c', CLICKS, count_in], name='clicks-%d' % (len(opened) + 1),
+                                             environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})))
         time.sleep(2)
 
     def in_front():
         """GNOME puts the picture of monitor 2 over the page on monitor 1 when the monitors move. A click there says nothing about put.gd."""
         if in_sight():
             return
-        launch()
-        if not in_sight():
-            ctx.blocked("the lab's own page did not come back in front after the monitors moved")
+        if ctx.profile['session'] != 'x11':     # there a new window could come above a selector that is left over, or end it
+            page.stop(opened[-1][1])
+            launch()
+            if in_sight():
+                return
+        ctx.blocked("the lab's own page is not in front after the monitors moved")
 
     def count():
-        return ctx.shell('cat ' + opened[-1] + ' 2>/dev/null || true')['stdout']
+        return ctx.shell('cat ' + opened[-1][0] + ' 2>/dev/null || true')['stdout']
 
     def click():
         before = count()
