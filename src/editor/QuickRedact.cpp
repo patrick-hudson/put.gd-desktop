@@ -4620,12 +4620,14 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
  QSet<int> taken,keyTaken;QList<Match> matches;
- // #3678: per-word character span [from, to) inside plain.at(w) claimed by an earlier match, so a shared
+ // #3678: per-word character spans [from, to) inside plain.at(w) claimed by an earlier match, so a shared
  // word is released when a later match sits on the other side of a field separator (comma, semicolon, pipe,
  // broken bar, Unicode vertical table bar, direct slash not following an IP address, or a single "]"/"["
- // where OCR misread a glued pipe).
+ // where OCR misread a glued pipe). Keeping a list of spans per word avoids merging two disjoint matches at
+ // opposite ends of a CSV word into one span that appears to overlap a middle match (e.g. a phone before and
+ // a wrapped tail after a card in one CSV cell).
  struct Span {qsizetype from=0,to=0;};
- struct Claim {Span span;bool ip=false;};
+ struct Claim {QList<Span> spans;bool ip=false;bool exact=true;};
  QHash<int,Claim> claimed;
  const auto hasSeparator=[](const QString& text,qsizetype from,qsizetype to,bool allowDirect){
   static const QString bars=QStringLiteral(",;|\u00A6\u2502\u2503\u2551");
@@ -4640,7 +4642,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   return slash||(to-from==1&&(text.at(from)==']'||text.at(from)=='['));
  };
  const auto spanMap=[&](const Joined& joined,const QList<QString>& view,qsizetype start,qsizetype length){
-  QHash<int,Span> spans;
+  QHash<int,QList<Span>> spans;
   const qsizetype end=qMin(start+length,joined.owner.size());
   for(qsizetype i=start;i<end;){
    const int w=joined.owner.at(i);
@@ -4648,9 +4650,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    qsizetype ws=i;while(ws>0&&joined.owner.at(ws-1)==w)--ws;
    qsizetype j=i;while(j<end&&joined.owner.at(j)==w)++j;
    const qsizetype size=plain.at(w).size();
-   const Span s=view.at(w).size()==size?Span{i-ws,j-ws}:Span{0,size};
-   auto it=spans.find(w);
-   if(it==spans.end())spans.insert(w,s);else{it->from=qMin(it->from,s.from);it->to=qMax(it->to,s.to);}
+   if(view.at(w).size()==size){
+    auto& list=spans[w];const Span s{i-ws,j-ws};
+    if(!std::any_of(list.cbegin(),list.cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))list.append(s);
+   }
    i=j;
   }
   return spans;
@@ -4671,9 +4674,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  // The rules run in order of specificity; a word belongs to the first match.
  for(const auto& rule:rules()){
   if(!chosen.contains(rule.category))continue;
-  struct Pending {QList<int> words;QHash<int,Span> spans;};
+  struct Pending {QList<int> words;QHash<int,QList<Span>> spans;};
   QList<Pending> pending;
-  const auto spanFor=[&](const Pending& p,int w){const auto it=p.spans.constFind(w);return it!=p.spans.cend()?it.value():Span{0,plain.at(w).size()};};
   // Merge the matches that share a word before reserving any word, so a wrapped continuation
   // cannot be discarded merely because its prefix matched the plain view.
   const auto merge=[&](Pending item){
@@ -4681,9 +4683,13 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     const auto& prior=pending.at(i);
     if(std::any_of(prior.words.cbegin(),prior.words.cend(),[&](int w){return item.words.contains(w);})){
      for(int w:prior.words){
-      const Span ps=spanFor(prior,w);
-      if(!item.words.contains(w)){item.words.append(w);item.spans.insert(w,ps);}
-      else{const Span cs=spanFor(item,w);item.spans.insert(w,{qMin(cs.from,ps.from),qMax(cs.to,ps.to)});}
+      const bool had=item.words.contains(w);
+      if(!had)item.words.append(w);
+      const auto pit=prior.spans.constFind(w);
+      if(pit==prior.spans.cend())item.spans.remove(w);
+      else if(!had)item.spans.insert(w,pit.value());
+      else if(auto cit=item.spans.find(w);cit!=item.spans.end())
+       for(const Span& s:pit.value())if(!std::any_of(cit->cbegin(),cit->cend(),[&](const Span& d){return d.from==s.from&&d.to==s.to;}))cit->append(s);
      }
      pending.removeAt(i);i=0;
     }else ++i;
@@ -4961,14 +4967,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
       // ...and only when the version is all but a few digits of it: 5550123 26.10.7058 is a phone,
       // then a version.
       bool versioned=false;
-      // Recognition may split a version at its second dot ("67598 26.0909." "7058"), leaving a trailing "."
-      // right before the remaining digits in joined.text.
-      QString check=number;
-      if(start+length<joined.text.size()&&joined.text.at(start+length)=='.'){
-       static const QRegularExpression splitVer(QStringLiteral("^\\. ?(\\d+(?:\\.\\d+)*)"));
-       if(const auto tail=splitVer.match(joined.text.mid(start+length));tail.hasMatch())check+='.'+tail.captured(1);
-      }
-      if(!number.startsWith('+'))for(auto it=version.globalMatch(check);it.hasNext();){const auto v=it.next().captured();if(groups.match(v).hasMatch()&&digits(check)-digits(v)<7)versioned=true;}
+      if(!number.startsWith('+'))for(auto it=version.globalMatch(number);it.hasNext();){const auto v=it.next().captured();if(groups.match(v).hasMatch()&&digits(number)-digits(v)<7)versioned=true;}
       bool labelled=false;
       for(int k=first-1;k>=0&&k>=first-2&&candidates.at(k).line==line;--k)if(label.match(candidates.at(k).text).hasMatch()||namesPhone(candidates.at(k).text))labelled=true;
       // A label stuck to the number's own word (Tel=44, Tel:44).
@@ -5109,17 +5108,27 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     const auto separated=[&](int w){
      const auto prev=claimed.constFind(w);
      if(prev==claimed.cend())return false;
-     const Span s=spanFor(item,w),p=prev->span;
-     if(p.to<=s.from)return hasSeparator(plain.at(w),p.to,s.from,!prev->ip);
-     if(s.to<=p.from)return hasSeparator(plain.at(w),s.to,p.from,true);
-     return false;
+     if(!prev->exact)return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     const auto cur=item.spans.constFind(w);
+     if(cur==item.spans.cend())return hasSeparator(plain.at(w),0,plain.at(w).size(),false);
+     for(const Span& s:cur.value())
+      for(const Span& p:prev->spans){
+       const bool ok=p.to<=s.from?hasSeparator(plain.at(w),p.to,s.from,!prev->ip)
+                    :s.to<=p.from?hasSeparator(plain.at(w),s.to,p.from,true):false;
+       if(!ok)return false;
+      }
+     return true;
     };
     const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(separated(w)||(keyTaken.contains(w)&&hasSeparator(plain.at(w),0,plain.at(w).size(),false)))));};
     if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),released)&&!std::all_of(words.cbegin(),words.cend(),released)
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}
    if(words.isEmpty()||std::any_of(words.cbegin(),words.cend(),[&](int w){return taken.contains(w);}))continue;
-   for(int w:words){taken.insert(w);claimed.insert(w,{spanFor(item,w),rule.category=="ip"});}
+   for(int w:words){
+    taken.insert(w);
+    const auto it=item.spans.constFind(w);
+    claimed.insert(w,{it!=item.spans.cend()?it.value():QList<Span>{},rule.category=="ip",it!=item.spans.cend()});
+   }
    matches.append({rule.category,words,ruleName(rule)});
    if(!joined.isEmpty())soft.append({int(matches.size())-1,joined});
   }

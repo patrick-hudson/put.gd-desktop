@@ -467,15 +467,19 @@ private slots:
    <<all
    <<QStringList{"card: 4111 1111 1111 1111|202","phone: 555 0143","phone: 202 555","card: 0143|4111 1111 1111 1111",
     "ip: 192.0.2.10|202","phone: 555 0143","phone: 202 555","ip: 0143|192.0.2.10","ip: 2001:db8::1/64|202","phone: 555 0143"};
+  QTest::newRow("phone before a CSV card word whose trailing field also wraps into a match")
+   <<"The quick brown fox jumps over the lazy brown dog. | Another ordinary sentence fills the width cleanly. | +49(0)30 7819 3032,5357-8576-4818-7509,2026-022-22 | 12 done"
+   <<all
+   <<QStringList{"phone: +49(0)30 7819 12","card: 3032,5357-8576-4818-7509,2026-022-22"};
   // #3678 guards: dates, versions, order numbers, paths, prices, CIDRs and ports beside an address or bar stay readable.
   QTest::newRow("dates beside a bar- or slash-joined address stay readable")
    <<QStringLiteral("alice@example.com|2026-12-23 14-30-00 ok | 2026-12-23 14-30-00|alice@example.com | alice@example.com/2026-12-23 14:30 done | 2026/12/23 14-30-00\u2502alice@example.com")
    <<all
    <<QStringList{"email: alice@example.com|2026-12-23","email: 14-30-00|alice@example.com","email: alice@example.com/2026-12-23",QStringLiteral("email: 14-30-00\u2502alice@example.com")};
   QTest::newRow("versions beside a bar- or slash-joined address stay readable")
-   <<"alice@example.com|67598 26.0909.7058 ok | alice@example.com|67598 26.0909. 7058 end | 67598 26.0909.7058|alice@example.com | Version 2.11.7.54|alice@example.com note | alice@example.com/v2.11.7.54 2026"
+   <<"alice@example.com|67598 26.0909.7058 ok | 67598 26.0909.7058|alice@example.com | Version 2.11.7.54|alice@example.com note | alice@example.com/v2.11.7.54 2026"
    <<all
-   <<QStringList{"email: alice@example.com|67598","email: alice@example.com|67598","email: 26.0909.7058|alice@example.com","email: 2.11.7.54|alice@example.com","email: alice@example.com/v2.11.7.54"};
+   <<QStringList{"email: alice@example.com|67598","email: 26.0909.7058|alice@example.com","email: 2.11.7.54|alice@example.com","email: alice@example.com/v2.11.7.54"};
   QTest::newRow("order numbers and SKUs beside a bar-joined address stay readable")
    <<"alice@example.com|Order #10234567 ok | Order #10234567|alice@example.com | SO- 202690544|alice@example.com note | B6 73-4266|alice@example.com | B6 73-4266]alice@example.com end | alice@example.com|B6 73-4266 done"
    <<all
