@@ -1,8 +1,8 @@
 #include "PortalSettings.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
-#include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusVariant>
 
 namespace putgd {
 namespace {
@@ -11,7 +11,9 @@ QVariant plain(QVariant value){while(value.canConvert<QDBusVariant>()&&value.met
 }
 PortalSettings::PortalSettings(QObject* parent):QObject(parent){
  auto bus=QDBusConnection::sessionBus();if(!bus.isConnected())return;
- bus.connect("org.freedesktop.portal.Desktop","/org/freedesktop/portal/desktop","org.freedesktop.portal.Settings","SettingChanged",this,SLOT(settingChanged(QString,QString,QDBusVariant)));
+ // Receive QDBusMessage rather than QDBusVariant: Qt 6.4.2 rejects QDBusVariant
+ // in a D-Bus signal slot signature and silently drops SettingChanged.
+ bus.connect("org.freedesktop.portal.Desktop","/org/freedesktop/portal/desktop","org.freedesktop.portal.Settings","SettingChanged",this,SLOT(settingChanged(QDBusMessage)));
  // Bounded: the first window waits for this, so its colours are right at once.
  auto call=QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop","/org/freedesktop/portal/desktop","org.freedesktop.portal.Settings","ReadAll");
  call<<groups();const auto reply=bus.call(call,QDBus::Block,300);
@@ -25,8 +27,10 @@ PortalSettings::PortalSettings(QObject* parent):QObject(parent){
  }
  argument.endMap();
 }
-void PortalSettings::settingChanged(const QString& group,const QString& key,const QDBusVariant& value){
+void PortalSettings::settingChanged(const QDBusMessage& message){
+ const auto args=message.arguments();if(args.size()<3)return;
+ const auto group=args[0].toString(),key=args[1].toString();
  if(!groups().contains(group))return;
- values_.insert(group+'\n'+key,plain(value.variant()));emit changed();
+ values_.insert(group+'\n'+key,plain(args[2]));emit changed();
 }
 }

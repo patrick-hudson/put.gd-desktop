@@ -1,5 +1,5 @@
 #pragma once
-#include <QDBusVariant>
+#include <QDBusMessage>
 #include <QHash>
 #include <QObject>
 #include <QVariant>
@@ -16,7 +16,7 @@ public:
 signals:
  void changed();
 private slots:
- void settingChanged(const QString& group,const QString& key,const QDBusVariant& value);
+ void settingChanged(const QDBusMessage& message);
 private:
  QHash<QString,QVariant> values_;
 };
