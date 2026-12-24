@@ -50,6 +50,10 @@ FLOWS = dict(idle_memory='Idle memory', region_upload='Region', window_desktop='
              imgur_region_upload='Live Imgur')
 LOCAL = [name for name in FLOWS if not name.startswith(('s3_', 'proton_', 'imgur_'))]
 LIVE = [name for name in FLOWS if name not in LOCAL]
+# One more row for each builder: what runs on its own desktop once its virtual machines are done (nightly_own_desktop.py).
+OWN_FLOWS = dict(long_recording='Two-minute recording')
+OWN_DESKTOP = ' (own desktop)'
+LABELS = FLOWS | OWN_FLOWS
 # Imgur is driven through the guest's browser and limits anonymous uploads per network, so its cell
 # runs on two rows only: one distribution Firefox (Mint) and one Snap Firefox (Kubuntu).
 IMGUR_ROWS = {('m74', 'mint-cinnamon-x11'), ('k72', 'kubuntu-kde-wayland')}
@@ -71,6 +75,7 @@ MAX_ROWS = 2  # Per builder, run in turn; each row is about half an hour.
 HOST_TIMEOUT = 18000
 WORKER_SECONDS = HOST_TIMEOUT - 900
 TERMINATE_GRACE = 300
+OWN_DESKTOP_TIMEOUT = 2400  # nightly_own_desktop.py ends by itself before this: its SECONDS and its GRACE
 ATTEMPT_TIMEOUT = 1800  # Recipes allow 300–720s, plus fixture/live setup/cleanup.
 
 
@@ -1925,12 +1930,12 @@ def host_alert(row):
 
 
 def table(result):
-    lines = ['| Desktop / host | '+' | '.join(FLOWS.values())+' | Not run |',
-             '| --- | '+' | '.join('---' for _ in FLOWS)+' | --- |']
+    lines = ['| Desktop / host | '+' | '.join(LABELS.values())+' | Not run |',
+             '| --- | '+' | '.join('---' for _ in LABELS)+' | --- |']
     for row in result['desktops']:
         values = []
         reasons = []
-        for flow in FLOWS:
+        for flow in LABELS:
             value = row['cells'].get(flow)
             if value is None:
                 values.append('—')
@@ -1995,7 +2000,7 @@ def publish(github, result, out, *, previous=None):
             build=result['build'], cells=compact, evidence=row['evidence'],
             identity={k:row.get(k) for k in ('profile','driver','session','runId','goldenSha256','packageSha256','narHash','storePath')},
             seconds=row.get('totalSeconds', row.get('seconds')), waitSeconds=row.get('waitSeconds', 0),
-            attachments=row['evidence']+'/attachments.tgz', notRunReason=row.get('notRunReason'))
+            attachments=None if row['desktop'].endswith(OWN_DESKTOP) else row['evidence']+'/attachments.tgz', notRunReason=row.get('notRunReason'))
         if row.get('labLibraries'):
             receipt['labLibraries'] = row['labLibraries']
         if row.get('hostBlockedNights'):
@@ -2013,7 +2018,7 @@ def publish(github, result, out, *, previous=None):
         failed = [(flow,value) for flow,value in row['cells'].items() if value['status'] == 'red']
         if failed:
             body = f'Automatic app-flow assertions failed on `{result["release"]}`.\n\n'
-            body += '\n'.join(f'- **{FLOWS[flow]}**: '+value['assertion'] for flow,value in failed)
+            body += '\n'.join(f'- **{LABELS[flow]}**: '+value['assertion'] for flow,value in failed)
             body += f'\n\n[Desktop receipt]({comment["html_url"]})'
             issue = github.issue(failure_title, body, existing)
             github.api(f'repos/{github.repo}/issues/{issue["number"]}/labels', 'POST',
@@ -2138,8 +2143,31 @@ def infrastructure_reason(error):
     return reason
 
 
-def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None, delivered=None):
-    """One foreground worker process per host, including d69 itself."""
+def own_desktop_result(ssh, own_command, result, log, local_workers):
+    """What the check on a builder's own desktop wrote, or why there is nothing. A remote builder has already run it."""
+    try:
+        if ssh:
+            return json.loads(command([*ssh, 'cat '+shlex.quote(result)]))
+        command(own_command, log=log, timeout=OWN_DESKTOP_TIMEOUT, terminate_grace=TERMINATE_GRACE, local_workers=local_workers)
+        return json.loads(Path(result).read_text())
+    except (RuntimeError, subprocess.TimeoutExpired, OSError, ValueError):   # NotRun is a RuntimeError
+        return 'the check on the own desktop left no result'
+
+
+def own_desktop_row(host, identity, found, evidence):
+    """The row of a builder's own desktop. FOUND: what nightly_own_desktop.py wrote, or the reason that it wrote nothing."""
+    from tools.lab.map_suite.round import MACHINES
+    if not isinstance(found, dict) or found.get('status') not in ('green', 'red', 'not_run'):
+        found = dict(status='not_run', assertion=found if isinstance(found, str) else 'the check on the own desktop left no result')
+    seconds = found.get('seconds', 0)
+    return dict(desktop=MACHINES[host]+OWN_DESKTOP, host=host, evidence=found.get('run') or evidence, seconds=seconds,
+                build=identity['gitCommit'], driver=identity['driver'],
+                cells=dict(long_recording=cell(found['status'], str(found.get('assertion', '')), seconds=seconds)))
+
+
+def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None, controller=None, delivered=None,
+             own_desktop=False):
+    """One foreground worker process per host, including d69 itself. OWN_DESKTOP: then the check on its own desktop."""
     started = time.monotonic()
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     ssh = builder.get('ssh', [])
@@ -2147,6 +2175,7 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
     output = str(Path(root).parent/'ne'/uuid.uuid4().hex[:8])
     waited = 0
     inputs = None
+    own, own_result = 'the check on the own desktop was not started', output+'/own-desktop.json'
     try:
         if ssh:
             deadline = time.monotonic()+builder.get('waitSeconds', 1200)
@@ -2182,10 +2211,15 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
         worker_error = None
         # On a remote builder the same shell removes the unpacked packages once its worker has exited,
         # however the SSH connection fares; the worker's own status is kept.
-        remote_line = (shlex.join(remote)+'; status=$?; '+removal_command(inputs)+'; exit $status') if ssh else None
+        # The check on the own desktop comes before that: it reads the string catalog. It is not under nice, because put.gd
+        # runs in it as it does for a person, and it ends by itself if the connection is lost.
+        own_command = ['python3', root+'/tools/lab/nightly_own_desktop.py', tag, host, own_result]
+        remote_line = (shlex.join(remote)+'; status=$?; '
+                       + (shlex.join(own_command)+' >/dev/null 2>&1; ' if own_desktop else '')
+                       + removal_command(inputs)+'; exit $status') if ssh else None
         try:
             command([*ssh, remote_line] if ssh else args, log=out/(host+'.log'), env=env,
-                    timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 if ssh else HOST_TIMEOUT,
+                    timeout=HOST_TIMEOUT + TERMINATE_GRACE + 30 + own_desktop*OWN_DESKTOP_TIMEOUT if ssh else HOST_TIMEOUT,
                     terminate_grace=TERMINATE_GRACE, local_workers=local_workers if not ssh else None)
         except (RuntimeError, subprocess.TimeoutExpired) as error:
             if not builder.get('rows'):
@@ -2193,6 +2227,8 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
             # The worker saves each row as it finishes: keep those, whatever ended the rest.
             worker_error = ('worker timed out' if isinstance(error, subprocess.TimeoutExpired)
                             else 'worker exited with an error') + ' before reporting this row'
+        if own_desktop:
+            own = own_desktop_result(ssh, own_command, own_result, out/(host+'-own-desktop.log'), local_workers)
         try:
             text = command([*ssh, 'cat '+shlex.quote(output+'/results.json')]) if ssh else Path(output+'/results.json').read_text()
             reported = json.loads(text)
@@ -2204,6 +2240,8 @@ def run_host(host, builder, tag, artifacts, archive, out, *, local_workers=None,
     except Exception as error:
         reason = str(error) if isinstance(error, NotRun) else infrastructure_reason(error)
         rows = not_run_rows(host, builder, reason, out/host)
+    if own_desktop:
+        rows = [*rows, own_desktop_row(host, json.loads((artifacts/'identity.json').read_text()), own, output)]
     for row in rows:
         row.update(totalSeconds=round(time.monotonic()-started,3), startedAt=started_at)
         row['waitSeconds'] = round(row.get('waitSeconds', 0)+waited, 3)
@@ -2233,7 +2271,7 @@ def selected_rows(host, builder, reported, missing_reason, out):
     return rows
 
 
-def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local_workers=None):
+def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local_workers=None, own_desktop=False):
     archive = out/'inputs.tar'
     with tarfile.open(archive, 'x') as stream:
         stream.add(artifacts, arcname='artifacts')
@@ -2248,7 +2286,7 @@ def run_hosts(builders, tag, artifacts, out, result, dispatch=run_host, *, local
         if local_workers is not None:
             kwargs['local_workers'] = local_workers
         futures = {pool.submit(dispatch, host, builder, tag, artifacts, archive, out, **kwargs,
-                               **(dict(delivered=delivered[host]) if dispatch is run_host else {})):host
+                               **(dict(delivered=delivered[host], own_desktop=own_desktop) if dispatch is run_host else {})):host
                    for host,builder in builders.items()}
         for future in as_completed(futures):
             host = futures[future]
@@ -2347,7 +2385,9 @@ def controller(args, config, *, local_workers=None):
             result['desktops'] = [row for host,builder in builders.items()
                                   for row in not_run_rows(host,builder,reason,out)]
         else:
-            run_hosts(builders,tag,artifacts,out,result,local_workers=local_workers)
+            # A stable draft's files aren't public, and a filtered recheck is about the desktops it names.
+            run_hosts(builders,tag,artifacts,out,result,local_workers=local_workers,
+                      own_desktop=not stable_draft and not args.desktops)
         result['eligibleDesktops'] = eligible_desktops(result)
         if not stable_draft:
             count_host_blocked(result, last_results(state))

@@ -103,7 +103,8 @@ def published(tag, asset):
 
 
 def catalog(tag, commit):
-    places = [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag)]
+    places = [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag),
+              *HOME.glob('putgd-lab/nightly/%s-*/artifacts/catalog' % tag)]     # Tier 1's: on its workers, on its controller
     for place in places:
         try:
             build = read(place / 'manifest.json')['build']

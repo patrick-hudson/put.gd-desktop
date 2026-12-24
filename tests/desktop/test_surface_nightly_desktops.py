@@ -1162,6 +1162,78 @@ class NightlyTests(unittest.TestCase):
             self.assertTrue((neighbour/'keep.deb').exists())
 
 
+    def own_desktop_run(self, root, *, own, host='k72', ssh=('ssh', 'builder')):
+        """run_host() with a worker that reports one green row. OWN: what the check on the own desktop wrote, or None."""
+        archive = self.remote_inputs(root)
+        artifacts = root/'stage/artifacts'
+        nightly.save(artifacts/'identity.json', dict(driver=BUILD, gitCommit=BUILD))
+        calls = []
+        def command(argv, **options):
+            calls.append((argv, options))
+            if argv[-1].startswith('cat '):
+                if 'own-desktop.json' not in argv[-1]:
+                    return json.dumps([dict(desktop='guest', host=host, evidence='/e', cells=dict(region_upload=nightly.cell('green')))])
+                if own is None:
+                    raise RuntimeError('cat failed (exit 1); private log retained')
+                return json.dumps(own)
+        with patch.object(nightly, 'command', side_effect=command), \
+                patch.object(nightly.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
+            rows = nightly.run_host(host, dict(ssh=list(ssh), root=str(root/'repo'), config='/private',
+                                               rows=[dict(name='guest', desktop='kubuntu-kde-wayland')]),
+                                    'vtest', artifacts, archive, root, own_desktop=True)
+        return rows, calls
+
+    def test_the_own_desktop_comes_after_the_guests_at_normal_priority_and_before_the_inputs_go(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows, calls = self.own_desktop_run(Path(tmp), own=dict(status='green', assertion='it goes on', seconds=300, run='/runs/1'))
+            line, options = next((argv[-1], options) for argv, options in calls if '--worker' in argv[-1])
+            worker, own, removal = line.split('; ', 1)[0], line.index('nightly_own_desktop.py'), line.index('find ')
+            self.assertIn('nice -n 10', worker)
+            self.assertNotIn('nice', line[len(worker):])
+            self.assertLess(line.index('status=$?'), own)
+            self.assertLess(own, removal)
+            self.assertTrue(line.endswith('; exit $status'))
+            self.assertGreaterEqual(options['timeout'], nightly.HOST_TIMEOUT+nightly.TERMINATE_GRACE+nightly.OWN_DESKTOP_TIMEOUT)
+            self.assertEqual([r['desktop'] for r in rows], ['guest', 'kubuntu-kde-wayland (own desktop)'])
+            self.assertEqual((rows[1]['evidence'], rows[1]['build'], rows[1]['driver']), ('/runs/1', BUILD, BUILD))
+            self.assertEqual(list(rows[1]['cells']), ['long_recording'])
+            self.assertEqual(rows[1]['cells']['long_recording']['status'], 'green')
+
+    def test_an_own_desktop_without_a_result_is_not_run_and_costs_no_other_row(self):
+        for own in (None, [], dict(status='passed')):
+            with self.subTest(own=own), tempfile.TemporaryDirectory() as tmp:
+                rows, _ = self.own_desktop_run(Path(tmp), own=own)
+                self.assertEqual([next(iter(r['cells'].values()))['status'] for r in rows], ['green', 'not_run'])
+                self.assertIn('left no result', rows[1]['cells']['long_recording']['assertion'])
+
+    def test_a_builder_that_is_not_reached_has_a_row_for_its_own_desktop_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nightly.save(root/'identity.json', dict(driver=BUILD, gitCommit=BUILD))
+            with patch.object(nightly, 'command', side_effect=OSError(5, 'broken')):
+                rows = nightly.run_host('m74', dict(ssh=['ssh', 'b'], root=str(root/'repo'), config='/private',
+                                                    rows=[dict(name='guest', desktop='mint-cinnamon-x11')]),
+                                        'vtest', root, root/'inputs.tar', root, own_desktop=True)
+            self.assertEqual({c['status'] for r in rows for c in r['cells'].values()}, {'not_run'})
+            self.assertEqual(rows[-1]['desktop'], 'mint-cinnamon-x11 (own desktop)')
+
+    def test_a_frozen_recording_is_reported_as_red_and_one_that_could_not_run_is_not(self):
+        for status in ('red', 'not_run'):
+            with self.subTest(status), tempfile.TemporaryDirectory() as tmp:
+                row = nightly.own_desktop_row('k72', dict(gitCommit=BUILD, driver=BUILD),
+                                              dict(status=status, assertion='the picture stopped at 16.3 s', seconds=309), '/e')
+                result = dict(release='v26.1224.1-nightly', build=BUILD, date='2026-12-24T13:00:00Z', desktops=[row])
+                self.assertEqual(nightly.eligible_desktops(result), 0)   # it says nothing about the virtual machines' runs
+                github = FakeGitHub()
+                nightly.publish(github, result, Path(tmp))
+                issues = [w for w in github.writes if w[0] == 'issue' and w[1] == 'nightly: kubuntu-kde-wayland (own desktop) failing']
+                self.assertEqual(len(issues), status == 'red')
+                if issues:
+                    self.assertIn('**Two-minute recording**: the picture stopped at 16.3 s', issues[0][3])
+                text = (Path(tmp)/'results.md').read_text()
+                self.assertIn('Two-minute recording', text)
+                self.assertIn('🔴' if status == 'red' else 'the picture stopped at 16.3 s |', text)
+
     def test_fedora_activation_still_refuses_a_covered_target(self):
         from test_surface_input_guards import context
         from tools.lab.surface_driver.api import RecipeFailed

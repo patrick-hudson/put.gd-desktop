@@ -177,6 +177,19 @@ class Nightly(unittest.TestCase):
         self.assertFalse(free(at(18), running=True))
         self.assertFalse(free(at(18), timeout=20 * 3600))
 
+    def test_only_tier_1s_own_check_starts_while_tier_1_has_the_builders(self):
+        seen = dict(host='d69', now=at(14), nightly_running=True, nightly_ended=False, nightly_locked=False, until=None, note='is not there',
+                    desktop=None, jobs=0, quiet=False, guests=0, load=0, cpus=8, disk_usable=True, disk_free=1000, ram_free=1000, promised=[0, 0])
+
+        def why(**other):
+            return guard.refusal(dict(seen, **other), 1, 1, 600, False)
+        self.assertIn('is running here', why())
+        with mock.patch.dict(guard.os.environ, {guard.TIER1_VARIABLE: '1'}):
+            self.assertIsNone(why())
+            self.assertIsNone(why(nightly_running=False))
+            self.assertIn('still holds a lock here', why(nightly_locked=True))
+            self.assertIn('the load is', why(load=9))
+
 
 NOTE = {'machine': 'k72', 'date': '2026-12-22', 'from': '2026-12-22T12:04:00Z', 'until': '2026-12-22T16:45:00Z', 'said_by': 'the Sr Manager',
         'run': {'tag': 'v26.1222.9554-nightly', 'started': '2026-12-22T11:37:00Z'}}

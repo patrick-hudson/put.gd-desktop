@@ -181,7 +181,7 @@ def summary(result, identity, checks):
             if name in row:
                 item[name] = hex_id(row[name], size)
         for flow, cell in row['cells'].items():
-            require(flow in nightly.FLOWS)
+            require(flow in nightly.LABELS)
             item['cells'][flow] = dict(outcome(cell), attempts=[outcome(a) for a in cell.get('attempts', [])])
         rows.append(item)
     return dict(schema=1, build=hex_id(result['build'], 40), driver=hex_id(identity['driver'], 40),
