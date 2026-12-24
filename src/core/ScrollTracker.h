@@ -724,6 +724,24 @@ class ScrollTracker {
   long long extentLo0_ = 0, extentHi0_ = 0;  // the image's extent before the last placed frame (compose)
   int pageBgBin_ = -1;             // the colour bin most often behind text that moved with the page; -1 none yet
   bool pageBackgroundBin(int bin) const;
+  // Active page background when a page changes colour partway down (#3657):
+  // measured from plain rows strictly above and below moving text so vertical
+  // letter stems and thick glyphs do not bias it. The active colour stays
+  // while moving text still stands on it; once the page scrolls past it with
+  // none, the new dominant colour takes over and the old colour (and bars
+  // still in it) stops counting as the page's background.
+  bool pageSwitched_ = false;
+  uint32_t activeBgColour_ = 0;
+  unsigned activeBgCell_ = 0;
+  int activeBgMissRows_ = 0;
+  struct MissedBg {
+    uint32_t colour = 0;
+    int count = 0;
+  };
+  std::array<MissedBg, 16> missBg_{};
+  int missBgAll_ = 0;
+  std::array<MissedBg, 16> missPlain_{};
+  int missPlainAll_ = 0;
   // The page's own background as a colour, not a brightness: in a dark window
   // a title bar, a pane, a box and the desktop under the window's edge are as
   // bright as the page and of other colours. The colours seen behind the text

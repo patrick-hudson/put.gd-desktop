@@ -6933,6 +6933,130 @@ void testSideMenuComesLoose() {
   check(("side menu that comes loose: its text is drawn once, " + std::to_string(again) + " pixels of it again").c_str(), again == 0);
 }
 
+// #3657: a shop's white page turns black on the way down, or the other way
+// round, under bars that stay. put.gd went on taking the first colour for the
+// page's: white areas came where the page is black, and with a dark button or
+// bar whole headings and paragraphs went missing. And what must stay as it is:
+// a banner in the colour of a card or of the page's dark part is kept out.
+struct PageTurn {
+  const char* name;
+  uint32_t first, second;        // the page's colour before and after row 2200
+  uint32_t card;                 // cards on the first colour; 0 none
+  uint32_t header, foot;         // bars across the frame, 60 and 130 rows; 0 none
+  bool late;                     // the bar at the bottom opens on the way
+  uint32_t button;               // a small one in the corner; 0 none
+};
+
+void testPageTurns(const PageTurn& p, const std::vector<int>& steps) {
+  constexpr int W = 800, H = 600, kTurn = 2200, kEnd = 5200;
+  constexpr uint32_t kLight = 0xebebeb, kDark = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  const auto ink = [&](uint32_t on) { return (on & 0xff) > 0x80 ? kDark : kLight; };
+  std::mt19937 any(3657);  // no two lines alike, or a step could land on another one
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t on, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, ink(on), letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kTurn, p.first);
+  fillBox(page, 0, kTurn, W, kEnd, p.second);
+  for (int y = 40, k = 0; y < kEnd - 200; ++k) {
+    const uint32_t on = y < kTurn ? p.first : p.second;
+    if (p.first != p.second && y < kTurn && y > kTurn - 200) {
+      y = kTurn + 40;
+      continue;
+    }
+    prose(page, 80, y, 2 + k % 2, on, 16);
+    y += 50;
+    for (int n = 2 + k * 3 % 5; n > 0; --n, y += 24) prose(page, 80, y, 6 + n % 3, on, 8);
+    y += 30 + k * 37 % 90;
+    if (p.card && (p.first == p.second ? y < kEnd - 560 : y < kTurn - 560)) {
+      fillBox(page, 80, y, 720, y + 240, p.card);
+      prose(page, 100, y + 20, 3, p.card, 16);
+      for (int n = 0; n < 6; ++n) prose(page, 100, y + 60 + 26 * n, 8, p.card, 8);
+      y += 280;
+    }
+  }
+  const auto bar = [&](int h, uint32_t on, bool top) {
+    Buf b{W, h, std::vector<uint8_t>(size_t(W) * size_t(h) * 4, 255)};
+    fillBox(b, 0, 0, W, h, on);
+    if (h > 90)
+      for (int n = 0; n < 3; ++n) prose(b, 60, 20 + 34 * n, 6, on, 8);
+    else
+      prose(b, 60, h / 2 - 6, 4, on, 8);
+    fillBox(b, 620, h / 2 - 16, 740, h / 2 + 16, 0x3366cc);
+    fillBox(b, 0, top ? h - 1 : 0, W, top ? h : 1, (on & 0xff) > 0x80 ? 0xd7d7d7 : 0x3c3c3c);
+    return b;
+  };
+  const Buf header = bar(60, p.header, true), foot = bar(130, p.foot, false);
+  const auto over = [&](Buf& f, const Buf& what, int y) {
+    std::memcpy(&f.px[size_t(y) * W * 4], what.px.data(), what.px.size());
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    if (p.header) over(f, header, 0);
+    if (p.foot && (!p.late || y >= kEnd * 2 / 5)) over(f, foot, H - 130);
+    if (p.button) {
+      fillBox(f, 670, 546, 780, 580, p.button);
+      drawLetters(f, 690, 556, "Ask us", ink(p.button), 12, 14);
+    }
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    // A frame it isn't sure of may be left out; a wrong place may not.
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = std::string("a page that changes colour, ") + p.name + " (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  // Not the first and the last screenful: what the bars leave there has nothing to do with the page's colour.
+  int wrong = 0, first = -1, last = -1;
+  for (int y = H; y < kEnd - H; ++y)
+    for (int c = 0; c < W / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrong;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "the page is whole, " + std::to_string(wrong) + " pieces of 8 pixels wrong, rows " + std::to_string(first) + " to " +
+         std::to_string(last)).c_str(), wrong <= 40);
+}
+
+void testPagesThatChangeColour() {
+  constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kNavy = 0x0d1738, kTeal = 0x1a6b70;
+  const std::vector<int> slow{23, 31, 27, 36}, mid{90, 71, 104, 83};
+  for (const auto& steps : {slow, mid}) {
+    testPageTurns({"white to black, white bars", kWhite, kBlack, 0, kWhite, kWhite, false, 0}, steps);
+    testPageTurns({"black to white, black bars", kBlack, kWhite, 0, kBlack, kBlack, false, 0}, steps);
+    testPageTurns({"white to black, a white banner that opens late", kWhite, kBlack, 0, 0, kWhite, true, 0}, steps);
+    testPageTurns({"white to black, a white bar and a black button", kWhite, kBlack, 0, kWhite, 0, false, kBlack}, steps);
+    // These come out whole without a rule for it, and have to go on doing so.
+    testPageTurns({"white to black, a black button", kWhite, kBlack, 0, 0, 0, false, kBlack}, steps);
+    testPageTurns({"black to white, a white button", kBlack, kWhite, 0, 0, 0, false, kWhite}, steps);
+    testPageTurns({"white to black, a navy banner that opens late", kWhite, kBlack, 0, 0, kNavy, true, 0}, steps);
+    testPageTurns({"white to navy, a navy banner that opens late", kWhite, kNavy, kNavy, 0, kNavy, true, 0}, steps);
+    testPageTurns({"white throughout, teal cards and a teal banner that opens late", kWhite, kWhite, kTeal, 0, kTeal, true, 0}, steps);
+  }
+}
+
 void testEditorWindows() {
   std::vector<int> wheel100, wheel125;
   for (int k = 0; k <= 65; k += 3) wheel100.push_back(k * 18);
@@ -7788,6 +7912,7 @@ constexpr Group groups[] = {
     {"aliases", testAliases},
     {"uneven", testUnevenLines},
     {"lost", testLostWheelSteps},
+    {"colour", testPagesThatChangeColour},
 };
 }  // namespace
 

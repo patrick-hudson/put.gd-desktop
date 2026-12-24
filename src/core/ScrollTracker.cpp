@@ -4410,6 +4410,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   strictRows(beyond, nullptr, nullptr);
   const auto onPage = [&](int y) { return y >= 0 && y < H && !beyond[size_t(std::min(y / R, blockRowCount_ - 1))]; };
   std::array<Votes, 4> apart;
+  const unsigned bgCellStart = pageSwitched_ ? activeBgCell_ : pageCell_;
   for (int y = 0; y < H; ++y) {
     const bool fwd = y + d >= 0 && y + d < H, back = y - d >= 0 && y - d < H;
     // Where neither frame shows where the page moved this row, a cell that
@@ -4421,8 +4422,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     const auto exclAt = [&](int yy) { return &exclLane16_[size_t(std::min(yy / R, blockRowCount_ - 1)) * C]; };
     votes(cur.cellRow(y), ref.cellRow(y), cur.cellTexRow(y), ref.cellTexRow(y), fwd ? ref.cellRow(y + d) : nullptr,
           back ? cur.cellRow(y - d) : nullptr, fwd ? exclAt(y + d) : nullptr, back ? exclAt(y - d) : nullptr, C, tol, tol / 8,
-          pageCell_, &(middle ? apart[0] : stay)[base], &(middle ? apart[1] : stayFlat)[base], &(middle ? apart[2] : move)[base],
-          &(middle ? apart[3] : astray)[base]);
+          bgCellStart, &(middle ? apart[0] : stay)[base], &(middle ? apart[1] : stayFlat)[base],
+          &(middle ? apart[2] : move)[base], &(middle ? apart[3] : astray)[base]);
   }
   // They count in the columns whose other rows do not show text moving with
   // the page: there something may stand still in those rows only.
@@ -4729,8 +4730,26 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
         behindSeen_[size_t(b)] += uint64_t(behind[size_t(b)]);
       }
     }
-    const auto pageLike = [&](int colour) {
+    const auto nearRgb = [](uint32_t a, uint32_t b, int lim) {
+      for (int s = 0; s < 24; s += 8)
+        if (std::abs(int((a >> s) & 255u) - int((b >> s) & 255u)) > lim) return false;
+      return true;
+    };
+    const auto nearBgColour = [&](uint32_t a, uint32_t b) { return nearRgb(a, b, 12); };
+    const auto rgbBright = [](uint32_t col) {
+      return ((col & 0xFFu) + 2u * ((col >> 8) & 0xFFu) + ((col >> 16) & 0xFFu)) * 16u;
+    };
+    const auto isActiveBg = [&](int colour, uint32_t rgb, bool hasRgb) {
       const int bin = std::min(255, colour / 64);
+      if (absDiff(uint16_t(bin * 64 + 32), uint16_t(activeBgCell_)) > tol) return false;
+      return !hasRgb || nearRgb(rgb, activeBgColour_, 12);
+    };
+    const auto pageLike = [&](int colour, uint32_t rgb, bool hasRgb) {
+      const int bin = std::min(255, colour / 64);
+      if (pageSwitched_) {
+        if (isActiveBg(colour, rgb, hasRgb)) return true;
+        return pageBin[size_t(bin)] != 0;
+      }
       if (absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol) return true;
       return pageBin[size_t(bin)] != 0;
     };
@@ -4749,16 +4768,18 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       }
       pageBgBin_ = pageBg;
     }
-    const auto pageBackground = [&](int colour) {
+    const auto pageBackground = [&](int colour, uint32_t rgb, bool hasRgb) {
+      if (pageSwitched_) return isActiveBg(colour, rgb, hasRgb);
       const int bin = std::min(255, colour / 64);
       return absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol || (pageBg >= 0 && std::abs(bin - pageBg) <= reach);
     };
     // A block's flat colour: every cell of its rows one colour in both frames,
-    // strictly where it was, not the first screen's commonest;
+    // strictly where it was, not the active page background;
     // else -1 (flatRaw). flatAt: and no colour of the page's in this pair
     // either. Found when first asked (the flood looks only around what stood
     // still).
     std::vector<int> flatColour(stillNow_.size(), -2);
+    std::vector<uint32_t> flatRgb(stillNow_.size(), 0);
     const auto flatRaw = [&](size_t i) {
       int& out = flatColour[i];
       if (out != -2) return out;
@@ -4774,12 +4795,21 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
         ok = int(absDiff(a, b)) <= strict && (colour < 0 || int(absDiff(a, uint16_t(colour))) <= strict);
         if (colour < 0) colour = a;
       }
-      if (ok && absDiff(uint16_t(colour), pageCell_) > tol) out = colour;
+      if (ok) {
+        const uint32_t rgb = cur.sampleRow(std::min(H - 1, br * R + R / 2))[c];
+        const bool isPage =
+            pageSwitched_ ? (absDiff(uint16_t(colour), uint16_t(activeBgCell_)) <= tol && nearRgb(rgb, activeBgColour_, 12))
+                          : absDiff(uint16_t(colour), pageCell_) <= tol;
+        if (!isPage) {
+          out = colour;
+          flatRgb[i] = rgb;
+        }
+      }
       return out;
     };
     const auto flatAt = [&](size_t i) {
       const int colour = flatRaw(i);
-      return colour >= 0 && !pageLike(colour) ? colour : -1;
+      return colour >= 0 && !pageLike(colour, flatRgb[i], true) ? colour : -1;
     };
 
     // Blocks whose text moved with the page in this pair and nothing in them
@@ -4789,6 +4819,20 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
     // Kept for some frames, as the page's proofs are: a step over half the
     // page's height shows no text twice in the middle rows (#3263).
     // A move of the whole view takes the bars' own text along: it tells nothing.
+    std::array<MissedBg, 16> stepBg{};
+    int stepBgAll = 0;
+    const auto noteBg = [&](std::array<MissedBg, 16>& table, uint32_t col, int add) {
+      size_t rarest = 0;
+      for (size_t k = 0; k < table.size(); ++k) {
+        if (table[k].count && nearBgColour(table[k].colour, col)) {
+          table[k].count += add;
+          return;
+        }
+        if (table[k].count < table[rarest].count) rarest = k;
+      }
+      table[rarest].colour = col;
+      table[rarest].count += add;
+    };
     if (viewMoved_) std::fill(textAt_.begin(), textAt_.end(), 0);
     for (size_t i = 0; i < move.size() && !viewMoved_; ++i) {
       if (move[i] <= stay[i] + stayFlat[i] + astray[i] || stillNow_[i] || closed_[i] || excl_[i] || ghost_[i]) continue;
@@ -4808,6 +4852,12 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       if (!plain(y0, y0 - 1) || !plain(y1, y1 + 1) || int(absDiff(cur.cellRow(y0)[c], cur.cellRow(y1)[c])) > strict) continue;
       textOn_[i] = cur.cellRow(y0)[c];
       textAt_[i] = frameSerial_;
+      const uint32_t rgb0 = cur.sampleRow(y0)[c], rgb1 = cur.sampleRow(y1)[c];
+      if (nearBgColour(rgb0, rgb1) && int(absDiff(cur.cellRow(y0)[c], uint16_t(rgbBright(rgb0)))) <= strict &&
+          int(absDiff(cur.cellRow(y1)[c], uint16_t(rgbBright(rgb1)))) <= strict) {
+        noteBg(stepBg, rgb0, 1);
+        ++stepBgAll;
+      }
       // And where it came from: after a long step only the frame before
       // shows text of the page in the rows the step brought in.
       const int from = (top + end) / 2 + d;
@@ -4815,6 +4865,95 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       const size_t was = size_t(std::min(from / R, blockRowCount_ - 1)) * C + c;
       textOn_[was] = cur.cellRow(y0)[c];
       textAt_[was] = frameSerial_;
+    }
+    if (!viewMoved_ && stepBgAll >= 16) {
+      int stepActive = 0;
+      for (const MissedBg& s : stepBg)
+        if (s.count && nearBgColour(s.colour, activeBgColour_)) stepActive += s.count;
+      // Plain background across rows that actually move (outside pinned bars
+      // and side margins): a boxed card or tall code block leaves the page's
+      // own colour in the margins beside it, whereas a full-width colour turn
+      // clears it from both text and moving rows' margins (#3657).
+      std::vector<uint8_t> rowMoved(size_t(Rb), 0);
+      for (int br = 0; br < Rb; ++br)
+        for (int c = cellLo_; c < cellHi_; ++c) {
+          const size_t idx = size_t(br) * C + size_t(c);
+          if (move[idx] >= 3 && move[idx] >= 3u * (stay[idx] + stayFlat[idx]) &&
+              !stillNow_[idx] && !closed_[idx] && !excl_[idx] && !ghost_[idx]) {
+            rowMoved[size_t(br)] = 1;
+            break;
+          }
+        }
+      std::array<MissedBg, 16> stepPlain{};
+      int rowPlainAll = 0, rowPlainActive = 0;
+      for (int br = 0; br < Rb; ++br) {
+        if (!rowMoved[size_t(br)]) continue;
+        const int y = std::min(H - 2, br * R + R / 2);
+        if (y < 0) continue;
+        const uint16_t* cRow0 = cur.cellRow(y);
+        const uint16_t* cRow1 = cur.cellRow(y + 1);
+        const uint16_t* tRow0 = cur.cellTexRow(y);
+        const uint16_t* tRow1 = cur.cellTexRow(y + 1);
+        const uint32_t* sRow0 = cur.sampleRow(y);
+        for (int c = cellLo_; c < cellHi_; ++c) {
+          const size_t idx = size_t(br) * C + size_t(c);
+          if (stillNow_[idx] || closed_[idx] || excl_[idx] || ghost_[idx]) continue;
+          if (tRow0[c] || tRow1[c] || int(absDiff(cRow0[c], cRow1[c])) > strict) continue;
+          const uint32_t rgb = sRow0[c];
+          if (int(absDiff(cRow0[c], uint16_t(rgbBright(rgb)))) > strict) continue;
+          noteBg(stepPlain, rgb, 1);
+          ++rowPlainAll;
+          if (nearBgColour(rgb, activeBgColour_)) ++rowPlainActive;
+        }
+      }
+      if (16 * stepActive >= stepBgAll || (rowPlainAll >= 32 && 8 * rowPlainActive >= rowPlainAll)) {
+        activeBgMissRows_ = 0;
+        missBg_ = {};
+        missBgAll_ = 0;
+        missPlain_ = {};
+        missPlainAll_ = 0;
+      } else {
+        activeBgMissRows_ += std::abs(d);
+        for (const MissedBg& s : stepBg)
+          if (s.count) noteBg(missBg_, s.colour, s.count);
+        missBgAll_ += stepBgAll;
+        for (const MissedBg& s : stepPlain)
+          if (s.count) noteBg(missPlain_, s.colour, s.count);
+        missPlainAll_ += rowPlainAll;
+        if (activeBgMissRows_ >= std::max(1, H / 6) && missBgAll_ >= 32) {
+          uint32_t bestCol = 0;
+          int bestPlain = -1, bestText = 0;
+          for (const MissedBg& s : missBg_) {
+            if (!s.count || nearBgColour(s.colour, activeBgColour_)) continue;
+            int textTotal = 0;
+            for (const MissedBg& t : missBg_)
+              if (t.count && nearBgColour(t.colour, s.colour)) textTotal += t.count;
+            if (16 * textTotal < missBgAll_) continue;
+            int plainTotal = 0;
+            for (const MissedBg& t : missPlain_)
+              if (t.count && nearBgColour(t.colour, s.colour)) plainTotal += t.count;
+            const bool qualifies =
+                4 * textTotal >= missBgAll_ || (missPlainAll_ >= 32 && 4 * plainTotal >= missPlainAll_);
+            if (!qualifies) continue;
+            if (missPlainAll_ >= 32 ? (plainTotal > bestPlain || (plainTotal == bestPlain && textTotal > bestText))
+                                    : (textTotal > bestText)) {
+              bestPlain = plainTotal;
+              bestText = textTotal;
+              bestCol = s.colour;
+            }
+          }
+          if (bestText > 0) {
+            activeBgColour_ = bestCol;
+            activeBgCell_ = rgbBright(bestCol);
+            pageSwitched_ = true;
+            activeBgMissRows_ = 0;
+            missBg_ = {};
+            missBgAll_ = 0;
+            missPlain_ = {};
+            missPlainAll_ = 0;
+          }
+        }
+      }
     }
     // Not in a column where something stood still among the page's rows: what
     // moves there may be that part, come loose (a side menu at the page's end).
@@ -4837,6 +4976,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       // One region that stood still or is pinned, and its background colour.
       part.clear();
       count.fill(0);
+      std::array<uint32_t, 256> partRgb{};
+      std::array<int, 256> partRgbCount{};
       stack.assign(1, int(s0));
       seen[s0] = 1;
       while (!stack.empty()) {
@@ -4845,7 +4986,22 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
         part.push_back(i);
         const int br = i / C, c = i % C;
         for (int y = br * R; y < std::min(H, (br + 1) * R); y += 2)  // every other row is enough
-          if (!cur.cellTexRow(y)[c]) ++count[size_t(std::min(255, cur.cellRow(y)[c] / 64))];
+          if (!cur.cellTexRow(y)[c]) {
+            const size_t bin = size_t(std::min(255, cur.cellRow(y)[c] / 64));
+            ++count[bin];
+            const uint32_t rgb = cur.sampleRow(y)[c];
+            if (int(absDiff(cur.cellRow(y)[c], uint16_t(rgbBright(rgb)))) <= strict) {
+              if (partRgbCount[bin] == 0) {
+                partRgb[bin] = rgb;
+                partRgbCount[bin] = 1;
+              } else if (nearRgb(partRgb[bin], rgb, 12)) {
+                ++partRgbCount[bin];
+              } else if (--partRgbCount[bin] == 0) {
+                partRgb[bin] = rgb;
+                partRgbCount[bin] = 1;
+              }
+            }
+          }
         const int nb[4] = {br > 0 ? i - C : -1, br + 1 < Rb ? i + C : -1, c > 0 ? i - 1 : -1, c + 1 < C ? i + 1 : -1};
         for (int k : nb)
           if (k >= 0 && seed[size_t(k)] && !seen[size_t(k)]) {
@@ -4854,25 +5010,30 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
           }
       }
       int bg = -1, best = 0;
+      uint32_t bgRgb = 0;
+      bool hasBgRgb = false;
       for (int v = 0; v < 256; ++v)
         if (count[size_t(v)] > best) {
           best = count[size_t(v)];
           bg = v * 64 + 32;
+          bgRgb = partRgb[size_t(v)];
+          hasBgRgb = partRgbCount[size_t(v)] > 0;
         }
       // A pinned part's own plain colour (#1538: a cookie banner's sides out
       // to the frame's edges over a page's empty margins) is held back with
       // it unless it is the page's own background so far, also where
       // something of that colour moves with the page in this pair (a dark
       // photo, an advertisement in the banner's colour).
-      if (bg < 0 || pageBackground(bg)) continue;
+      if (bg < 0 || pageBackground(bg, bgRgb, hasBgRgb)) continue;
       const auto flatOf = [&](size_t i) {
         const int colour = flatRaw(i);
-        return colour >= 0 && !pageBackground(colour) ? colour : -1;
+        return colour >= 0 && !pageBackground(colour, flatRgb[i], true) ? colour : -1;
       };
       const int id = regions++;
       // Its own blocks of that colour are where its edge is looked for.
       for (int i : part)
-        if (flatOf(size_t(i)) >= 0 && absDiff(uint16_t(flatOf(size_t(i))), uint16_t(bg)) <= tol) {
+        if (flatOf(size_t(i)) >= 0 && absDiff(uint16_t(flatOf(size_t(i))), uint16_t(bg)) <= tol &&
+            (!pageSwitched_ || !hasBgRgb || nearRgb(flatRgb[size_t(i)], bgRgb, 12))) {
           flooded[size_t(i)] = 1;
           floodId[size_t(i)] = id;
         }
@@ -4902,6 +5063,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
             if (k < 0 || seed[size_t(k)] || stillNow_[size_t(k)] || pageId[size_t(k)] == id) continue;
             const int fc = flatOf(size_t(k));
             if (fc < 0 || absDiff(uint16_t(fc), uint16_t(bg)) > tol) continue;
+            if (pageSwitched_ && hasBgRgb && !nearRgb(flatRgb[size_t(k)], bgRgb, 12)) continue;
             if (toPage) {
               pageId[size_t(k)] = id;
             } else {
@@ -5027,6 +5189,51 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
             }
         }
         if ((c1 - c0 + 1) * 3 < C || (r1 - r0 + 1) * 3 > blockRowCount_) continue;
+        if (pageSwitched_) {
+          // A pinned bar whose background matches the switched page's colour
+          // is not flood-filled; include a stationary horizontal border line
+          // 1-2 block rows outside it when no moving text lies between them.
+          const auto borderRow = [&](int r, int& loC, int& hiC) {
+            int kept = 0;
+            loC = c0;
+            hiC = c1;
+            for (int c = 0; c < C; ++c) {
+              const size_t k = size_t(r) * C + size_t(c);
+              if (excl_[k] || stay[k] < 1 || move[k] != 0 || astray[k] != 0) continue;
+              if (c >= c0 && c <= c1) ++kept;
+              loC = std::min(loC, c);
+              hiC = std::max(hiC, c);
+            }
+            return kept >= 16 && 4 * kept >= (c1 - c0 + 1);
+          };
+          const auto plainGap = [&](int r) {
+            for (int c = c0; c <= c1; ++c) {
+              const size_t k = size_t(r) * C + size_t(c);
+              if (move[k] >= 3 || astray[k] >= 3) return false;
+            }
+            return true;
+          };
+          for (int step = 1; step <= 2 && r0 - step >= 0; ++step) {
+            if (step == 2 && !plainGap(r0 - 1)) break;
+            int loC = c0, hiC = c1;
+            if (borderRow(r0 - step, loC, hiC)) {
+              r0 -= step;
+              c0 = loC;
+              c1 = hiC;
+              break;
+            }
+          }
+          for (int step = 1; step <= 2 && r1 + step < blockRowCount_; ++step) {
+            if (step == 2 && !plainGap(r1 + 1)) break;
+            int loC = c0, hiC = c1;
+            if (borderRow(r1 + step, loC, hiC)) {
+              r1 += step;
+              c0 = loC;
+              c1 = hiC;
+              break;
+            }
+          }
+        }
         for (int r = r0; r <= r1; ++r)
           for (int c = c0; c <= c1; ++c) hold[size_t(r) * C + c] = 1;
       }
@@ -6430,6 +6637,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
 bool ScrollTracker::pageBackgroundBin(int bin) const {
   const unsigned tol = unsigned(opts_.cellTolerance);
   const int reach = int(tol / 64);
+  if (pageSwitched_) return absDiff(uint16_t(std::min(255, bin) * 64 + 32), uint16_t(activeBgCell_)) <= tol;
   return absDiff(uint16_t(std::min(255, bin) * 64 + 32), uint16_t(pageCell_)) <= tol ||
          (pageBgBin_ >= 0 && std::abs(bin - pageBgBin_) <= reach);
 }
@@ -6458,6 +6666,11 @@ void ScrollTracker::noteBehindColour(uint32_t colour) {
 }
 
 bool ScrollTracker::pageBackgroundColour(uint32_t colour) const {
+  if (pageSwitched_) {
+    for (int s = 0; s < 24; s += 8)
+      if (std::abs(int((colour >> s) & 255u) - int((activeBgColour_ >> s) & 255u)) > 12) return false;
+    return true;
+  }
   if (sameColour(colour, pageColour_)) return true;
   // The kept colours that are this one (a shade apart in a dithered or
   // slowly shaded background count together), once enough were counted for
@@ -6623,48 +6836,49 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         // onto or overrule an existing provisional cell; flat header/footer
         // chrome matching pageColour_ outside pageRow/inArea must never punch
         // holes into provisional video pixels (#2510).
-        if (!inDyn && (open[w] & plain[w] & bit) && !((store_->ver[at + size_t(w)] | blk[w]) & bit) &&
-            (inArea || (!hasProv && pageBackgroundBin(v)))) {
+        if (!inDyn && (open[w] & plain[w] & bit) && !((store_->ver[at + size_t(w)] | blk[w]) & bit)) {
           const uint32_t now = cellSample(px, c, P, width_);
-          // Above and under the page's rows, and in their first and last
-          // block row where a bar may lie in it, the page's own background is
-          // a colour; in the rows between, as bright as the page counts as it
-          // did (a pale box of the page in a column that showed no text
-          // lately).
-          if (strict && !pageColouredCell(px, c)) {
-            put(c);
-            continue;
-          }
-          int count = votes[c] & 0x7F;
-          bool fromArea = (votes[c] & 0x80) != 0;
-          const bool agrees = count > 0 && std::abs(int(val[c]) - int(v)) <= same &&
-                              sameColour(lead[c], now);
-          if (count == 0) {
-            take = true;
-            count = 1;
-            fromArea = inArea;
-          } else if (agrees) {
-            count = std::min(127, count + 1);
-            if (inArea && !fromArea) {
-              take = true;
-              fromArea = true;
+          if (inArea || (!hasProv && (pageSwitched_ ? pageBackgroundColour(now) : pageBackgroundBin(v)))) {
+            // Above and under the page's rows, and in their first and last
+            // block row where a bar may lie in it, the page's own background is
+            // a colour; in the rows between, as bright as the page counts as it
+            // did (a pale box of the page in a column that showed no text
+            // lately).
+            if (strict && !pageColouredCell(px, c)) {
+              put(c);
+              continue;
             }
-          } else if (--count == 0) {
-            take = true;
-            count = 1;
-            fromArea = inArea;
+            int count = votes[c] & 0x7F;
+            bool fromArea = (votes[c] & 0x80) != 0;
+            const bool agrees = count > 0 && std::abs(int(val[c]) - int(v)) <= same &&
+                                sameColour(lead[c], now);
+            if (count == 0) {
+              take = true;
+              count = 1;
+              fromArea = inArea;
+            } else if (agrees) {
+              count = std::min(127, count + 1);
+              if (inArea && !fromArea) {
+                take = true;
+                fromArea = true;
+              }
+            } else if (--count == 0) {
+              take = true;
+              count = 1;
+              fromArea = inArea;
+            }
+            if (take) {
+              val[c] = v;
+              lead[c] = now;
+            }
+            votes[c] = uint8_t(count | (fromArea ? 0x80 : 0));
+            // A cell seen once, overruled only by plain votes from the page's area.
+            if (hasProv && inArea && fromArea && count >= 2 && agrees) {
+              store_->prov[at + size_t(w)] &= ~bit;
+              take = true;
+            }
+            if ((store_->prov[at + size_t(w)] & bit)) take = false;
           }
-          if (take) {
-            val[c] = v;
-            lead[c] = now;
-          }
-          votes[c] = uint8_t(count | (fromArea ? 0x80 : 0));
-          // A cell seen once, overruled only by plain votes from the page's area.
-          if (hasProv && inArea && fromArea && count >= 2 && agrees) {
-            store_->prov[at + size_t(w)] &= ~bit;
-            take = true;
-          }
-          if ((store_->prov[at + size_t(w)] & bit)) take = false;
         }
         if (take && !(votes[c] & 0x80) && !(beside[w] & bit)) {
           // Seen only where the screen does not show the page: the page's
@@ -6976,6 +7190,8 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
         pageColour_ = k;
       }
     pageCell_ = ((pageColour_ & 0xFFu) + 2u * ((pageColour_ >> 8) & 0xFFu) + ((pageColour_ >> 16) & 0xFFu)) * 16u;
+    activeBgColour_ = pageColour_;
+    activeBgCell_ = pageCell_;
   }
   const bool young = learnedSteps_ < opts_.pinAfterSteps + 1;
   // Nor the first or the last screen: a frame of a move of the whole view
@@ -10471,7 +10687,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   // (#1538): an advertisement's plain colour below its artwork, a banner's
   // sides. They are its, not the page's: drawn from the screen it is drawn
   // from, never from the other.
-  const auto ownersIn = [&](const FrameCopy& copy, std::vector<int>& cells) {
+  const auto ownersIn = [&](const FrameCopy& copy, std::vector<int>& cells, bool topSide) {
     const unsigned tol = unsigned(opts_.cellTolerance);
     std::vector<int> owner = label;
     if (cells.empty()) cells = cellsOf(copy);
@@ -10515,7 +10731,8 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
           }
         if (best > 0) break;
       }
-      if (bgOf[g] >= 0 && absDiff(uint16_t(bgOf[g]), pageCell_) <= tol) bgOf[g] = -1;
+      const unsigned endCell = (!topSide && pageSwitched_) ? activeBgCell_ : pageCell_;
+      if (bgOf[g] >= 0 && absDiff(uint16_t(bgOf[g]), endCell) <= tol) bgOf[g] = -1;
     }
     // And the block around each part (its edge, as the closed mask has it).
     std::vector<uint8_t> noCrossFromLeft, noCrossFromRight;
@@ -10583,7 +10800,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   }
   for (const FrameCopy* copy : {&topCopy_, &bottomCopy_}) {
     const bool topSide = copy == &topCopy_;
-    const std::vector<int> owner = ownersIn(*copy, topSide ? topCells : bottomCells);
+    const std::vector<int> owner = ownersIn(*copy, topSide ? topCells : bottomCells, topSide);
     const bool haveBeyond = pageRow0 <= pageRow1 && copy->beyond.size() == size_t(R) * C;
     for (int y = 0; y < height_; ++y) {
       const long long p = copy->pos + y;
