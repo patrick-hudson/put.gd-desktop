@@ -73,13 +73,43 @@ DROPPED_ENV = frozenset({'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJE
                          'GIT_CONFIG', 'GIT_CONFIG_PARAMETERS', 'GIT_CURL_VERBOSE', 'LANGUAGE',
                          'GH_TOKEN', 'GITHUB_TOKEN'})
 CLONE_CONFIG = (('core.hooksPath', '/dev/null'), ('core.autocrlf', 'false'), ('core.safecrlf', 'false'),
-                ('core.fileMode', 'true'), ('commit.gpgSign', 'false'), ('rebase.autoStash', 'false'),
+                ('core.fileMode', 'true'), ('core.logAllRefUpdates', 'false'),
+                ('core.multiPackIndex', 'false'), ('gc.autoDetach', 'false'),
+                ('maintenance.autoDetach', 'false'), ('maintenance.strategy', 'gc'),
+                ('commit.gpgSign', 'false'), ('rebase.autoStash', 'false'),
                 ('remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'),
                 ('remote.origin.promisor', 'true'), ('remote.origin.partialCloneFilter', 'blob:none'),
                 ('remote.origin.tagOpt', '--no-tags'))
+BASE_SPARSE = ('/*', '!/*/', '/tools/')
+STAGING_OBJECTS = '.git/putgd-staging-objects'
 # Evidence is stored byte for byte, whatever a .gitattributes in a record or the repository says.
 ATTRIBUTES = '* -text -ident -filter -working-tree-encoding\n'
 secrets = []
+
+
+def absorb_objects(source, target):
+    """Move staged git objects into the clone's object store so an unpushed commit stays intact."""
+    pack_src = source / 'pack'
+    if pack_src.is_dir():
+        pack_dst = target / 'pack'
+        pack_dst.mkdir(parents=True, exist_ok=True)
+        # Move .pack and .promisor markers before .idx so git never sees an unpromisor pack.
+        for entry in sorted(pack_src.iterdir(), key=lambda path: (path.suffix == '.idx', path.name)):
+            if not entry.name.startswith('pack-') or entry.is_dir():
+                continue
+            dest = pack_dst / entry.name
+            if not dest.exists():
+                os.replace(entry, dest)
+    for entry in source.iterdir():
+        if len(entry.name) == 2 and all(ch in '0123456789abcdef' for ch in entry.name) and entry.is_dir():
+            dest_dir = target / entry.name
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            for obj in entry.iterdir():
+                if obj.name.startswith('tmp_') or not obj.is_file():
+                    continue
+                dest = dest_dir / obj.name
+                if not dest.exists():
+                    os.replace(obj, dest)
 
 
 class EvidenceError(Exception):
@@ -228,7 +258,19 @@ class Clone:
                                 f'`git -C {self.path} remote set-url origin <url>`.')
         for key, value in CLONE_CONFIG:
             self.git('config', key, value)
-        attributes = self.path / '.git/info/attributes'
+        git_dir = self.path / '.git'
+        logs = git_dir / 'logs'
+        if logs.exists():
+            shutil.rmtree(logs)
+        pack_dir = git_dir / 'objects/pack'
+        if pack_dir.is_dir():
+            for stale in pack_dir.glob('multi-pack-index*'):
+                if stale.is_dir():
+                    shutil.rmtree(stale)
+                else:
+                    stale.unlink(missing_ok=True)
+        self.recover_staging()
+        attributes = git_dir / 'info/attributes'
         attributes.parent.mkdir(exist_ok=True)
         attributes.write_text(ATTRIBUTES)
         # Sparse patterns come first: one checkout without them downloads the whole repository.
@@ -240,15 +282,64 @@ class Clone:
                  hint=f'Check the network and access to {self.remote}: configure a git credential helper '
                       '(for example `gh auth setup-git`) or set GH_TOKEN, then run again.')
 
+    def reset_sparse_patterns(self):
+        sparse_file = self.path / '.git/info/sparse-checkout'
+        sparse_file.parent.mkdir(exist_ok=True)
+        sparse_file.write_text('\n'.join(BASE_SPARSE) + '\n')
+
     def sparse(self, name=None):
-        patterns = ['/*', '!/*/', '/tools/']
+        patterns = list(BASE_SPARSE)
         if name:
             patterns.append(f'/records/{name}')
         self.git('sparse-checkout', 'set', '--no-cone', *patterns)
 
-    def discard(self):
-        self.git('reset', '-q', '--hard', 'origin/main')
-        self.git('clean', '-fdqx')
+    def recover_staging(self):
+        staging = self.path / STAGING_OBJECTS
+        if staging.exists():
+            absorb_objects(staging, self.path / '.git/objects')
+            shutil.rmtree(staging)
+
+    @contextlib.contextmanager
+    def staging_objects(self, base):
+        """Keep transient record blobs out of the cache clone's persistent object store.
+
+        Blobs written for a publish or fetched for a single record live in a disposable object
+        directory with .git/objects as an alternate, so they never accumulate as local objects or
+        trigger promisor-pack duplication on later fetches. If a commit cannot be pushed, its
+        objects are moved into .git/objects so nothing is lost.
+        """
+        staging = self.path / STAGING_OBJECTS
+        if staging.exists():
+            shutil.rmtree(staging)
+        (staging / 'pack').mkdir(parents=True)
+        (staging / 'info').mkdir(parents=True)
+        saved = (self.env.get('GIT_OBJECT_DIRECTORY'), self.env.get('GIT_ALTERNATE_OBJECT_DIRECTORIES'))
+        self.env['GIT_OBJECT_DIRECTORY'] = str(staging)
+        self.env['GIT_ALTERNATE_OBJECT_DIRECTORIES'] = str(self.path / '.git/objects')
+        keep = {'objects': False}
+        try:
+            yield keep
+        finally:
+            cleaned = False
+            try:
+                if keep['objects']:
+                    absorb_objects(staging, self.path / '.git/objects')
+                else:
+                    self.reset_sparse_patterns()
+                    self.git('checkout', '-q', '-f', '-B', 'main', base)
+                    self.git('update-ref', 'refs/remotes/origin/main', base)
+                    self.git('clean', '-fdqx')
+                    self.sparse()
+                cleaned = True
+            finally:
+                for key, old in (('GIT_OBJECT_DIRECTORY', saved[0]),
+                                 ('GIT_ALTERNATE_OBJECT_DIRECTORIES', saved[1])):
+                    if old is None:
+                        self.env.pop(key, None)
+                    else:
+                        self.env[key] = old
+                if cleaned and staging.exists():
+                    shutil.rmtree(staging)
 
     def resync(self):
         """Return the clone to origin/main, keeping and reporting what a failed run left behind."""
@@ -267,8 +358,10 @@ class Clone:
             if dirty:
                 note(f'Discarding {len(dirty)} uncommitted paths left in {self.path}; they were never pushed. '
                      'Publish from the source directory to put them on the evidence repository.')
+        self.reset_sparse_patterns()
         self.git('checkout', '-q', '-f', '-B', 'main', 'origin/main')
         self.git('clean', '-fdqx')
+        self.sparse()
 
     def keep_unpushed(self, tip):
         subjects = self.git('log', '--format=%h %s', 'origin/main..' + tip).splitlines()
@@ -621,9 +714,8 @@ def publish(args):
             return
         checkout, source_sha = invoking_checkout()
         clone.commit_identity(checkout)
-        clone.sparse(name)
-        committed = False
-        try:
+        with clone.staging_objects(base) as keep:
+            clone.sparse(name)
             target = clone.path / record
             place_files(source, target, [(path[len(record) + 1:], wanted[path][0]) for path in added + changed])
             check_record(clone, target, name)
@@ -651,12 +743,10 @@ def publish(args):
                 return
             clone.git('commit', '-q', '--no-verify', '--cleanup=whitespace', '-F', '-',
                       stdin=commit_message(name, title, source_sha, reason))
-            committed = True
-        finally:
-            if not committed:
-                clone.discard()
-        pushed = clone.push()
-        result = dict(plan, status='published', **record_links(clone, pushed, name))
+            keep['objects'] = True
+            pushed = clone.push()
+            keep['objects'] = False
+            result = dict(plan, status='published', **record_links(clone, pushed, name))
         print_result(result, args.json, f'Published {record} at {pushed} ({counts}).')
 
 
@@ -705,16 +795,17 @@ def fetch(args):
         commit = clone.head()
         if not clone.entry_type(commit, record):
             raise EvidenceError(f'No record named {name} at {commit}. Check the name in the records/ index.')
-        clone.sparse(name)
-        destination.mkdir(parents=True, exist_ok=True)
-        for path, (mode, _) in clone.files(commit, record).items():
-            target = destination / (path[len(record) + 1:] or Path(path).name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if mode == '120000':
-                target.symlink_to(os.readlink(clone.path / path))
-            else:
-                shutil.copyfile(clone.path / path, target)
-                target.chmod(0o755 if mode == '100755' else 0o644)
+        with clone.staging_objects(commit):
+            clone.sparse(name)
+            destination.mkdir(parents=True, exist_ok=True)
+            for path, (mode, _) in clone.files(commit, record).items():
+                target = destination / (path[len(record) + 1:] or Path(path).name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if mode == '120000':
+                    target.symlink_to(os.readlink(clone.path / path))
+                else:
+                    shutil.copyfile(clone.path / path, target)
+                    target.chmod(0o755 if mode == '100755' else 0o644)
         note(f'Fetched {name} at {commit}')
         print(scrub(str(destination)))
 

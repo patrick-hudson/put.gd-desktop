@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import sys
@@ -328,6 +329,191 @@ class TokenTests(EvidenceBase):
         self.assertIn('must not embed credentials', result.stderr)
         self.assert_clean(result.stdout, result.stderr)
         self.assertFalse(self.clone.exists())
+
+
+class CacheSizeTests(EvidenceBase):
+    @staticmethod
+    def payload(seed, size):
+        return random.Random(seed).randbytes(size)
+
+    @staticmethod
+    def object_bytes(clone):
+        objects = clone / '.git/objects'
+        return sum(path.stat().st_size for path in objects.rglob('*') if path.is_file())
+
+    @staticmethod
+    def pack_bytes(clone):
+        pack_dir = clone / '.git/objects/pack'
+        return sum(path.stat().st_size for path in pack_dir.glob('*.pack')) if pack_dir.is_dir() else 0
+
+    def test_cache_clone_stays_small_across_publishes_races_and_fetches(self):
+        clone_b = self.root / 'cache/evidence-b'
+        env_b = self.env(PUTGD_EVIDENCE_DIR=str(clone_b))
+
+        old_blob = self.payload(1, 1024 * 1024)
+        self.tool('publish', str(self.source('2026-01-01-old-large', {
+            'README.md': '# Old large record\n',
+            'capture.bin': old_blob,
+        })), env=env_b)
+
+        # Interleave publishes from two clones, including extending a record that clone A touched last.
+        for index in range(3):
+            name_a = f'2026-12-23-agent-a-{index}'
+            self.tool('publish', str(self.source(name_a, {
+                'README.md': f'# Agent A {index}\n',
+                'clip.bin': self.payload(10 + index, 512 * 1024),
+            })))
+            if index == 0:
+                self.tool('publish', str(self.source('2026-12-23-agent-a-0-ext', {
+                    'extra.bin': self.payload(99, 1024 * 1024),
+                })), '--name', name_a, env=env_b)
+            self.tool('publish', str(self.source(f'2026-12-23-agent-b-{index}', {
+                'README.md': f'# Agent B {index}\n',
+                'other.bin': self.payload(20 + index, 512 * 1024),
+            })), env=env_b)
+
+        # Force a real non-fast-forward push race and rebase on clone A.
+        race_flag = self.root / 'race-fired'
+        race_dir = self.source('2026-12-23-race-peer', {
+            'README.md': '# Peer winning the race\n',
+            'peer.bin': self.payload(30, 512 * 1024),
+        })
+        race_wrapper = self.root / 'race-wrapper'
+        race_wrapper.mkdir()
+        (race_wrapper / 'git').write_text(
+            '#!/bin/sh\n'
+            'if [ "${1:-}" = "push" ] && [ ! -e "$RACE_FLAG" ]; then\n'
+            '    touch "$RACE_FLAG"\n'
+            '    PATH="$CLEAN_PATH" PUTGD_EVIDENCE_DIR="$PEER_CLONE" '
+            '"$PYTHON_BIN" "$EVIDENCE_SCRIPT" publish "$PEER_SRC" >/dev/null 2>&1\n'
+            'fi\n'
+            'exec "$REAL_GIT" "$@"\n'
+        )
+        (race_wrapper / 'git').chmod(0o755)
+        race_env = self.env(
+            PATH=f'{race_wrapper}{os.pathsep}{os.environ["PATH"]}',
+            CLEAN_PATH=os.environ['PATH'],
+            RACE_FLAG=str(race_flag),
+            PEER_CLONE=str(clone_b),
+            PEER_SRC=str(race_dir),
+            PYTHON_BIN=sys.executable,
+            EVIDENCE_SCRIPT=str(self.script),
+        )
+        raced = self.tool('publish', str(self.source('2026-12-23-agent-a-raced', {
+            'README.md': '# Agent A after rebase\n',
+            'raced.bin': self.payload(31, 512 * 1024),
+        })), env=race_env)
+        self.assertIn('Remote main moved; rebasing', raced.stderr)
+        self.assertTrue(race_flag.exists())
+
+        # Extending an existing 1 MiB record (dry-run and real) and fetching it keep the cache tiny.
+        self.tool('publish', str(self.source('2026-01-01-old-large-dry', {
+            'note.txt': 'dry run note\n',
+        })), '--name', '2026-01-01-old-large', '--dry-run')
+        self.tool('publish', str(self.source('2026-01-01-old-large-ext', {
+            'followup.bin': self.payload(32, 512 * 1024),
+        })), '--name', '2026-01-01-old-large')
+        fetched = self.root / 'fetched-old'
+        self.tool('fetch', '2026-01-01-old-large', '--dest', str(fetched))
+        self.assertEqual((fetched / 'capture.bin').read_bytes(), old_blob)
+
+        self.assertLess(self.object_bytes(self.clone), 128 * 1024,
+                        f'cache clone kept too many object bytes: {self.object_bytes(self.clone)}')
+        self.assertFalse((self.clone / 'records').exists())
+        self.assertFalse((self.clone / '.git/putgd-staging-objects').exists())
+        real_git('fsck', '--connectivity-only', cwd=self.clone)
+        published = real_git('ls-tree', '--name-only', 'main', 'records/', cwd=self.bare).splitlines()
+        self.assertIn('records/2026-12-23-agent-a-raced', published)
+        self.assertIn('records/2026-12-23-race-peer', published)
+
+    def test_existing_clone_with_midx_and_non_promisor_pack_does_not_duplicate_packs(self):
+        # Simulate a pre-fix cache clone where git 2.56 geometric maintenance packed local
+        # objects into a non-promisor pack and wrote a multi-pack-index.
+        clone_b = self.root / 'cache/evidence-b'
+        env_b = self.env(PUTGD_EVIDENCE_DIR=str(clone_b))
+        self.tool('link', SEEDED)
+        real_git('checkout', '-q', '-f', '-B', 'main', 'origin/main', cwd=self.clone)
+        record = self.clone / 'records/2026-12-21-legacy'
+        record.mkdir(parents=True)
+        (record / 'README.md').write_text('# Legacy local record\n')
+        (record / 'legacy.bin').write_bytes(self.payload(40, 512 * 1024))
+        real_git('sparse-checkout', 'set', '--no-cone', '/*', '!/*/', '/tools/', '/records/2026-12-21-legacy',
+                 cwd=self.clone)
+        real_git('add', '-A', '-f', '--', 'records/2026-12-21-legacy', cwd=self.clone)
+        real_git('commit', '-q', '-m', 'legacy', cwd=self.clone)
+        real_git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/main', cwd=self.clone)
+        real_git('gc', '-q', cwd=self.clone)
+        real_git('multi-pack-index', 'write', cwd=self.clone)
+        self.assertTrue((self.clone / '.git/objects/pack/multi-pack-index').exists())
+
+        # Round 0 + round 1's fetch may promote the pre-fix non-promisor pack once on git 2.48+;
+        # later rounds must never re-pack it again.
+        packs_after_transition = None
+        for index in range(5):
+            self.tool('publish', str(self.source(f'2026-12-23-small-a-{index}', {
+                'README.md': f'# Small A {index}\n',
+                'a.bin': self.payload(50 + index, 16 * 1024),
+            })))
+            if index == 1:
+                packs_after_transition = self.pack_bytes(self.clone)
+            self.tool('publish', str(self.source(f'2026-12-23-small-b-{index}', {
+                'README.md': f'# Small B {index}\n',
+                'b.bin': self.payload(60 + index, 16 * 1024),
+            })), env=env_b)
+
+        steady_growth = self.pack_bytes(self.clone) - packs_after_transition
+        self.assertLess(steady_growth, 64 * 1024,
+                        f'existing non-promisor pack was duplicated across fetches (+{steady_growth} bytes)')
+        self.assertFalse(list((self.clone / '.git/objects/pack').glob('multi-pack-index*')))
+        self.assertEqual(real_git('config', '--local', '--get', 'core.multiPackIndex', cwd=self.clone), 'false')
+        self.assertEqual(real_git('config', '--local', '--get', 'maintenance.strategy', cwd=self.clone), 'gc')
+
+    def test_failed_push_and_killed_run_preserve_unpushed_commit(self):
+        hook = self.bare / 'hooks/pre-receive'
+        hook.write_text('#!/bin/sh\necho refused >&2\nexit 1\n')
+        hook.chmod(0o755)
+        failed = self.tool('publish', str(self.source('2026-12-23-unpushed', {
+            'README.md': '# Unpushed record\n',
+            'data.bin': self.payload(70, 256 * 1024),
+        })), expect=1)
+        self.assertIn('The commit stays in', failed.stderr)
+        self.assertFalse((self.clone / '.git/putgd-staging-objects').exists())
+        real_git('fsck', '--connectivity-only', cwd=self.clone)
+        unpushed = real_git('log', '--format=%s', 'origin/main..HEAD', cwd=self.clone)
+        self.assertIn('2026-12-23-unpushed', unpushed)
+
+        hook.unlink()
+        recovered = self.tool('publish', str(self.source('2026-12-23-after-failure', {
+            'README.md': '# Next record\n',
+            'ok.txt': 'ok\n',
+        })))
+        self.assertIn('unpushed/', recovered.stderr)
+        self.assertFalse((self.clone / '.git/putgd-staging-objects').exists())
+        real_git('fsck', '--connectivity-only', cwd=self.clone)
+
+        # Simulate a killed run that committed into the staging object store before exiting.
+        staging = self.clone / '.git/putgd-staging-objects'
+        (staging / 'pack').mkdir(parents=True)
+        (staging / 'info').mkdir(parents=True)
+        staged_env = clean_git_env()
+        staged_env['GIT_OBJECT_DIRECTORY'] = str(staging)
+        staged_env['GIT_ALTERNATE_OBJECT_DIRECTORIES'] = str(self.clone / '.git/objects')
+        crashed = self.clone / 'records/2026-12-23-killed'
+        crashed.mkdir(parents=True)
+        (crashed / 'README.md').write_text('# Killed mid-publish\n')
+        (crashed / 'crashed.bin').write_bytes(self.payload(71, 64 * 1024))
+        for args in (('sparse-checkout', 'set', '--no-cone', '/*', '!/*/', '/tools/', '/records/2026-12-23-killed'),
+                     ('add', '-A', '-f', '--', 'records/2026-12-23-killed'),
+                     ('commit', '-q', '--no-verify', '-m', '2026-12-23-killed: Killed mid-publish')):
+            res = subprocess.run([REAL_GIT, *args], cwd=self.clone, env=staged_env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+        after_kill = self.tool('publish', str(self.source('2026-12-23-after-kill', {
+            'README.md': '# After kill\n',
+            'ok.txt': 'ok\n',
+        })))
+        self.assertIn('2026-12-23-killed', after_kill.stderr)
+        self.assertFalse(staging.exists())
+        real_git('fsck', '--connectivity-only', cwd=self.clone)
 
 
 if __name__ == '__main__':
