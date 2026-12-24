@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -17,7 +18,7 @@ SHOWN = ['after a login put.gd runs by itself', 'after a login its icon is in th
 
 class Desktop(guest.Guest):
     """A desktop with a put.gd that does what it should, but for its TROUBLE. Each look takes two seconds."""
-    trouble = None
+    trouble, takes = None, 1        # put.gd is ready so many seconds after its start
 
     def __init__(self, out, desktop='kubuntu-kde-wayland', red=None):
         self.check_out = self.out = out
@@ -53,13 +54,15 @@ class Desktop(guest.Guest):
             return None
         if '--background' not in self.started or self.trouble == 'at once':
             return 1
-        return None if self.icon or 'STARTED_FOR_UPLOAD' in self.started or self.trouble == 'never' else 11.5
+        return None if self.icon or 'STARTED_FOR_UPLOAD' in self.started or self.trouble == 'never' else self.takes + 11
 
     def json(self, script, timeout=60):
         assert script == background.LOOK
         self.runs = None if self.runs is None else self.runs + 2
         shown = self.window and self.runs >= self.window
-        return dict(tray=self.bar, icon=self.icon, now=100, programs=[] if self.runs is None else [['putgd', 100 - self.runs]]
+        ready = None if self.runs is None or self.runs < self.takes or self.trouble == 'no log' else 100 - self.runs + self.takes
+        return dict(tray=self.bar, icon=self.icon, now=100, silent=['IsStatusNotifierHostRegistered Connection timed out'] * (self.trouble == 'silent'),
+                    ready=ready, programs=[] if self.runs is None else [['putgd', 100 - self.runs]]
                     + ([['putgd-ui', 100 - self.runs + self.window]] if shown else []))
 
     def ask(self, command, timeout=120, **more):
@@ -68,7 +71,8 @@ class Desktop(guest.Guest):
         if command == 'launch_at_login':
             self.entry = 'Exec=/bin/sh start.sh --background'
         return dict(titles=['put.gd'] if self.trouble != 'unread' and self.runs and self.window and self.runs >= self.window else [],
-                    processes=[] if self.runs is None else [dict(pid=7)], comes_up={}).get(command)
+                    processes=[] if self.runs is None else [dict(pid=7)], comes_up={},
+                    call=dict(ui=dict(pid=0, lastExit=dict(code=0) if self.trouble == 'came and went' else {}))).get(command)
 
     def frame(self, name):
         (self.check_out / (name + '.png')).touch()
@@ -83,7 +87,7 @@ def quick(monkeypatch):
 
 @pytest.mark.parametrize('desktop', sorted(guest.ASSETS))
 def test_it_works_on_every_desktop(tmp_path, desktop):
-    assert 'its window came up by itself, 12 s after' in background.after_login(Desktop(tmp_path, desktop))
+    assert 'its window came up by itself, 11 s after put.gd was ready' in background.after_login(Desktop(tmp_path, desktop))
     assert [(p['name'], p['shown_by']) for p in proof.read(tmp_path)['shown']] == [('cli.launcher-background', words) for words in SHOWN]
 
 
@@ -103,16 +107,80 @@ def test_a_put_gd_that_nobody_can_reach_or_that_is_in_the_way_fails(tmp_path, mo
         background.after_login(Desktop(tmp_path))
 
 
-def test_a_window_that_comes_too_early_or_too_late_fails(tmp_path, monkeypatch):
+@pytest.mark.parametrize('after', [3, 24])
+def test_a_window_that_comes_too_early_or_too_late_fails(tmp_path, monkeypatch, after):
+    monkeypatch.setattr(Desktop, 'window', property(lambda g: None if g.icon or g.runs is None else g.takes + after))
+    with pytest.raises(guest.Failed, match=r'its window came %d(\.0)? s after put.gd was ready' % after):
+        background.after_login(Desktop(tmp_path))
+
+
+def test_the_time_counts_from_when_put_gd_was_ready(tmp_path, monkeypatch):
+    """On a slow computer its start alone takes longer than the whole ten seconds, and no window may come in the 25 after that."""
+    monkeypatch.setattr(Desktop, 'takes', 30)
+    g = Desktop(tmp_path)
+    assert 'its window came up by itself, 11 s after put.gd was ready' in background.after_login(g)
+    assert json.loads((tmp_path / 'login.json').read_text())['runs'] >= 55
+    monkeypatch.setattr(Desktop, 'window', property(lambda g: None if g.icon or g.runs is None else 11))
+    with pytest.raises(guest.Failed, match='its window came -19'):
+        background.after_login(Desktop(tmp_path))
+
+
+def test_a_window_that_only_one_look_saw_is_in_the_way_too(tmp_path, monkeypatch):
     look = Desktop.json
-    for after in (3, 60):
-        def shifted(g, script):
-            seen = look(g, script)
-            seen['programs'] = [[name, at if name == 'putgd' else 100 - g.runs + after] for name, at in seen['programs']]
-            return seen
-        monkeypatch.setattr(Desktop, 'json', shifted)
-        with pytest.raises(guest.Failed, match='its window came %d s after' % after):
-            background.after_login(Desktop(tmp_path))
+
+    def once(g, script):
+        seen = look(g, script)
+        if g.runs and 8 < g.runs < 14:
+            seen['programs'].append(['putgd-ui', 90])
+        return seen
+    monkeypatch.setattr(Desktop, 'json', once)
+    with pytest.raises(guest.Failed, match='opened a window'):
+        background.after_login(Desktop(tmp_path))
+    assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[2:3]
+
+
+def test_a_window_that_nobody_saw_is_known_to_put_gd(tmp_path, monkeypatch):
+    monkeypatch.setattr(Desktop, 'trouble', 'came and went')
+    with pytest.raises(guest.Failed, match='opened a window'):
+        background.after_login(Desktop(tmp_path))
+    assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[2:3]
+    ask = Desktop.ask
+    monkeypatch.setattr(Desktop, 'trouble', None)
+    monkeypatch.setattr(Desktop, 'ask', lambda g, command, *more, **words: dict(ui=dict(pid=7, lastExit={} if g.bar else dict(code=0)))
+                        if command == 'call' and not g.bar else ask(g, command, *more, **words))
+    with pytest.raises(guest.Failed, match='came and went'):
+        background.after_login(Desktop(tmp_path))
+
+
+@pytest.mark.parametrize('trouble, said', [('silent', 'did not answer: IsStatusNotifierHostRegistered Connection timed out'), ('no log', 'does not say when it was ready')])
+def test_no_answer_says_nothing_about_put_gd(tmp_path, monkeypatch, trouble, said):
+    monkeypatch.setattr(Desktop, 'trouble', trouble)
+    with pytest.raises(CouldntRun, match=said):
+        background.after_login(Desktop(tmp_path))
+    assert not proof.read(tmp_path)['missed']
+
+
+def test_one_question_without_an_answer_is_asked_again(tmp_path, monkeypatch):
+    look, looks = Desktop.json, []
+
+    def json_(g, script):
+        looks.append(1)
+        return dict(look(g, script), **(dict(silent=['timed out'], tray=False) if len(looks) % 3 else {}))
+    monkeypatch.setattr(Desktop, 'json', json_)
+    assert 'its window came up by itself' in background.after_login(Desktop(tmp_path))
+
+
+def test_a_put_gd_that_started_this_very_moment_runs(tmp_path):
+    g = Desktop(tmp_path)
+    g.json = lambda script: dict(tray=True, icon=False, silent=[], now=50.0, ready=None, programs=[['putgd', 50.0]])
+    seen = background.looked(g)
+    assert seen['runs'] == 0 and seen['runs'] is not None and seen['ready'] is None
+
+
+def test_the_line_of_an_earlier_put_gd_with_the_same_number_does_not_count(tmp_path):
+    g = Desktop(tmp_path)
+    g.json = lambda script: dict(tray=True, icon=False, silent=[], now=50.0, ready=-300.0, programs=[['putgd', 40.0]])
+    assert background.looked(g)['ready'] is None
 
 
 def test_a_desktop_that_keeps_its_icons_says_nothing_about_the_window(tmp_path, monkeypatch):
@@ -219,12 +287,24 @@ def test_only_the_place_for_icons_is_taken_out_of_omarchys_bar(tmp_path, tray):
     assert json.loads(path.read_text()) == bar(dict(id='omarchy.power'))
 
 
-def test_the_look_finds_nothing_where_there_is_nothing(tmp_path):
-    tool(tmp_path, 'busctl', 'exit 1\n')
+def look(folder):
     done = subprocess.run(['sh', '-c', background.LOOK], capture_output=True, text=True, check=True, timeout=20,
-                          env={**os.environ, 'PATH': '%s/bin:%s' % (tmp_path, os.environ['PATH'])})
-    seen = json.loads(done.stdout)
-    assert (seen['tray'], seen['icon']) == (False, False) and seen['now'] > 0
+                          env={**os.environ, 'HOME': str(folder), 'XDG_STATE_HOME': '', 'PATH': '%s/bin:%s' % (folder, os.environ['PATH'])})
+    return json.loads(done.stdout)
+
+
+def test_the_look_finds_nothing_where_there_is_nothing(tmp_path):
+    tool(tmp_path, 'busctl', """echo '{"type":"b","data":[false]}'\n""")
+    seen = look(tmp_path)
+    assert (seen['tray'], seen['icon'], seen['silent'], seen['ready']) == (False, False, [], None) and seen['now'] > 0
+
+
+@pytest.mark.parametrize('question', ['NameHasOwner', 'IsStatusNotifierHostRegistered', 'RegisteredStatusNotifierItems'])
+def test_the_look_tells_no_answer_from_no(tmp_path, question):
+    tool(tmp_path, 'busctl', """case "$*" in *%s*) echo 'Call failed: Connection timed out' >&2; exit 1;; *NameHasOwner*) echo '{"type":"b","data":[true]}';;
+*Items*) echo '{"type":"as","data":[]}';; *) echo '{"type":"b","data":true}';; esac\n""" % question)
+    silent = look(tmp_path)['silent']
+    assert len(silent) == 1 and question in silent[0] + ' NameHasOwner' and 'timed out' in silent[0]
 
 
 @pytest.mark.parametrize('name, ours', [(':1.7/StatusNotifierItem', True), (':1.7@/org/ayatana/NotificationItem/putgd', True), ('org.kde.StatusNotifierItem-7-1', True),
@@ -237,17 +317,21 @@ def test_the_look_knows_put_gds_icon_and_start_by_its_program(tmp_path, name, ou
         try:
             tool(tmp_path, 'busctl', """for last; do :; done
 case "$* " in
+*' NameHasOwner '*) echo '{"type":"b","data":[true]}';;
 *' IsStatusNotifierHostRegistered '*) echo '{"type":"b","data":true}';;
 *' RegisteredStatusNotifierItems '*) echo '{"type":"as","data":[":1.9/StatusNotifierItem","%s"]}';;
 *' GetConnectionUnixProcessID s :1.7 '*|*' GetConnectionUnixProcessID s org.kde.StatusNotifierItem-7-1 '*) echo '{"type":"u","data":[%d]}';;
 *' GetConnectionUnixProcessID '*) echo '{"type":"u","data":[1]}';;
 esac
 """ % (name, program.pid))
-            now = float(open('/proc/uptime').read().split()[0])
-            done = subprocess.run(['sh', '-c', background.LOOK], capture_output=True, text=True, check=True, timeout=20,
-                                  env={**os.environ, 'PATH': '%s/bin:%s' % (tmp_path, os.environ['PATH'])})
+            now, logs = float(open('/proc/uptime').read().split()[0]), tmp_path / '.local/state/putgd/logs'
+            logs.mkdir(parents=True)
+            said = lambda pid, message, ago: json.dumps(dict(time=time.strftime('%Y-%m-%dT%H:%M:%S.500Z', time.gmtime(time.time() - ago)), pid=pid, message=message),
+                                                        separators=(',', ':')) + '\n'
+            (logs / 'putgd-1.jsonl').write_text(said(program.pid, 'Resident started', 900))
+            (logs / 'putgd-2.jsonl').write_text(said(program.pid, 'Resident started', 4) + said(program.pid, 'Other', 2) + said(1, 'Resident started', 1) + '{"half')
+            seen = look(tmp_path)
         finally:
             program.stdin.close()
-    seen = json.loads(done.stdout)
-    assert (seen['tray'], seen['icon']) == (True, ours)
+    assert (seen['tray'], seen['icon'], seen['silent']) == (True, ours, []) and abs(seen['ready'] - (now - 4)) < 3
     assert any(found == 'putgd' and abs(at - now) < 10 for found, at in seen['programs'])

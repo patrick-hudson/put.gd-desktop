@@ -8,16 +8,24 @@ from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
 
 ACTION, WINDOW, SHOWN = 'cli.launcher-background', 'put.gd', 'login.json'
-QUIET = 25              # seconds put.gd gets for a window that must not come; it waits ten for a tray
-SOON, LATE = 8, 40      # what still is "after about ten seconds" in a virtual machine
+# All in seconds after put.gd was ready, as its log says: only then does it begin to wait ten seconds for a tray.
+QUIET = 25              # what it gets for a window that must not come
+SOON, LATE = 8, 20      # what still is "after about ten seconds" in a virtual machine
+LONG = 120              # after its start: by then it was ready, or its log never says so
 
-# Whether the desktop has a place for icons, whether put.gd's is in it, and put.gd's programs: [name, seconds since the system started].
+# Whether the desktop has a place for icons, whether put.gd's is in it, put.gd's programs: [name, seconds since the system started], and
+# when the one that runs was ready, by the same clock. SILENT names the questions that got no answer: that is neither yes nor no.
 LOOK = r'''python3 - <<'MAP_LOOK'
-import json, os, re, subprocess
+import datetime, json, os, re, subprocess, time
 from pathlib import Path
+silent = []
 def bus(*words):
     said = subprocess.run(['busctl', '--user', '--json=short', '--timeout=5', *words], capture_output=True, text=True)
-    return json.loads(said.stdout)['data'] if said.returncode == 0 and said.stdout.strip() else None
+    if said.returncode == 0 and said.stdout.strip():
+        return json.loads(said.stdout)['data']
+    silent.append(' '.join([*words[-2:], said.stderr.strip()]))
+def desk(method, name):
+    return (bus('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', method, 's', name) or [None])[0]
 ours = {}
 for entry in Path('/proc').glob('[0-9]*'):
     try:
@@ -27,10 +35,18 @@ for entry in Path('/proc').glob('[0-9]*'):
     except OSError:
         pass
 watcher = ['org.kde.StatusNotifierWatcher', '/StatusNotifierWatcher', 'org.kde.StatusNotifierWatcher']
-owner = lambda service: (bus('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', service) or [0])[0]
-icons = bus('get-property', *watcher, 'RegisteredStatusNotifierItems') or []
-print(json.dumps(dict(tray=bus('get-property', *watcher, 'IsStatusNotifierHostRegistered') is True, now=float(open('/proc/uptime').read().split()[0]),
-                      icon=any(owner(re.split('[/@]', name)[0]) in ours for name in icons), programs=sorted(ours.values(), key=lambda p: p[1]))))
+there = desk('NameHasOwner', watcher[0])
+icons = there and bus('get-property', *watcher, 'RegisteredStatusNotifierItems') or []
+owners = [desk('GetConnectionUnixProcessID', name) for name in (re.split('[/@]', icon)[0] for icon in icons) if desk('NameHasOwner', name)]
+now, clock, ready = float(open('/proc/uptime').read().split()[0]), time.time(), None
+for log in sorted(Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state', 'putgd/logs').glob('putgd-*.jsonl')):
+    for line in log.read_text(errors='replace').splitlines():
+        if '"Resident started"' in line and line.endswith('}'):
+            said = json.loads(line)
+            if ours.get(said['pid'], [''])[0] == 'putgd':
+                ready = now - clock + datetime.datetime.fromisoformat(said['time'].replace('Z', '+00:00')).timestamp()
+print(json.dumps(dict(tray=bool(there and bus('get-property', *watcher, 'IsStatusNotifierHostRegistered')), icon=any(one in ours for one in owners),
+                      silent=silent, now=now, ready=ready, programs=sorted(ours.values(), key=lambda p: p[1]))))
 MAP_LOOK'''
 
 # When put.gd's two start-up files were written (y) and got their names (z), by the guest's clock.
@@ -130,14 +146,43 @@ def stays_silent(g):
     entry(g, "'s/^Exec=/Exec=env PUTGD_STARTED_FOR_UPLOAD=1 /'")
 
 
-def looked(g):
-    """What LOOK says, with put.gd's windows, and how long put.gd runs. The windows first: one that is there has its program running.
+def looked(g, before=None):
+    """What LOOK says, with put.gd's windows, now and in any look since BEFORE, and how long put.gd runs and is ready.
 
-    A window that opened before anybody asked for windows may be missing in their list (Mint, 2026-12-24); its program never is."""
-    windows, seen = g.ask('titles'), g.json(LOOK)
-    first = next((at for name, at in seen['programs'] if name == 'putgd'), None)
-    return dict(seen, runs=round(seen.pop('now') - first, 1) if first else None, windows=windows,
-                window_after=next((round(at - first, 1) for name, at in seen['programs'] if first and name == 'putgd-ui'), None))
+    The windows first: one that is there has its program running. A window that opened before anybody asked for windows may be
+    missing in their list (Mint, 2026-12-24); its program never is."""
+    ever, window_at = set(before['ever'] if before else ()), before and before['window_at']
+    for _ in range(3):
+        windows, seen = g.ask('titles'), g.json(LOOK)
+        ever |= set(windows)
+        window_at = min((at for at in (window_at, *(at for name, at in seen['programs'] if name == 'putgd-ui')) if at is not None), default=None)
+        if not seen['silent']:
+            break
+        time.sleep(2)
+    now, ready, first = seen.pop('now'), seen.pop('ready'), next((at for name, at in seen['programs'] if name == 'putgd'), None)
+    if first is None or ready is None or not first - 1 <= ready <= now + 1:      # a line of an earlier put.gd with the same number
+        ready = None
+    return dict(seen, windows=windows, ever=sorted(ever), window_at=window_at, runs=None if first is None else round(now - first, 1),
+                ready=None if ready is None else round(now - ready, 1),
+                window_after=None if None in (ready, window_at) else round(window_at - ready, 1))
+
+
+def watched(g, enough):
+    """Look until ENOUGH says so of what was seen, or put.gd has ended, or its log never says that it was ready. Then ask put.gd itself
+    about the program of its windows: it knows one that came and went where nobody looked."""
+    seen = looked(g)
+    while seen['runs'] is not None and not enough(seen) and (seen['ready'] is not None or seen['runs'] < LONG):
+        time.sleep(1)
+        seen = looked(g, seen)
+    if seen['runs'] is not None:
+        came_up(g)
+        seen['ui'] = g.ask('call', method='diagnostics')['ui']
+    return seen
+
+
+def can_tell(g, seen):
+    g.expect_lab(not seen['silent'], 'the desktop did not answer: %s' % '; '.join(seen['silent']))
+    g.expect_lab(seen['ready'] is not None, 'the log of put.gd does not say when it was ready')
 
 
 @guest_check('background.start', packages=EVERY, timeout=1500, red=(hidden_entry, without_its_icon, with_a_window, stays_silent),
@@ -154,33 +199,34 @@ def after_login(g):
     running = g.ask('processes', wait=30)
     if running:
         came_up(g)
-        while (seen := looked(g))['runs'] and seen['runs'] < QUIET:
-            time.sleep(2)
-    else:
-        seen = looked(g)
+    seen = watched(g, lambda seen: (seen['ready'] or 0) >= QUIET)
     g.keep('login', dict(seen, processes=running))
     g.frame('after-login')
-    g.expect_lab(seen['tray'], 'this desktop shows no icons')
     with proves(g, ACTION, 'after a login put.gd runs by itself', SHOWN):
-        g.expect(running and seen['runs'], 'put.gd did not start at login')
+        g.expect(running and seen['runs'] is not None, 'put.gd did not start at login')
+    can_tell(g, seen)
+    g.expect_lab(seen['tray'], 'this desktop shows no icons')
     with proves(g, ACTION, 'after a login its icon is in the bar', 'after-login.png'):
         g.expect(seen['icon'], 'put.gd started at login and its icon is not in the bar')
     with proves(g, ACTION, 'after a login it shows no window', 'after-login.png'):
-        g.expect(not seen['windows'] and seen['window_after'] is None, 'put.gd started at login and opened ' + (', '.join(seen['windows']) or 'a window'))
+        g.expect(not seen['ever'] and seen['window_at'] is None and not seen['ui']['pid'] and not seen['ui']['lastExit'],
+                 'put.gd started at login and opened ' + (', '.join(seen['ever']) or 'a window'))
 
     icons_gone(g)
     g.break_here(stays_silent)
     g.reboot()
     g.expect(g.ask('processes', wait=30), 'put.gd did not start at the second login')
     came_up(g)
-    while WINDOW not in (seen := looked(g))['windows'] and (seen['runs'] or LATE) < LATE:
-        time.sleep(1)
+    seen = watched(g, lambda seen: seen['ready'] is not None and (WINDOW in seen['windows'] or seen['ready'] >= LATE + 5))
     g.keep('no-tray', seen)
     g.frame('no-tray')
+    g.expect(seen['runs'] is not None, 'put.gd ended after the second login')
+    can_tell(g, seen)
     g.expect_lab(not seen['tray'], 'the desktop still shows icons')
     with proves(g, ACTION, 'where the desktop shows no icons its window comes up by itself after about ten seconds', 'no-tray.png'):
-        g.expect_lab(WINDOW in seen['windows'] or seen['window_after'] is None, "the program of put.gd's window runs, and nothing tells whether the window is there")
+        g.expect(not seen['ui']['lastExit'], 'a window of put.gd came and went')
+        g.expect_lab(WINDOW in seen['windows'] or seen['window_at'] is None, "the program of put.gd's window runs, and nothing tells whether the window is there")
         g.expect(WINDOW in seen['windows'], 'the desktop shows no icons, and no window of put.gd came up')
-        g.expect(SOON <= (seen['window_after'] or 0) <= LATE, 'its window came %s s after its start' % seen['window_after'])
-    return ('After a login put.gd ran with its icon in the bar and no window; without a place for icons its window came up by itself, %.0f s after the start.'
+        g.expect(seen['window_after'] is not None and SOON <= seen['window_after'] <= LATE, 'its window came %s s after put.gd was ready' % seen['window_after'])
+    return ('After a login put.gd ran with its icon in the bar and no window; without a place for icons its window came up by itself, %.0f s after put.gd was ready.'
             % seen['window_after'])
