@@ -10,8 +10,9 @@ from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
 
 ACTION, SHOWN = 'event.resident-retired', 'next-login.json'
-ELSEWHERE = ('aurora-kde-wayland', 'debian-kde-wayland', 'fedora-budgie-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
-             'nixos-hyprland-wayland', 'omarchy-hyprland-wayland', 'ubuntu-gnome-wayland')     # all but Cinnamon
+# All but Cinnamon and Budgie: those start put.gd inside the login (Budgie: seen on Fedora 45, 2026-12-24).
+ELSEWHERE = ('aurora-kde-wayland', 'debian-kde-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland', 'nixos-hyprland-wayland',
+             'omarchy-hyprland-wayland', 'ubuntu-gnome-wayland')
 # put.gd itself, without its helpers: [number, seconds since the system started].
 OURS = r'''python3 - <<'MAP_LOOK'
 import json, os
@@ -64,7 +65,7 @@ def on_its_own(g):
 
 
 def selecting(g):
-    """put.gd waits for a region, as it tells itself: Budgie and Hyprland tell nobody what is on the screen."""
+    """put.gd waits for a region, as it tells itself: Hyprland tells nobody what is on the screen."""
     return any(one['action'] == 'region' and 'acquiring' in (one['state'], one.get('phase') if one['state'] == 'accepted' else '')
                for one in g.ask('call', method='operation.recent')['operations'])
 

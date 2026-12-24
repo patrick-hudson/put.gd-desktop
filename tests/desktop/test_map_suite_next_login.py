@@ -154,7 +154,8 @@ def test_a_put_gd_that_the_login_starts_late_is_waited_for(tmp_path, monkeypatch
 
 
 def test_every_desktop_but_cinnamon_has_it():
-    assert sorted({*guest.ASSETS} - {*next_login.ELSEWHERE}) == ['mint-cinnamon-x11']
+    assert sorted({*guest.ASSETS} - {*next_login.ELSEWHERE}) == ['fedora-budgie-wayland', 'mint-cinnamon-x11']
+    assert not guest.CHECKS['lifecycle.left_over'].desktops
 
 
 def test_there_is_a_way_to_log_out_of_every_desktop():
