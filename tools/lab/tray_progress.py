@@ -238,6 +238,18 @@ def panel_tone(inputs):
     if 'x-cinnamon' in names or 'cinnamon' in names:
         theme = inputs.get('cinnamonTheme', '').lower()
         return (False, 'default') if not theme else ('dark' not in theme, 'cinnamon-theme')
+    if 'budgie' in names:
+        builtin, dark, theme = inputs.get('budgieBuiltin', ''), inputs.get('budgieDark', ''), inputs.get('gtkTheme', '')
+        if builtin == 'true':
+            return (theme == 'HighContrast', 'budgie-theme') if theme else (False, 'default')
+        if builtin == 'false' and theme:
+            if theme == 'HighContrast':
+                return True, 'budgie-theme'
+            if dark == 'true':
+                return False, 'budgie-theme'
+            if dark == 'false' and theme.lower() == 'adwaita':
+                return True, 'budgie-theme'
+        return False, 'default'
     if 'hyprland' in names and inputs.get('omarchyColors'):
         return light_omarchy_bar(inputs['omarchyShell'], inputs['omarchyColors']), 'omarchy-theme'
     if 'hyprland' in names and (light := light_waybar(inputs.get('waybarStyle', ''))) is not None:
@@ -338,6 +350,16 @@ if 'x-cinnamon' in names or 'cinnamon' in names:
         inputs['cinnamonTheme'] = out[:512].decode('utf-8', 'replace').strip().replace("'", '')
     except (OSError, subprocess.TimeoutExpired):
         pass
+elif 'budgie' in names and 'kde' not in names:
+    def gget(schema, key):
+        try:
+            reply = subprocess.run(['gsettings', 'get', schema, key], capture_output=True, timeout=3)
+            return reply.stdout[:512].decode('utf-8', 'replace').strip().replace("'", '') if reply.returncode == 0 else ''
+        except (OSError, subprocess.TimeoutExpired):
+            return ''
+    inputs['budgieBuiltin'] = gget('com.solus-project.budgie-panel', 'builtin-theme')
+    inputs['budgieDark'] = gget('com.solus-project.budgie-panel', 'dark-theme')
+    inputs['gtkTheme'] = gget('org.gnome.desktop.interface', 'gtk-theme')
 if 'hyprland' in names:
     theme = home + '/.local/state/omarchy/current/theme/'
     inputs['omarchyShell'] = [small(home + '/.config/omarchy/shell.toml'), small(theme + 'shell.toml')]
