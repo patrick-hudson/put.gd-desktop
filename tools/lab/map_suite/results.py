@@ -90,6 +90,8 @@ def rows(folder, looks=proven.signed):
     """LOOKS: row -> what is signed for it by hand. With None the rows are without their proof."""
     folder = Path(folder)
     plan = json.loads((folder / 'run.json').read_text())
+    if 'break' in plan:     # only one of the check's deliberate failures was tried, so nothing of this run is for the map
+        return
     kept = folder / 'results.json'
     found = json.loads(kept.read_text())['results'] if kept.exists() else []
     found = [done for done in found if done['result'] == FAILED or not (plan['red'] or done.get('red'))]    # another red run proves nothing

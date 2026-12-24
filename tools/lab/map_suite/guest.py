@@ -608,11 +608,13 @@ def breaks_of(check):
 
 def every_break(g, check, only=None):
     """The check once with each of its breaks, or with ONLY one. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
-    breaks = [red for red in breaks_of(check) if only in (None, red.__name__)]
+    breaks = [red for red in breaks_of(check) if only is None or red.__name__ == only]
+    if not breaks:
+        raise CouldntRun('the check has no deliberate failure called %r' % only)
     done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
     missed = next((r for r in done if r['result'] != FAILED), None)
     reason = missed['reason'] if missed else '; '.join(r['reason'] for r in done)
-    if only:
+    if only is not None:
         reason = 'only %s, 1 of %d deliberate failures: %s' % (only, len(breaks_of(check)), reason)
     return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)], reason=reason)
 

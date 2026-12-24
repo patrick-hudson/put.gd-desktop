@@ -88,7 +88,11 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
         (folder / 'links-left.json').write_text('{"taken": 1, "left": 0}')
         return dict(recipe=check.name, result='failed' if more else 'passed', seconds=1, at='now', reason='it says so of putgd-lab-map-20261223T010203Z')
     guest.attempt = attempt
-    guest.every_break = lambda g, check, only: attempt(g, check, only or 'red')
+
+    def every_break(g, check, only):
+        (home / 'only').write_text(repr(only))
+        return attempt(g, check, 'red')
+    guest.every_break = every_break
     if sys.argv[1] == 'go-home':
         (home / 'went').open('a').write('x')
         if 'gone' in os.environ.get('BAD', ''):
@@ -594,19 +598,30 @@ def test_one_deliberate_failure_can_be_chosen(monkeypatch):
     done = guest.every_break(None, check, 'two')
     assert [part['name'] for part in done['breaks']] == ['two'] and tried == [('two', '')] and done['reason'] == 'only two, 1 of 2 deliberate failures: two'
     assert [part['name'] for part in guest.every_break(None, check)['breaks']] == ['one', 'two']
+    for name in ('three', ''):
+        with pytest.raises(CouldntRun, match='no deliberate failure called %r' % name):
+            guest.every_break(None, check, name)
 
 
-@pytest.mark.parametrize('names, red, fine', [('proton.history-link', 'link_stays', True), ('proton.history-link', 'no_end', False),
-                                              ('proton.history-link,proton.sharing', 'link_stays', False)])
-def test_a_loan_with_one_deliberate_failure(start, tmp_path, names, red, fine):
+@pytest.mark.parametrize('names, reds, fine', [('proton.history-link', ['link_stays'], True), ('proton.history-link', ['no_end'], False), ('proton.history-link', [''], False),
+                                               ('proton.history-link', ['link_stays', 'never_asked'], False), ('proton.history-link', ['link_stays', 'link_stays'], False),
+                                               ('proton.history-link,proton.sharing', ['link_stays'], False)])
+def test_a_loan_with_one_deliberate_failure(start, tmp_path, names, reds, fine):
     for name in ('asked', 'pid'):
         (tmp_path / name).touch()
-    said, code = start('run', 'v26.1222.9658-nightly', '--check', names, '--break', red, '--desktop', 'kubuntu-kde-wayland', '--package', 'deb')
+    said, code = start('run', 'v26.1222.9658-nightly', '--check', names, *(word for red in reds for word in ('--break', red)), '--desktop', 'kubuntu-kde-wayland', '--package', 'deb')
     if fine:
-        plan, = tmp_path.glob('**/runs/*-red/run.json')
-        assert code == 0 and json.loads(plan.read_text())['break'] == red and 'broken on purpose' in said
-    else:
-        assert code == 75 and 'one deliberate failure of a single check' in said and not (tmp_path / 'asked').read_text()
+        assert code == 0 and (tmp_path / 'only').read_text() == "'link_stays'" and 'broken on purpose' in said
+        assert 'This run is not for the map: only link_stays was tried.' in said
+        assert [json.loads(plan.read_text())['break'] for plan in tmp_path.glob('**/runs/*/run.json')] == ['link_stays'] * 2
+    else:       # neither a guest nor a loan
+        assert code == 75 and 'one deliberate failure of a single check' in said and not (tmp_path / 'asked').read_text() and not (tmp_path / 'pid').read_text()
+        assert not list(tmp_path.glob('**/runs/*'))
+
+
+def test_a_loan_does_every_deliberate_failure(start, tmp_path):
+    said, code = start()
+    assert code == 0 and (tmp_path / 'only').read_text() == 'None' and 'not for the map' not in said
 
 
 def test_no_other_builder_lends(start, tmp_path):
@@ -1322,11 +1337,11 @@ class Drive:
 
 @pytest.mark.parametrize('only', [None, 'link_stays'])
 def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tmp_path, monkeypatch, only):
-    from tools.lab.map_suite import results
+    from tools.lab.map_suite import plain, results
     from tools.lab.map_suite.checks import proton as checks
     from tools.lab.surface_map import proven
     drive, sent = Drive(), dict(tag='v26.1224.11523-nightly', commit='a' * 40, desktop='kubuntu-kde-wayland', package='deb', check='proton.history-link', mode='guest', started='2026-12-24T18:00:00Z')
-    monkeypatch.setattr(guest.source, 'now', lambda: dict(files='f', commit='c' * 40, changed=[]))
+    monkeypatch.setattr(guest.source, 'now', lambda: dict(files='f' * 64, commit='c' * 40, changed=[]))
     monkeypatch.setattr(checks, 'start', lambda g: None)
     monkeypatch.setattr(checks, 'tell', drive.tell)
     monkeypatch.setattr(checks, 'offline', drive.offline)
@@ -1341,18 +1356,22 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
         g.go_back, g.tidying, g.ask, g.click = lambda name: None, lambda links: links(), lambda *_, **__: [1], lambda window, name, **_: drive.press(name)
         done = guest.attempt(g, check) if folder == folders[0] else guest.every_break(g, check, only)
         assert done['result'] == ('passed' if folder == folders[0] else 'failed'), done
-        guest.nightly.save(folder / 'run.json', dict(sent, red=folder == folders[1]))
+        guest.nightly.save(folder / 'run.json', dict(sent, red=folder == folders[1], **({'break': only} if only else {})))
         guest.nightly.save(folder / 'results.json', dict(results=[done]))
     rows = results.write(folders, tmp_path / 'coverage.json')
+    published = plain.main([*map(str, folders), '--output', str(tmp_path / 'plain.json')])
+    if only:        # nothing of it is for the map, by no way there, and not with a second such run either
+        again = [Path(shutil.copytree(folder, tmp_path / ('again-' + folder.name))) for folder in folders]
+        assert rows == results.write([*folders, *again], tmp_path / 'both.json') == [] and proven.sift(rows, proven.ELSEWHERE, []) == ([], [])
+        assert json.loads((tmp_path / 'coverage.json').read_text())['checks'] == [] and published == 1 and not (tmp_path / 'plain.json').exists()
+        return
+    assert published == 0 and [row['result'] for row in json.loads((tmp_path / 'plain.json').read_text())['checks']] == ['passed']
     passed, = [row for row in rows if row['result'] == 'passed']
     tests = {name: sorted({p['shown_by'] for p in passed['proof'] if p['name'] == name}) for name in check.interactions}
     look = dict({k: passed[k] for k in ('recipe', 'desktop', 'package', 'placement')}, tests=tests, pictures=False, by='the second agent',
                 at='2026-12-24T18:00:00Z', tried='nothing found: a link that stays')
-    why = proven.unsigned(passed, rows, proven.ELSEWHERE, [look], {})
-    if only:        # the other failures were not done, so the pass is not signed
-        assert why.startswith('no failure on purpose missed ')
-        return
-    assert why is None
+    assert proven.unsigned(passed, rows, proven.ELSEWHERE, [look], {}) is None
+    assert passed in proven.sift(rows, proven.ELSEWHERE, [look])[0]
     assert {p['name'] for p in passed['proof']} == set(check.interactions)
 
 
