@@ -102,7 +102,7 @@ class TheSavedPicture(unittest.TestCase):
         self.assertGreater(stripe, 1000)
 
     def test_any_other_colour_in_that_column_and_a_stripe_elsewhere_fail(self):
-        for colour, x in (((246, 246, 246), STRIPE), ((20, 20, 20), STRIPE), (cell(42, 70), STRIPE - 48), (cell(42, 9), 672)):
+        for colour, x in (((246, 246, 246), STRIPE), ((20, 20, 20), STRIPE), (cell(42, 70), STRIPE - 48), (cell(95, 9), 672)):
             picture = saved()
             picture.paste(colour, (x, 1720, x + 16, 1900))
             self.assertIn("something else is painted", self.judge(picture)[0], (colour, x))
@@ -151,13 +151,12 @@ class TheCheck(unittest.TestCase):
                               fixture=lambda name: s, wait=lambda good, *_a, **_k: self.assertTrue(good()),
                               target=SimpleNamespace(capture_image=lambda: next(screens, last_screen(page()))),
                               recipe=next(one for one in inside.scroll.api.REGISTRY if one.name == "scroll_inside.no_room"))
-        s.ctx, s.app, s.missed, s.called, s.view, rows = ctx, "firefox", None, "saved", {}, list(range(ROWS))
+        s.ctx, s.app, s.missed, s.called, s.view, s.origin, rows_left = ctx, "firefox", None, "saved", {}, (0, 0), list(range(ROWS))
         s.spec = {"left": 0, "top": 0, "width": WIDTH, "height": HEIGHT, "header": 0, "footer": 0, "rows": ROWS}
         doing = dict(screen=lambda: (WIDTH, HEIGHT), open=lambda **_: None, hand=lambda *_: None, begin=lambda _: None, again=lambda: None,
                      state=lambda: {"dpr": scale, "still": True, "y": 2920, "max": 2920}, buttons=lambda: PLACES, picture=lambda _: None,
                      keep=lambda *_: None, finish=lambda _: None, expect_end=lambda **_: None, lines=lambda *_: [],
                      page=lambda do, rows: [rows_left.remove(row) for row in rows], saved=lambda: picture or saved(rows_left))
-        rows_left = rows
         ctx.out = Path(self.enterContext(__import__("tempfile").TemporaryDirectory()))
         with patch.multiple(s, **doing):
             ctx.recipe.function(ctx)
