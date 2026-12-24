@@ -258,10 +258,12 @@ private slots:
   env.insert("APPIMAGE",newImage);
   env.insert("QT_QPA_PLATFORM","offscreen");
   env.remove("DISPLAY");env.remove("WAYLAND_DISPLAY");env.remove("DBUS_SESSION_BUS_ADDRESS");
-  // 1. Legacy 26.1221.9027 resident: warns clearly, leaves it running, never sends ui.quit.
-  {
+  // 1. Legacy 26.1221.9027 resident (both invalid_request as real 9027 returns
+  // for non-empty params and unknown_method): warns clearly, leaves it running,
+  // never sends ui.quit.
+  for(const char* legacyMode:{"legacy9027","legacy_unknown"}) {
    QProcess fixture;Stop stop{fixture};
-   QVERIFY(startFixture(fixture,socket,"legacy9027"));
+   QVERIFY(startFixture(fixture,socket,legacyMode));
    QProcess launcher;launcher.setProcessEnvironment(env);
    launcher.start(PUTGD_PRODUCT_APP_PATH,{});
    QVERIFY(launcher.waitForStarted(5000));
@@ -272,8 +274,8 @@ private slots:
    QVERIFY2(err.contains("put.gd 26.1221.9027 is still running. Quit it from its menu and open the new one again."),qPrintable(err));
    PUTGD_COMPARE_STEADY(fixture.state(),QProcess::Running,200);
    QVERIFY(!fixture.readAllStandardOutput().contains("UI_QUIT_SEEN"));
+   QFile::remove(socket);
   }
-  QFile::remove(socket);
   // 2. Approved handover that never exits: waits, never kills it, prints error and exits 1.
   {
    QProcess fixture;Stop stop{fixture};

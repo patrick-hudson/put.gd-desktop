@@ -247,10 +247,13 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced,Q
      return 0;
     }
     if(ok&&result["inProgress"].toBool())return 0;
-    if(!ok&&error["code"].toString()==QLatin1String("unknown_method")) {
-     // Older resident (e.g. stable 26.1221.9027) has no atomic handover method.
-     // Never send blind ui.quit (which could interrupt an upload or recording);
-     // inspect update.status, show the existing window and tell the user clearly.
+    const auto errorCode=error["code"].toString();
+    if(!ok&&(errorCode==QLatin1String("unknown_method")||errorCode==QLatin1String("invalid_request"))) {
+     // Older resident (e.g. stable 26.1221.9027) has no atomic handover method
+     // and rejects unknown methods with non-empty params as invalid_request
+     // before reaching unknown_method. Never send blind ui.quit (which could
+     // interrupt an upload or recording); inspect update.status, show the
+     // existing window and tell the user clearly.
      const auto statusId=QUuid::createUuid().toString(QUuid::WithoutBraces);
      const QJsonObject statusRequest{{"schemaVersion",1},{"requestId",statusId},{"session",path},{"method","update.status"},{"params",QJsonObject{}}};
      const auto statusReply=putgd::activateLocalSession(path,QJsonDocument(statusRequest).toJson(QJsonDocument::Compact)+'\n');

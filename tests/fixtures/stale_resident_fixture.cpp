@@ -10,9 +10,11 @@
 //   quit          - answers ui.quit and exits
 //   stay          - answers ui.quit and stays until SIGTERM
 //   stubborn      - ignores SIGTERM too, so only SIGKILL ends it
-//   legacy9027    - answers unknown_method to app.handover, 26.1221.9027 to
-//                   update.status, shown to ui.show; prints "UI_QUIT_SEEN" if
-//                   ui.quit is ever sent
+//   legacy9027    - answers invalid_request to app.handover (as real 26.1221.9027
+//                   LocalServer does for unknown methods with non-empty params),
+//                   26.1221.9027 to update.status, shown to ui.show; prints
+//                   "UI_QUIT_SEEN" if ui.quit is ever sent
+//   legacy_unknown - same as legacy9027, answering unknown_method to app.handover
 //   handover_hang - approves app.handover with handedOver:true, then never exits
 int main(int argc,char* argv[]) {
  QCoreApplication app(argc,argv);
@@ -31,9 +33,12 @@ int main(int argc,char* argv[]) {
     QJsonObject error{{"code",""},{"message",""},{"details",QJsonObject{}}};
     QJsonObject result{{"quitting",true}};
     bool ok=true;
-    if(mode=="legacy9027"){
+    if(mode=="legacy9027"||mode=="legacy_unknown"){
      if(method=="app.handover"){
-      ok=false;result={};error={{"code","unknown_method"},{"message","Unknown session method."},{"details",QJsonObject{}}};
+      ok=false;result={};
+      error=mode=="legacy9027"
+       ?QJsonObject{{"code","invalid_request"},{"message","Invalid request."},{"details",QJsonObject{}}}
+       :QJsonObject{{"code","unknown_method"},{"message","Unknown session method."},{"details",QJsonObject{}}};
      }else if(method=="update.status"){
       result={{"build",QJsonObject{{"version","26.1221.9027"},{"kind","stable"},{"channel","stable"},{"packageTarget","appimage"}}},
               {"install",QJsonObject{{"image","/nonexistent/putgd-26.1221.9027-x86_64.AppImage"}}}};
