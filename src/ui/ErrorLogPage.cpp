@@ -97,14 +97,52 @@ ErrorLogPage::ErrorLogPage(UiSession& session,QWidget* parent):QWidget(parent),s
  clearMenu->addAction(putgd::strings::settings::error_log_page::clear_all_entries(),this,[this]{openClear(false);})->setObjectName("errorLogClearAll");
  clear_->setMenu(clearMenu);titleRow->addWidget(clear_,0,Qt::AlignVCenter);box->addLayout(titleRow);
  auto* intro=new QLabel(putgd::strings::settings::error_log_page::problems_put_gd_ran_into(),body);intro->setObjectName("settingsPageDescriptionErrors");intro->setWordWrap(true);Ui::role(intro,"muted");box->addWidget(intro);
- // Filters: kind of action, search and open problems only.
- auto* filters=new QHBoxLayout;filters->setSpacing(space(Space::s));
- kind_=Ui::choiceBox(body);kind_->setObjectName("errorLogKind");kind_->setAccessibleName(putgd::strings::settings::error_log_page::kind_of_action());kind_->setAccessibleDescription(putgd::strings::settings::error_log_page::kind_of_action());kind_->addItem(putgd::strings::settings::error_log_page::all_actions(),QString{});
+ // Filters: kind of action, search and open problems only. Keep one row while search has room;
+ // wrap search above kind + openOnly at narrow half-tile widths (#3768).
+ auto* filterBar=new QWidget(body);filterBar->setObjectName("errorLogFilters");
+ auto* filters=new QGridLayout(filterBar);filters->setContentsMargins(0,0,0,0);filters->setSpacing(space(Space::s));
+ kind_=Ui::choiceBox(filterBar);kind_->setObjectName("errorLogKind");kind_->setAccessibleName(putgd::strings::settings::error_log_page::kind_of_action());kind_->setAccessibleDescription(putgd::strings::settings::error_log_page::kind_of_action());kind_->addItem(putgd::strings::settings::error_log_page::all_actions(),QString{});
  for(const auto& kind:QStringList{"upload","capture","recording","local_save","copy","deletion","share_link","destination_test","destination_setup","credentials","settings_save","text_recognition","diagnostics","history","desktop_setup","other"})kind_->addItem(kindLabel(kind),kind);
- kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));kind_->setSizeAdjustPolicy(QComboBox::AdjustToContents);kind_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);filters->addWidget(kind_);
- search_=new QLineEdit(body);search_->setObjectName("errorLogSearch");search_->setPlaceholderText(putgd::strings::settings::error_log_page::search_messages_files_destinations());search_->setAccessibleName(putgd::strings::settings::error_log_page::search_the_error_log());search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));filters->addWidget(search_,1);
- openOnly_=new QCheckBox(putgd::strings::settings::error_log_page::open_problems_only(),body);openOnly_->setObjectName("errorLogOpenOnly");filters->addWidget(openOnly_);
- box->addLayout(filters);
+ kind_->setMinimumHeight(Ui::scaled(Ui::Metric::control));kind_->setSizeAdjustPolicy(QComboBox::AdjustToContents);kind_->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Fixed);
+ search_=new QLineEdit(filterBar);search_->setObjectName("errorLogSearch");search_->setPlaceholderText(putgd::strings::settings::error_log_page::search_messages_files_destinations());search_->setAccessibleName(putgd::strings::settings::error_log_page::search_the_error_log());search_->setClearButtonEnabled(true);search_->setProperty("uiFullWidth",true);search_->setMinimumHeight(Ui::scaled(Ui::Metric::control));
+ openOnly_=new QCheckBox(putgd::strings::settings::error_log_page::open_problems_only(),filterBar);openOnly_->setObjectName("errorLogOpenOnly");
+ filters->addWidget(kind_,0,0);filters->addWidget(search_,0,1);filters->addWidget(openOnly_,0,2);filters->setColumnStretch(1,1);
+ class FilterFit final:public QObject{
+ public:
+  FilterFit(QWidget* host,QGridLayout* grid,QComboBox* kind,QLineEdit* search,QCheckBox* openOnly)
+      :QObject(host),host_(host),grid_(grid),kind_(kind),search_(search),openOnly_(openOnly){host->installEventFilter(this);}
+ protected:
+  bool eventFilter(QObject*,QEvent* event)override{if(event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::FontChange)fit();return false;}
+ private:
+  void fit(){
+   const int room=host_->width(),gap=grid_->horizontalSpacing();
+   if(room<=0)return;
+   const int kindW=kind_->sizeHint().width(),openW=openOnly_->sizeHint().width();
+   const int minSearch=Ui::scaled(180);
+   const int mode=kindW+minSearch+openW+2*gap<=room?0:kindW+openW+gap<=room?1:2;
+   if(mode==mode_)return;
+   mode_=mode;
+   grid_->removeWidget(kind_);grid_->removeWidget(search_);grid_->removeWidget(openOnly_);
+   for(int c=0;c<3;++c)grid_->setColumnStretch(c,0);
+   if(mode==0){
+    grid_->addWidget(kind_,0,0);grid_->addWidget(search_,0,1);grid_->addWidget(openOnly_,0,2);
+    grid_->setColumnStretch(1,1);
+   }else if(mode==1){
+    grid_->addWidget(search_,0,0,1,2);
+    grid_->addWidget(kind_,1,0,Qt::AlignLeft|Qt::AlignVCenter);
+    grid_->addWidget(openOnly_,1,1,Qt::AlignLeft|Qt::AlignVCenter);
+    grid_->setColumnStretch(1,1);
+   }else{
+    grid_->addWidget(search_,0,0);grid_->addWidget(kind_,1,0,Qt::AlignLeft);grid_->addWidget(openOnly_,2,0,Qt::AlignLeft);
+    grid_->setColumnStretch(0,1);
+   }
+   host_->setProperty("filterMode",mode);
+   host_->updateGeometry();
+  }
+  QWidget* host_;QGridLayout* grid_;QComboBox* kind_;QLineEdit* search_;QCheckBox* openOnly_;int mode_=0;
+ };
+ new FilterFit(filterBar,filters,kind_,search_,openOnly_);
+ box->addWidget(filterBar);
  searchDelay_=new QTimer(this);searchDelay_->setSingleShot(true);searchDelay_->setInterval(250);
  connect(searchDelay_,&QTimer::timeout,this,[this]{offset_=0;load();});
  connect(search_,&QLineEdit::textEdited,searchDelay_,qOverload<>(&QTimer::start));

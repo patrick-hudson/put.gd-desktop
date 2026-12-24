@@ -6,10 +6,12 @@
 #include "ui/MainWindow.h"
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QMenu>
+#include <QRadioButton>
 #include <optional>
 #include "ui/AboutWindow.h"
 #include "fixtures/ControlDevice.h"
@@ -374,6 +376,77 @@ private slots:
     if(button->isVisibleTo(&window))
      PUTGD_TRY_VERIFY2(window.rect().contains(QRect(button->mapTo(&window,QPoint(0,0)),button->size())),
                        qPrintable(QString("capture %1 on %2 overflowed %3x%4").arg(button->property("captureAction").toString(),page).arg(tile.width()).arg(tile.height())));
+  }
+  // Check page contents at the tile width: History search/filters/details, Destinations title,
+  // Settings appearance cards, and Error log search bar must remain readable with no overlap.
+  window.navigate("history");
+  window.resize(tile);
+  PUTGD_TRY_COMPARE(window.size(),tile);
+  auto* historySearch=window.findChild<QLineEdit*>("historySearch");
+  auto* historyFilter=window.findChild<QToolButton*>("historyFiltersExpanded");
+  auto* historyDetails=window.findChild<QToolButton*>("historyDetailsToggle");
+  QVERIFY(historySearch&&historyFilter&&historyDetails);
+  PUTGD_TRY_VERIFY(historySearch->isVisibleTo(&window)&&historySearch->width()>=120);
+  PUTGD_TRY_VERIFY(window.rect().contains(QRect(historySearch->mapTo(&window,QPoint(0,0)),historySearch->size())));
+  PUTGD_TRY_VERIFY(window.rect().contains(QRect(historyFilter->mapTo(&window,QPoint(0,0)),historyFilter->size())));
+  PUTGD_TRY_VERIFY(window.rect().contains(QRect(historyDetails->mapTo(&window,QPoint(0,0)),historyDetails->size())));
+
+  window.navigate("destinations");
+  window.resize(tile);
+  PUTGD_TRY_COMPARE(window.size(),tile);
+  auto* destLabel=window.findChild<QLineEdit*>("destinationLabel");
+  auto* destActions=window.findChild<QWidget*>("destinationHeaderActions");
+  auto* destStatus=window.findChild<QWidget*>("destinationHeaderStatus");
+  QVERIFY(destLabel&&destActions&&destStatus);
+  PUTGD_TRY_VERIFY2(destLabel->width()>=destLabel->fontMetrics().horizontalAdvance(destLabel->text()),
+                    qPrintable(QString("destination title '%1' squeezed to %2px at %3x%4").arg(destLabel->text()).arg(destLabel->width()).arg(tile.width()).arg(tile.height())));
+  const QRect labelRect(destLabel->mapTo(&window,QPoint(0,0)),destLabel->size());
+  const QRect actionsRect(destActions->mapTo(&window,QPoint(0,0)),destActions->size());
+  QVERIFY(!labelRect.intersects(actionsRect));
+  if(destStatus->isVisibleTo(&window)){
+   const QRect statusRect(destStatus->mapTo(&window,QPoint(0,0)),destStatus->size());
+   QVERIFY(!labelRect.intersects(statusRect));
+   QVERIFY(!statusRect.intersects(actionsRect));
+  }
+
+  window.navigate("settings");
+  window.resize(tile);
+  PUTGD_TRY_COMPARE(window.size(),tile);
+  auto* sysCard=window.findChild<QRadioButton*>("schemeCard_system");
+  auto* darkCard=window.findChild<QRadioButton*>("schemeCard_dark");
+  auto* lightCard=window.findChild<QRadioButton*>("schemeCard_light");
+  QVERIFY(sysCard&&darkCard&&lightCard);
+  const int cardOverhead=2*Ui::space(Ui::Space::s)+2+Ui::scaled(15)+6;
+  for(auto* card:{sysCard,darkCard,lightCard}){
+   PUTGD_TRY_VERIFY2(card->width()>=card->fontMetrics().horizontalAdvance(card->text())+cardOverhead,
+                     qPrintable(QString("appearance card '%1' elided at %2px (%3x%4)").arg(card->text()).arg(card->width()).arg(tile.width()).arg(tile.height())));
+   PUTGD_TRY_VERIFY(window.rect().contains(QRect(card->mapTo(&window,QPoint(0,0)),card->size())));
+  }
+  const QRect sysRect(sysCard->mapTo(&window,QPoint(0,0)),sysCard->size());
+  const QRect darkRect(darkCard->mapTo(&window,QPoint(0,0)),darkCard->size());
+  const QRect lightRect(lightCard->mapTo(&window,QPoint(0,0)),lightCard->size());
+  QVERIFY(!sysRect.intersects(darkRect)&&!sysRect.intersects(lightRect)&&!darkRect.intersects(lightRect));
+  if(tile.width()>=960){
+   QCOMPARE(sysRect.top(),darkRect.top());
+   QCOMPARE(darkRect.top(),lightRect.top());
+  }
+
+  window.showErrorLog({});
+  window.resize(tile);
+  PUTGD_TRY_COMPARE(window.size(),tile);
+  auto* errSearch=window.findChild<QLineEdit*>("errorLogSearch");
+  auto* errKind=window.findChild<QComboBox*>("errorLogKind");
+  auto* errOpen=window.findChild<QCheckBox*>("errorLogOpenOnly");
+  QVERIFY(errSearch&&errKind&&errOpen);
+  PUTGD_TRY_VERIFY2(errSearch->width()>=Ui::scaled(180),
+                    qPrintable(QString("error log search squeezed to %1px at %2x%3").arg(errSearch->width()).arg(tile.width()).arg(tile.height())));
+  const QRect errSearchRect(errSearch->mapTo(&window,QPoint(0,0)),errSearch->size());
+  const QRect errKindRect(errKind->mapTo(&window,QPoint(0,0)),errKind->size());
+  const QRect errOpenRect(errOpen->mapTo(&window,QPoint(0,0)),errOpen->size());
+  QVERIFY(window.rect().contains(errSearchRect)&&window.rect().contains(errKindRect)&&window.rect().contains(errOpenRect));
+  QVERIFY(!errSearchRect.intersects(errKindRect)&&!errSearchRect.intersects(errOpenRect)&&!errKindRect.intersects(errOpenRect));
+  if(tile.width()>=960){
+   QCOMPARE(errKindRect.top(),errSearchRect.top());
   }
  }
 };
