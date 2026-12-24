@@ -296,7 +296,13 @@ def _typed(ctx, backend, path, mode, *, paste=True):
             _left_the_path_field(ctx, folder.rsplit('/', 1)[1])
             _click_name_field(ctx)
             ctx.keys('Ctrl+A')
-    if backend == 'fallback' and not paste and mode == 'save':
+    by_pixels = (ctx.profile.get('compositor') or {}).get('kind') == 'toplevel-pixels'
+    if backend == 'fallback' and by_pixels:
+        # Qt lists what fits the text. On Budgie the driver finds the dialog by its pixels, and couldn't any more with that list over it
+        # (2026-12-23, #3303). Qt takes a path in quotes too, and nothing begins with one. The way below didn't help: Fedora's Qt opens the
+        # list after the Delete.
+        write(ctx, '"' + typed_path + '"')
+    elif backend == 'fallback' and not paste and mode == 'save':
         # Qt lists what fits each letter, and on Debian that list lies over the dialog (2026-12-23). Nothing begins with "!", so that
         # goes in front of a file that isn't there yet, and away again at the end.
         ctx.type_text('!' + typed_path)
