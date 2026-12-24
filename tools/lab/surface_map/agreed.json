@@ -42563,7 +42563,7 @@
  {
   "recipe": "tray.resident_close",
   "desktop": "fedora-budgie-wayland",
-  "notHere": "Budgie closes a notification by itself as soon as its button is used, so put.gd has nothing left to close. Run 20261224T202420Z-fedora-budgie-wayland-4f69 shows it: closed by the user, with no request from put.gd.",
+  "notHere": "Budgie closes a notification by itself as soon as its button is used, so put.gd has nothing left to close. We watched it there: a click on the button closed the notification, and put.gd had not asked for that.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
  },
  {
