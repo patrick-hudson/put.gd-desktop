@@ -15,7 +15,7 @@ from .destinations_effects import _asked
 from .history_copy_delete import _another_item, _copied, _delete
 from .settings_input import click as live_click
 
-LIST, STRIP = 'History items and upload activity', 'Filmstrip view'
+LIST, STRIP, DESTINATIONS = 'History items and upload activity', 'Filmstrip view', 'Destinations'
 DROP, DROP_TITLE = 'drop-target', 'putgd drop target'
 # An ordinary GTK program that takes files. It knows nothing of put.gd: it opens what it was given and says what it read.
 TARGET = '''import hashlib, json, os, sys
@@ -96,7 +96,7 @@ def drag_out(ctx):
     detail = lambda identity: history._result(ctx.call('history.detail', {'id': identity}))
     first = detail(row['id'])
     second = detail(_another_item(ctx, first['local']['path']))
-    digest = lambda item: ctx.shell('sha256sum < ' + shlex.quote(item['local']['path']))['stdout'].split()[0]
+    digest = lambda item: (ctx.shell('sha256sum < ' + shlex.quote(item['local']['path']))['stdout'].split() or ['gone'])[0]
     files = {digest(item): item for item in (first, second)}
     ctx.expect(len(files) == 2 and first['name'] != second['name'], 'History has two items with different names and files')
     wanted, other = files
@@ -141,6 +141,13 @@ def drag_out(ctx):
 # --- The buttons under the filmstrip
 
 LARGER = '1.4'      # at the usual text size the details fit beside the filmstrip, and these buttons aren't there
+
+
+def _button(ctx, name, window='history'):
+    """Press this button. One that put.gd doesn't show, or shows disabled, is a failure of put.gd's."""
+    buttons = lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'enabled': True, 'pid': ctx.geometry(window)['pid'], 'name': name, 'role': 'push button'})
+    ctx.wait(lambda: len(buttons()) == 1, 'there is one button to press: ' + name)
+    history._click_window_node(ctx, window, {'name': name, 'role': 'push button'})
 
 
 @contextlib.contextmanager
@@ -196,7 +203,7 @@ def filmstrip_buttons(ctx):
         def copied():
             choose(take[0])
             write_clipboard(ctx, 'text from before')
-            history._click_history_node(ctx, {'name': 'Copy link', 'role': 'push button'})
+            _button(ctx, 'Copy link')
             try:
                 ctx.wait(lambda: links.get(ctx.clipboard_text()) == 'the chosen item', copies)
             finally:
@@ -207,7 +214,7 @@ def filmstrip_buttons(ctx):
 
         def shown():
             choose(take[0])
-            history._click_history_node(ctx, {'name': 'Details', 'role': 'push button'})
+            _button(ctx, 'Details')
             ctx.wait(lambda: history._state(ctx)['detailsOpen'], 'the details open')
             # The filmstrip is gone now, so a name that can be read is one in the details.
             named = lambda: [name for name, item in items.items() if history._nodes(ctx, name='*' + glob.escape(item['name']) + '*')]
@@ -216,7 +223,7 @@ def filmstrip_buttons(ctx):
             finally:
                 in_turn.found(ctx, pressed='Details', the_details_name=named())
                 ctx.frame('details-of-' + take[0].replace(' ', '-'), window='history')
-                history._click_history_node(ctx, {'name': 'Back to *', 'role': 'push button'})
+                _button(ctx, 'Back to *')
                 ctx.wait(lambda: not history._state(ctx)['detailsOpen'], 'the way back closes the details')
         in_turn.look(ctx, breaks, shown, repair, shows=tells, names=['history.filmstrip-details'])
         failed, retries = items['the failed one'], 'Retry upload under the filmstrip uploads the failed file'
@@ -230,7 +237,7 @@ def filmstrip_buttons(ctx):
                 in_turn.found(ctx, pressed='Retry upload', the_failed_upload_is_now=now()['uploadStatus'])
         choose('the failed one')
         ctx.frame('failed-one', window='history')
-        in_turn.act(ctx, lambda: history._click_history_node(ctx, {'name': 'Retry upload', 'role': 'push button'}), uploaded,
+        in_turn.act(ctx, lambda: _button(ctx, 'Retry upload'), uploaded,
                     shows=retries, names=['history.filmstrip-action'])
     in_turn.end(ctx)
 
@@ -248,12 +255,25 @@ def _entry(ctx, kind, name=None, of=1):
 
 def _press(ctx, step, label, opens=None):
     """Press a next step of the chosen entry. OPENS is the window it opens, if any."""
-    ctx.wait(lambda: label in error_log._says(ctx), 'the entry offers ' + label)
+    ctx.wait(lambda: len(error_log._nodes(ctx, name=label, role='push button', enabled=True)) == 1, 'the entry offers ' + label)
     ctx.frame('offers-' + step.replace('_', '-'), window='settings')
     options = ctx.profile.get('settings', {})
     if options.get('live_controls'):    # Mint's Qt keeps the names of the controls to itself, so there it is found by what it says
         ctx.profile['settings'] = {**options, 'live_controls': {**options['live_controls'], 'errorLogStep_' + step: {'name': label, 'role': 'push button'}}}
-    live_click(ctx, 'errorLogStep_' + step, after_window=opens)
+    try:
+        live_click(ctx, 'errorLogStep_' + step, after_window=opens)
+    finally:
+        if options:
+            ctx.profile['settings'] = options
+
+
+def _chosen(ctx, page, view, items):
+    """Which of ITEMS, words by name, are chosen in the list VIEW of this page, or that another page is open."""
+    if not history._selected_page(ctx, page):
+        return ['another page is open']
+    lists = [node['rect'] for node in history._nodes(ctx, name=view) if node.get('rect')]
+    rows = [node.get('name') or '' for rect in lists for node in history._nodes(ctx, role='list item', states={'selected': True}, within=rect)]
+    return sorted({said for name, said in items.items() for row in rows if name in row})
 
 
 def _settled(ctx, kind):
@@ -345,11 +365,13 @@ for file in same:
     with open(file, 'wb') as one: one.write(b'not this picture')
 print(json.dumps(sorted(same)))
 """, ctx.target.root, path, kept)
-    ctx.expect(spoil['returncode'] == 0, 'the saved file holds something else' + (': ' + spoil['stderr'].strip().split('\n')[-1][:200] if spoil['returncode'] else ''))
+    if spoil['returncode']:
+        ctx.blocked('the saved file could not be spoiled: ' + spoil['stderr'].strip().split('\n')[-1][:200])
     spoiled = json.loads(spoil['stdout'])
     ctx.call('operation.copy', {'id': row['operationId']})
     ctx.wait(lambda: ctx.call('operation.inspect', {'id': row['operationId']}).get('copyStatus') == 'failed', 'the copy failed', timeout=30)
-    ctx.expect(python(ctx, 'import shutil\nfor file in sys.argv[2:]: shutil.copyfile(sys.argv[1], file)', kept, *spoiled)['returncode'] == 0, 'the saved file is as it was')
+    if python(ctx, 'import shutil\nfor file in sys.argv[2:]: shutil.copyfile(sys.argv[1], file)', kept, *spoiled)['returncode']:
+        ctx.blocked('the saved file could not be put back')
     write_clipboard(ctx, 'text from before')
     error_log._open(ctx)
     _entry(ctx, 'Copy')
@@ -368,7 +390,7 @@ print(json.dumps(sorted(same)))
 @recipe('errors.show-in-history', needs=('history_retry_upload', 'upload-failed'), destinations=('local',), timeout=420, red=in_turn.red)
 @in_turn.check
 def show_in_history(ctx):
-    """Two uploads failed. Show in History in the entry of one opens History with that item chosen, and its details beside the list."""
+    """Two uploads failed. Show in History in the entry of one opens History with that item chosen."""
     items = {'the chosen one': ctx.fixture('history_retry_upload'), 'the other one': ctx.fixture('upload-failed')}
     ctx.expect(items['the chosen one']['name'] != items['the other one']['name'], 'the two files have different names')
     take, shows = ['the chosen one'], 'Show in History opens History with the item of this entry chosen, and no other'
@@ -378,11 +400,7 @@ def show_in_history(ctx):
         _entry(ctx, 'Upload', items[take[0]]['name'])
         _press(ctx, 'show_in_history', 'Show in History')
         history._wait_window(ctx, 'history')
-        listed = {'owned': True, 'visible': True, 'showing': True, 'role': 'list item', 'states': {'selected': True}}
-
-        def chosen():
-            nodes = ctx.accessible({**listed, 'pid': ctx.geometry('history')['pid']})
-            return sorted({name for name, item in items.items() for node in nodes if item['name'] in (node.get('name') or '')})
+        chosen = lambda: _chosen(ctx, 'History', LIST, {item['name']: name for name, item in items.items()})
         try:
             ctx.wait(lambda: chosen() == ['the chosen one'], shows)
         finally:
@@ -463,11 +481,7 @@ def open_destination(ctx):
     _entry(ctx, 'Upload')
     shows = 'Destinations is open with the destination of the failed upload chosen'
 
-    def chosen():
-        """What the list of destinations on the screen has chosen, as a screen reader finds it."""
-        nodes = ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'role': 'list item', 'states': {'selected': True}})
-        labels = {profile['label']: 'the one of the upload', other['label']: 'the other one'}
-        return sorted({said for label, said in labels.items() for node in nodes if (node.get('name') or '').split('\n')[0] == label})
+    chosen = lambda: _chosen(ctx, 'Destinations', DESTINATIONS, {profile['label']: 'the one of the upload', other['label']: 'the other one'})
 
     def opened():
         try:
@@ -513,9 +527,11 @@ def remove_from_history(ctx):
 
     def remove():
         _press(ctx, 'remove_from_history', 'Remove from History only', opens=question)
+        opened = lambda: ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'role': 'dialog', 'name': 'Destination removed*'})
+        ctx.wait(opened, 'the question opens')
         history._wait_window(ctx, question)
         ctx.frame('question', window=question)
-        history._confirm_button(ctx, question, 'Remove from History only*')
+        _button(ctx, 'Remove from History only*', question)
     in_turn.act(ctx, remove, removed, shows=shows)
     ctx.frame('removed', window='settings')
     in_turn.end(ctx)
