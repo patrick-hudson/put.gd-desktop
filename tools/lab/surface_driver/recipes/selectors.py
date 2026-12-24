@@ -26,7 +26,7 @@ from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, Rec
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
-from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, grade_source, is_new, keep_source, on_disk, take, while_shown
+from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, grade_source, is_new, keep_source, on_disk, take, while_shown, whole_again
 from tools.lab.surface_driver.target import input_release, qcodes
 
 # Fixture setup/cleanup belongs to the core; profile fragments hold only desktop differences.
@@ -506,11 +506,13 @@ def _cancel_record(ctx, rid):
             _call(ctx, "recording.cancel", {"id": rid}, cleanup=True)
 
 
-def _ready(ctx, entire=False):
+def _ready(ctx, entire=False, covered=False):
     # Prepare the bar's surface, independently of the selector input/readback
     # gate. Selection gestures have their own recipes; every bar transition
     # below still comes from real input, never recording.start/pause/stop.
     rect = _screen(ctx) if entire else _env(ctx)["rect"]
+    if not covered:     # by a window of the check's own, which has to stay on top
+        whole_again(ctx)
     rid = _open_record(ctx, rect=rect, fps=30)
     try:
         ctx.expect(_inspect(ctx, rid)["target"]["rect"] == rect, "bar setup uses the requested synthetic region")
@@ -2055,7 +2057,7 @@ def bar_cancel(ctx):
             _cancel_record(ctx, rid)
         with _under(ctx) as takes:
             had = _kept(ctx)
-            rid = _ready(ctx)
+            rid = _ready(ctx, covered=True)
             try:
                 _frame(ctx, "before")
                 there = _bar_edge(ctx)
@@ -2203,7 +2205,7 @@ def bar_escape(ctx):
     with _no_window_left(ctx, "bar.key-esc"), _local(ctx):
         with _under(ctx) as takes:
             had = _kept(ctx)
-            rid = _ready(ctx)
+            rid = _ready(ctx, covered=True)
             try:
                 _frame(ctx, "before-ready")
                 _format(ctx, "mp4", "h264")
