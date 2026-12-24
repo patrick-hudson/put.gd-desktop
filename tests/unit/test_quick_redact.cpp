@@ -1023,6 +1023,45 @@ private slots:
    QTest::newRow("a passphrase of words")<<"wpa_passphrase=correct horse battery staple"<<key<<QStringList{"key: wpa_passphrase=correct horse battery staple"};
    QTest::newRow("a German label")<<"Passwort: "+pw<<key<<QStringList{"key: "+pw};
    QTest::newRow("a French label of three words")<<"Mot de passe : "+strong<<key<<QStringList{"key: "+strong};
+   // #3788: compound German, French, Spanish and other non-English Wi-Fi / WLAN password labels.
+   const auto dePw=QString("B3rlin")+"#Netz26",frPw=QString("Ly0n")+"#Fibre26",esPw=QString("Madr1d")+"#Red26";
+   QTest::newRow("a German WLAN Passwort label")<<"WLAN Passwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a hyphenated German WLAN-Passwort label")<<"WLAN-Passwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German WLAN Kennwort label")<<"WLAN Kennwort: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German WLAN-Schlüssel label")<<QString::fromUtf8("WLAN-Schlüssel: ")+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a German Netzwerkschlüssel label")<<QString::fromUtf8("Netzwerkschlüssel: ")+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi : "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a French Mot de passe du Wi-Fi label")<<"Mot de passe du Wi-Fi : "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a French Clé Wi-Fi label")<<QString::fromUtf8("Clé Wi-Fi : ")+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Contraseña de Wi-Fi label")<<QString::fromUtf8("Contraseña de Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Contraseña del Wi-Fi label")<<QString::fromUtf8("Contraseña del Wi-Fi: ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Spanish Clave Wi-Fi label")<<"Clave Wi-Fi: "+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a stacked Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi: | ")+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a stacked German WLAN Passwort label")<<"WLAN Passwort: | "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a stacked French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi : | "+frPw<<key<<QStringList{"key: "+frPw};
+   QTest::newRow("a glued Spanish Contraseña Wi-Fi label")<<QString::fromUtf8("Contraseña Wi-Fi:")+esPw<<key<<QStringList{"key: Wi-Fi:"+esPw};
+   QTest::newRow("a glued French Mot de passe Wi-Fi label")<<"Mot de passe Wi-Fi:"+frPw<<key<<QStringList{"key: Wi-Fi:"+frPw};
+   QTest::newRow("a French label with colon glued to value")<<"Mot de passe du Wi-Fi :"+frPw<<key<<QStringList{"key: :"+frPw};
+   QTest::newRow("a glued German WLAN-Passwort label")<<"WLAN-Passwort:"+dePw<<key<<QStringList{"key: WLAN-Passwort:"+dePw};
+   QTest::newRow("a Tesseract misread Spanish Wi-Fi label")<<"Contrasefia Wi-Fi: "+esPw<<key<<QStringList{"key: "+esPw};
+   QTest::newRow("a Tesseract misread German WLAN-Schlüssel label")<<"WLAN-Schlissel: "+dePw<<key<<QStringList{"key: "+dePw};
+   QTest::newRow("a CJK Wi-Fi password label")<<QString::fromUtf8("Wi-Fi密码：")+pw<<key<<QStringList{QString::fromUtf8("key: Wi-Fi密码：")+pw};
+   QTest::newRow("a Greek Wi-Fi password label glued without space")<<QString::fromUtf8("Wi-Fiκωδικός: ")+pw<<key<<QStringList{"key: "+pw};
+   QTest::newRow("a German Wi-Fi passphrase of words")<<"WLAN Passwort: "+QString("blauer berg fluss stein")<<key<<QStringList{"key: blauer berg fluss stein"};
+   // #3788 guards: ordinary German, French and Spanish text mentioning Wi-Fi or a password, and Ruby/Elixir symbols, stay visible.
+   QTest::newRow("Ruby has_secure_token symbol stays visible")<<"has_secure_token :auth_token"<<key<<QStringList{};
+   QTest::newRow("Ruby has_secure_password symbol stays visible")<<"has_secure_password :recovery_password"<<key<<QStringList{};
+   QTest::newRow("Elixir field symbol stays visible")<<"field :token, :binary"<<key<<QStringList{};
+   QTest::newRow("German Wi-Fi prose stays visible")<<QString::fromUtf8("Das WLAN Passwort finden Sie auf der Rückseite des Routers.")<<key<<QStringList{};
+   QTest::newRow("German WLAN name stays visible")<<"WLAN Name: Buero-Nord"<<key<<QStringList{};
+   QTest::newRow("German password policy stays visible")<<"Passwort: muss mindestens 8 Zeichen lang sein"<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi prose stays visible")<<QString::fromUtf8("Ne partagez pas votre mot de passe Wi-Fi avec des inconnus.")<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi network name stays visible")<<QString::fromUtf8("Nom du Wi-Fi : Bureau-Nord")<<key<<QStringList{};
+   QTest::newRow("French Wi-Fi security stays visible")<<QString::fromUtf8("Sécurité Wi-Fi : WPA2-PSK")<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi prose stays visible")<<QString::fromUtf8("La contraseña Wi-Fi debe tener al menos 8 caracteres.")<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi network name stays visible")<<"Nombre Wi-Fi: Oficina-Norte"<<key<<QStringList{};
+   QTest::newRow("Spanish Wi-Fi security stays visible")<<"Seguridad Wi-Fi: WPA2-PSK"<<key<<QStringList{};
    QTest::newRow("a Russian label")<<QString::fromUtf8("Пароль: ")+pw<<key<<QStringList{"key: "+pw};
    QTest::newRow("a Chinese label glued to its value")<<QString::fromUtf8("密码：")+pw<<key<<QStringList{QString::fromUtf8("key: 密码：")+pw};
    QTest::newRow("a Polish label")<<QString::fromUtf8("Hasło: ")+pw<<key<<QStringList{"key: "+pw};
@@ -1598,6 +1637,12 @@ private slots:
   QCOMPARE(found(placed({{"Password",28}},0)+placed({{"Forgot",38},{"password?",94}},1),QStringList{"key"}),QStringList{});
   // A label ending a tiled window's row: the other window's word is not its value.
   QCOMPARE(found(placed({{"git",10},{"log",42},{"token:",74},{"expired",800}},0),QStringList{"key"}),QStringList{});
+  // #3788: an adjacent card's translated Wi-Fi label is no value, while passphrases/passwords containing "secret" stay covered.
+  QCOMPARE(found(placed({{"WLAN",24},{"Passwort",64},{"WLAN",280},{QString::fromUtf8("Schlüssel"),320}},0),QStringList{"key"}),QStringList{});
+  const auto garden=QString("my secret ")+"garden 42";
+  QCOMPARE(found(placed({{"WPA",24},{"Pre-Shared",56},{QString("Ke")+"y",144},{"my",280},{"secret",304},{"garden",360},{"42",416}},0),QStringList{"key"}),QStringList{"key: "+garden});
+  const auto secVal=QString("secret_")+"9f3a2b7c";
+  QCOMPARE(found(placed({{"Password",24},{secVal,280}},0),QStringList{"key"}),QStringList{"key: "+secVal});
  }
  // #1941 (Sol on #1952): a wallet's seed phrase beside a numbered list in another window that starts higher up:
  // the wallet's own label, below the list's start, still takes its column; the list stays visible.
