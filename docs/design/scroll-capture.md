@@ -512,6 +512,20 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   zero in `place()` and are cleared alongside `stayed_` by `applyExcluded()` and
   `followPinned()`; on the excluded or loose path in `learn()`, `thinStayed_` is cleared
   and `weakHold_` is rebuilt with those cells excluded.
+- **Loose sticky parts that stick again at a new row**
+  ([#3937](https://github.com/putgd/put.gd-desktop/issues/3937),
+  [#3971](https://github.com/putgd/put.gd-desktop/pull/3971)): a narrow sticky header
+  segment merged with lower right-aligned sticky elements can come loose when a top banner
+  scrolls off, then stop and stay pinned at a non-zero offset while the lower elements
+  scroll away. In `followPinned()`, each `Loose` entry records the shift where it last
+  stayed put (`stillAnchor`), consecutive moving steps (`d != 0`) within 1 row of that
+  anchor (`stillSteps`), and net page rows scrolled during them (`stillScroll`), resetting
+  whenever the shift moves more than 1 row from `stillAnchor`. Once `stillSteps >=
+  pinAfterSteps` and `|stillScroll| >= 2 * blockRows`, `followPinned()` re-pins only the
+  non-excluded shifted blocks whose textured cells still agree with the current frame at
+  least 80% (`blkAgree * 10 >= blkTotal * 8`, clearing `picAt_` so their picture refreshes
+  on the next placed frame), marks `maskChanged` for `closeMask()`, and erases the part
+  from `loose_` so `ghost_` stops holding back its old footprint.
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
