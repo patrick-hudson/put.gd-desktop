@@ -8773,6 +8773,32 @@ void testSnapping() {
   testInsufficientOverlapAndFractionalGuards();
 }
 
+// Pages with little on them: rows of two letters, every fifth row empty. Each of two
+// steps three pixels apart looked better from the other one, and the search for the exact
+// pixel went back and forth between them until the program crashed. Two web pages did
+// the same.
+void testSearchForThePixelEnds() {
+  constexpr int w = 400, h = 410, row = 60, rows = 20;
+  for (uint32_t text : {16u, 411u}) {
+    Buf page{w, rows * row, std::vector<uint8_t>(size_t(w) * size_t(rows * row) * 4, 255)};
+    for (int r = 0; r < rows; ++r)
+      for (int i = 0; r % 5 != 3 && i < 14 * 12; ++i) {
+        uint32_t v = ((text * 30 + uint32_t(r)) * 256 + uint32_t(i)) * 2654435761u;
+        v = (v ^ (v >> 15)) * 2246822519u;
+        const int x = 70 + i % 12 + (i % 12 < 6 ? 0 : 2), y = r * row + 6 + i / 12;
+        if (v >> 28 < 6) fillRect(page, x, y, x + 1, y + 1, 40, 40, 40);
+      }
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int wrong = 0;
+    for (int i = 0; i < 4; ++i) {
+      const auto r = tracker.addFrame(cropFrame(page, 39 + i * 239, h).view());
+      wrong += r.status != TrackStatus::Skipped && r.position != i * 239;
+    }
+    check("the search for the exact pixel ends on a page with little text", !wrong);
+  }
+}
+
 void testAliases() {
   testJumpInNumberedFiles();
   testNumberedFilesAtRest();
@@ -8781,6 +8807,7 @@ void testAliases() {
   testNumberedFiles();
   testIconsOffTheirRow();
   testSmallListIconsOff();
+  testSearchForThePixelEnds();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();
