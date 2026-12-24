@@ -1118,6 +1118,16 @@ void dropClearedOperationSteps(QJsonObject& entry,bool operationPresent) {
  }
  entry["nextSteps"]=kept;
 }
+// When a History record is still held by an unsettled deletion or share-link
+// change, stop offering remove_from_history in the Error log (#3845).
+void dropRetainedRemoveStep(QJsonObject& entry,const QString& blocker) {
+ if(blocker.isEmpty())return;
+ const auto steps=entry.value("nextSteps").toArray();
+ if(!steps.contains(QJsonValue(QStringLiteral("remove_from_history"))))return;
+ QJsonArray kept;
+ for(const auto& value:steps)if(value.toString()!=QLatin1String("remove_from_history"))kept.append(value);
+ entry["nextSteps"]=kept;
+}
 }
 QJsonObject HistoryStore::listErrors(const ErrorLogQuery& query,Error* error) const {
  if(error_){if(error)*error=error_;return {};}
@@ -1131,10 +1141,13 @@ QJsonObject HistoryStore::listErrors(const ErrorLogQuery& query,Error* error) co
  QJsonArray entries;
  while(page.next()){
   auto entry=decode(page.value(0));
-  if(!entry.value("historyId").toString().isEmpty()){
-   entry["itemPresent"]=page.value(3).toBool();
+  if(const auto historyId=entry.value("historyId").toString();!historyId.isEmpty()){
+   const bool itemPresent=page.value(3).toBool();
+   entry["itemPresent"]=itemPresent;
    if(!page.value(1).isNull()&&!page.value(1).toString().isEmpty())entry["itemName"]=logging::redact(page.value(1).toString()).left(512);
-   if(!page.value(2).isNull()&&!page.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",entry["historyId"]},{"previewPath",page.value(2).toString()}})["previewPath"];
+   if(!page.value(2).isNull()&&!page.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",historyId},{"previewPath",page.value(2).toString()}})["previewPath"];
+   if(itemPresent&&entry.value("nextSteps").toArray().contains(QJsonValue(QStringLiteral("remove_from_history"))))
+    dropRetainedRemoveStep(entry,forgetBlocker(historyId,{}));
   }
   dropClearedOperationSteps(entry,page.value(4).toBool());
   entries.append(entry);
@@ -1147,10 +1160,13 @@ QJsonObject HistoryStore::errorEntry(const QString& id,Error* error) const {
  if(!q.exec()){if(error)*error=sqlError();return {};}
  if(!q.next()){if(error)*error={"error_not_found",putgd::strings::core::history_store::that_error_log_entry_no(),{{"id",id}}};return {};}
  auto entry=decode(q.value(0));
- if(!entry.value("historyId").toString().isEmpty()){
-  entry["itemPresent"]=q.value(3).toBool();
+ if(const auto historyId=entry.value("historyId").toString();!historyId.isEmpty()){
+  const bool itemPresent=q.value(3).toBool();
+  entry["itemPresent"]=itemPresent;
   if(!q.value(1).isNull()&&!q.value(1).toString().isEmpty())entry["itemName"]=logging::redact(q.value(1).toString()).left(512);
-  if(!q.value(2).isNull()&&!q.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",entry["historyId"]},{"previewPath",q.value(2).toString()}})["previewPath"];
+  if(!q.value(2).isNull()&&!q.value(2).toString().isEmpty())entry["previewPath"]=relocate(QJsonObject{{"id",historyId},{"previewPath",q.value(2).toString()}})["previewPath"];
+  if(itemPresent&&entry.value("nextSteps").toArray().contains(QJsonValue(QStringLiteral("remove_from_history"))))
+   dropRetainedRemoveStep(entry,forgetBlocker(historyId,{}));
  }
  dropClearedOperationSteps(entry,q.value(4).toBool());
  return entry;
