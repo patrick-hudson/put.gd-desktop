@@ -113,6 +113,28 @@ class Processes(unittest.TestCase):
         self.assertEqual((first.wait(5), late[0].wait(5)), (-15, -15))
 
 
+class StandIn(unittest.TestCase):
+    def made(self, free):
+        said, deferred = [], []
+        ctx = SimpleNamespace(shell=lambda command, **_: said.append(command) or {'returncode': 0 if free else 1}, blocked=mock.Mock(side_effect=RecipeBlocked('stopped')),
+                              _fixture_manager=SimpleNamespace(scope=SimpleNamespace(defer=lambda label, function, **_: deferred.append((len(said), function)))))
+        try:
+            buttons._stand_in(ctx)
+        except RecipeBlocked:
+            return said, deferred, True
+        return said, deferred, False
+
+    def test_a_program_that_is_there_already_stays(self):
+        said, deferred, stopped = self.made(free=False)
+        self.assertEqual((len(said), deferred, stopped), (1, [], True))
+
+    def test_its_end_is_arranged_before_it_is_made(self):
+        said, deferred, stopped = self.made(free=True)
+        self.assertEqual((len(said), deferred[0][0], stopped), (2, 1, False))
+        deferred[0][1]()
+        self.assertIn('rm -f -- ' + buttons.STAND_IN, said[-1])
+
+
 class Question(unittest.TestCase):
     SAYS = 'Switch to stable 26.101.1 (older than 26.1224.11411- nightly)? Replaces /x/put.gd.AppImage'
 

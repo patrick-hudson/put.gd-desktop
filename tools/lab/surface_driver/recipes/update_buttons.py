@@ -56,13 +56,28 @@ def _as_root(ctx, command):
         ctx.blocked('the red run could not change the programs of this virtual machine')
 
 
+def _stand_in(ctx):
+    """A program with the name of an updater, until the check ends at the latest. One that is there already is somebody else's."""
+    if ctx.shell('test ! -e %s && test ! -L %s' % (STAND_IN, STAND_IN))['returncode']:
+        ctx.blocked('the red run would write over a program that is there already: ' + STAND_IN)
+    ctx._fixture_manager.scope.defer('the stand-in for an updater is gone', lambda: ctx.shell(
+        privileges.WITH_PASSWORD + 'rm -f -- ' + STAND_IN, cleanup=True), guest_only=True)
+    _as_root(ctx, "printf '#!/bin/sh\\n' > %s && chmod 755 %s" % (STAND_IN, STAND_IN))
+
+
 def _in_a_terminal(ctx, feed, command):
     """The page names COMMAND, has no button that could do nothing here, and Copy puts exactly COMMAND on the clipboard."""
     def check_now():
         asked = len(feed.ledger())
         settings.live_click(ctx, 'checkForUpdatesNow')
         ctx.wait(lambda: len(feed.ledger()) > asked and not _status(ctx)['checking'], 'the check finishes', timeout=60)
-        time.sleep(1)       # the page follows
+        ctx.wait(follows, 'the page shows what the check found')
+
+    def follows():
+        """The command is there when there is something newer, and the button for an updater when put.gd found one."""
+        status = _status(ctx)
+        newer, updater = bool((status.get('result') or {}).get('updateAvailable')), bool((status.get('action') or {}).get('updater'))
+        return bool(_text(ctx, 'updateCommand')) == newer and (not newer or bool(_there(ctx, ('openSoftwareUpdates',))) == updater)
 
     def server_has(version):
         feed.publish({'schema': 1, 'channel': feed.channel, 'release': {'version': version, 'tag': 'v' + version, 'assets': {}}})
@@ -86,8 +101,7 @@ def _in_a_terminal(ctx, feed, command):
             ctx.blocked("the page's buttons could not be told apart")
         ctx.expect(not others, bare)
     # Red: a program with the name of an updater is there, and put.gd offers it.
-    in_turn.look(ctx, lambda: _as_root(ctx, "printf '#!/bin/sh\\n' > %s && chmod 755 %s" % (STAND_IN, STAND_IN)), no_button,
-                 lambda: _as_root(ctx, 'rm -- ' + STAND_IN), shows=bare)
+    in_turn.look(ctx, lambda: _stand_in(ctx), no_button, lambda: _as_root(ctx, 'rm -- ' + STAND_IN), shows=bare)
     write_clipboard(ctx, 'text from before')
     copies = 'Copy puts exactly this command on the clipboard'
 

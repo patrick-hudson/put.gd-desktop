@@ -988,6 +988,7 @@ def _prepare(options):
             preferences['focusmanager.testmode'] = False
         if options.get('stand_in'):
             preferences['network.dns.forceResolve'] = '127.0.0.1'      # nothing goes out, also where the add-on missed an address
+            preferences['network.trr.mode'] = 5     # and no name is asked for over HTTPS
             _stand_in(directory / 'stand-in', options['stand_in'])
         if options.get('live_downloads'):
             fs = subprocess.run(['stat', '-f', '-c', '%T', str(directory)], capture_output=True, text=True, check=True)
