@@ -3,6 +3,7 @@ import time
 
 from tools.lab.map_suite.app import program, ready_to_use, start
 from tools.lab.map_suite.guest import guest_check
+from tools.lab.map_suite.proof import proves
 
 EVERY = ('deb', 'rpm', 'arch', 'appimage')
 
@@ -29,8 +30,10 @@ def login(g):
     g.expect_lab(not left, 'put.gd ran between the two sessions')
     running = g.ask('processes', wait=30)
     g.keep('login', dict(startup=made, processes=running))
-    g.expect(running, 'put.gd did not start at login')
+    with proves(g, ['event.autostart-login', 'lifecycle.login'], 'after a logout and a login put.gd runs by itself', 'login.json'):
+        g.expect(running, 'put.gd did not start at login')
     said = g.ask('ready')
+    g.keep('session', g.ask('call', method='diagnostics').get('loginSession'))
     main = running[0]
     path = main['appimage'] or main['program']
     g.expect(path == program(g), 'another put.gd than the installed one started')
@@ -38,6 +41,41 @@ def login(g):
     g.expect(said['build']['version'] == g.version, 'put.gd says it is %s' % said['build']['version'])
     g.frame('after-login')
     return 'After logging out and in again the installed put.gd %s was running in the background.' % g.version
+
+
+def outlives(g):
+    """put.gd doesn't notice that its session ends: it has no window on the desktop and belongs to no part of the session."""
+    g.ask('quit')
+    start(g, environment={'QT_QPA_PLATFORM': 'offscreen'})
+
+
+@guest_check('lifecycle.logout', packages=EVERY, red=outlives, interactions=('event.session-logout',), checks=())
+def logout(g):
+    """put.gd, started by the login, ends with the logout; nothing of it stays, and it ends in order, not by a crash."""
+    ready_to_use(g)
+    start(g)
+    g.ask('launch_at_login')
+    g.ask('quit')
+    g.sign_in_again()
+    g.expect_lab(g.ask('processes', wait=30), 'put.gd did not start at login')
+    g.ask('ready')
+    session = g.ask('call', method='diagnostics').get('loginSession')
+    g.break_here()
+    before = g.ask('remains')
+    g.sign_out()
+    g.ask('processes', gone=15)
+    left = g.ask('remains')
+    g.frame('signed-out')
+    g.keep('logout', dict(session=session, before=before, after=left))
+    with proves(g, 'event.session-logout', 'after the logout nothing of put.gd runs any more', 'logout.json'):
+        g.expect(not left, 'after the logout this still runs: ' + ', '.join(sorted({name.rpartition('/')[2] for name, _ in left})))
+    g.sign_in()
+    g.expect(g.ask('processes', wait=30), 'put.gd did not start at the next login')
+    g.ask('ready')
+    ended = g.keep('ended', g.ask('call', method='diagnostics')['uncleanExit'])
+    how = (ended.get('last') or {}).get('cause') if ended.get('detected') else 'in order'
+    g.expect(how in ('in order', 'signal'), 'put.gd says that it did not end in order at the logout: %s' % how)
+    return 'Logging out ended all %d processes of put.gd, and the next login started it anew.' % len([1 for _, number in before if number])
 
 
 def hangs(g):
