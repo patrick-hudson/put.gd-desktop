@@ -163,7 +163,7 @@ class Desktop(Context):
         self.menu, self.stays, self.always, self.saved, self.operations = False, stays, always, None, []
         self.review, self.banner = None, 1      # put.gd's own, from before the check
         self.pointed, self.rested = False, 0    # the pointer is on the tray icon, and for how many looks without a menu
-        self.target = SimpleNamespace(key=self.key)
+        self.target, self.asked = SimpleNamespace(key=self.key), []
         self.desktop = 'fedora-gnome-wayland'
 
     def notifications(self):
@@ -171,6 +171,9 @@ class Desktop(Context):
 
     def state(self, identity):
         return 'accepted'
+
+    def settled(self):
+        return {'state': 'completed'}
 
     def looks(self):
         screen = Image.new('RGB', (400, 300), (30, 60, 90))
@@ -259,8 +262,8 @@ class OverTheMenu(unittest.TestCase):
                              _menu_frame=lambda ctx, label: ctx.frame(label), _recent=lambda ctx: list(ctx.operations), _selector=lambda ctx: True,
                              _new_operation=lambda ctx, previous, action: ctx.operations[-1], _recent_state=lambda ctx, identity: ctx.state(identity),
                              _drawn_notice=lambda ctx, notice: ctx.drawn.append(notice['body']),
-                             _settled=lambda ctx, operation: {'state': 'completed'}, _saved_paths=lambda ctx, settled: ['one']),
-              patch.object(Desktop, 'call', lambda *_, **__: {}, create=True)):
+                             _settled=lambda ctx, operation: ctx.settled(), _saved_paths=lambda ctx, settled: ['one']),
+              patch.object(Desktop, 'call', lambda ctx, method, params: ctx.asked.append(method), create=True)):
             ctx = kind(Path(folder) / 'out', **how)
             ctx.drawn = []
             menu_shortcut.closes_tray_menu(ctx)
@@ -273,6 +276,17 @@ class OverTheMenu(unittest.TestCase):
     def test_a_menu_that_stays_open_is_noticed(self):
         with self.assertRaisesRegex(RecipeFailed, '^' + menu_shortcut.GONE):
             self.run_check(red=False, stays=True)
+
+    def test_a_drag_that_selects_nothing_is_told_as_that(self):
+        """Budgie, 2026-12-24: the selection that was left had to be ended, and the check told of that only."""
+        class Endless(Desktop):
+            def settled(self):
+                self.expect(False, 'operation settled')
+        kept = []
+        with patch.object(Endless, '__init__', lambda ctx, out, red: (kept.append(ctx), Desktop.__init__(ctx, out, red))[1]):
+            with self.assertRaisesRegex(RecipeFailed, '^operation settled'):
+                self.run_check(kind=Endless, red=False)
+        self.assertEqual((kept[0].asked, kept[0].menu), (['operation.cancel'], False))
 
     def test_a_desktop_shortcut_that_closes_it_is_noticed(self):
         with self.assertRaisesRegex(RecipeFailed, '^' + menu_shortcut.KEPT):

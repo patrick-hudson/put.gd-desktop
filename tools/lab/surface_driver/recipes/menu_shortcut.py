@@ -126,7 +126,8 @@ def closes_tray_menu(ctx):
     def put_away(before, box):
         """After a try: no selection is left, and no menu. A banner of put.gd may lie over the place of the menu."""
         if ctx._operation and tray._recent_state(ctx, ctx._operation) not in tray.TERMINAL:
-            ctx.call('operation.cancel', {'id': ctx._operation}, cleanup=True)
+            in_turn.picture(ctx, 'still-selecting', seen.screen(ctx))
+            ctx.call('operation.cancel', {'id': ctx._operation})
             time.sleep(1)
         if stays_open(ctx):
             ctx._try_clear_screen()
