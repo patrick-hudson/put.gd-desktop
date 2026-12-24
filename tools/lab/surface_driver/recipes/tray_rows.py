@@ -366,20 +366,19 @@ def _whole_bar(ctx, image, box):
 BORDER = 5      # pixels: more than the border of a tooltip with its round corners, less than the space around the words
 
 
-def _lines(ctx, image, fits):
-    """The lines of words in a tooltip, from the top. Where they don't FIT, they are read again without the border and then the other way round:
-    Cinnamon's dark border around white words on a middling blue left nothing to read (Mint, 2026-12-24). A word that only an earlier reading
-    has is never dropped: the lines of that reading are the answer then."""
+def _readings(ctx, image):
+    """The lines of words in a tooltip, from the top, as they are read in each of three ways, with how sure tesseract is of them."""
     inside = image.crop((BORDER, BORDER, image.width - BORDER, image.height - BORDER))
-    plain, earlier = lambda text: re.sub('[^a-z0-9]', '', text.lower()), []
     for picture, turned in ((image, False), (inside, False), (inside, True)):
-        lines = [line['text'].strip() for line in tray._ocr(ctx, tray._dark_on_light(picture, turned), 6)]
-        if fits(lines):
-            lost = next((before for before in earlier for word in ' '.join(before).split()
-                         if len(plain(word)) >= 4 and plain(word) not in plain(' '.join(lines))), None)
-            return lines if lost is None else lost
-        earlier.append(lines)
-    return earlier[0]
+        lines = tray._ocr(ctx, tray._dark_on_light(picture, turned), 6)
+        yield sum(line['sure'] for line in lines), [line['text'].strip() for line in lines]
+
+
+def _lines(ctx, image):
+    """The lines of words in a tooltip, from the top. Cinnamon's dark border around white words on a middling blue left nothing to read (Mint,
+    2026-12-24), so it is read as it is, without the border, and then the other way round. The reading that tesseract is surest of counts,
+    whatever it says; the first of them if two are the same."""
+    return max(_readings(ctx, image), key=lambda reading: reading[0])[1]
 
 
 def _titled(lines, title):
@@ -531,15 +530,15 @@ class _Tooltip:
             return shown
         return shown[0] if tray._said(lambda: self.ctx.wait(drawn, 'something is drawn beside the icon', timeout=5)) else None
 
-    def read(self, label, fits):
-        """The lines that come up under a pointer that rests on the icon. FITS says whether they are the right ones."""
+    def read(self, label):
+        """The lines that come up under a pointer that rests on the icon."""
         self.rest()
         shown = self.comes()
         self.leave()
         if shown is None:
             self.nothing()
         in_turn.picture(self.ctx, label, shown)
-        lines = _lines(self.ctx, shown, fits)
+        lines = _lines(self.ctx, shown)
         in_turn.found(self.ctx, **{label.replace('-', '_'): lines})
         return lines
 
@@ -572,7 +571,7 @@ class _Tooltip:
         if not pictures:
             ctx.blocked('the tooltip was there and went away before it could be read again')
         for shown in reversed(pictures[-25:]):
-            lines = _lines(ctx, shown, lambda lines: _titled(lines, title))
+            lines = _lines(ctx, shown)
             if right := _titled(lines, title):
                 break
         slowest = max((b - a for a, b in zip(times, times[1:])), default=seconds)
@@ -645,21 +644,18 @@ def tooltip(ctx):
         time.sleep(.5)
 
     def idle():
-        ctx.expect(_named(tip.read('idle', _named)), says_idle)
+        ctx.expect(_named(tip.read('idle')), says_idle)
 
     def uploading():
-        fits = lambda lines: _titled(lines, 'Uploading')
-        ctx.expect(fits(tip.read('uploading', fits)), says_uploading)
+        ctx.expect(_titled(tip.read('uploading'), 'Uploading'), says_uploading)
 
     def progress():
-        def fits(lines):
-            share = _progress(lines)
-            return share is not None and abs(share - .7) <= .1
-        ctx.expect(fits(tip.read('progress', fits)), says_progress)
+        share = _progress(tip.read('progress'))
+        ctx.expect(share is not None and abs(share - .7) <= .1, says_progress)
 
     def failed():
-        fits = lambda lines: _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
-        right = fits(tip.read('failed', fits))
+        lines = tip.read('failed')
+        right = _titled(lines, 'Last action failed') and re.search(r'Failed uploads\W+Open the tray menu to review', ' '.join(lines))
         if not right and not ctx.broken and _activity(ctx) != 'failed':
             ctx.blocked('put.gd shows a failure for eight seconds, and they were over before the tooltip was read')
         ctx.expect(right, says_failed)

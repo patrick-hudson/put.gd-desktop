@@ -661,29 +661,29 @@ class ThePointerOnTheIcon(unittest.TestCase):
         return image
 
     def test_it_reads_what_comes_up_beside_its_own_icon(self):
-        self.assertEqual(tray_rows._Tooltip(self.ctx).read('idle', bool), ['put.gd'])
+        self.assertEqual(tray_rows._Tooltip(self.ctx).read('idle'), ['put.gd'])
         self.assertEqual(self.moves, [(640, 400), (1010, 13), (640, 400)])
         self.assertEqual([frame.label for frame in self.ctx.frames], ['idle'])
 
     def test_an_icon_that_moved_before_is_found_where_it_is(self):
         tip = tray_rows._Tooltip(self.ctx)
-        tip.read('idle', bool)
+        tip.read('idle')
         self.at = 940
-        tip.read('uploading', bool)
+        tip.read('uploading')
         self.assertEqual(self.moves[-2], (950, 13))
 
     def test_the_slow_question_about_the_accessibility_tree_is_asked_once(self):
         asked = []
         with mock.patch.object(tray, '_icon_node', lambda ctx, timeout=10: asked.append(timeout)):
             tip = tray_rows._Tooltip(self.ctx)
-            tip.read('idle', bool)
-            tip.read('failed', bool)
+            tip.read('idle')
+            tip.read('failed')
         self.assertEqual(asked, [5])
 
     def test_what_another_program_may_have_shown_is_neither_kept_nor_read(self):
         # Moved for good, by a whole place or by half an icon, so that the point lies in the icon's padding; or there only while the pointer is.
         for sleeps in ([lambda: self.moves_by(-24)], [lambda: self.moves_by(-12)], [lambda: setattr(self, 'guest', True)]):
-            for look in (lambda tip: tip.read('idle', bool), lambda tip: tip.hold()):
+            for look in (lambda tip: tip.read('idle'), lambda tip: tip.hold()):
                 with self.subTest():
                     self.at, self.guest, self.sleeps = 1000, False, []
                     tip, self.sleeps = tray_rows._Tooltip(self.ctx), list(sleeps)
@@ -722,12 +722,12 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_the_whole_bar_is_left_out_also_where_only_the_icons_place_is_known(self):
         self.tree = {'icon': {}}
         tip = tray_rows._Tooltip(self.ctx)
-        self.assertEqual(tip.read('idle', bool), ['put.gd'])
+        self.assertEqual(tip.read('idle'), ['put.gd'])
         self.assertEqual(tip.panel, (0, 0, 1280, 26))
         self.assertEqual(self.read[0].height, 52)       # without the light on the bar
         self.PAPER = self.BAR
         with self.assertRaisesRegex(RecipeBlocked, 'where the bar ends'):
-            tip.read('idle', bool)
+            tip.read('idle')
 
     def test_a_bar_at_the_bottom(self):
         from PIL import Image
@@ -745,7 +745,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_an_icon_that_is_not_found_gets_no_pointer(self):
         tip = tray_rows._Tooltip(self.ctx)
         with mock.patch.object(self, 'icon', return_value=self.icon(other=True).rotate(90).resize((9, 20))), self.assertRaisesRegex(RecipeBlocked, 'no place to rest'):
-            tip.read('idle', bool)
+            tip.read('idle')
         self.assertEqual(self.moves, [(640, 400)])
 
     def in_the_tree(self, role, *others):
@@ -764,7 +764,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
         for self.title in titles:
             with self.subTest(self.title):
                 self.moves.clear()
-                self.assertEqual(tip.read('idle', bool), ['put.gd'])
+                self.assertEqual(tip.read('idle'), ['put.gd'])
                 self.assertEqual(self.moves, [(1010, 13), (640, 400)])
 
     def test_plasmas_icon_is_found_beside_a_notification_with_the_same_words(self):
@@ -782,13 +782,13 @@ class ThePointerOnTheIcon(unittest.TestCase):
         slow, asked = self.ctx.accessible, []
         self.ctx.accessible = lambda query: asked.append(query['name']) or slow(query)
         tip = tray_rows._Tooltip(self.ctx)
-        tip.read('idle', bool)
+        tip.read('idle')
         first = len(asked)
         self.assertGreater(first, 0)
-        tip.read('failed', bool)
+        tip.read('failed')
         self.assertEqual(len(asked), first)
         self.at = 940
-        tip.read('uploading', bool)
+        tip.read('uploading')
         self.assertGreater(len(asked), first)
         self.assertEqual(self.moves[-2], (950, 13))
 
@@ -796,7 +796,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
         tip = tray_rows._Tooltip(self.ctx)
         self.sleeps = [lambda: setattr(self, 'guest', True)]
         with self.assertRaisesRegex(RecipeBlocked, 'lost the badge of its failure'):
-            tip.read('failed', bool)
+            tip.read('failed')
 
     def test_gnomes_icon_is_found_whatever_putgd_does(self):
         self.tree = {'icon': {'name': 'put.gd', 'role': 'menu', 'application': 'gnome-shell*'}}
@@ -810,12 +810,12 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.in_the_tree('button', ('Uploading', 'button'))
         self.title = 'Uploading'
         with self.assertRaisesRegex(RecipeBlocked, 'more than one thing'):
-            tray_rows._Tooltip(self.ctx).read('idle', bool)
+            tray_rows._Tooltip(self.ctx).read('idle')
 
     def test_an_icon_that_is_missing_stops_the_check(self):
         self.tree = {'icon': {}}
         with mock.patch.object(self, 'node', return_value=None), self.assertRaisesRegex(RecipeBlocked, 'has no icon of put.gd'):
-            tray_rows._Tooltip(self.ctx).read('idle', bool)
+            tray_rows._Tooltip(self.ctx).read('idle')
 
     def test_an_icon_that_is_gone_at_the_second_look_stops_the_check(self):
         self.tree = {'icon': {}, 'pixels': {'edge': 'top', 'thickness': 26}}
@@ -827,7 +827,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
                 raise tray_rows.tray_pixels.NoMatch('two of them')
             return locate(*args)
         with mock.patch.object(tray_rows.tray_pixels, 'locate', once), self.assertRaisesRegex(RecipeBlocked, 'no place to rest: two of them'):
-            tip.read('idle', bool)
+            tip.read('idle')
 
     def test_after_the_checks_time_the_pointer_leaves_or_no_picture_is_taken(self):
         for refused in (False, True):
@@ -850,7 +850,7 @@ class ThePointerOnTheIcon(unittest.TestCase):
     def test_nothing_drawn(self):
         self.says = None
         with self.assertRaisesRegex(RecipeFailed, 'a tooltip is drawn'):
-            tray_rows._Tooltip(self.ctx).read('idle', bool)
+            tray_rows._Tooltip(self.ctx).read('idle')
         self.ctx.desktop = 'ubuntu-gnome-wayland'
         with self.assertRaisesRegex(RecipeBlocked, 'not known whether'):
             tray_rows._Tooltip(self.ctx).hold()
