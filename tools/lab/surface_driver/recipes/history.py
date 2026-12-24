@@ -11,7 +11,7 @@ Fixture requests (all data is synthetic, private and reset before each recipe):
   tray_progress.py failed-upload/local-save setup, with the fault removed.
 * history_active_uploads: {operation_ids: [id, id]}; stalled loopback S3 uploads.
 * history_delete: {id, name}; disposable loopback S3 receipt with an unchanged local copy.
-* history_saved_copy: {id, name, path}; completed save-as in the private profile.
+* history_saved_copy: {id, name, save}; save(file name) completes a save-as in the private profile and gives its path.
 
 Each mutating fixture must be fresh per recipe, not merely cached across a run.
 No live endpoint, Proton account, user history or secret is accepted here.
@@ -895,42 +895,63 @@ def inspector_more(ctx):
     in_turn.end(ctx)
 
 
-# A red run looks before each of the three buttons is used: as if it did nothing.
-@recipe('history.saved-copy-strip', needs=('history_saved_copy',), timeout=300, red=in_turn.red)
+# A red run looks before each of the three buttons is used, as if it did nothing, and before the pointer leaves the strip.
+@recipe('history.saved-copy-strip', needs=('history_saved_copy',), timeout=480, red=in_turn.red)
 @in_turn.check
 def saved_copy_strip(ctx):
-    """Copy path copies the path of the copy, Show in folder opens its folder in the file manager, and dismiss takes the strip away but not the copy."""
+    """Copy path copies the path of the copy, Show in folder opens its folder in the file manager, and dismiss takes the strip away but not the copy.
+    Left alone, the strip goes away by itself."""
     from .settings_folders import Folder
     data = _row(ctx, 'history_saved_copy')
-    state = _state(ctx)
-    ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
+    words = ctx.profile.get('live_controls', {})        # Mint: Qt tells no object names there
+    button = lambda name: words.get(name, {'objectName': name})
+    strip = lambda: [node for name in ('copyHistorySavedPath', 'showHistorySavedCopy') for node in _nodes(ctx, **button(name))]
+
+    def saved(name):
+        """A copy made just now, with the pointer on its strip: left alone, the strip goes after 10 seconds."""
+        path = data['save'](name)
+        box, _, (x, y) = _window_node(ctx, 'history', button('copyHistorySavedPath'))
+        ctx.focus('history', raise_window=False)
+        for beside in (6, 3, 0):        # Qt takes no notice of a first move on Plasma
+            ctx.hover(x - beside, y, head=box.get('head', 0))
+            time.sleep(.1)
+        state = _state(ctx)
+        ctx.expect(state['savedCopyVisible'] and state['savedPath'] == path, 'known completed saved copy')
+        return path
+    path = saved('saved-copy.png')
     _frame(ctx, 'before', '69-history-saved-copy')
     write_clipboard(ctx, 'text from before')
 
     def path_copied():
         try:
-            ctx.wait(lambda: ctx.clipboard_text() == data['path'], 'Copy path copies the path of the copy')
+            ctx.wait(lambda: ctx.clipboard_text() == path, 'Copy path copies the path of the copy')
         finally:
-            in_turn.found(ctx, on_the_clipboard='the path of the copy' if ctx.clipboard_text() == data['path'] else 'something else')
+            in_turn.found(ctx, on_the_clipboard='the path of the copy' if ctx.clipboard_text() == path else 'something else')
     in_turn.act(ctx, lambda: ctx.click('copyHistorySavedPath', window='history'),
                 path_copied, shows='Copy path copies the path of the copy')
     folder = Folder(ctx)
     try:
-        name = data['path'].rstrip('/').split('/')[-2]
+        name = path.rstrip('/').split('/')[-2]
         in_turn.act(ctx, lambda: ctx.click('showHistorySavedCopy', window='history'), lambda: folder.shown(name),
                     shows='the file manager shows the folder ' + name, kept=in_turn.SCREEN)
         ctx.frame('folder')
     finally:
         folder.close()   # only the window that this click opened
-    ctx.focus('history', raise_window=False)
-    words = ctx.profile.get('live_controls', {})        # Mint: Qt tells no object names there
-    strip = lambda: [node for button in ('copyHistorySavedPath', 'showHistorySavedCopy') for node in _nodes(ctx, **words.get(button, {'objectName': button}))]
+    path = saved('saved-copy-2.png')        # while the file manager was in front, nothing held the first one's strip
     ctx.expect(len(strip()) == 2, 'the strip shows its buttons')
     in_turn.act(ctx, lambda: ctx.click('dismissHistorySavedCopy', window='history'),
                 lambda: in_turn.stays(ctx, lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'dismiss takes the strip away'),
                 shows='dismiss takes the strip away', kept=in_turn.SCREEN)
-    ctx.expect(ctx.shell('test -s ' + shlex.quote(data['path']))['returncode'] == 0, 'the saved copy is still there')
+    ctx.expect(ctx.shell('test -s ' + shlex.quote(path))['returncode'] == 0, 'the saved copy is still there')
     _frame(ctx, 'after', '69b-history-dismissed-copy')
+    saved('saved-copy-3.png')
+
+    def left_alone():
+        _hover_history_node(ctx, {'name': 'History items and upload activity'})
+        time.sleep(5)
+        ctx.expect(_state(ctx)['savedCopyVisible'], 'five seconds later the strip is still there')
+    in_turn.act(ctx, left_alone, lambda: ctx.wait(lambda: not _state(ctx)['savedCopyVisible'] and not strip(), 'left alone, the strip goes away by itself', timeout=20),
+                shows='left alone, the strip goes away by itself', kept=in_turn.SCREEN)
     in_turn.end(ctx)
 
 
