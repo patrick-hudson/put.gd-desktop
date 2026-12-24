@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 import unittest
 
@@ -444,27 +445,39 @@ class CacheSizeTests(EvidenceBase):
         real_git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/main', cwd=self.clone)
         real_git('gc', '-q', cwd=self.clone)
         real_git('multi-pack-index', 'write', cwd=self.clone)
-        self.assertTrue((self.clone / '.git/objects/pack/multi-pack-index').exists())
+        pack_dir = self.clone / '.git/objects/pack'
+        self.assertTrue((pack_dir / 'multi-pack-index').exists())
+        # Age the simulated pre-fix pack past the 1-second st_mtime resolution
+        # that Git's prepare_packed_git() uses to order packs: on a fast runner,
+        # gc and round 1's fetch can otherwise land in the same second and break
+        # the tie by readdir() order, causing round 2 to write a second copy
+        # (tree+blob without the legacy commit) before stopping.
+        old = time.time() - 60
+        for pack in pack_dir.glob('*.pack'):
+            if not pack.with_suffix('.promisor').exists():
+                for ext in ('.pack', '.idx'):
+                    path = pack.with_suffix(ext)
+                    if path.exists():
+                        os.utime(path, (old, old))
 
-        # Round 0 + round 1's fetch may promote the pre-fix non-promisor pack once on git 2.48+;
-        # later rounds must never re-pack it again.
-        packs_after_transition = None
+        # Measure from before round 0: Git 2.48+ may promote the pre-fix 512 KiB
+        # non-promisor pack into a promisor pack once (~525 KiB) plus the small
+        # new records (~5 KiB across 5 rounds); a second copy (~1,050 KiB) fails.
+        initial_packs = self.pack_bytes(self.clone)
         for index in range(5):
             self.tool('publish', str(self.source(f'2026-12-23-small-a-{index}', {
                 'README.md': f'# Small A {index}\n',
                 'a.bin': self.payload(50 + index, 16 * 1024),
             })))
-            if index == 1:
-                packs_after_transition = self.pack_bytes(self.clone)
             self.tool('publish', str(self.source(f'2026-12-23-small-b-{index}', {
                 'README.md': f'# Small B {index}\n',
                 'b.bin': self.payload(60 + index, 16 * 1024),
             })), env=env_b)
 
-        steady_growth = self.pack_bytes(self.clone) - packs_after_transition
-        self.assertLess(steady_growth, 64 * 1024,
-                        f'existing non-promisor pack was duplicated across fetches (+{steady_growth} bytes)')
-        self.assertFalse(list((self.clone / '.git/objects/pack').glob('multi-pack-index*')))
+        total_growth = self.pack_bytes(self.clone) - initial_packs
+        self.assertLess(total_growth, 600 * 1024,
+                        f'existing non-promisor pack was duplicated across fetches (+{total_growth} bytes)')
+        self.assertFalse(list(pack_dir.glob('multi-pack-index*')))
         self.assertEqual(real_git('config', '--local', '--get', 'core.multiPackIndex', cwd=self.clone), 'false')
         self.assertEqual(real_git('config', '--local', '--get', 'maintenance.strategy', cwd=self.clone), 'gc')
 
