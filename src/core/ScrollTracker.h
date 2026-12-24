@@ -921,11 +921,12 @@ class ScrollTracker {
   };
   std::vector<Bar> bars_;
   std::vector<uint8_t> barKnown_;  // that there was a sure one
-  // The last frame before the capture's first step, and how far it went since.
+  // The frame the capture started with, and how far it went since.
   struct Start {
     long long pos = 0, low = 0, high = 0;
     std::vector<uint8_t> pixels;
-    std::vector<uint16_t> bands;  // per row: the band values, then their texture
+    std::vector<uint16_t> bands;     // per row: the band values, then their texture
+    std::vector<uint64_t> excluded;  // exclWords_ then
   } start_;
   // Changes of the page that wait until it is known whether a bar made them: the
   // page row, the band and whether the bar is the one at the foot, with the hits.

@@ -4109,25 +4109,32 @@ void ScrollTracker::restoreStart(int k, int side, const Bar& bar) {
   if (start_.pixels.empty() || went == 0) return;
   constexpr int kLine = 4;  // the bar's own line, beyond its edge
   const int B = int(bandLo_.size()) - 1, words = store_->words;
-  std::vector<uint64_t> blocked, mask(static_cast<size_t>(words));
+  std::vector<uint64_t> blocked, mask(static_cast<size_t>(words)), notClear(static_cast<size_t>(words));
   blockedWords(blocked);
   const long long from = side ? bar.lo + went - kLine : bar.lo, to = side ? bar.hi : bar.hi + went + kLine;
   for (int y = int(std::max(0LL, from)); y < std::min<long long>(height_, to); ++y) {
     const long long p = start_.pos + y;
-    if (!store_->has(p) || store_->isDyn(p, k)) continue;
+    if (p < allowLo_ || p >= allowHi_ || !store_->has(p) || store_->isDyn(p, k)) continue;
     const bool onLine = side ? y >= bar.lo - kLine : y < bar.hi + kLine;
     const size_t at = size_t(p - store_->origin) * size_t(words);
-    const uint64_t* blk = &blocked[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(words)];
+    const size_t block = size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(words);
     std::fill(mask.begin(), mask.end(), 0);
-    for (int c = k ? bandLo_[size_t(k)] : 0; c < (k == B - 1 ? cells_ : bandLo_[size_t(k) + 1]); ++c)
+    // Not the browser's scroll bar, whose handle was elsewhere then.
+    for (int c = k ? bandLo_[size_t(k)] : 0;
+         c < (k == B - 1 ? cells_ : bandLo_[size_t(k) + 1]) && (c + 3) * opts_.cellPx < width_; ++c)
       mask[size_t(c >> 6)] |= 1ull << (c & 63);
+    uint64_t any = 0;
     for (int w = 0; w < words; ++w) {
-      mask[size_t(w)] &= ~blk[w];
+      mask[size_t(w)] &= ~(blocked[block + size_t(w)] | (start_.excluded.empty() ? 0 : start_.excluded[block + size_t(w)]));
+      any |= mask[size_t(w)];
+      // Only this band's values are the ones the image gets, and not the line's.
+      notClear[size_t(w)] = onLine ? ~0ull : ~mask[size_t(w)];
       uint64_t& again = store_->again[at + size_t(w)];
       again = onLine ? again | mask[size_t(w)] : again & ~mask[size_t(w)];
     }
+    if (!any) continue;
     const uint16_t* bands = &start_.bands[size_t(y) * size_t(B) * 2];
-    writeCells(p, &start_.pixels[size_t(y) * size_t(width_) * 4], bands, bands + B, mask.data(), 2, blk);
+    writeCells(p, &start_.pixels[size_t(y) * size_t(width_) * 4], bands, bands + B, mask.data(), 2, notClear.data());
   }
 }
 
@@ -7672,7 +7679,7 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
   }
 }
 
-// Keeps the last frame before the first step, for restoreStart(), while the
+// Keeps the frame the capture started with, for restoreStart(), while the
 // capture is young.
 void ScrollTracker::keepStart(const FrameView& f, const Signature& cur, bool first, long long pos) {
   if (bottom_ - top_ > height_ + height_ / 2) {
@@ -7686,6 +7693,7 @@ void ScrollTracker::keepStart(const FrameView& f, const Signature& cur, bool fir
   const size_t B = bandLo_.size() - 1;
   start_.pixels.resize(size_t(height_) * size_t(width_) * 4);
   start_.bands.resize(size_t(height_) * B * 2);
+  start_.excluded = exclWords_;
   for (int y = 0; y < height_; ++y) {
     std::memcpy(&start_.pixels[size_t(y) * size_t(width_) * 4], f.row(y), size_t(width_) * 4);
     std::memcpy(&start_.bands[size_t(y) * B * 2], cur.bandRow(y), B * 2);
