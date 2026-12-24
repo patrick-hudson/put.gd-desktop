@@ -12,6 +12,10 @@ PLAIN = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 
 TERMINAL, DIALOG = (('ctrl', 'alt', 't'), 5, '{}; exit\n'), (('alt', 'f2'), 3, 'sh -c "{}"\n')
 OPENED = {'fedora-gnome-wayland': DIALOG, 'kubuntu-kde-wayland': DIALOG, 'aurora-kde-wayland': DIALOG, 'omarchy-hyprland-wayland': (('meta_l', 'ret'), 4, '{}; exit\n')}
 
+# Seconds until the first typing. Two guests of Aurora on a busy machine stood at the login screen after five minutes, with the command in the
+# password field (2026-12-24).
+FIRST, FIRST_ON = 40, {'aurora-kde-wayland': 120}
+
 
 def new_key(out):
     key = out / 'login'
@@ -66,7 +70,10 @@ def on_console(run, public):
 
 @contextlib.contextmanager
 def typed_in(run, desktop, key):
-    """While the machine starts, type KEY's public half into its desktop, again every half minute until this ends."""
+    """While the machine starts, type KEY's public half into its desktop, again every half minute until this ends.
+
+    What its screen shows just before the first time is kept beside the machine's disk, as before-typing-head0.ppm. lab.py keeps
+    boot-timeout-head0.ppm there if the machine never lets us in."""
     public = ' '.join(key.with_suffix('.pub').read_text().split()[:2])
     command = "printf '\\n%s\\n' >> ~/.ssh/authorized_keys; sync" % public
     ended = threading.Event()
@@ -75,14 +82,17 @@ def typed_in(run, desktop, key):
         while not (run / 'qmp.sock').exists():
             if ended.wait(.5):
                 return
-        pause = 40
+        pause, first = FIRST_ON.get(desktop, FIRST), True
         while not ended.wait(pause):
+            if first:
+                with contextlib.suppress(OSError, lab.LabError, ValueError):
+                    lab.screenshot(run, 'before-typing')
             with contextlib.suppress(OSError, lab.LabError, ValueError):
                 if desktop.startswith('nixos'):
                     on_console(run, public)
                 else:
                     write(run, desktop, command)
-            pause = 30
+            pause, first = 30, False
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
     try:

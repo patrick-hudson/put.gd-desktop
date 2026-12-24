@@ -106,7 +106,7 @@ private slots:
   auto* status=window.findChild<QLabel*>("destinationStatus");auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");QVERIFY(status&&retry);
   PUTGD_TRY_VERIFY(window.findChild<QWidget*>("destinationStart")->isVisible()&&status->isVisible()&&status->text().contains("Synthetic refusal.")&&retry->isVisible());
   QCOMPARE(profileIds(service.document()).size(),1);
-  retry->click();PUTGD_TRY_VERIFY(profileIds(service.document()).isEmpty()&&!retry->isVisible()&&!status->isVisible());
+  retry->click();PUTGD_TRY_VERIFY(profileIds(service.document()).isEmpty()&&!retry->isVisible()&&status->text().isEmpty()&&window.findChild<QWidget*>("destinationStatusRow")->height()==0);
  }
  // The same when an earlier change already wasn't saved: the reason stays beside Retry saving.
  void removalAfterAnUnsavedChangeKeepsTheReason(){
@@ -126,7 +126,7 @@ private slots:
   UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
   auto* status=window.findChild<QLabel*>("destinationStatus");QVERIFY(status);PUTGD_TRY_VERIFY(window.findChild<QWidget*>("destinationStart")->isVisible());
   QCOMPARE(service.metadata()["validation"].toObject()["error"].toObject()["code"].toString(),QString("config_missing"));
-  emit fixture.session.statusChanged();PUTGD_VERIFY_STEADY(!status->isVisible(),300);
+  emit fixture.session.statusChanged();PUTGD_VERIFY_STEADY(status->text().isEmpty()&&window.findChild<QWidget*>("destinationStatusRow")->height()==0,300);
  }
  // #3080: a sign-out that a locked keychain refused leaves the login there, and only the destination can try
  // again: it stays. Any other failure still removes it, and says where the login may be.

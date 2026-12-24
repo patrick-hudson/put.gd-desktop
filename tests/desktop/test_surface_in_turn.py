@@ -500,6 +500,25 @@ class WordsBesideTheIcon(unittest.TestCase):
                     wrong['bar_misses'] -= 1
                     return False
                 return tray_rows._titled(words().split('|'), title)
+
+        class TitleTip(Tip):
+            """Omarchy's bar: only the first line, as put.gd has it when the pointer comes. LATE: so many pointers come too late for the last one.
+            BAR_MISSES: so often the bar still has the title from before."""
+            def prepare(self):
+                held.append(app['does'])
+
+            def read(self, label):
+                super().read(label)
+                if app['does'] == 'complete' and wrong.get('late', 0) > 0:
+                    wrong['late'] -= 1
+                    app['does'] = 'idle'
+                self.does, lines = app['does'], words().split('|')[:wrong.get('lines', 1)]
+                if app['does'] == 'complete':
+                    app['does'] = 'idle'        # by the time the pointer is gone
+                    if wrong.get('bar_misses', 0) > 0:
+                        wrong['bar_misses'] -= 1
+                        return ['Uploading']
+                return lines
         def wait(look, what, **more):
             for _ in range(200):
                 if value := look():
@@ -521,10 +540,12 @@ class WordsBesideTheIcon(unittest.TestCase):
                     app.update(does='failed', asked=0)
             return {'diagnostics': {'trayIcon': {'activity': app['does'], 'history': list(app['history'])}}, 'id': 'one'}
         ctx.call = call
+        ctx.tray = lambda: [{'title': 'put.gd', 'tooltip': {'title': wrong.get('title', 'put.gd - Happy Holidays!') if app['does'] == 'idle' else words().split('|')[0]}}
+                            ] * wrong.get('icons', 1)
         with mock.patch.multiple(tray, _begin=mock.DEFAULT, _patch=lambda ctx, what: self.patches.append(what), _earlier_banners_away=mock.DEFAULT, _shell=mock.DEFAULT,
                                  _uploads_over=over, _sent=lambda *args, **more: app.update(does='failing'), BIG=self.BIG,
                                  _clipboard=mock.DEFAULT, _received=lambda ctx, _server: server.received, _frame=lambda ctx, label: ctx.frame(label)), \
-                mock.patch.object(tray_rows, '_Tooltip', Tip), mock.patch.object(tray_rows, 'time', SimpleNamespace(sleep=lambda seconds: None)):
+                mock.patch.multiple(tray_rows, _Tooltip=Tip, _TitleTooltip=TitleTip), mock.patch.object(tray_rows, 'time', SimpleNamespace(sleep=lambda seconds: None)):
             try:
                 tray_rows.tooltip(ctx)
             finally:
@@ -570,10 +591,58 @@ class WordsBesideTheIcon(unittest.TestCase):
             self.run_it(False, bar_misses=1, until='1.900')
         self.assertEqual(self.uploads, once)
 
-    def test_where_only_the_name_is_drawn_it_neither_passes_nor_fails(self):
-        for red in (False, True):
-            with self.assertRaisesRegex(RecipeBlocked, "Omarchy's bar draws put.gd's name"):
-                self.run_it(red, desktop='omarchy-hyprland-wayland')
+    def test_on_omarchy_each_of_the_four_titles_is_judged_and_the_text_is_not(self):
+        omarchy = dict(desktop='omarchy-hyprland-wayland')
+        self.run_it(False, **omarchy)
+        self.assertIn("Omarchy's bar shows only a tooltip's title, for every program, so the words of the text are not judged here", self.notes)
+        with self.assertRaisesRegex(RecipeFailed, "^4 broken in turn, each one missed: the title of the tooltip is put.gd's own while it is idle; .* is Uploading; "
+                                                  ".* is Last action failed; .* is Upload complete$"):
+            self.run_it(True, **omarchy)
+        # The bar draws nothing, or only the name of the icon while the title is another one.
+        for wrong, words in (({'idle': 'put.gd'}, "put.gd's own while it is idle"), ({'uploading': 'put.gd'}, 'is Uploading'), ({'failed': 'put.gd'}, 'is Last action failed'),
+                             ({'complete': 'put.gd'}, 'is Upload complete'), ({'complete': 'Uploading'}, 'is Upload complete'), ({'nothing': True}, 'a tooltip is drawn')):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, words):
+                self.run_it(False, **omarchy, **wrong)
+
+    def test_on_omarchy_a_bar_that_shows_the_text_too_stops_the_check(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'more than the title now'):
+            self.run_it(False, desktop='omarchy-hyprland-wayland', lines=3)
+
+    def test_on_omarchy_a_title_that_is_missing_is_a_failure_and_a_missing_icon_is_none(self):
+        for wrong in ({'title': '', 'idle': 'put.gd'}, {'title': None, 'idle': 'put.gd'}, {'title': '', 'idle': 'put.gd - Happy Holidays!'}):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, "put.gd's own while it is idle"):
+                self.run_it(False, desktop='omarchy-hyprland-wayland', **wrong)
+        for icons in (0, 2):
+            with self.subTest(icons), self.assertRaisesRegex(RecipeBlocked, 'no single icon'):
+                self.run_it(False, desktop='omarchy-hyprland-wayland', icons=icons)
+
+    def test_on_omarchy_a_bar_that_draws_late_gets_two_more_uploads_and_a_wrong_title_fails_after_them(self):
+        omarchy = dict(desktop='omarchy-hyprland-wayland')
+        self.run_it(False, **omarchy)
+        once = self.uploads
+        for misses in (1, 2):
+            self.run_it(False, **omarchy, bar_misses=misses)
+            self.assertEqual(self.uploads, once + misses)
+        self.run_it(False, **omarchy, bar_misses=1, late=1)
+        self.assertEqual(self.uploads, once + 2)
+        for wrong in ({'bar_misses': 3}, {'complete': 'put.gd'}, {'complete': 'put.gd', 'late': 2}):
+            with self.subTest(wrong), self.assertRaisesRegex(RecipeFailed, 'is Upload complete'):
+                self.run_it(False, **omarchy, **wrong)
+            self.assertEqual(self.uploads, once + 2)
+
+    def test_on_omarchy_a_pointer_that_comes_too_late_gets_two_more_uploads_and_no_more(self):
+        self.run_it(False, desktop='omarchy-hyprland-wayland')
+        once = self.uploads
+        for late in (1, 2):
+            self.run_it(False, desktop='omarchy-hyprland-wayland', late=late)
+            self.assertEqual(self.uploads, once + late)
+        with self.assertRaisesRegex(RecipeBlocked, 'the pointer never came'):
+            self.run_it(False, desktop='omarchy-hyprland-wayland', late=3)
+        self.assertEqual(self.uploads, once + 2)
+        for wrong in ({'until': '1.900'}, {'never_complete': True}):      # put.gd itself rushed past, or never got there
+            with self.assertRaisesRegex(RecipeFailed, 'is Upload complete'):
+                self.run_it(False, desktop='omarchy-hyprland-wayland', late=1, **wrong)
+            self.assertEqual(self.uploads, once)
 
     def test_the_pointer_leaves_the_bar_when_the_check_breaks_off(self):
         with self.assertRaisesRegex(DriverFailed, 'the deadline'):
@@ -747,6 +816,26 @@ class ThePointerOnTheIcon(unittest.TestCase):
             tip.watch('complete', 'Upload complete', seconds=.5)
         self.assertGreater(len(looks), 4)
         self.assertEqual((self.read, self.ctx.frames), ([], []))
+
+    def test_a_place_that_was_looked_for_before_is_used_once_and_the_pointer_comes_anew(self):
+        tip, looks = tray_rows._TitleTooltip(self.ctx), []
+        tip.prepare()
+        with mock.patch.object(tray, '_on_bar', side_effect=AssertionError('looked for again')):
+            self.activity = 'complete'
+            tip.rest()
+        self.assertEqual((self.pointer, tip.does), ((1010, 13), 'complete'))
+        self.assertIsNotNone(tip.now())
+        with mock.patch.object(tray, '_on_bar', side_effect=lambda *args: looks.append(True) or (_ for _ in ()).throw(DriverFailed('looked'))), \
+                self.assertRaisesRegex(DriverFailed, 'looked'):
+            tip.rest()
+        self.assertEqual((looks, self.pointer), ([True], (640, 400)))
+
+    def test_the_name_of_the_icon_is_not_the_title_of_its_tooltip(self):
+        greeting = 'put.gd - Happy Holidays!'
+        self.assertTrue(tray_rows._has_title([greeting], greeting))
+        self.assertTrue(tray_rows._has_title(['put.gd'], 'put.gd'))
+        self.assertFalse(tray_rows._has_title(['put.gd'], greeting))
+        self.assertFalse(tray_rows._has_title(['Uploading'], 'Uploading'))
 
     def test_the_icon_is_known_again_in_other_colours_and_with_a_badge(self):
         from PIL import Image

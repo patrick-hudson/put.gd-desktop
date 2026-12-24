@@ -5412,7 +5412,13 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
           }
         }
       }
-      if (16 * stepActive >= stepBgAll || (rowPlainAll >= 32 && 8 * rowPlainActive >= rowPlainAll) ||
+      // When moving rows' outer edges already left the active colour, require
+      // half of moving-text background samples (not 1/16) to match it so thick
+      // white letter strokes or bright photo details cannot veto a full-width
+      // colour turn while a boxed content column still keeps its colour (#3657).
+      const bool stepHasActive =
+          rowEdgeAll >= 4 ? 2 * stepActive >= stepBgAll : 16 * stepActive >= stepBgAll;
+      if (stepHasActive || (rowPlainAll >= 32 && 8 * rowPlainActive >= rowPlainAll) ||
           (rowEdgeAll >= 4 && 4 * rowEdgeActive >= rowEdgeAll)) {
         activeBgMissRows_ = 0;
         missBg_ = {};

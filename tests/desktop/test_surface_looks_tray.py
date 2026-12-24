@@ -191,6 +191,18 @@ class UrgentBanner(unittest.TestCase):
                 else:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
             self.assertEqual(clicks,[(1192,28)]*(waiting if obeys else 10))
 
+    def test_thirteen_warnings_of_one_check_are_all_closed(self):
+        for waiting, left in ((13, 0), (17, 1)):
+            shown = [[702, 4, 516, 102]] * waiting
+            ctx = SimpleNamespace(profile=load_profile('ubuntu-gnome-wayland'), accessible=lambda query: [{'rect': r} for r in shown[:1]], blocked=mock.Mock(side_effect=RecipeBlocked('stays')),
+                                  clear_screen=mock.Mock())
+            with mock.patch.object(tray, 'time', SimpleNamespace(sleep=lambda s: None)), mock.patch.object(tray, '_press_x', lambda *_: shown.pop()):
+                if left:
+                    self.assertRaises(RecipeBlocked, tray._all_banners_away, ctx)
+                else:
+                    tray._all_banners_away(ctx)
+            self.assertEqual(len(shown), left)
+
     def test_a_banner_that_goes_by_itself_before_its_x_is_found_does_not_stay(self):
         for looks,stays in ((1,False),(3,False),(99,True)):      # LOOKS: how often it is still listed, always without an x
             asked=[]

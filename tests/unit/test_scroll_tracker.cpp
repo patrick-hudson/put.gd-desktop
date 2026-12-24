@@ -7514,6 +7514,188 @@ void testBoxedLayoutDoesNotSwitchToGutter(const std::vector<int>& steps) {
          std::to_string(first) + " to " + std::to_string(last)).c_str(), wrongWhite <= 40);
 }
 
+// #3657: when a white product page turns full-width black, thick white heading
+// strokes and bright white keycap details can still contribute 10-35% white
+// samples to stepBg while moving rows' outer edges are already 100% black.
+// The page must still switch promptly so sticky white bars do not stamp white
+// bands across the black section.
+void testWhiteToBlackWithBrightHeadings(const std::vector<int>& steps) {
+  constexpr int W = 960, H = 600, kTurn = 1800, kEnd = 4600;
+  constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kLight = 0xebebeb, kDark = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  const auto ink = [](uint32_t on) { return (on & 0xff) > 0x80 ? kDark : kLight; };
+  std::mt19937 any(365704);
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t on, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, ink(on), letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kTurn, kWhite);
+  fillBox(page, 0, kTurn, W, kEnd, kBlack);
+  for (int y = 40, k = 0; y < kTurn - 140; ++k) {
+    prose(page, 80, y, 2 + k % 2, kWhite, 16);
+    y += 48;
+    for (int n = 2 + k % 3; n > 0 && y < kTurn - 140; --n, y += 24) prose(page, 80, y, 7, kWhite, 8);
+    y += 36;
+  }
+  // Dark section with bold headings whose thick horizontal white bars enclose
+  // dark letter counters (creating plain white rows immediately above and below
+  // textured cells) and small white keycap badges alongside regular white prose.
+  for (int y = kTurn + 60, k = 0; y < kEnd - 180; ++k) {
+    // Thick white heading block with dark interior slits (mimics large bold white
+    // display headings / white keycaps with black legends on a black section).
+    for (int col = 0; col < 5; ++col) {
+      const int bx = 180 + col * 112;
+      fillBox(page, bx, y, bx + 84, y + 40, kWhite);
+      prose(page, bx + 8, y + 12, 1, kWhite, 8);
+    }
+    y += 58;
+    for (int n = 0; n < 3 && y < kEnd - 180; ++n, y += 24) prose(page, 120, y, 7, kBlack, 8);
+    y += 44;
+  }
+
+  Buf header{W, 60, std::vector<uint8_t>(size_t(W) * 60 * 4, 255)};
+  fillBox(header, 0, 0, W, 60, kWhite);
+  prose(header, 60, 22, 5, kWhite, 8);
+  fillBox(header, W - 180, 14, W - 60, 46, 0x3366cc);
+  fillBox(header, 0, 59, W, 60, 0xd7d7d7);
+
+  Buf foot{W, 76, std::vector<uint8_t>(size_t(W) * 76 * 4, 255)};
+  fillBox(foot, 0, 0, W, 76, kWhite);
+  prose(foot, 60, 26, 5, kWhite, 8);
+  fillBox(foot, W - 180, 18, W - 60, 56, 0x3366cc);
+  fillBox(foot, 0, 0, W, 1, 0xd7d7d7);
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    std::memcpy(f.px.data(), header.px.data(), header.px.size());
+    std::memcpy(&f.px[size_t(H - 76) * W * 4], foot.px.data(), foot.px.size());
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = "white to black with bright white headings (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  int wrong = 0, first = -1, last = -1;
+  for (int y = kTurn + 80; y < kEnd - H; ++y)
+    for (int c = 0; c < W / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrong;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "dark section stays whole, " + std::to_string(wrong) + " pieces of 8 pixels wrong, rows " +
+         std::to_string(first) + " to " + std::to_string(last)).c_str(), wrong <= 40);
+}
+
+// #3657 (non-switching controls): a dark hero photo, a tall dark card and a
+// tall dark code block on a white page must not switch the page colour away
+// from white and let a dark sticky banner bleed across the white content.
+void testWhitePageDarkBlocksKeepPageColour(const std::vector<int>& steps) {
+  constexpr int W = 960, H = 600, kEnd = 4600;
+  constexpr uint32_t kWhite = 0xffffff, kDark = 0x16181d, kCode = 0x16181d, kLight = 0xebebeb, kInk = 0x191919;
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  std::mt19937 any(365705);
+  const auto prose = [&](Buf& b, int x, int y, int count, uint32_t fg, int letter) {
+    std::string text = std::to_string(100 + any() % 900) + " ";
+    for (int k = 0; k < count; ++k) text += std::string(words[any() % 14]) + " ";
+    drawLetters(b, x, y, text, fg, letter, letter + letter / 2);
+  };
+  Buf page{W, kEnd, std::vector<uint8_t>(size_t(W) * size_t(kEnd) * 4, 255)};
+  fillBox(page, 0, 0, W, kEnd, kWhite);
+  // White intro so initial page colour is white.
+  for (int y = 40; y < 560; y += 36) prose(page, 80, y, 7, kInk, 8);
+  // 1) Full-bleed dark photographic hero (textured gradient edges, not flat colour).
+  for (int y = 620; y < 1260; ++y)
+    for (int x = 0; x < W; ++x) {
+      const int g = ((x * 3 + y * 5) % 23) + (x * 24) / W;
+      uint8_t* px = &page.px[(size_t(y) * W + size_t(x)) * 4];
+      px[0] = uint8_t(0x10 + g);
+      px[1] = uint8_t(0x14 + g);
+      px[2] = uint8_t(0x1a + g);
+      px[3] = 255;
+    }
+  for (int y = 680; y < 1200; y += 52) prose(page, 100, y, 6, kLight, 14);
+  for (int y = 1320; y < 1640; y += 34) prose(page, 80, y, 7, kInk, 8);
+  // 2) Tall centered dark card on white outer margins.
+  fillBox(page, 96, 1680, W - 96, 2420, kDark);
+  prose(page, 132, 1716, 3, kLight, 16);
+  for (int y = 1776; y < 2380; y += 32) prose(page, 132, y, 7, kLight, 8);
+  for (int y = 2480; y < 2800; y += 34) prose(page, 80, y, 7, kInk, 8);
+  // 3) Tall centered dark code block on white outer margins.
+  fillBox(page, 96, 2840, W - 96, 3660, kCode);
+  for (int y = 2876; y < 3620; y += 26) prose(page, 124, y, 8, 0xd8dee9, 8);
+  for (int y = 3720; y < kEnd - 80; y += 34) prose(page, 80, y, 7, kInk, 8);
+
+  // Dark sticky banner matching the card/code-block colour: if any of the three
+  // dark blocks wrongly switched activeBgColour_ to kDark, this banner would
+  // stop being held back and stamp dark stripes over the white prose below.
+  Buf foot{W, 100, std::vector<uint8_t>(size_t(W) * 100 * 4, 255)};
+  fillBox(foot, 0, 0, W, 100, kDark);
+  for (int n = 0; n < 2; ++n) prose(foot, 60, 22 + 36 * n, 6, kLight, 8);
+  fillBox(foot, W - 180, 28, W - 60, 68, 0x3366cc);
+  fillBox(foot, 0, 0, W, 1, 0x444444);
+
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  int placed = 0, frames = 0;
+  for (int y = 0, n = 0;; ++n) {
+    Buf f = cropFrame(page, y, H);
+    if (y >= 1100) std::memcpy(&f.px[size_t(H - 100) * W * 4], foot.px.data(), foot.px.size());
+    const TrackResult r = tracker.addFrame(f.view(), {}, at += 100);
+    placed += r.status == TrackStatus::Placed;
+    ++frames;
+    followed &= r.status != TrackStatus::Placed || r.position == y;
+    if (y == kEnd - H) break;
+    y = std::min(kEnd - H, y + steps[size_t(n) % steps.size()]);
+  }
+  const TrackTotals t = tracker.finish();
+  const std::string name = "white page with dark hero photo, card and code block (steps of " + std::to_string(steps[0]) + "): ";
+  const bool whole = followed && 4 * placed >= 3 * frames && t.top == 0 && t.bottom == kEnd;
+  check((name + "followed, " + std::to_string(placed) + " of " + std::to_string(frames)).c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, kEnd);
+  int wrong = 0, first = -1, last = -1;
+  for (int y = H; y < kEnd - H; ++y)
+    for (int c = 0; c < W / 8; ++c) {
+      bool same = true;
+      for (int x = c * 8; x < c * 8 + 8 && same; ++x)
+        for (size_t k = 0; k < 3; ++k) {
+          const size_t i = (size_t(y) * W + size_t(x)) * 4 + k;
+          same &= std::abs(int(image[i]) - int(page.px[i])) <= 24;
+        }
+      if (same) continue;
+      ++wrong;
+      if (first < 0) first = y;
+      last = y;
+    }
+  check((name + "white page stays whole, " + std::to_string(wrong) + " pieces of 8 pixels wrong, rows " +
+         std::to_string(first) + " to " + std::to_string(last)).c_str(), wrong <= 40);
+}
+
 void testPagesThatChangeColour() {
   constexpr uint32_t kWhite = 0xffffff, kBlack = 0x000001, kNavy = 0x0d1738, kTeal = 0x1a6b70;
   const std::vector<int> slow{23, 31, 27, 36}, mid{90, 71, 104, 83};
@@ -7530,6 +7712,8 @@ void testPagesThatChangeColour() {
     testPageTurns({"white throughout, teal cards and a teal banner that opens late", kWhite, kWhite, kTeal, 0, kTeal, true, 0}, steps);
     testFramedCardsKeepPageColour(steps);
     testBoxedLayoutDoesNotSwitchToGutter(steps);
+    testWhiteToBlackWithBrightHeadings(steps);
+    testWhitePageDarkBlocksKeepPageColour(steps);
   }
 }
 

@@ -3432,9 +3432,13 @@ private:
         raise();
     }
 };
-void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);label->setVisible(!text.isEmpty());label->style()->unpolish(label);label->style()->polish(label);
+void setFeedback(QLabel* label,const QString& text,const char* tone){label->setProperty("feedbackTone",tone);label->setText(text);
+ const bool keepShown=label->property("statusLine").toBool();
+ if(keepShown){label->setMaximumHeight(text.isEmpty()?0:QWIDGETSIZE_MAX);label->setProperty("statusEmpty",text.isEmpty());}
+ else label->setVisible(!text.isEmpty());
+ label->style()->unpolish(label);label->style()->polish(label);
  if(auto* message=dynamic_cast<FeedbackLayer::Message*>(label))message->layer->present();
- if(label->property("statusLine").toBool())announceShown(label,text);
+ if(keepShown)announceShown(label,text);
 }
 }
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
@@ -3456,7 +3460,7 @@ void announceShown(QWidget* shown,const QString& text){
  shown->setProperty("announcing",true);
  QTimer::singleShot(0,shown,[shown]{
   shown->setProperty("announcing",false);const auto text=shown->property("announced").toString();
-  if(!shown->isVisible())shown->setProperty("announced",{});
+  if(!shown->isVisible()||shown->maximumHeight()==0||(shown->parentWidget()&&shown->parentWidget()->maximumHeight()==0))shown->setProperty("announced",{});
   else if(!text.isEmpty())announce(shown,text);
  });
 }

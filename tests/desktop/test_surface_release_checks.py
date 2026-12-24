@@ -561,6 +561,40 @@ def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reas
         assert 20 < len(entry['notHere']) <= 300 and entry['notHere'].isprintable() and not release_checks.PRIVATE.search(entry['notHere'])
 
 
+def test_a_pass_says_what_its_check_leaves_out_on_that_desktop():
+    line, passed = "This desktop's bar has no such part.", auto('passed', **DRAG)
+
+    def shown(*rows, entries=1, **entry):
+        with mock.patch.object(proven, 'agreed', lambda: [{'recipe': DRAG['recipe'], 'desktop': FEDORA, 'shows': line, 'by': 'x', **entry}] * entries):
+            data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows))
+        runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        item = next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+        return {(r['desktop'], r['package'], r['result']): r.get('shows') for r in runs}, (data['counts'], item['functional'], item['passed'])
+    here = (FEDORA, 'rpm', 'passed')
+    assert shown(passed)[0] == {here: line}
+    assert shown(passed)[1] == shown(passed, entries=0)[1], 'the numbers stay as they are'
+    assert shown(dict(passed, shows='Its own words.'))[0] == {here: 'Its own words.'}
+    for other in ({'desktop': MINT}, {'recipe': 'x.y'}, {'package': 'appimage'}):
+        assert shown(passed, **other)[0] == {here: None}, other
+    assert shown(passed, package='rpm')[0] == {here: line}
+    for result in ('failed', 'couldnt-run'):
+        rows = [auto(result, **DRAG)]
+        assert set(shown(*rows)[0].values()) <= {None} and shown(*rows) == shown(*rows, entries=0)
+    assert 'shows' not in passed, 'the row that was read stays as it is'
+
+
+def test_every_sentence_on_what_a_check_leaves_out_is_known_and_public():
+    entries = [a for a in proven.agreed() if 'shows' in a and 'tests' not in a]
+    recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}
+    assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
+    for entry in entries:
+        assert set(entry) - {'package'} == {'recipe', 'desktop', 'shows', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
+        assert entry['recipe'] in recipes and entry['desktop'] in {d['id'] for d in MODEL['desktops']}
+        assert 20 < len(entry['shows']) <= 300 and entry['shows'].isprintable() and not release_checks.PRIVATE.search(entry['shows'])
+        assert not [a for a in proven.agreed() if 'notHere' in a and (a['recipe'], a['desktop']) == (entry['recipe'], entry['desktop'])
+                    and (None in (a.get('package'), entry.get('package')) or a['package'] == entry['package'])], 'the check applies there or it does not'
+
+
 def test_the_page_says_every_reason_why_a_check_does_not_apply(site):
     folder, _, data = site
     page = (folder / 'index.html').read_text(encoding='utf-8')

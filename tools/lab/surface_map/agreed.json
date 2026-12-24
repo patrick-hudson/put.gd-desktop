@@ -43360,5 +43360,11 @@
   "desktop": "nixos-hyprland-wayland",
   "notHere": "This desktop has no pointer theme, so Hyprland shows its own pointer, which looks the same over everything. The same check passes on Omarchy, which has Hyprland with a theme.",
   "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
+  "recipe": "tray_rows.tooltip",
+  "desktop": "omarchy-hyprland-wayland",
+  "shows": "Omarchy's bar shows only the title, never the text.",
+  "by": "the agent that wrote this part of the check, from the bar's code and pictures of put.gd's icon and another one, with the Sr Manager's yes, 2026-12-24"
  }
 ]
