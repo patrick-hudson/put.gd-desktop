@@ -394,7 +394,10 @@ private slots:
    makeS3("session-s3","Session S3","session",QJsonValue::Null)
   };
   doc["captureDefaults"]=QJsonObject{{"destination","upload"},{"profileId","stored-s3"},{"publicationMode","default"}};
-  QVERIFY(service.save(doc,{}));
+  auto actions=doc["actions"].toObject();
+  for(const auto& name:Settings::actionNames()){auto action=actions[name].toObject();action["destination"]="default";action["profileId"]=QJsonValue::Null;actions[name]=action;}
+  doc["actions"]=actions;
+  const auto saved=service.save(doc,{});QVERIFY2(saved,qPrintable(saved.error.code+": "+saved.error.message));
   DestinationStatus checks(dir.filePath("destination-status.json"),service);
   checks.load();
   checks.keychainWritten("putgd/stored-s3");

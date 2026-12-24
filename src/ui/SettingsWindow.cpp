@@ -6007,8 +6007,8 @@ void SettingsWindow::pollSetup(){
   if(!e&&event["event"]=="notice"&&data["state"]=="running")setupFeedback(event["message"].toString());
   if(!e&&event["event"]=="auth"&&!protonBrowserOpened_){const QUrl url(event["url"].toString());if(url.scheme()=="https"&&url.host()=="account.proton.me"){protonBrowserOpened_=true;pendingProtonUrl_=url;pendingProtonSetup_=id;retryProtonBrowser();updateSetupButton();}}
   if(e.code=="setup_not_found"||(!e&&data["state"]!="running")){
-   // The resident recorded what the test or credential setup found (#1692, #3916); its snapshot brings every row's state.
-   if(job["kind"]=="testDestination"||job["kind"]=="storeCredentials"||job["kind"]=="unlockCredentials")settings_.refreshSnapshot();
+   // The resident recorded what the test found (#1692); its snapshot brings the row's state.
+   if(job["kind"]=="testDestination")settings_.refreshSnapshot();
    if(pendingProtonSetup_==id){pendingProtonUrl_.clear();pendingProtonSetup_.clear();protonBrowserOpening_=false;protonBrowserRetry_->hide();sizeProtonAccountButtons();}
    const bool sftpClearDone=job["sftpClear"].toString()=="true";
    setupJobs_.removeAt(index);updateSetupButton();if(setupJobs_.isEmpty())setupTimer_->stop();
