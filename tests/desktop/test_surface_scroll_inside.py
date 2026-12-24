@@ -155,7 +155,7 @@ class TheSavedPicture(unittest.TestCase):
 class TheCheck(unittest.TestCase):
     """The recipe itself, with a put.gd that does right or wrong."""
 
-    def run_check(self, red=False, on_screen=None, picture=None, scale=1, told=True, screens=1):
+    def run_check(self, red=False, on_screen=None, picture=None, scale=1, told=True, screens=1, wlr=None):
         self.proved, self.opened, notes, s = [], [], [], Scroll.__new__(Scroll)
         pictures = iter([on_screen or bar(last_screen(page()))])
 
@@ -167,14 +167,18 @@ class TheCheck(unittest.TestCase):
         def blocked(words, issue=None):
             raise RecipeBlocked(words)
 
-        def shell(script, cleanup=False):      # display_scale.py read, by the driver's own way there
+        def shell(script, cleanup=False):      # display_scale.py read, by the driver's own way there, and on Budgie wlr-randr after it
+            if script.endswith("wlr-randr --json"):
+                self.assertFalse(told)
+                off = {"name": "off", "enabled": False, "scale": 2.0}
+                return {"returncode": 0, "stdout": json.dumps([off] + [{"name": "one", "enabled": True, "scale": scale}] * screens) if wlr is None else wlr}
             self.assertIn("base64", script)
             said = {"displays": [{"name": "one", "scale": scale}] * screens} if told else {"cannot": "this check knows no way to set the display's scale on this desktop"}
             return {"returncode": 0, "stdout": json.dumps(said)}
 
         def opens(**spec):      # a page as large as the picture of a scaled screen never fits, and the real one ends like this
             self.opened.append(spec)
-            if scale != 1 and told:
+            if scale != 1:
                 raise RecipeBlocked("the page never showed")
 
         def break_here():
@@ -224,17 +228,21 @@ class TheCheck(unittest.TestCase):
         self.assertNotIn("broken in turn", str(caught.exception))
 
     def test_a_scaled_screen_is_not_judged(self):
-        with self.assertRaisesRegex(RecipeBlocked, "this one is at 125%"):
-            self.run_check(scale=1.25)
-        self.assertEqual(self.opened, [])
-        with self.assertRaisesRegex(RecipeBlocked, "there are 2"):
-            self.run_check(screens=2)
-        with self.assertRaisesRegex(RecipeBlocked, "scaled"):      # a desktop that tells nobody: the page does
-            self.run_check(scale=1.25, told=False)
+        for told in (True, False):      # False: Budgie, which display_scale.py doesn't know
+            with self.subTest(told=told):
+                with self.assertRaisesRegex(RecipeBlocked, "this one is at 125%"):
+                    self.run_check(scale=1.25, told=told)
+                self.assertEqual(self.opened, [])
+                with self.assertRaisesRegex(RecipeBlocked, "there are 2"):
+                    self.run_check(screens=2, told=told)
+                self.assertEqual(self.opened, [])
 
-    def test_a_desktop_that_does_not_tell_its_scale_is_judged_by_the_page(self):
+    def test_budgie_is_asked_in_its_own_way(self):
         self.run_check(told=False)
         self.assertEqual(len(self.proved), 2)
+        for answer in ("", "[{}]", "null"):
+            with self.assertRaisesRegex(RecipeBlocked, "did not say how many displays"):
+                self.run_check(told=False, wlr=answer)
 
 
 if __name__ == "__main__":

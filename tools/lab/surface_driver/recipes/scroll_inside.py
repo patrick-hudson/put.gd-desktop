@@ -4,6 +4,8 @@ A file of its own: scroll.full_screen says no to every picture with the stripe o
 own pixels. Here the stripe is told in a note, and everything else in the picture has to be the page's."""
 from __future__ import annotations
 
+import json
+
 from tools.lab.surface_driver.api import RecipeBlocked
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
 from tools.lab.surface_driver.fixtures.scroll_ruler import cell, paint, score
@@ -125,6 +127,15 @@ def at_the_end(s):
     return screen, page
 
 
+def wlr_displays(ctx):
+    """The displays that are on, as labwc tells them. The run has a private runtime folder, and labwc's socket is in the desktop's."""
+    reply = ctx.shell('XDG_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-$XDG_RUNTIME_DIR}" wlr-randr --json')
+    try:
+        return [{"scale": float(one["scale"])} for one in json.loads(reply["stdout"]) if one["enabled"]]
+    except (ValueError, KeyError, TypeError):
+        ctx.blocked("this desktop did not say how many displays it has and at which scale")
+
+
 def at_100(s):
     """Stops the check on a scaled screen before the page is opened: a page as large as the picture of such a screen never fits on it."""
     words = "this check reads one screen at 100 %, and "
@@ -133,7 +144,7 @@ def at_100(s):
     except RecipeBlocked as error:
         if "knows no way" not in str(error):
             raise
-        return      # Budgie tells nobody. There the page is asked once it is open.
+        displays = wlr_displays(s.ctx)      # Budgie
     if len(displays) != 1:
         s.ctx.blocked(words + f"there are {len(displays)}")
     if abs(displays[0]["scale"] - 1) > .001:
