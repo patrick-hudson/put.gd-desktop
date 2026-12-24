@@ -222,7 +222,9 @@ def attention(ctx):
     def no_output():
         """Only Upload clipboard has nowhere to go. If nothing had, Settings would say so beside the choice and show no banner (#2151)."""
         server = ctx.fixture('loopback-s3')
-        tray._patch(ctx, {'archive': {'root': archive, 'keepUploads': False}, 'captureDefaults': {'destination': 'upload', 'profileId': server.profile_id}})
+        # A new profile has no default output of its own yet, so put.gd wants the whole of it (Mint, 2026-12-24).
+        tray._patch(ctx, {'archive': {'root': archive, 'keepUploads': False},
+                          'captureDefaults': {'destination': 'upload', 'profileId': server.profile_id, 'publicationMode': 'default'}})
 
     def fail():
         """The hotkey is pressed, and put.gd has shown the failure. The window is on a page that no row leads to."""

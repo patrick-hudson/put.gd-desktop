@@ -325,7 +325,7 @@ class TheRowsOfFailedActions(unittest.TestCase):
             if 'a-file' in archive.get('root', ''):
                 app['kind'] = 'blocked'
             if archive.get('keepUploads') is False:
-                self.assertEqual(settings['captureDefaults'], {'destination': 'upload', 'profileId': 's3'}, 'else Settings hides the banner (#2151)')
+                self.assertEqual(settings['captureDefaults'], {'destination': 'upload', 'profileId': 's3', 'publicationMode': 'default'}, 'else Settings hides the banner (#2151)')
                 app['kind'] = 'nowhere'
 
         def fixture(name):
