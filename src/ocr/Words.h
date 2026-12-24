@@ -16,9 +16,10 @@ struct CopyFilter {
  // icon noise ("O1", "(A", "a)") scored 0 to 38. Shape does. So only words of
  // one or two characters need this confidence...
  float confidence=40;
- // ...a lone symbol must be a code symbol with this confidence...
+ // ...a lone symbol must be a code, currency or amount sign with this confidence...
  float symbolConfidence=85;
  // ...and a word of symbols alone must hold only code symbols ("&&", "+=", "{"),
+ // or currency/amount signs ("€", "£", "(€)", "§", "°") at symbolConfidence,
  // never a dash, quote or sign an icon produced ("——", "(®)").
  int minimumLineHeight=5;     // its line's box, and the letters inside it, source pixels
  int contrast=32;             // grey levels a glyph pixel differs from the word's background
