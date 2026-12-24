@@ -26,22 +26,44 @@ void freshSecretSession() {
     dlclose(library);
 #endif
 }
+Error storeError(QKeychain::Job* job);
 // Reads one entry. One the store says is missing is read once more on a new session: a session
 // that can't decrypt answers "not found" too (#2305). A keychain still locked after its password
 // question was cancelled does as well, and another read would only ask again (#3081).
-void readEntry(QObject* parent, const QString& name, std::function<void(QKeychain::ReadPasswordJob*)> done, bool again = true) {
+// A locked Secret Service that hides entries (oo7) never prompts during SearchItems; when allowed,
+// unlock its default collection once and read again (#3969).
+void readEntry(QObject* parent, const QString& name, std::function<void(Error, QByteArray)> done,
+               bool again = true, bool tryUnlock = true) {
     auto* job = new QKeychain::ReadPasswordJob("putgd", parent);
     job->setInsecureFallback(false);
     job->setKey(name);
-    QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
-        if (again && base->error() == QKeychain::EntryNotFound && !loginKeyringLocked()) {
-            qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
-            freshSecretSession();
-            readEntry(parent, name, done, false);
-            return;
+    QObject::connect(job, &QKeychain::Job::finished, parent,
+                     [parent, name, done = std::move(done), again, tryUnlock](QKeychain::Job* base) mutable {
+        auto* read = static_cast<QKeychain::ReadPasswordJob*>(base);
+        if (read->error() == QKeychain::EntryNotFound) {
+            const bool locked = loginKeyringLocked();
+            if (tryUnlock && locked) {
+                const auto fallback = storeError(read);
+                unlockDefaultKeyring(parent, name, [parent, name, done = std::move(done), fallback](KeyringUnlock outcome) mutable {
+                    if (outcome == KeyringUnlock::Unlocked) {
+                        readEntry(parent, name, std::move(done), true, false);
+                        return;
+                    }
+                    if (outcome == KeyringUnlock::Dismissed)
+                        done({"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {{"locked", true}}}, {});
+                    else done(fallback, {});
+                });
+                return;
+            }
+            if (again && !locked) {
+                qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
+                freshSecretSession();
+                readEntry(parent, name, std::move(done), false, false);
+                return;
+            }
         }
-        if (!again) qCInfo(logApp) << "Keychain read on a new secret-service session" << (base->error() ? "still failed" : "succeeded");
-        done(static_cast<QKeychain::ReadPasswordJob*>(base));
+        if (!again) qCInfo(logApp) << "Keychain read on a new secret-service session" << (read->error() ? "still failed" : "succeeded");
+        done(storeError(read), read->error() ? QByteArray{} : read->binaryData());
     });
     job->start();
 }
@@ -179,7 +201,8 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
         QMutexLocker lock(&mutex_);
         erasedBefore = erased_.value(key);
     }
-    enqueueKeychain(key, [this, name, key, erasedBefore, reply = std::move(reply)](std::function<void()> done) mutable {
+    const bool allowPrompt = allowCollectionUnlock_;
+    enqueueKeychain(key, [this, name, key, erasedBefore, allowPrompt, reply = std::move(reply)](std::function<void()> done) mutable {
         {
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
@@ -189,7 +212,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
                 return;
             }
         }
-        readEntry(this, name, [this, reply = std::move(reply), key, erasedBefore, done = std::move(done)](QKeychain::ReadPasswordJob* read) mutable {
+        readEntry(this, name, [this, reply = std::move(reply), key, erasedBefore, done = std::move(done)](Error error, QByteArray data) mutable {
             // Unlocking it again doesn't help: it has to be entered again. A sign-out meanwhile knows better.
             // A locked keychain says nothing about its entries: GNOME answers "not found", KDE an empty value.
             const auto gone = [this, &key, erasedBefore] {
@@ -202,14 +225,14 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
                 reply(std::move(e));
                 done();
             };
-            if (auto error = storeError(read)) {
+            if (error) {
                 if (error.details["missing"].toBool()) gone();
                 finish(error);
                 return;
             }
-            auto value = decode(read->binaryData());
-            if (auto error = validCredentials(value)) {
-                finish(gone() ? error : Error{"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {}});
+            auto value = decode(data);
+            if (auto invalid = validCredentials(value)) {
+                finish(gone() ? invalid : Error{"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {}});
                 return;
             }
             {
@@ -223,7 +246,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             }
             remember(key, std::move(value));
             finish({});
-        });
+        }, true, allowPrompt);
     });
 }
 void CredentialStore::save(const QString& profile, const QJsonObject& reference, Credentials value, std::function<void(Error)> reply) {
@@ -479,10 +502,10 @@ void CredentialStore::eraseKeychain(const QString& key, const QString& name, std
         }
         // Deleting from a locked KWallet asks for its password. When that is cancelled, KWallet keeps the login but
         // not its labels, and it can't be read again (#3080). A read asks the same question and changes nothing.
-        readEntry(this, name, [ended, remove](QKeychain::ReadPasswordJob*) {
+        readEntry(this, name, [ended, remove](Error, QByteArray) {
             if (loginKeyringLocked()) ended({}, true);
             else remove();
-        });
+        }, true, false);
     });
 }
 }

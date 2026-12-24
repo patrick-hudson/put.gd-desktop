@@ -42561,6 +42561,12 @@
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
  {
+  "recipe": "tray.resident_close",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "Budgie closes a notification by itself as soon as its button is used, so put.gd has nothing left to close. We watched it there: a click on the button closed the notification, and put.gd had not asked for that.",
+  "by": "the lead of the map tests, with the Sr Manager's yes, 2026-12-24"
+ },
+ {
   "recipe": "settings_updates.update_commands",
   "desktop": "aurora-kde-wayland",
   "package": "appimage",

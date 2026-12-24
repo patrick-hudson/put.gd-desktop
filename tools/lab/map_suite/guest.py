@@ -109,6 +109,13 @@ LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-o
     'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout',
                     'systemctl restart sddm.service 2>/dev/null || systemctl restart plasmalogin.service'),
     'cinnamon': ('cinnamon', 'DISPLAY=:0 cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
+    # This image's login screen signs in again two seconds after a logout. It reads its settings anew at each one, so that is switched off first.
+    'budgie': ('labwc', r'''sudo -n sh -c 'printf "[Autologin]\nRelogin=false\n" > /etc/sddm.conf.d/zz-map-relogin.conf' &&
+systemd-run --user --quiet --collect budgie-session-quit --logout --no-prompt --force''', 'systemctl restart sddm.service'),
+    # Its power menu's own command. greetd signs in by itself only once after a start of the system, and notes that in this file.
+    'omarchy': ('Hyprland', '''systemd-run --user --quiet --collect sh -c 'PATH="${OMARCHY_PATH:-/usr/share/omarchy}/bin:$PATH" exec omarchy-system logout' ''',
+                'rm -f /run/greetd.run; systemctl restart greetd.service'),
+    'nixos': ("'[.]?Hyprland.*'", "hyprctl -i 0 dispatch 'hl.dsp.exit()'", 'systemctl restart display-manager.service'),
 }
 
 
@@ -357,18 +364,24 @@ exit "$code"''' % script, timeout, check=False)
         if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
         shell, leave, self.login_screen = LOG_OUT[kind]
-        running = 'pgrep -u "$(id -u)" -x %s; true' % shell
-        self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
+        self.signed_in = running = 'pgrep -u "$(id -u)" -x %s; true' % shell
+        before = set(self.ssh(running).split())
+        self.expect_lab(before, 'nobody is signed in')
         self.ssh(leave)
         end = time.monotonic() + 60
-        while self.ssh(running).strip():
+        while before & set(self.ssh(running).split()):
             self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
             time.sleep(1)
         time.sleep(3)
+        self.still_out()
+
+    def still_out(self):
+        self.expect_lab(not self.ssh(self.signed_in).strip(), 'the desktop signed in again before anybody asked it to')
 
     def sign_in(self):
         """After sign_out(): let the desktop sign in by itself, as it does on this image."""
         self.only_virtual()
+        self.still_out()
         self.root(self.login_screen)
         self.wait_for_desktop()
 
