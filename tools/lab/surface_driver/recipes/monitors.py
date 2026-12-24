@@ -1358,6 +1358,9 @@ class Menu:
         self.moving = ''     # what kept the menu from being read, in words
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
 
+    def _now(self):
+        return self.ctx.target.capture_image(self.head)
+
     def _lines(self, gap=24, outlines=True):
         """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
         without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines. OUTLINES False takes the lines around rows away.
@@ -1370,9 +1373,9 @@ class Menu:
         ctx, (Image, ImageChops, _) = self.ctx, image_modules()
         from PIL import ImageFilter
         def settled():
-            one = ctx.target.capture_image(self.head)
+            one = self._now()
             time.sleep(.3)
-            two = ctx.target.capture_image(self.head)
+            two = self._now()
             differs = lambda other: ImageChops.difference(two.convert('RGB'), other.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0)
             changed = None if self.before is None else differs(self.before)
             if changed is not None and self.bare is not None:
@@ -2235,12 +2238,28 @@ NO_HOTKEY = ('Log out and back in once to load the updated GNOME extension. '
 NO_HOTKEY_PARTS = ('Log out and back in once', 'register the hotkey for Copy image from region')
 
 
-def _says(ctx, text, parts=(), under=None, proof=None, before=None):
+def _watched(ctx, before, seconds=8):
+    """Monitor 1 during the next SECONDS: each picture that has something on it that wasn't there BEFORE, once.
+
+    GNOME takes an ordinary notification away after four seconds, and reading one picture can take two. So first the pictures, then the reading.
+    """
+    _, ImageChops, _ = image_modules()
+    seen, until, empty = [], time.monotonic() + seconds, before.convert('RGB')
+    while time.monotonic() < until:
+        now = ctx.target.capture_image(0).convert('RGB')
+        new = ImageChops.difference(now, empty).convert('L').point(lambda v: 255 if v > 12 else 0).getbbox()    # as Menu._lines looks for it
+        if new and new[3] - new[1] > 30 and (not seen or ImageChops.difference(now, seen[-1]).getbbox()):
+            seen.append(now)
+        time.sleep(.2)
+    return seen
+
+
+def _says(ctx, text, parts=(), under=None, proof=None, before=None, pictures=None):
     """Wait until monitor 1 shows TEXT, read off the screen: nine words in ten, and each of PARTS as it stands.
 
     UNDER is the row of a page with columns that the text belongs to: only what stands directly below it is read.
     PROOF: these words prove the check's name. BEFORE: the monitor without the text; only what is new since then is read,
-    so that nothing of the wallpaper gets in between two of its words.
+    so that nothing of the wallpaper gets in between two of its words. PICTURES of _watched are read instead of the screen as it is now.
     """
     def words(value):
         return value.lower().replace('.', ' ').replace(',', ' ').split()
@@ -2257,8 +2276,19 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         return sum(word in seen for word in wanted) >= .9 * len(wanted) and all(' '.join(words(part)) in ' '.join(seen) for part in parts)
     with _proves(ctx, proof, 'message' if proof else None):
         try:
-            ctx.wait(said, 'the screen shows "%s"' % text, timeout=15, interval=1)
-            right = True
+            if pictures is None:
+                ctx.wait(said, 'the screen shows "%s"' % text, timeout=15, interval=1)
+                right = True
+            else:
+                right, most = False, []
+                for picture in pictures:
+                    shown._now = lambda: picture
+                    right = said()
+                    if right:
+                        break
+                    most = max(most, list(read), key=lambda one: len(one[0]) if one else -1)
+                else:
+                    read[:] = most      # the last picture can be from after a notification
         except RecipeFailed as error:
             if not getattr(error, 'expected', False):       # the time is up or the guest is gone: put.gd is not to blame
                 raise
@@ -2269,8 +2299,27 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
+@contextmanager
+def _notifications_shown(ctx):
+    """GNOME shows ordinary notifications meanwhile, which the lab's guests start without. Afterwards none is on the screen and none comes:
+    a menu is read off what is new on the screen, and a notification beside it would be read with it."""
+    off = outcomes._show_banners(ctx, ctx._fixture_manager.scope)
+    time.sleep(1)
+    tray.no_banner(ctx)     # one that has waited, such as GNOME's own about updates: put.gd's would come behind it
+    yield
+    off()
+    tray._pointer_away(ctx)     # GNOME keeps the one under the pointer
+    policy = ctx.profile['notifications']['accessible']
+    try:
+        ctx.wait(lambda: not ctx.accessible({**policy, 'role': 'notification', 'visible': True, 'showing': True}), "put.gd's notification leaves the screen", timeout=30)
+    except RecipeFailed as error:
+        if not getattr(error, 'expected', False):
+            raise
+        ctx.blocked('GNOME keeps the notification on the screen for more than 30 s')
+
+
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
-        desktop_drawn=True, timeout=360)
+        desktop_drawn=True, timeout=420)
 def gnome_outdated(ctx):
     """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
 
@@ -2280,10 +2329,13 @@ def gnome_outdated(ctx):
     ctx.break_here()
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
-    m, empty = wall.monitors[1], ctx.target.capture_image(0)
-    with _window_menu(ctx) as menu:
-        operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
-    _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension', before=empty)
+    m = wall.monitors[1]
+    with _notifications_shown(ctx):
+        empty, pictures = ctx.target.capture_image(0), []
+        with _window_menu(ctx) as menu:
+            operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu') or pictures.extend(_watched(ctx, empty)))
+        _says(ctx, NEEDS_NEWER, NEEDS_NEWER_PARTS, proof='put.gd says to log out and back in once to load the updated GNOME extension',
+              before=empty, pictures=pictures)
     done = _leaves_nothing(ctx, before, operation, 'helper_outdated')
     if isinstance(done, dict):
         message = (done.get('error') or {}).get('message', '')

@@ -39,13 +39,15 @@ a new request: it faces the usual checks (`queue_full`, `artifact_missing`,
 (`operation_busy`).
 
 The CLI waits 3 s to connect, 3 s to send and then a bounded time for the whole
-reply, at most 16 MiB: 15 s for most methods. Screen-recording commands that the
-resident answers only after the recording helper wait 15 s past the helper's own
-deadline, so its `recording_helper_timeout` still arrives: 45 s for
-`recording.stop` and `action.invoke` (a record toggle can stop), and 30 s for
-`recording.capabilities`, `microphones`, `prepare`, `select`,
-`start`, `pause`, `resume`, `raise`, `overlay` and `preview`. The `scroll.*` methods wait 40 s, and
-`scroll.stop` 45 s, for the same reason. The PaddleOCR model and status methods (`text.status`,
+reply, at most 16 MiB: 15 s for most methods. Screen-recording and scrolling
+commands that the resident answers only after the helper wait 15 s past the
+helper's own deadline, so its timeout still arrives: 70 s for `action.invoke`
+and `scroll.prepare` (either can run the first 30 s capability probe before
+preparing), 55 s for `recording.capabilities`, `recording.microphones` and `recording.prepare`, 45 s
+for `recording.stop`, `scroll.stop` and `scroll.capabilities`, 40 s for the
+other `scroll.*` methods, and 30 s for `recording.select`, `recording.start`,
+`recording.pause`, `recording.resume`, `recording.raise`, `recording.overlay`,
+`recording.audio`, `recording.preview` and `recording.review`. The PaddleOCR model and status methods (`text.status`,
 `text.downloadModel`, `text.cancelModelDownload` and `text.deleteModel`) wait 45 s so SHA-256
 verification and lock/cancel handoffs can complete. Work that can take longer
 replies when it starts: `recording.prepare` with `state: preparing`, and
@@ -471,7 +473,7 @@ A scrolling capture ([design](../design/scroll-capture.md)) is driven by eight s
 | `scroll.cancel` | `id` | Discards the capture: state `cancelled`, no history row, no staging files |
 | `scroll.inspect` | `id` | The session's view while it runs and after: the last 32 sessions stay inspectable |
 
-The view is `{id, operationId, state, rect?, driver, paused, pausedBy?, activity?, autoScrollAvailable?,
+The view is `{id, operationId, state, rect?, driver, paused, pausedBy?, activity?, lostBy?, autoScrollAvailable?,
 height, placed, skipped, steps, pixelsPerNotch}` while running, with `state` `preparing`,
 `selecting`, `ready`, `capturing` or `finishing`. While capturing, `activity` is what the bar says: `waiting`,
 `following`, `lost`, `scrollingToTop`, `autoScrolling`, `paused` or `resuming`; `driver` is who
@@ -481,13 +483,15 @@ turns the page now; `paused` is true when auto-scroll handed the wheel back by i
 `scrolled` (the user scrolled during auto-scroll), `lost` (it lost the page and could not find it again), `no_movement` (nothing scrolled under
 its wheel). After `pausedBy: lost`, `activity` is `lost` until the user scrolls back to where
 the image finds the page, then `paused`; `scroll.autoScroll {on: true}` then carries on.
+`lostBy: "video"` beside `activity: lost` means that a playing video fills the first screen. Scrolling back
+doesn't help there: cancel, scroll below the video and start a new capture.
 While capturing the view also carries `autoScrollAvailable`: whether the bar's **Auto-scroll**
 can be selected. It is false while `activity` is `resuming`, while it is `lost` with auto-scroll
 off, and from `scroll.stop` on (`state: "finishing"`), and true otherwise. A capture starts with
 `autoScrollAvailable: true`, and the view drops it once the capture ends (`done`, `cancelled` or
 `failed`). After the end the view also carries what the helper reported: `state: "done"`,
 `endReason`, `truncated`, `scrolledBy` (`user`, `putgd`, `both`, `none`), `framesPlaced`,
-`framesSkipped`, `endedLost`, `reachedEnd`, `foundAgain`, `mismatched`, `orderUnsure`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
+`framesSkipped`, `endedLost`, `lostBy` (only `video`, and only with `endedLost`), `reachedEnd`, `foundAgain`, `mismatched`, `orderUnsure`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
 lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond, rowsAtDone}` (also flat;
 on X11 `stats` also carries `sourceRate {asked, atEnd, delivered, fallback, atAsked, fallbackWindows}`,
 described with the helper result in [scrolling capture](../design/scroll-capture.md), and not flattened),
@@ -502,7 +506,7 @@ carries `topReached: false`; the field is absent otherwise.
 | `end_of_content` | false | Auto-scroll proved the end of the page and no frame was skipped |
 | `top_not_reached` | true | The same, but the way to the top could not prove the top: the image starts partway down |
 | `done` | false | Finished by Done, the hotkey, Esc, `scroll.stop` or the idle bound, or by auto-scroll at the end after skipped frames (`reachedEnd` true) or at a blank stretch (`reachedEnd` false, a `note`): the page as far as it was scrolled |
-| `lost_track` | true | Finished while put.gd had lost the page: the image ends where it last found it |
+| `lost_track` | true | Finished while put.gd had lost the page: the image ends where it last found it. With `lostBy: "video"`, a playing video fills the first screen: start a new capture below it |
 | `height_cap` | true | The cap was reached |
 
 A failed or cancelled session has `state` `failed` or `cancelled` and `error`. Inspect

@@ -37,9 +37,10 @@ child's pipes, mirroring the capture and editor helpers:
   fails as `recording_start_failed` with `details.reason` `pipewire_stopped` or
   `source_failed` instead. The session
   methods that wait on a command reply only after the helper answers, so
-  `putgd-cli` waits 15 s past the helper's deadline for them (45 s for `stop`
-  and `action.invoke`, which can toggle Stop, 30 s for the other recording
-  commands; `LocalServer::replyDeadlineMs`). `prepare` and the exports
+  `putgd-cli` waits 15 s past the helper's deadline for them (70 s for
+  `action.invoke`, 55 s for `capabilities`, `microphones` and `prepare`, 45 s
+  for `stop`, and 30 s for the other recording commands;
+  `LocalServer::replyDeadlineMs`). `prepare` and the exports
   reply when they start.
 - `event {event: progress|stopped|failed, ...}` from the helper is forwarded to
   the service with the session ID; an unexpected exit fails the session with
@@ -84,8 +85,12 @@ cached, that lists the inputs a recording can narrate from and says which one
 the device name (or the system default) resolves to; it asks the sound server
 and opens no device ([Microphone](microphone-and-clicks.md#device)).
 
-`putgd-record --capabilities` is a separate transient run whose JSON the backend
-caches for the resident's lifetime (a failed probe is retried after a minute).
+`putgd-record --capabilities` is a separate transient run with its own 30 s
+probe deadline (`recording::helperProbeMs`), whose JSON the backend caches for
+the resident's lifetime. A definitive unavailability answer (such as no usable
+H.264 encoder) is cached for a minute; a timed-out (`recording_probe_timeout`)
+or failed (`recording_probe_failed`, `recording_probe_invalid`) probe reports
+an honest retry message and retries immediately on the next explicit request.
 It never opens a capture source, audio device or portal session. The result
 carries `session` (x11/wayland/none), the GStreamer version and element
 inventory (`ximagesrc`, `pipewiresrc`, `pulsesrc`, the H.264 encoders in

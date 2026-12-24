@@ -39,7 +39,12 @@ HelperPolicy policy() {
     p.probe.argument = "--scroll-capabilities";
     p.probe.limit = 64 * 1024;
     p.probe.unavailableLog = putgd::strings::resident::failure::scroll_unavailable();
-    p.probe.unavailable = [](const QString& reason) { return QJsonObject{{"available", false}, {"reason", reason}}; };
+    p.probe.unavailable = [](const QString& reason) {
+        QJsonObject out{{"available", false}, {"reason", reason}};
+        if (reason == "scroll_probe_timeout") out["message"] = putgd::strings::resident::scroll_helper_backend::probe_timed_out();
+        else if (reason == "scroll_probe_failed") out["message"] = putgd::strings::resident::scroll_helper_backend::probe_failed();
+        return out;
+    };
     p.probe.accept = [](const QJsonObject& probed) {
         if (!validCapabilities(probed)) return QJsonObject{};
         // The contract's keys, and the two the resident acts on besides.
@@ -52,7 +57,10 @@ HelperPolicy policy() {
 QString defaultPath(QString path) { return path.isEmpty() ? QCoreApplication::applicationDirPath() + "/putgd-record" : path; }
 }
 
-ScrollHelperBackend::ScrollHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {}
+ScrollHelperBackend::ScrollHelperBackend(QString helperPath, QObject* parent) : QObject(parent), helper_(policy(), defaultPath(std::move(helperPath))) {
+    helper_.setStartupMs(scroll::helperStartupMs);
+    helper_.setProbeMs(scroll::helperProbeMs);
+}
 void ScrollHelperBackend::setTimeouts(int startupMs, int commandMs) { helper_.setStartupMs(startupMs); commandMs_ = commandMs; }
 void ScrollHelperBackend::prepare(const QString& id, const QJsonObject& params, const QString& staging, Reply reply) {
     if (!helper_.executable()) { reply({"scroll_unavailable", putgd::strings::resident::scroll_helper_backend::scrolling_capture_isnt_available_because(), {{"reason", "recording_helper_missing"}}}, {}); return; }

@@ -69,9 +69,12 @@ Screen recording → Microphone**), and without that the system default input.
 The name is the sound server's source name, as `recording.microphones` lists
 it: at most 256 characters, no control characters.
 
-`recording.microphones {device?}` (MCP `list_recording_microphones`) answers
+`recording.microphones {device?}` (MCP `list_recording_microphones`) refreshes
+recording capabilities first and, once the capability probe succeeds, answers
 from a transient `putgd-record --microphones [device]` run, never from a cache,
-because inputs come and go while the resident runs:
+because inputs come and go while the resident runs. When the capability probe
+itself timed out or failed, it answers immediately with that probe error
+without running `--microphones`:
 
 ```json
 {"available": true, "device": {"id": "alsa_input.usb-…", "label": "USB microphone"},
@@ -91,6 +94,7 @@ When nothing can be opened, `available` is false with `reason` and `message`:
 | `sound_server_unavailable` | The sound server did not answer |
 | `microphone_elements_missing` | This installation's GStreamer lacks an element the microphone needs |
 | `microphone_probe_failed` | The helper's query failed or printed something else |
+| `recording_probe_timeout`, `recording_probe_failed`, `recording_probe_invalid` | The recording availability check timed out, failed, or returned unreadable output; try again |
 
 `recording.capabilities` reports `audio.microphone` from the same query at the
 moment it is asked (with `audio.microphoneDevice`, or `audio.microphoneReason`

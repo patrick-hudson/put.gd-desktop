@@ -150,10 +150,6 @@ context = "User feedback and command results for saving an edited recording."
 text = "Can't allocate the audio queue"
 context = "User feedback and command results for saving an edited recording."
 
-[record.clip_exporter.cannot_allocate_the_frame]
-text = "Can't allocate the frame"
-context = "User feedback and command results for saving an edited recording."
-
 [record.clip_exporter.cannot_build_the_gif_palette]
 text = "Can't build the GIF palette graph"
 context = "User feedback and command results for saving an edited recording."

@@ -61,6 +61,7 @@ without `PUTGD_RECORDING` has no scroll capture: `scroll_unavailable`, reason
 | `ScrollCapture` | `src/record/ScrollCapture.*` | The helper's session: selector, ring, bar, frame tap, injector, the pointer's rest and watch (#1514), worker thread, spool and PNG |
 | `ScrollSession` | `src/record/ScrollSession.*` | The loop: every frame to the tracker, the two drivers, the way to the top, the end of the page, the idle bound. Standard library only, so the same loop runs against a synthetic application in tests |
 | `ScrollTracker` | `src/core/ScrollTracker.*` | The matching engine ([below](#the-tracker)) |
+| `MovingScreen` | `src/core/MovingScreen.*` | Whether a playing video fills the capture's first screen ([below](#a-video-over-the-first-screen)). It only reads the frames; no place depends on it |
 | `SpoolCanvas` | `src/record/ScrollSpool.*` | The image on disk, with room at both ends |
 | `FrameTap` | `src/record/FrameTap.*`, `src/record/PipeWireSource.*` | Source (no-sync `putgdpipewiresrc` on PipeWire) into `videoconvert ! video/x-raw,format=BGRx ! appsink`; no `videorate`, no `videoscale` |
 
@@ -71,8 +72,10 @@ The contract in `ScrollBackend.h`:
   region on this desktop). `reason` is `recording_helper_missing`, `injection_unavailable`,
   `frame_source_unavailable` or `region_unavailable`, or while the first probe
   (`putgd-record --scroll-capabilities`, which opens no source and sends no input) has not
-  answered, `scroll_not_probed`, `scroll_probe_pending` or `scroll_probe_failed`. Those
-  three are transient: ask again, and do not show them as a permanent failure. With
+  answered, `scroll_not_probed`, `scroll_probe_pending`, `scroll_probe_failed` or
+  `scroll_probe_timeout`. Those four are transient: ask again, and do not show them as a
+  permanent failure. Explicit commands retry immediately after a probe timeout or failure;
+  passive capability checks respect the one-minute cache so status polling cannot loop. With
   `selection: none` the probe is not `available`: its reason is `region_unavailable`, and
   the helper's `prepare` and the resident's `scroll.prepare` refuse with it whether or not
   they name a `rect` (see [known limits](#known-limits)). Auto-scroll needs the injector;
@@ -89,16 +92,18 @@ The contract in `ScrollBackend.h`:
   session. Once a `cancel` is on its way it decides the end: see
   [Done and Cancel](#output-and-limits).
 - Events, each with the session id: `selected {rect}`; `progress {state, driver, paused,
-  pausedBy?, autoScrollAvailable, height, placed, skipped, steps, pixelsPerNotch}`; `finished` with the
-  [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
+  pausedBy?, lostBy?, autoScrollAvailable, height, placed, skipped, steps, pixelsPerNotch}`;
+  `finished` with the [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
   `cancelled` or `failed` the helper injects nothing more for that id.
-- Deadlines: 10 s for the helper to start, 15 s per command, 30 s for `stop`. A capture
+- Deadlines: 30 s for the capability probe, 10 s for the helper to start, 15 s per command,
+  30 s for `stop`. A capture
   has no time limit of its own; [the idle bound](#output-and-limits) ends one nobody
   touches. A missed deadline is `scroll_helper_failed` with the check (`start_timeout`,
   `command_timeout`); a helper that dies, answers out of order or floods stderr is the
   same code (`exited`, `crashed`, `protocol`, `build`). A session client waits 15 s past
-  those deadlines, so the resident's own answer arrives (40 s for the `scroll.*` methods,
-  45 s for `scroll.stop`).
+  those deadlines, so the resident's own answer arrives (70 s for `scroll.prepare` and
+  `action.invoke`, 45 s for `scroll.capabilities` and `scroll.stop`, 40 s for the other
+  `scroll.*` methods).
 
 On GNOME the Shell extension selects the region and draws the ring, and the resident
 places the bar through it (`ScrollShell`, a `RecordingShell` of the scroll session). The
@@ -1425,6 +1430,7 @@ region** (which is Done during a capture) are the controls.
 | `waiting` | Scroll the page | The finish hint (below) |
 | `following` | Following | The finish hint (below) |
 | `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little |
+| `lost`, on [a video over the first screen](#a-video-over-the-first-screen) | A video fills the screen | Start again below it |
 | `scrollingToTop` | Scrolling to the top… | Move the mouse to pause |
 | `autoScrolling` | Auto-scrolling | Move the mouse to pause |
 | `paused` | Paused (mouse moved) / Paused (scrolled) / Found the page again / Nothing scrolled here / Can’t check the pointer | Scroll, or select Auto-scroll / Scroll the page yourself |
@@ -1460,6 +1466,34 @@ get their column's plain colour, and the result counts them in `hiddenCells` and
 hidden and the `scroll` hotkey, the tray and Esc on X11 finish the capture.
 
 The finish hint names the keys that work: **Done, Esc or** the bound hotkey on X11 when both are available. When there is no room beside the region, the bar stays inside the available screen area.
+
+### A video over the first screen
+
+The tracker finds a page by what stayed the same. On a page that opens with a playing video
+over the whole window nothing does, so the capture is lost within its first moments, and
+scrolling back can't help: the video doesn't show that picture again
+([#3674](https://github.com/putgd/put.gd-desktop/issues/3674)). A capture that starts below
+the video works, so the bar says that, and the finished capture's note says it too. All of
+this has to hold:
+
+- The tracker is lost, and the image is at most one and a half screens tall.
+- Before the page first moved, `MovingScreen` found a second of change that a video would
+  give. It looks at every fourth pixel in 12 by 8 tiles, every 200 ms. In five looks in a row
+  at least 20% of the tiles changed, and the box around them was large enough: 40% of the
+  screen when the tracker was lost within the capture's first second, and 75% when it still
+  followed the page after that. A smaller video beside other content isn't what loses
+  such a page later.
+- In at least half of the frames of that second that changed, the changed tiles still agree
+  with the frame before (a correlation of 0.6 or more). A page that is scrolled too fast to
+  follow changes everywhere too, but shows another picture with each frame.
+
+Once the tracker is lost the page may be anywhere, so after the capture's first second nothing
+more is counted. Every other loss keeps **Lost the page** (or **Auto-scroll lost the page**)
+and **Scroll back a little**. So does a video that stands still for a moment at the start,
+moves in less than 40% of the region or has many fast cuts in that second. On the openings
+of six real pages the tracker was lost at rest in 180 of 192 starts, and 160 of those were
+recognized; none of the 213 recorded captures of ordinary pages was called a video, those
+that lose the page included.
 
 ## Output and limits
 
@@ -1512,6 +1546,7 @@ helper exit until the resident has admitted them.
 | `scrolledBy` | `user`, `putgd`, `both`, or `none` (nothing moved: one screen) |
 | `framesPlaced`, `framesSkipped` | Frames the tracker placed (the first one included) and skipped |
 | `endedLost` | The capture ended while the tracker was lost |
+| `lostBy` | `video` when [a video over the first screen](#a-video-over-the-first-screen) is why it ended lost; absent otherwise. While the capture runs, `scroll.inspect` carries it as long as the bar says so |
 | `reachedEnd` | Auto-scroll proved the end of the page |
 | `topReached` | `false` when the way to the top was asked for and could not prove the top; absent otherwise |
 | `note` | Why, for `lost_track`, `top_not_reached`, the idle bound and auto-scroll stopped at a blank stretch |
@@ -1533,6 +1568,7 @@ helper exit until the resident has admitted them.
 or for Done. The resident refuses a result that breaks these promises:
 `end_of_content` without `reachedEnd`, with a skipped frame or with `topReached: false`;
 `top_not_reached` without `topReached: false`; `lost_track` without `endedLost`;
+`lostBy` other than `video`, or without `endedLost`;
 `truncated` other than the table says; no frame placed.
 
 `height_cap`, `top_not_reached` and `lost_track` raise a warning notification while
@@ -1541,7 +1577,8 @@ or for Done. The resident refuses a result that breaks these promises:
 other two), and always put a note on the History row: "Stopped
 at 30,000 px. The page continues below.", "Could not reach the top of the page. The image
 starts partway down." and "Lost track of the page before finishing. The image ends where
-it last matched." The idle bound puts "Finished by itself after 10 minutes without
+it last matched." With `lostBy: "video"` the last one is "put.gd can't follow a page while a video
+fills the screen. Scroll below the video and start a new capture." The idle bound puts "Finished by itself after 10 minutes without
 scrolling." on the row with no notification (a capture in which nothing ever moved has no
 row: it ends like Cancel). When the upload or the local save failed, the
 row's status shows that first and the note follows after a `·`. No confirmation dialog is
@@ -1662,6 +1699,7 @@ the warning rarer there as a rule.
 - [#1558](https://github.com/putgd/put.gd-desktop/issues/1558): on Cinnamon, Firefox can redraw a scaled image when scrolling starts or stops. If the top and bottom of the overlap indicate different steps, even by one row, the picture alone cannot settle the position. The tracker can still lose the page. Scroll back to familiar content and try again once the picture settles.
 - [#1547](https://github.com/putgd/put.gd-desktop/issues/1547): if even a single wheel notch moves by an exact period and no intermediate frame arrives, the pictures cannot distinguish that movement from rest.
 - [#1554](https://github.com/putgd/put.gd-desktop/issues/1554): on Hyprland a short mouse movement entirely inside a wheel opening can go unseen. The page receives motion there. A nudge within the four-pixel tolerance or a move between a position sample and the next automatic action can go undetected. Delayed input can also leave the pointer away from the intended click target.
+- [#3674](https://github.com/putgd/put.gd-desktop/issues/3674): a capture that starts on a playing video over the whole region keeps only that first screen. The bar says to [start again below it](#a-video-over-the-first-screen).
 - [#1537](https://github.com/putgd/put.gd-desktop/issues/1537): a playing video can hold a capture you scroll yourself for minutes.
 - [#2708](https://github.com/putgd/put.gd-desktop/issues/2708): at a fractional desktop scale (125%, 150%, 175%) a page that scrolls by whole logical pixels moves by a fraction of a screen row, and the tracker compares whole rows only. A step that does not land on a whole row is often skipped, so the page is lost sooner than at 100%, and a repeating page can be joined at a look-alike row without a warning. Going back to a scroll position the image already used finds the page again. At other positions it is found only where the rows land on the same fraction of a pixel, so scrolling back works less reliably than at 100%, and on a repeating page it can join at the wrong row. A sub-row matcher ([#2747](https://github.com/putgd/put.gd-desktop/pull/2747)) was taken out before it reached a stable release: in 648 simulated captures it saved 121 silently wrong images, against 10 without it ([comparison](https://github.com/putgd/put.gd-desktop/issues/2708#issuecomment-7897884958), [removal](https://github.com/putgd/put.gd-desktop/pull/2805)).
 - [#3152](https://github.com/putgd/put.gd-desktop/issues/3152): beside a playing video, auto-scroll can still place a frame at a look-alike, mostly without a warning, in three cases. The driver has given no distance yet, as during the first wheel step. No step from the last frame is accepted and the frame is found in the saved image instead, where the second look doesn't run. Or the look-alike explains as much of the frame as the page's own step does. In the simulation that is 13 of 7,146 captures, against 696 before the second look. Under heavy film grain, almost half of the captures (376 of 794, 335 before) lose at least one frame.

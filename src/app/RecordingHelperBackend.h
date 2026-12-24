@@ -17,8 +17,9 @@ public:
     explicit RecordingHelperBackend(QString helperPath = {}, QObject* parent = nullptr);
     // Tests shorten these; production keeps the defaults.
     void setTimeouts(int startupMs, int commandMs, int prepareMs, int exportMs);
+    void setProbeMs(int ms) { helper_.setProbeMs(ms); }
     QJsonObject capabilities() const override { return helper_.capabilities(); }
-    void refreshCapabilities(std::function<void()> done) override { helper_.refreshCapabilities(std::move(done)); }
+    void refreshCapabilities(std::function<void()> done, bool retryProbeError = true) override { helper_.refreshCapabilities(std::move(done), retryProbeError); }
     // A transient `putgd-record --microphones [device]` run, never cached: inputs come and go.
     void microphones(const QString& device, Reply reply) override;
     void setEventSink(Event sink) override { helper_.setEventSink(std::move(sink)); }

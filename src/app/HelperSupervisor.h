@@ -80,12 +80,17 @@ public:
     ~HelperSupervisor() override;
     const QString& helperPath() const { return helperPath_; }
     bool executable() const;
-    // The helper's start and the probe's deadline.
+    // The helper's start deadline (session bootstrap).
     void setStartupMs(int ms) { startupMs_ = ms; }
     int startupMs() const { return startupMs_; }
+    // The capability probe's deadline: cold plugin scanning and encoder checks take longer than session start (#3607).
+    void setProbeMs(int ms) { probeMs_ = ms; }
+    int probeMs() const { return probeMs_; }
     void setEventSink(Event sink) { sink_ = std::move(sink); }
     QJsonObject capabilities() const;
-    void refreshCapabilities(std::function<void()> done);
+    // retryProbeError: retry immediately after a timed-out or failed probe
+    // (explicit commands) rather than serving it for failedProbeCacheMs (#3607).
+    void refreshCapabilities(std::function<void()> done, bool retryProbeError = true);
     // Starts the helper for id and, once it is ready, sends it `prepare` with
     // params; the result answers reply. While the previous helper is still
     // leaving, the prepare waits for its exit.
@@ -115,7 +120,7 @@ private:
     void receive(quint64 generation, const QString& type, const QJsonObject& payload);
     void failChild(quint64 generation, const Error&);
     void exited(quint64 generation, int code, QProcess::ExitStatus);
-    void finishProbe();
+    void finishProbe(bool failedToStart = false);
     void launchQueued();
     QJsonObject envelope() const;
     HelperPolicy policy_;
@@ -130,8 +135,11 @@ private:
     quint64 generation_ = 0;
     QTimer startup_, stopDeadline_;
     int startupMs_ = 10000;
+    int probeMs_ = 30000;
     QJsonObject cached_, lastExit_;
     qint64 cachedAt_ = 0;
+    bool cachedProbeError_ = false;
+    bool probeTimedOut_ = false;
     QProcess* probe_ = nullptr;
     QTimer probeDeadline_;
     QList<std::function<void()>> probeWaiters_;

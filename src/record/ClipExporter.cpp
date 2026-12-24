@@ -4,6 +4,7 @@
 #include "AdaptiveRate.h"
 #include "ClipExporter.h"
 #include "DebugLog.h"
+#include "FrameScaler.h"
 #include "core/KeptSpans.h"
 #include <QFile>
 #include <QFileInfo>
@@ -30,7 +31,6 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
-#include <libswscale/swscale.h>
 }
 #include "putgd/strings/record.h"
 
@@ -1231,22 +1231,12 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
 }
 
 namespace {
-// Convert into a frame FFmpeg allocates with its own alignment and padding:
-// libswscale's SIMD paths write whole vectors, so a row that is not a
-// multiple of 16 pixels overruns a tightly sized buffer on its last row.
 Error frameToImage(const AVFrame* chosen, QImage& image) {
-    const int width = chosen->width, height = chosen->height;
-    FramePtr rgb(av_frame_alloc());
-    rgb->format = AV_PIX_FMT_BGRA;
-    rgb->width = width;
-    rgb->height = height;
-    if (av_frame_get_buffer(rgb.get(), 64) < 0) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_the_frame(), {}};
-    SwsContext* scaler = sws_getContext(width, height, AVPixelFormat(chosen->format), width, height, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-    if (!scaler) return {"recording_export_failed", putgd::strings::record::failure::frame_conversion(), {}};
-    sws_scale(scaler, chosen->data, chosen->linesize, 0, height, rgb->data, rgb->linesize);
-    sws_freeContext(scaler);
-    image = QImage(width, height, QImage::Format_RGB32);
-    for (int y = 0; y < height; ++y) std::memcpy(image.scanLine(y), rgb->data[0] + qint64(y) * rgb->linesize[0], size_t(width) * 4);
+    if (!chosen || chosen->width < 1 || chosen->height < 1)
+        return {"recording_export_failed", putgd::strings::record::failure::frame_conversion(), {}};
+    FrameScaler scaler;
+    if (!scaler.scale(chosen, QSize(chosen->width, chosen->height), ScaleFilter::Bilinear, image))
+        return {"recording_export_failed", putgd::strings::record::failure::frame_conversion(), {}};
     return {};
 }
 // The masks active at frameUs, or at shownAtUs (the time the frame is shown
@@ -1351,8 +1341,7 @@ struct FrameSequence::Private {
     QString path;
     PacketPtr packet{av_packet_alloc()};
     FramePtr frame{av_frame_alloc()};
-    SwsContext* scaler = nullptr;
-    FramePtr scaled;
+    FrameScaler scaler;
     AVRational timeBase{1, 1};
     qint64 origin = 0, startTarget = 0;
     std::optional<qint64> lastDeliveredPts;
@@ -1363,8 +1352,7 @@ struct FrameSequence::Private {
     ~Private() { close(); }
     void close() {
         if (pending) av_packet_free(&pending);
-        if (scaler) { sws_freeContext(scaler); scaler = nullptr; }
-        scaled.reset();
+        scaler.reset();
         decoder.close();
         if (format) avformat_close_input(&format);
         videoIndex = -1;
@@ -1557,31 +1545,11 @@ bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& ca
             return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::decoding_failed(), rc));
         }
         const bool sameSize = target.width() == d.frame->width && target.height() == d.frame->height;
-        d.scaler = sws_getCachedContext(d.scaler, d.frame->width, d.frame->height, AVPixelFormat(d.frame->format), target.width(), target.height(), AV_PIX_FMT_BGRA, sameSize ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
-        if (!d.scaler) {
-            av_frame_unref(d.frame.get());
-            return report(fail("recording_export_failed", putgd::strings::record::failure::frame_conversion()));
-        }
-        if (!d.scaled || d.scaled->width != target.width() || d.scaled->height != target.height()) {
-            d.scaled.reset(av_frame_alloc());
-            if (!d.scaled) {
-                av_frame_unref(d.frame.get());
-                return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_the_frame()));
-            }
-            d.scaled->format = AV_PIX_FMT_BGRA;
-            d.scaled->width = target.width();
-            d.scaled->height = target.height();
-            if (av_frame_get_buffer(d.scaled.get(), 64) < 0) {
-                d.scaled.reset();
-                av_frame_unref(d.frame.get());
-                return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_the_frame()));
-            }
-        }
-        sws_scale(d.scaler, d.frame->data, d.frame->linesize, 0, d.frame->height, d.scaled->data, d.scaled->linesize);
+        QImage image;
+        const bool scaledOk = d.scaler.scale(d.frame.get(), target, sameSize ? ScaleFilter::Point : ScaleFilter::Area, image);
         av_frame_unref(d.frame.get());
-        QImage image(target, QImage::Format_RGB32);
-        for (int y = 0; y < target.height(); ++y)
-            std::memcpy(image.scanLine(y), d.scaled->data[0] + qint64(y) * d.scaled->linesize[0], size_t(target.width()) * 4);
+        if (!scaledOk)
+            return report(fail("recording_export_failed", putgd::strings::record::failure::frame_conversion()));
         d.lastDeliveredPts = pts;
         d.resumeAfterPts.reset();
         frameUs = av_rescale_q(pts - d.origin, d.timeBase, microseconds);

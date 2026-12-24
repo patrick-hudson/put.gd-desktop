@@ -112,9 +112,9 @@ HISTORY_ACTIONS = {'inspect', 'copyDeletionDetails', 'retryLoading', 'clearFilte
 HISTORY_FILTER_KEYS = {'from', 'to', 'mime', 'profileId', 'uploadStatus', 'localStatus', 'remoteStatus', 'exactRemoteStatus', 'includeCanceled'}
 HISTORY_CATEGORIES = {'all', 'images', 'videos', 'text+other', 'links', 'failed'}
 OUTPUT_FOLDER_FIELDS = {'root', 'images', 'videos', 'text', 'other'}
-# A backstop above the CLI's own bounded wait, whose longest case is 3 s to connect,
-# 3 s to send and 45 s for recording.stop (LocalServer::replyDeadlineMs).
-CLI_TIMEOUT = 60
+# A backstop above the CLI's own bounded wait, whose longest ordinary case is
+# 3 s to connect, 3 s to send and 70 s for action.invoke/scroll.prepare (LocalServer::replyDeadlineMs).
+CLI_TIMEOUT = 85
 # The resident bounds gsettings and its wait for the Shell; desktop.setup.recheck can take that long.
 DESKTOP_SETUP_RECHECK_TIMEOUT = 100
 # Text recognition and QR codes (#1428): schemas/text-recognition.schema.json states these shapes.
