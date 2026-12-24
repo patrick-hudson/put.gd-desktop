@@ -36,38 +36,100 @@ class NoticeTests(unittest.TestCase):
 
 
 class SlowReading(unittest.TestCase):
-    """The words of one picture can take longer to read than the check waits for the window (Fedora 44, 2026-12-24)."""
+    """The checks themselves, with the driver's own wait, on a desktop whose pictures take 30 seconds or more to read (Fedora 44, 2026-12-24).
 
-    def looks(self, reading, comes):
-        """When each picture was taken, and whether the window that COMES at that second was found in time."""
-        clock, taken, seen = [0], [], []
+    The clock is played: only reading, waiting and the steps below take time. A picture shows what is there at that moment."""
+    ASKS, FAILED = 'An application wants access to the keyring, but it is locked', 'Upload failed. Your keyring is locked. Unlock it.'
 
-        def screen(ctx):
-            taken.append(clock[0])
+    def play(self, check, *, comes=None, goes=None, reading=30, already=False, blind=False, words=None):
+        """CHECK with a window that COMES so many seconds after the wait begins, and GOES. BLIND: nothing can be read at all."""
+        from PIL import Image, ImageDraw
+        from tools.lab.surface_driver.context import DriverContext
+        clock, state = [1000.0], {'began': None, 'typed': False, 'pictures': []}
+        words = words or self.ASKS
+
+        def there():
+            since = None if state['began'] is None else clock[0] - state['began']
+            return already or not state['typed'] and since is not None and comes is not None and comes <= since < (goes or 1e9)
+
+        def capture(head=0):
+            clock[0] += .1
+            image = Image.new('RGB', (320, 200), 'navy')
+            draw = ImageDraw.Draw(image)
+            draw.line((2, 4, 20, 4), 'white')       # the clock
+            if there():
+                draw.rectangle((60, 50, 260, 150), 'black')
+                for y in range(60, 140, 8):
+                    draw.line((70, y, 250, y), 'white')
+            return image
+
+        def ocr(ctx, page, *_, **__):
             clock[0] += reading
-            return 'picture', 'asks' if comes is not None and taken[-1] >= comes else 'empty'
+            lines = page.convert('L').crop((60, 50, 260, 150)).histogram()
+            state['read'] = state.get('read', 0) + 1
+            said = [] if blind else ['4:41 PM', *([words] if sum(lines[:128]) > 500 else [])]
+            return [{'text': text, 'rect': [0, 0, 9, 9]} for text in said]
+        ctx = DriverContext.__new__(DriverContext)
+        ctx.__dict__.update(placement='guest', profile={'session': 'wayland'}, red=False, notes=[], proved=[], _deadline=clock[0] + 720, _recipe_ends=None, note=lambda text: ctx.notes.append(text),
+                            target=SimpleNamespace(capture_image=capture, key=lambda codes: None), fixture=mock.Mock(), clear_screen=mock.Mock(), break_here=mock.Mock(),
+                            evidence=SimpleNamespace(redactor=SimpleNamespace(text=str)), shell=mock.Mock(),
+                            call=lambda *_: {'shortenerStatus': {shorteners.SHORT: 'available' if state['typed'] else 'locked'}}, state=state, clock=clock)
+        begin = lambda *_: state.update(began=clock[0])
+        scope = mock.Mock(root='/r', close=lambda: [], restart=begin)
+        patches = [mock.patch('time.monotonic', lambda: clock[0]), mock.patch('time.sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)),
+                   mock.patch.object(keyring.tray, '_ocr', ocr), mock.patch.object(keyring, 'Scope', return_value=scope), mock.patch.object(keyring, '_field', return_value=None),
+                   mock.patch.object(keyring, 'locked', lambda *_: not state['typed']), mock.patch.object(keyring, 'lock'), mock.patch.object(keyring, 'unlock'),
+                   mock.patch.object(keyring, '_plasma', return_value=True), mock.patch.object(shorteners, '_setup'),
+                   mock.patch.object(keyring, '_answer', lambda ctx: state.update(typed=True)),
+                   mock.patch.object(keyring.monitors, '_proves', lambda *_: contextlib.nullcontext()),
+                   mock.patch.object(keyring.monitors, '_save', lambda ctx, label, image: state['pictures'].append(label))]
+        with contextlib.ExitStack() as played:
+            for patch in patches:
+                played.enter_context(patch)
+            if check == 'startup':
+                keyring.asked_at_startup(ctx)
+            else:
+                begin()
+                keyring._notice(ctx, check == 'there')
+        return ctx
 
-        def wait(look, what, timeout, interval):
-            if not look():
-                raise RecipeFailed(what)
-        with mock.patch.object(keyring, '_screen', screen), mock.patch.object(keyring.time, 'monotonic', lambda: clock[0]), \
-                mock.patch.object(keyring.time, 'sleep', lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
-            try:
-                keyring._reads(SimpleNamespace(wait=wait), seen, lambda words: words == 'asks', 'the window', timeout=20)
-            except RecipeFailed:
-                return taken, False, seen
-        return taken, True, seen
+    def test_a_window_that_comes_just_after_the_first_picture_is_seen(self):
+        for reading in 1, 30, 60:
+            with self.subTest(reading):
+                ctx = self.play('startup', comes=3, reading=reading)
+                self.assertEqual(ctx.state['pictures'], ['question', 'after'])
+                self.assertEqual(ctx.state['read'], 2)      # the screen before, and the window: the one after is as it was before
+                self.play('there', comes=3, reading=reading, words=self.FAILED)
 
-    def test_a_window_that_comes_during_the_first_reading_is_seen(self):
-        self.assertEqual(self.looks(reading=30, comes=1)[:2], ([0, 31], True))
+    def test_a_window_that_has_gone_again_was_there(self):
+        self.play('there', comes=3, goes=9, words=self.FAILED)
 
-    def test_the_last_picture_is_from_when_the_time_was_up(self):
-        for reading in (0, 3, 30):
-            taken, found, seen = self.looks(reading, comes=None)
-            self.assertFalse(found)
-            self.assertGreaterEqual(taken[-1], 20)
-            self.assertEqual([moment for moment in taken if moment >= 20], taken[-1:])
-            self.assertEqual(seen, ['picture', 'empty'])
+    def test_a_window_that_comes_too_late_is_refused(self):
+        for reading in 1, 8, 30, 60:
+            with self.subTest(reading), self.assertRaisesRegex(RecipeFailed, 'by itself after the start'):
+                self.play('startup', comes=25, reading=reading)
+            with self.subTest(reading), self.assertRaisesRegex(RecipeFailed, 'notice about the failed upload'):
+                self.play('there', comes=18, reading=reading, words=self.FAILED)
+
+    def test_no_window_is_a_failure_and_no_other_answer(self):
+        with self.assertRaisesRegex(RecipeFailed, 'by itself after the start'):
+            self.play('startup')
+
+    def test_an_earlier_notice_counts_until_the_end(self):
+        self.play('gone')
+        with self.assertRaisesRegex(RecipeFailed, 'no earlier notice'):
+            self.play('gone', already=True, words=self.FAILED)
+        with self.assertRaisesRegex(RecipeFailed, 'no earlier notice'):
+            self.play('gone', comes=5, words=self.FAILED)
+
+    def test_a_reading_without_any_word_says_nothing(self):
+        for check in 'gone', 'there', 'startup':
+            with self.subTest(check), self.assertRaisesRegex(RecipeBlocked, 'nothing could be read'):
+                self.play(check, blind=True)
+
+    def test_the_slowest_readings_leave_time_over(self):
+        limit = next(recipe.timeout for recipe in REGISTRY if recipe.function is keyring.asked_at_startup)
+        self.assertLess(self.play('startup', comes=3, reading=60).clock[0] - 1000, limit / 2)
 
 
 class PasswordWindow(unittest.TestCase):
@@ -137,7 +199,7 @@ class PasswordWindow(unittest.TestCase):
         for closes in (True, False):
             keys, asks = [], 'Authentication required. An application wants access to the keyring, but it is locked'
             ctx = SimpleNamespace(target=SimpleNamespace(key=keys.append), note=mock.Mock(), _frames_withheld='typing')
-            words = lambda _: (None, '' if closes and keys else asks)
+            words = lambda _: (None, 'Dec 24 4:41 PM' if closes and keys else asks)
             with mock.patch.object(keyring, '_screen', words), mock.patch.object(keyring, '_field', return_value=None), mock.patch.object(keyring.time, 'sleep'):
                 if closes:
                     keyring._close_question(ctx)
