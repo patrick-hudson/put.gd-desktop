@@ -2,14 +2,18 @@
 the maximum height of a scrolling capture typed in Settings, and Show on the notification about private text."""
 from __future__ import annotations
 
+import base64
+from hashlib import sha256
+import json
 import re
 import shlex
-import time
 
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import recipe
-from . import in_turn, shell_menus, tray
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, recipe
+from tools.lab.surface_driver.fixtures import album_truth
+from . import albums, history, in_turn, settings, shell_menus, text, tray
 from .history import _open, _wait_window, _window_buttons_ready
+from .settings_effects import _files, _script
 from .shell_menus import OFFERED, PICTURE
 
 COPIED = 'Copy image'
@@ -108,3 +112,222 @@ part = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pa
 open(sys.argv[1], 'wb').write(b'\\x89PNG\\r\\n\\x1a\\n' + part(b'IHDR', struct.pack('>2I5B', 33, 21, 8, 2, 0, 0, 0))
                              + part(b'IDAT', zlib.compress((b'\\0' + b'\\x30\\x60\\x90' * 33) * 21)) + part(b'IEND', b''))""", path)['returncode'] == 0,
                'another picture is made')
+
+
+# --- putgd-cli upload
+
+# Another file in the place of one on the test server, as if put.gd had sent something else.
+INSTEAD = """import re, sys, urllib.request
+link, how = sys.argv[1:]
+data = b'something else'
+if how == 'one byte':
+    page = urllib.request.urlopen(link, timeout=10).read()
+    at = re.search(rb'data-form="inline">([A-Za-z0-9+/=\\s]*)</script>', page)
+    middle = (at.start(1) + at.end(1)) // 2
+    data = page[:middle] + (b'B' if page[middle:middle + 1] == b'A' else b'A') + page[middle + 1:]
+urllib.request.urlopen(urllib.request.Request(link, data=data, method='PUT'), timeout=10)
+"""
+
+
+def _typed(ctx, folder, *words):
+    """putgd-cli upload as typed in a shell that stands in FOLDER: how it ended, and the answer it printed."""
+    ran = ctx.shell('cd ' + shlex.quote(folder) + ' && putgd-cli upload ' + shlex.join(words), timeout=60)
+    try:
+        return ran['returncode'], json.loads(ran['stdout'] or ran['stderr'])
+    except ValueError:
+        ctx.expect(False, 'the command prints an answer in JSON')
+
+
+def _holds(served, data):
+    """The bytes the server gives out have DATA in them, as they are or in the text form that a page carries."""
+    pages = [base64.b64decode(found[1]) for found in album_truth.ELEMENT.findall(served)]
+    return any(data in part for part in (served, *pages))
+
+
+@recipe('cli.upload', timeout=600, red=in_turn.red)
+@in_turn.check
+def cli_upload(ctx):
+    """putgd-cli upload with two files, then with --encrypt, then with a file that isn't there. The server is asked what it has.
+    Red: other bytes on the server, the answer of another upload, no --encrypt, one byte of a page changed, and the missing file is there."""
+    with text.lane(ctx) as scope:
+        service = albums.server(ctx, scope)
+        scope.patch({'captureDefaults': {'destination': 'upload', 'profileId': service.profile_id, 'publicationMode': 'default'}})
+        albums.tested(ctx, service)
+        # Short names: they end up in the links.
+        paths = _files(ctx, 'typed', p__png=3, w__txt=4)
+        folder, names = paths[0].rpartition('/')[0], [path.rpartition('/')[2] for path in paths]
+        wanted = {name: text.read_file(ctx, path) for name, path in zip(names, paths)}
+        digests = sorted(sha256(data).hexdigest() for data in wanted.values())
+        now = {}
+
+        def uploads(*words):
+            code, answer = _typed(ctx, folder, *words)
+            ctx.expect(code == 0 and answer.get('ok') is True, 'the command says that the upload has begun, and ends without an error')
+            identity = answer['result']['operationId']
+            ctx.expect(history._settle(ctx, identity)['state'] == 'completed', 'the upload that the command names is completed')
+            now.update(upload=identity)
+
+        def rows():
+            return [row for row in ctx.call('history.list', {'limit': 50})['records'] if row.get('operationId') == now['upload']]
+
+        same = 'the server has the two files of the upload that the command printed, byte for byte'
+
+        def as_they_are():
+            served = [albums.download(ctx, scope, albums.link_of(row)) for row in rows()]
+            in_turn.found(ctx, files_named_in_the_command=len(names), files_of_the_printed_upload=len(served),
+                          the_same_byte_for_byte=sum(data in wanted.values() for data in served))
+            ctx.expect(sorted(sha256(data).hexdigest() for data in served) == digests, same)
+
+        uploads(names[1])
+        one = now['upload']
+        uploads(*names)
+        both = now['upload']
+        in_turn.look(ctx, lambda: now.update(upload=one), as_they_are, lambda: now.update(upload=both), shows=same)
+        in_turn.look(ctx, lambda: _script(ctx, INSTEAD, albums.link_of(rows()[0]), 'other'), as_they_are, lambda: uploads(*names), shows=same)
+
+        secret = 'nobody can read the two encrypted files on the server'
+
+        def sealed():
+            served = [albums.download(ctx, scope, albums.link_of(row)) for row in rows()]
+            readable = sum(_holds(page, data) for page in served for data in wanted.values())
+            in_turn.found(ctx, encrypted_files_on_the_server=len(served), of_them_readable_there=readable)
+            ctx.expect(len(served) == len(names) and not readable and all(album_truth.ELEMENT.search(page) for page in served), secret)
+
+        opens = 'the link of each encrypted file opens it, byte for byte'
+
+        def opened():
+            got = []
+            for row in rows():
+                link = albums.copied_link(ctx, scope, row)
+                try:
+                    form, sent = album_truth.ELEMENT.findall(albums.download(ctx, scope, link))[0]
+                    got.append(album_truth._counted(album_truth._stream(form.decode(), base64.b64decode(sent), album_truth.key_of(link)), 'file')[1])
+                except (album_truth.NotAnAlbum, IndexError) as error:
+                    ctx.note('an encrypted file does not open: ' + str(error))
+            in_turn.found(ctx, encrypted_files=len(rows()), opened_with_their_links=len(got), the_same_byte_for_byte=sum(data in wanted.values() for data in got))
+            ctx.expect(sorted(sha256(data).hexdigest() for data in got) == digests, opens)
+
+        if not ctx.red:
+            uploads('--encrypt', *names)
+        in_turn.look(ctx, lambda: uploads(*names), sealed, lambda: uploads('--encrypt', *names), shows=secret)
+        in_turn.look(ctx, lambda: _script(ctx, INSTEAD, albums.link_of(rows()[0]), 'one byte'), opened, shows=opens)
+
+        refused = 'the command ends with an error for a file that is not there'
+
+        def not_there():
+            before = albums.writes(ctx, scope, service)
+            code, answer = _typed(ctx, folder, 'n.txt')
+            in_turn.found(ctx, the_command_ended_with=code, it_printed_ok=answer.get('ok'), error=(answer.get('error') or {}).get('code'),
+                          message=str((answer.get('error') or {}).get('message')).replace(folder, 'THE FOLDER'))
+            ctx.expect(code != 0 and answer.get('ok') is False and bool((answer.get('error') or {}).get('message')), refused)
+            ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing is sent for a file that is not there')
+
+        in_turn.look(ctx, lambda: _files(ctx, 'typed', n__txt=5), not_there, lambda: _script(ctx, 'import os; os.unlink(sys.argv[1])', folder + '/n.txt'), shows=refused)
+        in_turn.end(ctx)
+
+
+# --- Settings, Capture, Scrolling capture: Maximum height
+
+TYPED = 2340        # no height that put.gd or another check uses
+
+
+@recipe('capture.scroll-height', needs=('scroll',), timeout=600, red=in_turn.red)
+@in_turn.check
+def scroll_height(ctx):
+    """A maximum height typed in Settings is where the next scrolling capture ends. Red: put.gd goes on with the height it had."""
+    known = ctx.profile.get('settings', {}).get('live_controls')
+    if known is not None:       # the field's own name doesn't reach accessibility there
+        known['scrollCaptureMaxHeight'] = {'name': 'Maximum height (px)', 'role': 'text'}
+    settings.opened(ctx, 1)
+    ctx.expect(settings.get(ctx)['document']['preferences'].get('scrollCaptureMaxHeight') != TYPED, 'another maximum height is set before')
+    settings.replace(ctx, 'scrollCaptureMaxHeight', str(TYPED))
+    settings.saved(ctx, 'preferences.scrollCaptureMaxHeight', TYPED, 1)
+    settings.frame(ctx, 'typed', 1)
+    s = ctx.fixture('scroll')
+    s.open()
+    ends = 'the saved picture is as tall as the height that was typed'
+
+    def seen_height():
+        s.again()
+        s.begin('putgd')
+        s.by_itself()
+        picture = s.saved()
+        in_turn.picture(ctx, 'the-capture', picture)
+        in_turn.found(ctx, typed_in_settings=TYPED, height_of_the_saved_picture=picture.height)
+        ctx.expect(picture.height == TYPED, ends)
+        s.expect_rows(height=TYPED)
+    in_turn.setting(ctx, {'preferences': {'scrollCaptureMaxHeight': 30000}}, seen_height, shows=ends)
+    in_turn.end(ctx)
+
+
+# --- Show on the notification that private text was found
+
+FOUND_TEXT = 'Review before uploading'
+
+
+@recipe('notification.show-sensitive', desktop_drawn=True, timeout=420, red=in_turn.red)
+@in_turn.check
+def show_sensitive(ctx):
+    """The question about private text lies under another window; Show on the notification brings it to the front.
+    Red: looked at before anybody clicked Show."""
+    tray._banners_on(ctx)
+    with text.lane(ctx, notifications=True, sensitiveTextCheck=albums.CHECK) as scope:
+        service = albums.server(ctx, scope, 'region')
+        text.bind(ctx, scope, 'region', text.CHORD)
+        page = ctx.fixture('proof-page')
+        page.up()
+        rect = page.show(lines=albums.private_lines(), font='Sans 24')
+        # GNOME, Plasma and mako hold a banner back, or draw the window over it, while this page has the whole screen.
+        if text._hyprland(ctx):
+            text._leaves_full_screen(ctx, page.role)
+            rect = page.now(rect)
+        else:
+            rect = page.beside_panel()
+        tray._earlier_banners_away(ctx)
+        known = [n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)]
+        before = albums.writes(ctx, scope, service)
+        text.click_page(ctx, page, rect)
+        ctx.keys(text.CHORD)
+        text.select(ctx, rect, page)
+        notice = tray._notice(ctx, FOUND_TEXT, exclude=known, timeout=45)
+        albums.appears(ctx, 'sensitive', 'the question about the private text')
+        offered = notice.get('actions', [])
+        ctx.expect(offered[:2] == ['show-sensitive', 'Show'], 'the notification offers Show')
+        if ctx.profile.get('notification_server') == 'mako' and 'default' not in offered[::2]:
+            in_turn.found(ctx, buttons_drawn_here=False, a_click_on_the_notification_does='nothing: put.gd offers no action for it')
+            ctx.click('text:Cancel', window='sensitive')
+            ctx.blocked('does not apply here: this desktop draws no buttons, and put.gd gives this notification nothing to do on a click')
+
+        def in_front():
+            try:
+                ctx.focus('sensitive', looks_only=True)
+            except (DriverFailed, RecipeBlocked) as error:
+                # On X11 put.gd takes the window off the screen for a moment to bring it to the front.
+                if not (str(error).startswith("input target 'sensitive' is obscured by ") or 'live window match is missing or ambiguous (0 matches)' in str(error)):
+                    raise
+                ctx.note('not in front: ' + str(error)[:200])
+                return False
+            return True
+
+        ctx.wait(in_front, 'the question comes up in front')
+        _cover(ctx, page)
+        ctx.wait(lambda: not in_front(), 'the other window covers the question')
+        ctx.frame('covered')
+        shows = 'the question about the private text is in front of the other window'
+
+        def shown():
+            ctx.wait(in_front, shows, timeout=8)
+            ctx.expect(albums.writes(ctx, scope, service) == before, 'nothing has been sent meanwhile')
+        in_turn.act(ctx, lambda: tray._action(ctx, notice, 'show-sensitive'), shown, shows=shows, kept=in_turn.SCREEN)
+        ctx.click('text:Cancel', window='sensitive')
+        albums.gone(ctx, 'sensitive', 'the question to close')
+        in_turn.end(ctx)
+
+
+def _cover(ctx, page):
+    """A click on the page beside the question: the page, which is as large as the screen, comes over it."""
+    box, window = ctx.geometry('sensitive'), ctx.geometry(page.role)
+    left = window['x'] + 24
+    if box['x'] - 12 <= left:
+        ctx.blocked('the question leaves no part of the page free on its left')
+    ctx.click_drawn(left, window['y'] + window['height'] * 2 // 3, 0, lambda image: True)
