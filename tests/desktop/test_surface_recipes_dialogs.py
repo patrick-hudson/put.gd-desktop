@@ -254,10 +254,11 @@ def test_put_gds_window_that_is_never_drawn_is_not_the_dialog(monkeypatch, nodes
 
 
 @pytest.mark.parametrize('kind, paste, mode, wrote', [
-    ('toplevel-pixels', True, 'open', [('enter', '!/r/a.png'), 'Home', 'Delete']),     # Budgie, 2026-12-23 (#3303)
-    ('toplevel-pixels', True, 'folder', [('enter', '!/r/a.png'), 'Home', 'Delete']),
+    ('toplevel-pixels', True, 'open', [('enter', '"/r/a.png"')]),     # Budgie, 2026-12-23 (#3303)
+    ('toplevel-pixels', True, 'folder', [('enter', '"/r/a.png"')]),
+    ('toplevel-pixels', False, 'save', [('type', '"/r/a.png"')]),
     ('kwin', True, 'open', [('enter', '/r/a.png')]),
-    ('kwin', False, 'save', [('type', '!/r/a.png'), 'Home', 'Delete'])])              # Debian, the same day
+    ('kwin', False, 'save', [('type', '!/r/a.png'), 'Home', 'Delete'])])     # Debian, the same day
 def test_qts_list_of_files_does_not_lie_over_put_gds_own_file_window(monkeypatch, kind, paste, mode, wrote):
     did = []
     monkeypatch.setattr(dialogs, 'enter_text', lambda ctx, words: did.append(('enter', words)))
