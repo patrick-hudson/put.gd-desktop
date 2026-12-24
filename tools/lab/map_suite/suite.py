@@ -613,6 +613,13 @@ def clear_clipboard():
             subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',
                             '--method', 'org.kde.klipper.klipper.' + method], env=environment, capture_output=True, timeout=10)
     elif environment.get('XDG_SESSION_TYPE') == 'wayland':
+        if 'GNOME' in environment.get('XDG_CURRENT_DESKTOP', ''):
+            # GNOME puts an earlier picture back when the clipboard is cleared, and no check starts with one there. A text
+            # takes its place, and that does go. wl-copy stays to offer it, so nothing may wait for its output to end.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(['wl-copy', 'put.gd'], env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10)
+            time.sleep(.5)
         subprocess.run(['wl-copy', '--clear'], env=environment, capture_output=True, timeout=10)
 
 

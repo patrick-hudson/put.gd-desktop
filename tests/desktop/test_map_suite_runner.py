@@ -879,5 +879,14 @@ raise SystemExit(suite.main(['run', '--resume', sys.argv[1]]))
         self.assertEqual(process.returncode, 75)
 
 
+class Clipboard(unittest.TestCase):
+    def test_only_gnome_gets_a_text_first_because_it_brings_a_picture_back(self):
+        for desktop, wanted in (('GNOME', [['wl-copy', 'put.gd'], ['wl-copy', '--clear']]), ('Hyprland', [['wl-copy', '--clear']])):
+            with self.subTest(desktop), mock.patch.object(suite.time, 'sleep'), mock.patch.object(suite.subprocess, 'run') as run, \
+                    mock.patch.object(suite, 'desktop_environment', return_value=({'XDG_CURRENT_DESKTOP': desktop, 'XDG_SESSION_TYPE': 'wayland'}, None)):
+                suite.clear_clipboard()
+                self.assertEqual([c.args[0] for c in run.call_args_list if c.args[0][0] == 'wl-copy'], wanted)
+
+
 if __name__ == '__main__':
     unittest.main()
