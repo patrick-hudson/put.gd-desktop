@@ -242,7 +242,7 @@ class Machine:
         lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')
         if self.guest.package_manager == 'nix':
             self.lend_nixos_tools()
-        elif any(recipe['name'].startswith('scroll.') for recipe in self.owner.left()):
+        elif any(recipe['name'].startswith(('scroll.', 'scroll_inside.')) for recipe in self.owner.left()):
             self.lend_chrome()
         # Some checks have a mouse and a keyboard of their own.
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)
