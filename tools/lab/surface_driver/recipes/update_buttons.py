@@ -54,6 +54,10 @@ def open_updater(ctx):
     updater = action.get('updater')
     in_turn.found(ctx, put_gd_is_updated_by=action['kind'], repository=action.get('repository'), updater=updater and updater['name'])
     if not updater:
+        settings.live_click(ctx, 'checkForUpdatesNow')      # as a person would: it brings the place of the button into view
+        ctx.wait(lambda: not _status(ctx)['checking'], 'the check finishes', timeout=60)
+        _offered(ctx)
+        ctx.frame('no-button', window='settings')
         shown = ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'name': 'Open software updates'})
         ctx.expect(not shown, 'without an updater that it knows, put.gd offers no button for one')
         ctx.blocked('the button is not there: ' + ('put.gd found none of the updaters that it can open' if action['kind'] == 'software-updates'
