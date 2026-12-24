@@ -90,6 +90,20 @@ class Look:
         corner = y <= 1 and x + w >= self.image.width - 1
         return [x, y, w, h] if round_ and corner and .2 * self.image.height <= h <= .65 * self.image.height else None
 
+    def badge(self):
+        """The red disc of a failure in the top right corner, as dot() has the one of a recording, or None.
+
+        The mark below it is as red as the disc is (IconArt::liftTrayAtSize), so dot() can't tell them apart. The disc has 10.5 of the icon's 24
+        rows, and the mark begins under the seventh: in the top quarter the disc stands alone, as wide as it gets."""
+        red, height = [p for p, name in self.solid.items() if name == 'red'], self.image.height
+        top = [x for x, y in red if y < .25 * height]
+        if not top:
+            return None
+        x = min(top)
+        size = self.image.width - x
+        disc = [p for p in red if p[0] >= x and p[1] < size]
+        return [x, 0, size, size] if .3 * height <= size <= .55 * height and len(disc) >= .6 * size * size else None
+
     def bars(self, dot):
         """How many dark bars stand in the badge where DOT was, on its middle rows.
 

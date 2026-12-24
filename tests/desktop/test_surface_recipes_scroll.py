@@ -134,30 +134,64 @@ class WordsOnTheBar(unittest.TestCase):
         def expect(right, what, seen="", known=None):
             if not right:
                 raise RecipeFailed(f"{what} ({seen})")
-        ctx = SimpleNamespace(broken=red, break_here=lambda: None, note=lambda text: None, expect=expect, target=MagicMock())
+
+        def blocked(reason):
+            raise RecipeBlocked(reason)
+        ctx = SimpleNamespace(broken=red, break_here=lambda: None, note=lambda text: None, expect=expect, target=MagicMock(), blocked=blocked)
         s = Scroll.__new__(Scroll)
         s.ctx, s.missed, s.expect = ctx, [] if red else None, expect
         ctx.fixture = lambda name: s
         s.open, s.picture, s.finish = (lambda **more: None), (lambda label: None), (lambda: None)
-        s.look = lambda: {"height": 1420}
-        s.hand = lambda *steps: None
+        s.view, s.keep, s.shown, self.hands = {}, (lambda label, image: None), 4, []
 
-        def reach(s, state):
+        def look():
+            s.view = {"height": bar["height"], "activity": wrong.get("goes_to", bar["state"])}
+            return s.view
+
+        def hand(*steps):
+            self.hands.append((bar["state"], *steps))
+            if len(steps) > 1:
+                bar["height"] = 1420
+
+        def reach(s, state, shown):
             bar.update(state=state, height=720 if state == "waiting" else 1548)
-            s.shown, s.heights = MagicMock(), (bar["height"],) * 2
+            shown()
+            self.assertEqual(s.shown, 4, "the fixture counts its pages with it")
+        s.look, s.hand = look, hand
 
         def read(ctx, image, layout):
             state = wrong.get("says", bar["state"])
-            height = wrong.get("height", bar["height"])
-            words = scroll.STATES[state] + ("" if state == "scrollingToTop" and "height" not in wrong else f" {height:,} px")
+            words = scroll.STATES.get(state, state) + f" {wrong.get('height', bar['height']):,} px"
             return [{"text": "e " + words}, {"text": "Select Done to finish"}]
         with patch.object(scroll, "reach", reach), patch.object(scroll, "let_go"), patch("tools.lab.surface_driver.recipes.tray._ocr", read), \
+                patch("tools.lab.surface_driver.recipes.tray._dark_on_light"), patch.object(scroll.time, "sleep"), \
                 patch.object(Scroll, "buttons", return_value={"bar": (0, 0, 400, 50), "autoScroll": (200, 5, 60, 40)}), \
                 patch.object(Scroll, "_on_picture", return_value=1):
             scroll.states(ctx)
 
     def test_right_words_and_heights_pass(self):
         self.run_it(False)
+        self.assertEqual([state for state, *_ in self.hands], ["waiting", "paused"])      # the mouse is off the words there
+
+    def test_one_letter_read_wrong_is_no_other_state(self):
+        for says in ("Fo1lowing", "Folowing"):
+            with self.assertRaisesRegex(RecipeFailed, "the bar reads Scroll the page"):
+                self.run_it(False, says=says)
+        s = SimpleNamespace(ctx=None, expect=lambda right, what, seen: self.assertTrue(right, seen))
+        for state, line in (("following", "@ Fo1lowing 1,548 px"), ("resuming", "e Auto-scrollin a moment... 1,548 px"), ("lost", "Lost the paqe 1,548 px")):
+            with patch.object(scroll, "bar_reads", return_value=[line, "Select Done to finish"]):
+                self.assertEqual(scroll.names_state(s, state, None), 1548)
+
+    def test_a_state_that_is_over_before_the_picture_is_not_judged(self):
+        with self.assertRaisesRegex(RecipeBlocked, "left the state waiting"):
+            self.run_it(False, goes_to="following")
+
+    def test_the_pictures_of_the_other_checks_stay_as_they_were(self):
+        s = MagicMock(shown=4, seen_to=0)
+        s.state.return_value = {"y": 900, "max": 1000}
+        scroll.reach(s, "following")
+        s.picture.assert_called_once_with("the bar when following")
+        self.assertEqual(s.shown, 4)
 
     def test_wrong_words_or_a_wrong_height_fail(self):
         for wrong, words in (({"says": "lost"}, "the bar reads Scroll the page"), ({"height": 999}, "the bar has the height so far"),
@@ -166,7 +200,7 @@ class WordsOnTheBar(unittest.TestCase):
                 self.run_it(False, **wrong)
 
     def test_each_state_and_the_height_are_broken_and_missed(self):
-        with self.assertRaisesRegex(RecipeFailed, "^8 broken in turn, each one missed: the bar reads Scroll the page .*the bar has the height so far"):
+        with self.assertRaisesRegex(RecipeFailed, "^6 broken in turn, each one missed: the bar reads Scroll the page .*the bar has the height so far"):
             self.run_it(True)
 
 

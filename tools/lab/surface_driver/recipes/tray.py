@@ -321,6 +321,19 @@ def _icon_node(ctx, timeout=10):
 TRAY_TITLES = ('Capturing', 'Processing', 'Uploading', 'Upload complete', 'Saved', 'Last action failed')
 
 
+def _glyphs_of(ctx, item):
+    """The shapes in which ITEM, put.gd's StatusNotifierItem as it was just read, publishes its icon."""
+    import base64
+    glyphs = [tray_pixels.glyph(tray_pixels.pixmap_image(p['width'], p['height'], base64.b64decode(p['argb'])))
+              for p in item['icon_pixmaps']]
+    if item.get('icon_name'):
+        read_png = ctx.shell('base64 -w0 -- ' + shlex.quote(item['icon_name']))
+        if read_png.get('returncode') != 0:
+            ctx.blocked('the resident names a tray icon file it does not have', 670)
+        glyphs.append(tray_pixels.glyph(tray_pixels.png_image(base64.b64decode(read_png['stdout'].strip()))))
+    return glyphs
+
+
 def _published_glyphs(ctx, busy=False):
     """put.gd's tray glyph exactly as the running resident publishes it now, read when it is settled.
 
@@ -350,13 +363,7 @@ def _published_glyphs(ctx, busy=False):
     title = item.get('tooltip', {}).get('title', '')
     if title.startswith(TRAY_TITLES) and not busy:
         ctx.blocked('put.gd\'s tray icon is busy (' + title + '); it must be idle to match', 670)
-    glyphs = [tray_pixels.glyph(tray_pixels.pixmap_image(p['width'], p['height'], base64.b64decode(p['argb'])))
-              for p in item['icon_pixmaps']]
-    if item.get('icon_name'):
-        read_png = ctx.shell('base64 -w0 -- ' + shlex.quote(item['icon_name']))
-        if read_png.get('returncode') != 0:
-            ctx.blocked('the resident names a tray icon file it does not have', 670)
-        glyphs.append(tray_pixels.glyph(tray_pixels.png_image(base64.b64decode(read_png['stdout'].strip()))))
+    glyphs = _glyphs_of(ctx, item)
     state = ctx.call('ui.snapshot')['diagnostics'].get('trayIcon', {})
     ctx.note('tray_icon_published=' + json.dumps(dict(glyph=state.get('glyph'), shown=state.get('shown'),
              calendarOverride=state.get('calendarOverride'), title=title,
@@ -490,13 +497,14 @@ def _plasma_colours(ctx):
         time.sleep(2)       # put.gd sees the new file and draws its icon again
 
 
-def _on_bar(ctx, glyphs):
-    """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot)."""
-    if ctx.recipe.name.startswith('tray.'):     # the check that changes the bar's theme sees to the colours itself
+def _on_bar(ctx, glyphs, item=None):
+    """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot). ITEM: what put.gd
+    publishes, if the caller has just read it."""
+    if ctx.recipe.name.startswith(('tray.', 'tray_rows.')):     # the check that changes the bar's theme sees to the colours itself
         _plasma_colours(ctx)
     node, last, misses = _icon_node(ctx), [], []
     if not node:
-        with _tray_shown(ctx, _published_glyphs(ctx, busy=True)[1]):
+        with _tray_shown(ctx, item or _published_glyphs(ctx, busy=True)[1]):
             pass        # it stays on the bar until the check is over
     def attempt():
         image = seen.screen(ctx)
@@ -744,6 +752,20 @@ def _ocr(ctx, image, layout=4, gap=None, uneven=False):
         line['rect'] = [round(v / 2) for v in line['rect']]
         line['words'] = [(word, [round(v / 2) for v in rect]) for word, rect in line['words']]
     return lines
+
+
+def _dark_on_light(image):
+    """IMAGE as a reader likes it: dark words on a light ground, with an empty margin. The ground is what most of IMAGE itself is."""
+    from PIL import ImageOps
+    grey = image.convert('L')
+    half, seen, ground = grey.width * grey.height / 2, 0, 0
+    for ground, count in enumerate(grey.histogram()):
+        seen += count
+        if seen >= half:
+            break
+    if ground < 128:
+        grey, ground = ImageOps.invert(grey), 255 - ground
+    return ImageOps.autocontrast(ImageOps.expand(grey, 12, fill=ground))
 
 
 def _scrolled_to(ctx, opened, label):
@@ -2907,6 +2929,12 @@ def shortcut_suffix(ctx):
 BIG = 60 * 1024 * 1024       # above 64 MiB put.gd sends it in parts
 
 
+def _received(ctx, server):
+    """How many bytes of the upload the storage server has."""
+    return int(_shell(ctx, 'python3 -c ' + shlex.quote(
+        'import urllib.request;print(urllib.request.urlopen("http://127.0.0.1:%d/__received",timeout=5).read().decode())' % server['port'])))
+
+
 @recipe('tray.icon-uploading', desktop_drawn=True, timeout=240, red=_uploads_over)
 def uploading_icon(ctx):
     """While a file uploads the icon fills with green from the bottom, as far as the server has got; then it is plain again."""
@@ -2917,8 +2945,7 @@ def uploading_icon(ctx):
     _patch(ctx, {'limits': {'maxFileBytes': 2 * BIG, 'maxBatchBytes': 2 * BIG}})
     path = ctx.target.root + '/files/big.bin'
     _shell(ctx, 'head -c %d /dev/urandom > %s' % (BIG, shlex.quote(path)))
-    has = lambda: int(_shell(ctx, 'python3 -c ' + shlex.quote(
-        'import urllib.request;print(urllib.request.urlopen("http://127.0.0.1:%d/__received",timeout=5).read().decode())' % server['port'])))
+    has = lambda: _received(ctx, server)
     server.control(holdBytes=int(.3 * BIG))
     sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
     ctx._tray_uploads = [sent.get('operationId') or sent['id']]

@@ -1,6 +1,7 @@
 """Scrolling capture of a page this run opened, judged by the image put.gd saved."""
 from __future__ import annotations
 
+from difflib import SequenceMatcher
 import functools
 import json
 import re
@@ -501,8 +502,8 @@ ENDED = ("done", "failed", "cancelled")
 WAY_UP = 1500
 
 
-def reach(s, state):
-    """Bring a new capture into one state of the bar."""
+def reach(s, state, shown=None):
+    """Bring a new capture into one state of the bar. SHOWN is called there instead of taking a picture as evidence."""
     to_top = state == "scrollingToTop"
     s.scope.patch({"preferences": {"scrollCaptureFromTop": to_top}})
     s.again(s.state()["max"] if to_top else 0)
@@ -523,9 +524,10 @@ def reach(s, state):
         if state == "paused":
             s.hand(["nudge", 90, 40])
     s.until(lambda v: v.get("activity") == state, 10, "the capture reaches the state " + state)
-    low, s.shown = s.view.get("height") or 0, s.ctx.target.capture_image().convert("RGB")
-    s.keep("the bar when " + state, s.shown)
-    s.heights = low, s.look().get("height") or 0        # before the picture and after it
+    if shown:
+        shown()
+    else:
+        s.picture("the bar when " + state)
     if to_top:      # a mouse on its way to a button stops the page first; it has to be before the page is at its top
         s.hand(["nudge", 90, 40])
         s.until(lambda v: v.get("activity") == "paused", 5, "the mouse stops the way to the top")
@@ -550,64 +552,85 @@ def let_go(s, state):
         s.halt()
 
 
+# The states whose words are read. put.gd rests the mouse on these words while it scrolls by itself and on the way to the top
+# (ScrollCapture::placeRest), so nobody can read all of them then. "Saving…" stands only while the picture is written.
+READ = ("waiting", "following", "paused", "lost", "resuming")
+
+
+class Bar:
+    """A picture of the capture's bar in STATE, taken once the bar has had time to be drawn, and the heights the capture had around it."""
+
+    def __init__(self, s, state):
+        if state in ("waiting", "paused"):      # in the others the mouse is on the page already, or on the button that it pressed
+            s.hand(["to", 700, 480])      # on the page, off the words
+        low = s.look().get("height") or 0
+        time.sleep(.7)
+        self.image = s.ctx.target.capture_image().convert("RGB")
+        s.keep("the bar when " + state, self.image)
+        self.heights = low, s.look().get("height") or 0
+        if s.view.get("activity") != state:
+            s.ctx.blocked(f"the capture left the state {state} while the picture of its bar was taken")
+
+
 def bar_reads(s, image):
-    """The words and the height on the capture's bar in IMAGE, a picture of the screen, as a person reads them left of the buttons."""
+    """The lines of words on the capture's bar in IMAGE, a picture of the screen, as a person reads them left of the buttons."""
     from . import tray
     places, scale = s.buttons(), s._on_picture()
     x, y, _, h = places["bar"]
-    read = tray._ocr(s.ctx, image.crop([round(v * scale) for v in (x + 2, y + 2, places["autoScroll"][0] - 2, y + h - 2)]), 6)
-    said = " ".join(line["text"] for line in read)
-    s.ctx.note("the bar reads: " + said)
-    height = re.search(r"(\d[\d,. ]*) ?px", said)
-    return said, int(re.sub(r"\D", "", height[1])) if height else None
+    bar = image.crop([round(v * scale) for v in (x + 2, y + 2, places["autoScroll"][0] - 2, y + h - 2)])
+    lines = [line["text"] for line in tray._ocr(s.ctx, tray._dark_on_light(bar), 6)]
+    s.ctx.note("the bar reads: " + " | ".join(lines))
+    return lines
+
+
+HEIGHT = re.compile(r"(\d[\d,. ]*) ?px", re.I)
 
 
 def names_state(s, state, image):
-    """The bar in IMAGE has the words of STATE and of no other. The height that it has beside them."""
+    """The bar in IMAGE has the words of STATE and of no other. The height that it has beside them.
+
+    The reader may take one letter for another, and the coloured dot before the words for a letter. No two states are that alike."""
     letters = lambda text: re.sub(r"[^a-z]", "", text.lower())
-    said, height = bar_reads(s, image)
-    named = [one for one, words in STATES.items() if letters(words) in letters(said)]
-    s.expect(named == [state], f"the bar reads {STATES[state]}", f"it reads {said!r}")
-    return height
+    lines = bar_reads(s, image)
+    said = [letters(re.sub(r"^\S{1,2} ", "", HEIGHT.sub("", line))) for line in lines]
+    named = [one for one, words in STATES.items() if any(SequenceMatcher(None, letters(words), line).ratio() >= .85 for line in said)]
+    s.expect(named == [state], f"the bar reads {STATES[state]}", f"it reads {' | '.join(lines)!r}")
+    height = HEIGHT.search(" ".join(lines))
+    return int(re.sub(r"\D", "", height[1])) if height else None
 
 
-def has_height(s, height):
+def has_height(s, height, heights):
     """HEIGHT, read off the bar, is what the capture had when the picture was taken."""
-    low, high = s.heights
+    low, high = heights
     s.expect(height is not None and low <= height <= high, "the bar has the height so far", f"it has {height}, and the capture had {low} to {high} px")
 
 
 @recipe("scrollbar.states", needs=("scroll",), red=in_turn, timeout=900)
 def states(ctx):
-    """The bar's words and the height so far, read in a picture of it. On the way to the top it has no height yet.
-
-    "Saving…" is not among them: it stands only while the picture is written, and nothing a person does makes that last."""
+    """The bar's words and the height so far, read in a picture of it, in each state of READ."""
     s = ctx.fixture("scroll")
     s.open(rows=WAY_UP)
     ctx.break_here()
+    bars = []
+    there = lambda state: reach(s, state, lambda: bars.append(Bar(s, state)))
     if s.missed is not None:
-        reach(s, "following")
-    for state in STATES:
+        there("following")
+    for state in READ:
         if s.missed is not None:      # the capture before is still running, in another state
             s.misses(lambda: names_state(s, state, ctx.target.capture_image().convert("RGB")))
             s.finish()
-        reach(s, state)
-        height = names_state(s, state, s.shown)
-        if state == "scrollingToTop":
-            s.expect(height is None, "the bar has no height on the way to the top", f"it has {height} px")
-        else:
-            has_height(s, height)
+        there(state)
+        has_height(s, names_state(s, state, bars[-1].image), bars[-1].heights)
         let_go(s, state)
         if s.missed is None:
             s.finish()
     if s.missed is None:
-        return ctx.expect(True, "the bar named each of these states, and the height so far where it has one")
+        return ctx.expect(True, "the bar named each of these states and the height so far: " + ", ".join(STATES[state] for state in READ))
     s.finish()
-    reach(s, "waiting")
-    old = names_state(s, "waiting", s.shown)
+    there("waiting")
+    old = names_state(s, "waiting", bars[-1].image)
     s.hand(["to", 700, 480], ["scroll", 700, BURSTS])       # the bar as it was before the page was scrolled
-    s.heights = (s.look().get("height") or 0,) * 2
-    s.misses(lambda: has_height(s, old))
+    s.misses(lambda: has_height(s, old, (s.look().get("height") or 0,) * 2))
     s.finish()
     s.tell()
 
