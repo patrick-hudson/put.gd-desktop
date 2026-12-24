@@ -90,6 +90,7 @@ def write(link):
 
 def upload():
     """One upload in History as Proton leaves it: private, without a link."""
+    (in_guest.WORK / 'proton-names.json').write_text('{}')      # a loan brings its own
     in_guest.seed(capture=False)
     in_guest.quit_app()
     write('')
