@@ -373,13 +373,18 @@ def _legible(words):
     return bool(re.search(r'[^\W_]{2}', words))
 
 
-def _same(one, two):
-    """Two pictures of the screen show the same but for something small, such as the clock: a window or a notice is far more than that."""
+def _changed(one, two):
+    """How many pixels of two pictures of the screen clearly differ, in whichever colour differs most: a dark notice on dark blue does too."""
     from PIL import ImageChops
     if one.size != two.size:
-        return False
-    other = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).convert('L').reduce(8).point(lambda v: 255 if v > 6 else 0)
-    return other.histogram()[255] < other.width * other.height * .005
+        return one.width * one.height
+    red, green, blue = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).split()
+    return sum(ImageChops.lighter(ImageChops.lighter(red, green), blue).histogram()[13:])
+
+
+def _same(one, two):
+    """The pictures show the same, but for a cursor or a digit of the clock. In doubt they don't, and then one more is read."""
+    return _changed(one, two) < 200
 
 
 def _watched(ctx, seconds):
@@ -399,14 +404,16 @@ def _watched(ctx, seconds):
     return pictures[::-1]
 
 
-def _shows(ctx, right, what, seconds, shown, latest=False):
-    """The words on the screen are RIGHT at some time during the next SECONDS, or with LATEST at their end. SHOWN gets the picture and its words.
+def _shows(ctx, right, what, seconds, shown, passing=False):
+    """The words on the screen are RIGHT when these SECONDS are over. PASSING: or at some time in them, for a notice that goes by itself;
+    then the two pictures that differ most from the last one are read too. SHOWN gets the picture that counts and its words.
 
     The pictures are taken first and read afterwards, because to read one takes longer than the whole wait: 30 seconds in a Fedora 44 guest,
     where the only picture was a moment older than the window that it had to show (2026-12-24)."""
-    pictures = _watched(ctx, seconds)
+    newest, *earlier = _watched(ctx, seconds)
+    earlier.sort(key=lambda row: _changed(newest[1], row[1]), reverse=True)
     read = []
-    for at, image in pictures[:1 if latest else 3]:
+    for at, image in [newest, *(earlier[:2] if passing else [])]:
         words = _words(ctx, image)
         read.append((at, image, words))
         if _legible(words) and right(words):
@@ -414,17 +421,18 @@ def _shows(ctx, right, what, seconds, shown, latest=False):
     else:
         at, image, words = read[0]
     shown[:] = image, words
-    ctx.note('%d pictures differ, %d read; the one that counts is from %.0f seconds after the start of the wait' % (len(pictures), len(read), at))
-    if not any(_legible(words) for _, _, words in read):
-        ctx.blocked('nothing could be read on the screen')
-    ctx.expect(_legible(words) and right(words), what)
+    ctx.note('%d pictures read; the one that counts is from %.0f seconds after the start of the wait' % (len(read), at))
+    found = _legible(words) and right(words)
+    if not found and not all(_legible(words) for _, _, words in read):
+        ctx.blocked('nothing could be read on a picture of the screen')
+    ctx.expect(found, what)
 
 
 def _notice(ctx, there):
     """put.gd's notice about a failed upload is on the screen, or is not: the screen and its words."""
     shown = []
     _shows(ctx, lambda words: ('upload failed' in words.lower()) == there,
-           "put.gd's notice about the failed upload is on the screen" if there else 'no earlier notice is on the screen', 15, shown, latest=not there)
+           "put.gd's notice about the failed upload is on the screen" if there else 'no earlier notice is on the screen', 15, shown, passing=there)
     return shown
 
 
@@ -593,7 +601,7 @@ def _starts_without(ctx):
     ctx.keyring.patch({'preferences': {'unlockCredentialsAtStartup': False}})
 
 
-@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=720)
+@recipe('event.keyring-unlock', red=_starts_without, desktop_drawn=True, timeout=600)
 def asked_at_startup(ctx):
     """put.gd starts while the keyring is locked, as after an automatic login: the desktop's own window asks for the password by itself,
     and once it is typed there, put.gd has the key that it had saved in that keyring."""

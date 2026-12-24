@@ -41,8 +41,9 @@ class SlowReading(unittest.TestCase):
     The clock is played: only reading, waiting and the steps below take time. A picture shows what is there at that moment."""
     ASKS, FAILED = 'An application wants access to the keyring, but it is locked', 'Upload failed. Your keyring is locked. Unlock it.'
 
-    def play(self, check, *, comes=None, goes=None, reading=30, already=False, blind=False, words=None):
-        """CHECK with a window that COMES so many seconds after the wait begins, and GOES. BLIND: nothing can be read at all."""
+    def play(self, check, *, comes=None, goes=None, reading=30, already=False, blind=(), words=None, ground='navy', card='black'):
+        """CHECK with a window that COMES so many seconds after the wait begins, and GOES. BLIND: nothing can be read at all, or not in
+        the readings with these numbers."""
         from PIL import Image, ImageDraw
         from tools.lab.surface_driver.context import DriverContext
         clock, state = [1000.0], {'began': None, 'typed': False, 'pictures': []}
@@ -54,11 +55,11 @@ class SlowReading(unittest.TestCase):
 
         def capture(head=0):
             clock[0] += .1
-            image = Image.new('RGB', (320, 200), 'navy')
+            image = Image.new('RGB', (320, 200), ground)
             draw = ImageDraw.Draw(image)
             draw.line((2, 4, 20, 4), 'white')       # the clock
             if there():
-                draw.rectangle((60, 50, 260, 150), 'black')
+                draw.rectangle((60, 50, 260, 150), card)
                 for y in range(60, 140, 8):
                     draw.line((70, y, 250, y), 'white')
             return image
@@ -67,7 +68,9 @@ class SlowReading(unittest.TestCase):
             clock[0] += reading
             lines = page.convert('L').crop((60, 50, 260, 150)).histogram()
             state['read'] = state.get('read', 0) + 1
-            said = [] if blind else ['4:41 PM', *([words] if sum(lines[:128]) > 500 else [])]
+            if blind is True or state['read'] in blind:
+                return []
+            said = ['4:41 PM', *([words] if sum(lines[:128]) > 500 else [])]
             return [{'text': text, 'rect': [0, 0, 9, 9]} for text in said]
         ctx = DriverContext.__new__(DriverContext)
         ctx.__dict__.update(placement='guest', profile={'session': 'wayland'}, red=False, notes=[], proved=[], _deadline=clock[0] + 720, _recipe_ends=None, note=lambda text: ctx.notes.append(text),
@@ -101,8 +104,27 @@ class SlowReading(unittest.TestCase):
                 self.assertEqual(ctx.state['read'], 2)      # the screen before, and the window: the one after is as it was before
                 self.play('there', comes=3, reading=reading, words=self.FAILED)
 
-    def test_a_window_that_has_gone_again_was_there(self):
+    def test_a_notice_that_has_gone_again_was_there(self):
         self.play('there', comes=3, goes=9, words=self.FAILED)
+
+    def test_a_small_dark_notice_on_dark_blue_is_a_change(self):
+        from PIL import Image
+        self.play('there', comes=3, goes=9, words=self.FAILED, ground=(20, 24, 60), card=(24, 24, 36))
+        blue = Image.new('RGB', (1920, 1080), (20, 24, 60))
+        notice, digit = blue.copy(), blue.copy()
+        notice.paste((24, 24, 36), (1600, 40, 1900, 90))
+        digit.paste((255, 255, 255), (960, 8, 968, 20))
+        self.assertFalse(keyring._same(blue, notice))
+        self.assertTrue(keyring._same(blue, digit))
+
+    def test_a_window_that_went_away_by_itself_asks_nobody(self):
+        with self.assertRaisesRegex(RecipeFailed, 'by itself after the start'):
+            self.play('startup', comes=3, goes=8)
+
+    def test_a_picture_that_cannot_be_read_is_no_failure(self):
+        for check, goes in ('startup', None), ('there', 9):     # the first reading of the startup is from before put.gd starts
+            with self.subTest(check), self.assertRaisesRegex(RecipeBlocked, 'nothing could be read on a picture'):
+                self.play(check, comes=3, goes=goes, blind=(2,), words=self.FAILED)
 
     def test_a_window_that_comes_too_late_is_refused(self):
         for reading in 1, 8, 30, 60:
