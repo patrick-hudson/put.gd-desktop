@@ -201,7 +201,7 @@ def free_lock(out, seconds):
     ours = lambda: (lock.status().get('lock') or {}).get('session') == loan['session']
     if until(quiet, seconds) and ours() and home(run, loan['session']):
         lock.release(loan['session'], verified_clean=True)
-    note(out, lock='held' if ours() else 'free')
+    note(out, lock='free' if quiet() and not ours() else 'held')     # a look that has just begun may be about to take it
 
 
 def starting(run):

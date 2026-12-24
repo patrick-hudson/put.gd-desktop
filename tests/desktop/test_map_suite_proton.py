@@ -464,6 +464,15 @@ def test_the_lock_goes_only_when_nothing_uses_the_session_any_more(tmp_path, mon
     guest.nightly.save(tmp_path / proton.LOAN, dict(run='r', red='r', session='map-suite-1'))
     script = tmp_path / proton.TOOL.name
     script.write_text('import time; time.sleep(60)')
+    taken = held.pop('lock')
+    early = subprocess.Popen([sys.executable, str(script), 'check', '--session', 'map-suite-1'])
+    try:        # it has not taken the lock yet
+        proton.free_lock(tmp_path, .3)
+        assert proton.note(tmp_path)[1]['lock'] == 'held'
+    finally:
+        early.kill()
+        early.wait()
+    held['lock'] = taken
     for words in ([str(script), 'check', '--session', 'map-suite-1'], ['-c', 'import time; time.sleep(60)']):
         running = subprocess.Popen([sys.executable, *words])
         try:
