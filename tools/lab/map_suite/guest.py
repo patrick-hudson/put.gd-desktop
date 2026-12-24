@@ -47,6 +47,7 @@ from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
 RAM_GIB = MEMORY_MIB / 1024 + .4
 DISPLAYS = range(71, 79)      # VNC display N, SSH port 22400 + N
+STATE_SECONDS = 900         # to save a guest's state or go back to it: a busy disk took 183 seconds once, and more than 240 three times
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # desktop -> the published package of each kind that fits its system
 ASSETS = {
@@ -397,7 +398,7 @@ exit "$code"''' % script, timeout, check=False)
             time.sleep(1)
 
     def machine(self, command):
-        with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
+        with lab.QMP(self.run / 'qmp.sock', timeout=STATE_SECONDS) as qmp:
             said = qmp.execute('human-monitor-command', {'command-line': command})
         if said.strip():
             raise CouldntRun('the virtual machine refused: ' + said.strip().splitlines()[0])

@@ -9,7 +9,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab, multi_output_checks
-from tools.lab.map_suite import feeds, guest, login, proof, results, suite
+from tools.lab.map_suite import feeds, guest, login, machine, proof, results, suite
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
 from tools.lab.map_suite.checks import lifecycle, updates
 
@@ -44,6 +44,30 @@ def looked(g):
 
 def spoil(g):
     g.wrong = True
+
+
+def test_a_busy_disk_may_take_five_minutes_to_save_a_guest(tmp_path, monkeypatch):
+    class SlowDisk:
+        def __init__(self, _path, timeout=5):
+            self.timeout, self.said = timeout, saved
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _name, arguments):
+            if self.timeout < 300:
+                raise TimeoutError('timed out')
+            self.said.append(arguments['command-line'])
+            return ''
+
+    saved = []
+    monkeypatch.setattr(lab, 'QMP', SlowDisk)
+    guest.Guest.machine(FakeGuest(tmp_path), 'savevm clean')
+    machine.monitor(tmp_path, 'savevm ready')
+    assert saved == ['savevm clean', 'savevm ready']
 
 
 def test_a_pass_needs_evidence(tmp_path):
