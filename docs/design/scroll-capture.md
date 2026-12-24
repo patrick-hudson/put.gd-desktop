@@ -444,11 +444,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   back.
 - **Pages that change background colour**
   ([#3657](https://github.com/putgd/put.gd-desktop/issues/3657),
-  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793)): the active page colour
+  [#3793](https://github.com/putgd/put.gd-desktop/pull/3793),
+  [#3939](https://github.com/putgd/put.gd-desktop/pull/3939)): the active page colour
   starts at the first screen's commonest colour. On each moving step (not a whole-view
   move) with at least 16 plain background samples immediately above and below moving
   text, the active colour stays while any of these hold within 12 levels per channel: at
-  least 1/16 of those moving-text background samples, at least 1/8 of plain cells on
+  least 1/2 of those moving-text background samples when at least 4 moving rows have
+  matching outer edges (or at least 1/16 when fewer than 4 such rows were seen, so thick
+  letter strokes or bright photo details cannot veto a full-width colour turn once the
+  outer edges have left the old colour), at least 1/8 of plain cells on
   moving rows (when at least 32 were sampled), or at least 1/4 of moving rows whose two
   outer edges match each other (when at least 4 such rows were seen). A moving row's
   outer edges are checked only when unblocked columns span at least
@@ -477,6 +481,51 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   touching `[c0, c1]` (at least 16 cells and a quarter of `[c0, c1]`); and `finish()`
   judges the bottommost screen copy against the background active when that copy was kept
   (the topmost copy keeps the first screen's colour).
+- **Thin horizontal borders on fixed side columns**
+  ([#3862](https://github.com/putgd/put.gd-desktop/issues/3862),
+  [#3936](https://github.com/putgd/put.gd-desktop/pull/3936)): a 1–2 px horizontal card
+  border sits in an 8-row block whose remaining rows are plain page background, so it
+  stays below the three-row hold threshold in `stayed_`. `learn()` therefore counts
+  consecutive moving steps where a block has at least one staying row and zero moving or
+  astray rows in a separate counter (`thinStayed_`), leaving `stayed_`, `pinned_` and
+  `closed_` untouched so alignment and region closing do not change. On each learned step,
+  `weakHold_` is rebuilt from scratch from `thinStayed_`: outside the frame's top and
+  bottom block rows (`0 < br < blockRowCount_ - 1`), any cell with a weak stationary vote,
+  `stay >= 1`, and `thinStayed_ >= pinAfterSteps` enters `weakHold_`. Unbroken interior
+  gaps of up to 16 cells between those promoted cells along a row (where every spanned
+  cell is neither excluded nor loose, has zero moving and astray votes, and has at least
+  one row textured in both frames within `tol / 8`) are bridged into both `weak` and
+  `weakHold_`, and 1-cell horizontal neighbours with a weak stationary vote beside a
+  promoted cell (`holdCore`, such as rounded card corners) enter `weakHold_` too. Being in
+  `weakHold_` exempts the cell from the above/below check that drops lone weak votes, so
+  its `weak` vote survives to be OR'd into `blocked_` at the end of `learn()` and
+  `compose()` holds it out of the scrolling body; `finish()` also ORs `weakHold_` straight
+  into `blocked_` so the last-frame flush excludes it. To preserve a page-coloured bottom
+  bar or composer's 1-px top border at the end of the capture while still dropping sticky
+  side-column borders at the bottom, `keepCopy()` skips tagging `weakHold_` blocks that
+  are neither `closed_` nor `stillNow_` in `bottomCopy_` unless a `closed_` cell sits in
+  the same column in rows `r..r + 4` (or at least 4 `closed_` cells sit anywhere across
+  those 5 rows while the same column has nothing `closed_` in rows `r - 4..r - 1`), and
+  `finish()` drops `weakHold_` cells from the bottom copy's hole fill unless they fall
+  within the combined column span of all bottom-anchored parts (`!topAnchored`) whose
+  `[r0 - 4, r1]` rows contain the cell's row. Both `thinStayed_` and `weakHold_` start at
+  zero in `place()` and are cleared alongside `stayed_` by `applyExcluded()` and
+  `followPinned()`; on the excluded or loose path in `learn()`, `thinStayed_` is cleared
+  and `weakHold_` is rebuilt with those cells excluded.
+- **Loose sticky parts that stick again at a new row**
+  ([#3937](https://github.com/putgd/put.gd-desktop/issues/3937),
+  [#3971](https://github.com/putgd/put.gd-desktop/pull/3971)): a narrow sticky header
+  segment merged with lower right-aligned sticky elements can come loose when a top banner
+  scrolls off, then stop and stay pinned at a non-zero offset while the lower elements
+  scroll away. In `followPinned()`, each `Loose` entry records the shift where it last
+  stayed put (`stillAnchor`), consecutive moving steps (`d != 0`) within 1 row of that
+  anchor (`stillSteps`), and net page rows scrolled during them (`stillScroll`), resetting
+  whenever the shift moves more than 1 row from `stillAnchor`. Once `stillSteps >=
+  pinAfterSteps` and `|stillScroll| >= 2 * blockRows`, `followPinned()` re-pins only the
+  non-excluded shifted blocks whose textured cells still agree with the current frame at
+  least 80% (`blkAgree * 10 >= blkTotal * 8`, clearing `picAt_` so their picture refreshes
+  on the next placed frame), marks `maskChanged` for `closeMask()`, and erases the part
+  from `loose_` so `ghost_` stops holding back its old footprint.
 - Beside a page's text there is often a column that is blank most of the way, with small
   pictures in it (the avatars beside comments). Blank cells don't prove that the page moves
   there, so a picture that only one frame showed isn't written as above
@@ -1125,6 +1174,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - After skipped frames, without a hint, a pair match is rejected if the frame or its reference repeats itself about as well as the pair matches (`selfRepeat`, within `kRepeatMargin` of 0.05). If the image lookup cannot find the place either, the frame is skipped, the tracker is lost under the rule above and the bar asks to scroll back; repeated rows alone do not prove the place (#1556).
 - Without a hint, a pair match under `recoverCells` is also rejected, after skipped frames or not, when two things hold: the search accepted another place, and what moved with the match appears elsewhere in both frames about as well as it matched (`selfRepeat` on the tiles that moved with it, no more than `kLookAlikeMargin` (0.14) below its `bandsKept`). The image lookup may still find the frame's one place, however far back. If the lookup's strict check refuses a place, nothing there is marked as changing in place, and the next frame does not build on it. On a page whose rows share one layout, a scrollbar jump past the last screen was joined at a look-alike that agreed in 0.84 of its cells, and the image went on from there without the rows between ([#2829](https://github.com/putgd/put.gd-desktop/issues/2829)). In 160 recorded page sequences the repeats of right matches are 0.36 or more below the match. Those of look-alikes are nearly all within 0.14 of it: on the lab's page of numbered rows, drawn by Firefox, 17 of 1,934 weak look-alikes lie further below and are still joined. A limit of 0.18 is too high: a contract test then fails, because a right match beside a side pane is refused.
 - The same rule also runs for a match at or above `recoverCells` when it disagrees in most rows (`disagreesInMostRows`): something doesn't fit in more than half of the 32-pixel rows in which the match compared cells, and at least two were compared. Then a second place that was first accepted and later ruled out for repeating counts too, unless the search for a narrow overlap found the match. In a folder of numbered files several places agree in 0.95 to 0.98 of the cells after a jump past the last screen, all but each row's number, and the best one was joined thousands of pixels short without a warning ([#3473](https://github.com/putgd/put.gd-desktop/issues/3473)). Rows of 64 pixels and more can have their number in too few of the 32-pixel rows for this, and numbers that look the same at the size the tracker compares, such as 20 and 30 in very plain digits, can still be taken for each other. A page that was lost can still be found again in the image where only one digit of each row differs, 100 rows too early ([#3509](https://github.com/putgd/put.gd-desktop/issues/3509)).
+- Without a hint and outside steady-pace continuation (`!hinted && !mark && !expMayStand()`), a
+  pair pick with `kSamePlaceRows <= |d| < H` is refused as `Ambiguous` when its moving overlap
+  rests on repeating row boilerplate rather than distinctive cells (`lacksDistinctiveRows()`,
+  [#3510](https://github.com/putgd/put.gd-desktop/issues/3510),
+  [#3955](https://github.com/putgd/put.gd-desktop/pull/3955)). A band prefilter over every second
+  anchor (`kSamePlaceRows..H/3`) skips non-repeating pages before calling `rowStep()`. On a list,
+  textured cells in moving tiles (every second pixel row, skipping `closed16_` in `cur`,
+  `closed_ | ghost_ | exclRef_` in `ref`, and excluded cells) are boilerplate when they match at
+  least half of their in-bounds, unmasked, non-dynamic (`dynRow`) copies at `±1*step, ±2*step` in
+  both frames. Agreeing boilerplate is ignored, as are boilerplate disagreements where one frame's
+  value lies between the other's and its `±1`-row neighbour (a `<= 1` px vertical blend, within
+  `cellTolerance`). A pick with `< 4` agreeing distinctive cells or `< 75%` distinctive agreement
+  (including `distInf == 0`: an overlap with no distinctive cells is refused) sets
+  `lookAlikeRefused`, clears `hasRefusedCand` if `refusedUnexplained` is set, and leaves `pairD`
+  unset — forcing strict checks on any image-lookup recovery, skipping its `observeOnce` retry,
+  and keeping a refused lookup out of `refusedCandPos`.
 - Without a hint, standing still needs the same proof as any other step on a page that repeats. The frame isn't taken for still if something changed in more than half of the 32-pixel rows with something to compare, and it or the reference repeats itself as well as the two match in place (`overlapRepeats` at a step of 0, from the first changed row to the last). The search still runs, and a step it can prove is placed. Without one, the frame is skipped as ambiguous and the reference stays. A list with rows on two shades looks the same again after two rows: moved by a whole number of such pairs, a folder of numbered files agrees in place in 0.91 to 0.99 of its cells ([#3474](https://github.com/putgd/put.gd-desktop/issues/3474)). A clock, a caret, a small video or a lit row changes fewer rows, so the page stays at rest. So does a page that is only drawn anew, such as text with other antialiasing: it agrees at twice the cell tolerance (`kRedrawTolerance` in `ScrollTracker.cpp`), and the rule leaves it out while fewer than 0.90 of its cells (`acceptCellsStrong`) agree at the usual one. A repeating table in which some cell changes in most rows while it stands still, such as a progress bar in each row or pictures that all turn 10 to 15 levels darker, can't be told from a moved one and can end as "Lost the page". Comparing those rows at twice the cell tolerance would let the darker pictures pass, but also a moved list whose row numbers are drawn in a pale colour, and then rows go missing without a warning.
 - An image-lookup match (`searchStore`) that lands outside a steady step (`skipRun_ > 0` or `|d - lastMove_| > 2`) and covers fewer than a third of a screen of the earlier written rows (`[extentLo0_, extentHi0_)`) is refused under the strict check unless the full overlap against the reference frame reaches `recoverCells` (0.95); a match that moves a full screen or more, with no overlap to compare, is always refused. Because the newest placed frame's pending rows are only partly written to the store, a lookup can otherwise match a narrow written strip while the pending rows disagree ([#3006](https://github.com/putgd/put.gd-desktop/issues/3006), [#3355](https://github.com/putgd/put.gd-desktop/pull/3355)). When refused, the frame is skipped, the tracker goes lost under the rule above, and the bar asks to scroll back instead of joining the frame silently.
 - With no hint, no skipped frames in a row and a placed move before it, a pair match that turns back against that move by more than half the frame's height loses to another accepted match that goes on the way the page went. The other match must reach `recoverCells`, score no more than `recoverTie` below the turn back, move at least as many tiles, and share at least half the moving columns of whichever match has fewer. A turn back that passes the whole-overlap check (`wholeAgrees`) stays where it is, subject to the direction-change ambiguity check above ([#2699](https://github.com/putgd/put.gd-desktop/issues/2699)). For example, a person flicking back hard after a pause on a unique page is placed where the page went. On GitHub's pull request page with frames dropped, the turn back was a look-alike one table away, and taking it left every later frame a table short ([#1797](https://github.com/putgd/put.gd-desktop/issues/1797)).

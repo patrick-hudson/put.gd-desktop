@@ -489,7 +489,7 @@ bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
  if(auto* native=window->windowHandle())for(auto* child:QGuiApplication::allWindows())
   if(child->isVisible())for(auto* parent=child->transientParent();parent;parent=parent->transientParent())
    if(parent==native){close->ignore();return true;}
- if(window==main_.get()){if(auto* settings=main_->existingSettings())settings->clearCredentialInputs();main_->history()->releasePreview();}
+ if(window==main_.get()){mainClosedByUser_=!closingForAction_;if(auto* settings=main_->existingSettings())settings->clearCredentialInputs();main_->history()->releasePreview();}
  if(openViews_.size()>(openViews_.contains(window)?1:0)){
   openViews_.remove(window);dirtyCheckpoint_=true;checkpointDelay_.start();return QObject::eventFilter(object,event);
  }
@@ -552,7 +552,7 @@ void UiApplicationController::invokeAction(){
   actionDispatching_=false;if(exiting_||quitting_||closing_){clearPendingAction(false);return;}
   if(error){clearPendingAction(true);notify(error);return;}
   clearPendingAction(false);
-  if(screen){if(about_)about_->close();if(page_)page_->close();if(main_)main_->close();}
+  if(screen){closingForAction_=true;if(about_)about_->close();if(page_)page_->close();if(main_)main_->close();closingForAction_=false;}
  });
 }
 void UiApplicationController::requestQuit(){
@@ -576,7 +576,8 @@ void UiApplicationController::submitClose(){
   closeDeadline_.stop();if(closing_){closing_->setEnabled(true);closing_->show();openViews_.insert(closing_);}
   closing_.clear();notify(error);return;
  }
- closeSequence_=control_.send("closeRequested",{{"state",state}});
+ QJsonObject payload{{"state",state}};if(mainClosedByUser_)payload["mainClosed"]=true;
+ closeSequence_=control_.send("closeRequested",payload);
  closeDeadline_.start();
 }
 }

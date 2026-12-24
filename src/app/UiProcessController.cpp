@@ -178,11 +178,12 @@ void UiProcessController::receive(const QString& type,const QString& sequence,co
   if((phase_!=Phase::Closing&&!(type=="closeCancel"&&phase_==Phase::Ready))||closeConfirmed_||closeSequence_.isEmpty()||payload["replyTo"]!=closeSequence_){fail(unavailable("ui_protocol"));return;}
   closeDeadline_.stop();
   if(type=="closeCancel"){
-   phase_=Phase::Ready;closeSequence_.clear();
+   phase_=Phase::Ready;closeSequence_.clear();closeMainWindow_=false;
    control_->send("closeCancelled",{{"replyTo",sequence}});
    flushActivations();sendInvalidation();
   }else{
    closeConfirmed_=true;
+   if(std::exchange(closeMainWindow_,false))emit mainWindowClosed();
    for(auto& activation:activations_)pending_[activation.view].append(std::move(activation.replies));
    activations_.clear();stopDeadline_.start();
   }
@@ -195,7 +196,7 @@ void UiProcessController::receive(const QString& type,const QString& sequence,co
   if(error){control_->send(type=="checkpoint"?"checkpointRejected":"closeRejected",{{"replyTo",sequence},{"error",error.toJson()}});return;}
   if(type=="closeRequested"){
    phase_=Phase::Closing;
-   closeSequence_=sequence;closeConfirmed_=false;
+   closeSequence_=sequence;closeConfirmed_=false;closeMainWindow_=payload["mainClosed"].toBool();
    control_->send("closeAccepted",{{"replyTo",sequence}});
    // The helper remains immutable until confirmation or acknowledged cancellation.
    // Only confirmed closure permits the ordinary two-second forced-exit fallback.
@@ -279,7 +280,7 @@ void UiProcessController::finished(QProcess* child,quint64 generation,int code,Q
  if(control_)control_->stop();
  control_=nullptr;process_=nullptr;
  child->disconnect(this);child->deleteLater();
- invalidationSequence_.clear();closeSequence_.clear();closeConfirmed_=false;sentInvalidation_=invalidationGeneration_;
+ invalidationSequence_.clear();closeSequence_.clear();closeConfirmed_=false;closeMainWindow_=false;sentInvalidation_=invalidationGeneration_;
  emit helperPidChanged(0);
  if(!guard)return;
  finishing_=false;

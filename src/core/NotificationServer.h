@@ -1,10 +1,47 @@
 #pragma once
+#include "core/HostEnvironment.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
 
 // Notification servers, by the name GetServerInformation returns.
 namespace putgd::notifications {
+// Desktop entry id and icon for Notify (#3941): when running from an AppImage,
+// name putgd-ui if putgd-ui.desktop exists in XDG applications dirs, and pass
+// AppRun's cached (or mounted) SVG so the popup never shows a blank icon.
+inline bool hasDesktopEntry(const QString& name, const QProcessEnvironment& env) {
+    QStringList dirs;
+    const auto dataHome = env.value(QStringLiteral("XDG_DATA_HOME"));
+    if (QDir::isAbsolutePath(dataHome)) dirs.append(dataHome);
+    else if (const auto home = env.value(QStringLiteral("HOME")); QDir::isAbsolutePath(home)) dirs.append(home + QStringLiteral("/.local/share"));
+    const auto dataDirs = env.value(QStringLiteral("XDG_DATA_DIRS"));
+    for (const auto& dir : dataDirs.isEmpty() ? QStringList{QStringLiteral("/usr/local/share"), QStringLiteral("/usr/share")} : dataDirs.split(QLatin1Char(':'), Qt::SkipEmptyParts))
+        if (QDir::isAbsolutePath(dir)) dirs.append(dir);
+    const auto relative = QStringLiteral("/applications/") + name + QStringLiteral(".desktop");
+    for (const auto& dir : dirs) if (QFileInfo(dir + relative).isFile()) return true;
+    return false;
+}
+inline QString desktopEntry(const QProcessEnvironment& env, const QString& executable) {
+    return host::insideAppDir(env, executable) && hasDesktopEntry(QStringLiteral("putgd-ui"), env)
+        ? QStringLiteral("putgd-ui") : QStringLiteral("putgd");
+}
+inline QString desktopEntry() {
+    return desktopEntry(QProcessEnvironment::systemEnvironment(), QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath());
+}
+inline QString appIcon(const QProcessEnvironment& env, const QString& executable) {
+    if (!host::insideAppDir(env, executable)) return QStringLiteral("putgd");
+    const auto cache = env.value(QStringLiteral("XDG_CACHE_HOME")), home = env.value(QStringLiteral("HOME"));
+    const auto base = QDir::isAbsolutePath(cache) ? cache : (QDir::isAbsolutePath(home) ? home + QStringLiteral("/.cache") : QString());
+    if (!base.isEmpty() && QFileInfo(base + QStringLiteral("/putgd/putgd.svg")).isFile()) return base + QStringLiteral("/putgd/putgd.svg");
+    const auto mounted = env.value(QStringLiteral("APPDIR")) + QStringLiteral("/usr/share/icons/hicolor/scalable/apps/putgd.svg");
+    return QDir::isAbsolutePath(mounted) && QFileInfo(mounted).isFile() ? mounted : QStringLiteral("putgd");
+}
+inline QString appIcon() {
+    return appIcon(QProcessEnvironment::systemEnvironment(), QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath());
+}
 // The hints every notice of put.gd's carries. A warning has the same urgency as
 // the rest: it says what already happened, and the error log keeps it. Critical
 // means "until the person closes it": Cinnamon shows one banner at a time and

@@ -561,6 +561,40 @@ def test_every_place_where_a_check_does_not_apply_is_known_and_has_a_public_reas
         assert 20 < len(entry['notHere']) <= 300 and entry['notHere'].isprintable() and not release_checks.PRIVATE.search(entry['notHere'])
 
 
+def test_a_pass_says_what_its_check_leaves_out_on_that_desktop():
+    line, passed = "This desktop's bar has no such part.", auto('passed', **DRAG)
+
+    def shown(*rows, entries=1, **entry):
+        with mock.patch.object(proven, 'agreed', lambda: [{'recipe': DRAG['recipe'], 'desktop': FEDORA, 'shows': line, 'by': 'x', **entry}] * entries):
+            data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=list(rows))
+        runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        item = next(i for i in data['interactions'] if i['id'] == 'bar.drag')
+        return {(r['desktop'], r['package'], r['result']): r.get('shows') for r in runs}, (data['counts'], item['functional'], item['passed'])
+    here = (FEDORA, 'rpm', 'passed')
+    assert shown(passed)[0] == {here: line}
+    assert shown(passed)[1] == shown(passed, entries=0)[1], 'the numbers stay as they are'
+    assert shown(dict(passed, shows='Its own words.'))[0] == {here: 'Its own words.'}
+    for other in ({'desktop': MINT}, {'recipe': 'x.y'}, {'package': 'appimage'}):
+        assert shown(passed, **other)[0] == {here: None}, other
+    assert shown(passed, package='rpm')[0] == {here: line}
+    for result in ('failed', 'couldnt-run'):
+        rows = [auto(result, **DRAG)]
+        assert set(shown(*rows)[0].values()) <= {None} and shown(*rows) == shown(*rows, entries=0)
+    assert 'shows' not in passed, 'the row that was read stays as it is'
+
+
+def test_every_sentence_on_what_a_check_leaves_out_is_known_and_public():
+    entries = [a for a in proven.agreed() if 'shows' in a and 'tests' not in a]
+    recipes = {name for shown in automated.recipes() for names in shown.values() for name in names}
+    assert entries and len({(a['recipe'], a['desktop'], a.get('package')) for a in entries}) == len(entries)
+    for entry in entries:
+        assert set(entry) - {'package'} == {'recipe', 'desktop', 'shows', 'by'} and entry.get('package', 'deb') in surface_map.PACKAGES
+        assert entry['recipe'] in recipes and entry['desktop'] in {d['id'] for d in MODEL['desktops']}
+        assert 20 < len(entry['shows']) <= 300 and entry['shows'].isprintable() and not release_checks.PRIVATE.search(entry['shows'])
+        assert not [a for a in proven.agreed() if 'notHere' in a and (a['recipe'], a['desktop']) == (entry['recipe'], entry['desktop'])
+                    and (None in (a.get('package'), entry.get('package')) or a['package'] == entry['package'])], 'the check applies there or it does not'
+
+
 def test_the_page_says_every_reason_why_a_check_does_not_apply(site):
     folder, _, data = site
     page = (folder / 'index.html').read_text(encoding='utf-8')
@@ -857,6 +891,60 @@ def test_no_page_says_anything_of_older_results(site):
         assert not any(word in text for text in texts), word
 
 
+def test_a_run_on_the_wrong_desktop_fails_the_page_check(site):
+    folder, _, data = site
+    page = (folder / 'index.html').read_text(encoding='utf-8')
+    report = json.JSONDecoder().raw_decode(page, page.index('const report = ') + len('const report = '))[0]
+    catalog = json.loads((folder / report['catalog']).read_text(encoding='utf-8').removeprefix('window.catalog=').rstrip(';\n'))
+    run = next(r for r in report['runs'] if r.get('desktop') == MINT)
+    wrong = page.replace(towers.encode(run), towers.encode({**run, 'desktop': FEDORA}))
+    with pytest.raises(towers.PageError, match='runs by desktop and feature'):
+        towers.verify(data, folder, wrong, catalog)
+
+
+def test_automated_totals_and_links_by_desktop_and_feature(site, chrome):
+    folder, _, data = site
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    address = (folder / 'index.html').as_uri()
+    chrome.open(address + '#automation', 1280, 800)
+    assert chrome.run("""
+        return Object.fromEntries([...document.querySelectorAll('.openCounts a')].map(a =>
+          [a.hash, Number(a.querySelector('b').firstChild.textContent)]))""") == {
+              link: n for link, n in [('#runs///failed', sum(r['result'] == 'failed' for r in runs)),
+                                      ('#runs///couldnt-run', sum(r['result'] == 'couldnt-run' for r in runs)),
+                                      ('#actions/untested', data['counts']['untested'])] if n}
+    tables = chrome.run("""
+        await document.fonts.ready;
+        return [...document.querySelectorAll('.runs')].map(t => [...t.tBodies[0].rows].map(row => ({
+          bottom: row.getBoundingClientRect().bottom,
+          numbers: [...row.cells].slice(1).map(c => Number(c.textContent.replaceAll(',', ''))),
+          links: [...row.querySelectorAll('a')].map(a => decodeURIComponent(a.hash))
+        })))""")
+    desktops, features = tables
+    assert len(desktops) >= len(data['desktops']) and desktops[-1]['bottom'] <= 800
+    failures = [r['numbers'][2] for r in features]
+    assert failures == sorted(failures, reverse=True)
+    for table in tables:
+        assert sum(row['numbers'][0] for row in table) == len(runs)
+        for row in table:
+            if not row['links']:
+                assert row['numbers'] == [0] * 4
+                continue
+            _, area, desktop, _ = row['links'][0].split('/')
+            group = [r for r in runs if (not area or r['area'] == area) and (not desktop or r.get('desktop', 'other') == desktop)]
+            counts = Counter(automated.state(r) for r in group)
+            assert row['numbers'] == [len(group), counts['passed'], counts['failed'], counts['couldnt-run']]
+            assert set(row['links']) == {f'#runs/{area}/{desktop}/{s}' for s in ['', *counts]}
+    # Opening a feature and choosing a desktop still gives the address of the old matrix cell.
+    area = features[0]['links'][0].split('/')[1]
+    expected = sum(r['area'] == area and r.get('desktop') == MINT for r in runs)
+    assert chrome.run("""
+        $('#rows th a').click();
+        const on = $('#onDesktop'); on.value = %s; on.dispatchEvent(new Event('change'));
+        return [decodeURIComponent(location.hash), document.querySelectorAll('#matches a.item').length]"""
+                      % json.dumps(MINT)) == [f'#runs/{area}/{MINT}/', expected]
+
+
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):
     folder, record, data = site
     address = (folder / 'index.html').as_uri()
@@ -878,9 +966,7 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
         assert seen['table'][area] == ['%d/%d' % (r.count('passed'), len(r)) if r else '·' for r in here]
     # The automated runs, each with the desktop, build and time that its results file has.
     chrome.open(address + '#automation')
-    seen = chrome.run(READ_TOWERS)
-    assert seen['total'] == proven
-    assert [+Counter(t) for t in seen['towers']][:len(live)] == [Counter(r['result'] for r in runs if r.get('desktop') == d) for d in live]
+    assert chrome.run("return document.querySelector('h1').textContent") == proven
     texts = chrome.run("await loadCatalog(); return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.build, r.at, sheet.textContent]))")
     assert len(texts) == len(runs) and all(build in text and at[11:16] + ' UTC' in text for build, at, text in texts)
     # Every link on every page leads to something, and no page is wider than the phone or the tablet.

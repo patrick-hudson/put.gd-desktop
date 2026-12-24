@@ -53,8 +53,9 @@ public:
  // `gone` is called once, when the server has reported all of them closed and
  // every dismissal has run, or closeConfirmMs after the call; never when
  // there was nothing to close.
- int closeNotifications(std::function<void()> gone = {});
+ int closeNotifications(std::function<void()> gone = {}, int plasmaPopupWindowMs = plasmaPopupCloseWindowMs);
  static constexpr int closeConfirmMs = 1000;
+ static constexpr int plasmaPopupCloseWindowMs = 11000;
  // Closes only recent routine notifications (no warning, no action buttons) whose
  // banner may still be on screen, waiting for NotificationClosed (bounded by
  // recentCloseConfirmMs) before calling `gone`. Returns 0 without calling `gone`

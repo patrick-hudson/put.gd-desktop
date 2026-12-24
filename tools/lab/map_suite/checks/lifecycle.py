@@ -99,6 +99,49 @@ def logout(g):
     return 'Logging out ended all %d processes of put.gd, and the next login started it anew.' % len([1 for _, number in before if number])
 
 
+def goes_on(g):
+    """put.gd doesn't hang after all, so it ends with its login and leaves nothing to replace."""
+    g.expect_lab(g.ask('go_on'), 'put.gd was not running')
+
+
+@guest_check('lifecycle.left_over', packages=EVERY, red=goes_on, interactions=('event.resident-retired',), checks=())
+def left_over(g):
+    """put.gd hangs, so it stays behind when its login ends. The put.gd of the next login ends it and takes its place, instead of
+    handing over to a process that can't see the new desktop. Only Cinnamon starts put.gd inside the login itself; elsewhere the
+    system ends it with the login, and put.gd says so: outside_session."""
+    ready_to_use(g)
+    start(g)
+    g.ask('launch_at_login')
+    g.ask('quit')
+    g.sign_in_again()
+    g.expect_lab(g.ask('processes', wait=30), 'put.gd did not start at login')
+    g.ask('ready')
+    session = g.keep('session', g.ask('call', method='ui.snapshot')['diagnostics']['loginSession'])
+    if not session.get('watched'):
+        g.blocked('put.gd does not belong to the login here, so none can be left over: %s' % session.get('reason'))
+    replaced = 'Replaced a resident from an ended login session'
+    g.expect_lab(not g.ask('logged', message=replaced), 'put.gd had replaced one before')
+    old = [p['pid'] for p in g.ask('processes') if p['program'].endswith('/putgd')]
+    g.expect_lab(len(old) == 1, '%d processes of put.gd itself were running, not one' % len(old))
+    g.ask('freeze')
+    g.break_here()
+    g.sign_out()
+    if not g.broken:
+        g.expect_lab(set(old) & {number for _, number in g.ask('remains')}, 'the hanging put.gd did not stay behind')
+    g.sign_in()
+    said = g.ask('logged', message=replaced, wait=90)     # put.gd gives the old one up to 28 s, and a slow guest starts it late
+    now = g.ask('processes', wait=30)
+    g.keep('left-over', dict(hanging=old, replaced=said, now=now))
+    with proves(g, 'event.resident-retired', 'the next login replaced the put.gd that was left over', 'left-over.json'):
+        g.expect([line.get('pid') for line in said] == old, 'put.gd did not replace the one that was left over')
+    g.expect(now and not set(old) & {p['pid'] for p in now}, 'the left-over put.gd still runs')
+    came_up(g)
+    now = g.ask('call', method='ui.snapshot')['diagnostics']['loginSession']
+    g.expect(now['watched'] and now['id'] != session['id'], 'the new put.gd does not belong to the new login')
+    g.frame('next-login')
+    return 'A put.gd that hung at the logout was ended (%s) and replaced at the next login.' % said[0].get('how')
+
+
 def hangs(g):
     """put.gd hangs, so a click on Quit does nothing."""
     g.expect_lab(g.ask('freeze'), 'put.gd was not running')
