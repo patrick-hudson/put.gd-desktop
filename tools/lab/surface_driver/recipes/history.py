@@ -469,13 +469,25 @@ def _drawn_words(ctx, window, name, layout):
     return ' '.join(line['text'] for line in tray._ocr(ctx, page.resize((page.width * 2, page.height * 2)), layout))
 
 
+def _is_whole(ctx, box, node):
+    """Whether all of NODE lies inside its window BOX and on the screen: only then can a person read all of it."""
+    x, y, w, h = node.get('rect') or (0, 0, 0, 0)
+    if min(w, h) <= 0 or x < box['x'] or y < box['y'] or x + w > box['x'] + box['width'] or y + h > box['y'] + box['height']:
+        return False
+    scale = 1 if ctx.profile.get('session') == 'x11' else box.get('scale', 1)       # as in _node_point
+    left, top = ((value - box.get(origin, 0)) * scale for value, origin in ((x, 'screen_x'), (y, 'screen_y')))
+    wide, high = ctx._dimensions(box.get('head', 0))
+    return left >= 0 and top >= 0 and left + w * scale <= wide and top + h * scale <= high
+
+
 def _label_drawn(ctx, window, name, role='label'):
-    """What the label of a window with this name (* stands for any words) says on the screen; '' while there is none. ROLE: for a button, or None for any."""
+    """What the label of a window with this name (* stands for any words) says on the screen; '' while none is there as a whole.
+    ROLE: for a button, or None for any."""
     query = {'name': name, **({'role': role} if role else {})}
-    if not ctx.accessible(dict(query, owned=True, visible=True, showing=True, pid=ctx.geometry(window)['pid'])):
+    box = ctx.geometry(window)
+    if not any(_is_whole(ctx, box, node) for node in ctx.accessible(dict(query, owned=True, visible=True, showing=True, enabled=True, pid=box['pid']))):
         return ''
     # The pointer still lies where the last click was: on Aurora that was on a word of this very text (2026-12-24).
-    box = _wait_window(ctx, window)
     ctx.focus(window, raise_window=False)
     ctx.hover(*_node_point(ctx, box, {'rect': [box['x'] + 8, box['y'] + box['height'] - 16, 8, 8]}), head=box.get('head', 0))
     return _drawn_words(ctx, window, query, 6)

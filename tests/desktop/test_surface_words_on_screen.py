@@ -33,15 +33,51 @@ class WordsOffTheScreen(unittest.TestCase):
     def test_a_label_that_is_not_there_says_nothing(self):
         shown, moved = [], mock.Mock()
         ctx = SimpleNamespace(geometry=lambda window: {'pid': 7, 'x': 100, 'y': 50, 'width': 400, 'height': 300, 'screen_x': 60}, accessible=lambda query: shown,
-                              wait=lambda look, what: look(), profile={}, focus=mock.Mock(), hover=moved)
+                              profile={}, focus=mock.Mock(), hover=moved, _dimensions=lambda head: (1000, 600))
         with mock.patch.object(history, '_drawn_words', return_value='as drawn') as drawn:
             self.assertEqual(history._label_drawn(ctx, 'album', 'Encrypted*'), '')
             moved.assert_not_called()
-            shown.append({})
+            shown.append({'rect': [120, 60, 200, 20]})
             self.assertEqual(history._label_drawn(ctx, 'album', 'Encrypted*'), 'as drawn')
             moved.assert_called_once_with(52, 338, head=0)      # the corner of the window: the pointer would lie on the words
             drawn.assert_called_once_with(ctx, 'album', {'name': 'Encrypted*', 'role': 'label'}, 6)
 
+    def drawn(self, rect, **box):
+        """What is read of a label at RECT, with the real look for it and a tesseract that always reads something."""
+        def accessible(query):
+            x, y, w, h = query.get('within', (-5000, -5000, 10000, 10000))
+            middle = rect[0] + rect[2] / 2, rect[1] + rect[3] / 2
+            return [{'rect': rect}] if x <= middle[0] < x + w and y <= middle[1] < y + h else []
+
+        def wait(look, what):
+            if not (value := look()):
+                raise RecipeFailed('timeout: ' + what)
+            return value
+
+        def blocked(reason, issue=None):
+            raise RecipeBlocked(reason)
+        box = {'pid': 7, 'x': 0, 'y': 0, 'width': 600, 'height': 380, **box}
+        ctx = SimpleNamespace(geometry=lambda window: box, accessible=accessible, wait=wait, blocked=blocked, profile={}, focus=mock.Mock(), hover=mock.Mock(),
+                              _dimensions=lambda head: (1000, 600), target=SimpleNamespace(capture_image=lambda head: Image.new('L', (1000, 600), 255)))
+        with mock.patch.object(tray, '_ocr', lambda *_: [{'text': 'words'}]):
+            return history._label_drawn(ctx, 'settings', 'Local copies')
+
+    def test_a_label_out_of_view_says_nothing_and_does_not_stop_the_check(self):
+        """A page that put.gd didn't scroll to the label is put.gd's failure, and not a check that couldn't run."""
+        self.assertEqual(self.drawn([100, 40, 200, 20]), 'words')
+        self.assertEqual(self.drawn([100, 700, 200, 20]), '')
+
+    def test_a_label_that_is_partly_outside_is_not_read(self):
+        """What lies beside the window, or black beyond the edge of the screen, would be read with it."""
+        for rect in ([-10, 40, 200, 20], [100, -5, 200, 20], [450, 40, 200, 20], [100, 370, 200, 20]):
+            self.assertEqual(self.drawn(rect), '', rect)
+        moved = dict(x=700, y=300)      # a window that goes on beyond the right and the lower edge of the screen
+        self.assertEqual(self.drawn([750, 340, 200, 20], **moved), 'words')
+        for rect in ([850, 340, 200, 20], [750, 590, 200, 20]):
+            self.assertEqual(self.drawn(rect, **moved), '', rect)
+        # At 150 percent the screen is 666 wide and 400 high in the window's own measure.
+        self.assertEqual(self.drawn([450, 340, 200, 20], scale=1.5, width=900), 'words')
+        self.assertEqual(self.drawn([500, 340, 200, 20], scale=1.5, width=900), '')
 
     def test_the_whole_label_is_read_at_any_scale_and_on_any_screen(self):
         """At 150 percent half of each word was cut off, and a window on the second screen was looked for on the first."""
