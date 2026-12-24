@@ -20,6 +20,11 @@ def words_on(ctx, picture):
     return ' '.join(line['text'] for line in tray._ocr(ctx, ImageOps.expand(ImageOps.autocontrast(grey), 20, 255), 11))
 
 
+def ready(words):
+    """WORDS say that the bar is ready to record. The gap between two of its words is read as none now and then (Aurora, 2026-12-24)."""
+    return 'readytorecord' in ''.join(words.lower().split())
+
+
 def sizes(words):
     """Every WIDTH×HEIGHT in WORDS. The sign between them is read as an x now and then."""
     return [[int(w), int(h)] for w, h in re.findall(r'(\d{2,5})\s*[×xX*]\s*(\d{2,5})', words)]
@@ -60,7 +65,7 @@ def area_to_bar(ctx):
                 with Image.open(ctx.out / frame.path) as picture:
                     words = words_on(ctx, picture)
                 ctx.note('read on the bar: ' + words)
-                ctx.expect('ready to record' in words.lower(), 'the bar says that it is ready')
+                ctx.expect(ready(words), 'the bar says that it is ready')
                 ctx.expect(right_size(ctx, words, area), 'the bar says %d × %d' % tuple(real_size(ctx, area)))
             _proof(ctx, NAME, 'the bar says that it is ready, and the size of the chosen area', read)
 
