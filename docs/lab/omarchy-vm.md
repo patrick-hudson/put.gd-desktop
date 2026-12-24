@@ -106,9 +106,12 @@ python3 tools/lab/lab.py launch --profile omarchy-hyprland \
   `clipboard-images/`. `omarchy-plugin-disable omarchy.clipboard` adds it to `disabledPlugins` in
   `~/.config/omarchy/shell.json` and stops the watchers. The nightly guest does this for its
   live cells.
-- The golden's default keyring is gnome-keyring's "Default keyring", and it is locked. The
-  credential bridge's `lab_keyring.py` makes a blank `putgd lab` collection the default in the
-  overlay, as on the other goldens.
+- The golden's default keyring is gnome-keyring's "Default keyring". Omarchy makes it without a
+  password, as a plain text file. After a start it says that it is locked until a program first
+  uses it; then it opens by itself and nothing asks for a password. Don't unlock it with a
+  password: gnome-keyring accepts any, and the next save puts that password on the file, so later
+  logins do ask. The credential bridge's `lab_keyring.py` makes a blank `putgd lab` collection the
+  default in the overlay, as on the other goldens.
 - `sudo -n` works only for `pacman`. Anything else needs `sudo -S` with the lab password on
   stdin. `pacman -Sy` then `-S` in an overlay is a partial upgrade against a moving mirror;
   keep it to overlays you will retire.
