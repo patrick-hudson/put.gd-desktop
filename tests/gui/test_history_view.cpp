@@ -11,6 +11,8 @@
 #include <memory>
 #include <QApplication>
 #include <QDialog>
+#include <QFileDialog>
+#include "ui/FileDialog.h"
 #include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -734,6 +736,73 @@ private slots:
   while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   QVERIFY(!view.historyState()["busy"].toBool());
+ }
+
+ // #3772: the "Saved ..." banner after Save a copy lives in the footer layout slot so it never
+ // overlaps Delete from destination in the details pane, auto-dismisses when idle, pauses on
+ // hover/focus, and dismisses when leaving History.
+ void savedCopyBannerNeverCoversDeleteAndAutoDismisses() {
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;registry.add("opaque",std::make_shared<OpaqueProvider>());
+  Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  const auto localFile=d.filePath("source-shot.png");
+  QImage img(32,32,QImage::Format_ARGB32);img.fill(Qt::darkCyan);QVERIFY(img.save(localFile,"PNG"));
+  {HistoryStore ledger(operations.databasePath());Operation op;op.id="save-copy-op";op.created="2026-12-23T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();
+   OperationItem item;item.artifact.id="save-copy-item";item.artifact.name="shot.png";item.artifact.mime="image/png";item.artifact.category="images";item.artifact.bytes=QFileInfo(localFile).size();
+   item.uploadStatus="uploaded";item.local.status="saved";item.local.path=localFile;item.remoteStatus="present";
+   item.receipt.destination={"opaque","synthetic","revision",{{"workspace","one"}},{{"mode","session"},{"reference",QJsonValue::Null}}};
+   item.receipt.publicationId="pub-1";item.receipt.directUrl="https://example.invalid/shot.png";item.receipt.objectReference={{"fileId","shot.png"}};
+   op.destination=item.receipt.destination;op.items.append(item);QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  const auto previousDialog=qgetenv("PUTGD_FILE_DIALOG");qputenv("PUTGD_FILE_DIALOG","fallback");
+  const auto restoreDialog=qScopeGuard([previousDialog]{if(previousDialog.isNull())qunsetenv("PUTGD_FILE_DIALOG");else qputenv("PUTGD_FILE_DIALOG",previousDialog);});
+
+  HistoryWindow view(fixture.session);view.resize(1280,720);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  auto* deleteBtn=view.findChild<QPushButton*>("deleteHistoryRemote");
+  PUTGD_TRY_VERIFY(deleteBtn&&deleteBtn->isVisible());
+
+  auto* timer=view.findChild<QTimer*>("historySavedCopyTimer");QVERIFY(timer);
+  const int defaultMs=timer->interval();QVERIFY(defaultMs>=5000);
+  timer->setInterval(120);
+
+  // Trigger Save a copy… via the fallback file dialog.
+  view.saveAsDialogCommand("open",{},[](Error,QJsonObject){});
+  QFileDialog* chooser=nullptr;
+  PUTGD_TRY_VERIFY((chooser=view.saveAsDialog().fallbackDialog())&&chooser->isVisible());
+  chooser->selectFile(d.filePath("copied-shot.png"));
+  QMetaObject::invokeMethod(chooser,"accept");
+
+  auto* banner=view.findChild<QWidget*>("historySavedCopy");QVERIFY(banner);
+  PUTGD_TRY_VERIFY(banner->isVisible());
+  QVERIFY(view.historyState()["savedCopyVisible"].toBool());
+
+  // Banner must never overlap Delete from destination… in window coordinates!
+  const QRect bannerRect(banner->mapTo(&view,QPoint(0,0)),banner->size());
+  const QRect deleteRect(deleteBtn->mapTo(&view,QPoint(0,0)),deleteBtn->size());
+  QVERIFY2(!bannerRect.intersects(deleteRect),qPrintable(QString("banner %1,%2 %3x%4 overlapped delete %5,%6 %7x%8").arg(bannerRect.x()).arg(bannerRect.y()).arg(bannerRect.width()).arg(bannerRect.height()).arg(deleteRect.x()).arg(deleteRect.y()).arg(deleteRect.width()).arg(deleteRect.height())));
+
+  // Focusing a button inside the banner pauses auto-dismiss.
+  auto* showBtn=view.findChild<QPushButton*>("showHistorySavedCopy");QVERIFY(showBtn);
+  QFocusEvent focusIn(QEvent::FocusIn);QCoreApplication::sendEvent(showBtn,&focusIn);
+  QVERIFY(!timer->isActive());
+
+  // Leaving focus restarts the timer and auto-dismisses the banner.
+  QFocusEvent focusOut(QEvent::FocusOut);QCoreApplication::sendEvent(showBtn,&focusOut);
+  PUTGD_TRY_VERIFY(!banner->isVisible());
+  QVERIFY(!view.historyState()["savedCopyVisible"].toBool());
+
+  // Saving again and hiding History (switching tabs) dismisses the banner immediately.
+  timer->setInterval(defaultMs);
+  view.saveAsDialogCommand("open",{},[](Error,QJsonObject){});
+  PUTGD_TRY_VERIFY((chooser=view.saveAsDialog().fallbackDialog())&&chooser->isVisible());
+  chooser->selectFile(d.filePath("copied-shot-2.png"));
+  QMetaObject::invokeMethod(chooser,"accept");
+  PUTGD_TRY_VERIFY(banner->isVisible());
+  view.hide();
+  QVERIFY(!view.historyState()["savedCopyVisible"].toBool());
  }
 };QTEST_MAIN(HistoryGui)
 #include "test_history_view.moc"
