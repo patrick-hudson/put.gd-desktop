@@ -832,8 +832,10 @@ def test_every_test_of_the_history_check_stands_alone_and_has_its_own_failure(tm
         guest.nightly.save(folder / 'results.json', dict(results=[done]))
     rows = results.write(folders, tmp_path / 'coverage.json')
     passed, = [row for row in rows if row['result'] == 'passed']
-    # Everything a pass needs is there, but for the second look, which a person or another agent gives.
-    assert 'second agent' in proven.unsigned(passed, rows, proven.ELSEWHERE, [], {})
+    tests = {name: sorted({p['shown_by'] for p in passed['proof'] if p['name'] == name}) for name in check.interactions}
+    look = dict({k: passed[k] for k in ('recipe', 'desktop', 'package', 'placement')}, tests=tests, pictures=False, by='the second agent',
+                at='2026-12-24T18:00:00Z', tried='nothing found: a link that stays')
+    assert proven.unsigned(passed, rows, proven.ELSEWHERE, [look], {}) is None
     assert {p['name'] for p in passed['proof']} == set(check.interactions)
 
 
