@@ -448,6 +448,8 @@ def asked_at_startup(ctx):
     scope.defer('the screen', ctx.clear_screen, priority=-1)
     scope.defer("the desktop's keyring", lambda: restore(ctx, scope, was))
     scope.defer('the settings', lambda: scope.patch({'preferences': {'unlockCredentialsAtStartup': True}, 'shorteners': []}))
+    # put.gd deletes the key with the shortener, and in a keyring that is still locked the desktop would ask for the password again.
+    scope.defer('an open keyring', lambda: unlock(ctx, scope))
     state = lambda: ctx.call('ui.snapshot').get('shortenerStatus', {}).get(shorteners.SHORT)
     try:
         unlock(ctx, scope)
