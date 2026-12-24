@@ -328,7 +328,7 @@ class AnotherProgram(unittest.TestCase):
 class BackByItself(unittest.TestCase):
     """Budgie: put.gd has a freed hotkey again before anyone can click."""
 
-    def run_check(self, seen, red=False, starts=True, saved=None, ends=True):
+    def run_check(self, seen, red=False, starts=True, saved=None, ends=True, phase='acquiring'):
         self.kept, self.frames, self.pressed, self.cancelled, captures = [], [], [], [], []
 
         def act(ctx, do, right, **words):
@@ -353,7 +353,8 @@ class BackByItself(unittest.TestCase):
         def press(chord, head, drawn):
             self.pressed.append(chord)
             if starts and seen.owner == 'put.gd':
-                captures.append({'id': 'new', 'action': 'region', 'state': 'acquiring'})
+                # As put.gd answers since #3685: the state stays, the phase tells.
+                captures.append({'id': 'new', 'action': 'region', 'state': 'accepted', 'phase': phase})
         ordinary, seen.ctx.call = seen.ctx.call, call
         seen.ctx.red, seen.ctx.key_drawn = False, press
         seen.ctx.frame = lambda label, window=None: self.frames.append((label, seen.owner))
@@ -394,6 +395,11 @@ class BackByItself(unittest.TestCase):
         with self.assertRaisesRegex(RecipeFailed, 'the saved hotkeys are unchanged'):
             self.run_check(Desktop('labwc-bridge'), saved=['one', 'another'])
 
+    def test_a_capture_that_never_gets_to_its_selector_fails_and_is_cancelled(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the hotkey starts a capture'):
+            self.run_check(Desktop('labwc-bridge'), phase='')
+        self.assertEqual(self.cancelled, ['new'])
+
     def test_a_cancelled_capture_that_goes_on_fails(self):
         with self.assertRaisesRegex(RecipeFailed, 'the capture is over once it is cancelled'):
             self.run_check(Desktop('labwc-bridge'), ends=False)
@@ -414,6 +420,16 @@ class BackByItself(unittest.TestCase):
         seen.passes = lambda: None      # the bridge is not running
         with self.assertRaisesRegex(RecipeBlocked, 'Budgie did not give'):
             take()
+
+    def test_the_other_programs_keys_are_cleared_even_when_the_desktop_never_lets_go(self):
+        seen = Desktop('labwc-bridge')
+        take, give_back = hotkeys.another_program(seen.ctx)
+        take()
+        self.assertTrue(seen.entry)
+        seen.passes = lambda: None      # the bridge stopped
+        with self.assertRaisesRegex(RecipeBlocked, 'Budgie did not take'):
+            give_back()
+        self.assertEqual(seen.entry, {})
 
     def test_putgds_own_hotkeys_in_budgies_list_stay(self):
         seen = Desktop('labwc-bridge')

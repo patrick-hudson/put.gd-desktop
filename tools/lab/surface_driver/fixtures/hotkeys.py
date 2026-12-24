@@ -149,8 +149,10 @@ def _gnome(ctx, desktop='gnome', name='putgd-lab', settle=lambda there: time.sle
         listed(path)
 
     def give_back():
-        listed()
-        _said(ctx, NATIVE + 'reset-recursively ' + entry)
+        try:
+            listed()
+        finally:        # its keys go too when the desktop never lets go
+            _said(ctx, NATIVE + 'reset-recursively ' + entry)
     return take, give_back
 
 
