@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.surface_driver import clips  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.recipes import recording_long  # noqa: E402
 
 PRESSED, STOPPED = [500, 501], [621, 622]       # the pattern's number begins again at 546 s, in the middle of this
@@ -167,17 +168,40 @@ class TheBackgroundWork(unittest.TestCase):
         return json.loads(subprocess.run([sys.executable, '-c', recording_long.MACHINE, json.dumps([one])], capture_output=True, text=True, check=True).stdout)
 
     def test_the_second_window_says_what_drew_it_and_how_often(self):
-        def told(log):
-            return recording_long._beside(SimpleNamespace(shell=lambda _: {'stdout': log}), '/log')
-        counts = ''.join('%d %.2f\n' % (60 * n, 100 + 1.5 * n) for n in range(1, 30))
-        self.assertEqual(told('drawn by Mesa Intel\n' + counts), '40.0, drawn by Mesa Intel')
-        self.assertEqual(told('drawn by the processor: no GL\n' + counts), '40.0, drawn by the processor: no GL')
-        self.assertEqual(told('there is no X11 here\n'), 'not drawn: there is no X11 here')
-        self.assertEqual(told(''), 'not drawn: it said nothing')
+        def told(log, now=1000):
+            seen = recording_long._beside(SimpleNamespace(shell=lambda _: {'stdout': log + 'now %s\n' % now}), '/log')
+            return seen['drawn a second'], seen['it said']
+        counts = lambda first, last: ''.join('%d %.2f\n' % (60 * n, 870 + 1.5 * n) for n in range(first, last))     # 40 a second, up to 1000
         noise = '3\n3.24.41\n4.6 23 1\n'      # a warning of GTK may hold numbers
-        self.assertEqual(told('drawn by Mesa Intel\n' + noise + counts + noise), '40.0, drawn by Mesa Intel')
-        self.assertEqual(told('60 100.0\n120 100.0\n'), 'not drawn: 120 100.0')
+        self.assertEqual(told('drawn by Mesa Intel\n' + noise + counts(1, 87) + noise), (40, 'drawn by Mesa Intel'))
+        self.assertEqual(told('drawn by Mesa Intel\n' + counts(1, 37)), (15, 'drawn by Mesa Intel'))       # it ended after a third of the recording
+        self.assertEqual(told('there is no X11 here\n'), (0, 'there is no X11 here'))
+        self.assertEqual(told(''), (0, 'nothing'))
         compile(recording_long.BESIDE, 'beside', 'exec')
+
+    def test_a_pass_without_the_second_window_says_nothing_on_a_real_desktop(self):
+        window = lambda rate: {'drawn a second': rate, 'it said': 'there is no X11 here'}
+        self.assertIn('there is no X11 here', recording_long._alone(window(0), True))
+        self.assertIn('15', recording_long._alone(window(15), True))
+        for there, physical in ((window(40), True), (window(0), False), (None, True)):     # none: the region check has no such window
+            self.assertIsNone(recording_long._alone(there, physical))
+
+    def test_a_fault_is_told_before_the_missing_window(self):
+        """Both are judged first: a recording that stopped is a failure, whatever moved beside it."""
+        for faulty in (None, 'the picture', 'the sound'):
+            asked = []
+
+            def look(_ctx, _do, test, shows):
+                asked.append(shows)
+                if faulty and faulty in shows:
+                    raise RecipeFailed(shows)
+            ctx = mock.MagicMock(red=True)      # red: nothing is recorded before the looks
+            ctx.blocked.side_effect, ctx._fixture_manager.scope.root = RecipeBlocked('no window'), '/nowhere'
+            with mock.patch.multiple(recording_long, _local=mock.MagicMock(), _call=mock.Mock(return_value={}), grade=mock.Mock(), _bands=mock.MagicMock(),
+                                     _alone=mock.Mock(return_value='no window')), mock.patch.object(recording_long.in_turn, 'look', look):
+                with self.assertRaises(RecipeFailed if faulty else RecipeBlocked):
+                    recording_long._two_minutes(ctx, None, by_hand=False, busy=True)
+            self.assertEqual(asked, [recording_long.GOES_ON, recording_long.SOUNDS][:1 if faulty == 'the picture' else 2])
 
     def test_a_guest_gets_four_at_most(self):
         loops = lambda physical, processors: recording_long._loops(SimpleNamespace(target=SimpleNamespace(physical=physical)), processors)

@@ -31,6 +31,7 @@ ROUND = 2 ** BITS / RATE            # seconds after which the pattern's number b
 FREEZES, HUSHED = 40, 80            # a red run: the pattern stops at the first of these seconds, the tone at the second
 STUTTER = 5                         # beside background work a picture that goes on within so many seconds only stutters; that is written down
 FEW, MANY = 20, 100                 # new pictures in ten seconds: fewer in the file than the first, at least the second on the screen
+BESIDES = 20                        # the second window is drawn at least so often a second on a real desktop; 40 to 56 were seen beside the loops
 IN_A_GUEST = 4                      # no more loops than this in a virtual machine: its host has other work
 GOES_ON = 'the picture of a two-minute recording goes on to its end'
 SOUNDS = 'the sound of a two-minute recording goes on to its end'
@@ -165,7 +166,11 @@ print(json.dumps(facts))
 # picture of a monitor stopped on the desktop of #3745 (2026-12-24). It uses X11 also on Wayland, where a window can't choose its place.
 # The graphics chip draws it, as it draws a browser's; where GTK can't have that, the processor does, and its first line says so.
 BESIDE = r"""
-import ctypes,sys,time
+import ctypes,os,subprocess,sys,time
+# The process of GNOME's shell, where the driver reads the session's environment, has no address of X11; the user's service manager has it.
+if not os.environ.get('DISPLAY'):
+    said=subprocess.run(['systemctl','--user','show-environment'],env={**os.environ,'XDG_RUNTIME_DIR':'/run/user/%d'%os.getuid()},capture_output=True,text=True).stdout
+    os.environ.update(line.split('=',1) for line in said.splitlines() if line.startswith(('DISPLAY=','XAUTHORITY=')))
 import gi
 gi.require_version('Gtk','3.0');gi.require_version('Gdk','3.0')
 from gi.repository import Gdk,GLib,Gtk
@@ -249,12 +254,19 @@ def _machine(ctx, work=()):
 
 
 def _beside(ctx, log):
-    """What drew the second window and how often a second lately, from its LOG; or why there is none."""
-    said = ctx.shell('cat ' + shlex.quote(log))['stdout'].strip().splitlines()
-    rows = [[float(word) for word in line.split()] for line in said if re.fullmatch(r'\d+ \d+\.\d+', line)][-10:]      # its complaints are in there too
-    if len(rows) < 2 or rows[-1][1] <= rows[0][1]:
-        return 'not drawn: ' + (said[-1][-160:] if said else 'it said nothing')
-    return '%.1f, %s' % ((rows[-1][0] - rows[0][0]) / (rows[-1][1] - rows[0][1]), next((line for line in said if line.startswith('drawn by')), '')[:160])
+    """How often a second the second window was drawn while the two minutes lasted, and what drew it or why there is none, from its LOG."""
+    said = ctx.shell('cat ' + shlex.quote(log) + """; python3 -c 'import time; print("now", time.monotonic())'""")['stdout'].strip().splitlines()
+    now = float(said.pop().split()[1])
+    # A line for every 60 pictures, and its complaints are in there too. One that ended or stood still halfway has fewer.
+    lines = sum(now - LASTS < float(line.split()[1]) <= now for line in said if re.fullmatch(r'\d+ \d+\.\d+', line))
+    return {'drawn a second': round(lines * 60 / LASTS, 1), 'it said': next((line for line in said if line.startswith('drawn by')), said[-1] if said else 'nothing')[:160]}
+
+
+def _alone(window, physical):
+    """Why a recording that went on says nothing: the second WINDOW, without which the picture did not stop, was missing. None if it was
+    there. A virtual machine may be too slow for it, or have no X11; there it is only written down."""
+    if physical and window and window['drawn a second'] < BESIDES:
+        return 'the second window was not drawn, or too rarely: %s a second; it said: %s' % (window['drawn a second'], window['it said'])
 
 
 def _loops(ctx, processors):
@@ -450,7 +462,7 @@ def _two_minutes(ctx, target, by_hand, busy=False):
             ctx.wait(over, 'two minutes are recorded', timeout=LASTS + 30, interval=5)
             machine['end'] = _machine(ctx, loops)
             if busy:
-                machine['the second window was drawn a second'] = _beside(ctx, scope.root + '/beside.log')
+                seen['window'] = machine['the second window'] = _beside(ctx, scope.root + '/beside.log')
             placed = _inspect(ctx, rid).get('overlayPlacement')
             before = since_zero(ctx)
             _bar_click(ctx, 'stop', window='bar-handle' if placed == 'handle' else 'bar-recording') if by_hand else _call(ctx, 'recording.stop', {'id': rid})
@@ -516,6 +528,8 @@ def _two_minutes(ctx, target, by_hand, busy=False):
             # In a red run the pattern stops partway, and later the tone. One recording has both.
             in_turn.look(ctx, record, moves, shows=GOES_ON)
             in_turn.look(ctx, lambda: None, sounds, shows=SOUNDS)
+            if missing := _alone(seen.get('window'), ctx.target.physical):      # last: a picture or a sound that stopped is a fault without it too
+                ctx.blocked(missing)
         finally:
             if active := _call(ctx, 'recording.capabilities', cleanup=True).get('active'):
                 _cancel_record(ctx, active)
