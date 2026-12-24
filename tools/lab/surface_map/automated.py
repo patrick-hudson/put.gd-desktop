@@ -41,7 +41,9 @@ and nothing else about them (proven.fact).
 it is automated, whether a script exists, a recipe is missing, the lab lacks something or a
 person is needed, and why. A check that several recipes prove together lists them under
 `recipes`: it passed only when each of them passed on the same build. Interactions are listed only when the lab lacks something or a
-person is needed. Everything else on the page is worked out from the results and the recipes.
+person is needed. `with` lists what a test needed that people have to install themselves: for one `recipe`, or for all that show an
+action of one `surface`, and for one `desktop` or all. The page says so with every pass there. Everything else on the page is worked
+out from the results and the recipes.
 """
 import argparse
 import ast
@@ -393,9 +395,17 @@ def recipes():
     return interactions, checks
 
 
+def of_the_guests():
+    """(check, the actions it says it shows) of the checks of the guests. They are read and not imported: where the page is drawn, not
+    everything they import is installed."""
+    for path in sorted((HERE.parent / 'map_suite/checks').glob('*.py')):
+        for call in (d for f in ast.parse(path.read_text(encoding='utf-8')).body for d in getattr(f, 'decorator_list', ())):
+            if getattr(getattr(call, 'func', None), 'id', None) == 'guest_check':
+                yield ast.literal_eval(call.args[0]), next((ast.literal_eval(k.value) for k in call.keywords if k.arg == 'interactions'), ())
+
+
 def claims():
-    """recipe -> every action and check that it says it shows, from the code of today. The checks of the guests are read and not
-    imported: where the page is drawn, not everything they import is installed."""
+    """recipe -> every action and check that it says it shows, from the code of today."""
     found = {'update.feeds-agree': {'update.feeds-agree'}}      # map_suite/feeds.py
     always = {r['key']: r['on'] for r in read('release/checks.json')['checks'] if r.get('on')}
     for names in recipes():
@@ -403,12 +413,8 @@ def claims():
             for recipe in by:
                 # One of several recipes of a check says itself which of its actions it shows.
                 found.setdefault(recipe, set()).update([name, *(always.get(name, []) if len(by) == 1 else [])])
-    for path in sorted((HERE.parent / 'map_suite/checks').glob('*.py')):
-        for call in (d for f in ast.parse(path.read_text(encoding='utf-8')).body for d in getattr(f, 'decorator_list', ())):
-            if getattr(getattr(call, 'func', None), 'id', None) == 'guest_check':
-                name = ast.literal_eval(call.args[0])
-                more = next((ast.literal_eval(k.value) for k in call.keywords if k.arg == 'interactions'), ())
-                found[name] = {name, *always.get(name, []), *more}
+    for name, more in of_the_guests():
+        found[name] = {name, *always.get(name, []), *more}
     return found
 
 
