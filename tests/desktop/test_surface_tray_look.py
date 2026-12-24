@@ -709,7 +709,7 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
 
         def ocr(_ctx, _image, layout=4, gap=None, uneven=False):
             layouts.append(layout)
-            return [{'text': text, 'rect': rect} for text, rect in read[layout, uneven]]
+            return [{'text': text, 'rect': rect, 'words': [(word, rect) for word in text.split()]} for text, rect in read[layout, uneven]]
 
         def click_drawn(x, y, _head, still_drawn, button='left'):
             self.assertTrue(still_drawn(image))
@@ -732,6 +732,35 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         with patch.object(tray.shlex, 'quote', lambda text: text):
             tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
+
+    def test_on_nixos_wallpaper_too(self):
+        # Of two greys, 2026-12-23: read as rows it gave no word at all, and the check said that the banner wasn't on the screen.
+        found = dict(rows=(), scattered=self.SCRAPS, by_place=self.PLACE_BY_PLACE)
+        # The place is counted from the edge of the strip that was read, 342 wide. Mako closes it after ten seconds: the look before the click doesn't begin with the reading that gave nothing.
+        self.assertEqual(self.click('Upload complete', server='mako', **found), ([(1776, 421.5, 'left')], [4, 11, 11]))
+        with self.assertRaises(AssertionError):
+            self.click('Upload complete', server='quickshell', **found)     # Omarchy's is read as before
+
+    def test_the_picture_in_which_the_words_were_not_found_is_kept(self):
+        kept, image = [], Image.new('RGB', (1920, 1080))
+
+        def wait(ready, what, timeout):
+            self.assertIsNone(ready())
+            raise ends('timeout: ' + what)
+        ctx = SimpleNamespace(profile={'notification_server': 'mako', 'notifications': {}}, wait=wait, note=self.fail, target=SimpleNamespace(capture_image=lambda _head: image))
+        with patch.object(tray, '_ocr', return_value=[]), patch.object(tray.in_turn, 'picture', lambda _ctx, label, shown: kept.append((label, shown))):
+            # A pointer that only rests there says so in a note, and nothing goes on once the check's own time is over.
+            for button, ends in ('left', RecipeFailed), (None, RecipeFailed), ('left', Stopped):
+                with self.assertRaisesRegex(ends, 'the banner is on the screen'):
+                    tray._click_title(ctx, 'Upload complete', button=button)
+        self.assertEqual(kept, [('words-not-read', image)])
+
+    def test_nor_is_a_longer_line_of_another_window_clicked_there(self):
+        longer = [('Upload complete in the history', [136, 384, 240, 15])]
+        with self.assertRaises(AssertionError):
+            self.click('Upload complete', server='mako', rows=(), by_place=longer)
+        # Read as rows it still counts, as before: Mint's reader joins what lies beside the title to it.
+        self.assertEqual(self.click('Upload complete', server='mako', rows=longer)[1], [4, 4])
 
     def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
         """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made. On the real Debian
