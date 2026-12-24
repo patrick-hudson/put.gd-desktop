@@ -6,7 +6,7 @@ import time
 from tools.lab.surface_driver.api import recipe
 from tools.lab.surface_driver.browser import default_browser, download_arrives, open_and_verify
 from . import in_turn, links, outcomes, settings, settings_effects, tray
-from .settings_updates import NEEDS, _feed, _status, _text
+from .settings_updates import _feed, _status, _text
 
 # Releases that are really on GitHub, one of each channel. The test's own server names the one of the channel that this
 # put.gd isn't from, so its page and its file can be opened, and the put.gd that is tested is still the one that runs.
@@ -28,7 +28,8 @@ def page_of(version, missing=False):
             'url_path': '/putgd/put.gd-desktop/releases/tag/v' + version, 'missing': missing}
 
 
-@recipe('settings.update-links', needs=NEEDS, timeout=600, red=in_turn.red)
+# Neither names its server among its needs: that would start it before the check can refuse a real desktop.
+@recipe('settings.update-links', timeout=600, red=in_turn.red)
 @in_turn.check
 def update_links(ctx):
     """Release notes opens the page of the offered release in the person's browser, and Download gets its file."""
@@ -72,7 +73,7 @@ def update_links(ctx):
     in_turn.end(ctx)
 
 
-@recipe('notification.update-available', needs=NEEDS, timeout=2400, desktop_drawn=True, red=in_turn.red)
+@recipe('notification.update-available', timeout=2400, desktop_drawn=True, red=in_turn.red)
 @in_turn.check
 def update_notification(ctx):
     """put.gd's own daily check finds a newer version and the desktop shows it. A click on the banner opens that release's page.

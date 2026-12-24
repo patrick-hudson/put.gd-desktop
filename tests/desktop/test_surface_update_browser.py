@@ -3,8 +3,19 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.lab.map_suite import suite
 from tools.lab.surface_driver import browser
+from tools.lab.surface_driver.api import REGISTRY
 from tools.lab.surface_driver.recipes import update_browser as links
+
+
+class RealDesktop(unittest.TestCase):
+    def test_both_refuse_before_anything_is_started(self):
+        for function in (links.update_links, links.update_notification):
+            recipe = next(r for r in REGISTRY if r.function is function)
+            self.assertEqual(recipe.needs, ())      # the driver sets these up before the check itself can say no
+            self.assertTrue(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'physical'))
+            self.assertIsNone(suite.parked(recipe.name, 'kubuntu-kde-wayland', 'guest'))
 
 
 class Address(unittest.TestCase):
