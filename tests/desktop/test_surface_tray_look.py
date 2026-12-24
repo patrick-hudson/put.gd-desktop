@@ -1408,9 +1408,9 @@ class ShowRecording(unittest.TestCase):
                 front[0] = 'review'
         other = SimpleNamespace(focus=lambda: front.__setitem__(0, 'other'))
         active = SimpleNamespace(id='r', pause=lambda: None, stop=lambda: None, uncover=None)
-        ctx = SimpleNamespace(profile={}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None, frame=lambda *_, **__: None, break_here=lambda: None,
-                              fixture=lambda name: other if name == 'settings-focus-loss' else active)
-        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=Mock(), _menu_frame=Mock(), _dismiss_menu=Mock(), _panel_in_sight=Mock(),
+        ctx = SimpleNamespace(profile={'window_titles': {'review': 'Review*'}}, red=False, focus=focus, wait=wait, expect=expect, note=lambda _: None,
+                              frame=lambda *_, **__: None, break_here=lambda: None, windows=lambda query: [query], fixture=lambda name: other if name == 'settings-focus-loss' else active)
+        with patch.multiple(tray, _local=lambda *_, **__: contextlib.nullcontext(), _menu=Mock(), _menu_frame=Mock(), _dismiss_menu=Mock(), _panel_in_sight=Mock(), _by_pixels=lambda _: False,
                             _row_names=lambda *_: next(rows), _press=press), \
                 patch.multiple(recording, _inspect=lambda *_: {'state': next(phases)}, _each=lambda ctx, act, look: (act(), look()), _tell=Mock()):
             recording.tray_menu_status(ctx)
@@ -1418,6 +1418,31 @@ class ShowRecording(unittest.TestCase):
     @staticmethod
     def fail_as_the_driver(words):
         raise RecipeFailed('timeout: ' + words)
+
+    def test_the_menu_waits_until_the_review_window_is_drawn_and_at_rest(self):
+        from PIL import Image
+        screens = [Image.new("RGB", (40, 30), colour) for colour in ("black", "grey", "white", "white", "white")]
+        for pixels, looks in ((True, 4), (False, 0)):      # black, grey, white and white again: at rest
+            left, opened, notes = iter(screens), iter(([], [], ["the window"])), []
+
+            def wait(ready, words, timeout=10, known=None):
+                self.assertEqual(words, "the review window is open")
+                while not ready():
+                    pass
+            target = SimpleNamespace(capture_image=Mock(side_effect=lambda head: next(left)))
+            ctx = SimpleNamespace(profile={"window_titles": {"review": "Review*"}}, windows=lambda query: next(opened), wait=wait, target=target, note=notes.append)
+            with patch.object(tray, "_by_pixels", return_value=pixels), patch.object(recording.time, "sleep"):
+                recording._review_drawn(ctx)
+            self.assertEqual((target.capture_image.call_count, notes), (looks, []))
+
+    def test_a_screen_that_never_rests_is_said_and_stops_nothing(self):
+        from PIL import Image
+        colours, notes = iter(range(200)), []
+        ctx = SimpleNamespace(profile={"window_titles": {"review": "Review*"}}, windows=lambda query: ["the window"], wait=lambda ready, words, timeout=10: ready(),
+                              target=SimpleNamespace(capture_image=lambda head: Image.new("RGB", (40, 30), (next(colours), 0, 0))), note=notes.append)
+        with patch.object(tray, "_by_pixels", return_value=True), patch.object(recording.time, "sleep"):
+            recording._review_drawn(ctx)
+        self.assertEqual(notes, ["the screen with the review window did not come to rest within 6 s"])
 
     def test_only_the_click_brings_the_review_window_to_the_front(self):
         self.checked()
