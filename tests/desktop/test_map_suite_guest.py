@@ -31,10 +31,10 @@ class FakeGuest(guest.Guest):
         pass
 
 
-def attempt(tmp_path, run, red=None, broken=False, needs=None):
+def attempt(tmp_path, run, red=None, broken=False, needs=None, only=None):
     check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, lent=False, interactions=['cli.version'], checks=['some.check'], code='x@1')
     g = FakeGuest(tmp_path)
-    return guest.every_break(g, check) if broken else guest.attempt(g, check)
+    return guest.every_break(g, check, only) if broken else guest.attempt(g, check)
 
 
 def looked(g):
@@ -210,9 +210,13 @@ def test_a_break_that_cannot_occur_on_a_desktop_is_left_out_by_name(tmp_path):
     assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; left out here: elsewhere (this desktop has none)')
     assert [b['name'] for b in done['breaks']] == ['spoil'] and done['leftOut'] == [dict(name='elsewhere', reason='this desktop has none')]
     # The others have to be noticed all the same, and with none of them nothing was.
-    for number, breaks, result in ((1, (lambda g: None, elsewhere), PASSED), (2, (elsewhere,), COULDNT_RUN)):
+    (tmp_path / 'missed').mkdir()
+    assert attempt(tmp_path / 'missed', run, (lambda g: None, elsewhere), broken=True)['result'] == PASSED
+    for number, breaks, only, reason in ((1, (elsewhere,), None, 'this desktop has none'),
+                                         (2, (spoil, elsewhere), 'elsewhere', 'only elsewhere, 1 of 2 deliberate failures: this desktop has none')):
         (tmp_path / str(number)).mkdir()
-        assert attempt(tmp_path / str(number), run, breaks, broken=True)['result'] == result
+        done = attempt(tmp_path / str(number), run, breaks, broken=True, only=only)
+        assert (done['result'], done['reason'], [b['name'] for b in done['breaks']]) == (COULDNT_RUN, reason, ['elsewhere']) and 'leftOut' not in done
     (tmp_path / 'whole').mkdir()                    # without a break it is an ordinary "couldn't run"
     done = attempt(tmp_path / 'whole', lambda g: (_ for _ in ()).throw(guest.NotHere('this desktop has none')))
     assert done['result'] == COULDNT_RUN and 'notHere' not in done

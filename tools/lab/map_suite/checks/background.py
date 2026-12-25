@@ -243,7 +243,7 @@ def after_login(g):
     can_tell(g, seen)
     if seen['tray'] and g.desktop in ALWAYS_ICONS:
         why = CANT_OCCUR % ALWAYS_ICONS[g.desktop]
-        if g.broken:        # the last break is about the second half alone
+        if g.red is stays_silent:       # any other break should have been noticed by now, and passes here if it wasn't
             raise NotHere(why)
         return 'After a login put.gd ran with its icon in the bar and no window. ' + why
     g.expect_lab(not seen['tray'], 'the desktop still shows icons')

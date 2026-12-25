@@ -1,4 +1,5 @@
 """The check of put.gd after a login: it passes when everything works, and notices each thing that doesn't."""
+import argparse
 import datetime
 import json
 import os
@@ -10,7 +11,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.map_suite import guest, proof, results
-from tools.lab.map_suite.api import CouldntRun
+from tools.lab.map_suite.api import CouldntRun, PASSED
 from tools.lab.map_suite.checks import background
 from tools.lab.surface_map import proven
 
@@ -253,6 +254,29 @@ def test_there_the_first_three_breaks_count_and_the_last_cannot_occur(tmp_path, 
     with pytest.raises(guest.NotHere if red is background.stays_silent else guest.Failed):
         background.after_login(Desktop(tmp_path, red=red))
     assert [p['shown_by'] for p in proof.read(tmp_path)['missed']] == SHOWN[:3][number:number + 1]
+
+
+@pytest.mark.parametrize('desktop', FOUR)
+@pytest.mark.parametrize('number', range(3))
+def test_there_one_of_the_first_three_that_goes_unnoticed_is_not_left_out(tmp_path, monkeypatch, number, desktop):
+    class Again(Desktop):
+        tag, end = 'v26.1224.11720-nightly', None
+
+        def go_back(self, name):
+            self.__dict__.update({k: v for k, v in Desktop(self.out, self.desktop).__dict__.items() if k in ('bar', 'entry', 'runs', 'wanted')})
+
+    def unnoticed(g):
+        pass
+    monkeypatch.setattr(Desktop, 'trouble', 'icons stay')
+    check = guest.CHECKS['background.start']
+    red = list(check.red)
+    monkeypatch.setattr(background, red[number].__name__, unnoticed)
+    red[number] = unnoticed
+    assert "can't occur here" in background.after_login(Desktop(tmp_path, desktop, red=unnoticed))
+    (tmp_path / 'all').mkdir()
+    done = guest.every_break(Again(tmp_path / 'all', desktop), argparse.Namespace(**{**vars(check), 'red': tuple(red)}))
+    assert done['result'] == PASSED
+    assert [b['name'] for b in done['breaks'] if b['result'] == PASSED] == ['unnoticed'] and [o['name'] for o in done['leftOut']] == ['stays_silent']
 
 
 def test_there_an_unanswered_question_is_no_pass(tmp_path, monkeypatch):

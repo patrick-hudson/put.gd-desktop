@@ -635,14 +635,16 @@ def breaks_of(check):
 
 def every_break(g, check, only=None):
     """The check once with each of its breaks, or with ONLY one. It failed as it should only if it noticed them all; otherwise the one it
-    missed counts. One that says NotHere is left out, and `leftOut` and the reason name it."""
+    missed counts. One that says NotHere is left out beside others, and `leftOut` and the reason name it."""
     breaks = [red for red in breaks_of(check) if only is None or red.__name__ == only]
     if not breaks:
         raise CouldntRun('the check has no deliberate failure called %r' % only)
     done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
     parts = [(red, r, r.pop('notHere', False)) for red, r in zip(breaks, done)]
     left_out, seconds = [dict(name=red.__name__, reason=r['reason']) for red, r, out in parts if out], sum(r['seconds'] for r in done)
-    if len(left_out) < len(parts):      # with none left nothing was noticed, and the check couldn't run
+    if len(left_out) == len(parts):     # then nothing was noticed, and the check couldn't run: that is no list with a gap
+        left_out = []
+    else:
         breaks, done = zip(*((red, r) for red, r, out in parts if not out))
     missed = next((r for r in done if r['result'] != FAILED), None)
     reason = missed['reason'] if missed else '; '.join(r['reason'] for r in done)
