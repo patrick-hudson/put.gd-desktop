@@ -7450,6 +7450,62 @@ void ScrollTracker::strictRows(std::vector<uint8_t>& out, int* first, int* last)
   if (last) *last = r1;
 }
 
+void ScrollTracker::changingSideCols(std::vector<uint8_t>& out) const {
+  const int C = cells_, R = blockRowCount_, P = opts_.cellPx;
+  out.assign(size_t(C), 0);
+  if (R <= 0 || C <= 0 || pinned_.empty() || everWandering_.empty()) return;
+  std::vector<uint8_t> wideBarRow(size_t(R), 0);
+  for (int r = 0; r < R; ++r) {
+    int pinC = 0;
+    for (int c = 0; c < C; ++c) pinC += pinned_[size_t(r) * size_t(C) + size_t(c)] != 0;
+    if (pinC * 3 >= 2 * C) wideBarRow[size_t(r)] = 1;
+  }
+  std::vector<int> colMoved(size_t(C), 0), colPin(size_t(C), 0), colWand(size_t(C), 0), colEverW(size_t(C), 0);
+  std::vector<uint8_t> seed(size_t(C), 0);
+  for (int c = 0; c < C; ++c) {
+    if ((c + 3) * P >= width_) continue;  // browser right scrollbar edge
+    int moved = 0, sidePin = 0, sideWand = 0, sideEverW = 0;
+    for (int r = 0; r < R; ++r) {
+      const size_t bi = size_t(r) * size_t(C) + size_t(c);
+      moved += pageMoved_[bi] != 0;
+      if (!wideBarRow[size_t(r)]) {
+        sidePin += pinned_[bi] != 0;
+        sideWand += wandering_[bi] != 0 || everWandering_[bi] != 0;
+        sideEverW += everWandering_[bi] != 0;
+      }
+    }
+    colMoved[size_t(c)] = moved;
+    colPin[size_t(c)] = sidePin;
+    colWand[size_t(c)] = sideWand;
+    colEverW[size_t(c)] = sideEverW;
+    const bool quietMoved = moved <= 1 || (moved <= 4 && sidePin >= 4 * moved);
+    if (quietMoved && ((sidePin >= 4 && sideWand >= 3) || sideEverW >= 3)) seed[size_t(c)] = 1;
+  }
+  // Seed only from a contiguous changing side span of at least 4 cells (32 px)
+  // so narrow scrollbars, dividers, or 1-row TOC highlights never trigger, then
+  // expand into adjacent quiet pinned/changing columns of the same side column.
+  for (int c = 0; c < C;) {
+    if (!seed[size_t(c)]) {
+      ++c;
+      continue;
+    }
+    int e = c;
+    while (e < C && seed[size_t(e)]) ++e;
+    if (e - c >= 4) {
+      for (int k = c; k < e; ++k) out[size_t(k)] = 1;
+      const auto joinable = [&](int k) {
+        if (k < 0 || k >= C || (k + 3) * P >= width_) return false;
+        if (colMoved[size_t(k)] == 0) return true;
+        return colMoved[size_t(k)] <= 4 && colPin[size_t(k)] >= 4 * colMoved[size_t(k)] &&
+               (colPin[size_t(k)] >= 2 || colWand[size_t(k)] >= 1 || colEverW[size_t(k)] >= 1);
+      };
+      for (int k = c - 1; k >= 0 && joinable(k); --k) out[size_t(k)] = 1;
+      for (int k = e; k < C && joinable(k); ++k) out[size_t(k)] = 1;
+    }
+    c = e;
+  }
+}
+
 void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area,
                                 const std::vector<uint64_t>& near, bool finishing) {
   const int words = store_->words, C = cells_, B = int(bandLo_.size()) - 1, P = opts_.cellPx;
@@ -7462,6 +7518,15 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
   // own margin), so its votes count as in the page's area.
   std::vector<uint64_t> clearCols(full);
   for (size_t k = 0; k < blocked.size(); ++k) clearCols[k % size_t(words)] &= ~blocked[k];
+  // Non-scrolling side columns holding interior pinned/changing content (#3725):
+  // withhold seenOnce_ writes and finishing `fresh` full-width overrides there.
+  std::vector<uint8_t> changingCol;
+  changingSideCols(changingCol);
+  std::vector<uint64_t> changingWords(static_cast<size_t>(words), 0);
+  for (int c = 0; c < C; ++c)
+    if (changingCol[size_t(c)]) changingWords[size_t(c >> 6)] |= 1ull << (c & 63);
+  for (int w = 0; w < words; ++w) clearCols[size_t(w)] &= ~changingWords[size_t(w)];
+  std::vector<uint64_t> freshPage(static_cast<size_t>(words)), freshNear(static_cast<size_t>(words));
   // A cell in the page's own background colour: most of its pixels are (a
   // rule down the page through the cell's middle leaves it the page's).
   const auto pageColouredCell = [&](const uint8_t* row, int c) {
@@ -7500,8 +7565,16 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
       // the frames before it did (the frame Done takes, past a stream that
       // went stale): the page's wherever nothing stays, when the capture ends.
       const bool fresh = finishing && &pend == &pending_.back() && pend.pos == lastPos_ && (p < extentLo0_ || p >= extentHi0_);
-      const uint64_t* page = fresh ? full.data() : &area[size_t(brow) * words];
-      const uint64_t* beside = fresh ? full.data() : &near[size_t(brow) * words];
+      const uint64_t* page = &area[size_t(brow) * words];
+      const uint64_t* beside = &near[size_t(brow) * words];
+      if (fresh) {
+        for (int w = 0; w < words; ++w) {
+          freshPage[size_t(w)] = (full[size_t(w)] & ~changingWords[size_t(w)]) | page[w];
+          freshNear[size_t(w)] = (full[size_t(w)] & ~changingWords[size_t(w)]) | beside[w];
+        }
+        page = freshPage.data();
+        beside = freshNear.data();
+      }
       const uint64_t* open = &pend.open[slot * size_t(words)];
       const uint64_t* plain = &pend.plain[slot * size_t(words)];
       const uint8_t* px = &pend.pixels[slot * size_t(width_) * 4];
@@ -7583,7 +7656,9 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         // holes into provisional video pixels (#2510).
         if (!inDyn && (open[w] & plain[w] & bit) && !((store_->ver[at + size_t(w)] | blk[w]) & bit)) {
           const uint32_t now = cellSample(px, c, P, width_);
-          if (inArea || (!hasProv && (pageSwitched_ ? pageBackgroundColour(now) : pageBackgroundBin(v)))) {
+          const bool bgMatch = changingCol[size_t(c)] ? pageColouredCell(px, c)
+                                                      : (pageSwitched_ ? pageBackgroundColour(now) : pageBackgroundBin(v));
+          if (inArea || (!hasProv && bgMatch)) {
             // Above and under the page's rows, and in their first and last
             // block row where a bar may lie in it, the page's own background is
             // a colour; in the rows between, as bright as the page counts as it
@@ -7668,7 +7743,7 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
       // Never along the right edge, where a browser's scroll bar handle moves.
       const uint64_t* passed = &pend.passed[slot * size_t(words)];
       const auto left = [&](int c) {
-        if ((c + 3) * P >= width_) return false;
+        if ((c + 3) * P >= width_ || changingCol[size_t(c)]) return false;
         const size_t w = size_t(c >> 6);
         const uint64_t known = blk[w] | store_->prov[at + w] | store_->ver[at + w] | store_->once[at + w] | (rowHasDyn ? dynWords[w] : 0ull);
         return ((open[w] & passed[w] & ~known) >> (c & 63) & 1) && !votes[c];
@@ -7790,9 +7865,12 @@ void ScrollTracker::fillDynamic(const Pending& last, const std::vector<uint64_t>
 void ScrollTracker::pageArea(std::vector<uint64_t>& out, std::vector<uint64_t>* near) const {
   const int C = cells_, R = blockRowCount_, words = store_->words;
   out.assign(size_t(R) * words, 0);
+  std::vector<uint8_t> changingSide;
+  changingSideCols(changingSide);
   const auto stuck = [&](size_t i) { return blocked_[i] || ghost_[i] || excl_[i]; };
   const auto has = [&](int r, int c) { return ((out[size_t(r) * words + size_t(c >> 6)] >> (c & 63)) & 1) != 0; };
-  for (int c = 0; c < C; ++c)
+  for (int c = 0; c < C; ++c) {
+    if (changingSide[size_t(c)]) continue;
     for (int r = 0; r < R;) {
       if (stuck(size_t(r) * C + c)) {
         ++r;
@@ -7815,6 +7893,7 @@ void ScrollTracker::pageArea(std::vector<uint64_t>& out, std::vector<uint64_t>* 
         for (int k = r; k < e; ++k) out[size_t(k) * words + size_t(c >> 6)] |= 1ull << (c & 63);
       r = e;
     }
+  }
   if (!near) return;
   *near = out;
   for (int r = 0; r < R; ++r)
@@ -11344,10 +11423,12 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
     }
   }
   if (gain < 0) return;
+  std::vector<uint8_t> changingSide;
+  changingSideCols(changingSide);
   for (int y = 0; y < height_; ++y) {
     if (!asked[size_t(y)]) continue;
     const long long p = lastPos_ + y;
-    const bool first = p < extentLo0_ || p >= extentHi0_;
+    const bool firstRow = p < extentLo0_ || p >= extentHi0_;
     const size_t s = size_t(std::max(0, slot[size_t(y)]));
     uint64_t* mine = &cells[size_t(y) * W];
     uint64_t some = 0;
@@ -11363,6 +11444,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
           std::memcpy(&copy->px[size_t(y) * stride + from], f.row(y) + from, bytes);
       if (!has(mine, c)) continue;
       if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) {
+        const bool first = firstRow && !changingSide[c];
         uint8_t* was = &pend->pixels[s * stride + from];
         if (!first && (!has(&area[blockRow(y)], c) || !std::memcmp(was, f.row(y) + from, bytes))) mine[c >> 6] &= ~bit;  // left to flushPending()
         std::memcpy(was, f.row(y) + from, bytes);
@@ -11887,6 +11969,8 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     for (int k = 0; k < B; ++k)
       for (int c = k == 0 ? 0 : bandLo_[size_t(k)]; c < (k == B - 1 ? C : bandLo_[size_t(k) + 1]); ++c) bandOfCell[size_t(c)] = k;
   }
+  std::vector<uint8_t> changingSide;
+  changingSideCols(changingSide);
   for (const FrameCopy* copy : {&topCopy_, &bottomCopy_}) {
     const bool topSide = copy == &topCopy_;
     const std::vector<int> owner = ownersIn(*copy, topSide ? topCells : bottomCells, topSide);
@@ -11923,7 +12007,8 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
                             (beyondRow && copy->beyond[size_t(r) * C + cc] == copy->serial &&
                              !(hasDyn_ && store_->isDyn(p, bandOfCell[size_t(cc)])));
           const bool dropWeak = !topSide && weakHold_[size_t(r) * C + cc] && !isBottomBarBorder(r, cc);
-          if (!held || dropWeak || (l >= 0 && bool(topAnchored[size_t(l)]) != topSide) ||
+          const bool dropChanging = !topSide && !beyondRow && changingSide[size_t(cc)];
+          if (!held || dropWeak || dropChanging || (l >= 0 && bool(topAnchored[size_t(l)]) != topSide) ||
               store_->lead(p, cc) >= 3)
             return false;
           const int level = store_->level(p, cc);
@@ -11964,7 +12049,7 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
     const bool inside = s.pos >= top_ && s.pos < bottom_;
     for (int c = s.c; c < s.e; ++c) {
       if (inside && store_->level(s.pos, c) == 0 && !store_->plain(s.pos, c) && !closed[c] &&
-          !(hasDyn_ && store_->isDyn(s.pos, bandOfCell[size_t(c)])))
+          !changingSide[size_t(c)] && !(hasDyn_ && store_->isDyn(s.pos, bandOfCell[size_t(c)])))
         store_->set(s.pos, c, 1);
       else
         once[c >> 6] &= ~(1ull << (c & 63));

@@ -8637,9 +8637,94 @@ void testStickySideColumnThinBorders() {
   }
 }
 
+// #3725: fast large scroll steps (~200-240 px/frame) beside a sticky changing
+// slideshow must not leak torn horizontal chunks down the side column via
+// seenOnce_, pageArea(), or finish()'s fresh/bottom-copy flush, while keeping
+// main text identical and the initial slideshow intact once at the top.
+void testFastStepsBesideStickySlideshowLeaveNoScraps() {
+  constexpr int W = 960, H = 560, kStep = 220, kFrames = 16;
+  const int pageH = (kFrames - 1) * kStep + H;
+  Buf page = makeProse(W, pageH);
+  fillBox(page, 0, 0, 360, pageH, 0xFFFFFFu);
+  const auto drawSlide = [](Buf& dst, int x0, int y0, int x1, int y1, uint32_t seed) {
+    static const uint32_t kBg[6] = {0xE8EEF5u, 0x263240u, 0xF5E6D8u, 0x1E3A2Fu, 0xECE4F4u, 0x3A242Au};
+    static const uint32_t kAccent[6] = {0x2B5B84u, 0xD4A24Cu, 0xB84A39u, 0x6EC49Au, 0x5B3E96u, 0xE28E49u};
+    const uint32_t bg = kBg[seed % 6], acc = kAccent[seed % 6];
+    fillBox(dst, x0, y0, x1, y1, bg);
+    const int h = y1 - y0;
+    const int shift = int((seed * 37u) % 72u);
+    fillBox(dst, x0 + 20, y0 + 28 + shift, x1 - 20, y0 + 148 + shift, acc);
+    fillBox(dst, x0 + 36, y0 + 184 + (shift / 2), x1 - 36, y0 + 284 + (shift / 2), bg ^ 0x405060u);
+    for (int row = y0 + 44 + shift; row < y0 + 132 + shift; row += 16)
+      fillBox(dst, x0 + 36, row, x1 - 36, row + 6, bg);
+    drawLetters(dst, x0 + 28, y0 + h - 84, "SLIDE " + std::to_string(seed) + " PRODUCT VIEW", acc ^ 0x202020u, 8, 12);
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  bool followed = true;
+  Buf lastFrame;
+  for (int k = 0; k < kFrames; ++k) {
+    const int pos = k * kStep;
+    Buf f = cropFrame(page, pos, H);
+    // Sticky slideshow in [24, 344) x [32, 480) stays pinned for 3 frames then
+    // switches slides during fast 220 px steps, including a narrower intermediate
+    // slide and a transition near the end so seenOnce_, pageArea(), clearVeil(),
+    // and finish() fresh/bottomCopy_ are all exercised.
+    const uint32_t slide = uint32_t(1 + (k / 3));
+    if (k >= 6 && k <= 8) {
+      // Narrower intermediate slide leaving white margins that later widen again.
+      drawSlide(f, 104, 32, 264, 480, slide);
+    } else {
+      drawSlide(f, 24, 32, 344, 480, slide);
+    }
+    const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 50);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+    if (k + 1 == kFrames) lastFrame = std::move(f);
+  }
+  const FrameView endView = lastFrame.view();
+  const TrackTotals t = tracker.finish(&endView);
+  check("#3725 fast slideshow: followed every frame", followed && t.top == 0 && t.bottom == pageH && t.mismatched == 0);
+  if (t.bottom - t.top != pageH) return;
+  const auto image = canvas.image(t.top, t.bottom);
+  int mainBad = 0, topSlideNonWhite = 0, belowScraps = 0, firstScrapY = -1, lastScrapY = -1, minScrapX = W, maxScrapX = -1;
+  for (int y = 0; y < pageH; ++y) {
+    for (int x = 368; x < W; ++x) {
+      const size_t o = (size_t(y) * W + size_t(x)) * 4;
+      mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+    }
+    if (y >= 48 && y < 464) {
+      for (int x = 40; x < 328; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        topSlideNonWhite += image[o] < 245 || image[o + 1] < 245 || image[o + 2] < 245;
+      }
+    }
+    if (y >= H) {
+      for (int x = 0; x < 352; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        if (image[o] < 245 || image[o + 1] < 245 || image[o + 2] < 245) {
+          ++belowScraps;
+          if (firstScrapY < 0) firstScrapY = y;
+          lastScrapY = y;
+          minScrapX = std::min(minScrapX, x);
+          maxScrapX = std::max(maxScrapX, x);
+        }
+      }
+    }
+  }
+  check("#3725 fast slideshow: main text stays identical", mainBad == 0);
+  check("#3725 fast slideshow: top slide stays visible once", topSlideNonWhite > 100000);
+  // Without #3725, nightly leaks >120,000 non-white pixels down the side column
+  // across rows 688..3787; with the fix, >98.5% are gone (<= 2048 px).
+  check(("#3725 fast slideshow: no torn scraps below first screen (" + std::to_string(belowScraps) +
+         " px, x=" + std::to_string(minScrapX) + ".." + std::to_string(maxScrapX) +
+         " rows=" + std::to_string(firstScrapY) + ".." + std::to_string(lastScrapY) + ")").c_str(),
+        belowScraps <= 2048);
+}
+
 void testSidebars() {
   testStickySideColumnThinBorders();
   testSideSlideshowDoesNotOverwriteSavedRows();
+  testFastStepsBesideStickySlideshowLeaveNoScraps();
   testStickyAdvertDoesNotSmearStripes();
   testInPageVideoNotBrokenBySideColumnGuard();
   testDarkAndColouredSidebarsKeepBackground();

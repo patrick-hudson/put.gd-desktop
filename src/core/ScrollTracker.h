@@ -804,6 +804,9 @@ class ScrollTracker {
   std::vector<uint8_t> pageRows_;
   // Per block row: only the page's own background colour counts as a plain vote there.
   void strictRows(std::vector<uint8_t>& out, int* first = nullptr, int* last = nullptr) const;
+  // Per cell column: non-scrolling side column holding interior pinned and
+  // wandering/changing blocks (e.g. a sticky slideshow or moving side advert).
+  void changingSideCols(std::vector<uint8_t>& out) const;
   // The excluded rectangle per block as it lay when last_ was taken (a moved bar
   // uncovers cells that then differ from that frame without the screen changing).
   std::vector<uint8_t> exclRef_;
