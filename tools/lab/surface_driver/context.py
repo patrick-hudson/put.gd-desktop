@@ -830,7 +830,7 @@ class DriverContext(Context):
             for beside in (3 if x >= 3 else -3, 0):
                 self.target.pointer(x-beside,y,w,h,head=head)
                 time.sleep(.05)
-        elif self.target.physical and not (self.target.run / 'qmp.sock').exists():
+        elif getattr(self, 'host', None) == 'container':
             # As rfb.RFB.click does: krfb behind x11vnc loses a press that arrives together with a move.
             self.target.pointer(x,y,w,h,head=head)
             time.sleep(.05)
@@ -925,7 +925,7 @@ class DriverContext(Context):
         last = [start]
         with armed(self.review):
             try:
-                if self.target.physical and not (self.target.run / 'qmp.sock').exists():
+                if getattr(self, 'host', None) == 'container':
                     self.target.pointer(*start,w,h,head=head)
                     time.sleep(.05)
                 self._press(*start,w,h,button,head)
