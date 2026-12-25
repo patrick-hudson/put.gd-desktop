@@ -263,17 +263,25 @@ waits for its restart, Settings → Updates names the file.
 still the file put.gd made: in the AppImage's folder, with the recorded inode, size and
 modification time. The device number isn't compared, because btrfs assigns a new one per mount
 across reboots ([#3979](https://github.com/putgd/put.gd-desktop/issues/3979)). If the file is
-still there and the comparison or removal fails, put.gd leaves the file alone and keeps its
-`backup` note in `update-install.json`; when the comparison fails it also records that path in
-`keptBackups` (pruned once the file is gone), so a backup you renamed, edited or replaced stays
-where it is across later updates too. If the new version never starts, the backup stays too.
+still there because the comparison failed or it couldn't be removed, put.gd keeps its `backup`
+note in `update-install.json`. When the comparison fails it leaves the file alone and records
+that path in `keptBackups` (pruned once the file is gone), so a backup you edited or replaced in
+place stays where it is across later updates too; a renamed backup is left alone unless its new
+name is another `.putgd-update-backup-VERSION.AppImage` name for an older version. If the new
+version never starts, the backup stays too.
 
-When no update, staging folder, `backup` note or `restored` rollback marker is open (a `restored`
-marker clears on the next in-app install), put.gd also removes older
-`.putgd-update-backup-VERSION.AppImage` files left beside the running AppImage by earlier updates,
-only when every check fits: exact filename with a release version older than the running one, in
-the running AppImage's folder, a regular file owned by this user with one hard link, valid
-AppImage type-2 header, and not in `keptBackups`. Anything else stays untouched.
+When the running build has a release version and no update, staging folder, `backup` note,
+`restored` rollback marker (cleared on the next in-app install) or unreadable `update-install.json`
+is open, put.gd also removes older `.putgd-update-backup-VERSION.AppImage` files left beside the
+running AppImage by earlier updates. A file is removed only when every check fits:
+
+- exact filename `.putgd-update-backup-VERSION.AppImage` with a release version older than the
+  running one (numbered copies such as `…-2.AppImage` are left alone);
+- in the running AppImage's folder;
+- a regular file owned by this user with one hard link, valid AppImage type-2 header, and not in
+  `keptBackups`.
+
+Anything else stays untouched.
 
 **Going back by hand.** If the new version crashes or won't open:
 
