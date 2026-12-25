@@ -1520,10 +1520,12 @@ asyncio.run(main())
         if not still_drawn(self.target.capture_image(head)):
             raise RecipeBlocked('the drawn target moved or was covered before the input')
         if wheel:
-            if getattr(self, 'host', None) == 'container':
-                return self.target.scroll_vnc(x, y, wheel)
             if self.target.physical:
-                raise RecipeBlocked('wheel input on a drawn target is for guests and containers only')
+                if getattr(self, 'host', None) != 'container':
+                    raise RecipeBlocked('wheel input on a drawn target is for guests and containers only')
+                if head:
+                    raise RecipeBlocked('physical VNC scroll supports only the configured head')
+                return self.target.scroll_vnc(x, y, wheel)
             self.target.pointer(x, y, w, h, head=head)
             button = 'wheel-up' if wheel > 0 else 'wheel-down'
             for _ in range(abs(wheel)):

@@ -845,9 +845,15 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
 
     def _read_display(self, head, patience):
         Image,_,_ = image_modules()
-        if desktop_lock.in_container() and shutil.which('wayvnc'):
+        container = self.physical and desktop_lock.in_container()
+        if container and shutil.which('wayvnc'):
+            from tools.lab.record_run import session_environment
             # It draws the pointer into its pictures, and stops answering when it is asked for it apart.
-            shot = subprocess.run(['timeout', '10', 'grim', '-t', 'ppm', '-'], capture_output=True)
+            try:
+                shot = subprocess.run(['grim', '-t', 'ppm', '-'], capture_output=True, env=session_environment()[0],
+                                      timeout=10 if patience is None else patience)
+            except subprocess.TimeoutExpired as error:
+                raise TimeoutError('grim timed out taking a picture of the screen') from error
             if shot.returncode:
                 raise RuntimeError('grim could not take a picture of the screen')
             return Image.open(io.BytesIO(shot.stdout)).convert('RGB')
@@ -858,7 +864,7 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             client = None
             try:
                 # A guest's pictures have no pointer in them. A container's have one only when they are asked for it.
-                more = {'pointer': False} if desktop_lock.in_container() else {}
+                more = {'pointer': False} if container else {}
                 client = rfb.RFB(port, **more) if patience is None else rfb.RFB(port, timeout=patience, **more)
                 width, height, pixels = client.frame()
                 return Image.frombytes('RGB', (width, height), pixels, 'raw', 'BGRX')

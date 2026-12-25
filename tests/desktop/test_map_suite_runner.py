@@ -163,6 +163,17 @@ class Chosen(unittest.TestCase):
 
 
 class Parked(unittest.TestCase):
+    def test_fedora_container_can_run_nightly_checks_without_unparking_everything(self):
+        desktop = 'fedora-gnome-wayland'
+        with mock.patch.object(suite.desktop_lock, 'in_container', return_value=False):
+            self.assertEqual(suite.choose('outcomes.*', desktop), [])
+        with mock.patch.object(suite.desktop_lock, 'in_container', return_value=True):
+            recipes = suite.choose('outcomes.*', desktop)
+            self.assertTrue(recipes)
+            for recipe in recipes:
+                self.assertIsNone(suite.parked(recipe.name, desktop, 'physical'), recipe.name)
+            self.assertTrue(suite.parked('editor.held_modifiers', desktop, 'physical'))
+
     def test_every_parked_name_is_a_recipe(self):
         """A renamed recipe would silently start again where it can't run, or never start where it can."""
         from tools.lab.surface_driver.run import discover

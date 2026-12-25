@@ -828,7 +828,7 @@ def main(argv=None):
     try:
         profile=load_profile(args.desktop,args.profiles)
         if args.host == 'container':
-            profile=merge(profile,own_desktop(args.desktop,args.package))
+            profile=merge(profile,own_desktop(args.desktop,args.package,args.profiles))
             if profile.get('compositor', {}).get('kind') == 'toplevel-pixels':
                 # labwc can't list window positions. Clear the banner over History, then verify the button again.
                 profile['compositor']['clear_banners_only'] = True

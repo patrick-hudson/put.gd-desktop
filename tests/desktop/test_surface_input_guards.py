@@ -364,6 +364,10 @@ class DrawnTargets(unittest.TestCase):
             ctx.click_drawn(50, 60, 0, lambda image: True, wheel=-3)
         ctx.target.scroll_vnc.assert_not_called()
         ctx.host = 'container'
+        ctx._dimensions = Mock(return_value=(1920, 1080))
+        with self.assertRaisesRegex(RecipeBlocked, 'configured head'):
+            ctx.click_drawn(50, 60, 1, lambda image: True, wheel=-3)
+        ctx.target.scroll_vnc.assert_not_called()
         ctx.click_drawn(50, 60, 0, lambda image: True, wheel=-3)
         ctx.target.scroll_vnc.assert_called_once_with(50, 60, -3)
 
