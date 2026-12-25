@@ -413,8 +413,10 @@ class Hand:
 
     def __init__(self, folder):
         self.folder = folder
+        self.input_errors = (Stuck,)
         if CONTAINER.exists():
             import desktop_input
+            self.input_errors += (desktop_input.NoInput,)
             self.devices = self.pad = desktop_input.devices()
         else:
             from uinput import Devices
@@ -672,7 +674,7 @@ class Hand:
                         break
                     getattr(self, name)(*values)
                     result["steps"] += 1
-            except Stuck as error:
+            except self.input_errors as error:
                 result["stuck"] = str(error)
             done, result["away"], result["without"] = plan["id"], self.away, self.without
             put(self.folder / "hand-done.json", result)

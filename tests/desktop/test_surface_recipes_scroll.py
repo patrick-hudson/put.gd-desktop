@@ -697,9 +697,9 @@ class ABrowserThatEnds(unittest.TestCase):
 
 
 class ChromeOnNixOS(unittest.TestCase):
-    """Google's package doesn't start there. The lab brings Chromium, and only there may it take Chrome's place."""
+    """NixOS needs Chromium. A lab container can use it when Chrome is missing."""
 
-    def starts(self, asked, nixos, *installed):
+    def starts(self, asked, nixos, *installed, container=False):
         import json
         with tempfile.TemporaryDirectory() as folder:
             (programs := Path(folder, "bin")).mkdir()
@@ -708,10 +708,13 @@ class ChromeOnNixOS(unittest.TestCase):
                 (programs / name).chmod(0o755)
             if nixos:
                 Path(folder, "NIXOS").touch()
+            if container:
+                Path(folder, "session.env").touch()
 
             def on_the_desktop(code):
                 self.assertIn("'/etc/NIXOS'", code)
                 code = code.replace("'/etc/NIXOS'", repr(folder + "/NIXOS"))
+                code = code.replace("'/etc/lab/session.env'", repr(folder + "/session.env"))
                 return json.loads(subprocess.run([sys.executable, "-c", code], env={"PATH": str(programs), "HOME": folder},
                                                  capture_output=True, text=True, check=True).stdout)
             scope = SimpleNamespace(root=folder, token="0123456789", json=on_the_desktop, defer=lambda *a, **k: None, launch=lambda argv, name: argv)
@@ -723,7 +726,11 @@ class ChromeOnNixOS(unittest.TestCase):
                 return str(error)
             return s.app, Path(command[0]).name
 
-    def test_only_there_chromium_is_taken(self):
+    def test_container_prefers_chrome_and_can_use_chromium(self):
+        self.assertEqual(self.starts("chrome", False, "chromium", container=True), ("chromium", "chromium"))
+        self.assertEqual(self.starts("chrome", False, "chromium", "google-chrome", container=True), ("chrome", "google-chrome"))
+
+    def test_nixos_uses_chromium_even_outside_the_lab(self):
         self.assertEqual(self.starts("chrome", True, "chromium", "firefox"), ("chromium", "chromium"))
         self.assertIn("Chromium shows the page in Chrome's place", " ".join(self.said))
         self.assertEqual(self.starts("chromium", True, "chromium"), ("chromium", "chromium"))
