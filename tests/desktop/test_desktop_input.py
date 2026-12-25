@@ -1,6 +1,7 @@
 """The container lab's keyboard and mouse: what every desktop's class shares, without a desktop."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -56,6 +57,15 @@ class Devices(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
+    def test_an_unmapped_key_never_reaches_xtest(self):
+        with mock.patch.object(desktop_input.ctypes, 'CDLL') as lib:
+            lib.return_value.XOpenDisplay.return_value = 1
+            lib.return_value.XStringToKeysym.return_value = 0
+            lib.return_value.XKeysymToKeycode.return_value = 0
+            with self.assertRaises(desktop_input.NoInput):
+                desktop_input.X11().key('down', True)
+            lib.return_value.XTestFakeKeyEvent.assert_not_called()
+
     def test_x11_has_a_name_for_every_key(self):
         its_own = {'space', 'minus', 'equal', 'comma', 'slash'}      # X calls these the same
         self.assertEqual({name for name in uinput.KEYS if len(name) > 1} - set(desktop_input.X11.NAMES), its_own)
@@ -69,6 +79,20 @@ class Names(unittest.TestCase):
 
 
 class Hand(unittest.TestCase):
+    def test_a_disconnected_mouse_reports_the_stuck_step(self):
+        plasma = desktop_input.Plasma.__new__(desktop_input.Plasma)
+        plasma.ei = {'event_get_type': lambda event: plasma.DISCONNECT}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(scroll_host, 'CONTAINER', Path(__file__)), \
+                mock.patch.dict(sys.modules, desktop_input=desktop_input), mock.patch.object(desktop_input, 'devices', return_value=plasma):
+            hand = scroll_host.Hand(Path(folder))
+            scroll_host.put(hand.folder / 'hand.json', {'id': 1, 'steps': [['click']]})
+            def disconnect(*args):
+                (hand.folder / 'stop').touch()
+                plasma._heard(1)
+            plasma.button = disconnect
+            hand.run()
+            self.assertIn('disconnected', scroll_host.get(hand.folder / 'hand-done.json')['stuck'])
+
     def test_in_a_container_one_remote_control_is_mouse_and_touchpad(self):
         with mock.patch.object(scroll_host, 'CONTAINER', Path(__file__)), mock.patch.dict(sys.modules, desktop_input=desktop_input), \
                 mock.patch.object(desktop_input, 'devices', Recorder):
