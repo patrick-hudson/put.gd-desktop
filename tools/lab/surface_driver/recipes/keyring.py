@@ -462,7 +462,9 @@ def locked_keyring(ctx):
     scope.defer('the screen', ctx.clear_screen, priority=-1)   # or the notice of the last upload lies over the next check's screen
     scope.defer("the desktop's keyring", lambda: restore(ctx, scope, was))
     scope.defer('the settings', lambda: scope.patch({'actions': {'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}}, 'profiles': []}))
+    from . import outcomes
     try:
+        outcomes._show_banners(ctx, scope)      # the lab's GNOME guests keep every banner back but an urgent one, and put.gd sends none of those
         lock(ctx, scope)
         profile = {'id': 'surface-proton', 'label': 'Proton Drive', 'provider': 'proton-drive',
                    'settings': {'accountRootUid': 'A' * 22 + '~' + 'B' * 22, 'folderUid': 'A' * 22 + '~' + 'C' * 22, 'shareByDefault': False,
