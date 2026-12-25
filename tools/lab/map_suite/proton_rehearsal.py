@@ -1,4 +1,4 @@
-"""The clean-up of the Proton checks in a real guest, without a session: `proton.py rehearse`.
+"""The clean-up of the Proton checks and their clicks in History in a real guest, without a session: `proton.py rehearse`.
 
 The guest, put.gd, the cut in the network and every step of the clean-up are the real ones. Made up are only the links and Proton's answers;
 the stand-in still needs the network for each of them. Each part is one way in which a check can end, with something made to fail on purpose."""
@@ -54,6 +54,70 @@ real.call, real.ended, real.sharing, real.link_of = call, ended, sharing, lambda
 real.rows = lambda: [dict(id=id, operationId=id, profileId=real.MINE, uploadStatus='uploaded') for id in links]
 real.asked = lambda id: dict(opens=links[id] != 'revoked')
 in_guest.COMMANDS = dict(make=make, upload=upload, tidy=real.quiet(real.tidy))
+raise SystemExit(in_guest.main())
+'''
+# Made up: that an upload to the lab's own S3 server went to Proton, and its link. History, its buttons and what they start are the real ones.
+MADE_UP = '''#!/usr/bin/env python3
+import json, sqlite3, sys
+import in_guest
+import proton_guest as real
+
+FILE = in_guest.DATA / 'history.sqlite'
+
+
+def changed(value, link):
+    if isinstance(value, list):
+        return [changed(more, link) for more in value]
+    if not isinstance(value, dict):
+        return value
+    value = {key: changed(more, link) for key, more in value.items()}
+    if 'providerId' in value and 'profileId' in value:
+        value.update(providerId='proton-drive', profileId=real.MINE, settings=dict(accountRootUid='made-up-root', folderUid='made-up-folder', folderName='made-up-folder-20261224T010203Z'))
+    if 'objectReference' in value and 'destination' in value:
+        value.update(objectReference=dict(nodeUid='made-up-file', folderUid='made-up-folder'), directUrl=link)
+    if 'uploadStatus' in value:
+        value['shareStatus'] = 'shared' if link else 'private'
+    return value
+
+
+def write(link):
+    with sqlite3.connect(FILE, timeout=20) as connection:
+        for table in ('history', 'operations', 'item_state'):
+            for id, data in connection.execute('SELECT id, data FROM ' + table).fetchall():
+                connection.execute('UPDATE %s SET data = ? WHERE id = ?' % table, (json.dumps(changed(json.loads(data), link)).encode(), id))
+        connection.execute('UPDATE history SET profile_id = ?', (real.MINE,))
+
+
+def upload():
+    """One upload in History as the check leaves it, in the same put.gd that made it: private, without a link."""
+    (in_guest.WORK / 'proton-names.json').write_text('{}')      # a loan brings its own
+    endpoint, in_guest.PROFILE = in_guest.s3(), real.MINE
+    in_guest.patch(dict(profiles=[dict(
+        id=real.MINE, label='Proton test', provider='s3', credentials=dict(mode='session', reference=None),
+        settings=dict(aclMode='public-read', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint, lowSpeedBytesPerSecond=1,
+                      lowSpeedTimeSeconds=60, objectPrefix='map/', publicUrlBase=endpoint + '/fixture', region='us-east-1', requestTimeoutMs=60000, storageClass='STANDARD'))]))
+    in_guest.store_key()
+    id = real.upload('history')['id']
+    write('')
+    return dict(id=id)
+
+
+def share():
+    """As after Create share link: the link is there, and History shows the upload again."""
+    write('https://drive.proton.me/urls/' + 'MADEUP0000#madeupmadeup')
+    row = real.rows()[0]['id']
+    in_guest.call('ui.history', dict(action='clearSelection'))
+    real.in_history(row)
+    return state()
+
+
+def state():
+    row = real.rows()[0]
+    detail = in_guest.call('history.detail', dict(id=row['id']))
+    return dict(id=row['id'], share=detail.get('shareStatus'), link=bool(real.link_of(row['id'])))
+
+
+in_guest.COMMANDS = dict(upload=upload, share=share, state=state)
 raise SystemExit(in_guest.main())
 '''
 BROKEN = '/var/tmp/putgd-map-broken'        # in front of the guest's own programs, for the step that mends the network
@@ -117,14 +181,55 @@ def part(g, out, name, number, cut=False, broken=None, stuck=False, upload=False
     return wrong, took, limit
 
 
-def run(g, out):
+def clicks(g, out):
+    """What went otherwise than it has to when the buttons of an upload's details in History are clicked without a network, as a list."""
+    from tools.lab.map_suite.app import start
+    from tools.lab.map_suite.checks import proton as checks
+    folder = out / 'rehearsal-clicks'
+    folder.mkdir()
+    before, g.check_out = g.check_out, folder
+    wrong = []
+    try:
+        g.put(Path(__file__).parents[1] / 'surface_driver/fixtures/s3_server.py')
+        with tempfile.TemporaryDirectory() as place:
+            (Path(place) / 'made_up.py').write_text(MADE_UP)
+            g.put(Path(place) / 'made_up.py')
+        proton.tell(g, 'forget')
+        start(g)
+        row = g.ask('upload', 240, script='made_up.py')
+        proton.tell(g, 'in_history', id=row['id'])
+        for name in ('Create share link', 'Inspect link', 'Revoke link…'):
+            if name != 'Create share link':
+                g.ask('share', script='made_up.py')
+            picture = name.replace(' ', '-').strip('…').lower()
+            guest.Guest.frame(g, 'before-' + picture)
+            with proton.offline(g):
+                try:
+                    checks.under_history(g, name)
+                    if name == 'Revoke link…':
+                        g.click(checks.QUESTION, 'Revoke link')
+                    if not proton.tell(g, 'outcome', id=row['id'])['new']:
+                        wrong.append('a click on %s did nothing' % name)
+                except guest.CouldntRun as error:
+                    wrong.append(str(error))
+                    guest.Guest.frame(g, picture)      # nothing of an account is on this screen
+    finally:
+        g.check_out = before
+    guest.nightly.save(folder / 'clicks.json', dict(wrong=wrong))
+    return wrong
+
+
+def run(g, out, short=False):
     """name -> what went wrong in it."""
+    found = {'the buttons in History without a network': clicks(g, out)}
+    print('%s the buttons in History without a network: %s' % (utc(), '; '.join(found['the buttons in History without a network']) or 'as it has to be'), flush=True)
+    if short:
+        return found
     g.put(Path(__file__).with_name('proton_guest.py'), 'proton_real.py')
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / 'proton_guest.py').write_text(STAND_IN)
         g.put(Path(folder) / 'proton_guest.py')
     print('%s root has the PATH %s, and `sudo` in the session gives %s' % (utc(), g.root('echo "$PATH"').strip(), g.ssh('sudo -n -l 2>/dev/null | grep -o "secure_path=[^,]*" || echo no secure_path').strip()), flush=True)
-    found = {}
     for number, (name, more) in enumerate(PARTS.items()):
         found[name], took, limit = part(g, out, name, number, **more)
         print('%s %s: %s (%d of %d seconds)' % (utc(), name, '; '.join(found[name]) or 'as it has to be', took, limit), flush=True)

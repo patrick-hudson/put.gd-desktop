@@ -75,10 +75,10 @@ def clean(value):
     return [clean(more) for more in value] if isinstance(value, (list, tuple)) else value
 
 
-def search(*folders):
-    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one counts."""
+def search(*folders, lent=True):
+    """(how many of them each kept file still has, how many files there are). Nobody can search a picture, so each one of a guest that was LENT the session counts."""
     files = [p for folder in folders for p in sorted(folder.rglob('*')) if p.is_file()]
-    found = {p: 1 if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
+    found = {p: int(lent) if p.suffix in ('.png', '.ppm', '.jpg') else len(NAMES.findall(p.name + '\n' + p.read_bytes().decode(errors='replace'))) for p in files}
     return {p: n for p, n in found.items() if n}, len(files)
 
 
@@ -353,7 +353,7 @@ class Lent(guest.Guest):
 
     def ask(self, command, timeout=120, script='in_guest.py', **arguments):
         """Every answer goes into the log, so only those are asked for that can't have a link in them, or anything of the account."""
-        if script == 'in_guest.py' and command not in ('spot', 'start', 'processes', 'seed') and (
+        if script == 'in_guest.py' and command not in ('spot', 'reached', 'start', 'processes', 'seed') and (
                 command != 'call' or arguments['method'] not in ('ui.show', 'ui.page')):
             self._never()
         if script == 'proton_guest.py' and command == 'upload':
@@ -424,6 +424,19 @@ def planned(out):
     return plan, dict(guest.rows()[plan['desktop']], package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
 
 
+@contextlib.contextmanager
+def no_pictures():
+    """While the session is in the guest nothing takes a picture of its screen, on any way: Settings shows the account, and History the link."""
+    def refuse(*_, **__):
+        raise CouldntRun('no picture is taken while the Proton session is in the guest')
+    takes, lab.screenshot = lab.screenshot, refuse
+    try:
+        yield
+    finally:
+        lab.screenshot = takes
+
+
+@no_pictures()
 def lent(out):
     """COMMAND. It doesn't carry the job's mark: the guard ends the checks, and not this, which then takes back what they left open."""
     for number in (signal.SIGTERM, signal.SIGHUP):
@@ -461,6 +474,7 @@ def take_back(out):
         time.sleep(5)       # and once more, while there is time for all of it
 
 
+@no_pictures()
 def checks(out):
     """Each check and then its deliberate failures, all in this one loan."""
     run, loan = note(out)
@@ -695,10 +709,12 @@ def execute(plan, out, red):
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):
         raise CouldntRun(why)
     limit = GUEST_DISK_GIB * guard.GIB
-    with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + RESERVE_DISK_GIB, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
+    # The reserve is for others who fill the disk while the session is in the guest.
+    reserve = 0 if plan.get('rehearsal') else RESERVE_DISK_GIB
+    with guard.job('proton-check', need_disk_gib=GUEST_DISK_GIB + OUTPUT_GIB + reserve, need_ram_gib=guest.RAM_GIB + RESERVE_RAM_GIB,
                    timeout=LIFE, output=out, max_output_gib=OUTPUT_GIB, guest=True, only=None if plan.get('rehearsal') else run) as job:
         nightly.save(out / LOAN, dict(run=str(run), session=session, red=str(red), job=job.id, runner=[os.getpid(), guard.processes()[os.getpid()][0]],
-                                      **({'only': plan['break']} if 'break' in plan else {})))
+                                      **({'only': plan['break']} if 'break' in plan else {}), **({'rehearsal': None} if plan.get('rehearsal') else {})))
         for step in reversed(WAY_BACK):     # the guard runs the last one first
             job.at_end([sys.executable, str(ME), step, str(out)])
         boot(row, run, out, job, limit)
@@ -719,7 +735,7 @@ def execute(plan, out, red):
         ready(g)
         if plan.get('rehearsal'):
             from tools.lab.map_suite import proton_rehearsal
-            note(out, rehearsal=proton_rehearsal.run(g, out) if plan['rehearsal'] == 'full' else {})
+            note(out, rehearsal=proton_rehearsal.run(g, out, short=plan['rehearsal'] == 'short'))
             return
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
@@ -756,7 +772,7 @@ def main(argv=None):
     rehearsing.add_argument('tag')
     rehearsing.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     rehearsing.add_argument('--package', required=True)
-    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need')
+    rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need, and the clicks in History')
     for name in ('bring-home', 'go-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
@@ -810,7 +826,7 @@ def finish(out, red):
     _, loan = note(out)
     if 'only' in loan:
         print('This run is not for the map: only %s was tried.' % loan['only'], flush=True)
-    left = open_words(out)
+    left = {} if 'rehearsal' in loan else open_words(out)       # the links of a rehearsal are made up, also when it was broken off
     (out / OPEN).unlink(missing_ok=True)
     for tried, words in left.items():
         words = '%s, from %s. Nothing takes it back by itself: `proton_lab.py sweep-links` does, by hand or in a check of Tier 1, and only once it is %d hours old.' % (
@@ -834,10 +850,13 @@ def finish(out, red):
           else 'the Proton lock is free of this run', flush=True)
     if not left:
         print('no link of this run is open', flush=True)
-    found, files = search(out, red)
+    found, files = search(out, red, lent='rehearsal' not in loan)
     print('%d names, links, addresses or pictures in the %d files that are kept' % (sum(found.values()), files), flush=True)
     for path, number in found.items():
         print('%4d in %s' % (number, path), flush=True)
+    if 'rehearsal' in loan and loan['rehearsal'] is None:
+        print('the rehearsal did not get to its end, and nothing was lent', flush=True)
+        return 1 if held or found else 75
     if 'rehearsal' in loan:
         wrong = any(loan['rehearsal'].values())
         print('THE REHEARSAL FAILED' if wrong else 'this guest has what the checks need, and nothing was lent', flush=True)

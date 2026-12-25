@@ -129,7 +129,8 @@ class Windows(unittest.TestCase):
         probe = types.SimpleNamespace(x11_windows=lambda query: shown, x11_hit=lambda point: hits,
                                       run=lambda *_: 'Monitors: 1\n 0: +*Virtual-1 1280/338x800/211+0+0  Virtual-1')
         hits.update(path=['90', '5'], client=None)
-        item = types.SimpleNamespace(name=lambda: 'Browse', has=lambda state: True, box=lambda: (100, 200, 80, 30))
+        item = types.SimpleNamespace(name=lambda: 'Browse', has=lambda state: True, box=lambda: (100, 200, 80, 30), bus=None,
+                                     property=mock.Mock(side_effect=in_guest.CannotLook('nothing is around it')))
         opened = types.SimpleNamespace(box=lambda: (0, 0, 600, 500))
         with mock.patch.dict(sys.modules, probe=probe), mock.patch.dict(in_guest.os.environ, DISPLAY=':0'), mock.patch.multiple(
                 in_guest, RUNTIME=Path('/nowhere'), our_windows=lambda: {'put.gd': opened}, processes=lambda: [dict(pid=7)],
@@ -140,11 +141,52 @@ class Windows(unittest.TestCase):
             hits.update(path=['91'], client='5')        # the frame's own part, which only the window manager's list names
             self.assertEqual(in_guest.spot('put.gd', 'Browse')['x'], 440)
             hits.update(path=['92', '6'], client=None)
-            with self.assertRaisesRegex(in_guest.CannotLook, 'covers'):
+            with self.assertRaisesRegex(in_guest.CannotLook, r"covers 'Browse': .* \[300, 130, 600, 500\]; its middle is at 440, 345, .* visible part at \[299, 100, 602, 531\]"):
                 in_guest.spot('put.gd', 'Browse')
             shown.append(window('9', 'put.gd', framed))
             with self.assertRaisesRegex(in_guest.CannotLook, '2 windows'):
                 in_guest.spot('put.gd', 'Browse')
+
+    def test_a_control_that_the_page_has_scrolled_away_is_told_from_one_that_is_covered(self):
+        class Around(in_guest.Item):
+            places = {'/button': ('/content', (0, 0, 0, 0)), '/content': ('/view', (700, 60, 300, 1100)), '/view': ('/window', (700, 60, 300, 600)),
+                      '/window': ('/app', (0, 0, 1000, 700)), '/app': ('/null', None)}
+
+            def property(self, name, interface='Accessible'):
+                return self.owner, self.places[self.path][0]
+
+            def role(self):
+                return 'application' if self.path == '/app' else 'panel'
+
+            def box(self):
+                return self.places[self.path][1]
+        button, frame, screen = Around(None, ':1.7', '/button'), [100, 30, 1000, 740], [0, 0, 1280, 800]
+        visible = in_guest.visible_part(button, frame, screen, 100, 70)
+        self.assertEqual(visible, [800, 130, 300, 600])
+        for y, said in ((790, 'outside the visible part'), (729, 'something covers'), (730, 'outside the visible part')):
+            self.assertRegex(str(in_guest.no_free_place('Inspect link', 900, y, frame, visible, dict(id=9, pid=None, frame=[0, 700, 1280, 100]))), said)
+        other = dict(id=9, pid=1, title='of somebody', frame=[912, 605, 332, 99])
+        said = str(in_guest.no_free_place('Inspect link', 900, 659, frame, visible, other))
+        self.assertIn('a window of %s, [912, 605, 332, 99]; its middle is at 900, 659' % in_guest.program_of(other), said)
+        self.assertNotIn('somebody', said)
+        self.assertIn('no window', str(in_guest.no_free_place('Inspect link', 900, 400, frame, visible, None)))
+        self.assertEqual(in_guest.overlap([0, 0, 10, 10], [20, 0, 5, 5])[2:], [0, 5])
+
+    def test_it_waits_until_putgds_window_is_under_the_mouse(self):
+        window, over = dict(id=5, pid=7, title='put.gd', minimized=False), [dict(id=9), None, dict(id=5)]
+        looks, asked = [], []
+
+        def witness(method, *where):
+            if method == 'Windows':
+                asked.append(method)        # the one over it has opened since the first time
+                return dict(windows=[window] + [dict(id=9, pid=in_guest.os.getpid())] * (len(asked) > 1), monitors=[dict(rect=[0, 0, 1280, 800])])
+            looks.append(where)
+            return dict(window=over[min(len(looks), len(over)) - 1])
+        with mock.patch.multiple(in_guest, desktop_witness=lambda: witness, processes=lambda: [dict(pid=7)]), mock.patch.object(in_guest.time, 'sleep'):
+            self.assertEqual(in_guest.reached('put.gd', 1152, 640, 1280, 800), dict(reached=False, program=in_guest.program_of(dict(pid=in_guest.os.getpid()))))
+            looks.clear()
+            self.assertEqual(in_guest.reached('put.gd', 2304, 1280, 2560, 1600, seconds=5), dict(reached=True))
+            self.assertEqual(looks, [('ii', '1152', '640')] * 3)        # half as many places as pixels
 
 
 class Logged(unittest.TestCase):

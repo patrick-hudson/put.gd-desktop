@@ -61,6 +61,15 @@ STUB = "import os, sys\nsys.argv.insert(1, os.environ['HOME'] + '/state')\n" + S
     from tools.lab.map_suite import app
     app.install_file = app.with_companion = lambda g: None
     proton.whisper = lambda *_: None
+    from tools.lab.map_suite import proton_rehearsal
+
+    def clicks(g, out):
+        if 'broken off' in os.environ.get('BAD', ''):
+            (out / 'rehearsal-0').mkdir()
+            (out / 'rehearsal-0' / proton.SENT).touch()
+            raise proton.CouldntRun('the guest did not answer')
+        return ["something covers 'Inspect link'"] if 'covered' in os.environ.get('BAD', '') else []
+    proton_rehearsal.clicks = clicks
     proton.results.write = lambda *_: None
 
     def boot(row, run, out, job, limit):
@@ -638,6 +647,20 @@ def test_a_rehearsal_lends_nothing(start, tmp_path, builder):
     assert code == 0 and 'nothing was lent' in said and state(tmp_path)[:3] == (False, False, []) and 'lock is free' in said
 
 
+def test_a_rehearsal_fails_when_a_button_in_history_can_not_be_clicked(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BAD='covered')
+    assert code == 1 and "something covers 'Inspect link'" in said and 'THE REHEARSAL FAILED' in said and state(tmp_path)[2] == []
+
+
+def test_a_rehearsal_that_was_broken_off_leaves_no_link(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    said, code = start('rehearse', 'v26.1222.9658-nightly', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb', '--short', BAD='broken off')
+    out = state(tmp_path)[3]
+    assert (out / 'rehearsal-0' / proton.SENT).exists() and code == 75 and 'did not get to its end' in said
+    assert 'MAY STILL BE OPEN' not in said and not (out / proton.OPEN).exists()
+
+
 @pytest.mark.parametrize('when', ['cutting', 'inside'])
 def test_the_network_comes_back_when_the_time_runs_out(when):
     asked, g = [], SimpleNamespace(end=time.monotonic() - 1)
@@ -725,6 +748,7 @@ def test_no_name_link_or_address_is_kept(tmp_path, monkeypatch):
     (tmp_path / 'late').write_text('%s and %s' % (LINK, FOLDER))
     (g.check_out / 'x.png').write_bytes(b'\x89')        # nobody can search a picture, so there may be none
     assert proton.search(tmp_path)[0] == {tmp_path / 'late': 2, g.check_out / 'x.png': 1}
+    assert proton.search(tmp_path, lent=False)[0] == {tmp_path / 'late': 2}     # the guest of a rehearsal shows no account
 
 
 def test_a_run_that_kept_a_name_gives_no_results(tmp_path, monkeypatch, capsys):
@@ -1413,3 +1437,60 @@ def test_a_control_is_clicked_only_where_the_page_shows_it(monkeypatch, page, sc
     except CouldntRun:
         assert not clicked
     assert len(clicks) == clicked and all(112 <= y <= 700 for y in clicks)
+
+
+@pytest.mark.parametrize('answers, first, turned', [
+    ([True], (1152, 640), True),                    # nothing is there: the wheel turns at once
+    ([False, True], (384, 400), True),              # the mouse goes away first, so that a notification can go
+    ([False, False], (384, 400), False),            # it stays: no wheel, and the reason
+])
+def test_the_wheel_turns_only_over_putgd(monkeypatch, answers, first, turned):
+    from tools.lab.map_suite.checks import proton as checks
+    did, asked = [], []
+
+    def ask(command, **more):
+        asked.append(more)
+        return dict(reached=answers[len(asked) - 1])
+
+    def expect_lab(right, why):
+        if not right:
+            raise CouldntRun(why)
+    monkeypatch.setattr(checks.lab, 'pointer', lambda run, *place, **more: did.append((place[:2], more.get('button'))))
+    monkeypatch.setattr(checks.time, 'sleep', lambda _: None)
+    g = SimpleNamespace(run=None, screen=lambda: SimpleNamespace(size=(1280, 800)), ask=ask, expect_lab=expect_lab)
+    with contextlib.nullcontext() if turned else pytest.raises(CouldntRun, match='stays over the place'):
+        checks.wheel(g, 'down', down_to=80)
+    assert did[0] == (first, None) and [place for place, button in did if button] == [(1152, 640)] * 4 * turned
+    assert [more.get('seconds', 0) for more in asked] == [0, 30][:len(answers)]
+
+
+def test_nothing_takes_a_picture_during_a_loan(monkeypatch, tmp_path):
+    (tmp_path / proton.LOAN).write_text(json.dumps(dict(run=str(tmp_path / 'guest'), red=str(tmp_path / 'red'), screen=[1280, 800], until=0)))
+    g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v26.1222.9658-nightly', tmp_path, proton.Watched(tmp_path))
+    g.check_out, taken, tried = tmp_path, [], []
+
+    def screenshot(*_):
+        taken.append(1)
+        raise OSError
+    monkeypatch.setattr(proton.lab, 'screenshot', screenshot)
+
+    def attempt(*_):
+        assert g.screen().size == (1280, 800)
+        g.frame('end')
+        for take in (lambda: guest.Guest.screen(g), lambda: proton.lab.screenshot('x', 'y')):
+            with pytest.raises(CouldntRun, match='no picture is taken'):
+                take()
+            tried.append(1)
+    monkeypatch.setattr(proton, 'planned', attempt)       # the first thing that both of them do in a loan
+    monkeypatch.setattr(proton, 'take_back', attempt)
+    monkeypatch.setenv('PUTGD_LAB_PROTON_REFERENCE', 'putgd-lab-secret')
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)
+    try:
+        proton.lent(tmp_path)
+    finally:
+        signal.signal(signal.SIGTERM, before[0])
+        signal.signal(signal.SIGHUP, before[1])
+    monkeypatch.setenv('PUTGD_LAB_PROTON_REFERENCE', 'putgd-lab-secret')
+    with pytest.raises(TypeError):      # there is no plan
+        proton.checks(tmp_path)
+    assert len(tried) == 4 and not taken and proton.lab.screenshot is screenshot and not list(tmp_path.glob('*.p*'))
