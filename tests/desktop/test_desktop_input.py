@@ -79,19 +79,33 @@ class Names(unittest.TestCase):
 
 
 class Hand(unittest.TestCase):
-    def test_a_disconnected_mouse_reports_the_stuck_step(self):
+    def held_mouse(self):
         plasma = desktop_input.Plasma.__new__(desktop_input.Plasma)
-        plasma.ei = {'event_get_type': lambda event: plasma.DISCONNECT}
+        plasma.down = {uinput.BTN['left']: plasma._button}
+        plasma.context = 1
+        plasma.ei = {'event_get_type': lambda event: plasma.DISCONNECT, 'get_event': mock.Mock(side_effect=[1]),
+                     'dispatch': mock.Mock(), 'event_unref': mock.Mock()}
+        return plasma
+
+    def test_disconnect_during_cleanup_needs_no_more_releases(self):
+        plasma = self.held_mouse()
+        plasma.close()
+        self.assertEqual(plasma.down, {})
+        plasma.ei['event_unref'].assert_called_once_with(1)
+
+    def test_a_disconnected_mouse_reports_the_stuck_step(self):
+        plasma = self.held_mouse()
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(scroll_host, 'CONTAINER', Path(__file__)), \
                 mock.patch.dict(sys.modules, desktop_input=desktop_input), mock.patch.object(desktop_input, 'devices', return_value=plasma):
             hand = scroll_host.Hand(Path(folder))
             scroll_host.put(hand.folder / 'hand.json', {'id': 1, 'steps': [['click']]})
-            def disconnect(*args):
-                (hand.folder / 'stop').touch()
-                plasma._heard(1)
-            plasma.button = disconnect
+            plasma.ei['dispatch'].side_effect = lambda _: (hand.folder / 'stop').touch()
             hand.run()
             self.assertIn('disconnected', scroll_host.get(hand.folder / 'hand-done.json')['stuck'])
+            with self.assertRaises(desktop_input.NoInput):
+                plasma.button('left', False)  # a drag always tries to let go
+            plasma.close()
+            plasma.ei['dispatch'].assert_called_once()
 
     def test_in_a_container_one_remote_control_is_mouse_and_touchpad(self):
         with mock.patch.object(scroll_host, 'CONTAINER', Path(__file__)), mock.patch.dict(sys.modules, desktop_input=desktop_input), \

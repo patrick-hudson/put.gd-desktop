@@ -115,6 +115,7 @@ class Gnome(_Devices):
 
 class Plasma(_Devices):
     """KWin's input server, through libei."""
+    disconnected = False
     DISCONNECT, SEAT_ADDED, DEVICE_REMOVED, DEVICE_PAUSED, DEVICE_RESUMED = 2, 3, 6, 7, 8
     POINTER, KEYBOARD, SCROLL, BUTTON = 1, 4, 16, 32
     P, I, U, B, D = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32, ctypes.c_bool, ctypes.c_double
@@ -144,6 +145,8 @@ class Plasma(_Devices):
 
     def _device(self, capability):
         """KWin makes its devices anew when the screens change, so look at what it said before each use."""
+        if self.disconnected:
+            raise NoInput("KWin disconnected the test mouse")
         end = time.monotonic() + 10
         while True:
             self.ei['dispatch'](self.context)
@@ -162,6 +165,8 @@ class Plasma(_Devices):
     def _heard(self, event):
         kind = self.ei['event_get_type'](event)
         if kind == self.DISCONNECT:
+            self.disconnected = True   # the last event, even when a drag still has a button down
+            self.down.clear()          # the server has already removed the devices
             raise NoInput("KWin disconnected the test mouse")
         if kind == self.SEAT_ADDED:
             wanted = [ctypes.c_int(value) for value in (self.POINTER, self.KEYBOARD, self.SCROLL, self.BUTTON)]
@@ -195,6 +200,13 @@ class Plasma(_Devices):
 
     def _lift(self):
         self._do(self.SCROLL, 'device_scroll_stop', False, True)
+
+    def close(self):
+        try:
+            super().close()
+        except NoInput:
+            if not self.disconnected:  # the disconnect can itself arrive during release
+                raise
 
 
 class X11(_Devices):
