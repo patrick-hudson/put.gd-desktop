@@ -31,6 +31,26 @@ from tools.lab.surface_map import automated  # noqa: E402
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
 
+class ContainerLogin(unittest.TestCase):
+    def test_cinnamon_restarts_between_discovery_and_reading_its_environment(self):
+        env = {'DISPLAY': ':0'}
+        with mock.patch.object(suite, 'desktop_environment', side_effect=[
+                ProcessLookupError(), CouldntRun('no session'), (env, 'cinnamon')]), \
+                mock.patch.object(suite.time, 'sleep'), \
+                mock.patch.object(suite.subprocess, 'run', return_value=types.SimpleNamespace(returncode=1)) as run:
+            suite.stop_login_resident()
+        self.assertEqual(run.call_args_list[0].kwargs['env'], env)
+        self.assertEqual(run.call_args_list[0].args[0][-1], 'ui.quit')
+        self.assertEqual(run.call_args_list[1].args[0][0], 'pgrep')
+
+    def test_no_session_blocks_input_after_the_deadline(self):
+        with mock.patch.object(suite, 'desktop_environment', side_effect=FileNotFoundError()), \
+                mock.patch.object(suite.time, 'monotonic', side_effect=[0, 10]), \
+                mock.patch.object(suite.subprocess, 'run') as run, self.assertRaises(CouldntRun):
+            suite.stop_login_resident()
+        run.assert_not_called()
+
+
 class Waiting(unittest.TestCase):
     """Several sessions share a desktop, so a run may wait for it, but only for as long as it was told."""
 
@@ -143,6 +163,17 @@ class Chosen(unittest.TestCase):
 
 
 class Parked(unittest.TestCase):
+    def test_fedora_container_can_run_nightly_checks_without_unparking_everything(self):
+        desktop = 'fedora-gnome-wayland'
+        with mock.patch.object(suite.desktop_lock, 'in_container', return_value=False):
+            self.assertEqual(suite.choose('outcomes.*', desktop), [])
+        with mock.patch.object(suite.desktop_lock, 'in_container', return_value=True):
+            recipes = suite.choose('outcomes.*', desktop)
+            self.assertTrue(recipes)
+            for recipe in recipes:
+                self.assertIsNone(suite.parked(recipe.name, desktop, 'physical'), recipe.name)
+            self.assertTrue(suite.parked('editor.held_modifiers', desktop, 'physical'))
+
     def test_every_parked_name_is_a_recipe(self):
         """A renamed recipe would silently start again where it can't run, or never start where it can."""
         from tools.lab.surface_driver.run import discover

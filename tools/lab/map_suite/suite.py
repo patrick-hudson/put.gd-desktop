@@ -412,7 +412,7 @@ def never_passes(recipe):
 def choose(patterns, desktop, missing_since=None, package='appimage'):
     from tools.lab.surface_driver.run import discover, validate_recipes
     recipes = [r for r in discover(patterns) if 'local' in r.destinations and not never_passes(r)
-               and not r.name.startswith('outcomes.')   # Tier 1's own flows: they run every night, in guests
+               and (desktop_lock.in_container() or not r.name.startswith('outcomes.'))   # Tier 1's own flows: they run every night, in guests
                and getattr(r.function, 'made_for', lambda *_: True)(desktop, package)]
     validate_recipes(recipes)
     if missing_since is not None:
@@ -744,7 +744,16 @@ def mako_left(environment, patience=10):
 
 def stop_login_resident():
     """A container starts put.gd at login. It has to go, so that the run's own put.gd has the only tray icon and the hotkeys."""
-    environment, _ = desktop_environment()
+    # At login Cinnamon can restart between pgrep and the read of /proc/PID/environ.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            environment, _ = desktop_environment()
+            break
+        except (ProcessLookupError, FileNotFoundError, CouldntRun) as error:
+            if time.monotonic() >= deadline:
+                raise CouldntRun('the container desktop did not finish signing in') from error
+            time.sleep(.2)
     appimage = HOME / '.local/bin/putgd.AppImage'
     cli = [str(appimage), '--cli'] if appimage.is_file() else ['putgd-cli']
     with contextlib.suppress(OSError, subprocess.SubprocessError):

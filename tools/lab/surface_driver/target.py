@@ -3,6 +3,7 @@
 The controller never creates VMs. --run selects an owned lab.py run; --host-profile
 selects physical.py's pinned transport, forwarded uinput socket and VNC listener.
 """
+import io
 import json
 from contextlib import contextmanager
 from functools import wraps
@@ -11,12 +12,13 @@ from pathlib import Path
 import re
 import select
 import shlex
+import shutil
 import selectors
 import stat
 import subprocess
 import time
 import uuid
-from tools.lab import lab, rfb
+from tools.lab import desktop_lock, lab, rfb
 from tools.lab.physical_host import PhysicalHost
 from .api import GuestUnreachable, RecipeBlocked, RecipeFailed
 from .catalog import image_modules
@@ -843,13 +845,27 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
 
     def _read_display(self, head, patience):
         Image,_,_ = image_modules()
+        container = self.physical and desktop_lock.in_container()
+        if container and shutil.which('wayvnc'):
+            from tools.lab.record_run import session_environment
+            # It draws the pointer into its pictures, and stops answering when it is asked for it apart.
+            try:
+                shot = subprocess.run(['grim', '-t', 'ppm', '-'], capture_output=True, env=session_environment()[0],
+                                      timeout=10 if patience is None else patience)
+            except subprocess.TimeoutExpired as error:
+                raise TimeoutError('grim timed out taking a picture of the screen') from error
+            if shot.returncode:
+                raise RuntimeError('grim could not take a picture of the screen')
+            return Image.open(io.BytesIO(shot.stdout)).convert('RGB')
         port = self.physical.config['vnc_port'] if self.physical else 5900+self.info['vnc_display']+head
         if self.info.get('heads'):
             port = next(row['port'] for row in self.info['heads'] if row['head']==head)
         for attempt in range(2):
             client = None
             try:
-                client = rfb.RFB(port) if patience is None else rfb.RFB(port, timeout=patience)
+                # A guest's pictures have no pointer in them. A container's have one only when they are asked for it.
+                more = {'pointer': False} if container else {}
+                client = rfb.RFB(port, **more) if patience is None else rfb.RFB(port, timeout=patience, **more)
                 width, height, pixels = client.frame()
                 return Image.frombytes('RGB', (width, height), pixels, 'raw', 'BGRX')
             except TimeoutError:

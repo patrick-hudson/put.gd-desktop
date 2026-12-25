@@ -651,6 +651,16 @@ class InputFoundations(unittest.TestCase):
 
 
 class TargetSafety(unittest.TestCase):
+    def test_container_picture_uses_the_login_socket_and_capture_deadline(self):
+        env = {'WAYLAND_DISPLAY': '/run/user/1000/wayland-1'}
+        with patch.object(desktop_lock, 'in_container', return_value=True), \
+                patch('tools.lab.surface_driver.target.shutil.which', return_value='/bin/wayvnc'), \
+                patch('tools.lab.record_run.session_environment', return_value=(env, 'budgie-panel')), \
+                patch('subprocess.run', side_effect=subprocess.TimeoutExpired('grim', .5)) as capture:
+            with self.assertRaises(TimeoutError):
+                Target._read_display(self.target(), 0, .5)
+        capture.assert_called_once_with(['grim', '-t', 'ppm', '-'], capture_output=True, env=env, timeout=.5)
+
     def setUp(self):
         endpoint_check=patch('tools.lab.surface_driver.run.verify_physical_endpoints')
         self.endpoint_check=endpoint_check.start()

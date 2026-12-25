@@ -51,7 +51,7 @@
   "reason": "a nightly package only ever gets nightly versions, and put.gd's menu has a row for stable ones alone; it is checked on real desktops with the AppImage"},
  {"recipe": "tray_rows.update_row", "desktops": ["ubuntu-gnome-wayland"], "modes": ["guest"], "packages": ["deb"],
   "reason": "a nightly package only ever gets nightly versions, and put.gd's menu has a row for stable ones alone; it is checked with the AppImage"},
- {"recipe": "*", "except": ["agents.cli_diagnostics", "agents.cli_history", "agents.cli_settings",
+ {"recipe": "*", "except": ["outcomes.*", "agents.cli_diagnostics", "agents.cli_history", "agents.cli_settings",
                                    "agents.mcp_diagnostics", "agents.mcp_editor_destination", "agents.mcp_history",
                                    "agents.mcp_operations",
                                    "recording.cli_recording", "recording.controls_shown_again", "recording.engine_appimage",

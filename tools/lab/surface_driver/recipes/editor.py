@@ -455,7 +455,7 @@ def _tool(ctx, op, name, key=None):
         ctx.keys(key)
     else:
         ctx.click('text:' + {'select': 'Select and move', 'step': 'Step number'}.get(name, name.title()), window='editor')
-    ctx.expect(_inspect(ctx, op)['view']['tool'] == name, f'{name} tool selected by real input')
+    ctx.wait(lambda: _inspect(ctx, op)['view']['tool'] == name, f'{name} tool selected by real input', timeout=3)
 
 
 def _place(ctx, op, kind, text=None):

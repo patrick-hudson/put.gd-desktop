@@ -129,6 +129,9 @@ class default_browser:
         if id(ctx) in _ACTIVE:
             raise RuntimeError('Nested default_browser transactions are unsupported')
         options = dict(ctx.profile.get('browser', {}))
+        if getattr(ctx, 'host', None) == 'container':      # it has no Snap: firefox is a normal program there
+            options.pop('command', None)
+            options.pop('profile_root', None)
         options.pop('live_downloads', None)
         if self.comes_forward:
             options['comes_forward'] = True

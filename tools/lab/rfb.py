@@ -7,8 +7,11 @@ KEYSYMS = {'ctrl': 0xffe3, 'shift': 0xffe1, 'alt': 0xffe9, 'super': 0xffeb, 'ret
            'tab': 0xff09, 'home': 0xff50, 'end': 0xff57, 'pageup': 0xff55, 'pagedown': 0xff56, 'insert': 0xff63, 'menu': 0xff67, 'backspace': 0xff08, 'delete': 0xffff, 'left': 0xff51, 'up': 0xff52, 'right': 0xff53, 'down': 0xff54, 'kp_enter': 0xff8d,
            **{f'f{i}': 0xffbd + i for i in range(1, 13)}}
 
+POINTER_APART = -239     # the pointer's picture on its own (RichCursor)
+
 class RFB:
-    def __init__(self, port, host='127.0.0.1', timeout=10):
+    def __init__(self, port, host='127.0.0.1', timeout=10, pointer=True):
+        """Without POINTER the server is asked to leave the mouse pointer out of its pictures."""
         self.sock = socket.create_connection((host, port), timeout)
         version = self._read(12)
         if not version.startswith(b'RFB '):
@@ -30,7 +33,8 @@ class RFB:
         self.name = self._read(struct.unpack('>I', self._read(4))[0]).decode(errors='replace')
         # 32bpp little-endian true colour: bytes B,G,R,X
         self.sock.sendall(struct.pack('>BxxxBBBBHHHBBBxxx', 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
-        self.sock.sendall(struct.pack('>BxHi', 2, 1, 0))  # raw encoding only
+        encodings = [0] if pointer else [0, POINTER_APART]
+        self.sock.sendall(struct.pack('>BxH%di' % len(encodings), 2, len(encodings), *encodings))  # raw pictures only
         self.buttons = 0
         self.pixels = bytearray(self.width * self.height * 4)
         self.unseen = bytearray(b'\1') * (self.width * self.height)
@@ -107,12 +111,17 @@ class RFB:
             kind = self._read(1)[0]
             if kind == 0:
                 self._read(1); rects = struct.unpack('>H', self._read(2))[0]
+                pointers = 0
                 for _ in range(rects):
                     x, y, w, h, enc = struct.unpack('>HHHHi', self._read(12))
                     if enc == -223:  # DesktopSize
                         self.width, self.height = w, h
                         self.pixels = pixels = bytearray(w * h * 4)
                         self.unseen = bytearray(b'\1') * (w * h)
+                        continue
+                    if enc == POINTER_APART:
+                        self._read(w * h * 4 + (w + 7) // 8 * h)
+                        pointers += 1
                         continue
                     if enc != 0:
                         raise RuntimeError(f'unexpected encoding {enc}')
@@ -122,6 +131,8 @@ class RFB:
                         pixels[start:start + w * 4] = data[row * w * 4:(row + 1) * w * 4]
                         if self.unseen:
                             self.unseen[start // 4:start // 4 + w] = bytes(w)
+                if rects and pointers == rects:
+                    continue        # the picture still comes
                 updates += 1
                 partial = bool(self.unseen) and 1 in self.unseen and updates < 10
                 if partial:

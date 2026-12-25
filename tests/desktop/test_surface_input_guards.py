@@ -354,5 +354,23 @@ class DrawnTargets(unittest.TestCase):
         self.assertEqual(seen, ['capture'])
         ctx.target.pointer.assert_called_once_with(50, 61, 1920, 1080, head=0)
 
+    def test_the_wheel_turns_over_a_drawn_target_in_a_container_but_not_on_a_lab_machine(self):
+        ctx, directory = context({'session': 'wayland'})
+        self.addCleanup(directory.cleanup)
+        ctx.target.capture_image = Mock(return_value='capture')
+        ctx.target.physical, ctx.target.scroll_vnc = Mock(), Mock()
+        ctx.shell_failure = Mock(return_value=None)
+        with self.assertRaisesRegex(RecipeBlocked, 'guests and containers only'):
+            ctx.click_drawn(50, 60, 0, lambda image: True, wheel=-3)
+        ctx.target.scroll_vnc.assert_not_called()
+        ctx.host = 'container'
+        ctx._dimensions = Mock(return_value=(1920, 1080))
+        with self.assertRaisesRegex(RecipeBlocked, 'configured head'):
+            ctx.click_drawn(50, 60, 1, lambda image: True, wheel=-3)
+        ctx.target.scroll_vnc.assert_not_called()
+        ctx.click_drawn(50, 60, 0, lambda image: True, wheel=-3)
+        ctx.target.scroll_vnc.assert_called_once_with(50, 60, -3)
+
+
 if __name__=='__main__':
     unittest.main()
