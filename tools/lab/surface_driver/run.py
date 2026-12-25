@@ -109,7 +109,10 @@ def verify_physical_endpoints(target):
             command = ['ss', '-H', '-ltnp', 'sport = :'+str(port)] if kind == 'vnc' else ['ss', '-H', '-lxnp']
             reply = subprocess.run(command, check=True, capture_output=True, text=True,
                                    timeout=step_timeout(target, 10))
-            lines = [line for line in reply.stdout.splitlines() if address in line.split()]
+            accepted = {address}     # a desktop in a container shows its screen to the cluster too, not only to itself
+            if kind == 'vnc' and config.get('transport') == 'local':
+                accepted |= {'0.0.0.0:'+str(port), '[::]:'+str(port), '*:'+str(port)}
+            lines = [line for line in reply.stdout.splitlines() if accepted & set(line.split())]
             pids = {pid for line in lines for pid in re.findall(r'pid=(\d+)', line)}
             if len(pids) != 1:
                 raise ValueError('listener owner unavailable or ambiguous')
@@ -252,6 +255,11 @@ def guard_target(args, target):
             if not args.lock_session:
                 raise RecipeBlocked('physical desktop input requires its held --lock-session')
             target.require_lock(builder, args.lock_session)
+            guard_physical_endpoints(target)
+            return
+        if args.host == 'container' and args.placement == 'native' and desktop_lock.in_container():
+            if config.get('transport') != 'local' or config.get('host') not in ('127.0.0.1', '::1'):
+                raise RecipeBlocked('container host-profile must use local transport on loopback')
             guard_physical_endpoints(target)
             return
         if args.host == 'boat' and args.placement == 'boat':

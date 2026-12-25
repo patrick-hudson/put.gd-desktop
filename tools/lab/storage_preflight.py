@@ -82,6 +82,9 @@ def classify_filesystem(value):
         if any(raw[name] != 0 for name in ('f_files', 'f_ffree', 'f_favail')):
             raise ValueError('Unexpected Btrfs inode accounting')
         mode = 'dynamic'
+    elif identity == ('overlayfs', '794c7630'):
+        # A container's files. It passes on the numbers of the disk below it, and Btrfs has no inode counts there either.
+        mode = 'dynamic' if all(raw[name] == 0 for name in ('f_files', 'f_ffree', 'f_favail')) else 'reported'
     elif identity in (('ext2/ext3', 'ef53'), ('tmpfs', '1021994'), ('xfs', '58465342')):
         mode = 'reported'
     elif not all(item is None or isinstance(item, str) for item in identity):

@@ -331,6 +331,8 @@ def reap_dead():
 
 def machine():
     """This builder's name. Its lab address must be one of its own, which no other machine can say."""
+    if desktop_lock.in_container():
+        return 'container'
     for name, (address, _) in desktop_lock.HOSTS.items():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe, contextlib.suppress(OSError):
             probe.bind((address, 0))
@@ -494,7 +496,10 @@ def refusal(seen, disk, ram, timeout, guest):
     disk_floor, ram_floor = floors()
     slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS.get(seen['host'], 4)
     places = MAX_GUESTS.get(seen['host'], 1)
-    if TIER1_VARIABLE in os.environ:
+    container = seen['host'] == 'container'      # it has its machine's share from the cluster, and runs one check at a time
+    if container:
+        nightly = None
+    elif TIER1_VARIABLE in os.environ:
         nightly = 'the nightly desktop check still holds a lock here' if seen['nightly_locked'] else None
     else:
         nightly = nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
@@ -505,10 +510,10 @@ def refusal(seen, disk, ram, timeout, guest):
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)
         or ('the virtual machine here has to stay the only one' if guest and seen['only_guest'] else None)
         or (f'virtual machines running here: {seen["guests"]}, the limit is {places}' if guest and seen['guests'] >= places else None)
-        or (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None)
+        or (None if container else (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None))
         or (None if seen['disk_usable'] else 'the output folder is in memory, or its disk is out of file slots')
         or room(seen['disk_free'], seen['promised'][0] + disk, disk_floor, 'too little disk')
-        or room(seen['ram_free'], seen['promised'][1] + ram, ram_floor, 'too little memory'))
+        or (None if container else room(seen['ram_free'], seen['promised'][1] + ram, ram_floor, 'too little memory')))
 
 
 # --- a job
@@ -646,7 +651,7 @@ class Job:
         Its exit status is the caller's to judge. Processes it leaves running belong to the job.
         Not LOWERED: at the priority of this process, because put.gd is watched in it, and a person's put.gd is not under nice."""
         self.check()
-        wrapped = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj; exec %s"$@"' % ('nice -n 10 ' if lowered else ''), 'job', *map(str, argv)]
+        wrapped = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj 2>/dev/null || true; exec %s"$@"' % ('nice -n 10 ' if lowered else ''), 'job', *map(str, argv)]
         if input is not None:
             popen['stdin'] = subprocess.PIPE
         process = subprocess.Popen(wrapped, start_new_session=True, **popen)
@@ -692,7 +697,7 @@ class Job:
         disk, ram = shutil.disk_usage(self.output).free / GIB, memory_available()
         before, self._spare = self._spare, (disk - disk_left, ram - ram_left)
         return (room(disk, disk_left, disk_floor, 'too little disk', before[0])
-                or room(ram, ram_left, ram_floor, 'too little memory', before[1]))
+                or (None if desktop_lock.in_container() else room(ram, ram_left, ram_floor, 'too little memory', before[1])))
 
 
 job = Job
