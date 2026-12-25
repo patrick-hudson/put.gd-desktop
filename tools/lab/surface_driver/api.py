@@ -48,7 +48,7 @@ VISUAL = ('frames', 'reviewed-ok', 'reviewed-wrong')
 PACKAGES = ('deb', 'rpm', 'appimage', 'arch', 'nix', 'source')
 PLACEMENTS = ('native', 'guest', 'boat')
 DESTINATIONS = ('local', 's3', 'b2', 'proton', 'imgur')
-HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
+HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat', 'container')
 
 
 class RecipeFailed(AssertionError):

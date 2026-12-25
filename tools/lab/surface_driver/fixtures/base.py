@@ -37,9 +37,12 @@ def require_owned_session(ctx, what, issue=None):
     """
     if ctx.placement in ('guest', 'boat') and ctx.profile.get('guest'):
         return
-    if on_physical_desktop(ctx) and ctx.destination == 'local' and ctx.target._lock:
-        ctx.target.heartbeat(force=True)  # Asks the lock itself now; blocks when it is not ours.
-        return
+    if on_physical_desktop(ctx) and ctx.destination == 'local':
+        if getattr(ctx, 'host', None) == 'container':
+            return
+        if ctx.target._lock:
+            ctx.target.heartbeat(force=True)  # Asks the lock itself now; blocks when it is not ours.
+            return
     raise RecipeBlocked(what + ' requires a disposable guest, or a lab desktop whose lock this run holds', issue=issue)
 
 

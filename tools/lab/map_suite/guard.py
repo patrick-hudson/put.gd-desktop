@@ -336,6 +336,8 @@ def machine():
             probe.bind((address, 0))
             if Path(desktop_lock.LOCK_DIR).expanduser().is_dir():
                 return name
+    if desktop_lock.in_container():
+        return 'container'
     raise CouldntRun('this machine is not one of the six lab builders')
 
 
@@ -494,7 +496,10 @@ def refusal(seen, disk, ram, timeout, guest):
     disk_floor, ram_floor = floors()
     slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS.get(seen['host'], 4)
     places = MAX_GUESTS.get(seen['host'], 1)
-    if TIER1_VARIABLE in os.environ:
+    container = seen['host'] == 'container'      # it has its machine's share from the cluster, and runs one check at a time
+    if container:
+        nightly = None
+    elif TIER1_VARIABLE in os.environ:
         nightly = 'the nightly desktop check still holds a lock here' if seen['nightly_locked'] else None
     else:
         nightly = nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
@@ -505,10 +510,10 @@ def refusal(seen, disk, ram, timeout, guest):
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)
         or ('the virtual machine here has to stay the only one' if guest and seen['only_guest'] else None)
         or (f'virtual machines running here: {seen["guests"]}, the limit is {places}' if guest and seen['guests'] >= places else None)
-        or (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None)
+        or (None if container else (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None))
         or (None if seen['disk_usable'] else 'the output folder is in memory, or its disk is out of file slots')
         or room(seen['disk_free'], seen['promised'][0] + disk, disk_floor, 'too little disk')
-        or room(seen['ram_free'], seen['promised'][1] + ram, ram_floor, 'too little memory'))
+        or (None if container else room(seen['ram_free'], seen['promised'][1] + ram, ram_floor, 'too little memory')))
 
 
 # --- a job
@@ -692,7 +697,7 @@ class Job:
         disk, ram = shutil.disk_usage(self.output).free / GIB, memory_available()
         before, self._spare = self._spare, (disk - disk_left, ram - ram_left)
         return (room(disk, disk_left, disk_floor, 'too little disk', before[0])
-                or room(ram, ram_left, ram_floor, 'too little memory', before[1]))
+                or (None if desktop_lock.in_container() else room(ram, ram_left, ram_floor, 'too little memory', before[1])))
 
 
 job = Job

@@ -85,6 +85,7 @@ HOSTS = {
 }
 GNOME_HOSTS = frozenset(host for host, (_, desktop) in HOSTS.items() if 'GNOME' in desktop)
 USER = 'patrick'
+CONTAINER = Path('/etc/lab/session.env')     # every desktop image of https://github.com/putgd/lab has it
 IDENTITY = Path.home() / '.ssh/awskey_110724'
 PINS = Path.home() / 'work/put.gd/work/remote-builders'  # <host>/known_hosts
 LOCK_DIR = '~/putgd-lab/locks'
@@ -119,6 +120,11 @@ HOST_SERVICES = ('putgd-signer.service',)
 LEFTOVER_PATHS = ('.local/share/applications/*putgd*.desktop',
                   '.local/share/gnome-shell/extensions/putgd@put.gd',
                   '.local/share/putgd', '.cache/putgd', '.config/putgd')
+
+
+def in_container():
+    """True in a desktop container of the lab's cluster. It is one run's alone, so it has no lock."""
+    return CONTAINER.is_file()
 
 
 class LockError(Exception):

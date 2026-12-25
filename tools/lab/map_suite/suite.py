@@ -82,6 +82,10 @@ class PublicRelease:
 
     def gh(self, *args):
         tag, name, out = args[2], args[args.index('--pattern') + 1], Path(args[args.index('--dir') + 1])
+        mounted = Path('/putgd') / name
+        if desktop_lock.in_container() and mounted.is_file():
+            shutil.copy2(mounted, out / name)
+            return
         url = 'https://github.com/%s/releases/download/%s/%s' % (self.repo, tag, name)
         with urllib.request.urlopen(url, timeout=60) as reply, (out / name).open('xb') as stream:
             shutil.copyfileobj(reply, stream, 1 << 20)
@@ -229,7 +233,10 @@ for entry in "$XDG_DATA_HOME"/applications/putgd-*.desktop; do
   [ -f "$entry" ] || continue
   copy="$HOME/.local/share/applications/${entry##*/}"
   if grep -qxF -- "${entry##*/}" "$root.entries" 2>/dev/null; then cp -- "$entry" "$copy"; continue; fi
-  if [ -e "$copy" ] || [ -L "$copy" ]; then echo "${entry##*/}" >> "$root.refused"; continue; fi
+  if [ -e "$copy" ] || [ -L "$copy" ]; then
+    if [ -f /etc/lab/session.env ]; then cp -- "$entry" "$copy"; continue; fi
+    echo "${entry##*/}" >> "$root.refused"; continue
+  fi
   echo "${entry##*/}" >> "$root.entries"
   (set -C; cat -- "$entry" > "$copy")
 done
@@ -735,6 +742,20 @@ def mako_left(environment, patience=10):
         raise CouldntRun('a notification stays on the screen, from ' + ', '.join(sorted({program or 'a program without a name' for _, program in left})))
 
 
+def stop_login_resident():
+    """A container starts put.gd at login. It has to go, so that the run's own put.gd has the only tray icon and the hotkeys."""
+    environment, _ = desktop_environment()
+    appimage = HOME / '.local/bin/putgd.AppImage'
+    cli = [str(appimage), '--cli'] if appimage.is_file() else ['putgd-cli']
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run([*cli, 'ui.quit'], env=environment, capture_output=True, timeout=10)
+    end = time.monotonic() + 15
+    while subprocess.run(['pgrep', '-u', str(os.getuid()), '^putgd'], capture_output=True).returncode == 0:
+        if time.monotonic() > end:
+            raise CouldntRun('the put.gd that this container started at login is still running')
+        time.sleep(.2)
+
+
 def tidy_desktop():
     """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
     environment, _ = desktop_environment()
@@ -862,6 +883,18 @@ def enter_job(stack, run, recipe, lock, **needs):
         time.sleep(15)
 
 
+class NoLock:
+    """In a container, whose desktop is this run's alone."""
+    session = None
+    lost = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+
 class Here:
     """This machine's own desktop: one guarded job and one private session for each recipe."""
 
@@ -890,7 +923,8 @@ class Here:
     def session(self, run):
         """What the driver must know to work on this desktop, and its environment."""
         with run.session() as root:
-            yield (['--placement', 'native', '--host-profile', str(run.folder / 'host.json'), '--lock-session', self.lock.session,
+            lock_args = ['--lock-session', self.lock.session] if self.lock.session else []
+            yield (['--placement', 'native', '--host-profile', str(run.folder / 'host.json'), *lock_args,
                     '--bin-dir', str(self.tools), '--session-root', str(root)],
                    dict(os.environ, PATH='%s:%s' % (self.tools, os.environ['PATH'])))
             if beside(root, 'refused').exists():
@@ -908,12 +942,18 @@ def this_desktop(run, package, wait):
     # Its own folder: the driver treats this path as private, and refuses evidence stored under it.
     (run.folder / 'host').mkdir(exist_ok=True)
     nightly.save(run.folder / 'host/package.json', {'installedBinarySha256': binaries})   # whose windows are put.gd's
+    container = plan['host'] == 'container'
     nightly.save(run.folder / 'host.json', {
-        'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
-        'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
+        'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local',
+        'user': os.environ.get('USER', 'lab') if container else desktop_lock.USER,
+        'host': '127.0.0.1' if container else desktop_lock.HOSTS[plan['host']][0],
+        'vnc_port': 5900 if container else VNC_PORTS.get(plan['host'], 5900),
         'profile': {'name': plan['desktop']}})
-    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait) as lock:
+    holder = NoLock() if container else Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait)
+    with holder as lock:
         try:
+            if container:
+                stop_login_resident()
             tidy_desktop()
             yield Here(run, lock, tools)
         finally:
@@ -1104,7 +1144,7 @@ def main(argv=None):
             try:
                 run.clear()
             finally:
-                if not owner or not guard.alive(*owner):   # one that goes on still needs the desktop
+                if (not owner or not guard.alive(*owner)) and run.plan['host'] != 'container':   # one that goes on still needs the desktop
                     Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):

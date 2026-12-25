@@ -172,6 +172,11 @@ class Start(unittest.TestCase):
             with self.subTest(text):
                 self.assertIn(text, self.reason(**needs) or '')
 
+    def test_a_container_answers_only_for_its_own_disk_and_its_one_job(self):
+        self.assertIsNone(self.reason(host='container', guest=False, load=99, ram=99, nightly_running=True, nightly_locked=True))
+        self.assertIn('too little disk', self.reason(host='container', guest=False, disk=9.5))
+        self.assertIn('in memory', self.reason(host='container', guest=False, disk_usable=False))
+
     def test_room_promised_to_running_jobs_is_not_given_twice(self):
         self.assertIn('too little disk', self.reason(disk=5, promised=[5, 0]))
         self.assertIn('too little memory', self.reason(ram=5, promised=[0, 5]))
@@ -199,6 +204,14 @@ class Start(unittest.TestCase):
     def test_space_that_falls_too_fast_stops_the_job_before_the_floor(self):
         self.assertIsNone(guard.room(34, 0, 30, 'disk', before=35))
         self.assertIn('fell by 5.0 GiB', guard.room(34, 0, 30, 'disk', before=39))
+
+    def test_a_container_is_known_by_its_file_and_a_builder_stays_one_with_it(self):
+        with mock.patch.object(guard.desktop_lock, 'CONTAINER', Path(__file__)):
+            with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('192.0.2.1', '')}):
+                self.assertEqual(guard.machine(), 'container')
+            with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('127.0.0.1', '')}), \
+                    mock.patch.object(guard.desktop_lock, 'LOCK_DIR', str(Path(__file__).parent)):
+                self.assertEqual(guard.machine(), 'k72')
 
     def test_any_other_machine_is_refused(self):
         with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('192.0.2.1', '')}), self.assertRaises(guard.CouldntRun):

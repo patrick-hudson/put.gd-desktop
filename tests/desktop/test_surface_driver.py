@@ -705,6 +705,23 @@ class TargetSafety(unittest.TestCase):
                 with self.assertRaises(RecipeBlocked):
                     guard_target(self.arguments(builder),self.target(address,user,port))
 
+    def test_a_container_needs_no_lock_and_drives_only_its_own_desktop(self):
+        def target(address='127.0.0.1', transport='local'):
+            it = self.target(address)
+            it.physical.config['transport'] = transport
+            return it
+        here = self.arguments('container', session=None)
+        with self.assertRaises(RecipeBlocked):
+            guard_target(here, target())                       # it only says that it is one
+        with patch.object(desktop_lock, 'CONTAINER', Path(__file__)), patch('tools.lab.surface_driver.run.guard_physical_endpoints') as endpoints:
+            mine = target()
+            guard_target(here, mine)
+            endpoints.assert_called_once_with(mine)
+            mine.require_lock.assert_not_called()
+            for other in (target('192.0.2.9'), target(transport='ssh'), target(desktop_lock.HOSTS['f44'][0])):
+                with self.assertRaises(RecipeBlocked):
+                    guard_target(here, other)
+
     def test_unknown_or_non_qemu_run_is_not_a_guest_exemption(self):
         target=self.target();target.physical=None
         for problem in (lab.LabError('physical state'),OSError('missing QEMU'),RuntimeError('symlink')):

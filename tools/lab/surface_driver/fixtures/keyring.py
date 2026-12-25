@@ -37,7 +37,7 @@ def isolated_service(scope):
     ctx=scope.ctx
     require_owned_session(ctx,'isolated Secret Service',issue=919)
     # A lab machine's own keyring must come out of the run unchanged, so its collection list counts too.
-    physical = on_physical_desktop(ctx)
+    physical = on_physical_desktop(ctx) and ctx.host != 'container'
     def desktop_service():
         value = scope.json(OWNER)
         if value['owner'] and (physical or value.get('provider') == 'gnome-keyring-d'):
