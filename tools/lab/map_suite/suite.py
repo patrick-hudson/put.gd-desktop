@@ -744,7 +744,16 @@ def mako_left(environment, patience=10):
 
 def stop_login_resident():
     """A container starts put.gd at login. It has to go, so that the run's own put.gd has the only tray icon and the hotkeys."""
-    environment, _ = desktop_environment()
+    # At login Cinnamon can restart between pgrep and the read of /proc/PID/environ.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            environment, _ = desktop_environment()
+            break
+        except (ProcessLookupError, FileNotFoundError, CouldntRun) as error:
+            if time.monotonic() >= deadline:
+                raise CouldntRun('the container desktop did not finish signing in') from error
+            time.sleep(.2)
     appimage = HOME / '.local/bin/putgd.AppImage'
     cli = [str(appimage), '--cli'] if appimage.is_file() else ['putgd-cli']
     with contextlib.suppress(OSError, subprocess.SubprocessError):

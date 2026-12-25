@@ -31,6 +31,26 @@ from tools.lab.surface_map import automated  # noqa: E402
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
 
+class ContainerLogin(unittest.TestCase):
+    def test_cinnamon_restarts_between_discovery_and_reading_its_environment(self):
+        env = {'DISPLAY': ':0'}
+        with mock.patch.object(suite, 'desktop_environment', side_effect=[
+                ProcessLookupError(), CouldntRun('no session'), (env, 'cinnamon')]), \
+                mock.patch.object(suite.time, 'sleep'), \
+                mock.patch.object(suite.subprocess, 'run', return_value=types.SimpleNamespace(returncode=1)) as run:
+            suite.stop_login_resident()
+        self.assertEqual(run.call_args_list[0].kwargs['env'], env)
+        self.assertEqual(run.call_args_list[0].args[0][-1], 'ui.quit')
+        self.assertEqual(run.call_args_list[1].args[0][0], 'pgrep')
+
+    def test_no_session_blocks_input_after_the_deadline(self):
+        with mock.patch.object(suite, 'desktop_environment', side_effect=FileNotFoundError()), \
+                mock.patch.object(suite.time, 'monotonic', side_effect=[0, 10]), \
+                mock.patch.object(suite.subprocess, 'run') as run, self.assertRaises(CouldntRun):
+            suite.stop_login_resident()
+        run.assert_not_called()
+
+
 class Waiting(unittest.TestCase):
     """Several sessions share a desktop, so a run may wait for it, but only for as long as it was told."""
 
