@@ -25,7 +25,7 @@ from .scroll_ruler import Layout, paint, score
 
 HERE = Path(__file__).resolve().parent
 PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE / "scroll_ruler.py",
-            "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py"}
+            "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py", "desktop_input.py": HERE.parents[1] / "desktop_input.py"}
 DISPLAY_SCALE = HERE / "display_scale.py"
 BURSTS = (6, 2, 5, 4, 6, 5, 4, 3, 2)     # notches a person turns before the finger goes back
 VIEWS = ("gtk", "qt")
@@ -270,6 +270,7 @@ chrome=[str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome
 beside={'chromium':chrome,'chrome':chrome,'firefox':[str(Path.home()/'.local/share/putgd-lab-firefox/firefox/firefox')]}
 choice={'any':list(names),'usual':['firefox','chromium','chrome']}.get(APP,[APP])
 if APP=='chrome' and Path('/etc/NIXOS').exists():choice=['chromium']   # Google's own package doesn't start there
+elif APP=='chrome' and Path('/etc/lab/session.env').exists():choice=['chrome','chromium']   # a container has the one its system offers
 found=[(app,shutil.which(n)) for kind in (names,beside) for app in choice for n in kind[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
@@ -293,7 +294,7 @@ print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
         if not folder["command"]:
             raise RecipeBlocked(app + " is not installed on this desktop" if app not in ("any", "usual") else "there is no browser on this desktop")
         if (app, folder["app"]) == ("chrome", "chromium"):
-            self.ctx.note("Chromium shows the page in Chrome's place: Google's own package doesn't start on NixOS")
+            self.ctx.note("Chromium shows the page in Chrome's place: this system doesn't offer Chrome")
         self.app = app = folder["app"]
         self.profile = folder["folder"]
         self.scope.defer("browser profile", self._drop_profile, priority=-900)
@@ -416,6 +417,8 @@ t.write_text(TEXT);t.replace(p)
             if done and done["id"] == self.plans:
                 if done.get("away"):
                     self.ctx.note("the page was without the keyboard for %s seconds and had it back by itself" % ", ".join(map(str, done["away"])))
+                for missing in done.get("without", ()):
+                    self.ctx.note("left out: " + missing)
                 if done.get("stuck") and not getattr(self.ctx, "broken", False):
                     if "lost the keyboard focus" in done["stuck"]:
                         self._who_has_it()
