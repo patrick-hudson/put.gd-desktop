@@ -405,15 +405,24 @@ class Touchpad:
         os.close(self.fd)
 
 
+CONTAINER = Path("/etc/lab/session.env")     # a desktop of the container lab, which has no devices of its own
+
+
 class Hand:
-    """A real mouse, keyboard and touchpad, steered by what the page says it received."""
+    """A real mouse, keyboard and touchpad, steered by what the page says it received. In a container the desktop's remote control."""
 
     def __init__(self, folder):
-        from uinput import Devices
         self.folder = folder
-        self.devices = Devices("putgd-scroll")
-        self.pad = Touchpad("putgd-scroll")
+        self.input_errors = (Stuck,)
+        if CONTAINER.exists():
+            import desktop_input
+            self.input_errors += (desktop_input.NoInput,)
+            self.devices = self.pad = desktop_input.devices()
+        else:
+            from uinput import Devices
+            self.devices, self.pad = Devices("putgd-scroll"), Touchpad("putgd-scroll")
         self.away = []      # seconds that the page was without the keyboard, each time
+        self.without = []   # what this desktop's remote control can't do
 
     SILENT = 10     # seconds without a word from the page
     ARRIVED = 60    # seconds for the way to a point
@@ -580,7 +589,11 @@ class Hand:
             before = self.state()["y"]
             if before >= min(to, self.state()["max"]):
                 return
-            self.pad.swipe(way * 450)   # short, so no swipe runs into the page's end and bounces there
+            try:
+                self.pad.swipe(way * 450)   # short, so no swipe runs into the page's end and bounces there
+            except NotImplementedError as error:
+                self.without.append(str(error))
+                return
             self.rest(.35)
             after = self.state()["y"]
             if after <= before:
@@ -654,21 +667,21 @@ class Hand:
             if not plan or plan["id"] == done:
                 time.sleep(.03)
                 continue
-            result, self.away = {"id": plan["id"], "steps": 0}, []
+            result, self.away, self.without = {"id": plan["id"], "steps": 0}, [], []
             try:
                 for name, *values in plan["steps"]:
                     if self.halt():
                         break
                     getattr(self, name)(*values)
                     result["steps"] += 1
-            except Stuck as error:
+            except self.input_errors as error:
                 result["stuck"] = str(error)
-            done, result["away"] = plan["id"], self.away
+            done, result["away"], result["without"] = plan["id"], self.away, self.without
             put(self.folder / "hand-done.json", result)
 
 
 def hand(folder):
-    if not os.access("/dev/uinput", os.W_OK):
+    if not CONTAINER.exists() and not os.access("/dev/uinput", os.W_OK):
         if os.geteuid() == 0:
             raise SystemExit("no /dev/uinput")
         os.execvp("sudo", ["sudo", "-n", sys.executable, os.path.abspath(__file__), "hand", str(folder)])
@@ -683,8 +696,8 @@ def hand(folder):
     try:
         person.run()
     finally:
-        person.devices.close()
-        person.pad.close()
+        for device in {person.devices, person.pad}:
+            device.close()
         put(folder / "hand-gone.json", {})
 
 
