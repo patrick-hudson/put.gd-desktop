@@ -412,7 +412,7 @@ def never_passes(recipe):
 def choose(patterns, desktop, missing_since=None, package='appimage'):
     from tools.lab.surface_driver.run import discover, validate_recipes
     recipes = [r for r in discover(patterns) if 'local' in r.destinations and not never_passes(r)
-               and not r.name.startswith('outcomes.')   # Tier 1's own flows: they run every night, in guests
+               and (desktop_lock.in_container() or not r.name.startswith('outcomes.'))   # Tier 1's own flows: they run every night, in guests
                and getattr(r.function, 'made_for', lambda *_: True)(desktop, package)]
     validate_recipes(recipes)
     if missing_since is not None:

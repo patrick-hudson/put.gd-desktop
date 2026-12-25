@@ -42,7 +42,7 @@ import uuid
 from pathlib import Path
 
 from ..api import RecipeBlocked, RecipeFailed
-from .base import Fixture
+from .base import Fixture, disposable
 
 ISSUE = 791
 TOKEN_PREFIX = 'putgd_record_'
@@ -309,7 +309,7 @@ def drive(watch, request):
         raise RecipeBlocked('automatic ScreenCast consent is disabled for this profile', issue=ISSUE)
     if watch.clicked:
         raise RecipeBlocked('ScreenCast consent was already clicked once for this request; never twice', issue=ISSUE)
-    if getattr(ctx.target, 'physical', None):
+    if getattr(ctx.target, 'physical', None) and not disposable(ctx):
         raise RecipeBlocked('ScreenCast consent stores a portal grant (Remember this selection); drive it only in '
                             'disposable lab guests', issue=ISSUE)
     if ctx.profile.get('session') != 'wayland':

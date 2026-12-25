@@ -58,3 +58,21 @@ def load_profile(desktop, directory=None):
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 <= tolerance < 1:
         raise ValueError('catalog_tolerance must be a normalized image distance in [0, 1)')
     return value
+
+
+def own_desktop(desktop, package):
+    """What a desktop that belongs to one run has on top of its profile: the window witness, which no lab machine's own GNOME has."""
+    value = {}
+    if desktop == 'aurora-kde-wayland':
+        kde = load_profile('kubuntu-kde-wayland')
+        value.update(focus=kde['focus'], compositor=kde['compositor'], shell_health=kde['shell_health'])
+    if desktop == 'fedora-gnome-wayland':
+        gnome = load_profile('ubuntu-gnome-wayland')
+        # Fedora does not grant focus to every CLI-opened private window.
+        # Request the witness's explicit dock-like activation before each
+        # guarded gesture; the compositor hit-test/focus check still applies.
+        value.update(focus=dict(gnome['focus'], raise_before_input=True), compositor=gnome['compositor'])
+    if package == 'appimage' and load_profile(desktop).get('file_manager', {}).get('process') == 'nautilus':
+        # The packages bring Nautilus an extension. The AppImage has a script, one menu further down.
+        value['file_manager'] = {'submenu': 'Scripts'}
+    return value

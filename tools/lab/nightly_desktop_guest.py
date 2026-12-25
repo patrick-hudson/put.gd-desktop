@@ -871,23 +871,12 @@ def prepare_new_ubuntu(run, out):
 
 def write_profiles(row, browser, profiles):
     """The desktop profiles for this row, with what only its guest and its package have."""
-    from tools.lab.surface_driver.profiles import load_profile
+    from tools.lab.surface_driver.profiles import own_desktop
     shutil.copytree(Path(__file__).parent/'surface_driver/profiles', profiles)
     fragment = profiles/(row['desktop']+'.d/zz-nightly.json')
     fragment.parent.mkdir(parents=True, exist_ok=True)
     value = {'browser':dict(command=browser['command'], profile_root='/dev/shm/nd-firefox')}
-    if row['desktop'] == 'aurora-kde-wayland':
-        kde = load_profile('kubuntu-kde-wayland')
-        value.update(focus=kde['focus'], compositor=kde['compositor'], shell_health=kde['shell_health'])
-    if row['desktop'] == 'fedora-gnome-wayland':
-        gnome = load_profile('ubuntu-gnome-wayland')
-        # Fedora does not grant focus to every CLI-opened private window.
-        # Request the witness's explicit dock-like activation before each
-        # guarded gesture; the compositor hit-test/focus check still applies.
-        value.update(focus=dict(gnome['focus'], raise_before_input=True), compositor=gnome['compositor'])
-    if row['package'] == 'appimage' and load_profile(row['desktop']).get('file_manager', {}).get('process') == 'nautilus':
-        # The packages bring Nautilus an extension. The AppImage has a script, one menu further down.
-        value['file_manager'] = {'submenu': 'Scripts'}
+    value.update(own_desktop(row['desktop'], row['package']))
     fragment.write_text(json.dumps(value, indent=2))
     return profiles
 

@@ -34,7 +34,7 @@ if str(ROOT) not in sys.path:
 from tools.lab.surface_driver.api import REGISTRY, DriverFailed, ReceiptRow, RecipeBlocked, RecipeFailed, Stopped, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.critical import armed, critical, entry
-from tools.lab.surface_driver.profiles import load_profile
+from tools.lab.surface_driver.profiles import load_profile, merge, own_desktop
 from tools.lab.surface_driver.receipts import Evidence, stamp, write_receipts, write_json, fail_coverage
 from tools.lab.surface_driver.redact import scan_run, detected
 from tools.lab.surface_driver.target import Target
@@ -827,6 +827,8 @@ def main(argv=None):
     evidence=Evidence(args.out)
     try:
         profile=load_profile(args.desktop,args.profiles)
+        if args.host == 'container':
+            profile=merge(profile,own_desktop(args.desktop,args.package))
         if args.bin_dir and (Path(args.bin_dir)/'putgd-mcp-python').exists():   # the map suite brings its own
             profile.update(mcp_python='putgd-mcp-python',mcp_helper='putgd-mcp')
         profile['scroll_into_view']=args.scroll_into_view

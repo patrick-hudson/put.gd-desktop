@@ -26,6 +26,13 @@ def on_physical_desktop(ctx):
     return getattr(ctx, 'placement', None) == 'native' and bool(getattr(getattr(ctx, 'target', None), 'physical', None))
 
 
+def disposable(ctx):
+    """A guest or a container, which is thrown away after the run: what a check leaves behind there reaches nobody."""
+    if getattr(ctx, 'host', None) == 'container':
+        return True          # run.guard_target proved that it is one
+    return ctx.placement in ('guest', 'boat') and bool(ctx.profile.get('guest')) and not ctx.target.physical
+
+
 def require_owned_session(ctx, what, issue=None):
     """Synthetic state needs a session this run owns: a disposable guest, or a lab machine's own
     desktop while this run holds its lock.

@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from ..api import RecipeBlocked, RecipeFailed, recipe
 from ..browser import default_browser, open_and_verify
 from ..catalog import image_modules
-from ..fixtures.base import Scope
+from ..fixtures.base import Scope, disposable
 from . import editor, history, selectors, tray
 
 
@@ -84,9 +84,8 @@ def _frame(ctx, label):
 
 @contextmanager
 def _lane(ctx):
-    ctx.expect(ctx.destination == 'local' and ctx.placement in ('boat', 'guest')
-               and ctx.profile.get('guest') and not ctx.target.physical,
-               'Phase A uses only an owned disposable guest and synthetic loopback destination')
+    ctx.expect(ctx.destination == 'local' and disposable(ctx),
+               'Phase A uses only an owned disposable guest or container and synthetic loopback destination')
     service = ctx.fixture('loopback-s3')
     scope = Scope(ctx)
     scope.initialize()
@@ -1193,9 +1192,8 @@ def judge_idle(summary):
 @recipe('cli.launcher-background', timeout=320)
 def idle_memory(ctx):
     from ..fixtures.resident import identity
-    ctx.expect(ctx.destination == 'local' and ctx.placement in ('boat', 'guest')
-               and ctx.profile.get('guest') and not ctx.target.physical,
-               'idle memory uses only an owned disposable guest')
+    ctx.expect(ctx.destination == 'local' and disposable(ctx),
+               'idle memory uses only an owned disposable guest or container')
     scope = Scope(ctx)
     original = ctx.target.app_executable
     red = None
