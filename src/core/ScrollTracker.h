@@ -509,6 +509,7 @@ class ScrollTracker {
   static bool disagreesInMostRows(const std::vector<uint8_t>& rows);
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
+  int returningTopBarRows(const Signature& cur, long long pos) const;
   void watchVeils(const std::vector<uint8_t>& rows, long long curPos, int dp);
   void doubt(long long p, int k);
   struct Bar;
@@ -908,6 +909,7 @@ class ScrollTracker {
     std::vector<uint16_t> bands;  // saved band values over [p0, p1) x [k0, k1]
   };
   bool hasDyn_ = false;
+  int returningTopRows_ = 0;  // top-edge rows held back while a returning header covers saved page rows (#3942)
   // Where on the screen the edge of a see-through bar lies that changes the page
   // under it, for each band at the top and at the bottom (watchVeils()): after
   // row lo - 1 and up to row hi. It is sure once it stayed there while the page
