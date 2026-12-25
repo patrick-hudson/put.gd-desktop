@@ -24,7 +24,10 @@ child's pipes, mirroring the capture and editor helpers:
   `preview`, `export`, `review` (the review window's controls, #283) and
   `click` (a pointer press the desktop reported, for click highlights, #1364: `{x, y, button, window?}`, or `{button, pointer: true}` for the helper to place at its capture's pointer). Deadlines (`recording::helper*Ms` in
   `src/app/RecordingBackend.h`): 15 s per command, 30 s for `stop`, 600 s for
-  `prepare` (a hands-on drag selection or OS consent), 600 s for `export`. A missed deadline
+  `prepare` (a hands-on drag selection or OS consent), and 300 s without progress for
+  `export` (renewed whenever a `progress` event raises `exportFraction` in `[0, 1]`; on
+  Linux Qt's timers use `CLOCK_MONOTONIC`, so system sleep does not count against it). A
+  missed deadline
   answers the request with `recording_helper_timeout` and keeps the helper. What happens
   to the session depends on the command. A late `pause` or `resume` leaves the state
   as it was; a late success (`lateResult`) still moves a session that is still `recording`

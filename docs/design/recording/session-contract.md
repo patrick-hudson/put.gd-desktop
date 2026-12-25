@@ -149,8 +149,10 @@ and current state. A subsequent `stop` while still reviewing returns that review
 
 ### Exports
 
-An export can run for minutes: the helper allows 600 s, and a 60 s GIF or a
-long H.265 clip on a busy machine takes well over the CLI's 15 s wait. So
+An export can run for minutes: the helper allows 300 s without progress
+(renewed whenever `exportFraction` rises, so an advancing export has no fixed
+wall-clock ceiling), and a 60 s GIF or a long H.265 clip on a busy machine
+takes well over the CLI's 15 s wait. So
 `saveCopy` and `upload` check the request first (state, path and `overwrite`,
 the revision, the animation limits) and refuse it at once, or reply as soon as
 the export starts, like `prepare`. The reply is the session as `inspect` shows
