@@ -158,6 +158,34 @@ def upload(label):
     return dict(id=row['id'], share=detail.get('shareStatus'), link=bool(link_of(row['id'])), days=days and round(days, 2))
 
 
+def send(mebibytes):
+    """Start the upload of one file of random bytes, without a link, and answer at once. put.gd never sends it again under another name."""
+    if next(p for p in profiles() if p['id'] == MINE)['settings'].get('shareByDefault'):
+        raise CannotLook('the destination makes a link for every upload')
+    path = WORK / ('putgd-picture-%s.bin' % secrets.token_hex(6))
+    with path.open('wb') as file:
+        for _ in range(mebibytes):
+            file.write(os.urandom(1 << 20))
+    patch(dict(naming=dict(collisionPolicy='skip')))
+    names(began=time.time())
+    reply = call('upload.files', dict(paths=[str(path)], profileId=MINE), timeout=120)
+    operation = reply.get('operationId') or reply['operations'][0]['operationId']
+    names(without_link=operation)
+    return dict(operation=operation, bytes=mebibytes << 20)
+
+
+def moving(operation):
+    """How far that upload is: the seconds since its start, the bytes that put.gd counts as sent, and once it has ended, how."""
+    found = call('operation.inspect', dict(id=operation))
+    item = found['items'][0] if found.get('items') else {}
+    over = found['state'] in ('completed', 'failed', 'cancelled', 'partial', 'interrupted')
+    row = next((r for r in rows() if r.get('operationId') == operation), None) if over else None
+    share = call('history.detail', dict(id=row['id'])).get('shareStatus') if row else None
+    return dict(seconds=round(time.time() - names()['began'], 1), sent=(item.get('uploadProgress') or {}).get('bytesTransferred') or 0, state=found['state'], over=over,
+                error=(item.get('error') or {}).get('code') or (found.get('error') or {}).get('code'),
+                **(dict(id=row['id'], share=share, link=bool(link_of(row['id']))) if row else {}))
+
+
 def clipboard(put=None):
     """Whether these words are still on the clipboard. What else is there may be a link, and stays here."""
     if put:
@@ -339,6 +367,9 @@ def tidy(seconds=300):
     An upload can still be on its way, and make its link later. It gets a part of that time to end, and is cancelled then. What is left is
     shared by the links: one that hangs uses up its own share, and what the others don't need goes to those after them."""
     begun, unsure = time.monotonic(), 0
+    never = set()
+    with contextlib.suppress(OSError, ValueError, KeyError):    # nobody asked for a link of this one, so it leaves none, also when it was broken off
+        never.add(names()['without_link'])
     natural, last, grace = begun + min(UPLOAD_SECONDS, seconds * .4), begun + seconds, min(15, seconds * .1)
     try:
         end_them(others().pop('tidy', ()))      # an earlier one of these, which nobody listens to any more
@@ -349,11 +380,11 @@ def tidy(seconds=300):
                 end_them(process for found in running.values() for process in found)
                 time.sleep(grace / 8)      # what it has just asked for gets its entry
             lost = {o['id'] for o in call('operation.recent')['operations'] if (o.get('destination') or {}).get('profileId') == MINE
-                    and not settled(o['id'], natural, natural + grace * .8)}
+                    and not settled(o['id'], natural, natural + grace * .8)} - never
     except Exception:       # nobody knows whether an upload still runs; the links that are there go all the same
         lost, unsure = set(), 1
     with at_most(min(20, seconds * .1)):
-        mine = [row for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost]
+        mine = [row for row in rows() if row.get('profileId') == MINE and row.get('operationId') not in lost | never]
     found = []
     for left in range(len(mine), 0, -1):
         share = min(LINK_SECONDS, (last - time.monotonic()) / left)
@@ -361,7 +392,7 @@ def tidy(seconds=300):
     return dict(taken=found.count(True), left=len(lost) + found.count(False) + unsure)
 
 
-COMMANDS = dict(connect=connect, change=change, select=select, saved=saved, keep_password=keep_password, old_password=old_password, forget=forget, clipboard=clipboard, at_proton=at_proton, shown=shown, upload=upload, landed=landed,
+COMMANDS = dict(connect=connect, change=change, select=select, saved=saved, keep_password=keep_password, old_password=old_password, forget=forget, clipboard=clipboard, at_proton=at_proton, shown=shown, upload=upload, landed=landed, send=send, moving=moving,
                 in_history=in_history, outcome=outcome, keep_link=keep_link, kept_link=kept_link, revoke=revoke,
                 stranger=stranger, tidy=tidy)
 

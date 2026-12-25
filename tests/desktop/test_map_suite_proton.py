@@ -917,7 +917,7 @@ def test_links_that_stay_are_tried_again_while_there_is_time_for_it(tmp_path, mo
 
 @pytest.mark.parametrize('left, gets', [(300, 60), (30, 29), (0, None)])
 def test_the_network_step_has_only_what_is_left(tmp_path, monkeypatch, left, gets):
-    asked, g = [], SimpleNamespace(check_out=tmp_path, end=time.monotonic() + 300)
+    asked, g = [], SimpleNamespace(check_out=tmp_path, job=SimpleNamespace(out=tmp_path), end=time.monotonic() + 300)
     monkeypatch.setattr(proton, 'look_outside', lambda g: 'reached')
     monkeypatch.setattr(proton, 'online', lambda g, seconds: asked.append(seconds))
 
@@ -1079,7 +1079,8 @@ def guest_place(folder, number):
 
 def test_the_ordinary_runner_does_not_know_these_checks():
     lent = guest.choose('*', 'kubuntu-kde-wayland', 'deb', lent=True)
-    assert [c.name for c in lent] == ['proton.folder', 'proton.sharing', 'proton.history-link'] and all(isinstance(c.red, tuple) for c in lent)
+    assert [c.name for c in lent] == ['proton.folder', 'proton.sharing', 'proton.history-link', 'proton.slow-upload']
+    assert all(isinstance(c.red, tuple) for c in lent[:3]) and lent[3].red is None and not lent[3].interactions + lent[3].checks
     assert not {c.name for c in guest.choose('*', 'kubuntu-kde-wayland', 'deb')} & {c.name for c in lent}
     names = lambda text: [c.name for c in proton.chosen(text, 'kubuntu-kde-wayland', 'deb')]
     assert names('proton.sharing,proton.folder') == ['proton.sharing', 'proton.folder']
@@ -1494,3 +1495,169 @@ def test_nothing_takes_a_picture_during_a_loan(monkeypatch, tmp_path):
     with pytest.raises(TypeError):      # there is no plan
         proton.checks(tmp_path)
     assert len(tried) == 4 and not taken and proton.lab.screenshot is screenshot and not list(tmp_path.glob('*.p*'))
+
+
+# --- one big upload over a slow connection
+
+TC = '''#!/bin/sh
+rules=$0.rules
+case "$*" in
+  "qdisc show") echo "qdisc fq_codel 0: dev other root refcnt 2"; [ ! -e $rules ] || cat $rules;;
+  "qdisc replace dev net0 root handle 5a: tbf rate 2000000bit burst 16kb latency 400ms") echo "qdisc tbf 5a: dev net0 root refcnt 2 rate 2Mbit burst 16Kb lat 400ms" > $rules;;
+  "qdisc del dev net0 root") rm $rules;;
+  *) exit 2;;
+esac'''
+
+
+def test_the_connection_is_slow_and_then_not_any_more(tmp_path):
+    for name, text in dict(tc=TC, ip='#!/bin/sh\n[ "$*" = "-4 route show default" ] && echo "default via 10.0.2.2 dev net0 proto dhcp metric 100"').items():
+        (tmp_path / name).write_text(text)
+        (tmp_path / name).chmod(0o700)
+    for name in ('sh', 'sed', 'rm', 'cat', 'head'):
+        (tmp_path / name).symlink_to(shutil.which(name))
+    run = lambda script: subprocess.run(['/bin/sh', '-c', script], env=dict(PATH=str(tmp_path)), capture_output=True, text=True)
+    held = tmp_path / 'tc.rules'
+    assert run(proton.FAST).returncode == 0 and not held.exists()       # nothing was slow
+    assert run(proton.SLOW).returncode == 0 and run(proton.SLOW).returncode == 0 and held.exists()
+    assert run(proton.FAST).returncode == 0 and not held.exists()
+    run(proton.SLOW)
+    (tmp_path / 'rm').unlink()
+    done = run(proton.FAST)
+    assert done.returncode == 1 and 'may still be slow' in done.stdout
+    (tmp_path / 'ip').write_text('#!/bin/sh\n')
+    assert run(proton.SLOW).returncode != 0
+
+
+@pytest.mark.parametrize('slow', [True, False])
+def test_the_clean_up_makes_the_connection_fast_before_anything_else(tmp_path, monkeypatch, slow):
+    done = []
+    monkeypatch.setattr(proton, 'look_outside', lambda g: done.append('look') or 'reached')
+    g = SimpleNamespace(check_out=tmp_path, job=SimpleNamespace(out=tmp_path), end=time.monotonic() + 300,
+                        root=lambda script, timeout=0: done.append({proton.SLOW: 'slow', proton.FAST: 'fast', proton.MEND: 'mend'}[script]))
+    if slow:
+        with pytest.raises(ZeroDivisionError), proton.slowed(g):
+            raise ZeroDivisionError
+        assert done == ['slow', 'fast']
+    done.clear()
+    assert proton.clean_up(g, lambda: done.append('links')) is None and done == ['fast'] * slow + ['look', 'links', 'mend']
+
+    def fails(script, timeout=0):
+        raise CouldntRun('no answer')
+    g.root = fails
+    proton.clean_up(g, lambda: done.append('all the same'))
+    assert done[-1] == 'all the same' and ('lift: no answer' in (tmp_path / 'clean-up.txt').read_text()) == slow
+
+
+@pytest.mark.parametrize('rehearsal', [True, False])
+def test_a_second_big_file_is_never_sent(tmp_path, monkeypatch, rehearsal):
+    monkeypatch.setattr(guard, 'STATE', tmp_path / 'state')
+    guard.STATE.mkdir()
+    sent = []
+    monkeypatch.setattr(guest.Guest, 'ask', lambda self, command, *_, **__: sent.append(command))
+
+    def lent(name):
+        out = tmp_path / name
+        out.mkdir()
+        (out / proton.LOAN).write_text(json.dumps(dict(run='r', **({'rehearsal': None} if rehearsal else {}))))
+        g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v1', out, proton.Watched(out))
+        g.check_out = out
+        return g
+    first = lent('first')
+    first.ask('send', script='proton_guest.py')
+    assert sent == ['send'] and (first.check_out / proton.SENT).exists() and (guard.STATE / proton.BIG).exists() != rehearsal
+    with pytest.raises(CouldntRun, match='by first at .* needs a new yes'):
+        first.ask('send', script='proton_guest.py')
+    if not rehearsal:       # nor does a later run, also when nobody knows how the first one ended
+        with pytest.raises(CouldntRun, match='needs a new yes'):
+            lent('second').ask('send', script='proton_guest.py')
+    assert sent == ['send']
+
+
+def test_no_guest_starts_for_a_second_big_file(start, tmp_path):
+    (tmp_path / 'asked').touch()
+    (tmp_path / 'pid').touch()
+    said, code = start('run', 'v26.1222.9658-nightly', '--check', 'proton.slow-upload', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb')
+    assert code == 0, said      # this check has no deliberate failure, and that is no trouble
+    assert not (tmp_path / 'only').exists()
+    (tmp_path / 'state' / proton.BIG).write_text('the first at noon')
+    (tmp_path / 'asked').write_text('')
+    said, code = start('run', 'v26.1222.9658-nightly', '--check', 'proton.slow-upload', '--desktop', 'kubuntu-kde-wayland', '--package', 'deb')
+    assert code == 75 and 'the first at noon' in said and not (tmp_path / 'asked').read_text()
+
+
+def test_the_helper_has_to_be_the_wanted_one():
+    g = SimpleNamespace(ssh=lambda script: 'abc\n')
+    proton.right_helper(g, 'abc')
+    for g.ssh in (lambda script: 'abd\n', lambda script: ''):
+        with pytest.raises(CouldntRun, match='another one'):
+            proton.right_helper(g, 'abc')
+
+
+STEPS = [dict(seconds=s, sent=s * 250_000, state='running', over=False, error=None) for s in range(10, 260, 10)]
+DONE = dict(seconds=265, sent=62914560, state='completed', over=True, error=None, id='x', share='private', link=False)
+
+
+@pytest.mark.parametrize('seen, result, words', [
+    ([*STEPS, DONE], 'passed', 'took 265 seconds'),
+    ([*STEPS[:12], dict(DONE, seconds=121, state='failed', error='proton_request_timeout')], 'failed', 'after 121 seconds the slow upload is failed: proton_request_timeout'),
+    ([*STEPS[:3], dict(DONE, seconds=31)], "couldn't run", 'took only 31 seconds'),
+    ([*[dict(step, sent=min(step['sent'], 20_000_000)) for step in STEPS], DONE], 'failed', 'did not go on'),
+    ([dict(STEPS[0], seconds=600)], 'failed', 'after 600 seconds the slow upload is running'),
+    ([*STEPS, dict(DONE, link=True)], 'failed', 'not a private one')])
+def test_the_slow_upload_is_judged_by_what_putgd_counts(tmp_path, monkeypatch, seen, result, words):
+    from tools.lab.map_suite.checks import proton as checks
+    seen, asked = list(seen), []
+
+    def tell(g, command, **_):
+        asked.append(command)
+        if command in ('upload', 'send'):
+            (g.check_out / proton.SENT).touch()
+        return dict(connect=dict(folders=[FOLDER, FOLDER]), upload=dict(id='s', share='private', link=False), send=dict(operation='o', bytes=60 << 20),
+                    landed=dict(there=True), tidy=dict(taken=0, left=0)).get(command) or dict(seen.pop(0))
+    monkeypatch.setattr(guest.source, 'now', lambda: dict(files='f' * 64, commit='c' * 40, changed=[]))
+    monkeypatch.setattr(checks, 'start', lambda g: None)
+    monkeypatch.setattr(checks, 'tell', tell)
+    monkeypatch.setattr(checks.time, 'sleep', lambda _: None)
+    g = proton.Lent(tmp_path, dict(desktop='debian-kde-wayland', package='deb', asset='x'), 'v1', tmp_path, SimpleNamespace(out=tmp_path, check=lambda: None))
+    g.go_back, g.tidying, g.ask, g.root = lambda name: None, lambda links: links(), lambda *_, **__: [1], lambda *_, **__: asked.append('root')
+    monkeypatch.setattr(checks, 'time_for_links', lambda g: {})
+    done = guest.attempt(g, proton.chosen('proton.slow-upload', 'debian-kde-wayland', 'deb')[0])
+    assert done['result'] == {"couldn't run": guest.COULDNT_RUN}.get(result, result) and words in done['reason'], done
+    assert asked.count('send') == 1
+    assert asked.index('root') < asked.index('send') < len(asked) - 1 - asked[::-1].index('root')
+    if result == 'passed':
+        (tmp_path / 'run.json').write_text(json.dumps(dict(tag='pr-3986', commit='a' * 40, desktop='debian-kde-wayland', package='deb', mode='guest', red=False)))
+        (tmp_path / 'results.json').write_text(json.dumps(dict(results=[done])))
+        proton.results.write([tmp_path], tmp_path / 'coverage.json')
+        assert not json.loads((tmp_path / 'coverage.json').read_text())['checks'][0]['interactions']
+
+
+def test_a_big_upload_without_a_link_leaves_none(inside, monkeypatch, tmp_path):
+    monkeypatch.setattr(inside, 'WORK', tmp_path)
+    (tmp_path / 'proton-names.json').write_text('{"without_link": "big"}')
+    records = [dict(profileId=inside.MINE, id='b', operationId='big', uploadStatus='unknown'), dict(profileId=inside.MINE, id='u', operationId='1', uploadStatus='unknown'),
+               dict(profileId=inside.MINE, id='n', uploadStatus='unknown')]
+    monkeypatch.setattr(inside, 'rows', lambda: records)
+    monkeypatch.setattr(inside, 'others', lambda: {})
+    monkeypatch.setattr(inside, 'settled', lambda operation, *_: False)
+    monkeypatch.setattr(inside, 'call', lambda method, params=None: dict(operations=[dict(id='big', destination=dict(profileId=inside.MINE))]))
+    assert inside.tidy(20) == dict(taken=0, left=2)
+    (tmp_path / 'proton-names.json').unlink()
+    assert inside.tidy(20) == dict(taken=0, left=3)       # the upload that nobody knows about, and two rows
+
+
+def test_the_big_file_is_random_private_and_never_renamed(inside, monkeypatch, tmp_path):
+    asked, patched = [], []
+    monkeypatch.setattr(inside, 'WORK', tmp_path)
+    (tmp_path / 'proton-names.json').write_text('{}')
+    monkeypatch.setattr(inside, 'patch', patched.append)
+    monkeypatch.setattr(inside, 'profiles', lambda: [dict(id=inside.MINE, settings=dict(shareByDefault=False))])
+    monkeypatch.setattr(inside, 'call', lambda method, params=None, timeout=0: asked.append((method, params)) or dict(operationId='o'))
+    assert inside.send(2) == dict(operation='o', bytes=2 << 20) and patched == [dict(naming=dict(collisionPolicy='skip'))]
+    (method, params), = asked
+    file = Path(params['paths'][0])
+    assert method == 'upload.files' and file.stat().st_size == 2 << 20 and proton.clean(file.name) == '[left out].bin' and inside.names()['without_link'] == 'o'
+    monkeypatch.setattr(inside, 'profiles', lambda: [dict(id=inside.MINE, settings=dict(shareByDefault=True))])
+    with pytest.raises(inside.CannotLook, match='a link for every upload'):
+        inside.send(2)
+    assert len(asked) == 1

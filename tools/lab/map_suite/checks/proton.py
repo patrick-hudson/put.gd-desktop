@@ -16,7 +16,7 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import start
 from tools.lab.map_suite.guest import guest_check
 from tools.lab.map_suite.proof import proves
-from tools.lab.map_suite.proton import SENT, clean, offline, tell, time_for_links
+from tools.lab.map_suite.proton import RATE, SENT, clean, offline, slowed, tell, time_for_links
 
 PACKAGES = ('deb', 'rpm', 'appimage')
 SETTINGS, NEW_FOLDER = 'put.gd', 'New Proton folder — put.gd'      # the first has History too
@@ -415,3 +415,35 @@ def history_link(g):
             g.expect(gone == dict(new=True, share='revoked', opens=False), 'after Revoke link the link is still there')
     return ('Create share link made a link that opens; Inspect link found it again after the network was back; Cancel left it alone; '
             'Revoke link took it back.')
+
+
+# --- an upload that takes longer than Request deadline
+
+BIG_FILE, LONGEST = 60, 9 * 60      # MiB, which take four minutes and more at RATE; and the seconds after which nobody waits any more
+
+
+@guest_check('proton.slow-upload', packages=('deb',), timeout=1200, lent=True, checks=())
+@tidied
+def slow_upload(g):
+    """One big file, and one only, whatever happens: put.gd sends none again by itself, nothing here presses Retry, and Lent.ask sends no second one."""
+    start(g)
+    folder = tell(g, 'connect', deadline=120000, folder=True)['folders'][0]
+    small = tell(g, 'upload', label='small')
+    g.expect(small['share'] == 'private' and not small['link'], 'the small upload is not a private one')
+    seen = []
+    with slowed(g):
+        sent = tell(g, 'send', mebibytes=BIG_FILE)
+        while not (seen and seen[-1]['over']) and (not seen or seen[-1]['seconds'] < LONGEST):
+            time.sleep(10)
+            seen.append(tell(g, 'moving', operation=sent['operation']))
+            g.keep('slow-upload', dict(bytes=sent['bytes'], bits_per_second=RATE, seen=seen))
+    last, late = seen[-1], [now['sent'] for now in seen if not now['over'] and now['seconds'] > 120]
+    g.expect(last['state'] == 'completed', 'after %d seconds the slow upload is %s: %s' % (last['seconds'], last['state'], last['error']))
+    g.expect_lab(last['seconds'] >= .9 * sent['bytes'] * 8 / RATE, 'the connection was not as slow as it had to be: the file took only %d seconds' % last['seconds'])
+    g.expect(len(late) > 1 and late[-1] > late[0], 'after 120 seconds the upload did not go on')
+    g.expect(last.get('share') == 'private' and not last['link'], 'the slow upload is not a private one')
+    found = tell(g, 'landed', id=last['id'], name=folder)
+    g.keep('landed', found)
+    g.expect(found['there'], 'Proton does not have the file of the slow upload')
+    return ('a file of %d MiB took %d seconds at %d Mbit/s with a Request deadline of 120 seconds, was still being sent after those, and is at Proton.' % (
+        BIG_FILE, last['seconds'], RATE // 10**6))

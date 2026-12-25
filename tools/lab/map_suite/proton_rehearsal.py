@@ -2,8 +2,11 @@
 
 The guest, put.gd, the cut in the network and every step of the clean-up are the real ones. Made up are only the links and Proton's answers;
 the stand-in still needs the network for each of them. Each part is one way in which a check can end, with something made to fail on purpose."""
+import contextlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 
@@ -120,6 +123,36 @@ def state():
 in_guest.COMMANDS = dict(upload=upload, share=share, state=state)
 raise SystemExit(in_guest.main())
 '''
+# Made up: that the destination is Proton. put.gd, its uploads, how it counts them and the slow connection are the real ones; the server is on the
+# builder, at the other end of the guest's own ssh, so that what is sent there leaves the guest by its network card.
+OVER_THERE = '''#!/usr/bin/env python3
+import in_guest
+import proton_real as real
+
+real.__file__ = __file__
+small = real.upload
+
+
+def connect(deadline, folder):
+    endpoint, in_guest.PROFILE = real.names()['endpoint'], real.MINE
+    in_guest.patch(dict(profiles=[dict(
+        id=real.MINE, label='Proton test', provider='s3', credentials=dict(mode='session', reference=None),
+        settings=dict(aclMode='public-read', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint, lowSpeedBytesPerSecond=1,
+                      lowSpeedTimeSeconds=60, objectPrefix='map/', publicUrlBase=endpoint + '/fixture', region='us-east-1', requestTimeoutMs=600000, storageClass='STANDARD'))]))
+    in_guest.store_key()
+    return dict(folders=['made-up'])
+
+
+def moving(operation):
+    found = real.moving(operation)
+    return dict(found, share='private', link=False) if found['over'] else found
+
+
+in_guest.COMMANDS = dict(real.COMMANDS, connect=connect, moving=moving, upload=lambda label: dict(small(label), share='private', link=False),
+                         landed=lambda id, name: dict(there=True))
+in_guest.COMMANDS = {name: real.quiet(command) for name, command in in_guest.COMMANDS.items()}
+raise SystemExit(in_guest.main())
+'''
 BROKEN = '/var/tmp/putgd-map-broken'        # in front of the guest's own programs, for the step that mends the network
 BREAK = 'mkdir -p %s && for t in iptables ip6tables nft; do printf "#!/bin/sh\\n%%s\\n" > %s/$t && chmod 755 %s/$t || exit 1; done' % (BROKEN, BROKEN, BROKEN)
 FIRST = 'PATH=%s:$PATH; export PATH\n' % BROKEN
@@ -219,8 +252,103 @@ def clicks(g, out):
     return wrong
 
 
-def run(g, out, short=False):
+def speed(g, count):
+    """Megabits per second that leave the guest, over COUNT random bytes."""
+    begun = time.monotonic()
+    took = proton.lab.command(proton.lab.ssh_args(g.run) + ['head -c %d /dev/urandom | base64 -w 0' % count], timeout=120)
+    return round(len(took.stdout) * 8 / (time.monotonic() - begun) / 1e6, 2)
+
+
+@contextlib.contextmanager
+def far_server(g, place):
+    """The lab's test server on this builder, and the address by which the guest gets to it."""
+    (place / 'control.json').write_text('{}')
+    server = subprocess.Popen([sys.executable, str(Path(__file__).parents[1] / 'surface_driver/fixtures/s3_server.py'), str(place)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    way = None
+    try:
+        end = time.monotonic() + 15
+        while not (place / 'port').exists() or not (place / 'port').read_text():
+            g.expect_lab(time.monotonic() < end and server.poll() is None, 'the test server did not start')
+            time.sleep(.1)
+        words = proton.lab.ssh_args(g.run)
+        way = subprocess.Popen([*words[:-1], '-N', '-o', 'ExitOnForwardFailure=yes', '-R', '18080:127.0.0.1:' + (place / 'port').read_text(), words[-1]],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        g.expect_lab(way.poll() is None, 'the guest has no way to the test server')
+        yield 'http://127.0.0.1:18080'
+    finally:
+        for process in (way, server):
+            if process:
+                process.terminate()
+                process.wait(20)
+
+
+def slowly(g, out):
+    """What went otherwise than it has to with a big upload over a slow connection, as a list: the check itself, and one that was broken off."""
+    from tools.lab.map_suite.checks import proton as checks
+    wrong, speeds, limit = [], {}, proton.RATE / 1e6
+
+    def measured(when, slow=False, shared=False):
+        speeds[when] = speed(g, 300_000 if shared else 1_500_000 if slow else 20_000_000)
+        if not ((shared or .75 * limit < speeds[when]) and speeds[when] < 1.1 * limit if slow else speeds[when] > 10 * limit):
+            wrong.append('%s the guest sent %s Mbit/s' % (when, speeds[when]))
+    g.put(Path(__file__).with_name('proton_guest.py'), 'proton_real.py')
+    loan = proton.Lent(g.run, g.row, g.tag, out, proton.Watched(out))
+    loan.check_out = out
+    proton.note(out, until=time.time() + g.job.remaining() - 60)
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder)
+        (place / 'proton_guest.py').write_text(OVER_THERE)
+        g.put(place / 'proton_guest.py')
+        with far_server(g, place) as endpoint:
+            proton.whisper(g, 'proton-names.json', json.dumps(dict(endpoint=endpoint)))
+            measured('before')
+            with proton.slowed(loan):
+                measured('slowed', slow=True)
+            measured('after it was lifted')
+            check = guest.choose('proton.slow-upload', g.desktop, g.package, lent=True)[0]
+            done = guest.attempt(loan, check)
+            print('%s the check with a made-up Proton: %s: %s' % (utc(), done['result'], done['reason']), flush=True)
+            if done['result'] != guest.PASSED:
+                wrong.append('the check with a made-up Proton: ' + done['reason'])
+            measured('after the check')
+            try:
+                loan.ask('send', script='proton_guest.py', mebibytes=checks.BIG_FILE)
+                wrong.append('a second big file was sent')
+            except guest.CouldntRun as error:
+                print('%s a second big file: %s' % (utc(), error), flush=True)
+                if 'needs a new yes' not in str(error):
+                    wrong.append('a second big file was refused for another reason: %s' % error)
+            # The checks were killed in the middle of the upload: nothing in them lifts anything, and `lent` has to.
+            broken = out / 'rehearsal-broken-off'
+            broken.mkdir()
+            (broken / proton.SENT).write_text(utc() + '\n')
+            g.root(proton.SLOW)
+            sent = proton.tell(g, 'send', mebibytes=checks.BIG_FILE)
+            time.sleep(20)
+            if proton.tell(g, 'moving', operation=sent['operation'])['over']:
+                wrong.append('the upload ended before it could be broken off')
+            measured('in the middle of an upload that is broken off', slow=True, shared=True)
+            begun = time.monotonic()
+            proton.take_back(out)
+            took = round(time.monotonic() - begun)
+            measured('after the clean-up')
+            if not proton.tell(g, 'moving', operation=sent['operation'])['over']:
+                wrong.append('the upload still ran after the clean-up')
+            if proton.open_links(out) or (out / 'afterwards/clean-up.txt').exists():
+                wrong.append('the clean-up of the upload that was broken off did not do all it has to')
+            print('%s the clean-up of an upload that was broken off took %d seconds' % (utc(), took), flush=True)
+    print('%s Mbit/s that the guest sent: %s' % (utc(), json.dumps(speeds)), flush=True)
+    guest.nightly.save(out / 'speeds.json', dict(speeds=speeds, wrong=wrong))
+    return wrong
+
+
+def run(g, out, short=False, slow=False):
     """name -> what went wrong in it."""
+    if slow:
+        found = {'a big upload over a slow connection': slowly(g, out)}
+        print('%s a big upload over a slow connection: %s' % (utc(), '; '.join(*found.values()) or 'as it has to be'), flush=True)
+        return found
     found = {'the buttons in History without a network': clicks(g, out)}
     print('%s the buttons in History without a network: %s' % (utc(), '; '.join(found['the buttons in History without a network']) or 'as it has to be'), flush=True)
     if short:

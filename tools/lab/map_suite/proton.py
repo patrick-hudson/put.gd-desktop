@@ -58,6 +58,8 @@ WAITING = 270                       # the guard gives each cleanup command 300 s
 RETURNING = 5 * 300 + 900           # the five commands below, and Tier 1's own limit for its look at the session
 SAFE = ('cleaned', 'recovered', 'recovered_nothing_lent', 'provision_failed_abandoned')     # as in nightly_desktops.py, recover_guest
 LOAN, OVER, KEPT, OPEN, SEEN, SENT = 'loan.json', 'over', 'GUEST-KEPT.txt', 'LINK-OPEN.txt', 'seen.json', 'sent'
+SLOWED, BIG = 'slowed', 'big-proton-upload.json'      # the second one stays on the builder, whatever becomes of the run
+HELPER = 'putgd-proton-runtime'
 
 # What no kept file may have: the folders that lab tools make at Proton, the pictures that proton_guest.py uploads, links, and addresses.
 # `putgd@put.gd` is the name of put.gd's GNOME extension.
@@ -356,7 +358,9 @@ class Lent(guest.Guest):
         if script == 'in_guest.py' and command not in ('spot', 'reached', 'start', 'processes', 'seed') and (
                 command != 'call' or arguments['method'] not in ('ui.show', 'ui.page')):
             self._never()
-        if script == 'proton_guest.py' and command == 'upload':
+        if script == 'proton_guest.py' and command == 'send':
+            only_once(self.job.out)
+        if script == 'proton_guest.py' and command in ('upload', 'send'):
             with (self.check_out / SENT).open('a') as sent:      # from here on there may be a link
                 sent.write(utc() + '\n')
         return super().ask(command, timeout, script=script, **arguments)
@@ -385,6 +389,35 @@ class Lent(guest.Guest):
     def frame(self, name):
         if name != 'end':       # attempt() takes that one of whatever is on the screen
             self._never()
+
+
+def big_upload(out):
+    """Where it is noted that the one big upload was begun: on the builder, and for a rehearsal, which sends nothing to Proton, in its own folder."""
+    return (out if 'rehearsal' in note(out)[1] else guard.STATE) / BIG
+
+
+def refuse_a_second(place):
+    if place.exists():
+        raise CouldntRun('the one big upload to Proton was begun before, by %s. Another one needs a new yes' % place.read_text())
+
+
+def only_once(out):
+    """Before the big file goes out: on the disk stands who sends it, so that also after a crash or a restart nobody sends a second one."""
+    place = big_upload(out)
+    try:
+        file = os.open(place, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        refuse_a_second(place)
+        raise
+    with os.fdopen(file, 'w') as said:
+        said.write('%s at %s' % (out.name, utc()))
+        said.flush()
+        os.fsync(said.fileno())
+    folder = os.open(place.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
 
 
 class Watched:
@@ -487,6 +520,8 @@ def checks(out):
             g.check_out = folder
             if not any(done.values()):
                 whisper(g, 'proton-names.json', json.dumps({'session': reference}))
+            if folder != out and not check.red:
+                continue
             seen.append(clean(guest.attempt(g, check) if folder == out else guest.every_break(g, check, plan.get('break'))))
             nightly.save(folder / SEEN, {'results': seen})
             if folder == out and seen[-1]['result'] != PASSED:
@@ -539,6 +574,35 @@ def online(g, seconds=60):
         g.end = before
 
 
+# All that the guest sends, on the way out of its network card, with a queue of its own number. Ours is told from any other by that.
+RATE = 2_000_000        # bits per second
+SLOW = '''d=$(ip -4 route show default | sed -n 's/.* dev \\([^ ]*\\).*/\\1/p' | head -n 1)
+[ -n "$d" ] && tc qdisc replace dev "$d" root handle 5a: tbf rate %dbit burst 16kb latency 400ms''' % RATE
+FAST = '''ours() { tc qdisc show | sed -n 's/^qdisc tbf 5a: dev \\([^ ]*\\) .*/\\1/p'; }
+for d in $(ours); do tc qdisc del dev "$d" root; done
+left=$(ours) && [ -z "$left" ] || { echo "the network may still be slow"; exit 1; }'''
+
+
+@contextlib.contextmanager
+def slowed(g):
+    """The guest sends no more than RATE. That a run did this is noted first: its clean-up then lifts it, whatever became of the check."""
+    (g.job.out / SLOWED).touch()
+    try:
+        g.root(SLOW)
+        yield
+    finally:
+        faster(g)
+
+
+def faster(g, seconds=60):
+    """The guest sends as fast as it can again. Like the network, this has SECONDS of its own."""
+    before, g.end = g.end, None
+    try:
+        g.root(FAST, timeout=seconds)
+    finally:
+        g.end = before
+
+
 SECURE_SERVER = '''python3 -c '
 import socket
 s = socket.socket()
@@ -584,6 +648,11 @@ def clean_up(g, links):
             raise CouldntRun('there was no time left for the network')
         online(g, min(60, left))
 
+    def lift():
+        faster(g, max(2, min(30, int(g.end - time.monotonic()))))
+
+    if (g.job.out / SLOWED).exists():      # first of all: an upload that still runs, and every link, need the network at its full speed
+        alone(lift)
     up = alone(look_outside, g) == 'reached'
     if not up:
         alone(mend)
@@ -605,6 +674,13 @@ def ready(g):
     if missing := g.ssh('for p in %s; do command -v $p >/dev/null || echo $p; done' % ' '.join(programs(g.desktop))).split():
         raise CouldntRun('this guest has no ' + ', '.join(missing))
     try_the_cut(g)
+
+
+def right_helper(g, wanted):
+    """Before the session goes out: the installed Proton helper is the very one that this run is about."""
+    found = g.ssh('sha256sum "$(dpkg -L putgd | grep "/%s$")" | cut -d" " -f1' % HELPER).strip()
+    if found != wanted:
+        raise CouldntRun('the installed Proton helper is another one: ' + (found or 'none'))
 
 
 def try_the_cut(g):
@@ -704,6 +780,8 @@ def execute(plan, out, red):
         raise CouldntRun('this builder has no image of that desktop')
     if guard.machine() != BUILDER and not plan.get('rehearsal'):
         raise CouldntRun('the session is only on %s; elsewhere only `rehearse` works' % BUILDER)
+    if 'proton.slow-upload' in plan['check'].split(',') and not plan.get('rehearsal'):
+        refuse_a_second(guard.STATE / BIG)
     row.update(package=plan['package'], asset=guest.ASSETS[plan['desktop']][plan['package']])
     run, session = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7]), '%s-%s' % (OWNER, uuid.uuid4().hex[:12])
     if why := too_late(dt.datetime.now(dt.timezone.utc), LIFE + RETURNING):
@@ -733,9 +811,11 @@ def execute(plan, out, red):
             g.put(Path(__file__).with_name(name))
         note(out, screen=g.screen().size)
         ready(g)
+        if plan.get('helper'):
+            right_helper(g, plan['helper'])
         if plan.get('rehearsal'):
             from tools.lab.map_suite import proton_rehearsal
-            note(out, rehearsal=proton_rehearsal.run(g, out, short=plan['rehearsal'] == 'short'))
+            note(out, rehearsal=proton_rehearsal.run(g, out, short=plan['rehearsal'] == 'short', slow=plan['rehearsal'] == 'slow'))
             return
         if why := too_late(dt.datetime.now(dt.timezone.utc), job.remaining() + RETURNING):
             raise CouldntRun(why)
@@ -773,6 +853,9 @@ def main(argv=None):
     rehearsing.add_argument('--desktop', required=True, choices=sorted(guest.ASSETS))
     rehearsing.add_argument('--package', required=True)
     rehearsing.add_argument('--short', action='store_true', help='only whether it has what the checks need, and the clicks in History')
+    rehearsing.add_argument('--slow', action='store_true', help='only whether it has what the checks need, and a big upload over a slow connection')
+    for action in (running, rehearsing):
+        action.add_argument('--helper', metavar='SHA256', help="nothing is lent unless the installed Proton helper of a DEB has this digest")
     for name in ('bring-home', 'go-home', 'lent', 'checks', *WAY_BACK):
         actions.add_parser(name).add_argument('out', type=Path)
     args = parser.parse_args(argv)
@@ -785,12 +868,12 @@ def main(argv=None):
     out = red = None
     with contextlib.ExitStack() as life:       # what the runner holds until its end
         try:
-            rehearsal = {'rehearsal': 'short' if args.short else 'full'} if args.action == 'rehearse' else {}
+            rehearsal = {'rehearsal': 'slow' if args.slow else 'short' if args.short else 'full'} if args.action == 'rehearse' else {}
             if args.package not in guest.ASSETS[args.desktop]:
                 raise CouldntRun('put.gd has no such package for this desktop')
             if not rehearsal:
                 wanted = chosen(args.check, args.desktop, args.package)
-                if args.red is not None and not (len(wanted) == len(args.red) == 1 and args.red[0] in [red.__name__ for red in guest.breaks_of(wanted[0])]):
+                if args.red is not None and not (len(wanted) == len(args.red) == 1 and args.red[0] in [red.__name__ for red in guest.breaks_of(wanted[0]) if red]):
                     raise CouldntRun('--break names one deliberate failure of a single check')
             _, commit = guest.published(args.tag, guest.ASSETS[args.desktop][args.package])
             out = guest.BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop, uuid.uuid4().hex[:4]))
@@ -799,7 +882,8 @@ def main(argv=None):
                 folder.mkdir(parents=True, mode=0o700)
                 nightly.save(folder / 'run.json', dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, check=getattr(args, 'check', ''),
                                                        mode='guest', red=folder == red, started=utc(), **rehearsal,
-                                                       **({} if getattr(args, 'red', None) is None else {'break': args.red[0]})))
+                                                       **({} if getattr(args, 'red', None) is None else {'break': args.red[0]}),
+                                                       **({'helper': args.helper} if args.helper else {})))
             print(out, flush=True)
             life.enter_context(working(out, 'the runner'))
             execute(json.loads((out / 'run.json').read_text()), out, red)
