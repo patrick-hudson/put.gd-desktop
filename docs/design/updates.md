@@ -260,8 +260,28 @@ waits for its restart, Settings → Updates names the file.
 
 **When it goes.** The first time the new version starts from the AppImage's path (after
 **Restart put.gd**, or at the next login or launch), put.gd deletes the backup, but only if it is
-still the file put.gd made. A backup you renamed, edited or replaced stays where it is. If the
-new version never starts, the backup stays too.
+still the file put.gd made: in the AppImage's folder, with the recorded inode, size and
+modification time. The device number isn't compared, because btrfs assigns a new one per mount
+across reboots ([#3979](https://github.com/putgd/put.gd-desktop/issues/3979)). If the file is
+still there because the comparison failed or it couldn't be removed, put.gd keeps its `backup`
+note in `update-install.json`. When the comparison fails it leaves the file alone and records
+that path in `keptBackups` (pruned once the file is gone), so a backup you edited or replaced in
+place stays where it is across later updates too; a renamed backup is left alone unless its new
+name is another `.putgd-update-backup-VERSION.AppImage` name for an older version. If the new
+version never starts, the backup stays too.
+
+When the running build has a release version and no update, staging folder, `backup` note,
+`restored` rollback marker (cleared on the next in-app install) or unreadable `update-install.json`
+is open, put.gd also removes older `.putgd-update-backup-VERSION.AppImage` files left beside the
+running AppImage by earlier updates. A file is removed only when every check fits:
+
+- exact filename `.putgd-update-backup-VERSION.AppImage` with a release version older than the
+  running one (numbered copies such as `…-2.AppImage` are left alone);
+- in the running AppImage's folder;
+- a regular file owned by this user with one hard link, valid AppImage type-2 header, and not in
+  `keptBackups`.
+
+Anything else stays untouched.
 
 **Going back by hand.** If the new version crashes or won't open:
 
@@ -284,7 +304,8 @@ new version never starts, the backup stays too.
 4. Start put.gd as usual. It runs the old version again, from the same path, so menu entries,
    Gear Lever's and AppImageLauncher's records and start at login need nothing else.
 
-Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
+Use `mv`, not `cp`: put.gd recognises its own backup back on the path (by inode, size and
+modification time, without the device number so btrfs reboots work too), forgets the update and
 offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
 the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
 [#2334](https://github.com/putgd/put.gd-desktop/issues/2334) leaves Settings saying the
