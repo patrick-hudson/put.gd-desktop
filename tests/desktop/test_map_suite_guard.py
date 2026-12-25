@@ -205,9 +205,13 @@ class Start(unittest.TestCase):
         self.assertIsNone(guard.room(34, 0, 30, 'disk', before=35))
         self.assertIn('fell by 5.0 GiB', guard.room(34, 0, 30, 'disk', before=39))
 
-    def test_a_container_is_known_by_its_file_whatever_its_machine_is(self):
+    def test_a_container_is_known_by_its_file_and_a_builder_stays_one_with_it(self):
         with mock.patch.object(guard.desktop_lock, 'CONTAINER', Path(__file__)):
-            self.assertEqual(guard.machine(), 'container')
+            with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('192.0.2.1', '')}):
+                self.assertEqual(guard.machine(), 'container')
+            with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('127.0.0.1', '')}), \
+                    mock.patch.object(guard.desktop_lock, 'LOCK_DIR', str(Path(__file__).parent)):
+                self.assertEqual(guard.machine(), 'k72')
 
     def test_any_other_machine_is_refused(self):
         with mock.patch.object(guard.desktop_lock, 'HOSTS', {'k72': ('192.0.2.1', '')}), self.assertRaises(guard.CouldntRun):

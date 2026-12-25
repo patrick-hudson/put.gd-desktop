@@ -83,7 +83,7 @@ class PublicRelease:
     def gh(self, *args):
         tag, name, out = args[2], args[args.index('--pattern') + 1], Path(args[args.index('--dir') + 1])
         mounted = Path('/putgd') / name
-        if mounted.is_file():
+        if desktop_lock.in_container() and mounted.is_file():
             shutil.copy2(mounted, out / name)
             return
         url = 'https://github.com/%s/releases/download/%s/%s' % (self.repo, tag, name)
@@ -749,7 +749,11 @@ def stop_login_resident():
     cli = [str(appimage), '--cli'] if appimage.is_file() else ['putgd-cli']
     with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run([*cli, 'ui.quit'], env=environment, capture_output=True, timeout=10)
-    time.sleep(1)
+    end = time.monotonic() + 15
+    while subprocess.run(['pgrep', '-u', str(os.getuid()), '^putgd'], capture_output=True).returncode == 0:
+        if time.monotonic() > end:
+            raise CouldntRun('the put.gd that this container started at login is still running')
+        time.sleep(.2)
 
 
 def tidy_desktop():

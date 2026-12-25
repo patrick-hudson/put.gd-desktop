@@ -331,13 +331,13 @@ def reap_dead():
 
 def machine():
     """This builder's name. Its lab address must be one of its own, which no other machine can say."""
-    if desktop_lock.in_container():
-        return 'container'
     for name, (address, _) in desktop_lock.HOSTS.items():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe, contextlib.suppress(OSError):
             probe.bind((address, 0))
             if Path(desktop_lock.LOCK_DIR).expanduser().is_dir():
                 return name
+    if desktop_lock.in_container():
+        return 'container'
     raise CouldntRun('this machine is not one of the six lab builders')
 
 
@@ -651,7 +651,7 @@ class Job:
         Its exit status is the caller's to judge. Processes it leaves running belong to the job.
         Not LOWERED: at the priority of this process, because put.gd is watched in it, and a person's put.gd is not under nice."""
         self.check()
-        wrapped = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj 2>/dev/null || true; exec %s"$@"' % ('nice -n 10 ' if lowered else ''), 'job', *map(str, argv)]
+        wrapped = ['sh', '-c', 'echo 800 >/proc/self/oom_score_adj; exec %s"$@"' % ('nice -n 10 ' if lowered else ''), 'job', *map(str, argv)]
         if input is not None:
             popen['stdin'] = subprocess.PIPE
         process = subprocess.Popen(wrapped, start_new_session=True, **popen)

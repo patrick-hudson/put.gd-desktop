@@ -87,6 +87,7 @@ def step_timeout(target, default):
 
 def verify_physical_endpoints(target):
     """Bind local listeners to the pinned SSH host, never trust a port/path label."""
+    from tools.lab import desktop_lock
     config = target.physical.config
     try:
         port = config['vnc_port']
@@ -110,7 +111,7 @@ def verify_physical_endpoints(target):
             reply = subprocess.run(command, check=True, capture_output=True, text=True,
                                    timeout=step_timeout(target, 10))
             accepted = {address}     # a desktop in a container shows its screen to the cluster too, not only to itself
-            if kind == 'vnc' and config.get('transport') == 'local':
+            if kind == 'vnc' and config['host'] in ('127.0.0.1', '::1') and desktop_lock.in_container():
                 accepted |= {'0.0.0.0:'+str(port), '[::]:'+str(port), '*:'+str(port)}
             lines = [line for line in reply.stdout.splitlines() if accepted & set(line.split())]
             pids = {pid for line in lines for pid in re.findall(r'pid=(\d+)', line)}
