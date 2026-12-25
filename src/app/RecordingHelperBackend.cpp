@@ -106,7 +106,7 @@ void RecordingHelperBackend::preview(const QString& id, const RecordingEdit& edi
     helper_.command(id, "preview", {{"edit", edit.toJson()}, {"config", config.toJson()}, {"time", double(timeUs)}, {"maxEdge", maxEdge}}, commandMs_, std::move(reply));
 }
 void RecordingHelperBackend::exportClip(const QString& id, const RecordingEdit& edit, const RecordingConfig& config, const QString& outputPath, Reply reply) {
-    helper_.command(id, "export", {{"edit", edit.toJson()}, {"config", config.toJson()}, {"output", outputPath}}, exportMs_, std::move(reply));
+    helper_.command(id, "export", {{"edit", edit.toJson()}, {"config", config.toJson()}, {"output", outputPath}}, exportMs_, std::move(reply), QStringLiteral("exportFraction"));
 }
 void RecordingHelperBackend::setEdit(const QString& id, const RecordingEdit& edit, const RecordingConfig& config, const QJsonObject& limits, const QJsonObject& answer) {
     // Fire and forget: a helper that is not running, or not this session's, ignores it.

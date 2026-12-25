@@ -11,7 +11,10 @@ namespace recording {
 // The production helper's reply deadlines (RecordingHelperBackend). A session
 // client waits past them (LocalServer::replyDeadlineMs), so the resident's own
 // answer, recording_helper_timeout included, always reaches the caller.
-inline constexpr int helperStartupMs = 10000, helperProbeMs = 30000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs, helperPrepareMs = 600000, helperExportMs = 600000;
+// helperExportMs is an inactivity limit renewed whenever the helper reports a
+// higher exportFraction; QTimer runs on CLOCK_MONOTONIC on Linux, so system
+// sleep does not count as standing still.
+inline constexpr int helperStartupMs = 10000, helperProbeMs = 30000, helperCommandMs = 15000, helperStopMs = 2 * helperCommandMs, helperPrepareMs = 600000, helperExportMs = 300000;
 }
 // The resident's view of a recording backend. The production backend
 // supervises the transient putgd-record helper; tests inject a fake. Replies

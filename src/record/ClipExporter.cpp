@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QStringList>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <optional>
@@ -1020,7 +1021,39 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     const char* muxer = request.config.format == "webp" ? "webp" : request.config.format == "gif" ? "gif" : request.config.format == "webm" ? "webm" : "mp4";
     int rc = avformat_alloc_output_context2(&output, nullptr, muxer, QFile::encodeName(request.output).constData());
     if (rc < 0 || !output) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_create_the_output_container(), rc);
+    double reported = -1.0;
+    auto report = [&](double fraction) {
+        if (!progress || !std::isfinite(fraction)) return;
+        const double clamped = std::clamp(fraction, 0.0, 1.0);
+        if (clamped <= reported) return;
+        reported = clamped;
+        progress(clamped);
+    };
+    // Declared before outputGuard so it outlives avio_closep. Aborts blocking I/O
+    // on cancel and reports MP4 +faststart trailer rewrites as bytes_written grows.
+    struct IoProgress {
+        const std::atomic_bool& cancelled;
+        AVFormatContext* output = nullptr;
+        bool finalizing = false;
+        qint64 preTrailerBytes = 0, lastWritten = 0;
+        std::function<void(double)> report;
+        static int callback(void* opaque) {
+            auto* self = static_cast<IoProgress*>(opaque);
+            if (self->cancelled.load()) return 1;
+            if (self->finalizing && self->output && self->output->pb) {
+                const qint64 written = self->output->pb->bytes_written;
+                if (written > self->lastWritten) {
+                    self->lastWritten = written;
+                    const double share = self->preTrailerBytes > 0 ? std::min(1.0, double(written - self->preTrailerBytes) / double(self->preTrailerBytes)) : 0.5;
+                    self->report(0.98 + 0.019 * share);
+                }
+            }
+            return 0;
+        }
+    } ioProgress{cancelled, output, false, 0, 0, report};
+    output->interrupt_callback = {&IoProgress::callback, &ioProgress};
     std::unique_ptr<AVFormatContext, void (*)(AVFormatContext*)> outputGuard(output, [](AVFormatContext* f) { if (f && !(f->oformat->flags & AVFMT_NOFILE) && f->pb) avio_closep(&f->pb); avformat_free_context(f); });
+    auto cancelOr = [&](const Error& e) -> Error { return cancelled.load() ? Error{"cancelled", putgd::strings::record::failure::export_cancelled(), {}} : e; };
     Encoder video, audio;
     if (auto e = openVideoEncoder(output, request.config, outputSize, fps, encodeFormat, {1, fps}, video)) return e;
     // VA-API uploads NV12; the software encoders take planar 4:2:0.
@@ -1032,10 +1065,10 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     // #1635: the GIF muxer gives its last frame the delay before it unless told;
     // the delay that ends the file on the last tick's rounded time.
     if (request.config.format == "gif") av_dict_set_int(&muxOptions, "final_delay", av_rescale(grid.totalTicks, 100, fps) - av_rescale(grid.totalTicks - 1, 100, fps), 0);
-    if (!(output->oformat->flags & AVFMT_NOFILE) && (rc = avio_open(&output->pb, QFile::encodeName(request.output).constData(), AVIO_FLAG_WRITE)) < 0) { av_dict_free(&muxOptions); return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_write_the_output_file(), rc); }
+    if (!(output->oformat->flags & AVFMT_NOFILE) && (rc = avio_open2(&output->pb, QFile::encodeName(request.output).constData(), AVIO_FLAG_WRITE, &output->interrupt_callback, nullptr)) < 0) { av_dict_free(&muxOptions); return cancelOr(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_write_the_output_file(), rc)); }
     rc = avformat_write_header(output, &muxOptions);
     av_dict_free(&muxOptions);
-    if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_write_the_output_header(), rc);
+    if (rc < 0) return cancelOr(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_write_the_output_header(), rc));
 
     PacketPtr packet(av_packet_alloc());
     // The container's clock: GIF counts centiseconds, the others milliseconds or finer.
@@ -1091,18 +1124,22 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
         return status < 0 && status != AVERROR_EOF ? failure(status) : drain();
     };
     FramePtr paletteFrame;
-    if (request.config.format == "gif") {
+    const bool isGif = request.config.format == "gif";
+    if (isGif) {
         // Pass one builds the palette from the exact frames pass two encodes.
         Graph paletteGraph;
         if (auto e = paletteGraph.build(base + ",format=rgb24[out]", source, {1, fps}, false)) return e;
         PaletteStats stats;
         const auto statsTimeBase = av_buffersink_get_time_base(paletteGraph.sink);
-        if (auto e = runPass(paletteGraph, [&](AVFrame* frame) { return stats.add(frame, statsTimeBase); })) return e;
-        if (auto e = stats.finish(paletteFrame)) return e;
+        if (auto e = runPass(paletteGraph, [&](AVFrame* frame) {
+            if (outputUs > 0) report(0.48 * std::clamp(double(av_rescale_q(frame->pts, statsTimeBase, microseconds)) / double(outputUs), 0.0, 1.0));
+            return stats.add(frame, statsTimeBase);
+        })) return cancelOr(e);
+        if (auto e = stats.finish(paletteFrame)) return cancelOr(e);
     }
     Graph graph;
-    const auto description = request.config.format == "gif" ? base + "[pv];[pv][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]" : base + tail + "[out]";
-    if (auto e = graph.build(description, source, {1, fps}, request.config.format == "gif", paletteFrame.get())) return e;
+    const auto description = isGif ? base + "[pv];[pv][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]" : base + tail + "[out]";
+    if (auto e = graph.build(description, source, {1, fps}, isGif, paletteFrame.get())) return e;
     if (graph.palette) {
         rc = av_buffersrc_add_frame_flags(graph.palette, paletteFrame.get(), AV_BUFFERSRC_FLAG_KEEP_REF);
         if (rc >= 0) rc = flushSource(graph.palette);
@@ -1111,16 +1148,18 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     int frames = 0;
     qint64 lastPts = 0;
     const auto sinkTimeBase = av_buffersink_get_time_base(graph.sink);
+    const double videoBase = isGif ? 0.48 : 0.0;
+    const double videoSpan = isGif ? 0.50 : audio.context ? 0.90 : 0.98;
     auto consume = [&](AVFrame* frame) -> Error {
         frame->pts = av_rescale_q(frame->pts, sinkTimeBase, video.context->time_base);
         frame->pict_type = AV_PICTURE_TYPE_NONE;
         lastPts = frame->pts;
         ++frames;
-        if (progress) progress(std::clamp(double(av_rescale_q(frame->pts, video.context->time_base, microseconds)) / double(outputUs), 0.0, 1.0));
+        if (outputUs > 0) report(videoBase + videoSpan * std::clamp(double(av_rescale_q(frame->pts, video.context->time_base, microseconds)) / double(outputUs), 0.0, 1.0));
         return encodeFrame(output, video, frame, packet.get());
     };
-    if (auto e = runPass(graph, consume)) return e;
-    if (auto e = encodeFrame(output, video, nullptr, packet.get())) return e;
+    if (auto e = runPass(graph, consume)) return cancelOr(e);
+    if (auto e = encodeFrame(output, video, nullptr, packet.get())) return cancelOr(e);
     if (frames < 1) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_trimmed_clip_produced_no(), {}};
 
     if (audio.context) {
@@ -1157,6 +1196,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
         avcodec_flush_buffers(input.audio);
         FramePtr frame(av_frame_alloc()), filtered(av_frame_alloc());
         qint64 samples = 0;
+        const qint64 totalAudioSamples = std::max<qint64>(1, av_rescale(outputUs, 48000, 1000000));
         KeptAudio keptAudio(grid, kept, audio.context->sample_fmt, audio.context->ch_layout.nb_channels, std::clamp<qint64>(av_rescale_q(1, audioTimeBase, {1, 48000}) / 2, 0, 24));
         if (!keptAudio.fifo) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_the_audio_queue(), {}};
         const int frameSize = (audio.context->codec->capabilities & AV_CODEC_CAP_VARIABLE_FRAME_SIZE) || audio.context->frame_size <= 0 ? 1024 : audio.context->frame_size;
@@ -1171,7 +1211,8 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
                 if (av_audio_fifo_read(keptAudio.fifo, reinterpret_cast<void**>(out->extended_data), out->nb_samples) < out->nb_samples) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_read_the_audio_queue(), {}};
                 out->pts = samples;
                 samples += out->nb_samples;
-                if (auto e = encodeFrame(output, audio, out.get(), packet.get())) return e;
+                report(0.90 + 0.08 * std::clamp(double(samples) / double(totalAudioSamples), 0.0, 1.0));
+                if (auto e = encodeFrame(output, audio, out.get(), packet.get())) return cancelOr(e);
             }
             return {};
         };
@@ -1188,12 +1229,20 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
         };
         bool done = false;
         const auto untilPts = end + av_rescale_q(2000000, microseconds, audioTimeBase);
+        const qint64 audioSpanUs = std::max<qint64>(1, endUs - originUs);
         while (!done) {
             if (cancelled.load()) return {"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
             int r = input.read(packet.get());
             if (r == AVERROR_EOF) { avcodec_send_packet(input.audio, nullptr); done = true; }
             else if (r < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_clip_audio_failed(), r);
-            else if (packet->stream_index != input.audioIndex) { av_packet_unref(packet.get()); continue; }
+            else if (packet->stream_index != input.audioIndex) {
+                if (packet->stream_index == input.videoIndex && packet->pts != AV_NOPTS_VALUE) {
+                    const qint64 pktUs = av_rescale_q(packet->pts - streamOrigin(videoStream), videoStream->time_base, microseconds);
+                    report(0.90 + 0.04 * std::clamp(double(pktUs) / double(audioSpanUs), 0.0, 1.0));
+                }
+                av_packet_unref(packet.get());
+                continue;
+            }
             else { const bool past = packet->pts != AV_NOPTS_VALUE && packet->pts > untilPts; r = avcodec_send_packet(input.audio, packet.get()); av_packet_unref(packet.get()); if (r < 0 && r != AVERROR(EAGAIN)) return fail("recording_export_failed", putgd::strings::record::clip_exporter::audio_decoding_failed(), r); if (past) { avcodec_send_packet(input.audio, nullptr); done = true; } }
             for (;;) {
                 r = avcodec_receive_frame(input.audio, frame.get());
@@ -1214,11 +1263,18 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
             if (auto e = encodeQueued(false)) return e;
         }
         if (auto e = encodeQueued(true)) return e;
-        if (auto e = encodeFrame(output, audio, nullptr, packet.get())) return e;
+        if (auto e = encodeFrame(output, audio, nullptr, packet.get())) return cancelOr(e);
         debugLog(QStringLiteral("export audio samples=%1 of %2 trimmed in %3 spans").arg(samples).arg(keptAudio.position).arg(keptAudio.pieces.size()));
         result.audioEncoder = audio.name;
     }
-    if ((rc = av_write_trailer(output)) < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_finish_the_output_file(), rc);
+    if (output->pb) {
+        ioProgress.preTrailerBytes = std::max<qint64>(1, output->pb->bytes_written);
+        ioProgress.lastWritten = output->pb->bytes_written;
+        ioProgress.finalizing = true;
+    }
+    rc = av_write_trailer(output);
+    ioProgress.finalizing = false;
+    if (rc < 0) return cancelOr(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_finish_the_output_file(), rc));
     outputGuard.reset();
     result.bytes = QFileInfo(request.output).size();
     result.frames = frames;
@@ -1227,6 +1283,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
     result.size = outputSize;
     // namesStep: the message already says the export failed, so the review shows it as it is (ReviewWindow::refreshStatus).
     if (result.bytes < 1) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_produced_no_file(), {{"namesStep", true}}};
+    report(1.0);
     return {};
 }
 

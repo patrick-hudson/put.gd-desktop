@@ -24,6 +24,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
 #include <QShortcut>
@@ -2342,6 +2343,23 @@ private slots:
         bar.move(0, 0);
         QCOMPARE(bar.geometry().topLeft(), QPoint(0, 0));
         QCOMPARE(bar.placedRect(), inside);
+    }
+
+    // #3981: long exports move the review progress bar in finer steps (0..1000).
+    void exportProgressBarUsesFineResolution() {
+        ReviewWindow window(options(), config());
+        auto* bar = window.findChild<QProgressBar*>("reviewExportProgress");
+        QVERIFY(bar);
+        window.setExporting(true, "Exporting MP4…");
+        QCOMPARE(bar->maximum(), 0);
+        window.setExportProgress(0.005);
+        QCOMPARE(bar->maximum(), 1000);
+        QCOMPARE(bar->value(), 5);
+        window.setExportProgress(0.5125);
+        QCOMPARE(bar->value(), 513);
+        window.setExporting(false, {});
+        QCOMPARE(bar->maximum(), 1000);
+        QCOMPARE(bar->value(), 0);
     }
 };
 
