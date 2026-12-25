@@ -666,8 +666,13 @@ class WordsBesideTheIcon(unittest.TestCase):
     def test_the_progress_has_to_agree_with_itself(self):
         self.assertEqual(tray_rows._progress(['Uploading', 'Uploading: 18 MB of', '60 MB (30%)', 'put.gd - Happy Holidays!']), .3)
         self.assertEqual(tray_rows._progress(['Uploading: 41.9MB of 60MB (70 %)']), .7)
+        for stroke in '1lI|[':       # a bracket read as an upright stroke, as on Fedora
+            self.assertEqual(tray_rows._progress(['Uploading: 41.44 MB of 60 MB %s69%%)' % stroke]), .69)
         for text in ('Uploading: 18 MB of 60 MB', 'Uploading: 18 MB of 60 MB (70%)', 'Uploading: . MB of 60 MB (1%)', '', '42 MB of 60 MB (70%)',
-                     'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)'):
+                     'Uploading: 4.2 MB of 6 MB (70%)', 'Uploading: 420 MB of 600 MB (70%)', 'Uploading: 41.44 MB of 60 MB 130%)',
+                     'Uploading: 41.44 MB of 60 MB 69%)', 'Uploading: 42 MB of 60 MB 170%', 'Uploading: 42 MB of 60 MB 1 70%)',
+                     'Uploading: 0 MB of 60 MB 100%)', 'Uploading: 3 MB of 60 MB 105%)', 'Uploading: 42 MB of 60 MB 170% 1',
+                     'Uploading: 42 MB of 60 MB 170% l put.gd - Happy Holidays!', 'Uploading: 42 MB of 60 MB (070%)', 'Uploading: 60 MB of 60 MB (102%)'):
             self.assertIsNone(tray_rows._progress([text]), text)
 
     def test_the_tooltip_is_what_came_up_beside_the_icon_and_the_bar(self):
@@ -849,6 +854,27 @@ class ThePointerOnTheIcon(unittest.TestCase):
         image.paste(self.BAR, (self.at, 0, self.at + 20, 26))
         self.assertFalse(tip.ours(image))
         self.assertEqual(tip.strange, 0, 'a bar that draws the icon again')
+
+    def test_soft_edges_that_stand_out_more_in_another_colour_are_no_other_icon(self):
+        from PIL import Image, ImageDraw, ImageFilter
+        tip = tray_rows._Tooltip(self.ctx)
+        tip.rest()
+        large = Image.new('L', (160, 160))
+        for top, half in ((0, 24), (40, 44), (88, 72)):        # a tree
+            ImageDraw.Draw(large).polygon([(80, top), (80 - half, top + 64), (80 + half, top + 64)], fill=255)
+        edges = large.filter(ImageFilter.GaussianBlur(8)).resize((20, 20), Image.BILINEAR)
+
+        def drawn(colour):
+            image = Image.new('RGB', (1280, 800), self.PAPER)
+            image.paste(self.BAR, (0, 0, 1280, 26))
+            image.paste(colour, (self.at, 3), edges)
+            return image
+        tip.before = drawn((80, 90, 110))
+        self.assertTrue(tip.ours(drawn((150, 235, 200))))
+        self.assertEqual(tip.strange, 0)
+        self.guest = True
+        self.assertFalse(tip.ours(self.screen()))
+        self.assertEqual(tip.strange, 1, 'another icon')
 
     def test_the_whole_bar_is_left_out_also_where_only_the_icons_place_is_known(self):
         self.tree = {'icon': {}}
@@ -1073,6 +1099,9 @@ class ThePointerOnTheIcon(unittest.TestCase):
         self.assertFalse(tray_rows._titled(['Uploading: 18 MB of 60 MB (30%)', 'put.gd'], 'Uploading'))
         self.assertTrue(tray_rows._titled(['Last action Failed', 'put.gd'], 'Last action failed'))
         self.assertFalse(tray_rows._titled(['The last action failed'], 'Last action failed'))
+        self.assertTrue(tray_rows._titled(['v Uploading N', 'Uploading: 20 MB of 60 MB (33%)', '~ put.gd - Happy Holidays! A'], 'Uploading'))
+        self.assertFalse(tray_rows._titled(['Uploading failed'], 'Uploading'))
+        self.assertTrue(tray_rows._named(['~ put.gd - Happy Holidays! A']))
         self.assertTrue(tray_rows._named(['P put. gd - Happy Holidays!']))
         self.assertTrue(tray_rows._named(['put.gd - Happy', 'Holidays!']))
         self.assertTrue(tray_rows._named(['put.gd']))

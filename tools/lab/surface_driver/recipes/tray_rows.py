@@ -331,6 +331,7 @@ def attention(ctx):
 DRAWS_TOOLTIPS = ('nixos', 'omarchy')
 HELD_SECONDS = 600          # as long as the storage server of the checks holds an upload
 COMPLETE_SECONDS = 1.5      # put.gd says "Upload complete" no longer than that
+SAME_SHAPE = .85    # two pictures of one icon are at least this alike; see _Tooltip.ours
 SEEN_SECONDS = 1    # words that stand shorter than this can't be asked of the bar
 
 
@@ -381,24 +382,27 @@ def _lines(ctx, image):
 
 
 def _titled(lines, title):
-    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it, and a small letter as its capital:
-    "Last action failed" was read as "Last action Failed" (Mint, 2026-12-24)."""
-    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title), line, re.I) for line in lines)
+    """TITLE is a line of its own. A picture beside the words can be read as a letter or two before it, a small letter as its capital, and
+    the round ends of the tooltip as a letter on each side: "Last action Failed" (Mint), "v Uploading N" (Fedora, both 2026-12-24)."""
+    return any(re.fullmatch(r'(?:\S{1,2} )?' + re.escape(title) + r'(?: \S)?', line, re.I) for line in lines)
 
 
 def _named(lines):
     """The tooltip has put.gd's name, perhaps with the season's greeting, and nothing under that. The picture beside it can be read as a
-    letter or two before it, and an exclamation mark as a letter."""
-    return bool(re.fullmatch('[a-z0-9]{0,2}putgd(happyholidays[li1]?)?', re.sub('[^a-z0-9]', '', ' '.join(lines).lower())))
+    letter or two before it, an exclamation mark as a letter, and the tooltip's round end as one more."""
+    return bool(re.fullmatch('[a-z0-9]{0,2}putgd(happyholidays[li1]?)?[a-z0-9]?', re.sub('[^a-z0-9]', '', ' '.join(lines).lower())))
 
 
 def _progress(lines):
-    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree."""
-    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?\((\d+) ?%', ' '.join(lines))
+    """The progress in "Uploading: 18 MB of 60 MB (30%)" as a share, or None if a part is missing, the file isn't that large or they don't agree.
+
+    The reading sometimes takes the bracket for a 1 or another upright stroke: "169%)" for "(69%)" (Fedora, 2026-12-24).
+    Then the number stands right behind it, the closing bracket is there too, and the share still has to agree with the two sizes."""
+    found = re.search(r'Uploading ?: ?([\d.]+) ?MB of ([\d.]+) ?MB ?(?:\( ?(100|[1-9]?\d) ?%|[1lI|\[](100|[1-9]?\d) ?% ?\))', ' '.join(lines))
     if not found:
         return None
     try:
-        sent, total, percent = map(float, found.groups())
+        sent, total, percent = (float(part) for part in found.groups() if part is not None)
     except ValueError:
         return None
     return percent / 100 if total == tray.BIG / 1024 ** 2 and abs(sent / total - percent / 100) <= .03 else None
@@ -506,18 +510,19 @@ class _Tooltip:
             self.ctx.blocked("put.gd's icon moved along the bar under the pointer, so the tooltip can be another program's; it was not read or kept")
 
     def _shape(self, image):
-        """The icon's upper half in IMAGE, drawn or not for each pixel. The arrow or hand of the pointer lies over the lower half."""
+        """How far each pixel of the icon's upper half stands out in IMAGE. The arrow or hand of the pointer lies over the lower half."""
         x, y, w, _ = self.place
         colour = tray_pixels.background(image.crop((max(0, x - 6), y, min(image.width, x + w + 6), self.point[1] - 2)))
-        half = tray_pixels.contrast(image.crop((x, y, x + w, self.point[1] - 2)), colour)
-        return [value >= tray_pixels.CONTRAST for value in half.tobytes()]
+        return tray_pixels.contrast(image.crop((x, y, x + w, self.point[1] - 2)), colour).tobytes()
 
     def ours(self, image):
         """Whether put.gd's icon stands under the pointer in IMAGE. Its colours change with what put.gd does, its shape doesn't."""
-        old, new = self._shape(self.before), self._shape(image)
-        if sum(a == b for a, b in zip(old, new)) >= .9 * len(old):
+        # Counting drawn pixels took the icon for another one as it went from blue to all green at 100 %: its soft edges stand out more then.
+        # Aurora, 2026-12-24, 180 pictures: put.gd's icon is alike by .96 or more in all its colours, the other icons there by .64 at most.
+        new = self._shape(image)
+        if tray_pixels.correlation(self._shape(self.before), new) >= SAME_SHAPE:
             return True
-        self.strange += any(new)        # nothing at all is a bar that is about to draw the icon again
+        self.strange += max(new) >= tray_pixels.CONTRAST        # nothing at all is a bar that is about to draw the icon again
         return False
 
     def now(self):
