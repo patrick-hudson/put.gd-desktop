@@ -829,6 +829,9 @@ def main(argv=None):
         profile=load_profile(args.desktop,args.profiles)
         if args.host == 'container':
             profile=merge(profile,own_desktop(args.desktop,args.package))
+            if profile.get('compositor', {}).get('kind') == 'toplevel-pixels':
+                # labwc can't list window positions. Clear the banner over History, then verify the button again.
+                profile['compositor']['clear_banners_only'] = True
         if args.bin_dir and (Path(args.bin_dir)/'putgd-mcp-python').exists():   # the map suite brings its own
             profile.update(mcp_python='putgd-mcp-python',mcp_helper='putgd-mcp')
         profile['scroll_into_view']=args.scroll_into_view
