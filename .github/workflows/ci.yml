@@ -91,6 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # Full history and every branch and tag: the secret scan below reads
           # them all, since a fork receives every public ref.
           fetch-depth: 0
@@ -105,19 +106,27 @@ jobs:
       - name: Proton helper source contracts
         if: always()
         run: python3 tools/ci/contracts.py proton
-      - name: Lab identity and storage safety contracts
-        if: always()
-        run: python3 tools/ci/contracts.py lab
       - name: Check out the map's pinned test harness
         id: harness
         if: always()
         run: python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+      - name: Lab identity, storage safety and maintenance contracts
+        if: always() && steps.harness.outcome == 'success'
+        run: python3 tools/ci/contracts.py lab --harness "$RUNNER_TEMP/test-harness"
       - name: Surface driver, map, fixture, redact and recipe contracts
-        if: always()
+        if: always() && steps.harness.outcome == 'success'
+        timeout-minutes: 6
+        run: python3 tools/ci/contracts.py surface --harness "$RUNNER_TEMP/test-harness"
+      - name: Compare the pin with the desktop driver and check desktop Git provenance
+        if: always() && steps.harness.outcome == 'success'
         timeout-minutes: 6
         env:
           PUTGD_MAP_HARNESS: ${{ runner.temp }}/test-harness
-        run: python3 -m pytest -v tests/desktop/test_surface*.py tests/desktop/test_review_adversarial.py --junitxml=build/contracts/surface-tests.xml
+        run: |
+          python3 -B -m pytest -v tests/desktop/test_surface_harness.py \
+            tests/desktop/test_surface_live_evidence.py::GatePinProvenance \
+            tests/desktop/test_map_suite_round.py::Machines::test_the_nightlys_whole_code_reads_results_from_its_archive \
+            --junitxml=build/contracts/desktop-provenance.xml
       - name: Run the recipe contracts from the pinned checkout
         if: always() && steps.harness.outcome == 'success'
         shell: bash
@@ -213,6 +222,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ inputs.release_tag || github.sha }}
       - name: Trust container checkout for build identity
@@ -335,10 +345,9 @@ jobs:
           runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
             --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
             --output "$PWD/build/dev/ui-catalog/dark" --sharded
-          python3 tools/lab/surface_map/surface_map.py check --catalog build/dev/ui-catalog/dark
-          # The surface driver's live gate admits only catalogs whose secret-control
-          # states equal this pin; a UI change must update it in the same commit.
-          python3 -m tools.lab.surface_driver.gate check-catalog build/dev/ui-catalog/dark
+          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree" \
+            --catalog build/dev/ui-catalog/dark
       - name: Preserve the UI catalog
         if: matrix.distribution == '26.04' && inputs.release_tag != '' && !inputs.reuse_source_ci
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

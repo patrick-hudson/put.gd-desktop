@@ -3,6 +3,8 @@
 
 Every suite in a group runs even after an earlier failure. The report records
 each command and exit code; the process exits with the first failing code.
+For lab and surface, --harness points to a clean checkout of the map's pin.
+Only offline lab callers may still use the local tree by omitting --harness.
 No suite can reach the desktop of whoever runs this (tests/__init__.py).
 """
 import argparse
@@ -19,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests import without_desktop  # noqa: E402
 
+SURFACE = ('tests/desktop/test_surface*.py', 'tests/desktop/test_review_adversarial.py')
 GROUPS = {
     'release': {
         'globs': ('tests/ci/test_*.py', 'tests/releases/test_*.py', 'tests/unit/test_*.py'),
@@ -31,47 +34,47 @@ GROUPS = {
     'lab': {
         'globs': ('tests/desktop/test_*.py', 'tests/maintenance/test_*.py'),
         # The pytest workflow step owns these suites and their surface-tests.xml report.
-        'exclude': ('tests/desktop/test_surface*.py', 'tests/desktop/test_review_adversarial.py'),
+        'exclude': SURFACE,
         'scope': 'Host protocol and storage safety contracts only; no graphical desktop acceptance',
     },
 }
 
 
-def suites(group):
+def suites(group, root=ROOT):
     excluded = {path for pattern in GROUPS[group].get('exclude', ())
-                for path in ROOT.glob(pattern)}
-    found = sorted({path.relative_to(ROOT).as_posix() for pattern in GROUPS[group]['globs']
-                    for path in ROOT.glob(pattern) if path.is_file() and path not in excluded})
+                for path in root.glob(pattern)}
+    found = sorted({path.relative_to(root).as_posix() for pattern in GROUPS[group]['globs']
+                    for path in root.glob(pattern) if path.is_file() and path not in excluded})
     if not found:
         raise ValueError('Contract group has no suites: ' + group)
     return found
 
 
-def is_script(suite):
+def is_script(suite, root=ROOT):
     """True when the file runs its own tests: it has an `if __name__ == '__main__'` entry point."""
-    tree = ast.parse((ROOT / suite).read_text(), suite)
+    tree = ast.parse((root / suite).read_text(), suite)
     return any(isinstance(node, ast.If) and isinstance(node.test, ast.Compare)
                and isinstance(node.test.left, ast.Name) and node.test.left.id == '__name__'
                for node in tree.body)
 
 
-def suite_command(suite):
+def suite_command(suite, root=ROOT):
     """A script-style suite runs as a script. Any other suite is written for a test runner and
     runs under pytest, which exits 5 when it collects no test, so a suite cannot pass unrun.
     Python 3.12's unittest.main() exits 5 the same way."""
-    if is_script(suite):
+    if is_script(suite, root):
         return [sys.executable, suite]
     return [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', suite]
 
 
-def run_group(group, output):
-    commands = [suite_command(suite) for suite in suites(group)]
+def run_group(group, output, root=ROOT):
+    commands = [suite_command(suite, root) for suite in suites(group, root)]
     results, log = [], []
     for command in commands:
         started = time.monotonic()
         with tempfile.TemporaryDirectory(prefix='putgd-tests-', ignore_cleanup_errors=True) as runtime:
             environment = without_desktop(os.environ, runtime)
-            result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, env=dict(environment, PYTHONDONTWRITEBYTECODE='1'))
         name = command[-1]
         results.append({'command': command[1:], 'exitCode': result.returncode,
@@ -107,12 +110,33 @@ def run_evidence(output):
     return result.returncode
 
 
+def run_pinned(group, output, pin):
+    from tools.ci.harness_tree import prepare
+
+    with tempfile.TemporaryDirectory(prefix='pg-') as folder:
+        tree = Path(folder) / 'suite'
+        prepare(pin, tree, contracts=True)
+        if group == 'lab':
+            return run_group(group, output, tree)
+        files = [str(path.relative_to(tree)) for pattern in SURFACE for path in sorted(tree.glob(pattern))]
+        command = [sys.executable, '-B', '-m', 'pytest', '-v', *files,
+                   '--junitxml=' + str(output.resolve() / 'surface-tests.xml')]
+        return subprocess.run(command, cwd=tree, env=dict(os.environ, PUTGD_MAP_HARNESS=str(pin))).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('group', choices=(*GROUPS, 'evidence'))
+    parser.add_argument('group', choices=(*GROUPS, 'evidence', 'surface'))
+    parser.add_argument('--harness', type=Path)
     parser.add_argument('--output', type=Path, default=ROOT / 'build/contracts')
     args = parser.parse_args()
+    if args.harness is not None and args.group not in ('lab', 'surface'):
+        parser.error('--harness only applies to lab and surface')
+    if args.group == 'surface' and args.harness is None:
+        parser.error('surface requires --harness')
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.harness is not None:
+        raise SystemExit(run_pinned(args.group, args.output, args.harness.absolute()))
     if args.group == 'evidence':
         raise SystemExit(run_evidence(args.output))
     raise SystemExit(run_group(args.group, args.output))
