@@ -403,7 +403,7 @@ function renderChecks(main){
  const cells = f => '<td>' + REL.checks.filter(f).length + '</td>';
  const words = {failed:'Failed', 'not-run':'Not run', passed:'Passed'};
  const filters = [['', 'All'], ['automated', 'Automated'], ['failed', 'Failed'], ['not-run', 'Not run'], ['passed', 'Passed']];
- const shown = REL.checks.filter(c => (!desktop || c.desktop===desktop) && (!only || (only==='automated' ? (RUNS.checks[c.id]||{}).state==='automated' : c.result===only)));
+ const shown = REL.checks.filter(c => (!desktop || (!c.dropped && c.desktop===desktop)) && (!only || (only==='automated' ? (RUNS.checks[c.id]||{}).state==='automated' : c.result===only)));
  wrap.innerHTML = '<h3>Checks of ' + esc(REL.tag) + '</h3><table class="totals"><tr><th></th><th>Checks</th></tr>' +
   ORDER.map(r => '<tr><td>' + swatch(F[r]) + words[r] + '</td>' + cells(c => c.result===r) + '</tr>').join('') + '<tr><td>All checks</td>' + cells(() => true) + '</tr></table>' +
   '<div class="chips">' + filters.map(([k,t]) => '<button type="button" class="chip' + (only===k ? ' on' : '') + '" data-only="' + k + '" aria-pressed="' + (only===k) + '">' + t + '</button>').join('') + '</div>' +

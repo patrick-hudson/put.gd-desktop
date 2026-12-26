@@ -409,21 +409,59 @@ def test_a_virtual_machine_container_and_real_machine_say_nothing_about_each_oth
 
 
 def test_container_profiles_outside_the_release_matrix_show_only_when_used(tmp_path):
-    profiles = {'neon-kde-wayland': 'appimage', 'ubuntu-gnome-x11': 'deb', 'kubuntu-kde-x11': 'deb'}
+    profiles = {'neon-kde-wayland': 'appimage', 'ubuntu-gnome-x11': 'deb', 'kubuntu-kde-x11': 'deb',
+                'fedora45-gnome-wayland': 'rpm', 'fedora45-kde-wayland': 'rpm', 'neon-unstable-kde-wayland': 'appimage',
+                'fedora44-budgie-wayland': 'rpm', 'ubuntu-budgie-wayland': 'deb', 'ubuntu-budgie-x11': 'deb',
+                'nixos-kde-wayland': 'appimage'}
     rules = automated.read('release/checks.json')['checks']
     rows = [auto('passed', desktop=d, package=p, placement='container', key=STICKY, interactions=[SCROLL]) for d, p in profiles.items()]
     for row in rows:
         assert not automated.unknown(row, MODEL, rules)
         assert all(automated.unknown(dict(row, placement=p), MODEL, rules) for p in ('physical', 'guest'))
-    assert automated.unknown(dict(rows[0], desktop='nixos-kde-wayland'), MODEL, rules)
+    assert automated.unknown(dict(rows[0], desktop='nixos-kde-x11'), MODEL, rules)
     data = surface_map.build_page_data(MODEL, None, '.', releases=surface_map.load_releases(RECORDS, MODEL), rows=rows)
     assert towers.page(data, tmp_path)  # The same desktops remain retired in the release record.
     report, catalog = towers.compile_page(data, tmp_path)
     assert {d['id'] for d in report['desktops'] if d.get('containerOnly') and not d['required']} == profiles.keys()
+    labels = {d['id']: d['label'] for d in report['desktops']}
+    assert len(set(labels.values())) == len(report['desktops'])
+    assert labels['neon-kde-wayland'] == 'KDE neon User/Wayland'
+    assert labels['neon-unstable-kde-wayland'] == 'KDE neon Unstable/Wayland'
+    assert all(c['dropped'] and 'interactions' not in c for c in report['checks'] if c.get('desktop') in profiles)
     assert {r['desktop']: r['package'] for r in report['runs']} == profiles
     item = next(i for i in catalog['items'] if i['id'] == SCROLL)
     assert {r[4] for cell in item['cells'] if cell for r in cell[1]} == {r['id'] for r in report['runs']}
     assert not any(d.get('containerOnly') for d in surface_map.build_page_data(MODEL, None, '.')['desktops'])
+
+
+def test_container_registration_does_not_expand_release_history(tmp_path):
+    historical = {'neon-kde-wayland', 'nixos-kde-wayland', 'ubuntu-gnome-x11', 'kubuntu-kde-x11'}
+    assert surface_map.dropped_desktops(MODEL) == historical
+    path = tmp_path / 'release.json'
+    for desktop in automated.container_desktops(MODEL).keys() - historical:
+        known = dict(KNOWN, desktops={'x': ['Container', desktop, None]})
+        with pytest.raises(release_checks.RecordError, match=desktop):
+            release_checks.convert(record(('Theme and updates', 'passed', None)), known, {}, MODEL)
+        path.write_text(json.dumps({'release': {'at': AUTO['at']}, 'checks': [{'id': 1, 'desktop': desktop, 'result': 'passed'}]}))
+        with pytest.raises(surface_map.ModelError, match='does not fit'):
+            surface_map.load_releases([path], MODEL)
+
+
+def test_container_filter_does_not_relabel_a_retired_release_check(tmp_path, chrome):
+    row = auto('passed', desktop='neon-kde-wayland', package='appimage', placement='container', key=STICKY, interactions=[SCROLL])
+    release = stable((STICKY, 'not-run'))
+    release['counts'] = {'passed': 0, 'failed': 0, 'not-run': 1}
+    release['checks'][0].update(desktop=row['desktop'], on_desktop='KDE neon', dropped=True)
+    data = surface_map.build_page_data(MODEL, None, '.', releases=[release], rows=[row])
+    page = tmp_path / 'details.html'
+    page.write_text(surface_map.render(data), encoding='utf-8')
+    chrome.send('Page.navigate', url=page.as_uri())
+    assert chrome.run("""
+      await until(() => document.querySelector('#desktops .chip'));
+      document.querySelector('[data-v=checks]').click();
+      const historical = document.querySelector('.checks .res').textContent.includes('KDE neon');
+      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === 'KDE neon User/Wayland').click();
+      return [historical, document.querySelectorAll('.checks .list').length]""") == [True, 0]
 
 
 def test_a_check_of_several_parts_proves_only_what_its_parts_showed():
@@ -641,14 +679,17 @@ def test_a_pass_says_what_people_have_to_install_themselves_for_it(tmp_path):
     path, places = tmp_path / 'run.json', {s['id']: [s['label'], []] for s in MODEL['surfaces']}
     extension = 'with the AppIndicator extension, which Fedora users install themselves'
 
-    def said(*rows, result='passed', desktop=FEDORA):
+    def said(*rows, result='passed', desktop=FEDORA, placement='physical'):
         """What the front page and the detailed one say of these rows of one run."""
-        rows = [auto(result, desktop=desktop, package='rpm' if desktop == FEDORA else 'deb', sentence='The menu is open.', **row) for row in rows]
+        rows = [auto(result, desktop=desktop, placement=placement, package='rpm' if desktop.startswith('fedora') else 'deb',
+                     sentence='The menu is open.', **row) for row in rows]
         path.write_text(json.dumps({'schemaVersion': 2, 'checks': rows}), encoding='utf-8')
         data = surface_map.build_page_data(MODEL, None, '.', releases=[stable((STICKY, 'passed'))], rows=automated.load([path], MODEL))
         cells = [row['sentence'] for i in data['interactions'] for c in i['desktops'].values() for row in c['automated']]
         return [run['saw'][-1] for run in towers.automated_runs(data, places)], {words.rpartition('; ')[2] for words in cells}
     menu = dict(recipe='tray.context_menu', interactions=['tray.context-menu'])
+    assert said(menu, desktop='fedora45-gnome-wayland', placement='container') == ([extension], {extension})
+    assert said(menu, desktop='fedora45-kde-wayland', placement='container') == (['The menu is open.'], {'The menu is open.'})
     parts = [dict(key='start.tray', recipe=recipe) for recipe in ('tray.idle', 'tray.context_menu')]     # one result, without a recipe
     guest = dict(key='lifecycle.quit', recipe='lifecycle.quit', interactions=['tray.menu-quit'])
     listed = dict(key='two.menus', recipe='monitors.menus')      # only the release list has its actions
@@ -665,9 +706,10 @@ def test_a_pass_says_what_people_have_to_install_themselves_for_it(tmp_path):
     assert said(dict(key='text.accuracy', recipe='text.accuracy', interactions=[]), desktop=MINT)[0] == ["with Tesseract's German data, which people install themselves"]
     known, surfaces = automated.claims(), {s['id'] for s in MODEL['surfaces']}
     for entry in automated.read('automation.json')['with']:
-        assert set(entry) <= {'with', 'desktop', 'recipes', 'surface'} and ('recipes' in entry or 'surface' in entry)
+        assert set(entry) <= {'with', 'desktops', 'recipes', 'surface'} and ('recipes' in entry or 'surface' in entry)
         assert set(entry.get('recipes', ())) <= set(known) and entry.get('surface', 'tray') in surfaces
-        assert entry.get('desktop', FEDORA) in {d['id'] for d in MODEL['desktops']} and ';' not in entry['with']
+        assert set(entry.get('desktops', ())) <= {d['id'] for d in MODEL['desktops']} | automated.container_desktops(MODEL).keys()
+        assert ';' not in entry['with']
 
 
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):

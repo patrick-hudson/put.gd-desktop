@@ -93,16 +93,17 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
 def test_unexplained_failures_obey_the_same_desktop_rules(tmp_path, monkeypatch):
     fact = dict(recipe='editor.a', desktop='neon-kde-wayland', package='appimage', placement='container',
                 at=ROW['at'], build=ROW['build'])
-    bad = [dict(fact, placement='guest'), dict(fact, desktop='nixos-kde-wayland')]
-    (tmp_path / 'runs.json').write_text(results(COULDNT, unexplained=[fact, *bad]))
+    nixos = dict(fact, desktop='nixos-kde-wayland')
+    bad = [dict(fact, placement='guest'), dict(nixos, placement='physical'), dict(fact, desktop='nixos-kde-x11')]
+    (tmp_path / 'runs.json').write_text(results(COULDNT, unexplained=[fact, nixos, *bad]))
     with pytest.raises(automated.ResultError, match='unknown desktop'):
         evidence_results.read_record(tmp_path)
     (tmp_path / 'source.json').write_text(json.dumps(dict(commit='d' * 40, files=['runs.json'])))
     warnings = []
     monkeypatch.setattr(evidence_results, 'warn', warnings.append)
     _, _, failures = evidence_results.load(tmp_path, MODEL)
-    assert [evidence_results.proven.fact(failure) for failure in failures] == [fact]
-    assert any('2 of 3' in warning for warning in warnings)
+    assert [evidence_results.proven.fact(failure) for failure in failures] == [fact, nixos]
+    assert any('3 of 5' in warning for warning in warnings)
 
 
 def test_container_results_need_a_clean_harness_and_keep_the_app_commit_separate(tmp_path):
@@ -110,7 +111,7 @@ def test_container_results_need_a_clean_harness_and_keep_the_app_commit_separate
     row = dict(ROW, recipe='scroll.sticky', placement='container', source=source,
                at=dt.datetime.now(dt.timezone.utc).strftime(automated.TIME),
                code='tools/lab/surface_driver/recipes/scroll.py@' + 'c' * 40)
-    unseen = [dict(row, package='rpm', source=dict(source, changed=True)),
+    unseen = [dict(row, desktop='fedora45-gnome-wayland', package='rpm', source=dict(source, changed=True)),
               {k: v for k, v in dict(row, package='arch').items() if k != 'source'},
               {k: v for k, v in dict(row, package='nix').items() if k != 'code'}]
     others = [dict(row, placement=p) for p in ('guest', 'physical')]

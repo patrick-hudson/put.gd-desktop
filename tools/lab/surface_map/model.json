@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "notes": "Inventory of every surface and interaction of put.gd for acceptance coverage. Kinds: button, menu-item, field, key, shortcut, gesture, state, cli, mcp, event, edge. `control` names an objectName (or text:LABEL, text-glob:PATTERN, glob:NAME-PATTERN, class:QtClass; one or a list) in the interaction's `capture` state (a name or list of names), falling back to the surface's catalog capture; `keys` are Qt portable key names; `method` is the resident method; `to` is the surface the interaction leads to. Visual applies unless `visual` is false (cli and mcp default to false). `desktops` are the nine this lab has: each runs in one place, its own machine or, where no machine runs it, one virtual machine. `droppedDesktops` are no longer tested; a release record may still name them. Hostless v1 coverage stays unspecified.",
+ "notes": "Inventory of every surface and interaction of put.gd for acceptance coverage. Kinds: button, menu-item, field, key, shortcut, gesture, state, cli, mcp, event, edge. `control` names an objectName (or text:LABEL, text-glob:PATTERN, glob:NAME-PATTERN, class:QtClass; one or a list) in the interaction's `capture` state (a name or list of names), falling back to the surface's catalog capture; `keys` are Qt portable key names; `method` is the resident method; `to` is the surface the interaction leads to. Visual applies unless `visual` is false (cli and mcp default to false). `desktops` lists the release matrix. `droppedDesktops` are outside the release matrix. A release record may still name them unless `containerOnly` is true. `containerLabel` registers an ID for container results. Hostless v1 coverage stays unspecified.",
  "builds": {
   "cc9d9410d6e982dd93d58bcfda82f112c44a82f6": "v26.1030.3203-nightly",
   "b5613bfc3a6c": "v26.1030.2516-nightly"
@@ -19,8 +19,14 @@
  "droppedDesktops": [
   {"id": "ubuntu-gnome-x11", "label": "Ubuntu GNOME/X11", "containerLabel": "Ubuntu GNOME/X11"},
   {"id": "kubuntu-kde-x11", "label": "Kubuntu KDE/X11", "containerLabel": "Kubuntu KDE/X11"},
-  {"id": "neon-kde-wayland", "label": "KDE neon (Unstable/User)", "containerLabel": "KDE neon/Wayland"},
-  {"id": "nixos-kde-wayland", "label": "NixOS KDE/Wayland"}
+  {"id": "neon-kde-wayland", "label": "KDE neon (Unstable/User)", "containerLabel": "KDE neon User/Wayland"},
+  {"id": "fedora45-gnome-wayland", "label": "Fedora 45 GNOME/Wayland", "containerLabel": "Fedora 45 GNOME/Wayland", "containerOnly": true},
+  {"id": "fedora45-kde-wayland", "label": "Fedora 45 KDE/Wayland", "containerLabel": "Fedora 45 KDE/Wayland", "containerOnly": true},
+  {"id": "neon-unstable-kde-wayland", "label": "KDE neon Unstable/Wayland", "containerLabel": "KDE neon Unstable/Wayland", "containerOnly": true},
+  {"id": "fedora44-budgie-wayland", "label": "Fedora 44 Budgie/Wayland", "containerLabel": "Fedora 44 Budgie/Wayland", "containerOnly": true},
+  {"id": "ubuntu-budgie-wayland", "label": "Ubuntu Budgie 26.04/Wayland", "containerLabel": "Ubuntu Budgie 26.04/Wayland", "containerOnly": true},
+  {"id": "ubuntu-budgie-x11", "label": "Ubuntu Budgie 24.04/X11", "containerLabel": "Ubuntu Budgie 24.04/X11", "containerOnly": true},
+  {"id": "nixos-kde-wayland", "label": "NixOS KDE/Wayland", "containerLabel": "NixOS KDE/Wayland"}
  ],
  "surfaces": [
   {"id": "shortcuts", "label": "Hotkeys", "kind": "channel", "notes": "X11 key grabs, KDE KGlobalAccel, GNOME Shell extension, Hyprland's own shortcuts, and on Budgie put.gd's Budgie bridge or else the GlobalShortcuts portal. Other Wayland desktops get none."},
