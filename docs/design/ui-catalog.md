@@ -15,15 +15,18 @@ secret, #1361). The surface driver's secret-control gate counts such a row besid
 controls whose names match its pattern, and compares every capture with
 the [harness pin](https://github.com/putgd/test-harness/blob/trunk/tools/lab/surface_driver/secret-states.json).
 If a new sensitive control appears in a capture, review the exact build's
-catalog and regenerate the pin from the harness checkout inside the lab job
-with `python3 -m tools.lab.surface_driver.gate write-pin CATALOG`.
+`ui-catalog` artifact from nightly or release CI. Regenerating the pin requires
+an isolated container with that catalog and a harness checkout. Inside it, run
+`python3 -m tools.lab.surface_driver.gate write-pin CATALOG` from the harness root.
 Coordinate the harness change with the product change. While product CI also
 checks its own copy, update that copy in the same product commit.
 
 ## Running it
 
-Use a [Kubernetes build job](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#test-the-code-first)
-with synthetic data.
+These commands run inside a build container with synthetic data.
+The [available lab jobs](https://github.com/putgd/lab/blob/main/docs/workloads.md)
+render a private catalog during branch checks. They do not export that directory
+or provide a standalone job to regenerate the pin.
 
 ```sh
 QT_QPA_PLATFORM=offscreen putgd-ui-catalog OUTPUT_DIR      # dark

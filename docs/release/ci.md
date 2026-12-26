@@ -529,8 +529,10 @@ Neither showed on Fedora 45: on aurora-amd every test that loads the fonts or st
 D-Bus-using capture and record helpers passed under LeakSanitizer. Suppress nothing from
 put.gd's own frames; fix it.
 
-For a branch, use a [lab build job](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#test-the-code-first)
-with the `clang-asan` preset and run `ctest --preset clang-asan-all`.
+On a branch, [lab verify sanitizers](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#test-the-code-first)
+runs the `clang-asan` contract subset or one named test. Only count a full
+sanitizer run when the report covers `clang-asan-all`. The hosted workflow's
+`full_sanitizers` input selects that run. The lab command has no equivalent yet.
 
 ### Sanitizers job runtime
 

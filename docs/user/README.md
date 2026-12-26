@@ -34,7 +34,7 @@ Everyday use of the app, its failures and its storage destinations.
 - [Dropbox destination](dropbox.md): signing in to Dropbox with OAuth2 PKCE (App folder `/Apps/put.gd`), picking or creating a subfolder, optional share links and atomic conditional History deletion.
 - [Google Drive destination](google-drive.md): signing in to Google Drive with OAuth2 PKCE (`drive.file`), picking or creating a folder, optional share links and History deletion.
 - [Nextcloud destination](nextcloud.md#nextcloud): signing in to Nextcloud through the browser, share links and chunked uploads.
-- [Proton Drive](proton-drive.md): the provider, its build checks, release gates and lab sessions.
+- [Proton Drive](proton-drive.md) covers the provider, build checks, release gates and private provider checks.
 - [SFTP destination](sftp.md): your own server over SFTP with your OpenSSH client, host keys, uploads without links and deletion.
 - [WebDAV destination](nextcloud.md#webdav): plain WebDAV folders, links and deletion.
 - [Uguu destination](uguu.md): your own self-hosted Uguu server, its public links, a Test connection that uploads nothing, and the server's own refusals.

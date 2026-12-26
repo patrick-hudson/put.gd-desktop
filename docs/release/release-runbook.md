@@ -110,7 +110,9 @@ gh release download "$tag" -D "work/releases/$tag/assets"
 (cd "work/releases/$tag/assets" && sha256sum --check --strict SHA256SUMS)
 ```
 
-Run the repeatable byte/source/license/CVE audit in the isolated audit job.
+Run the byte, source, license and CVE audit inside an isolated Kubernetes job
+with the exact assets. The lab has no dedicated audit command yet. If the job
+is unavailable, record the missing audit and stop before promotion.
 
 ```sh
 python3 tools/releases/audit_assets.py --tag "$tag" \
