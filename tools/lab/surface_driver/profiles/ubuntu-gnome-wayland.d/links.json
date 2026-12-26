@@ -1,9 +1,0 @@
-{
-  "browser": {
-    "command": ["snap", "run", "firefox"],
-    "profile_root": "~/snap/firefox/common"
-  },
-  "links": {
-    "notification_query": {"name": "Upload complete"}
-  }
-}

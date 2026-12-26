@@ -95,3 +95,12 @@ condition = "AND"
 paths = ['''^src/windows/tests/test_diagnostics\.cpp$''']
 regexTarget = "secret"
 regexes = ['''^-----BEGIN RSA PRIVATE KEY-----\\nMIIEpA\\n-----END RSA PRIVATE KEY----- after"\) == "<redacted-private-key> after"\);\n    CHECK\(redact::text\("-----BEGIN PRIVATE KEY-----$''']
+
+# SHA-256 of the public harness file tools/lab/surface_driver/secret-states.json.
+[[allowlists]]
+description = "Exact digest of the reviewed catalog classifier states"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^tools/ci/catalog-policy\.json$''']
+regexTarget = "secret"
+regexes = ['''^4023a95a6f6c0daee8d48c59e1748e077a813b2e8a58b7b57737816b95d962fe$''']

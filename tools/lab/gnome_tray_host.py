@@ -2,9 +2,7 @@
 
 Stock Fedora GNOME has no tray host. A Fedora user who wants put.gd's tray installs and enables
 Fedora's AppIndicator extension, which serves org.kde.StatusNotifierWatcher (docs/desktops/gnome.md).
-The nightly's disposable Fedora GNOME guest installs it (nightly_desktop_guest.py), and
-desktop_lock.py refuses a physical GNOME builder's desktop without it, so GNOME rows run with a tray
-unless a test asks for the no-tray path on purpose.
+desktop_lock.py checks for a registered host unless the caller explicitly asks for a no-tray session.
 """
 
 TRAY_HOST_PACKAGE = 'gnome-shell-extension-appindicator'

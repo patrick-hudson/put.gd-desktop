@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Make a blank-password lab keyring the default Secret Service collection (stdlib + PyGObject).
 
-Runs in a desktop session (a builder over SSH, or a disposable lab guest through
-proton_lab.py lend). gnome-keyring gets a collection created through its
+Runs in a desktop session. gnome-keyring gets a collection created through its
 CreateWithMasterPassword call with an empty master password; KWallet (ksecretd)
 gets a wallet created the way kwallet-pam creates one, from the empty password's
 hash. Either is stored unencrypted, so it is open after every boot and autologin

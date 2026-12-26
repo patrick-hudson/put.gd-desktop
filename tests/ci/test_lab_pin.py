@@ -1,4 +1,4 @@
-"""The lab group must never run against a partial copy in the app."""
+"""Run the complete lab and surface inventories from the staged pin."""
 from pathlib import Path
 import sys
 import unittest
@@ -28,9 +28,42 @@ class LabPin(unittest.TestCase):
         self.assertNotEqual(tree, contracts.ROOT)
         self.assertFalse(tree.parent.exists())
 
-    def test_missing_suite_blocks_an_explicit_pin_without_fetching(self):
-        self.suites.return_value = self.suites.return_value[1:]
+    def test_missing_proof_suite_blocks_an_explicit_pin_without_fetching(self):
+        self.suites.return_value.remove('tests/desktop/test_map_suite_proof.py')
         with self.assertRaisesRegex(ValueError, 'pinned lab suites'):
             contracts.run_pinned('lab', Path('output'), Path('pin'))
         self.checkout.assert_not_called()
         self.run_group.assert_not_called()
+
+
+class SurfacePin(unittest.TestCase):
+    def setUp(self):
+        self.inventory = (contracts.ROOT / 'tests/ci/surface-suites.txt').read_text().splitlines()
+        self.files = self.inventory.copy()
+        self.enterContext(patch.object(harness_tree, 'prepare', side_effect=self.stage))
+        self.pytest = self.enterContext(patch.object(contracts.subprocess, 'run'))
+
+    def stage(self, pin, tree, *, contracts):
+        self.assertTrue(contracts)
+        (tree / 'tests/desktop').mkdir(parents=True)
+        for name in self.files:
+            (tree / name).touch()
+
+    def test_pytest_gets_the_whole_inventory_in_order(self):
+        self.pytest.return_value.returncode = 7
+        self.assertEqual(contracts.run_pinned('surface', Path('output'), Path('pin')), 7)
+        self.pytest.assert_called_once()
+        command, = self.pytest.call_args.args
+        self.assertEqual([arg for arg in command if arg.startswith('tests/')], self.inventory)
+
+    def test_missing_or_extra_suite_blocks_pytest(self):
+        for missing in ('test_surface_editor_input.py', 'test_surface_inflight.py'):
+            with self.subTest(missing=missing):
+                self.files = self.inventory.copy()
+                self.files.remove('tests/desktop/' + missing)
+                with self.assertRaisesRegex(ValueError, 'pinned surface suites'):
+                    contracts.run_pinned('surface', Path('output'), Path('pin'))
+        self.files = [*self.inventory, 'tests/desktop/test_surface_extra.py']
+        with self.assertRaisesRegex(ValueError, 'pinned surface suites'):
+            contracts.run_pinned('surface', Path('output'), Path('pin'))
+        self.pytest.assert_not_called()

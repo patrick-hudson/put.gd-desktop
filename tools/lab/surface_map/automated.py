@@ -59,7 +59,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
-from tools.lab.map_suite.api import version  # noqa: E402
+from tools.lab.map_suite.api import blob, version  # noqa: E402
 from tools.lab.surface_map import harness, link_keys  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE, dropped_desktops  # noqa: E402
 
@@ -71,10 +71,57 @@ FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'pack
           'proof': list, 'run': str, 'source': dict, 'failedAt': list}
 NOT_SHOWN = 'proof', 'run', 'source', 'failedAt'
 TIME = '%Y-%m-%dT%H:%M:%SZ'
+RECIPES = 'tools/lab/surface_driver/recipes/'
 
 
 class ResultError(ValueError):
     pass
+
+
+def private_path(path):
+    """The controller marks the trial root. Check both sides of a symlink, including ancestors."""
+    return any(os.path.lexists(parent / marker) for root in (path.absolute(), path.resolve())
+               for parent in (root, *root.parents)
+               for marker in ('private-plan.json', 'private-trial.json'))
+
+
+def public_bytes(path):
+    """Check the original location before copying a results file into a record."""
+    if private_path(path):
+        raise ResultError('private controller run')
+    return path.read_bytes()
+
+
+def unique_fields(pairs):
+    """A second recipe or results field must not hide the first one."""
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ResultError('duplicate receipt field')
+    return obj
+
+
+def private_recipe(name):
+    """Reserved by the harness even on a published build. Other retired checks can still fail."""
+    return isinstance(name, str) and (name.startswith(('scroll_pane.', 'scroll_dolphin.', 'appimage_update.'))
+                                      or name == 'about_website.website_page')
+
+
+def private_result(row):
+    if not isinstance(row, dict):
+        return False  # the format check will reject it
+    build = row.get('build')
+    return ('privateSource' in row or private_recipe(row.get('recipe'))
+            or isinstance(build, str) and build.startswith('private-'))
+
+
+def results_document(data):
+    """Refuse the whole file before diagnosing a row, weighing failures or deriving facts."""
+    document = json.loads(data.decode('utf-8'), object_pairs_hook=unique_fields)
+    if isinstance(document, dict):
+        batches = (document.get(key) for key in ('entries', 'checks', 'unexplained'))
+        if 'privateSource' in document or any(private_result(row) for batch in batches if isinstance(batch, list) for row in batch):
+            raise ResultError('private trial in results')
+    return document
 
 
 def read(name):
@@ -217,7 +264,7 @@ def load(paths, model, recorded=(), keep=list):
     for path in map(Path, paths):
         if not path.is_file():
             raise ResultError('%s: no such file' % path)
-        document = json.loads(path.read_text(encoding='utf-8'))
+        document = results_document(public_bytes(path))
         if not is_automated(document):
             continue
         for number, row in enumerate(document['checks'], 1):
@@ -350,9 +397,29 @@ def desktop_versions():
 
 
 @functools.cache
+def recipe_versions():
+    """Use the last desktop recipe identities only after the entire package is gone."""
+    versions = desktop_versions()
+    if versions is not None:
+        # Staging has the harness's recipes on disk. Only the desktop listing counts.
+        if any(name.startswith(RECIPES) for name in versions):
+            return versions
+    elif any((HERE.parents[2] / RECIPES).glob('*.py')):
+        return None  # Compare local changes, even missing modules. Ignore leftover bytecode.
+
+    # git ls-tree -r --format='%(path)@%(objectname)' HEAD -- tools/lab/surface_driver/recipes
+    # This snapshot is for olderCheck only. Runs must always hash the files they used.
+    data = (HERE / 'guest-recipes.txt').read_bytes()
+    if blob(data) != '8a26ec31bf9da246f2d1ebacc0231f9b5f6b6f1b':
+        raise ResultError('Unexpected guest recipe identities')
+    return {line.partition('@')[0]: line for line in data.decode('ascii').splitlines()}
+
+
+@functools.cache
 def now(path):
     """The desktop version, even if the standalone harness has a file by the same name."""
-    if (versions := desktop_versions()) is not None:
+    versions = recipe_versions() if path.startswith(RECIPES) else desktop_versions()
+    if versions is not None:
         return versions.get(path)
     try:
         return version(HERE.parents[2] / path)
@@ -407,19 +474,37 @@ def newest(rows, subject):
     return out
 
 
-def recipes():
-    """Names of the recipes for each interaction and for each check, from the code itself."""
+def guest_declarations():
+    """The desktop archive's own declarations, including retired event names."""
+    data = (HERE / 'guest-registry.json').read_bytes()
+    if blob(data) != '8089336101e477a7c64e7e38d86a54ecfc4d0371':
+        raise ResultError('Unexpected guest recipe declarations')
+    return json.loads(data)
+
+
+def recipe_declarations():
+    """Map fields only. Never supply executable recipes or identities for new runs."""
     path = os.environ.get('PUTGD_MAP_HARNESS')
-    records = harness.registry() if path is None else harness.pinned(path)
+    if path is not None:
+        records = harness.pinned(path)
+    elif any((HERE.parents[2] / RECIPES).glob('*.py')):
+        records = harness.registry()
+    else:
+        # An offline archive needs its own names even for the privacy check.
+        return guest_declarations()
+    return [(r['name'], r['interactions'], r['checks']) for r in records]
+
+
+def recipes():
+    """Names of the recipes for each interaction and for each check."""
     interactions, checks = {}, {}
-    for recipe in records:
+    for name, actions, keys in recipe_declarations():
         # A `blocked_` recipe only says why its interaction cannot be driven yet.
-        name = recipe['name']
         if name.split('.')[-1].startswith('blocked_'):
             continue
-        for iid in recipe['interactions']:
+        for iid in actions:
             interactions.setdefault(iid, []).append(name)
-        for key in recipe['checks']:
+        for key in keys:
             checks.setdefault(key, []).append(name)
     return interactions, checks
 

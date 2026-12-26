@@ -110,6 +110,13 @@ def run_evidence(output):
     return result.returncode
 
 
+def check_inventory(group, files):
+    inventory = f'tests/ci/{group}-suites.txt'
+    expected = (ROOT / inventory).read_text().splitlines()
+    if not files or files != expected:
+        raise ValueError(f'The pinned {group} suites differ from {inventory}')
+
+
 def run_pinned(group, output, pin):
     from tools.ci.harness_tree import harness, prepare
 
@@ -120,14 +127,11 @@ def run_pinned(group, output, pin):
         tree = Path(folder) / 'suite'
         prepare(pin, tree, contracts=True)
         if group == 'lab':
-            expected = (ROOT / 'tests/ci/lab-suites.txt').read_text().splitlines()
-            actual = [p for p in suites(group, tree) if p.startswith('tests/desktop/')]
-            if actual != expected:
-                raise ValueError('The pinned lab suites differ from tests/ci/lab-suites.txt')
+            check_inventory(group, [p for p in suites(group, tree) if p.startswith('tests/desktop/')])
             return run_group(group, output, tree)
-        files = [str(path.relative_to(tree)) for pattern in SURFACE for path in sorted(tree.glob(pattern))]
-        if not files:
-            raise ValueError('Contract group has no suites: surface')
+        files = [path.relative_to(tree).as_posix() for pattern in SURFACE
+                 for path in sorted(tree.glob(pattern)) if path.is_file()]
+        check_inventory(group, files)
         command = [sys.executable, '-B', '-m', 'pytest', '-v', *files,
                    '--junitxml=' + str(output.resolve() / 'surface-tests.xml')]
         return subprocess.run(command, cwd=tree, env=dict(os.environ, PUTGD_MAP_HARNESS=str(pin))).returncode

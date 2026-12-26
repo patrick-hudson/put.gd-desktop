@@ -27,7 +27,7 @@ from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 def verdict(out, recipe, commit):
     """(result, sentence) of one surface_driver run."""
-    from tools.lab.surface_driver.collect import require_terminal
+    from tools.lab.terminal_evidence import require_terminal
     try:
         receipt = json.loads((Path(out) / 'receipt.json').read_text())
         environment = receipt['environment']
@@ -86,14 +86,35 @@ def evidence(folder, done):
                  if proof._file(f).is_file() or (f / 'receipt.json').is_file() and done.get('evidence')), None)
 
 
+def read_summary(path):
+    """A linked summary may belong to a different run with its own controller markers."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+        raise automated.ResultError('expected an unlinked suite receipt')
+    return json.loads(path.read_bytes(), object_pairs_hook=automated.unique_fields)
+
+
+def private_trial(attempts, planned=()):
+    """One private recipe disqualifies the run, including its other attempts and deliberate failures."""
+    return (any(automated.private_recipe(r['name']) for r in planned)
+            or any(automated.private_result(done) or done.get('breaks') and private_trial(done['breaks'])
+                   for done in attempts))
+
+
 def rows(folder, looks=proven.signed):
     """LOOKS: row -> what is signed for it by hand. With None the rows are without their proof."""
     folder = Path(folder)
-    plan = json.loads((folder / 'run.json').read_text())
-    if 'break' in plan:     # only one of the check's deliberate failures was tried, so nothing of this run is for the map
+    if automated.private_path(folder):
+        return
+    plan = read_summary(folder / 'run.json')
+    if 'privateSource' in plan or plan.get('tag', '').startswith('private-') or 'break' in plan:
         return
     kept = folder / 'results.json'
-    found = json.loads(kept.read_text())['results'] if kept.exists() else []
+    if not os.path.lexists(kept):
+        return
+    summary = read_summary(kept)
+    if 'privateSource' in summary or private_trial(summary['results'], plan.get('recipes', ())):
+        return
+    found = summary['results']
     found = [done for done in found if done['result'] == FAILED or not (plan['red'] or done.get('red'))]    # another red run proves nothing
     failed = {}         # a pass says when its check failed in the same folder, so that nobody can leave that out unseen
     for done in found:
@@ -167,7 +188,7 @@ def newest(coverage, desktop):
     """interaction or check -> time of its newest passed or failed result on DESKTOP in the map's files."""
     found = {}
     for path in Path(coverage).glob('[0-9]*.json'):
-        document = json.loads(path.read_text(encoding='utf-8'))
+        document = automated.results_document(automated.public_bytes(path))
         released = document.get('release', {}).get('at', '')
         for row in document.get('entries', []) + document.get('checks', []):
             if row.get('desktop') == desktop and row.get('functional', row.get('result')) in ('passed', 'failed') and not row.get('red'):

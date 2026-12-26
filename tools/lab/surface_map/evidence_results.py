@@ -43,6 +43,9 @@ NAME = '[a-z0-9][a-z0-9.-]{0,99}'
 RECORDED = re.compile(r'records/([0-9]{4}-[0-9]{2}-[0-9]{2}-map-results-%s)/(%s\.json)' % (NAME, NAME))
 MAX_BYTES, MAX_ROWS, MAX_FILES = 1 << 20, 2000, 400
 DAYS = 14       # how old a pass may be when the page is drawn
+# The guest registry still names these checks. Only failure facts need their actions.
+RETIRED = {'events.update_links': {'settings.update-links'},
+           'events.update_notification': {'notification.update-available'}}
 
 
 def warn(text):
@@ -61,7 +64,9 @@ def parse(data):
     if len(data) > MAX_BYTES:
         raise automated.ResultError('is larger than %d KB' % (MAX_BYTES // 1024))
     try:
-        document = json.loads(data.decode('utf-8'))
+        document = automated.results_document(data)
+    except automated.ResultError:
+        raise
     except (ValueError, RecursionError):
         raise automated.ResultError('is not JSON') from None
     if (not isinstance(document, dict) or set(document) - {'rerunning', 'unexplained'} != {'schemaVersion', 'campaign', 'checks'}
@@ -114,7 +119,7 @@ def read_record(folder, record=''):
                 continue
             if not re.fullmatch(NAME + r'\.json', path.name) or not path.is_file():
                 raise automated.ResultError('does not belong in a record of map results')
-            data = path.read_bytes()
+            data = automated.public_bytes(path)
             found[path.name] = parse(data)
             entries = [*found[path.name], *json.loads(data).get('unexplained', [])]
             wrong = [w for row in entries for w in automated.unknown(row, model, rules)]
@@ -190,10 +195,15 @@ def shows(row, required):
     return names & {p['name'] for p in row['proof']} if row.get('proof') else names
 
 
+def pass_claims(recipe, claims):
+    """An archived declaration cannot restore a retired check's passes."""
+    return set() if recipe in RETIRED else claims.get(recipe, set())
+
+
 def still_claimed(row, claims, required):
     """This pass for what its check still says it shows, or None; one with a proof only for what that shows. So a check that the release list
     gives another action today doesn't turn that one green either."""
-    shown = shows(row, required) & claims.get(row['recipe'], set())
+    shown = shows(row, required) & pass_claims(row['recipe'], claims)
     return only(row, shown.__contains__, required)
 
 
@@ -203,7 +213,7 @@ def not_in_this_code(rows):
     claims, required, found = automated.claims(), proven.required(), []
     for row in rows:
         if row['result'] == 'passed' and row.get('recipe'):
-            lost = shows(row, required) - claims.get(row['recipe'], set())
+            lost = shows(row, required) - pass_claims(row['recipe'], claims)
             if lost:
                 found.append('%s on %s (%s)' % (row['recipe'], row.get('desktop', 'no desktop'), ', '.join(sorted(lost))))
     return found
@@ -301,8 +311,7 @@ def open_failures(rows, facts=()):
     agreements, required, claims, found = proven.agreed(), proven.required(), automated.claims(), {}
     # A published failure fact only names the recipe. Keep warnings for these
     # retired checks attached to their actions without admitting their passes.
-    claims = {'events.update_links': {'settings.update-links'},
-              'events.update_notification': {'notification.update-available'}, **claims}
+    claims = {**RETIRED, **claims}
     confirmed = [proven.fact(r) for r in rows if proven.failed(r)]
     for one in (*(r for r in rows if (r['result'], r.get('was')) == ('no-proof', 'failed')), *facts):
         fact = proven.fact(one)
@@ -328,7 +337,7 @@ def load(folder, model):
     rows, facts, skipped, rerunning = [], [], [], 0
     for name in fetched['files']:
         try:
-            data = (folder / name).read_bytes()
+            data = automated.public_bytes(folder / name)
             found = parse(data)
         except (automated.ResultError, OSError) as error:
             warn('%s is left out: %s' % (name, error))
@@ -370,7 +379,7 @@ def publish(files, dry_run=False, redraw=True, listed=False):
     for path in map(Path, files):
         if path.name in contents:
             raise automated.ResultError('%s: two files have this name' % path.name)
-        contents[path.name] = path.read_bytes()
+        contents[path.name] = automated.public_bytes(path)
     with tempfile.TemporaryDirectory(prefix='putgd-map-results-') as folder:
         for name, data in contents.items():
             (Path(folder) / name).write_bytes(data)

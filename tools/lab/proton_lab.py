@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A builder's put.gd Proton lab profile, its session registry and lending to VMs (stdlib only).
+"""A builder's put.gd Proton lab profile and session registry (stdlib only).
 
 Run this on the builder itself, from a checkout there; it never contacts the
 workstation. Each builder holds one put.gd Proton session that Patrick signed in
@@ -8,9 +8,7 @@ XDG_DATA_HOME and XDG_STATE_HOME). The session lives in the builder's default
 secret-service collection under `ch.proton.drive/putgd` and the reference in
 ~/putgd-lab/locks/proton-registry.json. Every refresh rotates its refresh token,
 so one user at a time holds the builder's Proton lock
-(`desktop_lock.py ... --resource proton`): the lab profile's app, a check, or a
-VM borrowing the session through `lend`. The rules are in docs/user/proton-drive.md
-("Lab sessions") and docs/lab/remote-builders.md.
+(`desktop_lock.py ... --resource proton`).
 
   proton_lab.py status
   proton_lab.py install-app APPIMAGE|DEB|RPM
@@ -21,14 +19,9 @@ VM borrowing the session through `lend`. The rules are in docs/user/proton-drive
   proton_lab.py close --session ID
   proton_lab.py check --session ID --owner NAME [--new-folder]
   proton_lab.py sweep-links --session ID --owner NAME [--runtime TREE] [--older-than HOURS] [--list-only]
-  proton_lab.py lend RUN --session ID --owner NAME --purpose TEXT -- COMMAND [ARG ...]
-  proton_lab.py recover RECEIPTS --session ID --owner NAME
-  proton_lab.py register-guests --bootstrap-key KEY --golden PROFILE GOLDEN KNOWN_HOSTS [--golden ...]
   proton_lab.py keepalive | install-keepalive   # weekly check under the Proton lock
 
-No command prints, logs, hashes or writes session material. Snapshots move only
-through tools/lab/provision_live_credentials.py's private pipes, inside one
-process (`lend`, `recover`), and never sign out or revoke the remote session.
+No command prints, logs, hashes or writes session material.
 """
 import argparse
 import contextlib
@@ -44,7 +37,6 @@ import shutil
 import signal
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -79,11 +71,8 @@ BROKERS = ('putgd-lab-secret-bridge', 'putgd-lab-proton-secrets')
 LOCK_MINUTES = 30
 HEARTBEAT_SECONDS = 300
 SETUP_DEADLINE = 300
-OUTSTANDING = 'lent copy outstanding, run proton_lab.py recover'
-# A guest's keychain import can be refused once by a new broker process (#1418, #2105). After its
-# entry is confirmed removed, the import is tried once more with a fresh name and new processes.
-PROVISION_TRIES = 2
-PROVISION_RETRY_PAUSE = 2  # seconds, for a secret service that has just been started again
+# Older tools left this marker on a lock when the host copy could be stale.
+OUTSTANDING = 'lent copy outstanding'
 
 
 class LabFailure(RuntimeError):
@@ -163,13 +152,10 @@ def proton_lock(layout, host, clock=desktop_lock.now_utc):
 
 
 @contextlib.contextmanager
-def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True, finishing=False):
+def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True):
     """Take the builder's Proton lock, or reuse it when this session already holds it.
 
-    Yields a dict whose `outstanding` the caller sets while a copy of the session is
-    lent out. A lock taken here is released afterwards, unless something failed while
-    a copy was outstanding: then it stays held and blocked until `recover` finishes, and
-    `finishing` (recover's own call) releases a lock left blocked that way."""
+    A sweep that may still refresh the session keeps the lock blocked."""
     state = lock.status()
     acquired = False
     progress = {'outstanding': False}
@@ -187,7 +173,8 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
             # That sweep may still be refreshing the session: nothing else may use it until it exits.
             raise LabFailure(f'A link sweep (PID {running[1]}) is still running on the {lock.host} session; '
                              'wait for it to exit')
-        acquired = finishing and OUTSTANDING in blocked
+        if OUTSTANDING in blocked:
+            raise LabFailure('An earlier guest loan is unresolved')
         lock.heartbeat(session)  # clears a blocked reason
         lock.extend(session, minutes)
     stop = threading.Event()
@@ -207,7 +194,7 @@ def holding(lock, session, owner, purpose, minutes=LOCK_MINUTES, heartbeat=True,
         stop.set()
         if progress['outstanding']:
             with contextlib.suppress(desktop_lock.LockError):
-                lock.heartbeat(session, blocked=((progress.get('reason') or OUTSTANDING) + ': ' +
+                lock.heartbeat(session, blocked=(progress['reason'] + ': ' +
                                                  (str(error) or type(error).__name__))[:300])
             raise
         if acquired:
@@ -690,11 +677,10 @@ def keepalive(layout, clock=desktop_lock.now_utc):
 LINK_AGE_HOURS = 12
 # Only lab folders are swept: the account is also Patrick's own put.gd destination (its `put.gd`
 # folder), whose links may be shared on purpose. A lab folder sits directly in My files and is named
-# the way the lab's tools name the folders they make: `check --new-folder`, proton_lend_smoke.py and
-# the surface driver's Live Proton cell. (Every builder's lab profile folder is a check folder.)
+# by `check --new-folder` or by one of the two retired guest jobs.
 LAB_FOLDERS = (r'putgd-lab-[a-z0-9-]+-check-\d{4}-\d\d-\d\dT\d{6}Z',  # proton_lab.py check --new-folder
-               r'putgd-lab-[a-z0-9.-]+-\d{8}T\d{6}Z',                  # proton_lend_smoke.py
-               r'putgd-tier1-[0-9a-f]{32}')                              # surface_driver live_outcomes
+               r'putgd-lab-[a-z0-9.-]+-\d{8}T\d{6}Z',                  # legacy guest smoke
+               r'putgd-tier1-[0-9a-f]{32}')                              # legacy Tier 1
 # `check` sweeps at most this often, so the nightly's checks before and after each Proton cell
 # don't each list the whole account.
 SWEEP_EVERY_HOURS = 6
@@ -743,7 +729,7 @@ SWEEP_RUNNING = 'link sweep still running'
 
 def guarded_sweep(progress, *args, **options):
     """sweep(), keeping the Proton lock held and blocked (not released) while a sweep process the call
-    had to leave running may still refresh the session: a lend then would export a stale copy."""
+    had to leave running may still refresh the session."""
     progress.update(outstanding=True, reason=SWEEP_RUNNING)
     try:
         record = sweep(*args, **options)
@@ -950,391 +936,9 @@ def brokers(directory):
     return endpoint
 
 
-# Quit each resident through its own socket and libraries: a surface-driver
-# resident has a private runtime folder that a plain ui.quit can't reach.
-QUIT_RESIDENTS = r'''for pid in $(pgrep -x -u "$(id -u)" putgd); do
-    (
-        while IFS= read -r line; do
-            case $line in XDG_RUNTIME_DIR=*|XDG_STATE_HOME=*|XDG_CONFIG_HOME=*|XDG_DATA_HOME=*|LD_LIBRARY_PATH=*) export "$line" ;; esac
-        done <<ENVIRONMENT
-$(tr '\0' '\n' </proc/$pid/environ)
-ENVIRONMENT
-        "$(dirname "$(readlink /proc/$pid/exe)")/putgd-cli" ui.quit >/dev/null 2>&1 || true
-    )
-done
-'''
-
-
-class Guest:
-    """The disposable VM run on this builder that borrows the session."""
-
-    def __init__(self, run):
-        self.run = Path(run).resolve()
-        try:
-            self.info = lab.state(self.run)
-        except (OSError, ValueError) as error:
-            raise LabFailure(f'{self.run} is not a lab run on this builder: {error}') from None
-        self.directory = None
-
-    def place_brokers(self, source):
-        local = brokers(source)
-        directory = lab.ssh(self.run, 'mktemp -d "$HOME/putgd-lab-bridge.XXXXXXXX"').strip()
-        if not re.fullmatch(r'/[A-Za-z0-9_/-]+/putgd-lab-bridge\.[A-Za-z0-9]{8}', directory):
-            raise LabFailure('Unexpected guest bridge directory')
-        self.directory = directory
-        for path in local.values():
-            lab.put(self.run, path, self.directory + '/' + Path(path).name)
-        lab.ssh(self.run, f'set -eu\nchmod 700 -- {self.directory}/{BROKERS[0]} {self.directory}/{BROKERS[1]}\n')
-        return {'qt': f'{self.directory}/{BROKERS[0]}', 'proton': f'{self.directory}/{BROKERS[1]}'}
-
-    def prepare_keyring(self):
-        """The disposable guest gets the same blank-password default keyring as the builders, so the
-        lent copy can be stored without a prompt. Only this run's overlay changes."""
-        lab.put(self.run, str(HERE / 'lab_keyring.py'), self.directory + '/lab_keyring.py')
-        try:
-            created = json.loads(lab.guest_session(self.run, f'python3 {self.directory}/lab_keyring.py').strip()
-                                 .splitlines()[-1])
-            state = json.loads(lab.guest_session(self.run, f'python3 {self.directory}/lab_keyring.py --status')
-                               .strip().splitlines()[-1])
-        except (lab.LabError, ValueError, IndexError) as error:
-            raise LabFailure(f'Could not prepare the guest keyring: {error}') from None
-        if state.get('default') != created.get('collection'):
-            raise LabFailure('The guest default keyring is not the lab keyring')
-        # Whether ksecretd was just started again to pick up the lab wallet (lab_keyring.py).
-        return dict(state, restarted=created.get('restarted'))
-
-    def keyring_status(self):
-        """The guest's default collection now: provider, path, label and lock state, never a secret."""
-        try:
-            return json.loads(lab.guest_session(self.run, f'python3 {self.directory}/lab_keyring.py --status')
-                              .strip().splitlines()[-1])
-        except (lab.LabError, ValueError, IndexError, subprocess.TimeoutExpired) as error:
-            return {'unknown': type(error).__name__}
-
-    def stop_app(self, timeout=60):
-        """Quit the guest's put.gd so nothing refreshes the borrowed copy after collection."""
-        with contextlib.suppress(lab.LabError, ValueError, subprocess.TimeoutExpired):
-            lab.cli(self.run, 'ui.quit')
-        with contextlib.suppress(lab.LabError, ValueError, subprocess.TimeoutExpired):
-            lab.ssh(self.run, QUIT_RESIDENTS)
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            # Keep waiting for provider helpers after an abnormal resident exit.
-            # Only the keeper (Linux comm truncates it to 15 bytes) cannot use sessions.
-            left = lab.ssh(self.run, '''for pid in $(pgrep -u "$(id -u)" "^putgd"); do
-    [ "$(cat /proc/$pid/comm 2>/dev/null)" = putgd-clipboard ] || printf '%s\\n' "$pid"
-done''').split()
-            if not left:
-                return
-            time.sleep(1)
-        raise LabFailure('put.gd is still running in the guest; stop it before the session is collected')
-
-    def remove_brokers(self):
-        if self.directory:
-            if not re.fullmatch(r'/[A-Za-z0-9_/-]+/putgd-lab-bridge(?:\.[A-Za-z0-9]{8})?', self.directory):
-                raise LabFailure('Unexpected guest bridge directory')
-            members = ' '.join((*BROKERS, 'lab_keyring.py'))
-            lab.ssh(self.run, f'''set -eu
-test ! -L {self.directory}
-if test -d {self.directory}; then
-    (cd {self.directory}
-     for file in {members}; do
-         if test -f "$file"; then rm -- "$file"; fi
-     done)
-    rmdir -- {self.directory}
-fi
-''')
-
-    def restart_keyring(self):
-        """Start the guest's own live keyring daemon again if it died (nightly_desktop_guest); None
-        when this guest uses its desktop's Secret Service, which D-Bus starts again on the next call."""
-        if str(HERE.parents[1]) not in sys.path:
-            sys.path.insert(0, str(HERE.parents[1]))
-        from tools.lab import nightly_desktop_guest
-        return nightly_desktop_guest.restart_live_keyring(self.run)
-
-
-def receipts_folder(layout, run):
-    layout.private_directory(layout.receipts)
-    name = now_text().replace(':', '-') + '-' + re.sub(r'[^A-Za-z0-9._-]', '_', Path(run).name)[:40]
-    folder = layout.receipts / name
-    folder.mkdir(mode=0o700)
-    return folder
-
-
-def note(folder, **fields):
-    """The lend's nonsecret progress (references, steps, outcomes), for recovery."""
-    path = folder / 'lend.json'
-    value = json.loads(path.read_text()) if path.exists() else {}
-    value.update(fields, updated=now_text())
-    temporary = folder / '.lend.json.tmp'
-    with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as stream:
-        stream.write(json.dumps(value, indent=2, sort_keys=True) + '\n')
-    os.replace(temporary, path)
-    return value
-
-
-def carry_back(chain, folder, attempt=1):
-    """Exact CAS onto the builder's entry; reconcile an ambiguous reply before any retry."""
-    receipt = folder / f'carry-back-{attempt}.json'
-    try:
-        chain.carry_back(receipt)
-        return receipt
-    except bridge.ProvisionError:
-        if chain.pending_source is None:
-            raise
-        if chain.reconcile_carry_back(receipt):
-            return receipt
-        if attempt >= 3:
-            raise
-        return carry_back(chain, folder, attempt + 1)
-
-
-def guest_keyring(guest):
-    status = getattr(guest, 'keyring_status', None)
-    return status() if status else None
-
-
-def provision_guest(chain, guest, guest_broker, folder, progress, guest_reference=None):
-    """Import the lent copy into the guest's keychain. An import that fails is abandoned; once its
-    entry is confirmed removed, it is tried once more with a fresh name (or the same given name, now
-    removed) and new broker processes, while the chain keeps its baseline in memory (#2105). Each
-    try, the guest keyring's state and the cleanup go to lend.json; categories only, never values."""
-    tries = []
-    for attempt in range(1, PROVISION_TRIES + 1):
-        progress['outstanding'] = True
-        try:
-            borrowed = chain.provision(str(guest.run), guest_broker, folder / 'provision.json',
-                                       **({'reference': guest_reference} if guest_reference else {}))
-        except bridge.ProvisionError:
-            tried = {'attempt': attempt, 'at': now_text(), 'failedStep': 'import'}
-            tries.append(tried)
-            if chain.active is not None:
-                # An ambiguous import keeps its exact cleanup name until the cleanup is confirmed.
-                tried['cleanup'] = 'pending'
-                note(folder, reference=chain.active, provisionTries=tries)
-                chain.abandon(str(guest.run), guest_broker, chain.active)  # raises unless cleanup is confirmed
-                tried['cleanup'] = 'confirmed'
-            else:
-                tried['cleanup'] = 'nothing_imported'
-            progress['outstanding'] = False
-            tried['keyringAfter'] = guest_keyring(guest)  # a diagnostic only, so after the cleanup
-            note(folder, reference=None, provisionTries=tries)
-            if attempt == PROVISION_TRIES or tried['cleanup'] != 'confirmed':
-                failure = (f'Provisioning the guest failed at its keychain import ({attempt} '
-                           f'{"try" if attempt == 1 else "tries"}); its pending entry was removed')
-                note(folder, step='provision_failed_abandoned', failedStep='import', failure=failure)
-                raise LabFailure(failure) from None
-            # The confirmed-clean receipt is kept by its try's name; the next try needs a fresh one.
-            os.rename(folder / 'provision.json', folder / f'provision-{attempt}.json')
-            restart_dead_keyring(guest, folder)
-            time.sleep(PROVISION_RETRY_PAUSE)
-            continue
-        note(folder, provisionTries=tries + [{'attempt': attempt, 'at': now_text(), 'imported': True}])
-        return borrowed
-
-
-def collect_guest(chain, guest, guest_broker, reference, folder):
-    """Export the guest's copy. A new broker process can read an empty answer for an entry that is
-    there, and that answer sticks for the life of the process (#1418), so one failed export is made
-    once more by new processes (#2111). Nothing changes before an export succeeds: the copy stays in
-    the guest and the chain keeps its state. Each try goes to lend.json as `collectTries`."""
-    tries = []
-    for attempt in range(1, PROVISION_TRIES + 1):
-        try:
-            chain.collect(str(guest.run), guest_broker, reference)
-        except bridge.ProvisionError:
-            tries.append({'attempt': attempt, 'at': now_text(), 'failedStep': 'collect',
-                          'keyringAfter': guest_keyring(guest)})
-            note(folder, collectTries=tries)
-            if attempt == PROVISION_TRIES:
-                raise  # the copy is still outstanding: the lock stays blocked for recover
-            restart_dead_keyring(guest, folder)
-            time.sleep(PROVISION_RETRY_PAUSE)
-            continue
-        if tries:
-            note(folder, collectTries=tries + [{'attempt': attempt, 'at': now_text(), 'collected': True}])
-        return
-
-
-def lend(layout, run, session, owner, purpose, command, chain_factory=None, guest_factory=Guest,
-         runner=subprocess.call, clock=desktop_lock.now_utc, heartbeat=True, guest_reference=None):
-    """Lend the builder's session to one VM run for COMMAND, then carry its refreshed state back."""
-    registry = require_registry(layout)
-    reference = registry['reference']
-    chain_factory = chain_factory or bridge.ProtonSessionChain
-    if not command:
-        raise LabFailure('Give the test command after --')
-    guest = guest_factory(run)
-    if lab_app_processes(layout):
-        raise LabFailure('The lab profile is running on this builder; close it before lending its session')
-    folder = receipts_folder(layout, guest.run)
-    note(folder, run=str(guest.run), source=reference, host=registry['host'], session=session, step='start')
-    result = {'receipts': str(folder)}
-    with holding(proton_lock(layout, registry['host'], clock), session, owner, purpose,
-                 heartbeat=heartbeat) as progress:
-        stage = 'host_brokers'
-        try:
-            # Nothing reaches the guest's keychain before the import, so a failure here leaves nothing
-            # to collect: lend.json names the step, and the lock is released.
-            host_broker = brokers(layout.host_bridge)
-            stage = 'place_brokers'
-            guest_broker = guest.place_brokers(layout.guest_bridge)
-            stage = 'prepare_keyring'
-            result['guestKeyring'] = guest.prepare_keyring()
-            note(folder, guestKeyring=result['guestKeyring'])
-            stage = 'export'
-            try:
-                chain = chain_factory(host_broker, reference)
-            except bridge.ProvisionError:
-                raise LabFailure("Exporting the builder's session failed; nothing was lent") from None
-        except (LabFailure, lab.LabError) as error:
-            # A lab error's text can carry guest output; only its kind is kept.
-            failure = str(error)[:300] if isinstance(error, LabFailure) else type(error).__name__
-            note(folder, step='lend_failed', failedStep=stage, failure=failure)
-            raise
-        note(folder, step='exported', guestBroker=guest_broker)
-        borrowed = provision_guest(chain, guest, guest_broker, folder, progress, guest_reference)
-        note(folder, step='provisioned', reference=borrowed)
-        environment = dict(os.environ, PUTGD_LAB_RUN=str(guest.run), PUTGD_LAB_PROTON_REFERENCE=borrowed,
-                           PUTGD_LAB_PROTON_RECEIPTS=str(folder))
-        try:
-            result['testExit'] = runner(list(command), env=environment)
-        except OSError:
-            result['testExit'] = 127  # collect and carry back all the same
-        note(folder, step='tested', testExit=result['testExit'])
-        guest.stop_app()
-        collect_guest(chain, guest, guest_broker, borrowed, folder)
-        result['rotated'] = chain.current != chain.baseline  # a comparison only; nothing is kept
-        note(folder, step='collected', rotated=result['rotated'])
-        result['carriedBack'] = str(carry_back(chain, folder))
-        note(folder, step='carried_back')
-        chain.cleanup(str(guest.run), guest_broker, borrowed)
-        progress['outstanding'] = False
-        note(folder, step='cleaned')
-        guest.remove_brokers()
-    result['reference'] = borrowed
-    registry = require_registry(layout)
-    registry['lastLend'] = {'at': now_text(), 'by': owner, 'run': str(guest.run),
-                            'profile': getattr(guest, 'info', {}).get('profile'),
-                            'testExit': result['testExit'], 'rotated': result['rotated'],
-                            'carriedBack': Path(result['carriedBack']).name, 'receipts': str(folder)}
-    write_registry(layout, registry)
-    return result
-
-
-def restart_dead_keyring(guest, folder):
-    """After a failed lend return: start the guest's keyring daemon again if it has died.
-
-    Appends what happened to the receipts (connection names and lock state only, never
-    secrets) and returns the record when a daemon was started again, otherwise None."""
-    restart = getattr(guest, 'restart_keyring', None)
-    if restart is None:
-        return None
-    try:
-        record = restart()
-    except Exception as error:  # noqa: BLE001 - recorded by kind; the first failure is re-raised
-        # Only the restart's own refusals are fixed text; anything else is recorded by its kind.
-        refused = type(error).__name__ == 'KeyringRestartRefused'
-        record = {'restarted': False, 'reason': str(error) if refused else 'check failed: ' + type(error).__name__}
-    if record is None:
-        return None
-    # Appended: a later check never hides an earlier restart.
-    lent = json.loads((folder / 'lend.json').read_text())
-    note(folder, keyringRestarts=lent.get('keyringRestarts', []) + [dict(record, at=now_text())])
-    return record if record.get('restarted') else None
-
-
-def recover(layout, folder, session, owner, chain_factory=None, guest_factory=Guest, clock=desktop_lock.now_utc):
-    """Finish an interrupted lend from its receipts: carry the guest's copy back, then clean it up.
-    The VM must still be running; its copy may be the only current one. A return that fails because
-    the guest's keyring daemon died starts that daemon again and is tried once more."""
-    registry = require_registry(layout)
-    folder = Path(folder).resolve()
-    lent = json.loads((folder / 'lend.json').read_text())
-    if lent.get('source') != registry['reference']:
-        raise LabFailure('Those receipts belong to another source entry')
-    chain_factory = chain_factory or bridge.ProtonSessionChain
-    guest = guest_factory(lent['run'])
-    guest_broker, reference, run = lent.get('guestBroker'), lent.get('reference'), str(guest.run)
-    if lab_app_processes(layout):
-        raise LabFailure('The lab profile is running on this builder; close it first')
-
-    stage = {}
-
-    def give_back():
-        if 'carried' in stage:
-            # The carry-back already succeeded in this call: only the guest's cleanup is left.
-            stage['name'] = 'guest'
-            stage['chain'].cleanup(run, guest_broker, reference)
-            return stage['carried']
-        stage['name'] = 'builder'
-        provision = folder / 'provision.json'
-        _, receipt = bridge._load_receipt(provision)
-        if receipt['state'] == 'import_pending' or (receipt['state'] in ('cleanup_pending', 'cleanup_confirmed')
-                                                     and receipt['cleanupAllowed']):
-            # Nothing used an unconfirmed import, and a started cleanup follows a confirmed carry-back.
-            stage['name'] = 'guest'
-            bridge.cleanup({'op': 'cleanup', 'provider': 'proton', 'run': run, 'guestBroker': guest_broker,
-                            'reference': reference, 'receipt': str(provision)})
-            return None
-        stage['name'] = 'guest'
-        guest.stop_app()
-        stage['name'] = 'builder'
-        if 'chain' not in stage:
-            # Built once: a retry keeps the first export as its CAS baseline, so a change to the
-            # builder's entry between attempts is a conflict at carry-back, never an overwrite.
-            stage['chain'] = chain_factory(brokers(layout.host_bridge), registry['reference'])
-        chain = stage['chain']
-        stage['name'] = 'guest'
-        chain.recover(str(provision), reference, run, guest_broker)
-        stage['name'] = 'builder'  # the builder's entry: never retried with a fresh baseline
-        carried = str(carry_back(chain, folder, 1 + len(list(folder.glob('carry-back-*.json')))))
-        stage.update(name='guest', carried=carried)
-        chain.cleanup(run, guest_broker, reference)
-        return carried
-
-    with holding(proton_lock(layout, registry['host'], clock), session, owner, 'proton_lab.py recover',
-                 finishing=True) as progress:
-        progress['outstanding'] = True
-        if not reference:
-            # lend.json names a guest entry only once its import has returned. An import that a
-            # killed lend left unfinished is named by its durable receipt instead.
-            unfinished = None
-            if (folder / 'provision.json').exists():
-                _, unfinished = bridge._load_receipt(folder / 'provision.json')
-            if unfinished is None or unfinished['state'] == 'cleanup_confirmed':
-                progress['outstanding'] = False
-                note(folder, step='recovered_nothing_lent')
-                return {'recovered': False}
-            reference = unfinished['credentialReference']['reference']
-            note(folder, reference=reference)
-        restarted = None
-        try:
-            carried = give_back()
-        except (bridge.ProvisionError, lab.LabError):
-            # Only a guest step is retried. A failed builder step, such as a carry-back conflict,
-            # keeps the lock blocked as before: a fresh chain would take the conflicting entry as
-            # its baseline.
-            if stage.get('name') != 'guest':
-                raise
-            restarted = restart_dead_keyring(guest, folder)
-            if restarted is None:
-                raise
-            carried = give_back()  # once: the receipts say how far the first try got
-        progress['outstanding'] = False
-        note(folder, step='recovered', carriedBack=carried)
-        guest.directory = guest_broker['qt'].rsplit('/', 1)[0]
-        guest.remove_brokers()
-        result = {'recovered': True, 'carriedBack': carried}
-        if restarted:
-            result['keyringRestarted'] = restarted
-        return result
-
-
 def keychain(layout):
     """Prove the default collection takes, returns and removes a synthetic put.gd entry without a prompt,
-    through the same relay and Bun.secrets path the app and lend use. Records the result."""
+    through the same relay and Bun.secrets path the app uses. Records the result."""
     registry = require_registry(layout, signed_in=False)
     service = keyrings.secret_service()
     reference = 'putgd-lab-' + str(__import__('uuid').uuid4())
@@ -1379,34 +983,6 @@ def install_keepalive(layout, libexec=Path.home() / '.local/libexec/putgd-proton
     return {'libexec': str(libexec), 'units': [str(units / name) for name in KEEPALIVE_UNITS]}
 
 
-def file_identity(path):
-    path = Path(path)
-    return {'path': str(path), 'bytes': path.stat().st_size, 'sha256': lab.hash_file(path)}
-
-
-def register_guests(layout, bootstrap_key, goldens, owner=None):
-    """Record what this builder lends its session to: the guest brokers, and each golden a lend
-    can boot an overlay from with its bootstrap key and host-key pins. Paths and hashes only."""
-    registry = require_registry(layout, signed_in=False)
-    endpoint = brokers(layout.guest_bridge)
-    key = Path(bootstrap_key).resolve()
-    if not key.is_file():
-        raise LabFailure(f'{key} is not a bootstrap key file')
-    entries = []
-    for profile, golden, known_hosts in goldens:
-        lab.load_profile(profile)
-        golden, known_hosts = Path(golden).resolve(), Path(known_hosts).resolve()
-        if not golden.is_file() or not known_hosts.is_file():
-            raise LabFailure(f'{golden} or {known_hosts} is missing')
-        entries.append(dict(file_identity(golden), profile=profile, knownHosts=str(known_hosts)))
-    registry['guests'] = {
-        'recorded': now_text(), 'by': owner, 'bootstrapKey': str(key),
-        'bridge': {name: file_identity(path) for name, path in zip(BROKERS, endpoint.values())},
-        'goldens': entries}
-    write_registry(layout, registry)
-    return registry['guests']
-
-
 def status(layout):
     registry = read_registry(layout)
     lock = proton_lock(layout, registry['host']).status() if registry and registry.get('host') else None
@@ -1446,27 +1022,11 @@ def main(argv=None):
     sweeping.add_argument('--older-than', type=float, default=LINK_AGE_HOURS, metavar='HOURS',
                           help=f'revoke lab links at least this old (default and minimum {LINK_AGE_HOURS})')
     sweeping.add_argument('--list-only', action='store_true', help='list and record, revoke nothing')
-    lending = commands.add_parser('lend', help='lend the session to one VM run for COMMAND (Proton lock)')
-    lending.add_argument('run')
-    lending.add_argument('--purpose', required=True)
-    lending.add_argument('--guest-reference', metavar='putgd-lab-UUID',
-                         help="reuse an earlier guest entry's name (now cleaned up), so that guest's put.gd can finish "
-                              'operations recorded under it, such as revoking its own test link')
-    recovering = commands.add_parser('recover', help="finish an interrupted lend from its receipts folder")
-    recovering.add_argument('receipts')
-    registering = commands.add_parser('register-guests', help='record the guest bridge and the goldens lends boot '
-                                                              'from in the registry (paths and hashes only)')
-    registering.add_argument('--bootstrap-key', required=True, help="the key the goldens' lab user accepts")
-    registering.add_argument('--golden', nargs=3, action='append', required=True,
-                             metavar=('PROFILE', 'GOLDEN', 'KNOWN_HOSTS'))
-    registering.add_argument('--owner', help='short session name')
-    for sub in (opening, closing, checking, sweeping, lending, recovering):
+    for sub in (opening, closing, checking, sweeping):
         sub.add_argument('--session', required=True, help='your session id')
-    for sub in (checking, sweeping, lending, recovering):
+    for sub in (checking, sweeping):
         sub.add_argument('--owner', required=True, help='short session name')
-    argv = list(sys.argv[1:] if argv is None else argv)
-    command = argv[argv.index('--') + 1:] if '--' in argv else []  # the test command, after --
-    args = parser.parse_args(argv[:argv.index('--')] if '--' in argv else argv)
+    args = parser.parse_args(argv)
     layout = Layout()
     try:
         if args.action == 'status':
@@ -1491,20 +1051,11 @@ def main(argv=None):
             reply = check(layout, args.session, args.owner, args.new_folder)
         elif args.action == 'sweep-links':
             reply = sweep_links(layout, args.session, args.owner, args.runtime, args.older_than, not args.list_only)
-        elif args.action == 'register-guests':
-            reply = register_guests(layout, args.bootstrap_key, args.golden, args.owner)
-        elif args.action == 'lend':
-            reply = lend(layout, args.run, args.session, args.owner, args.purpose, command,
-                         guest_reference=args.guest_reference)
-        else:
-            reply = recover(layout, args.receipts, args.session, args.owner)
     except (LabFailure, desktop_lock.LockError, lab.LabError, keyrings.KeyringFailure) as error:
         print(json.dumps({'ok': False, 'action': args.action, 'message': str(error)}))
         return 1
     except bridge.ProvisionError:
-        # The bridge's errors are generic on purpose; the receipts folder says how far it got.
-        print(json.dumps({'ok': False, 'action': args.action, 'message': 'credential bridge step failed; '
-                          'the Proton lock stays held and blocked: run recover with the receipts folder'}))
+        print(json.dumps({'ok': False, 'action': args.action, 'message': 'credential bridge step failed'}))
         return 1
     print(json.dumps(dict(ok=True, action=args.action, result=reply), indent=2))
     return 0
