@@ -114,8 +114,10 @@ def read_record(folder, record=''):
                 continue
             if not re.fullmatch(NAME + r'\.json', path.name) or not path.is_file():
                 raise automated.ResultError('does not belong in a record of map results')
-            found[path.name] = parse(path.read_bytes())
-            wrong = [w for row in found[path.name] for w in automated.unknown(row, model, rules)]
+            data = path.read_bytes()
+            found[path.name] = parse(data)
+            entries = [*found[path.name], *json.loads(data).get('unexplained', [])]
+            wrong = [w for row in entries for w in automated.unknown(row, model, rules)]
             if wrong:
                 raise automated.ResultError('; '.join(sorted(set(wrong))) + '. Is this checkout older than the run?')
         except (automated.ResultError, UnicodeDecodeError) as error:
@@ -328,13 +330,14 @@ def load(folder, model):
             warn('%s is left out: %s' % (name, error))
             skipped.append(name)
             continue
-        rerunning += json.loads(data).get('rerunning', 0)
-        facts += json.loads(data).get('unexplained', [])
-        wrong = [automated.unknown(row, model, rules) for row in found]
-        rows += [row for row, names in zip(found, wrong) if not names]
-        if any(wrong):
-            warn('%s: %d of %d results are left out: %s' % (
-                name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
+        document = json.loads(data)
+        rerunning += document.get('rerunning', 0)
+        for entries, kept in ((found, rows), (document.get('unexplained', []), facts)):
+            wrong = [automated.unknown(row, model, rules) for row in entries]
+            kept.extend(row for row, names in zip(entries, wrong) if not names)
+            if any(wrong):
+                warn('%s: %d of %d results are left out: %s' % (
+                    name, sum(map(bool, wrong)), len(entries), ', '.join(sorted({w for names in wrong for w in names}))))
     rows = set_apart(rows)
     source = {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped, **({'rerunning': rerunning} if rerunning else {})}
     return current(rows, facts), source, open_failures(rows, facts)

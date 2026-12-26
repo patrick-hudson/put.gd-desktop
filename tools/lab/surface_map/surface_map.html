@@ -133,7 +133,7 @@ const FL = {passed:'passed, and failed nowhere', elsewhere:'passed, with a test 
 const REL = DATA.release, RUNS = DATA.automation;
 // How a check or an interaction is run. Only "automated" has a result from a run with nobody at the keyboard.
 const HOW = {automated:['Automated','var(--ok)'], script:['A script exists','var(--info)'], recipe:['Needs a script','var(--warn)'], lab:['The lab lacks something','var(--blocked)'], manual:['Needs a person','var(--muted)']};
-const WHERE = {native:'real machine', physical:'real machine', guest:'virtual machine', boat:'rented cloud machine'};
+const WHERE = {native:'real machine', physical:'real machine', guest:'virtual machine', container:'container', boat:'rented cloud machine'};
 let desktop = null, view = 'map';
 const byId = {}; DATA.interactions.forEach(i => byId[i.id] = i);
 const surfaceById = {}; DATA.surfaces.forEach(s => surfaceById[s.id] = s);
@@ -176,10 +176,14 @@ function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run
 function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('failed') + 'A newer run failed, not explained yet: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
 function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
+function revision(repo, label, sha){
+ return sha ? ' · <a href="https://github.com/putgd/' + repo + '/commit/' + encodeURIComponent(sha) + '" rel="noopener noreferrer">' + label + ' ' + esc(sha.slice(0, 9)) + '</a>' : '';
+}
 function runLine(c, place){
  const state = c.shownOn && c.result==='passed' ? 'elsewhere' : c.result;
  return mark(state) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(state)) + '</b>: ' + (state==='elsewhere' ? 'This test was shown to catch the fault on ' + esc(c.shownOn.split(' ').map(d => desktopLabel[d] || d).join(' and ')) + '. ' : '') + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
-  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') + '</small>' + lastTry(c) + newerFailure(c);
+  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') +
+  revision('put.gd-desktop', 'App', c.buildCommit) + revision('test-harness', 'Test', c.harnessCommit) + '</small>' + lastTry(c) + newerFailure(c);
 }
 // One row per desktop with a result of an automated run.
 function resultRows(i, clicked){
@@ -212,7 +216,7 @@ function popover(i, anchor, clicked=null){
 
 function renderHeader(){
  const chips = document.getElementById('desktops'); chips.innerHTML = '';
- const all = document.createElement('button'); all.className = 'chip' + (desktop ? '' : ' on'); all.textContent = 'All required desktops';
+ const all = document.createElement('button'); all.className = 'chip' + (desktop ? '' : ' on'); all.textContent = 'All desktops';
  all.onclick = () => { desktop = null; render(); }; chips.appendChild(all);
  DATA.desktops.forEach(d => { const b = document.createElement('button'); b.className = 'chip' + (desktop===d.id ? ' on' : ''); b.textContent = d.label; b.onclick = () => { desktop = d.id; render(); }; chips.appendChild(b); });
  document.querySelector('#views [data-v=checks]').hidden = !REL;
@@ -411,7 +415,7 @@ function renderChecks(main){
   group.forEach((cs, title) => {
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
    h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">Actions: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + notHere(cs[0].key) + '</td><td>' +
-    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', desktop no longer tested' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
+    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', outside the current release matrix' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
     RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + '</td></tr>';
   });
   wrap.insertAdjacentHTML('beforeend', h + '</table>');
@@ -437,7 +441,7 @@ function howLine(cs){
 }
 function automationLine(){
  const checks = Object.values(RUNS.checks), last = Object.values(RUNS.lastRuns).sort((a,b) => a.at < b.at ? 1 : -1)[0], n = list => list.filter(h => h.state==='automated').length;
- return '<b>' + n(checks) + ' of ' + checks.length + ' checks</b>' + (REL && checks.length < REL.checks.length ? ' (without the desktops no longer tested, and with a desktop tested on two machines counted once)' : '') + ' and <b>' + n(DATA.interactions.map(i => i.how)) + ' of ' + DATA.interactions.length + ' interactions</b> are automated. ' +
+ return '<b>' + n(checks) + ' of ' + checks.length + ' checks</b>' + (REL && checks.length < REL.checks.length ? ' (without desktops outside the current release matrix, and with a desktop tested on two machines counted once)' : '') + ' and <b>' + n(DATA.interactions.map(i => i.how)) + ' of ' + DATA.interactions.length + ' interactions</b> are automated. ' +
   (last ? 'The last automated run was on ' + esc(longDate(last.at)) + ', with ' + esc(last.build) + '.' : 'No automated run has put a result here yet.') + ' See Automation for what is still done by hand, and why.';
 }
 // Where the results came from: files in put.gd-evidence at one commit, beside those in this repository.
@@ -464,7 +468,7 @@ function renderAutomation(main){
    (controls.length ? '<details' + (controls.length < 20 ? ' open' : '') + '><summary>' + controls.length + (controls.length===1 ? ' interaction' : ' interactions') + ' on the map</summary><ul class="why">' + controls.map(i => item(surfaceById[i.surface].label + ': ' + i.label, i.how)).join('') + '</ul></details>' : '');
  };
  const ran = DATA.desktops.filter(d => RUNS.lastRuns[d.id] && (!desktop || d.id===desktop));
- wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops that are no longer tested and second machines of the same desktop are left out' : '') + '.</p>' +
+ wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops outside the current release matrix and second machines of the same desktop are left out' : '') + '.</p>' +
   '<table class="totals">' + head('') + row('Checks' + (desktop ? ' on ' + desktopLabel[desktop] : ''), hows) + (desktop ? '' : row('Interactions', all)) + '</table>' +
   '<h4>Last automated run</h4>' + (ran.length ? '<table>' + ran.map(d => { const l = RUNS.lastRuns[d.id]; return '<tr><td>' + esc(d.label) + '</td><td>' + esc(longDate(l.at)) + '</td><td>' + esc(l.build) + '</td><td>' + esc(WHERE[l.placement]) + '</td></tr>'; }).join('') + '</table>' : '<p>None yet' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '.</p>') + sourceLine() +
   '<h4>Checks by subject</h4><table class="totals">' + head('') + groups.map(([g, list]) => row(g, list)).join('') + '</table>' +

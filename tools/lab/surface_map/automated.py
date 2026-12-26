@@ -18,17 +18,18 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `result` is passed, failed or couldnt-run. "couldn't run" is for everything that is not
   the app's fault, and never replaces an older real result. While the page is drawn there is a fourth, no-proof
   (evidence_results.set_apart), with what the run said in `was`.
-- `placement` is physical (a machine's own desktop) or guest (a virtual machine).
+- `placement` is physical (a machine's own desktop), guest (a virtual machine) or container.
 - `"red": true` marks a run in which we made the test go wrong on purpose. Its result
   must be failed. It proves that the check can fail and is not shown as a result.
 - `scale` is the display scale in percent, given when it is not 100: a check at 125% is another
   result than the same check at 100%.
 - `proof` says how each name was shown: [{"name", "shown_by", "sha256"}], with the words of the test and the hash of
   the file that shows it. On a red row it has the tests that missed.
-- `code` is the file of the check and its git blob. The page says when that file has changed since; no number depends on it.
+- `code` is the file of the check and its git blob. For checks in this repository the page says when that file has changed since.
   A confirmed failure without `code` stays red, and the page says that the version wasn't recorded.
 - `source` is the version of our own code that made the result: its `commit`, whether something was `changed` on top
-  of it, and `files`, a checksum of the code as it was used. The page doesn't get it.
+  of it, and `files`, a checksum of the code as it was used. For a container, the page links a clean
+  source commit in putgd/test-harness and the app's separate `commit` in putgd/put.gd-desktop.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
@@ -64,7 +65,7 @@ from tools.lab.surface_map import link_keys  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
-PLACEMENTS = ('guest', 'physical')
+PLACEMENTS = ('guest', 'physical', 'container')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
           'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str, 'shows': str,
@@ -104,7 +105,7 @@ def malformed(row):
     if row.get('result') not in RESULTS:
         found.append('unknown result %r' % row.get('result'))
     if row.get('placement') not in PLACEMENTS:
-        found.append('placement must be guest or physical')
+        found.append('placement must be guest, physical or container')
     if not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}', row.get('recipe', 'none')):
         found.append('recipe must be a name')
     if not re.fullmatch(r'v[0-9.]{1,40}(-nightly)?', row.get('build', '')):
@@ -192,6 +193,11 @@ def private_text(row):
     return sorted(set(found))
 
 
+def container_desktops(model):
+    """Desktops outside the release matrix that have a container profile."""
+    return {d['id']: d['containerLabel'] for d in model.get('droppedDesktops', []) if 'containerLabel' in d}
+
+
 def unknown(row, model, rules):
     """The names in a well-formed row that this version of the map doesn't have, in words."""
     known = {i['id'] for i in model['interactions']}
@@ -199,7 +205,8 @@ def unknown(row, model, rules):
     if 'key' in row and row['key'] not in {r['key'] for r in rules}:
         found.append('unknown check %r' % row['key'])
     found += ['unknown interaction %r' % i for i in row.get('interactions', []) if i not in known]
-    if 'desktop' in row and row['desktop'] not in {d['id'] for d in model['desktops']}:
+    if ('desktop' in row and row['desktop'] not in {d['id'] for d in model['desktops']}
+            and not (row.get('placement') == 'container' and row['desktop'] in container_desktops(model))):
         found.append('unknown desktop %r' % row['desktop'])
     return found
 
@@ -224,8 +231,18 @@ def load(paths, model, recorded=(), keep=list):
     required = {r['key']: r['on'] for r in rules if r.get('on')}
     rows = [{**row, 'interactions': required[row['key']]}
             if 'interactions' not in row and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
-            for row in join(rows, together)]
-    return sorted(({k: v for k, v in row.items() if k not in NOT_SHOWN} for row in rows), key=lambda r: r['at'])
+            for row in join(map(for_page, rows), together)]
+    return sorted(rows, key=lambda r: r['at'])
+
+
+def for_page(row):
+    """Keep only public fields and the commit IDs needed for links, before combining recipes."""
+    shown = {k: v for k, v in row.items() if k not in NOT_SHOWN}
+    if row.get('placement') == 'container':
+        shown['buildCommit'] = row['commit']
+        if row.get('source') and not row['source']['changed']:
+            shown['harnessCommit'] = row['source']['commit']
+    return shown
 
 
 def unrecorded(row):
@@ -261,6 +278,10 @@ def join(rows, together):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
         whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code', 'shows', 'shownOn')}
+        # A single link must describe every part of the check.
+        for field in ('harnessCommit', 'buildCommit'):
+            if any(r.get(field) != whole.get(field) for r in parts.values()):
+                whole.pop(field, None)
         if all('code' in r for r in parts.values()):
             whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if less := [r['shows'] for r in parts.values() if 'shows' in r]:
@@ -331,8 +352,8 @@ def now(path):
 
 
 def outdated(row):
-    """Whether the file of this row's check has changed since, or is gone."""
-    return 'code' in row and now(row['code'].partition('@')[0]) != row['code']
+    """Only this repository's checks can be compared to this checkout."""
+    return row.get('placement') != 'container' and 'code' in row and now(row['code'].partition('@')[0]) != row['code']
 
 
 def order(build):

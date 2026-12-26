@@ -441,11 +441,15 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     counts = {'total': len(interactions)}
     for state in (*RESULTS, 'untested'):
         counts[state] = sum(1 for i in interactions if i['functional'] == state)
+    desktops = [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']]
+    containers = {r.get('desktop') for r in (*rows, *open_) if r.get('placement') == 'container' and not r.get('red')}
+    desktops.extend(dict(id=name, label=label, required=False, containerOnly=True)
+                    for name, label in automated.container_desktops(model).items() if name in containers)
     return {
         'generated': dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'label': label,
         'release': releases[-1] if releases else None,
-        'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
+        'desktops': desktops,
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
         # Said on the sheet of a check: some, like the one of GNOME's login, belong to no action.
         'checksNotHere': {key: places for key, recipes in of_checks.items() if (places := places_without(recipes, not_here))},

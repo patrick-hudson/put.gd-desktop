@@ -90,6 +90,42 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
 
 
 
+def test_unexplained_failures_obey_the_same_desktop_rules(tmp_path, monkeypatch):
+    fact = dict(recipe='editor.a', desktop='neon-kde-wayland', package='appimage', placement='container',
+                at=ROW['at'], build=ROW['build'])
+    bad = [dict(fact, placement='guest'), dict(fact, desktop='nixos-kde-wayland')]
+    (tmp_path / 'runs.json').write_text(results(COULDNT, unexplained=[fact, *bad]))
+    with pytest.raises(automated.ResultError, match='unknown desktop'):
+        evidence_results.read_record(tmp_path)
+    (tmp_path / 'source.json').write_text(json.dumps(dict(commit='d' * 40, files=['runs.json'])))
+    warnings = []
+    monkeypatch.setattr(evidence_results, 'warn', warnings.append)
+    _, _, failures = evidence_results.load(tmp_path, MODEL)
+    assert [evidence_results.proven.fact(failure) for failure in failures] == [fact]
+    assert any('2 of 3' in warning for warning in warnings)
+
+
+def test_container_results_need_a_clean_harness_and_keep_the_app_commit_separate(tmp_path):
+    source = dict(commit='a' * 40, files='b' * 64, changed=False)
+    row = dict(ROW, recipe='scroll.sticky', placement='container', source=source,
+               at=dt.datetime.now(dt.timezone.utc).strftime(automated.TIME),
+               code='tools/lab/surface_driver/recipes/scroll.py@' + 'c' * 40)
+    unseen = [dict(row, package='rpm', source=dict(source, changed=True)),
+              {k: v for k, v in dict(row, package='arch').items() if k != 'source'},
+              {k: v for k, v in dict(row, package='nix').items() if k != 'code'}]
+    others = [dict(row, placement=p) for p in ('guest', 'physical')]
+    (tmp_path / 'runs.json').write_text(results(row, *others, *unseen), encoding='utf-8')
+    (tmp_path / 'source.json').write_text(json.dumps(dict(commit='d' * 40, files=['runs.json'])), encoding='utf-8')
+    data = build(tmp_path / 'map', '--results', str(tmp_path))
+    shown = {r['placement']: r for r in data['automation']['results']}
+    assert len(data['automation']['results']) == 3 and set(shown) == {'guest', 'physical', 'container'}
+    assert all(r['result'] == 'passed' and r['package'] == 'deb' for r in shown.values())
+    assert not {'source', 'proof', 'olderCheck'} & shown['container'].keys()
+    assert (shown['container']['buildCommit'], shown['container']['harnessCommit']) == (ROW['commit'], source['commit'])
+    assert all('harnessCommit' not in shown[p] and shown[p]['olderCheck'] for p in ('guest', 'physical'))
+    assert source['files'] not in json.dumps(data)
+
+
 @pytest.mark.parametrize('broken', ['a wrong total', 'a bad picture', 'a missing file', 'private text', 'its code'])
 def test_when_the_front_page_cannot_be_drawn_the_detailed_map_takes_its_place(broken, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('GITHUB_ACTIONS', 'true')
@@ -126,7 +162,8 @@ def test_when_the_front_page_cannot_be_drawn_the_detailed_map_takes_its_place(br
 
 @pytest.mark.parametrize('change', [
     {'at': '2999-01-01T00:00:00Z'}, {'at': '2026-1-1T00:00:00Z'}, {'sentence': ['a']}, {'sentence': 'two\nlines'}, {'interactions': 'scroll'},
-    {'interactions': [{}]}, {'desktop': []}, {'issue': True}, {'issue': '1'}, {'recipe': '<b>'}, {'build': None}, {'extra': 1}])
+    {'interactions': [{}]}, {'desktop': []}, {'issue': True}, {'issue': '1'}, {'recipe': '<b>'}, {'build': None}, {'extra': 1},
+    {'placement': 'pod'}, {'placement': 'container', 'package': 'ubuntu26.04'}])
 def test_a_results_file_with_one_bad_row_is_refused(change):
     assert evidence_results.parse(results().encode())
     with pytest.raises(evidence_results.automated.ResultError):

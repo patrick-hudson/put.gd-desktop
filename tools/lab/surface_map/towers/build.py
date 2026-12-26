@@ -149,7 +149,8 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at', 'placement', 'issue', 'shows', 'shownOn') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at',
+                                  'placement', 'issue', 'shows', 'shownOn', 'buildCommit', 'harnessCommit') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
@@ -193,7 +194,7 @@ def compile_page(data, output):
         if found is None:
             return None
         ran = [[r['at'], r['build'], automated.state(r), r.get('package'), next(filter(None, (
-            run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('shownOn')]
+            run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('shownOn'), r['placement']]
             for r in found['automated']]
         return [found['functional'], ran, sorted({r['issue'] for r in found['automated'] if 'issue' in r})]
     items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'passed': i['passed'],
@@ -214,7 +215,7 @@ def verify(data, output, text, catalog):
     same('release checks', Counter(c['result'] for c in checks), data['release']['counts'])
     for desktop in data['desktops']:
         same('checks on ' + desktop['label'], Counter(c['result'] for c in checks if c.get('desktop') == desktop['id'] and not c.get('dropped')),
-             Counter(c['result'] for c in data['release']['checks'] if c.get('desktop') == desktop['id']))
+             Counter(c['result'] for c in data['release']['checks'] if c.get('desktop') == desktop['id'] and not c.get('dropped')))
     same('app actions', Counter(i['result'] for i in catalog['items']),
          {k: v for k, v in data['counts'].items() if k != 'total'})
     # The numbers at the top, and the lists that open behind them.
@@ -228,10 +229,10 @@ def verify(data, output, text, catalog):
          Counter(r['result'] for r in data['automation']['results']))
     # Include runs recorded only against actions, and keep passes shown elsewhere separate.
     def by_group(rows):
-        return Counter((r.get('desktop'), r['area'], automated.state(r), bool(r.get('fixed'))) for r in rows)
+        return Counter((r.get('desktop'), r['placement'], r['area'], automated.state(r), bool(r.get('fixed'))) for r in rows)
     places = {s['id']: [s['label']] for s in data['surfaces']}
     same('runs by desktop and feature', by_group(report['runs']), by_group(automated_runs(data, places)))
-    where = 'desktop', 'package', 'scale', 'issue'
+    where = 'desktop', 'package', 'scale', 'placement', 'issue'
     failed = {tuple(map(r.get, where)) for r in report['runs'] if r['result'] == 'failed'}
     wrong += ['the failure of issue %s on %s is not shown' % (r.get('issue'), r['desktop']) for i in data['interactions'] for c in i['desktops'].values()
               for r in c.get('automated', ()) if r['result'] == 'failed' and tuple(map(r.get, where)) not in failed]
