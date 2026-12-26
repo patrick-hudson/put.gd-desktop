@@ -189,7 +189,8 @@ function runLine(c, place){
 function resultRows(i, clicked){
  const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), not = d => (i.notHere || {})[d.id] || [], rest = ds.filter(d => on(i, d.id)==='untested');
  return '<table>' + ds.filter(d => !rest.includes(d) || not(d).length).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + (i.desktops[d.id] || {automated:[]}).automated.map(a => '<div>' + runLine(a) + '</div>').join('') + not(d).map(n => '<div>' + mark('not-here') + '<b>' + esc(word('not-here') + (n.package ? ' (' + pkg(n.package) + ')' : '')) + '</b>: ' + esc(n.why) + '</div>').join('') + '</td></tr>').join('') +
-  '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.' + rest.filter(d => d.id in (i.unexplained || {})).map(d => ' A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.').join('') + '</div>' : '');
+  '</table>' + ds.filter(d => d.id in (i.unexplained || {})).map(d => '<div class="rest">A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.</div>').join('') +
+  (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.</div>' : '');
 }
 
 let pop = null;

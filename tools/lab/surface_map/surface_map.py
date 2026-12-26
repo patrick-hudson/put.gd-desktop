@@ -385,9 +385,9 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     for name in summary:
         if places := places_without(of_actions.get(name) or of_guests.get(name, ()), not_here):
             summary[name]['notHere'] = places
-    for row in open_:       # the actions say so on every desktop where nothing else is known of them
+    for row in open_:       # open_failures has already ruled out a later pass of the same check in the same place
         for name in row.get('interactions', ()):
-            if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:
+            if name in summary and 'desktop' in row:
                 said = summary[name].setdefault('unexplained', {})
                 said[row['desktop']] = said.get(row['desktop']) or row.get('issue')
     by_surface = {}

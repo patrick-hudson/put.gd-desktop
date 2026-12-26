@@ -14,7 +14,7 @@ import zlib
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_map import automated, proven, release_checks, surface_map
+from tools.lab.surface_map import automated, evidence_results, proven, release_checks, surface_map
 from tools.lab.surface_map.towers import build as towers
 
 MODEL = surface_map.load_model()
@@ -109,10 +109,10 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
     assert data['counts'] == {'total': len(items), 'failed': 0, 'passed': 0, 'elsewhere': 0, 'couldnt-run': 0, 'untested': len(items)}
     assert not any(i['desktops'] for i in items.values()) and [c['result'] for c in data['release']['checks']] == ['passed', 'failed']
     assert '1 failures that nobody has confirmed yet are not on the map: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
-    # What failed today and is still open is said once, and by an action where nothing else is known of it.
+    # An action says once where a failure is still open, even alongside a pass of another check.
     fact = {k: AUTO[k] for k in ('desktop', 'package', 'placement', 'build', 'at')} | {'recipe': 'x.y', 'interactions': [OTHER, STICKY]}
     for rows, failures, issue in (((), [fact], None), ((), [{**fact, 'issue': 7}, fact], 7), ((), [{**fact, 'build': 'v26.1221.9025-nightly'}], ''),
-                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], '')):
+                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], None)):
         data, items = page(*rows, failures=failures)
         warned = ''.join(capsys.readouterr())
         assert ('1 failures that nobody has confirmed yet are not on the map: x.y on ' + MINT in warned) == (failures[0]['build'] == AUTO['build']), failures
@@ -406,6 +406,35 @@ def test_a_virtual_machine_container_and_real_machine_say_nothing_about_each_oth
         assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'container'), ('passed', 'guest')]
     parts = [auto('passed', key=STICKY, recipe='a', placement='guest', interactions=[SCROLL]), auto('passed', key=STICKY, recipe='b', placement='physical', interactions=[SCROLL])]
     assert {r['result'] for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r} == {'couldnt-run'}
+
+
+def test_an_open_container_failure_stays_beside_other_results_until_its_own_check_passes(tmp_path):
+    action = 'recsel.key-arrows'
+    run = auto('passed', recipe='selectors.recording_keyboard', interactions=[action], placement='container')
+    fact = dict(proven.fact(run), at='2026-12-22T01:00:00Z')
+    later = dict(run, at='2026-12-22T02:00:00Z')
+    release = stable((STICKY, 'passed'))
+
+    def page(*rows):
+        failures = evidence_results.open_failures(rows, [fact])
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[release], rows=rows, failures=failures)
+        report, catalog = towers.compile_page(data, tmp_path)
+        assert data['release'] == stable((STICKY, 'passed')) and not data['automation']['results']
+        assert len(report['runs']) == 1
+        return (next(i for i in data['interactions'] if i['id'] == action),
+                next(i for i in catalog['items'] if i['id'] == action))
+
+    label = next(d['label'] for d in MODEL['desktops'] if d['id'] == MINT)
+    for row in (dict(run, placement='guest'), dict(run, placement='physical'), dict(run, result='couldnt-run'),
+                dict(later, recipe='x.y'), dict(later, package='appimage'), dict(later, scale=150),
+                dict(later, placement='guest'), dict(later, build='v26.1221.9100-nightly'), dict(later, result='failed', issue=7)):
+        item, shown = page(row)
+        assert item['unexplained'] == {MINT: None} and shown['open'] == [[label, None]], row
+        assert item['functional'] == shown['result'] == row['result']
+        assert [r['result'] for r in item['desktops'][MINT]['automated']] == [row['result']]
+    item, shown = page(dict(run, result='couldnt-run'), later)
+    assert item['functional'] == shown['result'] == 'passed'
+    assert 'unexplained' not in item and 'open' not in shown
 
 
 def test_container_profiles_outside_the_release_matrix_show_only_when_used(tmp_path):
@@ -928,6 +957,26 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
+
+
+def test_both_pages_show_an_open_failure_on_a_desktop_with_results(site, chrome):
+    # The unconfirmed x.y run and the proven container pass in the site fixture share this action.
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    listed, detail = chrome.run("""
+      const link = document.querySelector('a.item[href="#action/scrollbar.auto-scroll"]');
+      actionDetail(action('scrollbar.auto-scroll'));
+      return [link.textContent, sheet.textContent]""")
+    for text in (listed, detail):
+        assert text.count('A run failed on Mint Cinnamon and nobody has explained it yet.') == 1 and BARE not in text
+    chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
+    pop = chrome.run("""
+      await until(() => document.querySelector('#desktops .chip'));
+      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === 'Mint Cinnamon/X11').click();
+      document.querySelector('[data-v=matrix]').click();
+      document.querySelector('.matrix [data-i="scrollbar.auto-scroll"][aria-label*="Mint Cinnamon/X11"]').click();
+      return document.querySelector('.pop').textContent""")
+    assert pop.count('A run failed on Mint Cinnamon/X11 and nobody has explained it yet.') == 1
+    assert 'container' in pop and 'Not tested yet on' not in pop and BARE not in pop
 
 
 def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):
