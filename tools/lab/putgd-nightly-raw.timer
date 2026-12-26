@@ -1,9 +1,0 @@
-[Unit]
-Description=Back up verified nightly media daily
-
-[Timer]
-OnCalendar=*-*-* 06:00:00 UTC
-Persistent=false
-
-[Install]
-WantedBy=timers.target
