@@ -6305,9 +6305,14 @@ text = "Your system keychain is locked, so put.gd can't read the saved Proton se
 context = "User feedback and command results for Proton Drive destination actions. Shown when the helper found no saved session and the desktop keychain's default collection is locked."
 
 [storage.proton_provider.deadline_file]
-text = "Proton Drive didn't finish within the %{seconds}-second Request deadline, so the file may already be in Proton Drive. Check there before retrying, or raise Request deadline in Advanced link settings."
+text = "Proton Drive upload made no progress for %{seconds} seconds, so the file may already be in Proton Drive. Check there before retrying, or raise Request deadline in Advanced link settings."
 params = {seconds = "string"}
-context = "User feedback and command results for Proton Drive destination actions. seconds is the time in seconds."
+context = "User feedback and command results for Proton Drive destination actions. Shown when an upload sends no new bytes for the stall limit. seconds is the wait in seconds."
+
+[storage.proton_provider.deadline_file_finalizing]
+text = "Proton Drive didn't finish saving the file within %{seconds} seconds after the upload was sent, so the file may already be in Proton Drive. Check there before retrying, or raise Request deadline in Advanced link settings."
+params = {seconds = "string"}
+context = "User feedback and command results for Proton Drive destination actions. Shown when Proton Drive doesn't confirm a file after all bytes were sent. seconds is the wait in seconds."
 
 [storage.proton_provider.deadline_share_link]
 text = "Proton Drive didn't finish within the %{seconds}-second Request deadline, so the share link may already have changed in Proton Drive. Check there before retrying, or raise Request deadline in Advanced link settings."

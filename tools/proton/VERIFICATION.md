@@ -1,3 +1,25 @@
+# Helper 47e0c9c7: upload stall and finalizing deadlines (#3982), gates open
+
+For `upload` only, both the helper and `ProtonProvider` now count the stall
+limit (`max(requestTimeoutMs, 300000)` ms) from the last strictly increasing
+`bytesTransferred` (high-water mark, because pinned SDK `StreamUploader.uploadBlock`
+retries `TimeoutError` and `404` without checking `MAX_BLOCK_UPLOAD_RETRIES`),
+and switch once to the finalizing limit (`max(requestTimeoutMs, 300000)` ms)
+when the SDK sends its revision commit (`PUT /drive/v2/volumes/:v/files/:f/revisions/:r`),
+emitting `phase:"finalizing"`. The 5-minute floor covers up to 5 concurrent
+4 MiB whole-block uploads on a ~1 Mbit/s uplink (~170 s before the first block
+reports, because `HTTPClient.fetchBlob` does not stream upload progress) and the
+SDK's commit plus `isRevisionUploaded` retry budget (~184 s worst case). All
+other requests keep their configured whole-request deadline.
+
+This made the helper
+`47e0c9c74cf0f5a41d056012e72ba93797c04feeb4793145f1f00165715cfd0a`, which keeps
+the native relink and P6 gates open in `notices/SOURCES.json`. Offline tests
+only (114 Bun tests / 1,038 assertions, 12 stdio cases, 3 session cases,
+1,048,337-byte stdout regression, `audit_redistribution.py`, `proton_transport`,
+`proton_contract`, and `contracts.py proton`/`release` on `nixos66`); live
+account proof over a slowed-down connection remains open.
+
 # Helper 0e89e88c: a removed destination's login (#3151), gates open
 
 `forgetCredentials` ends put.gd's session at Proton and deletes the login and the

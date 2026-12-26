@@ -42,10 +42,16 @@ lines during `upload`, then one `{"ok":true,"result":...}` or
 `{"ok":false,"error":{"code":...,"message":...,"details":{}}}` line.
 Auth URLs are transient UI events. Errors are generic, never provider exception
 text. Secrets and account names never appear on the command line. The required
-`PUTGD_PROTON_DATA_DIR` is an owned, private, real directory. Timeout defaults
-to 120 seconds and is bounded to 1–86,400 seconds (24 hours); login can use 600 seconds.
-Deadline errors carry a generic reason and the request budget. A deadline after
-mutation dispatch preserves `unknown`; cancellation is distinguished from expiry.
+`PUTGD_PROTON_DATA_DIR` is an owned, private, real directory. Timeout defaults to 120 seconds and is bounded to 1–86,400 seconds (24 hours);
+login can use 600 seconds. For `upload` only, both put.gd and the helper count
+the stall limit (`max(requestTimeoutMs, 300000)` ms) from the last strictly
+increasing `bytesTransferred` (ignoring repeats and rollbacks), and switch once
+to the finalizing limit (`max(requestTimeoutMs, 300000)` ms) when the SDK sends
+its revision commit (`PUT /drive/v2/volumes/:v/files/:f/revisions/:r`). All
+other requests keep their whole-request deadline. Deadline errors carry a
+generic reason, the active budget (and `phase:"finalizing"` during commit), and
+a truthful message. A deadline after mutation dispatch preserves `unknown`;
+cancellation is distinguished from expiry.
 
 `--session` answers several requests for one account from one process, a JSON
 line each (the same 128 KiB bound), until the caller closes stdin. It accepts
@@ -339,8 +345,10 @@ Upload progress uses the SDK's callback and a bounded reporter with one pending
 stdout write and one replaceable latest event. It drains before final completion.
 The pinned SDK reports encrypted transfer traffic, can roll back during retries,
 and supplies no matching total. The helper leaves `bytesTotal` absent rather
-than dividing by plaintext artifact size. It exposes preparing/uploading phases;
-there is no public SDK commit-start callback from which to infer finalizing.
+than dividing by plaintext artifact size. It exposes preparing, uploading and
+finalizing phases, emitting `finalizing` once when the SDK sends its revision
+commit request (`PUT /drive/v2/volumes/:v/files/:f/revisions/:r`) after all
+blocks have finished uploading.
 Progress never supplies receipt identities or establishes publication.
 
 Stat takes the receipt; reconciliation takes the original candidate,

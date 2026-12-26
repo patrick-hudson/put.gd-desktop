@@ -14,6 +14,12 @@ public:
  bool reportsUploadProgress() const override {return true;}
  using SetupEvent=std::function<void(const QJsonObject&)>;
  static constexpr int MaximumRequestTimeoutMs=86400000;
+ // An upload counts its stall limit from the last strictly increasing byte count, and switches once
+ // to the finalize limit when the helper reports finalizing (the SDK's revision commit request).
+ // Both have a 5-minute floor: the pinned SDK uploads up to 5 4-MiB blocks concurrently and reports
+ // whole blocks, so a 1 Mbit/s uplink can take ~170 s before a block finishes, and commit plus
+ // verification retries can take ~184 s.
+ static constexpr int UploadStallFloorMs=300000,UploadFinalizeFloorMs=300000;
  // A session's helper nobody is registered to take is kept this long (boot clock, so time asleep
  // counts) for the next action. Every use of a kept helper follows a warm-up written to it after it
  // was kept, answered within KeptWarmMs of being written. A kept helper that is late, or one of this
@@ -28,6 +34,8 @@ public:
  void shutdown();
  // Tests shorten the keep, re-warm, grace and slow-answer times instead of waiting them out.
  void setKeepTimesForTesting(int keptMs,int warmMs,int graceMs=KeptGraceMs,int slowMs=KeptSlowMs){keptHelperMs_=keptMs;keptWarmMs_=warmMs;keptGraceMs_=graceMs;keptSlowMs_=slowMs;}
+ // Tests shorten the upload stall and finalize floors instead of waiting five minutes.
+ void setUploadTimeoutsForTesting(int stallFloorMs,int finalizeFloorMs){uploadStallFloorMs_=stallFloorMs;uploadFinalizeFloorMs_=finalizeFloorMs;}
  // Tests run `hook` on a request's thread while it gets a helper: "awaited" when its wait for this
  // provider's retiring helpers has ended, "starting" just before it starts one. Set it while no request runs.
  void setAcquireHookForTesting(std::function<void(const char*)> hook){acquireHook_=std::move(hook);}
@@ -101,6 +109,7 @@ private:
                  std::function<void(const UploadProgress&)> progress);
  std::atomic_int active_{0};std::atomic_bool stopping_{false},prepared_{false};std::thread verifier_;
  std::atomic_int keptHelperMs_{KeptHelperMs},keptWarmMs_{KeptWarmMs},keptGraceMs_{KeptGraceMs},keptSlowMs_{KeptSlowMs};
+ std::atomic_int uploadStallFloorMs_{UploadStallFloorMs},uploadFinalizeFloorMs_{UploadFinalizeFloorMs};
  std::function<void(const char*)> acquireHook_;
 };
 }
