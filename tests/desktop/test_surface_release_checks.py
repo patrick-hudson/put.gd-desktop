@@ -908,6 +908,44 @@ return {total: document.querySelector('.proven h1').textContent, checks: documen
   table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
 
 
+def test_build_labels_distinguish_completed_results_from_examples_and_blocked_attempts(tmp_path, chrome):
+    draw_catalog(tmp_path / 'catalog')
+    releases = surface_map.load_releases(RECORDS, MODEL)
+    pictures = 'v26.1226.4-nightly'
+    passed = auto('passed', recipe='x.y', interactions=[THEME], shownOn=FEDORA)
+    failed = auto('failed', recipe='y.z', interactions=[SCROLL], issue=7, build='v26.1225.2-nightly', at='2026-12-25T02:00:00Z')
+    blocked = auto('couldnt-run', recipe='w.v', interactions=[OTHER], build='v26.1225.3-nightly', at='2026-12-25T03:00:00Z')
+
+    def labels(*rows, label=pictures):
+        data = surface_map.build_page_data(MODEL, tmp_path / 'catalog', tmp_path, label=label, releases=releases, rows=rows)
+        page = tmp_path / 'index.html'
+        page.write_text(towers.page(data, tmp_path), encoding='utf-8')
+        chrome.open(page.as_uri(), 390)
+        why, actions, runs = chrome.run("""
+          const why = document.querySelector('.proven .why').textContent;
+          history.pushState(null, '', '#actions'); await route();
+          const actions = document.querySelector('.intro small').textContent;
+          history.pushState(null, '', '#automation'); await route();
+          return [why, actions, document.querySelector('.runHeading small').textContent]""")
+        assert actions == runs
+        return why, runs
+
+    why, runs = labels(passed, failed, blocked)
+    assert 'span multiple builds' in why and f"used {failed['build']}. The example pictures show {pictures}." in why
+    assert runs == f"Latest completed automated result · 25 Dec 2026, 02:00 UTC · {failed['build']}"
+    assert chrome.run("return document.querySelector('.openCounts a.couldnt-run b').textContent.trim()") == '1'
+    why, runs = labels(passed, blocked, label=passed['build'])
+    assert 'span multiple builds' not in why and why.count(passed['build']) == 2 and passed['build'] in runs
+    why, runs = labels({**passed, 'at': failed['at']}, failed)
+    assert 'span multiple builds' in why and all(r['build'] not in why + runs for r in (passed, failed))
+    assert runs == 'Latest completed automated results · 25 Dec 2026, 02:00 UTC'
+    why, runs = labels({**passed, 'at': failed['at'], 'build': failed['build']}, failed, label='')
+    assert 'example pictures' not in why and failed['build'] in why and failed['build'] in runs
+    why, runs = labels(blocked)
+    assert pictures in why and blocked['build'] not in why and 'published build' not in why
+    assert runs == 'No completed automated results yet'
+
+
 def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
     chrome.open((site[0] / 'index.html').as_uri() + '#automation')
     said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: proven()}).textContent" % n) for n in (0, 1, 41)]
@@ -1235,8 +1273,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
       history.back(); await until(() => !modal.open); return [list, modal.open, checks === automatic]""") == [True, False, True]
-    # The app actions name the newest automated run, too.
-    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is True
+    # App actions also show the latest completed result.
+    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('.intro small').textContent.includes('Latest completed automated result')") is True
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
     chrome.send('Page.navigate', url='about:blank')
     chrome.send('Page.navigate', url=address + '#something')

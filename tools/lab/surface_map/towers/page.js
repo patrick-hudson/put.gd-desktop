@@ -84,17 +84,28 @@ function thumb(name) {
 const finder = text => `<label class="finder"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg><input type="search" placeholder="${text}" aria-label="${text}"></label>`;
 const keepTerm = term => history.replaceState({...history.state, term}, '');
 
+// Runs are newest first. The row ID breaks ties, but cannot tell us which build ran last.
+const completed = automatic.filter(c => ['passed', 'elsewhere', 'failed'].includes(c.result));
+const latestAt = completed[0]?.at;
+const latest = completed.filter(c => c.at === latestAt);
+const latestBuilds = unique(latest.map(c => c.build));
+const latestBuild = latestBuilds.length === 1 ? latestBuilds[0] : '';
+const resultWord = latest.length > 1 ? 'results' : 'result';
+const latestResult = latestAt
+  ? esc(['Latest completed automated ' + resultWord, time(latestAt), latestBuild].filter(Boolean).join(' · '))
+  : 'No completed automated results yet';
+const testNote = completed.length ? 'Each test ran by itself on a published build.' : '';
+
 function intro() {
-  const latest = automatic[0]?.at;
   return `<div class="intro"><p>put.gd is a Linux app for screenshots, screen recording, editing and sharing.</p><small>${
-    (autoView || current === 'actions') && latest ? 'Latest automated run · ' + time(latest) : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
+    autoView || current === 'actions' ? latestResult : `<code>${esc(tag)}</code> · Released ${day(report.at)}`}</small></div>`;
 }
 
 function footer() {
   const lines = [
     current === 'release' && 'A dot in the table means that no such check is recorded. “Not run” includes checks that weren’t finished.',
     current === 'release' && report.waiting && `${report.waiting} more release checks could only start once the release was public. They aren’t counted.`,
-    `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked, not a test run.`
+    report.pictures && `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked, not a test run.`
   ];
   return `<footer><h2>About this page</h2><ul>${lines.filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul><a class="link" href="${esc(report.detailed)}">Open the detailed map ↗</a></footer>`;
 }
@@ -137,7 +148,13 @@ function proven() {
   const passed = count(automatic, 'passed'), again = report.rerunning;
   const more = [report.both && `<a href="#actions/both"><b>${report.both}</b> of them</a> failed on another desktop.`,
     report.elsewhere && `<a href="#actions/elsewhere"><b>${report.elsewhere}</b> more</a> passed with a test that was shown to catch the fault on another desktop.`].filter(Boolean).join(' ');
-  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself on a published build.${
+  const builds = [
+    testNote,
+    unique(completed.map(c => c.build).filter(Boolean)).length > 1 && 'Automated results span multiple builds.',
+    latestBuild && `The most recent completed ${resultWord} shown here used <code>${esc(latestBuild)}</code>.`,
+    report.pictures && `The example pictures show <code>${esc(report.pictures)}</code>.`
+  ].filter(Boolean).join(' ');
+  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where.${builds && ' ' + builds}${
     again ? ` ${plural(again, 'earlier result is', 'earlier results are')} being run again after a change to ${again === 1 ? 'its check' : 'their checks'}.` : ''}</p></div><div class="stats">${
     stat('passed', passed, '#runs///passed', passed === 1 ? 'result passed' : 'results passed')}${
     stat('elsewhere', count(automatic, 'elsewhere'), '#runs///elsewhere', 'passed, test shown on another desktop')}${
@@ -234,14 +251,14 @@ function automation() {
       ${metric('#runs///couldnt-run', 'couldnt-run', count(automatic, 'couldnt-run'), 'Couldn’t run')}
       ${metric('#actions/untested', 'untested', untested, 'Not tested yet')}</div>
     </section>
-    <div class="runHeading"><h2>By desktop</h2><small>Latest run · ${time(automatic[0].at)}</small>
+    <div class="runHeading"><h2>By desktop</h2><small>${latestResult}</small>
     ${passedHere ? `<a href="#runs///passed">${passedHere.toLocaleString('en-US')} passed</a>` : ''}
     ${passedElsewhere ? `<a href="#runs///elsewhere">${passedElsewhere} passed, test shown elsewhere</a>` : ''}
     <a href="#runs///">All ${automatic.length.toLocaleString('en-US')} results →</a></div>
     ${runTable(byDesktop, 'Desktop')}
     <div class="runHeading"><h2>By feature</h2>${finder('Find a check…')}</div>
     <div id="rows"></div>
-    <footer>Each test ran by itself on a published build.${rerunning ? ` ${plural(rerunning, 'earlier result is', 'earlier results are')} being run again after a change to ${rerunning === 1 ? 'its check' : 'their checks'}.` : ''}</footer>`;
+    <footer>${testNote}${rerunning ? ` ${plural(rerunning, 'earlier result is', 'earlier results are')} being run again after a change to ${rerunning === 1 ? 'its check' : 'their checks'}.` : ''}</footer>`;
   findChecks(() => runTable(byFeature, 'Feature'));
 }
 
@@ -332,7 +349,7 @@ function gallery(box, files, paint) {
   draw(0);
 }
 
-const figure = i => picturesOf(i).length ? `<figure><div class="gallery"></div><figcaption>Example from ${esc(report.pictures)}. The picture illustrates the app. It comes from a separate build.</figcaption></figure>` : '';
+const figure = i => picturesOf(i).length ? `<figure><div class="gallery"></div><figcaption>Example${report.pictures ? ' from ' + esc(report.pictures) : ''}. The picture shows sample content.</figcaption></figure>` : '';
 function drawFigure(i) {
   const box = i && $('.gallery', sheet);
   if (box) gallery(box, picturesOf(i), file => {
