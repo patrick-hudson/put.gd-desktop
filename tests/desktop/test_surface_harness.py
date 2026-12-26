@@ -78,6 +78,9 @@ def test_pinned_registry_moves_the_update_checks_without_losing_claims(pin, monk
         assert old not in records and records[new]['red']
         assert claims[new] == offline.pop(old) == {action}
         offline[new] = {action}
+    # The standalone launcher check replaces a blocked declaration in the guest registry.
+    assert "history.launcher_background" not in offline
+    offline["history.launcher_background"] = {"cli.launcher-background"}
     assert claims == offline
     assert not any(name.startswith('scroll_pane.') for name in records)
 
@@ -132,7 +135,8 @@ def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
     # The map tests overlay the pin. GatePinProvenance also runs against the
     # app commit. Any other local surface copy would go untested here.
     local = {p.relative_to(api.ROOT).as_posix() for p in api.ROOT.glob('tests/desktop/test_*.py')}
-    assert local.intersection(surface) == {*harness_tree.MAP_TESTS, 'tests/desktop/test_surface_live_evidence.py'}
+    assert local.intersection(surface) == {*(set(harness_tree.MAP_TESTS) - {'tests/desktop/test_map_suite_proof.py'}),
+                                           'tests/desktop/test_surface_live_evidence.py'}
     assert local.intersection(lab) == {'tests/desktop/test_map_suite_round.py', 'tests/desktop/test_map_suite_proof.py'}
     for name in sorted(local.union(surface, lab)):
         suite = api.ROOT / name

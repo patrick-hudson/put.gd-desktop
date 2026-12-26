@@ -1,11 +1,13 @@
 tests/desktop/test_surface_accessibility_clients.py
 tests/desktop/test_surface_appimage.py
+tests/desktop/test_surface_background.py
 tests/desktop/test_surface_beside_the_failure.py
 tests/desktop/test_surface_capture_style_picker.py
 tests/desktop/test_surface_clipboard.py
 tests/desktop/test_surface_clips.py
 tests/desktop/test_surface_compositor_witnesses.py
 tests/desktop/test_surface_consent.py
+tests/desktop/test_surface_container_links.py
 tests/desktop/test_surface_critical.py
 tests/desktop/test_surface_display_scale.py
 tests/desktop/test_surface_driver.py
@@ -60,8 +62,11 @@ tests/desktop/test_surface_redact.py
 tests/desktop/test_surface_release_checks.py
 tests/desktop/test_surface_scroll_inside.py
 tests/desktop/test_surface_selector_owner.py
+tests/desktop/test_surface_shell_checks.py
+tests/desktop/test_surface_shell_drop.py
 tests/desktop/test_surface_shell_health.py
 tests/desktop/test_surface_shell_menus.py
+tests/desktop/test_surface_startup.py
 tests/desktop/test_surface_tier1_blockers.py
 tests/desktop/test_surface_tray_look.py
 tests/desktop/test_surface_two_monitors.py
@@ -69,4 +74,5 @@ tests/desktop/test_surface_update_browser.py
 tests/desktop/test_surface_update_buttons.py
 tests/desktop/test_surface_upload_estimate.py
 tests/desktop/test_surface_words_on_screen.py
+tests/desktop/test_surface_x11_witnesses.py
 tests/desktop/test_review_adversarial.py

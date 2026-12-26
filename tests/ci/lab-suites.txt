@@ -2,6 +2,7 @@ tests/desktop/test_boat_candidate.py
 tests/desktop/test_boat_snapshots.py
 tests/desktop/test_desktop_input.py
 tests/desktop/test_desktop_lock.py
+tests/desktop/test_dolphin_scroll.py
 tests/desktop/test_fresh_guest.py
 tests/desktop/test_guest_reboot.py
 tests/desktop/test_gui_fuzz.py
@@ -9,6 +10,7 @@ tests/desktop/test_gui_fuzz_rules.py
 tests/desktop/test_headless_output.py
 tests/desktop/test_host_input.py
 tests/desktop/test_hyprland_permission.py
+tests/desktop/test_kwin_keys.py
 tests/desktop/test_lab.py
 tests/desktop/test_lab_rfb.py
 tests/desktop/test_live_credentials_lab.py
@@ -34,4 +36,5 @@ tests/desktop/test_offline.py
 tests/desktop/test_overlay_cleanup.py
 tests/desktop/test_package_install.py
 tests/desktop/test_proton_lab.py
+tests/desktop/test_restore_evidence.py
 tests/desktop/test_wall_vnc_watchdog.py
