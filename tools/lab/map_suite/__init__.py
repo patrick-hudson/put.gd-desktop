@@ -1,5 +1,6 @@
 """Read recorded map results and check the public update feeds.
 
-The map parses the archived guest declarations in checks/ as source text.
-Their original bytes identify historical results. Do not import them to run checks.
+The map keeps historical guest declarations and file identities in
+surface_map/legacy-guest-claims.json and surface_map/guest-checks.txt.
+The standalone test harness owns the checks.
 """

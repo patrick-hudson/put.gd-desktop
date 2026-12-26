@@ -72,6 +72,7 @@ FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'pack
 NOT_SHOWN = 'proof', 'run', 'source', 'failedAt'
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 RECIPES = 'tools/lab/surface_driver/recipes/'
+GUEST_CHECKS = 'tools/lab/map_suite/checks/'
 
 
 class ResultError(ValueError):
@@ -416,9 +417,32 @@ def recipe_versions():
 
 
 @functools.cache
+def guest_check_paths():
+    """A staged tree also contains the pin's modules. Only the desktop listing counts there."""
+    versions = desktop_versions()
+    if versions is not None:
+        return sorted(name for name in versions if name.startswith(GUEST_CHECKS))
+    return sorted(GUEST_CHECKS + path.name for path in (HERE.parents[2] / GUEST_CHECKS).glob('*.py'))
+
+
+@functools.cache
+def guest_check_versions():
+    """Compare to the last desktop blobs only after the whole package is gone."""
+    if guest_check_paths():
+        return desktop_versions()  # None means compare the actual files, including missing ones.
+    data = (HERE / 'guest-checks.txt').read_bytes()
+    if blob(data) != '9bf282e965a32e5d155223f7f30724ce41570194':
+        raise ResultError('Unexpected guest check identities')
+    return {line.partition('@')[0]: line for line in data.decode('ascii').splitlines()}
+
+
+@functools.cache
 def now(path):
     """The desktop version, even if the standalone harness has a file by the same name."""
-    versions = recipe_versions() if path.startswith(RECIPES) else desktop_versions()
+    if path.startswith(GUEST_CHECKS):
+        versions = guest_check_versions()
+    else:
+        versions = recipe_versions() if path.startswith(RECIPES) else desktop_versions()
     if versions is not None:
         return versions.get(path)
     try:
@@ -510,16 +534,32 @@ def recipes():
 
 
 def of_the_guests():
-    """(check, the actions it says it shows) of the checks of the guests. They are read and not imported: where the page is drawn, not
-    everything they import is installed."""
-    for path in sorted((HERE.parent / 'map_suite/checks').glob('*.py')):
-        for call in (d for f in ast.parse(path.read_text(encoding='utf-8')).body for d in getattr(f, 'decorator_list', ())):
+    """Declared actions in source order. Only claims() adds release requirements."""
+    paths = guest_check_paths()
+    if not paths:
+        data = (HERE / 'legacy-guest-claims.json').read_bytes()
+        if blob(data) != 'cf1449e7e5c8b955e0e17e0a9c2d3fa467ec83b3':
+            raise ResultError('Unexpected guest check declarations')
+        for name, actions in json.loads(data).items():
+            yield name, tuple(actions)
+        return
+
+    # Read decorators without importing guest dependencies. Never substitute a
+    # different harness module for a file named in a partial desktop listing.
+    versions = desktop_versions()
+    for name in paths:
+        if Path(name).parent != Path(GUEST_CHECKS) or not name.endswith('.py'):
+            continue
+        data = (HERE.parents[2] / name).read_bytes()
+        if versions is not None and versions[name] != name + '@' + blob(data):
+            raise ResultError('Guest check differs from desktop listing: ' + name)
+        for call in (d for f in ast.parse(data.decode('utf-8')).body for d in getattr(f, 'decorator_list', ())):
             if getattr(getattr(call, 'func', None), 'id', None) == 'guest_check':
                 yield ast.literal_eval(call.args[0]), next((ast.literal_eval(k.value) for k in call.keywords if k.arg == 'interactions'), ())
 
 
 def claims():
-    """recipe -> every action and check that it says it shows, from the code of today."""
+    """recipe -> every action and check it declares, including historical guest checks."""
     found = {'update.feeds-agree': {'update.feeds-agree'}}      # map_suite/feeds.py
     always = {r['key']: r['on'] for r in read('release/checks.json')['checks'] if r.get('on')}
     for names in recipes():
