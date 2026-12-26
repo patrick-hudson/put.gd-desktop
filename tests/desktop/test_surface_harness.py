@@ -694,6 +694,18 @@ def test_offline_terminal_receipts(archive_without_driver):
     receipt_probe(archive_without_driver, 'archive', archive_without_driver)
 
 
+def test_archived_lab_reads_profiles_but_refuses_guest_commands(archive_without_driver):
+    command = [sys.executable, '-I', '-B', '-S', 'tools/lab/lab.py']
+    profiles = subprocess.check_output([*command, 'profiles'], cwd=archive_without_driver, timeout=10)
+    assert 'cinnamon-x11' in {profile['name'] for profile in json.loads(profiles)}
+    # Help would succeed for a registered command without operating a guest.
+    for action in ('launch', 'install', 'recover-staging', 'preflight', 'start', 'run', 'collect',
+                   'screenshot', 'input', 'key', 'layout', 'cli'):
+        result = subprocess.run([*command, action, '--help'], cwd=archive_without_driver,
+                                capture_output=True, timeout=10)
+        assert result.returncode == 2, (action, result.stdout, result.stderr)
+
+
 def test_pinned_terminal_receipts(pin, tmp_path):
     receipt_probe(pin, 'pin', tmp_path)
     harness.verify(pin)
