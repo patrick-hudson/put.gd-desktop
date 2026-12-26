@@ -299,6 +299,10 @@ def open_failures(rows, facts=()):
     current() makes of it, where a failure can stand behind another result. One that is confirmed for some of its names isn't open: nobody
     has said that the others failed. Only a later pass of the same check in the same place ends one, on its build or a newer one."""
     agreements, required, claims, found = proven.agreed(), proven.required(), automated.claims(), {}
+    # A published failure fact only names the recipe. Keep warnings for these
+    # retired checks attached to their actions without admitting their passes.
+    claims = {'events.update_links': {'settings.update-links'},
+              'events.update_notification': {'notification.update-available'}, **claims}
     confirmed = [proven.fact(r) for r in rows if proven.failed(r)]
     for one in (*(r for r in rows if (r['result'], r.get('was')) == ('no-proof', 'failed')), *facts):
         fact = proven.fact(one)

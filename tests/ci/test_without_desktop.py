@@ -124,7 +124,10 @@ class WithoutDesktop(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('pytest'), 'needs pytest')
     def test_the_runner_of_the_contract_groups(self):
-        self.check('tools/ci/contracts.py', 'lab')
+        # Exercise the same subprocess runner without fetching the remote lab pin.
+        (self.root / 'tests/unit').mkdir()
+        shutil.copy(self.root / 'tests/desktop/test_forgotten.py', self.root / 'tests/unit')
+        self.check('tools/ci/contracts.py', 'release')
 
     def test_unittest_by_hand(self):
         self.check('-m', 'unittest', 'tests.desktop.test_forgotten')

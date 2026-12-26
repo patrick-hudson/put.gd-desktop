@@ -109,7 +109,7 @@ jobs:
       - name: Check out the map's pinned test harness
         id: harness
         if: always()
-        run: python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+        run: python3 tools/maintenance/harness.py "$RUNNER_TEMP/test-harness"
       - name: Lab identity, storage safety and maintenance contracts
         if: always() && steps.harness.outcome == 'success'
         run: python3 tools/ci/contracts.py lab --harness "$RUNNER_TEMP/test-harness"
@@ -347,7 +347,7 @@ jobs:
           runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
             --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
             --output "$PWD/build/dev/ui-catalog/dark" --sharded
-          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/maintenance/harness.py "$RUNNER_TEMP/test-harness"
           python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree" \
             --catalog build/dev/ui-catalog/dark
       - name: Preserve the UI catalog

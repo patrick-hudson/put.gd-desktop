@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Find the newest published nightly
         id: plan
-        run: python3 tools/lab/surface_map/redraw.py plan $ONLY_NEW --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 -I -B -S tools/ci/redraw.py plan $ONLY_NEW --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
           ONLY_NEW: ${{ github.event_name == 'schedule' && '--if-new-results' || '' }}
@@ -66,15 +66,21 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           COMMIT: ${{ steps.plan.outputs.commit }}
         run: |
-          # Honor all three generations of rules commits, including pre-pin nightlies.
+          # Use only this rules commit's bootstrap. Early pins predate staging,
+          # and older nightlies have neither. The relocated pin requires both.
           map=tools/lab/surface_map
           reader=(env -i PATH="$PATH" GITHUB_ACTIONS=true)
-          if [[ -f "$map/harness.py" ]]; then
-            python3 "$map/harness.py" "$RUNNER_TEMP/test-harness"
+          bootstrap="$map/harness.py"
+          if [[ -f tools/maintenance/harness.py ]]; then
+            bootstrap=tools/maintenance/harness.py
+            test -f tools/ci/harness_tree.py
+          fi
+          if [[ -f "$bootstrap" || -f tools/ci/harness_tree.py ]]; then
+            "${reader[@]}" python3 -I -B -S "$bootstrap" "$RUNNER_TEMP/test-harness"
             reader+=(PUTGD_MAP_HARNESS="$RUNNER_TEMP/test-harness")
           fi
           if [[ -f tools/ci/harness_tree.py ]]; then
-            python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree"
+            "${reader[@]}" python3 -I -B -S tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree"
             map="$RUNNER_TEMP/map-tree/$map"
           fi
           reader+=(python3 -I -B -S)
@@ -107,7 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.plan.outputs.tag }}
-        run: python3 tools/lab/surface_map/redraw.py clear "$TAG" --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 -I -B -S tools/ci/redraw.py clear "$TAG" --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publish to map.put.gd
         # As in nightly.yml's surface-map job.
         if: steps.last.outputs.clear == 'true'

@@ -13,10 +13,10 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import harness  # noqa: E402
+from tools.maintenance import harness  # noqa: E402
 
 MAP = 'tools/lab/surface_map'
-MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg')
+MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg', 'tools/maintenance/harness.py', 'tools/ci/redraw.py')
 # These tests cover desktop changes newer than the harness snapshot. Keep the
 # reader and its tests together, including the warning and evidence rules.
 MAP_TESTS = ('tests/desktop/test_surface_recorded_results.py',
@@ -42,11 +42,19 @@ def prepare(pin, tree, *, contracts=False):
     inputs = MAP_INPUTS + (CONTRACT_INPUTS if contracts else ())
     # Only tracked files from the selected desktop commit. Never copy its Git
     # configuration, caches, build output or whole lab and test directories.
-    data = subprocess.check_output(['git', '--no-replace-objects', 'archive', 'HEAD', '--', *inputs], cwd=ROOT)
+    git = ['git', '--no-replace-objects']
+    commit = subprocess.check_output([*git, 'rev-parse', '--verify', 'HEAD'], cwd=ROOT, text=True).strip()
+    data = subprocess.check_output([*git, 'archive', commit, '--', *inputs], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         if any(not (member.isfile() or member.isdir()) for member in archive):
             raise ValueError('Expected regular desktop inputs')
         archive.extractall(tree, filter='data')
+
+    # A guest or physical receipt names a file of the desktop rules commit.
+    # Carry just its identity, never the old driver, into the newer harness.
+    versions = subprocess.check_output([*git, 'ls-tree', '-r', '--format=%(path)@%(objectname)',
+                                        commit, '--', 'tools/lab'], cwd=ROOT)
+    (tree / MAP / 'desktop-blobs.txt').write_bytes(versions)
 
 
 def check_catalog(pin, tree, catalog):

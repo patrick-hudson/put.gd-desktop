@@ -342,8 +342,18 @@ def how(entry, names, ran):
 
 
 @functools.cache
+def desktop_versions():
+    """Only a staged reader lives outside the desktop checkout (tools/ci/harness_tree.py)."""
+    path = HERE / 'desktop-blobs.txt'
+    if path.exists():
+        return {line.partition('@')[0]: line for line in path.read_text(encoding='utf-8').splitlines()}
+
+
+@functools.cache
 def now(path):
-    """The version of this file in this checkout, or None."""
+    """The desktop version, even if the standalone harness has a file by the same name."""
+    if (versions := desktop_versions()) is not None:
+        return versions.get(path)
     try:
         return version(HERE.parents[2] / path)
     except OSError:
