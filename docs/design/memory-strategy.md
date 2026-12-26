@@ -95,7 +95,7 @@ budget is 320 MiB of resident memory for the whole job with English data, plus t
 language's data, 384 MiB at most. The
 measurements are in [text recognition](text-recognition.md#performance-and-memory).
 
-Measured on candidate fe838a950 on m74 after 20 monitor jobs, 5 region jobs and a 180 second wait, the
+Measured on candidate fe838a950 on Mint after 20 monitor jobs, 5 region jobs and a 180 second wait, the
 resident was back at 10,040 KiB RSS and 5,795 KiB PSS with the native package and 10,816 KiB and 8,967
 KiB with the AppImage, none of the engine libraries was mapped, every helper had exited, and the frozen
 Gate C evaluator was met.
@@ -103,7 +103,7 @@ Gate C evaluator was met.
 ## Measure the complete workload
 
 Current tools and evaluators live under [tests/performance](../../tests/performance/);
-[tray/progress testing](../testing/tray-progress.md) covers native functional workloads.
+[tray/progress testing](https://github.com/putgd/test-harness/blob/trunk/docs/testing/tray-progress.md) covers native functional workloads.
 The [earlier memory record](../history/testing-memory.md) preserves superseded
 experiments, including the old three-window workload.
 Use production Release binaries, exact source/build identities, private synthetic
@@ -113,10 +113,11 @@ reparented children; record normal helper exit rather than inferring it from
 process absence. Keep cold idle, open History, closed History and post-upload
 settle intervals distinct. RSS, PSS and private bytes are distinct metrics.
 
-The [acceptance matrix](../testing/acceptance-matrix.md) defines package/desktop-specific
+The [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md) defines package/desktop-specific
 memory gates, including quiet idle windows. Run Cinnamon, GNOME and KDE functional
-and memory rows in parallel on the same candidate, with quiet sampling on each
-host after its other work ends. Physical gates use physical machines. Preserve
+and memory rows in parallel where capacity permits, on the same candidate.
+Sample only in Kubernetes jobs on otherwise idle workers. Report any unavailable
+measurement as a gap. Preserve
 samples, saved visuals, failures, identities and cleanup receipts.
 
 For a dated example, the [2026-10-31 physical native receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-native-pass/README.md#b-379-physical-m74)

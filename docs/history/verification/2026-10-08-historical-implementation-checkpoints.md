@@ -75,7 +75,7 @@ The prepublication object check failed, so no synthetic object was uploaded or d
 Successful live publication/custom-domain/history deletion remains unverified; bucket
 policy and account controls were not changed.
 
-The thread-check environment is reproducible in [thread-sanitizer.md](../../testing/thread-sanitizer.md).
+The thread-check environment is reproducible in [thread-sanitizer.md](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/thread-sanitizer.md).
 Per-process `setarch -R` resolves GCC 13's initial address-layout startup failure,
 without changing host settings. Official Qt 6.4.2, GLib 2.80.0, libsecret 0.21.4,
 D-Bus 1.14.10 and QtKeychain 0.14.2 are built with thread instrumentation using

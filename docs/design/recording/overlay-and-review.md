@@ -1049,7 +1049,7 @@ stages take over: the green fill climbing with the transferred fraction, then
 Complete (green with the check badge) and idle. A failed export goes back to
 review, which shows the error (`lastExport`), with no tray badge. A failure after
 the clip has entered the upload pipeline shows the error badge as for any operation. No automated test has walked this chain since the second
-round of [removed tests](../../testing/removed-tests.md#second-round).
+round of [removed tests](https://github.com/putgd/test-harness/blob/trunk/docs/testing/removed-tests.md#second-round).
 
 ### Helper events
 

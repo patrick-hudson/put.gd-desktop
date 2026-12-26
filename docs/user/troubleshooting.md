@@ -73,27 +73,11 @@ nested `ok`. See [cli.md](../automation/cli.md) and [mcp.md](../automation/mcp.m
 | History deletion rejected, changed, failed or unknown | Inspect `history.detail`; prepare the exact selected IDs with `delete.prepare` and review original destinations/effects. | Confirm only identical ordered IDs and the exact returned acknowledgement for authorized objects. Retain the separate deletion-operation ID and inspect/retry it. Changed objects are not retargeted; lost marker replies stay unknown; `hidden_version_retained` does not mean all bytes were removed. Permission/retention failures may prevent cleanup. Local files/history survive. See [s3.md](s3.md). |
 | History/cache clear did not remove a public object | History/cache clearing is local; deletion has a separate prepared effect and operation. | Inspect the retained receipt and use explicit selected-object deletion if authorized. Do not derive a deletion target from a share URL or current profile. Origin deletion also does not invalidate browser/CDN caches. |
 
-## VM display failures
+## Desktop verification
 
-A blank guest/session and fragmented VNC updates need different evidence. Inspect
-the same display head through the existing runner while keeping VNC visible:
-
-```sh
-python3 tools/lab/lab.py screenshot --run work/lab-runs/EXISTING-RUN --head 0
-python3 tools/lab/lab.py cli --run work/lab-runs/EXISTING-RUN --method capabilities
-```
-
-If the direct QMP framebuffer is also blank or locked, restore the logged-in
-native session through its visible console before testing. SSH readiness does
-not prove desktop readiness. Do not modify or boot the golden disk directly.
-
-If direct framebuffer witnesses are clean while the VNC wall shows fragmented
-incremental updates, retain simultaneous same-head witnesses and viewer/session
-identity. This difference was observed on KDE; its exact viewer/codec cause remains
-unconfirmed and the investigation is parked at the user's request. It does not
-prove a Qt paint defect or authorize a display workaround. Keep the guest's
-localhost VNC output active and distinguish display observation from capture/paste
-acceptance. See [vm-lab.md](../lab/vm-lab.md) and [verification.md](../testing/verification.md).
+For [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md), distinguish what appeared on the
+container desktop from what the capture saved or another application pasted.
+Record a missing or ambiguous observation separately.
 
 ## Redacted support records
 
@@ -105,14 +89,13 @@ extract only necessary validation metadata from `settings.get`. Full settings,
 history detail and operation results can include destination names, paths, URLs
 or filenames, so review and minimize them before sharing.
 
-For an existing lab run, `python3 tools/lab/lab.py collect --run
-work/lab-runs/EXISTING-RUN` collects the whitelisted versions and production
-sanitized diagnostics. Export curated per-attempt evidence, not the whole VM run
-directory. Retain synthetic witness hashes/results and label fixture versus real
-service evidence. Do not collect clipboard contents, source pixels/files, secrets,
-authorization headers, keyrings, VM passwords/private keys or shell input traces.
+For a lab run, [inspect the result](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#inspect-the-result)
+and share only reviewed, sanitized evidence. Keep raw files private. Retain
+synthetic witness hashes and distinguish fixture checks from live service
+results. Exclude clipboard contents, source files and pixels, credentials,
+authorization headers, keyrings, private keys and shell input traces.
 Never read, copy, log or commit `credentials.txt` into a support record.
 
-Use the documented [sanitizer setup](../testing/thread-sanitizer.md) for native-code failures
+Use the documented [sanitizer setup](https://github.com/putgd/test-harness/blob/trunk/docs/testing/thread-sanitizer.md) for native-code failures
 and preserve its instrumentation limits; broad suppressions do not resolve a race.
 [release.md](../release/release.md) lists performance failures and remaining acceptance gates.

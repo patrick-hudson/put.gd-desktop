@@ -215,6 +215,15 @@ gives AI agents the same controls.
   keys and agent and never changes your `~/.ssh` files.
 - put.gd checks app.put.gd for updates once a day. You can turn that off.
 
+## Contributing
+
+This repository contains the Linux app, its unit and integration tests, CI, UI catalog
+and [product documentation](docs/README.md). To check a change, follow the
+[lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) for builds and desktop checks in Kubernetes.
+See [available workloads](https://github.com/putgd/lab/blob/main/docs/workloads.md) for coverage and gaps.
+The [test harness](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) defines the desktop checks and acceptance criteria.
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence) holds the results.
+
 ## More
 
 [User guide](https://app.put.gd/userguide) ·

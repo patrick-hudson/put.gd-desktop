@@ -133,12 +133,8 @@ GNOME has no tray of its own. Ubuntu enables its AppIndicator extension by defau
 Fedora a user installs and enables `gnome-shell-extension-appindicator`
 (`appindicatorsupport@rgcjonas.gmail.com`) to get put.gd's tray icon and menu, and logs out and
 back in once so the Shell loads it. Without a tray host, quit from the main window's menu
-(**☰ → Quit put.gd**). The nightly's Fedora GNOME guest installs the extension, restarts the
-session, enables it and waits for a registered tray host before put.gd starts
-([how](../lab/remote-builders.md#what-the-nightly-check-runs)). The physical f44 builder keeps the
-extension enabled, and by default its desktop lock is granted only while a tray host is
-serving, unless the run tests the no-tray path on purpose
-([GNOME rows run with a tray host](../lab/remote-builders.md#gnome-rows-run-with-a-tray-host)).
+(**☰ → Quit put.gd**). In Kubernetes tests, verify the tray host is registered
+before starting the app. Check the no-tray case separately.
 
 ## Modal dialogs
 
@@ -180,10 +176,10 @@ until the pointer leaves and returns. Once bound, updates use native signals rat
 actor-missing setup retries are bounded. Lock, owner changes and disable cancel
 reads and remove only the companion's own label/signals/timers.
 
-The existing `gjs -m tests/desktop/test_gnome_ownership.mjs
+The existing `gjs -m tests/native/test_gnome_ownership.mjs
 integrations/gnome/extension.js` suite adds synthetic tooltip ownership,
 updates, ambiguity, bounds and lifecycle contracts. They prove no graphical
-hover behavior. The [current Proton package receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records
+hover behavior. The [2026-10-15 Proton package receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records
 visible active/idle companion text, the existing icon, native Activity/paste and
 product-family post-use memory at `a5112bc` on a fresh GNOME session. It does not
 certify every menu/lock/disable/actor-replacement case or the Shell heap. An
@@ -198,9 +194,8 @@ was recorded in [the historical live-S3 campaign](../evidence/live-s3-memory/sou
 later bounded current-main check in
 [issue #4](https://github.com/putgd/put.gd-desktop/issues/4#issuecomment-6152173663).
 Those receipts identify the actual tested versions and cases; they do not mark
-every scenario in `tests/desktop/gnome.yaml` complete. Full display geometry,
-helper/package lifecycle and release acceptance remain separate gates in
-[verification](../testing/verification.md).
+every scenario complete. See [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) for the
+scope of desktop, helper and package evidence.
 
 ## Bridge contract
 

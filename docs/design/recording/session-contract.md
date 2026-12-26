@@ -285,5 +285,5 @@ environment, and `PUTGD_RECORD_ENCODE_REPEATS=on` keeps encoding the repeats
 after a reduction. `PUTGD_RECORD_DEBUG_LOG` includes one `rate window:` line per
 second with delivered/leaked counts and machine/recorder CPU shares, plus
 `rate lowered …` when it changes and `repeats: N skipped before the encoder`
-when the capture ends. Use synthetic content and the desktop lock
-when running the [fluidity harness](../../lab/remote-builders.md).
+when the capture ends. Use synthetic content in a disposable container for
+[recording checks](https://github.com/putgd/lab/blob/main/docs/bug-checks.md).

@@ -14,13 +14,17 @@ A stable release's version is the UTC date and commit count of `main`'s merge
 commit. It can't be chosen, and it's known only once the promotion merges. There
 is no release-candidate channel: acceptance runs on the stable draft itself.
 
+Check [available workloads](https://github.com/putgd/lab/blob/main/docs/workloads.md) before planning a release.
+Use private, trusted jobs for release commands. Keep secrets out of test jobs.
+Only the stable key owner signs an accepted stage.
+
 ## Who decides what
 
 | Action | Who |
 | --- | --- |
 | Open pull requests, watch runs, rerun failed jobs, run acceptance | The agent |
 | Merge any pull request into `nightly` or `main` | The user, unless they told you in this conversation to merge it and your permissions allow it |
-| Publish a stable release | The agent, after telling the user the tag, commit and acceptance result and getting a yes, unless the user said to proceed without asking |
+| Publish a stable release | The agent, after telling the user the tag, commit and acceptance result and getting Patrick's explicit approval for those exact files |
 | Mark a blocked or failed gate as passed | Nobody |
 
 A failed acceptance costs only that version: the fix goes into `nightly`, and the
@@ -38,12 +42,20 @@ YY.MDD.N`), the change list and `CHANGELOG.md`'s `[Unreleased]` section. Tell th
 user the stable version isn't known yet: it will be the merge commit's date and
 count, a little higher than that nightly's `N`.
 
+Keep required CI enabled. Check the Kubernetes acceptance results separately.
+If a required acceptance job is unavailable, report the gap and stop before promotion.
+
 Then check that the source is ready:
 
 - The latest `CI` run for `nightly` HEAD passed: `gh run list --workflow ci.yml --branch nightly --limit 1`.
 - List open pull requests into `nightly` and tell the user which are not
   included. Do not wait for them unless the user asks.
-- `docs/testing/verification.md` names any acceptance gate already known to be blocked.
+- List known blockers from [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) and the
+  [results repository](https://github.com/putgd/put.gd-evidence). Confirm the
+  [lab](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) can stage and run
+  the required Kubernetes jobs. Report gaps before promotion.
+- Require [independent review](../automation/sol-review-loop.md) and passing CI on
+  the current head of every pull request, including promotion and hotfixes.
 
 ## 2. Promote nightly into main
 
@@ -86,7 +98,9 @@ push to `main` is a new version.
 
 ## 4. Run acceptance on the stable draft
 
-Work in a private, ignored directory and test the exact draft bytes:
+Run every test, audit and rebuild in Kubernetes containers only. Use a private,
+ignored directory for the exact draft bytes. If a job cannot securely stage
+the draft or verify its identity, leave acceptance pending.
 
 ```sh
 tag=vYY.MDD.N
@@ -96,7 +110,7 @@ gh release download "$tag" -D "work/releases/$tag/assets"
 (cd "work/releases/$tag/assets" && sha256sum --check --strict SHA256SUMS)
 ```
 
-Run the repeatable byte/source/license/CVE audit on a builder (d69 preferred):
+Run the repeatable byte/source/license/CVE audit in the isolated audit job.
 
 ```sh
 python3 tools/releases/audit_assets.py --tag "$tag" \
@@ -143,39 +157,30 @@ review, live-service compatibility or desktop acceptance. Any unexplained High o
 Critical finding with a fix blocks the stable cut; issue filing records the gap
 and does not waive it.
 
-Coverage and placement come from [the acceptance matrix](../testing/acceptance-matrix.md).
-Run all Fedora 44 GNOME 50 Wayland checks in fresh `fedora-gnome-wayland`
-VM overlays on f44. Record VM evidence for the RPM and AppImage, extension,
-Mutter and portal capture, OpenH264 and placeholder behavior, scrolling at
-100% and 125%, and the remaining Fedora rows. No physical Fedora 44 pass is
-required. Keep every other desktop’s placement and acceptance criteria.
+Use the [harness matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md) for proof requirements
+and [lab commands](https://github.com/putgd/lab/blob/main/docs/bug-checks.md)
+for Kubernetes jobs. Freeze the harness and matrix revision and list every required row,
+including each distro, compositor, session and package. The planner's stable tier
+samples recipes. A nightly, branch build, CI summary or map export cannot certify a draft.
+The branch guide covers private builds and published packages. If no job can
+install and verify a required draft asset, record the gap and stop. Never use
+a VM, physical desktop, node session or another package as a substitute.
 
-Execution rules, including parallel Cinnamon/GNOME/KDE rows, physical gates,
-socket-path checks, the visible display wall and saved visuals, are in
-[desktop and release gates](../automation/agents.md#desktop-and-release-gates) and the
-[acceptance matrix](../testing/acceptance-matrix.md#ordering-evidence-and-status). For each row:
-
-- Install the asset that [Releases](release.md#formats-and-build-environments)
-  assigns to that distro. Use `tools/lab/lab.py install --run RUN --deb DEB` in a
-  fresh VM, or `tools/lab/physical.py HOSTCFG.json install DEB|RPM` on a physical
-  desktop. The lab tools do not install an RPM in a VM or an AppImage anywhere;
-  install those by hand in the session and record the exact commands. Where a
-  distro has no native asset, use the AppImage and record that choice.
-- Run the functional scenarios, the editor drivers and the memory gates listed
-  in [the VM lab](../lab/vm-lab.md), with synthetic payloads and isolated destinations.
-- For native packages, also check install over the previous published release or
-  nightly, upgrade and removal. For the AppImage, follow the checklist under
-  [Acceptance boundary](release.md#acceptance-boundary).
-
-Record the result:
-
-1. Raw evidence stays under `work/releases/$tag/`.
-2. Write a sanitized record directory `YYYY-MM-DD-$tag-acceptance/`, with a
-   `README.md` and a `.json` giving exact identities, rows, results and blocked
-   gates, and publish it with `python3 tools/maintenance/evidence.py publish <dir>`
-   ([evidence retention](../testing/evidence-retention.md)). Then update the current
-   state and blocked gates in `docs/testing/verification.md`, with its link. Land that through a pull request into `nightly`.
-3. Write the receipt that publication checks. Start it as `pending`:
+1. Match each [asset](release.md#formats-and-build-environments) to its release
+   digest and installed binaries. Exercise native install, upgrade from a published
+   version and removal, plus the [AppImage cases](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#appimage-full-acceptance-profile).
+   Keep checks requiring published feeds separate. Use synthetic data and isolated
+   destinations. Require independent evidence on the actual container desktop.
+   Offscreen tests and mocks prove only their own contracts.
+2. Containers support Intel and AMD GPU passthrough. Identify the device and
+   driver used by the renderer and encoder separately. Record software fallback
+   and leave hardware the lab does not own untested. Retired physical sessions,
+   VMs, monitor setups and greeter checks count as no passes.
+   Keep raw attempts private. Follow [retention](https://github.com/putgd/test-harness/blob/trunk/docs/testing/evidence-retention.md)
+   for a reviewed, dated record with a summary and machine-readable results in
+   [put.gd-evidence](https://github.com/putgd/put.gd-evidence). Link the immutable
+   record from the receipt. Missing fixtures or unresolved cleanup block acceptance.
+3. Write the receipt that publication checks. Start it as `pending`. Replace the example evidence path with the actual record before approval.
 
 ```sh
 python3 - "$tag" "work/releases/$tag" <<'PY'
@@ -190,11 +195,13 @@ commit = subprocess.check_output(['git', 'rev-parse', tag + '^{commit}'], text=T
 PY
 ```
 
-Fill in `rows` with one row per check: a unique `id`, the matrix line as `requirement`,
-the `profile` and `desktop` (distro, session and asset) as named in
-`tools/lab/surface_map/release/checks.json`, and a `status` of `passed`, `failed` or
-`not run or not finished`. Give a failed row the full GitHub URL of its `issue`. Put the
-number of rows with each status in `counts`.
+Keep the raw receipts private. Give every required check a unique `id`, its matrix `requirement`, `profile`,
+`desktop`, exact package identity and `status` (`passed`, `failed` or
+`not run or not finished`). Include a failed row's full issue URL and give every
+unrun row a reason. Reconcile `counts` against all rows. Record retired routes
+outside the pass count. Review the receipts against the frozen matrix and evidence.
+The publisher checks the declared status, tag, commit and asset hashes. It does
+not verify row completeness, proof quality or user approval. Stop on any gap.
 
 Set the receipt's own `status` to `passed` only when every required row passed on these
 exact bytes. If any gate failed or is blocked, leave it `pending`, report to the user and
@@ -204,7 +211,9 @@ release notes and CHANGELOG skip it.
 
 ## 5. Publish stable
 
-Get the user's yes, then publish from a clean checkout of the tag:
+Show the user the tag, commit, exact file hashes, acceptance evidence and any
+limitations. Obtain Patrick's explicit approval for those files. If any byte changes, stop
+and repeat acceptance and approval. Publish from a clean checkout of the tag.
 
 ```sh
 repo=$PWD
@@ -223,45 +232,21 @@ Latest. Confirm it:
 gh api repos/putgd/put.gd-desktop/releases/latest --jq .tag_name
 ```
 
-Once the release is public, put its acceptance results on [map.put.gd](https://map.put.gd):
-
-```sh
-python3 tools/lab/surface_map/release_checks.py "work/releases/$tag/acceptance.json"
-```
-
-It writes `tools/lab/surface_map/coverage/YYYY-MM-DD-$tag.json`. Before landing it, correct
-two files in `tools/lab/surface_map/release/`, then run the command again:
-
-- `checks.json`: add any check title or desktop the command says is missing. Give a new
-  title its own `key`, a short lasting name such as `scroll.sticky`, and add that key to
-  `tools/lab/surface_map/automation.json`. Never change or reuse a key: results of
-  automated runs are stored under it. `python3 tools/lab/surface_map/surface_map.py check`
-  says which keys `automation.json` still lacks.
-- `$tag.json`: record what this release's tests really did. Under `failures`, name the
-  controls each issue broke. Under `exercised`, list checks that used other controls than
-  `checks.json` assumes, such as the command line instead of a button; the command can't
-  notice these, and would mark an untested control as passed. Under `builds`, list checks
-  that ran on another build. `v26.1221.9027.json` shows the format.
-
-When a failed check of the newest stable release is fixed on `nightly`, add its issue and the
-pull request that fixed it to `fixedSince` in that release's file, such as `"2816": 2817`. The
-check stays failed on the page and says that the fix comes with the next release.
-
-Land the files through a pull request into `nightly`. The next nightly updates the page.
+After publication follow the harness [map review](https://github.com/putgd/test-harness/blob/trunk/docs/testing/map-rounds.md#publish).
+Reconcile the receipt with the harness release rules and actual actions before
+claiming coverage. Report missing mappings or publication support separately.
+Never edit generated results to turn an unobserved action into a pass.
 
 ## 6. Sign the stable repositories
 
-Sign the stable apt and dnf repositories, which only the user's stable key can do
-([package-repositories.md](package-repositories.md)). Within ten minutes of publication
-the signer on d69 stages the release. Ask the user to run, on the workstation:
+After GitHub publication, the [package publisher](https://github.com/putgd/lab/blob/main/jobs/signer/README.md)
+stages the release. Match the stage, tag and checksums to the approved receipt.
+The stable key owner follows the [signing handoff](https://github.com/putgd/lab/blob/main/jobs/signer/README.md#sign-an-approved-stable-stage)
+for apt, dnf and pacman. Never transfer stable keys into the cluster.
 
-```sh
-python3 tools/releases/sign_stable.py --tag vYY.MDD.N
-```
-
-gpg-agent and minisign ask for the passphrases, so the user runs it. The signer
-publishes on its next run. Check that `https://pkg.put.gd/update/v1/stable.json`
-names `vYY.MDD.N` and that `receipts/vYY.MDD.N.json` says `published`.
+The publisher verifies the returned signatures on its next poll. Check that
+`https://pkg.put.gd/update/v1/stable.json` names `vYY.MDD.N` and that the
+[publication receipt](package-repositories.md#stable-publication) says `published`.
 
 ## 7. Name the CHANGELOG section
 
@@ -273,12 +258,12 @@ It opens `changelog: vYY.MDD.N` into `nightly`, which renames `[Unreleased]` to
 `[YY.MDD.N] - <publication date>`. Ask the user to merge it. Nothing else starts
 the next version: nightlies continue with the next commit's date and count.
 
-## 9. Report
+## 8. Report
 
 Tell the user, with links:
 
 - The stable tag, its release page and Release run ID.
-- Where the receipt and evidence record are, and the verification pull request.
+- Where the receipt and evidence record are, and the reviewed results link.
 - Any gate that was blocked, and what remains open.
 - The CHANGELOG pull request.
 
@@ -340,7 +325,7 @@ build the promotion by hand:
    curating the changelog pull request doesn't update the promotion: push any
    change to the section as a new commit to both branches, so both pull requests
    keep the same head.
-4. Wait for `CI` to pass on both pull requests at that head (on the one, when
+4. Require independent review and passing `CI` on both pull requests at that head (on the one, when
    step 3 was skipped). Then ask the user to merge them with merge commits,
    never squash or rebase, as in step 2 above; merge them yourself only if the
    user told you to. Then both
@@ -363,5 +348,4 @@ ask the user before deleting an unpublished draft.
 that commit reached `nightly` before doing anything else.
 
 **Never:** publish without a passed receipt for the exact bytes, accept evidence
-from a different tag, substitute a VM or XWayland result for a physical or native
-gate, or put credentials or login values in receipts, evidence or logs.
+from a different tag, substitute a mock or XWayland for native desktop proof, or put credentials or login values in receipts, evidence or logs.

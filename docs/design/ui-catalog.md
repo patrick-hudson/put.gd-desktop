@@ -13,11 +13,17 @@ An inventory row for a field carries its `echo` mode, and `sensitive: true` when
 field is masked or its widget sets the `putgdSensitive` property (a body text kept
 secret, #1361). The surface driver's secret-control gate counts such a row beside the
 controls whose names match its pattern, and compares every capture with
-`tools/lab/surface_driver/secret-states.json`. A change that adds such a control to a
-capture regenerates that pin in the same commit:
-`python3 -m tools.lab.surface_driver.gate write-pin build/dev/ui-catalog/dark`.
+the [harness pin](https://github.com/putgd/test-harness/blob/trunk/tools/lab/surface_driver/secret-states.json).
+If a new sensitive control appears in a capture, review the exact build's
+catalog and regenerate the pin from the harness checkout inside the lab job
+with `python3 -m tools.lab.surface_driver.gate write-pin CATALOG`.
+Coordinate the harness change with the product change. While product CI also
+checks its own copy, update that copy in the same product commit.
 
 ## Running it
+
+Use a [Kubernetes build job](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#test-the-code-first)
+with synthetic data.
 
 ```sh
 QT_QPA_PLATFORM=offscreen putgd-ui-catalog OUTPUT_DIR      # dark

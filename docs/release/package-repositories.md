@@ -165,8 +165,8 @@ The installed metainfo only lets a software centre show put.gd once it's install
 
 | Key | Where it lives | Signs |
 | --- | --- | --- |
-| Nightly GPG `4032E28D893BAF66F4AC23D9A11D38D55536B371` | d69, `~/.local/share/putgd-signer/gnupg` (0700, no passphrase) | `InRelease`, `Release.gpg`, RPMs, pacman databases and packages |
-| Nightly minisign `71440FA5E439AEBB` | d69, `~/.local/share/putgd-signer/minisign/nightly.key` | `SHA256SUMS`, feed |
+| Nightly GPG `4032E28D893BAF66F4AC23D9A11D38D55536B371` | Publisher memory volume | `InRelease`, `Release.gpg`, RPMs, pacman databases and packages |
+| Nightly minisign `71440FA5E439AEBB` | Publisher memory volume | `SHA256SUMS`, feed |
 | Stable GPG `C0962EFA929F5A5477A4509C0CC9E5A0F0B6FC1C` | Patrick's workstation keyring (passphrase) | as nightly, at stable publication |
 | Stable minisign `A4388FB41F96A6D7` | workstation, `~/.minisign/putgd-stable.key` (passphrase) | as nightly |
 
@@ -174,10 +174,12 @@ The installed metainfo only lets a software centre show put.gd once it's install
 - **Expiry:** the GPG keys expire on 2029-10-20. Extend them before then, and ship the new public key in a package update.
 - **Secrets stay off GitHub:** no private key or credential is ever in GitHub, an argument, a log or a receipt.
 
-## The signer (d69)
+## The signer
 
-`tools/releases/pkgrepo.py` runs from a systemd user timer every ten minutes
-(`packaging/signer/putgd-signer.{service,timer}`). Each run does the following:
+The [package publisher](https://github.com/putgd/lab/blob/main/jobs/signer/README.md)
+runs every ten minutes in Kubernetes. It uses a pinned version of
+`tools/releases/pkgrepo.py` independent of the release it signs. Keep a
+single writer. The former host timer must stay disabled. Each run follows these steps.
 
 1. **Find new releases.** It lists published releases through the anonymous GitHub API and takes the newest nightly and stable releases the repositories don't carry yet.
 2. **Verify the release.** It checks:
@@ -189,69 +191,27 @@ The installed metainfo only lets a software centre show put.gd once it's install
 4. **Upload in order:** packages, then indexes, then `InRelease` and `repomd.xml`.
 5. **Invalidate and read back.** It invalidates what changed, then reads `InRelease`, `Packages` and `repomd.xml` back through `https://pkg.put.gd`.
 6. **Write the feed.** Only after that readback does it write and invalidate `update/v1/<channel>.json`, on pkg.put.gd and app.put.gd. The feed never names a version apt or dnf can't fetch yet.
-7. **Leave a receipt,** in `~/.local/state/putgd-signer/receipts/` and at `receipts/<tag>.json`.
+7. **Leave a receipt,** in the publisher state and at `receipts/<tag>.json`.
 
 Objects that leave the repository are deleted an hour later, after every cached `InRelease` or `repomd.xml` that names them has expired. The bucket is versioned, so an older object version can be restored for 14 days.
 
-### Setup on the builder
-
-```sh
-sudo apt-get install reprepro createrepo-c rpm minisign python3-boto3 appstream appstream-compose
-sudo loginctl enable-linger "$USER"
-git clone https://github.com/putgd/put.gd-desktop.git ~/putgd-signer/src   # then: git -C ~/putgd-signer/src checkout nightly
-install -d -m 700 ~/.config/putgd-signer
-cp ~/putgd-signer/src/packaging/signer/putgd-signer.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now putgd-signer.timer
-```
-
-The configuration lives in `~/.config/putgd-signer/` (0700):
-- **`signer.json`:** the state, `gnupghome`, `minisign_key` and `keys` paths, both fingerprints, and `feed_distributions` (`["EP85P0MVCKASG"]` once app.put.gd serves the feed from the pkg bucket).
-- **`aws-config`:** the profile `publish` assumes `putgd-pkg-publish` from the `signer` profile.
-- **`aws-credentials`:** the access key of IAM user `putgd-pkg-signer`, whose only permission is to assume that role. Patrick writes this file himself.
-
-The bucket, CloudFront distribution, certificate and roles are Terraform in
-putgd/put.gd-site `infra/pkg.tf`.
-
-### Operating it
-
-```sh
-systemctl --user list-timers putgd-signer.timer
-journalctl --user -u putgd-signer.service -n 50
-python3 ~/putgd-signer/src/tools/releases/pkgrepo.py status
-```
-
-- **Lab scope:** `pkgrepo.py publish-local --tag vYY.MDD.N-nightly --assets DIR` publishes locally built, tagged packages under `pkg.put.gd/lab/`. They're signed by the same nightly key, and nothing goes into the live paths. Lab packages are built with `-DPUTGD_PACKAGE_REPOSITORY_URL=https://pkg.put.gd/lab`.
-- **Failures:** a verification failure writes `receipts/<scope>/<tag>.failed.json` and changes nothing. The next run retries, because a signer outage only delays repository updates.
+The lab owns [deployment, monitoring and recovery](https://github.com/putgd/lab/blob/main/jobs/signer/README.md).
+Use its [isolated rehearsal](https://github.com/putgd/lab/blob/main/jobs/signer/README.md#rehearse-without-production-access)
+for changes. Protect the signing service, its state and the only active writer.
 
 ## Stable publication
 
-The stable key never leaves the workstation, so stable releases are signed in two steps.
+Complete [acceptance and approval](release-runbook.md#4-run-acceptance-on-the-stable-draft)
+on the exact files before GitHub publication. The publisher verifies the public
+release and prepares the stable stage. It waits for the stable key owner to
+[sign that stage](https://github.com/putgd/lab/blob/main/jobs/signer/README.md#sign-an-approved-stable-stage).
+The owner checks the tag, stable fingerprint and package hashes independently.
+Only the signed files return to the publisher. Stable private keys never leave
+the owner's signing environment.
 
-**First, the signer stages the release.** When it sees a published stable release, it verifies it and builds the stable suites and repodata in `~/.local/state/putgd-signer/stage/live/stable/<tag>/`. It publishes nothing yet.
-
-**Then, on the workstation, after `publish.py --publish`:**
-
-```sh
-python3 tools/releases/sign_stable.py --tag vYY.MDD.N
-```
-
-The script:
-- fetches the staged `Release` files, `Packages`, `SHA256SUMS` and the feed (a few KiB) over the pinned SSH connection to d69;
-- checks every package hash in them against the tag's `SHA256SUMS` from GitHub;
-- downloads each Fedora RPM the stage names (`fedora44`, and `fedora45` for releases that have it) from GitHub, checks it, and signs it with `rpmsign`;
-- signs `InRelease`, `Release.gpg` and the minisign signatures. gpg-agent and minisign ask for their passphrases.
-- copies only the signatures and the signed RPM back.
-
-The signer's next run checks them against the stable public keys, regenerates the repodata (and its catalog, from the stable-signed RPM) and publishes. The workstation needs `gpg`, `minisign`, `rpmsign` and `gh`.
-
-The staged `Release` already lists the DEP-11 catalog, so the stable signature covers it. `sign_stable.py` checks every package hash; the catalog is metadata the signer builds from those packages, and it can't install anything.
-
-**Once, before the first stable package exists,** create empty stable repositories so a stable package never points at a missing suite:
-
-```sh
-python3 ~/putgd-signer/src/tools/releases/pkgrepo.py init-stable   # on d69
-python3 tools/releases/sign_stable.py --empty                      # on the workstation
-```
+On its next run the publisher verifies the signatures and signed RPMs, rebuilds
+the repodata and publishes. Check the `receipts/<tag>.json` publication record
+and the public feed before reporting success.
 
 ## Acceptance (2026-10-21)
 
@@ -264,11 +224,11 @@ The AppStream catalog (#314) was tested in the lab on 2026-10-22: search, instal
 The Arch packaging code PR adds `pacman/x86_64/{nightly,stable}/` on pkg.put.gd.
 Each channel has `putgd-CHANNEL.db` (a copy of `.db.tar.gz`), its detached `.sig`,
 and unchanged GitHub `.pkg.tar.zst` payloads with detached `.sig` files. Both
-package and database signatures are required. The nightly key stays on d69;
+package and database signatures are required. The publisher holds the nightly key and
 stable package/database signatures come back through `sign_stable.py`, using
 the workstation's stable key. Stable signing checks the database's package
 SHA-256 against the independently downloaded release checksums before signing.
-No stable private key is copied to d69.
+No stable private key enters the cluster.
 
 The installer recognizes `ID=arch` and a whitespace-delimited `arch` in
 `ID_LIKE` (including Arch derivatives). It verifies the channel's public-key
@@ -331,12 +291,7 @@ locally sign its full fingerprint (the pinned public keys are in source).
 `sudo pacman -Syuu putgd` explicitly permits a downgrade to the older channel.
 [Copy your settings](../design/configuration.md#before-a-switch-to-an-older-version) before a downgrade.
 
-Signer deployment is a separate operator step after code acceptance: update
-d69's signer source through its documented checkout/setup process, provision
-`zstd` for reading Arch packages, retain its current keys/configuration and
-systemd units, rehearse under the lab scope, and inspect detached signatures,
-pacman clean-container installation and CDN database readback before live use.
-No live d69 change was made by the implementation worker. Small key/index
-objects and packages use the existing signer upload flow; no VM images are
-uploaded from the LAN. Site download/install prerequisites are tracked in
+For publisher changes, follow the [lab rehearsal](https://github.com/putgd/lab/blob/main/jobs/signer/README.md#rehearse-without-production-access).
+Verify detached signatures, installation in a clean container and CDN database readback.
+Site download/install prerequisites are tracked in
 [put.gd-site #24](https://github.com/putgd/put.gd-site/issues/24).

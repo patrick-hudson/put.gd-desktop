@@ -209,7 +209,5 @@ checks ([GNOME](../desktops/gnome.md)).
   only monitor while an app hides the pointer, and refuses with several.
 - `gnome_ui_ownership_contract`: a countdown that ends on a locked screen, or whose
   lock disables the extension, answers `session_locked`.
-- Ordering, validation, Repeat last region, the rest of Capture monitor, the countdown
-  pill, the tray and Settings controls and the MCP mapping are checked by desktop
-  acceptance only. Desktop acceptance, with a two-monitor run per desktop, is in the
-  [acceptance matrix](../testing/acceptance-matrix.md).
+- For current delay, cancellation and repeat checks, see the
+  [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md).

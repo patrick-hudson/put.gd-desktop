@@ -323,7 +323,7 @@ two diagnostics packages. It ends by scanning everything the resident wrote for 
 synthetic token.
 
 The native CLI, graphical lab runner and development-package commands are implemented.
-Use [vm-lab.md](../lab/vm-lab.md) for disposable overlays and native scenarios,
+Use [the lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) for Kubernetes desktop jobs,
 [release.md](../release/release.md) for existing CMake/CPack commands and pending installed
 lifecycle checks, and [agents.md](agents.md) for the source and verification map.
 An earlier [fresh-agent Cinnamon walkthrough](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-fresh-cinnamon.json)
@@ -335,7 +335,7 @@ Full agent acceptance still requires complete production-resident tool/effect co
 current-source reproducible walkthrough, including remote receipt/history/deletion
 behavior. The source55 Cinnamon live S3 check used the production CLI and GUI,
 so it does not establish MCP cloud parity. Each new build also needs current display/failure cases, full compositor
-release gates and release lifecycle evidence. [verification.md](../testing/verification.md) records the
+release gates and release lifecycle evidence. [verification.md](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) records the
 source-specific checks and outstanding acceptance.
 
 Use `patch_configuration` to set S3 `linkMode` (`public` or `presigned`) or GCS `linkMode` (`public` or `signed`) and `linkValidityDays` (integer 1–7). The resident validates these settings. Presigned, authorized and V4 signed URLs are bearer secrets: do not put tool-returned links in logs or review material.

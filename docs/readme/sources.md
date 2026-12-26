@@ -45,4 +45,4 @@ Everything under `docs/readme/` exists only for the repository README. Nothing h
 packaged, exported in the curated source archive or used by a test. The README claims no
 acceptance result from these images; acceptance evidence lives in
 [put.gd-evidence](https://github.com/putgd/put.gd-evidence) and is recorded in
-`docs/testing/verification.md`.
+[verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md).

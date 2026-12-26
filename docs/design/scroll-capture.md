@@ -2036,5 +2036,5 @@ you opened for the purpose.
 
 ## Verification
 
-The suites and what they prove are in [Testing](../testing/testing.md#scrolling-capture-suites);
-the acceptance rows are in the [acceptance matrix](../testing/acceptance-matrix.md#scrolling-capture-rows).
+The suites and what they prove are in [Testing](https://github.com/putgd/test-harness/blob/trunk/docs/testing/testing.md#scrolling-capture-suites);
+the acceptance rows are in the [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#scrolling-capture-rows).

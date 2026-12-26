@@ -6,7 +6,10 @@ a checkout of `fe463abedd8f3ab5e7d9b799ce71a00f7cdca199`, the last commit whose
 `../notices/SOURCES.json`, `../runtime-lock.json` and helper overlay describe
 Bun 1.4.4.
 
-Run on d69 or another authorized builder, using a new private directory. This
+Use a private Kubernetes build job. The earlier Docker commands below
+document the build inputs. Do not mount a host socket or run them on a node.
+Check [workload support](https://github.com/putgd/lab/blob/main/docs/workloads.md) and report a gap
+if a required step cannot run in a container. This
 adapts the published 1.4.2 supplement to the current source packet. The original
 sealed packets and historical receipts remain unchanged. No account, keychain,
 Proton session, user payload, host directory mount or Docker socket enters the
@@ -202,7 +205,7 @@ From 2026-12-08 the application keeps a session's Proton helper for 90 seconds
 after the last Proton action (`ProtonProvider::KeptHelperMs`, see "the session"
 in [../README.md](../README.md)). A P6 idle window that begins inside that time
 sees a second process and fails its one-process and no-helper gates although
-nothing is wrong. On every host, after the last Proton case and the normal UI
+nothing is wrong. In each authorized desktop job, after the last Proton case and the normal UI
 exit and before the 180-second settle, run the wait as its own step against
 the same resident:
 
@@ -228,14 +231,10 @@ evidence and `evidence/p6/replay.py` stay as they are, as do the windows' gates
 (one process, no helper, 40 MiB RSS and PSS, CPU below 0.5% of one core, no
 swap, at least 300 seconds).
 
-Before taking the quiet lease for the wait, the settle and the windows, check
-that the one-minute load is below 1, that no compiler, build tool or test
-runner (`cc1plus`, `clang`, `gcc`, `rustc`, `cmake`, `ninja`, `ctest`) is running
-and that no put.gd process other than the resident is there (the evidence
-record's `drivers/pre_quiet.py`). Wait for that, checking again every 30
-seconds for up to 6 minutes, with the resident left running: put.gd's own
-just-finished functional run keeps the load above 1 for about a minute. A lease
-stops only work that starts after it, not a build already running.
+Use an otherwise idle worker throughout the wait, settle and measurement.
+Check [lab workload limits](https://github.com/putgd/lab/blob/main/docs/workloads.md) and retain
+evidence of any contention. If isolation cannot be verified, mark timing
+unverified. Never stop competing processes.
 
 The P6 drivers of record are not in this repository: #2025's
 `drivers/proton_accept.py` and `drivers/idle.py` (evidence record

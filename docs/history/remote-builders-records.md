@@ -1,6 +1,6 @@
 # Remote builder records
 
-> **Historical record.** These are dated run records, moved unchanged from [remote builders](../lab/remote-builders.md) on 2026-11-05 (#1222). They describe what those runs found at the time, and their open or pending statements describe that time. For the current contract, see [remote builders](../lab/remote-builders.md). Do not use them as a work list.
+> **Historical record.** These are dated run records, moved unchanged from [remote builders](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md) on 2026-11-05 (#1222). They describe what those runs found at the time, and their open or pending statements describe that time. For current jobs, see the [lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md). Do not use them as a work list.
 
 ## Access inventory checked 2026-10-16
 

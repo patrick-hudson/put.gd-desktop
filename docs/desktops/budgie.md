@@ -311,22 +311,12 @@ Budgie 11 alpha ([#1290](https://github.com/putgd/put.gd-desktop/issues/1290)).
   round trips and click highlights are left to Budgie desktop acceptance. The
   Ubuntu 26.04 CI leg installs labwc; the test skips where labwc is absent. Headless results are supporting evidence,
   never desktop acceptance.
-- The nightly desktop check runs a Fedora 45 Budgie row (RPM) with its live cells. labwc
-  gives no window geometry, so the lab places a window only where its own pixels show on
-  screen, and a click it can't verify that way is not run rather than red. labwc 0.20
-  captures a modal dialog alone as 1×1 (a plain PyQt6 dialog does the same) and draws it
-  into its parent's capture at the origin. The guest's labwc window rules put each dialog
-  a cell clicks at a fixed position without decoration. The lab checks the dialog's
-  pixels from that corner there, its detailed cells included. Budgie's labwc bridge writes
-  back its own copy of `rc.xml`, so the rules go in while the bridge is stopped. labwc's
-  captures can show a window's earlier pixels after a redraw, so clicks on a toplevel
-  (not a popup) are checked against the guest's display read over VNC where the crop fits ([details](../lab/remote-builders.md#what-the-nightly-check-runs)). budgie-panel's tray items have no
-  accessible name, so the Tray menu cell finds put.gd's icon by its pixels and reads the menu
-  with put.gd's `diagnostics.trayMenu` and tesseract
-  ([how](../lab/remote-builders.md#what-the-nightly-check-runs)).
+- For labwc, verify dialog placement and click targets from the visible pixels.
+  Record a blocked result when ownership or position is unclear. Check the
+  unnamed tray item by its icon and visible menu.
 - Routing rows in `test_native_session.cpp` cover `Budgie`, `Budgie:GNOME`,
   `labwc:wlroots` and `wayland;xcb`.
-- The VM rows are in [the acceptance matrix](../testing/acceptance-matrix.md).
+- The Kubernetes desktop requirements are in [the acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md).
   The 2026-11-08 results (Fedora 44/45, Ubuntu Budgie 26.04/24.04, headless
   labwc and Magpie) are in the
   [evidence record](https://github.com/putgd/put.gd-evidence/tree/6f522d18635d7789dc271bf3be1b5cf6bf752e43/records/2026-11-08-budgie-adapter-1275);

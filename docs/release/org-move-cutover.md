@@ -1,6 +1,10 @@
 # Moving put.gd-desktop to the putgd organization: cutover runbook
 
-This is the order of work for transferring `patrick-hudson/put.gd-desktop` to
+> **Historical record.** The transfer is complete. The host, timer and access
+> procedures below are obsolete. See the [Kubernetes lab](https://github.com/putgd/lab/blob/main/docs/bug-checks.md)
+> for new work. The warning about the old repository name still applies.
+
+This was the order of work for transferring `patrick-hudson/put.gd-desktop` to
 `putgd/put.gd-desktop` (#2554). The transfer keeps the repository id (1409524888), history,
 issues, pull requests, releases, tags, secrets, variables and the ruleset. Package names,
 signing keys, channels and domains don't change.
@@ -105,7 +109,7 @@ curl -s https://app.put.gd/_site/releases.json | jq -r '"site "+.repo+" stable "
 gh release list -R patrick-hudson/put.gd-desktop -L 5
 ```
 
-On d69 (SSH as [remote builders](../lab/remote-builders.md) pins it):
+On d69 (SSH as [remote builders](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md) pins it):
 
 ```sh
 git -C ~/putgd-signer/src log --oneline -1
@@ -188,7 +192,7 @@ access to `put.gd-desktop` only:
 - **k72, `~/.config/putgd-stress/github-token`** (weekly stress lane): Issues read and write.
 
 Patrick writes each file himself on its builder, mode 0600, the way
-[remote builders](../lab/remote-builders.md) shows for the stress token, and revokes the old
+[remote builders](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md) shows for the stress token, and revokes the old
 tokens afterwards. Never create, copy, print or paste a token in an agent session.
 
 Run the signer once by hand and read its log. With no new release it changes nothing:
@@ -271,7 +275,7 @@ systemctl --user list-timers --all | grep putgd
 ```
 
 On k72, reinstall the stress wrapper from a checkout of the merged `nightly`:
-`sh tools/lab/install-stress-weekly.sh`, as [remote builders](../lab/remote-builders.md) shows.
+`sh tools/lab/install-stress-weekly.sh`, as [remote builders](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md) shows.
 The installer copies the wrapper, which now names `putgd/put.gd-desktop`, and starts
 `putgd-stress-weekly.timer` again.
 

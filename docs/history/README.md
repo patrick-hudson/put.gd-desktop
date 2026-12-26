@@ -3,9 +3,12 @@
 These pages preserve superseded designs, experiments, plans and source-specific
 acceptance records. “Historical” means they describe their recorded version,
 not today's implementation or a work list. Start with [overview](../design/overview.md)
-for the current app and follow the replacement links below.
+for the current app. Links to archived lab and testing guides explain past
+runs. Their host, VM and access procedures are obsolete. Use the
+[lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) and [current matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md)
+for new work.
 
-Follow [evidence retention](../testing/evidence-retention.md): age alone never justifies
+Follow [evidence retention](https://github.com/putgd/test-harness/blob/trunk/docs/testing/evidence-retention.md): age alone never justifies
 deletion. Preserve acceptance summaries, exact source/build identities,
 reproducible parameters, failures and resolutions, raw evidence references and
 cleanup receipts. Compress cold bulk evidence only with verified checksums and
@@ -24,7 +27,7 @@ machine-readable content and provenance remain intact.
 
 | File | What it was | When it was current | What replaced it |
 | --- | --- | --- | --- |
-| [windows-vm-lab.md](windows-vm-lab.md) | Windows QEMU/base lifecycle | Before support was dropped on 2026-10-31 | [vm-lab](../lab/vm-lab.md) |
+| [windows-vm-lab.md](windows-vm-lab.md) | Windows QEMU/base lifecycle | Before support was dropped on 2026-10-31 | Support ended |
 
 ## Flatpak
 
@@ -157,19 +160,19 @@ Dated run records moved from [implementation evidence](../testing/verification.m
 
 ## Acceptance matrix run records
 
-Dated results moved from the [acceptance matrix](../testing/acceptance-matrix.md) on 2026-11-05 (#1222).
+Dated results moved from the [acceptance matrix](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/acceptance-matrix.md) on 2026-11-05 (#1222).
 
 | File | What it was | When it was current | What replaced it |
 | --- | --- | --- | --- |
-| [acceptance-matrix-records.md](acceptance-matrix-records.md) | The removal of the earlier Fedora 45 Aurora golden and what used it | 2026-11-02 | [acceptance matrix](../testing/acceptance-matrix.md) |
+| [acceptance-matrix-records.md](acceptance-matrix-records.md) | The removal of the earlier Fedora 45 Aurora golden and what used it | 2026-11-02 | [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md) |
 
 ## Remote builder run records
 
-Dated inventories moved from [remote builders](../lab/remote-builders.md) on 2026-11-05 (#1222).
+Dated inventories moved from [remote builders](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md) on 2026-11-05 (#1222).
 
 | File | What it was | When it was current | What replaced it |
 | --- | --- | --- | --- |
-| [remote-builders-records.md](remote-builders-records.md) | Access inventory of the Fedora and Debian hosts; Kubuntu host preflight | 2026-10-16 and 2026-10-17 | [remote builders](../lab/remote-builders.md) |
+| [remote-builders-records.md](remote-builders-records.md) | Access inventory of the Fedora and Debian hosts; Kubuntu host preflight | 2026-10-16 and 2026-10-17 | [Lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) |
 
 ## Recording run records
 

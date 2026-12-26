@@ -81,7 +81,7 @@ The guest collector and supplemental scripts were executed for the saved audit.
 `dashboard-readonly.py` was prepared from the executed inline GET protocol and
 syntax-checked; it is not a second historical measurement.
 
-First verify the chosen existing run directories with [the lab instructions](../lab/vm-lab.md).
+First verify the chosen existing run directories with [the lab instructions](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/vm-lab.md).
 Use current forwarded ports and pinned host keys from their manifests. Do not
 boot a base, restart an app, change settings or weaken SSH host-key checking to
 collect a snapshot. If the old run was retired, select a current running overlay
