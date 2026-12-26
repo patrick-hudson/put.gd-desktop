@@ -183,6 +183,7 @@ def compile_page(data, output):
         'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
         'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
         'notHere': {key: not_here(places) for key, places in data['checksNotHere'].items()},
+        'checksUnexplained': data['checksUnexplained'],
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
         'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
         'actionCount': len(data['interactions']), 'untested': data['counts']['untested'],

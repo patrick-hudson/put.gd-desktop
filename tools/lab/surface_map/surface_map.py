@@ -367,12 +367,27 @@ def say_with(model, rows):
             for row in rows]
 
 
+def check_warnings(failures):
+    """The latest open attempt per check and place, separate from the release and automated results."""
+    keys, found = automated.public_names()['key'], {}
+    where = 'desktop', 'package', 'scale', 'placement'
+    for row in sorted(failures, key=lambda r: (r['at'], bool(r.get('issue')))):
+        # open_failures leaves only the names still open. Two checks can use the same action.
+        for key in row.get('interactions', ()):
+            if key in keys:
+                place = tuple(map(row.get, where))
+                found.setdefault(key, {})[place] = {k: row[k] for k in (*where, 'build', 'at', 'issue') if k in row}
+    return {key: list(places.values()) for key, places in found.items()}
+
+
 def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None, failures=()):
     """FAILURES: as evidence_results.open_failures finds them."""
     # A result that isn't proven, or was taken back, is on the map again once a new run proves it.
     open_, today = [f for f in failures if of_today(f['build'])], [row for row in rows if of_today(row['build'])]
-    if named := sorted({'%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in open_}):
-        evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
+    if open_:
+        named = sorted({'%s on %s' % (r.get('recipe') or r.get('key') or ', '.join(r['interactions']), r.get('desktop', 'no single desktop'))
+                        for r in open_})
+        evidence_results.warn('Unconfirmed failures excluded from result totals: ' + '; '.join(named))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
     not_here, rows = proven.not_here(rows, open_)
     rows = say_with(model, proven.with_limits(rows))
@@ -385,9 +400,9 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     for name in summary:
         if places := places_without(of_actions.get(name) or of_guests.get(name, ()), not_here):
             summary[name]['notHere'] = places
-    for row in open_:       # the actions say so on every desktop where nothing else is known of them
+    for row in open_:       # open_failures has already ruled out a later pass of the same check in the same place
         for name in row.get('interactions', ()):
-            if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:
+            if name in summary and 'desktop' in row:
                 said = summary[name].setdefault('unexplained', {})
                 said[row['desktop']] = said.get(row['desktop']) or row.get('issue')
     by_surface = {}
@@ -450,6 +465,7 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
         # Said on the sheet of a check: some, like the one of GNOME's login, belong to no action.
         'checksNotHere': {key: places for key, recipes in of_checks.items() if (places := places_without(recipes, not_here))},
+        'checksUnexplained': check_warnings(open_),
         'surfaces': surfaces,
         'interactions': interactions,
         'counts': counts,

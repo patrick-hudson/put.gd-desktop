@@ -14,7 +14,7 @@ import zlib
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_map import automated, proven, release_checks, surface_map
+from tools.lab.surface_map import automated, evidence_results, proven, release_checks, surface_map
 from tools.lab.surface_map.towers import build as towers
 
 MODEL = surface_map.load_model()
@@ -108,15 +108,16 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
                        checks=[(STICKY, 'passed'), (STICKY, 'failed')], failures=[failed])
     assert data['counts'] == {'total': len(items), 'failed': 0, 'passed': 0, 'elsewhere': 0, 'couldnt-run': 0, 'untested': len(items)}
     assert not any(i['desktops'] for i in items.values()) and [c['result'] for c in data['release']['checks']] == ['passed', 'failed']
-    assert '1 failures that nobody has confirmed yet are not on the map: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
-    # What failed today and is still open is said once, and by an action where nothing else is known of it.
+    assert 'Unconfirmed failures excluded from result totals: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
+    # An action says once where a failure is still open, even alongside a pass of another check.
     fact = {k: AUTO[k] for k in ('desktop', 'package', 'placement', 'build', 'at')} | {'recipe': 'x.y', 'interactions': [OTHER, STICKY]}
     for rows, failures, issue in (((), [fact], None), ((), [{**fact, 'issue': 7}, fact], 7), ((), [{**fact, 'build': 'v26.1221.9025-nightly'}], ''),
-                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], '')):
+                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], None)):
         data, items = page(*rows, failures=failures)
         warned = ''.join(capsys.readouterr())
-        assert ('1 failures that nobody has confirmed yet are not on the map: x.y on ' + MINT in warned) == (failures[0]['build'] == AUTO['build']), failures
+        assert ('Unconfirmed failures excluded from result totals: x.y on ' + MINT in warned) == (failures[0]['build'] == AUTO['build']), failures
         assert items[OTHER].get('unexplained') == (None if issue == '' else {MINT: issue}) and bool(items[OTHER]['desktops']) == bool(rows)
+        assert [w.get('issue') for w in data['checksUnexplained'].get(STICKY, [])] == ([] if issue == '' else [issue])
     # A pass counts on one desktop, and a failure elsewhere hides it no more than it hides the failure.
     data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.y', interactions=[SCROLL], desktop=FEDORA, package='rpm'))
     assert (items[SCROLL]['functional'], {d: c['functional'] for d, c in items[SCROLL]['desktops'].items()}) == ('failed', {MINT: 'passed', FEDORA: 'failed'})
@@ -406,6 +407,67 @@ def test_a_virtual_machine_container_and_real_machine_say_nothing_about_each_oth
         assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'container'), ('passed', 'guest')]
     parts = [auto('passed', key=STICKY, recipe='a', placement='guest', interactions=[SCROLL]), auto('passed', key=STICKY, recipe='b', placement='physical', interactions=[SCROLL])]
     assert {r['result'] for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r} == {'couldnt-run'}
+
+
+def test_an_open_container_failure_stays_beside_other_results_until_its_own_check_passes(tmp_path):
+    action = 'recsel.key-arrows'
+    run = auto('passed', recipe='selectors.recording_keyboard', interactions=[action], placement='container')
+    fact = dict(proven.fact(run), at='2026-12-22T01:00:00Z')
+    later = dict(run, at='2026-12-22T02:00:00Z')
+    release = stable((STICKY, 'passed'))
+
+    def page(*rows):
+        failures = evidence_results.open_failures(rows, [fact])
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[release], rows=rows, failures=failures)
+        report, catalog = towers.compile_page(data, tmp_path)
+        assert data['release'] == stable((STICKY, 'passed')) and not data['automation']['results']
+        assert len(report['runs']) == 1
+        return (next(i for i in data['interactions'] if i['id'] == action),
+                next(i for i in catalog['items'] if i['id'] == action))
+
+    label = next(d['label'] for d in MODEL['desktops'] if d['id'] == MINT)
+    for row in (dict(run, placement='guest'), dict(run, placement='physical'), dict(run, result='couldnt-run'),
+                dict(later, recipe='x.y'), dict(later, package='appimage'), dict(later, scale=150),
+                dict(later, placement='guest'), dict(later, build='v26.1221.9100-nightly'), dict(later, result='failed', issue=7)):
+        item, shown = page(row)
+        assert item['unexplained'] == {MINT: None} and shown['open'] == [[label, None]], row
+        assert item['functional'] == shown['result'] == row['result']
+        assert [r['result'] for r in item['desktops'][MINT]['automated']] == [row['result']]
+    item, shown = page(dict(run, result='couldnt-run'), later)
+    assert item['functional'] == shown['result'] == 'passed'
+    assert 'unexplained' not in item and 'open' not in shown
+
+
+def test_open_checks_follow_only_the_names_and_places_still_unexplained(tmp_path):
+    key, action = 'scroll.by-hand', 'scrollbar.user-scrolls'
+    run = auto('passed', recipe='scroll.by_hand', key=key, interactions=[action], placement='container')
+    fact = proven.fact(run)
+    later = dict(run, at='2026-12-22T01:00:00Z')
+    release = stable((key, 'passed'), ('scroll.lose-and-find', 'passed'))
+
+    def page(*rows):
+        failures = evidence_results.open_failures(rows, [fact])
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[release], rows=rows, failures=failures)
+        report, _ = towers.compile_page(data, tmp_path)
+        assert data['checksUnexplained'] == report['checksUnexplained']
+        return data['checksUnexplained'], next(i for i in data['interactions'] if i['id'] == action).get('unexplained')
+
+    warning = {key: [{k: v for k, v in fact.items() if k != 'recipe'}]}
+    for other in (dict(placement='guest'), dict(package='appimage'), dict(scale=125), dict(desktop=FEDORA),
+                  dict(recipe='scroll.lost_and_found', key='scroll.lose-and-find'), dict(result='couldnt-run')):
+        assert page({**later, **other}) == (warning, {MINT: None}), other
+    assert page({k: v for k, v in later.items() if k != 'key'}) == (warning, None)
+    assert page(dict(later, interactions=[])) == ({}, {MINT: None})
+    assert page(later) == ({}, None)
+
+
+def test_a_check_keeps_the_latest_warning_in_each_place_without_exposing_the_run():
+    failed = auto('no-proof', was='failed', recipe='scroll.sticky', interactions=[STICKY], sentence=BARE)
+    latest = dict(failed, at='2026-12-22T01:00:00Z', issue=7)
+    other = [dict(failed, **change) for change in (dict(scale=125), dict(package='appimage'), dict(placement='guest'))]
+    expected = [{k: v for k, v in proven.fact(r).items() if k != 'recipe'} for r in [*other, latest]]
+    expected[-1]['issue'] = 7
+    assert surface_map.check_warnings([latest, *other, failed]) == {STICKY: expected}
 
 
 def test_container_profiles_outside_the_release_matrix_show_only_when_used(tmp_path):
@@ -928,6 +990,72 @@ def test_an_action_says_where_it_passed_and_where_it_failed_and_one_without_a_re
     failed = next(r for r in chrome.run("return report.runs") if r['result'] == 'failed' and 'fixed' in r)
     text = chrome.run("check(automatic.find(a => a.id === '%s')); return sheet.textContent" % failed['id'])
     assert 'Fixed since, in a later build. See the fix, #88' in text and 'The version of the check that found this wasn’t recorded.' in text
+
+
+def test_both_pages_show_an_open_failure_on_a_desktop_with_results(site, chrome):
+    # The unconfirmed x.y run and the proven container pass in the site fixture share this action.
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    listed, detail = chrome.run("""
+      const link = document.querySelector('a.item[href="#action/scrollbar.auto-scroll"]');
+      actionDetail(action('scrollbar.auto-scroll'));
+      return [link.textContent, sheet.textContent]""")
+    for text in (listed, detail):
+        assert text.count('A run failed on Mint Cinnamon and nobody has explained it yet.') == 1 and BARE not in text
+    chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
+    pop = chrome.run("""
+      await until(() => document.querySelector('#desktops .chip'));
+      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === 'Mint Cinnamon/X11').click();
+      document.querySelector('[data-v=matrix]').click();
+      document.querySelector('.matrix [data-i="scrollbar.auto-scroll"][aria-label*="Mint Cinnamon/X11"]').click();
+      return document.querySelector('.pop').textContent""")
+    assert pop.count('A run failed on Mint Cinnamon/X11 and nobody has explained it yet.') == 1
+    assert 'container' in pop and 'Not tested yet on' not in pop and BARE not in pop
+
+
+def test_each_scroll_check_shows_its_own_open_run_beside_a_pass(tmp_path, chrome):
+    desktop = 'debian-kde-wayland'
+    checks = {'scroll.by-hand': 'scroll.by_hand', 'scroll.lose-and-find': 'scroll.lost_and_found',
+              'scroll.hotkey-drag': 'scroll.hotkey_and_drag'}
+    rows = [auto('passed', desktop=desktop, placement='guest', key=key, recipe=recipe) for key, recipe in checks.items()]
+    facts = [dict(proven.fact(r), placement='container', at='2026-12-22T01:00:00Z') for r in rows]
+    failures = evidence_results.open_failures(rows, facts)
+    # This record passed all three checks on Debian. A future release may not.
+    record = surface_map.HERE / 'coverage/2026-12-21-v26.1221.9027.json'
+    releases = surface_map.load_releases([record], MODEL)
+    data = surface_map.build_page_data(MODEL, None, '.', releases=releases, rows=rows, failures=failures)
+    assert set(data['checksUnexplained']) == set(checks)
+    assert data['release'] == surface_map.load_releases([record], MODEL)[0]
+    assert [r['result'] for r in data['automation']['results']] == ['passed'] * 3
+    (tmp_path / 'index.html').write_text(towers.page(data, tmp_path), encoding='utf-8')
+    (tmp_path / 'details.html').write_text(surface_map.render(data), encoding='utf-8')
+    chrome.open((tmp_path / 'index.html').as_uri() + '#actions')
+    warning = 'Unconfirmed automated failure · Debian KDE/Wayland · DEB · A container'
+    for key in checks:
+        listed, run, stable_check, detail, mixed, action_only = chrome.run("""
+          const key = %s, same = c => c.key === key, rows = released.filter(same), pass = automatic.find(same);
+          check(rows.find(c => c.desktop === 'debian-kde-wayland' && c.package === 'deb'));
+          const stable = sheet.textContent;
+          check(pass);
+          const action = {...pass, isCheck: false, result: 'failed'};
+          return [grouped(rows), grouped([pass]), stable, sheet.textContent, grouped([action, pass]), grouped([action])]""" % json.dumps(key))
+        assert warning not in action_only
+        for text in (listed, run, stable_check, detail, mixed):
+            assert text.count(warning) == 1 and 'Passed' in text, (key, text)
+    assert chrome.run("""
+      checkList('', 'mint-cinnamon-x11', '');
+      return sheet.textContent.includes('Unconfirmed automated failure')""") is False
+    chrome.send('Page.navigate', url=(tmp_path / 'details.html').as_uri())
+    cells, other = chrome.run("""
+      await until(() => document.querySelector('#desktops .chip'));
+      document.querySelector('[data-v=checks]').click();
+      const cells = [...document.querySelectorAll('.checks .list tr')].filter(r => r.querySelector('.auto'))
+        .map(r => [r.cells[1].textContent, r.cells[2].textContent]);
+      [...document.querySelectorAll('#desktops .chip')].find(b => b.textContent === 'Mint Cinnamon/X11').click();
+      return [cells, document.querySelector('.checks').textContent]""")
+    assert len(cells) == 3 and 'Unconfirmed automated failure' not in other
+    for stable_cell, runs in cells:
+        assert 'Unconfirmed automated failure' not in stable_cell and 'passed' in stable_cell
+        assert 'passed' in runs and runs.count('Unconfirmed automated failure · Debian KDE/Wayland · deb · container') == 1
 
 
 def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):

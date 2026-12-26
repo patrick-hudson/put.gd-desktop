@@ -189,7 +189,8 @@ function runLine(c, place){
 function resultRows(i, clicked){
  const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), not = d => (i.notHere || {})[d.id] || [], rest = ds.filter(d => on(i, d.id)==='untested');
  return '<table>' + ds.filter(d => !rest.includes(d) || not(d).length).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + (i.desktops[d.id] || {automated:[]}).automated.map(a => '<div>' + runLine(a) + '</div>').join('') + not(d).map(n => '<div>' + mark('not-here') + '<b>' + esc(word('not-here') + (n.package ? ' (' + pkg(n.package) + ')' : '')) + '</b>: ' + esc(n.why) + '</div>').join('') + '</td></tr>').join('') +
-  '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.' + rest.filter(d => d.id in (i.unexplained || {})).map(d => ' A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.').join('') + '</div>' : '');
+  '</table>' + ds.filter(d => d.id in (i.unexplained || {})).map(d => '<div class="rest">A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.</div>').join('') +
+  (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.</div>' : '');
 }
 
 let pop = null;
@@ -395,6 +396,13 @@ function renderGaps(main){
  main.appendChild(wrap);
 }
 
+function checkWarnings(key){
+ return (DATA.checksUnexplained[key] || []).filter(w => !desktop || w.desktop===desktop).map(w => {
+  const place = [desktopLabel[w.desktop] || 'No single desktop', pkg(w.package), w.scale && w.scale + '%', WHERE[w.placement], w.build, longDate(w.at)];
+  return '<div class="on-map">Unconfirmed automated failure · ' + esc(place.filter(Boolean).join(' · ')) + (w.issue ? ' · Issue ' + issueLink(w.issue) : '') + '</div>';
+ }).join('');
+}
+
 // Every check of the stable release. They colour no dot.
 let only = '';
 const ORDER = ['failed','not-run','passed'];
@@ -416,7 +424,7 @@ function renderChecks(main){
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
    h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">Actions: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + notHere(cs[0].key) + '</td><td>' +
     cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', outside the current release matrix' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
-    RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + '</td></tr>';
+    RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + checkWarnings(cs[0].key) + '</td></tr>';
   });
   wrap.insertAdjacentHTML('beforeend', h + '</table>');
  });
@@ -460,9 +468,9 @@ function renderAutomation(main){
  const groups = [...new Set(hows.map(h => h.group))].map(g => [g, hows.filter(h => h.group===g)]).sort((a,b) => b[1].length - a[1].length);
  const waiting = (title, picked) => {
   const seen = new Map();
-  lines.forEach(c => { const h = RUNS.checks[c.id]; if(picked.includes(h.state)) seen.set(c.check, h); });
+  lines.forEach(c => { const h = RUNS.checks[c.id]; if(picked.includes(h.state)) seen.set(c.check, {...h, key:c.key}); });
   const controls = DATA.interactions.filter(i => picked.includes(i.how.state));
-  const item = (name, h) => '<li>' + swatch(HOW[h.state][1]) + esc(name) + (h.why ? ' <small class="on-map">' + esc(h.why) + '</small>' : '') + '</li>';
+  const item = (name, h) => '<li>' + swatch(HOW[h.state][1]) + esc(name) + (h.why ? ' <small class="on-map">' + esc(h.why) + '</small>' : '') + (h.key ? checkWarnings(h.key) : '') + '</li>';
   if(!seen.size && !controls.length) return '';
   return '<h4>' + title + '</h4>' + (seen.size ? '<ul class="why">' + [...seen].map(([name, h]) => item(name, h)).join('') + '</ul>' : '') +
    (controls.length ? '<details' + (controls.length < 20 ? ' open' : '') + '><summary>' + controls.length + (controls.length===1 ? ' interaction' : ' interactions') + ' on the map</summary><ul class="why">' + controls.map(i => item(surfaceById[i.surface].label + ': ' + i.label, i.how)).join('') + '</ul></details>' : '');
