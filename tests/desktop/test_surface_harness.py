@@ -1,4 +1,5 @@
 """Standalone recipes run today. Historical guest receipts describe the archived desktop."""
+import ast
 import datetime as dt
 import hashlib
 import io
@@ -17,6 +18,7 @@ from tools.lab.surface_map import automated, harness, proven
 
 DRIVER = Path('tools/lab/surface_driver')
 RECIPES = DRIVER / 'recipes'
+CHECKS = Path('tools/lab/map_suite/checks')
 GUEST_TREE = 'b17c25bacc38e01275511510f85e5e329de61cc8'
 GUEST_RECIPES = '78eef140a465ce156200f49ca1cd23df423b5f4f'
 GUEST_LIST = '8a26ec31bf9da246f2d1ebacc0231f9b5f6b6f1b'
@@ -119,9 +121,22 @@ def test_guest_sources_still_match_the_migration_snapshot(pin, tmp_path):
             row = dict(placement=placement, code=path + '@' + oid)
             assert automated.outdated(row) == (placement != 'container' and oid != recipes.get(path))
 
+    # The last desktop checks tree is still in the verified pin. Only its
+    # declarations and file identities belong in the desktop archive.
+    assert not harness.git(api.ROOT, 'ls-tree', 'HEAD', '--', str(CHECKS))
+    assert not os.path.lexists(api.ROOT / CHECKS)
+    assert harness.git(pin, 'rev-parse', f'HEAD:{CHECKS}').strip() == '3744fbf5286d04d5d0359e5604cd5ea47943523f'
+    listing = harness.git(pin, 'ls-tree', '-r', '--format=%(path)@%(objectname)', 'HEAD', '--', str(CHECKS))
+    assert (automated.HERE / 'guest-checks.txt').read_bytes() == listing.encode()
+    for line in listing.splitlines():
+        name, oid = line.split('@')
+        assert source.entry(pin / name) == '100644 ' + oid
+        assert automated.now(name) == line
+    claims = Path('tools/lab/surface_map/legacy-guest-claims.json')
     expected = {
         Path('tools/lab/map_suite/parked.json'): '6f5ae3b1bffe439466bbf00f871785be8059c1de',
-        Path('tools/lab/map_suite/checks'): '3744fbf5286d04d5d0359e5604cd5ea47943523f',
+        Path('tools/lab/surface_map/guest-checks.txt'): '9bf282e965a32e5d155223f7f30724ce41570194',
+        claims: 'cf1449e7e5c8b955e0e17e0a9c2d3fa467ec83b3',
         Path('tools/lab/map_suite/feeds.py'): '56216b99e7a874f767a6cf6d23170ee690c491c9',
         Path('tools/lab/surface_map/guest-recipes.txt'): GUEST_LIST,
         Path('tools/lab/surface_map/guest-registry.json'): GUEST_REGISTRY,
@@ -132,7 +147,7 @@ def test_guest_sources_still_match_the_migration_snapshot(pin, tmp_path):
         assert (automated.HERE / 'guest-recipes.txt').read_bytes() == snapshot.encode()
     for path, oid in expected.items():
         assert harness.git(api.ROOT, 'rev-parse', f'HEAD:{path}').strip() == oid
-    for path in (Path('tools/lab/map_suite/checks'), Path('tools/lab/map_suite/feeds.py')):
+    for path in (claims, Path('tools/lab/map_suite/feeds.py')):
         assert harness.git(pin, 'rev-parse', f'HEAD:{path}').strip() == expected[path]
 
     # Check the files actually read, too, including extra or missing modules.
@@ -298,12 +313,92 @@ else:
                    env={'PATH': os.environ['PATH']}, check=True, timeout=30)
 
 
+@pytest.mark.parametrize('staged', [False, True], ids=['archive', 'staged'])
+def test_guest_checks_use_snapshots_only_after_complete_removal(staged, request, tmp_path):
+    from tools.ci import harness_tree
+
+    env = {'PATH': os.environ['PATH']}
+    if staged:
+        pin = request.getfixturevalue('pin')
+        env['PUTGD_MAP_HARNESS'] = str(pin)
+        root = tmp_path / 'stage'
+        harness_tree.prepare(pin, root)
+    else:
+        root = request.getfixturevalue('archive_without_driver')
+    folder = root / harness_tree.MAP
+    listing = folder / 'desktop-blobs.txt'
+    module = root / CHECKS / 'proton.py'
+    changed = b"@guest_check('local.only', interactions=('local.action',))\ndef check(): pass\n"
+    identity = f'{CHECKS}/proton.py@{api.blob(changed)}'
+    if staged:
+        # No desktop modules listed. Even a conflicting harness file must be ignored.
+        module.write_bytes(changed)
+
+    def probe(mode):
+        subprocess.run([sys.executable, '-I', '-B', '-S', '-c', """
+import datetime as dt, json, sys
+sys.path.insert(0, '.')
+from tools.lab.surface_map import automated, evidence_results, proven
+mode, changed = sys.argv[1:]
+proton = 'tools/lab/map_suite/checks/proton.py'
+background = 'tools/lab/map_suite/checks/background.py'
+original = proton + '@abab7f42ff3d3d217ee38b0f78e74fca33abcac3'
+missing = background + '@cad03ea6ff629165e9441d29c45c357f770b7f6a'
+assert automated.now(proton) == (original if mode == 'retired' else changed)
+assert automated.now(background) == (missing if mode == 'retired' else None)
+assert automated.now('tools/lab/map_suite/checks/unknown.py') is None
+if mode == 'mismatch':
+    try:
+        list(automated.of_the_guests())
+    except automated.ResultError as error:
+        assert 'differs from desktop listing' in str(error)
+    else:
+        raise AssertionError('Read declarations from the wrong module')
+    sys.exit()
+guests = list(automated.of_the_guests())
+if mode == 'retired':
+    saved = json.loads((automated.HERE / 'legacy-guest-claims.json').read_bytes())
+    assert guests == [(key, tuple(actions)) for key, actions in saved.items()]
+else:
+    assert guests == [('local.only', ('local.action',))]
+old, = [r['code'] for r in proven.agreed() if r.get('code', '').startswith(proton + '@')]
+assert 'proton.privacy-warning' not in automated.claims()
+now = dt.datetime(2026, 12, 26, tzinfo=dt.timezone.utc)
+for placement in ('guest', 'physical', 'container'):
+    rows = [dict(result='passed', at=now.strftime(automated.TIME), placement=placement, code=code)
+            for code in (original, missing, changed, old)]
+    flags = ['olderCheck' in row for row in evidence_results.current(rows, now=now)]
+    expected = [False, False, True, True] if mode == 'retired' else [True, True, False, True]
+    assert flags == ([False] * 4 if placement == 'container' else expected)
+""", mode, identity], cwd=root, env=env, check=True, timeout=90)
+
+    probe('retired')
+    check_damaged_snapshots(root, [('guest-checks.txt', 'guest_check_versions', 'check identities'),
+                                   ('legacy-guest-claims.json', 'of_the_guests', 'check declarations')])
+    if staged:
+        listing.write_text(listing.read_text() + identity + '\n')
+    else:
+        module.parent.mkdir(parents=True)
+        module.write_bytes(changed)
+    # A partial package must not need either fallback.
+    (folder / 'guest-checks.txt').unlink()
+    (folder / 'legacy-guest-claims.json').unlink()
+    probe('partial')
+    if staged:
+        module.write_bytes(b'# unlisted change\n')
+        probe('mismatch')
+
+
 def test_archive_requires_both_intact_snapshots(archive_without_driver):
-    for name, method, kind in (('guest-recipes.txt', 'recipe_versions', 'identities'),
-                               ('guest-registry.json', 'recipe_declarations', 'declarations')):
-        path = archive_without_driver / 'tools/lab/surface_map' / name
+    check_damaged_snapshots(archive_without_driver, [('guest-recipes.txt', 'recipe_versions', 'recipe identities'),
+                                                    ('guest-registry.json', 'recipe_declarations', 'recipe declarations')])
+
+
+def check_damaged_snapshots(root, snapshots):
+    for name, method, kind in snapshots:
+        path = root / 'tools/lab/surface_map' / name
         data = path.read_bytes()
-        for corrupt, error in ((False, 'FileNotFoundError'), (True, 'Unexpected guest recipe ' + kind)):
+        for corrupt, error in ((False, 'FileNotFoundError'), (True, 'Unexpected guest ' + kind)):
             if corrupt:
                 path.write_bytes(data + b'\n')
             else:
@@ -312,8 +407,8 @@ def test_archive_requires_both_intact_snapshots(archive_without_driver):
 import sys
 sys.path.insert(0, '.')
 from tools.lab.surface_map import automated
-getattr(automated, sys.argv[1])()
-""", method], cwd=archive_without_driver, env={'PATH': os.environ['PATH']},
+list(getattr(automated, sys.argv[1])())
+""", method], cwd=root, env={'PATH': os.environ['PATH']},
                                    capture_output=True, text=True, timeout=30)
             assert probe.returncode != 0 and error in probe.stderr, probe.stderr
             if not corrupt:
@@ -329,10 +424,19 @@ def test_pinned_registry_moves_the_update_checks_without_losing_claims(pin, monk
     claims = automated.claims()
     monkeypatch.delenv('PUTGD_MAP_HARNESS')
     offline = automated.claims()
-    guests = list(automated.of_the_guests())
+    # Derive the expected declarations independently of both JSON copies.
+    guests = []
+    for path in sorted((pin / CHECKS).glob('*.py')):
+        for node in ast.parse(path.read_bytes()).body:
+            for call in getattr(node, 'decorator_list', ()):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == 'guest_check':
+                    actions = next((ast.literal_eval(k.value) for k in call.keywords if k.arg == 'interactions'), ())
+                    guests.append((ast.literal_eval(call.args[0]), actions))
     assert len(guests) == len(dict(guests)) == 42
+    assert list(automated.of_the_guests()) == guests
+    required = proven.required()
     for key, actions in guests:
-        assert {key, *actions} <= offline[key]
+        assert claims[key] == offline[key] == {key, *actions, *required.get(key, ())}
     assert offline['update.feeds-agree'] == {'update.feeds-agree'}
     for check, action in (('update_links', 'settings.update-links'),
                           ('update_notification', 'notification.update-available')):
