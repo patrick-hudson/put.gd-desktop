@@ -56,7 +56,7 @@ WebP stay silent.
   the device is still opened only while the toggle is on. From Record on the
   device is the pipeline's, and its loss is reported as above. Measured with
   a simulated microphone plugged in, switched on, pulled and plugged in again at
-  Ready (`record_run.py --mic late`, 26.1110.4480) on Plasma 6.3.6 and on
+  Ready ([`record_run.py --mic late`](https://github.com/putgd/test-harness/blob/trunk/tools/lab/record_run.py), 26.1110.4480) on Plasma 6.3.6 and on
   Cinnamon X11: `recording.inspect` showed the microphone 0.3 s after it became
   the default input and its loss 0.7 s after, and the clip recorded afterwards
   holds it.
@@ -185,7 +185,8 @@ none (the sound card's profile off, so the server makes its stand-in
 `auto_null`), 14.5 s of 14.4 s; and with a microphone as the default input the
 stream went to the new output's monitor, never to the microphone (no trace of
 the microphone's signal in the clip). The last holds on Plasma 6.3.6 with
-WirePlumber 0.5.8 too. `tools/lab/record_run.py --output-gone-at` is the check.
+WirePlumber 0.5.8 too. The test harness uses
+[`record_run.py --output-gone-at`](https://github.com/putgd/test-harness/blob/trunk/tools/lab/record_run.py) for this check.
 
 ### What a session reports
 
@@ -216,7 +217,7 @@ track **System audio**, **Microphone** or **System audio and microphone**.
 
 This pull request's CI packages, installed on each desktop, a simulated
 microphone (a null sink remapped into a source; no real microphone), driven by
-`tools/lab/record_run.py` over its marker (a white flash with a 1 kHz burst
+[record_run.py](https://github.com/putgd/test-harness/blob/trunk/tools/lab/record_run.py) over its marker (a white flash with a 1 kHz burst
 once a second). Audio minus video, the analyzer's median over 13 to 17 flashes;
 one frame at 30 fps is 33.3 ms. The number in brackets is the build
 (26.1110.*N*).
@@ -255,7 +256,7 @@ source left without a reader sometimes passed pure silence to every later
 reader, while the sink's monitor carried the sound (12 of 21 recordings on
 Cinnamon; an independent `parec` on the source, joined four seconds into such a
 recording, read silence too; the recorder was fed buffers throughout and never
-called the microphone lost). `virtual_mic.py` now checks the source for sound
+called the microphone lost). [virtual_mic.py](https://github.com/putgd/test-harness/blob/trunk/tools/lab/virtual_mic.py) now checks the source for sound
 when it makes it and keeps it in use with a loopback into a silent sink: 10 of
 10 since.
 
