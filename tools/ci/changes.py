@@ -22,7 +22,8 @@ DOCUMENTATION_PREFIXES = ('docs/',)
 DOCUMENTATION_FILES = frozenset({'README.md', 'AGENTS.md', 'CLAUDE.md', 'CHANGELOG.md'})
 
 # Python and lab inputs that no compiled target, CTest registration or package
-# reads. The contracts job runs their suites on every pull request.
+# reads. Contracts always check the map pin and the desktop-specific suites.
+# Keep the pin reader here. The staging code under tools/ci/ retains full CI.
 CONTRACT_PREFIXES = ('tools/lab/', 'tools/maintenance/', 'tools/mcp/', 'tools/git-hooks/',
                      'tests/ci/', 'tests/releases/', 'tests/maintenance/')
 CONTRACT_SUFFIXES = {'tests/desktop': ('.py', '.yaml'), 'tests/performance': ('.py',)}

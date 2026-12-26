@@ -89,3 +89,80 @@ def test_offline_checkout_refuses_wrong_or_dirty_sources(pin, tmp_path, monkeypa
     path.write_text('raise AssertionError("unaudited import")')
     with pytest.raises(RuntimeError, match='local changes'):
         automated.recipes()
+
+
+def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
+    from tools.ci import contracts, harness_tree
+
+    tree = tmp_path / 'suite'
+    harness_tree.prepare(pin, tree, contracts=True)
+    harness.verify(pin)
+    assert harness.git(tree, 'rev-parse', 'HEAD').strip() == harness.PIN
+
+    # No loss of cases hidden by the maintenance suites or pytest's other globs.
+    assert set(contracts.suites('lab')) <= set(contracts.suites('lab', tree))
+    for suite in api.ROOT.glob('tests/desktop/test_*.py'):
+        name = suite.relative_to(api.ROOT).as_posix()
+        if name in harness_tree.MAP_TESTS:
+            assert (tree / name).read_bytes() == suite.read_bytes()
+        elif suite != Path(__file__).resolve():  # runs against the desktop checkout
+            assert (tree / name).is_file(), name
+            assert (tree / name).read_bytes() == (pin / name).read_bytes()
+
+    for name in ('src/record/ReviewWindow.cpp', 'src/strings/en/editor.toml',
+                 'tests/__init__.py', 'tests/performance/text/score.py', 'tools/mcp/uv.lock',
+                 'packaging/appimage/host-libraries.json',
+                 'tests/fixtures/tray/lane-menu.txt', 'config/development.example.json',
+                 'tools/lab/surface_map/towers/page.js', 'tools/lab/surface_map/model.json',
+                 'tools/lab/putgd-map-round.service', 'tools/lab/nixos66/nightly-image.nix'):
+        assert (tree / name).read_bytes() == (api.ROOT / name).read_bytes()
+    assert not (tree / 'tools/lab/putgd-map-round.timer').exists()
+    # Live admission still reads this classifier at the desktop build commit.
+    for name in ('gate.py', 'redact.py', 'secret-states.json'):
+        path = RECIPES.parent / name
+        assert (tree / path).read_bytes() == (api.ROOT / path).read_bytes()
+
+
+def test_staged_reader_checks_and_draws_the_selected_desktop_map(pin, tmp_path):
+    from tests.desktop.test_surface_release_checks import draw_catalog
+    from tools.ci import harness_tree
+
+    tree, catalog, out = (tmp_path / name for name in ('tree', 'catalog', 'out'))
+    harness_tree.prepare(pin, tree)
+    folder = tree / harness_tree.MAP
+    reader = [sys.executable, '-I', '-B', '-S', folder / 'surface_map.py']
+    env = {'PATH': os.environ['PATH'], 'PUTGD_MAP_HARNESS': str(pin)}
+    subprocess.run([*reader, 'check'], env=env, check=True)
+    draw_catalog(catalog)
+    commit = 'a' * 40
+    results = tmp_path / 'results'
+    results.mkdir()
+    (results / 'source.json').write_text(json.dumps(dict(commit='b' * 40, files=[])))
+    subprocess.run([*reader, 'build', '--catalog', catalog, '--coverage', *sorted(folder.glob('coverage/[0-9]*.json')),
+                    '--results', results, '--output', out, '--index', '--rules', commit, '--label', 'v26.1221.9025-nightly'],
+                   env=env, check=True)
+    assert (out / 'details.html').is_file()
+    assert json.loads((out / 'map.json').read_text())['automation']['source']['rules'] == commit
+    harness.verify(pin)
+
+
+def test_catalog_checks_use_the_current_map_and_only_the_verified_gate(pin, tmp_path, monkeypatch):
+    from tools.ci import harness_tree
+
+    catalog = tmp_path / 'catalog'
+    seen = []
+    monkeypatch.setattr(subprocess, 'run', lambda command, **options: seen.append((command, options)))
+    harness_tree.check_catalog(pin, tmp_path, catalog)
+    (reader, first), (gate, second) = seen
+    assert reader[-4:] == [tmp_path / harness_tree.MAP / 'surface_map.py', 'check', '--catalog', catalog]
+    assert gate[-4:] == ['-m', 'tools.lab.surface_driver.gate', 'check-catalog', catalog]
+    assert first['check'] and second['check'] and second['cwd'] == pin
+    assert first['env'] == second['env'] == {'PATH': os.environ['PATH'], 'PUTGD_MAP_HARNESS': str(pin)}
+
+    # An out-of-date harness must not approve a changed desktop classifier.
+    monkeypatch.setattr(harness_tree, 'ROOT', tmp_path)
+    (tmp_path / RECIPES.parent).mkdir(parents=True)
+    (tmp_path / RECIPES.parent / 'gate.py').write_text('# changed')
+    with pytest.raises(ValueError, match='gate.py'):
+        harness_tree.check_catalog(pin, tmp_path, catalog)
+    assert len(seen) == 2

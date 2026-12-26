@@ -230,6 +230,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ needs.plan.outputs.tag }}
       - name: Trust container checkout for build identity
@@ -276,8 +277,9 @@ jobs:
           runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
             --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
             --output "$PWD/build/dev/ui-catalog/dark" --sharded
-          python3 tools/lab/surface_map/surface_map.py check --catalog build/dev/ui-catalog/dark
-          python3 -m tools.lab.surface_driver.gate check-catalog build/dev/ui-catalog/dark
+          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree" \
+            --catalog build/dev/ui-catalog/dark
       - name: Preserve the UI catalog
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -302,6 +304,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.plan.outputs.tag }}
       - name: Download this run's UI catalog
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -309,19 +312,23 @@ jobs:
           name: ui-catalog
           path: build/ui-catalog
       - name: Check out the tagged map's pinned test harness
-        run: python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+        run: |
+          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree"
       - name: Fetch the recorded results of automated runs
         # Data files of the public put.gd-evidence repository. Without them the map
         # is drawn from this repository alone.
         continue-on-error: true
         timeout-minutes: 3
-        run: python3 tools/lab/surface_map/evidence_results.py fetch --output build/map-results
-      - name: Render the surface map
-        env:
-          PUTGD_MAP_HARNESS: ${{ runner.temp }}/test-harness
         run: |
-          draw=(python3 tools/lab/surface_map/surface_map.py build --catalog build/ui-catalog
-            --coverage tools/lab/surface_map/coverage/[0-9]*.json
+          env -i PATH="$PATH" GITHUB_ACTIONS=true PUTGD_MAP_HARNESS="$RUNNER_TEMP/test-harness" \
+            python3 -I -B -S "$RUNNER_TEMP/map-tree/tools/lab/surface_map/evidence_results.py" fetch --output build/map-results
+      - name: Render the surface map
+        run: |
+          map="$RUNNER_TEMP/map-tree/tools/lab/surface_map"
+          draw=(env -i PATH="$PATH" GITHUB_ACTIONS=true PUTGD_MAP_HARNESS="$RUNNER_TEMP/test-harness"
+            python3 -I -B -S "$map/surface_map.py" build --catalog build/ui-catalog
+            --coverage "$map"/coverage/[0-9]*.json
             --output build/surface-map --index --label "$TAG")
           # build skips a bad results file by itself; this is for what it did not foresee.
           if ! timeout 120 "${draw[@]}" --results build/map-results; then
