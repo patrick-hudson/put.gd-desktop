@@ -17,9 +17,9 @@
   {"id": "nixos-hyprland-wayland", "label": "NixOS Hyprland/Wayland", "required": false, "rows": [{"host": "nixos66", "placement": "native"}]}
  ],
  "droppedDesktops": [
-  {"id": "ubuntu-gnome-x11", "label": "Ubuntu GNOME/X11"},
-  {"id": "kubuntu-kde-x11", "label": "Kubuntu KDE/X11"},
-  {"id": "neon-kde-wayland", "label": "KDE neon (Unstable/User)"},
+  {"id": "ubuntu-gnome-x11", "label": "Ubuntu GNOME/X11", "containerLabel": "Ubuntu GNOME/X11"},
+  {"id": "kubuntu-kde-x11", "label": "Kubuntu KDE/X11", "containerLabel": "Kubuntu KDE/X11"},
+  {"id": "neon-kde-wayland", "label": "KDE neon (Unstable/User)", "containerLabel": "KDE neon/Wayland"},
   {"id": "nixos-kde-wayland", "label": "NixOS KDE/Wayland"}
  ],
  "surfaces": [

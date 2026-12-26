@@ -234,6 +234,9 @@ def test_a_check_of_several_parts_names_the_version_of_each():
     whole, = automated.join(parts, {STICKY: ['a.one', 'a.two']})
     assert whole['code'] == old + ' ' + new
     assert 'code' not in automated.join([parts[0], auto('passed', key=STICKY, recipe='a.two')], {STICKY: ['a.one', 'a.two']})[0]
+    parts = [dict(r, placement='container', source=dict(commit=c * 40, changed=False, files='c' * 64)) for r, c in zip(parts, 'ab')]
+    whole, = automated.join(map(automated.for_page, parts), {STICKY: ['a.one', 'a.two']})
+    assert whole['buildCommit'] == AUTO['commit'] and 'harnessCommit' not in whole
 
 
 def test_a_check_with_several_recipes_needs_all_of_them_on_one_build():
@@ -341,7 +344,8 @@ def site(tmp_path_factory):
     later = {'at': '2099-12-22T10:20:30Z', 'interactions': [SCROLL, THEME]}
     proof = {'red': True, 'sentence': 'Broken on purpose.', 'at': '2099-12-23T00:00:00Z'}
     (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
-        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY, sentence=REPAIRED),
+        auto('passed', **later, recipe='x.y', issue=7, placement='container', source=dict(commit='c' * 40, changed=False, files='d' * 64)),
+        auto('failed', **later, key=STICKY, sentence=REPAIRED),
         auto('failed', **{**later, 'at': '2099-12-22T11:00:00Z', 'build': 'v99.1222.2-nightly'}, recipe='x.y', sentence=BARE),
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
         auto('passed', **{**later, 'interactions': [THEME, OTHER]}, recipe='w.v'), auto('failed', **{**later, 'interactions': [OTHER], 'desktop': FEDORA, 'package': 'rpm'}, recipe='w.v', issue=7), auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
@@ -394,13 +398,32 @@ def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only
         assert sorted(r['issue'] for r in runs if r['result'] == 'failed') == red
 
 
-def test_a_virtual_machine_and_a_real_one_say_nothing_about_each_other():
+def test_a_virtual_machine_container_and_real_machine_say_nothing_about_each_other():
     later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
     for name in ({'recipe': 'x.y'}, {'recipe': 'x.y', 'key': STICKY}):
         rows = [auto('failed', placement='physical', interactions=[SCROLL], issue=7, **name), auto('passed', placement='guest', interactions=[SCROLL], **name, **later)]
-        assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'guest')]
+        rows.append(auto('passed', placement='container', interactions=[SCROLL], **name, **later))
+        assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'container'), ('passed', 'guest')]
     parts = [auto('passed', key=STICKY, recipe='a', placement='guest', interactions=[SCROLL]), auto('passed', key=STICKY, recipe='b', placement='physical', interactions=[SCROLL])]
     assert {r['result'] for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r} == {'couldnt-run'}
+
+
+def test_container_profiles_outside_the_release_matrix_show_only_when_used(tmp_path):
+    profiles = {'neon-kde-wayland': 'appimage', 'ubuntu-gnome-x11': 'deb', 'kubuntu-kde-x11': 'deb'}
+    rules = automated.read('release/checks.json')['checks']
+    rows = [auto('passed', desktop=d, package=p, placement='container', key=STICKY, interactions=[SCROLL]) for d, p in profiles.items()]
+    for row in rows:
+        assert not automated.unknown(row, MODEL, rules)
+        assert all(automated.unknown(dict(row, placement=p), MODEL, rules) for p in ('physical', 'guest'))
+    assert automated.unknown(dict(rows[0], desktop='nixos-kde-wayland'), MODEL, rules)
+    data = surface_map.build_page_data(MODEL, None, '.', releases=surface_map.load_releases(RECORDS, MODEL), rows=rows)
+    assert towers.page(data, tmp_path)  # The same desktops remain retired in the release record.
+    report, catalog = towers.compile_page(data, tmp_path)
+    assert {d['id'] for d in report['desktops'] if d.get('containerOnly') and not d['required']} == profiles.keys()
+    assert {r['desktop']: r['package'] for r in report['runs']} == profiles
+    item = next(i for i in catalog['items'] if i['id'] == SCROLL)
+    assert {r[4] for cell in item['cells'] if cell for r in cell[1]} == {r['id'] for r in report['runs']}
+    assert not any(d.get('containerOnly') for d in surface_map.build_page_data(MODEL, None, '.')['desktops'])
 
 
 def test_a_check_of_several_parts_proves_only_what_its_parts_showed():
@@ -787,6 +810,24 @@ def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
     assert 'run again' not in said[0]
     assert ' 1 earlier result is being run again after a change to its check.' in said[1]
     assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
+
+
+def test_a_container_links_the_build_and_test_to_their_own_repositories(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#actions')
+    machine, links, label, action = chrome.run("""
+      const run = automatic.find(r => r.placement === 'container');
+      check(run);
+      const facts = sheet.querySelector('dl').textContent, links = [...sheet.querySelectorAll('dl a')].map(a => a.href);
+      actionDetail(action(run.interactions[0]));
+      return [facts, links, checkRow(run), sheet.textContent]""")
+    assert 'A virtual machine' not in machine and all('A container' in text for text in (machine, label, action))
+    assert links == ['https://github.com/putgd/put.gd-desktop/commit/' + AUTO['commit'], 'https://github.com/putgd/test-harness/commit/' + 'c' * 40]
+    chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
+    assert 'container' in chrome.run("""
+      await until(() => document.querySelector('#desktops .chip'));
+      document.querySelector('[data-v=matrix]').click();
+      document.querySelector('.matrix [data-i="scrollbar.auto-scroll"]').click();
+      return document.querySelector('.pop').textContent""")
 
 
 def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome):

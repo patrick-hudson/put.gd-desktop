@@ -5,6 +5,8 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const main = $('main'), modal = $('dialog'), sheet = $('#sheet');
 const {desktops, places, tag, titles, fixed} = report;
 const REPOSITORY = 'https://github.com/putgd/put.gd-desktop/';
+const HARNESS = 'https://github.com/putgd/test-harness/';
+const MACHINES = {physical: 'A physical computer', guest: 'A virtual machine', container: 'A container'};
 
 const released = report.checks.map(c => ({...c, title: titles[c.key], link: `#check/${tag}/${c.id}`}));
 // A pass whose test was shown to catch the fault on another desktop only is a result of its own, and in no number with the others.
@@ -34,7 +36,12 @@ const status = (state, text = LABELS[state]) => `<span class="status ${state}">$
 const byRank = ranks => (a, b) => ranks.indexOf(a.result) - ranks.indexOf(b.result);
 const isFixed = c => c.result === 'failed' && (c.auto ? c.fixed : fixed[c.issue]);   // the pull request
 
-const shownElsewhere = ids => `This test was shown to catch the fault on ${ids.split(' ').map(id => column(id)?.label.split('/')[0] || id).join(' and ')}.`;
+// Keep the session name when both X11 and Wayland have results.
+const desktopName = label => {
+  const name = label.split('/')[0];
+  return desktops.some(d => d.label !== label && d.label.startsWith(name + '/')) ? label : name;
+};
+const shownElsewhere = ids => `This test was shown to catch the fault on ${ids.split(' ').map(id => desktopName(column(id)?.label || id)).join(' and ')}.`;
 const passes = rows => count(rows, 'passed') + (count(rows, 'elsewhere') ? '+' + count(rows, 'elsewhere') : '');
 const summary = rows => RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()).join(', ');
 
@@ -46,7 +53,7 @@ const columns = [
     return {...d, live: true, first, rest: rest.join(' ')};
   }),
   {id: 'other', label: 'No single desktop', first: 'No single', rest: 'desktop'},
-  {id: 'retired', label: 'Desktops no longer tested', first: 'Retired', rest: 'desktops'}
+  {id: 'retired', label: 'Desktops outside the current release matrix', first: 'Outside', rest: 'matrix'}
 ];
 const columnOf = c => c.dropped ? 'retired' : desktops.some(d => d.id === c.desktop) ? c.desktop : 'other';
 const column = id => columns.find(d => d.id === id);
@@ -160,8 +167,8 @@ function feature(area, example, shown) {
 }
 
 function release() {
-  const shown = columns.filter(d => d.live || checks.some(c => columnOf(c) === d.id)), example = examples();
-  const optional = desktops.filter(d => !d.required).map(d => d.label.split('/')[0]);
+  const shown = columns.filter(d => !d.containerOnly && (d.live || checks.some(c => columnOf(c) === d.id))), example = examples();
+  const optional = desktops.filter(d => !d.required && !d.containerOnly).map(d => d.label.split('/')[0]);
   main.style.setProperty('--columns', shown.length);
   main.style.setProperty('--most', Math.max(40, ...shown.map(d => checks.filter(c => columnOf(c) === d.id).length)));
   main.innerHTML = `${intro()}<section class="headline">${proven()}</section><div class="recordhead"><h2>Checks of the stable release ${esc(tag.replace(/^v/, ''))}</h2><p>These come from the release’s own record. They aren’t in the number above.</p></div><div class="sky">${lead()}${shown.map(tower).join('')}</div>
@@ -242,12 +249,12 @@ function automation() {
 // ------------------------------------------------------------ lists of checks
 
 function matches(c, term) {
-  return [c.title, c.area, c.on_desktop, column(columnOf(c)).label, c.build || tag, packageName(c.package), c.issue && '#' + c.issue,
+  return [c.title, c.area, c.on_desktop, MACHINES[c.placement], column(columnOf(c)).label, c.build || tag, packageName(c.package), c.issue && '#' + c.issue,
     LABELS[c.result], isFixed(c) && 'fixed since'].join(' ').toLowerCase().includes(term);
 }
 
 function checkRow(c) {
-  const facts = [c.shows, c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since'];
+  const facts = [c.shows, c.on_desktop, packageName(c.package), MACHINES[c.placement], c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since'];
   return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result)}<span aria-hidden="true">›</span></a>`;
 }
 
@@ -273,7 +280,7 @@ function checkList(area, desktop, result) {
   if (!results.some(([value]) => value === result)) result = '';  // an old link to failures, when none are left
   const title = (desktop, result) => area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks');
   show(title(desktop, result),
-    `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.map(d => [d.id, d.label])], desktop)}</select>
+    `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.filter(d => autoView || !d.containerOnly).map(d => [d.id, d.label])], desktop)}</select>
      <select id="withResult" aria-label="Result">${options(results, result)}</select></div><div id="matches"></div>`,
     autoView ? 'Automated runs' : 'Release checks · ' + tag);
   const input = $('input', sheet), where = $('#onDesktop'), what = $('#withResult');
@@ -333,10 +340,13 @@ function check(c) {
   const elsewhere = (c.auto ? automatic : released).filter(o => o.key === c.key && o.id !== c.id);
   const without = report.notHere[c.key] || [];
   const session = desktops.find(d => d.id === c.desktop)?.label.split('/')[1];
-  const where = esc(c.on_desktop) + (c.auto ? '' : c.dropped ? ' · Desktop no longer tested' : c.desktop ? session ? ' · ' + esc(session) : '' : ' · No single desktop');
+  const where = esc(c.on_desktop) + (c.auto ? '' : c.dropped ? ' · Outside the current release matrix' : c.desktop ? session ? ' · ' + esc(session) : '' : ' · No single desktop');
+  const commit = (repo, sha) => `<a class="link" href="${repo}commit/${encodeURIComponent(sha)}" target="_blank" rel="noopener"><code>${esc(sha.slice(0, 9))}</code></a>`;
   const facts = [['Where', where], ['Package', esc(packageName(c.package))], ['Build', `<code>${esc(c.build || tag)}</code>`],
+    c.buildCommit && ['App commit', commit(REPOSITORY, c.buildCommit)],
+    c.harnessCommit && ['Test commit', commit(HARNESS, c.harnessCommit)],
     c.auto ? ['Ran', time(c.at)] : ['For release', `<code>${esc(tag)}</code> · ${day(report.at)}`],
-    c.auto && ['Machine', c.placement === 'physical' ? 'A physical computer' : 'A virtual machine'],
+    c.auto && ['Machine', MACHINES[c.placement]],
     c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`],
     c.newerFailure && ['A newer run', `Failed on ${time(c.newerFailure.at)}, not explained yet, <code>${esc(c.newerFailure.build)}</code>`]];
   const more = [
@@ -363,13 +373,13 @@ const CHOICES = ['passed', 'elsewhere', 'failed', 'couldnt-run', 'untested'], FI
 const ran = (cell, result) => cell[1].filter(r => r[2] === result);
 // The desktops with this result. A desktop where something of it failed is no desktop where it passed.
 const where = (i, result) => i.cells.flatMap((c, k) => !c || !(c[0] === result || result === 'couldnt-run' && ran(c, result).length) ? [] :
-  [desktops[k].label.split('/')[0].trim() + (c[0] === result ? '' : ` (${unique(ran(c, result).map(r => packageName(r[3]))).join(', ')})`)]);
+  [desktopName(desktops[k].label).trim() + (c[0] === result ? '' : ` (${unique(ran(c, result).map(r => packageName(r[3]))).join(', ')})`)]);
 const chosen = (i, choice) => !choice || (choice === 'both' ? i.passed === 'passed' && i.result === 'failed' : choice === 'couldnt-run' ? where(i, choice).length > 0 : i.passed === choice || i.result === choice && !['passed', 'elsewhere'].includes(choice));
 const chosenOf = (items, choice) => items.filter(i => chosen(i, choice));
 const outcome = i => CHOICES.filter(c => chosen(i, c)).map(c => status(c)).join('');
-const unexplained = i => (i.open || []).map(([label, issue]) => `A run failed on ${label.split('/')[0]} and ${issue ? `isn’t confirmed yet, issue #${issue}` : 'nobody has explained it yet'}.`);
+const unexplained = i => (i.open || []).map(([label, issue]) => `A run failed on ${desktopName(label)} and ${issue ? `isn’t confirmed yet, issue #${issue}` : 'nobody has explained it yet'}.`);
 // Where the desktop, or put.gd with this package, doesn't have what the action is about.
-const notHere = i => i.notHere ? [`Doesn’t apply on ${i.notHere.map(([label, format]) => label.split('/')[0] + (format ? ` (${packageName(format)})` : '')).join(', ')}.`] : [];
+const notHere = i => i.notHere ? [`Doesn’t apply on ${i.notHere.map(([label, format]) => desktopName(label) + (format ? ` (${packageName(format)})` : '')).join(', ')}.`] : [];
 let choice = '';
 
 // The numbers of a part of the app. Each action counts once, so that they add up, and a number says what else is true of its actions.
@@ -429,13 +439,14 @@ function desktopRow(label, cell, not) {
   const name = `<strong>${esc(label)}</strong>`;
   if (!cell && not.length) return `<div class="item"><span>${name}<small>${esc(not.map(([, format, why]) => (format ? packageName(format) + ': ' : '') + why).join(' '))}</small></span><span class="right">${status('not-here')}</span></div>`;
   if (!cell) return `<div class="item"><span>${name}</span><small>${LABELS.untested}</small></div>`;
-  const [state, runs, issues] = cell, facts = [...unique(runs.map(r => `${r[1]}, ${packageName(r[3])}`)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n), ...not.map(([, format, why]) => LABELS['not-here'] + (format ? ` (${packageName(format)})` : '') + ': ' + why)];
+  const runLabel = ([, build, , format, , , placement]) => [build, packageName(format), MACHINES[placement]].filter(Boolean).join(' · ');
+  const [state, runs, issues] = cell, facts = [...unique(runs.map(runLabel)), ...unique(runs.map(r => r[5]).filter(Boolean)).map(d => 'Passed. ' + shownElsewhere(d)), ...issues.map(n => 'Issue #' + n), ...not.map(([, format, why]) => LABELS['not-here'] + (format ? ` (${packageName(format)})` : '') + ': ' + why)];
   const states = ['failed', 'couldnt-run'].filter(s => ran(cell, s).length);
   const line = `<span>${name}<small>${facts.map(esc).join(' · ')}</small></span><span class="right">${unique([...states, ...(state === 'failed' ? [] : [state])]).map(s => status(s)).join('')}</span>`;
   const link = (id, text) => automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
   if (runs.length === 1) return link(runs[0][4], line);
-  return `<details class="desktop"><summary>${line}</summary><div class="results">${runs.map(([at, build, result, format, id, on]) =>
-    link(id, `<span>${esc(build)} · ${esc(packageName(format))}<small>${time(at)}${on ? ' · ' + esc(shownElsewhere(on)) : ''}</small></span>${status(result)}`)).join('')}</div></details>`;
+  return `<details class="desktop"><summary>${line}</summary><div class="results">${runs.map(r =>
+    link(r[4], `<span>${esc(runLabel(r))}<small>${time(r[0])}${r[5] ? ' · ' + esc(shownElsewhere(r[5])) : ''}</small></span>${status(r[2])}`)).join('')}</div></details>`;
 }
 
 function actionDetail(i) {
