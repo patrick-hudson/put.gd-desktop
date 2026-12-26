@@ -18,13 +18,41 @@ import socket
 import stat
 import struct
 import subprocess
-import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-
+# Gate C matches mapped basenames. Only an exact QtCore DT_NEEDED entry
+# excuses libssl. This workload has no such evidence and must report it.
+IDLE_FORBIDDEN = re.compile(r'lib(?:gtk|gdk)-\d|libqgtk3\.so|KDEPlasmaPlatformTheme\d*\.so|libssl\.so|libQt6Network\.so'
+                            r'|libq(?:openssl|gnutls|certonly)backend\.so')
 # libgomp is legitimate through Qt Core -> libb2 on several targets (#1428).
 EXTRA = re.compile(r'lib(?:tesseract|lept(?:onica)?|ZXing|curl|archive)(?:\.|-)')
+
+
+def idle_summary(reading, host_load, host_cpus):
+    """Keep the desktop idle receipt format, including the kernel's kB units."""
+    kb = {m[1]: int(m[2]) for m in re.finditer(r'^(Rss|Pss|Private_Clean|Private_Dirty|Swap):\s+(\d+) kB$',
+                                               reading['rollup'], re.M)}
+    needed = set(reading.get('qtcoreNeeded') or ())
+    excused = [n for n in reading['names'] if n.startswith('libssl.so') and n in needed]
+    summary = dict(rssKb=kb['Rss'], pssKb=kb['Pss'], ussKb=kb['Private_Clean']+kb['Private_Dirty'], swapKb=kb['Swap'],
+                   forbidden=[n for n in reading['names'] if IDLE_FORBIDDEN.match(n) and n not in excused],
+                   libcrypto=[n for n in reading['names'] if n.startswith('libcrypto.so')],
+                   guestLoad=round(reading['load'], 2), guestCpus=reading['cpus'],
+                   builderLoad=round(host_load, 2), builderCpus=host_cpus)
+    if excused:
+        summary['libssl'] = 'qtcore-dt-needed'
+    return summary
+
+
+def idle_memory(proc):
+    mappings = (line.split(None, 5) for line in (proc / 'maps').read_text().splitlines())
+    names = sorted({fields[5].rsplit('/', 1)[-1] for fields in mappings
+                    if len(fields) == 6 and fields[5].startswith('/')})
+    reading = dict(rollup=(proc / 'smaps_rollup').read_text(), names=names,
+                   load=os.getloadavg()[0], cpus=os.cpu_count())
+    summary = idle_summary(reading, os.getloadavg()[0], os.cpu_count())
+    summary['forbidden'].extend(n for n in names if EXTRA.match(n))
+    return dict(memory=summary, mapped_names=names)
 
 
 def identity(pid):
@@ -110,14 +138,7 @@ def run(a, receipt):
     receipt['idle_wait_seconds']=180
     time.sleep(180)
     if identity(a.pid)!=original: raise RuntimeError('resident changed during wait')
-    proc=Path('/proc')/str(a.pid)
-    names=sorted({line.split(None,5)[5].rsplit('/',1)[-1] for line in (proc/'maps').read_text().splitlines()
-                  if len(line.split(None,5))==6 and line.split(None,5)[5].startswith('/')})
-    reading=dict(rollup=(proc/'smaps_rollup').read_text(), names=names, load=os.getloadavg()[0],cpus=os.cpu_count())
-    from tools.lab.surface_driver.recipes.outcomes import idle_summary
-    summary=idle_summary(reading,os.getloadavg()[0],os.cpu_count())
-    summary['forbidden']+= [n for n in names if EXTRA.match(n)]
-    receipt.update(memory=summary,mapped_names=names)
+    receipt.update(idle_memory(Path('/proc') / str(a.pid)))
     receipt['helpers']=lifecycle(a.helper_events)
     receipt['status']='measured'
 
