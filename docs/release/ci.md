@@ -670,8 +670,10 @@ registered tests, environment/version identity, JUnit and LastTest.log for each
 attempt. Preserve failures before retrying; never fix a long path by weakening
 socket checks or silently excluding a test.
 
-Run any contract group in a Kubernetes job with `python3 tools/ci/contracts.py GROUP`; the reports
-land in `build/contracts`. Download the per-job artifacts for hosted failures,
+In a Kubernetes job, run `python3 tools/ci/contracts.py GROUP` for `release`,
+`proton` or `evidence`. For `lab` and `surface`, follow the
+[pinned harness commands](../testing/README.md#pinned-contracts). Reports land
+in `build/contracts`. Download the per-job artifacts for hosted failures,
 and compare full commit/build identity and test names first. A workflow
 scheduling or cache change requires hosted validation of both Linux
 distributions and selected package jobs before it is reported green.

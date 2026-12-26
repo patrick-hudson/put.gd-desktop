@@ -367,7 +367,8 @@ surfaces and the recorder's own) repaint only the outline strips and the pills
 of the previous and the next state, and the native overlay presents at most
 once per display refresh (#6). `PUTGD_REGION_DEBUG_LOG=<file>` appends one
 line per selection with the pointer moves, paints or presents and their
-timing. `tools/lab/fluidity.py` and `tools/lab/fluidity_run.py` measure a
+timing. The test harness scripts [fluidity.py](https://github.com/putgd/test-harness/blob/trunk/tools/lab/fluidity.py)
+and [fluidity_run.py](https://github.com/putgd/test-harness/blob/trunk/tools/lab/fluidity_run.py) measured a
 recording's distinct frames per second and a drag's cost per build on a
 physical desktop ([receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-fluidity-campaign.md)).
 
