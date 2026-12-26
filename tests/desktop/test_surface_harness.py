@@ -110,6 +110,8 @@ def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
             assert (tree / name).read_bytes() == (pin / name).read_bytes()
 
     for name in ('src/record/ReviewWindow.cpp', 'src/strings/en/editor.toml',
+                 'tests/__init__.py', 'tests/performance/text/score.py', 'tools/mcp/uv.lock',
+                 'packaging/appimage/host-libraries.json',
                  'tools/lab/surface_map/towers/page.js', 'tools/lab/surface_map/model.json',
                  'tools/lab/putgd-map-round.service', 'tools/lab/nixos66/nightly-image.nix'):
         assert (tree / name).read_bytes() == (api.ROOT / name).read_bytes()

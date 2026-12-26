@@ -119,6 +119,8 @@ def run_pinned(group, output, pin):
         if group == 'lab':
             return run_group(group, output, tree)
         files = [str(path.relative_to(tree)) for pattern in SURFACE for path in sorted(tree.glob(pattern))]
+        if not files:
+            raise ValueError('Contract group has no suites: surface')
         command = [sys.executable, '-B', '-m', 'pytest', '-v', *files,
                    '--junitxml=' + str(output.resolve() / 'surface-tests.xml')]
         return subprocess.run(command, cwd=tree, env=dict(os.environ, PUTGD_MAP_HARNESS=str(pin))).returncode

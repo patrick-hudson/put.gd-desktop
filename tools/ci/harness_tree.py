@@ -23,6 +23,8 @@ MAP_TESTS = ('tests/desktop/test_surface_recorded_results.py',
              'tests/desktop/test_surface_release_checks.py')
 CONTRACT_INPUTS = (
     *MAP_TESTS, 'tests/maintenance', 'tools/maintenance', 'conftest.py', 'pytest.ini',
+    'tests/__init__.py', 'tests/performance/text/score.py', 'tools/mcp/uv.lock',
+    'packaging/appimage/host-libraries.json',
     'src/*.cpp', 'src/strings/en/*.toml', 'tools/diagnostics/check_socket_paths.py',
     'tools/ci/images/provision.sh', '.github/workflows/map-redraw.yml',
     '.github/workflows/nightly.yml', 'flake.nix', 'tools/lab/nixos66/nightly-image.nix',

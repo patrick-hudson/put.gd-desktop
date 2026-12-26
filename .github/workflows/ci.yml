@@ -132,11 +132,12 @@ jobs:
         shell: bash
         timeout-minutes: 6
         run: |
-          # Test an export, leaving the map's exact checkout clean. Four tests
-          # compare the recipes with the app's current strings and source.
+          # Keep the map checkout clean. Test recipes against the current app
+          # sources, strings, isolation guard and text scoring code.
           suite=$(mktemp -d "$RUNNER_TEMP/recipes.XXXXXX")
           git -C "$RUNNER_TEMP/test-harness" archive HEAD | tar -x -C "$suite"
-          cp --parents conftest.py pytest.ini src/strings/en/{editor,record}.toml \
+          cp --parents conftest.py pytest.ini tests/__init__.py tests/performance/text/score.py \
+            src/strings/en/{editor,record}.toml \
             src/record/ReviewWindow.cpp src/ocr/main.cpp "$suite"
           cd "$suite"
           python3 -B -m pytest -v tests/desktop/test_surface_recipes_*.py \
