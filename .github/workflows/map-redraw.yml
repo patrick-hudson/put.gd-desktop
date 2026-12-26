@@ -67,6 +67,11 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           COMMIT: ${{ steps.plan.outputs.commit }}
         run: |
+          # Use the selected rules commit's pin. Older commits read their own recipes.
+          if [[ -f tools/lab/surface_map/harness.py ]]; then
+            export PUTGD_MAP_HARNESS="$RUNNER_TEMP/test-harness"
+            python3 tools/lab/surface_map/harness.py "$PUTGD_MAP_HARNESS"
+          fi
           python3 tools/lab/surface_map/evidence_results.py fetch --output build/map-results | tee -a "$GITHUB_STEP_SUMMARY"
           # A commit from before --rules existed still draws its page; that page just doesn't name the commit.
           rules=()

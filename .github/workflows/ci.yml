@@ -98,7 +98,7 @@ jobs:
       - name: Install QEMU disk utilities and dwz for the contracts
         env:
           PUTGD_PKG_LABEL: contracts
-        run: sudo --preserve-env=GITHUB_STEP_SUMMARY,PUTGD_PKG_LABEL bash tools/ci/install-packages.sh --no-install-recommends qemu-utils dwz python3-dbus python3-pil python3-pytest tesseract-ocr
+        run: sudo --preserve-env=GITHUB_STEP_SUMMARY,PUTGD_PKG_LABEL bash tools/ci/install-packages.sh --no-install-recommends qemu-utils dwz python3-cryptography python3-dbus python3-pil python3-pytest tesseract-ocr
       - name: Release, packaging and CI tool contracts
         if: always()
         run: python3 tools/ci/contracts.py release
@@ -108,10 +108,30 @@ jobs:
       - name: Lab identity and storage safety contracts
         if: always()
         run: python3 tools/ci/contracts.py lab
+      - name: Check out the map's pinned test harness
+        id: harness
+        if: always()
+        run: python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
       - name: Surface driver, map, fixture, redact and recipe contracts
         if: always()
         timeout-minutes: 6
+        env:
+          PUTGD_MAP_HARNESS: ${{ runner.temp }}/test-harness
         run: python3 -m pytest -v tests/desktop/test_surface*.py tests/desktop/test_review_adversarial.py --junitxml=build/contracts/surface-tests.xml
+      - name: Run the recipe contracts from the pinned checkout
+        if: always() && steps.harness.outcome == 'success'
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          # Test an export, leaving the map's exact checkout clean. Four tests
+          # compare the recipes with the app's current strings and source.
+          suite=$(mktemp -d "$RUNNER_TEMP/recipes.XXXXXX")
+          git -C "$RUNNER_TEMP/test-harness" archive HEAD | tar -x -C "$suite"
+          cp --parents conftest.py pytest.ini src/strings/en/{editor,record}.toml \
+            src/record/ReviewWindow.cpp src/ocr/main.cpp "$suite"
+          cd "$suite"
+          python3 -B -m pytest -v tests/desktop/test_surface_recipes_*.py \
+            --junitxml="$GITHUB_WORKSPACE/build/contracts/harness-recipes.xml"
       - name: Encrypted-link viewer in Firefox and Chromium
         # #2079: pin_viewer.py checks the viewer's hash, its CSP hashes and that it names no
         # outside address. The browser vectors encrypt and open the format vectors in both
