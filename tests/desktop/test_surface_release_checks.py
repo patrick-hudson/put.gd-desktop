@@ -823,11 +823,14 @@ def test_a_container_links_the_build_and_test_to_their_own_repositories(site, ch
     assert 'A virtual machine' not in machine and all('A container' in text for text in (machine, label, action))
     assert links == ['https://github.com/putgd/put.gd-desktop/commit/' + AUTO['commit'], 'https://github.com/putgd/test-harness/commit/' + 'c' * 40]
     chrome.send('Page.navigate', url=(site[0] / 'details.html').as_uri())
-    assert 'container' in chrome.run("""
+    detail, revisions = chrome.run("""
       await until(() => document.querySelector('#desktops .chip'));
       document.querySelector('[data-v=matrix]').click();
       document.querySelector('.matrix [data-i="scrollbar.auto-scroll"]').click();
-      return document.querySelector('.pop').textContent""")
+      const pop = document.querySelector('.pop');
+      return [pop.textContent, [...pop.querySelectorAll('a[href*="/commit/"]')].map(a => a.href)]""")
+    assert 'container' in detail
+    assert set(links) <= set(revisions)
 
 
 def test_each_number_of_the_front_page_opens_a_list_of_just_as_many(site, chrome):

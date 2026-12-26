@@ -90,6 +90,21 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
 
 
 
+def test_unexplained_failures_obey_the_same_desktop_rules(tmp_path, monkeypatch):
+    fact = dict(recipe='editor.a', desktop='neon-kde-wayland', package='appimage', placement='container',
+                at=ROW['at'], build=ROW['build'])
+    bad = [dict(fact, placement='guest'), dict(fact, desktop='nixos-kde-wayland')]
+    (tmp_path / 'runs.json').write_text(results(COULDNT, unexplained=[fact, *bad]))
+    with pytest.raises(automated.ResultError, match='unknown desktop'):
+        evidence_results.read_record(tmp_path)
+    (tmp_path / 'source.json').write_text(json.dumps(dict(commit='d' * 40, files=['runs.json'])))
+    warnings = []
+    monkeypatch.setattr(evidence_results, 'warn', warnings.append)
+    _, _, failures = evidence_results.load(tmp_path, MODEL)
+    assert [evidence_results.proven.fact(failure) for failure in failures] == [fact]
+    assert any('2 of 3' in warning for warning in warnings)
+
+
 def test_container_results_need_a_clean_harness_and_keep_the_app_commit_separate(tmp_path):
     source = dict(commit='a' * 40, files='b' * 64, changed=False)
     row = dict(ROW, recipe='scroll.sticky', placement='container', source=source,

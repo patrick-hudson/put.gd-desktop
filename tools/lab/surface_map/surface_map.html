@@ -176,10 +176,14 @@ function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run
 function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('failed') + 'A newer run failed, not explained yet: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
 function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
+function revision(repo, label, sha){
+ return sha ? ' · <a href="https://github.com/putgd/' + repo + '/commit/' + encodeURIComponent(sha) + '" rel="noopener noreferrer">' + label + ' ' + esc(sha.slice(0, 9)) + '</a>' : '';
+}
 function runLine(c, place){
  const state = c.shownOn && c.result==='passed' ? 'elsewhere' : c.result;
  return mark(state) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(state)) + '</b>: ' + (state==='elsewhere' ? 'This test was shown to catch the fault on ' + esc(c.shownOn.split(' ').map(d => desktopLabel[d] || d).join(' and ')) + '. ' : '') + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
-  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') + '</small>' + lastTry(c) + newerFailure(c);
+  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') +
+  revision('put.gd-desktop', 'App', c.buildCommit) + revision('test-harness', 'Test', c.harnessCommit) + '</small>' + lastTry(c) + newerFailure(c);
 }
 // One row per desktop with a result of an automated run.
 function resultRows(i, clicked){
