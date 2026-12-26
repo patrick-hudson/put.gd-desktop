@@ -34,7 +34,7 @@ Look up recorded results in [put.gd-evidence](https://github.com/putgd/put.gd-ev
 - **Test data.** Use synthetic data and an isolated destination. Never change a bucket's policy or versioning, or touch objects your test didn't create. Give an isolated run a short, new, private directory: Linux refuses a socket path over 107 bytes.
 - **Releases.** Never create, move or delete a `v*` tag by hand. Publish a stable release only after acceptance passed on those exact files and Patrick said yes.
 - **Golden images** (the lab's master VM disks). Never boot, change, move or overwrite one. Delete a copy only with Patrick's approval and two other copies verified against the same SHA-256.
-- **Testing.** Run all tests, builds, packaging, encoding and other put.gd code only in disposable Kubernetes containers in the lab. Never fall back to a VM, a physical desktop or a direct run on a cluster node.
+- **Testing.** For work you run yourself, use disposable Kubernetes containers in the lab for tests, builds, packaging, encoding and other put.gd code. Never fall back to a VM, a physical desktop or a direct run on a cluster node. GitHub's hosted workflows continue to run as configured. The required CI check still applies.
 - **Shared resources.** Use the restricted lab configuration. Leave other jobs, processes, storage, timers, signing keys and provider sessions alone. Stop only your own jobs and exact PIDs. Never install, upgrade or downgrade a compositor or desktop package during a test.
 - **Workstation.** Only editing, git and reading. No tests here, even a single one. This applies to reviewers too.
 - **Auto-scroll** sends real mouse input. Run it only at a window you opened for the test.

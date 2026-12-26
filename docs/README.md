@@ -12,6 +12,8 @@ guarantees and every document in it.
 | Build or release it | [release/](release/README.md): build instructions, versions, CI, channels and the release runbook |
 | Build a branch or reproduce a bug in a disposable Kubernetes container | [Lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) and [available workloads](https://github.com/putgd/lab/blob/main/docs/workloads.md) |
 | Find desktop checks, fixtures or acceptance criteria | [Test harness](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) |
+| Check randomized GUI actions or redaction cases | [GUI fuzzing](https://github.com/putgd/test-harness/blob/trunk/docs/testing/gui-fuzz.md) and [redaction tests](https://github.com/putgd/test-harness/blob/trunk/docs/testing/redact-fuzz.md) |
+| Isolate storage services and test data | [Storage fixtures](https://github.com/putgd/lab/blob/main/docs/fixture-checks.md#storage-servers) |
 | Look up a result | [put.gd-evidence](https://github.com/putgd/put.gd-evidence) |
 | Read retired designs and plans | [history/](history/README.md) |
 

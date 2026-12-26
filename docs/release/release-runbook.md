@@ -98,9 +98,9 @@ push to `main` is a new version.
 
 ## 4. Run acceptance on the stable draft
 
-Run every test, audit and rebuild in Kubernetes containers only. Use a private,
-ignored directory for the exact draft bytes. If a job cannot securely stage
-the draft or verify its identity, leave acceptance pending.
+For manual tests, audits and rebuilds, use disposable Kubernetes containers
+and a private, ignored directory for the exact draft bytes. If a job cannot
+securely stage the draft or verify its identity, leave acceptance pending.
 
 ```sh
 tag=vYY.MDD.N
@@ -110,9 +110,14 @@ gh release download "$tag" -D "work/releases/$tag/assets"
 (cd "work/releases/$tag/assets" && sha256sum --check --strict SHA256SUMS)
 ```
 
-Run the byte, source, license and CVE audit inside an isolated Kubernetes job
-with the exact assets. The lab has no dedicated audit command yet. If the job
-is unavailable, record the missing audit and stop before promotion.
+The hosted Release workflow audits the uploaded draft. Its successful audit
+step and matching `exact-asset-audit-TAG` artifact satisfy the byte, source,
+license and CVE audit for those exact files. Verify that `audit.json` reports
+`passed: true` and that the tag and draft bytes still match. The workflow
+also retains failures. If the audit failed, is missing or covers different
+bytes, leave acceptance pending until a matching audit passes.
+
+To investigate or repeat the audit manually, run this inside the isolated job.
 
 ```sh
 python3 tools/releases/audit_assets.py --tag "$tag" \
@@ -128,9 +133,8 @@ against Bun's official advisories, which can precede Grype coverage. Keep
 including failures. `--reuse-downloads PRIOR_AUDIT` reuses and re-verifies source
 bytes from a prior run. `--download` downloads a new installer directory too.
 
-The stable draft workflow runs this audit automatically on the uploaded draft's
-downloads and retains an `exact-asset-audit-TAG` artifact. Stable collection also
-requires its exact-source production rebuild receipt; nightly collection may omit
+Stable collection also requires its exact-source production rebuild receipt.
+Nightly collection may omit
 that expensive rebuild. For a nightly rehearsal without that receipt, the first
 run retains `sources/source-archive.json` from `release-builds.json` and reports
 the missing rebuild. With the standard pinned SDK already provisioned (see

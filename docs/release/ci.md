@@ -1,7 +1,8 @@
 # CI coverage and runtime
 
-The workflow descriptions below reflect the checked-in jobs. Hosted runners
-still need migration. Run builds and tests only in Kubernetes containers.
+GitHub runs the checked-in workflows on hosted runners. The CI check remains
+required. For builds and tests you start yourself outside those workflows,
+use disposable Kubernetes containers in the lab.
 Use the [lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) and check
 [workload coverage](https://github.com/putgd/lab/blob/main/docs/workloads.md) before claiming a result.
 
