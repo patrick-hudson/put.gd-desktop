@@ -19,9 +19,9 @@
       };
     in {
       nixosModules = {
-        appimage = ./tools/lab/nixos66/target/appimage.nix;
+        appimage = ./packaging/nix/appimage.nix;
         appimage-run = ./packaging/nix/appimage-run.nix;
-        hyprland-autostart = ./tools/lab/nixos66/target/autostart.nix;
+        hyprland-autostart = ./packaging/nix/autostart.nix;
       };
       packages.${system} = {
         inherit putgd;

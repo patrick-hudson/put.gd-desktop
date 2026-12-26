@@ -32,6 +32,6 @@
                  "target": "appimage", "qt": true,
                  "inputs": ["tools/releases/install-native-deps.sh", "tools/ci/appimage-packages.txt", "tools/ci/aqt-logging.ini"]},
     "pipewire": {"base": "ubuntu:26.04@sha256:f144425ff09be612d6d9ad965196e9cdc23dae1f42110a8a11a3e9a8198759f7",
-                 "inputs": ["tests/desktop/pipewire/ci_check.sh"]}
+                 "inputs": ["tests/native/pipewire/ci_check.sh"]}
   }
 }

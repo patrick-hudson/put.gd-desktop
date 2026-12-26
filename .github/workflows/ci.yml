@@ -463,7 +463,7 @@ jobs:
         run: |
           printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker run --rm --volume "$PWD:/src:ro" --workdir /src "$IMAGE" \
-            bash tests/desktop/pipewire/ci_check.sh build/pipewire/squashfs-root
+            bash tests/native/pipewire/ci_check.sh build/pipewire/squashfs-root
 
   ci:
     name: CI

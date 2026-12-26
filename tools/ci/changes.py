@@ -50,7 +50,7 @@ SANITIZER_FILES = frozenset({'CMakeLists.txt', 'CMakePresets.json', '.github/wor
 # properties from src/record, to compositor-like screen casts (#144). Any
 # packaging change selects it too, with that run's own AppImage. Its scripts
 # are read by that job alone, so they don't select `build`.
-PIPEWIRE_CHECK_PREFIXES = ('tests/desktop/pipewire/',)
+PIPEWIRE_CHECK_PREFIXES = ('tests/native/pipewire/',)
 PIPEWIRE_PREFIXES = PIPEWIRE_CHECK_PREFIXES + ('src/record/',)
 
 
@@ -59,7 +59,7 @@ def _documentation(path):
 
 
 def _contract_only(path):
-    # The host configuration also supplies public flake modules.
+    # Keep the NixOS builder and installer on the full Nix build path.
     if path.startswith('tools/lab/nixos66/') and path.endswith('.nix'):
         return False
     if path in CONTRACT_FILES or path.startswith(CONTRACT_PREFIXES):

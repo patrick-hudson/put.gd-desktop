@@ -3,10 +3,14 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-  outputs = { self, nixpkgs, ... }: {
+  outputs = { self, nixpkgs, ... }:
+  let
+    # build.sh sees only this flake and a read-only mount of the product modules.
+    putgdModules = if builtins.pathExists ./putgd-modules then ./putgd-modules else ../../../packaging/nix;
+  in {
     nixosConfigurations.iso = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
-      specialArgs = { inherit nixpkgs; };
+      specialArgs = { inherit nixpkgs putgdModules; };
       modules = [
         "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
         ./iso.nix
@@ -17,6 +21,7 @@
     # Evaluation check of the installed system with a stand-in disk layout.
     nixosConfigurations.target-check = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
+      specialArgs = { inherit putgdModules; };
       modules = [
         ./target/configuration.nix
         {

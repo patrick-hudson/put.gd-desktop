@@ -35,12 +35,22 @@ class Selection(unittest.TestCase):
                            False, False)
 
     def test_published_nixos_modules_select_the_flake_build(self):
-        for name in ('appimage.nix', 'autostart.nix'):
-            self.assertSelects(['tools/lab/nixos66/target/' + name], True, False)
+        for name in ('appimage.nix', 'appimage-run.nix', 'autostart.nix'):
+            path = 'packaging/nix/' + name
+            with self.subTest(path=path):
+                self.assertTrue((ROOT / path).is_file())
+                self.assertSelects([path], True, True)
+                self.assertFalse(changes.nix_eval_only([path]))
+
+    def test_nixos_builder_changes_still_select_the_flake_build(self):
+        for path in ('tools/lab/nixos66/target/configuration.nix', 'tools/lab/nixos66/nightly-image.nix'):
+            self.assertSelects([path], True, False)
+            self.assertFalse(changes.nix_eval_only([path]))
 
     def test_compiled_or_ctest_inputs_build(self):
-        for path in ('src/core/Settings.cpp', 'tests/unit/test_settings.cpp', 'tests/desktop/x11/test_x11.cpp',
-                     'tests/desktop/test_gnome_ownership.mjs', 'tests/performance/bench_capture.cpp',
+        for path in ('src/core/Settings.cpp', 'tests/unit/test_settings.cpp', 'tests/native/x11/test_x11.cpp',
+                     'tests/native/x11/test_x11_selector_accessibility.cpp', 'tests/native/test_gnome_ownership.mjs',
+                     'tests/performance/bench_capture.cpp',
                      'schemas/config.schema.json', 'tools/diagnostics/check_socket_paths.py',
                      'some/new/directory/file.txt'):
             with self.subTest(path=path):
@@ -60,7 +70,7 @@ class Selection(unittest.TestCase):
                     'tests/gui/test_history_view.cpp', 'cmake/TestsScroll.cmake', 'docs/release/ci.md']
         self.assertTrue(changes.nix_eval_only(ordinary))
         self.assertFalse(changes.nix_eval_only(None))
-        for path in ('flake.nix', 'flake.lock', 'packaging/nix/package.nix', 'tools/lab/nixos66/target/appimage.nix',
+        for path in ('flake.nix', 'flake.lock', 'packaging/nix/package.nix', 'packaging/nix/appimage.nix',
                      'src/filemanager/plugin.cpp', 'cmake/Recording.cmake', 'tools/proton/runtime-lock.json',
                      'tools/verify_dependencies.py', '.github/actions/nix-build/action.yml', 'unknown/input'):
             with self.subTest(path=path):
@@ -95,8 +105,9 @@ class Selection(unittest.TestCase):
                 self.assertTrue(changes.select([path])['pipewire'])
                 self.assertSelects([path], True, False)
         # The check's own scripts are read by that job alone.
-        for path in ('tests/desktop/pipewire/run_buffers.sh', 'tests/desktop/pipewire/ci_check.sh',
-                     'tests/desktop/pipewire/recorder_properties.cpp'):
+        for path in ('tests/native/pipewire/run_buffers.sh', 'tests/native/pipewire/ci_check.sh',
+                     'tests/native/pipewire/recorder_properties.cpp', 'tests/native/pipewire/private-pipewire.conf',
+                     'tests/native/pipewire/screencast_like_src.c'):
             with self.subTest(path=path):
                 self.assertTrue(changes.select([path])['pipewire'])
                 self.assertSelects([path], False, False)
@@ -104,7 +115,7 @@ class Selection(unittest.TestCase):
         for path in ('packaging/appimage/media.json', 'tools/releases/build-appimage.sh', '.github/workflows/ci.yml'):
             with self.subTest(path=path):
                 self.assertTrue(changes.select([path])['pipewire'])
-        for path in ('src/core/Settings.cpp', 'src/ui/SettingsWindow.cpp', 'tests/desktop/x11/test_x11.cpp',
+        for path in ('src/core/Settings.cpp', 'src/ui/SettingsWindow.cpp', 'tests/native/x11/test_x11.cpp',
                      'docs/ci.md', 'tools/lab/lab.py'):
             with self.subTest(path=path):
                 self.assertFalse(changes.select([path])['pipewire'])

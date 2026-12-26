@@ -4,6 +4,11 @@ sandbox = false
 max-jobs = 4
 cores = 3"
 cd /src
+# The path flake cannot read outside /src. Supply the same modules it installs.
+if [ ! -f putgd-modules/appimage.nix ] || [ ! -f putgd-modules/autostart.nix ]; then
+  echo 'Also mount packaging/nix with -v "$PWD/../../../packaging/nix:/src/putgd-modules:ro,Z"' >&2
+  exit 1
+fi
 nix flake lock path:/src
 cp flake.lock target/vms/flake.lock
 cp flake.lock target/flake.lock

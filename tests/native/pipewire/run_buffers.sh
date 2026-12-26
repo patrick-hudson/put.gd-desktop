@@ -2,7 +2,7 @@
 # Checks that a GStreamer pipewiresrc plugin can link to a compositor-like
 # screen cast on this host's PipeWire, without a desktop session (#137).
 #
-#   tests/desktop/pipewire/run_buffers.sh PLUGIN_DIR kwin|mutter [pipewiresrc properties...]
+#   tests/native/pipewire/run_buffers.sh PLUGIN_DIR kwin|mutter [pipewiresrc properties...]
 #
 # PLUGIN_DIR holds the pipewire, coreelements, videorate and videoconvertscale
 # plugins to test, for example links into an extracted AppImage's
@@ -19,7 +19,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 plugins=$(cd "$1" && pwd) mode=$2; shift 2
 gst= src= pw=
 w=$(mktemp -d /tmp/pwbuf.XXXXXX)
-trap 'kill $gst $src $pw 2>/dev/null; wait 2>/dev/null; rm -rf "$w"' EXIT
+trap 'kill $gst $src $pw 2>/dev/null; wait 2>/dev/null; rm -r -- "$w"' EXIT
 gcc -O2 -Wall -o "$w/screencast_like_src" "$here/screencast_like_src.c" $(pkg-config --cflags --libs libpipewire-0.3) || exit 2
 export XDG_RUNTIME_DIR=$w PIPEWIRE_RUNTIME_DIR=$w PIPEWIRE_REMOTE=pipewire-0
 pipewire -c "$here/private-pipewire.conf" >"$w/pw.log" 2>&1 & pw=$!

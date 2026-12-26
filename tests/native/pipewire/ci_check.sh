@@ -4,7 +4,7 @@
 # PipeWire daemon that enforces 1.5.81's buffer-range rule (#137), and must give
 # every buffer back at once (#3745).
 #
-#   tests/desktop/pipewire/ci_check.sh APPDIR
+#   tests/native/pipewire/ci_check.sh APPDIR
 #
 # APPDIR is an extracted AppImage (squashfs-root). Runs in a container with
 # PipeWire >= 1.5.81 (Ubuntu 26.04): CI's pipewire image
@@ -30,7 +30,7 @@ oldest=$(printf '%s\n1.5.81\n' "$daemon" | sort -V | head -1)
 [ "$oldest" = 1.5.81 ] || { echo "PipeWire $daemon is older than 1.5.81; it cannot see #137"; exit 2; }
 
 w=$(mktemp -d)
-trap 'rm -rf "$w"' EXIT
+trap 'rm -r -- "$w"' EXIT
 # WaylandAcquisition's messages come from the string catalog: its generated headers, the lookup
 # (putgd_strings) and the log it warns through (putgd_log), as cmake/Strings.cmake and Core.cmake build them.
 python3 "$root/tools/strings/generate.py" --catalog "$root/src/strings/en" --headers "$w/strings" \
