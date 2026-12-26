@@ -308,6 +308,8 @@ jobs:
         with:
           name: ui-catalog
           path: build/ui-catalog
+      - name: Check out the tagged map's pinned test harness
+        run: python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
       - name: Fetch the recorded results of automated runs
         # Data files of the public put.gd-evidence repository. Without them the map
         # is drawn from this repository alone.
@@ -315,6 +317,8 @@ jobs:
         timeout-minutes: 3
         run: python3 tools/lab/surface_map/evidence_results.py fetch --output build/map-results
       - name: Render the surface map
+        env:
+          PUTGD_MAP_HARNESS: ${{ runner.temp }}/test-harness
         run: |
           draw=(python3 tools/lab/surface_map/surface_map.py build --catalog build/ui-catalog
             --coverage tools/lab/surface_map/coverage/[0-9]*.json

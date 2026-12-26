@@ -50,10 +50,9 @@ import argparse
 import ast
 import datetime as dt
 import functools
-import importlib
 import json
 from pathlib import Path
-import pkgutil
+import os
 import re
 import sys
 
@@ -61,7 +60,7 @@ HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
 from tools.lab.map_suite.api import version  # noqa: E402
-from tools.lab.surface_map import link_keys  # noqa: E402
+from tools.lab.surface_map import harness, link_keys  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE, dropped_desktops  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
@@ -400,19 +399,18 @@ def newest(rows, subject):
 
 def recipes():
     """Names of the recipes for each interaction and for each check, from the code itself."""
-    from tools.lab.surface_driver import recipes as package
-    from tools.lab.surface_driver.api import REGISTRY
-    for module in pkgutil.iter_modules(package.__path__):
-        importlib.import_module('%s.%s' % (package.__name__, module.name))
+    path = os.environ.get('PUTGD_MAP_HARNESS')
+    records = harness.registry() if path is None else harness.pinned(path)
     interactions, checks = {}, {}
-    for recipe in REGISTRY:
+    for recipe in records:
         # A `blocked_` recipe only says why its interaction cannot be driven yet.
-        if recipe.name.split('.')[-1].startswith('blocked_'):
+        name = recipe['name']
+        if name.split('.')[-1].startswith('blocked_'):
             continue
-        for iid in recipe.interactions:
-            interactions.setdefault(iid, []).append(recipe.name)
-        for key in getattr(recipe, 'checks', ()):
-            checks.setdefault(key, []).append(recipe.name)
+        for iid in recipe['interactions']:
+            interactions.setdefault(iid, []).append(name)
+        for key in recipe['checks']:
+            checks.setdefault(key, []).append(name)
     return interactions, checks
 
 
