@@ -20,7 +20,8 @@ MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg', 'tools/maintenance/harness.py', 
 # These tests cover desktop changes newer than the harness snapshot. Keep the
 # reader and its tests together, including the warning and evidence rules.
 MAP_TESTS = ('tests/desktop/test_surface_recorded_results.py',
-             'tests/desktop/test_surface_release_checks.py')
+             'tests/desktop/test_surface_release_checks.py',
+             'tests/desktop/test_map_suite_proof.py')
 CONTRACT_INPUTS = (
     *MAP_TESTS, 'tests/maintenance', 'tools/maintenance', 'conftest.py', 'pytest.ini',
     'tests/__init__.py', 'tests/performance/text/score.py', 'tools/mcp/uv.lock',

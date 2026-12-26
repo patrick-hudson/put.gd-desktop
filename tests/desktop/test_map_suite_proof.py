@@ -754,7 +754,7 @@ class GateTests(unittest.TestCase):
 
     def test_the_page_shows_apart_what_may_not_be_published(self):
         model = automated.read('model.json')
-        proven_ = run()
+        proven_ = run(code=automated.now(CODE.partition('@')[0]))
         with lab(LOOK) as folder, contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(said):
             (folder / 'kept' / (DIGEST + '.png')).unlink()      # the page doesn't have these files
             old = {k: v for k, v in dict(proven_[0], recipe='review.play').items() if k not in ('proof', 'source')}
@@ -801,10 +801,11 @@ class GateTests(unittest.TestCase):
 
     def test_a_pass_stays_when_the_code_changes_and_ends_by_age(self):
         self.assertEqual(self.newest(), ('passed', BUILD, None))
+        matching = run(code=automated.now(CODE.partition('@')[0]))
         with mock.patch.object(automated, 'now', lambda path: path + '@' + 'c' * 40):
-            row, *_ = self.page(run(), LOOK)
+            row, *_ = self.page(matching, LOOK)
             self.assertEqual((row['result'], row['olderCheck']), ('passed', True), 'the page only says it')
-        self.assertNotIn('olderCheck', self.page(run(), LOOK)[0])
+        self.assertNotIn('olderCheck', self.page(matching, LOOK)[0])
         at = dt.datetime(2026, 12, 22, 4, tzinfo=dt.timezone.utc)
         self.assertEqual(self.newest(now=at + dt.timedelta(days=14)), ('passed', BUILD, None))
         self.assertEqual(self.page(run(), LOOK, now=at + dt.timedelta(days=14, seconds=1)), [], 'nor do its failures stay')
