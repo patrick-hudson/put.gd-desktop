@@ -764,7 +764,7 @@ Verification: Release evidence records every required profile/case, package inst
 
 Implementation checkpoint (2026-10-13): the CMake presets, U6 lab runner and
 native/AppImage release validators now exist. Follow [build](../../release/build.md),
-[VM lab](../../lab/vm-lab.md) and [release](../../release/release.md) for their actual commands.
+[VM lab](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/vm-lab.md) and [release](../../release/release.md) for their actual commands.
 Tool availability is not acceptance: [verification](../../testing/verification.md) records
 which source/package identities and cases passed, and which U9/U10 gates remain
 open. The requirements below remain the release contract.
@@ -1427,7 +1427,7 @@ and the owned test fixture was stopped. A single post-cloud diagnostic measured
 memory remains an open gate. The test resident then exited normally, with its
 exact process generation and session socket absent. Credentials remained local
 and session-only throughout; no memory-zeroization claim is made. Follow
-[the repeatable live S3 procedure](../../testing/live-s3.md) with fresh synthetic IDs.
+[the repeatable live S3 procedure](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/live-s3.md) with fresh synthetic IDs.
 
 
 ### Current GNOME boundary checkpoint (2026-10-10)

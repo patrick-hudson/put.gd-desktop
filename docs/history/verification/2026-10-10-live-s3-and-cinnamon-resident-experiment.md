@@ -15,7 +15,7 @@ record marked Removed. Original settings were restored, the UI exited normally,
 the owned fixture was cleaned up and the resident exited normally. Earlier
 AccessDenied attempts remain failure evidence; they no longer describe the
 outcome of this specific successful workflow. Follow
-[testing-live-s3.md](../../testing/live-s3.md) with fresh synthetic object identities.
+[testing-live-s3.md](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/live-s3.md) with fresh synthetic object identities.
 
 The single post-cloud diagnostic was 49.14 MiB RSS. It was neither cold nor a
 frozen memory workload and does not establish post-upload memory acceptance.

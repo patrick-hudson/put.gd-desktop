@@ -103,7 +103,7 @@ claims until their exit status and assertions are checked.
 1. Build and test one Cinnamon candidate first. Stop its old resident by verified
    PID/start/executable identity and confirm exit before installing the new one.
    Preserve the prior synthetic profile and receipts. Never boot a golden disk.
-2. Use the existing lab runner and native fixture described in [vm-lab.md](../lab/vm-lab.md).
+2. Use the existing lab runner and native fixture described in [vm-lab.md](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/vm-lab.md).
    Keep graphical output visible on the VNC wall. Restore locked sessions with
    protected bootstrap input through a confirmed masked console field. No guest
    Node.js fixture is needed. Preserve twelve independent Qt/GTK capture,

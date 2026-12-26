@@ -10,14 +10,10 @@ Commit [`874703b`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c73
 is a byte-for-byte import of this directory at put.gd-desktop commit
 `6677938767e732247f9097e0ae5f063cb63140ef`. Documents link to records at that commit.
 
-To add a record, publish its directory:
-
-```sh
-python3 tools/maintenance/evidence.py publish <dir>
-```
-
-The command validates the record, commits it, pushes it and prints commit-pinned
-links. See [evidence retention](../testing/evidence-retention.md).
+Review and sanitize records before publication. Follow the harness
+[evidence retention rules](https://github.com/putgd/test-harness/blob/trunk/docs/testing/evidence-retention.md)
+and [map export requirements](https://github.com/putgd/test-harness/blob/trunk/docs/testing/map-rounds.md#publish).
+Keep raw results private.
 
 Two directories stay here because the repository's own checks read them:
 

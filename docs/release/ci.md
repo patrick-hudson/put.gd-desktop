@@ -1,5 +1,11 @@
 # CI coverage and runtime
 
+GitHub runs the checked-in workflows on hosted runners. The CI check remains
+required. For builds and tests you start yourself outside those workflows,
+use disposable Kubernetes containers in the lab.
+Use the [lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) and check
+[workload coverage](https://github.com/putgd/lab/blob/main/docs/workloads.md) before claiming a result.
+
 Eight workflows cover every event. Jobs that gate one another run in the same
 workflow run and are linked with `needs:`. Nightlies can reuse completed source
 checks, or the whole push-CI run with its packages, for their exact commit; an
@@ -93,7 +99,7 @@ rehearsal record.
 | Changed paths | contracts | linux | packages |
 | --- | --- | --- | --- |
 | `docs/` (except below), `README.md`, `AGENTS.md`, `CLAUDE.md` | yes | no | no |
-| Lab, MCP and maintenance Python; `tests/ci`, `tests/releases`, `tests/maintenance`; Python and YAML directly under `tests/desktop` and `tests/performance`; `.github/renovate.json`, `.github/dependabot.yml` | yes | no | no |
+| Lab, MCP and maintenance Python; `tests/ci`, `tests/releases`, `tests/maintenance`; Python and YAML directly under `tests/desktop`, Python directly under `tests/performance`; `.github/renovate.json`, `.github/dependabot.yml` | yes | no | no |
 | Anything else, including `src/`, C++ tests, schemas and new directories | yes | yes | no |
 | `packaging/`, `tools/releases/`, `tools/proton/`, `tools/ci/`, `cmake/`, `integrations/`, `.github/workflows/`, root CMake files, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, `docs/release/build.md`, `docs/user/proton-drive.md` | yes | yes | yes |
 
@@ -105,6 +111,9 @@ same change still selects packages.
 
 Unknown paths select the build by default. Changes to `.github/actions/`,
 `src/filemanager/` and `tools/verify_dependencies.py` also select packages.
+
+The paths determine the jobs even for Markdown. A README under `packaging/`
+or `tools/proton/` selects package builds.
 
 A pull request selects the union of its rows, so a documentation edit pushed to a
 code pull request re-runs that pull request's whole build. Keep documentation in
@@ -118,7 +127,7 @@ and non-Python files under `tests/unit/`, `tests/integration/`, `tests/fixtures/
 `CMakeLists.txt`, `CMakePresets.json` and `.github/workflows/ci.yml`.
 
 The **pipewire** check runs whenever packages are selected or a change touches
-`src/record/` or `tests/desktop/pipewire/`. Only this check reads the PipeWire test
+`src/record/` or `tests/native/pipewire/`. Only this check reads the PipeWire test
 scripts, so edits to those scripts alone skip `linux`.
 `tests/ci/test_changes.py` pins these rules.
 
@@ -130,10 +139,10 @@ for four groups:
 - `release`: `tests/ci`, `tests/releases` and the Python suites in `tests/unit`.
   `tests/ci/test_layers.py` fails on a cross-module include under `src/` that is
   neither an allowed edge nor a pinned exception, and on a stale entry or a cycle
-  in that table (`tools/ci/check_layers.py`). `tests/ci/test_docs.py` fails on a
+  in that table (`tools/ci/check_layers.py`). The separate `tools/ci/check_docs.py` check flags a
   broken documentation link or anchor, a document that neither its folder README
   nor its topic's entry page links, or a file under `docs/evidence` outside the
-  two kept directories (`tools/ci/check_docs.py`).
+  two kept directories.
 - `proton`: the helper source and redistribution suites in `tools/proton`.
 - `lab`: the desktop and maintenance Python suites except the separate
   pytest group below. QEMU disk utilities are installed so overlay tests run.
@@ -202,9 +211,11 @@ rejects the #76 pattern in source.
 test changes into `nightly`, it evaluates `checks.x86_64-linux.putgd.drvPath`.
 This forces the three NixOS module assertions and checks that Nix can produce
 the package derivation. The test-only exception includes `cmake/TestsScroll.cmake`
-because the flake turns off `BUILD_TESTING`. Packaging inputs, the flake, the modules under
-`tools/lab/nixos66/`, unknown inputs and builds targeting `main` keep the
-full build and install checks.
+because the flake turns off `BUILD_TESTING`. Packaging inputs, the flake,
+unknown inputs and builds targeting `main` keep
+the full build and install checks. So do both the public modules in
+`packaging/nix/` and remaining builder `.nix` files in `tools/lab/nixos66/`.
+Of those two groups, only the public modules also select package builds.
 
 Every push to `nightly` runs the full build independently in `nix.yml`. This
 can catch source-only compilation or installed-package failures after merge.
@@ -268,7 +279,7 @@ published nightly. Both check the AppImage's bundled GStreamer `pipewiresrc` aga
 while hosts run their own daemon, and PipeWire 1.5.81 and later refuse a link whose
 buffer-count ranges don't overlap. That mismatch broke recording on Plasma 6.6 (#137)
 and nothing in CI could see it, since the runners have PipeWire 1.0.5. The job runs
-`tests/desktop/pipewire/ci_check.sh` in a pinned `ubuntu:26.04` container. It:
+`tests/native/pipewire/ci_check.sh` in a pinned `ubuntu:26.04` container. It:
 
 - compiles the branch's own `pipewireSourceDescription()` (`recorder_properties.cpp`)
   to get the properties the recorder sets, such as `min-buffers=1`;
@@ -519,9 +530,10 @@ Neither showed on Fedora 45: on aurora-amd every test that loads the fonts or st
 D-Bus-using capture and record helpers passed under LeakSanitizer. Suppress nothing from
 put.gd's own frames; fix it.
 
-To check a fix on a branch, start `ci.yml` by hand with `full_sanitizers` (Actions >
-CI > Run workflow): contracts and the full sanitizer run, about 10 minutes. On a lab machine,
-build the `clang-asan` preset and run `ctest --preset clang-asan-all`.
+On a branch, [lab verify sanitizers](https://github.com/putgd/lab/blob/main/docs/bug-checks.md#test-the-code-first)
+runs the `clang-asan` contract subset or one named test. Only count a full
+sanitizer run when the report covers `clang-asan-all`. The hosted workflow's
+`full_sanitizers` input selects that run. The lab command has no equivalent yet.
 
 ### Sanitizers job runtime
 
@@ -570,7 +582,7 @@ job took 520 s with warm caches, 347 s of it testing 170 tests at `--parallel 4`
 - **One contracts job.** Python suites that previously ran in eight jobs run once.
 
 Cache hits are dependency reuse, never application acceptance evidence.
-Application binaries, build identities, test results, credentials and VM runs
+Application binaries, build identities, test results, credentials and desktop runs
 are outside every cache.
 
 ## Cache budget
@@ -646,7 +658,7 @@ already restored only the newest `nightly` entry, and that is the one kept.
 
 ## Reproduce and investigate
 
-Use normal presets. To reproduce the hosted test schedule on a lab machine, select a new
+Use normal presets. To reproduce the hosted test schedule in a Kubernetes job, select a new
 short private TMPDIR, configure with `-DPUTGD_TEST_TIMEOUT_SCALE=3`, then run
 `tools/ci/ctest_preflight.py` and, with `PUTGD_TEST_TIME_SCALE=3`,
 `python3 tools/ci/ctest_retry.py --ledger LEDGER --junit PATH -- --preset dev
@@ -658,7 +670,7 @@ registered tests, environment/version identity, JUnit and LastTest.log for each
 attempt. Preserve failures before retrying; never fix a long path by weakening
 socket checks or silently excluding a test.
 
-Run any contract group on a lab machine with `python3 tools/ci/contracts.py GROUP`; the reports
+Run any contract group in a Kubernetes job with `python3 tools/ci/contracts.py GROUP`; the reports
 land in `build/contracts`. Download the per-job artifacts for hosted failures,
 and compare full commit/build identity and test names first. A workflow
 scheduling or cache change requires hosted validation of both Linux
@@ -867,103 +879,16 @@ scale like the waits: `-DPUTGD_TEST_TIMEOUT_SCALE` (3 on `linux`, 5 on
 
 ### Builder stress lane
 
-`tools/ci/stress_suite.py` runs CTest repeatedly on a builder under CPU
-contention and writes a ledger in the same format, with per-test run and
-failure counts:
-
-```bash
-python3 tools/lab/desktop_lock.py guard && \
-    nice -n 10 python3 tools/ci/stress_suite.py --source ~/work/put.gd-x --out ~/work/flake-stress/RUN \
-    --iterations 20 --hogs 4 --hog-cpus 0-1 --test-cpus 0-1 --time-scale 3 \
-    -- --preset dev -L integration --parallel 4 \
-    --resource-spec-file "$HOME/work/put.gd-x/tools/ci/ctest-resources.json"
-```
-
-`--hogs` starts busy loops (pinned with `--hog-cpus`), `--test-cpus` pins CTest
-and every test to a CPU subset, and `--time-scale` sets `PUTGD_TEST_TIME_SCALE`.
-It uses a private short `TMPDIR` and `XDG_STATE_HOME`, stops only the
-processes it started, by PID, and removes only its own temporary directory.
-Run it on a builder, one suite per host at a time, behind
-`python3 tools/lab/desktop_lock.py guard &&` (run there, `guard` reads that
-builder's own locks). It refuses while another session holds the host's quiet
-lease. Run it under `nice -n 10` and take no lease for it.
-
-Results, `tools/ci/stress_suite.py` on the builders, 2026-10-22. The known set
-is the twelve tests that flaked in CI. Pinning (`--test-cpus`, `--hog-cpus`)
-is what reproduces a starved runner: with six unpinned busy loops the nightly
-passed 8 of 8 runs.
-
-The per-host results, their picture and the four races the lane found are in [the CI records](../history/ci-records.md#builder-stress-lane-results-2026-10-22).
+The former stress lane ran CTest under CPU contention to expose waits that
+assumed a fast machine. Its [results](../history/ci-records.md#builder-stress-lane-results-2026-10-22)
+explain the fixes and the CPU measurements below. For new tests, check
+[available workloads](https://github.com/putgd/lab/blob/main/docs/workloads.md) and keep every failed attempt.
 
 ### Weekly run on k72
 
-Since 2026-10-21 the lane runs every week on k72 (Kubuntu 26.04, four cores
-like the hosted runner), so a new flaky test shows up before it turns CI red
-([#360](https://github.com/putgd/put.gd-desktop/issues/360), approved
-by Patrick). `tools/ci/stress_weekly.py` runs as the systemd user service
-`putgd-stress-weekly.service`, which `putgd-stress-weekly.timer` starts on
-Sundays at 03:00 local time. `Persistent=false` means a missed week isn't caught
-up. Each run does this:
-
-1. **It checks first and skips the week** with the reason logged when:
-   - the k72 desktop lock (`tools/lab/desktop_lock.py`) is held for quiet, A/V
-     or performance work (its purpose names quiet, recording, A/V, audio,
-     video, perf, latency, benchmark, memory, timing or profiling);
-   - another session holds k72's quiet lease (`--resource quiet`);
-   - another weekly run holds `~/.local/state/putgd-stress/weekly.lock`;
-   - a `ctest` or `stress_suite.py` process younger than 24 hours (any owner,
-     matched by its exact name) is still running, or the load is still above
-     the CPU count, after an hour of waiting. Processes older than 24 hours are
-     logged as stale and ignored; it never stops processes it did not start.
-
-   It never takes the quiet lease, which is for timing runs only
-   ([quiet leases](../lab/remote-builders.md#quiet-leases-for-timing-runs)):
-   holding it would make other sessions' lab helpers on k72 refuse. Every
-   build and test step runs under `nice -n 10 ionice -c 3`, with at most 4
-   jobs. The busy loops run at nice 19 with idle I/O (`--hog-nice 19`), so
-   another session's build on k72 wins the CPU over them. It checks the
-   desktop lock and the quiet lease again once the host is idle. After the
-   build, before the tests start, it checks the desktop lock, the quiet lease,
-   the other suites and the load again, and the locks once more after that
-   wait.
-2. **It fetches `origin/nightly`** into its own tree, `~/work/put.gd-stress`,
-   and verifies or provisions the locked AWS SDK in `build/sdk` with
-   `tools/ci/sdk_cache.py` and `tools/ci/provision-linux-sdk.sh`
-   (`PUTGD_SDK_JOBS=3`), unlinking any legacy symlinks without touching their
-   targets and removing temporary `build/aws` and `build/dependencies` after
-   sealing. It configures with `-DPUTGD_TEST_TIMEOUT_SCALE=3` and
-   `-DPUTGD_AWS_SOURCE_DIR=<tree>/build/sdk/share/putgd-ci/aws-sdk-source-licenses`
-   and builds with `-j3`. It removes the previous `build/dev` when the SDK is
-   reprovisioned or when the disk lacks the reserve from
-   [lab-storage.md](../lab/lab-storage.md): 10 GiB plus the build (plus 2 GiB
-   of headroom while provisioning the SDK).
-3. **It runs the tests:** `stress_suite.py --iterations 10 --hogs 4
-   --hog-nice 19 --time-scale 3 -- --preset dev -L integration --parallel 4
-   --resource-spec-file tools/ci/ctest-resources.json`.
-4. **It writes the results** to `~/work/flake-stress/weekly-DATE/` on k72:
-   `ledger.json`, `summary.md`, each iteration's JUnit and log, `build.log`,
-   `weekly.log` and `weekly.json` (status, commit, timings and the tracker
-   outcome). It keeps eight weeks of these directories and deletes only older
-   ones that it created itself.
-5. **It reports to the tracker:** `flake_ledger.py issues` adds a comment to
-   the `flaky-test` issue of every test that failed a run, opening or
-   reopening the issue as CI does. The comment gives the failure count, the
-   commit and the first failure line. When a week is skipped or does not finish
-   (`skipped`, `build-failed`, `stress-failed`, `interrupted`, `error`, or
-   `weekly.lock` contention), `stress_weekly.py` posts one short comment on
-   `--status-issue` (default `#1003`, "Nightly desktop results") with a
-   sanitized reason, date, status and commit, keeping host names, paths, user
-   names, build output and other sessions' lock details only in local logs.
-   Both use the fine-grained token at `~/.config/putgd-stress/github-token`
-   (see [remote-builders.md](../lab/remote-builders.md#weekly-stress-lane-on-k72)).
-   Without the token, the run logs why and keeps its local results.
-
-To see a week's result, read `summary.md` in the newest `weekly-*` directory,
-or run `journalctl --user -u putgd-stress-weekly` on k72. A test that fails
-only in this lane runs under more contention than the hosted runner. Treat it
-like a CI flake: find the wait that assumes a fast machine.
-
-The first hand-started runs are in [the CI records](../history/ci-records.md#first-weekly-runs-on-k72-2026-10-21).
+This was a scheduled job on a retired builder. The [first runs](../history/ci-records.md#first-weekly-runs-on-k72-2026-10-21)
+and [archived procedure](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/release/ci.md#weekly-run-on-k72)
+are historical records. They do not establish current coverage.
 
 ### Parallelism
 
@@ -1039,7 +964,7 @@ package caches:
   3.3 and py7zr 1.1.0 as `jurplel/install-qt-action` installed it. The image sets the
   environment that action exported (`QT_ROOT_DIR`, `PATH`, `LD_LIBRARY_PATH`,
   `PKG_CONFIG_PATH`, `QT_PLUGIN_PATH`, `QML2_IMPORT_PATH`).
-- **pipewire:** `tests/desktop/pipewire/ci_check.sh --install`.
+- **pipewire:** `tests/native/pipewire/ci_check.sh --install`.
 
 **Tags.** A profile's tag is `<profile>-<ISO week>-<hash>` (`tools/ci/ci_images.py`).
 The hash covers the base digest, the build target and arguments (the Qt version for

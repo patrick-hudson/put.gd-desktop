@@ -688,7 +688,7 @@ checks that an uploaded edit leaves no unredacted pixels in any retained raster,
 that a failed upload retries only the edited bytes, that cancellation stores
 nothing, and that an interrupted edit recovers without uploading. Highlight
 paint, handles, keyboard editing, undo bounds, the drawing tools and the editor
-window went in the second round of [removed tests](../testing/removed-tests.md#second-round). Synthetic screenshots of the themed window are produced by
+window went in the second round of [removed tests](https://github.com/putgd/test-harness/blob/trunk/docs/testing/removed-tests.md#second-round). Synthetic screenshots of the themed window are produced by
 `putgd-ui-catalog` (`20-`–`29-editor-*.png`; the step, pen, ellipse, line,
 pixelate, Copy image and narrow-toolbar states are `30-`–`30k-editor-*.png`; the Style tool's are
 `30q-editor-style` and `30r-editor-style-canvas`).
@@ -696,4 +696,4 @@ pixelate, Copy image and narrow-toolbar states are `30-`–`30k-editor-*.png`; t
 against the real helper and resident. Offscreen results are not
 desktop acceptance. Graphical, memory and MCP evidence is in the
 [2026-10-17 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-issue51-edit-and-upload.md), and the
-lab drivers are described in the [VM lab guide](../lab/vm-lab/input-and-evidence.md#editor-acceptance-drivers).
+current proof requirements are in the [harness matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md).

@@ -11,29 +11,13 @@ substitute tool. Tray, notifications, file dialogs and the Folio upload menu
 
 | Target | Session | Status |
 | --- | --- | --- |
-| Omarchy 4.5.0 (Hyprland 0.56.2, Lua config) | Wayland, SDDM autologin, uwsm | **Accepted** on the `omarchy-hyprland-20261108` VM golden, AppImage and the Arch package ([acceptance matrix](../testing/acceptance-matrix.md#hyprland-omarchy-vm-row)) |
-| Omarchy 4.6.0 (Hyprland 0.57.2, Lua config) | Wayland, greetd autologin, uwsm | Current nightly VM golden `omarchy-hyprland-20261206` (AppImage on `m74`, baked probe tools, OpenSSL `4.1.1-1`, Folio `0.8.4-1`); full matrix re-acceptance pending |
-| NixOS 26.11 (Hyprland 0.57.2, Lua config) | Wayland, SDDM autologin, Waybar and mako | [Physical acceptance on nixos66](../testing/acceptance-matrix.md#nixos-on-wayland) with the flake and both AppImage modules |
+| Omarchy (Hyprland with Lua configuration) | Wayland | [Omarchy checks](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#hyprland-on-omarchy) |
+| NixOS 26.11 | Wayland with Waybar and mako | [Flake and AppImage checks](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#nixos-on-wayland) |
 | Other Hyprland 0.56+ sessions with a Lua config (plain Arch, other dotfiles) | Wayland | Same adapter by protocol; **not accepted** |
 | Hyprland on the legacy `hyprland.conf` parser | Wayland | Capture, clipboard and recording work; hotkeys report unavailable with that reason |
 
-Omarchy runs in VMs only in the lab (software rendering, `virtio-vga`). Its
-nightly AppImage row runs on m74. On nixos66 the [two nightly rows](../lab/remote-builders.md#nixos-nightly-rows)
-use disposable NixOS guests. For login startup outside a session manager, see
+For login startup outside a session manager, see
 [Hyprland autostart](../user/user-guide.md#launch-at-login-on-hyprland).
-
-Versions on the accepted 4.5.0 golden (`omarchy-hyprland-20261108`): Omarchy
-4.5.0-3, kernel 7.2.15-1-omarchy, Hyprland 0.56.2, quickshell (Omarchy's bar,
-dock, tray, notifications, lock and idle), xdg-desktop-portal 1.22.1 with
-xdg-desktop-portal-hyprland 1.4.1 and -gtk 1.15.3, Qt 6.12.0, layer-shell-qt
-6.8.1, GStreamer 1.28.8, PipeWire 1.6.9, Nautilus 51.1, Chromium 155.
-
-Versions on the current nightly golden (`omarchy-hyprland-20261206`): Omarchy
-4.6.0-1, kernel 7.3.6-11-omarchy, Hyprland 0.57.2-12, greetd 0.10.3-2.1,
-quickshell, xdg-desktop-portal 1.22.1-2 with xdg-desktop-portal-hyprland 1.5.0-2
-and -gtk 1.15.3-2, Qt 6.12.1-1, layer-shell-qt 6.8.3-2, GStreamer 1.28.9-3,
-PipeWire 1.6.12-1, Mesa 26.3.1-3, OpenSSL 4.1.1-1, Folio 0.8.4-1, Chromium
-158.0.8127.107-3.
 
 ## Routing
 
@@ -343,9 +327,7 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   clipboard history (`wl-paste --watch`) keeps recording in both directions. It stores
   what it records on disk: text in `~/.local/state/omarchy/clipboard-history.json` and
   images under `clipboard-images/`. That includes put.gd's auto-copied links, signed ones
-  too. The nightly's Hyprland guest turns this history off (`omarchy-plugin-disable
-  omarchy.clipboard`) and checks that before any live cell
-  ([details](../lab/remote-builders.md#what-the-nightly-check-runs)).
+  too. Disable clipboard history before any private provider check.
 - A result still on the clipboard stays there after a normal put.gd quit, although
   Hyprland drops a selection with its owner. Omarchy's clipboard history records
   copies but doesn't put them back on the clipboard. A crash, `kill -9` or a result
@@ -353,9 +335,7 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
 - quickshell is the tray host: put.gd's item and its menu work. Omarchy keeps tray items in a
   drawer that opens while the pointer is over its chevron; right-click the chevron and Pin an
   item to keep it on the bar. Its menu card shows about twelve rows and scrolls for the rest.
-  quickshell exports no tray items to AT-SPI, so the nightly's Tray menu cell pins put.gd's item
-  for its duration and finds the icon by its pixels
-  ([how](../lab/remote-builders.md#what-the-nightly-check-runs)).
+  quickshell exports no tray items to AT-SPI. Check the visible icon and menu separately.
 - quickshell is the notification server. It keeps **critical** notifications
   in `~/.local/state/omarchy/notifications/live.json` until they are dismissed,
   across reboots ([#1298](https://github.com/putgd/put.gd-desktop/issues/1298)).
@@ -382,16 +362,8 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
 
 ## Lab
 
-Current nightly golden `omarchy-hyprland-20261206` (parent accepted golden
-`omarchy-hyprland-20261108`), profile `omarchy-hyprland`
-([Omarchy VM](../lab/omarchy-vm.md)). Animations are off in that VM
-(`animations:enabled = false`). To observe the selector's `no_anim` layer rule
-([#1301](https://github.com/putgd/put.gd-desktop/issues/1301)), turn
-them on at runtime with a multi-second `layers`/`fadeLayers` animation and give
-slurp a later rule with `no_anim = false` (Omarchy ships `no_anim` for its
-`selection` layer): slurp then fades in over the animation while put.gd's
-selector appears in one step, and a capture contains no selector.
-Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/putgd/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
-in CI (aquamarine needs a DRM device), so CI covers routing, key and bind
-normalisation, the bind plan, refusal frames and the hotkey backend against a
-fake IPC server; the compositor itself is covered by the golden.
+Run tests only in Kubernetes containers. Follow the
+[driver requirements](https://github.com/putgd/test-harness/blob/trunk/docs/testing/surface-driver-prerequisites.md).
+A fake IPC server can cover routing, key and binding logic. Only the running
+compositor can establish selector behavior. See the historical
+[Omarchy record](https://github.com/putgd/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275).

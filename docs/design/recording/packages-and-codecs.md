@@ -86,7 +86,7 @@ The recorder sets `min-buffers=1` on the source, which newer plugins use by defa
 so the compositor picks the count (3 or 4 with KWin, 16 with Mutter). That also
 covers the distro packages whose own plugin still asks for 8: Debian 13's comes
 from PipeWire 1.4.2. Fedora 44's and Ubuntu 26.04's plugins already default to 1.
-`tests/desktop/pipewire/run_buffers.sh` reproduces the
+`tests/native/pipewire/run_buffers.sh` reproduces the
 negotiation with a private PipeWire daemon, a KWin- or Mutter-like source and
 any plugin directory, no desktop session needed.
 

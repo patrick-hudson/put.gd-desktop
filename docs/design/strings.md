@@ -264,7 +264,7 @@ python3 tools/strings/scan.py --prose
 The first two commands fail on stale generated files. The scanner lists potential
 prose for review. It does not enforce the historical inventories in
 `tools/strings/allow.tsv`, `allow-widget-text.tsv` or `legacy-self-parse.tsv`.
-The [removed tests record](../testing/removed-tests.md) explains which checks
+The [removed tests record](https://github.com/putgd/test-harness/blob/trunk/docs/testing/removed-tests.md) explains which checks
 left CI in #2534 and #2539. For wording and layout checks, follow the
 [UI catalog workflow](ui-catalog.md). Nightly and stable builds run the render
 checks. Ordinary pull requests do not.

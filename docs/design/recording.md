@@ -26,7 +26,7 @@ chosen first with the desktop's own screenshot selector (KDE's layer-shell
 selector, the GNOME Shell extension's), and the ready ring, the dimming and
 the control bar stay outside the recorded area; see "Wayland selection, bounds
 and bar". Desktop acceptance evidence is recorded
-separately in `docs/testing/verification.md` when it exists; nothing here claims it.
+separately in [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) when it exists; nothing here claims it.
 
 Choose [annotation defaults](../user/annotation-defaults.md) for **Video** in Settings → Advanced.
 

@@ -129,4 +129,4 @@ Once KDE is satisfactory, run both Cinnamon and GNOME functional and memory
 regressions on the exact candidate version. Do not run the full three-desktop matrix
 for every small KDE iteration. Preserve their checkpointed implementations while
 fixing KDE-specific failures. See [KDE memory evidence](testing-kde-memory.md) and
-[VM lifecycle](../lab/vm-lab.md) for the original baseline and lab rules.
+[VM lifecycle](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/vm-lab.md) for the original baseline and lab rules.

@@ -2,7 +2,7 @@
 
 Read [AGENTS.md](../../AGENTS.md), [overview](../design/overview.md), [build](../release/build.md),
 [architecture](../design/architecture.md), [configuration](../design/configuration.md), [CLI](cli.md),
-and [current evidence](../testing/verification.md).
+and [recorded results](https://github.com/putgd/put.gd-evidence).
 Read [resident memory strategy](../design/memory-strategy.md) before changing process boundaries,
 codec loading or idle retention. The overview and architecture describe the current
 design. Implement changes in dependency order and record blocked acceptance separately
@@ -25,43 +25,39 @@ from passing tests.
 | Imgur image host through the user's browser | `src/storage/imgur/`, `src/ui/ImgurPanel.*` | `tests/unit/test_imgur_rules.cpp`, `tests/integration/test_imgur_integration.cpp`, `tests/fixtures/imgur_browser.py`, [Imgur](../user/imgur.md) |
 | Catbox and Litterbox public file hosts | `src/storage/catbox/`, `src/ui/CatboxPanel.*` | `tests/unit/test_catbox_rules.cpp`, `tests/integration/test_catbox_integration.cpp`, `tests/fixtures/catbox_server.py`, [Catbox and Litterbox](../user/catbox.md) |
 | Destination file rules and the switch before Upload | `src/core/StorageProvider.*` (`fileProblem`), `src/core/DestinationRules.h`, `src/core/EncryptedForms.h`, `src/encrypt/EncryptPage.*` (`encryptedSize`, `encryptedForms`), `src/app/FileUploads.*`, `src/app/OperationService.*` (`uploadRefusal`, `uploadChoices`, `rebindDestination`, `applyEditorDestination`, `retryRefusal`, `encryptItems`), `src/record/ReviewWindow.*`, `src/ui/EditorWindow.*` | `tests/unit/test_file_uploads.cpp`, `tests/integration/test_recording_service.cpp`, `tests/integration/test_encrypted_uploads.cpp`, `tests/integration/test_pages.cpp`, `tests/integration/test_sensitive_check.cpp`, `tests/integration/test_editor_job.cpp`, `tests/gui/test_review_window_actions.cpp`, `tests/gui/test_editor_window.cpp`, [storage providers](../design/storage-providers.md#per-file-rules) |
-| Custom HTTP uploader and `.sxcu` import | `src/storage/http/`, `src/ui/CustomUploaderPanel.*` | `tests/unit/test_http_uploader.cpp`, `tests/integration/test_http_uploader.cpp`, `tools/lab/http_receivers/`, [custom uploader](../user/custom-uploader.md), [HTTP receivers](../lab/http-receivers.md) |
+| Custom HTTP uploader and `.sxcu` import | `src/storage/http/`, `src/ui/CustomUploaderPanel.*` | `tests/unit/test_http_uploader.cpp`, `tests/integration/test_http_uploader.cpp`, [custom uploader](../user/custom-uploader.md), [receiver checks](https://github.com/putgd/lab/blob/main/docs/fixture-checks.md#custom-uploaders) |
 | Proton Drive helper adapter | `src/storage/proton/` | `tests/integration/test_proton.cpp`, `tests/integration/test_proton_transport.cpp`, [Proton Drive](../user/proton-drive.md) |
 | Settings/activity/history widgets and login startup | `src/ui/`, `src/app/LoginStartup.*` | `tests/gui/`, `tests/unit/test_login_startup.cpp`, [user guide](../user/user-guide.md) |
-| Disposable desktop VM lab / development package | `tools/lab/`, `packaging/linux/` | `tests/desktop/test_lab.py`, [VM lab](../lab/vm-lab.md), [remote hosts](../lab/remote-builders.md) |
+| Development packages and disposable Kubernetes desktops | `packaging/linux/` | [Lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) |
 | UI process lifecycle and total memory | `src/app/UiProcessController.*`, `src/ui/UiApplicationController.*`, `src/ui/UiSession.*`, `src/ui/ViewState.*` | `tests/integration/test_ui_process.cpp`, `tests/integration/test_ui_split_services.cpp`, [protocol](../design/ui-process-protocol.md), [state](../design/ui-process-state.md) |
 | Encrypted links: format, viewer page, encryption helper, `putgd-cli open` and the Test check | `src/encrypt/`, `src/core/EncryptJob.*`, `src/app/EncryptCheck.*`, `src/cli/EncryptCommands.*`, `tools/encrypt/pin_viewer.py` | `tests/unit/test_encrypt.cpp`, `tests/integration/test_encrypted_uploads.cpp`, `tests/encrypt/browser_vectors.py`, [encrypted links](../design/encrypted-links.md) |
 | Albums (Share as one page): the bundle, the draft and its image copies, sharing, the composer, its launchers and History's album actions | `src/encrypt/PageBundle.*`, `src/app/PageService.*`, `src/app/OperationService.*` (the page job and covered copies), `src/app/HistoryService.*` (`pageAddable`, live pages), `src/ui/PageComposer.*`, `src/ui/HistoryWindow.*`, `src/ui/MainWindow.*` (Make an album, its badge and the image picker), `src/ui/TrayMenu.*` (the album rows), `src/cli/main.cpp` (`putgd-cli page`) | `tests/integration/test_pages.cpp`, `tests/integration/test_page_history.cpp`, `tests/integration/test_sensitive_check.cpp`, `tests/gui/test_page_composer.cpp`, `tests/gui/test_page_composer_interleavings.cpp`, `tests/gui/test_page_agent.cpp`, [Albums](../design/share-as-one-page.md) |
 | Session JSON transport | `src/app/LocalServer.*`, `src/cli/main.cpp` | `tests/integration/test_cli.cpp`, [CLI](cli.md) |
 | Optional stdio MCP | `tools/mcp/` | `tests/integration/test_mcp.py`, [MCP](mcp.md) |
 | Screen recording, helper supervisor and private review | `src/core/RecordingModel.*`, `src/app/RecordingService.*`, `src/app/RecordingBackend.h`, `src/app/RecordingHelperBackend.*`, `src/record/` | `tests/unit/test_recording_model.cpp`, `tests/integration/test_recording_service.cpp`, `tests/integration/test_recording_helper.cpp`, `tests/integration/test_recording_pipeline.cpp`, [recording](../design/recording.md) |
-| Scrolling capture, its helper session, tracker and recovery note | `src/core/ScrollTracker.*`, `src/core/UnevenLines.*`, `src/core/MovingScreen.*`, `src/record/Scroll*`, `src/record/FrameTap.*`, `src/record/X11ScrollInjector.*`, `src/record/KdeFakeInput.*`, `src/platform/wayland/VirtualPointer.*`, `src/app/ScrollBackend.h`, `src/app/ScrollCaptureService.*`, `src/app/ScrollHelperBackend.*` | `tests/unit/test_scroll_tracker.cpp`, `tests/unit/test_scroll_session.cpp`, `tests/integration/test_scroll_service.cpp`, `tests/integration/test_scroll_capture_x11.cpp`, [scrolling capture](../design/scroll-capture.md), [its suites](../testing/testing.md#scrolling-capture-suites) |
+| Scrolling capture, its helper session, tracker and recovery note | `src/core/ScrollTracker.*`, `src/core/UnevenLines.*`, `src/core/MovingScreen.*`, `src/record/Scroll*`, `src/record/FrameTap.*`, `src/record/X11ScrollInjector.*`, `src/record/KdeFakeInput.*`, `src/platform/wayland/VirtualPointer.*`, `src/app/ScrollBackend.h`, `src/app/ScrollCaptureService.*`, `src/app/ScrollHelperBackend.*` | `tests/unit/test_scroll_tracker.cpp`, `tests/unit/test_scroll_session.cpp`, `tests/integration/test_scroll_service.cpp`, `tests/integration/test_scroll_capture_x11.cpp`, [scrolling capture](../design/scroll-capture.md), [its suites](https://github.com/putgd/test-harness/blob/trunk/docs/testing/testing.md#scrolling-capture-suites) |
 | Interface strings: the English catalog, its generator, `en.cat` lookup, list helper and migration tools | `src/strings/en/`, `src/core/Strings.*`, `src/core/StringsList.*`, `cmake/Strings.cmake`, `tools/strings/`, `packaging/install.sh.in` | `tests/ci/test_message_composition.py`, `tests/integration/test_pages.cpp`, [interface strings](../design/strings.md) |
 | Edit & upload editor and agent editing | `src/editor/`, `src/ui/EditorWindow.*`, `src/ui/ImageEditor.*`, `src/core/EditorJob.*`, `src/core/SanitizedPng.*` | `tests/unit/test_editor.cpp`, `tests/gui/test_editor_window.cpp`, `tests/integration/test_editor_job.cpp`, [image editor](../design/image-editor.md) |
 | File-manager “Upload with put.gd” | `src/app/FileManagerIntegration.*`, `src/app/file-manager-script.sh`, `src/app/file-manager-launcher.sh`, `src/filemanager/` | `tests/unit/test_file_manager_integration.cpp`, `tests/unit/test_file_manager_launcher.py`, [file-manager upload](../design/file-manager-upload.md) |
-| Core listener/native tray and ephemeral capture | `src/platform/NativeSession.h`, `src/ui/NativeTray.*`, `src/platform/x11/`, `src/capture/` | `tests/integration/`, [architecture](../design/architecture.md), [desktop gates](../testing/acceptance-matrix.md) |
+| Core listener/native tray and ephemeral capture | `src/platform/NativeSession.h`, `src/ui/NativeTray.*`, `src/platform/x11/`, `src/capture/` | `tests/integration/`, [architecture](../design/architecture.md), [desktop gates](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) |
 | Clipboard on Wayland desktops with no native adapter | `src/platform/wayland/` (`DataControlSourceAdapter.*`, `DataControlClipboard.*`) | `wayland_data_control_source`; [copying the link](../design/file-manager-upload.md#copying-the-link) |
-| Resident/post-use memory and capture latency | `tests/performance/`, `src/app/OperationService.*` | [memory strategy](../design/memory-strategy.md); synthetic lab results are separate from physical budgets |
-| Surface driver and desktop outcomes | `tools/lab/surface_driver/` | `tests/desktop/test_surface*.py`, [prerequisites](../testing/surface-driver-prerequisites.md) |
-| Automatic nightly desktop checks | `tools/lab/nightly_desktops.py` | `tests/desktop/test_surface_nightly_desktops.py`, [lab sharing](../lab/remote-builders.md#sharing-the-lab-between-concurrent-sessions) |
-| Lab scratch on disk, desktop lock cleanup check | `tools/lab/scratch.py`, `tools/lab/desktop_lock.py` | `tests/desktop/test_lab_scratch.py`, `tests/desktop/test_desktop_lock.py`, [lab sharing](../lab/remote-builders.md#shared-and-exclusive-resources) |
+| Resident/post-use memory and capture latency | `tests/performance/`, `src/app/OperationService.*` | [memory strategy](../design/memory-strategy.md); report the environment for each measurement |
+| Desktop driver, recipes, fixtures, planner and map | [Test harness](https://github.com/putgd/test-harness/tree/trunk/docs/testing) | [Testing and acceptance](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) |
+| Nightly desktop checks | [Lab controller](https://github.com/putgd/lab/blob/main/nightly/README.md) | [Results](https://github.com/putgd/put.gd-evidence) |
 | UI catalog renders | `tests/gui/ui_catalog.cpp`, `tools/ci/check_catalog_render.py` | [UI catalog](../design/ui-catalog.md), [visual language](../design/visual-language.md) |
 | Integer widths / member layout | `tools/diagnostics/layout/` | [read-only probe and replay](../../tools/diagnostics/layout/README.md); sizes alone do not prove RSS savings |
-| Build, dependency pins, sanitizers | `CMakePresets.json`, `CMakeLists.txt` (a table of contents that includes `cmake/*.cmake` in build order), `tools/verify_dependencies.py` | [build](../release/build.md), [thread checks](../testing/thread-sanitizer.md) |
+| Build, dependency pins, sanitizers | `CMakePresets.json`, `CMakeLists.txt` (a table of contents that includes `cmake/*.cmake` in build order), `tools/verify_dependencies.py` | [build](../release/build.md), [thread checks](https://github.com/putgd/test-harness/blob/trunk/docs/testing/thread-sanitizer.md) |
 | Commit/build identity and package versions | `cmake/BuildVersion.cmake`, `src/core/BuildInfo.h` | `tests/cmake/version_contract.cmake`, `tests/integration/test_version.cpp`, [versioning](../release/versioning.md) |
 
-On a lab machine, never on the workstation, use `cmake --preset dev`,
-`cmake --build --preset dev`, and `ctest --preset dev`.
-After each commit, run the ordinary build before reporting that commit as the
-running version. Retain `--version`, `build-info.json` and binary hashes with test
-receipts. Archive/VM builds must carry the exact exported commit/tree/count as
-documented in docs/release/versioning.md; unknown provenance must remain labeled unknown.
-Provision the pinned official AWS SDK following build.md; preserve dynamic distro Qt
-linking and the Qt 6.4.2 API floor. Passwordless `sudo -n` setup is authorized
-on the six builders. Elsewhere, ask the user to install missing distro packages when administrator
-authentication is required, and never assemble a substitute toolchain.
-Run the MCP contract suite separately as documented in mcp.md. Never interpret a fixture,
-offscreen Qt test, or successful capability query as proof of a real desktop workflow.
+Run every build and test in a disposable Kubernetes container, including contract
+checks and the separate [MCP suite](mcp.md). Use the [lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md)
+for the procedure. The workstation is for editing, reading and git only.
+
+Before naming a commit as the running version, build it and verify the running bytes.
+Keep `--version`, `build-info.json` and binary hashes with the test receipts. An exported
+tree needs the exact commit, tree and count described in [versioning](../release/versioning.md).
+Label unknown provenance as unknown. Follow [build](../release/build.md) for the pinned
+official AWS SDK, dynamic distro Qt and the Qt 6.4.2 API floor.
 
 ## Acting and debugging
 
@@ -110,103 +106,46 @@ the bar says; a user who moves the mouse pauses auto-scroll (`pausedBy: pointer`
 cancel, scroll below it and capture again.
 Read `foundAgain` and `note` too: a place found again while the user scrolled may leave missing rows. History carries the note; `scroll_found_again` asks to check the image when there is no other warning. Read `mismatched` as well: above 0, the image did not show what the page showed at the same place, or a frame may be joined at the wrong one, so compare it with the page before you rely on it. Above 0, `orderUnsure` means that parts of the image may be in the wrong order: compare it the same way.
 The tool and method forms are in [CLI](cli.md#scrolling-capture) and [MCP](mcp.md#tools-and-effects).
-It sends real wheel events to a live desktop, so run it only at a window you opened for the test, with
-the pointer and keyboard left alone, and never on a physical desktop without its lease.
-A wrong stitch looks like a valid image, so acceptance decodes the page: the [acceptance
-matrix](../testing/acceptance-matrix.md#scrolling-capture-rows) lists the pages and what each must
-show.
+Auto-scroll sends real wheel events. Target only a window you opened for the test.
+Use synthetic content and leave the pointer and keyboard alone. A wrong stitch can look plausible.
+Decode the result against the expected page as specified in the [scrolling checks](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#scrolling-capture-rows).
 
 ## Desktop and release gates
 
-Use the [Linux acceptance matrix](../testing/acceptance-matrix.md): Mint, Ubuntu, Kubuntu,
-Fedora, Debian and NixOS; Cinnamon, GNOME, KDE and Hyprland; native X11 and Wayland coverage.
-Choose physical hosts and VMs per gate, provision missing profiles
-on the builders, and keep physical-hardware release gates on physical machines.
+Choose the desktop, backend, package and expected result from the
+[acceptance criteria](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md). Follow the
+[lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) for a fresh container.
+Check [workload coverage](https://github.com/putgd/lab/blob/main/docs/workloads.md) before choosing a job. Never log into a node,
+use a physical desktop or start a VM to fill a gap. Use synthetic content
+and an isolated destination. Clean up only resources your run created.
 
-Use the [Fedora, Debian, Kubuntu, Mint, Aurora and NixOS physical servers](../lab/remote-builders.md)
-for builds, VMs and native graphical acceptance on their GNOME/Plasma/Cinnamon/Hyprland
-desktops, never a VM on the workstation. If none can run the required profile,
-record the gate as blocked. Passwordless `sudo -n` setup is
-authorized on all six servers. Use nixos66 for NixOS acceptance on
-Hyprland or Plasma 6. Preserve other sessions' projects and desktop work there;
-keep the workstation SSH key local. Check KVM, capacity and ports on the actual
-VM host before launch. A physical host's OS/desktop is not a substitute for a
-different version in the declared acceptance matrix. Take and heartbeat the desktop
-lock before GUI work; release it after verified cleanup. Never wait for another
-session's reply while holding a lock: notify the affected session and coordinator
-of the exact PIDs, intended action and a deadline at least 10 minutes ahead;
-silence means go after that deadline. Nothing on a builder is Patrick's: applications in a desktop session, pending
-system updates and package state there are lab state, and no logout, display-server
-restart, session switch or package change on a builder needs his approval. Before
-one, check that no other session holds work on that host. The lab's package rules
-still apply: read every transaction first, and never change a compositor or desktop
-package.
+- Record the app revision, package and helper hashes, harness revision, desktop
+  image, compositor, session type, Qt version, output geometry and scale. Confirm
+  that the running binaries match the installed package.
+- For a bug fix, reproduce the failure and repeat the same steps on the changed
+  build in a matching environment. Keep the before and after pictures, operation
+  IDs and the expected and actual output. For capture and paste checks, compare
+  the saved bytes and the result in an independent application. A visible window
+  or a capability query alone proves neither.
+- Keep the original failures and missing evidence visible. Distinguish a failed
+  assertion from a check the driver could not run. A skipped or retired check
+  remains untested. Record only the container behavior observed. Offscreen tests,
+  mocks, XWayland and prior runs cannot stand in for a required native session.
+- Intel and AMD GPUs are available to container jobs. Verify the device used by
+  the running renderer and encoder separately. Record software fallback and leave
+  unowned hardware, physical displays and greeter flows untested.
+- Compare timings only on the same otherwise idle node. Use the same workload
+  and measurement protocol, and wait for build and GUI activity to settle before
+  taking idle samples. Keep functional results alongside memory measurements.
+- Keep credentials, authorization headers, real clipboard contents and private
+  filenames out of diagnostics and review material. Keep raw captures private.
+  Consult [published results](https://github.com/putgd/put.gd-evidence) for the exact build and scenario.
+  Stable publication requires acceptance on the exact shipping files and Patrick's approval.
 
-The d69 timer runs the nightly desktop check on the configured builders and
-reports to pinned issue #1003. The operator enables the [two nixos66 rows](../lab/remote-builders.md#nixos-nightly-rows)
-only after a published nightly includes `flake.nix`. Release lab leases before 12:15 UTC. See
-[Sharing the lab between concurrent sessions](../lab/remote-builders.md#sharing-the-lab-between-concurrent-sessions).
-
-Every graphical run must stay visible at the workstation's display wall and
-produce saved screenshots or recordings, including failure evidence, tied to its
-host/session and source/build identity. Remote guest displays need their own
-loopback VNC tunnel/tile; a physical-host tile does not automatically show a VM.
-Retain the scenario's independent paste/artifact and QMP witnesses as required.
-
-Use the shared C++/Qt contracts without introducing Node.js into guest test
-requirements. The GNOME extension ownership fixture uses the GNOME desktop's
-existing GJS runtime; run it there and retain its separate receipt when other
-hosts lack GJS. Its Shell dependencies are mocked, so native graphical cases
-remain required. See [memory strategy](../design/memory-strategy.md) for the current process
-boundaries and measurement policy.
-
-Before guest builds or graphical campaigns, run the read-only [storage preflight](../lab/lab-storage.md) and retain its JSON receipt. Budget expected build growth on both guest and host filesystems. Keep current and one rollback build; archive metadata and check references before removing obsolete builds. Never retire a disk without checking the complete backing chain and live QEMU references.
-
-Before launching an isolated test, count the complete resolved Unix socket path
-in UTF-8 bytes, including any harness-added directories and filenames. Linux's
-limit is 107 bytes excluding NUL. Keep private run roots short; descriptive
-evidence directory names belong in the later export. Preserve a failed attempt
-before repeating it with a corrected path and the unchanged measurement protocol.
-Run `python3 tools/diagnostics/check_socket_paths.py --ui-output RUN_1 RUN_2`
-with the complete per-run output paths; it exits 2 if any socket would be too long.
-For other harnesses, use `--socket` with their complete socket paths. The check
-does not create directories or replace the app's ownership/permission checks.
-
-Restore locked lab sessions yourself through their visible masked console fields
-using the existing protected bootstrap login input. Verify its owner, private
-permissions and regular-file identity; keep the value only in memory and out of
-command lines, screenshots and all logs. Inspect the unlocked desktop before
-collecting graphical acceptance. Ask the user for help only after checking that
-the existing protected input is missing or rejected. Cloud `credentials.txt` is
-never a source for desktop logins.
-
-The lab interface is `python3 tools/lab/lab.py`; use [testing](../testing/testing.md) and [VM lab](../lab/vm-lab.md) for exact package/provisioning/snapshot commands. A real desktop scenario remains unverified until its saved artifact, independent paste and QMP witness pass.
-For memory work, build and test the current-version Cinnamon, GNOME and KDE
-profiles in parallel, each with its functional and memory checks. Acceptance
-requires current-source native functional evidence on Cinnamon/X11, GNOME/Wayland
-and KDE/Wayland. Wait for build/GUI activity to finish before
-quiet memory samples. Use one frozen source revision/archive across distro-native
-builds, and retain package, app, CLI, S3 module and helper hashes. The lab rejects
-missing install receipts and running app bytes that differ from the installed
-package, including an old process surviving an upgrade. Record every blocked or
-failing profile; a physical Cinnamon memory win does not close its sibling gates.
-Never present an older VM resident as evidence for the current build. Stop
-superseded VMs once their packages/evidence are copied; keep needed build caches
-powered off and protect immutable goldens. See [VM lab](../lab/vm-lab.md) for lifecycle and identity checks.
-
-For each declared compositor collect actual capture/output bytes and paste into an
-independent application, with app/CLI/MCP operation IDs, desktop/backend/Qt versions,
-display layout/scales and expected/actual dimensions/hashes. VM manifests also record
-ISO hash, acceleration, resources, portal/helper versions and build revision. Use isolated
-synthetic artifacts, QMP witnesses for every display head, and disable host–guest clipboard
-sharing. Desktop verification covers single and mixed-display setups, cancellations, focus changes,
-clipboard image/text/files, settings edits, history after restart, guarded deletion, and
-installed-package startup. Physical Cinnamon measurements supplement VM evidence.
-
-No credentials, real clipboard/source content, authorization headers or source filenames
-belong in default diagnostics or review packets. Keep intentional synthetic captures in
-explicit acceptance artifacts. Read docs/testing/verification.md for what actually passed and gates
-still pending; package/release readiness waits for those gates, notices and checksums.
+Before launching a run, count the complete resolved Unix socket path in UTF-8
+bytes, including any directories and filenames the harness adds. Linux allows
+107 bytes excluding NUL. Use a short, new, private run directory and keep
+descriptive names for the later export.
 
 ## Memory strategy and historical experiments
 
@@ -219,7 +158,7 @@ weaken a guard to make a memory change pass.
 
 ## Evidence retention and housekeeping
 
-Follow [evidence retention](../testing/evidence-retention.md). Keep source identities,
+Follow [evidence retention](https://github.com/putgd/test-harness/blob/trunk/docs/testing/evidence-retention.md). Keep source identities,
 parameters, acceptance summaries, original failures and cleanup receipts readable.
 Cold bulk logs and transfer archives may be compressed only after verified
 round-trip checks, with an index explaining how to restore their original paths.
@@ -237,8 +176,7 @@ command on current product entrypoints; inspect an older binary's capabilities
 before assuming it supports the new option.
 
 Packaging artifacts and historical evidence replay are not current desktop proof. Keep
-immutable Linux goldens, visible consoles, bounded socket paths
-and exact source/package identities. A release tag must match a clean checkout;
+visual evidence, bounded socket paths and exact source/package identities. A release tag must match a clean checkout;
 never relabel a prior binary with the current HEAD or historical results. Stable
 publication follows exact-asset acceptance. Nightlies use a separate
 automated build/package class and do not establish current desktop certification.
@@ -251,7 +189,7 @@ The `CI` summary is the only required check; a cancelled or skipped-by-failure j
 is not a pass. Documentation changes go in a separate docs-only pull request,
 linked to their code pull request and merged after it. Docs-only CI runs
 `contracts`; `docs/release/build.md` and `docs/user/proton-drive.md` are package inputs and
-select every job.
+select package builds. Markdown under `packaging/` or `tools/proton/` also selects package builds.
 
 Promotion uses `tools/releases/promote.py --open` to open a
 `release: promote nightly YY.MDD.N` pull request from `nightly` into `main`.

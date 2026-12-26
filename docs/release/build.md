@@ -1,5 +1,10 @@
 # Build
 
+Run builds and tests in disposable Kubernetes containers. Follow the
+[lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) to submit a branch and
+[choose a workload](https://github.com/putgd/lab/blob/main/docs/workloads.md). The commands below describe
+the build environment inside the job. Leave the workstation and nodes unchanged.
+
 Linux baseline: GCC 13, CMake 3.24+, Ninja, Qt 6.4.2+, QtKeychain 0.14.2+.
 Install normal distribution development packages (Ubuntu/Mint/Debian 13):
 
@@ -120,13 +125,10 @@ Installation rewrites the S3 module's RPATH to `$ORIGIN`, so its packaged digest
 can differ from the build-tree digest. Compare the packaged module against the
 packaged AWS runtime manifest and record both identities separately.
 
-Native lab packages additionally need `-DPUTGD_LAB_FIXTURE=ON` at Release
-configuration time. Physical capture timing needs
-`-DPUTGD_PHYSICAL_BENCHMARKS=ON`. Build both with the ordinary Release preset
-before packaging; verify `putgd-desktop-fixture` is actually present in the lab
-DEB and `putgd-bench-capture` exists in the build directory. These options default
-off for normal distribution packages. Record them with the test parameters so a
-future agent does not mistake a production-only package for a lab-ready artifact.
+A test that uses `putgd-desktop-fixture` needs a lab build configured with
+`-DPUTGD_LAB_FIXTURE=ON`. Check for the fixture in that package and record the
+option with the results. Production builds leave it off. A fixture build cannot
+supply acceptance for a shipping package.
 
 Release builds compile with `-g` and split each product binary's debug information
 into `<binary>.debug` beside it in the build tree (`PUTGD_SPLIT_DEBUG`: `AUTO`, the
@@ -154,8 +156,8 @@ PUT/DELETE header serialization passed. Release also built with `BUILD_TESTING=O
 and contains no QtTest target. ASan/UBSan contract tests passed outside the restricted
 process sandbox; inside that sandbox LeakSanitizer could not inspect its own threads.
 Thread-checking setup and dependency instrumentation are documented in
-[thread-sanitizer.md](../testing/thread-sanitizer.md). Current observed results are recorded
-in [verification.md](../testing/verification.md).
+[thread-sanitizer.md](https://github.com/putgd/test-harness/blob/trunk/docs/testing/thread-sanitizer.md). Current observed results are recorded
+in [verification.md](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md).
 The S3 integration tests use an isolated local HTTP fixture with synthetic keys;
 keychain tests use an isolated D-Bus protocol peer or an unavailable service.
 They do not contact AWS or read the user's secret store. The four hosted jobs
@@ -172,13 +174,11 @@ contract tests above; the first app configure failed as expected before SDK prov
 The Linux resident uses Unix-domain sockets through Qt Core notifications. Qt
 Network remains a build dependency for the CLI, compatibility tests and lazy S3
 module; non-Linux builds retain Qt local sockets. The native IPC contracts join
-the ordinary `ctest --preset dev` run and its existing CI JUnit artifact. Physical
-Cinnamon RSS measurements use the applicable
-[acceptance-matrix memory gates](../testing/acceptance-matrix.md) and the
-[cold-family observer](../../tests/performance/observe_cold_family.py) /
-[UI-process observer and evaluator](../../tests/performance/bench_ui_process.py), with the
-[earlier measurement record](../history/testing-memory.md) retained for context.
-Headless CI is not a physical memory measurement.
+the ordinary `ctest --preset dev` run and its existing CI JUnit artifact. For container
+measurements, use the [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md)
+and report any missing observer as a gap. The [earlier measurement record](../history/testing-memory.md)
+describes the retired physical workload.
+Headless CI alone cannot prove desktop memory usage.
 
 Proton-enabled Linux x86-64 builds additionally provision the private runtime:
 

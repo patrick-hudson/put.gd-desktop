@@ -1855,7 +1855,7 @@ other tool active it does not. The user's side is in the
     (`SKHynix HFS512GD9TNI-L2B0B FW 1.3.0A1`) can still be taken for a key.
   - Real websites (#1975): a sweep of 265 public pages, 1,701 captures in Chrome at 100, 125 and
     150 % (light and dark) and Firefox at 100 and 125 % through the packaged helper
-    ([real-website sweep](../lab/redact-sites.md)), found a false prompt on 21 pages at the upload
+    ([real-website sweep](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/redact-sites.md)), found a false prompt on 21 pages at the upload
     check's default kinds and on 66 with every kind on. After #1975's rules, 15 and 54. Known limits
     that stay:
     - a page in another script (Chinese, Japanese, Korean, Russian, Hebrew) read with English only
@@ -3669,7 +3669,7 @@ and 54 and 56 wrong, and the third 1,268 right.
 - `history.qr` with `show` has no agent close for the window. A second show replaces it, and
   closing History closes it.
 - With the matching kind chosen, Quick redact and the upload check can leave these visible. Each was found by
-  the [sensitive-text fuzz harness](../lab/redact-fuzz.md) (#1931) and kept as a limit:
+  the [sensitive-text fuzz harness](https://github.com/putgd/lab/blob/main/docs/fixture-checks.md#quick-redact) (#1931) and kept as a limit:
   - An IP address that recognition misreads: a comma read for a dot (`192.168,36.135`), a digit
     inserted (`192.168.408.230`), or a character inserted into an IPv6 group so that it is longer than four
     (`fdOO0::2efb` for `fd00::2efb`). In 6,500 rendered scenes this left 270 addresses visible, mostly in 11 to

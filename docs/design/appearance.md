@@ -182,8 +182,7 @@ own (Themes, Advanced settings, Desktop) re-tints the tray too
 is read with `gsettings`, which reads dconf's database under the resident's own
 `XDG_CONFIG_HOME`: a lab run with a private configuration home must share the
 session's `~/.config/dconf` for this, as the events recipe does. The resident's own session environment matters: it needs the
-session's `XDG_CONFIG_DIRS` and `XDG_DATA_DIRS`. Lab tools that start it over SSH
-through `tools/lab/lab.py`'s `guest_session` take both from the desktop shell's
+session's `XDG_CONFIG_DIRS` and `XDG_DATA_DIRS`. In a test container, take both from the desktop shell's
 environment (#243). Each stage of the work has its own tint (`Theme::trayTints`),
 each at least 3:1 on typical panels of its kind:
 

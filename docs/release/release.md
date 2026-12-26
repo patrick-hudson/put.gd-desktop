@@ -16,7 +16,7 @@ directly, and published tags are never moved or deleted.
 | Channel | Tag | Cut by | Publication |
 | --- | --- | --- | --- |
 | Nightly | `vYY.MDD.N-nightly` | daily schedule on changed `nightly` | automated, build-tested prerelease |
-| Stable | `vYY.MDD.N` | every push to `main` | draft; published after exact-asset acceptance |
+| Stable | `vYY.MDD.N` | every push to `main` | draft pending acceptance on the exact files and Patrick's approval |
 
 Versions are calendar versions (#373, [versioning.md](versioning.md)):
 
@@ -74,7 +74,7 @@ output path with the path Nix evaluates for the public tag before pushing
 to the public [putgd cache](https://putgd.cachix.org). Only the publishing jobs
 in this repository use the cache write token. Pull requests and forks
 cannot publish. A user can build from source on a cache miss. The
-[NixOS nightly check](../lab/remote-builders.md#nixos-nightly-rows)
+[NixOS cache check](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#nixos-on-wayland)
 requires a signed cache hit.
 
 ### Nightly
@@ -200,8 +200,9 @@ which adds the version checks, acceptance recording and confirmation points.
    stages a verified stable draft. The run summary names the tag and the next
    steps.
 3. Run exact-package acceptance on the draft's assets, as described under
-   [Acceptance boundary](#acceptance-boundary). Publish it with the acceptance
-   receipt; a published stable release becomes GitHub's Latest release:
+   [Acceptance boundary](#acceptance-boundary). Obtain Patrick's explicit approval for those
+   exact files before publishing with the passed receipt. A published stable
+   release becomes GitHub's Latest release.
 
    ```sh
    git checkout vYY.MDD.N
@@ -330,7 +331,7 @@ Each DEB therefore installs only
 on the release it was built for: the Ubuntu 24.04 and 26.04 DEBs need
 `libavcodec60` and `libavcodec62`, which Debian 13 does not ship, so Debian 13
 has its own DEB built against its `libavcodec61` (issue #85; see the
-[acceptance matrix](../testing/acceptance-matrix.md#screen-recording-rows)).
+[acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md#screen-recording-rows)).
 
 The AppImage builds `putgd-record` against a pinned FFmpeg configured with
 `--enable-gpl` (`packaging/appimage/tools.lock.json`, options in `media.json`)
@@ -525,7 +526,7 @@ CPE. The engines do not bypass the CVE gate. Grype matches Leptonica and Tessera
 compiled in, so a finding in code that is not built gets an acceptance in `packaging/sbom/policy.json`
 with the configure recipe as the evidence, as FFmpeg's do. A fixed critical or high finding in bundled
 code warns on a nightly and blocks a stable release, as above. Pull-request CI skips the stable policy,
-so the exact-asset scan is rehearsed on d69 before the text recognition branch merges.
+so rehearse the exact-asset scan in a private Kubernetes job before merging.
 
 **Measured on the integration branch at bcb868f9a** (CI run 43380438975, all six package builds, the SBOM
 job and source collection green):
@@ -707,10 +708,10 @@ represent a supported release target.
 
 ## Package repositories
 
-Every published nightly and stable release also reaches the signed apt and dnf
-repositories at `pkg.put.gd`. The signer on d69 picks it up within about ten minutes,
+The Kubernetes publisher polls for nightly and stable releases every ten minutes.
+It updates the signed apt, dnf and pacman repositories at `pkg.put.gd`,
 and the update feed follows once the repositories carry it. A stable release needs the
-user's stable key ([release-runbook.md](release-runbook.md) step 7). The layout, keys
+user's stable key ([release runbook](release-runbook.md#6-sign-the-stable-repositories)). The layout, keys
 and operation are in [package-repositories.md](package-repositories.md).
 
 ## AppImage updates
@@ -1017,6 +1018,8 @@ runtime hashes and the pinned SDK/component license snapshot remain mandatory.
 
 ## Build and audit locally
 
+Run the following steps only inside a Kubernetes build job.
+
 Use the standard packages and SDK provisioning in [build.md](build.md). For a
 fixture-free native package:
 
@@ -1099,10 +1102,9 @@ artifacts, logs or review material.
 
 Hosted packaging/ELF checks and saved historical live-S3 evidence replay establish their
 stated contracts. They do not prove the new packages' compositor integration.
-Run Cinnamon, GNOME and KDE checks in parallel for a new stable draft, each
-with its own functional and memory gates on the exact package. A failure blocks
-acceptance until fixed or shown to predate the build; retest a fix on every desktop. Keep graphical
-interactions visible through the VNC wall and use immutable-base overlays.
+Run all tests in Kubernetes containers. Use [the harness matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md)
+for the applicable rows and evidence. Require exact-file acceptance and explicit
+release-owner approval before publishing stable.
 
 AppImage format overhead is accepted as a documented exception to the native
 40 MiB target. Preserve the measured strict-gate result and report the entire
@@ -1115,8 +1117,8 @@ and cleanup (both the ScreenShot2 and the recorder's screencast entries), all
 capture/clipboard actions, screen recording with the bundled runtime, local
 archives, live S3/history and production CLI/MCP behavior. Native packages need install/upgrade/removal and
 host integration checks appropriate to the target distro. Release certification
-requires the current [acceptance matrix](../testing/acceptance-matrix.md),
-[release runbook](release-runbook.md) and [verification](../testing/verification.md) gates.
+requires the current [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md),
+[release runbook](release-runbook.md) and [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) gates.
 A prerelease must describe its observed coverage honestly, without relabeling
 historical tests.
 

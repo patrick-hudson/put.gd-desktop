@@ -119,7 +119,7 @@ The first runs, on 2026-10-21, were started by hand
 - A fake quiet A/V lock in a test copy skipped the week and logged why.
 - The first full run timed out five native and X11 tests in every iteration.
   They had inherited the Plasma session from the systemd user manager (see
-  [remote-builders.md](../lab/remote-builders.md#weekly-stress-lane-on-k72)). Since
+  [remote-builders.md](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/remote-builders.md#weekly-stress-lane-on-k72)). Since
   that fix, the children get a headless environment.
 - The rerun built incrementally in 31 s, then ran the 74 integration tests ten
   times in about 118 s each, 20 minutes in all.

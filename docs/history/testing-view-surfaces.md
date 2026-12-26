@@ -65,7 +65,7 @@ pass; the approximately 40 MiB goal remains open.
 
 ## GNOME and KDE comparisons
 
-Use [the immutable-base VM lab](../lab/vm-lab.md) and the current-source protocol in
+Use [the immutable-base VM lab](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/lab/vm-lab.md) and the current-source protocol in
 [testing-vm-memory-audit.md](testing-vm-memory-audit.md). Build the same frozen
 source archive with each guest's system Qt and pinned SDK. Record archive,
 package and installed executable hashes plus live PID/start time. Keep graphical

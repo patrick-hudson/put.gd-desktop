@@ -201,7 +201,7 @@ The rest is unchanged: `visible`, `playing`, `speed`, `armed`, `audio`, `audioRe
 
 ## Verification
 
-The second round of [removed tests](../../testing/removed-tests.md#second-round)
+The second round of [removed tests](https://github.com/putgd/test-harness/blob/trunk/docs/testing/removed-tests.md#second-round)
 cut these suites to the recording guarantees whose failure would be silent and
 costly. What they no longer check (wording, capability reasons, frame rate,
 budgets, the control bar's placement, click highlights, microphones, helper
@@ -233,7 +233,7 @@ lifecycle walk-throughs, A/V sync tones) is left to desktop acceptance.
   PipeWire request is retried with the plain one.
 - `bar_placement_contract`: one click never discards a recording, and no
   microphone is recorded unless asked for.
-- `gnome_ui_ownership_contract` (`tests/desktop/test_gnome_ownership.mjs`,
+- `gnome_ui_ownership_contract` (`tests/native/test_gnome_ownership.mjs`,
   GNOME hosts only): `SelectArea` answering and `Release` cancelling, bar
   placement order, refusing a bar whose process is not the resident's child,
   and `WatchClicks` reporting presses to the resident only, never key presses.

@@ -427,9 +427,8 @@ first, and takes any transport error on a successful status as an incomplete rep
   worker against `tests/fixtures/http_uploader_server.py` on loopback: the multipart,
   JSON and header reply styles, redirects, refusals, lost and late replies, deletion
   and its verification, History and retry.
-- **Real receivers:** [HTTP receivers](../lab/http-receivers.md) runs Zipline, Chibisafe
-  and XBackBone in containers on a builder, lets each generate its own `.sxcu`, and
-  drives a resident against them.
+- The [receiver fixtures](https://github.com/putgd/lab/blob/main/docs/fixture-checks.md#custom-uploaders) cover
+  Zipline, Chibisafe and XBackBone with the uploader definitions those services generate.
 - **Secrets:** the suites, the Settings GUI test and the MCP resident test check that an
   imported token is in no configuration file, checkpoint, log, History record or
   diagnostics package.

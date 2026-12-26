@@ -5,7 +5,7 @@
 ## Native package full acceptance (#375, #377, #382) — 2026-10-23
 
 [Evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-native-full-acceptance/README.md): the
-[native package profile](../../testing/acceptance-matrix.md#native-package-full-acceptance-profile)
+[native package profile](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/acceptance-matrix.md#native-package-full-acceptance-profile)
 (A–Q) on nightly `v26.1023.1058-nightly` (`05991d9d`). It covered the `ubuntu24.04` DEB on m74
 (Mint Cinnamon X11), the `ubuntu26.04` DEB on k72 (Kubuntu Plasma Wayland, plus its X11
 session for recording) and on an Ubuntu 26.04 GNOME VM, the `debian13` DEB on d69 and the

@@ -137,11 +137,10 @@ that the capture copies text. Recognition runs in the confined `putgd-ocr` helpe
 
 Cinnamon's panel shows put.gd's StatusNotifier item through `xapp-sn-watcher`, which draws the
 menu as a GTK menu and asks for it with dbusmenu `AboutToShowGroup`. The panel icon has no
-accessible node, so the nightly's Tray menu cell finds it by its pixels
-([how](../lab/remote-builders.md#what-the-nightly-check-runs)).
+accessible node, so the [tray check](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) locates it by its pixels.
 
 ## Evidence boundary
 
 The automated X11 tests run in a disposable Xvfb display with synthetic clipboard ownership and pixels. They do not establish Cinnamon focus behavior, a physical monitor layout, real global keys, clipboard paste into an independent desktop app, live S3 public links, or release timing.
 
-The release profile remains pending until the Mint 22.3 Cinnamon/X11 physical host and disposable guest complete `tests/desktop/cinnamon.yaml`. Record actual desktop/Qt versions, build identity, display geometry, fixture artifact dimensions/hashes, independent paste outcomes, and timings. A mock, offscreen test, or this document alone does not declare desktop support.
+Use a disposable Cinnamon/X11 container for [desktop acceptance](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md). Record actual desktop/Qt versions, build identity, display geometry, fixture artifact dimensions/hashes, independent paste outcomes, and timings. A mock, offscreen test, or this document alone does not declare desktop support.

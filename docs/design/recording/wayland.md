@@ -318,7 +318,7 @@ count for it never returns to zero, so KWin can't use it again. The stream that
 showed this had three buffers. After two were lost this way and the third was
 held, the picture stopped for good while the sound went on. CI checks that the
 plugin holds no buffer once the source rests
-(`tests/desktop/pipewire/run_buffers.sh`).
+(`tests/native/pipewire/run_buffers.sh`).
 
 KWin 6.7's screencast throttle runs only when
 the negotiated `max_framerate` is non-zero, with an integer-millisecond

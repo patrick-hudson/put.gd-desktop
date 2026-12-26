@@ -4,7 +4,7 @@
 
 Use the production Release build and dynamically linked distribution Qt described
 in [build.md](../release/build.md). The separate instrumented dependencies in
-[thread-sanitizer.md](../testing/thread-sanitizer.md) establish thread-checking evidence;
+[thread-sanitizer.md](https://github.com/putgd/put.gd-desktop/blob/211c70f1a377b04497d966e2dff934080a62185d/docs/testing/thread-sanitizer.md) establish thread-checking evidence;
 their memory footprint is not a production baseline. These commands require the
 actual physical Cinnamon X11 session, Linux `/proc`, Python 3, `systemd-detect-virt`,
 `xprop` and `xwininfo`; the view diagnostic also uses `wmctrl`.

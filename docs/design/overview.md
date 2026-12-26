@@ -103,9 +103,7 @@ routing and native connection/protocol checks determine available actions.
 GNOME and KDE residents keep independent native integrations without initializing
 Qt's graphical platform. KDE retains screenshot authorization in the resident;
 its selector returns a rectangle. GNOME delegates compositor-owned work to Shell.
-Other X11 sessions use the graphical X11 route. Required test coverage includes
-Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with real Cinnamon, GNOME, KDE,
-Hyprland and X11/Wayland combinations specified by the [acceptance matrix](../testing/acceptance-matrix.md).
+Other X11 sessions use the graphical X11 route. See the [acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md).
 
 ## Storage providers
 
@@ -195,29 +193,13 @@ verify, install and restart an update, with active work guarded. See [updates](u
 
 ## Lab and acceptance
 
-Six physical builders host builds and visible native sessions: f44 (Fedora
-GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon),
-aurora-amd (Aurora Fedora 45 Plasma) and nixos66 (NixOS 26.11 Hyprland and Plasma 6).
-Use desktop locks with heartbeat and
-verified cleanup before release; [remote builders](../lab/remote-builders.md) defines
-pins, capacity, session ownership and Aurora's Toolbx build environment.
-
-QEMU runs use fresh disposable overlays of immutable goldens. Most live on builders
-and in private S3. For NixOS, nixos66 builds the guest disk in its local Nix store.
-VNC remains visible on the workstation wall, with saved visuals,
-exact source/build/session identities and independent functional artifacts.
-[Boat candidate builds](../lab/boat-candidates.md) and [snapshots](../lab/boat-snapshots.md) provide
-disposable cloud build/sandbox capacity. The [surface driver](../../tools/lab/surface_driver)
-works native controls and independent witnesses; its frozen Tier 1 outcome suite
-and [prerequisites](../testing/surface-driver-prerequisites.md) govern reproducible runs.
-
-The automatic [nightly desktop controller](../../tools/lab/nightly_desktops.py) runs
-from d69's [timer](../../tools/lab/putgd-nightly-desktops.timer) and posts a red/green
-table to pinned [issue #1003](https://github.com/putgd/put.gd-desktop/issues/1003).
-One cell per row enforces the [idle memory gate](../testing/acceptance-matrix.md).
-Each build needs desktop functional and memory evidence. Offscreen tests, fixtures
-and earlier results establish their stated scope; hardware gates use the required physical host. See [acceptance matrix](../testing/acceptance-matrix.md),
-[VM lab](../lab/vm-lab.md), [verification](../testing/verification.md) and [evidence retention](../testing/evidence-retention.md).
+Use [test-harness](https://github.com/putgd/test-harness/blob/trunk/docs/testing/README.md) for test design and the
+[acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md) for required proof.
+Run tests only in Kubernetes containers using the
+[lab guide](https://github.com/putgd/lab/blob/main/docs/bug-checks.md) and [workload list](https://github.com/putgd/lab/blob/main/docs/workloads.md).
+Keep mock and offscreen checks separate from observations on a real compositor.
+See [verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) for gaps and
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence) for recorded results.
 
 ## Where to read next
 
@@ -227,14 +209,11 @@ and earlier results establish their stated scope; hardware gates use the require
 | [AGENTS](../../AGENTS.md) | Repository rules and authorized development workflow. |
 | [CLAUDE](../../CLAUDE.md) | Imports AGENTS.md for Claude Code. |
 | [Third-party notices](../../THIRD_PARTY_NOTICES.md) | Dependency licenses and attribution. |
-| [Acceptance matrix](../testing/acceptance-matrix.md) | Required distro, desktop, package and hardware gates. |
+| [Acceptance matrix](https://github.com/putgd/test-harness/blob/trunk/docs/testing/acceptance-matrix.md) | Required distro, desktop, package and acceleration evidence. |
 | [Agents](../automation/agents.md) | Production interfaces and agent operating procedures. |
 | [Appearance](appearance.md) | Theme selection, desktop following and tray contrast. |
 | [Architecture](architecture.md) | Process, operation, clipboard and deletion contracts. |
-| [Aurora VM](../lab/aurora-vm.md) | Aurora golden profiles and native Plasma testing. |
 | [B2](../user/b2.md) | Native B2 setup, uploads, links and version deletion. |
-| [Boat candidates](../lab/boat-candidates.md) | Exact-source candidate builds on disposable workers. |
-| [Boat snapshots](../lab/boat-snapshots.md) | Reusable sandbox recipes and package targets. |
 | [Build](../release/build.md) | Dependencies, official SDK, presets and packaging. |
 | [CI](../release/ci.md) | Job selection, required checks and artifact coverage. |
 | [CLI](../automation/cli.md) | Session JSON methods and client behavior. |
@@ -247,7 +226,7 @@ and earlier results establish their stated scope; hardware gates use the require
 | [KDE](../desktops/kde.md) | KWin permissions, data control and region selection. |
 | [Diagnostics](diagnostics.md) | Logs, crash records and shareable redacted packages. |
 | [Errors](../user/errors.md) | Structured failures and recovery actions. |
-| [Evidence retention](../testing/evidence-retention.md) | Preserve, archive and restore verification evidence. |
+| [Evidence retention](https://github.com/putgd/test-harness/blob/trunk/docs/testing/evidence-retention.md) | Preserve, archive and restore verification evidence. |
 | [File dialogs](file-dialogs.md) | Portal chooser behavior and automation. |
 | [File-manager upload](file-manager-upload.md) | Menu installation, folder handling and destination choice. |
 | [Google Cloud Storage](../user/gcs.md) | Native GCS JSON API setup, Service Account keys, public/custom-domain/V4 signed links and guarded deletion. |
@@ -255,40 +234,33 @@ and earlier results establish their stated scope; hardware gates use the require
 | [Uguu](../user/uguu.md) | A self-hosted Uguu server: its address, public links put.gd can't delete, a Test connection that uploads nothing, and the server's refusals. |
 | [Google Drive](../user/google-drive.md) | Google Drive OAuth2 PKCE (`drive.file`) sign-in, folder setup, optional share links and guarded deletion. |
 | [Catbox and Litterbox](../user/catbox.md) | Public file hosts: anonymous or userhash Catbox uploads, Litterbox expiry, size and type limits and deletion. |
-| [HTTP receivers](../lab/http-receivers.md) | Zipline, Chibisafe and XBackBone in containers for custom uploader checks. |
 | [Image editor](image-editor.md) | Editing tools, sanitized output and explicit submission. |
 | [Image worker](image-worker.md) | Private codec jobs, file validation and resource bounds. |
-| [Lab storage](../lab/lab-storage.md) | Storage inventory, retention and disposable-run cleanup. |
 | [MCP](../automation/mcp.md) | Locked Python helper setup and tool contracts. |
 | [Memory strategy](memory-strategy.md) | Resident budget, process lifetimes and measurement. |
-| [Neon VM](../lab/neon-vm.md) | Released and development Plasma comparison profiles. |
 | [Package repositories](../release/package-repositories.md) | Signed apt/dnf installation and channel changes. |
 | [Proton Drive](../user/proton-drive.md) | Account/folder setup, private uploads and sharing. |
 | [README sources](../readme/sources.md) | Provenance of product images used in the README. |
 | [Recording](recording.md) | Acquisition, private review, audio, edits and export. |
 | [Release runbook](../release/release-runbook.md) | Ordered promotion and publication procedure. |
 | [Release](../release/release.md) | Channels, package assets and source distribution. |
-| [Remote builders](../lab/remote-builders.md) | Host access, native sessions and desktop locks. |
-| [Remote goldens](../lab/remote-golden-images.md) | Locate, verify, transfer and restore immutable images. |
-| [Remote displays](../lab/remote-vm-displays.md) | Loopback VNC tunnels and display-wall exposure. |
 | [S3](../user/s3.md) | SDK transport, compatible services and safe object operations. |
 | [Encrypted links](encrypted-links.md) | End-to-end encrypted uploads in a self-decrypting page, the threat table, the format and the per-destination rules. |
 | [Albums (Share as one page)](share-as-one-page.md) | Several History items or images from this computer as one captioned album behind one link: the bundle, the draft-owned copies, the unfinished album, the composer and the agent contract. |
 | [Scrolling capture](scroll-capture.md) | A region scrolled with injected wheel events and stitched into one tall image: frames, injectors, control loop, proof rules and limits. |
 | [Text recognition](text-recognition.md) | Copy text, the editor's text tools, QR codes, the `putgd-ocr` helper, untrusted content and the agent contract. |
 | [Storage providers](storage-providers.md) | Provider-neutral capabilities, receipts and checkpoints. |
-| [Surface prerequisites](../testing/surface-driver-prerequisites.md) | Probe setup, admission and restoration rules. |
-| [Testing](../testing/testing.md) | Test suites and verification entry points. |
-| [Hotkey dispatch](../testing/shortcut-dispatch.md) | Rebinding, input and native hotkey checks. |
-| [Tray progress](../testing/tray-progress.md) | Native progress, concurrency and notification recipes. |
-| [ThreadSanitizer](../testing/thread-sanitizer.md) | Instrumented dependency setup and thread checks. |
+| [Surface prerequisites](https://github.com/putgd/test-harness/blob/trunk/docs/testing/surface-driver-prerequisites.md) | Probe setup, admission and restoration rules. |
+| [Testing](https://github.com/putgd/test-harness/blob/trunk/docs/testing/testing.md) | Test suites and verification entry points. |
+| [Hotkey dispatch](https://github.com/putgd/test-harness/blob/trunk/docs/testing/shortcut-dispatch.md) | Rebinding, input and native hotkey checks. |
+| [Tray progress](https://github.com/putgd/test-harness/blob/trunk/docs/testing/tray-progress.md) | Native progress, concurrency and notification recipes. |
+| [ThreadSanitizer](https://github.com/putgd/test-harness/blob/trunk/docs/testing/thread-sanitizer.md) | Instrumented dependency setup and thread checks. |
 | [Troubleshooting](../user/troubleshooting.md) | Diagnose common session and storage problems. |
 | [UI catalog](ui-catalog.md) | Render and inspect synthetic UI states. |
 | [UI protocol](ui-process-protocol.md) | Session/control transports and helper lifecycle. |
 | [UI state](ui-process-state.md) | Safe RAM checkpoints and state classification. |
 | [Updates](updates.md) | Check scheduling, channel choice and AppImage installation. |
 | [User guide](../user/user-guide.md) | Capture, sharing, history and settings workflows. |
-| [Verification](../testing/verification.md) | Evidence inventory and acceptance requirements. |
+| [Verification](https://github.com/putgd/test-harness/blob/trunk/docs/testing/verification.md) | Evidence inventory and acceptance requirements. |
 | [Versioning](../release/versioning.md) | Commit-derived calendar versions and build identities. |
 | [Visual language](visual-language.md) | Shared controls, tokens, typography and UI behavior. |
-| [VM lab](../lab/vm-lab.md) | Golden protection, disposable runs and cleanup receipts. |

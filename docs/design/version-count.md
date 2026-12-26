@@ -86,7 +86,7 @@ hand.
 | --- | --- |
 | Settings → General → Updates → **Send an anonymous version count** (`preferences.updates.versionCount`, default `true`) | Each user. Also set with the CLI's and MCP's `settings.patch`. |
 | `PUTGD_VERSION_COUNT=0` (also `off`, `false`, `no`) in the resident's environment | A session, a script, CI. |
-| The file `/etc/putgd/version-count-off` | An administrator, for every user and session of a computer (a fleet switch). The lab's builders and guests have it. |
+| The file `/etc/putgd/version-count-off` | An administrator, for every user and session of a computer (a fleet switch). |
 | `-DPUTGD_VERSION_COUNT=OFF`, or `-DPUTGD_UPDATE_CHECK=OFF` | A distribution's own package. |
 | A build without a package channel (development and source builds) | Never sends. |
 
@@ -102,17 +102,15 @@ the record stays while the count is off.
 
 ## The lab and CI
 
-No lab, CI or Tier 1 run may add to the public numbers.
+No lab or CI run may add to the public numbers.
 
-- CI and `ctest` build without a package target, so their builds never send.
-- Every builder (f44, d69, k72, m74, aurora-amd) has `/etc/putgd/version-count-off`. Tier 1's
-  `preflight` refuses a row on a builder without it.
-- The golden bootstrap scripts create the file in new goldens. `nightly_desktop_guest.py` creates
-  it in older ones where a root path allows (a broad `sudo`, or the apt goldens' Pre-Invoke hook)
-  and records how in `version-count-switch.json`.
-- Every lab launcher starts put.gd with `PUTGD_VERSION_COUNT=0` (`lab.py`'s `guest_session`, the
-  surface driver's start and relaunch, `lab_resident.start_resident`), and the surface driver
-  seeds `versionCount: false`.
+- Development builds without a package channel never send.
+- Use `PUTGD_VERSION_COUNT=0` for every test launch and relaunch of a packaged
+  build, or mount `/etc/putgd/version-count-off` in the container. The
+  [desktop driver](https://github.com/putgd/test-harness/blob/trunk/tools/lab/surface_driver/target.py)
+  also seeds `versionCount: false`. Before testing changes to the preference,
+  verify an independent switch is in effect. Stop if `update.status` reports
+  `versionCount.enabled` as true.
 - In test builds (`PUTGD_TESTING_HOOKS`, `BUILD_TESTING=ON` with an empty `PUTGD_RELEASE_TAG`),
   `PUTGD_VERSION_COUNT_URL` replaces the `https://app.put.gd/api/v1/` prefix for local tests
   (`https`, or `http` on loopback); release builds compile it out.

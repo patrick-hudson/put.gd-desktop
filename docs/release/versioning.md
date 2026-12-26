@@ -217,7 +217,7 @@ cmake -S /tmp/putgd-source -B /tmp/putgd-source-build -G Ninja \
 cmake --build /tmp/putgd-source-build --parallel 2
 ```
 
-Transfer those values and the archive checksum together when building in a VM.
+Transfer those values and the archive checksum together when sending a build to the lab.
 The overrides assert the archive's origin; they cannot detect edits made after
 extraction. Recreate the archive from the intended commit for repeatable builds.
 An archive with no supplied provenance builds as `0.0.0-dev.unknown`, with empty
