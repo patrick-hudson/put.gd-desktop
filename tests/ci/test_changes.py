@@ -145,9 +145,9 @@ class Selection(unittest.TestCase):
                 self.assertFalse(changes.select_pr(paths + [path], 'nightly')['defer_sources'])
 
     def test_map_pin_runs_contracts_and_staging_code_keeps_full_ci(self):
-        self.assertSelects(['tools/lab/surface_map/harness.py', 'tests/desktop/test_surface_harness.py'],
+        self.assertSelects(['tools/maintenance/harness.py', 'tests/desktop/test_surface_harness.py'],
                            False, False)
-        for path in ('tools/ci/harness_tree.py', 'tools/ci/contracts.py'):
+        for path in ('tools/ci/harness_tree.py', 'tools/ci/contracts.py', 'tools/ci/redraw.py'):
             self.assertSelects([path], True, True)
             self.assertTrue(changes.select([path])['sanitizers'])
             self.assertFalse(changes.select_pr([path], 'nightly')['defer_sources'])

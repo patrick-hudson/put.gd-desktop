@@ -38,6 +38,46 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn('/dispatches', text.replace('repos/putgd/put.gd-site/dispatches', ''))
                 self.assertNotIn('gh workflow run', text)
 
+    def test_redraw_uses_the_workflow_checkout_for_both_publication_decisions(self):
+        redraw = workflow('map-redraw.yml')
+        for command in ('plan $ONLY_NEW', 'clear "$TAG"'):
+            self.assertIn(f'run: python3 -I -B -S tools/ci/redraw.py {command} --output "$GITHUB_OUTPUT"', redraw)
+        self.assertNotIn('surface_map/redraw.py', redraw)
+        for name in ('ci.yml', 'nightly.yml'):
+            self.assertEqual(workflow(name).count('tools/maintenance/harness.py "$RUNNER_TEMP/test-harness"'), 2)
+            self.assertNotIn('surface_map/harness.py', workflow(name))
+
+    def test_redraw_bootstraps_the_selected_rules_and_stops_on_an_incomplete_pin(self):
+        step = workflow('map-redraw.yml').split('- name: Draw the map with the recorded results', 1)[1]
+        self.assertIn('working-directory: nightly', step.split('run: |', 1)[0])
+        script = textwrap.dedent(step.split('run: |', 1)[1].split('- name: Retain the rendered map', 1)[0])
+        folder = 'tools/lab/surface_map'
+        old, new, stage = folder + '/harness.py', 'tools/maintenance/harness.py', 'tools/ci/harness_tree.py'
+        for paths, success in (((), True), ((old,), True), ((old, stage), True), ((new, stage), True),
+                               ((stage,), False), ((new,), False), ((old, new, stage), False)):
+            with self.subTest(paths=paths), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                target = root / 'map-tree' / folder if stage in paths else root / folder
+                target.mkdir(parents=True)
+                for path in paths:
+                    helper = root / path
+                    helper.parent.mkdir(parents=True, exist_ok=True)
+                    # A rejected new pin must never retry the old checkout.
+                    reject = path == new and old in paths
+                    helper.write_text(f'print({path!r})\nraise SystemExit({int(reject)})\n')
+                (target / 'evidence_results.py').write_text('import os\nprint(os.getenv("PUTGD_MAP_HARNESS", "offline"))\n')
+                (target / 'surface_map.py').write_text('print("draw")\n')
+                result = subprocess.run(['bash', '-eo', 'pipefail', '-c', script], cwd=root,
+                                        env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=tmp, GITHUB_STEP_SUMMARY=os.devnull,
+                                                 PUTGD_MAP_HARNESS='wrong'), capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                if success:
+                    pin = str(root / 'test-harness') if paths else 'offline'
+                    self.assertEqual(result.stdout.splitlines(), [*paths, pin, 'draw'])
+                else:
+                    self.assertNotIn('draw', result.stdout)
+                    self.assertNotIn(old, result.stdout)
+
     def test_push_nix_build_is_independent_of_nightly_reuse(self):
         push = workflow('nix.yml')
         self.assertIn('push:\n    branches: [nightly]', push)

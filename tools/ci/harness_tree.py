@@ -13,10 +13,10 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import harness  # noqa: E402
+from tools.maintenance import harness  # noqa: E402
 
 MAP = 'tools/lab/surface_map'
-MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg')
+MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg', 'tools/maintenance/harness.py', 'tools/ci/redraw.py')
 # These tests cover desktop changes newer than the harness snapshot. Keep the
 # reader and its tests together, including the warning and evidence rules.
 MAP_TESTS = ('tests/desktop/test_surface_recorded_results.py',

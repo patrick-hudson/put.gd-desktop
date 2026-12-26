@@ -1,6 +1,6 @@
 """The map reads the standalone recipe registry. It never runs a recipe.
 
-    python3 tools/lab/surface_map/harness.py /new/checkout [--local /existing/repository]
+    python3 tools/maintenance/harness.py /new/checkout [--local /existing/repository]
     PUTGD_MAP_HARNESS=/new/checkout python3 tools/lab/surface_map/surface_map.py check
 
 Only checkout fetches. With no PUTGD_MAP_HARNESS, offline callers still use

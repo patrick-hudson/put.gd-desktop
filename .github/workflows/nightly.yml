@@ -277,7 +277,7 @@ jobs:
           runuser -u putgd-ci -- python3 tools/ci/check_catalog_render.py \
             --catalog "$PWD/build/dev/putgd-ui-catalog" --scheme dark \
             --output "$PWD/build/dev/ui-catalog/dark" --sharded
-          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/maintenance/harness.py "$RUNNER_TEMP/test-harness"
           python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree" \
             --catalog build/dev/ui-catalog/dark
       - name: Preserve the UI catalog
@@ -313,7 +313,7 @@ jobs:
           path: build/ui-catalog
       - name: Check out the tagged map's pinned test harness
         run: |
-          python3 tools/lab/surface_map/harness.py "$RUNNER_TEMP/test-harness"
+          python3 tools/maintenance/harness.py "$RUNNER_TEMP/test-harness"
           python3 tools/ci/harness_tree.py "$RUNNER_TEMP/test-harness" "$RUNNER_TEMP/map-tree"
       - name: Fetch the recorded results of automated runs
         # Data files of the public put.gd-evidence repository. Without them the map
