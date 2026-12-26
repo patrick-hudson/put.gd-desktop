@@ -99,15 +99,20 @@ browser are off. `history.detail` carries the expiry as `shareExpiresAt` and
 
 The Proton destination's Advanced link settings include **Request deadline** in
 seconds (default 120; range 1–86,400, or 24 hours). It is saved as `requestTimeoutMs` in that
-profile's settings. This bounds each helper request, including verification,
-encryption and transfer; browser sign-in has a separate ten-minute deadline.
+profile's settings. For `upload`, both put.gd and the helper use `max(requestTimeoutMs, 300000)` ms
+(at least 5 minutes) for both the stall limit and the finalizing limit. The stall limit counts from
+the start of the request and restarts on each strictly increasing byte count, so a slow upload that
+keeps moving is never cut off. It switches once to the finalizing limit when the SDK sends its
+revision commit after all blocks have finished uploading. All other helper requests keep the
+configured whole-request limit, and browser sign-in has a separate ten-minute deadline.
 Changes apply to new operations. Explicit Retry may adopt a longer upload/reconciliation deadline
 from the current profile only when the provider, account reference, account root
 and folder still match. Its attempt budget is saved separately as
 `operation.requestTimeoutMs`; the accepted destination, settings and receipt
 identity remain unchanged. Lowering a profile deadline does not shorten an
 already accepted retry budget. A deadline interruption
-reports its reason and budget and preserves an unknown remote outcome.
+reports its reason and active budget (and whether it happened while finalizing)
+and preserves an unknown remote outcome.
 
 Retries inspect the original publication before uploading again. Proton hides
 unfinished drafts from completed-file listings. If the SDK explicitly reports
