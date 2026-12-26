@@ -122,7 +122,10 @@ def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
     assert harness.git(tree, 'rev-parse', 'HEAD').strip() == harness.PIN
 
     # Neither maintenance nor another surface glob can hide a missing suite.
-    assert contracts.suites('lab') == contracts.suites('lab', tree)
+    lab = (api.ROOT / 'tests/ci/lab-suites.txt').read_text().splitlines()
+    maintenance = sorted(p.relative_to(api.ROOT).as_posix() for p in (api.ROOT / 'tests/maintenance').glob('test_*.py'))
+    assert lab + maintenance == contracts.suites('lab', tree)
+    assert all((tree / name).read_bytes() == (api.ROOT / name).read_bytes() for name in maintenance)
     surface = [p.relative_to(tree).as_posix() for pattern in contracts.SURFACE for p in sorted(tree.glob(pattern))]
     assert surface == SURFACE_SUITES
 
@@ -130,7 +133,8 @@ def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
     # app commit. Any other local surface copy would go untested here.
     local = {p.relative_to(api.ROOT).as_posix() for p in api.ROOT.glob('tests/desktop/test_*.py')}
     assert local.intersection(surface) == {*harness_tree.MAP_TESTS, 'tests/desktop/test_surface_live_evidence.py'}
-    for name in sorted(local.union(surface)):
+    assert local.intersection(lab) == {'tests/desktop/test_map_suite_round.py', 'tests/desktop/test_map_suite_proof.py'}
+    for name in sorted(local.union(surface, lab)):
         suite = api.ROOT / name
         if name in harness_tree.MAP_TESTS:
             assert (tree / name).read_bytes() == suite.read_bytes()

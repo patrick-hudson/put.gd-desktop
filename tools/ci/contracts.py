@@ -4,7 +4,7 @@
 Every suite in a group runs even after an earlier failure. The report records
 each command and exit code; the process exits with the first failing code.
 For lab and surface, --harness points to a clean checkout of the map's pin.
-Only offline lab callers may still use the local tree by omitting --harness.
+Omitting --harness for lab checks out the pin in a temporary directory.
 No suite can reach the desktop of whoever runs this (tests/__init__.py).
 """
 import argparse
@@ -111,12 +111,19 @@ def run_evidence(output):
 
 
 def run_pinned(group, output, pin):
-    from tools.ci.harness_tree import prepare
+    from tools.ci.harness_tree import harness, prepare
 
     with tempfile.TemporaryDirectory(prefix='pg-') as folder:
+        if pin is None:
+            pin = Path(folder) / 'pin'
+            harness.checkout(pin)
         tree = Path(folder) / 'suite'
         prepare(pin, tree, contracts=True)
         if group == 'lab':
+            expected = (ROOT / 'tests/ci/lab-suites.txt').read_text().splitlines()
+            actual = [p for p in suites(group, tree) if p.startswith('tests/desktop/')]
+            if actual != expected:
+                raise ValueError('The pinned lab suites differ from tests/ci/lab-suites.txt')
             return run_group(group, output, tree)
         files = [str(path.relative_to(tree)) for pattern in SURFACE for path in sorted(tree.glob(pattern))]
         if not files:
@@ -137,8 +144,8 @@ def main():
     if args.group == 'surface' and args.harness is None:
         parser.error('surface requires --harness')
     args.output.mkdir(parents=True, exist_ok=True)
-    if args.harness is not None:
-        raise SystemExit(run_pinned(args.group, args.output, args.harness.absolute()))
+    if args.group in ('lab', 'surface'):
+        raise SystemExit(run_pinned(args.group, args.output, args.harness.absolute() if args.harness else None))
     if args.group == 'evidence':
         raise SystemExit(run_evidence(args.output))
     raise SystemExit(run_group(args.group, args.output))
