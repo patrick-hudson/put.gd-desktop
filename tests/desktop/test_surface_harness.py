@@ -12,6 +12,9 @@ from tools.lab.map_suite import api, source
 from tools.lab.surface_map import automated, harness
 
 RECIPES = Path('tools/lab/surface_driver/recipes')
+# Keep an independent list in the desktop repo. A pin update that drops a
+# suite must fail even when the other suites still pass.
+SURFACE_SUITES = (api.ROOT / 'tests/ci/surface-suites.txt').read_text().splitlines()
 
 
 def test_an_explicit_missing_pin_cannot_use_local_recipes(tmp_path, monkeypatch):
@@ -44,7 +47,8 @@ def test_pinned_registry_matches_offline_driver_and_blobs(pin, monkeypatch):
     expected = by_name(json.loads(json.dumps(harness.registry())))
     assert by_name(harness.pinned(str(pin))) == expected
     suites = 'tests/desktop/test_surface_recipes_*.py'
-    assert {p.name for p in pin.glob(suites)} == {p.name for p in api.ROOT.glob(suites)}
+    assert {p.relative_to(pin).as_posix() for p in pin.glob(suites)} == {
+        name for name in SURFACE_SUITES if Path(name).match(suites)}
     claims = automated.claims()
     monkeypatch.delenv('PUTGD_MAP_HARNESS')
     assert automated.claims() == claims
@@ -99,10 +103,17 @@ def test_contract_tree_keeps_desktop_inputs_and_runs_every_suite(pin, tmp_path):
     harness.verify(pin)
     assert harness.git(tree, 'rev-parse', 'HEAD').strip() == harness.PIN
 
-    # No loss of cases hidden by the maintenance suites or pytest's other globs.
-    assert set(contracts.suites('lab')) <= set(contracts.suites('lab', tree))
-    for suite in api.ROOT.glob('tests/desktop/test_*.py'):
-        name = suite.relative_to(api.ROOT).as_posix()
+    # Neither maintenance nor another surface glob can hide a missing suite.
+    assert contracts.suites('lab') == contracts.suites('lab', tree)
+    surface = [p.relative_to(tree).as_posix() for pattern in contracts.SURFACE for p in sorted(tree.glob(pattern))]
+    assert surface == SURFACE_SUITES
+
+    # The map tests overlay the pin. GatePinProvenance also runs against the
+    # app commit. Any other local surface copy would go untested here.
+    local = {p.relative_to(api.ROOT).as_posix() for p in api.ROOT.glob('tests/desktop/test_*.py')}
+    assert local.intersection(surface) == {*harness_tree.MAP_TESTS, 'tests/desktop/test_surface_live_evidence.py'}
+    for name in sorted(local.union(surface)):
+        suite = api.ROOT / name
         if name in harness_tree.MAP_TESTS:
             assert (tree / name).read_bytes() == suite.read_bytes()
         elif suite != Path(__file__).resolve():  # runs against the desktop checkout
