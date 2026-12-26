@@ -5,7 +5,7 @@
 # It refuses to install when it finds no single candidate disk, or when a disk
 # already carries the PUTGD_ROOT label (a finished install), so a USB stick
 # left in the machine never reinstalls over it.
-{ config, pkgs, lib, nixpkgs, ... }:
+{ config, pkgs, lib, nixpkgs, putgdModules, ... }:
 let
   authorizedKey = lib.fileContents ./target/authorized_key.pub;
   target = ./target;
@@ -96,7 +96,8 @@ let
 
       nixos-generate-config --root /mnt
       rm -f /mnt/etc/nixos/configuration.nix
-      install -m 0644 ${target}/flake.nix ${target}/configuration.nix ${target}/appimage.nix ${target}/autostart.nix ${target}/hyprland.lua ${target}/authorized_key.pub /mnt/etc/nixos/
+      install -m 0644 ${target}/flake.nix ${target}/configuration.nix ${target}/hyprland.lua ${target}/authorized_key.pub /mnt/etc/nixos/
+      install -m 0644 ${putgdModules}/appimage.nix ${putgdModules}/autostart.nix /mnt/etc/nixos/
       install -m 0644 ${lock} /mnt/etc/nixos/flake.lock
       cp -r --no-preserve=mode ${target}/vms /mnt/etc/nixos/vms
       install -m 0644 ${lock} /mnt/etc/nixos/vms/flake.lock

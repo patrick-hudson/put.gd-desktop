@@ -113,7 +113,7 @@ case "$profile" in
     ;;
   pipewire)
     # PipeWire 1.6, its plugin headers and a compiler for the check's probe, as the check itself lists them.
-    bash "$root/tests/desktop/pipewire/ci_check.sh" --install
+    bash "$root/tests/native/pipewire/ci_check.sh" --install
     ;;
   *) echo "Unknown CI image profile: $profile" >&2; exit 64 ;;
 esac

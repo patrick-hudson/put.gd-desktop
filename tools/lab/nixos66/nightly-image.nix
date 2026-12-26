@@ -13,9 +13,9 @@ let
       ./target/vms/guest.nix
       ./target/vms/desktops/hyprland.nix
       { networking.hostName = "nixos-hyprland"; }
-      ./target/autostart.nix
+      ../../../packaging/nix/autostart.nix
       {
-        nix-ld = ./target/appimage.nix;
+        nix-ld = ../../../packaging/nix/appimage.nix;
         appimage-run = {
           imports = [ ../../../packaging/nix/appimage-run.nix ];
           programs.nix-ld.enable = (import (packages.outPath + "/lib")).mkForce false;

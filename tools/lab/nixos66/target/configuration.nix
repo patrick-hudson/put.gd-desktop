@@ -2,11 +2,13 @@
 # hardware-configuration.nix and boot.nix, written by the installer.
 { pkgs, lib, specialArgs, ... }:
 let
+  # The installer copies the two product modules next to this file in /etc/nixos.
+  putgdModules = specialArgs.putgdModules or ./.;
   # Test each user route without inheriting the builder's lab-only libraries.
   labTools = !(specialArgs.putgdAcceptance or false);
 in
 {
-  imports = [ ./autostart.nix ] ++ lib.optional labTools ./appimage.nix;
+  imports = [ (putgdModules + "/autostart.nix") ] ++ lib.optional labTools (putgdModules + "/appimage.nix");
   programs.putgd.hyprlandAutostart.enable = true;
   environment.etc."putgd/version-count-off".text = "";
   networking.hostName = "nixos66";

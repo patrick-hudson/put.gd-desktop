@@ -11,7 +11,7 @@
     # never introduce Node.js as a host or guest test dependency.
     find_program(PUTGD_GJS gjs)
     if(PUTGD_GJS)
-      add_test(NAME gnome_ui_ownership_contract COMMAND "${PUTGD_GJS}" -m "${PROJECT_SOURCE_DIR}/tests/desktop/test_gnome_ownership.mjs" "${PROJECT_SOURCE_DIR}/integrations/gnome/extension.js" "${putgd_strings_dir}/gnome/strings.js")
+      add_test(NAME gnome_ui_ownership_contract COMMAND "${PUTGD_GJS}" -m "${PROJECT_SOURCE_DIR}/tests/native/test_gnome_ownership.mjs" "${PROJECT_SOURCE_DIR}/integrations/gnome/extension.js" "${putgd_strings_dir}/gnome/strings.js")
       set_tests_properties(gnome_ui_ownership_contract PROPERTIES TIMEOUT 30)
     elseif("$ENV{CI}" STREQUAL "true")
       message(FATAL_ERROR "gjs is not installed, so gnome_ui_ownership_contract would not be registered. CI=true requires it; install gjs.")
